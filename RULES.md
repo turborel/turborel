@@ -35,7 +35,7 @@ verification approach DO-178C expects (§8).
 | # | Decision |
 |---|---|
 | **The project** | |
-| D1 | The project is turborel, and SQL-86 is its first dialect |
+| D1 | The project is Turborel, and SQL-86 is its first dialect |
 | D2 | DO-178C Level A objectives are the target |
 | D3 | No third-party dependencies |
 | D6 | Production code only |
@@ -269,7 +269,7 @@ verification approach DO-178C expects (§8).
 | D253 | A host plug-in's jobs run as the database's own |
 | D254 | A host plug-in serves connections, their bytes relayed, and ends them by id |
 | D255 | The points that are no kind, each for its reason |
-| D260 | turborel has no registry; packages are files, distributed by the operator |
+| D260 | Turborel has no registry; packages are files, distributed by the operator |
 | D261 | Install resolves among the package files given and the packages installed |
 | D262 | The lock holds each package file's digest and license, and install reproduces it from files |
 | D263 | `turborel extension new` writes a starter project that builds as written, on the SDK |
@@ -912,7 +912,7 @@ verification approach DO-178C expects (§8).
 
 ### The project
 
-#### D1. The project is turborel, and SQL-86 is its first dialect
+#### D1. The project is Turborel, and SQL-86 is its first dialect
 
 The crate is `turborel`. Its first dialect is ANSI X3.135-1986, and later
 ISO SQL standards extend it (D32). The engine is the product, and a
@@ -949,13 +949,13 @@ crates below are the only exceptions, each listed as its crate's
 | `turborel-test-support` | rcgen, with the feature `tls` | certificates made for each test run |
 
 Without its features, the client takes nothing beyond the standard
-library and turborel, and so does the protocol. The test support crate
+library and Turborel, and so does the protocol. The test support crate
 without features takes nothing either, so the core's own tests may use
 it.
 
 `turboreld` allocates through jemalloc by default where it builds. That
 is no third-party crate. Its C source is vendored in `jemalloc/` and
-bound by turborel's own crate, `turborel-jemalloc` (D765).
+bound by Turborel's own crate, `turborel-jemalloc` (D765).
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
 dependency, but it cannot be read line by line. So `cargo xtask unicode`
@@ -1169,7 +1169,7 @@ processed.
 The parser reads the whole Format before it refuses
 (`Parser::refuse_later`), so SQL that breaks a Format still gets -102.
 
-A numeric literal that no number type of turborel's holds is no such
+A numeric literal that no number type of Turborel's holds is no such
 limit, since SQL:2023 makes a type that holds it a Syntax Rule (D970).
 
 #### D19. A failed undo damages its table
@@ -1633,8 +1633,8 @@ Those columns are therefore arrays of the greatest maximum cardinality,
 is INTEGER, which is NUMERIC(10,0) here.
 
 SR5c ii renames the fields of BREADTH FIRST's row so as to read its level
-as LEVEL, which no SQL that turborel takes can write. The level is read
-as the row's first field, F1, since turborel names the fields of
+as LEVEL, which no SQL that Turborel takes can write. The level is read
+as the row's first field, F1, since Turborel names the fields of
 `ROW(...)` by place (D68). A `*` of the recursive operand would take the
 columns the expansion adds to the element. So it stands for each table's
 columns, and for the element those of its `<with column list>`. A `*` of
@@ -2248,7 +2248,7 @@ in its argument's type precedence list [§9.18 SR10d].
 A transform group [§4.48.1] is read from the SQL-session's own state,
 set by SET TRANSFORM GROUP [§19.12, §19.13] and compared as a cached
 plan is chosen. Its functions are what a host language or an external
-routine [§4.9.6] crosses a value with, and turborel has neither, so a
+routine [§4.9.6] crosses a value with, and Turborel has neither, so a
 structured value crosses to a client whole, as the protocol's tag of
 its type writes it. A function that is an ordering's, a transform's or
 a cast's is dropped only with CASCADE, which drops what it is the
@@ -2257,7 +2257,7 @@ function of [§11.62 SR4a, SR4d].
 #### D82. System-versioned tables keep their historical rows in a hidden table of their own
 
 A system-versioned table [ISO/IEC 9075-2:2023 §4.17.2.3] keeps the rows
-its updates and deletes end as historical system rows. turborel keeps
+its updates and deletes end as historical system rows. Turborel keeps
 them in the table's history, a table of DEFINITION_SCHEMA named `SYSTEM
 HISTORY`, then the length of the table's schema name, its schema and
 its name, so no two tables' histories meet. The history has the table's
@@ -2634,7 +2634,7 @@ changes of definitions. A large object's chunks are records of their own,
 each logged before the row change that names them (D79). A transaction commits when its commit record is
 durable, so commit order is log order.
 
-The `Log` is a plug-in. turborel ships a memory log and a segmented file
+The `Log` is a plug-in. Turborel ships a memory log and a segmented file
 log with group commit. A database in a directory opens its log through a
 `LogStorage` and its catalog through a `CatalogStorage` (`db/stores.rs`).
 
@@ -3433,7 +3433,7 @@ INDEX_OPTIONS list them.
 
 #### D42. The server has three modes over one core
 
-turborel runs embedded (the `turborel` crate), served (`turboreld`), or
+Turborel runs embedded (the `turborel` crate), served (`turboreld`), or
 both, with a program serving its embedded database through the server's
 library. One core serves every mode, so the embedded and served database
 are the same database. Each crate depends only on those below it. The
@@ -3643,7 +3643,7 @@ cancels what the session runs (D44). This needs no second writer, which a
 TLS stream can't have. Capabilities are exchanged by Hello and Ready, so
 later ones need no new version.
 
-The protocol stays at version 1 while turborel is alpha, so a change to
+The protocol stays at version 1 while Turborel is alpha, so a change to
 it is made in place. It carries large objects (D79) and multisets (D80).
 A large object is sent whole, or as its locator with its lengths. A Lob
 request reads a range of one, makes one, appends to it, or frees or
@@ -3705,7 +3705,7 @@ the system's allocator. The dependency is declared for the other targets
 only, and the crate builds empty on MSVC, so the workspace builds there as
 everywhere.
 
-The binding is turborel's own crate, `turborel-jemalloc` (`jemalloc/`),
+The binding is Turborel's own crate, `turborel-jemalloc` (`jemalloc/`),
 not a third party's, so nothing the build needs can be withdrawn or
 changed by anyone else. It holds jemalloc 5.4.0's release source in
 `jemalloc/vendor/`, from the tarball `jemalloc-5.4.0.tar.bz2` of the
@@ -3759,7 +3759,7 @@ jemalloc's 0, faulted more pages and ran no faster, so it stays 0. An arena
 per CPU (`percpu_arena:percpu`), in place of jemalloc's arenas assigned to
 threads, was measured with the threshold at 0 and is not taken, as it
 changed neither faults nor time beyond noise. The threshold is no setting
-of turborel's own, as its best value was the same for every statement
+of Turborel's own, as its best value was the same for every statement
 measured.
 
 `Jemalloc`, the crate's `GlobalAlloc`, allocates by `mallocx`, resizes by
@@ -3791,7 +3791,7 @@ what every build gains from.
 
 R-SAFE-4 records four dependencies, each in `turboreld` alone and none in a
 library crate. jemalloc 5.4.0 (BSD-2-Clause) is vendored and reviewed as
-the source in the tree, bound by turborel's own code, and the default.
+the source in the tree, bound by Turborel's own code, and the default.
 mimalloc 0.1.52 (MIT) with libmimalloc-sys 0.1.49 builds mimalloc's C
 sources with cc. snmalloc-rs 0.7.6 (MIT) with snmalloc-sys 0.7.6 builds
 snmalloc's C++ with cc, without CMake (its feature `build_cc`). rpmalloc
@@ -4532,7 +4532,7 @@ access anyway.
 On the wire a JSON value is its stored form, type tag 25, which a
 client shows as its JSON text; in the self-describing codec (log) it is
 tag 20; in the catalog's type tags, 29. The format version stays 1 while
-turborel is alpha.
+Turborel is alpha.
 
 #### D90. JSON_TABLE is a collection derived table, its plan a cursor of one tree
 
@@ -4597,7 +4597,7 @@ planner probes only for a call that reads the column whose other
 arguments are constants or parameters, of NULL ON ERROR (JSON_EXISTS's
 default FALSE ON ERROR included) and NULL ON EMPTY. Such a call raises
 of a document only when the index cannot read it. A document that is no
-JSON text, or past a limit of turborel's, posts the term UNREAD, which
+JSON text, or past a limit of Turborel's, posts the term UNREAD, which
 every probe finds, so the WHERE check raises of it where a scan would
 (D15). A call of ERROR ON ERROR is never a lookup.
 
@@ -5312,7 +5312,7 @@ whole in its row's record, as D79 holds a large object there, at most
 
 XQuery 1.0, the text XMLQUERY evaluates, is parsed by `xquery::parse`,
 written here as D3 requires, by the lexical rules of XML 1.1 or 1.0
-(XMLQUERY reads by XML 1.1's, as turborel has Feature X211). Its lexer
+(XMLQUERY reads by XML 1.1's, as Turborel has Feature X211). Its lexer
 reads tokens as the parser asks for them, so each part of a query is
 read in the state the grammar puts it in: whitespace and nested comments
 separate the tokens of expressions, where a keyword is a name the parser
@@ -5350,7 +5350,7 @@ literal alone, is evaluated there, its prefix resolved by the statically
 known namespaces. A static error is raised there. XQuery's Static
 Typing Feature (`xquery::statics`) types the plan statically if
 XQUERY.STATIC_TYPING is ON for the statement, or the query's prolog declares the option `static-typing` "on" of
-`urn:turborel:option`, the namespace of turborel's options, so every type
+`urn:turborel:option`, the namespace of Turborel's options, so every type
 error is raised then, as the statement is prepared; otherwise a type
 error is raised as the query is evaluated. It is off by default, as the
 typing of XQuery 1.0 and XPath 2.0 Formal Semantics refuses queries that
@@ -5585,7 +5585,7 @@ Identity constraints and the ID/IDREF table are checked over the new tree
 once it is built, of a document node alone, as XQuery asks. A copy keeps
 the annotations, as construction mode preserve does. `schema::validate`
 returns a `Failure` naming the rule and XQuery's error code apart from
-turborel's own errors, so XMLVALIDATE raises SQLSTATE 2201R and XQuery's
+Turborel's own errors, so XMLVALIDATE raises SQLSTATE 2201R and XQuery's
 validate expression err:XQDY0027 from one result. XQuery atomizes a node
 to its typed value, and matches its annotation in a node test: a
 built-in type's by the built-in hierarchy, a registered XML Schema's by
@@ -5711,7 +5711,7 @@ schema as a node's is, and that schema's Type Derivation OK; a value of
 a built-in type derives from none of them; and against a built-in type
 by the built-in hierarchy of its built-in type.
 
-turborel supports the Module Feature [XQuery §5.2.5]. A library module is
+Turborel supports the Module Feature [XQuery §5.2.5]. A library module is
 a registered XQuery module (`xquery::LibraryModule`), and a module import
 imports one module of its target namespace, the set of modules §4.11
 leaves to the implementation: of the main module, among the registered
@@ -5935,12 +5935,12 @@ INFORMATION_SCHEMA.XS, XSI and SQLXML, constants
 (`catalog::xml_schemas::PERMANENT`), not catalog objects: none is
 registered again or dropped, and anyone may use each. Their components
 are read once, when first needed, from schema documents kept in the tree
-(`xml/schema/permanent/`), as no text turborel is written from fetches
+(`xml/schema/permanent/`), as no text Turborel is written from fetches
 anything: XS's from the Schema for Schemas as [Schema1 Appendix A]
 prints it, with the schema of the datatypes it includes as [Schema2
 Appendix A] prints it, both copied unchanged under their W3C notice
 (`xml/schema/permanent/LICENSE-W3C`), and a schema of the XML namespace it imports,
-which no text on hand prints, so turborel's own, of `xml:lang` and
+which no text on hand prints, so Turborel's own, of `xml:lang` and
 `xml:space` as XML 1.0 defines them; their definitions of the built-in
 type names are the built-in definitions they represent [Schema1 §3.4.7,
 §3.14.7]. Three of the Schema for Schemas' restrictions, `xs:all`,
@@ -6219,7 +6219,7 @@ SQL_TEXT is Unicode [§9.3 GR4].
 XMLMAP \[EXTENSION\]. Part 14 maps a table, a schema or the catalog to
 XML and to an XML Schema document [§9.11, §9.14, §9.17], but gives the
 mappings no syntax [§4.10.9 NOTE 13, §4.10.10 NOTE 14, §4.10.11 NOTE
-15]. turborel gives them one, a value expression of an XML type, written
+15]. Turborel gives them one, a value expression of an XML type, written
 here in the draft's notation:
 
 ```
