@@ -1,4 +1,4 @@
-//! Robustness tests of column chunks: a chunk of each encoding cut short
+//! Robustness tests of column chunks. A chunk of each encoding cut short
 //! anywhere is refused, never read as other values. Fixed and varying
 //! chunks are written uncompressed, the others compressed.
 
@@ -30,7 +30,7 @@ fn refused(bytes: &[u8], t: &DataType, count: usize) -> bool {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, column chunks, R-ERR-2: a chunk of
+/// Verifies: [DESIGN] RULES.md D31, column chunks, R-ERR-2. A chunk of
 /// every encoding (fixed, varying, constant, frame of reference,
 /// dictionary, runs, FSST and ALP) cut at any byte is refused with
 /// SQLCODE -916 when parsed or read, never a panic nor other values.

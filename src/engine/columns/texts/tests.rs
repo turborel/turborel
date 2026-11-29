@@ -97,12 +97,13 @@ fn distinct(rows: &[String]) -> usize {
 }
 
 /// Verifies: [DESIGN] RULES.md D1252, D1131 [X3.135-1986 §8.7 GR7b], a
-/// run's texts gathered: every encoding of strings gives, of a run of
-/// its positions and of positions apart, dense and few of their span,
-/// the values read one at a time, nulls as nulls, the empty string as
+/// run's texts gathered. Every encoding of strings gives, of a run of its
+/// positions and of positions apart, dense and few of their span, the
+/// values read one at a time. Nulls read as nulls, the empty string as
 /// itself, VARCHAR as written and CHARACTER padded to its length by
-/// characters, not octets. Of no rows it gives no text; of integers
-/// none; none past its end; and texts coded by symbols none padded.
+/// characters, not octets. Of no rows it gives no text. Of integers it
+/// gives none, none past its end, and of texts coded by symbols none
+/// padded.
 #[test]
 fn every_encoding_gives_its_rows_texts() {
     let constant: Vec<Value> = values(60, |_| "sämé".to_owned());
@@ -134,13 +135,13 @@ fn every_encoding_gives_its_rows_texts() {
     assert!(Chunk::parse(&symbols).unwrap().gather(Asked::Run(0, 3), Some(40), &mut Gathered::default()).is_none(), "symbols padded");
 }
 
-/// Verifies: [DESIGN] RULES.md D1316, a dictionary's entries: a chunk
+/// Verifies: [DESIGN] RULES.md D1316, a dictionary's entries. A chunk
 /// asked for no fewer rows than it has entries gives its entries whole
-/// and each row's code, and one asked for fewer gives only the entries
-/// those rows read, each once, so a run never holds more entries than
-/// rows; either way the rows read as their values, of VARCHAR and of
-/// CHARACTER padded. MC/DC of the entries given whole: 40 rows of 40
-/// entries (whole) against 39 (those read). Two chunks read by their
+/// and each row's code. One asked for fewer gives only the entries those
+/// rows read, each once, so a run never holds more entries than rows.
+/// Either way the rows read as their values, of VARCHAR and of CHARACTER
+/// padded. MC/DC of the entries given whole is 40 rows of 40 entries
+/// (whole) against 39 (those read). Two chunks read by their
 /// rows' entries one after another keep their entries apart.
 #[test]
 fn a_dictionary_gives_its_entries_whole_or_those_its_rows_read() {
@@ -166,15 +167,15 @@ fn a_dictionary_gives_its_entries_whole_or_those_its_rows_read() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1316, a run across encodings: rows of
-/// chunks that share no entry are texts and their ends; once a chunk of
+/// Verifies: [DESIGN] RULES.md D1316, a run across encodings. Rows of
+/// chunks that share no entry are texts and their ends. Once a chunk of
 /// the run shares entries among its rows, a dictionary or one value,
-/// every row has a code, the rows gathered before given the codes of the
-/// entries they are and the rows after of a chunk that shares nothing
-/// each an entry of its own; in any order of the chunks the rows read
-/// as their values, nulls and the empty string among them, with no more
-/// entries than rows. A chunk of one value is one entry, and one of
-/// nulls alone none. MC/DC of the codes: no sharing chunk (texts)
+/// every row has a code. The rows gathered before are given the codes of
+/// the entries they are, and the rows after of a chunk that shares
+/// nothing are each an entry of its own. In any order of the chunks the
+/// rows read as their values, nulls and the empty string among them, with
+/// no more entries than rows. A chunk of one value is one entry, and one
+/// of nulls alone none. MC/DC of the codes is no sharing chunk (texts)
 /// against one (codes), first, in the middle and last.
 #[test]
 fn a_run_across_encodings_has_codes_once_a_chunk_shares_entries() {
@@ -204,14 +205,14 @@ fn a_run_across_encodings_has_codes_once_a_chunk_shares_entries() {
     assert_eq!((shown(&of_nulls), entries(&of_nulls)), (vec!["NULL".to_owned(); 20], Some(0)), "nulls alone, no entry");
 }
 
-/// Verifies: [DESIGN] RULES.md D1252, octets judged once a run: entries
+/// Verifies: [DESIGN] RULES.md D1252, octets judged once a run. Entries
 /// that are UTF-8 give each row's text, of a run with no null after
-/// another chunk's rows too; a chunk with an entry that is
-/// not UTF-8 gives no text, alone and after rows that are text; two
-/// entries that are UTF-8 only together, the first ending within a
-/// character, give none, as each end must lie on a character's boundary;
-/// and a dictionary whose entry ends before it begins, or whose row's
-/// code is of no entry, gives none. Robustness: octets no text holds and
+/// another chunk's rows too. A chunk with an entry that is not UTF-8
+/// gives no text, alone and after rows that are text. Two entries that
+/// are UTF-8 only together, the first ending within a character, give
+/// none, as each end must lie on a character's boundary. A dictionary
+/// whose entry ends before it begins, or whose row's code is of no entry,
+/// gives none. The robustness cases are octets no text holds and
 /// malformed chunks.
 #[test]
 fn octets_that_are_no_text_give_no_column() {
