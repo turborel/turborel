@@ -5,7 +5,7 @@
 //! and pages written from several threads at once.
 
 use std::fs::OpenOptions;
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread;
@@ -68,9 +68,13 @@ fn offset(id: u64) -> u64 {
     HEADER + id * u64::from(PAGE)
 }
 
-/// The `len` bytes at `at`, as a range of a file read whole.
-fn range(at: u64, len: u64) -> std::ops::Range<usize> {
-    usize::try_from(at).unwrap()..usize::try_from(at + len).unwrap()
+/// The `len` bytes at `at` of the file at `path`.
+fn read_at(path: &Path, at: u64, len: u32) -> Vec<u8> {
+    let mut f = OpenOptions::new().read(true).open(path).unwrap();
+    f.seek(SeekFrom::Start(at)).unwrap();
+    let mut bytes = vec![0; usize::try_from(len).unwrap()];
+    f.read_exact(&mut bytes).unwrap();
+    bytes
 }
 
 fn file_len(path: &Path) -> u64 {
@@ -351,7 +355,7 @@ fn a_torn_sector_of_one_meta_slot_leaves_the_other() {
     // its trunk page 0. The second sync zeroes page 1 once slot 0 is
     // durable, so page 1 is put back as a crash in that write leaves it.
     pager.sync(Durability::Full).unwrap();
-    let trunk = std::fs::read(&path).unwrap().get(range(offset(1), u64::from(PAGE))).unwrap().to_vec();
+    let trunk = read_at(&path, offset(1), PAGE);
     pager.free(&[one(0)]).unwrap();
     pager.sync(Durability::Full).unwrap();
     drop(pager);
