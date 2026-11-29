@@ -10168,9 +10168,11 @@ other binding keeps its subquery nested.
 `LogicalPlan::SemiJoin` gives the rows of its left operand that a row of
 its right matches, or of an antijoin that none does, each once and in
 the left's order. Its columns are its left's alone, and its condition is
-over the pair's. Join enumeration takes it into a chain as it takes an
-outer join: its right operand's relations are numbered past the chain's
-columns, since no node above reads them, and the conflict rules of
+over the pair's.
+
+Join enumeration takes it into a chain as it takes an outer join. Its
+right operand's relations are numbered past the chain's columns, since
+no node above reads them, and the conflict rules of
 Moerkotte, Fender and Eich, "On the Correct and Complete Enumeration of
 the Core Search Space" (2013), Tables 2 and 3, say where it may move. An
 inner join reassociates over a semi join or an antijoin below it, they
@@ -10179,13 +10181,17 @@ nothing else moves past them. Its rows are estimated as a share of its
 left's, the share of the left's distinct keys the right holds, so every
 order of a set gives the same rows (D302).
 
-It is run hashed on its equalities, the right built, or the left when it
-has fewer estimated rows, with a mark for each row; by an index of the
-right's table, each probe stopping at the first match; or nested, the
-right held, of a condition with no equality. Every way stops at a left
-row's first match, so the rest of its condition is evaluated on fewer
-pairs than a join would; the optimizer makes semi joins only of
-conditions that cannot raise (D15). EXPLAIN names it HashSemiJoin,
+It is run in one of three ways.
+
+- Hashed on its equalities, the right built, or the left when it has
+  fewer estimated rows, with a mark for each row.
+- By an index of the right's table, each probe stopping at the first
+  match.
+- Nested, the right held, of a condition with no equality.
+
+Every way stops at a left row's first match, so the rest of its
+condition is evaluated on fewer pairs than a join's would be. So the
+optimizer makes semi joins only of conditions that cannot raise (D15). EXPLAIN names it HashSemiJoin,
 HashAntiJoin, HashRightSemiJoin, HashRightAntiJoin, NestedLoopSemiJoin,
 NestedLoopAntiJoin, or SemiIndexNestedLoop and AntiIndexNestedLoop.
 
@@ -10198,17 +10204,17 @@ IN, or NOT of a quantified comparison becomes the semi join or antijoin
 of the node's input with the subquery's rows. Where the subquery reads
 its outer references only in its filters, under projections and a
 DISTINCT, those conjuncts are the join's condition, after Neumann and
-Kemper's §2, so no domain of bindings is computed; otherwise the
-bindings' rows are those unnesting makes (D312, D314) and the join is on
-their keys. The other conjuncts filter the input below the join, so they
+Kemper's §2, so no domain of bindings is computed. Otherwise the
+bindings' rows are those unnesting makes (D312, D314), and the join is
+on their keys. The other conjuncts filter the input below the join, so they
 are still evaluated on every row.
 
 `NOT (x = SOME s)`, a NOT IN, keeps a row if no row's comparison is true
 or unknown, the antijoin on `(x = y) IS NOT FALSE`, which a null on
-either side satisfies [ISO/IEC 9075:1992 §8.7 GR2]; `NOT (x op ALL s)` is
-the semi join on `(x op y) IS FALSE`. An uncorrelated NOT IN stays a
+either side satisfies [ISO/IEC 9075:1992 §8.7 GR2]. `NOT (x op ALL s)`
+is the semi join on `(x op y) IS FALSE`. An uncorrelated NOT IN stays a
 subquery, which the executor hashes once. The rule leaves a subquery
-that can raise, one under OR, and one of an impure plan; and it is off,
+that can raise, one under OR, and one of an impure plan. It is off,
 with the other unnesting rules, for a plan that finds the rows a
 searched change updates (D318).
 
@@ -10235,14 +10241,15 @@ and Selzer, PVLDB 2025), drives every semi join from the relations the
 set functions read, so it must scan them whole, where the plan without
 it reaches them by an index from a few selective rows. Each join made a
 semi join here keeps the order and the method chosen, so none does more
-work than it did. The setting stays an optimizer rule's, whose rule
+work than the join it replaces. The setting is an optimizer rule's, whose rule
 rewrites no logical plan, so it is turned off as the others are.
 
 An index join whose condition can raise is left, as the first match
-stops it judging the other pairs (D15); a hash join's keys cannot raise,
-and the conditions above it judge rows it gives either way. A grouping
-with grouping columns is left, as are set functions of DISTINCT: those
-drop duplicates by their own grouping by the argument (D340).
+stops it judging the other pairs (D15). A hash join's keys cannot raise,
+and the conditions above it judge the rows it gives either way. A
+grouping with grouping columns is left, as are set functions of
+DISTINCT, which drop duplicates by their own grouping by the argument
+(D340).
 
 #### D640. A mark join gives each left row once with its mark, the OR of the truth values of the right rows that count for it
 
@@ -10272,7 +10279,9 @@ the join marks by `x op y` of the subquery's row `y`, and `x op ALL s`
 is NOT of the mark by the comparison of the negated operator, since ALL
 is true where no row makes the comparison false [§5.16 GR2] and NOT
 `(x op y)` is `x op' y` of the operator negated [ISO/IEC 9075:1992 §8.2
-GR7]. So NOT IN marks by `x = y` and is hashed. The join judges its
+GR7]. So NOT IN marks by `x = y` and is hashed.
+
+The join judges its
 conditions only on the pairs its keys keep, and stops at a true one, so
 the rule leaves a subquery or a comparison that can raise (D15), one of
 an impure plan or values not of a plain type (D319), and an uncorrelated
