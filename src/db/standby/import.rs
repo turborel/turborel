@@ -12,18 +12,15 @@
 //! catalog is the last written.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use super::super::export::StateSource;
 use super::super::files::{LOCK, Mode};
 use super::super::stores::StorePlace;
-use super::super::{Database, State, api};
+use super::super::{Database, api};
 use crate::disk::io::{Durability, FileSystem, OpenMode, walk};
 use crate::error::Result;
 use crate::files::FileKind;
 use crate::log::Lsn;
-use crate::sync::lock;
-use crate::txn::Transactions;
 
 /// \[DESIGN\] The bytes read from an export's file at a time.
 const PIECE: usize = 1 << 20;
@@ -84,27 +81,7 @@ impl Database {
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
         let opening = self.opening()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files takes an export"))?;
         let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files takes an export"))?;
-        let current = self.snapshot()?;
-        if current.tx.held().is_none() {
-            return Err(api("[DESIGN] RULES.md D57: a database serving is deposed before it takes an export"));
-        }
-        let retired = current.tx.held() == Some(crate::txn::Held::Retired);
-        {
-            // No checkpoint nor maintenance of the service ending meanwhile.
-            let _checkpoint = files.checkpointer.taking.take("a checkpoint")?;
-            let _maintenance = self.background().maintenance_turn.take("maintenance")?;
-            lock(&files.held)?.take();
-            let fresh = State {
-                generation: current.generation.saturating_add(1),
-                tx: Arc::new(Transactions::default()),
-                // The system tables registered since it was first opened
-                // (a replica's REPLICAS) are the handle's, kept.
-                system: current.system.clone(),
-                ..(*opening.state).clone()
-            };
-            drop(current);
-            self.restart_service(fresh)?;
-        }
+        let retired = self.end_service(&opening, &files, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
         clear_state_files(&**fs, dir)?;
         write_files(&**fs, dir, &mut *source)?;

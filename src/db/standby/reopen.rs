@@ -26,6 +26,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::super::files::DatabaseFiles;
 use super::super::files::{Mode, OpenOptions};
 use super::super::formats::FileFormats;
 use super::super::image::Image;
@@ -161,34 +162,45 @@ impl Database {
     pub(in crate::db) fn reopen_in_place(&self) -> Result<Lsn> {
         let opening = self.opening()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files is opened again"))?;
         let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files is opened again"))?;
-        let current = self.snapshot()?;
-        if current.tx.held().is_none() {
-            return Err(api("[DESIGN] RULES.md D57: a database serving is deposed before it is opened again"));
-        }
-        let retired = current.tx.held() == Some(Held::Retired);
-        {
-            // No checkpoint nor maintenance of the service ending meanwhile.
-            let _checkpoint = files.checkpointer.taking.take("a checkpoint")?;
-            let _maintenance = self.background().maintenance_turn.take("maintenance")?;
-            lock(&files.held)?.take();
-            let fresh = State {
-                generation: current.generation.saturating_add(1),
-                tx: Arc::new(Transactions::default()),
-                // Its counters as the log replayed anew sets them.
-                sequences: Arc::default(),
-                // The system tables registered since it was first opened
-                // (a replica's REPLICAS) are the handle's, kept.
-                system: current.system.clone(),
-                ..(*opening.state).clone()
-            };
-            drop(current);
-            self.restart_service(fresh)?;
-        }
+        let retired = self.end_service(&opening, &files, "it is opened again")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
         let holds = self.follow_committed()?;
         self.stay_retired(retired)?;
         self.service_opened();
         Ok(holds)
+    }
+
+    /// Ends its service in place and begins another over `opening`'s state,
+    /// the one it was first opened with. The new service starts with no
+    /// transactions, and its sequences' counters are those the log replayed
+    /// anew sets. The system tables registered since it was first opened (a
+    /// replica's REPLICAS) are the handle's, and are kept. Returns whether
+    /// it was retired. `deed` says what ends the service, for the refusal.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
+    /// cannot be taken.
+    pub(in crate::db) fn end_service(&self, opening: &Opening, files: &DatabaseFiles, deed: &str) -> Result<bool> {
+        let current = self.snapshot()?;
+        if current.tx.held().is_none() {
+            return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
+        }
+        let retired = current.tx.held() == Some(Held::Retired);
+        // No checkpoint nor maintenance of the service ending meanwhile.
+        let _checkpoint = files.checkpointer.taking.take("a checkpoint")?;
+        let _maintenance = self.background().maintenance_turn.take("maintenance")?;
+        lock(&files.held)?.take();
+        let fresh = State {
+            generation: current.generation.saturating_add(1),
+            tx: Arc::new(Transactions::default()),
+            sequences: Arc::default(),
+            system: current.system.clone(),
+            ..(*opening.state).clone()
+        };
+        drop(current);
+        self.restart_service(fresh)?;
+        Ok(retired)
     }
 
     /// Retired before, the database is retired still. Its replica was
