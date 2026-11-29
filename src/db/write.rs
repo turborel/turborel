@@ -392,7 +392,10 @@ impl Session {
         if bound.columns.len() != target.object.len() {
             let (n, m) = (bound.columns.len(), target.object.len());
             let failed = rule(format!("[X3.135-1986 §8.7 SR5; ISO/IEC 9075:1992 §13.8 SR5] a query of degree {n} for {m} columns"));
-            return Err(degree_at(query, m).map_or(failed.clone(), |at| failed.or_at(at)));
+            return Err(match degree_at(query, m) {
+                Some(at) => failed.or_at(at),
+                None => failed,
+            });
         }
         // [X3.135-1986 §8.7 SR6] An error is placed at its select list item,
         // if written. A <table value constructor>'s values are checked as bound.
