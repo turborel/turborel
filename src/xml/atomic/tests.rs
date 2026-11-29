@@ -236,7 +236,9 @@ fn the_built_in_types_and_their_derivation() {
 /// the lexical forms of the other primitive types. A duration is of any
 /// components, written as XQuery writes it. The Gregorian types have
 /// their fields checked as a date's. Base64 is in groups of four, spaces
-/// ignored, padded at the end alone. Any string is a URI.
+/// ignored, padded at the end alone, of no bits set past its last octet.
+/// That is a regression test, for `QR==` and `AQJ=` were read with those
+/// bits dropped. Any string is a URI.
 #[test]
 fn other_primitive_types_lexical_forms() {
     let cases = [
@@ -266,6 +268,9 @@ fn other_primitive_types_lexical_forms() {
         ("A===", AtomicType::Base64Binary, "err:FORG0001"),
         ("AQ==AQID", AtomicType::Base64Binary, "err:FORG0001"),
         ("AQI", AtomicType::Base64Binary, "err:FORG0001"),
+        ("QR==", AtomicType::Base64Binary, "err:FORG0001"),
+        ("AQJ=", AtomicType::Base64Binary, "err:FORG0001"),
+        ("AQI=", AtomicType::Base64Binary, "AQI="),
         (" a b ", AtomicType::AnyUri, "a b"),
     ];
     for (text, to, expected) in cases {
