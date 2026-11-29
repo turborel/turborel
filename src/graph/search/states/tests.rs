@@ -10,12 +10,12 @@ use super::*;
 fn dense_arrays_are_counted_as_they_grow() {
     let mut states = States { dense: Some(Dense::default()), ..States::default() };
     let row = 1_000_000_u64;
-    let (far, fresh) = states.node(ElementId::new(0, row), Vec::new());
-    assert!(fresh);
+    let (far, far_new) = states.node(ElementId::new(0, row), Vec::new());
+    assert!(far_new);
     let grown = usize::try_from(row).unwrap().checked_mul(size_of::<u32>()).unwrap();
     let counted = states.bytes(far);
     assert!(counted >= STATE_BYTES.checked_add(grown).unwrap(), "{counted}");
-    let (near, fresh) = states.node(ElementId::new(0, 1), Vec::new());
-    assert!(fresh);
+    let (near, near_new) = states.node(ElementId::new(0, 1), Vec::new());
+    assert!(near_new);
     assert_eq!(states.bytes(near), STATE_BYTES);
 }
