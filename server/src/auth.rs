@@ -16,6 +16,10 @@ pub enum Origin {
     /// A client of a Unix socket, or of a named pipe on Windows, so one on
     /// this machine.
     Local,
+    /// A client a host plug-in relays without naming its address. Nothing
+    /// says where it is, so it is not taken as one of this machine
+    /// (RULES.md D254).
+    Relayed,
 }
 
 /// Who connected. It says where from, and whether what it sends is kept
@@ -58,12 +62,19 @@ impl Peer {
         Peer { origin: Origin::Local, secure: true, certificate: None, end_point: None, exporter: None }
     }
 
+    /// A client a host plug-in relays without naming its address. It is not
+    /// secure, as nothing says how its bytes came.
+    pub fn relayed() -> Peer {
+        Peer { origin: Origin::Relayed, secure: false, certificate: None, end_point: None, exporter: None }
+    }
+
     /// Where from, as the server shows and tells it. That is its address,
     /// or `local`.
     pub fn name(&self) -> String {
         match self.origin {
             Origin::Tcp(address) => address.to_string(),
             Origin::Local => "local".to_owned(),
+            Origin::Relayed => "relayed".to_owned(),
         }
     }
 
@@ -74,6 +85,7 @@ impl Peer {
         match self.origin {
             Origin::Tcp(address) => address.ip().to_canonical().is_loopback(),
             Origin::Local => true,
+            Origin::Relayed => false,
         }
     }
 }
@@ -175,6 +187,8 @@ mod tests {
         assert!(Peer::local().is_local() && Peer::local().secure);
         assert!(!Peer::tcp("127.0.0.1:1".parse().unwrap()).secure, "not secured yet");
         assert_eq!((Peer::tcp("[::1]:9".parse().unwrap()).name(), Peer::local().name()), ("[::1]:9".to_owned(), "local".to_owned()));
+        assert!(!Peer::relayed().is_local() && !Peer::relayed().secure, "a relayed client is from nowhere known");
+        assert_eq!(Peer::relayed().name(), "relayed");
     }
 
     /// Verifies: [DESIGN] RULES.md D42. Trust accepts a named user from

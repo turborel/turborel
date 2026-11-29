@@ -104,9 +104,16 @@ fn accepted(link: &HostLink, quit: &AtomicBool) -> Result<(HostLease, Peer)> {
             break r.str()?;
         }
     };
-    let mut peer = from.parse::<SocketAddr>().map_or_else(|_| Peer::local(), Peer::tcp);
-    peer.secure = false;
-    Ok((lease, peer))
+    Ok((lease, peer_of(&from)))
+}
+
+/// \[DESIGN\] The client the program names by `from`, a TCP address or
+/// nothing. A client it names no address of is from nowhere known, so it
+/// is not taken as one of this machine, and SERVER.TRUST_LOCAL never
+/// admits it (RULES.md D254). Neither is secure, as nothing says how its
+/// bytes came.
+fn peer_of(from: &str) -> Peer {
+    from.parse::<SocketAddr>().map_or_else(|_| Peer::relayed(), Peer::tcp)
 }
 
 /// Relays a connection's bytes until either side closes.
@@ -166,3 +173,25 @@ impl AsyncWrite for Relayed {
 }
 
 impl Transport for Relayed {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::{Authenticator, Step, Trust};
+
+    /// Verifies: [DESIGN] RULES.md D254, D42. A client a host plug-in
+    /// relays is from the TCP address the program names, and is not
+    /// secure. One the program names no address of is not taken as of
+    /// this machine, so trust refuses it. Regression test (R-TEST-7). It
+    /// was taken as a local socket's client, so trust admitted any user
+    /// it named.
+    #[test]
+    fn a_relayed_client_of_no_address_is_not_of_this_machine() {
+        let named = peer_of("192.0.2.7:5000");
+        assert_eq!((named.name(), named.is_local(), named.secure), ("192.0.2.7:5000".to_owned(), false, false));
+        assert!(peer_of("127.0.0.1:9").is_local(), "a loopback address the program names is this machine's");
+        let unnamed = peer_of("");
+        assert!(!unnamed.is_local() && !unnamed.secure, "{}", unnamed.name());
+        assert!(matches!(Trust.begin("X", &unnamed).step(b""), Step::Refuse(_)), "trust admits no one from nowhere known");
+    }
+}

@@ -49,6 +49,8 @@ enum Source {
     Address(IpAddr),
     /// A Unix socket's or a named pipe's clients.
     Local,
+    /// The clients a host plug-in relays without naming their addresses.
+    Relayed,
 }
 
 impl Source {
@@ -62,6 +64,7 @@ impl Source {
                 }
             },
             Origin::Local => Source::Local,
+            Origin::Relayed => Source::Relayed,
         }
     }
 }
