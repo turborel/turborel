@@ -26551,8 +26551,7 @@ reader falls back to the text's chunks where a group has no lane, so
 the results would be the same. The lane is written anyway.
 
 Of a column whose every chunk is a dictionary, the lane makes a
-comparison with the empty string faster, as measured on one table loaded
-with lanes and without. The lane is read many thousand rows a page and
+comparison with the empty string cost less. The lane is read many thousand rows a page and
 proves or passes over whole parts by its bounds, where a dictionary
 chunk holds a few hundred rows and must be opened to give its codes. A
 text zone's bounds cannot stand in, as they are compared padded and the
