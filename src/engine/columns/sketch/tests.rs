@@ -1,5 +1,5 @@
-//! Unit tests of column sketches (`sketch.rs`): the order of padded texts,
-//! the edges drawn and the codes given, and a group's sketches written and
+//! Unit tests of column sketches (`sketch.rs`). They test the order of
+//! padded texts, the edges drawn and the codes given, and a group's sketches written and
 //! read back.
 
 use std::borrow::Cow;
@@ -36,7 +36,7 @@ fn file() -> (Arc<BufferPool>, FileId) {
     memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
 }
 
-/// A text of many values, as a column of web addresses holds: every
+/// A text of many values, as a column of web addresses holds, every
 /// seventeenth null, every fifth one address, some ending in spaces.
 fn url(n: u32) -> Value {
     if n.is_multiple_of(17) {
@@ -58,7 +58,7 @@ fn row(n: u32) -> Row {
     ]
 }
 
-/// Verifies: [DESIGN] RULES.md D525, texts ordered padded: of texts with
+/// Verifies: [DESIGN] RULES.md D525, texts ordered padded. Of texts with
 /// trailing spaces, a tab, one not ASCII, one below a space and the empty
 /// one, each pair orders by bytes as `compare_strings` orders it.
 #[test]
@@ -89,12 +89,12 @@ fn bins_order_as_values(edges: &Edges, values: &[&Value], more: &[&str]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D525, edges and codes: of a column of few
-/// values, each an edge and a point; of one of many, at most 255 codes,
-/// the most frequent value a point, codes in the order of the values,
-/// equal values one code, and each code's bin ordering against every
-/// constant, an edge, a value or one of none, as its values do; edges out
-/// of order or of too many codes refused.
+/// Verifies: [DESIGN] RULES.md D525, edges and codes. Of a column of few
+/// values, each is an edge and a point. One of many has at most 255 codes,
+/// the most frequent value a point, and codes in the order of the values.
+/// Equal values have one code. Each code's bin orders against every
+/// constant, an edge, a value or one of none, as its values do. Edges out
+/// of order or of too many codes are refused.
 #[test]
 fn codes_order_as_their_values() {
     let few: Vec<Value> = (0_u32..1000).map(|n| Value::Char(format!("w{}", n % 40).into())).collect();
@@ -135,11 +135,11 @@ fn group(pages: &Pages<'_, Plain>, named: &[usize]) -> Group {
     Group::write(pages, &TYPES, (&ids, &all), (&[], &[], named)).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D525, COLUMNSTORE.SKETCH: of the columns
+/// Verifies: [DESIGN] RULES.md D525, COLUMNSTORE.SKETCH. Of the columns
 /// named, only a VARCHAR coded by symbols gets a sketch, not a key, a
-/// dictionary's texts nor a CHARACTER string; each part of it has codes,
-/// read back from the header with its edges; the codes a scan reads of a
-/// run over parts are each value's; a group of pages too small for a
+/// dictionary's texts nor a CHARACTER string. Each part of it has codes,
+/// read back from the header with its edges. The codes a scan reads of a
+/// run over parts are each value's. A group of pages too small for a
 /// part's codes, or of no column named, has none.
 #[test]
 fn groups_keep_sketches_of_texts_coded_by_symbols() {
