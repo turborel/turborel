@@ -172,8 +172,12 @@ impl ParenthesizedPath {
         conditions.extend(&self.where_clause);
         prefix_cost(self.prefix.as_ref(), &mut values);
         expression_operands(vec![&self.expression], &mut conditions, &mut values);
-        conditions.into_iter().for_each(|c| c.for_each_subquery(f));
-        values.into_iter().for_each(|v| v.for_each_subquery(f));
+        for c in conditions {
+            c.for_each_subquery(f);
+        }
+        for v in values {
+            v.for_each_subquery(f);
+        }
     }
 }
 
