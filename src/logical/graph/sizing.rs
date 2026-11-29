@@ -1,6 +1,6 @@
 //! \[DESIGN\] What EXPLAIN of a GRAPH_TABLE shows its searches chosen by
-//! (`graph/search/choice.rs`): its element tables' rows as the binder
-//! found them, and the settings of the workers. The executor chooses
+//! (`graph/search/choice.rs`). These are its element tables' rows as the
+//! binder found them, and the settings of the workers. The executor chooses
 //! again as it runs, of the rows then, so the two agree unless the tables
 //! change between.
 

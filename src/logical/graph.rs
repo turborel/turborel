@@ -1,17 +1,17 @@
-//! \[EXTENSION\] A GRAPH_TABLE bound [GS §8, §14]: what its search reads
-//! of the graph's element tables, its path patterns as the binder hands
-//! them to path search, the element variables and the values its
+//! \[EXTENSION\] A GRAPH_TABLE bound [GS §8, §14]. It holds what its search
+//! reads of the graph's element tables, its path patterns as the binder
+//! hands them to path search, the element variables and the values its
 //! conditions and COLUMNS are expressions over, and its rows clause.
 //!
-//! Its conditions and columns are expressions over one row, its match
-//! row: each element variable's columns, its properties then the hidden
-//! columns of its identity (`VERTEX_COLUMNS`, `EDGE_COLUMNS`), then the
-//! values computed of a match (`GraphValue`), then its operands, what it
-//! reads of the rows before it and of enclosing queries, which the plan
-//! evaluates of each row of its input (`Unnest::collections`). So it is
-//! planned as a lateral derived table is.
+//! Its conditions and columns are expressions over one row, its match row.
+//! The row holds each element variable's columns, its properties then the
+//! hidden columns of its identity (`VERTEX_COLUMNS`, `EDGE_COLUMNS`). Then
+//! come the values computed of a match (`GraphValue`), then its operands.
+//! The operands are what it reads of the rows before it and of enclosing
+//! queries, which the plan evaluates of each row of its input
+//! (`Unnest::collections`). So it is planned as a lateral derived table is.
 //!
-//! Citations: `[GS §n]` is the property graph implementation standard;
+//! `[GS §n]` cites the property graph implementation standard, and
 //! `[P1 §n]` Deutsch et al., "Graph Pattern Matching in GQL and SQL/PGQ"
 //! (arXiv 2112.06217).
 
@@ -38,12 +38,12 @@ pub use identity::{ElementIdentity, IDENTITY_LENGTH, IdentityJson, element_text,
 pub use indexes::Pruning;
 pub use sizing::GraphSizing;
 
-/// The hidden columns of a vertex variable, after its properties: its
-/// element identity and the number of its element table.
+/// The hidden columns of a vertex variable, after its properties. They are
+/// its element identity and the number of its element table.
 pub const VERTEX_COLUMNS: usize = 2;
 
-/// The hidden columns of an edge variable, after its properties: its
-/// identity, its element table's number, its source's and destination's
+/// The hidden columns of an edge variable, after its properties. They are
+/// its identity, its element table's number, its source's and destination's
 /// identities, and whether it is directed.
 pub const EDGE_COLUMNS: usize = 5;
 
@@ -98,13 +98,13 @@ pub enum ElementRead {
     /// A base table, read as the statement's transaction sees it, a row
     /// by its id, and its edges through an adjacency index if it has one.
     Stored,
-    /// A view, or a table read FOR SYSTEM_TIME: the rows of this plan,
-    /// held for the statement, numbered as read. Its `Expr::Outer` slots
-    /// are the GRAPH_TABLE's operands.
+    /// A view, or a table read FOR SYSTEM_TIME. It is read as the rows of
+    /// this plan, held for the statement, numbered as read. Its
+    /// `Expr::Outer` slots are the GRAPH_TABLE's operands.
     Held(LogicalPlan),
 }
 
-/// \[EXTENSION\] The end of an edge table: its vertex table, the edge's
+/// \[EXTENSION\] The end of an edge table, as its vertex table, the edge's
 /// columns and the vertex's columns they match.
 #[derive(Debug, Clone)]
 pub struct EndShape {
@@ -173,18 +173,18 @@ impl ElementSource {
     }
 }
 
-/// \[EXTENSION\] An element variable [GS §6.6]: where its columns are in
-/// the match row, and how they are made of a row of each element table it
-/// may bind.
+/// \[EXTENSION\] An element variable [GS §6.6]. It holds where its columns
+/// are in the match row, and how they are made of a row of each element
+/// table it may bind.
 #[derive(Debug, Clone)]
 pub struct VarShape {
-    /// Its name; an anonymous element's is made by normalization.
+    /// Its name. An anonymous element's is made by normalization.
     pub name: String,
     /// Whether it binds edges.
     pub edge: bool,
     /// Its first column in the match row.
     pub offset: usize,
-    /// Its columns: its properties, then its hidden columns.
+    /// Its columns, its properties then its hidden columns.
     pub width: usize,
     /// Of each element table it may bind, the number and the expressions
     /// of its columns over a row of it.
@@ -201,8 +201,8 @@ impl VarShape {
 }
 
 /// \[DESIGN\] The element variable of a test marking where a subpath
-/// variable's subpath begins or ends [GS §6.4]: none, so the vertex there
-/// is bound to a variable of the path pattern alone, which no column
+/// variable's subpath begins or ends [GS §6.4]. It is none, so the vertex
+/// there is bound to a variable of the path pattern alone, which no column
 /// holds.
 pub const SUBPATH_MARK: usize = usize::MAX;
 
@@ -233,14 +233,14 @@ pub enum PatternShape {
     Union(Vec<PatternShape>),
     /// `|+|`.
     Alternation(Vec<PatternShape>),
-    /// A quantified pattern: its least and most iterations.
+    /// A quantified pattern, with its least and most iterations.
     Quantified(Box<PatternShape>, u32, Option<u32>),
     /// A parenthesized path pattern, its restrictor and prefilter.
     Group(Restrictor, Box<PatternShape>, Option<usize>),
 }
 
-/// \[EXTENSION\] A prefilter: its condition over the match row, the
-/// element variable of the element it tests, if any, and the variables
+/// \[EXTENSION\] A prefilter. It holds its condition over the match row,
+/// the element variable of the element it tests, if any, and the variables
 /// it reads.
 #[derive(Debug, Clone)]
 pub struct Prefilter {
@@ -252,9 +252,9 @@ pub struct Prefilter {
     /// pattern.
     pub reads: Vec<(usize, VarId)>,
     /// The slots it computes, each with the number in the path pattern
-    /// of its variable: of a set function, over the elements the variable
-    /// is bound to within the parenthesized path pattern [P1 §4.4]; of
-    /// PREV or FIRST, of its binding in an iteration before [GS §11.1].
+    /// of its variable. A set function's is over the elements the variable
+    /// is bound to within the parenthesized path pattern [P1 §4.4]. PREV or
+    /// FIRST's is of its binding in an iteration before [GS §11.1].
     /// A slot of no variable of its path pattern has `VarId::MAX`.
     pub slots: Vec<(usize, VarId)>,
     /// The path pattern it is of.
@@ -267,8 +267,8 @@ pub struct Prefilter {
     pub across: Vec<usize>,
 }
 
-/// \[EXTENSION\] The COST of a CHEAPEST selector [GS §7.2]: an expression
-/// over the match row, the edge followed read as `var`.
+/// \[EXTENSION\] The COST of a CHEAPEST selector [GS §7.2]. It is an
+/// expression over the match row, the edge followed read as `var`.
 #[derive(Debug, Clone)]
 pub struct CostShape {
     /// The edge variable it reads, if any.
@@ -280,7 +280,7 @@ pub struct CostShape {
 /// \[EXTENSION\] A path pattern, bound.
 #[derive(Debug, Clone)]
 pub struct PathShape {
-    /// Its variables: each name, whether an edge's, and its element
+    /// Its variables, each a name, whether it is an edge's, and its element
     /// variable.
     pub variables: Vec<(String, bool, usize)>,
     /// Its selector.
@@ -377,8 +377,8 @@ pub enum GraphValue {
         span: Option<(VarId, VarId)>,
     },
     /// \[GS §11.1\] PREV or FIRST of an element variable, of a prefilter
-    /// within a quantified pattern: its element's identity, or one of its
-    /// properties.
+    /// within a quantified pattern. It gives its element's identity, or one
+    /// of its properties.
     Iteration {
         /// The element variable.
         var: usize,
@@ -389,8 +389,8 @@ pub enum GraphValue {
     },
 }
 
-/// \[EXTENSION\] FOR EACH SEGMENT [GS §11.1]: a condition every two
-/// edges one after the other in a path meet.
+/// \[EXTENSION\] FOR EACH SEGMENT [GS §11.1], a condition every two edges
+/// one after the other in a path meet.
 #[derive(Debug, Clone)]
 pub struct SegmentShape {
     /// The path pattern.
@@ -410,9 +410,9 @@ pub struct SegmentShape {
 pub enum RowsShape {
     /// ONE ROW PER MATCH.
     Match,
-    /// ONE ROW PER VERTEX: the element variable bound to each.
+    /// ONE ROW PER VERTEX, with the element variable bound to each.
     Vertex(usize),
-    /// ONE ROW PER STEP: the three element variables of each.
+    /// ONE ROW PER STEP, with the three element variables of each.
     Step(usize, usize, usize),
 }
 
@@ -493,8 +493,9 @@ impl GraphMatch {
         common::earlier_paths(self)
     }
 
-    /// \[GS §16 R16.9\] EXPLAIN of it: each path pattern's search and
-    /// automaton, then its match mode and rows.
+    /// \[GS §16 R16.9\] EXPLAIN of it. It shows each path pattern's search
+    /// and automaton, then its match mode and rows. Writing to a `String`
+    /// cannot fail, so each `write!`'s result is dropped.
     pub fn render(&self) -> String {
         let mut out = format!("Graph table of {} ({} element tables)", self.graph, self.tables.len());
         let empty = InMemoryGraph::new();

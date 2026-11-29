@@ -1,5 +1,5 @@
 //! \[EXTENSION\] [GS §5 R5.1] An element's identity, its element table
-//! and its key, as ELEMENT_ID gives it: the canonical JSON text
+//! and its key, as ELEMENT_ID gives it. It is the canonical JSON text
 //! `{"table":"ACCOUNT","key":[6]}`, its table the element table's alias
 //! and its key the values of its key's columns in order. Two elements are
 //! one exactly when their identities are equal strings, so SAME,
@@ -20,13 +20,13 @@ const TABLE_MEMBER: &str = "table";
 /// The member of an identity holding its key.
 const KEY_MEMBER: &str = "key";
 
-/// The type of an identity: CHARACTER VARYING.
+/// The type of an identity, CHARACTER VARYING.
 pub fn identity_type() -> DataType {
     DataType::Varying { length: IDENTITY_LENGTH, units: CharUnits::Characters }
 }
 
-/// The JSON item of `value`, a key's: its scalar, or its text if it is of
-/// a type no SQL/JSON scalar has.
+/// The JSON item of `value`, a key's. It is its scalar, or its text if it
+/// is of a type no SQL/JSON scalar has.
 fn key_item(value: &Value) -> Item {
     if value.is_null() {
         return Item::Null;
@@ -54,8 +54,8 @@ pub fn identity_text(alias: &str, key: &[Value]) -> Result<String> {
 }
 
 /// The identity of the element of element table `alias` whose key is
-/// `key`, as its text; of a node or edge table's element, if `native`,
-/// its pseudo-column `$NODE_ID` or `$EDGE_ID`, its key, so a variable's
+/// `key`, as its text. Of a node or edge table's element, if `native`, it
+/// is its pseudo-column `$NODE_ID` or `$EDGE_ID`, its key, so a variable's
 /// `$NODE_ID` is its row's [GS §4.2, R5.1].
 ///
 /// # Errors
@@ -69,7 +69,7 @@ pub fn element_text(alias: &str, native: bool, key: &[Value]) -> Result<String> 
 }
 
 /// \[EXTENSION\] The identity of an element of one element table, of its
-/// key's values: called by no name, made by the binder alone.
+/// key's values. It is called by no name, and made by the binder alone.
 #[derive(Debug)]
 pub struct ElementIdentity {
     /// The element table's alias.
@@ -88,8 +88,8 @@ impl ScalarFunction for ElementIdentity {
     }
 
     fn call(&self, args: &[Value]) -> Result<Value> {
-        // A key of a null is the identity of no element: an edge's end
-        // whose columns are null joins none (§4.1 R4.2).
+        // A key of a null is the identity of no element. An edge's end
+        // whose columns are null joins none, as a null equals no key.
         if args.iter().any(Value::is_null) {
             return Ok(Value::Null);
         }
@@ -97,7 +97,7 @@ impl ScalarFunction for ElementIdentity {
     }
 }
 
-/// \[EXTENSION\] VERTEX_ID and EDGE_ID: an identity as a JSON value.
+/// \[EXTENSION\] VERTEX_ID and EDGE_ID, an identity as a JSON value.
 #[derive(Debug)]
 pub struct IdentityJson;
 
