@@ -175,11 +175,11 @@ impl Session {
             if b.at(variable).is_none() {
                 return Err(SqlError::at(Code::SyntaxRule, *at, format!("[EXTENSION] variable {variable} is not in scope")));
             }
-            let Some(id) = b.id(row, variable).map(str::to_owned) else { continue };
+            let Some(id) = b.id(row, variable) else { continue };
             if graph.open {
-                self.delete_open(graph, &id, kind_of(b, variable), detach)?;
+                self.delete_open(graph, id, kind_of(b, variable), detach)?;
             } else {
-                self.delete_tabled(graph, &id, detach)?;
+                self.delete_tabled(graph, id, detach)?;
             }
         }
         Ok(())
