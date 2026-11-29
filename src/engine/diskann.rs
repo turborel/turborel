@@ -14,7 +14,7 @@
 //! FreshDiskANN updates (Singh, Subramanya, Krishnaswamy and Simhadri,
 //! "FreshDiskANN", arXiv:2105.09613, 2021). These are insertion by search,
 //! prune and back edges, deletion by tombstone, and consolidation. Filtered
-//! search, range search and partitioned graphs are beyond it too.
+//! search and range search are beyond it too.
 //!
 //! The engine is generic. Distances come through `Metric` and compressed
 //! codes through `Quantizer` and `Codes`, so it holds no metric of its
@@ -38,7 +38,6 @@ mod load;
 mod merged;
 mod meta;
 mod node;
-mod partitioned;
 mod prune;
 mod random;
 mod rowmap;
@@ -65,7 +64,6 @@ use frontier::Visited;
 use meta::{Meta, NO_NODE};
 pub use node::{Element, MOST_DEGREE, MOST_DIMENSIONS};
 use node::{Shape, corrupt};
-pub use partitioned::Partitions;
 
 /// \[EXTENSION\] A distance between two vectors of the index's dimensions.
 ///

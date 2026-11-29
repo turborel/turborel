@@ -1,7 +1,7 @@
 //! DiskANN requirements on a seeded clustered dataset. They cover recall@10
 //! against brute force, hop counts, persistence across reopen, tombstones
-//! and consolidation, the merged build, filtered and range search, and
-//! partitions. Every dataset and build is seeded (R-TEST-5).
+//! and consolidation, the merged build, and filtered and range search.
+//! Every dataset and build is seeded (R-TEST-5).
 
 use super::*;
 use crate::disk::encoding::Pipeline;
@@ -13,7 +13,6 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 mod fresh;
 mod guided;
 mod merged;
-mod partitions;
 mod pq;
 mod recall;
 
