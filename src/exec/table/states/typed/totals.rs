@@ -156,25 +156,40 @@ impl Totals {
         }
     }
 
-    /// Adds to its totals and to `counts`, a group each, the integers of
-    /// `ints` at `places` of the rows of groups `groups`, in turn, while
-    /// the column is narrow and each sum fits 64 bits. Gives how many rows
-    /// it took, and whether a null was passed over among them. The row it
-    /// stops at, and those after it, are not taken: every row of a narrow
-    /// column no sum of which leaves 64 bits is, and none of a wide one.
+    /// \[DESIGN\] (RULES.md D1308, D1392) Adds to its totals and to
+    /// `counts`, a group each, the integers of `ints` at `places` of the
+    /// rows of groups `groups`, in turn, while the column is narrow and
+    /// each sum fits 64 bits. The rows of a run of one group, one after
+    /// another, are added in a register and their sum taken into the
+    /// group's total once, so a row does not wait on the one before it
+    /// through memory. Gives how many rows it took, and whether a null was
+    /// passed over among them. The run it stops at, whose sum or whose
+    /// group's total with it leaves 64 bits, and those after it, are not
+    /// taken: every row of a narrow column no sum of which leaves 64 bits
+    /// is, and none of a wide one.
     pub(super) fn fed(&mut self, counts: &mut [i64], ints: &Ints, (places, groups): (&[u32], &[u32])) -> (usize, bool) {
         let Totals::Narrow(totals) = self else { return (0, false) };
-        let mut any = false;
-        for (n, (&at, &g)) in places.iter().zip(groups).enumerate() {
-            let (at, g) = (index(at), index(g));
-            if null_at(ints.nulls.as_ref(), at) {
-                any = true;
-            } else if let (Some(total), Some(held)) = (totals.get_mut(g), counts.get_mut(g)) {
-                let Some(sum) = total.checked_add(ints.units.get(at).copied().unwrap_or(0)) else { return (n, any) };
-                (*total, *held) = (sum, held.saturating_add(1));
+        let (mut any, mut start) = (false, 0_usize);
+        for run in groups.get(..places.len()).unwrap_or(groups).chunk_by(|a, b| a == b) {
+            let end = start.saturating_add(run.len());
+            let (mut sum, mut held) = (0_i64, 0_i64);
+            for &at in places.get(start..end).unwrap_or_default() {
+                let at = index(at);
+                if null_at(ints.nulls.as_ref(), at) {
+                    any = true;
+                    continue;
+                }
+                let Some(more) = sum.checked_add(ints.units.get(at).copied().unwrap_or(0)) else { return (start, any) };
+                (sum, held) = (more, held.saturating_add(1));
             }
+            let g = run.first().map_or(usize::MAX, |&g| index(g));
+            if let (Some(total), Some(count)) = (totals.get_mut(g), counts.get_mut(g)) {
+                let Some(more) = total.checked_add(sum) else { return (start, any) };
+                (*total, *count) = (more, count.saturating_add(held));
+            }
+            start = end;
         }
-        (places.len().min(groups.len()), any)
+        (start, any)
     }
 
     /// Appends the totals of the groups at `places`, 128 bits each

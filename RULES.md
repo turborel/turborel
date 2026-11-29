@@ -885,6 +885,7 @@ verification approach DO-178C expects (§8).
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
+| D1392 | A run of rows of one group is fed to a column of exact states or of counts in one add |
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
 | D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
 
@@ -26890,6 +26891,30 @@ a batch, as before. Every result is the one before this decision. Unit
 tests hold the counts of a table's groups to their rows, of nulls, of
 no group and of COUNT(*) beside COUNT, and the statements of
 COUNT(DISTINCT) on three threads to the counts their rows give.
+
+#### D1392. A run of rows of one group is fed to a column of exact states or of counts in one add
+
+A column of states is fed a batch a function at a time, each row's group
+read of the batch's list once (D356). A sum of many groups added each
+row to its group's total in memory, and a count of COUNT(*) of many
+groups was asked of a closure each row whether its row was null. Rows
+of one group often come one after another, as a key stored as runs or
+a table read in the order of its key gives them (`run_ends`). Each such
+row's add then waited on the store of the one before it. The side
+groups of a pair by a region took about a tenth of the statement's time
+so.
+
+A narrow column of exact totals now adds a run of rows of one group in
+a register, nulls passed over and counted out, and takes the run's sum
+and count into the group's total once (`Totals::fed`). COUNT(*) of
+more groups than lanes take (D1120) adds a run's length to its group's
+count. A run whose sum in the register leaves 64 bits, or whose group's
+total with it does, is not taken, and it and the rows after it are
+added a row at a time as before, where the column widens (D1308). So
+every total, count and form is the one a row at a time gives. Unit
+tests hold rows fed in runs, across nulls, a run whose sum leaves 64
+bits while its group's total does not, and one whose total does, to the
+same rows fed one at a time and to their accumulators.
 
 #### D1405. A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it
 

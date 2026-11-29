@@ -144,6 +144,60 @@ fn totals_fed_past_64_bits_are_their_accumulators() {
     });
 }
 
+/// Rows in runs of one group: a run whose sum fits, a null within it,
+/// one whose sum in a register leaves 64 bits though its group's total
+/// with it does not, one that takes its group's total past them, and
+/// runs of one row between, over more groups than lanes feed.
+const RUNS: [&Rows; 3] = [
+    &[(4, Some(MOST - 3)), (4, Some(2)), (4, None), (4, Some(1)), (9, Some(5)), (2, Some(LEAST + 5)), (9, Some(6))],
+    &[(2, Some(MOST)), (2, Some(10)), (2, None), (4, Some(-1)), (60, Some(3)), (4, Some(-2)), (4, Some(9)), (4, Some(1))],
+    &[(9, Some(-4)), (9, Some(-4)), (61, None), (61, None), (2, Some(1)), (2, Some(1))],
+];
+
+/// Verifies: [DESIGN] (RULES.md D1392, D1308) SUM, AVG, MIN and MAX of
+/// exact integers fed rows in runs of one group, a run's sum added in a
+/// register, give what the same rows fed a row at a time give and what
+/// their accumulator gives, after every batch: each group's result,
+/// written state and the column's form, across nulls, a run whose sum
+/// leaves 64 bits while its group's total stays within them, and one
+/// whose group's total leaves them. COUNT(*) of the rows counts each
+/// group's rows as a row at a time does.
+#[test]
+fn rows_fed_by_runs_are_the_rows_fed_one_at_a_time() {
+    with_runner(|runner| {
+        for name in NAMES {
+            let agg = call(name, Some(WHOLE));
+            let (mut runs, mut rows) = (states_of(&agg, MANY, &[], runner), states_of(&agg, MANY, &[], runner));
+            for (upto, batch) in RUNS.iter().enumerate() {
+                fed(&mut runs, &agg, batch, runner);
+                batch.iter().for_each(|row| fed(&mut rows, &agg, &[*row], runner));
+                let what = format!("{name}, batch {upto}");
+                same(&runs, &alone(&agg, MANY, &RUNS[..=upto]), &what);
+                for g in 0..MANY {
+                    let (mut by_runs, mut by_rows) = (Vec::new(), Vec::new());
+                    assert_eq!(runs.write(g, &mut by_runs), rows.write(g, &mut by_rows), "{what}: group {g}");
+                    assert_eq!(format!("{:?}", runs.finish(g)), format!("{:?}", rows.finish(g)), "{what}: group {g}");
+                    assert_eq!(by_runs, by_rows, "{what}: group {g} written");
+                }
+                assert_eq!(runs.bytes(), rows.bytes(), "{what}: the form");
+            }
+        }
+        let count = call("COUNT", None);
+        let counted = |batches: &[&Rows]| {
+            let mut states = states_of(&count, MANY, &[], runner);
+            for rows in batches {
+                let places: Vec<u32> = (0..u32::try_from(rows.len()).unwrap()).collect();
+                let pending = Pending { given: places.clone(), read: places, groups: rows.iter().map(|row| row.0).collect() };
+                states.feed((&pending, &count), (&batch_of(rows), &Taken::Count, &None), (&mut Vec::new(), runner)).unwrap();
+            }
+            (0..MANY).map(|g| format!("{:?}", states.finish(g))).collect::<Vec<_>>()
+        };
+        let one_at_a_time: Vec<&Rows> = RUNS.iter().flat_map(|rows| rows.chunks(1)).collect();
+        assert_eq!(counted(&RUNS), counted(&one_at_a_time), "COUNT(*) by runs");
+        assert_ne!(counted(&RUNS)[4], counted(&[])[4], "COUNT(*) of a group's runs counts them");
+    });
+}
+
 /// Verifies: [DESIGN] (RULES.md D1308, D1110, D1300) one column of states
 /// fed nothing takes the states two tables send, one after the other,
 /// the second's groups in another order: a table of narrow totals then
