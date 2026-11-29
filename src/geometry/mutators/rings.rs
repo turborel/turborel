@@ -179,8 +179,20 @@ fn meet(patches: &[Rings], dims: Dims) -> bool {
             }
         }
     }
-    let shared = |i: usize| of.values().any(|at| at.len() > 1 && at.contains(&i));
-    of.values().all(|at| at.len() <= 2) && (patches.len() < 2 || (0..patches.len()).all(shared))
+    let mut shared = vec![patches.len() < 2; patches.len()];
+    for at in of.values() {
+        if at.len() > 2 {
+            return false;
+        }
+        if at.len() == 2 {
+            for &i in at {
+                if let Some(seen) = shared.get_mut(i) {
+                    *seen = true;
+                }
+            }
+        }
+    }
+    shared.into_iter().all(|seen| seen)
 }
 
 /// [§8.5.3, §8.6.7] ST_Patches(ST_Polygon ARRAY), ST_Patches(ST_Triangle
