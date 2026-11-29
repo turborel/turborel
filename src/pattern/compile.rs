@@ -263,8 +263,7 @@ pub(super) fn permutations(n: usize) -> Vec<Vec<usize>> {
 /// Turns `order` into the permutation that follows it lexicographically,
 /// false if it is the last.
 fn next_permutation(order: &mut [usize]) -> bool {
-    let pairs = order.windows(PAIR).collect::<Vec<_>>();
-    let Some(pivot) = pairs.iter().rposition(|w| w.first() < w.get(1)) else { return false };
+    let Some(pivot) = order.windows(PAIR).rposition(|w| w.first() < w.get(1)) else { return false };
     let Some(&low) = order.get(pivot) else { return false };
     let Some(swap) = order.iter().rposition(|&x| x > low) else { return false };
     order.swap(pivot, swap);
