@@ -1,8 +1,8 @@
 //! Subqueries of existence and quantified comparisons made mark joins
-//! (RULES.md D640 to D643): each query's rows are those of the subquery
-//! run for each row, and of the subquery unnested as an outer join of
-//! counted bindings, by batches and row by row, held in memory and
-//! spilled.
+//! (RULES.md D640 to D643). Each query's rows are those of the subquery
+//! run for each row. They are also those of the subquery unnested as an
+//! outer join of counted bindings, by batches and row by row, held in
+//! memory and spilled.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -98,12 +98,12 @@ fn checked(db: &Database, s: &Session, spilled: bool) {
 
 /// Verifies: [X3.135-1986 §5.16 GR2, §5.17 GR2; ISO/IEC 9075:1992 §8.7
 /// GR2, §8.12 GR2] (RULES.md D640, D641, D642, D643) every form made a
-/// mark join, EXISTS and quantified comparisons under OR and NOT, in a
-/// select list, in CASE and in HAVING, shows it in EXPLAIN and has the
-/// rows the subquery has run for each row, and unnested as an outer join
-/// of counted bindings: over random tables of nulls, duplicates and
-/// trailing spaces, with indexes and without, by batches and row by row,
-/// and with a work area at its least.
+/// mark join shows it in EXPLAIN. The forms are EXISTS and quantified
+/// comparisons under OR and NOT, in a select list, in CASE and in HAVING.
+/// Each has the rows the subquery has run for each row, and unnested as an
+/// outer join of counted bindings. This holds over random tables of nulls,
+/// duplicates and trailing spaces, with indexes and without, by batches and
+/// row by row, and with a work area at its least.
 #[test]
 fn mark_joins_match_the_subqueries() {
     for seed in [0x3A2C_0000_0000_0001, 0x3A2C_0000_0000_0002, 0x3A2C_0000_0000_0003] {
@@ -120,14 +120,14 @@ fn mark_joins_match_the_subqueries() {
 }
 
 /// Verifies: [X3.135-1986 §5.16 GR2, §5.17 GR2; ISO/IEC 9075:1992 §8.2
-/// GR7a, b, g, m, §8.7 GR2] (RULES.md D642) a mark's three values with nulls on
-/// each side and right sides empty: IN is true of an equal value, unknown
-/// of a null among the values or of a null value of a set not empty,
-/// false of an empty set even of a null value; NOT IN and <> ALL their
-/// negations; a row's IN false where one value differs, though another is
-/// null, and unknown where none differs but one is null; EXISTS true or
-/// false alone. Each as the subquery run for each
-/// row gives it, the rule on and off, held in memory and spilled.
+/// GR7a, b, g, m, §8.7 GR2] (RULES.md D642) a mark's three values, with
+/// nulls on each side and right sides empty. IN is true of an equal value.
+/// It is unknown of a null among the values, or of a null value of a set
+/// not empty. It is false of an empty set, even of a null value. NOT IN and
+/// <> ALL are their negations. A row's IN is false where one value differs,
+/// though another is null, and unknown where none differs but one is null.
+/// EXISTS is true or false alone. Each is as the subquery run for each row
+/// gives it, the rule on and off, held in memory and spilled.
 #[test]
 fn marks_of_nulls_and_empty_sets() {
     let db = Database::new();
@@ -167,7 +167,7 @@ fn marks_of_nulls_and_empty_sets() {
         ),
     ];
     marked_as(&db, &s, &all, cases);
-    // Rows of keys and values no row of R has: none changes a mark, and
+    // Rows of keys and values no row of R has. None changes a mark, and
     // past a work area at its least the held rows spill.
     let filler: Vec<String> = (0..2_000).map(|n| format!("({}, {})", 100 + n, 1_000 + n)).collect();
     s.run(&format!("INSERT INTO S VALUES {}", filler.join(", "))).unwrap();
@@ -190,11 +190,13 @@ fn marked_as(db: &Database, s: &Session, all: &[&str; 8], cases: &[(&str, [&str;
 }
 
 /// Verifies: [DESIGN] (RULES.md D641) with OPTIMIZER.MARK_JOINS OFF no
-/// mark join is made and the subquery is unnested as before, an outer
-/// join of each binding's counted rows; a subquery that can raise, which a
-/// mark join may leave unread or read for bindings no row has, a value
-/// compared that can raise where a CASE may leave it unevaluated, and a
-/// subquery uncorrelated, which the executor reads once, are made none.
+/// mark join is made, and the subquery is unnested as an outer join of
+/// each binding's counted rows. None is made of a subquery that can raise,
+/// which a mark join may leave unread or read for bindings no row has. None
+/// is made of a compared value that can raise where a CASE may leave it
+/// unevaluated, of an uncorrelated subquery, which the executor reads once,
+/// or of an EXISTS alone in a WHERE clause, which is a semi join. Each
+/// has the rows it has nested.
 #[test]
 fn mark_joins_switched_off_and_refused() {
     let db = random_tables(4);

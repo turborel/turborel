@@ -1,6 +1,6 @@
-//! Datetimes [ISO/IEC 9075:1992 §4.5.1, §6.1]: DATE, TIME and TIMESTAMP,
-//! with time zone or not, their literals, the datetime value functions,
-//! assignment, comparison, CAST, EXTRACT and defaults.
+//! Datetimes [ISO/IEC 9075:1992 §4.5.1, §6.1]. The tests cover DATE, TIME
+//! and TIMESTAMP, with time zone or not, their literals, the datetime
+//! value functions, assignment, comparison, CAST, EXTRACT and defaults.
 
 use std::sync::Arc;
 
@@ -55,9 +55,9 @@ fn the_datetime_types_6_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.3 SR15-SR18, SR21, SR22;
-/// §6.1 GR6; ISO/IEC 9075-2:2023 §5.3 SR43] a datetime literal is DATE, TIME or TIMESTAMP, then its
-/// string, of four digits of year and two of each other field, valid in
-/// the calendar, its displacement from -12:59 to +14:00, of as many
+/// §6.1 GR6; ISO/IEC 9075-2:2023 §5.3 SR43] a datetime literal is DATE,
+/// TIME or TIMESTAMP, then its string, of four digits of year and two of
+/// each other field, valid in the calendar, its displacement from -12:59 to +14:00, of as many
 /// digits of fraction as written; one invalid is refused (SQLCODE -103);
 /// one whose instant leaves the years 0001 to 9999 is refused with
 /// SQLSTATE 22007.
@@ -147,9 +147,10 @@ fn datetimes_compare_8_2() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.8 GR1-GR3, SR1; §4.5.1]
 /// CURRENT_DATE, CURRENT_TIME and CURRENT_TIMESTAMP are the clock's
 /// instant, of a type WITH TIME ZONE, in the session's displacement,
-/// SESSION.TIME_ZONE, of the precision written; a time or timestamp without time
-/// zone is kept in UTC, so it shows in the session's displacement [§6.1
-/// SR5]; SESSION.TIME_ZONE takes a displacement from -12:59 to +14:00.
+/// SESSION.TIME_ZONE, of the precision written. A time or timestamp
+/// without time zone is kept in UTC, so it shows in the session's
+/// displacement [§6.1 GR5]. SESSION.TIME_ZONE takes a displacement from
+/// -12:59 to +14:00.
 #[test]
 fn current_datetimes_6_8() {
     let db = datetimes();
@@ -256,7 +257,7 @@ fn datetime_defaults_11_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.12, §6.14, §6.15; §6.5]
-/// arithmetic on a datetime is with an interval: a datetime with a number,
+/// arithmetic on a datetime is with an interval. A datetime with a number,
 /// a datetime negated, and a difference of datetimes with no interval
 /// qualifier are refused (SQLCODE -103), and SUM and AVG take no datetime.
 #[test]
@@ -268,10 +269,10 @@ fn datetimes_are_no_numbers_6_14() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.7] RULES.md D25: datetimes
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.7] RULES.md D25. Datetimes
 /// of every type, a unique index on a timestamp with time zone, and a
-/// default of CURRENT_DATE are kept: after a crash and after a clean
-/// close; one instant in two displacements is one value of the index.
+/// default of CURRENT_DATE are kept after a crash and after a clean close.
+/// One instant in two displacements is one value of the index.
 #[test]
 fn datetimes_are_kept() {
     let scratch = Scratch::new("datetimes");
@@ -349,11 +350,11 @@ fn defaults_kept(db: &Database) {
     a.rollback().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.3 SR18, §11.5 SR3a v]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.3 SR18, §11.5 SR3a v]. A
 /// default's datetime literal written without a displacement is of the
-/// defining session's, or, a schema defined by the operator, of the
-/// database's SESSION.TIME_ZONE; so it stays after recovery and a checkpoint,
-/// whatever the session reading it.
+/// defining session's, or, in a schema the operator defines, of the
+/// database's SESSION.TIME_ZONE. So it stays after recovery and a
+/// checkpoint, whatever the session reading it.
 #[test]
 fn a_default_takes_the_defining_displacement_5_3() {
     let scratch = Scratch::new("datetime-defaults");
@@ -380,11 +381,12 @@ fn run_refused(s: &Session, sql: &str) -> (i32, String, Option<String>) {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.7.2, §5.3 SR43, §6.1 GR8, §6.42 GR5b
 /// ii 2 A, §19.4 GR1b] the greatest time zone displacement (IL062) is
-/// +14:00, as the standard requires at least: a literal, a string CAST,
-/// a template's TZH, AT TIME ZONE, SET TIME ZONE and SESSION.TIME_ZONE
-/// take it, and a value of it is kept and read back as written; +14:01
-/// is refused by each, SQLSTATE 22009 where a displacement is computed.
-/// Fails without the fix, when the greatest was SQL-92's +13:00.
+/// +14:00, as the standard requires at least. A literal, a string CAST, a
+/// template's TZH, AT TIME ZONE, SET TIME ZONE and SESSION.TIME_ZONE take
+/// it, and a value of it is kept and read back as written. +14:01 is
+/// refused by each, SQLSTATE 22009 where a displacement is computed.
+/// Regression test (R-TEST-7). Without the fix the greatest was the +13:00
+/// of ISO/IEC 9075:1992.
 #[test]
 fn displacement_reaches_plus_14_4_7_2() {
     let db = datetimes();

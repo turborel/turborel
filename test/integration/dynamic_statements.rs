@@ -1,7 +1,7 @@
-//! Dynamic SQL in SQL text [ISO/IEC 9075:1992 §17]: PREPARE, EXECUTE,
-//! EXECUTE IMMEDIATE, DEALLOCATE PREPARE and DESCRIBE, run by a session
-//! with its program's parameters (RULES.md D58); the names of prepared
-//! statements [§5.4], and what each statement refuses.
+//! Dynamic SQL in SQL text [ISO/IEC 9075:1992 §17]. PREPARE, EXECUTE,
+//! EXECUTE IMMEDIATE, DEALLOCATE PREPARE and DESCRIBE are run by a session
+//! with its program's parameters (RULES.md D58). The tests also cover the
+//! names of prepared statements [§5.4], and what each statement refuses.
 
 use turborel::db::{Completion, Session};
 use turborel::error::Code;
@@ -68,12 +68,13 @@ fn extended_statement_names_5_4_17_6() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 SR1, SR2, GR4, GR4q,
 /// §17.7 GR1, §17.10 GR1, GR4, §17.9 GR5a, GR5e] what PREPARE, EXECUTE
-/// and DEALLOCATE PREPARE refuse: a literal for the statement (SQLCODE
-/// -103) or a variable of no character string (-103); a statement that is
-/// not preparable, or has a comment (42000); one not prepared (26000);
-/// COMMIT AND CHAIN, as Feature T261 is not supported (0A000);
-/// dynamic parameters with no using clause (07004), or arguments not one
-/// for each (07001), or of a type not cast to its (07006).
+/// and DEALLOCATE PREPARE refuse. They refuse a literal for the statement
+/// (SQLCODE -103) or a variable of no character string (-103). They refuse
+/// a statement that is not preparable, or has a comment (42000), and one not
+/// prepared (26000). They refuse COMMIT AND CHAIN, as Feature T261 is not
+/// supported (0A000). They refuse dynamic parameters with no using clause
+/// (07004), or arguments not one for each (07001), or of a type not cast to
+/// its (07006).
 #[test]
 fn what_prepare_and_execute_refuse_17_6_17_10() {
     let db = setup();
@@ -216,7 +217,7 @@ fn dynamic_statements_are_not_prepared_17_6() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D45, D58 [ISO/IEC 9075:1992 §17.6 GR2,
-/// GR4q] Regression test (R-TEST-7): the API's prepare, not §17's PREPARE,
+/// GR4q] Regression test (R-TEST-7). The API's prepare, not §17's PREPARE,
 /// takes a statement with a `<comment>`, and a positioned one whose cursor
 /// is not declared yet, which finds it as it runs; PREPARE in SQL text
 /// refuses both (42000, 34000).
@@ -239,9 +240,11 @@ fn the_api_prepare_takes_comments_and_later_cursors_d58() {
     assert_eq!(rows(&s, "SELECT ID FROM T").unwrap(), ["3"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5] Regression test (R-TEST-7):
-/// a `<dynamic parameter specification>` in parentheses before a `<comp
-/// op>`, read twice as the parser backtracks, is one parameter, not two.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5] a `<dynamic
+/// parameter specification>` in parentheses before a `<comp op>` is one
+/// parameter.
+/// Regression test (R-TEST-7). Read twice as the parser backtracked, it was
+/// taken as two parameters.
 #[test]
 fn a_parenthesized_parameter_is_counted_once_17_6() {
     let db = setup();

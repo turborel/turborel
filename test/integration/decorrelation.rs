@@ -1,4 +1,4 @@
-//! Correlated subqueries unnested (RULES.md D310 to D319): each query's
+//! Correlated subqueries unnested (RULES.md D310 to D319). Each query's
 //! rows, or its error, are the same as when each subquery runs for each
 //! binding of its outer references [X3.135-1986 §5.21 GR3, §5.23 GR4].
 
@@ -40,8 +40,8 @@ pub fn both(db: &Database, s: &Session, sql: &str) -> (Result<Vec<String>, Code>
     (unnested, nested)
 }
 
-/// Whether the plan of `sql` is unnested: a rule that unnests applied,
-/// and no subquery left in the plan run.
+/// Whether the plan of `sql` is unnested. A rule that unnests applied,
+/// and no subquery is left in the plan run.
 pub fn unnested(s: &Session, sql: &str) -> bool {
     let plan = s.explain(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e}"));
     let rules = plan.lines().find(|l| l.starts_with("-- rules:")).unwrap_or_default().to_owned();
@@ -50,7 +50,7 @@ pub fn unnested(s: &Session, sql: &str) -> bool {
     applied && !physical.contains("Subquery")
 }
 
-/// Schema A: R (K, V, C) and S (K, W, C), of small values, nulls and
+/// Schema A with R (K, V, C) and S (K, W, C), of small values, nulls and
 /// strings that differ in trailing spaces alone among them.
 pub fn random_tables(seed: u64) -> Database {
     let db = Database::new();
@@ -137,10 +137,10 @@ const QUERIES: &[(&str, bool)] = &[
 /// Verifies: [X3.135-1986 §5.11 GR1, §5.16 GR2, §5.17 GR2, GR3, §5.21 GR3;
 /// ISO/IEC 9075:1992 §7.11 GR1] every correlated form unnested (RULES.md
 /// D310 to D315) has the rows, nulls and trailing spaces among them, or
-/// the condition, it has run for each binding: over random tables of
-/// nulls and duplicates, quantified comparisons of null and empty sets,
-/// COUNT over no row, a scalar subquery of more rows, and errors raised
-/// in the subquery only for the bindings the outer rows have.
+/// the condition, it has run for each binding. This holds over random
+/// tables of nulls and duplicates, quantified comparisons of null and empty
+/// sets, COUNT over no row, and a scalar subquery of more rows. Errors are
+/// raised in the subquery only for the bindings the outer rows have.
 #[test]
 fn unnested_queries_match_nested_ones() {
     for seed in [0x5EED_DEC0_0000_0001, 0x5EED_DEC0_0000_0002, 0x5EED_DEC0_0000_0003] {
@@ -155,10 +155,10 @@ fn unnested_queries_match_nested_ones() {
 }
 
 /// Verifies: [X3.135-1986 §5.16 GR2] a quantified comparison's truth
-/// value of nulls and of no row: NOT IN of a set with a null is unknown,
-/// ALL of none true, SOME of none false; and [ISO/IEC 9075:1992 §7.11 GR1]
-/// a scalar subquery of two rows for a binding an outer row has raises
-/// cardinality violation, unnested as nested.
+/// value of nulls and of no row. NOT IN of a set with a null is unknown,
+/// ALL of none is true, and SOME of none is false. [ISO/IEC 9075:1992
+/// §7.11 GR1] A scalar subquery of two rows for a binding an outer row has
+/// raises cardinality violation, unnested as nested.
 #[test]
 fn nulls_empty_sets_and_cardinality() {
     let db = Database::new();
@@ -186,11 +186,11 @@ fn nulls_empty_sets_and_cardinality() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D317) EXPLAIN shows the unnested plan:
-/// the rule among those applied, the join made and the set functions that
-/// count each binding's rows; with OPTIMIZER.UNNEST_SUBQUERIES OFF the
-/// subquery runs for each binding; a subquery that calls a function that
-/// is not deterministic is left nested.
+/// Verifies: [DESIGN] (RULES.md D317) EXPLAIN shows the unnested plan.
+/// It shows the rule among those applied, the join made and the set
+/// functions that count each binding's rows. With
+/// OPTIMIZER.UNNEST_SUBQUERIES OFF the subquery runs for each binding. A
+/// subquery that calls a function that is not deterministic is left nested.
 #[test]
 fn explain_shows_the_unnested_plan() {
     let db = random_tables(1);

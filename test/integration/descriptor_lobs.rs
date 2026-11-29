@@ -1,8 +1,8 @@
 //! Large objects in SQL descriptor areas [ISO/IEC 9075-2:2023 §20.1 SR6c,
-//! Table 30, §20.5, §20.9]: a CLOB and a BLOB column described, of codes 40
-//! and 30, their lengths, octet lengths and a character one's character
-//! set; their values fetched into an area; and an item set to either type
-//! describing a dynamic parameter's value.
+//! Table 30, §20.5, §20.9]. A CLOB and a BLOB column are described, of codes
+//! 40 and 30, with their lengths, octet lengths and a character one's
+//! character set. Their values are fetched into an area. An item set to
+//! either type describes a dynamic parameter's value.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::params::Params;
@@ -17,7 +17,8 @@ fn field(s: &Session, n: i64, field: &str, target: &str, p: &mut Params) -> Stri
     p.value(target).to_string()
 }
 
-/// Schema A: table L of a CLOB(10) C and a BLOB(20) B, holding ('abc', X'0102').
+/// Schema A with table L of a CLOB(10) C and a BLOB(20) B, holding
+/// ('abc', X'0102').
 fn lobs() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE L (C CLOB(10), B BLOB(20))").unwrap();

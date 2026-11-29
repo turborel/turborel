@@ -1,8 +1,9 @@
 //! The values of distinct types [ISO/IEC 9075-2:2023 §4.9.5, §4.13, §6.13,
-//! §9.2, §9.5; RULES.md D69]: compared within one type alone, ordered and
-//! grouped as their source's, assigned and cast to and from their source
-//! type, refused by every other operator, brought together only with
-//! their own type's, and the elements of arrays.
+//! §9.2, §9.5; RULES.md D69]. They are compared within one type alone, and
+//! ordered and grouped as their source's. They are assigned and cast to and
+//! from their source type, and refused by every other operator. They are
+//! brought together only with their own type's, and may be the elements of
+//! arrays.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -14,10 +15,10 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
     rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
-/// Schema A: MONEY and EUROS, both of NUMERIC(10, 2), TAGS of an array
-/// and FLAG of BOOLEAN; table T of a key K, MONEY P with a UNIQUE
-/// constraint, EUROS E with a btree index, TAGS G and FLAG F, holding
-/// three rows and a fourth of nulls.
+/// Schema A with MONEY and EUROS, both of NUMERIC(10, 2), TAGS of an array
+/// and FLAG of BOOLEAN. Table T has a key K, MONEY P with a UNIQUE
+/// constraint, EUROS E with a btree index, TAGS G and FLAG F. It holds three
+/// rows and a fourth of nulls.
 fn kinds() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -41,10 +42,10 @@ fn kinds() -> (Database, Session) {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.9.5, §8.2 SR3, §11.51 GR2c] values of
 /// a distinct type compare with values of that type alone, through their
-/// source's ordering. MC/DC of comparability, the same type and a source
-/// of no array: MONEY with MONEY compares; MONEY with EUROS, of the same
-/// source, does not; MONEY with its source type does not; TAGS, of an
-/// array, compares with nothing, itself included.
+/// source's ordering. MC/DC of comparability, the same type and a source of
+/// no array, follows. MONEY with MONEY compares. MONEY with EUROS, of the
+/// same source, does not, and MONEY with its source type does not. TAGS, of
+/// an array, compares with nothing, itself included.
 #[test]
 fn compared_within_one_type_4_9_5() {
     let (_db, a) = kinds();
@@ -62,8 +63,8 @@ fn compared_within_one_type_4_9_5() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.9.5, §7.13, §10.9, §11.7] values of a
 /// distinct type of a source of no array are ordered, grouped, made
-/// distinct and kept unique as their source's: ORDER BY, GROUP BY,
-/// DISTINCT, MAX and MIN, COUNT DISTINCT, INTERSECT, and a UNIQUE
+/// distinct and kept unique as their source's. This covers ORDER BY, GROUP
+/// BY, DISTINCT, MAX and MIN, COUNT DISTINCT, INTERSECT, and a UNIQUE
 /// constraint refusing a second equal value. Those of an array source are
 /// neither ordered nor grouped.
 #[test]
@@ -85,14 +86,13 @@ fn ordered_and_grouped_4_9_5() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.2 SR3, §4.13; §9.7] a value is
 /// assigned to a site of a distinct type if it is of that type, or if its
 /// type's precedence list holds the source type's designator and it is
-/// assignable to the source type, then checked as the source type is: an
-/// integer to MONEY, but no character string, FLOAT, or day-time interval
-/// to a type of a year-month interval, none of whose lists holds the
-/// designator. Of every source type a distinct type may have, a type whose
-/// list holds its designator is assignable to it, so assignability decides
-/// nothing alone, and the decision is shown of the list's condition. A
-/// value of a distinct type is assigned to a site of exactly its source
-/// type alone.
+/// assignable to the source type. It is then checked as the source type
+/// is. An integer goes to MONEY. No character string or FLOAT goes to
+/// MONEY, and no day-time interval to a type of a year-month interval,
+/// as none of their lists holds the designator. Every type whose list
+/// holds the designator is assignable to the source, so the list alone
+/// decides. A value of a distinct type is assigned only to a site of
+/// exactly its source type.
 #[test]
 fn assigned_to_and_from_its_source_9_2() {
     let db = money();
@@ -141,10 +141,11 @@ fn cast_to_and_from_its_source_6_13() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.5 SR1, §6.13 SR6, §11.5 SR3, SR4e]
 /// ARRAY[] is of a distinct type whose source type is an array type where
-/// its context gives that type: a value inserted, a CAST, and a column's
-/// default. Regression: it was refused as of no element type, its context's
-/// type being no array type. A column of a distinct type of no collection
-/// type has no default but NULL [SR3b].
+/// its context gives that type. That is a value inserted, a CAST, and a
+/// column's default. A column of a distinct type of no collection type has
+/// no default but NULL [SR3b].
+/// Regression test (R-TEST-7). ARRAY[] was refused as of no element type,
+/// as its context's type is no array type.
 #[test]
 fn an_empty_array_of_a_distinct_type_6_5() {
     let (_db, a) = kinds();
@@ -161,10 +162,10 @@ fn an_empty_array_of_a_distinct_type_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.30 SR3, §6.32, §8.5, §6.36, §10.9;
-/// §4.9.5] no operator but comparison takes a value of a distinct type:
-/// arithmetic, SUM, a string function, LIKE, a boolean operator, an
-/// element reference and CARDINALITY are refused; its value is taken by
-/// FNSDT or a CAST to its source type.
+/// §4.9.5] no operator but comparison takes a value of a distinct type.
+/// Arithmetic, SUM, a string function, LIKE, a boolean operator, an element
+/// reference and CARDINALITY are refused. Its value is taken by FNSDT or a
+/// CAST to its source type.
 #[test]
 fn no_operator_of_its_source_6_30() {
     let (_db, a) = kinds();
@@ -186,9 +187,9 @@ fn no_operator_of_its_source_6_30() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.5 SR3l; §6.12, §6.9, §7.17] values of
-/// a distinct type are brought together only with values of that type:
-/// CASE, COALESCE and UNION of MONEY and MONEY are of MONEY, and of MONEY
-/// and a number refused, as is a VALUES of more than one row that mixes
+/// a distinct type are brought together only with values of that type.
+/// CASE, COALESCE and UNION of MONEY and MONEY are of MONEY. Of MONEY and a
+/// number they are refused, as is a VALUES of more than one row that mixes
 /// them.
 #[test]
 fn brought_together_with_its_own_type_9_5() {
@@ -204,8 +205,8 @@ fn brought_together_with_its_own_type_9_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.10, §6.25, §8.2; S093] an array of a
-/// distinct type holds values of it: an element is of the type, compared
-/// with its values, and arrays of it compared element by element;
+/// distinct type holds values of it. An element is of the type and is
+/// compared with its values. Arrays of it are compared element by element.
 /// ARRAY_AGG makes one.
 #[test]
 fn arrays_of_a_distinct_type_4_10() {

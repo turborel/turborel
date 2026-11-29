@@ -1,8 +1,9 @@
-//! Data types beyond the standard, plug-ins (RULES.md D53): registered,
-//! written in column definitions, CAST and domains, stored, compared, indexed,
-//! spilled, logged and recovered, as a built-in type is; a database whose
-//! files hold one opened only with it registered; a character string
-//! stored in one that takes it; functions declaring arguments of one.
+//! Data types beyond the standard, plug-ins (RULES.md D53). They are
+//! registered, written in column definitions, CAST and domains, stored,
+//! compared, indexed, spilled, logged and recovered, as a built-in type is.
+//! A database whose files hold one is opened only with it registered. A
+//! character string is stored in one that takes it. Functions may declare
+//! arguments of one.
 
 use turborel::db::{Database, OpenOptions};
 use turborel::error::{Code, Result, fail};
@@ -23,7 +24,7 @@ fn cast(n: u8) -> String {
     format!("CAST('{}' AS IDENT)", hex(n))
 }
 
-/// A database with IDENT registered, and schema A: table T of an
+/// A database with IDENT registered, and schema A with table T of an
 /// identifier K, UNIQUE, and a number N.
 fn identified() -> Database {
     let db = Database::new();
@@ -107,7 +108,7 @@ impl SqlType for Named {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D53: a type is registered under a regular
+/// Verifies: [EXTENSION] RULES.md D53. A type is registered under a regular
 /// identifier in upper case, no key word, once.
 #[test]
 fn a_type_is_registered_once_by_its_name() {
@@ -117,12 +118,10 @@ fn a_type_is_registered_once_by_its_name() {
     }
     db.register_type(Box::new(Ident)).unwrap();
     assert_eq!(db.register_type(Box::new(Named("IDENT", None))).err().map(|e| e.code), Some(Code::Api), "twice");
-    // Beside the built-in full-text types (RULES.md D87), VECTOR (D93), the
-    // geometry types (D120), the thirteen linear referencing
-    // types of SQL/MM Spatial §15, ST_TINELEMENT, and its seven other types
-    // of §14, §16 and §17 (D123), and the twelve names of Simple feature
-    // access for geometry types and its three text types (D136), and UUID
-    // (D180).
+    // IDENT stands beside the built-in types. They are the full-text types
+    // (RULES.md D87), VECTOR (D93), UUID (D180), GEOMETRY and the 48 types
+    // named ST_ (D120, D123), and the twelve geometry type names and three
+    // text types of Simple feature access (D136).
     let types = db.types().unwrap();
     let names: Vec<_> = types.names().filter(|n| !n.starts_with("ST_") && *n != "GEOMETRY").collect();
     let simple = ["CURVE", "GEOMCOLLECTION", "LINESTRING", "MULTICURVE", "MULTILINESTRING", "MULTIPOINT", "MULTIPOLYGON"];
@@ -134,7 +133,7 @@ fn a_type_is_registered_once_by_its_name() {
     assert_eq!(types.names().filter(|n| n.starts_with("ST_")).count(), 48);
 }
 
-/// Verifies: [EXTENSION] RULES.md D53: a column of a type beyond the
+/// Verifies: [EXTENSION] RULES.md D53. A column of a type beyond the
 /// standard takes values CAST to it and its DEFAULT, a character string
 /// literal; they compare, order, group and are kept unique, as its kind
 /// says, through an index too; a value of it compares with no other type's.
@@ -191,11 +190,11 @@ fn domain_type(a: &turborel::db::Session, name: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] RULES.md D53; [ISO/IEC 9075:1992 §11.21, §6.10
-/// GR13, §21.2.5] a domain of a type beyond the standard, its name alone:
-/// its default and constraint hold of a column of it and of a CAST to it;
-/// the Information Schema describes it by its kind; a domain's name, a
-/// name no type's, a type in a schema or with parameters it does not take
-/// is refused, and COLLATE as for any domain.
+/// GR13, §21.2.5] a domain of a type beyond the standard, its name alone.
+/// Its default and constraint hold of a column of it and of a CAST to it.
+/// The Information Schema describes it by its kind. A domain's name, a name
+/// no type's, and a type in a schema or with parameters it does not take
+/// are refused, and COLLATE as for any domain.
 #[test]
 fn a_domain_of_a_plug_in_type() {
     let db = identified();
@@ -222,7 +221,7 @@ fn a_domain_of_a_plug_in_type() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D53, D38: with MEMORY.WORK_BYTES at its least,
+/// Verifies: [EXTENSION] RULES.md D53, D38. With MEMORY.WORK_BYTES at its least,
 /// values of a type beyond the standard are sorted and grouped through the
 /// spill area, and read back as they were.
 #[test]
@@ -249,7 +248,7 @@ fn plug_in_values_spill() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D53, D25: a table of a type beyond the
+/// Verifies: [EXTENSION] RULES.md D53, D25. A table of a type beyond the
 /// standard, and its rows, and a domain of it defined in a `<schema
 /// definition>`, are kept by the catalog and the log, after a crash and
 /// after a clean close, read with the type registered; a database whose
@@ -287,13 +286,14 @@ fn plug_in_types_are_kept() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D53; [ISO/IEC 9075:1992 §9.2 SR2,
-/// §13.8 SR6, §13.10 SR5] a character string is stored in a type beyond
-/// the standard whose kind takes one, by INSERT, INSERT from a query and
-/// UPDATE, as CAST makes it, and refused as CAST refuses it; not in one
-/// whose kind takes none; a number is stored in neither, nor a value of
-/// one in a number, each refused as the statement is bound. Regression
-/// test (R-TEST-7): those two were refused only as a row was stored
-/// (SQLSTATE 22005).
+/// §13.8 SR6, §13.10 SR5] a character string is stored in a type beyond the
+/// standard whose kind takes one, by INSERT, INSERT from a query and
+/// UPDATE. It is stored as CAST makes it, and refused as CAST refuses it.
+/// It is not stored in one whose kind takes none. A number is stored in
+/// neither, nor a value of one in a number, each refused as the statement
+/// is bound.
+/// Regression test (R-TEST-7). Those two were refused only as a row was
+/// stored (SQLSTATE 22005).
 #[test]
 fn a_character_string_is_stored_in_a_plug_in_type_that_takes_one() {
     let db = identified();
@@ -315,8 +315,8 @@ fn a_character_string_is_stored_in_a_plug_in_type_that_takes_one() {
 /// NUMERIC(10, 0), the type IDENT_BYTE declares its second argument.
 const POSITION: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };
 
-/// IDENT_BYTE(id, n): byte n, from 1, of the identifier id, declaring its
-/// arguments an IDENT and a POSITION.
+/// IDENT_BYTE(id, n) gives byte n, from 1, of the identifier id. It
+/// declares its arguments an IDENT and a POSITION.
 struct IdentByte;
 
 impl ScalarFunction for IdentByte {
@@ -340,12 +340,12 @@ impl ScalarFunction for IdentByte {
 }
 
 /// Verifies: [EXTENSION] RULES.md D53, R-SAFE-3; [ISO/IEC 9075:1992 §9.2
-/// SR2, §17.6 GR5] a function declaring its arguments' types is told
-/// them, and given each argument stored in its type: a character string
-/// in a type beyond the standard that takes one, an exact number of a
-/// scale in a NUMERIC of none; a `?` takes the type declared; an argument
-/// not assignable is refused as the statement is bound, one CAST refuses
-/// as it runs.
+/// SR2, §17.6 GR5] a function declaring its arguments' types is told them,
+/// and given each argument stored in its type. A character string is given
+/// in a type beyond the standard that takes one, and an exact number of a
+/// scale in a NUMERIC of none. A `?` takes the type declared. An argument
+/// not assignable is refused as the statement is bound, and one CAST
+/// refuses as it runs.
 #[test]
 fn a_function_declares_its_arguments_types() {
     let db = identified();

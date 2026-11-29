@@ -1,12 +1,13 @@
-//! The correlated subqueries of the TPC-H queries 2, 4, 17, 20, 21 and 22,
-//! over small tables of their columns, dates as day numbers.
+//! The correlated subqueries of six decision-support queries, Q2, Q4, Q17,
+//! Q20, Q21 and Q22, over small tables of their columns. Dates are day
+//! numbers.
 
 use turborel::db::Database;
 
 use super::{both, unnested};
 use crate::common::Rng;
 
-/// Schema H: the TPC-H tables, of the columns the queries read.
+/// Schema H. Its tables hold the columns the queries read.
 const TABLES: &str = "CREATE SCHEMA AUTHORIZATION H
     CREATE TABLE REGION (R_REGIONKEY INTEGER, R_NAME CHAR(10))
     CREATE TABLE NATION (N_NATIONKEY INTEGER, N_NAME CHAR(10), N_REGIONKEY INTEGER)
@@ -60,7 +61,7 @@ fn tpch(seed: u64) -> Database {
     db
 }
 
-/// The queries, their correlated subqueries as TPC-H writes them.
+/// The queries, each written with its correlated subqueries.
 const QUERIES: &[(&str, &str)] = &[
     (
         "Q2",
@@ -113,12 +114,12 @@ const QUERIES: &[(&str, &str)] = &[
 ];
 
 /// Verifies: [X3.135-1986 §5.11 GR1, §5.13 GR2, §5.17 GR2, §5.21 GR3]
-/// (RULES.md D312 to D314) the TPC-H queries' correlated subqueries are
-/// unnested, each query's rows the same as when they run for each
-/// binding: Q2's and Q17's scalar set functions, Q4's EXISTS, Q20's IN of
-/// a subquery whose own subquery is correlated, Q21's EXISTS and NOT
-/// EXISTS correlated by an inequality, and Q22's NOT EXISTS beside an
-/// uncorrelated scalar subquery.
+/// (RULES.md D312 to D314) the six queries' correlated subqueries are
+/// unnested, and each query's rows are the same as when they run for each
+/// binding. They are Q2's and Q17's scalar set functions, Q4's EXISTS,
+/// Q20's IN of a subquery whose own subquery is correlated, Q21's EXISTS
+/// and NOT EXISTS correlated by an inequality, and Q22's NOT EXISTS beside
+/// an uncorrelated scalar subquery.
 #[test]
 fn tpch_subqueries_are_unnested() {
     for seed in [0x5EED_7C40_0000_0001, 0x5EED_7C40_0000_0002] {
@@ -135,9 +136,8 @@ fn tpch_subqueries_are_unnested() {
 
 /// Verifies: [X3.135-1986 §5.21 GR3] (RULES.md D310, D312, D1060) a join
 /// whose WHERE has a correlated scalar subquery of a set function
-/// keeps its equality a join once the
-/// subquery is unnested, not a product of its tables, with the rows it
-/// has nested: of a column whose sum may pass an exact number's digits,
+/// keeps its equality a join once the subquery is unnested, not a product
+/// of its tables, with the rows it has nested. This holds of a column whose sum may pass an exact number's digits,
 /// by the domain of bindings, and of one of few digits, by a grouping
 /// joined with no domain and no product.
 #[test]
@@ -159,7 +159,7 @@ fn a_join_beside_a_correlated_subquery_stays_a_join() {
         let physical = plan.split("-- physical:").nth(1).unwrap();
         assert!(unnested(&s, q), "{plan}");
         let joined = physical.contains("HashJoin L.K = P.K") || physical.contains("HashJoin P.K = L.K");
-        // A product is left only of D's rows with the one row that says L has any.
+        // A product is left only of the domain's rows with the one row that says L has any.
         let lines: Vec<&str> = physical.lines().collect();
         let products = lines.iter().enumerate().filter(|(_, l)| l.contains("Cartesian product"));
         // The one row is either operand, as a DISTINCT of a constant is estimated at one row (D1082).

@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The queue of embeddings after commit, in detail (the
-//! vector design's R12.3, R12.6): MERGE leaving a column of ASYNC to the
-//! queue as UPDATE and INSERT do; a round reading only the tables written
-//! since the last; and a round's texts embedded in slices of at most
+//! vector design's R12.3, R12.6). MERGE leaves a column of ASYNC to the
+//! queue as UPDATE and INSERT do. A round reads only the tables written
+//! since the last. A round's texts are embedded in slices of at most
 //! `MOST_PRIMED`, each in batches, however many wait.
 
 use turborel::vector::embed::MOST_PRIMED;
@@ -9,7 +9,7 @@ use turborel::vector::embed::MOST_PRIMED;
 use crate::common::rows;
 use crate::embedding_models::counted::database;
 
-/// Verifies: [EXTENSION] vector design §12.4, R12.6: MERGE gives a
+/// Verifies: [EXTENSION] vector design §12.4, R12.6. MERGE gives a
 /// generated column of ASYNC the null value in a row it inserts, and in
 /// one it updates by a column the column reads, keeps it in one it updates
 /// otherwise, and computes it in one it sets to DEFAULT; the queue fills
@@ -45,10 +45,10 @@ fn merge_leaves_an_async_column_to_the_queue() {
     );
 }
 
-/// Verifies: [EXTENSION] vector design R12.6: a round reads only the
-/// tables commits wrote since the last round: a row the model gives no
+/// Verifies: [EXTENSION] vector design R12.6. A round reads only the
+/// tables commits wrote since the last round. A row the model gives no
 /// vector, ON_ERROR = 'NULL', waits, unasked, while other tables are
-/// written, and is asked for again once its own table is; the round's own
+/// written. It is asked for again once its own table is. The round's own
 /// writes ask for no other.
 #[test]
 fn a_round_reads_only_the_tables_written() {
@@ -75,7 +75,7 @@ fn a_round_reads_only_the_tables_written() {
     assert_eq!(rows(&s, "SELECT ID, E IS NULL FROM A ORDER BY ID").unwrap(), ["1,TRUE", "2,FALSE"]);
 }
 
-/// Verifies: [EXTENSION] vector design R12.3, R12.6: more distinct texts
+/// Verifies: [EXTENSION] vector design R12.3, R12.6. More distinct texts
 /// waiting than a slice holds are embedded slice by slice, every one in a
 /// batch of at most BATCH_SIZE, none alone by the UPDATE; EMBEDDING_QUEUE
 /// counts the texts found and the rows embedded.

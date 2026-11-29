@@ -1,7 +1,7 @@
 //! \[EXTENSION\] SQL-schema statements of ISO/IEC 9075:1992 in transactions
-//! (RULES.md D33): ALTER TABLE [§11.10] and DROP TABLE [§11.18],
-//! their changes their transaction's until it commits, and gone if it rolls
-//! back.
+//! (RULES.md D33). ALTER TABLE [§11.10] and DROP TABLE [§11.18] make
+//! changes that are their transaction's until it commits, and gone if it
+//! rolls back.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::Code;
@@ -56,9 +56,10 @@ fn restrict_and_cascade_11_18() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18 SR1, SR2, AR1]; [DESIGN]
-/// RULES.md D33: refused, the transaction going on: a table not defined, a
-/// view, another owner's table, and one a cursor of the transaction reads;
-/// a DROP without its behavior is not a statement [§11.18 Format].
+/// RULES.md D33. DROP TABLE refuses a table not defined, a view, another
+/// owner's table, and one a cursor of the transaction reads, and the
+/// transaction goes on. A DROP without its behavior is not a statement
+/// [§11.18 Format].
 #[test]
 fn what_drop_table_refuses_11_18() {
     let db = with_views();
@@ -74,11 +75,11 @@ fn what_drop_table_refuses_11_18() {
     assert_eq!(count(&s, "SELECT K FROM U"), 3);
 }
 
-/// Verifies: [DESIGN] RULES.md D33, D27: definitions another
+/// Verifies: [DESIGN] RULES.md D33, D27. Definitions another
 /// publishes while a transaction has dropped a table are seen by its next
-/// statement, with its own drop: a row it inserts after an index is
-/// published has its entry; both stand once it commits. An index is not
-/// created on a table being dropped (no-wait: SQLCODE -911).
+/// statement, with its own drop. A row it inserts after an index is
+/// published has its entry, and both stand once it commits. An index is
+/// not created on a table being dropped (no-wait, SQLCODE -911).
 #[test]
 fn a_drop_sees_what_others_publish_meanwhile() {
     let db = with_views();
@@ -124,10 +125,11 @@ fn a_column_added_11_11() {
     assert_eq!(code(&earlier, "SELECT K FROM T"), Code::Conflict, "began before the change");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.4 SR1, §11.11 GR2] refused:
-/// a column of a name the table has, and one NOT NULL in a table that has
-/// rows, which would be null there (SQLCODE -201); NOT NULL UNIQUE in an
-/// empty table is enforced as any UNIQUE constraint [X3.135-1986 §6.4].
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.4 SR1, §11.11 GR2] what
+/// ADD COLUMN refuses. It refuses a column of a name the table has, one
+/// NOT NULL in a table that has rows, which would be null there (SQLCODE
+/// -201), and a column of a view. NOT NULL UNIQUE in an empty table is
+/// enforced as any UNIQUE constraint [X3.135-1986 §6.4].
 #[test]
 fn what_add_column_refuses_11_11() {
     let db = with_views();
@@ -144,10 +146,11 @@ fn what_add_column_refuses_11_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.15 SR3, SR4, GR2, GR4,
-/// GR6] a column dropped: its values with it, the columns after it one
-/// place on, their indexes with them; its own UNIQUE constraint with it; RESTRICT
-/// refused while a view refers to it, CASCADE dropping those views and
-/// those over them; not the only column.
+/// GR6] a column dropped. Its values go with it, and the columns after it
+/// move one place on, their indexes with them. Its own UNIQUE constraint
+/// goes with it. RESTRICT is refused while a view refers to it, and
+/// CASCADE drops those views and those over them. The only column is not
+/// dropped.
 #[test]
 fn a_column_dropped_11_15() {
     let db = with_views();
@@ -168,7 +171,7 @@ fn a_column_dropped_11_15() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.10, §11.11 GR2, GR3,
-/// §11.15 GR1, GR6]: a view of all of a table through a correlation name
+/// §11.15 GR1, GR6]. A view of all of a table through a correlation name
 /// keeps its columns when one is added; an updatable view's columns move
 /// with the table's, so writes through it go on; UPDATE of every column
 /// extends to a column added, and UPDATE of a column dropped is revoked; a
@@ -206,11 +209,11 @@ fn views_and_privileges_follow_their_tables_11_10() {
     assert_eq!(rows(&s, "SELECT K FROM Z"), Ok(vec!["7".into()]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR2 note, §11.15 SR4]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR2 note, §11.15 SR4]. A
 /// view's implicit column references are those of the columns its tables
-/// had when it was defined, so a column added changes none: a NATURAL
-/// join's common columns, an unqualified name's table, CORRESPONDING's
-/// columns, the * of a joined or derived table. A column it saw by * is
+/// had when it was defined, so a column added changes none. That holds of
+/// a NATURAL join's common columns, an unqualified name's table,
+/// CORRESPONDING's columns, and the * of a joined or derived table. A column it saw by * is
 /// one it refers to, which RESTRICT does not drop; one added after it, it
 /// does not see.
 #[test]

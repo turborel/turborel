@@ -1,15 +1,16 @@
 //! Distinct types in the Information Schema [ISO/IEC 9075-2:2023 §4.9.2,
-//! §11.51 GR1, GR2; RULES.md D69]: USER_DEFINED_TYPES, UDT_PRIVILEGES,
-//! ROUTINES, PARAMETERS, ROUTINE_PRIVILEGES and TRANSFORMS, and the name of
-//! a column's, element type's or parameter's type.
+//! §11.51 GR1, GR2; RULES.md D69]. The tests cover USER_DEFINED_TYPES,
+//! UDT_PRIVILEGES, ROUTINES, PARAMETERS, ROUTINE_PRIVILEGES and
+//! TRANSFORMS, and the name of a column's, element type's or parameter's
+//! type.
 
 use turborel::db::{Database, Session};
 
 use crate::common::rows;
 
-/// Schema A: MONEY of NUMERIC(10, 2) and TAGS of an array, table T of a
-/// column of each and of an array of MONEY; USAGE on MONEY and EXECUTE on
-/// MONEY_TO_DISTINCT, grantable, granted to B.
+/// Schema A with MONEY of NUMERIC(10, 2), TAGS of an array, and table T of
+/// a column of each and of an array of MONEY. USAGE on MONEY and EXECUTE on
+/// MONEY_TO_DISTINCT are granted to B, grantable.
 fn described() -> Database {
     let db = Database::new();
     db.schema(
@@ -31,10 +32,10 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.51 GR1, GR2c] USER_DEFINED_TYPES
 /// shows each distinct type instantiable and final, with its source type's
-/// descriptor. MC/DC of the ordering: a source of no collection type is
-/// ordered FULL BY MAP with the specific name of its FNSDT, and an array
+/// descriptor. MC/DC of the ordering follows. A source of no collection type
+/// is ordered FULL BY MAP with the specific name of its FNSDT. An array
 /// source leaves the type of ordering NONE. A user is shown only the types
-/// it or PUBLIC holds a privilege on.
+/// they or PUBLIC hold a privilege on.
 #[test]
 fn user_defined_types_11_51() {
     let db = described();
@@ -72,7 +73,7 @@ fn types_named_4_9_2() {
 /// type's FNUDT and FNSDT, SQL functions of their specific names, each
 /// DETERMINISTIC, CONTAINS SQL, called on null input and of definer's
 /// rights, with its result type; PARAMETERS each one's one input
-/// parameter. A user is shown the functions it or PUBLIC holds EXECUTE
+/// parameter. A user is shown the functions they or PUBLIC hold EXECUTE
 /// on, and their parameters.
 #[test]
 fn routines_and_parameters_11_51() {

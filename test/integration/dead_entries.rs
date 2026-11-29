@@ -1,5 +1,5 @@
 //! \[DESIGN\] Index entries of rows gone for every reader, taken back by
-//! the scan that meets them (RULES.md D837): a queue's deletions, left by
+//! the scan that meets them (RULES.md D837). A queue's deletions, left by
 //! collection, are taken back by the next search for its first entry,
 //! never while a snapshot may still read them, never of a deletion not
 //! committed, and a crash after loses nothing and keeps nothing of them.
@@ -62,7 +62,7 @@ fn deleted_five(db: &Database) {
     assert_eq!(entries(db), 10, "left by collection");
 }
 
-/// Verifies: [DESIGN] RULES.md D837: a search for a queue's first key
+/// Verifies: [DESIGN] RULES.md D837. A search for a queue's first key
 /// takes back the entries of the deletions it passes, committed before
 /// every snapshot, and collection after finds nothing left to take and
 /// fails nothing.
@@ -81,8 +81,8 @@ fn a_scan_takes_back_the_entries_of_rows_gone_for_every_reader() {
     assert_eq!(head(&r), vec!["6".to_owned()]);
 }
 
-/// Verifies: [DESIGN] RULES.md D837, D29: a snapshot taken before the
-/// deletions keeps their entries: a scan of a later one passes them and
+/// Verifies: [DESIGN] RULES.md D837, D29. A snapshot taken before the
+/// deletions keeps their entries. A scan of a later one passes them and
 /// takes none back, and the older one still finds the deleted rows by the
 /// index. Once it ends, the next scan takes them back.
 #[test]
@@ -103,7 +103,7 @@ fn an_older_snapshot_keeps_the_entries_it_may_read() {
     assert_eq!(entries(&db), 5);
 }
 
-/// Verifies: [DESIGN] RULES.md D837, D29: a deletion not committed is
+/// Verifies: [DESIGN] RULES.md D837, D29. A deletion not committed is
 /// never taken back, neither by another's scan nor by its own
 /// transaction's, which does not see its rows; once rolled back, every
 /// row is found by the index again.
@@ -124,7 +124,7 @@ fn a_deletion_rolled_back_is_never_taken_back() {
     assert_eq!(entries(&db), 10);
 }
 
-/// The queue of `dir` reopened after a crash, checked: the deleted rows
+/// Checks the queue of `dir` reopened after a crash. The deleted rows
 /// stay deleted, the others are found by the index and by a scan, and a
 /// deleted key may be inserted again and is found.
 fn recovered(dir: &Path, case: &str) {
@@ -141,7 +141,7 @@ fn recovered(dir: &Path, case: &str) {
     assert_eq!(entries(&db), 6, "{case}: one entry a row");
 }
 
-/// Verifies: [DESIGN] RULES.md D837, D25: a database crashed after a scan
+/// Verifies: [DESIGN] RULES.md D837, D25. A database crashed after a scan
 /// took back the entries of committed deletions is recovered with them
 /// deleted and every other row found, from the log alone and from a
 /// checkpoint taken after the scan, which logs as stale entries already

@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The value expressions and predicates of ISO/IEC 9075:1992
-//! (RULES.md D32): CASE, NULLIF, COALESCE [§6.9], CAST [§6.10], the string
-//! functions and concatenation [§6.6, §6.7, §6.13], scalar and row
+//! (RULES.md D32). They are CASE, NULLIF, COALESCE [§6.9], CAST [§6.10], the
+//! string functions and concatenation [§6.6, §6.7, §6.13], scalar and row
 //! subqueries [§7.11], comparisons of rows [§8.2], BETWEEN and IN of rows
 //! [§8.3, §8.4], quantified comparisons of rows [§8.7], UNIQUE [§8.9],
 //! MATCH [§8.10], and IS TRUE, FALSE, UNKNOWN [§8.12].
@@ -10,7 +10,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{code, exec, expected, rows, setup};
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.9 SR1-SR7, GR1, GR2]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.9 SR1-SR7, GR1, GR2]. A
 /// searched CASE gives the result of its first WHEN true, else its ELSE,
 /// NULL if none; a simple CASE compares its operand; NULLIF and COALESCE as
 /// the CASEs they are; the result's type is the results' [§9.3], each cast
@@ -43,12 +43,12 @@ fn case_expressions_6_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.12 SR2e-SR2i, GR2] a
 /// simple CASE's WHEN takes a list of operands, as with Feature F263, and
-/// is true if the operand equals any of them: the first such WHEN gives
-/// the result. A null operand in the list equals nothing, yet the others
-/// decide; a null case operand matches no WHEN. Each operand is comparable
-/// with the case operand, else SQLCODE -103, and a dynamic parameter
-/// among them is of the first's type; an empty operand is a syntax error
-/// (SQLCODE -104).
+/// is true if the operand equals any of them. The first such WHEN gives the
+/// result. A null operand in the list equals nothing, yet the others
+/// decide. A null case operand matches no WHEN. Each operand is comparable
+/// with the case operand, else SQLCODE -103, and a dynamic parameter among
+/// them is of the first's type. An empty operand is a syntax error (SQLCODE
+/// -102), and so is a list of conditions in a searched CASE.
 #[test]
 fn when_operand_lists_6_12() {
     let db = setup();
@@ -76,13 +76,14 @@ fn when_operand_lists_6_12() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.12 SR2c, SR2f, SR2i,
 /// Feature F262] a simple CASE's `<when operand>` may be a predicate's
-/// second part, the case operand its first: a comparison, BETWEEN, IN of a
-/// list or a subquery, LIKE, IS NULL, each with NOT where it takes one, a
-/// quantified comparison and MATCH; values and predicates mix in one list.
-/// The case operand may be a row, compared with rows, and a pair whose
-/// operands are OVERLAPS each. A predicate the case operand cannot begin
-/// is refused (SQLCODE -103), and so is OVERLAPS beside other operands;
-/// NOT before no predicate's operator is a syntax error (SQLCODE -104).
+/// second part, the case operand its first. It may be a comparison,
+/// BETWEEN, IN of a list or a subquery, LIKE or IS NULL, each with NOT where
+/// it takes one, a quantified comparison or MATCH. Values and predicates
+/// mix in one list. The case operand may be a row, compared with rows, and
+/// a pair whose operands are OVERLAPS each. A predicate the case operand
+/// cannot begin is refused (SQLCODE -103), and so is OVERLAPS beside other
+/// operands. NOT before no predicate's operator is a syntax error (SQLCODE
+/// -102), and so is IS TRUE.
 #[test]
 fn predicates_as_when_operands_6_12() {
     let db = setup();
@@ -120,13 +121,14 @@ fn predicates_as_when_operands_6_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.15, Feature T054]
-/// GREATEST and LEAST of two values or more: the greatest or the least, of
-/// the type of all [SR6], each cast to it [SR7]; null if any is null
-/// [GR1]; of numbers, strings padded with spaces, datetimes and truth
-/// values; under the collation of all, the first of two it holds equal
-/// [GR3]. Values not comparable are refused (SQLCODE -103) [SR4], one value
-/// is a syntax error (SQLCODE -104); a `?` takes the first's type. Neither
-/// is a key word, so a column keeps either name.
+/// GREATEST and LEAST of two values or more give the greatest or the least.
+/// The result is of the type of all [SR6], each cast to it [SR7], and null
+/// if any is null [GR1]. They take numbers, strings padded with spaces,
+/// datetimes and truth values. Under the collation of all, they give the
+/// first of two it holds equal [GR3]. Values not comparable are refused
+/// (SQLCODE -103) [SR4], and one value is a syntax error (SQLCODE -102). A
+/// `?` takes the first's type. Neither is a key word, so a column keeps
+/// either name.
 #[test]
 fn greatest_and_least_6_15() {
     let db = setup();
@@ -159,7 +161,7 @@ fn greatest_and_least_6_15() {
     assert_eq!(rows(&s, "SELECT GREATEST, LEAST FROM G"), expected(&[]), "names of columns");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 GR2-GR5]: CAST among
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 GR2-GR5]. CAST among
 /// numbers and strings, NULL staying null; a number's literal padded to a
 /// string's length, refused if longer; a string truncated or padded; a
 /// string not a numeric literal refused (22018); a number too large refused
@@ -182,7 +184,7 @@ fn casts_6_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.6 GR1, GR4-GR6; §6.7 GR1,
-/// GR2, GR5; §6.13]: concatenation; SUBSTRING from and for, a negative
+/// GR2, GR5; §6.13]. Concatenation; SUBSTRING from and for, a negative
 /// length refused (22011); UPPER and LOWER; TRIM of each side, of a
 /// character, one of more than one character refused (22027); POSITION;
 /// the lengths; each null if an operand is; a number given one refused.
@@ -259,7 +261,7 @@ fn pads_6_33() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.11 GR2; §7.11 SR1, GR1; §8.2 GR7;
-/// §8.3; §8.4; §8.7]: a scalar subquery in a select list, null with no
+/// §8.3; §8.4; §8.7]. A scalar subquery in a select list, null with no
 /// row, refused with more than one (21000) or more than one column; rows
 /// compared pair by pair, = and <> and in order; with a row subquery;
 /// BETWEEN, IN and quantified comparisons of rows.
@@ -285,7 +287,7 @@ fn rows_and_subqueries_8_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.9 GR2, §8.10 GR2-GR4,
-/// §8.12 GR2]: UNIQUE is false only of two equal rows without nulls; MATCH
+/// §8.12 GR2]. UNIQUE is false only of two equal rows without nulls; MATCH
 /// by its type, UNIQUE asking one row; IS TRUE, FALSE, UNKNOWN and their
 /// negations are never unknown.
 #[test]
@@ -311,7 +313,7 @@ fn unique_match_and_boolean_tests_8_9() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE (AMT > 0) IS UNKNOWN"), expected(&["3"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE (AMT > 0) IS NOT TRUE ORDER BY ID"), expected(&["2", "3"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NOT AMT > 0 IS FALSE ORDER BY ID"), expected(&["1", "3"]), "NOT (AMT > 0 IS FALSE)");
-    // [ISO/IEC 9075-2:2023 §6.46, §8.8] Of SQL:2023, a truth value is a
-    // value, null when Unknown, which SQL-92 refused as a syntax error.
+    // [ISO/IEC 9075-2:2023 §6.46, §8.8] In SQL:2023 a truth value is a
+    // value, null when Unknown, so IS NULL takes it.
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE (AMT > 0) IS NULL"), expected(&["3"]));
 }

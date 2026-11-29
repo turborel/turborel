@@ -1,8 +1,8 @@
 //! Distinct types in prepared statements and dynamic SQL [ISO/IEC
-//! 9075-2:2023 §20.1, §20.7, §20.11, §20.12, §4.9.6; RULES.md D69]: a ?
-//! taking a distinct type, an item described as of one, and values
-//! crossing to and from the host as their source type's, by the transform
-//! its definition makes (ID048).
+//! 9075-2:2023 §20.1, §20.7, §20.11, §20.12, §4.9.6; RULES.md D69]. A ? may
+//! take a distinct type, and an item may be described as of one. Values
+//! cross to and from the host as their source type's, by the transform its
+//! definition makes (ID048).
 
 use turborel::db::{Completion, Session};
 use turborel::params::Params;
@@ -94,9 +94,10 @@ fn an_item_described_as_of_a_distinct_type_20_10() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.11 GR6c iii, §20.12 GR5d iii; §4.9.6]
 /// a value of a distinct type goes to a host target, and comes from a host
-/// argument, as its source type's value, where the source type and the
-/// host's are each assignable to the other. MC/DC: NUMERIC and INTEGER
-/// hosts, both ways; a CHARACTER host neither way (07006 from it).
+/// argument, as its source type's value. That is where the source type and
+/// the host's are each assignable to the other. MC/DC covers NUMERIC and
+/// INTEGER hosts, both ways, and a CHARACTER host neither way (07006 from
+/// it).
 #[test]
 fn values_cross_to_and_from_the_host_20_11() {
     let (_db, a) = filled();

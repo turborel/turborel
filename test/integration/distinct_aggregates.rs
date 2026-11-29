@@ -1,7 +1,7 @@
 //! DISTINCT set functions computed by two groupings (RULES.md D340-D342,
-//! `optimizer/distinct_aggregates.rs`): each query's rows, in their
-//! order, its warning and its error, alike with the rule on and off, of
-//! rows read by batches and row by row.
+//! `optimizer/distinct_aggregates.rs`). Each query's rows, in their order,
+//! its warning and its error are alike with the rule on and off, of rows
+//! read by batches and row by row.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
@@ -11,9 +11,9 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{exec, rows};
 
-/// The rows of T: K, G, X, Y, D, S. Duplicates, nulls, character strings
-/// alike but for case, approximate numbers whose sum depends on their
-/// order, and a 0 of X.
+/// The rows of T, of columns K, G, X, Y, D and S. They hold duplicates,
+/// nulls, character strings alike but for case, approximate numbers whose
+/// sum depends on their order, and a 0 of X.
 const T_ROWS: &str = "(1, 1, 1, 0.1, 1.10, 'a'), (2, 1, 1, 0.2, 1.10, 'A'), (3, 1, 2, 0.3, 2.00, 'b'),
     (4, 1, NULL, 0.4, NULL, NULL), (5, 2, 3, 0.5, 3.00, 'B'), (6, 2, 3, 0.25, 3.00, 'b'),
     (7, 2, 0, NULL, 0.00, 'c'), (8, 3, NULL, NULL, NULL, NULL), (9, NULL, 5, 0.125, 5.50, 'a'),
@@ -124,13 +124,13 @@ fn queries(table: &str) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7b i, GR7d] [DESIGN] RULES.md
-/// D340-D342: COUNT, SUM, AVG, MAX and MIN with DISTINCT, alone, several
-/// of one argument, of several arguments, mixed with functions without
-/// DISTINCT of states and of none, filtered, of expressions, under
-/// HAVING, ROLLUP, CUBE, GROUPING SETS and a collation, and of no rows:
-/// alike with the rule and without it, of the row store and the column
-/// store. A correlated subquery's, whose plan the rule is not given,
-/// alike too.
+/// D340-D342. COUNT, SUM, AVG, MAX and MIN with DISTINCT are alike with the
+/// rule and without it, of the row store and the column store. They are
+/// tried alone, several of one argument, of several arguments, and mixed
+/// with functions without DISTINCT of states and of none. They are tried
+/// filtered, of expressions, under HAVING, ROLLUP, CUBE, GROUPING SETS and
+/// a collation, and of no rows. A correlated subquery's, whose plan the
+/// rule is not given, are alike too.
 #[test]
 fn distinct_functions_alike_with_and_without_the_rewrite_10_9() {
     let (_db, a) = tables();
@@ -165,8 +165,8 @@ fn nulls_are_taken_out_and_warn_10_9() {
     assert_eq!(alike(&a, "SELECT G, COUNT(DISTINCT D) FROM T WHERE G = 2 GROUP BY G"), "[\"2,3\"] None");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR4a] [DESIGN] RULES.md D15:
-/// an argument is computed only of rows its filter admits, so a division
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR4a] [DESIGN] RULES.md D15.
+/// An argument is computed only of rows its filter admits, so a division
 /// it guards raises nothing; unguarded, it raises 22012 with the rule
 /// and without it.
 #[test]
@@ -179,7 +179,7 @@ fn arguments_are_computed_only_of_rows_admitted_10_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7b i, §8.2] [EXTENSION]
-/// RULES.md D60: DISTINCT tells values apart by their collation, and a
+/// RULES.md D60. DISTINCT tells values apart by their collation, and a
 /// grouping by a collation keeps its groups, each showing its first
 /// row's value.
 #[test]
@@ -194,10 +194,10 @@ fn collations_decide_what_is_distinct_10_9() {
     assert_eq!(grouped, "[\"a,3\", \"b,2\", \"c,2\", \"d,1\"] None");
 }
 
-/// Verifies: [DESIGN] RULES.md D340-D342: EXPLAIN shows the rule fired,
-/// the two groupings, the parts of the functions without DISTINCT, and
-/// of more than one slot the copies of each row: of a table read again
-/// for each, else of a collection derived table.
+/// Verifies: [DESIGN] RULES.md D340-D342. EXPLAIN shows the rule fired,
+/// the two groupings, and the parts of the functions without DISTINCT. Of
+/// more than one slot it shows the copies of each row, of a table read
+/// again for each, else of a collection derived table.
 #[test]
 fn explain_shows_the_two_groupings() {
     let (_db, a) = tables();
@@ -223,7 +223,7 @@ fn explain_shows_the_two_groupings() {
     assert!(!single.contains("COPY"), "{single}");
 }
 
-/// Verifies: [DESIGN] RULES.md D340: an aggregation of an inverse
+/// Verifies: [DESIGN] RULES.md D340. An aggregation of an inverse
 /// distribution function, or of an argument invoking a routine, is left to
 /// a DISTINCT function's own way, and its results are those it gave.
 #[test]
@@ -240,7 +240,7 @@ fn some_aggregations_are_left_alone() {
     assert!(!rewritten(&a, "SELECT COUNT(DISTINCT X) FROM T"));
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D340: the first grouping spills past
+/// Verifies: [DESIGN] RULES.md D38, D340. The first grouping spills past
 /// a small work area and the results are alike.
 #[test]
 fn the_first_grouping_spills_alike() {
@@ -265,7 +265,7 @@ fn window_distinct_functions_keep_their_results() {
     assert_eq!(rows(&a, sql).unwrap(), ["1,2,1", "2,2,1", "3,2,2", "4,2,2", "5,2,2", "6,2,1", "7,2,2"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D1186, D341: the parts of COUNT, SUM, AVG,
+/// Verifies: [DESIGN] RULES.md D1186, D341. The parts of COUNT, SUM, AVG,
 /// MIN and MAX the first grouping keeps in columns of states give the
 /// results the query has without the rule, of exact and approximate
 /// numbers and of a decimal's scale, nulls among them and groups of

@@ -1,13 +1,13 @@
-//! Decimal floating point [ISO/IEC 9075-2:2023 §4.5, §6.1]: DECFLOAT, its
-//! values' assignment, arithmetic, comparison, CAST, keys and set
-//! functions.
+//! Decimal floating point [ISO/IEC 9075-2:2023 §4.5, §6.1]. The tests cover
+//! DECFLOAT, its values' assignment, arithmetic, comparison, CAST, keys
+//! and set functions.
 
 use turborel::db::{Database, OpenOptions};
 use turborel::error::Code;
 
 use crate::common::{Scratch, code, exec, os, rows, sorted};
 
-/// Schema A: table T of a DECFLOAT D, a DECFLOAT(16) S and an INTEGER K.
+/// Schema A with table T of a DECFLOAT D, a DECFLOAT(16) S and an INTEGER K.
 fn decimals() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (D DECFLOAT, S DECFLOAT(16), K INTEGER)").unwrap();
@@ -110,9 +110,10 @@ fn decfloat_arithmetic_6_30() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.5.1, §8.2 GR3] any two
-/// numbers compare by value: a DECFLOAT with an exact number and with an
-/// approximate one, exactly; 1.5 and 1.50 equal, so one group, one
-/// distinct value, one key; ordered by value, negatives first. A
+/// numbers compare by value. A DECFLOAT compares exactly with an exact
+/// number and with an approximate one. 1.5 and 1.50 are equal, so they are
+/// one group, one distinct value and one key. They are ordered by value,
+/// negatives first. A
 /// DECFLOAT column joins an exact one by their values.
 #[test]
 fn decfloat_values_compare_8_2() {
@@ -229,8 +230,8 @@ fn decfloat_defaults_keys_and_indexes_11_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.5.2] DECFLOAT values and
-/// a UNIQUE DECFLOAT column's index are kept: after the database is
-/// opened again, from its log and from its checkpoint.
+/// a UNIQUE DECFLOAT column's index are kept after the database is opened
+/// again, from its log and from its checkpoint.
 #[test]
 fn decfloat_values_are_kept() {
     let scratch = Scratch::new("decfloat");
@@ -284,7 +285,7 @@ fn decfloat_values_are_retrieved_9_1() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D34: a comparison of a DECFLOAT column with
+/// Verifies: [DESIGN] RULES.md D34. A comparison of a DECFLOAT column with
 /// a DECFLOAT or an exact value, equal or of a range, probes an index on
 /// it, negative values ordered as they compare. An approximate value
 /// compares by its exact binary value, so 0.1E0 equals no tenth.
