@@ -5,12 +5,13 @@
 //! and cancels its connections, `ServedConnections`, an extension point.
 //! With none registered, no connection is served.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use super::{Completion, Database, Session};
 use crate::ast::ServedStatement;
 use crate::diagnostics::{Event, Extension};
 use crate::error::{Code, Result, SqlError, SqlState, fail};
+use crate::sync::{read, write};
 
 /// \[EXTENSION\] What ends a server's connections, or cancels what they
 /// run, by their IDs in INFORMATION_SCHEMA.CONNECTIONS. It is an extension
@@ -49,14 +50,18 @@ impl Database {
     pub fn set_served_connections(&self, served: Box<dyn ServedConnections>) -> Result<()> {
         let served: Arc<dyn ServedConnections> = Arc::from(served);
         self.declare_plugin(served.name(), served.configurable())?;
-        *self.served_slot().write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&served));
+        *write(self.served_slot())? = Some(Arc::clone(&served));
         self.emit(&Event::Registered { kind: Extension::ServedConnections, name: served.name().to_owned() });
         self.tell_plugin(served.configurable())
     }
 
     /// What ends and cancels the served connections, if it was set.
-    pub(super) fn served_connections(&self) -> Option<Arc<dyn ServedConnections>> {
-        self.served_slot().read().unwrap_or_else(PoisonError::into_inner).clone()
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn served_connections(&self) -> Result<Option<Arc<dyn ServedConnections>>> {
+        Ok(read(self.served_slot())?.clone())
     }
 }
 
@@ -76,7 +81,7 @@ impl Session {
         if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
             return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
         }
-        let served = self.db.served_connections();
+        let served = self.db.served_connections()?;
         let done = served.is_some_and(|s| match stmt {
             ServedStatement::End { .. } => s.end(id),
             ServedStatement::Cancel { .. } => s.cancel(id),

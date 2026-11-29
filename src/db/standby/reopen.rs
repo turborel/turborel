@@ -103,7 +103,7 @@ impl Database {
     /// group's state (RULES.md D57). Only a database kept by a group, whose
     /// log storage is set, is so.
     fn log_lost(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<bool> {
-        let Some(logs) = self.log_storage_set() else { return Ok(false) };
+        let Some(logs) = self.log_storage_set()? else { return Ok(false) };
         let snapshot = self.snapshot()?;
         let reading = FileFormats {
             hash: snapshot.checksum_function(&snapshot.settings)?,
@@ -112,7 +112,7 @@ impl Database {
             encodings: snapshot.encodings.all()?,
         };
         let place = StorePlace::new(fs, dir, &reading);
-        let Some(catalog) = self.catalog_storage().open(&place)? else { return Ok(false) };
+        let Some(catalog) = self.catalog_storage()?.open(&place)? else { return Ok(false) };
         let Some(last) = catalog.last() else { return Ok(false) };
         let image = Image::decode(&last, &snapshot.types)?;
         if image.through == Lsn(0) {

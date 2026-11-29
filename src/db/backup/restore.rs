@@ -123,7 +123,7 @@ impl Database {
     /// TBB01) if an object is damaged. Else as the target or recovery
     /// fails.
     pub fn restore(&self, options: &RestoreOptions) -> Result<RestoreReport> {
-        if crate::backup::decide::restore_refused((self.files()?.is_some(), self.log_storage_set().is_some())) {
+        if crate::backup::decide::restore_refused((self.files()?.is_some(), self.log_storage_set()?.is_some())) {
             return Err(api("[EXTENSION] RULES.md D162: a restore opens a database of nothing yet, with no log storage of its own"));
         }
         // A host plug-in's archive and file system are reached before any
@@ -197,7 +197,7 @@ impl Database {
         let recorded = |name: &str| decoded.snapshot.setting(name).cloned();
         let values = st.recorded(&recorded)?;
         let formats = st.layout(&values)?.formats;
-        let catalog = self.catalog_storage().create(&StorePlace::new(fs, dir, &formats))?;
+        let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
         catalog.record(image, st.compact_after())
     }
 

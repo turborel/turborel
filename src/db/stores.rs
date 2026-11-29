@@ -32,7 +32,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use std::sync::{PoisonError, RwLock};
+use std::sync::RwLock;
 
 use super::Database;
 use super::catalog_file::CatalogFiles;
@@ -44,6 +44,7 @@ use crate::error::Result;
 use crate::error::{Code, SqlError};
 use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, Lsn};
+use crate::sync::{read, write};
 
 /// \[EXTENSION\] Where a database kept in a directory is, for a plug-in
 /// keeping a part of it. It gives the file system and directory, and the
@@ -267,7 +268,7 @@ impl Database {
         }
         let storage: Arc<dyn CatalogStorage> = Arc::from(storage);
         self.declare_plugin(storage.name(), storage.configurable())?;
-        *self.storages().catalog.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&storage);
+        *write(&self.storages().catalog)? = Arc::clone(&storage);
         self.emit(&Event::Registered { kind: Extension::CatalogStorage, name: storage.name().to_owned() });
         self.tell_plugin(storage.configurable())
     }
@@ -287,24 +288,36 @@ impl Database {
         }
         let storage: Arc<dyn LogStorage> = Arc::from(storage);
         self.declare_plugin(storage.name(), storage.configurable())?;
-        *self.storages().log.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&storage));
+        *write(&self.storages().log)? = Some(Arc::clone(&storage));
         self.emit(&Event::Registered { kind: Extension::LogStorage, name: storage.name().to_owned() });
         self.tell_plugin(storage.configurable())
     }
 
     /// The kind of log it is kept with, the one set, else the built-in of
     /// `options`.
-    pub(super) fn log_storage(&self, options: &FileLogOptions) -> Arc<dyn LogStorage> {
-        self.log_storage_set().unwrap_or_else(|| Arc::new(FileLogs { options: options.clone() }))
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn log_storage(&self, options: &FileLogOptions) -> Result<Arc<dyn LogStorage>> {
+        Ok(self.log_storage_set()?.unwrap_or_else(|| Arc::new(FileLogs { options: options.clone() })))
     }
 
     /// The kind of log set to keep it with, if one was.
-    pub(super) fn log_storage_set(&self) -> Option<Arc<dyn LogStorage>> {
-        self.storages().log.read().unwrap_or_else(PoisonError::into_inner).clone()
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn log_storage_set(&self) -> Result<Option<Arc<dyn LogStorage>>> {
+        Ok(read(&self.storages().log)?.clone())
     }
 
     /// The kind of store its catalog is kept in.
-    pub(super) fn catalog_storage(&self) -> Arc<dyn CatalogStorage> {
-        Arc::clone(&self.storages().catalog.read().unwrap_or_else(PoisonError::into_inner))
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn catalog_storage(&self) -> Result<Arc<dyn CatalogStorage>> {
+        Ok(Arc::clone(&*read(&self.storages().catalog)?))
     }
 }

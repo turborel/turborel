@@ -86,7 +86,7 @@ impl Database {
         clear_state_files(&**fs, dir)?;
         write_files(&**fs, dir, &mut *source)?;
         let formats = opening.state.layout(&opening.state.settings)?.formats;
-        let catalog = self.catalog_storage().create(&StorePlace::new(fs, dir, &formats))?;
+        let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
         catalog.record(source.image(), opening.state.compact_after())?;
         drop(catalog);
         fs.sync_dir(dir)?;

@@ -86,15 +86,15 @@ impl Database {
         let st = self.snapshot()?;
         st.tell_plugins();
         let settings = &st.settings;
-        tell(self.catalog_storage().configurable(), settings);
+        tell(self.catalog_storage()?.configurable(), settings);
         tell(self.diagnostics().configurable(), settings);
-        if let Some(log) = self.log_storage_set() {
+        if let Some(log) = self.log_storage_set()? {
             tell(log.configurable(), settings);
         }
         if let Some(credentials) = self.credentials() {
             tell(credentials.configurable(), settings);
         }
-        if let Some(served) = self.served_connections() {
+        if let Some(served) = self.served_connections()? {
             tell(served.configurable(), settings);
         }
         Ok(())
