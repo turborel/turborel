@@ -126,8 +126,13 @@ impl Clock {
     /// a commit dated before the one ahead of it would defeat.
     pub(super) fn commit_wall(&self, now: i64) -> i64 {
         let after = |last: i64| now.max(last.saturating_add(1));
-        let last = self.wall.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |last| Some(after(last)));
-        after(last.unwrap_or_else(|last| last))
+        let mut last = self.wall.0.load(Ordering::Relaxed);
+        loop {
+            match self.wall.0.compare_exchange_weak(last, after(last), Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => return after(last),
+                Err(seen) => last = seen,
+            }
+        }
     }
 
     fn stripe(&self, id: TxId) -> Option<&Stripe> {
