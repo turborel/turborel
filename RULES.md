@@ -6880,6 +6880,240 @@ code's routine tables, method binding and stored forms. They have no
 ordering and no well-known forms. ANNOTATION_TEXT_METADATA [§6.2.9.2]
 is a third view of SF_INFORMTN_SCHEMA, of each text column, its
 defaults NULL.
+
+#### D137. A geometry column's statistics are an envelope grid, its vertices and its clustering, and spatial probes are priced by them
+
+A geometry column's statistics are gathered in the pass that gathers the
+table's others (D31, `stats/envelopes.rs`), and kept and refreshed as
+they are. They hold three things.
+
+1. A grid of 16 × 16 cells (`GRID_SIDE`) over the envelope of every value
+   seen. Each cell keeps the share of a sample of the envelopes whose
+   centres fall in it, and their mean width and height. The sample keeps
+   envelopes alone, at most STATISTICS.SAMPLE of them, chosen as
+   Algorithm R chooses. A geometry is not sampled whole for the column's
+   histogram, since it has no order to place it by, and one of many
+   vertices would take the sample's memory.
+2. The mean count of coordinates a value holds.
+3. The clustering. It is one less the ratio of the mean distance between
+   the centres of rows read one after another to that between random
+   pairs of the sample, held to 0 to 1. A table laid out in space
+   measures near 1, and one in no spatial order near 0. A sampled pass
+   reads runs of 128 row ids, so its steps are mostly between neighbours
+   too.
+
+A window's rows are the grid's estimate (`physical/access/geometric.rs`).
+Each cell's centres are taken as spread evenly over it, and those within
+the window grown by half the cell's mean extent meet it. The share is
+scaled by the rows not null and not empty. A distance window is its
+value's envelope grown by the radius. A window the grid puts at no more
+than 1000 rows (`COUNTED_ROWS`) is counted by the index exactly, as
+cheaply. A broader one is not read from the tree at all, so planning a
+broad window reads no page. Without statistics, before the first pass or
+of an engine that keeps none, the index's own count and sample (D85)
+are the estimate.
+
+Every path pays for the windowed spatial conjuncts it evaluates. A row
+costs 0.2 rows of a scan for each such call (`CALL_ROWS`) and 0.03 for
+each vertex of the column's mean value, decoded (`VERTEX_ROWS`). The two
+weights are the measured costs of a call and of a vertex decoded, each
+over the cost of scanning a row. A scan pays them of every row it reads
+and a probe of the rows it finds, so a column of many vertices turns a
+scan into a probe at a broader window than points do. The exact test of
+a row whose envelope meets the window costs the same on either path, so
+it is not priced, though it is the dearest part of a broad read. A
+conjunct of a column without statistics is not priced.
+
+A probe's fetches are cheaper by the clustering. That share of its rows
+costs two rows of a scan each (`CLUSTERED_ROWS`), an entry at a time
+near the last, in place of a fetch. A covering read keeps its own price
+(D34). Other indexes are priced as their own decisions say.
+
+EXPLAIN shows the cheapest spatial probe priced after the residual
+filter's condition. It shows its rows and whether the statistics or the
+index estimated them, the vertices, the clustering, its cost and the
+scan's. The filter's own estimate takes the same rows for its windowed
+spatial conjuncts, read by the probe or by a scan, and each other
+conjunct's own selectivity (`physical/access/filter.rs`), so the plan
+states one figure. Without a spatial probe priced, the conjunct keeps
+the default guess. A spatial conjunct of a join is checked above it, not
+by the table's access, so a join's order does not see this estimate.
+
+The estimates choose a plan only. None skips a row or certifies a
+result, and every candidate is checked as D85 says. The statistics are
+kept in memory as the others are, and add nothing to a file format.
+
+#### D138. Spatial joins partition and spill past their work area, and descend two R-trees together
+
+An adaptive spatial join (D85) holds its outer rows in memory while they
+fit MEMORY.WORK_BYTES. An outer input past the work area is written to a
+run of the spill area (D38), and the probes are priced from the rows
+held, scaled to the whole input. If one scan of the table costs less,
+both inputs are partitioned by a grid over the hull of the outer
+envelopes (`exec/join/indexed/adaptive/spilled.rs`). Else the join
+probes.
+
+The grid has as many cells as twice the input's bytes over the work
+area, at most half the runs the area writes at once and at most
+SPILL.PARTITIONS, and as near square as that count allows. A shape goes
+to every cell its envelope's corners span, and a point beyond the hull
+to an edge cell. A pair is produced only in the cell of its reference
+point, the greater lower corner of the two envelopes, which lies in
+both, so each pair is produced once.
+
+Each cell's outer rows are held a work area's worth at a time, at least
+one row, in the hierarchy the in-memory scan builds, and its table rows
+are read once for each such part. No cell is partitioned again, so a
+cell of skewed data costs passes, not memory. NULL and empty geometries,
+and table rows apart from the hull, go to no cell, as they meet nothing.
+A refused reservation of the first run keeps the probes. The exact
+relationship and the rest of the condition judge every candidate as in
+memory, so the rows and the errors are the scan's, and the order is
+none.
+
+A join on a relationship true only of meeting operands, ST_Intersects or
+one of the meeting relationships, whose two geometry columns have one
+SRID and each an `rtree` index, may instead descend both trees together
+(`Plan::IndexJoin` with `Spatial::Paired`). The engine's join of two
+R-link trees prunes each pair of nodes whose envelopes are apart, and
+gives once every pair of entries whose envelopes meet, while both are
+held (`engine/rtree/join.rs`). The index hands its tree out through
+`Index::envelopes`, and a method without one is probed. Each pair's rows
+are fetched as the statement sees them, each version's key rechecked as
+a probe's is. A pair is kept only if the outer operand's filter is true
+of the outer row and the whole condition is true of the pair. The outer
+operand reads its table whole, through a filter that cannot raise, or
+through a projection of its columns.
+
+The planner takes the traversal when all of these hold:
+
+- comparing every entry of both trees and fetching the outer row of each
+  pair costs less than the probes' descents and the outer scan;
+- no order is asked of the join;
+- both tables have statistics (D137), and their envelope grids put the
+  pairs at no more than a quarter an outer row (`EnvelopeStats::joined`,
+  `PAIRED_MOST`).
+
+A pair costs the traversal about as much as a probe's descent costs, so
+the traversal gains only at about one pair an outer row. The grid takes
+shapes as independent within a cell, so it estimates about a quarter of
+the pairs that tables sharing their positions make, and less still of
+shapes along one line. So a quarter estimated stands for about one made.
+Without statistics, or above the bound, the join probes.
+
+An inner join needs nothing more. A LEFT join keeps the ids of the outer
+rows paired, charged to the memory budget, and then reads the outer
+table for the rows no pair kept. A RIGHT join is the LEFT join of its
+operands swapped, and a FULL join also reads the probed table for its
+unpaired rows, as D135's does. EXPLAIN shows `SynchronizedSpatialJoin
+table using index with table using index`, prefixed `LeftOuter` or
+`FullOuter`.
+
+Under SERIALIZABLE the traversal records the whole outer table and, of
+the probed table, a region of the outer tree's hull (D134). A row of the
+probed table that would pair with a visible outer row meets that hull,
+and one that would pair with a new outer row is caught by the whole
+outer read, so no conflict is missed. The hull covers every entry of the
+outer tree, those of versions the reader does not see too, so it may
+refuse a commit it need not.
+
+#### D139. R-trees are packed by Sort-Tile-Recursive from the root down, and sparse nodes are copied out and freed by epochs
+
+An `rtree` index built whole is packed by Sort-Tile-Recursive
+(Leutenegger, Lopez and Edgington, "STR: A Simple and Efficient
+Algorithm for R-Tree Packing", ICDE 1997), applied from the root down as
+Lee and Lee's OMT loading is (CAiSE 2003). Entries are sorted by the
+centre of their X extent through the sorted spill
+(`spill::sorted_records`) and cut into about the square root of the
+root's children of vertical slabs. Each slab is sorted by Y and cut into
+runs of as many entries as one child spans, and each run is tiled the
+same way for the level below, down to the leaves.
+
+The tiling goes from the root down because tiling from the leaves up
+cuts each level's slabs across the slabs below. Sibling branches then
+overlap, and inserts into an aged packed tree widen leaves into each
+other. Tiled from the root, an aged packed tree overlaps less than an
+inserted one.
+
+Nodes are filled to nine tenths, as loaded B-link nodes are (D31), so
+early inserts do not split at once. Identical entries become one counted
+entry. Each sort runs while the one it reads from is still open, so it
+gets half that one's work area, and the load stays within
+MEMORY.WORK_BYTES. Every entry is sorted twice per level, which costs a
+tall tree's load more sorts than a bottom-up one, though far fewer than
+inserting. Hilbert order is the other choice. It needs the data's extent
+before the sort, or a curve over warped float bits, while STR needs only
+the count, which the first sort yields.
+
+A load whose entries the memory budget can hold is tiled in memory
+(`pack/held.rs`). The entries are gathered into a vector reserved of the
+budget, its room grown geometrically while the budget grants it, and
+each slab and run is a slice sorted in place. So no record is encoded,
+written to a work area or read back. Where the budget stops granting,
+the entries gathered go to the sorted spill ahead of the rest, within
+MEMORY.WORK_BYTES as above. Both tile the same tree.
+
+CREATE INDEX fills an index while writers keep it up to date (D27), so
+`Index::load_beside_writers` lets a method build beside them. The rtree
+packs into a side tree no one can reach. It then holds out every writer
+by taking all its row-lock stripes, inserts the entries the writers made
+into the side tree, and names the side tree's root in the meta page. The
+old nodes are retired. Recovery, coordinator tables and reopening call
+`Index::load`, which is the same load into an empty tree. A failed load
+frees the side tree and changes nothing. A crash before a checkpoint
+holds the pages is recovered by building again from the rows, as for
+the other bulk-loaded methods.
+
+A remove that leaves a leaf empty, or under the R*-tree's minimum fill
+of two fifths, reclaims it. An empty node is taken out of its parent. A
+sparse one is merged with the sibling whose envelope grows least, if
+both fit a loaded node. The merge copies the entries into a new page,
+marks both old nodes retired with their entries, stamps and right links
+untouched, and then rewrites the parent in one write.
+
+- A scan that read the parent before sees the frozen old nodes.
+- One that read it after sees the new node.
+- Nothing moves into a node a scan has read, so no entry is missed or
+  repeated.
+
+Writers that reach a retired node start again from the root, and a split
+posted to a retired parent looks for its parent again. Locks go to the
+two nodes by page number, then the parent, bottom-up as other writers
+lock. A node is taken out only when its parent keeps another child, so
+no branch empties by it. A parent left sparse is then reclaimed a level
+up the same way, and so on up.
+
+After each parent a reclamation changes, the entry for it in each
+ancestor is narrowed to its envelope, from the bottom up while one
+changes, so searches stop reading branches with nothing in their window.
+A narrowing holds the child's lock and then the parent's. A writer
+enlarges a parent's entry before it locks the child, so once it holds
+the child it checks that the entry still covers its bounds, and descends
+again if a narrowing came between.
+
+When the root is left with one child, the meta page names that child, at
+the stamp the root's entry remembers, under the root's lock and then the
+meta lock, and the old root is retired. The tree grows shorter. A scan
+that began at the old root reads it frozen. If the child had split, its
+stamp sends readers right, and its writer finds that it has become the
+root and grows a new one.
+
+Retired pages are freed after the tree's epoch has moved twice, with the
+B-link tree's epochs (`engine/tree/reclaim.rs`, D31). Every operation,
+scan, nearest search, join and estimate is pinned in the epoch it began
+in, so no page it may still read is freed. Freed pages are allocated
+again, so a page number can repeat. Split stamps therefore come from a
+counter kept in the meta page and bumped under the meta lock, never from
+page numbers. A recycled number cannot give a node a stamp that a scan
+still remembers for it.
+
+Recovery needs nothing of its own. Pages are shadowed and the log is
+logical (D25), so a crash returns the tree to its checkpoint and
+recovery mends it through inserts and removes, which reclaim as they go.
+Pages retired but not freed when a checkpoint was taken are unreachable
+in it and stay allocated, as the B-link tree's do. `RTree::shape`
+reports nodes, bytes, fill and envelope overlap per level.
+
 #### D140. A property graph is a view-like schema object over tables, ENFORCED or TRUSTED
 
 CREATE, ALTER and DROP PROPERTY GRAPH (`db/graphs.rs`) define a graph
@@ -7312,985 +7546,6 @@ EXPLAIN shows the choice and the estimate, from the row counts as the
 statement was bound. The executor chooses again from the counts as it
 runs.
 
-#### D167. An external plug-in is a process spoken to in protocol 1 over its pipes
-
-A plug-in of another party runs as processes of its own, started with
-`std::process` and never loaded into the database's address space
-(`src/plugin.rs`). So a crash, a hang or a fault of memory fails its
-call and nothing else, and a plug-in may be written in any language.
-
-The database writes to the program's standard input and reads its
-standard output in frames (`plugin/wire.rs`). A frame is a length of
-four bytes, a type and a body. There are twelve messages:
-
-- HELLO, WELCOME, CALL, RESULT, ERROR, CANCEL and SHUTDOWN;
-- SQL and SQL_DONE, a statement the program asks the database to run
-  and its answer;
-- SETTINGS, the settings the next call runs with (D282);
-- STATISTICS and STATISTICS_DONE, statistics a call asks of the
-  database and their answer (D279).
-
-Values cross as eleven tags, NULL among them, and a value of a type
-without a tag crosses in its text form (`plugin/values.rs`). Each kind's
-operations have payloads of their own (`plugin/payload.rs`). The
-program's standard error is kept, and its last bytes are told with a
-failure. The protocol is version 1, and so is every format of it. A
-program's pipes are read on threads that `src/threads.rs` starts, as
-every other thread of the database is.
-
-#### D168. An extension is a database object made of its manifest, logged with it
-
-CREATE EXTENSION, ALTER EXTENSION ... UPDATE and DROP EXTENSION
-RESTRICT or CASCADE make, replace and drop an extension on the state of
-the session's transaction, as any definition is made
-(`db/extensions.rs`). Its manifest, format 1, is read by SQL's own
-tokens (`parser/manifest.rs`, `plugin/manifest.rs`).
-
-The session finds and checks the package first
-(`db/extensions/session.rs`). It logs the statement rewritten with what
-it read, which is the manifest as the hexadecimal of its UTF-8, its
-directory, its signer and its digest. So recovery and a replica make the
-extension from the log alone. A statement that writes those clauses
-itself is refused.
-
-The catalog keeps each extension (`catalog/extensions.rs`), written in
-its image after the spatial catalog. The database registers its objects
-again as it opens, and starts no process until a call needs one. An
-extension's lock is a name of its own, outside every schema.
-
-What calls an extension's object depends on it, as on a routine. So DROP
-RESTRICT is refused while a view, generated column, constraint, routine
-or another extension requiring it remains, and CASCADE drops them first.
-
-#### D169. An extension's objects are bridged onto the interfaces of their kinds
-
-Each object a manifest declares implements the interface its kind
-already has (`plugin/bridge/`). It is of one of twenty-one kinds
-(`manifest::ObjectKind`), whose code is a byte of CALL.
-
-- A function is a `ScalarFunction`, batching BATCH rows a call and
-  cancelled with its statement (D44).
-- An aggregate is an `AggregateFunction`, its state the program's bytes,
-  which the database keeps.
-- A table function is a `TableFunction`, the queries it reads run by the
-  statement.
-- A procedure is a `Procedure`, its SQL run in the caller's transaction.
-- A metric is a `VectorMetric`. Its distances from one query to many
-  vectors are one call, so VECTOR_DISTANCE over a batch and a DiskANN
-  search batch them.
-- A model is an `Embedder`.
-- An authenticator is found by the server by its mechanism.
-- A backup target's scheme is a `TargetProvider` (D166), which a
-  location of that scheme opens when no registered provider has it.
-- A partitioning strategy is a `PartitionStrategy` (D153), its bounds
-  checked and its rows routed by calls (`bridge/partition.rs`).
-- Rankings, quantizers, collations, system tables, XQuery functions,
-  types, storage engines, index methods, credentials and sinks of events
-  are the kinds of D220 to D227.
-- An optimizer rule is the kind of D275, and a language the kind of
-  D328.
-
-The points beneath the database are host plug-ins' (D229).
-
-Functions are registered in the state's own registry, so a transaction
-rolled back leaves none. Metrics, models, rankings and quantizers are
-held weakly in the shared registries and strongly by the state that
-holds the extension, so they go when it does. No two extensions, nor an
-extension and a built-in or registered object, share a name of a kind.
-
-#### D170. A plug-in's processes are pooled, bounded in time and bytes, and restarted after a failure
-
-An extension's pool starts processes as calls need them, at most
-PLUGINS.PROCESSES at once, each greeted by HELLO before its first call
-(`plugin/pool.rs`, `plugin/process.rs`).
-
-A start waits for the WELCOME while the program runs and its output is
-open. It waits for PLUGINS.CALL_TIMEOUT_MS, but never less than
-`LEAST_START_MS`, since a loaded machine may take long to load and
-schedule a new program. A program silent past it is stopped with
-SQLSTATE 38T02. A start refused because the executable is busy is tried
-again within the same bound. The file is busy while a process that
-another thread starts at that moment still holds it open for writing.
-
-A process is stopped and its call fails if it ends, breaks the
-protocol, runs past PLUGINS.CALL_TIMEOUT_MS, or sends more than
-PLUGINS.MAX_MESSAGE_BYTES in a message or PLUGINS.MAX_CALL_BYTES in a
-call. The next call starts another. A statement cancelled sends CANCEL
-and gives the program PLUGINS.CANCEL_GRACE_MS to answer before its
-process is stopped.
-
-Each frame read is reserved of the memory budget while it is held.
-HELLO tells the program PLUGINS.MEMORY_BYTES, since capping a process's
-memory would need calls of the operating system the database does not
-make.
-
-A program starts in its directory with an environment of the variables
-`process::KEPT_ENVIRONMENT` names alone, when they are set. They are
-PATH, SYSTEMROOT, the temporary directory's TMPDIR, TEMP and TMP, and
-LLVM_PROFILE_FILE, the coverage profile's path, so the measured tests
-measure the programs they run. A pool dropped, as the last state holding
-its extension is, sends SHUTDOWN and stops its processes.
-
-#### D171. Extensions are versioned packages, resolved together and locked per database
-
-An extension's VERSION is a semantic version. REQUIRES names another
-extension and a range of its versions, written with the comparators,
-carets, tildes, wildcards and hyphens of semantic version ranges, a
-prerelease taken only when asked for (`plugin/package/semver.rs`). Resolution picks the newest
-versions that meet every range, backtracking where a choice fails, and
-refuses a cycle, a conflict or a package missing with SQLSTATE 38T09
-(`plugin/package/resolve.rs`). CREATE EXTENSION creates the extensions
-required first, AS DEPENDENCY, keeping the versions the database has.
-The versions created are the database's lock, kept in its catalog and
-shown by INFORMATION_SCHEMA.EXTENSION_PACKAGES. The plug-in directory
-keeps a lock of its own, which `turborel extension lock export` writes
-to a file and `install --lock` reproduces exactly from the package files
-given, each digest checked (D262). ALTER EXTENSION ... UPDATE runs the
-scripts of SQL the new manifest names for the version it had, in the
-transaction, after each extension requiring it is checked to accept the
-new version.
-
-#### D172. What a plug-in does is shown, and its errors keep their class
-
-INFORMATION_SCHEMA.EXTENSIONS shows each extension, its version, its
-signer, and its processes and calls since the database opened.
-EXTENSION_OBJECTS shows each object declared, and EXTENSION_PACKAGES
-the lock (`system/extensions.rs`). EXPLAIN ends with the plug-in calls a
-plan makes.
-
-A program's ERROR keeps its SQLSTATE if it is of a class a routine may
-raise, 22, 23, 38, 39, 42 or 2F (`errors::KEPT_CLASSES`), and is 38000
-otherwise. The database's own conditions of a plug-in are of subclass
-38T (`plugin/errors.rs`).
-
-#### D173. Only the operator chooses what runs, and packages are checked by digest and signature
-
-A program of an extension runs with the server's rights, so only the
-database's owner, or any user of a database with none, creates, updates
-or drops one, and its directory must be under one of
-PLUGINS.DIRECTORIES as it is loaded and as each process starts.
-PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
-are a node's settings the host gives, which SQL may not set.
-
-A package is Turborel's own archive, format 1
-(`plugin/package/archive.rs`). Each entry carries its SHA-256 digest,
-and an optional Ed25519 signature covers the manifest and every path and
-digest. The core makes no cryptography (D26), so the host gives it one
-(`PackageCrypto`, which `turborel_protocol::packages` implements on
-aws-lc-rs), and a package is refused without it.
-
-A package installs into `<first PLUGINS.DIRECTORIES>/<NAME>/<version>/`
-with its digests and signature beside it, checked again each time its
-program starts. With PLUGINS.REQUIRE_SIGNED ON, an unsigned package, or
-one signed by a key not trusted, is refused with 38T08. Turborel has no
-registry, and
-neither the server nor the command-line client fetches a package
-(D260).
-
-#### D210. The client's own commands begin with a backslash, and are read by the splitter
-
-A line of the client may hold, besides SQL, a command the client does
-itself, such as describing objects, setting the layout or running
-files. A command begins with a backslash outside a literal, a delimited
-identifier or a comment, where no SQL text holds one [ISO/IEC
-9075:1992 §5.2]. So the splitter that ends statements tells commands
-apart in the same pass (`split.rs`, `Piece`). A command may end the
-statement begun on its line (`\g`). A command runs to the end of its
-line, and its arguments split at spaces, quoted ones whole
-(`command.rs`). The Client Reference describes the commands. Each maps
-onto SQL the server already runs or onto the client's own state, and
-none adds a protocol message.
-
-#### D211. The line editor is the client's own, over `stty`, with its history and completion
-
-Typed lines are edited by the client's own line editor, as no
-dependency is taken for one (`line.rs`). It decodes keys from the bytes
-a terminal sends, keeps a buffer with a cursor, searches a history
-backwards and completes by Tab.
-
-The `stty` program puts the terminal in raw mode. It is run through `std::process::Command` with the terminal
-as its input, and only where `std::io::IsTerminal` holds for standard
-input and output and `stty` saves their modes. A guard puts the modes
-back after each line, also when a panic unwinds, so a statement runs
-with the terminal as it was and Ctrl-C cancels it (D44). Elsewhere
-lines are read whole. No code is written for one platform, so a
-platform without `stty` reads lines whole.
-
-A statement typed over
-several lines is one history entry, kept in the file as one line with
-its line breaks escaped. An entry that begins with a space is not kept.
-Completion reads the names of tables, columns, schemas and users from
-the Information Schema the first time a context needs them, and again
-after a statement that may change them.
-
-#### D212. Variables are substituted by the splitter, as text, literal or identifier, and steer conditionals
-
-The client keeps variables (`vars.rs`). In code outside literals,
-delimited identifiers and comments, `:NAME` is the value as text,
-`:'NAME'` a character string literal and `:"NAME"` a delimited
-identifier. Quotes inside are doubled, so a value read into a statement
-cannot end its literal or identifier. `:{?NAME}` is whether the
-variable is set. The splitter substitutes them as it reads, so a value
-may hold a statement's end only where it is written as text. A variable
-not set, and the colons of `::`, are left as written. The client's own
-settings are variables too (AUTOCOMMIT, STOP_ON_ERROR, ECHO, QUIET,
-FETCH_COUNT, VERBOSITY, SAFE_UPDATES, the prompts and the history's).
-Each statement sets ROW_COUNT, ERROR, SQLSTATE and the last failure's
-message and SQLSTATE.
-
-`\if`, `\elif`, `\else` and `\endif` nest to 64 deep
-(`conditional::MAX_DEPTH`, R-CF-6). In a
-branch not taken only those commands are read. A value neither true nor
-false opens its block as false, and the client says so.
-
-#### D213. Rows are written in seven styles, measured in terminal columns, through a pager on a screen
-
-A query's rows are written as they come (D46) by one printer
-(`format.rs`). Its styles are aligned, wrapped, unaligned, CSV
-(RFC 4180), HTML, JSON (RFC 8259) and tab-separated. Each may be
-expanded to a line a column, on request or when a row is wider than the
-screen. A column's width comes from its type, so a streamed result
-needs no second pass. Rows held before they are written, as the
-describe commands' are, are as wide as their values. A value's width is
-its terminal columns. A combining mark, a format or a control character
-takes none, and a character of the wide East Asian blocks takes two, as
-the regex engine's Unicode classes tell.
-
-On a screen, output taller
-than the screen goes through `TURBOREL_PAGER`, `PAGER` or a `less`
-found in PATH. The pager starts only once the first screen is full, so
-a short result never starts one.
-
-#### D214. The describe commands read the Information Schema alone
-
-`\d` and its family are queries of the Information Schema [ISO/IEC
-9075-11:2006 draft §5] (`describe.rs`). So they show what any session
-of the user may see, need nothing of the server's own, and keep working
-as the catalog grows. A pattern is matched by LIKE, with `*` and `?` as
-its wild cards and `%` and `_` escaped. An undelimited part is taken in
-upper case, as SQL takes a name. `\d NAME` looks its tables up first,
-then describes each in sections, leaving out a section without rows.
-The system's schemas are left out unless `S` asks for them.
-
-#### D215. A script's outcome is its exit status, and its statements may be steered from results
-
-How a run ended is its exit status (`run.rs`, `Outcome`).
-
-- 0 means every statement succeeded.
-- 1 means a statement failed and the run went on, or the run could not
-  begin.
-- 2 means the connection was lost.
-- 3 means STOP_ON_ERROR ended the run at a statement that failed.
-
-So a caller tells a stopped script from a lost server.
-`--single-transaction` runs a script as one transaction, committed if
-all succeeded and rolled back if any failed. The client takes no
-savepoint around a statement, since a failed statement leaves no effect
-and its transaction goes on (R-ERR-5).
-
-`\i` and `\ir` include files, at most 16 deep (`run::MAX_INCLUDES`,
-R-CF-6), `\ir` from the including file's directory. `\o` and `\g` send
-results to a file or a program. `\gset` stores one row as variables, and
-`\gexec` runs each value as a statement. `\watch` runs one again on an
-interval until Ctrl-C, reading the count of presses from the handler
-(D44). `\e` edits the statement begun in the editor the environment
-names.
-
-In a session typed at a screen, each statement's line shows the round
-trip the client measured, and then the time the server reports for it.
-That time is split into planning, execution and waiting as far as the
-server splits it. The server reports it in the statement's completion
-(D240), its waits for locks as the waiting, and the time the request
-waited for a worker as queued (`Statements::server_time`). Of a server
-that reports none, the line shows the round trip alone.
-
-#### D216. `\import` goes by bulk copy, and `\export` streams a query's rows, in the protocol's frames if asked
-
-`\import` is `--import` (D59) from a line of the session. `\export`
-writes a table's or a query's rows to a file as the server streams them,
-by a query. It writes one of three formats.
-
-- CSV, quoting values that would read back as a null, so `\import` reads
-  back what `\export` wrote.
-- Tab-separated text, refusing a value that format cannot hold.
-- With `native`, the protocol's own frames, which keep every value's
-  type (D195, `Statements::export_native`).
-
-`\import` goes by the protocol's bulk copy where the server grants
-`copy`, a batch to a copy that commits it. Where it does not, or where
-`skip` passes bad rows over, it goes through a prepared INSERT with one
-transaction a batch (`turborel_client::import`).
-
-#### D217. The prompt, the connection commands and `\password` are built on SQL, the verifier made by the client
-
-The prompt's escapes show the user, the catalog, the default schema,
-whether the user is the owner, and whether a transaction is active
-(`prompt.rs`). The catalog and the owner are read from the Information
-Schema only for a prompt that shows them, and again after a statement
-that may change them. The schema is tracked from SET SCHEMA. Of a server
-that grants `status`, the catalog, the owner, the user and the schema
-are what its session status last told (CATALOG, OWNER, AUTHORIZATION and
-SCHEMA, D190), and nothing is probed.
-
-The server may send notices with a statement (D187), and its completion
-may carry warnings besides the condition it completed with, which its
-result names. Each is told after the statement as failures are, its
-SQLSTATE and message, then its detail and hint.
-
-`\c` runs CONNECT, and then DISCONNECT of the connection it replaces,
-through the SQL-agent (D46).
-
-`\password` makes the SCRAM-SHA-256 verifier the server keeps (D43), by
-PBKDF2 and HMAC written over the SHA-256 the client links
-(`password.rs`). It sends the verifier by `ALTER USER ... PASSWORD
-VERIFIER`. A server that does not take that form is sent the password
-only over TLS or a local socket, never over plain TCP.
-
-#### D218. `turborel admin` maps each command onto statements the server runs
-
-`turborel admin COMMAND` (`admin.rs`) is a session like any other, and
-each command is one or two statements. It shows through the Information
-Schema's SERVER, CONNECTIONS, SETTINGS and HOST_PLUGINS, and changes
-through END CONNECTION, CANCEL CONNECTION, SET DATABASE, CREATE SCHEMA,
-DROP SCHEMA and ALTER USER. So every command is authorized as its
-statement is, and none needs a protocol message of its own.
-
-There are twelve commands, `ping`, `status`, `processlist`,
-`host-plugins`, `kill`, `cancel`, `variables`, `password`,
-`create-schema`, `drop-schema`, `version` and `tls`.
-
-- Dropping a schema asks first, unless `--yes` is given, and is refused
-  without a terminal to ask at.
-- `ping` sends the protocol's Ping (D189), which the server answers with
-  no worker. Only of a server that does not take it does `ping` run a
-  statement that reads nothing.
-- `tls` sets SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to new files,
-  taken for the next connections. Files changed in place are taken on
-  SIGHUP.
-
-#### D219. The client adds `\G`, `\tee`, tab-separated output, safe updates, a delimiter and statement help
-
-A statement ended by `\G` has its rows expanded, for that statement
-only.
-`\tee` copies all that is written, failures too, to a file. `-B` writes
-tab-separated rows for other programs. SAFE_UPDATES refuses an UPDATE or
-DELETE without WHERE before it is sent, read from the statement's
-words outside literals and comments (`words.rs`), so a slip at the
-prompt changes no row. `\delimiter` ends statements with another text,
-so a routine's body may be typed with its semicolons. `\h` writes a
-statement's syntax from the pages of `doc/sql/statements`, compiled
-into the client, so it describes the release it came with. A test holds
-the list to the directory.
-
-#### D220. Every sound extension point is a kind of plug-in, and no call is made per comparison
-
-An extension may serve, besides the kinds of D169, a ranking (kind 10),
-a quantizer (11), a collation (12), a system table (13), an XQuery
-function (14), a type (15), a storage engine (16), an index method
-(17), credentials (18), a sink of events (19), an optimizer rule (37,
-D275) and a language of full-text search (39, D328), each declared by its
-manifest and bridged onto the trait the in-process point already has
-(`plugin/bridge/`), with payloads of their own (`plugin/payload/`).
-
-The rule of them all is that a call crosses a pipe and costs a round
-trip. So the database asks a batch at a time, and never asks inside a
-comparison, a page read or a commit's critical section. What must be
-answered there is answered by the database itself, from what one call
-gave it before (a codebook, a sort key, a type's byte-comparable key).
-A point whose every use is in such a place, or that the database needs
-before any extension can exist, is a host plug-in's kind instead,
-declared by the node and started before the database opens (D229).
-
-The protocol stays version 1. New kinds are new codes and new payloads,
-which a program of version 1 that serves none of them never receives.
-The plug-in SDK (`turborel_plugin`, D245) serves every kind, one trait
-each, with batching, errors, cancellation and limits handled for the
-author, and a harness that needs no database.
-
-#### D221. Rankings and quantizers are asked a batch, and collations are sort keys asked a batch
-
-A ranking's WEIGHTS gives the weight of many (term, document) pairs in
-one call, and BOUNDS each term's bound, so a top-k search asks once per
-block of candidates (`bridge/ranking.rs`, D87).
-
-A quantizer's one call,
-TRAIN, turns a sample into a product codebook the database keeps,
-encodes with, decodes and measures by itself, so a vector search makes
-no call (`bridge/quantizer.rs`, D95).
-
-A collation's KEYS gives the sort
-keys of many strings at once (`bridge/collation.rs`). The database
-compares the keys as bytes (D60), so a sort, a grouping or an index key
-asks once per batch of values and no comparison crosses the pipe. Its
-VERSION is the manifest's, checked as a built-in collation's is. LIKE,
-TRIM, an XQuery collation and a key made character by character need
-the collation's characters, which a sort key does not give, so a
-plug-in collation is refused there with SQLCODE -103
-(`value/collation.rs`).
-
-#### D222. System tables page their rows, XQuery functions are atomic, and credentials and sinks are process-wide
-
-A system table's ROWS is asked as a statement reads it, with the
-statement's user and whether it is the owner (`bridge/system.rs`). It
-answers a page of BATCH rows and whether more follow. At most 1,000,000
-rows are taken (`system::MOST_ROWS`), and the columns the manifest
-declares check each value.
-
-An XQuery function is named by its expanded name, and takes and returns
-atomic values of the types SQL maps to xs:string, xs:integer,
-xs:decimal, xs:double and xs:boolean. Each of its calls is one call of
-the program (`bridge/xquery.rs`).
-
-Credentials make each verifier in place of the host's `Credentials`, and
-at most one extension brings them.
-
-A sink of events is told each event the database emits. The events are
-queued, at most 4096 (`process::QUEUE`) with the rest counted as
-dropped, and sent BATCH at a time by a thread of its own, so emitting
-never waits on a pipe (`bridge/process.rs`).
-
-#### D223. A plug-in type is its program's text and binary forms, with a key the database orders by
-
-A type is made of text by INPUT and of its binary form by RECEIVE, each
-a batch, and each value the program makes is three byte strings it
-keeps, a byte-comparable key, the binary form and the text form
-(`bridge/types.rs`).
-
-The database does everything else alone. It
-compares, groups and hashes by the key, indexes by it, casts to
-character by the text form and to binary by the binary form, and stores
-the three in a row. So a comparison, a sort or an index probe makes no
-call. A type declared ORDERED may be ordered and range-indexed, one not
-only compared for equality. A plug-in type cannot have arithmetic, a
-cast to or from any type but character and binary, a type modifier,
-fields a query reaches into, or a collation. Its values are those its
-program made, so a program that changes its text form for the same
-value changes no stored value.
-
-A snapshot writes its extensions first,
-so the types they bring are known as its tables are read. A type is
-kept per database, keyed by the number its plug-in host is given, so
-two databases in one process with the same extension each make their
-values through their own processes, under their own settings, and each
-counts its own calls.
-
-#### D224. A plug-in storage engine keeps the rows, and the coordinator keeps the transactions
-
-A table USING an extension's engine (`bridge/engine.rs`) declares
-`Undo::Native`, `Concurrency::Coordinator` and `Persistence::Logged`.
-The coordinator's table locks isolate its transactions, a writer
-exclusive to its end, so the program never sees two at once. A
-transaction's writes stay in the database, in an overlay of the rows it
-wrote whose journal its savepoints return to.
-
-The program sees nothing until commit, when `validate` reads the rows to
-change (GET) and applies the overlay (APPLY), BATCH rows a call, each
-call all or none. A refusal or a failed call puts back every row read
-and fails the commit. Reads merge the program's rows with the
-transaction's overlay, a page of BATCH rows a SCAN or a row read by id a
-GET, and the ids a scan gives must ascend.
-
-The cost of a row is its share of a call. A commit costs one GET of
-before-images and one APPLY per BATCH rows written. A scan costs one
-SCAN per BATCH rows, and a point read one round trip, a GET of its id.
-
-#### D225. A plug-in engine recovers from the log, and a process stopped fails the transaction writing it
-
-The program keeps the position it is durable through, given at a
-CHECKPOINT taken while no transaction writes the table, and OPEN gives
-it back. Recovery replays the log from there, each change one APPLY of
-a row, which must be idempotent. OPEN of a table the program lacks
-makes it anew from the log.
-
-A process of the extension that stopped
-after a failure while a transaction wrote the table fails that
-transaction at commit as a serialization failure (SQLSTATE 40001), to
-run again, so a program restarted with none of the transaction's state
-never commits half of it.
-
-A rollback after `validate`, as another
-participant refuses, applies the rows read before. If that fails too,
-the table is damaged (SQLSTATE 38T10), refuses every call, takes no
-checkpoint, and is recovered from the log when the database opens
-again.
-
-#### D226. A plug-in index method answers the searches it declares, and every entry is rechecked
-
-An index USING an extension's method (`bridge/index.rs`) SUPPORTS
-EQUALITY, RANGE (comparisons, prefixes, ranges and order) or NEAREST,
-as its manifest declares. Inserts and deletes, the coordinator's undo
-included, are kept in order and given the program BATCH at a time
-(WRITE), before any read and at a checkpoint.
-
-A search pages its entries by a cursor the program gives (SEARCH), in
-key order, which the database checks, and filters each by the probe.
-ROWS gives a key's rows. NEAREST gives the nearest entries by the
-query's metric, an approximate search the executor reranks.
-
-The index is a list of
-candidates, never the truth. Each row is read again as the reader's
-transaction sees it and kept only if it still has the key, so entries
-of a transaction not committed or rolled back are never answers.
-
-#### D227. A plug-in index is rebuilt when it is not known whole
-
-OPEN gives whether the program has the index and whether it is clean,
-as the program says after a CHECKPOINT with no write since. An index
-not found, or not clean as a crash leaves it, is rebuilt from its table
-as the database opens (`IndexMethod::open` giving none). A WRITE that
-fails damages the index (SQLSTATE 38T10), whose every call fails until
-the database opens again and rebuilds it. A process restarted keeps the
-index, as its writes not yet given are the database's.
-
-#### D228. Stored data keeps its extension, and an extension's objects are used as built-in ones are
-
-DROP EXTENSION, RESTRICT and CASCADE alike, is refused while a table
-uses its engine, a column its type or its collation, a collation is
-made from its collation, or an index uses its method or names its
-ranking or quantizer in its options (`db/extensions/dependents.rs`).
-CASCADE drops what calls an extension (D168), never what stores by it,
-as the rows are the program's or its values' meaning is. Those go
-first, by DROP TABLE or DROP INDEX.
-
-Objects of these kinds are used
-with the privileges their built-in kinds need, and an extension's
-objects are shown by EXTENSION_OBJECTS with their kind's word. A
-system table is read by any user, with the statement's user told the
-program.
-
-#### D229. Every point beneath the database is a host plug-in's kind, declared by the node
-
-The points an extension cannot serve, because the database needs them
-before any extension exists or uses them inside a commit, a page read or
-a lock, are served by host plug-ins.
-
-A host plug-in is a program of
-protocol 1, as an extension's is, whose manifest declares host objects
-and nothing else (`HOST <kind> <name> [(<option> = <value>, ...)]`). An
-extension's manifest declares none, and CREATE EXTENSION refuses one
-that does.
-
-The node names its host plug-ins in PLUGINS.HOST, written
-`NAME=directory[@digest];...`, a setting the host gives and SQL may not
-set, read as the node starts. `Database::start_host_plugins` starts each
-before the database is opened from its files, and registers each object
-as the host would register its own, through the setter its point has
-(`db/hosted/register.rs`). The directory is the host's own choice, so
-PLUGINS.DIRECTORIES need not hold it.
-
-The kinds are these:
-
-- ENCODING (20), HASH FUNCTION (21), CLOCK (22), LOG STORAGE (23),
-  CATALOG STORAGE (24), SPILL (25), FILE SYSTEM (26), SERVED
-  CONNECTIONS (27), LISTENER (28), PACKAGE CRYPTO (29), KEYRING (30)
-  and BACKGROUND JOB (31), each argued in D246 to D254;
-- REPLICA TRANSPORT (32), JOURNAL (33), STATE TRANSFER (34), CONSENSUS
-  (35) and ARCHIVE (36), which serve replication and the archive (D270
-  to D274);
-- BUFFER EVICTION (38), the pool's choice of victims (D283).
-
-A host object is called off every critical section. What a commit or a
-page read needs at that moment is a value the database keeps, which a
-call filled before. The cost of crossing a process is the operator's to
-choose, and no point is refused for it. The points that remain no kind
-are argued in D255.
-
-#### D245. The plug-in SDK is a crate of its own
-
-The SDK a plug-in's program is written with is the crate
-`turborel-plugin` (`plugin/`), apart from the protocol's crate, so a
-program depends on the SDK and the core alone. Its example,
-`plugin/examples/plugin_example`, serves an object of every kind, the
-host kinds among them, and the tests run it as a real process. The
-frames and payloads stay in the core (`plugin/wire.rs`,
-`plugin/payload/`), where the database and the SDK both read them, so
-neither crate depends on the other's internals.
-
-#### D246. A host plug-in's encodings and checksums take every page through the program
-
-A HOST ENCODING is registered by the ID its declaration gives, which the
-files it wrote name, and by its name, which STORAGE.ENCODINGS names. Its
-OVERHEAD is the bytes it may add, and CONFIDENTIAL 1 marks it a cipher.
-A page or record written costs one ENCODE call, and one read costs one
-DECODE call, made as the buffer pool writes and reads with no latch
-held.
-
-A page the program cannot decode fails its read, as a damaged page
-does, and the node goes on. An ENCODE that fails stops the node (D249),
-since what was written is then unknown.
-
-A HOST HASH FUNCTION gives
-digests of its LENGTH, 1 to 64 bytes, one call each, and is named by
-STORAGE.CHECKSUM. A digest the program cannot give stops the node, and
-the zeros given in its place are checked against nothing kept.
-
-#### D247. A host plug-in's clock pushes its time, and the database reads its own copy
-
-The clock is read in a commit's critical section, so it is never a call
-there. A job of the database asks the program its time every EVERY
-milliseconds, 10 if not written, one call each, and keeps the largest
-answer in a value of its own. CURRENT_TIMESTAMP and every commit read
-that value, so time never goes back, whatever the program answers. A
-clock that stops answering stops the node, and no time goes on from it.
-
-#### D248. A host plug-in keeps the log and the catalog, and a commit is one call for its group
-
-A HOST LOG STORAGE keeps the logs of the database, one for its
-directory, positions being records' numbers from 1. An append is the
-database's own, kept in memory. A sync sends every record appended and
-not yet sent in one APPEND call, the program durable through them once
-it answers, so the commits that wait together are made durable together
-in one call. A sync that fails stops the node, and every later sync of
-that log fails too, so a record the program may have lost is never taken
-as durable. The commit whose sync failed is in doubt (08007) until the
-next opening recovers.
-
-Recovery opens the log as the program left it
-and reads it in pages of BATCH records, 256 if not written, one call a
-page. DURABLE 0 declares a log whose syncs survive no crash.
-
-A HOST
-CATALOG STORAGE records each image of the catalog in one call, durable
-once answered, and gives the last back as the database opens.
-
-#### D249. A host plug-in's failure stops the node, and the next start recovers
-
-Every call of a host object either answers or stops the node. A process
-that ends, breaks the protocol, sends too much or outlasts
-PLUGINS.CALL_TIMEOUT_MS stops it. So does an ERROR, except where the
-kind takes one as an answer, as of a page that does not decode or a file
-not there.
-
-Stopping is a flag the database reads as each statement
-begins, so every later statement fails with SQLSTATE 38T11 and none
-writes a page or a record. Whoever asked `Database::on_host_stop` is
-told why, once. `turboreld` then stops serving and exits with the
-reason, and the database is recovered from its log at the next start,
-as after a crash. Going on would let a statement see a page the program
-half wrote, or commit past a log that lost a record.
-
-#### D250. A host plug-in's spill keeps an area's tables and runs in the process the area keeps
-
-A HOST SPILL is where a sort, a hash join or a grouping puts what
-MEMORY.WORK_BYTES does not hold. Each area keeps one process of the
-program for its life, so its tables and runs live in that program
-however it likes, and PLUGINS.PROCESSES bounds the areas at once. A
-run's records are pushed a batch of the area's bytes at a time, one call
-a batch, and read back 1024 a call (`spill::PAGE`). A table's inserts are sent a batch
-at a time too, sent before any read of it, and a read of a key is one
-call.
-
-#### D251. A host plug-in's file system holds the files a database is opened from
-
-A HOST FILE SYSTEM serves every file the database opens, creates,
-removes or locks, as the operating system's would, through the file
-manager (D56). `Database::file_system` gives it, if one was started,
-and `Database::open`, restore (D162) and `turboreld` open through it.
-Each operation names its file by path, so any process of the program
-answers it, and a page read or written is one call. A lock is held by
-the program until the database drops it. A write or a sync that fails
-stops the node, as a device that fails a write would leave the database
-unable to say what is durable.
-
-#### D252. A host plug-in's keyring gives keys, and its package cryptography is pinned by its digest
-
-A HOST KEYRING gives a 256-bit key by name, one call each, which the
-encryption of `turborel-aes` keeps for as long as it reads with it.
-`turboreld` reads keys from the first keyring started, else from
-`--keys`.
-
-A HOST PACKAGE CRYPTO digests and verifies packages, so it
-cannot be vouched for by a package. PLUGINS.HOST must pin its program's
-SHA-256 digest after its directory, and the host's own cryptography,
-kept as the plug-in starts, checks the program against it before each
-process. A program of another digest does not start. A verification the
-program does not answer is no verification.
-
-#### D253. A host plug-in's jobs run as the database's own
-
-A HOST BACKGROUND JOB is a job of the database labelled
-`turborel-<name>`, shown among its jobs, and run as JOBS.POLICY says.
-Each run is one call, whose answer says how many milliseconds after to
-run again, or to wait to be asked. A run that fails stops the node.
-
-#### D254. A host plug-in serves connections, their bytes relayed, and ends them by id
-
-A HOST LISTENER is where a server takes connections beside SERVER.HOST
-and SERVER.SOCKET. Each connection keeps a process of the program while
-it is open, so PLUGINS.PROCESSES bounds the connections it serves at
-once.
-
-ACCEPT waits in the program up to 50 milliseconds for a client
-(`transport::hosted::WAIT_MS`) and is asked again until one comes, so no
-call outlasts its timeout while no client comes. The connection's bytes
-then pass in RELAY calls, each carrying what the server wrote and
-answered by what the client sent. There is one call an exchange while
-the client talks, and one each 50 milliseconds while it is quiet. No
-socket passes between processes, and
-TLS runs over the relayed bytes as over TCP. A program may speak any
-transport to its clients this way.
-
-A HOST SERVED CONNECTIONS ends and
-cancels connections by id, one call each.
-
-#### D255. The points that are no kind, each for its reason
-
-Some points of the database are no kind of host plug-in. Each has its
-reason.
-
-- The optimizer's rules are a kind of extension, kind 37 (D275), since
-  the plan they rewrite crosses in a form of its own, apart from the
-  planner's types, and statistics cross both ways (D278, D279).
-- A wire protocol (`Protocol`) is served by a HOST LISTENER, which may
-  translate any protocol to the native one.
-- The catalog (`with_catalog`) is the descriptors in memory, whose
-  keeping is CATALOG STORAGE's. A log given whole (`set_log`) is one
-  that LOG STORAGE makes.
-- The traits of a kind's objects, an index, a table's storage, a spill
-  area or run, a disk file, a catalog store or a log, are served with
-  their kind.
-- The policies set by `set_job_policy`, `set_transaction_policy`,
-  `set_session_end` and `set_lock_wait`, the cost model and the
-  optimizer's parameters are values, which settings give.
-- The pool's eviction is served by BUFFER EVICTION (D283), which
-  programs the pool rather than being called by it.
-- The rest are the database's internals, which nothing outside
-  supplies. They are the codecs, the seals, the parts of the graph and
-  vector indexes, and the contexts a call is given.
-
-#### D137. A geometry column's statistics are an envelope grid, its vertices and its clustering, and spatial probes are priced by them
-
-A geometry column's statistics are gathered in the pass that gathers the
-table's others (D31, `stats/envelopes.rs`), and kept and refreshed as
-they are. They hold three things.
-
-1. A grid of 16 × 16 cells (`GRID_SIDE`) over the envelope of every value
-   seen. Each cell keeps the share of a sample of the envelopes whose
-   centres fall in it, and their mean width and height. The sample keeps
-   envelopes alone, at most STATISTICS.SAMPLE of them, chosen as
-   Algorithm R chooses. A geometry is not sampled whole for the column's
-   histogram, since it has no order to place it by, and one of many
-   vertices would take the sample's memory.
-2. The mean count of coordinates a value holds.
-3. The clustering. It is one less the ratio of the mean distance between
-   the centres of rows read one after another to that between random
-   pairs of the sample, held to 0 to 1. A table laid out in space
-   measures near 1, and one in no spatial order near 0. A sampled pass
-   reads runs of 128 row ids, so its steps are mostly between neighbours
-   too.
-
-A window's rows are the grid's estimate (`physical/access/geometric.rs`).
-Each cell's centres are taken as spread evenly over it, and those within
-the window grown by half the cell's mean extent meet it. The share is
-scaled by the rows not null and not empty. A distance window is its
-value's envelope grown by the radius. A window the grid puts at no more
-than 1000 rows (`COUNTED_ROWS`) is counted by the index exactly, as
-cheaply. A broader one is not read from the tree at all, so planning a
-broad window reads no page. Without statistics, before the first pass or
-of an engine that keeps none, the index's own count and sample (D85)
-are the estimate.
-
-Every path pays for the windowed spatial conjuncts it evaluates. A row
-costs 0.2 rows of a scan for each such call (`CALL_ROWS`) and 0.03 for
-each vertex of the column's mean value, decoded (`VERTEX_ROWS`). The two
-weights are the measured costs of a call and of a vertex decoded, each
-over the cost of scanning a row. A scan pays them of every row it reads
-and a probe of the rows it finds, so a column of many vertices turns a
-scan into a probe at a broader window than points do. The exact test of
-a row whose envelope meets the window costs the same on either path, so
-it is not priced, though it is the dearest part of a broad read. A
-conjunct of a column without statistics is not priced.
-
-A probe's fetches are cheaper by the clustering. That share of its rows
-costs two rows of a scan each (`CLUSTERED_ROWS`), an entry at a time
-near the last, in place of a fetch. A covering read keeps its own price
-(D34). Other indexes are priced as their own decisions say.
-
-EXPLAIN shows the cheapest spatial probe priced after the residual
-filter's condition. It shows its rows and whether the statistics or the
-index estimated them, the vertices, the clustering, its cost and the
-scan's. The filter's own estimate takes the same rows for its windowed
-spatial conjuncts, read by the probe or by a scan, and each other
-conjunct's own selectivity (`physical/access/filter.rs`), so the plan
-states one figure. Without a spatial probe priced, the conjunct keeps
-the default guess. A spatial conjunct of a join is checked above it, not
-by the table's access, so a join's order does not see this estimate.
-
-The estimates choose a plan only. None skips a row or certifies a
-result, and every candidate is checked as D85 says. The statistics are
-kept in memory as the others are, and add nothing to a file format.
-
-#### D138. Spatial joins partition and spill past their work area, and descend two R-trees together
-
-An adaptive spatial join (D85) holds its outer rows in memory while they
-fit MEMORY.WORK_BYTES. An outer input past the work area is written to a
-run of the spill area (D38), and the probes are priced from the rows
-held, scaled to the whole input. If one scan of the table costs less,
-both inputs are partitioned by a grid over the hull of the outer
-envelopes (`exec/join/indexed/adaptive/spilled.rs`). Else the join
-probes.
-
-The grid has as many cells as twice the input's bytes over the work
-area, at most half the runs the area writes at once and at most
-SPILL.PARTITIONS, and as near square as that count allows. A shape goes
-to every cell its envelope's corners span, and a point beyond the hull
-to an edge cell. A pair is produced only in the cell of its reference
-point, the greater lower corner of the two envelopes, which lies in
-both, so each pair is produced once.
-
-Each cell's outer rows are held a work area's worth at a time, at least
-one row, in the hierarchy the in-memory scan builds, and its table rows
-are read once for each such part. No cell is partitioned again, so a
-cell of skewed data costs passes, not memory. NULL and empty geometries,
-and table rows apart from the hull, go to no cell, as they meet nothing.
-A refused reservation of the first run keeps the probes. The exact
-relationship and the rest of the condition judge every candidate as in
-memory, so the rows and the errors are the scan's, and the order is
-none.
-
-A join on a relationship true only of meeting operands, ST_Intersects or
-one of the meeting relationships, whose two geometry columns have one
-SRID and each an `rtree` index, may instead descend both trees together
-(`Plan::IndexJoin` with `Spatial::Paired`). The engine's join of two
-R-link trees prunes each pair of nodes whose envelopes are apart, and
-gives once every pair of entries whose envelopes meet, while both are
-held (`engine/rtree/join.rs`). The index hands its tree out through
-`Index::envelopes`, and a method without one is probed. Each pair's rows
-are fetched as the statement sees them, each version's key rechecked as
-a probe's is. A pair is kept only if the outer operand's filter is true
-of the outer row and the whole condition is true of the pair. The outer
-operand reads its table whole, through a filter that cannot raise, or
-through a projection of its columns.
-
-The planner takes the traversal when all of these hold:
-
-- comparing every entry of both trees and fetching the outer row of each
-  pair costs less than the probes' descents and the outer scan;
-- no order is asked of the join;
-- both tables have statistics (D137), and their envelope grids put the
-  pairs at no more than a quarter an outer row (`EnvelopeStats::joined`,
-  `PAIRED_MOST`).
-
-A pair costs the traversal about as much as a probe's descent costs, so
-the traversal gains only at about one pair an outer row. The grid takes
-shapes as independent within a cell, so it estimates about a quarter of
-the pairs that tables sharing their positions make, and less still of
-shapes along one line. So a quarter estimated stands for about one made.
-Without statistics, or above the bound, the join probes.
-
-An inner join needs nothing more. A LEFT join keeps the ids of the outer
-rows paired, charged to the memory budget, and then reads the outer
-table for the rows no pair kept. A RIGHT join is the LEFT join of its
-operands swapped, and a FULL join also reads the probed table for its
-unpaired rows, as D135's does. EXPLAIN shows `SynchronizedSpatialJoin
-table using index with table using index`, prefixed `LeftOuter` or
-`FullOuter`.
-
-Under SERIALIZABLE the traversal records the whole outer table and, of
-the probed table, a region of the outer tree's hull (D134). A row of the
-probed table that would pair with a visible outer row meets that hull,
-and one that would pair with a new outer row is caught by the whole
-outer read, so no conflict is missed. The hull covers every entry of the
-outer tree, those of versions the reader does not see too, so it may
-refuse a commit it need not.
-
-#### D139. R-trees are packed by Sort-Tile-Recursive from the root down, and sparse nodes are copied out and freed by epochs
-
-An `rtree` index built whole is packed by Sort-Tile-Recursive
-(Leutenegger, Lopez and Edgington, "STR: A Simple and Efficient
-Algorithm for R-Tree Packing", ICDE 1997), applied from the root down as
-Lee and Lee's OMT loading is (CAiSE 2003). Entries are sorted by the
-centre of their X extent through the sorted spill
-(`spill::sorted_records`) and cut into about the square root of the
-root's children of vertical slabs. Each slab is sorted by Y and cut into
-runs of as many entries as one child spans, and each run is tiled the
-same way for the level below, down to the leaves.
-
-The tiling goes from the root down because tiling from the leaves up
-cuts each level's slabs across the slabs below. Sibling branches then
-overlap, and inserts into an aged packed tree widen leaves into each
-other. Tiled from the root, an aged packed tree overlaps less than an
-inserted one.
-
-Nodes are filled to nine tenths, as loaded B-link nodes are (D31), so
-early inserts do not split at once. Identical entries become one counted
-entry. Each sort runs while the one it reads from is still open, so it
-gets half that one's work area, and the load stays within
-MEMORY.WORK_BYTES. Every entry is sorted twice per level, which costs a
-tall tree's load more sorts than a bottom-up one, though far fewer than
-inserting. Hilbert order is the other choice. It needs the data's extent
-before the sort, or a curve over warped float bits, while STR needs only
-the count, which the first sort yields.
-
-A load whose entries the memory budget can hold is tiled in memory
-(`pack/held.rs`). The entries are gathered into a vector reserved of the
-budget, its room grown geometrically while the budget grants it, and
-each slab and run is a slice sorted in place. So no record is encoded,
-written to a work area or read back. Where the budget stops granting,
-the entries gathered go to the sorted spill ahead of the rest, within
-MEMORY.WORK_BYTES as above. Both tile the same tree.
-
-CREATE INDEX fills an index while writers keep it up to date (D27), so
-`Index::load_beside_writers` lets a method build beside them. The rtree
-packs into a side tree no one can reach. It then holds out every writer
-by taking all its row-lock stripes, inserts the entries the writers made
-into the side tree, and names the side tree's root in the meta page. The
-old nodes are retired. Recovery, coordinator tables and reopening call
-`Index::load`, which is the same load into an empty tree. A failed load
-frees the side tree and changes nothing. A crash before a checkpoint
-holds the pages is recovered by building again from the rows, as for
-the other bulk-loaded methods.
-
-A remove that leaves a leaf empty, or under the R*-tree's minimum fill
-of two fifths, reclaims it. An empty node is taken out of its parent. A
-sparse one is merged with the sibling whose envelope grows least, if
-both fit a loaded node. The merge copies the entries into a new page,
-marks both old nodes retired with their entries, stamps and right links
-untouched, and then rewrites the parent in one write.
-
-- A scan that read the parent before sees the frozen old nodes.
-- One that read it after sees the new node.
-- Nothing moves into a node a scan has read, so no entry is missed or
-  repeated.
-
-Writers that reach a retired node start again from the root, and a split
-posted to a retired parent looks for its parent again. Locks go to the
-two nodes by page number, then the parent, bottom-up as other writers
-lock. A node is taken out only when its parent keeps another child, so
-no branch empties by it. A parent left sparse is then reclaimed a level
-up the same way, and so on up.
-
-After each parent a reclamation changes, the entry for it in each
-ancestor is narrowed to its envelope, from the bottom up while one
-changes, so searches stop reading branches with nothing in their window.
-A narrowing holds the child's lock and then the parent's. A writer
-enlarges a parent's entry before it locks the child, so once it holds
-the child it checks that the entry still covers its bounds, and descends
-again if a narrowing came between.
-
-When the root is left with one child, the meta page names that child, at
-the stamp the root's entry remembers, under the root's lock and then the
-meta lock, and the old root is retired. The tree grows shorter. A scan
-that began at the old root reads it frozen. If the child had split, its
-stamp sends readers right, and its writer finds that it has become the
-root and grows a new one.
-
-Retired pages are freed after the tree's epoch has moved twice, with the
-B-link tree's epochs (`engine/tree/reclaim.rs`, D31). Every operation,
-scan, nearest search, join and estimate is pinned in the epoch it began
-in, so no page it may still read is freed. Freed pages are allocated
-again, so a page number can repeat. Split stamps therefore come from a
-counter kept in the meta page and bumped under the meta lock, never from
-page numbers. A recycled number cannot give a node a stamp that a scan
-still remembers for it.
-
-Recovery needs nothing of its own. Pages are shadowed and the log is
-logical (D25), so a crash returns the tree to its checkpoint and
-recovery mends it through inserts and removes, which reclaim as they go.
-Pages retired but not freed when a checkpoint was taken are unreachable
-in it and stay allocated, as the B-link tree's do. `RTree::shape`
-reports nodes, bytes, fill and envelope overlap per level.
-
 #### D153. A partitioned table is a base table of no rows, and its tree a catalog record
 
 PARTITION BY makes a partitioned table, and PARTITION OF a partition of
@@ -8606,6 +7861,181 @@ running that is not under way is shown INTERRUPTED. The database's owner
 sees the rows, and any other user sees none. RESCAN BACKUP TARGET reads
 a target's manifests and segments, records what the history lacks, and
 marks GONE each completed backup the target does not hold.
+
+#### D167. An external plug-in is a process spoken to in protocol 1 over its pipes
+
+A plug-in of another party runs as processes of its own, started with
+`std::process` and never loaded into the database's address space
+(`src/plugin.rs`). So a crash, a hang or a fault of memory fails its
+call and nothing else, and a plug-in may be written in any language.
+
+The database writes to the program's standard input and reads its
+standard output in frames (`plugin/wire.rs`). A frame is a length of
+four bytes, a type and a body. There are twelve messages:
+
+- HELLO, WELCOME, CALL, RESULT, ERROR, CANCEL and SHUTDOWN;
+- SQL and SQL_DONE, a statement the program asks the database to run
+  and its answer;
+- SETTINGS, the settings the next call runs with (D282);
+- STATISTICS and STATISTICS_DONE, statistics a call asks of the
+  database and their answer (D279).
+
+Values cross as eleven tags, NULL among them, and a value of a type
+without a tag crosses in its text form (`plugin/values.rs`). Each kind's
+operations have payloads of their own (`plugin/payload.rs`). The
+program's standard error is kept, and its last bytes are told with a
+failure. The protocol is version 1, and so is every format of it. A
+program's pipes are read on threads that `src/threads.rs` starts, as
+every other thread of the database is.
+
+#### D168. An extension is a database object made of its manifest, logged with it
+
+CREATE EXTENSION, ALTER EXTENSION ... UPDATE and DROP EXTENSION
+RESTRICT or CASCADE make, replace and drop an extension on the state of
+the session's transaction, as any definition is made
+(`db/extensions.rs`). Its manifest, format 1, is read by SQL's own
+tokens (`parser/manifest.rs`, `plugin/manifest.rs`).
+
+The session finds and checks the package first
+(`db/extensions/session.rs`). It logs the statement rewritten with what
+it read, which is the manifest as the hexadecimal of its UTF-8, its
+directory, its signer and its digest. So recovery and a replica make the
+extension from the log alone. A statement that writes those clauses
+itself is refused.
+
+The catalog keeps each extension (`catalog/extensions.rs`), written in
+its image after the spatial catalog. The database registers its objects
+again as it opens, and starts no process until a call needs one. An
+extension's lock is a name of its own, outside every schema.
+
+What calls an extension's object depends on it, as on a routine. So DROP
+RESTRICT is refused while a view, generated column, constraint, routine
+or another extension requiring it remains, and CASCADE drops them first.
+
+#### D169. An extension's objects are bridged onto the interfaces of their kinds
+
+Each object a manifest declares implements the interface its kind
+already has (`plugin/bridge/`). It is of one of twenty-one kinds
+(`manifest::ObjectKind`), whose code is a byte of CALL.
+
+- A function is a `ScalarFunction`, batching BATCH rows a call and
+  cancelled with its statement (D44).
+- An aggregate is an `AggregateFunction`, its state the program's bytes,
+  which the database keeps.
+- A table function is a `TableFunction`, the queries it reads run by the
+  statement.
+- A procedure is a `Procedure`, its SQL run in the caller's transaction.
+- A metric is a `VectorMetric`. Its distances from one query to many
+  vectors are one call, so VECTOR_DISTANCE over a batch and a DiskANN
+  search batch them.
+- A model is an `Embedder`.
+- An authenticator is found by the server by its mechanism.
+- A backup target's scheme is a `TargetProvider` (D166), which a
+  location of that scheme opens when no registered provider has it.
+- A partitioning strategy is a `PartitionStrategy` (D153), its bounds
+  checked and its rows routed by calls (`bridge/partition.rs`).
+- Rankings, quantizers, collations, system tables, XQuery functions,
+  types, storage engines, index methods, credentials and sinks of events
+  are the kinds of D220 to D227.
+- An optimizer rule is the kind of D275, and a language the kind of
+  D328.
+
+The points beneath the database are host plug-ins' (D229).
+
+Functions are registered in the state's own registry, so a transaction
+rolled back leaves none. Metrics, models, rankings and quantizers are
+held weakly in the shared registries and strongly by the state that
+holds the extension, so they go when it does. No two extensions, nor an
+extension and a built-in or registered object, share a name of a kind.
+
+#### D170. A plug-in's processes are pooled, bounded in time and bytes, and restarted after a failure
+
+An extension's pool starts processes as calls need them, at most
+PLUGINS.PROCESSES at once, each greeted by HELLO before its first call
+(`plugin/pool.rs`, `plugin/process.rs`).
+
+A start waits for the WELCOME while the program runs and its output is
+open. It waits for PLUGINS.CALL_TIMEOUT_MS, but never less than
+`LEAST_START_MS`, since a loaded machine may take long to load and
+schedule a new program. A program silent past it is stopped with
+SQLSTATE 38T02. A start refused because the executable is busy is tried
+again within the same bound. The file is busy while a process that
+another thread starts at that moment still holds it open for writing.
+
+A process is stopped and its call fails if it ends, breaks the
+protocol, runs past PLUGINS.CALL_TIMEOUT_MS, or sends more than
+PLUGINS.MAX_MESSAGE_BYTES in a message or PLUGINS.MAX_CALL_BYTES in a
+call. The next call starts another. A statement cancelled sends CANCEL
+and gives the program PLUGINS.CANCEL_GRACE_MS to answer before its
+process is stopped.
+
+Each frame read is reserved of the memory budget while it is held.
+HELLO tells the program PLUGINS.MEMORY_BYTES, since capping a process's
+memory would need calls of the operating system the database does not
+make.
+
+A program starts in its directory with an environment of the variables
+`process::KEPT_ENVIRONMENT` names alone, when they are set. They are
+PATH, SYSTEMROOT, the temporary directory's TMPDIR, TEMP and TMP, and
+LLVM_PROFILE_FILE, the coverage profile's path, so the measured tests
+measure the programs they run. A pool dropped, as the last state holding
+its extension is, sends SHUTDOWN and stops its processes.
+
+#### D171. Extensions are versioned packages, resolved together and locked per database
+
+An extension's VERSION is a semantic version. REQUIRES names another
+extension and a range of its versions, written with the comparators,
+carets, tildes, wildcards and hyphens of semantic version ranges, a
+prerelease taken only when asked for (`plugin/package/semver.rs`). Resolution picks the newest
+versions that meet every range, backtracking where a choice fails, and
+refuses a cycle, a conflict or a package missing with SQLSTATE 38T09
+(`plugin/package/resolve.rs`). CREATE EXTENSION creates the extensions
+required first, AS DEPENDENCY, keeping the versions the database has.
+The versions created are the database's lock, kept in its catalog and
+shown by INFORMATION_SCHEMA.EXTENSION_PACKAGES. The plug-in directory
+keeps a lock of its own, which `turborel extension lock export` writes
+to a file and `install --lock` reproduces exactly from the package files
+given, each digest checked (D262). ALTER EXTENSION ... UPDATE runs the
+scripts of SQL the new manifest names for the version it had, in the
+transaction, after each extension requiring it is checked to accept the
+new version.
+
+#### D172. What a plug-in does is shown, and its errors keep their class
+
+INFORMATION_SCHEMA.EXTENSIONS shows each extension, its version, its
+signer, and its processes and calls since the database opened.
+EXTENSION_OBJECTS shows each object declared, and EXTENSION_PACKAGES
+the lock (`system/extensions.rs`). EXPLAIN ends with the plug-in calls a
+plan makes.
+
+A program's ERROR keeps its SQLSTATE if it is of a class a routine may
+raise, 22, 23, 38, 39, 42 or 2F (`errors::KEPT_CLASSES`), and is 38000
+otherwise. The database's own conditions of a plug-in are of subclass
+38T (`plugin/errors.rs`).
+
+#### D173. Only the operator chooses what runs, and packages are checked by digest and signature
+
+A program of an extension runs with the server's rights, so only the
+database's owner, or any user of a database with none, creates, updates
+or drops one, and its directory must be under one of
+PLUGINS.DIRECTORIES as it is loaded and as each process starts.
+PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
+are a node's settings the host gives, which SQL may not set.
+
+A package is Turborel's own archive, format 1
+(`plugin/package/archive.rs`). Each entry carries its SHA-256 digest,
+and an optional Ed25519 signature covers the manifest and every path and
+digest. The core makes no cryptography (D26), so the host gives it one
+(`PackageCrypto`, which `turborel_protocol::packages` implements on
+aws-lc-rs), and a package is refused without it.
+
+A package installs into `<first PLUGINS.DIRECTORIES>/<NAME>/<version>/`
+with its digests and signature beside it, checked again each time its
+program starts. With PLUGINS.REQUIRE_SIGNED ON, an unsigned package, or
+one signed by a key not trusted, is refused with 38T08. Turborel has no
+registry, and
+neither the server nor the command-line client fetches a package
+(D260).
 
 #### D180. UUID is a built-in type of 16 octets, ordered, hashed and indexed by its octets
 
@@ -9043,31 +8473,413 @@ nothing outside a transaction. Check and reset each wait at most
 `RESET_WITHIN`, so a server that hangs holds the borrower no longer
 than a step of connecting (`pool/reset.rs`).
 
-#### D240. A completion carries the server's time for its statement, and the waits it can measure for free
+#### D210. The client's own commands begin with a backslash, and are read by the splitter
 
-With `row-counts`, which grants a completion's metadata, a completion
-carries the server's time for its statement in microseconds (tag 18). It
-runs from when a worker began its request until its completion was
-ready, the transaction it ends committed by then
-(`native/requests/timed.rs`). A cursor's time is summed over its Execute
-and each Fetch, and told by the Fetch that completes it. The time between
-requests is not the server's. A copy's time is summed over its requests
-and told by CopyEnd. The completion of a Close, a Deallocate, a request
-of a large object or a Reset carries none, as no statement ran.
+A line of the client may hold, besides SQL, a command the client does
+itself, such as describing objects, setting the layout or running
+files. A command begins with a backslash outside a literal, a delimited
+identifier or a comment, where no SQL text holds one [ISO/IEC
+9075:1992 §5.2]. So the splitter that ends statements tells commands
+apart in the same pass (`split.rs`, `Piece`). A command may end the
+statement begun on its line (`\g`). A command runs to the end of its
+line, and its arguments split at spaces, quoted ones whole
+(`command.rs`). The Client Reference describes the commands. Each maps
+onto SQL the server already runs or onto the client's own state, and
+none adds a protocol message.
 
-Two parts are told beside the whole.
+#### D211. The line editor is the client's own, over `stty`, with its history and completion
 
-- The time the request waited for a worker after it was read is
-  measured from when it was read to when a worker began it. It comes
-  before the whole and is not in it.
-- The time the statement waited for locks other transactions held is
-  part of the whole. A lock adds to it only once it was waited for
-  (`txn/locks.rs`), so a statement that waits for none pays nothing.
+Typed lines are edited by the client's own line editor, as no
+dependency is taken for one (`line.rs`). It decodes keys from the bytes
+a terminal sends, keeps a buffer with a cursor, searches a history
+backwards and completes by Tab.
 
-Planning is not told apart from execution, as a Query parses, binds and
-plans inside the one call that runs it, and a prepared statement's
-planning is its Prepare's, which has no completion. Without the
-capability no clock is read.
+The `stty` program puts the terminal in raw mode. It is run through `std::process::Command` with the terminal
+as its input, and only where `std::io::IsTerminal` holds for standard
+input and output and `stty` saves their modes. A guard puts the modes
+back after each line, also when a panic unwinds, so a statement runs
+with the terminal as it was and Ctrl-C cancels it (D44). Elsewhere
+lines are read whole. No code is written for one platform, so a
+platform without `stty` reads lines whole.
+
+A statement typed over
+several lines is one history entry, kept in the file as one line with
+its line breaks escaped. An entry that begins with a space is not kept.
+Completion reads the names of tables, columns, schemas and users from
+the Information Schema the first time a context needs them, and again
+after a statement that may change them.
+
+#### D212. Variables are substituted by the splitter, as text, literal or identifier, and steer conditionals
+
+The client keeps variables (`vars.rs`). In code outside literals,
+delimited identifiers and comments, `:NAME` is the value as text,
+`:'NAME'` a character string literal and `:"NAME"` a delimited
+identifier. Quotes inside are doubled, so a value read into a statement
+cannot end its literal or identifier. `:{?NAME}` is whether the
+variable is set. The splitter substitutes them as it reads, so a value
+may hold a statement's end only where it is written as text. A variable
+not set, and the colons of `::`, are left as written. The client's own
+settings are variables too (AUTOCOMMIT, STOP_ON_ERROR, ECHO, QUIET,
+FETCH_COUNT, VERBOSITY, SAFE_UPDATES, the prompts and the history's).
+Each statement sets ROW_COUNT, ERROR, SQLSTATE and the last failure's
+message and SQLSTATE.
+
+`\if`, `\elif`, `\else` and `\endif` nest to 64 deep
+(`conditional::MAX_DEPTH`, R-CF-6). In a
+branch not taken only those commands are read. A value neither true nor
+false opens its block as false, and the client says so.
+
+#### D213. Rows are written in seven styles, measured in terminal columns, through a pager on a screen
+
+A query's rows are written as they come (D46) by one printer
+(`format.rs`). Its styles are aligned, wrapped, unaligned, CSV
+(RFC 4180), HTML, JSON (RFC 8259) and tab-separated. Each may be
+expanded to a line a column, on request or when a row is wider than the
+screen. A column's width comes from its type, so a streamed result
+needs no second pass. Rows held before they are written, as the
+describe commands' are, are as wide as their values. A value's width is
+its terminal columns. A combining mark, a format or a control character
+takes none, and a character of the wide East Asian blocks takes two, as
+the regex engine's Unicode classes tell.
+
+On a screen, output taller
+than the screen goes through `TURBOREL_PAGER`, `PAGER` or a `less`
+found in PATH. The pager starts only once the first screen is full, so
+a short result never starts one.
+
+#### D214. The describe commands read the Information Schema alone
+
+`\d` and its family are queries of the Information Schema [ISO/IEC
+9075-11:2006 draft §5] (`describe.rs`). So they show what any session
+of the user may see, need nothing of the server's own, and keep working
+as the catalog grows. A pattern is matched by LIKE, with `*` and `?` as
+its wild cards and `%` and `_` escaped. An undelimited part is taken in
+upper case, as SQL takes a name. `\d NAME` looks its tables up first,
+then describes each in sections, leaving out a section without rows.
+The system's schemas are left out unless `S` asks for them.
+
+#### D215. A script's outcome is its exit status, and its statements may be steered from results
+
+How a run ended is its exit status (`run.rs`, `Outcome`).
+
+- 0 means every statement succeeded.
+- 1 means a statement failed and the run went on, or the run could not
+  begin.
+- 2 means the connection was lost.
+- 3 means STOP_ON_ERROR ended the run at a statement that failed.
+
+So a caller tells a stopped script from a lost server.
+`--single-transaction` runs a script as one transaction, committed if
+all succeeded and rolled back if any failed. The client takes no
+savepoint around a statement, since a failed statement leaves no effect
+and its transaction goes on (R-ERR-5).
+
+`\i` and `\ir` include files, at most 16 deep (`run::MAX_INCLUDES`,
+R-CF-6), `\ir` from the including file's directory. `\o` and `\g` send
+results to a file or a program. `\gset` stores one row as variables, and
+`\gexec` runs each value as a statement. `\watch` runs one again on an
+interval until Ctrl-C, reading the count of presses from the handler
+(D44). `\e` edits the statement begun in the editor the environment
+names.
+
+In a session typed at a screen, each statement's line shows the round
+trip the client measured, and then the time the server reports for it.
+That time is split into planning, execution and waiting as far as the
+server splits it. The server reports it in the statement's completion
+(D240), its waits for locks as the waiting, and the time the request
+waited for a worker as queued (`Statements::server_time`). Of a server
+that reports none, the line shows the round trip alone.
+
+#### D216. `\import` goes by bulk copy, and `\export` streams a query's rows, in the protocol's frames if asked
+
+`\import` is `--import` (D59) from a line of the session. `\export`
+writes a table's or a query's rows to a file as the server streams them,
+by a query. It writes one of three formats.
+
+- CSV, quoting values that would read back as a null, so `\import` reads
+  back what `\export` wrote.
+- Tab-separated text, refusing a value that format cannot hold.
+- With `native`, the protocol's own frames, which keep every value's
+  type (D195, `Statements::export_native`).
+
+`\import` goes by the protocol's bulk copy where the server grants
+`copy`, a batch to a copy that commits it. Where it does not, or where
+`skip` passes bad rows over, it goes through a prepared INSERT with one
+transaction a batch (`turborel_client::import`).
+
+#### D217. The prompt, the connection commands and `\password` are built on SQL, the verifier made by the client
+
+The prompt's escapes show the user, the catalog, the default schema,
+whether the user is the owner, and whether a transaction is active
+(`prompt.rs`). The catalog and the owner are read from the Information
+Schema only for a prompt that shows them, and again after a statement
+that may change them. The schema is tracked from SET SCHEMA. Of a server
+that grants `status`, the catalog, the owner, the user and the schema
+are what its session status last told (CATALOG, OWNER, AUTHORIZATION and
+SCHEMA, D190), and nothing is probed.
+
+The server may send notices with a statement (D187), and its completion
+may carry warnings besides the condition it completed with, which its
+result names. Each is told after the statement as failures are, its
+SQLSTATE and message, then its detail and hint.
+
+`\c` runs CONNECT, and then DISCONNECT of the connection it replaces,
+through the SQL-agent (D46).
+
+`\password` makes the SCRAM-SHA-256 verifier the server keeps (D43), by
+PBKDF2 and HMAC written over the SHA-256 the client links
+(`password.rs`). It sends the verifier by `ALTER USER ... PASSWORD
+VERIFIER`. A server that does not take that form is sent the password
+only over TLS or a local socket, never over plain TCP.
+
+#### D218. `turborel admin` maps each command onto statements the server runs
+
+`turborel admin COMMAND` (`admin.rs`) is a session like any other, and
+each command is one or two statements. It shows through the Information
+Schema's SERVER, CONNECTIONS, SETTINGS and HOST_PLUGINS, and changes
+through END CONNECTION, CANCEL CONNECTION, SET DATABASE, CREATE SCHEMA,
+DROP SCHEMA and ALTER USER. So every command is authorized as its
+statement is, and none needs a protocol message of its own.
+
+There are twelve commands, `ping`, `status`, `processlist`,
+`host-plugins`, `kill`, `cancel`, `variables`, `password`,
+`create-schema`, `drop-schema`, `version` and `tls`.
+
+- Dropping a schema asks first, unless `--yes` is given, and is refused
+  without a terminal to ask at.
+- `ping` sends the protocol's Ping (D189), which the server answers with
+  no worker. Only of a server that does not take it does `ping` run a
+  statement that reads nothing.
+- `tls` sets SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to new files,
+  taken for the next connections. Files changed in place are taken on
+  SIGHUP.
+
+#### D219. The client adds `\G`, `\tee`, tab-separated output, safe updates, a delimiter and statement help
+
+A statement ended by `\G` has its rows expanded, for that statement
+only.
+`\tee` copies all that is written, failures too, to a file. `-B` writes
+tab-separated rows for other programs. SAFE_UPDATES refuses an UPDATE or
+DELETE without WHERE before it is sent, read from the statement's
+words outside literals and comments (`words.rs`), so a slip at the
+prompt changes no row. `\delimiter` ends statements with another text,
+so a routine's body may be typed with its semicolons. `\h` writes a
+statement's syntax from the pages of `doc/sql/statements`, compiled
+into the client, so it describes the release it came with. A test holds
+the list to the directory.
+
+#### D220. Every sound extension point is a kind of plug-in, and no call is made per comparison
+
+An extension may serve, besides the kinds of D169, a ranking (kind 10),
+a quantizer (11), a collation (12), a system table (13), an XQuery
+function (14), a type (15), a storage engine (16), an index method
+(17), credentials (18), a sink of events (19), an optimizer rule (37,
+D275) and a language of full-text search (39, D328), each declared by its
+manifest and bridged onto the trait the in-process point already has
+(`plugin/bridge/`), with payloads of their own (`plugin/payload/`).
+
+The rule of them all is that a call crosses a pipe and costs a round
+trip. So the database asks a batch at a time, and never asks inside a
+comparison, a page read or a commit's critical section. What must be
+answered there is answered by the database itself, from what one call
+gave it before (a codebook, a sort key, a type's byte-comparable key).
+A point whose every use is in such a place, or that the database needs
+before any extension can exist, is a host plug-in's kind instead,
+declared by the node and started before the database opens (D229).
+
+The protocol stays version 1. New kinds are new codes and new payloads,
+which a program of version 1 that serves none of them never receives.
+The plug-in SDK (`turborel_plugin`, D245) serves every kind, one trait
+each, with batching, errors, cancellation and limits handled for the
+author, and a harness that needs no database.
+
+#### D221. Rankings and quantizers are asked a batch, and collations are sort keys asked a batch
+
+A ranking's WEIGHTS gives the weight of many (term, document) pairs in
+one call, and BOUNDS each term's bound, so a top-k search asks once per
+block of candidates (`bridge/ranking.rs`, D87).
+
+A quantizer's one call,
+TRAIN, turns a sample into a product codebook the database keeps,
+encodes with, decodes and measures by itself, so a vector search makes
+no call (`bridge/quantizer.rs`, D95).
+
+A collation's KEYS gives the sort
+keys of many strings at once (`bridge/collation.rs`). The database
+compares the keys as bytes (D60), so a sort, a grouping or an index key
+asks once per batch of values and no comparison crosses the pipe. Its
+VERSION is the manifest's, checked as a built-in collation's is. LIKE,
+TRIM, an XQuery collation and a key made character by character need
+the collation's characters, which a sort key does not give, so a
+plug-in collation is refused there with SQLCODE -103
+(`value/collation.rs`).
+
+#### D222. System tables page their rows, XQuery functions are atomic, and credentials and sinks are process-wide
+
+A system table's ROWS is asked as a statement reads it, with the
+statement's user and whether it is the owner (`bridge/system.rs`). It
+answers a page of BATCH rows and whether more follow. At most 1,000,000
+rows are taken (`system::MOST_ROWS`), and the columns the manifest
+declares check each value.
+
+An XQuery function is named by its expanded name, and takes and returns
+atomic values of the types SQL maps to xs:string, xs:integer,
+xs:decimal, xs:double and xs:boolean. Each of its calls is one call of
+the program (`bridge/xquery.rs`).
+
+Credentials make each verifier in place of the host's `Credentials`, and
+at most one extension brings them.
+
+A sink of events is told each event the database emits. The events are
+queued, at most 4096 (`process::QUEUE`) with the rest counted as
+dropped, and sent BATCH at a time by a thread of its own, so emitting
+never waits on a pipe (`bridge/process.rs`).
+
+#### D223. A plug-in type is its program's text and binary forms, with a key the database orders by
+
+A type is made of text by INPUT and of its binary form by RECEIVE, each
+a batch, and each value the program makes is three byte strings it
+keeps, a byte-comparable key, the binary form and the text form
+(`bridge/types.rs`).
+
+The database does everything else alone. It
+compares, groups and hashes by the key, indexes by it, casts to
+character by the text form and to binary by the binary form, and stores
+the three in a row. So a comparison, a sort or an index probe makes no
+call. A type declared ORDERED may be ordered and range-indexed, one not
+only compared for equality. A plug-in type cannot have arithmetic, a
+cast to or from any type but character and binary, a type modifier,
+fields a query reaches into, or a collation. Its values are those its
+program made, so a program that changes its text form for the same
+value changes no stored value.
+
+A snapshot writes its extensions first,
+so the types they bring are known as its tables are read. A type is
+kept per database, keyed by the number its plug-in host is given, so
+two databases in one process with the same extension each make their
+values through their own processes, under their own settings, and each
+counts its own calls.
+
+#### D224. A plug-in storage engine keeps the rows, and the coordinator keeps the transactions
+
+A table USING an extension's engine (`bridge/engine.rs`) declares
+`Undo::Native`, `Concurrency::Coordinator` and `Persistence::Logged`.
+The coordinator's table locks isolate its transactions, a writer
+exclusive to its end, so the program never sees two at once. A
+transaction's writes stay in the database, in an overlay of the rows it
+wrote whose journal its savepoints return to.
+
+The program sees nothing until commit, when `validate` reads the rows to
+change (GET) and applies the overlay (APPLY), BATCH rows a call, each
+call all or none. A refusal or a failed call puts back every row read
+and fails the commit. Reads merge the program's rows with the
+transaction's overlay, a page of BATCH rows a SCAN or a row read by id a
+GET, and the ids a scan gives must ascend.
+
+The cost of a row is its share of a call. A commit costs one GET of
+before-images and one APPLY per BATCH rows written. A scan costs one
+SCAN per BATCH rows, and a point read one round trip, a GET of its id.
+
+#### D225. A plug-in engine recovers from the log, and a process stopped fails the transaction writing it
+
+The program keeps the position it is durable through, given at a
+CHECKPOINT taken while no transaction writes the table, and OPEN gives
+it back. Recovery replays the log from there, each change one APPLY of
+a row, which must be idempotent. OPEN of a table the program lacks
+makes it anew from the log.
+
+A process of the extension that stopped
+after a failure while a transaction wrote the table fails that
+transaction at commit as a serialization failure (SQLSTATE 40001), to
+run again, so a program restarted with none of the transaction's state
+never commits half of it.
+
+A rollback after `validate`, as another
+participant refuses, applies the rows read before. If that fails too,
+the table is damaged (SQLSTATE 38T10), refuses every call, takes no
+checkpoint, and is recovered from the log when the database opens
+again.
+
+#### D226. A plug-in index method answers the searches it declares, and every entry is rechecked
+
+An index USING an extension's method (`bridge/index.rs`) SUPPORTS
+EQUALITY, RANGE (comparisons, prefixes, ranges and order) or NEAREST,
+as its manifest declares. Inserts and deletes, the coordinator's undo
+included, are kept in order and given the program BATCH at a time
+(WRITE), before any read and at a checkpoint.
+
+A search pages its entries by a cursor the program gives (SEARCH), in
+key order, which the database checks, and filters each by the probe.
+ROWS gives a key's rows. NEAREST gives the nearest entries by the
+query's metric, an approximate search the executor reranks.
+
+The index is a list of
+candidates, never the truth. Each row is read again as the reader's
+transaction sees it and kept only if it still has the key, so entries
+of a transaction not committed or rolled back are never answers.
+
+#### D227. A plug-in index is rebuilt when it is not known whole
+
+OPEN gives whether the program has the index and whether it is clean,
+as the program says after a CHECKPOINT with no write since. An index
+not found, or not clean as a crash leaves it, is rebuilt from its table
+as the database opens (`IndexMethod::open` giving none). A WRITE that
+fails damages the index (SQLSTATE 38T10), whose every call fails until
+the database opens again and rebuilds it. A process restarted keeps the
+index, as its writes not yet given are the database's.
+
+#### D228. Stored data keeps its extension, and an extension's objects are used as built-in ones are
+
+DROP EXTENSION, RESTRICT and CASCADE alike, is refused while a table
+uses its engine, a column its type or its collation, a collation is
+made from its collation, or an index uses its method or names its
+ranking or quantizer in its options (`db/extensions/dependents.rs`).
+CASCADE drops what calls an extension (D168), never what stores by it,
+as the rows are the program's or its values' meaning is. Those go
+first, by DROP TABLE or DROP INDEX.
+
+Objects of these kinds are used
+with the privileges their built-in kinds need, and an extension's
+objects are shown by EXTENSION_OBJECTS with their kind's word. A
+system table is read by any user, with the statement's user told the
+program.
+
+#### D229. Every point beneath the database is a host plug-in's kind, declared by the node
+
+The points an extension cannot serve, because the database needs them
+before any extension exists or uses them inside a commit, a page read or
+a lock, are served by host plug-ins.
+
+A host plug-in is a program of
+protocol 1, as an extension's is, whose manifest declares host objects
+and nothing else (`HOST <kind> <name> [(<option> = <value>, ...)]`). An
+extension's manifest declares none, and CREATE EXTENSION refuses one
+that does.
+
+The node names its host plug-ins in PLUGINS.HOST, written
+`NAME=directory[@digest];...`, a setting the host gives and SQL may not
+set, read as the node starts. `Database::start_host_plugins` starts each
+before the database is opened from its files, and registers each object
+as the host would register its own, through the setter its point has
+(`db/hosted/register.rs`). The directory is the host's own choice, so
+PLUGINS.DIRECTORIES need not hold it.
+
+The kinds are these:
+
+- ENCODING (20), HASH FUNCTION (21), CLOCK (22), LOG STORAGE (23),
+  CATALOG STORAGE (24), SPILL (25), FILE SYSTEM (26), SERVED
+  CONNECTIONS (27), LISTENER (28), PACKAGE CRYPTO (29), KEYRING (30)
+  and BACKGROUND JOB (31), each argued in D246 to D254;
+- REPLICA TRANSPORT (32), JOURNAL (33), STATE TRANSFER (34), CONSENSUS
+  (35) and ARCHIVE (36), which serve replication and the archive (D270
+  to D274);
+- BUFFER EVICTION (38), the pool's choice of victims (D283).
+
+A host object is called off every critical section. What a commit or a
+page read needs at that moment is a value the database keeps, which a
+call filled before. The cost of crossing a process is the operator's to
+choose, and no point is refused for it. The points that remain no kind
+are argued in D255.
 
 #### D230. A stream TLS secures is read and written by its worker itself, through its session
 
@@ -9176,6 +8988,195 @@ compares its results as it does the others' (`xtask/src/bench.rs`,
 `SERVED`). It runs over loopback TCP, a Unix socket and TLS, against
 servers in its own process on runtimes of their own, over in-memory
 databases.
+
+#### D240. A completion carries the server's time for its statement, and the waits it can measure for free
+
+With `row-counts`, which grants a completion's metadata, a completion
+carries the server's time for its statement in microseconds (tag 18). It
+runs from when a worker began its request until its completion was
+ready, the transaction it ends committed by then
+(`native/requests/timed.rs`). A cursor's time is summed over its Execute
+and each Fetch, and told by the Fetch that completes it. The time between
+requests is not the server's. A copy's time is summed over its requests
+and told by CopyEnd. The completion of a Close, a Deallocate, a request
+of a large object or a Reset carries none, as no statement ran.
+
+Two parts are told beside the whole.
+
+- The time the request waited for a worker after it was read is
+  measured from when it was read to when a worker began it. It comes
+  before the whole and is not in it.
+- The time the statement waited for locks other transactions held is
+  part of the whole. A lock adds to it only once it was waited for
+  (`txn/locks.rs`), so a statement that waits for none pays nothing.
+
+Planning is not told apart from execution, as a Query parses, binds and
+plans inside the one call that runs it, and a prepared statement's
+planning is its Prepare's, which has no completion. Without the
+capability no clock is read.
+
+#### D245. The plug-in SDK is a crate of its own
+
+The SDK a plug-in's program is written with is the crate
+`turborel-plugin` (`plugin/`), apart from the protocol's crate, so a
+program depends on the SDK and the core alone. Its example,
+`plugin/examples/plugin_example`, serves an object of every kind, the
+host kinds among them, and the tests run it as a real process. The
+frames and payloads stay in the core (`plugin/wire.rs`,
+`plugin/payload/`), where the database and the SDK both read them, so
+neither crate depends on the other's internals.
+
+#### D246. A host plug-in's encodings and checksums take every page through the program
+
+A HOST ENCODING is registered by the ID its declaration gives, which the
+files it wrote name, and by its name, which STORAGE.ENCODINGS names. Its
+OVERHEAD is the bytes it may add, and CONFIDENTIAL 1 marks it a cipher.
+A page or record written costs one ENCODE call, and one read costs one
+DECODE call, made as the buffer pool writes and reads with no latch
+held.
+
+A page the program cannot decode fails its read, as a damaged page
+does, and the node goes on. An ENCODE that fails stops the node (D249),
+since what was written is then unknown.
+
+A HOST HASH FUNCTION gives
+digests of its LENGTH, 1 to 64 bytes, one call each, and is named by
+STORAGE.CHECKSUM. A digest the program cannot give stops the node, and
+the zeros given in its place are checked against nothing kept.
+
+#### D247. A host plug-in's clock pushes its time, and the database reads its own copy
+
+The clock is read in a commit's critical section, so it is never a call
+there. A job of the database asks the program its time every EVERY
+milliseconds, 10 if not written, one call each, and keeps the largest
+answer in a value of its own. CURRENT_TIMESTAMP and every commit read
+that value, so time never goes back, whatever the program answers. A
+clock that stops answering stops the node, and no time goes on from it.
+
+#### D248. A host plug-in keeps the log and the catalog, and a commit is one call for its group
+
+A HOST LOG STORAGE keeps the logs of the database, one for its
+directory, positions being records' numbers from 1. An append is the
+database's own, kept in memory. A sync sends every record appended and
+not yet sent in one APPEND call, the program durable through them once
+it answers, so the commits that wait together are made durable together
+in one call. A sync that fails stops the node, and every later sync of
+that log fails too, so a record the program may have lost is never taken
+as durable. The commit whose sync failed is in doubt (08007) until the
+next opening recovers.
+
+Recovery opens the log as the program left it
+and reads it in pages of BATCH records, 256 if not written, one call a
+page. DURABLE 0 declares a log whose syncs survive no crash.
+
+A HOST
+CATALOG STORAGE records each image of the catalog in one call, durable
+once answered, and gives the last back as the database opens.
+
+#### D249. A host plug-in's failure stops the node, and the next start recovers
+
+Every call of a host object either answers or stops the node. A process
+that ends, breaks the protocol, sends too much or outlasts
+PLUGINS.CALL_TIMEOUT_MS stops it. So does an ERROR, except where the
+kind takes one as an answer, as of a page that does not decode or a file
+not there.
+
+Stopping is a flag the database reads as each statement
+begins, so every later statement fails with SQLSTATE 38T11 and none
+writes a page or a record. Whoever asked `Database::on_host_stop` is
+told why, once. `turboreld` then stops serving and exits with the
+reason, and the database is recovered from its log at the next start,
+as after a crash. Going on would let a statement see a page the program
+half wrote, or commit past a log that lost a record.
+
+#### D250. A host plug-in's spill keeps an area's tables and runs in the process the area keeps
+
+A HOST SPILL is where a sort, a hash join or a grouping puts what
+MEMORY.WORK_BYTES does not hold. Each area keeps one process of the
+program for its life, so its tables and runs live in that program
+however it likes, and PLUGINS.PROCESSES bounds the areas at once. A
+run's records are pushed a batch of the area's bytes at a time, one call
+a batch, and read back 1024 a call (`spill::PAGE`). A table's inserts are sent a batch
+at a time too, sent before any read of it, and a read of a key is one
+call.
+
+#### D251. A host plug-in's file system holds the files a database is opened from
+
+A HOST FILE SYSTEM serves every file the database opens, creates,
+removes or locks, as the operating system's would, through the file
+manager (D56). `Database::file_system` gives it, if one was started,
+and `Database::open`, restore (D162) and `turboreld` open through it.
+Each operation names its file by path, so any process of the program
+answers it, and a page read or written is one call. A lock is held by
+the program until the database drops it. A write or a sync that fails
+stops the node, as a device that fails a write would leave the database
+unable to say what is durable.
+
+#### D252. A host plug-in's keyring gives keys, and its package cryptography is pinned by its digest
+
+A HOST KEYRING gives a 256-bit key by name, one call each, which the
+encryption of `turborel-aes` keeps for as long as it reads with it.
+`turboreld` reads keys from the first keyring started, else from
+`--keys`.
+
+A HOST PACKAGE CRYPTO digests and verifies packages, so it
+cannot be vouched for by a package. PLUGINS.HOST must pin its program's
+SHA-256 digest after its directory, and the host's own cryptography,
+kept as the plug-in starts, checks the program against it before each
+process. A program of another digest does not start. A verification the
+program does not answer is no verification.
+
+#### D253. A host plug-in's jobs run as the database's own
+
+A HOST BACKGROUND JOB is a job of the database labelled
+`turborel-<name>`, shown among its jobs, and run as JOBS.POLICY says.
+Each run is one call, whose answer says how many milliseconds after to
+run again, or to wait to be asked. A run that fails stops the node.
+
+#### D254. A host plug-in serves connections, their bytes relayed, and ends them by id
+
+A HOST LISTENER is where a server takes connections beside SERVER.HOST
+and SERVER.SOCKET. Each connection keeps a process of the program while
+it is open, so PLUGINS.PROCESSES bounds the connections it serves at
+once.
+
+ACCEPT waits in the program up to 50 milliseconds for a client
+(`transport::hosted::WAIT_MS`) and is asked again until one comes, so no
+call outlasts its timeout while no client comes. The connection's bytes
+then pass in RELAY calls, each carrying what the server wrote and
+answered by what the client sent. There is one call an exchange while
+the client talks, and one each 50 milliseconds while it is quiet. No
+socket passes between processes, and
+TLS runs over the relayed bytes as over TCP. A program may speak any
+transport to its clients this way.
+
+A HOST SERVED CONNECTIONS ends and
+cancels connections by id, one call each.
+
+#### D255. The points that are no kind, each for its reason
+
+Some points of the database are no kind of host plug-in. Each has its
+reason.
+
+- The optimizer's rules are a kind of extension, kind 37 (D275), since
+  the plan they rewrite crosses in a form of its own, apart from the
+  planner's types, and statistics cross both ways (D278, D279).
+- A wire protocol (`Protocol`) is served by a HOST LISTENER, which may
+  translate any protocol to the native one.
+- The catalog (`with_catalog`) is the descriptors in memory, whose
+  keeping is CATALOG STORAGE's. A log given whole (`set_log`) is one
+  that LOG STORAGE makes.
+- The traits of a kind's objects, an index, a table's storage, a spill
+  area or run, a disk file, a catalog store or a log, are served with
+  their kind.
+- The policies set by `set_job_policy`, `set_transaction_policy`,
+  `set_session_end` and `set_lock_wait`, the cost model and the
+  optimizer's parameters are values, which settings give.
+- The pool's eviction is served by BUFFER EVICTION (D283), which
+  programs the pool rather than being called by it.
+- The rest are the database's internals, which nothing outside
+  supplies. They are the codecs, the seals, the parts of the graph and
+  vector indexes, and the contexts a call is given.
 
 #### D260. Turborel has no registry, and packages are files the operator distributes
 
@@ -9961,6 +9962,7 @@ planner would choose for that order (`physical/access.rs`). A hash or
 index join keeps its left operand's order and a merge join gives its
 key's. A FULL join gives none. The order asked is answered by the
 cheapest plan in it unless the cheapest plan and a sort cost less.
+
 #### D310. Correlated subqueries are unnested as the plan is optimized, by the dependent join of Neumann and Kemper
 
 A correlated subquery is "effectively executed for each row" its
@@ -10163,170 +10165,6 @@ one. So each binding must be known, from the tables the plan reads, to
 be of a predefined type other than a large object, made of columns by
 arithmetic, casts and sort keys (`optimizer/unnesting/typed.rs`). Any
 other binding keeps its subquery nested.
-
-#### D540. A semi join and an antijoin are join kinds of their own, enumerated with the others under CD-C's conflict rules
-
-`LogicalPlan::SemiJoin` gives the rows of its left operand that a row of
-its right matches, or of an antijoin that none does, each once and in
-the left's order. Its columns are its left's alone, and its condition is
-over the pair's.
-
-Join enumeration takes it into a chain as it takes an outer join. Its
-right operand's relations are numbered past the chain's columns, since
-no node above reads them, and the conflict rules of
-Moerkotte, Fender and Eich, "On the Correct and Complete Enumeration of
-the Core Search Space" (2013), Tables 2 and 3, say where it may move. An
-inner join reassociates over a semi join or an antijoin below it, they
-commute on the left with inner and LEFT joins and with each other, and
-nothing else moves past them. Its rows are estimated as a share of its
-left's, the share of the left's distinct keys the right holds, so every
-order of a set gives the same rows (D302).
-
-It is run in one of three ways.
-
-- Hashed on its equalities, the right built, or the left when it has
-  fewer estimated rows, with a mark for each row.
-- By an index of the right's table, each probe stopping at the first
-  match.
-- Nested, the right held, of a condition with no equality.
-
-Every way stops at a left row's first match, so the rest of its
-condition is evaluated on fewer pairs than a join's would be. So the
-optimizer makes semi joins only of conditions that cannot raise (D15). EXPLAIN names it HashSemiJoin,
-HashAntiJoin, HashRightSemiJoin, HashRightAntiJoin, NestedLoopSemiJoin,
-NestedLoopAntiJoin, or SemiIndexNestedLoop and AntiIndexNestedLoop.
-
-#### D541. A subquery of existence that is a conjunct of WHERE or HAVING is made a semi join or an antijoin before it is unnested otherwise
-
-The rule `semi_joins`, set by OPTIMIZER.SEMI_JOINS, runs before
-`unnest_subqueries`. A conjunct that is EXISTS of a correlated subquery,
-NOT EXISTS, a quantified comparison made EXISTS (D315), an uncorrelated
-IN, or NOT of a quantified comparison becomes the semi join or antijoin
-of the node's input with the subquery's rows. Where the subquery reads
-its outer references only in its filters, under projections and a
-DISTINCT, those conjuncts are the join's condition, after Neumann and
-Kemper's §2, so no domain of bindings is computed. Otherwise the
-bindings' rows are those unnesting makes (D312, D314), and the join is
-on their keys. The other conjuncts filter the input below the join, so they
-are still evaluated on every row.
-
-`NOT (x = SOME s)`, a NOT IN, keeps a row if no row's comparison is true
-or unknown, the antijoin on `(x = y) IS NOT FALSE`, which a null on
-either side satisfies [ISO/IEC 9075:1992 §8.7 GR2]. `NOT (x op ALL s)`
-is the semi join on `(x op y) IS FALSE`. An uncorrelated NOT IN stays a
-subquery, which the executor hashes once. The rule leaves a subquery
-that can raise, one under OR, and one of an impure plan. It is off,
-with the other unnesting rules, for a plan that finds the rows a
-searched change updates (D318).
-
-#### D542. Under MIN and MAX alone, a join whose right operand nothing above reads is a semi join
-
-MIN and MAX give one value of a multiset and of its set (Yan and
-Larson, VLDB 1995), so the rows a join repeats need not be made. Of a
-grouping of no grouping columns whose every set function is MIN or MAX,
-the physical planner walks the plan of its input, its joins already
-ordered as they cost least, from the top, with the columns the operators
-above each one read (`physical/blind.rs`, OPTIMIZER.SEMI_REDUCTION). An
-inner hash join of whose right operand nothing above reads a column is
-made a hashed semi join, and an inner index join of whose table nothing
-above reads is made one that stops at each left row's first match (D540).
-Each left row is given once rather than once for each match, so the
-joins above it see fewer rows. The columns of the operators above are
-renumbered, and a projection gives a null for a column nothing above
-reads that its input no longer has.
-
-The reduction is of the plan the join enumeration chose and not of the
-logical plan before it. A chain rewritten as semi joins along its join
-tree, the bottom-up pass of Yannakakis' algorithm (Lanzinger, Pichler
-and Selzer, PVLDB 2025), drives every semi join from the relations the
-set functions read, so it must scan them whole, where the plan without
-it reaches them by an index from a few selective rows. Each join made a
-semi join here keeps the order and the method chosen, so none does more
-work than the join it replaces. The setting is an optimizer rule's, whose rule
-rewrites no logical plan, so it is turned off as the others are.
-
-An index join whose condition can raise is left, as the first match
-stops it judging the other pairs (D15). A hash join's keys cannot raise,
-and the conditions above it judge the rows it gives either way. A
-grouping with grouping columns is left, as are set functions of
-DISTINCT, which drop duplicates by their own grouping by the argument
-(D340).
-
-#### D640. A mark join gives each left row once with its mark, the OR of the truth values of the right rows that count for it
-
-`LogicalPlan::MarkJoin` (`logical/mark.rs`) gives each row of its left
-operand once, in its order, with one more BOOLEAN column, the mark,
-after Neumann, Leis and Kemper, "The Complete Story of Joins (in HyPer)"
-(BTW 2017), §3.3 and §5.6. A right row counts for a left row if the
-pair makes the join's condition true. The mark is the OR of the truth
-values the counted rows give its comparison [ISO/IEC 9075:1992 §8.12
-GR2], true of each counted row where it has none, and false where no
-row counts. Of EXISTS that is whether the subquery has a row for the
-left row [X3.135-1986 §5.17 GR2], and of `x op SOME s` the quantified
-comparison's value [X3.135-1986 §5.16 GR2], true, false or unknown, the
-unknown the null value of the mark.
-
-#### D641. EXISTS and quantified comparisons of correlated subqueries that no semi join takes are made mark joins, ALL as NOT of the negated SOME
-
-The rule `mark_joins`, set by OPTIMIZER.MARK_JOINS, runs after
-`semi_joins` (D541), which takes the conjuncts of WHERE and HAVING, and
-before `unnest_subqueries`. A filter or a select list's one use of a
-correlated subquery in EXISTS or in a quantified comparison anywhere
-else, under OR or NOT, in a CASE or as a value, becomes a mark join of
-the node's rows with the subquery's, and the place reads the mark. Its
-condition is the subquery's correlating conjuncts, as `semi_joins` makes
-them, or the keys of each binding's rows (D312, D314). Of `x op SOME s`
-the join marks by `x op y` of the subquery's row `y`, and `x op ALL s`
-is NOT of the mark by the comparison of the negated operator, since ALL
-is true where no row makes the comparison false [§5.16 GR2] and NOT
-`(x op y)` is `x op' y` of the operator negated [ISO/IEC 9075:1992 §8.2
-GR7]. So NOT IN marks by `x = y` and is hashed.
-
-The join judges its
-conditions only on the pairs its keys keep, and stops at a true one, so
-the rule leaves a subquery or a comparison that can raise (D15), one of
-an impure plan or values not of a plain type (D319), and an uncorrelated
-subquery, which the executor reads once (`exec/subquery/quantified.rs`).
-A scalar subquery keeps the counted outer join of D313. EXPLAIN names it
-HashMarkJoin or NestedLoopMarkJoin.
-
-#### D642. A mark join is hashed on its keys and on the equalities it marks by, a right row of a null value kept on its keys' null list
-
-The planner takes the equalities of a column of each operand among the
-condition's conjuncts as the join's keys, and when the comparison is an
-AND of such equalities, as of IN, those as its marks. The right's rows
-are held once the first left row is read, by the buckets of their keys
-and marks, or of their keys alone, on the null list of the paper's §5.6,
-when a mark value is null. A comparison of equalities is true where each
-pair is equal, false where one pair of values neither null differs, and
-else unknown [ISO/IEC 9075:1992 §8.2 GR7a, b, g, m]. So a left row of no null
-value reads its own bucket, where a counted row gives true, and its
-keys' null list, whose rows give unknown or false, and a left row of a
-null value reads every right row of its keys. A null key matches no row
-and gives false. Of a comparison of no such equalities each counted row
-of the left row's keys is judged, and of no keys at all every right row,
-the nested-loop mark join. Of no condition beyond the keys only the
-first of rows alike in keys and marks is held. Past the work area the
-rows go to tables of the spill area by keys and marks, of the null
-list, and by keys alone (D38).
-
-#### D643. By batches a mark join gives each left batch on whole with a vector of marks, and runtime filters of its left pass it
-
-A mark join whose left gives batches gives each of them on whole, its
-selection kept, with one vector more of its rows' marks, and the batch
-holds the left's columns and then the mark. Of each kept row it takes
-only the values its keys and conditions read, and it holds and probes
-the right as the row path does, so both paths give the same marks. It
-gives every left row, so a runtime filter of a left column (D369) that
-reaches it is told its left.
-
-#### D644. A mark join is not reordered with the joins around it, and its rows are estimated as its left's
-
-Join enumeration takes a mark join as one relation of the chain it is
-in, its left and right planned apart, and does not move joins across
-it. Its mark is read above it, so no join below may be moved past the
-place that reads it. It gives each left row once, so its rows are its
-left's.
 
 ### Full-text languages
 
@@ -11660,6 +11498,170 @@ number among it, a column of no known type, or more than 38 digits, can
 (D695). The enumeration's leaves (`physical/enumerate/extract.rs`) use
 the same judgement, so a conjunct of such arithmetic does not hold a
 chain.
+
+#### D540. A semi join and an antijoin are join kinds of their own, enumerated with the others under CD-C's conflict rules
+
+`LogicalPlan::SemiJoin` gives the rows of its left operand that a row of
+its right matches, or of an antijoin that none does, each once and in
+the left's order. Its columns are its left's alone, and its condition is
+over the pair's.
+
+Join enumeration takes it into a chain as it takes an outer join. Its
+right operand's relations are numbered past the chain's columns, since
+no node above reads them, and the conflict rules of
+Moerkotte, Fender and Eich, "On the Correct and Complete Enumeration of
+the Core Search Space" (2013), Tables 2 and 3, say where it may move. An
+inner join reassociates over a semi join or an antijoin below it, they
+commute on the left with inner and LEFT joins and with each other, and
+nothing else moves past them. Its rows are estimated as a share of its
+left's, the share of the left's distinct keys the right holds, so every
+order of a set gives the same rows (D302).
+
+It is run in one of three ways.
+
+- Hashed on its equalities, the right built, or the left when it has
+  fewer estimated rows, with a mark for each row.
+- By an index of the right's table, each probe stopping at the first
+  match.
+- Nested, the right held, of a condition with no equality.
+
+Every way stops at a left row's first match, so the rest of its
+condition is evaluated on fewer pairs than a join's would be. So the
+optimizer makes semi joins only of conditions that cannot raise (D15). EXPLAIN names it HashSemiJoin,
+HashAntiJoin, HashRightSemiJoin, HashRightAntiJoin, NestedLoopSemiJoin,
+NestedLoopAntiJoin, or SemiIndexNestedLoop and AntiIndexNestedLoop.
+
+#### D541. A subquery of existence that is a conjunct of WHERE or HAVING is made a semi join or an antijoin before it is unnested otherwise
+
+The rule `semi_joins`, set by OPTIMIZER.SEMI_JOINS, runs before
+`unnest_subqueries`. A conjunct that is EXISTS of a correlated subquery,
+NOT EXISTS, a quantified comparison made EXISTS (D315), an uncorrelated
+IN, or NOT of a quantified comparison becomes the semi join or antijoin
+of the node's input with the subquery's rows. Where the subquery reads
+its outer references only in its filters, under projections and a
+DISTINCT, those conjuncts are the join's condition, after Neumann and
+Kemper's §2, so no domain of bindings is computed. Otherwise the
+bindings' rows are those unnesting makes (D312, D314), and the join is
+on their keys. The other conjuncts filter the input below the join, so they
+are still evaluated on every row.
+
+`NOT (x = SOME s)`, a NOT IN, keeps a row if no row's comparison is true
+or unknown, the antijoin on `(x = y) IS NOT FALSE`, which a null on
+either side satisfies [ISO/IEC 9075:1992 §8.7 GR2]. `NOT (x op ALL s)`
+is the semi join on `(x op y) IS FALSE`. An uncorrelated NOT IN stays a
+subquery, which the executor hashes once. The rule leaves a subquery
+that can raise, one under OR, and one of an impure plan. It is off,
+with the other unnesting rules, for a plan that finds the rows a
+searched change updates (D318).
+
+#### D542. Under MIN and MAX alone, a join whose right operand nothing above reads is a semi join
+
+MIN and MAX give one value of a multiset and of its set (Yan and
+Larson, VLDB 1995), so the rows a join repeats need not be made. Of a
+grouping of no grouping columns whose every set function is MIN or MAX,
+the physical planner walks the plan of its input, its joins already
+ordered as they cost least, from the top, with the columns the operators
+above each one read (`physical/blind.rs`, OPTIMIZER.SEMI_REDUCTION). An
+inner hash join of whose right operand nothing above reads a column is
+made a hashed semi join, and an inner index join of whose table nothing
+above reads is made one that stops at each left row's first match (D540).
+Each left row is given once rather than once for each match, so the
+joins above it see fewer rows. The columns of the operators above are
+renumbered, and a projection gives a null for a column nothing above
+reads that its input no longer has.
+
+The reduction is of the plan the join enumeration chose and not of the
+logical plan before it. A chain rewritten as semi joins along its join
+tree, the bottom-up pass of Yannakakis' algorithm (Lanzinger, Pichler
+and Selzer, PVLDB 2025), drives every semi join from the relations the
+set functions read, so it must scan them whole, where the plan without
+it reaches them by an index from a few selective rows. Each join made a
+semi join here keeps the order and the method chosen, so none does more
+work than the join it replaces. The setting is an optimizer rule's, whose rule
+rewrites no logical plan, so it is turned off as the others are.
+
+An index join whose condition can raise is left, as the first match
+stops it judging the other pairs (D15). A hash join's keys cannot raise,
+and the conditions above it judge the rows it gives either way. A
+grouping with grouping columns is left, as are set functions of
+DISTINCT, which drop duplicates by their own grouping by the argument
+(D340).
+
+#### D640. A mark join gives each left row once with its mark, the OR of the truth values of the right rows that count for it
+
+`LogicalPlan::MarkJoin` (`logical/mark.rs`) gives each row of its left
+operand once, in its order, with one more BOOLEAN column, the mark,
+after Neumann, Leis and Kemper, "The Complete Story of Joins (in HyPer)"
+(BTW 2017), §3.3 and §5.6. A right row counts for a left row if the
+pair makes the join's condition true. The mark is the OR of the truth
+values the counted rows give its comparison [ISO/IEC 9075:1992 §8.12
+GR2], true of each counted row where it has none, and false where no
+row counts. Of EXISTS that is whether the subquery has a row for the
+left row [X3.135-1986 §5.17 GR2], and of `x op SOME s` the quantified
+comparison's value [X3.135-1986 §5.16 GR2], true, false or unknown, the
+unknown the null value of the mark.
+
+#### D641. EXISTS and quantified comparisons of correlated subqueries that no semi join takes are made mark joins, ALL as NOT of the negated SOME
+
+The rule `mark_joins`, set by OPTIMIZER.MARK_JOINS, runs after
+`semi_joins` (D541), which takes the conjuncts of WHERE and HAVING, and
+before `unnest_subqueries`. A filter or a select list's one use of a
+correlated subquery in EXISTS or in a quantified comparison anywhere
+else, under OR or NOT, in a CASE or as a value, becomes a mark join of
+the node's rows with the subquery's, and the place reads the mark. Its
+condition is the subquery's correlating conjuncts, as `semi_joins` makes
+them, or the keys of each binding's rows (D312, D314). Of `x op SOME s`
+the join marks by `x op y` of the subquery's row `y`, and `x op ALL s`
+is NOT of the mark by the comparison of the negated operator, since ALL
+is true where no row makes the comparison false [§5.16 GR2] and NOT
+`(x op y)` is `x op' y` of the operator negated [ISO/IEC 9075:1992 §8.2
+GR7]. So NOT IN marks by `x = y` and is hashed.
+
+The join judges its
+conditions only on the pairs its keys keep, and stops at a true one, so
+the rule leaves a subquery or a comparison that can raise (D15), one of
+an impure plan or values not of a plain type (D319), and an uncorrelated
+subquery, which the executor reads once (`exec/subquery/quantified.rs`).
+A scalar subquery keeps the counted outer join of D313. EXPLAIN names it
+HashMarkJoin or NestedLoopMarkJoin.
+
+#### D642. A mark join is hashed on its keys and on the equalities it marks by, a right row of a null value kept on its keys' null list
+
+The planner takes the equalities of a column of each operand among the
+condition's conjuncts as the join's keys, and when the comparison is an
+AND of such equalities, as of IN, those as its marks. The right's rows
+are held once the first left row is read, by the buckets of their keys
+and marks, or of their keys alone, on the null list of the paper's §5.6,
+when a mark value is null. A comparison of equalities is true where each
+pair is equal, false where one pair of values neither null differs, and
+else unknown [ISO/IEC 9075:1992 §8.2 GR7a, b, g, m]. So a left row of no null
+value reads its own bucket, where a counted row gives true, and its
+keys' null list, whose rows give unknown or false, and a left row of a
+null value reads every right row of its keys. A null key matches no row
+and gives false. Of a comparison of no such equalities each counted row
+of the left row's keys is judged, and of no keys at all every right row,
+the nested-loop mark join. Of no condition beyond the keys only the
+first of rows alike in keys and marks is held. Past the work area the
+rows go to tables of the spill area by keys and marks, of the null
+list, and by keys alone (D38).
+
+#### D643. By batches a mark join gives each left batch on whole with a vector of marks, and runtime filters of its left pass it
+
+A mark join whose left gives batches gives each of them on whole, its
+selection kept, with one vector more of its rows' marks, and the batch
+holds the left's columns and then the mark. Of each kept row it takes
+only the values its keys and conditions read, and it holds and probes
+the right as the row path does, so both paths give the same marks. It
+gives every left row, so a runtime filter of a left column (D369) that
+reaches it is told its left.
+
+#### D644. A mark join is not reordered with the joins around it, and its rows are estimated as its left's
+
+Join enumeration takes a mark join as one relation of the chain it is
+in, its left and right planned apart, and does not move joins across
+it. Its mark is read above it, so no join below may be moved past the
+place that reads it. It gives each left row once, so its rows are its
+left's.
 
 #### D374. A filter goes into a set operation's operands and below a window's partitions, and FETCH FIRST into UNION ALL's operands, when the rows are the same
 
