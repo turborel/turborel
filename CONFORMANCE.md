@@ -3633,19 +3633,24 @@ Simple feature access (ISO 19125-2) is claimed in its own part,
 ### Indexes
 
 These are RULES.md D34, of the methods `btree`, `hash`, `rtree`,
-`fulltext`, `json`, the vector methods [below](#vector-indexes), or a plug-in's. The statements run outside a transaction. The `rtree` method
-indexes two approximate-numeric point coordinates or four rectangle
-coordinates and answers independent SQL comparisons (`index/rtree.rs`,
-`physical/access/columns.rs`, D72). Inner joins can bind these comparisons
-from each outer row (`physical/indexed/coordinates.rs`). Single-column
-geometry indexes use the projection contract described above (D85).
+`fulltext`, `json`, the vector methods [below](#vector-indexes), or a
+plug-in's. The statements run outside a transaction.
+
+The `rtree` method indexes two approximate-numeric point coordinates or
+four rectangle coordinates and answers independent SQL comparisons
+(`index/rtree.rs`, `physical/access/columns.rs`, RULES.md D72). Inner
+joins can bind these comparisons from each outer row
+(`physical/indexed/coordinates.rs`). Single-column geometry indexes use
+the projection contract of [Geometry representations](#geometry-representations)
+(RULES.md D85).
+
 An `rtree` built over existing rows, by CREATE INDEX, a rebuild or
 recovery, is packed by Sort-Tile-Recursive from the root down through
 the sorted spill. Nodes that deletes empty or leave under two fifths
 full, leaves and then the branches above them, are taken out or copied
-into a merged node, their pages freed by epochs, so scans neither miss
-nor repeat an entry. The ancestors' envelopes are then narrowed, and a
-root left with one child gives way to it (`engine/rtree/pack.rs`,
+into a merged node. Their pages are freed by epochs, so scans neither
+miss nor repeat an entry. The ancestors' envelopes are then narrowed,
+and a root left with one child gives way to it (`engine/rtree/pack.rs`,
 `engine/rtree/reclaim.rs`, `engine/rtree/reclaim/narrow.rs`,
 `Index::load_beside_writers`, RULES.md D139).
 
@@ -3656,72 +3661,88 @@ ALTER INDEX name SET (...)
 ```
 
 Rust has `Database::create_index` and `drop_index`, and the views are
-INFORMATION_SCHEMA.INDEXES and INDEX_OPTIONS. Index methods and other plug-ins
-declare the options (`Database::declare_index_option`).
+INFORMATION_SCHEMA.INDEXES and INDEX_OPTIONS. Index methods and other
+plug-ins declare the options (`Database::declare_index_option`).
 
 The Rust plug-in API also lets an index support a WHERE filter written as
 a function call, such as `f(column, ?)` or `f(?, column)`. The registered
-function takes two arguments and returns BOOLEAN or null; the other
+function takes two arguments and returns BOOLEAN or null. The other
 argument is a constant or parameter. `IndexMethod::supports_predicate`
 declares support, and `Probe::Predicate` carries the lookup request
-(`src/index.rs`, RULES.md D34). This extension uses the existing
+(`src/index.rs`, RULES.md D34). This extension uses the standard's
 function-call syntax.
 
 The function must return the same answer for the same inputs, have no
 side effects, accept nulls and return null when either argument is null.
 It must never raise an error for arguments its type checks accept
 (`ScalarFunction::index_predicate`, `src/functions.rs`). A lookup may
-return extra rows, called candidates: the executor fetches each visible
-row and checks the full WHERE condition. If the function, an argument
-expression or another part of the filter can raise, the table is read
-whole so the lookup cannot hide the error (D15). The built-in `btree` and
-`hash` methods retain their comparison lookups; a plug-in supplies the
-function lookup.
+return extra rows, called candidates, and the executor fetches each
+visible row and checks the full WHERE condition. If the function, an
+argument expression or another part of the filter can raise, the table
+is read whole so the lookup cannot hide the error (RULES.md D15). The
+built-in `btree` and `hash` methods keep their comparison lookups, and a
+plug-in supplies the function lookup.
 
 The methods `xml_path`, `xml_value`, `xml_property` and `xml_primary`
-index one XML column (RULES.md D106, `src/index/xml.rs`), after the
-PATH_VALUE, VALUE, PROPERTY and primary indexes of Pal et al. (VLDB
-2004): each element and attribute of a value by its path, its value as a
-string and as a number, and its ORDPATH, keyed in that method's order;
-the primary's, the rows of the Infoset by row and ORDPATH, and by row,
-path and value. The primary answers a query of a row from its entries
-alone, a path, comparisons and filters of its steps
-(`Index::xml_answers`, `index::xml::XmlQuery`), checking a row only where
-a value is cut, a comparison raises or the row's versions differ. CREATE INDEX refuses them on
-another column, or on more than one (SQLCODE -103). No SQL comparison
-probes them, as XML values are not comparable; the Rust API asks them for
-the rows that may hold a node of a path of child and descendant steps
-with a value a general comparison selects (`Index::xml_rows`,
-`xml_cost`, `index::xml::XmlLookup`), which the caller checks
-(`XmlLookup::matches`, one pass over the stored form), and
-`Database::xml_candidates` reads those rows. The planner reads them, by
-cost against a full read, for a WHERE or ON conjunct of XMLEXISTS, of
-XMLQUERY NULL ON EMPTY IS NOT NULL, and for XMLTABLE joined to its rows
-not by LEFT, of a query of the column alone, of any XML type (of
-XML(SEQUENCE), the row of every value not one document node given by each
-lookup and checked, its query never answered by the index), that is one
-path of child, descendant and attribute steps, `self` and `parent`
-steps among them, and a last step of the ancestor, following or preceding
-axes, a relation of an element to the node before, which `xml_primary`
-answers by the nodes' ORDPATHs [Pal et al. §2.2], or of a kind test, read
-by the lookup of the path before, not exactly; each step of predicates, each a relative path or its comparison with a
-literal, or a conjunction of them [XQuery §3.6]; several such conjuncts
-of the column are read together (`xquery/lookup.rs`,
-`physical/access/xml.rs`). A probe gives the rows every lookup of the
-query gives, its path's and each predicate's [Pal et al. §3.3], or, of a
-predicate compared with a number or by a value comparison, the rows its
-lookup gives too. `xml_primary` answers such a query, exact, of every
-predicate's node fixed, from its entries (`Index::xml_answers`), a row it
-may hold of checked by the query's own test; of the others each row
-given is fetched and checked. Each is priced against a full read that
-checks every row's value (`XmlCost::of_check`), and a table another
-conjunct of which may raise an error is read whole (RULES.md D15). A
-conjunct of ON, or of WHERE over a product, that may raise an error, of
-one table's columns, is read by an index of that table below the guard
-it is moved over, as any index method's conjuncts are
-(`physical/access/guarded.rs`).
-EXPLAIN shows the query and whether the index answers it. A value whose
-nodes or keys pass their bounds is refused, SQLCODE -900.
+index one XML column (RULES.md D106, `src/index/xml.rs`). They follow
+the PATH_VALUE, VALUE, PROPERTY and primary indexes of Pal et al.
+(VLDB 2004).
+
+- The first three key each element and attribute of a value by its
+  path, its value as a string and as a number, and its ORDPATH, in that
+  method's order.
+- The primary keys the rows of the Infoset by row and ORDPATH, and by
+  row, path and value. It answers a query of a row from its entries
+  alone, a path, comparisons and filters of its steps
+  (`Index::xml_answers`, `index::xml::XmlQuery`). It checks a row only
+  where a value is cut, a comparison raises or the row's versions
+  differ.
+
+CREATE INDEX refuses them on another column, or on more than one
+(SQLCODE -103). No SQL comparison probes them, as XML values are not
+comparable. The Rust API asks them for the rows that may hold a node of
+a path of child and descendant steps with a value a general comparison
+selects (`Index::xml_rows`, `xml_cost`, `index::xml::XmlLookup`). The
+caller checks those rows (`XmlLookup::matches`, one pass over the
+stored form), and `Database::xml_candidates` reads them.
+
+The planner reads them, by cost against a full read, for these
+conjuncts of WHERE or ON (`xquery/lookup.rs`, `physical/access/xml.rs`):
+
+- XMLEXISTS, XMLQUERY NULL ON EMPTY IS NOT NULL, and XMLTABLE joined to
+  its rows other than by LEFT;
+- a query of the column alone, of any XML type, that is one path of
+  child, descendant and attribute steps, `self` and `parent` steps among
+  them;
+- a last step of the ancestor, following or preceding axes, which is a
+  relation of an element to the node before and which `xml_primary`
+  answers by the nodes' ORDPATHs [Pal et al. §2.2];
+- a last step of a kind test, read by the lookup of the path before it,
+  not exactly;
+- predicates on each step, each a relative path or its comparison with
+  a literal, or a conjunction of them [XQuery §3.6].
+
+Several such conjuncts of the column are read together. Of
+XML(SEQUENCE), the row of every value that is not one document node is
+given by each lookup and checked, and its query is never answered by
+the index.
+
+A probe gives the rows every lookup of the query gives, its path's and
+each predicate's [Pal et al. §3.3]. Of a predicate compared with a
+number or by a value comparison, the rows its lookup gives count too.
+`xml_primary` answers such a query exactly from its entries when every
+predicate's node is fixed (`Index::xml_answers`), and a row it may hold
+is checked by the query's own test. Of the other methods each row given
+is fetched and checked.
+
+Each is priced against a full read that checks every row's value
+(`XmlCost::of_check`). A table with another conjunct that may raise an
+error is read whole (RULES.md D15). A conjunct of ON, or of WHERE over a
+product, that may raise an error and is of one table's columns, is read
+by an index of that table below the guard it is moved over, as any
+index method's conjuncts are (`physical/access/guarded.rs`). EXPLAIN
+shows the query and whether the index answers it. A value whose nodes
+or keys pass their bounds is refused, SQLCODE -900.
 
 ### Full-text search
 
@@ -3731,20 +3752,24 @@ alone, and null of a null argument (`fulltext/matches.rs`). Both are
 character strings or large objects, read a piece at a time. It reads
 both in the FULLTEXT.LANGUAGE of the full-text index of the document's
 column, else in English, and compares words normalized, not stemmed
-(RULES.md D327). ISO/IEC
-13249-2:2002 (CD, SC32 N0640) searches by its FULLTEXT type's CONTAINS
-method instead, [below](#sqlmm-full-text).
+(RULES.md D327). ISO/IEC 13249-2:2002 (CD, SC32 N0640) searches by its
+FULLTEXT type's CONTAINS method instead, [above](#sqlmm-full-text).
 
 The index method `fulltext` answers TEXT_MATCHES of one character string
-column (`index/fulltext.rs`, RULES.md D86). Its options are
-FULLTEXT.LANGUAGE, one of the 43 languages below, and FULLTEXT.STOP_WORDS, DEFAULT,
-NONE or a list of words, each a rebuild; and FULLTEXT.K1 (0 to 1000,
-1.2) and FULLTEXT.B (0 to 1, 0.75), BM25's weights, changed in place. A
+column (`index/fulltext.rs`, RULES.md D86). Its options are these:
+
+- FULLTEXT.LANGUAGE, one of the 43 languages below, and
+  FULLTEXT.STOP_WORDS, DEFAULT, NONE or a list of words, each a rebuild;
+- FULLTEXT.K1 (0 to 1000, default 1.2) and FULLTEXT.B (0 to 1, default
+  0.75), BM25's weights, changed in place;
+- FULLTEXT.RANKING, the ranking's name, changed in place.
+
+A
 column with a collation is refused (SQLCODE -900), as its key is its
 sort key and not its text. A word the index takes for a stop word has no
 entries, so a search of it reads the table. A document's places are
 sorted in a work area of 4 MiB before its postings are written, spilling
-beyond it (D38).
+beyond it (RULES.md D38).
 
 13249-2 leaves the tokenizer to the implementation [§4.1, §4.4, §4.5].
 These are Turborel's choices (`fulltext/text.rs`).
@@ -3752,19 +3777,19 @@ These are Turborel's choices (`fulltext/text.rs`).
 | Choice | Turborel |
 |---|---|
 | Word | A run of Unicode 13.0 letters, numbers and marks, two joined by one connector (Pc) or, between letters, one apostrophe (U+0027 or U+2019). Each Han, Hiragana or Katakana character is a word, but in a language read as bigrams |
-| Elisions | In FRENCH, ITALIAN, CATALAN and IRISH an elided article or pronoun before a word's first apostrophe is taken off it; in CATALAN a middle dot between letters joins them (RULES.md D322) |
-| Bigrams | In CHINESE, JAPANESE, KOREAN, THAI, LAO, KHMER and BURMESE a run of ideographs, kana, Hangul, or Thai, Lao, Myanmar or Khmer letters is read as its overlapping pairs, a letter with its marks; one letter alone is a word (RULES.md D323) |
-| Sentence end | `.`, `!` or `?`, with closing brackets and quotes after it, then a blank, a line terminator or the end; U+3002, U+FF01, U+FF0E and U+FF1F alone |
+| Elisions | In FRENCH, ITALIAN, CATALAN and IRISH an elided article or pronoun before a word's first apostrophe is taken off it. In CATALAN a middle dot between letters joins them (RULES.md D322) |
+| Bigrams | In CHINESE, JAPANESE, KOREAN, THAI, LAO, KHMER and BURMESE a run of ideographs, kana, Hangul, or Thai, Lao, Myanmar or Khmer letters is read as its overlapping pairs, a letter with its marks. One letter alone is a word (RULES.md D323) |
+| Sentence end | `.`, `!` or `?`, with closing brackets and quotes after it, then a blank, a line terminator or the end, or U+3002, U+FF01, U+FF0E and U+FF1F alone |
 | Paragraph end | Two line terminators with only blanks between, or U+2029 |
-| Ordinals | Every word, stop words too, from 1; sentences and paragraphs from 1, counting those holding a word |
+| Ordinals | Every word, stop words too, from 1. Sentences and paragraphs from 1, counting those holding a word |
 | Offset and length | In characters, as written |
-| Normalization [§4.5] | ENGLISH and NONE, simple case folding, canonical decomposition, folding again, nonspacing marks (Mn) removed. A stemmed language, simple case folding and NFC, accents kept; TURKISH folds `I` to `ı` and `İ` to `i` first. A bigram language, simple case folding and NFKC. U+2019 made U+0027 in all (RULES.md D325) |
-| Stop words [§4.4.2] | Snowball's list where Snowball has one, in DANISH, DUTCH, ENGLISH (174), FINNISH, FRENCH, GERMAN, HUNGARIAN, INDONESIAN, IRISH, ITALIAN, NORWEGIAN, PORTUGUESE, RUSSIAN, SESOTHO, SPANISH, SWEDISH and UKRAINIAN; none in the others |
-| Stems [§4.2.3.4] | Snowball 3.2.0's own program of the language, run by an interpreter of the Snowball language, in ARABIC, ARMENIAN, BASQUE, CATALAN, CZECH, DANISH, DUTCH, ENGLISH, ESPERANTO, ESTONIAN, FINNISH, FRENCH, GERMAN, GREEK, HINDI, HUNGARIAN, INDONESIAN, IRISH, ITALIAN, LITHUANIAN, NEPALI, NORWEGIAN, PERSIAN, POLISH, PORTUGUESE, ROMANIAN, RUSSIAN, SERBIAN, SESOTHO, SPANISH, SWEDISH, TAMIL, TURKISH, UKRAINIAN and YIDDISH; the word in NONE and the bigram languages (RULES.md D320) |
-| Languages [§5.1.9] | NONE, the 35 stemmed languages and the 7 bigram languages, and a language an extension serves by a LANGUAGE object under a name none of these has; another is SQLSTATE 2FF02. None is detected; a document's is its FullText value's or its index's (RULES.md D327, D328) |
-| Served languages | An extension's LANGUAGE cuts text into words, stems and gives stop words as it SERVES, the rest its LIKE language's; a document is one call to cut and one to stem the words not stemmed before (RULES.md D328) |
+| Normalization [§4.5] | ENGLISH and NONE, simple case folding, canonical decomposition, folding again, nonspacing marks (Mn) removed. A stemmed language, simple case folding and NFC, accents kept, and TURKISH folds `I` to `ı` and `İ` to `i` first. A bigram language, simple case folding and NFKC. U+2019 made U+0027 in all (RULES.md D325) |
+| Stop words [§4.4.2] | Snowball's list where Snowball has one, in DANISH, DUTCH, ENGLISH (174), FINNISH, FRENCH, GERMAN, HUNGARIAN, INDONESIAN, IRISH, ITALIAN, NORWEGIAN, PORTUGUESE, RUSSIAN, SESOTHO, SPANISH, SWEDISH and UKRAINIAN. None in the others |
+| Stems [§4.2.3.4] | Snowball 3.2.0's own program of the language, run by an interpreter of the Snowball language, in ARABIC, ARMENIAN, BASQUE, CATALAN, CZECH, DANISH, DUTCH, ENGLISH, ESPERANTO, ESTONIAN, FINNISH, FRENCH, GERMAN, GREEK, HINDI, HUNGARIAN, INDONESIAN, IRISH, ITALIAN, LITHUANIAN, NEPALI, NORWEGIAN, PERSIAN, POLISH, PORTUGUESE, ROMANIAN, RUSSIAN, SERBIAN, SESOTHO, SPANISH, SWEDISH, TAMIL, TURKISH, UKRAINIAN and YIDDISH. The word itself in NONE and the bigram languages (RULES.md D320) |
+| Languages [§5.1.9] | NONE, the 35 stemmed languages and the 7 bigram languages, and a language an extension serves by a LANGUAGE object under a name none of these has. Another is SQLSTATE 2FF02. None is detected, and a document's is its FullText value's or its index's (RULES.md D327, D328) |
+| Served languages | An extension's LANGUAGE cuts text into words, stems and gives stop words as it SERVES, the rest its LIKE language's. A document is one call to cut and one to stem the words not stemmed before (RULES.md D328) |
 | Documents of several languages | An index keeps the languages of its FullText values and reads a pattern in each (RULES.md D324) |
-| Word and term length | A word's first 256 characters; a term's first 255 bytes of UTF-8, cut at a character |
+| Word and term length | A word's first 256 characters, and a term's first 255 bytes of UTF-8, cut at a character |
 
 ### JSON documents
 
