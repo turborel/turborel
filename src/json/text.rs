@@ -18,9 +18,9 @@ use std::collections::HashSet;
 use std::num::FpCategory;
 use std::ops::RangeInclusive;
 
-use super::{Item, MAX_NESTING, Member, Scalar, beyond};
+use super::{Item, MAX_NESTING, Member, beyond};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::value::{DecFloat, Decimal, MAX_DECFLOAT_PRECISION, NARROW_EXACT_PRECISION, Value};
+use crate::value::{DecFloat, Decimal, MAX_DECFLOAT_PRECISION, NARROW_EXACT_PRECISION};
 
 /// \[DESIGN\] (RULES.md D84, D695) The most digits of a JSON number
 /// held exact, as RFC 8259 §6 lets precision be limited. It is the 18 an
@@ -164,7 +164,7 @@ pub(super) fn approximate(text: &str) -> Result<Item> {
     if number.classify() == FpCategory::Zero && mantissa.chars().any(|c| matches!(c, '1'..='9')) {
         return Err(out_of_range("the number is too small for an approximate number, but not zero"));
     }
-    Scalar::new(Value::Approx(number)).map(Item::Scalar).ok_or_else(|| out_of_range("the number is not an approximate number"))
+    Ok(Item::Scalar(number.into()))
 }
 
 /// [§9.42 GR3a iii 3 A IV] The exception numeric value out of range, of a

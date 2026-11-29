@@ -73,6 +73,12 @@ impl From<bool> for Scalar {
     }
 }
 
+impl From<f64> for Scalar {
+    fn from(number: f64) -> Scalar {
+        Scalar(Value::Approx(number))
+    }
+}
+
 impl From<Decimal> for Scalar {
     fn from(number: Decimal) -> Scalar {
         Scalar(Value::Exact(number))

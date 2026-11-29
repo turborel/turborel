@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::json::tests::{nested, number, object, string, truth};
+use crate::value::Value;
 
 fn item(text: &str) -> Item {
     parse(text, Keys::Any).unwrap()
