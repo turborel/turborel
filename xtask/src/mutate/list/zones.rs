@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of zone maintenance, in the order they run.
-pub const ZONES: [Mutation; 23] = [
+pub const ZONES: [Mutation; 25] = [
     Mutation {
         name: "zone-stale-inside",
         package: Package::Core,
