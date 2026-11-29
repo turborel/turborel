@@ -3906,51 +3906,58 @@ the protocol is made in place (VERSIONING.md). It carries large objects
 
 #### D46. The command-line client
 
-`turborel` (crate `turborel-cli`, on `turborel-client`) lets operators run
-SQL without writing a program. Input comes from `-c`, `-f` or standard
-input. Each statement runs alone as a `<direct SQL statement>` [ISO/IEC
-9075:1992 §20.1]. Rows stream as a table, which bounds memory. Failures go
-to standard error and the run continues, unless `--stop-on-error` is given
-or the connection is lost. The exit status tells how the run ended (D215).
+`turborel` (the crate `turborel-cli`, on `turborel-client`) lets operators
+run SQL without writing a program. Input comes from `-c`, `-f` or
+standard input. Each statement runs alone as a `<direct SQL statement>`
+[ISO/IEC 9075:1992 §20.1]. Rows stream as a table, which bounds memory.
+Failures go to standard error and the run goes on, unless
+`--stop-on-error` is given or the connection is lost. The exit status
+tells how the run ended (D215).
 
-A session typed at a terminal, its output on a screen, reports each
-attempted SQL statement's elapsed time in whole nanoseconds to standard
-error, after the statement. Nothing else is timed, so a script, `-c`,
-`-f`, an included file and piped output never show a time, and no
-option or command turns it on or off. It uses the client's
-monotonic clock, from starting the statement through receiving its outcome
-and writing any result rows: server work, network transfer and streamed
-output are included; writing a failure's diagnostic is not. Reading input,
-the initial connection and login, and imports are outside it. Nanoseconds
-are the unit, not a promise of clock precision. A failure to write timing
-is ignored, as one to write a diagnostic is. Timing changes no protocol
-message (D45). The time the server reports for a statement follows the
-round trip once the client gives it (D215).
+A session typed at a terminal, with its output on a screen, reports to
+standard error each attempted SQL statement's elapsed time in whole
+nanoseconds, after the statement. Nothing else is timed. So a script,
+`-c`, `-f`, an included file and piped output never show a time, and no
+option or command turns it on or off.
+
+- The time is taken by the client's monotonic clock, from starting the
+  statement to receiving its outcome and writing any result rows.
+- It includes the server's work, the network transfer and the streamed
+  output. It does not include writing a failure's diagnostic.
+- Reading input, the first connection and login, and imports are outside
+  it.
+- Nanoseconds are the unit, not a promise of the clock's precision.
+- A failure to write the time is ignored, as a failure to write a
+  diagnostic is.
+
+Timing changes no protocol message (D45). The time that the server
+reports for a statement follows the round trip once the client gives it
+(D215).
 
 The client library is the SQL-agent [ISO/IEC 9075:1992 §15]
-(`turborel_client::agent`). It runs CONNECT, SET CONNECTION and DISCONNECT
-itself, and refuses them in an active transaction [§15.1 GR1, §15.2 GR1,
-§15.3 GR6]. The CLI's `Connector` is `cli/src/dial.rs`.
+(`turborel_client::agent`). It runs CONNECT, SET CONNECTION and
+DISCONNECT itself, and refuses them in an active transaction
+[§15.1 GR1, §15.2 GR1, §15.3 GR6]. The command-line client's `Connector`
+is `cli/src/dial.rs`.
 
-A password is typed unechoed (`-W`) or comes from TURBOREL_PASSWORD, never
-the command line, where local users may see it. It is proved by
-SCRAM-SHA-256 (D43), and the client refuses to begin over plain TCP. Ctrl-C
-cancels the running statement (D44).
+A password is typed without its echo (`-W`) or comes from
+TURBOREL_PASSWORD, never from the command line, where local users may see
+it. It is proved by SCRAM-SHA-256 (D43), and the client refuses to begin
+over plain TCP. Ctrl-C cancels the running statement (D44).
 
 R-SAFE-4 records two dependencies. tokio 1.54.1 (MIT) is already the
-server's, with features rt and signal only. rpassword 7.5.4 (Apache-2.0)
-reads unechoed terminal input on Unix and Windows, is small enough to
-review, and has been maintained since 2015.
+server's, here with the features rt and signal alone. rpassword 7.5.4
+(Apache-2.0) reads terminal input without its echo on Unix and Windows.
+It is small enough to review, and has been maintained since 2015.
 
 #### D765. The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator
 
 `turboreld` allocates through jemalloc by default, by its feature
 `jemalloc`, on every target where jemalloc builds. An analytical server
-allocates and frees many buffers from many threads in every statement,
-and jemalloc serves each thread from caches of its own, so what a thread
+allocates and frees many buffers from many threads in every statement.
+jemalloc serves each thread from caches of its own, so what a thread
 frees is handed to its next request without a lock or a trip to the
-system. On the system's allocator, allocating, freeing and clearing
-memory took a large share of the analytical statements profiled.
+system.
 
 jemalloc's build refuses Windows' MSVC target, so there the program keeps
 the system's allocator. The dependency is declared for the other targets
@@ -3960,95 +3967,99 @@ everywhere.
 The binding is Turborel's own crate, `turborel-jemalloc` (`jemalloc/`),
 not a third party's, so nothing the build needs can be withdrawn or
 changed by anyone else. It holds jemalloc 5.4.0's release source in
-`jemalloc/vendor/`, from the tarball `jemalloc-5.4.0.tar.bz2` of the
+`jemalloc/vendor/`. That is the tarball `jemalloc-5.4.0.tar.bz2` of the
 release tagged 5.4.0 (commit `7a34f18502e7b222724097cdcd499b437d189acc`),
 whose SHA-256 is
 `200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d` as the
 release publishes it. The tarball carries a generated configure, so the
-build needs no autoconf. 5.3.0 was tried first. It handed the pages of
-the analytical statements' large buffers back to the system and faulted
-them in again in every statement, and 5.4.0 keeps them. It is trimmed to what building the static library needs,
+build needs no autoconf. 5.4.0 keeps the pages of large buffers that are
+freed, where earlier releases handed them back to the system in every
+statement. The tree is trimmed to what building the static library needs,
 and keeps jemalloc's `COPYING`, the BSD-2-Clause license. Its files are
 jemalloc's as released, unchanged, and a new version replaces the tree
 whole.
 
 The crate's `build.rs` runs the vendored configure and make in cargo's
 `OUT_DIR`, out of the source tree, for cargo's target and with its C
-compiler, and links the position-independent static library it makes.
-It builds the static library alone, without C++ or the manual. Its
-public functions take the prefix `_tr_je_` and its internal symbols a
-namespace of their own, so none collides with the C library's `malloc`.
-On macOS it is built without its zone, which would make it the
-process's default zone, so nothing else in the process is routed to it
-unasked. jemalloc's
-statistics stay compiled in, as it ships them. `build.rs` holds the
-options built in (`MALLOC_CONF`, given to configure's
-`--with-malloc-conf` when not empty), and an operator's
-`_TR_JE_MALLOC_CONF` overrides them for a run, as jemalloc reads its
-environment after them. The build needs a C
-compiler, `sh` and make, GNU make on the BSDs.
+compiler. It links the position-independent static library that they
+make, built alone, without C++ or the manual.
+
+- Its public functions take the prefix `_tr_je_`, and its internal
+  symbols a namespace of their own, so none collides with the C library's
+  `malloc`.
+- On macOS it is built without its zone, which would make it the
+  process's default zone. So nothing else in the process is routed to it
+  unasked.
+- jemalloc's statistics stay compiled in, as jemalloc ships them.
+- `build.rs` holds the options built in (`MALLOC_CONF`, given to
+  configure's `--with-malloc-conf` when not empty). An operator's
+  `_TR_JE_MALLOC_CONF` overrides them for a run, since jemalloc reads its
+  environment after them.
+- The build needs a C compiler, `sh` and make, GNU make on the BSDs.
 
 One option differs from jemalloc's defaults, `oversize_threshold:0`.
 jemalloc serves each allocation of its oversize threshold or more, 8 MiB
-by default, from an arena of its own for huge allocations, and that arena
+by default, from an arena of its own for huge allocations. That arena
 decays nothing, so it hands a freed allocation's pages back to the system
-at once. An analytical statement's partitioned group tables grow past
-8 MiB by doubling, so each doubling freed pages straight back to the
-system, and the next statement faulted the same memory in again. On the
-analytical statements profiled hot, that arena purged about two thirds of
-the pages jemalloc handed back, and the hot run's page faults matched the
-pages purged. With the threshold at 0 there is no such arena, and those
-allocations decay as any other does, over `dirty_decay_ms`. The hot runs'
-page faults fell to a third or less, and peak memory grew by less than a
-tenth.
+at once. An analytical statement's group tables grow past 8 MiB by
+doubling, so each doubling would free pages straight back to the system,
+and the next statement would fault the same memory in again. With the
+threshold at 0 there is no such arena, and those allocations decay as any
+other does, over `dirty_decay_ms`. The trade is a little more memory held
+for far fewer page faults.
 
-The decay was swept around that setting. With `dirty_decay_ms` at 1000,
-5000, 10000 (jemalloc's default) and 30000, at 1000 and 5000 the pages
-were handed back between statements and faulted in again. 30000 faulted
-no fewer pages than 10000 and held more memory, peak and idle, so the
-default stays. Setting `muzzy_decay_ms` to 5000 as well, in place of
-jemalloc's 0, faulted more pages and ran no faster, so it stays 0. An arena
-per CPU (`percpu_arena:percpu`), in place of jemalloc's arenas assigned to
-threads, was measured with the threshold at 0 and is not taken, as it
-changed neither faults nor time beyond noise. The threshold is no setting
-of Turborel's own, as its best value was the same for every statement
+The other options stay jemalloc's defaults, `dirty_decay_ms` at 10000,
+`muzzy_decay_ms` at 0 and arenas assigned to threads. Other values of
+each were measured on the analytical statements, and none faulted fewer
+pages for the memory it held, or ran faster. The threshold is no setting
+of Turborel's, since its best value was the same for every statement
 measured.
 
 `Jemalloc`, the crate's `GlobalAlloc`, allocates by `mallocx`, resizes by
 `rallocx` and frees by `sdallocx`, which is told the size and so spares
 jemalloc a lookup. It asks for an alignment with `MALLOCX_ALIGN` only
 when the alignment exceeds jemalloc's quantum, 16 bytes on 64-bit
-targets, or the size, since jemalloc aligns every size class at least to
-the smaller of the two. Zeroed memory is asked with `MALLOCX_ZERO`, which
-skips clearing pages fresh from the system. Each unsafe block is one call
-of jemalloc with its SAFETY comment. It is the second exception to
-R-SAFE-1, after `turborel-simd` (D460), with that crate's lints, the
-workspace's but for allowing unsafe code and denying an unsafe operation
-outside a block or a block without its comment.
+targets, or exceeds the size, since jemalloc aligns every size class at
+least to the smaller of the two. Zeroed memory is asked for with
+`MALLOCX_ZERO`, which skips clearing pages fresh from the system.
 
-An operator may build the program on another allocator with one of the
+Each unsafe block is one call of jemalloc with its SAFETY comment. The
+crate is the second exception to R-SAFE-1, after `turborel-simd` (D460).
+It has that crate's lints, which are the workspace's but for allowing
+unsafe code, and for denying an unsafe operation outside a block or a
+block without its comment.
+
+An operator may build the program on another allocator, with one of the
 features `mimalloc`, `snmalloc` or `rpmalloc`, which takes jemalloc's
-place, or on the system's allocator with `--no-default-features`. The
-three exclude each other, and `main.rs` refuses to compile with two. Only
-the program's binary sets one. The library crates, `turborel` and
-`turborel-server` among them, leave the choice to whoever links them, and
-the test binaries run on the system's allocator, though the program they
-start runs as built. `cargo xtask verify` builds the program once per
-opt-in feature, so CI shows each one building on Linux, macOS and Windows
-and none is found broken only when an operator picks it.
+place. Or the operator may build it on the system's allocator with
+`--no-default-features`. The three exclude each other, and `main.rs`
+refuses to compile with two.
+
+Only the program's binary sets an allocator. The library crates,
+`turborel` and `turborel-server` among them, leave the choice to whoever
+links them. The test binaries run on the system's allocator, though the
+program they start runs as it was built. `cargo xtask verify` builds the
+program once for each feature an operator may pick. So CI shows each one
+building on Linux, macOS and Windows, and none is found broken only when
+an operator picks it.
 
 An allocator only makes allocation cheaper. The core cuts its own
-allocations independently, in the paths that make them, and that work is
-what every build gains from.
+allocations in the paths that make them, and every build gains from that
+work.
 
-R-SAFE-4 records four dependencies, each in `turboreld` alone and none in a
-library crate. jemalloc 5.4.0 (BSD-2-Clause) is vendored and reviewed as
-the source in the tree, bound by Turborel's own code, and the default.
-mimalloc 0.1.52 (MIT) with libmimalloc-sys 0.1.49 builds mimalloc's C
-sources with cc. snmalloc-rs 0.7.6 (MIT) with snmalloc-sys 0.7.6 builds
-snmalloc's C++ with cc, without CMake (its feature `build_cc`). rpmalloc
-0.2.2 (MIT or Apache-2.0) with rpmalloc-sys 0.2.3 builds rpmalloc's C with
-cc. These three are optional, and each declares its `GlobalAlloc` once in
+R-SAFE-4 records four dependencies, each in `turboreld` alone and none in
+a library crate.
+
+- jemalloc 5.4.0 (BSD-2-Clause) is the default. It is vendored and
+  reviewed as the source in the tree, and bound by Turborel's own code.
+- mimalloc 0.1.52 (MIT), with libmimalloc-sys 0.1.49, builds mimalloc's C
+  sources with cc.
+- snmalloc-rs 0.7.6 (MIT), with snmalloc-sys 0.7.6, builds snmalloc's C++
+  with cc, without CMake (its feature `build_cc`).
+- rpmalloc 0.2.2 (MIT or Apache-2.0), with rpmalloc-sys 0.2.3, builds
+  rpmalloc's C with cc.
+
+The last three are optional, and each declares its `GlobalAlloc` once in
 its own crate. So does `turborel-jemalloc`, and the program's
 `#[global_allocator]` static is safe code whichever is chosen.
 
