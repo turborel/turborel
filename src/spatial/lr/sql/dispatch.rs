@@ -169,7 +169,7 @@ impl ScalarFunction for LrFunction {
     fn call_borrowed(&self, args: &[&Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
         match self.other(args) {
             Some(f) => f.call_borrowed(args, temp),
-            None => self.call_with(&args.iter().map(|v| (*v).clone()).collect::<Vec<_>>(), temp),
+            None => self.run(&args.iter().map(|v| (*v).clone()).collect::<Vec<_>>(), temp, None).map(|(v, _)| v),
         }
     }
 
