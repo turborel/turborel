@@ -1845,132 +1845,152 @@ gives a schema another owner.
 
 #### D76. Routine bodies: one program, two hosts
 
-A routine's body, a trigger's action or a statement run directly that is
-an SQL control statement, SIGNAL or RESIGNAL [ISO/IEC 9075-4:2006 draft
-§11.2] is bound once into a program (`logical/program.rs`,
-`binder/psm.rs`). Labels are resolved to blocks, variables to slots of
-one frame row laid out at bind time, the parameters first, conditions
-to SQLSTATE values, and handlers to their condition values. Its values
-and queries are leaves, each a subquery whose outer references are frame
-slots, bound as D73 binds a RETURN. Its other statements keep their text
-and the scope they see, and are bound and run as a procedure's are.
+A routine's body, a trigger's action, or a statement run directly, that
+is an SQL control statement, SIGNAL or RESIGNAL
+[ISO/IEC 9075-4:2006 draft §11.2], is bound once into a program
+(`logical/program.rs`, `binder/psm.rs`).
 
-One interpreter runs it (`exec/program/run.rs`), generic over a `Host`
-that gives a leaf's rows, runs a statement, keeps local cursors, marks
-and undoes changes, and keeps the diagnostics area stack. The session
-host (`db/routines/program.rs`) runs procedures, triggers, statements
-run directly, and functions that possibly modify SQL-data. Each of its
-statements runs as a nested statement under a mark of its own, so one
-that fails is undone alone, and UNDO and ATOMIC undo a block's
-[ISO/IEC 9075-2:2023 §4.41.5]. The executor host (`db/routines/program/executor.rs`)
-runs a function that does not possibly modify SQL-data where the query
-invoking it is evaluated, with only that query's runner. It reads, keeps
-its cursors as rows it fetched, and changes nothing, so it needs no mark.
-A procedure that function CALLs is bound into the function's program and
-run there too (`binder/psm/inline.rs`).
+- Labels are resolved to blocks.
+- Variables are resolved to slots of one frame row laid out at bind time,
+  the parameters first.
+- Conditions are resolved to SQLSTATE values, and handlers to their
+  condition values.
+- Its values and queries are leaves. Each is a subquery whose outer
+  references are frame slots, bound as D73 binds a RETURN.
+- Its other statements keep their text and the scope they see, and are
+  bound and run as a procedure's are.
 
-A program of a routine, a trigger or a function runs in the state and
+One interpreter runs the program (`exec/program/run.rs`). It is generic
+over a `Host` that gives a leaf's rows, runs a statement, keeps local
+cursors, marks and undoes changes, and keeps the stack of diagnostics
+areas. There are two hosts.
+
+- The session host (`db/routines/program.rs`) runs procedures, triggers,
+  statements run directly, and functions that possibly modify SQL-data.
+  Each of its statements runs as a nested statement under a mark of its
+  own. So one that fails is undone alone, and UNDO and ATOMIC undo a
+  block's statements [ISO/IEC 9075-2:2023 §4.41.5].
+- The executor host (`db/routines/program/executor.rs`) runs a function
+  that does not possibly modify SQL-data, where the query that invokes it
+  is evaluated, with only that query's runner. It reads, keeps its
+  cursors as rows it fetched, and changes nothing, so it needs no mark. A
+  procedure that such a function CALLs is bound into the function's
+  program and run there too (`binder/psm/inline.rs`).
+
+A program of a routine, a trigger or a function runs in the state and the
 transaction of the statement that runs it. A control statement NOT
-ATOMIC run directly holds its own (`db/routines/program/host.rs`), as
-its COMMIT or ROLLBACK ends its transaction [ISO/IEC 9075-4:2006 draft
-§4.10.4]. The statements after it run in a new transaction, begun as the
-first of them needs one, and the session, not the call, records the
-transaction that runs on the thread (`db/running.rs`). COMMIT and
-ROLLBACK take no mark, which would be of the transaction ended. Its
-state is taken anew after a transaction ends or a definition changes,
-so a statement sees what those before it defined.
+ATOMIC run directly holds its own state and transaction
+(`db/routines/program/host.rs`), since its COMMIT or ROLLBACK ends its
+transaction [ISO/IEC 9075-4:2006 draft §4.10.4]. The statements after
+that run in a new transaction, begun as the first of them needs one. The
+session, not the call, records the transaction that runs on the thread
+(`db/running.rs`). COMMIT and ROLLBACK take no mark, which would be of
+the transaction they end. The program's state is taken anew after a
+transaction ends or a definition changes, so a statement sees what those
+before it defined.
 
 A function that possibly modifies SQL-data is placed only where Part 2
-lets a statement invoke one, not in a query expression, a search
+lets a statement invoke one. That is not in a query expression, a search
 condition or a CASE abbreviation [§7.17 SR25, §6.12 SR1a]. The binder
-marks the top level of those places (`Binder::hosting`), and a subquery
-clears it. Where the mark is, the values are evaluated by `Hosted`
-(`db/routines/program/hosted.rs`), which runs such a function through
-the session host in the context its invocation pushes: the SET values of
-UPDATE and MERGE, the rows of an INSERT's or MERGE's VALUES, the
-arguments of CALL, and a program's values. An UPDATE's rows are found
-before its SET values are evaluated, so rows the function inserts are
-not updated by the statement invoking it.
+marks the top level of the places it may stand (`Binder::hosting`), and
+a subquery clears the mark. Where the mark is, the values are evaluated
+by `Hosted` (`db/routines/program/hosted.rs`), which runs such a function
+through the session host, in the context its invocation pushes. The
+places are these:
 
-A program bound once may run nested in itself, through triggers, so a
-local cursor's name is its declaration's with the number of the
+- the SET values of UPDATE and MERGE;
+- the rows of an INSERT's or a MERGE's VALUES;
+- the arguments of CALL;
+- a program's values.
+
+An UPDATE's rows are found before its SET values are evaluated, so rows
+that the function inserts are not updated by the statement that invokes
+it.
+
+A program bound once may run nested in itself through triggers. So a
+local cursor's name is its declaration's, with the number of the
 execution that declared it (`params::local_key`). A loop checks for
-cancellation on every iteration (D44). Nesting is D71's bound, which
-programs count against as procedures do.
+cancellation on every iteration (D44). Nesting is bounded as D71 says,
+and programs count against the bound as procedures do.
 
 #### D77. SQL-server modules: catalog routines of a module, its tables in a schema of its own
 
 A module's routines are the catalog's routines, each marked with its
-module (`SqlRoutineDesc::module`), so CALL, invocation, binding as the
+module (`SqlRoutineDesc::module`). So CALL, invocation, binding as the
 owner, dependencies and the Definition Schema treat them as D73 treats
-any routine [ISO/IEC 9075-4:2006 draft §9.24 GR1]. Each keeps its text
-as the `<schema routine>` it would be, CREATE then the routine, read
-again within its module (`binder::definition_of`). The module descriptor
-keeps its definition, default schema, path and the grants of EXECUTE on
-it (`catalog/modules.rs`). EXECUTE on the module stands for EXECUTE on
-each routine (`binder::held`), and a module's routine has no grants of
-its own.
+any routine [ISO/IEC 9075-4:2006 draft §9.24 GR1]. Each keeps its text as
+the `<schema routine>` it would be, CREATE and then the routine, and is
+read again within its module (`binder::definition_of`). The module
+descriptor keeps its definition, its default schema, its path and the
+grants of EXECUTE on it (`catalog/modules.rs`). EXECUTE on the module
+stands for EXECUTE on each of its routines (`binder::held`), and a
+module's routine has no grants of its own.
 
-A module's declared temporary tables are the catalog's declared tables
-in a schema no name reaches, `MODULE`, its schema and name, a line feed
-between each (`catalog::module_schema`). The parser of a module's text
-maps MODULE.T there (`Parser::in_module`), and outside it MODULE.T is the
-session's own (§13.11). Each session has its own instance of each, as of
-any temporary table (D49), and the Information Schema shows none
-(`State::without_declared`).
+A module's declared temporary tables are the catalog's declared tables,
+in a schema that no name reaches. The schema's name is `MODULE`, the
+module's schema and the module's name, with a line feed between each
+(`catalog::module_schema`). The parser of a module's text maps MODULE.T
+there (`Parser::in_module`). Outside a module, MODULE.T is the session's
+own table [ISO/IEC 9075:1992 §13.11]. Each session has its own instance
+of each, as of any temporary table (D49), and the Information Schema
+shows none (`State::without_declared`).
 
-The module's path is a list of schemas the body's routine names are
-looked in (`params::RoutineScope::path`). A function's candidates are
-gathered over the path and its subject routines kept of the earliest
-schema that has one [§10.4 SR2]. A procedure is the one of its arity
-in the earliest schema.
+The module's path is a list of the schemas in which the body's routine
+names are looked up (`params::RoutineScope::path`). A function's
+candidates are gathered over the path, and the subject routines of the
+earliest schema that has one are kept [ISO/IEC 9075-2:2023 §10.4 SR2]. A
+procedure is the one of its arity in the earliest schema.
 
-A drop never takes part of a module [§9.2 GR2a, §10.3 GR7]. The routines
-a drop or revoke takes are widened to their whole modules and what
-invokes those, to a fixed point (`State::module_closure`), then dropped
-as any routines are, with the module's tables and descriptor last.
+A drop never takes part of a module [ISO/IEC 9075-4:2006 draft §9.2 GR2a,
+§10.3 GR7]. The routines a drop or a revoke takes are widened to their
+whole modules, and to what invokes those, to a fixed point
+(`State::module_closure`). They are then dropped as any routines are,
+with the module's tables and descriptor last.
 
-A subquery has an identity of its own (`Subquery::id`), kept by a copy
-whose outer expressions alone differ. A runner keeps a subquery's rows
-by it with its outer values (`exec/subquery.rs`). An address would not
-do, as one made for a row and freed is another's after, and two
-functions' bodies then read each other's rows.
+A subquery has an identity of its own (`Subquery::id`), which a copy that
+differs only in its outer expressions keeps. A runner keeps a subquery's
+rows by that identity, with its outer values (`exec/subquery.rs`). An
+address would not do. One made for a row and freed is another's after,
+and two functions' bodies would then read each other's rows.
 
 #### D78. Polymorphic table functions: compiled as bound, run whole as the cursor opens
 
 A `<PTF derived table>` is a plan node, `LogicalPlan::Polymorphic`, whose
-inputs are its table arguments' plans, as a derived table's query is
-its input (`logical/ptf.rs`). A data argument is an expression of no
-row. The invocation is compiled as it is bound [§9.24]: its PTF data
-area made, its describe component procedure run on it, and the
-requested row types and proper result columns it leaves checked
-(`db/ptf/compile.rs`). What compilation leaves rides in the node
-(`db::ptf::Call`), so the plan of a statement, a view or a routine body
-carries the result row type it was bound with [§4.35.4].
+inputs are the plans of its table arguments, as a derived table's query
+is its input (`logical/ptf.rs`). A data argument is an expression of no
+row. The invocation is compiled as it is bound
+[ISO/IEC 9075-2:2023 §9.24]. Its PTF data area is made, its describe
+component procedure is run on the area, and the requested row types and
+proper result columns it leaves are checked (`db/ptf/compile.rs`). What
+compilation leaves rides in the node (`db::ptf::Call`). So the plan of a
+statement, a view or a routine body carries the result row type that it
+was bound with [§4.35.4].
 
 A describe component procedure that reads SQL-data reads it in the
 transaction of the statement being bound (`binder::Compile`, set by
-`Session::compiling` while a statement runs). Where none runs, as a
-definition is bound, a read is refused, SQLCODE -900.
+`Session::compiling` while a statement runs). Where no statement runs, as
+when a definition is bound, a read is refused with SQLCODE -900.
 
-As the cursor opens, each table argument's rows are read whole and the
-partitions found [§9.25 GR13 to GR16]. A virtual processor is run for
-each in turn, on a copy of the data area compilation left (UA056,
-`db/ptf/execute.rs`). Its component procedures run on the program of
-D76, the executor host, with the data area beside the frame
-(`run_component`). Their statements of a PTF data area are run there
+As the cursor opens, each table argument's rows are read whole, and the
+partitions are found [§9.25 GR13 to GR16]. A virtual processor is run for
+each partition in turn, on a copy of the data area that compilation left
+(UA056, `db/ptf/execute.rs`). Its component procedures run as programs of
+D76 on the executor host, with the data area beside the frame
+(`run_component`). Their statements on a PTF data area are run there
 alone (`db/ptf/statements.rs`).
 
-A pass-through surrogate is a row's place among its table's rows,
-BIGINT (UV133). The rows piped are kept, then mapped to the node's row:
-the proper columns, then of each table argument of PASS THROUGH the
-columns of the row its surrogate names, else its partitioning columns,
-in the table's order [§7.6 SR12a].
+A pass-through surrogate is a row's place among its table's rows, a
+BIGINT (UV133). The rows piped out are kept, and then mapped to the
+node's row. The proper columns come first. Then, for each table argument
+of PASS THROUGH, come the columns of the row its surrogate names, and for
+each other table argument its partitioning columns, in the table's order
+[§7.6 SR12a].
 
-A `<PTF derived table>`'s range variables, its correlation name's and
-each table argument's, are items of the FROM row together, a group
-whose first item holds the plan and the others `Source::Argument`
-(`binder/ptf.rs`). Each names its own columns of the one node.
+The range variables of a `<PTF derived table>`, its correlation name's
+and each table argument's, are items of the FROM row together. They are
+a group whose first item holds the plan, and whose others are
+`Source::Argument` (`binder/ptf.rs`). Each names its own columns of the
+one node.
 
 #### D79. Large objects stream: chunked, logged by chunk, read by range, reached by locators
 
