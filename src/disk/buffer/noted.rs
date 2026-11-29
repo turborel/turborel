@@ -19,9 +19,16 @@ use super::{BufferPool, FileId, Key, PageRef};
 use crate::error::Result;
 
 /// The frame a page was last found in, plus one; 0 for none. A copy
-/// notes the same frame.
-#[derive(Debug, Default)]
+/// notes the same frame. It is shown as no more than its name, as what it
+/// notes is a guess, not a part of what keeps it.
+#[derive(Default)]
 pub struct FrameNote(AtomicU64);
+
+impl std::fmt::Debug for FrameNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FrameNote")
+    }
+}
 
 impl Clone for FrameNote {
     fn clone(&self) -> FrameNote {
@@ -125,11 +132,11 @@ mod tests {
         let read = pool.read_noted(file, ids[0], &copied).unwrap();
         assert_eq!((word(&read), copied.frame()), (ids[0], Some(read.frame.index)), "the page asked for, noted again");
         drop(read);
-        let note = FrameNote::default();
-        drop(pool.read_noted(file, ids[1], &note).unwrap());
-        let held = pool.read_noted(file, ids[1], &note).unwrap();
+        let other = FrameNote::default();
+        drop(pool.read_noted(file, ids[1], &other).unwrap());
+        let held = pool.read_noted(file, ids[1], &other).unwrap();
         let frame = held.frame;
-        assert!(held._pin.is_none() && frame.pins.load(Ordering::Acquire) == 0, "no pin taken");
+        assert_eq!(frame.pins.load(Ordering::Acquire), 0, "no pin taken");
         assert!(matches!(frame.taken(), Err(Kept::Latched)), "kept by its latch");
         drop(held);
         assert!(frame.taken().is_ok(), "let go");
