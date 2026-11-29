@@ -421,7 +421,12 @@ fn every_built_in_index_method_keeps_the_contract_it_declares() {
     let cases = builtins::cases(&pool, file);
     let names: HashSet<&str> = cases.iter().map(|c| c.method.name()).collect();
     assert_eq!((cases.len(), names.len()), (BUILT_IN_METHODS, BUILT_IN_METHODS), "{names:?}");
+    // Each method checked whatever another breaks, so one run names them all.
+    let mut failed = Vec::new();
     for case in &cases {
-        served(case);
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| served(case))).is_err() {
+            failed.push(case.method.name());
+        }
     }
+    assert!(failed.is_empty(), "methods breaking the contract: {failed:?}");
 }
