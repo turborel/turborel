@@ -147,10 +147,13 @@ stops taking part, and `turborel-replica` tells the failure
 (SQLCODE -915) as the job's. It then starts the replica again in place,
 as starting the node would. The journal is opened again from its files,
 the replica rejoins the group, and the database is opened again holding
-what the group committed. While the disk stays full each try fails, and the
-next waits twice as long, up to 64 ticks of REPLICATION.TICK_MS. Once
-the journal can be written the replica serves again, with no restart of
-the server. A commit whose journal write failed stays in doubt.
+what the group committed. While the disk stays full each try fails, the
+journal's or the database's, and the next waits twice as long, up to 64
+ticks of REPLICATION.TICK_MS. Meanwhile a login is refused with SQLSTATE
+08004, as the database is being opened again. Once the disk has room the
+replica serves again and catches up with what the group committed, with
+no restart of the server. A commit whose journal write failed stays in
+doubt.
 
 ## Commands on a replicated database
 

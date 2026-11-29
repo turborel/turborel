@@ -79,9 +79,8 @@ fn write_files(fs: &dyn FileSystem, dir: &Path, source: &mut dyn StateSource) ->
 impl Database {
     /// Installs `source`, as the module's documentation tells.
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
-        let opening = self.opening()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files takes an export"))?;
-        let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files takes an export"))?;
-        let retired = self.end_service(&opening, &files, "it takes an export")?;
+        let opening = self.first_opening("takes an export")?;
+        let retired = self.end_service(&opening, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
         clear_state_files(&**fs, dir)?;
         write_files(&**fs, dir, &mut *source)?;

@@ -187,7 +187,7 @@ impl Database {
 
     /// `close_files`' work, no background work's thread running.
     fn close_closing(&self) -> Result<()> {
-        let files = self.files()?.ok_or_else(|| api("[DESIGN] only a database opened from its files is closed"))?;
+        let Some(files) = self.files()? else { return self.close_given_up() };
         let _turn = files.checkpointer.taking.take("a checkpoint")?;
         let current = self.snapshot()?;
         if matches!(current.tx.held(), Some(crate::txn::Held::Following | crate::txn::Held::Deposed)) {

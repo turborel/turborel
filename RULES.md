@@ -3036,6 +3036,15 @@ use, since the transactions open at the checkpoint cannot be undone
 without those records. The database is then made again from nothing and
 takes the group's state.
 
+A deposed database is opened again in place from how it was first opened
+from its files, which it keeps from then on, whether it was created in
+its directory or found there (`Database::first_opening`,
+`db/standby/reopen.rs`). A try that fails part way, as a full disk fails
+one, has given its files up already. The next try begins from that same
+first opening, so it is the one path again and not a refusal (D1429).
+A database left so closes with nothing to close, and opened from its
+directory again it recovers from its last checkpoint.
+
 These choices were approved with this decision:
 
 - a `Log` for commit beside a driver blind to content, and the core's
@@ -29728,11 +29737,20 @@ full costs a reopen of the journal every few seconds, not every tick.
 The wait goes back to a tick once the driver has run unfailed for 64
 ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
 
+On a full disk the database's opening again fails too, of I/O, so it is
+tried again with the journal (D57). Meanwhile logins are refused with
+SQLSTATE 08004, as the database is being opened again.
+
 The test makes a replica alone whose journal's appends fail, has a
 commit fail, and finds its job starts it again once they succeed. It
 serves again, holds the commit before and not the one that failed, and
 takes commits again. A mutation never starts a driver failed of I/O
-again.
+again. Another fills the disk of a backup in a group of three whose
+databases were created in their directories, its journal and its
+database failing, while the others commit. Each try fails and logins are
+refused. Once the disk has room the backup takes logins, catches up and
+follows. A database created to follow is opened again in place after
+tries that failed on a full disk, and one left so closes.
 
 #### D1430. A comparison with the empty string of a whole run judges its lane's runs with no length written for a row
 
