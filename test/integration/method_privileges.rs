@@ -62,8 +62,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 fn refused(s: &Session, sql: &str, (code, cited): (Code, &str)) {
     let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
     let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    // The refusal is what is checked, so the rollback's own outcome does not matter.
-    let _ = s.rollback();
+    s.rollback().unwrap();
     let msg = e.to_string();
     assert_eq!(e.code, code, "{sql}: {msg}");
     assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");

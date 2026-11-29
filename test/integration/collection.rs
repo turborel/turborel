@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use turborel::db::Database;
+use turborel::error::Code;
 use turborel::threads::JobPolicy;
 
 use crate::common::rows;
@@ -41,8 +42,11 @@ fn collections_passed_over_are_done_later() {
                 let s = db.session("APP");
                 for n in 0..40 {
                     let sql = format!("UPDATE T SET X = X + 1 WHERE ID = {}", (n * 5 + t * 3) % ROWS);
-                    while s.run(&sql).and_then(|_| s.commit()).is_err() {
-                        let _ = s.rollback();
+                    // Only a conflict with another thread's update is
+                    // run again.
+                    while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+                        assert_eq!(e.code, Code::Conflict, "{sql}: {e}");
+                        s.rollback().unwrap();
                     }
                 }
             })
