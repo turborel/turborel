@@ -97,107 +97,17 @@ pub(super) fn moment_value(m: Moment, kind: AtomicType) -> Result<Atomic> {
 }
 
 /// The order of `a` and `b`, both of `kind`, by their instants in UTC, a
-/// value without a time zone in the implicit `zone` [XQueryFO §10.4].
+/// value without a time zone in the implicit `zone` [XQueryFO §10.4]. It
+/// is the order `op:dateTime-equal` to `op:gDay-equal` read [XQueryFO
+/// §10.4.8 to §10.4.21]: a date by its starting instant, a time on one
+/// reference date, a Gregorian value by its starting instant in a
+/// template.
 ///
 /// # Errors
 ///
 /// err:XPTY0004 of an operand of another type.
 pub fn moment_order(a: &Atomic, b: &Atomic, kind: AtomicType, zone: i32) -> Result<Ordering> {
     Ok(instant(&moment_of(a, kind)?, zone).cmp(&instant(&moment_of(b, kind)?, zone)))
-}
-
-/// [XQueryFO §10.4.8] `op:dateTime-equal`, in the implicit time zone
-/// `zone`, in minutes.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xs:dateTime`.
-pub fn date_time_equal(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::DateTime, zone)? == Ordering::Equal)
-}
-
-/// [XQueryFO §10.4.9] `op:dateTime-less-than`.
-///
-/// # Errors
-///
-/// As `date_time_equal`.
-pub fn date_time_less_than(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::DateTime, zone)? == Ordering::Less)
-}
-
-/// [XQueryFO §10.4.10] `op:dateTime-greater-than`.
-///
-/// # Errors
-///
-/// As `date_time_equal`.
-pub fn date_time_greater_than(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::DateTime, zone)? == Ordering::Greater)
-}
-
-/// [XQueryFO §10.4.11] `op:date-equal`: of their starting instants.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xs:date`.
-pub fn date_equal(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::Date, zone)? == Ordering::Equal)
-}
-
-/// [XQueryFO §10.4.12] `op:date-less-than`.
-///
-/// # Errors
-///
-/// As `date_equal`.
-pub fn date_less_than(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::Date, zone)? == Ordering::Less)
-}
-
-/// [XQueryFO §10.4.13] `op:date-greater-than`.
-///
-/// # Errors
-///
-/// As `date_equal`.
-pub fn date_greater_than(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::Date, zone)? == Ordering::Greater)
-}
-
-/// [XQueryFO §10.4.14] `op:time-equal`: on one reference date.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xs:time`.
-pub fn time_equal(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::Time, zone)? == Ordering::Equal)
-}
-
-/// [XQueryFO §10.4.15] `op:time-less-than`.
-///
-/// # Errors
-///
-/// As `time_equal`.
-pub fn time_less_than(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::Time, zone)? == Ordering::Less)
-}
-
-/// [XQueryFO §10.4.16] `op:time-greater-than`.
-///
-/// # Errors
-///
-/// As `time_equal`.
-pub fn time_greater_than(a: &Atomic, b: &Atomic, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, AtomicType::Time, zone)? == Ordering::Greater)
-}
-
-/// [XQueryFO §10.4.17 to §10.4.21] `op:gYearMonth-equal`, `op:gYear-equal`,
-/// `op:gMonthDay-equal`, `op:gMonth-equal` and `op:gDay-equal`: whether
-/// the starting instants of `a` and `b`, of the Gregorian type `kind`, are
-/// equal.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand of another type.
-pub fn gregorian_equal(a: &Atomic, b: &Atomic, kind: AtomicType, zone: i32) -> Result<bool> {
-    Ok(moment_order(a, b, kind, zone)? == Ordering::Equal)
 }
 
 /// The integer `n`.

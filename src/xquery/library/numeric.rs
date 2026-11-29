@@ -359,25 +359,5 @@ pub fn numeric_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
     Ok(numeric_order(a, b)? == Some(Ordering::Equal))
 }
 
-/// [XQueryFO §6.3.2] `op:numeric-less-than`: whether `a` is less than
-/// `b`; false if either is NaN.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no number.
-pub fn numeric_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(numeric_order(a, b)? == Some(Ordering::Less))
-}
-
-/// [XQueryFO §6.3.3] `op:numeric-greater-than`: whether `a` is greater
-/// than `b`; false if either is NaN.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no number.
-pub fn numeric_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(numeric_order(a, b)? == Some(Ordering::Greater))
-}
-
 #[cfg(test)]
 mod tests;

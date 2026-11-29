@@ -28,17 +28,16 @@ fn error(r: Result<Atomic>) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.4.1 to
-/// §10.4.7.1] the comparisons of the two ordered durations, and the
-/// examples of `op:duration-equal`; an operand of another type
-/// err:XPTY0004.
+/// §10.4.7.1] the order of the two ordered durations, and the examples of
+/// `op:duration-equal`; an operand of another type err:XPTY0004.
 #[test]
 fn comparisons() {
-    assert!(year_month_duration_equal(&ym("P1Y"), &ym("P12M")).unwrap());
-    assert!(year_month_duration_less_than(&ym("-P1M"), &ym("P0M")).unwrap());
-    assert!(year_month_duration_greater_than(&ym("P2Y"), &ym("P23M")).unwrap());
-    assert!(day_time_duration_equal(&dt("PT24H"), &dt("P1D")).unwrap());
-    assert!(day_time_duration_less_than(&dt("PT0.5S"), &dt("PT1S")).unwrap());
-    assert!(day_time_duration_greater_than(&dt("P1D"), &dt("PT23H")).unwrap());
+    assert_eq!(duration_order(&ym("P1Y"), &ym("P12M")).unwrap(), Ordering::Equal);
+    assert_eq!(duration_order(&ym("-P1M"), &ym("P0M")).unwrap(), Ordering::Less);
+    assert_eq!(duration_order(&ym("P2Y"), &ym("P23M")).unwrap(), Ordering::Greater);
+    assert_eq!(duration_order(&dt("PT24H"), &dt("P1D")).unwrap(), Ordering::Equal);
+    assert_eq!(duration_order(&dt("PT0.5S"), &dt("PT1S")).unwrap(), Ordering::Less);
+    assert_eq!(duration_order(&dt("P1D"), &dt("PT23H")).unwrap(), Ordering::Greater);
     let d = |t: &str| Atomic::new(AtomicType::Duration, t);
     assert!(duration_equal(&d("P1Y"), &d("P12M")).unwrap());
     assert!(duration_equal(&d("PT24H"), &d("P1D")).unwrap());
@@ -46,7 +45,7 @@ fn comparisons() {
     assert!(duration_equal(&ym("P1Y"), &d("P12M")).unwrap());
     assert_eq!(duration_order(&dt("PT1S"), &dt("PT2S")).unwrap(), Ordering::Less);
     assert_eq!(duration_order(&ym("P1Y"), &ym("P1M")).unwrap(), Ordering::Greater);
-    assert_eq!(error(year_month_duration_equal(&dt("P1D"), &ym("P1M")).map(|_| ym("P0M"))), "XPTY0004");
+    assert_eq!(error(duration_order(&ym("P1M"), &dt("P1D")).map(|_| ym("P0M"))), "XPTY0004");
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.6.1.1
@@ -121,9 +120,6 @@ fn component_examples() {
 /// An operator of two atomic values of [XQueryFO §10.4, §10.6].
 type Operator = fn(&Atomic, &Atomic) -> Result<Atomic>;
 
-/// A comparison of two atomic values of [XQueryFO §10.4].
-type Comparison = fn(&Atomic, &Atomic) -> Result<bool>;
-
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.4,
 /// §10.6] [XQuery §2.2.3.2] each comparison and arithmetic operator of
 /// durations refuses an operand of another type, first or second, with
@@ -131,18 +127,7 @@ type Comparison = fn(&Atomic, &Atomic) -> Result<bool>;
 #[test]
 fn each_operator_refuses_operands_of_another_type() {
     let boolean = Atomic::new(AtomicType::Boolean, "true");
-    let comparisons: [(Comparison, Atomic); 6] = [
-        (year_month_duration_equal, ym("P1M")),
-        (year_month_duration_less_than, ym("P1M")),
-        (year_month_duration_greater_than, ym("P1M")),
-        (day_time_duration_equal, dt("P1D")),
-        (day_time_duration_less_than, dt("P1D")),
-        (day_time_duration_greater_than, dt("P1D")),
-    ];
-    for (compare, good) in comparisons {
-        assert_eq!(error(compare(&boolean, &good).map(|_| ym("P0M"))), "XPTY0004");
-        assert_eq!(error(compare(&good, &boolean).map(|_| ym("P0M"))), "XPTY0004");
-    }
+    assert_eq!(error(duration_order(&boolean, &dt("P1D")).map(|_| ym("P0M"))), "XPTY0004");
     assert_eq!(error(duration_equal(&boolean, &dt("P1D")).map(|_| ym("P0M"))), "XPTY0004");
     assert_eq!(error(duration_equal(&dt("P1D"), &boolean).map(|_| ym("P0M"))), "XPTY0004");
     assert_eq!(error(duration_order(&ym("P1M"), &boolean).map(|_| ym("P0M"))), "XPTY0004");

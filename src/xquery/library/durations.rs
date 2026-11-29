@@ -82,60 +82,6 @@ pub fn day_time(micros: i128) -> Atomic {
     Atomic::new(AtomicType::DayTimeDuration, day_time_text(micros))
 }
 
-/// [XQueryFO §10.4.1] `op:yearMonthDuration-equal`.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xdt:yearMonthDuration`.
-pub fn year_month_duration_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(months_of(a)? == months_of(b)?)
-}
-
-/// [XQueryFO §10.4.2] `op:yearMonthDuration-less-than`.
-///
-/// # Errors
-///
-/// As `year_month_duration_equal`.
-pub fn year_month_duration_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(months_of(a)? < months_of(b)?)
-}
-
-/// [XQueryFO §10.4.3] `op:yearMonthDuration-greater-than`.
-///
-/// # Errors
-///
-/// As `year_month_duration_equal`.
-pub fn year_month_duration_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(months_of(a)? > months_of(b)?)
-}
-
-/// [XQueryFO §10.4.4] `op:dayTimeDuration-equal`.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no `xdt:dayTimeDuration`.
-pub fn day_time_duration_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(micros_of(a)? == micros_of(b)?)
-}
-
-/// [XQueryFO §10.4.5] `op:dayTimeDuration-less-than`.
-///
-/// # Errors
-///
-/// As `day_time_duration_equal`.
-pub fn day_time_duration_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(micros_of(a)? < micros_of(b)?)
-}
-
-/// [XQueryFO §10.4.6] `op:dayTimeDuration-greater-than`.
-///
-/// # Errors
-///
-/// As `day_time_duration_equal`.
-pub fn day_time_duration_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(micros_of(a)? > micros_of(b)?)
-}
-
 /// The months and microseconds of `a`, a duration of any of the three
 /// types.
 fn units(a: &Atomic) -> Result<(i128, i128)> {
@@ -153,7 +99,8 @@ pub fn duration_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
 }
 
 /// The order of two durations of one of the totally ordered types, the
-/// order the value comparisons of durations read.
+/// order `op:yearMonthDuration-equal` to `op:dayTimeDuration-greater-than`
+/// read [XQueryFO §10.4.1 to §10.4.6].
 ///
 /// # Errors
 ///

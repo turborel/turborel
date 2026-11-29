@@ -144,11 +144,11 @@ fn comparisons() {
     assert!(numeric_equal(&dec("1.50"), &dec("1.5")).unwrap());
     assert!(numeric_equal(&dbl("0"), &dbl("-0")).unwrap());
     assert!(!numeric_equal(&dbl("NaN"), &dbl("NaN")).unwrap());
-    assert!(numeric_less_than(&i("-1"), &dec("0.5")).unwrap());
-    assert!(!numeric_less_than(&dbl("NaN"), &dbl("1")).unwrap());
-    assert!(numeric_greater_than(&dbl("INF"), &dbl("1e308")).unwrap());
-    assert!(!numeric_greater_than(&dbl("1"), &dbl("NaN")).unwrap());
-    assert!(numeric_less_than(&dbl("-INF"), &i("-99999999999999999999")).unwrap());
+    assert_eq!(numeric_order(&i("-1"), &dec("0.5")).unwrap(), Some(Ordering::Less));
+    assert_eq!(numeric_order(&dbl("NaN"), &dbl("1")).unwrap(), None);
+    assert_eq!(numeric_order(&dbl("INF"), &dbl("1e308")).unwrap(), Some(Ordering::Greater));
+    assert_eq!(numeric_order(&dbl("1"), &dbl("NaN")).unwrap(), None);
+    assert_eq!(numeric_order(&dbl("-INF"), &i("-99999999999999999999")).unwrap(), Some(Ordering::Less));
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §6.2] an
