@@ -147,8 +147,8 @@ fn harness() -> Harness {
     Harness::new(plugin.consensus("COUNTING", Counting::default()).state_transfer("ONE", One).archive("SHELF", Shelf))
 }
 
-/// Verifies: [EXTENSION] RULES.md D271: a transport's calls carried as
-/// the bridge makes them: a frame to a member looped back, one to no
+/// Verifies: [EXTENSION] RULES.md D271. A transport's calls carried as
+/// the bridge makes them. A frame to a member looped back, one to no
 /// member refused.
 #[test]
 fn a_transport_answers_as_the_bridge_reads() {
@@ -168,7 +168,7 @@ fn a_transport_answers_as_the_bridge_reads() {
     assert_eq!(p::arrived(&mut payload::reader(&arrived)).unwrap(), [(2, b"hi".to_vec())]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D272: a journal names each record
+/// Verifies: [EXTENSION] RULES.md D272. A journal names each record
 /// persisted once, by SYNC, and its ERROR is sent as one.
 #[test]
 fn a_journal_names_what_it_made_durable() {
@@ -191,7 +191,7 @@ fn a_journal_names_what_it_made_durable() {
     assert_eq!(h.call(p::JOURNAL, p::JOURNAL_MARK, "MEMORY", mark).unwrap_err().state, "38000");
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: a consensus opened from what its
+/// Verifies: [EXTENSION] RULES.md D273. A consensus opened from what its
 /// journal held, each step's outputs answered whole.
 #[test]
 fn a_consensus_steps_as_the_bridge_reads() {
@@ -207,7 +207,7 @@ fn a_consensus_steps_as_the_bridge_reads() {
     assert_eq!(payload::reader(&told).str().unwrap(), "at 5");
 }
 
-/// Verifies: [EXTENSION] RULES.md D272: a transfer's chunk carries the
+/// Verifies: [EXTENSION] RULES.md D272. A transfer's chunk carries the
 /// digest the host checks, and SERVE asks for a piece before answering.
 #[test]
 fn a_transfer_gives_chunks_with_their_digest() {
@@ -235,7 +235,7 @@ fn a_transfer_gives_chunks_with_their_digest() {
     assert_eq!(p::served(&mut payload::reader(&answer)).unwrap(), Served::Answer(b"abc".to_vec()));
 }
 
-/// Verifies: [EXTENSION] RULES.md D274: an archive's calls are a
+/// Verifies: [EXTENSION] RULES.md D274. An archive's calls are a
 /// target's, its stores numbered, its ERROR the call's alone.
 #[test]
 fn an_archive_answers_as_a_target() {
@@ -285,7 +285,7 @@ impl TargetStore for Label {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D274: an archive and a kind 8 target of
+/// Verifies: [EXTENSION] RULES.md D274. An archive and a kind 8 target of
 /// one name are two objects, each opening its own stores, numbered apart.
 #[test]
 fn an_archive_and_a_target_of_one_name_stay_apart() {

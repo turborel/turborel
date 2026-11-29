@@ -1,5 +1,5 @@
-//! \[EXTENSION\] A plug-in served (RULES.md D167): HELLO answered by
-//! WELCOME, each CALL by RESULT or ERROR, until SHUTDOWN or the end of
+//! \[EXTENSION\] A plug-in served (RULES.md D167). HELLO is answered by
+//! WELCOME, and each CALL by RESULT or ERROR, until SHUTDOWN or the end of
 //! its input. A call is given a `Cx`, through which it hears a CANCEL,
 //! runs SQL in the call's transaction, and reads the settings its
 //! manifest declares and reads, as the last SETTINGS before it gave them
@@ -60,8 +60,8 @@ pub struct Cx<'a> {
 }
 
 impl Cx<'_> {
-    /// Whether the database asked to cancel this call: a call that runs
-    /// long asks, and stops.
+    /// Whether the database asked to cancel this call. A call that runs
+    /// long asks, and stops if so.
     pub fn cancelled(&mut self) -> bool {
         self.link.cancelled(self.call)
     }
@@ -95,14 +95,14 @@ impl Cx<'_> {
     }
 
     /// What the database keeps of the table `table`, written
-    /// "SCHEMA.TABLE", and each of its columns: none if it keeps nothing
-    /// (RULES.md D279). One round trip to the database; a procedure or
-    /// table function asks by its user's privileges, another by the
+    /// "SCHEMA.TABLE", and each of its columns, or none if it keeps nothing
+    /// (RULES.md D279). It is one round trip to the database. A procedure
+    /// or table function asks by its user's privileges, another by the
     /// server's.
     ///
     /// # Errors
     ///
-    /// The database's: of a table there is not, or a privilege lacking.
+    /// The database's, of a table there is not or a privilege lacking.
     pub fn table_statistics(&mut self, table: &str) -> Answer<Option<TableAnswer>> {
         let got = self.link.statistics(self.call, &Asked::Table(table.to_owned()))?;
         Ok(statistics::table(&mut reader(&got))?)
@@ -135,11 +135,12 @@ impl Cx<'_> {
         self.limits
     }
 
-    /// The value the call runs with of the setting `name`: one its
-    /// manifest declares, named under its extension's name
-    /// (`EXAMPLE.DEPTH`), or a built-in one its READS SETTINGS names; of a
-    /// session's call, the session's own value if it set one. None of a
-    /// setting it neither declares nor reads (RULES.md D282).
+    /// The value the call runs with of the setting `name`. The setting is
+    /// one its manifest declares, named under its extension's name
+    /// (`EXAMPLE.DEPTH`), or a built-in one its READS SETTINGS names. A
+    /// session's call has the session's own value if it set one. It is
+    /// none of a setting the plug-in neither declares nor reads (RULES.md
+    /// D282).
     pub fn setting(&self, name: &str) -> Option<&Value> {
         self.settings.iter().find(|(n, _)| n.eq_ignore_ascii_case(name.trim())).map(|(_, v)| v)
     }
@@ -162,7 +163,7 @@ impl Cx<'_> {
     }
 }
 
-/// The database's side of a served plug-in: its messages, and what was
+/// The database's side of a served plug-in, its messages, and what was
 /// read while a call ran that is not for it.
 struct Pipes<W: Write> {
     from: Receiver<Message>,
@@ -274,8 +275,8 @@ pub fn serve_on(mut plugin: Plugin, input: impl Read + Send + 'static, output: i
     Ok(())
 }
 
-/// WELCOME of `hello`: protocol 1, what it takes of what the host offers,
-/// and the kinds `plugin` serves.
+/// WELCOME of `hello`. It gives protocol 1, what it takes of what the host
+/// offers, and the kinds `plugin` serves.
 pub(super) fn welcome(plugin: &Plugin, hello: &Hello) -> Message {
     let taken = [BATCH, SQL_CAPABILITY, CANCEL_CAPABILITY, SETTINGS_CAPABILITY];
     let capabilities = hello.capabilities.iter().filter(|c| taken.contains(&c.as_str())).cloned().collect();
@@ -288,8 +289,8 @@ pub(super) fn welcome(plugin: &Plugin, hello: &Hello) -> Message {
     })
 }
 
-/// The answer of `c`, RESULT or ERROR, an answer longer than the limits
-/// allow an ERROR of SQLSTATE 38T04, as the database would refuse it.
+/// The answer of `c`, RESULT or ERROR. An answer longer than the limits
+/// allow is an ERROR of SQLSTATE 38T04, as the database would refuse it.
 pub(super) fn called(plugin: &mut Plugin, link: &mut dyn Link, limits: Limits, c: &Call) -> Message {
     let told = std::mem::take(&mut plugin.settings);
     let mut cx = Cx { call: c.call, link, limits, settings: &told };

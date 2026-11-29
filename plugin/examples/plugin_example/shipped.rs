@@ -33,7 +33,7 @@ const ALL: u32 = u32::MAX;
 /// The most bytes a piece or a chunk holds.
 const PIECE: u32 = 65_536;
 
-/// SHIPPED: the export last told, and the fetch under way.
+/// SHIPPED, with the export last told and the fetch under way.
 #[derive(Default)]
 struct Shipped {
     exported: Option<Manifest>,
@@ -41,7 +41,7 @@ struct Shipped {
     fetching: Option<Fetch>,
 }
 
-/// A fetch: its number, and the manifest once it came.
+/// A fetch, its number and the manifest once it came.
 struct Fetch {
     number: u64,
     manifest: Option<Manifest>,

@@ -20,7 +20,7 @@ pub fn with(plugin: Plugin) -> Plugin {
         .partition_strategy("MODULUS", Modulus)
 }
 
-/// TAXICAB: the sum of the coordinates' differences.
+/// TAXICAB, the sum of the coordinates' differences.
 struct Taxicab;
 
 impl Metric for Taxicab {
@@ -29,7 +29,7 @@ impl Metric for Taxicab {
     }
 }
 
-/// VOWELS: how many of each vowel a text has.
+/// VOWELS, how many of each vowel a text has.
 struct Vowels;
 
 impl Embedder for Vowels {
@@ -39,11 +39,11 @@ impl Embedder for Vowels {
     }
 }
 
-/// EXAMPLE: a challenge, then the user accepted if the answer is "open
+/// EXAMPLE, a challenge and then the user accepted if the answer is "open
 /// sesame".
 struct Sesame;
 
-/// An exchange of EXAMPLE: its steps so far.
+/// An exchange of EXAMPLE, with its steps so far.
 struct Asked(u32);
 
 impl Authenticator for Sesame {
@@ -64,14 +64,14 @@ impl Exchange for Asked {
     }
 }
 
-/// `example`, and the host archive `vault`: each object a file of the
-/// directory the location names, after its scheme.
+/// `example`, and the host archive `VAULT`. Each object is a file of the
+/// directory the location names after its scheme.
 struct Files;
 
-/// A target of `example`: its directory.
+/// A target of `example`, by its directory.
 struct Dir(PathBuf);
 
-/// An object being written: its path and bytes.
+/// An object being written, its path and bytes.
 struct Writing(PathBuf, Vec<u8>);
 
 /// An I/O failure, as SQLSTATE 58030.
@@ -136,7 +136,7 @@ impl Upload for Writing {
     }
 }
 
-/// MODULUS: rows by their one integer key's remainder.
+/// MODULUS, rows by their one integer key's remainder.
 struct Modulus;
 
 /// A bound of MODULUS, WITH (MODULUS m, REMAINDER r), as its pair.

@@ -1,5 +1,6 @@
-//! \[EXTENSION\] The calls of the kinds from 10 (RULES.md D220): each a
-//! batch, answered by a call of the object's trait for each of it.
+//! \[EXTENSION\] The calls of the kinds 10 to 19 and of a language
+//! (RULES.md D220, D328). Each is a batch, answered by a call of the
+//! object's trait for each of its members.
 
 use turborel::bytes::{Put, Reader};
 use turborel::plugin::payload::{self as p, collation, language as lang, process, quantizer, ranking, system, types};
@@ -13,7 +14,7 @@ use super::super::serve::Cx;
 use super::super::{Answer, PluginError};
 use super::{f64s_written, read, written};
 
-/// The answer of a kind from 10.
+/// The answer of a kind from 10 to 19.
 ///
 /// # Errors
 ///
@@ -91,8 +92,8 @@ fn rank(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> Answer
     Ok(f64s_written(&asked.iter().map(|(t, d)| f.weight(&corpus, t, d)).collect::<Vec<_>>()))
 }
 
-/// A page of a system table's rows: all of them asked of the table at
-/// the first page, kept until the last is given.
+/// A page of a system table's rows. All of them are asked of the table at
+/// the first page and kept until the last is given.
 fn system_rows(plugin: &mut Plugin, object: &str, r: &mut Reader<'_>) -> Answer<Vec<u8>> {
     let page = read(r, system::page)?;
     let key = (object.to_owned(), page.user.clone(), page.owner);

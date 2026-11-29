@@ -1,6 +1,6 @@
-//! \[EXTENSION\] The host plug-ins' objects (RULES.md D229): the base each
+//! \[EXTENSION\] The host plug-ins' objects (RULES.md D229), the base each
 //! host kind's trait is served through. A host object answers each
-//! operation of its kind from its payload's bytes; each kind's module
+//! operation of its kind from its payload's bytes. Each kind's module
 //! gives a trait of its own and serves it so, its payloads read and
 //! written as the database's `plugin::payload` gives them.
 
@@ -19,10 +19,10 @@ use super::registry::Plugin;
 use super::serve::Cx;
 use super::{Answer, PluginError};
 
-/// An object of a host kind, as the protocol calls it: an operation and
-/// its payload, answered with the RESULT's payload. It need not be `Send`,
-/// as no object of an extension's kind need be: `serve_on` keeps the
-/// plug-in on the thread that serves it, and only the reading of its
+/// An object of a host kind, as the protocol calls it. It answers an
+/// operation and its payload with the RESULT's payload. It need not be
+/// `Send`, as no object of an extension's kind need be. `serve_on` keeps
+/// the plug-in on the thread that serves it, and only the reading of its
 /// input runs on another.
 pub trait HostObject {
     /// The answer of operation `op` with `payload`.

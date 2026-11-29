@@ -1,5 +1,5 @@
 //! Unit tests of the plug-in SDK, each call made through `Harness` as the
-//! database makes it (RULES.md R-TEST-1): batches answered object by
+//! database makes it (RULES.md R-TEST-1). They cover batches answered object by
 //! object, errors kept by their SQLSTATE, cancellation, the answer's
 //! limit, SQL run through the link, the paging the SDK does, and the
 //! frames `serve_on` reads and writes.
@@ -14,8 +14,8 @@ use turborel::value::{Decimal, Value};
 
 use super::*;
 
-/// A scalar of the tests: twice an integer, or a long while until
-/// cancelled, then a string repeated.
+/// A scalar of the tests. It gives twice an integer, or runs a long while
+/// until cancelled and then gives a string repeated.
 struct Twice;
 
 impl Scalar for Twice {
@@ -35,7 +35,7 @@ impl Scalar for Twice {
     }
 }
 
-/// A collation of the tests: lower case.
+/// A collation of the tests, by lower case.
 struct Lower;
 
 impl Collation for Lower {
@@ -44,7 +44,7 @@ impl Collation for Lower {
     }
 }
 
-/// A system table of the tests: `n` rows, the first its reader's name.
+/// A system table of the tests of `n` rows, the first its reader's name.
 struct Rows(i128);
 
 impl SystemTable for Rows {
@@ -55,7 +55,7 @@ impl SystemTable for Rows {
     }
 }
 
-/// A procedure of the tests: its argument inserted by SQL.
+/// A procedure of the tests, which inserts its argument by SQL.
 struct Note;
 
 impl Procedure for Note {
@@ -100,7 +100,7 @@ impl Engine for Memory {
     }
 }
 
-/// Credentials of the tests: the user and the password.
+/// Credentials of the tests, whose verifier is the user and the password.
 struct Plain;
 
 impl Credentials for Plain {
@@ -125,7 +125,7 @@ fn plugin() -> Plugin {
         .credentials("PLAIN", Plain)
 }
 
-/// Verifies: [EXTENSION] RULES.md D167, D169: WELCOME gives the kinds the
+/// Verifies: [EXTENSION] RULES.md D167, D169. WELCOME gives the kinds the
 /// plug-in serves; a scalar's batch is answered row by row; a collation's
 /// keys are asked together; an object no kind has, or an error, is an
 /// ERROR of its SQLSTATE.
@@ -146,7 +146,7 @@ fn calls_are_answered_by_their_objects() {
     assert_eq!(verifier.split_off(4), b"ANN:pw");
 }
 
-/// Verifies: [EXTENSION] RULES.md D170: a call that checks its `Cx` is
+/// Verifies: [EXTENSION] RULES.md D170. A call that checks its `Cx` is
 /// stopped by a CANCEL, SQLSTATE 57014; an answer past the limits HELLO
 /// gave is an ERROR of 38T04, not sent.
 #[test]
@@ -160,7 +160,7 @@ fn cancels_and_limits_are_honoured() {
     assert_eq!(small.scalar("TWICE", &[vec![Value::Char("x".into())]]).unwrap_err().state, "38T04");
 }
 
-/// Verifies: [EXTENSION] RULES.md D169: a procedure's SQL is sent on the
+/// Verifies: [EXTENSION] RULES.md D169. A procedure's SQL is sent on the
 /// link, in its call's transaction, its values bound.
 #[test]
 fn sql_goes_through_the_link() {
@@ -176,7 +176,7 @@ fn sql_goes_through_the_link() {
     assert_eq!(*seen.borrow(), [("INSERT INTO NOTES VALUES (?)".to_owned(), 1, false)]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D222: a system table's rows are asked
+/// Verifies: [EXTENSION] RULES.md D222. A system table's rows are asked
 /// of it once and given a page at a time, the last saying no more follow.
 #[test]
 fn system_tables_are_paged() {
@@ -201,7 +201,7 @@ fn system_tables_are_paged() {
     assert_eq!((given, pages), (2500_u64, 3_u32));
 }
 
-/// Verifies: [EXTENSION] RULES.md D224: an engine's APPLY answers the rows
+/// Verifies: [EXTENSION] RULES.md D224. An engine's APPLY answers the rows
 /// it replaced, GET and SCAN read back what it holds, a page at a time.
 #[test]
 fn an_engines_operations() {
@@ -238,7 +238,7 @@ fn messages_of(served: &[u8]) -> Vec<Message> {
     all
 }
 
-/// Verifies: [EXTENSION] RULES.md D167, D170: `serve_on` answers HELLO with
+/// Verifies: [EXTENSION] RULES.md D167, D170. `serve_on` answers HELLO with
 /// WELCOME, of protocol 1, the capabilities it takes and its kinds; each
 /// CALL with its RESULT, or with an ERROR of 38T04 past the limit HELLO
 /// gave; and ends at SHUTDOWN.
@@ -291,7 +291,7 @@ impl EvictionAdvisor for Keeping {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D282, D283: a call reads the settings
+/// Verifies: [EXTENSION] RULES.md D282, D283. A call reads the settings
 /// the last SETTINGS gave, by name in any case, whole numbers and words;
 /// an advisor is told the pool's report and answers a policy, written as
 /// protocol 1 carries it, or none to keep the last.
@@ -313,7 +313,8 @@ fn an_advisor_reads_its_settings_and_answers_a_policy() {
     assert!(h.call(38, 9, "K", Vec::new()).is_err());
 }
 
-/// A language of the tests: words of letters, stems their first three.
+/// A language of the tests. Its words are runs of letters, and its stems
+/// their first three letters.
 struct Threes;
 
 impl Language for Threes {
@@ -333,7 +334,7 @@ impl Language for Threes {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D328: a language answers SEGMENT and
+/// Verifies: [EXTENSION] RULES.md D328. A language answers SEGMENT and
 /// STEM a batch a call, each document and word in order, and STOP its
 /// default, none; WELCOME names kind 39.
 #[test]

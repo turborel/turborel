@@ -41,6 +41,9 @@ impl Scalar for Function {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             },
             ("GARBAGE", _) => {
+                // The bytes are a frame of no message, written on purpose.
+                // A failure to write them only spares the database the
+                // garbage.
                 let _ = std::io::stdout().write_all(&[1, 0, 0, 0, 99]).and_then(|()| std::io::stdout().flush());
                 Value::Null
             }
@@ -50,7 +53,7 @@ impl Scalar for Function {
     }
 }
 
-/// PRODUCT: its state the product so far, eight bytes, or none.
+/// PRODUCT, whose state is the product so far, eight bytes, or none.
 struct Product;
 
 /// The product a state holds.
@@ -88,7 +91,7 @@ impl Aggregate for Product {
     }
 }
 
-/// SERIES(n): the integers from 1 to n.
+/// SERIES(n), the integers from 1 to n.
 struct Series;
 
 impl TableFunction for Series {
@@ -98,7 +101,7 @@ impl TableFunction for Series {
     }
 }
 
-/// ROW_COUNT(t): the rows of table `t`, read by the database first.
+/// ROW_COUNT(t), the rows of table `t`, read by the database first.
 struct RowCount;
 
 impl TableFunction for RowCount {
@@ -113,7 +116,7 @@ impl TableFunction for RowCount {
     }
 }
 
-/// NOTE: inserts its text into the table NOTES, by SQL in the call's
+/// NOTE, which inserts its text into the table NOTES, by SQL in the call's
 /// transaction.
 struct Note;
 

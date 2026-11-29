@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Kind 38, the buffer pool's eviction policy (RULES.md
-//! D283, D284): an advisor told the pool's report now and then, which
+//! D283, D284). An advisor is told the pool's report now and then. It
 //! answers the policy the pool's own evictor applies, or none to keep the
 //! last. It is never asked on a read. What it answers is a table of
 //! weights the pool reads itself.
@@ -17,7 +17,7 @@ use super::HostObject;
 
 /// Kind 38, a buffer eviction policy.
 pub trait EvictionAdvisor {
-    /// The policy the pool is to evict by, given its `report`; none to
+    /// The policy the pool is to evict by, given its `report`, or none to
     /// keep the last. `cx` gives the plug-in's settings (`Cx::setting`).
     ///
     /// # Errors
@@ -35,8 +35,8 @@ pub mod policies {
         Policy::default()
     }
 
-    /// LRU-2: a page's age taken from its use before the last, so a page
-    /// read once is the first evicted.
+    /// LRU-2. A page's age is taken from its use before the last, so a
+    /// page read once is the first evicted.
     pub fn lru_2() -> Policy {
         Policy { history: 2, ..Policy::default() }
     }
@@ -54,7 +54,7 @@ pub mod policies {
     }
 
     /// `policy`, the pages `first` to `last` of `file` weighed by
-    /// `weight` hundredths: 0 a hint to keep them.
+    /// `weight` hundredths. A weight of 0 is a hint to keep them.
     pub fn weighing(mut policy: Policy, file: u32, (first, last): (u64, u64), weight: u32) -> Policy {
         policy.ranges.push(Range { file, first, last, weight });
         policy

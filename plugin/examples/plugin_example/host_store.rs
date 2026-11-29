@@ -1,10 +1,10 @@
-//! The example's host stores (RULES.md D248, D250): the log storage
-//! FILELOG and the catalog storage FILECAT, a file each in the plug-in's
-//! directory named by the database's directory, and the spill MEMORY, in
-//! the process an area keeps, noting each table and run it makes in
-//! `spill.log`. `crash.append` makes the process die
+//! The example's host stores (RULES.md D248, D250). The log storage
+//! FILELOG and the catalog storage FILECAT are a file each in the
+//! plug-in's directory, named by the database's directory. The spill
+//! MEMORY is kept in the process an area keeps, and notes each table and
+//! run it makes in `spill.log`. `crash.append` makes the process die
 //! halfway through writing an append, as a commit's records are made
-//! durable; `crash.read` as recovery reads the log.
+//! durable, and `crash.read` as recovery reads the log.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -48,7 +48,7 @@ fn bytes_of(path: &str) -> Answer<Option<Vec<u8>>> {
     }
 }
 
-/// The whole records of a log file's bytes, and the bytes they take: a
+/// The whole records of a log file's bytes, and the bytes they take. A
 /// record is its position, its length and its bytes.
 fn parsed(bytes: &[u8]) -> (Records, usize) {
     let mut records = Vec::new();
@@ -117,7 +117,7 @@ impl LogStore for FileLog {
         Ok((page, after.peek().is_some()))
     }
     fn truncate(&mut self, _dir: &str, _before: u64) -> Answer<()> {
-        // It keeps every record: a log may drop as few as it likes.
+        // It keeps every record, as a log may drop as few as it likes.
         Ok(())
     }
 }

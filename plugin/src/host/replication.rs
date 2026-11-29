@@ -1,13 +1,13 @@
 //! \[EXTENSION\] The host kinds replication and the archive are served by
-//! (RULES.md D270 to D274), one trait each: a replica transport, a
-//! journal, a state transfer (`replication/transfer.rs`), a consensus,
-//! and an archive (a backup target's `Target`, its calls a kind 8
-//! target's operations, its stores its own).
-//! Each is registered by a method of `Plugin` naming it, served as a host
-//! object of its kind, its payloads read and written as
+//! (RULES.md D270 to D274), one trait each. They are a replica transport,
+//! a journal, a state transfer (`replication/transfer.rs`), a consensus,
+//! and an archive. An archive is a backup target's `Target`, its calls a
+//! kind 8 target's operations and its stores its own. Each is registered
+//! by a method of `Plugin` naming it and served as a host object of its
+//! kind. Its payloads are read and written as
 //! `turborel::plugin::payload::replication` gives them.
 //!
-//! A host plug-in is fail-stop: any ERROR one of these answers stops the
+//! A host plug-in is fail-stop. Any ERROR one of these answers stops the
 //! node, save the archive's, whose ERROR fails only the call.
 
 mod transfer;
@@ -25,77 +25,77 @@ use super::super::serve::Cx;
 use super::super::{Answer, PluginError, Target};
 use super::HostObject;
 
-/// \[EXTENSION\] A replica transport (kind 32, RULES.md D271): the frames
-/// of a replica's group carried to and from its members.
+/// \[EXTENSION\] A replica transport (kind 32, RULES.md D271), which
+/// carries the frames of a replica's group to and from its members.
 pub trait ReplicaTransport: Send {
     /// Links replica `me` to the members of `configuration`, answering
     /// those it links.
     ///
     /// # Errors
     ///
-    /// The transport's: the node stops.
+    /// The transport's, and the node stops.
     fn open(&mut self, me: u32, configuration: &[Member]) -> Answer<Vec<u32>>;
-    /// Sends `frame` to replica `to` whole, or not at all: false if `to`
-    /// is no member it links. A frame lost on the way is as the network
-    /// loses one.
+    /// Sends `frame` to replica `to` whole, or not at all. It answers false
+    /// if `to` is no member it links. A frame lost on the way is as the
+    /// network loses one.
     ///
     /// # Errors
     ///
-    /// The transport's: the node stops.
+    /// The transport's, and the node stops.
     fn send(&mut self, to: u32, frame: &[u8]) -> Answer<bool>;
     /// The frames arrived since last asked, each whole, from its replica.
     ///
     /// # Errors
     ///
-    /// The transport's: the node stops.
+    /// The transport's, and the node stops.
     fn receive(&mut self) -> Answer<Vec<(u32, Vec<u8>)>>;
     /// Links the members of `configuration`, answering those it links.
     ///
     /// # Errors
     ///
-    /// The transport's: the node stops.
+    /// The transport's, and the node stops.
     fn reconfigure(&mut self, configuration: &[Member]) -> Answer<Vec<u32>>;
 }
 
-/// \[EXTENSION\] A journal (kind 33, RULES.md D272): a replica's records,
-/// marks and protocol state, kept durable.
+/// \[EXTENSION\] A journal (kind 33, RULES.md D272), which keeps a
+/// replica's records, marks and protocol state durable.
 pub trait Journal: Send {
     /// What it holds, as it opens.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn open(&mut self) -> Answer<Held>;
     /// Writes `record` at `at`, durable once `sync` or `flush` names it.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn persist(&mut self, at: u64, record: &[u8]) -> Answer<()>;
     /// Removes the records after `after`.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn truncate(&mut self, after: u64) -> Answer<()>;
     /// Lets the records through `through` go.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn retain(&mut self, through: u64) -> Answer<()>;
     /// Marks the record at `at` a reconfiguration to `epoch` of `members`.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn mark(&mut self, at: u64, epoch: u64, members: &[Member]) -> Answer<()>;
     /// Writes the protocol's state, durable with every write before it
     /// once this answers.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn persist_state(&mut self, state: &[u8]) -> Answer<()>;
     /// The positions of the records made durable since `sync` or `flush`
     /// last answered, each once, in the order persisted, removed since or
@@ -103,32 +103,32 @@ pub trait Journal: Send {
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn sync(&mut self) -> Answer<Vec<u64>>;
     /// As `sync`, every write made durable first.
     ///
     /// # Errors
     ///
-    /// The journal's: the node stops.
+    /// The journal's, and the node stops.
     fn flush(&mut self) -> Answer<Vec<u64>>;
 }
 
-/// \[EXTENSION\] A consensus (kind 35, RULES.md D273): the replication
-/// protocol of a replica, a machine of inputs and outputs that must be
-/// deterministic, made again from its journal after any failure.
+/// \[EXTENSION\] A consensus (kind 35, RULES.md D273), the replication
+/// protocol of a replica. It is a machine of inputs and outputs that must
+/// be deterministic, made again from its journal after any failure.
 pub trait Consensus: Send {
     /// Made for replica `me` of `configuration`, from what its journal
     /// held if it is made again, with its recovery's `nonce`.
     ///
     /// # Errors
     ///
-    /// The consensus's: the node stops.
+    /// The consensus's, and the node stops.
     fn open(&mut self, me: u32, configuration: &[Member], recovered: Option<Held>, nonce: u64) -> Answer<()>;
     /// The outputs of `input`, every one, in order.
     ///
     /// # Errors
     ///
-    /// The consensus's: the node stops.
+    /// The consensus's, and the node stops.
     fn step(&mut self, input: Input) -> Answer<Vec<Output>>;
     /// Its standing, for the operator.
     fn describe(&mut self) -> String;
@@ -166,9 +166,9 @@ impl Plugin {
     }
 }
 
-/// An archive as a host object: a backup target's calls (kind 8's
-/// operations), answered by its own scheme with stores and uploads of its
-/// own, apart from any kind 8 target of its name.
+/// An archive as a host object. It answers a backup target's calls (kind
+/// 8's operations) by its own scheme, with stores and uploads of its own,
+/// apart from any kind 8 target of its name.
 struct Archived {
     /// The scheme.
     scheme: Box<dyn Target>,

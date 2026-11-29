@@ -1,5 +1,5 @@
 //! \[DESIGN\] The reader of a plug-in's standard input (RULES.md D167,
-//! R-SAFE-5): a thread of the plug-in's own process, named, that reads
+//! R-SAFE-5). It is a named thread of the plug-in's own process. It reads
 //! each frame the database writes and hands its message on, so a call
 //! running hears a CANCEL. It ends with its input.
 
@@ -11,12 +11,13 @@ use turborel::plugin::wire::{Message, read_frame};
 
 /// The name of the thread.
 const NAME: &str = "turborel-plugin-input";
-/// \[DESIGN\] The longest frame read: the database never writes one past
-/// PLUGINS.MAX_MESSAGE_BYTES, whose greatest value this is.
+/// \[DESIGN\] The longest frame read, 1 GiB. The database writes none past
+/// PLUGINS.MAX_MESSAGE_BYTES, whose default is 16 MiB. A longer frame ends
+/// the input as a malformed one does.
 const MOST: u64 = 1 << 30;
 
-/// The messages `input` holds, read on a thread of their own: none once
-/// it ends, or holds what is no message.
+/// The messages `input` holds, read on a thread of their own. They stop
+/// once it ends, or once it holds what is no message.
 ///
 /// # Errors
 ///

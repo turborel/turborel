@@ -23,7 +23,7 @@ pub fn with(plugin: Plugin) -> Plugin {
         .diagnostics("EVENTS", Events)
 }
 
-/// COUNTED: a term's frequency, by its rarity.
+/// COUNTED, a term's frequency, by its rarity.
 struct Counted;
 
 /// How rare a term is in `corpus`.
@@ -42,7 +42,8 @@ impl Ranking for Counted {
     }
 }
 
-/// FIRSTS: the first vectors of the sample, each subspace's centroids.
+/// FIRSTS, whose centroids of each subspace are the first vectors of the
+/// sample.
 struct Firsts;
 
 impl Quantizer for Firsts {
@@ -66,7 +67,7 @@ impl Quantizer for Firsts {
     }
 }
 
-/// FOLDED: strings compared as their lower case, in code point order.
+/// FOLDED, strings compared as their lower case, in code point order.
 struct Folded;
 
 impl Collation for Folded {
@@ -76,7 +77,7 @@ impl Collation for Folded {
     }
 }
 
-/// EXAMPLE_FACTS: whether its reader owns the database, then 2500 rows.
+/// EXAMPLE_FACTS, whether its reader owns the database, then 2500 rows.
 struct Facts;
 
 /// An integer value.
@@ -92,7 +93,7 @@ impl SystemTable for Facts {
     }
 }
 
-/// `{http://example.com/fn}twice`: twice an integer.
+/// `{http://example.com/fn}twice`, twice an integer.
 struct Twice;
 
 impl XQueryFunction for Twice {
@@ -102,8 +103,8 @@ impl XQueryFunction for Twice {
     }
 }
 
-/// PAIR: two integers, written `(a,b)`, ordered by the first then the
-/// second; its binary form sixteen bytes, each little-endian.
+/// PAIR, two integers, written `(a,b)`, ordered by the first then the
+/// second. Its binary form is sixteen bytes, each integer little-endian.
 struct Pair;
 
 /// The value of `(a, b)`.
@@ -135,7 +136,7 @@ impl Type for Pair {
     }
 }
 
-/// REVERSED: a verifier of the user and the password backwards.
+/// REVERSED, a verifier of the user and the password backwards.
 struct Reversed;
 
 impl Credentials for Reversed {
@@ -144,7 +145,8 @@ impl Credentials for Reversed {
     }
 }
 
-/// EVENTS: each event's level and kind a line of `events.log`.
+/// EVENTS, which writes each event's level and kind as a line of
+/// `events.log`.
 struct Events;
 
 impl Diagnostics for Events {

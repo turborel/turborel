@@ -1,5 +1,5 @@
 //! \[EXTENSION\] A plug-in run in a test's own process (RULES.md
-//! R-TEST-1): each call made as the database makes it, its payload
+//! R-TEST-1). Each call is made as the database makes it. Its payload is
 //! written and its answer read as protocol 1 carries them, with no
 //! database and no process. SQL a call runs is answered by the test.
 
@@ -15,8 +15,8 @@ use super::registry::Plugin;
 use super::serve::{Limits, Link, called, welcome};
 use super::{Answer, Made, PluginError};
 
-/// What answers a call's SQL in a test: the statement, its values, and
-/// whether rows are wanted.
+/// What answers a call's SQL in a test, given the statement, its values,
+/// and whether rows are wanted.
 type Sql = Box<dyn FnMut(&str, &[Value], bool) -> Answer<Vec<Vec<Value>>>>;
 
 /// A plug-in under test.
@@ -44,8 +44,8 @@ pub struct Harness {
     limits: Limits,
 }
 
-/// The link of a test: its SQL answered by the test, a call cancelled if
-/// asked.
+/// The link of a test. Its SQL is answered by the test, and a call is
+/// cancelled if the test asked.
 struct TestLink<'a> {
     sql: &'a mut Sql,
     cancel: bool,

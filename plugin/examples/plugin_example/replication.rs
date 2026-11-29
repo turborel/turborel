@@ -1,7 +1,7 @@
-//! The example's host objects of replication (RULES.md D271, D272): the
-//! transport LOOP, which gives back each frame sent as arrived from the
-//! replica it was sent to, and the journal KEPT, whose records are written
-//! to `journal.log` in the working directory and made durable at SYNC.
+//! The example's host objects of replication (RULES.md D271, D272). The
+//! transport LOOP gives back each frame sent as arrived from the
+//! replica it was sent to. The journal KEPT writes its records to
+//! `journal.log` in the working directory and makes them durable at SYNC.
 //! A frame HALF makes LOOP write part of a message and end, as a process
 //! killed mid-message; a record CRASH makes KEPT write part of an entry
 //! and end, as a process killed mid-append, its record never named.
@@ -16,14 +16,14 @@ pub fn with(plugin: Plugin) -> Plugin {
     plugin.replica_transport("LOOP", Loop::default()).journal("KEPT", Kept::default())
 }
 
-/// The program ended as a process killed mid-write: `partial` written to
-/// `out`, and no more.
+/// The program ended as a process killed mid-write, `partial` written to
+/// `out` and no more.
 pub fn killed(out: &mut dyn Write, partial: &[u8]) -> ! {
     let _written = out.write_all(partial).and_then(|()| out.flush());
     std::process::abort()
 }
 
-/// LOOP: the members linked, and the frames to give back.
+/// LOOP, with the members linked and the frames to give back.
 #[derive(Default)]
 struct Loop {
     members: Vec<u32>,
@@ -54,7 +54,7 @@ impl ReplicaTransport for Loop {
     }
 }
 
-/// KEPT: the records persisted and not yet synced.
+/// KEPT, with the records persisted and not yet synced.
 #[derive(Default)]
 struct Kept {
     pending: Vec<(u64, Vec<u8>)>,
@@ -68,7 +68,7 @@ fn failed(e: &std::io::Error) -> PluginError {
     PluginError::external(&format!("journal.log: {e}"))
 }
 
-/// An entry of `journal.log`: its position, length and record.
+/// An entry of `journal.log`, its position, length and record.
 fn entry(at: u64, record: &[u8]) -> Vec<u8> {
     let mut out = at.to_be_bytes().to_vec();
     out.extend_from_slice(&u32::try_from(record.len()).unwrap_or(u32::MAX).to_be_bytes());

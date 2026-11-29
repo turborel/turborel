@@ -1,9 +1,9 @@
-//! The example's settings and eviction policy (RULES.md D280 to D284):
-//! SETTING_OF gives the value a call runs with of the setting it names,
+//! The example's settings and eviction policy (RULES.md D280 to D284).
+//! SETTING_OF gives the value a call runs with of the setting it names.
 //! RUN runs the statement it is given, as a program writing a setting
-//! would, and the host object KEEP is a buffer eviction policy keeping
-//! the pages of the data file its plug-in's settings KEEP_FROM and
-//! KEEP_PAGES say, noting what the pool reports.
+//! would. The host object KEEP is a buffer eviction policy. It keeps the
+//! pages of the data file its plug-in's settings KEEP_FROM and KEEP_PAGES
+//! say, and notes what the pool reports.
 
 use turborel::value::Value;
 use turborel_plugin::host::{EvictionAdvisor, Policy, Report, policies};
@@ -11,8 +11,8 @@ use turborel_plugin::{Answer, Cx, Plugin, Procedure, Scalar};
 
 use super::host_small::{crash_if, note};
 
-/// The settings KEEP reads, after its plug-in's name: the first page it
-/// keeps, and how many.
+/// The settings KEEP reads, after its plug-in's name. They are the first
+/// page it keeps, and how many.
 const KEEP_FROM: &str = ".KEEP_FROM";
 /// See `KEEP_FROM`.
 const KEEP_PAGES: &str = ".KEEP_PAGES";
@@ -44,7 +44,7 @@ impl Procedure for Run {
 }
 
 /// Keeps KEEP_PAGES pages of file 0, the data file, from page KEEP_FROM,
-/// as least recently used weighs the rest; with none to keep, leaves the
+/// as least recently used weighs the rest. With none to keep it leaves the
 /// pool's policy as it is. Each report's pages evicted are appended to
 /// `evicted.log`, its frames sampled written to `resident.log`, and each
 /// policy pushed noted in `policy.log`.

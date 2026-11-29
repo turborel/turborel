@@ -1,7 +1,8 @@
 //! \[EXTENSION\] A CALL's payload read, its object's trait called for each
 //! row, value or string of its batch, and its RESULT's payload written
-//! (RULES.md D167): kinds 1 to 9 here, those from 10 in `later.rs`, an
-//! optimizer rule's in `rule.rs`.
+//! (RULES.md D167). Kinds 1 to 9 are answered here and kinds 10 to 19 in
+//! `later.rs`. An optimizer rule's calls are answered in `rule.rs`, a
+//! language's in `later.rs`, and a host kind's in `host.rs`.
 
 mod later;
 mod stores;
@@ -175,9 +176,9 @@ fn authenticate(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -
     Ok(out)
 }
 
-/// A backup target's operation, its stores and uploads kept in `held`:
-/// a kind 8 target's in the plug-in's, an archive's in its own (RULES.md
-/// D274), so the two of one name never share one.
+/// A backup target's operation, its stores and uploads kept in `held`. A
+/// kind 8 target keeps them in the plug-in's, and an archive in its own
+/// (RULES.md D274), so the two of one name never share one.
 pub(super) fn target(scheme: &mut dyn super::Target, held: &mut Held, op: u8, r: &mut Reader<'_>) -> Answer<Vec<u8>> {
     let mut out = Vec::new();
     if op == p::TARGET_OPEN {
