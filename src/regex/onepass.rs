@@ -124,7 +124,7 @@ impl OnePass {
                 },
                 Step::Maybe(steps) => return self.maybe((steps, n), (text, at), slots),
                 Step::Run { stops, least } => {
-                    let end = run(stops, text.get(at..).unwrap_or_default()).map_or(text.len(), |n| at.saturating_add(n));
+                    let end = run(stops, text.get(at..).unwrap_or_default()).map_or(text.len(), |past| at.saturating_add(past));
                     if *least && end == at {
                         return false;
                     }
@@ -143,11 +143,11 @@ impl OnePass {
         let next = n.saturating_add(1);
         let mut after = Some(at);
         for step in steps {
-            after = after.and_then(|at| match step {
-                Step::Octets(octets) => taken(octets, text, at),
+            after = after.and_then(|here| match step {
+                Step::Octets(octets) => taken(octets, text, here),
                 Step::Save(slot) => {
-                    set(slots, *slot, Some(at));
-                    Some(at)
+                    set(slots, *slot, Some(here));
+                    Some(here)
                 }
                 Step::Start | Step::End | Step::Maybe(_) | Step::Run { .. } | Step::Rest => None,
             });
@@ -199,7 +199,7 @@ fn put(node: &Node, dot_all: bool, steps: &mut Vec<Step>) -> Option<()> {
             put(inner, dot_all, steps)?;
             slot.inspect(|&slot| steps.push(Step::Save(slot.saturating_add(1))));
         }
-        Node::Concat(nodes) => nodes.iter().try_for_each(|node| put(node, dot_all, steps))?,
+        Node::Concat(nodes) => nodes.iter().try_for_each(|piece| put(piece, dot_all, steps))?,
         Node::Repeat(atom, quantity) => steps.push(repeat(atom, *quantity, dot_all)?),
         Node::Dot | Node::Space | Node::Alt(_) | Node::BackRef(_) => return None,
     }
@@ -248,9 +248,12 @@ fn literal(set: &CharSet) -> Option<char> {
 /// character and leaves out no more than `STOPS`, and at least one.
 fn stops(set: &CharSet) -> Option<Vec<u8>> {
     let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, u32::from(char::MAX))]).minus(set);
-    let octets: Vec<u8> =
-        left.ranges().iter().map(|&(first, last)| u8::try_from(last).ok().filter(|_| first == last)).collect::<Option<_>>()?;
-    (!octets.is_empty() && octets.len() <= STOPS && octets.iter().all(u8::is_ascii)).then_some(octets)
+    let count = left.ranges().iter().map(|&(first, last)| last.saturating_sub(first).saturating_add(1)).sum::<u32>();
+    if count == 0 || count > u32::try_from(STOPS).ok()? {
+        return None;
+    }
+    let octets = left.ranges().iter().flat_map(|&(first, last)| first..=last).map(|c| u8::try_from(c).ok().filter(u8::is_ascii));
+    octets.collect()
 }
 
 /// Whether the step at `at` of `steps` is matched alone: a loop's longest
