@@ -342,7 +342,7 @@ impl Session {
         let collation = self.collation.borrow().clone();
         // Shared by the statements prepared alike (RULES.md D610).
         let alike = format!("{kind:?}\u{0}{collation:?}\u{0}{inputs:?}\u{0}{sql}");
-        let plans = Arc::new(Plans::in_place(self.db.prepared().place(alike)));
+        let plans = Arc::new(Plans::in_place(self.db.prepared().place(alike)?));
         let sql = sql.to_owned();
         Ok(Prepared { sql, kind, parameters, inputs, columns, key, plans, single_row, cursor, implicit, collation, outputs })
     }
