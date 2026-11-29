@@ -1,5 +1,5 @@
 //! Framed COUNT DISTINCT [ISO/IEC 9075-2:2023 §9.23 SR8d, §10.9 GR4b,
-//! Feature T627]: COUNT(DISTINCT x) over a window of an ordering or a
+//! Feature T627]. COUNT(DISTINCT x) over a window of an ordering or a
 //! frame, each row's value against a correlated subquery of its frame's
 //! rows written out, of ROWS, RANGE and GROUPS frames, frames that grow,
 //! move and shrink, each exclusion, a filter, a collation, nested window
@@ -11,7 +11,7 @@ use turborel::error::{Code, SqlState};
 
 use crate::common::{Counted, exec, fetched, sorted};
 
-/// The rows of W: I from 1 to 35, G 1 to I 20 and 2 after, K a third of
+/// The rows of W. I is from 1 to 35, G 1 to I 20 and 2 after, K a third of
 /// I, so of peers, V of five values, null of each sixth row, and S of
 /// strings alike but in case.
 fn counted_rows() -> (Database, Session) {
@@ -44,7 +44,7 @@ fn against(a: &Session, (call, x): (&str, &str), frame: &str) {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR8d ii, §7.15 GR5,
 /// §10.9 GR4b, Feature T627] COUNT(DISTINCT x) over a frame counts each
-/// value of its rows once: of ROWS frames that move, start at the current
+/// value of its rows once, of ROWS frames that move, start at the current
 /// row, or end there; of RANGE and GROUPS frames of peers; of frames that
 /// grow; each in its partition.
 #[test]
@@ -72,7 +72,7 @@ fn framed_count_distinct_counts_each_value_once_9_23() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b ii, §9.23 SR8d
 /// ii, Feature T627] what an exclusion leaves out of a frame is not
-/// counted: the current row, its peers, or its peers but itself, of frames
+/// counted, be it the current row, its peers, or its peers but itself, of frames
 /// that move.
 #[test]
 fn exclusions_leave_values_out_7_15() {
@@ -114,7 +114,7 @@ fn filters_collations_nested_and_nulls_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR8d ii, RULES.md D38]
 /// a partition past the work area, its rows and the counts of its values
-/// spilled, counts what it does in memory: of a frame whose values are
+/// spilled, counts what it does in memory. Of a frame whose values are
 /// all distinct, its rows but the current one; of one whose values come
 /// round again, as many as it holds of them.
 #[test]

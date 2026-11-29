@@ -1,5 +1,5 @@
 //! The Syntax Rules of a recursive `<with list>` [ISO/IEC 9075-2:2023
-//! §7.17 SR3f, SR3j] over the forms of query its elements may take: a
+//! §7.17 SR3f, SR3j] over the forms of query its elements may take. They are a
 //! collection derived table, a `<with clause>` of the element's query, a
 //! table value constructor, a full join, a window of row pattern
 //! recognition, and an anchor expression whose non-recursive operand is
@@ -8,7 +8,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: table T of K and V, rows (1, 10), (2, 20) and (3, 30).
+/// Schema A holds table T of K and V, rows (1, 10), (2, 20) and (3, 30).
 fn tables() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, V INTEGER)").unwrap();
@@ -97,7 +97,7 @@ fn set_functions_of_subqueries_beside_the_reference_7_17() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR3f] a recursive
-/// query contains no row pattern recognition: of a window of its window
+/// query contains no row pattern recognition, of a window of its window
 /// clause or of a window function of its select list, each refused
 /// (SQLCODE -103).
 #[test]

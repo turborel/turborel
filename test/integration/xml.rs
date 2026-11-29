@@ -1,4 +1,4 @@
-//! SQL/XML [ISO/IEC 9075-14:2006 draft]: the XML type, its values kept in
+//! SQL/XML [ISO/IEC 9075-14:2006 draft]. The XML type, its values kept in
 //! columns, XMLPARSE and XMLSERIALIZE, CAST, and the rules that keep XML
 //! values from being compared. Storage and descriptors are in
 //! `xml_storage.rs`.
@@ -8,7 +8,7 @@ use turborel::error::{Code, SqlError, SqlState};
 
 use crate::common::{code, fetched, rows, sorted};
 
-/// Schema A: table T of an INTEGER K and an XML X, and table D of a
+/// Schema A holds table T of an INTEGER K and an XML X, and table D of a
 /// DOCUMENT, an UNTYPED CONTENT and a SEQUENCE column.
 fn documents() -> Database {
     let db = Database::new();
@@ -51,7 +51,7 @@ fn values_are_kept_and_serialized() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.1 SR1 to SR3, §4.2.2] [DESIGN]
-/// RULES.md D106: the XML types, as written and as described: XML alone is
+/// RULES.md D106. The XML types, as written and as described. XML alone is
 /// XML(SEQUENCE), and DOCUMENT or CONTENT alone is ANY; SEQUENCE takes no
 /// secondary modifier; XMLSCHEMA names a registered XML Schema, so one of
 /// none registered is SQLCODE -103 [§11.6 SR1, SR2b ii].
@@ -92,7 +92,7 @@ fn store_assignment_10_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.16, §10.16 GR6, GR8] XMLPARSE
-/// of a character or binary string, a large object's too: a document, or
+/// of a character or binary string, a large object's too, gives a document, or
 /// content; invalid ones refused, 2200M and 2200N; white space stripped
 /// as STRIP WHITESPACE says; the null value's null.
 #[test]
@@ -112,7 +112,7 @@ fn xmlparse_6_16() {
     assert_eq!(code(&a, &serialized("XMLPARSE(CONTENT '<a/>' KEEP WHITESPACE)")), Code::Syntax);
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §10.15] XMLSERIALIZE: as
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §10.15] XMLSERIALIZE writes as
 /// CONTENT if neither is written; as DOCUMENT, of a document alone, else
 /// 2200L; of version 1.0 or 1.1; an XML declaration as asked, and of a
 /// 1.1 document unasked; to a character or a binary string, in UTF-8 or
@@ -151,7 +151,7 @@ fn xmlserialize_6_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.4, §10.8 SR1, §10.9 SR1,
-/// §10.11 SR1] XML values are not comparable: no equality, grouping or
+/// §10.11 SR1] XML values are not comparable. No equality, grouping or
 /// ordering operation takes one, a key, a join's common column or a set
 /// operation's but UNION ALL.
 #[test]
@@ -191,7 +191,7 @@ fn values_are_not_compared() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.5 SR1 to SR4, GR1] [DESIGN]
-/// RULES.md D106: CAST takes an XML value to an XML type alone, and no other
+/// RULES.md D106. CAST takes an XML value to an XML type alone, and no other
 /// value to one; BY REF, implicit, to an UNTYPED type of an UNTYPED one;
 /// BY VALUE, a copy; to a DOCUMENT type, a document, else 2200L; NULL to
 /// any.
@@ -221,7 +221,7 @@ fn cast_6_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.3 SR1] values brought
-/// together: XML types with XML types alone, of the type §10.3 gives.
+/// together, XML types with XML types alone, of the type §10.3 gives.
 #[test]
 fn types_brought_together_10_3() {
     let db = documents();
@@ -244,7 +244,7 @@ fn types_brought_together_10_3() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.8, §10.15] [XQuery §2.2.4,
-/// §5.2.6, Appendix C.3] the Serialization Feature: a query's result is
+/// §5.2.6, Appendix C.3] the Serialization Feature. A query's result is
 /// serialized by XMLSERIALIZE with C.3's parameters, the XML method,
 /// version 1.0 and UTF-8 by default, no indentation, CDATA section,
 /// document type declaration or standalone declaration, and no prefix

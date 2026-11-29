@@ -1,5 +1,5 @@
 //! XQuery's Static Typing Feature [XQuery §5.2.3] in XMLQUERY, XMLEXISTS
-//! and XMLTABLE [ISO/IEC 9075-14:2006 draft §6.18 SR6]: in effect by
+//! and XMLTABLE [ISO/IEC 9075-14:2006 draft §6.18 SR6]. In effect by
 //! XQUERY.STATIC_TYPING or a query's option, each type error raised as the
 //! statement is prepared, the values passed of their formal types
 //! [§10.21].
@@ -12,7 +12,7 @@ use turborel::error::{SqlError, SqlState};
 
 use crate::common::{Scratch, after_crash, fetched, os, rows};
 
-/// A schema document of target namespace `urn:s`: a type `base` and its
+/// A schema document of target namespace `urn:s`, with a type `base` and its
 /// extension `more`, elements `item` of `base` and `big` of `more` in its
 /// substitution group, a nillable `n` of `small`, a restriction of
 /// `xs:int`, and `tiny`, a restriction of `small`.
@@ -93,11 +93,11 @@ fn known_not_null_values_are_passed_as_one_10_21() {
     }
 }
 
-/// An ill-typed query of an XML value `$x`: `$x/a`'s typed values are
+/// An ill-typed query of an XML value `$x`. `$x/a`'s typed values are
 /// `xs:untypedAtomic*`, which `+` takes one of at most [XQueryFS §4.5.2].
 const ILL: &str = "XMLEXISTS('$x/a + 1' PASSING BY REF X AS \"x\")";
 
-/// A definition of each kind of an ill-typed query, named `n`: a view, a
+/// A definition of each kind of an ill-typed query, named `n`, as a view, a
 /// table CHECK, an assertion, a trigger, a function, a generation
 /// expression, a domain constraint, and a schema's view.
 fn definitions(n: &str) -> Vec<String> {
@@ -116,14 +116,14 @@ fn definitions(n: &str) -> Vec<String> {
     ]
 }
 
-/// Makes the definition `sql` in `a`: a schema's as direct SQL [ISO/IEC
+/// Makes the definition `sql` in `a`, a schema's as direct SQL [ISO/IEC
 /// 9075:1992 §20.1].
 fn make(a: &Session, sql: &str) -> Result<(), SqlError> {
     if sql.starts_with("CREATE SCHEMA") { a.direct(sql).map(drop) } else { a.run(sql).map(drop) }
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6, §4.2.6] [EXTENSION]
-/// RULES.md D106: a definition of each kind is typed as it is made, as
+/// RULES.md D106. A definition of each kind is typed as it is made, as
 /// XQUERY.STATIC_TYPING is for the session that makes it or as its
 /// query's option asks; one made with static typing off is read as it was
 /// made by a session with it on; a session's value is its own, over the
@@ -158,8 +158,8 @@ fn definitions_are_typed_as_made() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6, §4.2.6] [EXTENSION]
-/// RULES.md D106, D25: a definition keeps the static typing it was made
-/// with: made again from the log after a crash, and read again after a
+/// RULES.md D106, D25. A definition keeps the static typing it was made
+/// with. It is made again from the log after a crash, and read again after a
 /// clean close, as it was made, though the database's value differs.
 #[test]
 fn definitions_keep_their_typing_when_recovered() {
@@ -194,7 +194,7 @@ fn definitions_keep_their_typing_when_recovered() {
         make(&a, &sql).unwrap_or_else(|e| panic!("{sql}: {e}"));
     }
     a.commit().unwrap();
-    // A crash: the database is left, and opened again as it is.
+    // A crash leaves the database, which is opened again as it is.
     let db = open(&after_crash());
     let b = db.session("A");
     b.run("INSERT INTO T (K, X) VALUES (2, XMLPARSE(CONTENT '<b/>' STRIP WHITESPACE))").unwrap();
@@ -229,7 +229,7 @@ fn schema_types_are_read_10_21() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.21 SR4] [XQuery §2.5.4.2,
 /// §3.1.5, §3.12.3] [XQueryFS §8.3.2, §7.2.6] a user-defined atomic type
-/// is a static type of its own: a node's typed value of its type is of
+/// is a static type of its own. A node's typed value of its type is of
 /// it, a cast and a constructor function to it give it, a type derived
 /// from it is its subtype, a built-in type none's; operators take its
 /// values as values of the built-in type it restricts, and an untyped
@@ -265,14 +265,14 @@ fn user_defined_atomic_types_are_typed() {
     }
 }
 
-/// A library module of namespace `urn:m`, of construction strip: a
+/// A library module of namespace `urn:m`, of construction strip, with a
 /// function of declared types, one of none, and one constructing an
 /// element.
 const DOUBLING: &str = "module namespace m = \"urn:m\"; declare construction strip; declare function m:twice($x as xs:integer) as xs:integer { $x * 2 }; declare function m:any($x) { $x }; declare function m:e() as element(a, xdt:untyped) { <a>1</a> };";
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §4.11, §5.2.3,
 /// §5.2.5] [XQueryFS §4.1.5, §5.15] a function a query imports from a
-/// registered XQuery module is typed by its declaration: its arguments
+/// registered XQuery module is typed by its declaration, its arguments
 /// promoted to its parameters' types, its call of its result type, one of
 /// no declared types `item()*`; and its body against its result type, in
 /// its own module's static context, as the query importing it is typed.
@@ -301,7 +301,7 @@ fn imported_functions_are_typed_by_their_declarations() {
     assert_eq!(fetched(&a, &query(b, "1")).unwrap(), 1, "typed only as the importing query is");
 }
 
-/// A schema document of target namespace `urn:r`: an element `doc` of a
+/// A schema document of target namespace `urn:r`, with an element `doc` of a
 /// list, a union, mixed elements, an empty element and a wildcard of other
 /// namespaces, and of a required integer attribute, an optional string
 /// one and a wildcard of no namespace and `urn:x`.

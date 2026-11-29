@@ -1,5 +1,5 @@
 //! The `<with clause>` of a query expression [ISO/IEC 9075-2:2023 §7.17,
-//! Features T121, T122, T131, T132]: queries named for the query that
+//! Features T121, T122, T131, T132]. Queries named for the query that
 //! follows, in scope as its Syntax Rules say; WITH RECURSIVE, its strata
 //! evaluated to their fixpoint, over every row or over the rows each
 //! iteration adds, alike; its Syntax Rules, each refused; its iterations
@@ -50,7 +50,7 @@ fn iterated(s: &Session, sql: &str) -> &'static str {
     ["(delta distinct)", "(delta)", "(whole)"].into_iter().find(|word| shown.contains(word)).unwrap_or("none")
 }
 
-/// Schema A: T (K, V) of rows (1, 10), (2, 20), (3, 30); U (K, W) of rows
+/// Schema A holds T (K, V) of rows (1, 10), (2, 20), (3, 30); U (K, W) of rows
 /// (1, 5), (3, 7); and E (A, B), the arcs of a graph of the cycle 1, 2, 3
 /// and the arc 3, 4.
 fn tables() -> Database {
@@ -136,7 +136,7 @@ fn a_with_list_breaking_its_syntax_rules_is_refused_7_17() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR2c] a recursive query
-/// is evaluated to its fixpoint: counting, of UNION ALL and of UNION; the
+/// is evaluated to its fixpoint. It does so counting, of UNION ALL and of UNION; the
 /// transitive closure of a graph with a cycle, of UNION, which keeps no
 /// row twice and so ends; two queries each reading the other (EV, OD),
 /// one stratum; a non-recursive query reading a recursive one, and one
@@ -186,7 +186,7 @@ fn a_recursive_query_reaches_its_fixpoint_7_17() {
 /// that distributes over its work table's rows, is iterated over the rows
 /// each iteration adds (delta), of UNION keeping no row twice (delta
 /// distinct); any other is iterated whole, as the General Rules say, and
-/// both give the same rows. MC/DC of a node distributing: DISTINCT and
+/// both give the same rows. MC/DC of a node distributing. DISTINCT and
 /// grouping distribute over UNION, not UNION ALL; a step of SELECT DISTINCT
 /// over UNION ALL, iterated whole, ends where one iterated over the rows
 /// added would not; two members are iterated whole.
@@ -222,14 +222,14 @@ fn delta_iteration_gives_the_rows_whole_iteration_does_7_17() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR3h, SR3j i, vii,
 /// viii, ix 2, x] a WITH RECURSIVE list breaking its Syntax Rules is
-/// refused (SQLCODE -103, 42000), each by the rule it breaks: an element
+/// refused (SQLCODE -103, 42000), each by the rule it breaks. They are an element
 /// of no column list, even one not recursive; one inside another WITH
 /// RECURSIVE list in an element; a stratum with no anchor, of one query,
 /// of no UNION, of INTERSECT and of two queries; a stratum with an anchor
 /// and a cycle of two queries that it is not on; and a query referencing
 /// a query of its stratum twice in one `<query specification>`, directly
-/// and through a derived table. MC/DC of the anchor rule (viii): a cycle
-/// through an anchor is valid; of linear recursion: one reference is.
+/// and through a derived table. MC/DC of the anchor rule (viii). A cycle
+/// through an anchor is valid. Of linear recursion, one reference is.
 #[test]
 fn a_recursive_list_needs_anchors_and_linear_recursion_7_17() {
     let db = tables();
@@ -273,8 +273,8 @@ fn a_recursive_list_needs_anchors_and_linear_recursion_7_17() {
 /// two derived tables deep; in a `<query specification>` with a set
 /// function in its select list or HAVING (C), of its own or of a subquery
 /// there; under INTERSECT ALL or EXCEPT ALL (D); as EXCEPT's second operand
-/// (E), not its first; and on a side of an outer join given nulls, LEFT and RIGHT (F, G).
-/// MC/DC of F: the preserved side of a LEFT join is valid.
+/// (E), not its first; and on a side of an outer join given nulls, LEFT and
+/// RIGHT (F, G). MC/DC of F. The preserved side of a LEFT join is valid.
 #[test]
 fn a_recursive_reference_is_restricted_to_its_body_7_17() {
     let db = tables();
@@ -330,7 +330,7 @@ fn some_anchor_expressions_are_not_supported_7_17() {
 /// [DESIGN] a recursive query taking more iterations than the session's
 /// EXECUTOR.MAX_ITERATIONS is refused (SQLCODE -918), iterated over the
 /// rows added and iterated whole alike, and its statement's work undone;
-/// MC/DC of the limit: 10 rows take 10 iterations, allowed by a limit of
+/// MC/DC of the limit. 10 rows take 10 iterations, allowed by a limit of
 /// 10, 11 rows refused by it; 0 for none lets one of any number run.
 #[test]
 fn a_recursive_query_takes_at_most_its_iterations_7_17() {
@@ -408,10 +408,10 @@ fn views_inserts_and_prepared_statements_read_recursive_queries_7_17() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.6 GR3, ISO/IEC 9075-2:2023
 /// §7.17] a CHECK constraint whose subquery reads no table, of a recursive
 /// WITH or a non-recursive one, is checked of each row written (SQLCODE
-/// -201 of a row it is false for), as one reading a table is; regression:
-/// such a CHECK was refused as a subquery where none can be run (SQLCODE
-/// -910). An assertion reading a recursive query refuses a row it is
-/// false for.
+/// -201 of a row it is false for), as one reading a table is. A regression
+/// test, as such a CHECK was once refused as a subquery where none can be
+/// run (SQLCODE -910). An assertion reading a recursive query refuses a row
+/// it is false for.
 #[test]
 fn checks_and_assertions_read_recursive_queries_7_17() {
     let db = tables();

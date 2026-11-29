@@ -1,4 +1,4 @@
-//! Exact numbers of 19 to 38 digits (RULES.md D695 to D699): their
+//! Exact numbers of 19 to 38 digits (RULES.md D695 to D699). Their
 //! arithmetic, casts, comparison, grouping, ordering and hashing, and
 //! columns of them kept by the row store, the column store and a spill,
 //! to `MAX_EXACT_PRECISION` [ISO/IEC 9075-2:2023 §6.1 SR27a, §6.30 SR1c]
@@ -11,9 +11,9 @@ use turborel::value::MAX_EXACT_PRECISION;
 
 use crate::common::{Counted, Scratch, exec, os, refused, rows, sorted};
 
-/// Schema H: TPC-H's PARTSUPP, SUPPLIER and NATION, of the columns
-/// query 11 reads, as TPC-H declares them, of the row store, or of the
-/// column store if `columns`.
+/// Schema H holds the tables PARTSUPP, SUPPLIER and NATION of a decision
+/// support workload, of the columns `Q11` reads and the types that workload
+/// declares them of, in the row store, or in the column store if `columns`.
 fn tpch(columns: bool) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -38,10 +38,9 @@ fn tpch(columns: bool) -> Database {
     db
 }
 
-/// TPC-H query 11 as the benchmark runs it, its substitution parameters
-/// validated: GERMANY and the fraction 0.0001, which the specification
-/// writes with ten digits after the point; its sum named `"VALUE"`, as
-/// VALUE is a reserved word.
+/// The workload's query of important stock as it is run, its parameters
+/// GERMANY and the fraction 0.0001, written with ten digits after the
+/// point. Its sum is named `"VALUE"`, as VALUE is a reserved word.
 const Q11: &str = r#"select
     ps_partkey,
     sum(ps_supplycost * ps_availqty) as "VALUE"
@@ -71,10 +70,10 @@ order by
     "VALUE" desc"#;
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.30 SR1c iii, GR5a, §10.9 SR7g ii]
-/// RULES.md D696: TPC-H query 11 runs as written. Its threshold, a sum of
+/// RULES.md D696. `Q11` runs as written. Its threshold, a sum of
 /// DECIMAL(15,2) by INTEGER times a constant of scale 10, is of scale 12
-/// and 19 digits, past the 18 digits an exact result held before, and is
-/// exact; on either store, the parts above it come in order.
+/// and 19 digits, and is exact. On either store, the parts above it come
+/// in order.
 #[test]
 fn tpch_query_11_runs_as_written() {
     for columns in [false, true] {
@@ -101,7 +100,7 @@ fn nines(n: u32) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.30 SR1c, GR5, §5.3 SR28] RULES.md
-/// D695, D697: sums, differences, products and quotients are exact to 38
+/// D695, D697. Sums, differences, products and quotients are exact to 38
 /// digits, and a literal holds 38; a result of 39 is SQLSTATE 22003
 /// (SQLCODE -301), and a literal of 39 breaks a Syntax Rule, SQLCODE
 /// -103 [§5.3 SR29] (RULES.md D970).
@@ -128,7 +127,7 @@ fn arithmetic_is_exact_to_38_digits_6_30() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.30 SR1c iv, §10.9 SR7g ii] RULES.md
-/// D696, D697: a quotient of INTEGER values keeps room for its integer
+/// D696, D697. A quotient of INTEGER values keeps room for its integer
 /// digits, so a sum of a thousand of them is exact, at their scale, as a
 /// row at a time and in batches, and a table made of one has the
 /// quotient's type.
@@ -151,7 +150,7 @@ fn sums_of_quotients_keep_integer_room() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR8a, §9.2 GR3k; §8.2 GR2]
-/// RULES.md D695: CAST to and from types of 19 to 38 digits keeps every
+/// RULES.md D695. CAST to and from types of 19 to 38 digits keeps every
 /// digit, truncates past the scale and is SQLSTATE 22003 past the
 /// precision; wide values compare by their algebraic value, with each
 /// other, narrow ones and approximate ones.
@@ -200,7 +199,7 @@ fn read_wide(a: &Session) -> Vec<Vec<String>> {
         rows(a, "SELECT D FROM W ORDER BY D DESC FETCH FIRST 2 ROWS ONLY").unwrap(),
         rows(a, "SELECT K FROM W WHERE D = 9999999999999999999999991001.0123456789 * -1").unwrap(),
         rows(a, "SELECT COUNT(*) FROM W WHERE D > -9999999999999999999999991100 AND D < 9999999999999999999999991100").unwrap(),
-        // Each D is near 10^38 units: two of a sign would pass the 128
+        // Each D is near 10^38 units, so two of a sign would pass the 128
         // bits a sum is kept in, so the groups give their least.
         rows(a, "SELECT N, COUNT(*), MIN(D) FROM W GROUP BY N ORDER BY N").unwrap(),
         rows(a, "SELECT COUNT(*) FROM W WHERE N = -2000000000000000000000000").unwrap(),
@@ -209,8 +208,8 @@ fn read_wide(a: &Session) -> Vec<Vec<String>> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.1 SR27a, §8.2 GR2, §10.9] RULES.md
-/// D698: columns of 25 and 38 digits are stored in 128 bits by the row
-/// store, the column store and their keys, and read back whole: ordered,
+/// D698. Columns of 25 and 38 digits are stored in 128 bits by the row
+/// store, the column store and their keys, and read back whole, ordered,
 /// found by a key and by a range, grouped and summed alike on both stores.
 #[test]
 fn wide_columns_round_trip_on_both_stores() {
@@ -233,7 +232,7 @@ fn wide_columns_round_trip_on_both_stores() {
     assert_eq!(read[1], read[0], "the column store reads as the row store");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.1 SR27a] RULES.md D698: a table of
+/// Verifies: [ISO/IEC 9075-2:2023 §6.1 SR27a] RULES.md D698. A table of
 /// wide columns is kept whole when the database is opened again, from its
 /// log and from its checkpoint.
 #[test]
@@ -257,8 +256,8 @@ fn wide_columns_are_kept_on_disk() {
     assert_eq!(read_wide(&open().session("A")), expected, "from the checkpoint");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR2, §7.13, §7.10] RULES.md D698:
-/// wide values equal at different scales are one group, one DISTINCT
+/// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR2, §7.13, §7.10] RULES.md D698.
+/// Wide values equal at different scales are one group, one DISTINCT
 /// value and one join key, their hashes equal, and order as their values
 /// do.
 #[test]
@@ -279,7 +278,7 @@ fn equal_wide_values_at_other_scales_group_and_join() {
     assert_eq!(sorted(&a, "SELECT V FROM P INTERSECT SELECT V FROM Q"), ["123456789012345678901234567890.0000", "7.0000"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.13, §10.10] RULES.md D38, D698: wide
+/// Verifies: [ISO/IEC 9075-2:2023 §7.13, §10.10] RULES.md D38, D698. Wide
 /// keys and sums grouped and sorted past the work area, spilled, are as
 /// in memory.
 #[test]
@@ -305,7 +304,7 @@ fn wide_values_spill_as_in_memory() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR16, §14.11 GR, §6.30 SR1c]
-/// RULES.md D696, D698: a result of more than 18 digits is stored by
+/// RULES.md D696, D698. A result of more than 18 digits is stored by
 /// CREATE TABLE AS of its type, and by INSERT ... SELECT into a wide
 /// column, and read back whole; a value past the column's precision is
 /// SQLSTATE 22003.

@@ -1,6 +1,6 @@
 //! A column of an exact numeric type of 19 to 38 digits whose values 64
 //! bits hold, read of the column store's frozen chunks as integers
-//! (RULES.md D1287): filters, sums, groupings, joins, orderings, arithmetic
+//! (RULES.md D1287). Filters, sums, groupings, joins, orderings, arithmetic
 //! and windows over it give what the same rows of the row store give, a
 //! column some of whose values pass 64 bits too, and sums and overflow are
 //! those of its declared type [ISO/IEC 9075-2:2023 §10.9 GR7g].
@@ -15,13 +15,13 @@ const MOST: i128 = 9_223_372_036_854_775_807;
 const ROWS: i128 = 4096;
 const GROUP: i128 = 2048;
 
-/// The identifier of row `k`: one of 2,048 numbers at the end of what 64
+/// The identifier of row `k`, one of 2,048 numbers at the end of what 64
 /// bits hold, each once a group, none of every thirteenth row.
 fn ident(k: i128) -> Option<i128> {
     (k % 13 != 5).then(|| MOST.wrapping_sub(k.wrapping_mul(7919).rem_euclid(GROUP).wrapping_mul(1_000_003)))
 }
 
-/// The amount of row `k`, with two digits after the point: past what 64
+/// The amount of row `k`, with two digits after the point, past what 64
 /// bits hold of a hundred rows of the second group, above and below, and
 /// near zero of the rest.
 fn amount(k: i128) -> String {
@@ -33,7 +33,7 @@ fn amount(k: i128) -> String {
     format!("{whole}.{:02}", k % 100)
 }
 
-/// Rows `first` to `first + GROUP`: I in order, U an identifier, D one of
+/// Rows `first` to `first + GROUP`. I is in order, U an identifier, D one of
 /// four numbers far apart, C one number, M an amount, W a number of 38
 /// digits in two rows, R a hundred rows alike.
 fn values(first: i128) -> String {
@@ -108,7 +108,7 @@ const QUERIES: [&str; 30] = [
 ];
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7g] [DESIGN] RULES.md D1287, a
-/// wide exact column of the column store read as integers: over frozen
+/// wide exact column of the column store read as integers. Over frozen
 /// chunks of 16-byte fields, fixed, a dictionary and a constant, of values
 /// 64 bits hold, and over a column whose second group holds rows past 64
 /// bits among chunks that hold none, comparisons with constants of 64 bits

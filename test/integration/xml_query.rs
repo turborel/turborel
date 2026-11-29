@@ -1,4 +1,4 @@
-//! XMLQUERY and XMLEXISTS [ISO/IEC 9075-14:2006 draft §6.18, §8.4]: an
+//! XMLQUERY and XMLEXISTS [ISO/IEC 9075-14:2006 draft §6.18, §8.4]. An
 //! XQuery expression evaluated of an SQL statement's values, passed as its
 //! context item and variables.
 
@@ -9,7 +9,7 @@ use turborel::xquery::{Context, ItemKind, Occurrence, SchemaType, SeqType, XQuer
 
 use crate::common::{fetched, rows};
 
-/// Schema A: table T of an INTEGER K, an XML X and a VARCHAR S, its rows
+/// Schema A holds table T of an INTEGER K, an XML X and a VARCHAR S, its rows
 /// two orders and one null.
 fn orders() -> Database {
     let db = Database::new();
@@ -68,7 +68,7 @@ fn variables_6_18() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR4, SR5, §11.3] the
-/// syntax rules of XMLQUERY, each SQLCODE -103: a returning mechanism of
+/// syntax rules of XMLQUERY, each SQLCODE -103. They refuse a returning mechanism of
 /// RETURNING CONTENT; RETURNING SEQUENCE of neither a mechanism nor an
 /// argument list; two context items; a variable twice; a passing
 /// mechanism of a value not XML.
@@ -141,7 +141,7 @@ fn namespaces_in_scope_10_20() {
     assert_eq!(rows(&a, q).unwrap(), ["<p:r xmlns:p=\"urn:p\"><p:a/></p:r>"]);
 }
 
-/// A plug-in's function: `{urn:example}twice($x as xs:integer) as
+/// A plug-in's function, `{urn:example}twice($x as xs:integer) as
 /// xs:integer`.
 struct Twice {
     name: QName,
@@ -201,7 +201,7 @@ fn annotation(a: &Session, query: &str) -> String {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.13 GR5, GR9a, §6.14, §6.18
 /// GR2, §10.13 GR4c viii, §10.18, §10.19, §10.20 SR2a] [XQuery §3.7.1.3,
 /// §3.7.3.1, §4.6] the type annotation of an element by the construction
-/// mode a query constructs it in: preserve, the default, `xs:anyType`, a
+/// mode a query constructs it in. Preserve, the default, gives `xs:anyType`, a
 /// copied element keeping its own; strip `xdt:untyped`, every copied one
 /// too; XMLELEMENT RETURNING SEQUENCE `xs:anyType`, as `element {} {}` in
 /// the default context; a value of XML(CONTENT(UNTYPED)), of XMLDOCUMENT,

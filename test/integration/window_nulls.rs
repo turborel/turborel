@@ -8,7 +8,7 @@ use turborel::db::{Database, Session};
 
 use crate::common::rows;
 
-/// The rows of each table: `I` in order, `F` numbers far from zero of many
+/// The rows of each table. `I` is in order, `F` numbers far from zero of many
 /// values, `R` runs of one number, `D` four numbers far apart, each with
 /// nulls among them, the first row's among them.
 fn values(first: i64) -> String {
@@ -45,13 +45,12 @@ fn tables() -> (Database, Session) {
     (db, a)
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §6.5 GR1b]
-/// nulls are left out of SUM, AVG and COUNT over a window's frame, of a
-/// column store's frozen column in each encoding that leaves a null's
-/// place holding a number, a frame of reference, runs and a dictionary:
-/// over the whole partition, which asks for no order, and over frames of
-/// rows in a key's order, each gives what the row store's same rows give
-/// (RULES.md D1289).
+/// Verifies: [ISO/IEC 9075:1992 §6.5 GR1b] nulls are left out of SUM, AVG and
+/// COUNT over a window's frame, of a column store's frozen column in each
+/// encoding that leaves a null's place holding a number, a frame of
+/// reference, runs and a dictionary. Over the whole partition, which asks for
+/// no order, and over frames of rows in a key's order, each gives what the
+/// row store's same rows give (RULES.md D1289).
 #[test]
 fn window_sums_leave_out_the_nulls_of_frozen_columns() {
     let (_db, a) = tables();

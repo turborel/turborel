@@ -1,5 +1,5 @@
 //! SQL/XML in the Information Schema [ISO/IEC 9075-14:2006 draft Clause
-//! 20, Clause 21]: an XML type's modifiers and XML Schema in each view
+//! 20, Clause 21]. An XML type's modifiers and XML Schema in each view
 //! that describes a data type, and the XML passing mechanism of a
 //! routine's parameters and result.
 
@@ -11,7 +11,7 @@ use crate::common::{rows, sorted};
 const XML_COLUMNS: &str = "XML_PRIMARY_MODIFIER, XML_SECONDARY_MODIFIER, XML_SCHEMA_CATALOG, \
                            XML_SCHEMA_SCHEMA, XML_SCHEMA_NAME, XML_SCHEMA_NAMESPACE, XML_SCHEMA_ELEMENT";
 
-/// Schema A: domains DX of XML(DOCUMENT(ANY)) and DI of INTEGER; table T of
+/// Schema A holds domains DX of XML(DOCUMENT(ANY)) and DI of INTEGER; table T of
 /// columns of each XML type, an INTEGER and one of each domain; table U of
 /// a row of an XML field and an array of XML; type ST of an XML attribute
 /// and a method of an XML parameter and result; function F of an XML
@@ -79,7 +79,7 @@ fn xml_columns_after(after: &str) -> Vec<String> {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §20.4, §20.5, §21.1 Description
 /// 1] COLUMNS shows each column's XML type's modifiers, its own or its
-/// domain's: XML alone XML(SEQUENCE), of no secondary modifier, DOCUMENT
+/// domain's, XML alone as XML(SEQUENCE), of no secondary modifier, DOCUMENT
 /// and CONTENT of theirs; DOMAINS each domain's. The XML Schema columns
 /// are null, as no type is of XMLSCHEMA, and every column is null of a
 /// type that is not XML. Each view has the columns last, as the draft adds

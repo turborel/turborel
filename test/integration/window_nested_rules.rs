@@ -1,5 +1,5 @@
 //! Nested window functions refused [ISO/IEC 9075-2:2023 §6.11 SR1, SR3,
-//! SR4]: each place SR1 leaves out, a default of no type in common, an
+//! SR4]. Each place SR1 leaves out, a default of no type in common, an
 //! offset not exact of scale 0 or not a `<simple value specification>`;
 //! their words still names elsewhere, functions of their names still
 //! callable, AT TIME ZONE read in a value expression; and a constraint of
@@ -21,7 +21,7 @@ fn cites<T: std::fmt::Debug>(failed: std::result::Result<T, SqlError>, rule: &st
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 SR1, §9.20] a nested
 /// window function is only in the aggregated argument of a set function a
-/// window function immediately contains: not in a select list or a search
+/// window function immediately contains, not in a select list or a search
 /// condition, a set function of the groups, even one in a window
 /// function's argument, a window's ordering, LEAD, LAG or a value
 /// function. Each is SQLCODE -103.
@@ -90,7 +90,7 @@ impl ScalarFunction for PlusOne {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §5.2, §6.11] VALUE_OF and
-/// the row markers are read so only in a nested window function: each
+/// the row markers are read so only in a nested window function, so each
 /// names a column elsewhere; ROW_NUMBER of no marker and VALUE_OF of no
 /// AT and marker call functions of those names; AT TIME ZONE and AT LOCAL
 /// are read in VALUE_OF's value expression, before its AT.

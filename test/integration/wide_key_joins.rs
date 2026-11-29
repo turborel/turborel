@@ -1,5 +1,5 @@
 //! Joins keyed by whole numbers past the 53 bits an approximate number
-//! keeps (RULES.md D1288): keys one after another near the end of what 64
+//! keeps (RULES.md D1288). Keys one after another near the end of what 64
 //! bits hold, whose nearest approximate numbers are few, join by their
 //! exact values [ISO/IEC 9075-2:2023 §8.2 GR2], an exact key with an
 //! exact one of another scale and with an approximate one alike, and
@@ -10,7 +10,7 @@ use turborel::params::Params;
 
 use crate::common::rows;
 
-/// The first key: a number of 19 digits, a multiple of 1,024, so it and
+/// The first key, a number of 19 digits, a multiple of 1,024, so it and
 /// each 1,024th after it is an approximate number exactly.
 const FIRST: i128 = 9_000_000_000_000_000_000;
 /// The keys of L, one after another from `FIRST`.
@@ -19,7 +19,7 @@ const KEYS: i128 = 3000;
 const STRAYS: u32 = 2000;
 
 /// The whole number of 19 digits whose word, as a join hashes it, is the
-/// small number `k`'s (RULES.md D1288): the bits of `k` as an approximate
+/// small number `k`'s (RULES.md D1288). The bits of `k` as an approximate
 /// number, crossed with the number a null is given as to a direct table.
 fn stray_of(k: u32) -> i64 {
     i64::from_le_bytes((f64::from(k).to_bits() ^ 0x7FF8_0000_0000_0E11_u64).to_le_bytes())
@@ -77,7 +77,7 @@ fn tables() -> (Database, Session) {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR2] [DESIGN] RULES.md D1288, a
 /// join keyed by whole numbers of 19 digits one after another matches
-/// each key with its equal alone: with keys of its own type, every third;
+/// each key with its equal alone, with keys of its own type, every third;
 /// with exact keys of another scale, every fifth; decimal floating-point
 /// keys with their own, every seventh; with approximate keys, the three
 /// that are approximate numbers exactly, and not the 1,023 keys beside

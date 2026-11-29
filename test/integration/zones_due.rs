@@ -10,7 +10,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{Scratch, os, rows};
 
-/// Rows of table R: three zones of row ids, the last in part.
+/// Rows of table R, three zones of row ids, the last in part.
 const ROWS: i32 = 2_100;
 
 /// The database in `dir`, its background work done only when a test asks.
@@ -36,12 +36,12 @@ fn asked(db: &Database) {
     a.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D1212, D868, D1163: a table whose zones
+/// Verifies: [DESIGN] RULES.md D1212, D868, D1163. A table whose zones
 /// were not known when the database was closed is not summed up as it is
 /// opened, nor while another table alone is read, maintenance doing no
 /// work on it; a scan told a condition asks its zones, and maintenance then
 /// sums them up; closed and opened again, it has none left to sum up,
-/// though asked again. A regression test (R-TEST-7): it fails if a table
+/// though asked again. A regression test (R-TEST-7). It fails if a table
 /// opened is summed up before a zone of it is asked for.
 #[test]
 fn a_table_opened_is_summed_up_only_once_its_zones_are_asked_for() {
@@ -55,7 +55,7 @@ fn a_table_opened_is_summed_up_only_once_its_zones_are_asked_for() {
         a.run(&format!("INSERT INTO R VALUES {}", values.join(", "))).unwrap();
         a.run("INSERT INTO Q VALUES (1), (2)").unwrap();
         a.commit().unwrap();
-        // Written cold, then asked: its zones are not known, and none is
+        // Written cold, then asked, so its zones are not known, and none is
         // summed up before the close.
         asked(&db);
         db.close().unwrap();
