@@ -325,10 +325,11 @@ mod tests {
     use super::*;
     use crate::error::{Code, SqlError};
 
-    /// A round's work that fails after the mark is made.
-    fn failing_round() -> Result<()> {
+    /// A round's work that fails after the mark is made. It notes in
+    /// `marked` whether the thread was marked while it ran.
+    fn failing_round(marked: &mut bool) -> Result<()> {
         let _round = InRound::enter();
-        assert!(in_round());
+        *marked = in_round();
         let failed: Result<()> = Err(SqlError::new(Code::Api, "[DESIGN] the round failed"));
         failed?;
         Ok(())
@@ -340,7 +341,9 @@ mod tests {
     /// mark stayed set before the fix.
     #[test]
     fn a_round_ended_by_an_error_leaves_the_thread_unmarked() {
-        assert!(failing_round().is_err());
+        let mut marked = false;
+        assert!(failing_round(&mut marked).is_err());
+        assert!(marked);
         assert!(!in_round());
     }
 }
