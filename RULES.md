@@ -26299,8 +26299,8 @@ So the partitions share one bound of the sort's first key
 (`exec/parallel/grouped/top/bound.rs`), the bound the morsels of a sort
 run in parallel share (D1241, `Threshold::among`). It is made where a
 serial sort would tell its scan one (`sort::topped_of`, D379), of a key
-whose nulls sort last, for as many first rows as a batch holds at
-most. Each partition's sort offers it the first key of every row it
+whose nulls sort last or whose results hold no null (D1365), for as
+many first rows as a batch holds at most. Each partition's sort offers it the first key of every row it
 takes among its first, and raises it once it holds as many rows as are
 asked, as a morsel's sort does. A partition judges each batch of
 results against the bound before its sort is given the batch, of a
@@ -26384,14 +26384,14 @@ first and the last position are found, which tells how many runs the
 positions span. Reading the positions alone takes, for each, the bits of
 the runs' count in reads and one more for the value, and each read
 alone costs what `packed::DENSE_SPAN` values unpacked in a block cost,
-the constant D360 measured. Reading along the runs unpacks two values a
+the constant of D360. Reading along the runs unpacks two values a
 run of the span, its value and its end. Where the first is not less than
 the second, the span's runs are unpacked once, into the vectors the scan
 keeps (D1315), and the positions are walked along them, each position's
 run the first whose end is past it, looked for from the run of the
 position before. No row is written. Where the positions are fewer than
-that, each is found by its own search, the first's and the
-last's by the two searches already made.
+that, each is found by its own search, the first's and the last's by
+the two searches already made.
 
 Positions that follow one another are read as a range, and a chunk of
 another encoding is read by `packed::dense`. The values and the nulls
