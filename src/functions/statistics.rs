@@ -1,14 +1,15 @@
 //! The statistical set functions of Feature T621 [ISO/IEC 9075-2:2023
-//! §10.9]: of one `<value expression>`, STDDEV_POP, STDDEV_SAMP, VAR_POP
-//! and VAR_SAMP; and the `<binary set function>`s COVAR_POP, COVAR_SAMP,
-//! CORR, REGR_SLOPE, REGR_INTERCEPT, REGR_COUNT, REGR_R2, REGR_AVGX,
-//! REGR_AVGY, REGR_SXX, REGR_SYY and REGR_SXY, of a `<dependent variable
-//! expression>` Y and an `<independent variable expression>` X. Their
-//! names are no key words of SQL-92: the parser reads each before "(" as
+//! §10.9]. Of one `<value expression>` they are STDDEV_POP, STDDEV_SAMP,
+//! VAR_POP and VAR_SAMP. Then come the `<binary set function>`s
+//! COVAR_POP, COVAR_SAMP, CORR, REGR_SLOPE, REGR_INTERCEPT, REGR_COUNT,
+//! REGR_R2, REGR_AVGX, REGR_AVGY, REGR_SXX, REGR_SYY and REGR_SXY, of a
+//! `<dependent variable expression>` Y and an `<independent variable
+//! expression>` X. Their
+//! names are no key words of SQL-92, so the parser reads each before "(" as
 //! the set function (`parser/numeric.rs`), and each is registered.
 //!
 //! A binary set function's argument is the pair (Y, X), made by `Pair`,
-//! which is null if either is: so the engine eliminates the pair, and
+//! which is null if either is. So the engine eliminates the pair, and
 //! warns of it, as it does a null argument \[GR8a\].
 //!
 //! \[DESIGN\] Of numbers not DECFLOAT the result is DOUBLE PRECISION
@@ -62,17 +63,17 @@ pub const REGR_SYY: &str = "REGR_SYY";
 pub const REGR_SXY: &str = "REGR_SXY";
 
 /// The name the pair of a binary set function's argument shows in its
-/// call's label; no call can name it.
+/// call's label. No call can name it.
 const PAIR: &str = "PAIR";
 /// The names of the pair's fields.
 const DEPENDENT: &str = "Y";
 const INDEPENDENT: &str = "X";
 
 /// The result of each but REGR_COUNT of numbers not DECFLOAT (IV173,
-/// IV176): FLOAT(53), as SUM's approximate result.
+/// IV176). It is FLOAT(53), as SUM's approximate result is.
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::Float };
-/// The result of a DECFLOAT operand (IV172, IV175): of 34 digits, not less
-/// than any operand's.
+/// The result of a DECFLOAT operand (IV172, IV175). It is of 34 digits, not
+/// less than any operand's.
 const DECFLOAT: DataType = DataType::DecFloat { precision: MAX_DECFLOAT_PRECISION };
 /// [§10.9 SR9c i] REGR_COUNT's result (IV174), COUNT's.
 const COUNTED: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
@@ -115,8 +116,8 @@ pub enum Statistic {
 }
 
 impl Statistic {
-    /// Each: the four of one argument, then the binary set functions in
-    /// the order of `<binary set function type>`.
+    /// Each, the four of one argument first, then the binary set functions
+    /// in the order of `<binary set function type>`.
     pub const EVERY: [Statistic; 16] = [
         Statistic::StddevPop,
         Statistic::StddevSamp,
@@ -170,7 +171,8 @@ impl Statistic {
 
     /// Whether its result is null, not an exception, where the
     /// approximate mathematical result is out of range [§10.9 GR8c x 3,
-    /// xi 3, xii 2, xiii 2]: CORR, REGR_R2, REGR_SLOPE, REGR_INTERCEPT.
+    /// xi 3, xii 2, xiii 2]. They are CORR, REGR_R2, REGR_SLOPE and
+    /// REGR_INTERCEPT.
     fn nulled_out_of_range(self) -> bool {
         matches!(self, Statistic::Corr | Statistic::R2 | Statistic::Slope | Statistic::Intercept)
     }
@@ -187,10 +189,10 @@ impl AggregateFunction for Statistic {
     }
 
     /// [§10.9 SR7h, SR9c] Of VAR_POP, VAR_SAMP, STDDEV_POP and STDDEV_SAMP
-    /// the argument a number; the result DECFLOAT(34) of a DECFLOAT, else
-    /// DOUBLE PRECISION. Of a binary set function, REGR_COUNT's an exact
-    /// number of scale 0; the others' DECFLOAT(34) if Y or X is DECFLOAT,
-    /// else DOUBLE PRECISION.
+    /// the argument is a number. The result is DECFLOAT(34) of a DECFLOAT,
+    /// else DOUBLE PRECISION. Of the binary set functions, REGR_COUNT's is
+    /// an exact number of scale 0. The others' is DECFLOAT(34) if Y or X is
+    /// DECFLOAT, else DOUBLE PRECISION.
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
         let operands = match (self.binary(), arg) {
             (true, Some(DataType::Row(row))) => row.fields.iter().map(|f| f.data_type.clone()).collect::<Vec<_>>(),
@@ -221,7 +223,7 @@ impl AggregateFunction for Statistic {
 }
 
 /// The pair (Y, X) a binary set function is called with, the binder's
-/// own; none if `name` is not its name.
+/// own. None if `name` is not its name.
 pub fn paired(name: &str) -> Option<Arc<dyn ScalarFunction>> {
     (name == PAIR).then(|| -> Arc<dyn ScalarFunction> { Arc::new(Pair) })
 }
@@ -230,8 +232,8 @@ pub fn paired(name: &str) -> Option<Arc<dyn ScalarFunction>> {
 /// binary set function.
 pub const PAIRED: &str = PAIR;
 
-/// [§10.9 GR8a] The pair (Y, X) of a row: null if either is, so it is
-/// eliminated; else the row of the two.
+/// [§10.9 GR8a] The pair (Y, X) of a row. It is null if either is, so it
+/// is eliminated. Else it is the row of the two.
 struct Pair;
 
 impl ScalarFunction for Pair {
@@ -260,8 +262,8 @@ impl ScalarFunction for Pair {
     }
 }
 
-/// The operands a set function `kind` is given in `v`: X alone, or of a
-/// binary set function the pair (Y, X).
+/// The operands a set function `kind` is given in `v`. They are X alone,
+/// or of a binary set function the pair (Y, X).
 fn operands(kind: Statistic, v: &Value) -> Result<(&Value, &Value)> {
     if !kind.binary() {
         return Ok((v, v));
@@ -274,7 +276,7 @@ fn operands(kind: Statistic, v: &Value) -> Result<(&Value, &Value)> {
     fail(Code::Api, "[DESIGN] a binary set function is given a pair")
 }
 
-// Unit tests: each General Rule against values worked by hand, nulls,
-// one row and none, states merged (RULES.md R-TEST-2).
+// Unit tests of each General Rule against values worked by hand, of nulls,
+// of one row and none, and of states merged (RULES.md R-TEST-2).
 #[cfg(test)]
 mod tests;

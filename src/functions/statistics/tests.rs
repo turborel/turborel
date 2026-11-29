@@ -1,14 +1,16 @@
 //! Unit tests of the statistical set functions' accumulators
-//! (`functions/statistics.rs`): each General Rule against values worked by
-//! hand, of one value and none, states merged, and the result types.
+//! (`functions/statistics.rs`). They check each General Rule against values
+//! worked by hand, of one value and none, states merged, and the result
+//! types.
 
 use super::super::{AggregateFunction, ScalarFunction};
 use super::{DECFLOAT, DOUBLE, Pair, Statistic};
 use crate::error::{Code, Result, SqlState};
 use crate::value::{DataType, DecFloat, Decimal, Spelled, Value};
 
-/// The pairs (Y, X) worked by hand: (2, 1), (4, 2), (5, 3), (9, 4): N 4,
-/// SX 10, SY 20, SXS 30, SYS 126, SXY 61; so SXX 5, SYY 26, SXY 11.
+/// The pairs (Y, X) worked by hand, (2, 1), (4, 2), (5, 3) and (9, 4). Of
+/// them N is 4, SX 10, SY 20, SXS 30, SYS 126 and SXY 61. So REGR_SXX is
+/// 5, REGR_SYY 26 and REGR_SXY 11.
 const PAIRS: [(i128, i128); 4] = [(2, 1), (4, 2), (5, 3), (9, 4)];
 
 /// How near a double result must be to the value worked by hand.
@@ -33,7 +35,7 @@ fn finished(kind: Statistic, result: DataType, values: &[Value]) -> Result<Value
     acc.finish()
 }
 
-/// `PAIRS`, each number made by `make`; of one argument, X alone.
+/// `PAIRS`, each number made by `make`. Of one argument it is X alone.
 fn worked(kind: Statistic, make: impl Fn(i128) -> Value) -> Vec<Value> {
     PAIRS.iter().map(|&(y, x)| if kind.binary() { pair(make(y), make(x)) } else { make(x) }).collect()
 }
@@ -45,8 +47,8 @@ fn near(got: &Value, want: f64, what: &str) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ix, GR8c, SR7i, SR7j] of
-/// `PAIRS` in double precision, each set function's value worked by hand;
-/// REGR_COUNT 4, exactly.
+/// `PAIRS` in double precision, each set function's value worked by hand.
+/// REGR_COUNT is 4, exactly.
 #[test]
 fn each_of_values_worked_by_hand_10_9() {
     let r2 = 121.0_f64 / 130.0_f64;
@@ -76,7 +78,7 @@ fn each_of_values_worked_by_hand_10_9() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ii, GR7d ix 2 A, GR8c i,
 /// GR8c ii, GR8c ix 1, GR8c xii 1] of no values REGR_COUNT is 0 and the
-/// others null; of one value VAR_POP and REGR_SXX 0, VAR_SAMP,
+/// others null. Of one value VAR_POP and REGR_SXX are 0, and VAR_SAMP,
 /// STDDEV_SAMP, COVAR_SAMP, REGR_SLOPE and CORR null.
 #[test]
 fn of_one_value_and_none_10_9() {
@@ -114,9 +116,9 @@ fn pair_of_a_null_is_null_10_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR8c x, xi, xiii] MC/DC of
-/// REGR_R2 and CORR, of doubles and of DECFLOATs: X alike decides null
-/// (CORR and REGR_R2); X spread and Y alike decide CORR null and REGR_R2
-/// 1, REGR_INTERCEPT Y's value; both spread, the ratio, 1 of a line.
+/// REGR_R2 and CORR, of doubles and of DECFLOATs. X alike decides null
+/// (CORR and REGR_R2). X spread and Y alike decide CORR null, REGR_R2 1
+/// and REGR_INTERCEPT Y's value. Both spread give the ratio, 1 of a line.
 #[test]
 fn values_alike_10_9() {
     let fit = |(y, x): ([i128; 2], [i128; 2]), kind: Statistic, result: DataType| {
@@ -136,9 +138,9 @@ fn values_alike_10_9() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D53: the states of two parts of `PAIRS`,
-/// split at each place and merged, give what all of them do; a state of
-/// no values merged changes nothing; a short state is SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D53, the states of two parts of `PAIRS`,
+/// split at each place and merged, give what all of them do. A state of
+/// no values merged changes nothing. A short state is SQLCODE -916.
 #[test]
 fn states_merge_10_9() {
     let values = worked(Statistic::Slope, exact);
@@ -165,8 +167,8 @@ fn states_merge_10_9() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR3e, GR8c xii 2, SR7i] a sum of
 /// squares past a double's range raises 22003, as a DECFLOAT square past
-/// its range; DECFLOAT's accumulator writes no state; of DECFLOAT values
-/// REGR_SLOPE is 11 / 5 exactly and STDDEV_POP √1.25 to 34 digits.
+/// its range does. DECFLOAT's accumulator writes no state. Of DECFLOAT
+/// values REGR_SLOPE is 11 / 5 exactly and STDDEV_POP √1.25 to 34 digits.
 #[test]
 fn out_of_range_and_decimal_10_9() {
     let huge = [Value::Approx(1e300), Value::Approx(-1e300)];
@@ -182,9 +184,9 @@ fn out_of_range_and_decimal_10_9() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.9 SR7h, SR9c] VAR_POP of a number
-/// DOUBLE PRECISION, of a DECFLOAT DECFLOAT(34), of a truth value -103;
-/// REGR_COUNT exact of scale 0, the others DECFLOAT if Y or X is; the
-/// pair's operands numbers, else -103.
+/// is DOUBLE PRECISION, of a DECFLOAT DECFLOAT(34), and of a truth value
+/// -103. REGR_COUNT is exact of scale 0, and the others DECFLOAT if Y or X
+/// is. The pair's operands are numbers, else -103.
 #[test]
 fn result_types_10_9() {
     let int = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };

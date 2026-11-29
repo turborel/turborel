@@ -35,9 +35,9 @@ fn the_argument_is_boolean_10_9() {
     assert_eq!((Truths::EVERY.name(), Truths::ANY.name(), Truths::SOME.name()), ("EVERY", "ANY", "SOME"));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a state written and merged gives the
-/// result of the values given at once, a state of none changing nothing;
-/// a value not a truth value is SQLCODE -910.
+/// Verifies: [DESIGN] RULES.md D38, a state written and merged gives the
+/// result of the values given at once. A state of none changes nothing.
+/// A value not a truth value is SQLCODE -910.
 #[test]
 fn states_merge_as_values_d38() {
     for (f, first, then) in [(&Truths::EVERY, true, false), (&Truths::ANY, false, true)] {

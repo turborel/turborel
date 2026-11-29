@@ -1,11 +1,12 @@
 //! \[DESIGN\] The statistical set functions of numbers not DECFLOAT, in
-//! double precision [ISO/IEC 9075-2:2023 §10.9 GR7d ix, GR8]: the count
-//! N, the means of X and Y, and the sums of the squared deviations from
-//! them, SXX = SXS − SX × SX / N and SYY, and of their products, SXY =
-//! SXY − SX × SY / N, kept by Welford's updates, a value at a time, so no
-//! digits are lost to the subtraction the General Rules write; two states
-//! merged by Chan's formulas. Each result is the General Rules' in these:
-//! N × SXS = SX × SX exactly where SXX is 0.
+//! double precision [ISO/IEC 9075-2:2023 §10.9 GR7d ix, GR8]. A state
+//! keeps the count N, the means of X and Y, and the sums of the squared
+//! deviations from them, SXS − SX × SX / N and its like of Y. It keeps
+//! too the sum of the products of the deviations, SXY − SX × SY / N in the
+//! General Rules' letters. Welford's updates keep them a value at a time,
+//! so no digits are lost to the subtraction the General Rules write. Two
+//! states are merged by Chan's formulas. Each result is the General Rules'
+//! written in these sums, and SXX is 0 exactly where N × SXS = SX × SX.
 //!
 //! SXX and SYY only grow as values come, so whether they pass the range of
 //! a double, which raises 22003 [GR3], does not depend on the values'
@@ -88,18 +89,18 @@ impl Moments {
         [self.n, self.mean_x, self.mean_y, self.sxx, self.syy, self.sxy]
     }
 
-    /// [GR7d ix 2, GR8c ix] The sum `s` of N values over N − 1: none of
-    /// one value.
+    /// [GR7d ix 2, GR8c ix] The sum `s` of N values over N − 1. None of one
+    /// value.
     fn sample(&self, s: f64) -> Option<f64> {
         (self.count > 1).then(|| s / (self.n - 1.0_f64))
     }
 
-    /// [GR8c xii, xiii] SXX not 0: the fit line is not vertical.
+    /// [GR8c xii, xiii] Whether SXX is not 0, so the fit line is not vertical.
     fn spread_x(&self) -> bool {
         self.sxx > 0.0
     }
 
-    /// The result, none if null: CORR, REGR_R2, REGR_SLOPE, REGR_INTERCEPT.
+    /// The result of CORR, REGR_R2, REGR_SLOPE or REGR_INTERCEPT, none if null.
     fn fitted(&self) -> Option<f64> {
         let Moments { mean_x, mean_y, sxx, syy, sxy, .. } = *self;
         if !self.spread_x() {
@@ -135,7 +136,7 @@ impl Moments {
         match self.kind {
             Statistic::VarPop => Some(sxx / n),
             Statistic::VarSamp => self.sample(sxx),
-            // [SR7i, SR7j] the square root of the variance.
+            // [SR7i, SR7j] The square root of the variance.
             Statistic::StddevPop => Some((sxx / n).sqrt()),
             Statistic::StddevSamp => self.sample(sxx).map(f64::sqrt),
             Statistic::CovarPop => Some(sxy / n),
@@ -155,8 +156,8 @@ fn double(v: &Value) -> Result<f64> {
     v.as_f64().map_or_else(|| fail(Code::Api, format!("[DESIGN] {v} is not a number")), Ok)
 }
 
-/// SQLSTATE 22003 [§10.9 GR3]: a result, or a sum on the way to it, past
-/// the range of a double.
+/// SQLSTATE 22003 [§10.9 GR3], of a result, or a sum on the way to it,
+/// past the range of a double.
 fn out_of_range<T>() -> Result<T> {
     fail_with(
         Code::Data,
@@ -174,8 +175,8 @@ impl Accumulator for Moments {
         Ok(())
     }
 
-    /// \[DESIGN\] RULES.md D53: its count, 16 bytes, then its doubles, 8
-    /// bytes each; written so a window's frames merge states
+    /// \[DESIGN\] (RULES.md D53) Its count, 16 bytes, then its doubles, 8
+    /// bytes each. It is written so a window's frames merge states
     /// (`exec/window/aggregate.rs`).
     fn write_state(&self, out: &mut Vec<u8>) -> bool {
         out.extend_from_slice(&self.count.to_le_bytes());
@@ -200,9 +201,10 @@ impl Accumulator for Moments {
         Ok(())
     }
 
-    /// [§10.9 GR7d, GR8c] REGR_COUNT N; null of no values; 22003 if a sum
-    /// passed the range [GR3]; of CORR, REGR_R2, REGR_SLOPE and
-    /// REGR_INTERCEPT null if not finite, of the others 22003.
+    /// [§10.9 GR7d, GR8c] REGR_COUNT is N. Each other is null of no values,
+    /// and 22003 if a sum passed the range [GR3]. A result not finite is
+    /// null of CORR, REGR_R2, REGR_SLOPE and REGR_INTERCEPT, and 22003 of
+    /// the others.
     fn finish(&self) -> Result<Value> {
         if self.kind == Statistic::Count {
             return Ok(Value::Exact(Decimal::new(self.count, 0)));

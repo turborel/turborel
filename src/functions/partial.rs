@@ -1,6 +1,6 @@
-//! \[DESIGN\] A set function computed by two groupings (RULES.md D341):
-//! its part of each group of the first, as bytes (`Partial`), and the
-//! parts of a group of the second taken in (`Merged`). The optimizer's
+//! \[DESIGN\] A set function computed by two groupings (RULES.md D341).
+//! The first gives its part of each group, as bytes (`Partial`), and the
+//! second takes in the parts of a group (`Merged`). The optimizer's
 //! rule for DISTINCT set functions (`optimizer/distinct_aggregates.rs`)
 //! groups by their arguments first, and a set function without DISTINCT
 //! of the same query is computed so.
@@ -32,13 +32,13 @@ const STATE: u8 = 0;
 /// The first byte of a part that is a result.
 const FINISHED: u8 = 1;
 
-/// The type of a part: a binary string of any length.
+/// The type of a part, a binary string of any length.
 pub(crate) const PART_TYPE: DataType = DataType::VarBinary { length: MAX_BINARY_LENGTH };
 
 /// How the set function `func` of result type `result` is computed in two
-/// groupings: by its state, or by its result of one group alone; none if
-/// its result cannot be held as a part, a value of a plug-in's type or one
-/// a table may keep apart, which bytes would name by its id alone.
+/// groupings, by its state or by its result of one group alone. None if
+/// its result cannot be held as a part, as a value of a plug-in's type or
+/// one a table may keep apart, which bytes would name by its id alone.
 pub(crate) fn split_of(func: &AggregateRef, result: &DataType) -> Option<Split> {
     if func.0.accumulator(result.clone()).write_state(&mut Vec::new()) {
         return Some(Split::State);
@@ -57,7 +57,7 @@ pub(crate) enum Split {
 }
 
 /// The part of the set function `func`, of result type `result`, of a
-/// group: of type `PART_TYPE`, never null.
+/// group. It is of type `PART_TYPE`, never null.
 pub(crate) struct Partial {
     /// The set function.
     pub(crate) func: AggregateRef,
@@ -87,8 +87,8 @@ pub(crate) fn part_acc(inner: Box<dyn Accumulator>) -> Box<dyn Accumulator> {
     Box::new(PartAcc(inner))
 }
 
-/// A part's value: the function's state, as `state` writes it after the
-/// tag given, or, if it writes none, the result `finished` gives, which
+/// A part's value. It is the function's state, as `state` writes it after
+/// the tag given, or, if it writes none, the result `finished` gives, which
 /// judges it as the function judges its result once [ISO/IEC 9075:1992
 /// §6.5 GR2b]. An accumulator's part and a column of states' are both
 /// made here, so they are the same bytes (RULES.md D1186).
@@ -105,7 +105,7 @@ pub(crate) fn part_value(state: impl FnOnce(&mut Vec<u8>) -> bool, finished: imp
     Ok(Value::Binary(Binary::new(out)))
 }
 
-/// The accumulator of a part: the function's own, given what it is.
+/// The accumulator of a part, which is the function's own, given what it is.
 struct PartAcc(Box<dyn Accumulator>);
 
 impl Accumulator for PartAcc {
@@ -140,8 +140,8 @@ impl Accumulator for PartAcc {
 }
 
 /// The set function `func`, of result type `result`, of the parts
-/// `Partial` gives of it: its states merged, in the order they come, or
-/// the result one gives.
+/// `Partial` gives of it. It is its states merged, in the order they come,
+/// or the result one gives.
 pub(crate) struct Merged {
     /// The set function.
     pub(crate) func: AggregateRef,
@@ -191,7 +191,7 @@ impl Accumulator for MergedAcc {
             | Value::Xml(_) => fail(Code::Corrupt, "[DESIGN] a part of a set function that is not one"),
         }
     }
-    /// A result held, after its tag; else its state, after its own.
+    /// A result held, after its tag. Else its state, after its own.
     fn write_state(&self, out: &mut Vec<u8>) -> bool {
         if let Some(v) = &self.result {
             out.push(FINISHED);
@@ -221,6 +221,6 @@ impl Accumulator for MergedAcc {
     }
 }
 
-// Unit tests: parts made and taken in (RULES.md R-TEST-1).
+// Unit tests of parts made and taken in (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
