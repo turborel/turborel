@@ -23,7 +23,8 @@ fn approximate_average() {
     for x in [1.0_f64, 2.0_f64] {
         avg.update(&Value::Approx(x)).unwrap();
     }
-    assert!(matches!(avg.finish(), Ok(Value::Approx(a)) if (a - 1.5_f64).abs() < f64::EPSILON));
+    let Ok(Value::Approx(a)) = avg.finish() else { panic!("AVG of doubles is a double") };
+    assert!((a - 1.5_f64).abs() < f64::EPSILON, "{a}");
 }
 
 /// The results of `function`'s accumulator of `result` fed `values`, at
