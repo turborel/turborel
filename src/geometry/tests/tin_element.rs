@@ -80,7 +80,15 @@ fn tin_element_stored_forms_round_trip() {
     let mut bad = Vec::new();
     bad.put_bytes(&[2_u8, 0]);
     assert_eq!(TIN_ELEMENT_TYPE.value(&mut Reader::new(&bad, "test")).unwrap_err().code, Code::Corrupt);
-    for damaged in [vec![1_u8], vec![1_u8, 0, 9], vec![1_u8, 2, 0], vec![1_u8, 1, 5, b'a'], vec![1_u8, 1, 1, 0xFF], vec![1_u8, 8, 0]] {
+    for damaged in [
+        vec![1_u8],
+        vec![1_u8, 0, 9],
+        vec![1_u8, 2, 0],
+        vec![1_u8, 1, 5, 0, b'a'],
+        vec![1_u8, 1, 1, 0, 0xFF],
+        vec![1_u8, 1, 1],
+        vec![1_u8, 8, 0],
+    ] {
         assert!(TIN_ELEMENT_TYPE.decode_record(&damaged, &t).is_none());
     }
     assert_eq!(Parts::of_value(&Value::Bool(true)).unwrap_err().code, Code::SyntaxRule);
@@ -117,4 +125,16 @@ fn a_control_contour_is_level_17_1_2() {
     assert_eq!(sloped.state, Some(SqlState::SPATIAL_INVALID_GEOMETRY));
     assert!(tin_element::element("control contour", 1, "c", &line([5.0_f64, 5.0_f64])).is_ok());
     assert!(tin_element::element("breakline", 1, "b", &line([1.0_f64, 2.0_f64])).is_ok());
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.1] a tag of 64
+/// characters is taken whatever their encoded length, and it reads back.
+/// Regression test. A tag's length was one octet, so 64 characters of
+/// four octets each were refused as a name too long.
+#[test]
+fn a_tag_of_wide_characters_fits_17_1_1() {
+    let wide = "\u{1F600}".repeat(tin_element::TAG_LENGTH);
+    let tagged = Parts { tag: Some(wide.clone()), ..Parts::default() };
+    let parts = Parts::of_value(&tagged.to_value().unwrap()).unwrap();
+    assert_eq!(parts.tag, Some(wide));
 }

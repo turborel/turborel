@@ -5,8 +5,9 @@
 //! It is built in as a kind of type of its own (RULES.md D53). Its value
 //! is a version octet and an octet of flags for the parts it has. Then
 //! come the parts it has, in order. The identifier is four octets, the
-//! type and the tag each follow an octet of their length, and the
-//! geometry's payload is last. The constructor function's value has no
+//! type and the tag each follow two octets of their length in UTF-8,
+//! little-endian, and the geometry's payload is last. A tag of 64
+//! characters may take 256 octets, so one octet would not hold it. The constructor function's value has no
 //! part and is the empty set [§17.1.1 Description 2]. The type has no
 //! ordering, so it is no key [§17.1.1].
 
@@ -28,6 +29,8 @@ pub const ST_TINELEMENT: &str = "ST_TINELEMENT";
 const VERSION: u8 = 1;
 /// The octets of the identifier.
 const ID_BYTES: usize = 4;
+/// The octets of a text part's length.
+const LENGTH_BYTES: usize = 2;
 /// The longest element type [§17.1.1].
 pub const TYPE_LENGTH: usize = 30;
 /// The longest tag [§17.1.1].
@@ -153,7 +156,8 @@ impl Parts {
             if flags & flag == 0 {
                 return Some(None);
             }
-            let (&n, after) = rest.split_first()?;
+            let (n, after) = rest.split_at_checked(LENGTH_BYTES)?;
+            let n = u16::from_le_bytes(n.try_into().ok()?);
             let (s, after) = after.split_at_checked(usize::from(n))?;
             rest = after;
             String::from_utf8(s.to_vec()).ok().map(Some)
@@ -210,7 +214,9 @@ impl Parts {
         }
         let name = kind.map(ElementKind::name);
         for part in [name, self.tag.as_deref()].into_iter().flatten() {
-            bytes.push(u8::try_from(part.len()).map_err(|_| spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§17.1.2", "a name too long"))?);
+            let length =
+                u16::try_from(part.len()).map_err(|_| spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§17.1.2", "a name too long"))?;
+            bytes.extend_from_slice(&length.to_le_bytes());
             bytes.extend_from_slice(part.as_bytes());
         }
         if let Some(g) = &self.geometry {
