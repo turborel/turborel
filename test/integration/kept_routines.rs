@@ -5,6 +5,9 @@
 //! does the one a SELECT ... INTO reads as its delta table (D792), and
 //! that SELECT ... INTO's query over it (D793).
 
+use std::sync::Arc;
+
+use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, Session};
 use turborel::value::{Decimal, Value};
 
@@ -73,6 +76,8 @@ fn a_kept_body_runs_with_each_calls_arguments() {
 #[test]
 fn a_body_that_reads_the_instant_takes_each_calls() {
     let (db, a) = defined();
+    let clock = Arc::new(FixedClock::at(1_000_000));
+    db.set_clock(Arc::clone(&clock) as Arc<dyn Clock>).unwrap();
     a.run(
         "CREATE PROCEDURE STAMP () MODIFIES SQL DATA
          BEGIN
@@ -84,10 +89,10 @@ fn a_body_that_reads_the_instant_takes_each_calls() {
     .unwrap();
     a.commit().unwrap();
     let b = db.session("A");
-    for _ in 0..3 {
+    for second in 2..=4 {
+        clock.set(second * 1_000_000);
         b.run("CALL STAMP()").unwrap();
         b.commit().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(2));
     }
     assert_eq!(rows(&a, "SELECT COUNT(DISTINCT WHEN_AT) FROM H WHERE W = 0"), ["3"]);
 }

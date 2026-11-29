@@ -14,7 +14,7 @@ use turborel::error::Code;
 use turborel::log::Log;
 use turborel::txn::LockWait;
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, until_waiting};
 use crate::isolation_anomalies::Slow;
 
 /// Rows of the table the visibility tests write.
@@ -114,7 +114,7 @@ fn a_reply_waits_for_the_commit_it_wrote_over() {
     let second = db.session("A");
     second.run("SET TRANSACTION ISOLATION LEVEL READ COMMITTED").unwrap();
     let waiting = thread::spawn(move || exec(&second, "UPDATE T SET V = V + 1 WHERE K = 1").map(drop));
-    thread::sleep(Duration::from_millis(50));
+    until_waiting(&db, 1);
     log.failing.store(true, Ordering::SeqCst);
     assert_eq!(first.commit().map_err(|e| e.code), Err(Code::InDoubt));
     assert_eq!(waiting.join().unwrap(), Err(Code::InDoubt), "it wrote over the commit in doubt");

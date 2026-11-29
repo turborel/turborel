@@ -220,7 +220,7 @@ fn a_sum_out_of_its_type_raises_at_its_statement() {
             b.rollback().unwrap();
             refused
         });
-        thread::sleep(Duration::from_millis(100));
+        until_waiting(&db, 1);
         a.commit().unwrap();
         assert_eq!(late.join().unwrap(), Some(Code::Data), "{escrow}");
         assert_eq!(exec(&a, "UPDATE T SET X = X + 10 WHERE ID = 1").err(), Some(Code::Data), "{escrow}");
