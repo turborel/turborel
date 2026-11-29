@@ -3552,86 +3552,97 @@ constants that keep each limit.
 #### D38. The memory budget, and spilling
 
 A server must bound its memory, and one budget over every cache bounds it
-without binding plug-ins to one page cache. Each database has one budget in
-bytes, MEMORY.BUDGET_BYTES. Pools reserve from it, a reservation past it is
-refused (SQLCODE -918), and so is a page wanted from a full pool. Plug-ins
-get the budget when registered. INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows
-each reservation to the database's owner. Admission is one atomic total.
-The list behind that view is kept in 64 shards chosen by each
-reservation's number, and a reservation's size is an atomic of its own
-entry, so sessions reserving, resizing and releasing at once take no
-database-wide lock. The view merges the shards in creation order. A
-single list took a fifth of thread time in waits for four to eight
-sessions of nearest-neighbour queries.
+without binding plug-ins to one page cache. Each database has one budget
+in bytes, MEMORY.BUDGET_BYTES. Pools reserve from it. A reservation past
+it is refused (SQLCODE -918), and so is a page wanted from a full pool.
+Plug-ins get the budget when they are registered.
+INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows each reservation to the
+database's owner.
 
-Undo is never refused by the budget, because a refusal would damage a table
-(D19). A failed statement's undo and a ROLLBACK reserve what they need even
-past the limit.
+Admission is one atomic total. The list behind the view is kept in
+`SHARDS` (64) shards, chosen by each reservation's number, and a
+reservation's size is an atomic of its own entry (`src/memory.rs`). So
+sessions that reserve, resize and release at once take no lock of the
+whole database. The view merges the shards in the order the reservations
+were made.
 
-An operator holding rows keeps up to its work grant in memory (D298),
-then spills to a temporary pager file whose buffer pool is its area. Areas come
-from the `Spill` extension point. A spill file's creation isn't made
-durable, because nothing reads it after a crash. Spill files live in `tmp/`
-of a database's directory, cleared at open, and pass through encodings
-while the database encrypts anything (D48). A spilled row's large objects
-and XML values are named by what keeps them, not copied (D79).
+Undo is never refused by the budget, since a refusal would damage a
+table (D19). A failed statement's undo and a ROLLBACK reserve what they
+need, even past the limit.
 
-Spilling keeps the orders the planner relies on. A sort is a stable external
-merge (`exec/sort/`). A hash join is partitioned (Grace), and grouping,
-DISTINCT, EXCEPT and INTERSECT partition likewise, up to
-SPILL.PARTITION_DEPTH times. Past that they keep keys in a spill-area table,
-or make a partition in passes.
+An operator that holds rows keeps up to its work grant in memory (D298).
+It then spills to a temporary pager file whose buffer pool is its area.
+Areas come from the `Spill` extension point. A spill file's creation is
+not made durable, since nothing reads it after a crash. Spill files live
+in `tmp/` of a database's directory, cleared at open, and pass through
+encodings while the database encrypts anything (D48). A spilled row's
+large objects and XML values are named by what keeps them, not copied
+(D79).
 
-Everything else a statement or transaction holds is bounded the same way.
-Held rows and kept maps spill (`spill/list.rs`, `spill/map.rs`,
+Spilling keeps the orders the planner relies on. A sort is a stable
+external merge (`exec/sort/`). A hash join is partitioned (Grace), and
+grouping, DISTINCT, EXCEPT and INTERSECT partition likewise, up to
+SPILL.PARTITION_DEPTH times. Past that they keep keys in a table of the
+spill area, or make a partition in passes.
+
+Everything else that a statement or a transaction holds is bounded the
+same way. Held rows and kept maps spill (`spill/list.rs`, `spill/map.rs`,
 `exec/held.rs`). A transaction tracks up to TRANSACTIONS.TRACKED_ROWS rows
-for its commit's check and then counts every row, which may refuse a commit
-needlessly. Its changes and garbage are held to TRANSACTIONS.HELD_BYTES.
-Recovery uses the same lists.
+for its commit's check, and then counts every row, which may refuse a
+commit needlessly. Its changes and garbage are held to
+TRANSACTIONS.HELD_BYTES. Recovery uses the same lists.
 
 #### D39. Directions for extensibility
 
 As with engines and index methods, the core fixes the protocols between
-components, and implementations are replaceable. The server's wire protocol
-is a plug-in (`server::Protocol`, D42), and data types beyond the standard
-are plug-ins through `SqlType` (D53).
+components, and the implementations are replaceable. The server's wire
+protocol is an extension point (`server::Protocol`, D42), and data types
+beyond the standard are plug-ins through `SqlType` (D53).
 
 #### D40. Diagnostics are typed events to a pluggable sink
 
 A server's operators need to know what the database did and what went
-wrong, in a form a program can route and filter. A library's host needs the
-same without parsing text. The database reports typed events
+wrong, in a form a program can route and filter. A library's host needs
+the same without parsing text. The database reports typed events
 (`diagnostics::Event`) to a `Diagnostics` plug-in set with
 `Database::set_diagnostics`, and by default they are dropped.
 DIAGNOSTICS.LEVEL filters them.
 
-Events cover the database's life, its own failures, statements slower than
-DIAGNOSTICS.SLOW_STATEMENT_MS, and through `Database::tell`, the server's
-listening, failed logins and refused connections. Anything that may flood
-is reported at most once a minute, counted. A failure of a statement's own
-SQL goes to its client and isn't an event.
+Events cover these:
 
-No lock is held while delivering. An event carries no row data except a slow
-statement's text, and no wall-clock time. A sink never calls back into the
-database. `Event` is non-exhaustive, so a sink takes events added later.
+- the database's life and its own failures;
+- statements slower than DIAGNOSTICS.SLOW_STATEMENT_MS;
+- through `Database::tell`, the server's listening, failed logins and
+  refused connections.
+
+Anything that may flood is reported at most once a minute, with a count.
+A failure of a statement's own SQL goes to its client, and is not an
+event.
+
+No lock is held while an event is delivered. An event carries no row data
+except a slow statement's text, and no wall-clock time. A sink never calls
+back into the database. `Event` is non-exhaustive, so a sink takes events
+added later.
 
 #### D41. Table settings are options an engine declares for its tables
 
-What suits one table doesn't suit every table, and an engine knows best
+What suits one table does not suit every table, and an engine knows best
 which of its choices a table may make. Each engine declares its tables'
-options (`StorageEngine::table_options`), and any other plug-in may declare
-options of every table (`Database::declare_table_option`). Index methods
-and plug-ins do the same for indexes. Each option is declared once.
+options (`StorageEngine::table_options`), and any other plug-in may
+declare options of every table (`Database::declare_table_option`). Index
+methods and plug-ins do the same for indexes. Each option is declared
+once.
 
-A table reopened with an option no plug-in declares keeps it as written,
-listed as NOT DECLARED, so a plug-in registered late or gone never stops a
-database opening.
+A table opened again with an option that no plug-in declares keeps it as
+written, listed as NOT DECLARED. So a plug-in registered late, or gone,
+never stops a database from opening.
 
-Options are set by `CREATE TABLE ... USING engine WITH (...)`, `ALTER TABLE
-... SET (...)` and `ALTER TABLE ... USING engine`. An in-place change reaches
-storage once published, never before commit. A rebuild copies the rows into
-a new storage generation (D33). INFORMATION_SCHEMA.TABLE_OPTIONS and
-INDEX_OPTIONS list them.
+Options are set by `CREATE TABLE ... USING engine WITH (...)`,
+`ALTER TABLE ... SET (...)` and `ALTER TABLE ... USING engine`. An
+in-place change reaches storage once it is published, never before
+commit. A rebuild copies the rows into a new generation of storage
+(D33). INFORMATION_SCHEMA.TABLE_OPTIONS and INFORMATION_SCHEMA.INDEX_OPTIONS
+list them.
 
 #### D42. The server has three modes over one core
 
