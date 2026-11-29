@@ -169,15 +169,15 @@ impl Parser {
     /// `<schema-resolved user-defined type name>` | `<specific routine
     /// designator>` [ISO/IEC 9075-2:2023 §12.3] | \[EXTENSION\] XML SCHEMA
     /// `<registered XML Schema name>` [ISO/IEC 9075-14:2006 draft §4.7.1,
-    /// §5.2] | \[EXTENSION\] XQUERY MODULE `<XQuery module name>`, of
-    /// those implemented. A
-    /// character set or translation is read, its name left empty.
+    /// §5.2] | \[EXTENSION\] XQUERY MODULE `<XQuery module name>` |
+    /// CHARACTER SET `<character set name>` of SQL_TEXT, of those
+    /// implemented. Another character set or a translation is read, its
+    /// name left empty.
     fn object_name(&mut self) -> Result<ObjectName> {
         self.expect_kw(kw::ON)?;
-        let at = self.here();
-        // A character set or translation: refused as the statement ends.
-        if self.character_set_object()? {
-            return Ok((TableName { auth: None, ident: String::new(), at }, PrivilegeObject::Domain, None, None));
+        // A character set, or a translation, refused as the statement ends.
+        if let Some(name) = self.character_set_object()? {
+            return Ok((name, PrivilegeObject::CharacterSet, None, None));
         }
         let object = if self.is_word(XML_NAME) && self.next_is_kw(kw::SCHEMA) {
             // [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.7.1] XML SCHEMA

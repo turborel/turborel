@@ -1,10 +1,11 @@
 //! [ISO/IEC 9075:1992 §5.3, §5.4, §10.4, §10.5, §11.1, §11.28-§11.33,
-//! §11.36, §16.3; ISO/IEC 9075-2:2023 §10.7, §11.43] Character sets,
+//! §11.36, §16.3; ISO/IEC 9075-2:2023 §10.7, §11.43, §12.3] Character sets,
 //! collations and translations: their grammar, read in full. SQL-92 that
 //! names a character set but SQL_TEXT, the one there is, or a translation
 //! is refused as valid but never implemented (SQLCODE -900, RULES.md D32),
 //! and SQL that breaks their Format is a syntax error. Naming SQL_TEXT is
-//! taken, and a collation's clauses are read for the binder.
+//! taken, USAGE on it granted and revoked, and a collation's clauses are
+//! read for the binder.
 
 use super::Parser;
 use crate::ast::{CollationDefinition, SqlStatement, TableName, ValueExpression};
@@ -270,28 +271,32 @@ impl Parser {
         Ok(Some(SqlStatement::Commit))
     }
 
-    /// [ISO/IEC 9075:1992 §11.36] `<object name>` of COLLATION `<collation
-    /// name>`, CHARACTER SET `<character set name>` or TRANSLATION
-    /// `<translation name>`, after ON, if one is next: read, the privilege on
-    /// it refused at the statement's end (SQLCODE -900), but USAGE on
-    /// SQL_TEXT.
-    pub(super) fn character_set_object(&mut self) -> Result<bool> {
+    /// [ISO/IEC 9075-2:2023 §12.3] `<object name>` of CHARACTER SET
+    /// `<character set name>` or TRANSLATION `<transliteration name>`, after
+    /// ON, if one is next: SQL_TEXT's name, of INFORMATION_SCHEMA, its
+    /// privilege granted or revoked as any other's (RULES.md D1445); another
+    /// character set or a translation read, the privilege on it refused at
+    /// the statement's end (SQLCODE -900), its name left empty.
+    pub(super) fn character_set_object(&mut self) -> Result<Option<TableName>> {
         let at = self.here();
         if self.is_kw(kw::CHARACTER) && self.next_is_kw(kw::SET) {
             self.advance();
             self.advance();
             let name = self.character_set_name()?;
+            if is_sql_text(&name) {
+                return Ok(Some(TableName { auth: Some(ITS_SCHEMA.to_owned()), ident: SQL_TEXT.to_owned(), at }));
+            }
             let refused = never(at, &format!("a privilege on the character set {name}"));
             self.refuse_later(refused);
-            return Ok(true);
+            return Ok(Some(TableName { auth: None, ident: String::new(), at }));
         }
         if self.accept_kw(kw::TRANSLATION) {
             let name = self.qualified_name()?;
             let refused = never(at, &format!("a privilege on the translation {name}"));
             self.refuse_later(refused);
-            return Ok(true);
+            return Ok(Some(TableName { auth: None, ident: String::new(), at }));
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// [ISO/IEC 9075:1992 §6.7] `<form-of-use conversion>` ::= CONVERT (

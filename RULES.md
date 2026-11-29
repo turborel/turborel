@@ -918,7 +918,10 @@ as the core of its verification approach (§8).
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
-| D1445 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
+| D1445 | A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable |
+| D1446 | SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE |
+| D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
+| D1448 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
 
 ### The project
 
@@ -12140,7 +12143,7 @@ numbers, CHAR_LENGTH, OCTET_LENGTH, UPPER, LOWER and EXTRACT have one
 type (D1320). Strings of a dictionary are folded or
 counted once an entry. A function that may warn gives a vector only
 if no row warns, and is else called as a row's evaluation calls it
-(D1445).
+(D1448).
 
 #### D364. A sort orders rows by one string of bytes made of their keys, by radix sort if it is short, and merges its runs by a tree of losers
 
@@ -30053,7 +30056,191 @@ host and before none, groups that overlap a loop and characters past
 ASCII, from the text's start and past it. A mutation lets a loop stand
 before a literal it does not stop at.
 
-#### D1445. UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string
+#### D1445. A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable
+
+GRANT and REVOKE of USAGE ON CHARACTER SET were refused as never
+implemented (SQLCODE -900), SQL_TEXT's among them. Now one of SQL_TEXT,
+named alone or of INFORMATION_SCHEMA, is made [ISO/IEC 9075-2:2023
+§12.2, §12.3, §12.7] (`db/character_sets.rs`). Another character set and
+a translation stay refused (D32).
+
+PUBLIC holds USAGE on SQL_TEXT of the grantor "_SYSTEM" not grantable,
+as ISO/IEC 9075-2:2023 §10.5 SR2 grants it. ISO/IEC 9075:1992 §10.4 SR2
+granted it WITH GRANT OPTION, and USAGE_PRIVILEGES showed it so. The
+newer text prevails (D32), so `definition/characters.rs`'s `usage` now
+shows it not grantable.
+
+So no user holds the privilege grantably. A GRANT of it identifies no
+privilege its grantor may grant, grants nothing and completes with the
+warning SQLSTATE 01007 [§12.2 GR9, GR10], whoever its grantor and
+grantees, WITH GRANT OPTION or not, by ALL PRIVILEGES or USAGE. No grant
+of it is ever made but PUBLIC's, so a REVOKE of it identifies none,
+revokes nothing and completes with the warning 01006 [§12.7 GR12ai], with
+RESTRICT, CASCADE or GRANT OPTION FOR. Neither changes the catalog, so
+nothing of them is kept in the checkpoint's image and the image's format
+is unchanged. Both refuse another privilege, and REVOKE the HIERARCHY
+OPTION FOR, as SQLCODE -103 [§12.3 SR4a, §12.7 SR1b]. The Access Rules
+that need USAGE on SQL_TEXT, of a `<character set specification>` [§10.5
+AR1] and of a GRANT or REVOKE [§12.2 AR1, §12.7 AR1a], hold by PUBLIC's
+privilege, and no statement checks them.
+
+A GRANT or REVOKE was looked up as a table's while the session held a
+declared local temporary table, so one of any other object, a sequence
+generator's among them, was refused. Now only one of a table or view is
+(`db/declared.rs`).
+
+The integration tests grant USAGE on SQL_TEXT as a schema's owner, a
+user and the database's owner, to a user and PUBLIC, by ALL PRIVILEGES
+and WITH GRANT OPTION, and in a schema definition, and revoke it with
+RESTRICT, CASCADE and GRANT OPTION FOR, each warned of and
+USAGE_PRIVILEGES left showing PUBLIC's alone, not grantable. They grant
+and revoke USAGE on a sequence generator and on SQL_TEXT while a
+declared table is held. The manual's examples run as printed. Mutations
+show PUBLIC's privilege grantable, complete a GRANT with no warning, and
+look up every GRANT as a table's while a declared table is held.
+
+#### D1446. SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE
+
+The `<similar predicate>` [ISO/IEC 9075-2:2023 §8.6] matches a regular
+expression of its own syntax, which no other part of turborel reads. A
+matcher of its own would have needed the bounds D61 gives LIKE_REGEX's
+again, a time linear in the value, a limit on the program's size and a
+large object read a chunk at a time, and would have been slower than
+the automata D1188 and D1444 built. Translating a pattern to the text of
+an XQuery one would have needed every character escaped as XQuery reads
+it, and a pattern's errors then reported as XQuery's.
+
+So a pattern is read by a parser of its own (`regex/similar/read.rs`),
+one method a production of §8.6's Format, into the tree `regex/parse.rs`
+reads an XQuery pattern into, and compiled and matched as LIKE_REGEX's
+are (`regex/similar.rs`). `%` is any character any number of times, `_`
+any one, a bracket one set of characters, a character set identifier
+the set GR7 gives it, and the whole is anchored at the value's ends, as
+GR8 asks for an element of the language equal to the whole value. The
+parser raises the standard's own errors, 2201B of a pattern that is no
+`<regular expression>`, 22019, 2200C and 2200B of the escape [GR2,
+GR3], and SQLCODE -900 of what is past the matcher's bounds.
+
+The Format is read as it is written. `a|`, `()` and `a**` are no
+regular expressions, nor is `{0}`, as SR8 makes a low value positive. A
+repeat factor's upper limit of no high value is of the value's length
+[GR6c], which no value passes, so it is a loop of no most.
+
+GR8 compares an element of the language with the value under the
+predicate's collation, and under PAD SPACE, the default's pad, a value
+equals one with spaces added at its end. So under such a collation the
+tree ends with a loop of spaces, which takes a value's own, and the
+value is matched with spaces added past its end, one for each
+instruction of the program but that loop's that takes a space. That is
+enough. A shortest way through the program to its match takes no
+instruction twice, so it reads no more added spaces than there are such
+instructions. A pattern that takes no space adds none, and a value is
+matched in place.
+
+GR5a orders a range by the collation, and a collation that compares
+other than one character with one, as CASE_INSENSITIVE or UNICODE does,
+would need ranges of sort keys the tree cannot hold. Which collations
+SIMILAR may be under is implementation-defined (IA061), so it is
+UCS_BASIC and SQL_TEXT of either pad, a range of code points, and any
+other is SQLCODE -103.
+
+The `<normalized predicate>` [§8.12] is the same choice made smaller.
+Its forms are those of the Unicode Normalization Algorithm XQuery's
+fn:normalize-unicode already runs (`xquery/library/normalize.rs`), so a
+value is in a form if that function gives it back, and SQL and XQuery
+agree on every string. A string of ASCII is in every form and is not
+normalized at all.
+
+SIMILAR, NORMALIZED and the normal forms are no key words of SQL-92, so
+each stays an identifier, as LIKE_REGEX does. SIMILAR is the
+predicate's only before TO, a normal form only between IS \[NOT\] and
+NORMALIZED, so a column of any of those names is read as before, in a
+WHERE clause and as a simple CASE's `<when operand>` too.
+
+Unit tests read each form of a pattern's language, a bracket's sets,
+each pattern the Format refuses, each error of the escape and the
+padding, of a string and of a text read by position. Integration tests
+run both predicates in WHERE clauses, select lists, a join on a column
+of patterns, a simple CASE's `<when operand>`s with NOT and without, of
+CHAR columns, under UCS_BASIC of NO PAD and of large objects, and each
+refusal. Mutations drop the anchor at the value's end, the added
+spaces, and the test of the form.
+
+#### D1447. A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not
+
+The known functional dependencies took every subquery, and every
+EXISTS, quantified comparison, UNIQUE and MATCH, as not deterministic.
+So `SELECT ID, (SELECT MAX(ID) FROM DEPT) FROM STAFF` had no primary
+key, all its columns its preferred candidate key, and a derived table's
+column of such a subquery was no column a grouped query over it could
+reference. But a computed column is determined by the columns its
+expression reads if the expression contains no potential source of
+non-determinism [ISO/IEC 9075-2:2023 §4.26.15], and §9.16 SR1 names
+those sources. A subquery is none of them. It is one only if its query
+holds one.
+
+Now a subquery is judged by its outer expressions and by a walk of its
+bound plan (`binder/dependencies/determinism.rs`), at every node and
+into the subqueries nested there. It is not deterministic if a node is
+OFFSET or FETCH FIRST [SR1ad, SR1ae], row pattern recognition [SR1x], a
+polymorphic table function [SR1an] or JSON_TABLE [SR1u]; a window
+function of SR1c's kinds or of a ROWS frame, or of a row pattern
+[SR1aa]; ANY_VALUE, ARRAY_AGG, which ARRAY of a query is made of, and
+LISTAGG [SR1ap, SR1l, SR1ar, SR1as], or MIN, MAX, COLLECT, FUSION and
+INTERSECTION of values based on a character string, a user-defined type
+or a datetime with time zone [SR1ao, SR1o, SR1aq]; a grouping column,
+or DISTINCT, or UNION but UNION ALL, EXCEPT or INTERSECT, of a column of
+such a type [SR1ac, SR1ab, SR1ag]; or an expression that is not
+deterministic. A view and a WITH query are bound into the plan as their
+queries, so what they hold is found [SR1p, SR1q]. The set functions are
+named by the list the CHECK constraint's rule reads
+(`binder/expression.rs`), and the types by the one predicate a grouped
+query's dependent column in a constraint is judged by
+(`binder/invariant.rs`), which now counts a structured type among the
+user-defined types it names.
+
+What the walk cannot judge is taken as possibly non-deterministic,
+never the other way. That is a column whose declared type the plan does
+not show where the type decides, a system table, whose rows are made as
+the statement runs, a recursive query (IA204), a transition table and
+the data change delta table it holds [SR1r], GRAPH_TABLE, whose paths a
+search may choose, and a judgment more than `MAX_JUDGED_DEPTH` levels
+deep (R-CF-6). A column functionally dependent on the grouping columns
+is kept as ANY_VALUE keeps a value (`functions/any_value.rs`), so it is
+judged as ANY_VALUE is, though SR1ac names only such a column of the
+types above.
+
+An expression is judged as it was, as a value of one row. A function
+call is deterministic as its function says (D133), a routine's
+invocation as its routine is declared [SR1am], NEXT VALUE FOR is not
+[SR1e]. The binder makes a constant of the statement's instant [SR1j]
+and of CURRENT_USER and the other values of the SQL-session [SR1a], and
+what depends on the SQL-session's time zone [SR1d, SR1i, SR1k, SR1ah]
+is one value through a statement. A dependency is one of the rows of a
+result, so these are one value in each, as a parameter is. GREATEST,
+LEAST and the SQL/JSON query operators are functions whose equal
+arguments give equal values [SR1f, SR1g, SR1h], so a column of one is
+determined by its arguments' columns (IE015), as before. The order
+rows are read in is what nothing fixes, and the sources the walk finds
+are those whose value depends on it, or on a routine or a draw.
+
+The rule reorders nothing. The callers are the dependencies of a
+computed column [§4.26.15], of an equality's comparand [§4.26.12 notes
+68, 69], of an outer join's condition [§4.26.7] and of a collection
+derived table's collections [§4.26.8], strict ones too (D1201). The
+optimizer's rules read only what those give, a dependency that holds,
+and unnesting judges what it moves by its own rule (D318).
+
+The integration tests describe the key of a query of each deterministic
+kind of subquery, scalar, correlated, EXISTS, IN, DISTINCT, grouping and
+UNION ALL of numbers, RANK, and a view and a WITH query of none, and of
+a subquery of each source SQL writes, the item of SR1 named. The unit
+tests judge the nodes only the optimizer makes, the types a choice
+shows, and the depth past which nothing is judged. Mutations take OFFSET
+as deterministic, UNION as UNION ALL, every set function as choosing
+nothing and every window function as fixed.
+
+#### D1448. UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string
 
 SQL-92 folded the simple Latin letters alone [ISO/IEC 9075:1992 §6.7
 GR2c], and so did UPPER and LOWER, a byte at a time. SQL:2023 replaces

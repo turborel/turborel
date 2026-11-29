@@ -1,8 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §8.7, §6.31, §6.33] What matches an XQuery regular
 //! expression (`regex.rs`): the `<regex like predicate>`, as a function of
 //! BOOLEAN that `Cond::Value` judges; OCCURRENCES_REGEX, POSITION_REGEX and
-//! SUBSTRING_REGEX (`regex/search.rs`); and TRANSLATE_REGEX
-//! (`regex/translate.rs`).
+//! SUBSTRING_REGEX (`regex/search.rs`); TRANSLATE_REGEX
+//! (`regex/translate.rs`); and the `<similar predicate>` [§8.6]
+//! (`regex/similar.rs`).
 //!
 //! A subject may be a character large object, read a chunk at a time and
 //! never held whole (RULES.md D79); SUBSTRING_REGEX and TRANSLATE_REGEX of
@@ -20,12 +21,14 @@
 
 mod entries;
 mod search;
+mod similar;
 mod subject;
 mod translate;
 
 use std::sync::{Arc, Mutex};
 
 pub use search::{OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX};
+pub use similar::{SIMILAR, SimilarTo};
 pub use translate::TRANSLATE_REGEX;
 
 use super::strings::{character, text};

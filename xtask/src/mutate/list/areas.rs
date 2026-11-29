@@ -101,6 +101,7 @@ mod set_types;
 mod shared_chunks;
 mod shared_lines;
 mod shared_work;
+mod similar;
 mod skipping;
 mod sorts;
 mod spilled_joins;
@@ -125,7 +126,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 36] {
+pub fn core() -> [&'static [Mutation]; 37] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -135,6 +136,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::READERS,
         &super::READS,
         &super::COLLATIONS,
+        &super::character_sets::CHARACTER_SETS,
         &super::TAILORINGS,
         &super::sql2023::SQL2023,
         &super::regex::REGEX,
@@ -383,7 +385,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 13] {
+fn grouping() -> [&'static [Mutation]; 14] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -398,6 +400,7 @@ fn grouping() -> [&'static [Mutation]; 13] {
         &reopened::REOPENED,
         &liveness::LIVENESS,
         &logins::LOGINS,
+        &similar::SIMILAR,
     ]
 }
 

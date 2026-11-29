@@ -140,7 +140,7 @@ fn starts_at(reader: &mut crate::value::lob::LobReader<'_>, at: u64) -> Result<b
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR7d] `lob`, a character large object, with
 /// each character that has a case in upper case if `upper`, else in lower
-/// case, as of a character string (RULES.md D1445); written a chunk at a
+/// case, as of a character string (RULES.md D1448); written a chunk at a
 /// time, to `temp` past one. A folded character may take more octets, or
 /// more characters, than its source, so the result may be longer.
 ///

@@ -88,11 +88,13 @@ fn translations_columns() -> Vec<ColumnDesc> {
     columns.ids("TRANSLATION_SOURCE", false).done()
 }
 
-/// [ISO/IEC 9075:1992 §10.4 SR2, §11.30 SR4] The usage privileges on the
-/// character set and collation: the character set's PUBLIC's WITH GRANT
-/// OPTION, the collation's PUBLIC's, both of the grantor "_SYSTEM".
+/// [ISO/IEC 9075-2:2023 §10.5 SR2, §11.43 GR2] The usage privileges on
+/// the character set and collation: PUBLIC's of each, of the grantor
+/// "_SYSTEM", neither grantable. SQL-92 granted the character set's WITH
+/// GRANT OPTION [ISO/IEC 9075:1992 §10.4 SR2], and the newer text prevails
+/// (RULES.md D32, D1445).
 pub(in crate::system) fn usage() -> [(&'static str, bool); 2] {
-    [("CHARACTER SET", true), ("COLLATION", false)]
+    [("CHARACTER SET", false), ("COLLATION", false)]
 }
 
 /// The name of the character set and collation.

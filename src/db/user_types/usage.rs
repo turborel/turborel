@@ -342,6 +342,7 @@ impl State {
             PrivilegeObject::Table
             | PrivilegeObject::Domain
             | PrivilegeObject::Collation
+            | PrivilegeObject::CharacterSet
             | PrivilegeObject::Sequence
             | PrivilegeObject::Module
             | PrivilegeObject::Graph

@@ -18,6 +18,7 @@ mod information;
 mod literals;
 mod monitoring;
 mod partitioning;
+mod privileges;
 mod uuids;
 mod vector;
 mod xml;

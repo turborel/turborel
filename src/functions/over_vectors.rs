@@ -23,7 +23,7 @@ pub(super) enum Lengths {
     /// Any, of the fold registered, which cuts nothing.
     Any,
     /// Each string's own, of a fold bound to a declared type, whose call
-    /// cuts a longer one (RULES.md D1445).
+    /// cuts a longer one (RULES.md D1448).
     Kept,
 }
 

@@ -473,6 +473,7 @@ impl State {
     fn grant(&mut self, auth: &str, schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
         let on_object = match p.object {
             PrivilegeObject::Collation => Some(self.grant_collation_usage(auth, p)),
+            PrivilegeObject::CharacterSet => Some(Self::grant_character_set_usage(p)),
             PrivilegeObject::Domain => Some(self.grant_usage(auth, schema, p)),
             PrivilegeObject::Sequence => Some(self.grant_sequence_usage(auth, schema, p)),
             PrivilegeObject::Module => Some(self.grant_on_module(auth, schema, p)),

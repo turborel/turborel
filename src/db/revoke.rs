@@ -167,13 +167,14 @@ impl Abandoned {
 
 impl State {
     /// REVOKE `r` by `auth`, its names in schema `schema`, of an object
-    /// other than a table or view. That is a collation, a domain, a sequence
-    /// generator, a module, a model, a type, a routine, a property graph, a
-    /// registered XML Schema or a registered XQuery module, each as its own
-    /// revoke takes it. None of a table or view.
+    /// other than a table or view. That is a collation, a character set, a
+    /// domain, a sequence generator, a module, a model, a type, a routine, a
+    /// property graph, a registered XML Schema or a registered XQuery
+    /// module, each as its own revoke takes it. None of a table or view.
     fn revoke_of_other(&mut self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Option<Result<Defined>> {
         let revoked = match r.object {
             PrivilegeObject::Collation => self.revoke_collation_usage((auth, schema), r),
+            PrivilegeObject::CharacterSet => Self::revoke_character_set_usage(r).or_at(r.table.at),
             PrivilegeObject::Domain => self.revoke_usage((auth, schema), r).or_at(r.table.at),
             PrivilegeObject::Sequence => self.revoke_sequence_usage((auth, schema), r).or_at(r.table.at),
             PrivilegeObject::Module => self.revoke_on_module((auth, schema), r).or_at(r.table.at),

@@ -1,5 +1,5 @@
 //! UPPER and LOWER of every character that has a case [ISO/IEC 9075-2:2023
-//! §6.33 GR7] (RULES.md D1445), of character strings and large objects,
+//! §6.33 GR7] (RULES.md D1448), of character strings and large objects,
 //! read row by row and by batches; a fold longer than its type cut with
 //! the warning 01004, or refused where it is stored too long; and an index
 //! of a fold, and DISTINCT values of one, keyed by the full fold.
@@ -121,7 +121,7 @@ fn a_fold_stored_too_long_is_refused_9_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7d] RULES.md D92,
-/// D1445 an index of UPPER(NAME) is keyed by the full fold, so a probe
+/// D1448 an index of UPPER(NAME) is keyed by the full fold, so a probe
 /// finds `straße` by `STRASSE` and `éclair` by `ÉCLAIR`, the rows a scan
 /// finds; and DISTINCT values of UPPER(NAME) are one of each word.
 #[test]

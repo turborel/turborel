@@ -9,6 +9,7 @@ mod bigint;
 mod bounded;
 mod call_floor;
 mod case_folding;
+mod character_sets;
 mod check_rebind;
 mod cli;
 mod client;

@@ -45,7 +45,7 @@ fn the_registered_fold_cuts_nothing() {
     assert!(!f.warns());
 }
 
-/// Verifies: [DESIGN] RULES.md D1445 a call bound to a declared type is
+/// Verifies: [DESIGN] RULES.md D1448 a call bound to a declared type is
 /// bound to one fold of that type, the same each time, another of another
 /// type, and a bound fold binds no further.
 #[test]

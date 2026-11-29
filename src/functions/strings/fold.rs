@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.33 SR9, GR7] `<fold>`, UPPER and LOWER, which
 //! fold every character that has a case in the one character set, SQL_TEXT,
-//! to its upper or its lower case \[GR7d\] (RULES.md D1445). SQL-92 folded
+//! to its upper or its lower case \[GR7d\] (RULES.md D1448). SQL-92 folded
 //! the simple Latin letters alone [ISO/IEC 9075:1992 §6.7 GR2c], and the
 //! newer edition prevails.
 //!
@@ -36,7 +36,7 @@ use crate::value::{DataType, Value, cast_warned};
 use crate::xquery::library::unicode::{Map, Table};
 
 /// \[GR7d\] `s` with each character that has a case in upper case if
-/// `upper`, else in lower case, by its full case mapping (RULES.md D1445). A
+/// `upper`, else in lower case, by its full case mapping (RULES.md D1448). A
 /// character of ASCII maps within ASCII, so a string of ASCII alone folds
 /// a byte at a time, as long as it was.
 ///

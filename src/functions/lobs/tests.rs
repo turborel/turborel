@@ -163,7 +163,7 @@ fn a_fold_is_written_a_chunk_at_a_time() {
     assert_eq!(fold(&lob, true, None).unwrap_err().code, Code::Unsupported);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7d] RULES.md D1445 a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7d] RULES.md D1448 a
 /// fold of a character large object of chunks of one to five octets folds
 /// each chunk's characters, and characters that fold to more characters,
 /// or more octets, make a longer large object.

@@ -15,7 +15,7 @@ use std::sync::{Arc, Weak};
 use super::constraints::Within;
 use super::schema::constraint_index_name;
 use super::{Completion, Session, State, rule};
-use crate::ast::{PrivilegeDefinition, RevokeStatement, SchemaStatement, TableDefinition};
+use crate::ast::{PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaStatement, TableDefinition};
 use crate::catalog::{Catalog, IndexDesc, QualifiedName, TableDesc, TemporaryKind, module_of_schema};
 use crate::error::{At, Result};
 use crate::lexer::kw;
@@ -72,7 +72,10 @@ impl Session {
             return Ok(());
         }
         match statement {
-            SchemaStatement::Grant(PrivilegeDefinition { table, .. }) | SchemaStatement::Revoke(RevokeStatement { table, .. }) => {
+            // Of a table or view alone: a domain's, a character set's and the
+            // rest name no table.
+            SchemaStatement::Grant(PrivilegeDefinition { table, object: PrivilegeObject::Table, .. })
+            | SchemaStatement::Revoke(RevokeStatement { table, object: PrivilegeObject::Table, .. }) => {
                 st.object(object).map(|_| ()).or_at(table.at)
             }
             SchemaStatement::View(v) => st.describe_view((&object.auth, schema), v).map(|_| ()).or_at(v.name.at),
@@ -103,6 +106,8 @@ impl Session {
             | SchemaStatement::XmlSchema(_)
             | SchemaStatement::XQueryModule(_)
             | SchemaStatement::AlterXQueryModule(_)
+            | SchemaStatement::Grant(_)
+            | SchemaStatement::Revoke(_)
             | SchemaStatement::Role(_) => Ok(()),
         }
     }

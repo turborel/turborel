@@ -419,9 +419,10 @@ SELECT ID,
 ```
 
 A simple CASE's WHEN may also be the second part of a predicate, its
-first part the CASE's value. It may be a comparison such as `> 8000`, BETWEEN, IN,
-LIKE, IS NULL, a quantified comparison or MATCH, with NOT where the
-predicate takes one. Values and predicates mix in one list. The CASE's
+first part the CASE's value. It may be a comparison such as `> 8000`,
+BETWEEN, IN, LIKE, SIMILAR, IS NULL, IS NORMALIZED, a quantified
+comparison or MATCH, with NOT where the predicate takes one. Values and
+predicates mix in one list. The CASE's
 value may be a row, such as `(A, B)`, compared with rows, and a pair of
 datetimes is compared by OVERLAPS, every WHEN then being OVERLAPS.
 
@@ -439,6 +440,23 @@ SELECT ID,
             2 | top    | late
             3 | mid    | late
             4 | unpaid | early
+(4 rows)
+```
+
+```sql
+SELECT ID,
+       CASE NAME WHEN SIMILAR TO '(Ada|Grace)' THEN 'pioneer' WHEN NOT SIMILAR TO '%a' THEN 'not -a' ELSE 'ends in a' END AS KIND,
+       CASE NAME WHEN IS NOT NFC NORMALIZED THEN 'mixed' ELSE 'NFC' END AS FORM
+  FROM STAFF ORDER BY ID;
+```
+
+```
+           ID | KIND      | FORM
+--------------+-----------+-------
+            1 | pioneer   | NFC
+            2 | pioneer   | NFC
+            3 | not -a    | NFC
+            4 | ends in a | NFC
 (4 rows)
 ```
 
