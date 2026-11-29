@@ -17,7 +17,7 @@ use crate::binder::gql::Graph;
 use crate::catalog::{ElementKind, ElementTableDesc, qualified_identifier};
 use crate::db::Session;
 use crate::error::{Code, Result, SqlError};
-use crate::value::{DataType, Value};
+use crate::value::{DataType, Decimal, Value};
 
 /// The condition on an open graph's row, column `column`, of the element
 /// of identity parameter `param`.
@@ -226,8 +226,8 @@ impl Session {
         }
         let (p, _) = params(&[id_value(id)]);
         let (_, rows) = self.read_all(&format!("SELECT COUNT(*) FROM {table} WHERE {incident}"), &p)?;
-        let count = rows.into_iter().next().and_then(|r| r.into_iter().next()).map_or_else(String::new, |v| v.to_string());
-        if count.trim() != "0" {
+        let none = rows.first().and_then(|r| r.first()).is_some_and(|v| matches!(v, Value::Exact(Decimal { units: 0, .. })));
+        if !none {
             return Err(SqlError::new(
                 Code::Constraint,
                 format!("[EXTENSION] GRF-0052 vertex {id} has edges, so DELETE does not delete it, but DETACH DELETE deletes them too"),
