@@ -129,14 +129,29 @@ impl Block {
     }
 }
 
-/// The cursor `statement` names, and whether it opens, fetches from or
-/// closes it, rather than changing its row; none if it names none.
-fn cursor_of(statement: &SqlStatement) -> Option<(&String, bool)> {
-    if let SqlStatement::Open(c) | SqlStatement::Close(c) | SqlStatement::Fetch { cursor: c, .. } = statement {
-        return Some((c, true));
+/// Of a statement that names a cursor, the rule that its cursor be
+/// declared in scope [ISO/IEC 9075-2:2023 §14.4 SR1, §14.5 SR3, §14.6 SR1,
+/// §14.8 SR1, §14.13 SR1], and the statement's name.
+type ScopeRule = (&'static str, &'static str);
+
+/// The cursor `statement` names, whether it opens, fetches from or closes
+/// it, rather than changing its row, and the rule of its scope; none if it
+/// names none.
+fn cursor_of(statement: &SqlStatement) -> Option<(&String, bool, ScopeRule)> {
+    if let SqlStatement::Open(c) = statement {
+        return Some((c, true, ("§14.4 SR1", "an <open statement>")));
     }
-    if let SqlStatement::UpdatePositioned { cursor: (c, _), .. } | SqlStatement::DeletePositioned { cursor: (c, _), .. } = statement {
-        return Some((c, false));
+    if let SqlStatement::Fetch { cursor: c, .. } = statement {
+        return Some((c, true, ("§14.5 SR3", "a <fetch statement>")));
+    }
+    if let SqlStatement::Close(c) = statement {
+        return Some((c, true, ("§14.6 SR1", "a <close statement>")));
+    }
+    if let SqlStatement::DeletePositioned { cursor: (c, _), .. } = statement {
+        return Some((c, false, ("§14.8 SR1", "a <delete statement: positioned>")));
+    }
+    if let SqlStatement::UpdatePositioned { cursor: (c, _), .. } = statement {
+        return Some((c, false, ("§14.13 SR1", "an <update statement: positioned>")));
     }
     None
 }
@@ -386,10 +401,10 @@ impl Parser {
     /// That `statement`, at `at`, may be where it is. Its cursor is
     /// declared in scope.
     fn statement_allowed(&self, statement: &SqlStatement, at: usize) -> Result<()> {
-        let Some((cursor, opens)) = cursor_of(statement) else { return Ok(()) };
+        let Some((cursor, opens, (rule, what))) = cursor_of(statement) else { return Ok(()) };
         if !self.blocks.iter().any(|b| b.cursors.contains(cursor)) {
             if self.routine.is_some() || self.trigger.is_some() {
-                return Err(cursor_refused("§14.4 SR1", &format!("a statement of cursor {cursor}"), at));
+                return Err(cursor_refused(rule, &format!("{what} of cursor {cursor}"), at));
             }
             return Ok(());
         }

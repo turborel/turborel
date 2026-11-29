@@ -251,3 +251,20 @@ fn commit_and_rollback_in_a_program_14_1() {
         control(text);
     }
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §14.6 SR1, §14.8 SR1, §14.13 SR1] in a
+/// routine's compound statement, a statement naming a cursor no
+/// declaration in scope names is refused under its own statement's rule.
+/// It is the regression test of each refused under §14.4 SR1, OPEN's.
+#[test]
+fn an_undeclared_cursor_is_refused_by_its_statements_rule_14_6() {
+    for (statement, rule) in [
+        ("CLOSE D", "ISO/IEC 9075-2:2023 §14.6 SR1"),
+        ("DELETE FROM T WHERE CURRENT OF D", "ISO/IEC 9075-2:2023 §14.8 SR1"),
+        ("UPDATE T SET A = 1 WHERE CURRENT OF D", "ISO/IEC 9075-2:2023 §14.13 SR1"),
+    ] {
+        let text = format!("CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN DECLARE C CURSOR FOR SELECT 1 FROM T; {statement}; END");
+        let e = refusal(&text);
+        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some(rule)), "{statement}: {e:?}");
+    }
+}
