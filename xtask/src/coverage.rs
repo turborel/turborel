@@ -1,21 +1,20 @@
-//! RULES.md R-COV: structural coverage of the product's crates (the
-//! library, the wire protocol, the client, the server and its program, the
-//! command-line client, the LZ4 and AES-256-GCM plug-ins, and replication) by their
-//! tests, measured with rustc's
-//! source-based coverage (`-C instrument-coverage`) and the LLVM tools of the
-//! pinned toolchain.
+//! Structural coverage of the product's crates by their tests (RULES.md
+//! R-COV). The crates are those of `PACKAGES`. Coverage is measured with
+//! rustc's source-based coverage (`-C instrument-coverage`) and the LLVM
+//! tools of the pinned toolchain.
 //!
 //! What is measured is the code under each crate's `src`, named to
 //! `llvm-cov` as the source directories, so the location of the checkout
-//! does not matter; the test support crate is not the product, and is not
-//! measured. The programs, `turboreld` and `turborel`, run by their tests,
-//! write profiles too, as the test processes do, and so does the example
+//! does not matter. The test support crate is not the product and is not
+//! measured. The programs, `turboreld` and `turborel`, write profiles when
+//! their tests run them, as the test processes do. So does the example
 //! plug-in the extension tests start, which is given the profile's path.
-//! Two limits of the stable toolchain apply. Doc tests are not run under
-//! coverage, because collecting their profiles needs a nightly rustdoc flag.
-//! Unit-test modules inside `src` count as covered code, because excluding them
-//! needs the unstable `coverage` attribute. Branch coverage needs a nightly
-//! compiler, and stable rustc has no MC/DC; see RULES.md D22.
+//!
+//! The stable toolchain sets three limits. Doc tests are not run under
+//! coverage, because collecting their profiles needs a nightly rustdoc
+//! flag. Unit-test modules inside `src` count as covered code, because
+//! excluding them needs the unstable `coverage` attribute. Branch coverage
+//! needs a nightly compiler, and stable rustc has no MC/DC (RULES.md D22).
 
 use std::env;
 use std::fs;
@@ -76,7 +75,7 @@ const RUSTC: &str = "rustc";
 const HOST_PREFIX: &str = "host: ";
 const LLVM_PROFDATA: &str = "llvm-profdata";
 const LLVM_COV: &str = "llvm-cov";
-/// Where the LLVM tools are, below the sysroot: `lib/rustlib/<host>/bin`.
+/// Where the LLVM tools are below the sysroot, `lib/rustlib/<host>/bin`.
 const SYSROOT_LIB: &str = "lib";
 const RUSTLIB: &str = "rustlib";
 const TOOLS_BIN: &str = "bin";
@@ -255,8 +254,8 @@ TOTAL 40 10 75.00% 8 2 75.00% 80 4 95.00%
 
     /// Verifies: [TOOL] R-COV-2 coverage fails when either measure is below its floor.
     ///
-    /// Decision `regions < floor || lines < floor`. MC/DC: (F F) passes;
-    /// (T F) and (F T) each fail alone.
+    /// The decision is `regions < floor || lines < floor`. For MC/DC, (F F)
+    /// passes, and (T F) and (F T) each fail alone.
     #[test]
     fn either_measure_below_its_floor_fails() {
         assert!(!below_floor(92.0, 94.0, 91.0, 93.0)); // F F

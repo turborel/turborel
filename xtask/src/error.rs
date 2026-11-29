@@ -1,4 +1,4 @@
-//! The tool's one error type: a message for the person running it.
+//! The tool's one error type, a message for the person running it.
 
 use std::fmt;
 

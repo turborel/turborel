@@ -58,8 +58,8 @@ pub const SOURCE_DIRS: &[&str] = &[
 /// The extension of a Rust source file.
 pub const RUST_EXTENSION: &str = "rs";
 /// Deepest directory nesting searched below a source directory (R-CF-6). The
-/// project's deepest is 4 (`src/exec/batch/expr/ints/`); past this, the walk
-/// fails rather than recursing without bound.
+/// project's deepest is 6 (`src/db/routines/program/compiled/change/read/`).
+/// Past this, the walk fails rather than recursing without bound.
 const MAX_DIR_DEPTH: usize = 8;
 
 /// Every `.rs` file under `SOURCE_DIRS`, as sorted `/`-separated paths
@@ -100,8 +100,8 @@ fn collect(root: &Path, dir: &Path, depth: usize, files: &mut Vec<String>) -> Re
 }
 
 /// Adds the files of `extension` under `dir`, `depth` levels below where
-/// the walk began. Symbolic links are not followed: a link to a parent would
-/// list files twice, and a loop of links would never end.
+/// the walk began. Symbolic links are not followed, because a link to a
+/// parent would list files twice, and a loop of links would never end.
 fn collect_with(root: &Path, (dir, depth): (&Path, usize), extension: &str, files: &mut Vec<String>) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());

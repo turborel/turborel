@@ -1,13 +1,13 @@
-//! `cargo xtask unicode --from DIR`: generates the table the collation
+//! `cargo xtask unicode --from DIR` generates the table the collation
 //! UNICODE reads, `src/value/collation/unicode13.bin`, the one regular
 //! expressions read (`unicode/regex.rs`), and the one XQuery's functions on
 //! strings read (`unicode/xquery.rs`), from the Unicode Character Database
 //! files in DIR (RULES.md D60, D61, D106). It reads local files and
 //! uses no network (R-TEST-5), and only std (R-TOOL-2).
 //!
-//! The layout is the one `src/value/collation/table.rs` reads: a magic, the
-//! count of each section's records, then the sections, each a run of
-//! fixed-size little-endian records sorted by code point.
+//! The layout is the one `src/value/collation/table.rs` reads. It is a
+//! magic, the count of each section's records, then the sections, each a
+//! run of fixed-size little-endian records sorted by code point.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -41,7 +41,7 @@ const BEGINS_CONTRACTION: u32 = 1 << 31;
 /// A field holds hexadecimal.
 const HEX: u32 = 16;
 
-/// One collation element: a primary, secondary and tertiary weight, and
+/// One collation element, a primary, secondary and tertiary weight, and
 /// whether it is variable.
 #[derive(Clone, Copy)]
 pub struct Element {
@@ -99,7 +99,7 @@ pub fn hex(field: &str) -> Result<u32> {
     u32::from_str_radix(field.trim(), HEX).map_err(|e| Error::new(format!("'{field}' is no hexadecimal number: {e}")))
 }
 
-/// The element of `text`, between its brackets: `*0201.0020.0002`.
+/// The element of `text`, between its brackets, as `*0201.0020.0002`.
 fn element(text: &str) -> Result<Element> {
     let variable = text.starts_with('*');
     let mut fields = text.trim_start_matches(['*', '.']).split('.');
@@ -111,7 +111,7 @@ fn element(text: &str) -> Result<Element> {
     Ok(Element { weights, variable })
 }
 
-/// The range of an `@implicitweights` line: `17000..18AFF; FB00 # Tangut`.
+/// The range of an `@implicitweights` line, as `17000..18AFF; FB00 # Tangut`.
 fn implicit_range(line: &str) -> Result<[u32; 3]> {
     let wrong = || Error::new(format!("'{line}' is no implicit weight range"));
     let body = line.strip_prefix(IMPLICIT_LINE).ok_or_else(wrong)?;
@@ -231,14 +231,14 @@ fn counted(items: usize, offset: usize) -> Result<u32> {
     Ok(items << COUNT_SHIFT | offset)
 }
 
-/// `elements` added to `pool`: where they begin.
+/// `elements` added to `pool`, and where they begin.
 fn pooled(pool: &mut Vec<Element>, elements: &[Element]) -> usize {
     let at = pool.len();
     pool.extend_from_slice(elements);
     at
 }
 
-/// The sections of the weights: the characters, their elements and the
+/// The sections of the weights, the characters, their elements and the
 /// contractions, with how many of each.
 fn weight_sections(weights: &Weights) -> Result<([Vec<u8>; 3], [usize; 3])> {
     let mut pool = Vec::new();

@@ -1,5 +1,5 @@
-//! RULES.md R-PROC-1: no merge conflict is left half resolved. Git marks
-//! the two sides of a conflict with lines of its own; one left in a Rust
+//! No merge conflict is left half resolved (RULES.md R-PROC-1). Git marks
+//! the two sides of a conflict with lines of its own. One left in a Rust
 //! file fails to compile, but one left in a Markdown document would be
 //! committed, so every source and document is searched for them.
 
@@ -8,10 +8,10 @@ use std::path::Path;
 use crate::error::{Error, Result};
 use crate::files;
 
-/// The lines Git writes around and between the sides of a conflict: the
-/// first two begin a line, followed by a space and a name or by nothing;
-/// the third is a line of its own. Built from parts, so this file holds
-/// none of them.
+/// The lines Git writes around and between the sides of a conflict. The
+/// first two begin a line, followed by a space and a name or by nothing.
+/// The third is a line of its own. They are built from parts, so this file
+/// holds none of them.
 const OURS: &str = concat!("<<<<<<", "<");
 const THEIRS: &str = concat!(">>>>>>", ">");
 const BETWEEN: &str = concat!("======", "=");

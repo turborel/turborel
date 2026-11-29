@@ -1,5 +1,5 @@
 //! The parts, features and subfeatures of ISO/IEC 9075, read from the
-//! standards' texts in a directory: the parts ISO/IEC 9075-2:2023 names
+//! standards' texts in a directory. They are the parts ISO/IEC 9075-2:2023 names
 //! as the editions it is to be used with, and the rows of the feature
 //! taxonomy tables of ISO/IEC 9075-2:2023 (Annexes D and H) and of the
 //! 2006 drafts of ISO/IEC 9075-11 (Annex E), 9075-4 and 9075-14. None of
@@ -39,7 +39,7 @@ const ENDINGS: [&str; 4] = ["Table ", "Annex ", "Bibliography", "Index"];
 const PAGE_HEADINGS: [&str; 2] = ["Feature", "ID"];
 /// What separates a name from a description to its right.
 const GAPS: [&str; 2] = ["  ", " — "];
-/// The compounds a name breaks after their hyphen, which is kept: any
+/// The compounds a name breaks after their hyphen, which is kept. Any
 /// other hyphen ending a line breaks a word, and goes.
 const COMPOUNDS: [&str; 1] = ["variable-length"];
 /// How far from its row's name a line's text may start and still continue it.
@@ -49,7 +49,7 @@ const ID_DIGITS: usize = 3;
 /// The digits of a subfeature's identifier after its feature's.
 const SUB_DIGITS: usize = 2;
 /// How the parts' list names each, `— ISO/IEC 9075-1, sixth edition;`,
-/// and how a reference names a part's title: `SQL — Part 1: Framework
+/// and how a reference names a part's title, as `SQL — Part 1: Framework
 /// (SQL/Framework)`.
 const EDITION_ITEM: &str = "— ISO/IEC 9075-";
 const EDITION: &str = " edition";
@@ -80,7 +80,7 @@ pub fn read_all(from: &Path) -> Result<Vec<Element>> {
     Ok(elements)
 }
 
-/// A row of a table being read: its counter, identifier, name so far, the
+/// A row of a table being read, with its counter, identifier, name so far, the
 /// column its name starts at, and the column its description starts at in
 /// a table of three columns.
 struct Row {
@@ -123,7 +123,7 @@ fn table(text: &str, title: &str) -> Result<Vec<(String, String)>> {
     Ok(rows.into_iter().map(|r| (r.id, r.name)).collect())
 }
 
-/// The row `line` begins, if it is one: a counter, an identifier and a name.
+/// The row `line` begins, if it is one, as a counter, an identifier and a name.
 fn row(line: &str) -> Option<Row> {
     let (counter, rest) = line.trim_start().split_once(' ')?;
     let (id, rest) = rest.trim_start().split_once(' ')?;
@@ -149,15 +149,15 @@ fn is_feature_id(id: &str) -> bool {
     letter && digits(chars.as_str(), ID_DIGITS) && sub.is_none_or(|s| digits(s, SUB_DIGITS))
 }
 
-/// Whether `line` ends a table: a heading, or text at the margin that is
-/// no row.
+/// Whether `line` ends a table, as a heading or as text at the margin
+/// that is no row does.
 fn ends(line: &str) -> bool {
     let trimmed = line.trim();
     let at_margin = !trimmed.is_empty() && !line.starts_with(' ');
     at_margin || ENDINGS.iter().any(|e| trimmed.starts_with(e))
 }
 
-/// Adds to `row`'s name what `line` holds of it: its first cell, if it
+/// Adds to `row`'s name what `line` holds of it, its first cell, if it
 /// starts where the name does and is no page's heading.
 fn continued(row: &mut Row, line: &str) {
     let text = line.trim_start();
@@ -185,8 +185,8 @@ fn continued(row: &mut Row, line: &str) {
 
 /// `text` before its `at`th character, where a description to the right
 /// of a name starts. Text is justified, so a line of both may hold a word
-/// across that column with one space each side: the name ends at the
-/// nearer of the word's ends, its end if neither is nearer.
+/// across that column with one space each side. The name then ends at the
+/// nearer of the word's ends, or at its end if neither is nearer.
 fn before(text: &str, at: usize) -> &str {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let in_word = |k: usize| chars.get(k).is_some_and(|(_, c)| *c != ' ');

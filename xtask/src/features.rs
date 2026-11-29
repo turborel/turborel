@@ -1,4 +1,4 @@
-//! `cargo xtask features [--from DIR]`: writes the rows of the Definition
+//! `cargo xtask features [--from DIR]` writes the rows of the Definition
 //! Schema's SQL_CONFORMANCE table, `src/system/definition/conformance.tsv`,
 //! which the views SQL_FEATURES, SQL_PARTS and SQL_PACKAGES read
 //! (RULES.md D37). Each row is a part, package, feature or subfeature of
@@ -15,8 +15,8 @@
 //!
 //! The file is a line of each element, its columns those of
 //! SQL_CONFORMANCE in order, separated by tabs, an empty one the null
-//! value: TYPE, ID, SUB_ID, NAME, SUB_NAME, IS_SUPPORTED, IS_VERIFIED_BY
-//! and COMMENTS.
+//! value. The columns are TYPE, ID, SUB_ID, NAME, SUB_NAME, IS_SUPPORTED,
+//! IS_VERIFIED_BY and COMMENTS.
 
 mod claims;
 mod taxonomy;
@@ -37,9 +37,9 @@ const SEPARATOR: char = '\t';
 /// The columns of a line.
 const COLUMNS: usize = 8;
 /// [ISO/IEC 9075-11:2006 draft §6.43 Description 4] SUB_ID and SUB_NAME
-/// of what is not a subfeature: a single space.
+/// of what is not a subfeature, a single space.
 const NOT_SUB: &str = " ";
-/// What joins a subfeature's identifier to its feature's: `E011-01`.
+/// What joins a subfeature's identifier to its feature's, as in `E011-01`.
 const SUB_MARK: char = '-';
 /// IS_SUPPORTED's values [§6.43 Description 5].
 const YES: &str = "YES";
@@ -75,8 +75,8 @@ impl Kind {
     }
 }
 
-/// A conformance element, as the standards' texts name it: the columns of
-/// SQL_CONFORMANCE that do not depend on what is claimed.
+/// A conformance element, as the standards' texts name it. It holds the
+/// columns of SQL_CONFORMANCE that do not depend on what is claimed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Element {
     pub kind: Kind,
@@ -87,8 +87,8 @@ pub struct Element {
 }
 
 impl Element {
-    /// How CONFORMANCE.md names it: a feature's identifier, a subfeature's
-    /// joined to its feature's, as `E011-01`.
+    /// How CONFORMANCE.md names it, by a feature's identifier, or by a
+    /// subfeature's joined to its feature's, as `E011-01`.
     fn key(&self) -> String {
         match self.kind {
             Kind::Subfeature => format!("{}{SUB_MARK}{}", self.id, self.sub_id),
@@ -96,7 +96,7 @@ impl Element {
         }
     }
 
-    /// Its name as CONFORMANCE.md writes it: a subfeature's own.
+    /// Its name as CONFORMANCE.md writes it, a subfeature's own.
     fn own_name(&self) -> &str {
         match self.kind {
             Kind::Subfeature => &self.sub_name,
@@ -147,7 +147,7 @@ fn elements(text: &str) -> Result<Vec<Element>> {
         .collect()
 }
 
-/// The file's text: a line of each of `elements`, sorted, supported where
+/// The file's text, a line of each of `elements`, sorted, supported where
 /// `claims` names it or the feature it is a subfeature of [ISO/IEC
 /// 9075-11:2006 draft §6.43 Description 7], with the claim's comment.
 ///

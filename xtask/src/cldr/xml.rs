@@ -1,5 +1,5 @@
 //! The collations a CLDR locale file holds, read with only what the files
-//! use: each `<collation>` element's type, whether it is an alternative,
+//! use. That is each `<collation>` element's type, whether it is an alternative,
 //! and the rules between `<![CDATA[` and `]]>`.
 
 /// What a collation's rules sit between.
@@ -15,7 +15,7 @@ const TYPE: &str = "type=";
 /// The attribute of an alternative.
 const ALTERNATIVE: &str = "alt=";
 
-/// A collation of a locale file: its type and its rules.
+/// A collation of a locale file, its type and its rules.
 pub struct Collation<'x> {
     pub kind: &'x str,
     pub rules: &'x str,
