@@ -11253,7 +11253,7 @@ judgement, so a conjunct of such arithmetic no longer holds a chain.
 #### D374. A filter goes into a set operation's operands and below a window's partitions, and FETCH FIRST into UNION ALL's operands, when the rows are the same
 
 A row of UNION ALL is a row of one operand, so a filter over it keeps the
-same rows filtered in each operand, and raises of the same rows. Of UNION,
+same rows filtered in each operand, and raises for the same rows. Of UNION,
 INTERSECT and EXCEPT, with ALL or not, rows not distinct are taken as
 one [ISO/IEC 9075-2:2023 §7.17 GR3b iii]. A filter that treats rows not
 distinct alike (`views.rs` `alike`) keeps all of such a set or none, so
@@ -11288,16 +11288,18 @@ A LEFT join gives each row of its left operand once when at most one row
 of the right satisfies the ON for it [ISO/IEC 9075:1992 §7.5 GR1c]. When
 the right is a table, filtered or not, whose ON equates each column of
 a unique key of it to a value of the left alone, a column or an
-expression of its columns, no two of its rows match a left row. If nothing above reads the right's columns, the join is the
-left operand (`optimizer/elimination.rs`), and a RIGHT join mirrors it.
+expression of its columns, no two of its rows match a left row. If
+nothing above reads the right's columns, the join is the left operand
+(`optimizer/elimination.rs`), and a RIGHT join mirrors it.
+
 The key must hold whenever a statement reads it, so its constraint is
 not deferrable, and neither is the NOT NULL or PRIMARY KEY of each of
 its columns, as a deferred constraint may be violated until checked
 [ISO/IEC 9075-2:2023 §4.25.2, §4.25.3.2]. Its columns are of no
 collation of their own, which could equate values the key keeps apart,
 and the table has no period. The ON and the filter must neither raise,
-by their declared types, nor draw a sequence value, as they are no
-longer evaluated.
+by their declared types, nor draw a sequence value, as the join that
+evaluated them is gone.
 
 An inner join of a chain of products whose conjuncts equate the columns
 of a referential constraint to the referenced columns, the referencing
@@ -11319,18 +11321,21 @@ line shows none, then what it did, and a last line of the query's rows.
 An operator shows the rows it gave, the times it was opened when not
 once, an index nested loop its probes, and its time. One never opened
 shows `(never run)`, as a scan whose storage counted its table does.
+
 ANALYZE is no key word. It is read as this option only right after
 EXPLAIN and before a query's first token, and before a parenthesis only
-when the next token begins a query too, so a table named ANALYZE, or a
+when the next token begins a query too. So a table named ANALYZE, or a
 table EXPLAIN whose correlation name ANALYZE lists its columns, is read
-as before. A data change statement is run and counted as D622 says. A query that raises
-makes it raise the same exception (D15). It shows the physical plan
-alone, since the stages before it are EXPLAIN's and run nothing.
-`Session::explain_analyze` gives the same text and `Session::analyzed`
-each operator's line, depth, estimate, rows, openings, time and the
-tables below it, for a tool such as the joins benchmark's q-error report
-(`bench/joins/qerror.rs`). A subquery planned and run for each row it is
-evaluated of is no operator of the statement's plan and is not shown.
+as a table. A data change statement is run and counted as D622 says. A
+query that raises makes it raise the same exception (D15). It shows the
+physical plan alone, since the stages before it are EXPLAIN's and run
+nothing.
+
+`Session::explain_analyze` gives the same text, and `Session::analyzed`
+gives each operator's line, depth, estimate, rows, openings, time and
+the tables below it, for a tool that reports how far each estimate
+missed. A subquery planned and run for each row it is evaluated of is
+no operator of the statement's plan and is not shown.
 
 #### D377. Cardinalities may be given the planner through the library in place of its estimates, to test it
 
@@ -11343,15 +11348,18 @@ The estimator takes it for a table's read, a filter or a product that
 joins and filters exactly that set, and the join enumeration for any
 join of it, so every way of joining the set gives it those rows (D302).
 A set naming a relation the query has not, or two of one name, is left
-out. This is the experiment of Leis et al., "How Good Are Query
-Optimizers, Really?" (2015), section 4. With every intermediate result's
-true rows given, what is left of a bad plan is the cost model's and the
+out.
+
+This is the experiment of Leis et al., "How Good Are Query Optimizers,
+Really?" (VLDB 2015), section 4. With every intermediate result's true
+rows given, what is left of a bad plan is the cost model's and the
 search's. There is no SQL for it, since it is a tool for the planner's
-tests and benchmarks. The session's snapshot carries the rows, as it
-carries the session's own settings. A plan a prepared statement kept
-before they were given is kept still. A plan-space test runs the join workload under
-rows drawn from a fixed seed, which force other orders and methods, and
-each gives the rows it gives with none (`test/integration/plan_space.rs`).
+tests. The session's snapshot carries the rows, as it carries the
+session's own settings. A plan a prepared statement kept before they
+were given is kept still. A plan-space test runs the join workload
+under rows drawn from a fixed seed, which force other orders and
+methods, and each gives the rows it gives with none
+(`test/integration/plan_space.rs`).
 
 #### D378. An operator is counted by a wrapper only an analyzed plan holds, a batch at a time and once a thread, timed by the database's clock
 
@@ -11364,30 +11372,34 @@ A batch is counted as one pull, its kept rows at once
 (`exec/batch/counted.rs`). The batch streams, a filter's conditions told
 its scan, a FETCH FIRST's bound and the storage's count of a table all
 look through the wrapper, so an analyzed plan runs as the plan run alone
-does. A part run in parallel counts its pipeline's operators by a step
-of their own, each morsel's rows added once (`exec/parallel/pipeline.rs`),
+does.
+
+A part run in parallel counts its pipeline's operators by a step of
+their own, each morsel's rows added once (`exec/parallel/pipeline.rs`),
 and by batch once a batch. The part's mark is not wrapped and its top
 operator is. The sort below a window run in parallel is left bare, as
 the part sorts the window's rows itself. An iterator tallies its rows
 and time and adds them to its operator's count once, as it is dropped,
-so threads add once each and never contend a row at a time. Time is the
-database's clock's (D54), the operator's inputs' among it, and it is
-shown only when the clock moved while the query ran. So a test, which
-gives a clock that stands still (R-TEST-5), and the manual's examples
-show no time. An operator of a pipeline run in parallel has no time of
-its own, since its rows pass every step of the pipeline at once.
+so threads add once each and never contend a row at a time.
+
+Time is the database's clock's (D54), the operator's inputs' among it,
+and it is shown only when the clock moved while the query ran. So a
+test, which gives a clock that stands still (R-TEST-5), and the
+manual's examples show no time. An operator of a pipeline run in
+parallel has no time of its own, since its rows pass every step of the
+pipeline at once.
 
 #### D379. A top-N reads its other columns late and tells the scan the bound of its first key, so groups past it are not read
 
-A sort under FETCH FIRST (ISO/IEC 9075-2:2023 §7.17 GR5, GR7) of a
+A sort under FETCH FIRST [ISO/IEC 9075-2:2023 §7.17 GR5, GR7] of a
 stream whose batches hold every column of its rows tells the stream that
 only its keys' columns are read before it keeps its rows
 (`Deferred::topped`). The scan gives the other columns late (D361), and
 the top-N decodes them of the rows it gives alone, batch by batch, or of
 the rows it holds once it sorts them whole (`exec/sort/top/batched.rs`).
 It does so when it asks for less than a quarter of the input's estimated
-rows, or when there is no estimate, as decoding a column at most of its
-rows costs more than decoding it whole.
+rows (`LATE_SHARE`, `exec/sort.rs`), or when there is no estimate, as
+decoding a column at most of its rows costs more than decoding it whole.
 
 When the first key's nulls sort last, the top-N also tells the scan a
 bound of that key (`storage::Threshold`), a conjunct of its own kind
@@ -11412,24 +11424,25 @@ up to `BATCH_ROWS` rows in order is gathered of the batches it held, a
 column a vector of the kind every one held keeps it as, else values. A
 column every batch keeps as texts, one at least as texts of a store's
 dictionaries, is gathered as codes of one dictionary set up once for the
-sort, each store's dictionary in it once and each other batch's texts,
-so no text of a store's dictionary is copied and no other twice. So a projection, a grouping or a DISTINCT
-above a sort reads it as it reads a scan. A top-N's first rows are few, and are made batches of their rows.
+sort, each store's dictionary in it once and each other batch's texts.
+So no text of a store's dictionary is copied and no other twice, and a
+projection, a grouping or a DISTINCT above a sort reads it as it reads
+a scan. A top-N's first rows are few, and are made batches of their
+rows.
 
 A vector of integers of one scale and no null is written into the sort's
 keys by `Kernels::normalize_i64`, so a kernel plug-in's wider
-instructions write them too (D354). The contract tests
-hold it to the portable loop. Any other column is written a value at a
-time as before (D364).
+instructions write them too (D354). The contract tests hold it to the
+portable loop. Any other column is written a value at a time (D364).
 
 A sort held in memory looks for a cancel (D44) before it sorts, and
 every `SORT_RUN_ROWS` rows or each batch as it gives them. It looks too
 at the first row each window of its statement asks for, so a cursor
 fetching a row at a time is looked at in every fetch. A cancel counts
 within the fetch it lands in alone, and one landing in a fetch that did
-not look would be dropped. A
-run written to the spill area looks after each chunk. At a cancel it
-gives its error, and the same error at every ask after.
+not look would be dropped. A run written to the spill area looks after
+each chunk. At a cancel it gives its error, and the same error at every
+ask after.
 
 A sort run in parallel reads each morsel by batch where its pipeline
 does (`morsel_kept`), and sorts it as batches, so a worker decodes no
@@ -11437,7 +11450,7 @@ row it does not give. A whole sort keeps each morsel's run as sorted
 batches, gathered as above, and charges the work area their bytes, not
 those of rows. Once every run is in, the runs are made rows by the
 threads and merged by ranges if those rows fit too. Past the work area
-it no longer gives way to the serial sort. It writes the runs held, and
+it does not give way to the serial sort. It writes the runs held, and
 each run after, to the spill area, a run of batches as a sort of batches
 writes its own but not sorted again, and merges them by the loser tree
 (D364). A sort of its first rows alone, up to a batch's rows of them,
@@ -11448,19 +11461,22 @@ morsel is sorted whole by its keys and only its first rows made.
 
 #### D381. A column keeps its most common values and a histogram of the rest, read with the changes since its pass; an index estimates a range by its share of the tree
 
-A statistics pass keeps, of each column, up to 32 values that its sample
-holds at least twice and at least one and a half times as often as the
-average distinct value, each with the share of the table's rows it holds
-(`stats/common.rs`). The histogram is drawn from the sample without them,
-an end-biased histogram (Ioannidis and Poosala, SIGMOD 1995). An equality
-with a common value keeps its share, and with any other value the rest of
-the rows shared among the other distinct values. An order comparison
-keeps the common values on its side and the histogram's share of the
-rest. A histogram alone gives every value of a bucket its average share,
-so a value held by half a table was estimated as rare as any other, and
-an index was read for it. The sample is sorted, so a value's repeats are
-one run and the list costs no second pass. A string the sample cuts is
-never common, since no value equals the part kept.
+A statistics pass keeps, of each column, up to 32 values
+(`COMMON_VALUES`) that its sample holds at least twice and at least one
+and a half times as often as the average distinct value
+(`COMMON_SHARE`), each with the share of the table's rows it holds
+(`stats/common.rs`). The histogram is drawn from the sample without
+them, an end-biased histogram (Ioannidis and Poosala, SIGMOD 1995).
+
+An equality with a common value keeps its share, and with any other
+value the rest of the rows shared among the other distinct values. An
+order comparison keeps the common values on its side and the
+histogram's share of the rest. A histogram alone gives every value of a
+bucket its average share, so a value held by half a table would be
+estimated as rare as any other, and an index read for it. The sample is
+sorted, so a value's repeats are one run and the list costs no second
+pass. A string the sample cuts is never common, since no value equals
+the part kept.
 
 A sampled pass reads runs of 128 row ids, and rows near in a table often
 share a value. Each value's repeats within one run count once before its
@@ -11468,95 +11484,107 @@ distinct values are scaled (Chaudhuri, Das and Srivastava, SIGMOD 2004),
 so a clustered column is not taken for one of few values.
 
 The row store answers with the rows written since the pass and the rows
-it holds now (`stats/since.rs`). Once rows were written, the least and
-greatest values are no longer bounds, so a range past the greatest keeps
-at least what an equality would. A column whose greatest value rose at
-each of the last two passes that found it changed grows with insertion,
-and a range past it keeps the share of rows written since. A pass that
-finds the same greatest value, as one soon after another may, keeps the
-count. A column whose distinct values
-were within 5% of its rows is a key, and its distinct values grow with
-the rows.
+it holds at the time of asking (`stats/since.rs`). Once rows are
+written, the least and greatest values are not bounds, so a range past
+the greatest keeps at least what an equality would. A column whose
+greatest value rose at each of the last two passes that found it
+changed (`GROWING`) grows with insertion, and a range past it keeps the
+share of rows written since. A pass that finds the same greatest value,
+as one soon after another may, keeps the count. A column whose distinct
+values at the pass are at least 95 hundredths of its rows not null
+(`KEY_SHARE`) is a key, and its distinct values grow with the rows.
 
 A LIKE whose constant pattern begins with characters keeps the strings
 from that prefix up to the next one, by the common values and the
-histogram, never less than an equality with the prefix keeps, and a
-part of them if the rest of the pattern asks more than `%`
-(`physical/estimate/like.rs`): the share of the sampled strings with the
-prefix that the whole pattern keeps, if the sample holds at least 8 of
-them, as no synopsis tells how often characters follow others, else a
-quarter. Within a histogram's bucket a string is placed by its first
-four characters past the bucket's bounds' common prefix, read as a
-fraction whose digits are each character's place among those the
-bounds span, widened to the digits or the letters when the bounds' lie
-among them, so a prefix narrower than a bucket keeps its part of it
+histogram, never less than an equality with the prefix keeps
+(`physical/estimate/like.rs`). If the rest of the pattern asks more
+than `%`, it keeps a part of them. That part is the share of the
+sampled strings with the prefix that the whole pattern keeps, if the
+sample holds at least 8 of them (`SAMPLE_HITS`), as no synopsis tells
+how often characters follow others. Else it is a quarter (`LIKE_REST`).
+
+Within a histogram's bucket a string is placed by its first four
+characters past the bucket's bounds' common prefix, read as a fraction
+whose digits are each character's place among those the bounds span.
+The span is widened to the digits or the letters when the bounds lie
+among them. So a prefix narrower than a bucket keeps its part of it
 (`stats/parts.rs`).
 
 A B-link index counts the entries of a range of keys it need not check
-up to 128 of them. Past that it descends to each bound, taking at each
-node the share of its children left of the child it follows, and gives
-the difference of the two shares times its live entries
-(`engine/tree/estimate.rs`), never fewer than it counted (D302). A range
-of any size is so estimated in a few pages, where counting up to 1,000
-entries read up to eight leaves and gave nothing past them. Within a
-B-tree's factor of two in how full its nodes are, the estimate is within
-one and a half times the entries on trees filled in key order or not.
+up to 128 of them (`SMALL_COUNT`, `index/blink.rs`). Past that it
+descends to each bound, taking at each node the share of its children
+left of the child it follows, and gives the difference of the two
+shares times its live entries (`engine/tree/estimate.rs`), never fewer
+than it counted (D302). A range of any size is so estimated in a few
+pages. A B-tree's nodes are within a factor of two of each other in how
+full they are, and the tests hold the estimate within one and a half
+times the entries, of trees filled in key order or not.
 
 The plug-in STATISTICS payload carries each column's common values at
 format 1, none from a plug-in that sends none.
 
-#### D382. A table keeps a sample of its rows, which estimates a conjunction that goes together or that no synopsis answers; other conjuncts combine by exponential backoff
+#### D382. A table keeps a sample of its rows, which estimates a conjunction that goes together or that no synopsis answers, and other conjuncts combine by exponential backoff
 
-A statistics pass keeps up to 1,024 whole rows by Vitter's Algorithm R
-over the rows it reads, from a fixed seed (`stats/sample.rs`). A string
-is kept as its first 256 characters and a large object as an empty one.
-The sample is in memory only and is neither sent to nor asked of
-plug-ins.
+A statistics pass keeps up to 1,024 whole rows (`SAMPLE_ROWS`) by
+Vitter's Algorithm R over the rows it reads, from a fixed seed
+(`stats/sample.rs`). A string is kept as its first 256 characters and a
+large object as an empty one. The sample is in memory only and is
+neither sent to nor asked of plug-ins.
 
 The planner estimates a table's conjuncts together
 (`physical/estimate/conjunction.rs`). Those on one column are one range,
 so a BETWEEN keeps the rows between its bounds and not the product of
 each half. Equalities with constants whose columns an index's key
-answers are one factor (D383). A conjunction of two or more conjuncts
-over two or more columns, or with a conjunct no column's synopsis
-answers, is evaluated on the sample when each of its conjuncts can be,
-deterministic and of no subquery, routine, sequence value or `?` not yet
-given (`physical/estimate/sampled.rs`). Of n rows, k kept give k/n when
-k is at least 8 or the sample is the whole table, which it is of a table
-of up to 1,024 rows. Fewer give the synopses' estimate, at most
-(k + 3(1 - f))/n of a sample of the share f of the table: the rule of
-three, the bound an empty sample allows (Hertzschuch et al., SIGMOD
-2021), narrowed as the sample nears the whole table. The sample costs at
-most 1,024 evaluations however large the table, so small tables are
-sampled too, where the sample is most of the table and a conjunction
-that keeps no row is estimated to keep none. The sample remembers what
-was asked of it, up to 1,024 answers, each kept under a fingerprint of
-the conjuncts' columns, operators, constants and functions (D1299) in any order, hashed by
-XXH3 (`physical/estimate/fingerprint.rs`), as the planner asks the same of each plan it weighs and of each
-statement it plans again: it never changes, so an answer holds until the
-next pass replaces it. An index remembers its distinct keys' estimate
-until a register of its sketch is raised. Of fewer, equalities of two or more
-columns with constants not common take the columns' joint distinct
-values in the sample instead, scaled to the table as a column's are
-(`physical/estimate/joint.rs`): a combination the sample holds keeps the
-rows present over them, where the product of each column's share takes
-every pair as possible and falls ten times and more below the truth of
-correlated columns. A combination the sample does not hold keeps, by
-Good and Turing, the share of rows of combinations seen once among the
-combinations never seen, so values that never go together, of columns
-whose every combination the sample saw more than once, keep no row. A
-row whose evaluation fails counts as
-kept and nothing is raised, as planning raises nothing of a condition
-the statement evaluates (D15). The sample answers a city and its country,
-a column compared with another and a pattern with a leading wildcard,
-which synopses of single columns cannot.
+answers are one factor (D383).
 
-The factors left combine by exponential backoff, the most selective
-whole, the next by its square root, the third its fourth root and the
-fourth its eighth, the rest ignored (`physical/estimate/backoff.rs`).
-Multiplying them is right only of independent columns, and conjuncts
-written together seldom are, so an estimate by the product falls below
-the truth by every correlation, and a join ordered on it multiplies the
+A conjunction of two or more conjuncts over two or more columns, or with
+a conjunct no column's synopsis answers, is evaluated on the sample when
+each of its conjuncts can be. Each must be deterministic and hold no
+subquery, routine, sequence value or `?` not yet given
+(`physical/estimate/sampled.rs`). Of n rows, k kept give k/n when k is
+at least 8 (`SAMPLE_HITS`) or the sample is the whole table, which it is
+of a table of up to 1,024 rows. Fewer give the synopses' estimate, at
+most (k + 3(1 - f))/n of a sample of the share f of the table. That is
+the rule of three, the bound an empty sample allows (Hertzschuch et al.,
+SIGMOD 2021), narrowed as the sample nears the whole table. The sample
+costs at most 1,024 evaluations however large the table, so small tables
+are sampled too. There the sample is most of the table, and a
+conjunction that keeps no row is estimated to keep none.
+
+When fewer than 8 rows are kept, equalities of two or more columns with
+constants not common take the columns' joint distinct values in the
+sample instead, scaled to the table as a column's are
+(`physical/estimate/joint.rs`). A combination the sample holds keeps its
+average share of the rows, the rows over the distinct combinations. The
+product of each column's share would take
+every pair as possible, and falls far below the truth of correlated
+columns. A combination the sample does not hold keeps, by Good and
+Turing, the share of rows of combinations seen once among the
+combinations never seen. So values that never go together, of columns
+whose every combination the sample saw more than once, keep no row.
+
+The sample remembers what was asked of it, up to 1,024 answers. Each is
+kept under a fingerprint of the conjuncts' columns, operators, constants
+and functions in any order (D1299), hashed by XXH3
+(`physical/estimate/fingerprint.rs`), as the planner asks the same of
+each plan it weighs and of each statement it plans again. The sample
+never changes, so an answer holds until the next pass replaces it. An
+index remembers its distinct keys' estimate until a register of its
+sketch is raised.
+
+A row whose evaluation fails counts as kept and nothing is raised, as
+planning raises nothing of a condition the statement evaluates (D15).
+The sample answers a city and its country, a column compared with
+another and a pattern with a leading wildcard, which synopses of single
+columns cannot.
+
+The factors left combine by exponential backoff
+(`physical/estimate/backoff.rs`). The most selective is taken whole,
+the next by its square root, the third by its fourth root and the
+fourth by its eighth (`WEIGHED`), and the rest are ignored. Multiplying
+them is right only of independent columns, and conjuncts written
+together seldom are. So an estimate by the product falls below the
+truth by every correlation, and a join ordered on it multiplies the
 error. Backoff errs between the product and the most selective conjunct
 alone.
 
@@ -11564,7 +11592,7 @@ A filter's conjuncts are grouped by the scan their columns come from,
 and a filter over a table's access takes its conjuncts the same way, so
 the plan's estimate and the join enumeration's agree (D370). The sample
 costs at most 1,024 evaluations of each conjunct of a conjunction it
-estimates, and is never asked of a filter of one conjunct a synopsis
+estimates. It is never asked of a filter of one conjunct a synopsis
 answers, nor of a probe of a unique key, so point queries never pay it.
 
 Rejected. A per-column sketch kept as rows are written is the most
@@ -11578,45 +11606,54 @@ An index's sketch counts every key written to it (`index/stats.rs`), so
 its distinct keys are the distinct combinations of its key's columns,
 correlated columns counted once. The state answers
 `Statistics::group_distinct` from the table's indexes of plain columns
-(`stats/keyed.rs`): of columns that are exactly an index's key, its
-distinct keys, and of columns holding a unique key's, the rows. A
-column alone in an index's key takes the index's count for its distinct
-values, which saw every key where a sample scales from some. An
-equality of each of an index's columns with a constant then keeps one
-row in its distinct keys and not the product of each column's share.
-Each index's count is taken once for the statistics one planning asks.
+(`stats/keyed.rs`). Of columns that are exactly an index's key it gives
+the index's distinct keys, and of columns holding a unique key's it
+gives the rows. A column alone in an index's key takes the index's count
+for its distinct values, which saw every key where a sample scales from
+some. An equality of each of an index's columns with a constant then
+keeps one row in its distinct keys and not the product of each column's
+share. Each index's count is taken once for the statistics one planning
+asks.
 
 #### D384. Two relations joined on several columns, or on a key or a referential constraint, are estimated by the joint distinct values of the columns as a pair
 
 The classes of equalities (D302) take each class as independent of the
-others, so two relations joined on two columns kept one pair in the
-product of each column's larger distinct values. Where the columns go
-together, as a part and its supplier do in an offer, that is the pairs
-the columns could make, not those they hold, and a join of every order
-line to its one offer was estimated a fraction of its rows. Each pair of
-relations the classes join is so corrected, whenever both are in a set
-(`physical/cardinality/composite.rs`): the product over the pair's
-classes of each class's larger distinct values, over the larger of the
-two relations' joint distinct values of their columns. The correction
-depends on the set alone, so every order of joining it still gives the
-same rows, and it never lowers an estimate.
+others. Two relations joined on two columns would then keep one pair in
+the product of each column's larger distinct values. Where the columns
+go together, as a part and its supplier do in an offer, that is the
+pairs the columns could make, not those they hold. A join of every
+order line to its one offer would be estimated a fraction of its rows.
 
-A relation's joint distinct values are those of a key its columns hold,
-the table's rows; else those its statistics count together, an index of
-those columns among them (D383); else the product of each column's, at
-most the table's rows. The keys come from the catalog
-(`physical/cardinality/keys.rs`): a UNIQUE or PRIMARY KEY constraint not
-deferrable and of no period, or a unique index of columns, as no two
-rows are equal in all of a key's columns and an equality is never true
-of a null [X3.135-1986 §5.11 GR2]. A deferred constraint may be broken
-until it is checked [ISO/IEC 9075-2:2023 §4.25.2], and a period's key is
-unique only of rows whose periods overlap, so neither is one. A guess of
-one side is at most the other side's key, as the values a join matches
-to a key are taken to be among the key's. A referential constraint not
-deferrable and of no period whose referencing columns are NOT NULL makes
-that exact: each referencing row has one referenced row [§4.25.3.3,
-§11.8 GR2], so the join keeps the referencing rows times the share of the
-referenced rows the other side's filter keeps.
+Each pair of relations the classes join is so corrected, whenever both
+are in a set (`physical/cardinality/composite.rs`). The rows are
+multiplied by the product over the pair's classes of each class's larger
+distinct values, and divided by the larger of the two relations' joint
+distinct values of their columns. The correction depends on the set
+alone, so every order of joining it still gives the same rows, and it
+never lowers an estimate.
+
+A relation's joint distinct values are, in this order of choice:
+
+- the table's rows, if its columns hold a key;
+- those its statistics count together, an index of those columns among
+  them (D383);
+- the product of each column's, at most the table's rows.
+
+The keys come from the catalog (`physical/cardinality/keys.rs`). A key
+is a UNIQUE or PRIMARY KEY constraint not deferrable and of no period,
+or a unique index of columns, as no two rows are equal in all of a key's
+columns and an equality is never true of a null [X3.135-1986 §5.11
+GR2]. A deferred constraint may be broken until it is checked [ISO/IEC
+9075-2:2023 §4.25.2], and a period's key is unique only of rows whose
+periods overlap, so neither is one. A guess of one side is at most the
+other side's key, as the values a join matches to a key are taken to be
+among the key's.
+
+A referential constraint not deferrable and of no period whose
+referencing columns are NOT NULL makes that exact. Each referencing row
+has one referenced row [§4.25.3.3, §11.8 GR2], so the join keeps the
+referencing rows times the share of the referenced rows the other
+side's filter keeps.
 
 #### D385. Each estimate has an upper bound from the most rows of one value and keys, and is never above it
 
@@ -11624,50 +11661,55 @@ Each estimate carries a bound (`Card::upper`), and the estimate is never
 above it (`physical/cardinality/bounds.rs`). A table's read is at most
 its rows. A filter holding an equality of a column to one value, a
 constant, a parameter or an outer reference, keeps at most the most rows
-of one value of that column, and one row if such columns hold a key. A
-join of a set of relations to one more on an equality gives each row of
-the set at most the most rows of one value of the new relation's column,
-one of a key, the degree bound of Cai, Balazinska and Suciu, SIGMOD 2019,
-and Hertzschuch et al., CIDR 2021. A chain's bound grows from its
-relation of least bound, each step taking the relation an equality
-reaches with the fewest rows of one value. The join enumeration keeps
-each set's bound beside its rows, from the pair that first makes the
-set, so a set has one bound as it has one estimate (D302); an outer join
-adds its preserved rows. The most rows of one value are the
-statistics' (`Frequencies::most`), raised by the rows written since the
-pass, each of which may hold that value, so a table that changed keeps
-a bound.
+of one value of that column, and one row if such columns hold a key.
+
+A join of a set of relations to one more on an equality gives each row
+of the set at most the most rows of one value of the new relation's
+column, or one if it is a key. This is the degree bound of Cai,
+Balazinska and Suciu (SIGMOD 2019) and of Hertzschuch et al. (CIDR
+2021). A chain's bound grows from its relation of least bound, each step
+taking the relation an equality reaches with the fewest rows of one
+value. The join enumeration keeps each set's bound beside its rows, from
+the pair that first makes the set, so a set has one bound as it has one
+estimate (D302). An outer join adds its preserved rows.
+
+The most rows of one value are the statistics' (`Frequencies::most`),
+raised by the rows written since the pass, each of which may hold that
+value, so a table that changed keeps a bound.
 
 The bound is a proof only as far as the statistics are true, and at
-depth it overstates many times, so it clamps the estimate and tells how
-far an estimate may be wrong (D386); it is never taken as the estimate.
-A set holding a relation of rows given in place of the estimates (D377)
-has no bound, since those rows overrule the statistics it is drawn from.
+depth it overstates many times. So it clamps the estimate and tells how
+far an estimate may be wrong (D386), and it is never taken as the
+estimate. A set holding a relation of rows given in place of the
+estimates (D377) has no bound, since those rows overrule the statistics
+it is drawn from.
 
 #### D386. A hash join and an index nested-loop join are chosen by their regret over the estimate and its pessimistic rows
 
 An index nested-loop join probes once for each left row, so its cost
 grows with the left's rows far faster than a hash join's, which reads
-the right whole once; an estimate low by ten times could make the index
+the right whole once. An estimate low by ten times could make the index
 join many times dearer than the hash join it replaced (Leis et al.,
-"How Good Are Query Optimizers, Really?", 2015, §4.1). Both costs are
-linear in the left's rows, which are taken to lie between the estimate
-and its pessimistic rows: the estimate times PLANNER.ESTIMATE_MARGIN, at
-most the bound (D385), at least the estimate. A method's regret at some
-rows is its cost there over the cheapest method's, and the method taken
-is the one whose larger regret at the two ends is least, which for costs
-linear in the rows is its largest regret over the whole interval:
-minimax regret, as Chu, Halpern and Seshadri, PODS 1999, and Babcock and
-Chaudhuri, SIGMOD 2005, weigh plans over a range of estimates
-(`physical/robust.rs`). The join enumeration and the greedy order both
-choose so (`physical/enumerate/methods.rs`, `physical/indexed.rs`). A
-probe of a key from a left whose bound is small stays an index join, and
-a probe whose left could be large under its bound goes to the hash join
-unless the index join is cheaper even there. PLANNER.ESTIMATE_MARGIN is
-a session setting (D36), eight by default, about the median error of
-the estimates of joins of three relations that paper measures; 1
-restores the cheaper method at the estimate. A merge join keeps its
-rule (D303).
+"How Good Are Query Optimizers, Really?", VLDB 2015, §4.1).
+
+Both costs are linear in the left's rows, which are taken to lie between
+the estimate and its pessimistic rows. The pessimistic rows are the
+estimate times PLANNER.ESTIMATE_MARGIN, at most the bound (D385) and at
+least the estimate. A method's regret at some rows is its cost there
+over the cheapest method's. The method taken is the one whose larger
+regret at the two ends is least, which for costs linear in the rows is
+its largest regret over the whole interval. This is minimax regret, as
+Chu, Halpern and Seshadri (PODS 1999) and Babcock and Chaudhuri (SIGMOD
+2005) weigh plans over a range of estimates (`physical/robust.rs`).
+
+The join enumeration and the greedy order both choose so
+(`physical/enumerate/methods.rs`, `physical/indexed.rs`). A probe of a
+key from a left whose bound is small stays an index join. A probe whose
+left could be large under its bound goes to the hash join, unless the
+index join is cheaper even there. PLANNER.ESTIMATE_MARGIN is a session
+setting (D36), eight by default, about the median error that paper
+finds of the estimates of joins of three relations. A margin of 1 takes
+the method cheaper at the estimate. A merge join keeps its rule (D303).
 
 #### D387. Two relations a class of equalities joins are joined by its key, never by a product, though no conjunct reads both
 
@@ -11675,116 +11717,117 @@ The inner joins' equalities of two columns make classes of columns
 (D302), and the rows of a join are estimated by the class, whichever
 two of its columns the join holds. So `a.k = c.k AND b.k = c.k` joins
 `a` and `b` by `a.k = b.k` as the estimate sees it, though no conjunct
-reads both. The join enumeration takes that key too. A join of two
-sets no conjunct reads both of, as the FROM clause's order lets the
-enumeration make, judges the equality of one column of each of every
-class with a column on each side (`Model::implied_keys`), and that
-equality is a key of its hash, merge or index join. The plan is then
-never a product of the two whose rows the estimate counts as joined.
-The classes are made once with the model. The join graph takes no
-edge for each pair of a class, since an edge of each pair of a large
-class makes a clique the enumeration's search grows past. It takes
-those from a relation the class's column is a key of, within a budget
-(D1204).
-An equality implied is true of every row the stated ones keep, so the
-rows are those of the query as written [X3.135-1986 §5.20 GR2b]. A
-chain with an outer join takes no implied key, since its keys hold only
-above it. The FROM clause's tree, planned as written, makes a product
-of two such sets, so a tree with one is never kept in place of the
-enumerated plan (`physical/enumerate.rs`). A plan-space test runs the
-join workload under rows given that are up to a thousand times too few
-or too many, and each plan gives its rows well within a minute
-(`test/integration/plan_space.rs`).
+reads both.
+
+The join enumeration takes that key too. A join of two sets no conjunct
+reads both of, as the FROM clause's order lets the enumeration make,
+judges the equality of one column of each of every class with a column
+on each side (`Model::implied_keys`). That equality is a key of its
+hash, merge or index join, so the plan is never a product of the two
+whose rows the estimate counts as joined. An equality implied is true
+of every row the stated ones keep, so the rows are those of the query as
+written [X3.135-1986 §5.20 GR2b]. A chain with an outer join takes no
+implied key, since its keys hold only above it.
+
+The classes are made once with the model. The join graph takes no edge
+for each pair of a class, since an edge of each pair of a large class
+makes a clique the enumeration's search grows past. It takes those from
+a relation the class's column is a key of, within a budget (D1204).
+
+The FROM clause's tree, planned as written, makes a product of two such
+sets, so a tree with one is never kept in place of the enumerated plan
+(`physical/enumerate.rs`). A plan-space test runs the join workload
+under rows given that are up to a thousand times too few or too many,
+and each plan gives its rows (`test/integration/plan_space.rs`).
 
 #### D389. A pipeline run in parallel under an operator that is not one is read by batch, its scans told its hash joins' runtime filters, a scan's range judged once, and a spilled join's partitions picked by its table's hash and probed by batch
 
-A part the planner runs in parallel (D291) under an operator that is
-not one, as an outer join's operand, gave its rows one at a time, so
-the operator read it row by row where it reads the plan alone by
-batch. On many threads such a join ran slower than on one. A pipeline
-so placed is now read by batch (`parallel/batches.rs`). Its morsels go
-through its steps by batch on the threads, and their batches come in
-morsel order, each morsel's in order, as its rows did. A pipeline whose
-morsels are not read by batch gives way to its plan alone.
+A part the planner runs in parallel (D291) may sit under an operator
+that is not one, as an outer join's operand. Such a pipeline is read by
+batch (`exec/parallel/batches.rs`), as the operator reads the plan alone
+by batch. Its morsels go through its steps by batch on the threads, and
+their batches come in morsel order, each morsel's in order. A pipeline
+whose morsels are not read by batch gives way to its plan alone.
 
 A pipeline's hash join builds its operand before its probing side is
-split (D292). Its runtime filters (D369) now go down that side as the
-serial stream takes them (`parallel/pipeline.rs`). A scan is told each
+split (D292). Its runtime filters (D369) go down that side as the serial
+stream takes them (`exec/parallel/pipeline.rs`). A scan is told each
 range among the conjuncts its split judges, so a morsel skips what lies
-outside it at any degree. A step right after the operator a filter
-stops at judges the filters of a morsel's batches. A morsel read a row
-at a time passes that step by, which only spares the join rows it
-would drop. A morsel's scan judged no Bloom filter when this was
-decided. Measured then, judging one in each morsel cost more than the
-probes it spared, as a morsel's batches were decoded whole whatever the
-filter kept and its threads wrote the filter's counts for every batch.
-Neither holds any longer, and D1294 changes it. A scan is now told the
-filter's keys and asks them itself before it decodes its other columns,
-which it then decodes at the rows kept alone, and it writes its counts
-through its first runs only. The step still judges every row the scan
-gives.
+outside it at any degree. A morsel's scan is told the filter's keys too,
+and asks them itself before it decodes its other columns, which it then
+decodes at the rows kept alone (D1294). It writes its counts through its
+first runs only.
 
-A Bloom filter costs a hash and a block read a row, and a range
-compare costs less. A scan's range is judged among its conjuncts, by
-which a store skips what lies outside it, and the filter does not judge
-it again. Its Bloom filter is judged of the rows the scan gives, before
-any column it gives late is decoded (D361), and stops after its first
-batches if it keeps most of their rows (D369), so where it saves no
-work it costs those batches alone. Measured, a filter of a few thousand
-built keys over a scan of no late column still drops rows for less
-than a probe of the join's table costs, so the size of a build does not
-decide it. Above an operator a filter stops at, its range and its Bloom
-filter are judged, under the same stop.
+A step right after the operator a filter stops at judges the filters of
+a morsel's batches, every row the scan gives. A morsel read a row at a
+time passes that step by, which only spares the join rows it would drop.
+
+A Bloom filter costs a hash and a block read a row, and a range compare
+costs less. A scan's range is judged among its conjuncts, by which a
+store skips what lies outside it, and the filter does not judge it
+again. Its Bloom filter is judged of the rows the scan gives, before any
+column it gives late is decoded (D361). It stops after its first batches
+if it keeps most of their rows (D369), so where it saves no work it
+costs those batches alone. A filter of a few thousand built keys over a
+scan of no late column still drops a row for less than a probe of the
+join's table costs, so the size of a build does not decide it. Above an
+operator a filter stops at, its range and its Bloom filter are judged,
+under the same stop.
 
 A filter goes below a projection only if none of its expressions can
 raise (D15), as below a filter. A part hoisted under its guard (D373)
 is computed by such a projection over the product of its operand and
-the guard, so no filter enters the operand the guard asks has a row,
+the guard. So no filter enters the operand the guard asks has a row,
 and a raise the standard's evaluation makes is never lost to a row the
 filter would drop.
 
 A right operand partitioned past its work area (D38) where the left's
 order is kept (`exec/join/partitioned.rs`) picks each row's partition
-by bits of its key's hash as a join's table hashes it, above the 4 bits
-its tag takes, by a seed drawn for each partitioning, so a partitioning
-again splits by another hash. Each pair's right partition held in
-memory is put in a join's table (D368) and its left's rows probe it a
-batch at a time, each joined row written with its left row's number and
-merged back into the left's order as before.
+by bits of its key's hash as a join's table hashes it. The bits lie
+above the 4 bits its tag takes (`TAG_BITS`), and a seed is drawn for
+each partitioning, so a partitioning again splits by another hash. Each
+pair's right partition held in memory is put in a join's table (D368).
+Its left's rows probe it a batch at a time, and each joined row is
+written with its left row's number and merged back into the left's
+order.
 
 #### D390. A `?` in the rows of an INSERT takes its object column's type
 
 A `?` in a row of an INSERT's VALUES, or of VALUES in a query expression
 an INSERT simply contains, as an operand of UNION ALL too, takes the type
-of the object column it lands in, whatever the other rows hold
-(ISO/IEC 9075-2:2023 §20.7 GR5a xix 1 A). The type §9.5
-gives the column's values is taken only by a `?` of VALUES outside an
-INSERT (§20.7 GR5a xix 1 B, §7.3 SR3). A value bound beside a shorter
-literal in another row is so never cut to that literal's length
-(`binder/set_operations.rs`). Each row's value is then assigned to its
-column (§14.11 SR16, §9.2), which raises 22001 for any character other
-than a space past the column's length, in whichever row or operand it
-stands. The rows' common type has the greatest of their lengths (§9.5
-SR3a, SR3b), so no literal is cut to another's length before that.
+of the object column it lands in, whatever the other rows hold [ISO/IEC
+9075-2:2023 §20.7 GR5a xix 1 A]. The type §9.5 gives the column's values
+is taken only by a `?` of VALUES outside an INSERT [§20.7 GR5a xix 1 B,
+§7.3 SR3]. So a value bound beside a shorter literal in another row is
+never cut to that literal's length (`binder/set_operations.rs`).
+
+Each row's value is then assigned to its column [§14.11 SR16, §9.2].
+That raises 22001 for any character other than a space past the
+column's length, in whichever row or operand it stands. The rows' common
+type has the greatest of their lengths [§9.5 SR3a, SR3b], so no literal
+is cut to another's length before that.
 
 #### D391. A `?` whose value its cast cuts warns 01004
 
-A `?`'s value is cast to the type its context gives it (§20.11 GR6c ii
-2 B). That is its object column's as an INSERT's or an UPDATE's value
-(§20.7 GR5a xix 1 A, xxvi), the type §9.5 gives the other operand as a
-comparison's (xxi), and its parameter's as a CALL's argument (xxx). A
-string longer than that type is cut, with the warning string data,
-right truncation, 01004 (§6.13 GR11d ii, GR12d ii, GR13), and a
-comparison compares the value cut. The
-binder keeps the warning with the constant (`Expr::Warned`), and so does
-a kept plan's slot as it is filled (`logical/dynamic.rs`), so the
+A `?`'s value is cast to the type its context gives it [ISO/IEC
+9075-2:2023 §20.11 GR6c ii 2 B]. That is its object column's as an
+INSERT's or an UPDATE's value [§20.7 GR5a xix 1 A, xxvi], the type §9.5
+gives the other operand as a comparison's [xxi], and its parameter's as
+a CALL's argument [xxx]. A string longer than that type is cut, with
+the warning string data, right truncation, 01004 [§6.13 GR11d ii, GR12d
+ii, GR13], and a comparison compares the value cut.
+
+The binder keeps the warning with the constant (`Expr::Warned`), and so
+does a kept plan's slot as it is filled (`logical/dynamic.rs`), so the
 statement completes with 01004 and the cut is never silent. Such a
 constant counts as raising, as an expression that can raise an error
-does (D15), so a cursor whose plan holds one reads its rows at OPEN and
+does (D15). So a cursor whose plan holds one reads its rows at OPEN and
 completes with 01004 however far it is fetched, with ORDER BY or
-without. A value that fits raises nothing. The cast stays a cast and not a store
-assignment, as the standard says, so 22001 is raised only by the
-assignment of a value longer than its column, as a literal's is.
+without. A value that fits raises nothing.
+
+The cast stays a cast and not a store assignment, as the standard says.
+So 22001 is raised only by the assignment of a value longer than its
+column, as a literal's is.
 
 #### D392. A character large object a client writes is checked as each Append comes
 
