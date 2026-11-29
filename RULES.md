@@ -20424,12 +20424,12 @@ set function that raises as it finishes raises as it would.
 
 #### D1136. A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512
 
-A log keeps a segment for each 64 MiB written since the last
-checkpoint, by default (`DEFAULT_SEGMENT_SIZE`), each open through the
-file manager (D56). A long load into a wide table opens many. A manager that let as many files be open as a
-process gets by default would stay under its limit while the process
-ran out, and the spill file an execution then needed could not be
-opened.
+A log keeps a segment for each 64 MiB written since the last checkpoint,
+by default (`DEFAULT_SEGMENT_SIZE`), each open through the file manager
+(D56). A long load into a wide table opens many. A manager that let as
+many files be open as a process gets by default would stay under its
+limit while the process ran out, and the spill file an execution then
+needed could not be opened.
 
 Two rules keep a database within what the system allows.
 
@@ -20453,11 +20453,11 @@ gives it.
 
 A checkpoint comes due after CHECKPOINT.AFTER_CHANGES row changes, or
 after CHECKPOINT.AFTER_BYTES written to the tables file's side file or
-to the log (`Transactions::bytes_since_checkpoint`). A load into a
-large pool writes almost nothing to the side file, and wide rows make
-each change many bytes. Counting the side file alone, the log would
-grow by CHECKPOINT.AFTER_CHANGES wide rows, its segments all kept,
-before the changes came due, and recovery after a crash would replay all of it.
+to the log (`Transactions::bytes_since_checkpoint`). A load into a large
+pool writes almost nothing to the side file, and wide rows make each
+change many bytes. Counting the side file alone, the log would grow by
+CHECKPOINT.AFTER_CHANGES wide rows, its segments all kept, before the
+changes came due, and recovery after a crash would replay all of it.
 
 So a checkpoint is due once either the side file or the log has grown
 by CHECKPOINT.AFTER_BYTES since the last. The log's position is noted
@@ -20470,10 +20470,11 @@ of the rows.
 #### D1138. The rows an execution of a load is given are held, never spilled
 
 An execution of a prepared INSERT may be given many rows, as the
-client's import sends them. A list that spilled past 4 MiB (`WORK_FLOOR`, D298) would
-have each execution of a wide batch make a spill area, write the batch
-to it and read it straight back. A load would make thousands of spill
-files that way, one descriptor each while it lasted.
+client's import sends them. A list that spilled past 4 MiB
+(`WORK_FLOOR`, D298) would have each execution of a wide batch make a
+spill area, write the batch to it and read it straight back. A load
+would make thousands of spill files that way, one descriptor each while
+it lasted.
 
 Those rows are already in memory, in the request that gave them, so the
 list that holds them as candidates is never more than as many again.
@@ -20795,12 +20796,12 @@ told once.
 A group a load writes to a segment (D1146) is framed whole in memory,
 its rows at most COLUMNSTORE.GROUP_ROWS, 65,536 by default
 (`DEFAULT_GROUP_ROWS`), and held until its record is in the log. Its
-bytes are charged to the budget of the work areas from when it is
-framed until its record is written. The load fails with SQLCODE -918 if the budget cannot hold
-them, as a work area's grant does (D38). So the memory of loads at once
-is bounded by one group in flight a stream, and is seen by the budget.
-The rows of the batch each group is made of are held as the statement's
-held rows, which spill within their own grant.
+bytes are charged to the budget of the work areas from when it is framed
+until its record is written. The load fails with SQLCODE -918 if the
+budget cannot hold them, as a work area's grant does (D38). So the
+memory of loads at once is bounded by one group in flight a stream, and
+is seen by the budget. The rows of the batch each group is made of are
+held as the statement's held rows, which spill within their own grant.
 
 #### D1150. A morsel's rows are made as they are read and charged to the part's grant as they are gathered
 
@@ -21261,9 +21262,9 @@ of nulls, its least and greatest values, and the same of each of its
 parts of 1,024 rows (`PART_ROWS`). Read whole, every column's bounds
 would be decoded as values and its texts made strings, whatever the
 query read. A table of a hundred columns and wide strings would hold
-every column's bounds of every group so decoded, and a large table's headers more than the
-cache holds by default (D1090). Each scan would then read and decode
-every header again.
+every column's bounds of every group so decoded, and a large table's
+headers more than the cache holds by default (D1090). Each scan would
+then read and decode every header again.
 
 So a header is read for the columns its reader asks for (`group::read`,
 `group/wanted.rs`). A scan asks for the columns it reads and those its
