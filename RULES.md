@@ -26870,17 +26870,16 @@ finds, lists, takes up and merges, and in what order, is unchanged, as
 the entries of one key keep their order and those of other keys of one
 Made meet no group of each other.
 
-- `FINE` is 8. A partition of a grouping of a hundred million rows
-  takes five to seven bits of sub-parts at most, and eight name 256
-  sub-parts, as many as a partition of four million groups and entries
-  in a wave needs. A Made's counts by them are 16,385 words, a
-  sixteenth of a second-level cache of a mebibyte. Of a Made too small
-  to fill them, fewer bits order its groups, none past those that
-  leave a group or more a bucket (`fine_bits`), as more would order
-  nothing further. A sweep of 4, 6 and 8 bits over the analytic
-  workload's 43 statements found no lead for fewer bits in all: fewer
-  sped some groupings of few groups a partition and slowed others by
-  as much, so `FINE` stays 8.
+- `FINE` is 7, under 128 partitions (D1407). A partition and its
+  sub-parts are named by 14 bits of a hash, so a Made's buckets are
+  16,384 and its counts by them 16,385 words, a sixteenth of a
+  second-level cache of a mebibyte. A partition of a grouping of a
+  hundred million rows takes five to seven bits of sub-parts at most.
+  Of a Made too small to fill them, fewer bits order its groups, none
+  past those that leave a group or more a bucket (`fine_bits`), as
+  more would order nothing further. Under 64 partitions a sweep of 4,
+  6 and 8 bits over the analytic workload's 43 statements found no
+  lead for fewer bits in all, and `FINE` was 8.
 - A grouping whose partitions never go wide keeps the morsel's order,
   as what reads its tables reads their groups in the order of their
   first rows (D1123, D1125). Of one that may, a partition that stays a
@@ -26932,6 +26931,15 @@ its group and whether it is new, began each wave empty and doubled
 while it merged. They are now given room for every entry of the Made
 before its entries are looked up (`made.rs`, `absorb_places`), as each
 entry finds or makes one group.
+
+A morsel whose groups go to the partitions writes each into a bucket of
+its partition and sub-part (D1405). Under 64 partitions and sub-parts of
+up to 8 bits a Made had 16,384 buckets. 128 partitions with the same
+sub-part bits doubled them, and a grouping whose morsels hand every row
+on ungrouped (D1260), so that the scatter is most of its morsels' work,
+lost by a tenth. The sub-parts now take up to 7 bits (`FINE`), so a
+partition and its sub-part are named by the 14 bits that named them
+before and a Made's buckets stay 16,384.
 
 The count changes no group, first row or result, only which partition a
 group is merged in, so no requirement fails without it and no mutation
