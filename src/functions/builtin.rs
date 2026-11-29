@@ -1,6 +1,6 @@
 //! \[EXTENSION\] Routines built into the database or registered with it
-//! that are written in Rust and are no scalar or aggregate function: table
-//! functions, invoked as `TABLE(f(args))` in a FROM clause [ISO/IEC
+//! that are written in Rust and are no scalar or aggregate function. They
+//! are table functions, invoked as `TABLE(f(args))` in a FROM clause [ISO/IEC
 //! 9075-2:2023 §7.6], and procedures, invoked by CALL [§15.1]. They are
 //! how SQL/MM Spatial's routines that return a table or that change a
 //! topology's tables are made [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
@@ -8,14 +8,13 @@
 //!
 //! A table function reads the tables it needs through queries it names
 //! from the arguments known as its invocation is bound
-//! (`TableFunction::reads`): each is bound with the invoker's privileges
-//! and run in the statement's transaction, its rows given to the
-//! function as a multiset of rows, so the tables it reads are locked and
-//! shown in the plan as those of any query are (RULES.md
-//! D125).
+//! (`TableFunction::reads`). Each is bound with the invoker's privileges
+//! and run in the statement's transaction, and its rows are given to the
+//! function as a multiset of rows. So the tables it reads are locked and
+//! shown in the plan as those of any query are (RULES.md D125).
 //!
 //! A procedure runs in the caller's SQL-session and transaction
-//! (`ProcedureContext`): its statements are the session's, as the
+//! (`ProcedureContext`). Its statements are the session's, as the
 //! session's current user, and are undone with the CALL that runs them
 //! if it fails.
 
@@ -40,8 +39,8 @@ pub trait TableFunction: Send + Sync + Debug {
     fn columns(&self) -> Vec<(String, DataType)>;
 
     /// The query expressions whose rows it reads, of the arguments known
-    /// as its invocation is bound, `known`, each a constant or none: by
-    /// default none.
+    /// as its invocation is bound, `known`, each a constant or none. None by
+    /// default.
     ///
     /// # Errors
     ///
@@ -60,7 +59,7 @@ pub trait TableFunction: Send + Sync + Debug {
     /// The function's own.
     fn rows(&self, args: &[Value], read: &[Vec<Vec<Value>>]) -> Result<Vec<Vec<Value>>>;
 
-    /// The error of binding a query it reads that failed with `e`: by
+    /// The error of binding a query it reads that failed with `e`. By
     /// default `e`.
     fn read_failed(&self, e: SqlError) -> SqlError {
         e
@@ -68,14 +67,14 @@ pub trait TableFunction: Send + Sync + Debug {
 
     /// Whether it is invoked as a function too, `F(args)` in a value
     /// expression, its value the first column of its first row, the null
-    /// value of none: by default not.
+    /// value of none. Not by default.
     fn scalar(&self) -> bool {
         false
     }
 }
 
-/// \[EXTENSION\] What a procedure written in Rust runs in: the SQL-session
-/// and transaction of the CALL that invokes it.
+/// \[EXTENSION\] What a procedure written in Rust runs in. That is the
+/// SQL-session and transaction of the CALL that invokes it.
 pub trait ProcedureContext {
     /// Runs the SQL statement `sql`, its `<dynamic parameter
     /// specification>`s taking `args` in order, as a statement of the
@@ -106,8 +105,8 @@ pub trait ProcedureContext {
     fn define_spatial(&mut self, change: crate::catalog::SpatialChange) -> Result<()>;
 
     /// Runs `sql` as `run` does, with the privileges of the owner of
-    /// schema `schema` [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.1.1]:
-    /// how a routine writes tables the user may only read.
+    /// schema `schema` [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.1.1].
+    /// So a routine writes tables the user may only read.
     ///
     /// # Errors
     ///
@@ -126,8 +125,8 @@ pub trait Procedure: Send + Sync + Debug {
 
     /// The declared types of its parameters when its arguments are of the
     /// types `args`, bound as `parameters` types them, if they choose
-    /// others: of a procedure of one name and count of parameters of
-    /// several types [ISO/IEC 9075-2:2023 §9.6]. By default none.
+    /// others. That is of a procedure of one name and count of parameters
+    /// of several types [ISO/IEC 9075-2:2023 §9.6]. None by default.
     fn overload(&self, _args: &[DataType]) -> Option<Vec<DataType>> {
         None
     }
@@ -136,25 +135,25 @@ pub trait Procedure: Send + Sync + Debug {
     ///
     /// # Errors
     ///
-    /// The procedure's own; it is undone with the CALL.
+    /// The procedure's own. It is undone with the CALL.
     fn call(&self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<()>;
 
     /// Of one invoked as a function too, the type of its value when it is
-    /// invoked with `count` arguments: none, by default, of one that is
-    /// no function. Such a function possibly modifies SQL-data, so it is
+    /// invoked with `count` arguments. None, by default, of one that is no
+    /// function. Such a function possibly modifies SQL-data, so it is
     /// invoked where an SQL-session runs it [ISO/IEC 9075-2:2023 §9.18
-    /// GR6]; a CALL does not invoke it.
+    /// GR6]. A CALL does not invoke it.
     fn returns(&self, count: usize) -> Option<DataType> {
         let _ = count;
         None
     }
 
-    /// Its value, invoked as a function of `args` in `cx`: by default the
+    /// Its value, invoked as a function of `args` in `cx`. By default the
     /// null value, once `call` has run.
     ///
     /// # Errors
     ///
-    /// The function's own; it is undone with the statement.
+    /// The function's own. It is undone with the statement.
     fn evaluate(&self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Value> {
         self.call(args, cx).map(|()| Value::Null)
     }
@@ -167,8 +166,8 @@ pub fn row_type(f: &dyn TableFunction) -> DataType {
 }
 
 /// The invocation of a table function, as the scalar function whose
-/// value is the multiset of its rows: of its arguments, then the
-/// multisets of the rows of the queries it reads.
+/// value is the multiset of its rows. It is called with its arguments,
+/// then the multisets of the rows of the queries it reads.
 #[derive(Debug)]
 pub struct TableCall {
     /// The table function.
@@ -208,8 +207,8 @@ impl ScalarFunction for TableCall {
 }
 
 /// \[EXTENSION\] The invocation of a table function as a function
-/// (`TableFunction::scalar`): the first column of its first row, the null
-/// value of none.
+/// (`TableFunction::scalar`). Its value is the first column of its first
+/// row, the null value of none.
 #[derive(Debug)]
 pub struct ValueCall(pub TableCall);
 
@@ -249,6 +248,6 @@ fn rows_of(v: &Value) -> Result<Vec<Vec<Value>>> {
     Ok(items.iter().map(|item| if let Value::Row(fields) = item { fields.to_vec() } else { vec![item.clone()] }).collect())
 }
 
-// Unit tests: a table function invoked, its rows and its value.
+// Unit tests of a table function invoked, its rows and its value.
 #[cfg(test)]
 mod tests;

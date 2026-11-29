@@ -1,5 +1,5 @@
-//! \[EXTENSION\] System change numbers [GS §8, §19]: what GRAPH_TABLE's
-//! `AS OF SCN n` reads its element tables at.
+//! \[EXTENSION\] System change numbers [GS §8, §19]. GRAPH_TABLE's
+//! `AS OF SCN n` reads its element tables at one.
 //!
 //! \[DESIGN\] A system-versioned table's rows are stamped with the
 //! transaction timestamp of the transaction changing them, an instant in
@@ -22,12 +22,12 @@ use crate::value::datetime::{LAST_INSTANT, Moment, Now};
 use crate::value::types::datetime::current;
 use crate::value::{BIGINT_PRECISION, DataType, Decimal, Spelled, Value};
 
-/// \[EXTENSION\] SCN_TO_TIMESTAMP(n): the instant of SCN n.
+/// \[EXTENSION\] SCN_TO_TIMESTAMP(n), the instant of SCN n.
 pub const SCN_TO_TIMESTAMP: &str = "SCN_TO_TIMESTAMP";
-/// \[EXTENSION\] TIMESTAMP_TO_SCN(ts): the SCN of instant ts.
+/// \[EXTENSION\] TIMESTAMP_TO_SCN(ts), the SCN of instant ts.
 pub const TIMESTAMP_TO_SCN: &str = "TIMESTAMP_TO_SCN";
 
-/// The type of an SCN: BIGINT.
+/// The type of an SCN, BIGINT.
 fn scn_type() -> DataType {
     DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Bigint }
 }
@@ -45,7 +45,8 @@ impl ScalarFunction for ScnToTimestamp {
         SCN_TO_TIMESTAMP
     }
 
-    /// An exact number of scale 0; TIMESTAMP(6) WITH TIME ZONE.
+    /// It takes an exact number of scale 0 and gives a TIMESTAMP(6) WITH
+    /// TIME ZONE.
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         if let [DataType::Exact { scale: 0, .. }] = args {
             return Ok(DataType::Timestamp { precision: 6, zoned: true });
@@ -53,13 +54,13 @@ impl ScalarFunction for ScnToTimestamp {
         fail(Code::SyntaxRule, format!("[EXTENSION] {SCN_TO_TIMESTAMP} takes one exact number of scale 0, an SCN"))
     }
 
-    /// A `?` SCN BIGINT.
+    /// A `?` SCN is a BIGINT.
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Of(scn_type()))
     }
 
     /// The instant `n` microseconds from 0001-01-01 00:00:00 UTC, at
-    /// +00:00; SQLSTATE 22008 if it is no instant of a timestamp, so no
+    /// +00:00. SQLSTATE 22008 if it is no instant of a timestamp, so no
     /// change was or can be made at it.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(Value::Exact(d)) = args.first() else { return Ok(Value::Null) };
@@ -83,7 +84,7 @@ impl ScalarFunction for TimestampToScn {
         TIMESTAMP_TO_SCN
     }
 
-    /// A timestamp; BIGINT.
+    /// It takes a timestamp and gives a BIGINT.
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         if let [DataType::Timestamp { .. }] = args {
             return Ok(scn_type());

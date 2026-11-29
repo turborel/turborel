@@ -5,8 +5,8 @@ use crate::storage::Column;
 use crate::value::Value;
 
 /// \[DESIGN\] An argument of a call over vectors (RULES.md D363,
-/// `ScalarFunction::eval_batch`): a vector of a value a row, or a
-/// constant, every row's.
+/// `ScalarFunction::eval_batch`). It is a vector of a value a row, or a
+/// constant that is every row's.
 #[derive(Debug, Clone, Copy)]
 pub enum Arg<'a> {
     /// A vector of a value a row.

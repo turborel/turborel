@@ -1,5 +1,5 @@
-//! Unit tests of a table function's invocation (`builtin.rs`): the type
-//! it reports, the rows it reads and makes, and its value as a function.
+//! Unit tests of a table function's invocation (`builtin.rs`). They check
+//! the type it reports, the rows it reads and makes, and its value as a function.
 
 use super::*;
 use crate::value::Decimal;
@@ -37,11 +37,11 @@ impl TableFunction for Echo {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D125, a table function invoked: its value
-/// is the multiset of its rows, each a row of its columns, typed so; the
+/// Verifies: [DESIGN] RULES.md D125, a table function invoked. Its value
+/// is the multiset of its rows, each a row of its columns, typed so. The
 /// rows of a query it reads are given it each a row, a value of one
-/// column its own row, a null query none; as a function it is the first
-/// column of its first row, the null value of no row; it is not
+/// column its own row, and a null query none. As a function it is the
+/// first column of its first row, the null value of no row. It is not
 /// deterministic, and is not a function by default.
 #[test]
 fn a_table_function_gives_its_rows_as_a_multiset() {
@@ -64,7 +64,7 @@ fn a_table_function_gives_its_rows_as_a_multiset() {
 }
 
 /// Verifies: [DESIGN] RULES.md D125, a table function is held to its
-/// columns: a row of another width is refused with SQLCODE -910, and the
+/// columns. A row of another width is refused with SQLCODE -910, and the
 /// rows of a query given it as anything but a multiset are corrupt.
 #[test]
 fn a_table_function_is_held_to_its_columns() {
