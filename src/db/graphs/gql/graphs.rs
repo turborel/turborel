@@ -395,6 +395,7 @@ fn type_text(qn: &QualifiedName, t: &GraphTypeDefinition) -> String {
 #[cfg(test)]
 mod tests {
     use crate::db::Database;
+    use crate::error::Code;
 
     /// Verifies: [EXTENSION] RULES.md D144. A regression test. When a
     /// statement fails and its savepoint is already gone, the statement's
@@ -403,9 +404,11 @@ mod tests {
     #[test]
     fn the_statement_error_is_kept_over_the_savepoint_error() {
         let db = Database::new();
+        db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").unwrap();
         let s = db.session("A");
         let release = format!("RELEASE SAVEPOINT {}", super::SAVEPOINT);
-        let e = s.all_or_none([release.as_str(), "SELECT * FROM A.NOWHERE"].into_iter()).unwrap_err();
-        assert!(e.msg.contains("NOWHERE"), "{}", e.msg);
+        let statements = [release.as_str(), "INSERT INTO T VALUES (1)", "INSERT INTO T VALUES (1)"];
+        let e = s.all_or_none(statements.into_iter()).unwrap_err();
+        assert_eq!(e.code, Code::Constraint, "{}", e.msg);
     }
 }
