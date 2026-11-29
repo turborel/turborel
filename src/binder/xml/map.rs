@@ -218,7 +218,7 @@ impl Binder<'_> {
         let information = information_views().iter().any(|v| information_view_name(v).auth == schema);
         let known = db.catalog.schema_exists(schema) || information || db.system.keys().any(|t| t.auth == schema);
         if !known {
-            let msg = format!("[EXTENSION] [ISO/IEC 9075:1992 §5.4 SR5] there is no schema {schema}");
+            let msg = format!("[EXTENSION] there is no schema {schema}");
             return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::INVALID_SCHEMA_NAME));
         }
         let tables = self.tables_in(schema).into_iter().filter(|name| self.selects(name) && !self.view_maps(name));
