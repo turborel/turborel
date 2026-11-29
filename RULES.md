@@ -2800,7 +2800,7 @@ opening again recovers from the log.
 
 A commit whose record is written but whose sync fails is in doubt. It
 gets SQLCODE -922 (SQLSTATE 08007), and no session sees it. Its locks
-were released before the sync (D441), so it keeps only its versions,
+are released before its sync (D441), so it keeps only its versions,
 until the database is dropped. When the database
 opens again, the commit stands if its record reached the disk, and rolls
 back otherwise.
