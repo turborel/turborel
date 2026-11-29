@@ -178,7 +178,7 @@ fn dependants(cx: &Context, lock: &Lock, name: &str) -> Result<Vec<String>, Stri
     let mut found = Vec::new();
     for p in &lock.packages {
         if let Some(present) = installed::find(cx, &p.name, &p.version)?
-            && present.requires().iter().any(|(n, _)| n == name)
+            && present.requires()?.iter().any(|(n, _)| n == name)
         {
             found.push(format!("{} {}", p.name, p.version));
         }
@@ -228,7 +228,7 @@ pub(super) fn autoremove(cx: &Context, out: &mut dyn Write) -> Result<(), String
     while let Some(name) = needed.get(at).cloned() {
         at = at.saturating_add(1);
         let Some(p) = lock.get(&name) else { continue };
-        for (required, _) in installed::find(cx, &p.name, &p.version)?.map(|i| i.requires()).unwrap_or_default() {
+        for (required, _) in installed::find(cx, &p.name, &p.version)?.map(|i| i.requires()).transpose()?.unwrap_or_default() {
             if !needed.contains(&required) {
                 needed.push(required);
             }

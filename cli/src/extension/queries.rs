@@ -68,7 +68,7 @@ pub(super) fn why(cx: &Context, typed: &str, out: &mut dyn Write) -> Result<(), 
         }
         for p in &lock.packages {
             let Some(present) = installed::find(cx, &p.name, &p.version)? else { continue };
-            if let Some((_, range)) = present.requires().into_iter().find(|(n, _)| *n == at) {
+            if let Some((_, range)) = present.requires()?.into_iter().find(|(n, _)| *n == at) {
                 say(out, &format!("{indent}{at} is required by {} {} ({range})", p.name, p.version))?;
                 pending.push((p.name.clone(), depth.saturating_add(1)));
             }

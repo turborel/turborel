@@ -30,8 +30,17 @@ pub(super) struct Present {
 
 impl Present {
     /// What it requires.
-    pub(super) fn requires(&self) -> Vec<(String, Range)> {
-        self.manifest.requires.iter().filter_map(|(n, r)| Some((n.clone(), Range::parse(r).ok()?))).collect()
+    ///
+    /// # Errors
+    ///
+    /// A requirement whose range does not parse. It is refused, not passed
+    /// over, so no package is taken for unneeded that this one requires.
+    pub(super) fn requires(&self) -> Result<Vec<(String, Range)>, String> {
+        let range = |(n, r): &(String, String)| {
+            let why = |e| format!("{} {} requires {n} {r}, which is no range: {e}", self.name, self.version);
+            Range::parse(r).map(|range| (n.clone(), range)).map_err(why)
+        };
+        self.manifest.requires.iter().map(range).collect()
     }
 }
 

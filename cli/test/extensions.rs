@@ -3,6 +3,7 @@
 //! signed and given as files. They are installed, resolved, locked and
 //! removed in plug-in directories of their own. There is no registry.
 
+mod installed;
 mod starter;
 
 use std::path::{Path, PathBuf};
