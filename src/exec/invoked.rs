@@ -8,11 +8,11 @@
 //! subquery of the row of the parameters' values, gives the value of its
 //! `<return statement>` [GR8b ix 2, §16.2 GR1], which is assigned to the
 //! result type [GR10a iii]. A body that is an SQL control statement is a
-//! program run over a frame of the parameters' values (`exec/program.rs`):
-//! one ending with no RETURN executed raises SQLSTATE 2F005. Another body
-//! that is no `<return statement>` would execute none: SQLSTATE 2F005
-//! [GR8b ix 1], raised without executing it, since the exception undoes
-//! all it would have done.
+//! program run over a frame of the parameters' values (`exec/program.rs`),
+//! and one ending with no RETURN executed raises SQLSTATE 2F005. Another
+//! body that is no `<return statement>` would execute none, so it raises
+//! SQLSTATE 2F005 [GR8b ix 1] without executing it, since the exception
+//! undoes all it would have done.
 
 use super::{Subqueries, broken, eval};
 use crate::db::run_unhosted;
@@ -26,12 +26,12 @@ use crate::value::{Value, assign};
 /// # Errors
 ///
 /// An argument's, or its store assignment's, as the parameter's type takes
-/// its value not [§9.2]; SQLSTATE 2F005 of a body that is no `<return
-/// statement>`; the body's own; the result's store assignment's.
+/// its value not [§9.2]. SQLSTATE 2F005 of a body that is no `<return
+/// statement>`, the body's own, or the result's store assignment's.
 pub(super) fn invoke(invoked: &Invocation, row: &Row, subqueries: &dyn Subqueries) -> Result<Value> {
     let args = invoked.args.iter().map(|a| eval(a, row, subqueries)).collect::<Result<Vec<Value>>>()?;
     // [ISO/IEC 9075-2:2023 §9.18 GR8a] of an instance method of a null
-    // SELF, the null value; [GR3b v] else the method for its type.
+    // SELF, the null value, or else [GR3b v] the method for its type.
     if invoked.overrides.is_some() && args.first().is_none_or(Value::is_null) {
         return Ok(Value::Null);
     }
@@ -63,9 +63,9 @@ pub(super) fn invoke(invoked: &Invocation, row: &Row, subqueries: &dyn Subquerie
 
 /// [ISO/IEC 9075-4:2006 draft §11.2; ISO/IEC 9075-2:2023 §9.18 GR8b ix] The
 /// value the function `i`, whose body is `program`, returns of the
-/// parameters' values `values`: run where a query evaluates it, or, of one
-/// that possibly modifies SQL-data, where an SQL-session runs its
-/// statements; SQLSTATE 2F005 if it returns none.
+/// parameters' values `values`. It is run where a query evaluates it, or,
+/// of one that possibly modifies SQL-data, where an SQL-session runs its
+/// statements. It raises SQLSTATE 2F005 if it returns none.
 fn programmed(i: &Invocation, program: &Program, values: Row, subqueries: &dyn Subqueries) -> Result<Value> {
     let returned = match (i.modifies, subqueries.invoke_hosted(i, values.clone())) {
         (_, Some(hosted)) => hosted?,
@@ -80,7 +80,7 @@ fn programmed(i: &Invocation, program: &Program, values: Row, subqueries: &dyn S
 }
 
 /// \[EXTENSION\] The value of `i`, a procedure written in Rust invoked as
-/// a function, of the parameters' values `values`: run where an
+/// a function, of the parameters' values `values`, run where an
 /// SQL-session runs its statements.
 fn rust_hosted(i: &Invocation, values: Row, subqueries: &dyn Subqueries) -> Result<Value> {
     let Some(hosted) = subqueries.invoke_hosted(i, values) else {
@@ -91,7 +91,7 @@ fn rust_hosted(i: &Invocation, values: Row, subqueries: &dyn Subqueries) -> Resu
 }
 
 /// \[DESIGN\] The one expression of a body that is a VALUES of one row of
-/// one column, as a `<return statement>` is bound: evaluated where it is,
+/// one column, as a `<return statement>` is bound. It is evaluated where it is,
 /// its outer references its parameters' values, not run as a plan, so a
 /// body that reads no table is evaluated where no subquery may run, as
 /// in a CHECK.

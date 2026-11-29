@@ -1,6 +1,7 @@
-//! Column-only row projections consume their input values. Only repeated
-//! output columns need a copy; an identity projection passes its row
-//! through. Expression projections retain their ordinary evaluator (D31).
+//! Projections of columns alone (RULES.md D31). Such a projection moves
+//! the values out of the row it is given, and copies only a column it
+//! names again later. One that names each column in its place gives its
+//! row as it is. A projection of expressions is evaluated as any other.
 //! A projection of columns each named once, in the order of the row, moves
 //! them to the front of the row it is given and cuts the rest off, so no
 //! row is allocated (RULES.md D787).
@@ -51,8 +52,9 @@ impl Columns {
         sized_row(self.taken.len(), taken)
     }
 
-    /// Select directly from a retained pair. Geometry refinement can
-    /// borrow both rows and copy only the values the result needs.
+    /// The projection of the row of `left` and `right` joined, made from
+    /// the two as they are. A join that refines a pair by its geometries
+    /// borrows both rows, so only the values the result needs are copied.
     pub(super) fn pair(&self, left: &Row, right: &Row) -> Result<Row> {
         self.taken
             .iter()
@@ -66,8 +68,8 @@ impl Columns {
     }
 }
 
-/// `row` projected on `columns`, each named once and in ascending order:
-/// the column `columns` names `i`-th is swapped to place `i`, no later one
+/// `row` projected on `columns`, each named once and in ascending order.
+/// The column `columns` names `i`-th is swapped to place `i`, no later one
 /// being at a place before its own, and the rest cut off (RULES.md D787).
 fn in_place(columns: &[(usize, bool)], mut row: Row) -> Result<Row> {
     if let Some(&(last, _)) = columns.last()
@@ -77,7 +79,7 @@ fn in_place(columns: &[(usize, bool)], mut row: Row) -> Result<Row> {
     }
     for (place, &(at, _)) in columns.iter().enumerate() {
         // `at` is never before `place`, so its value heads the half that
-        // begins there; where the two are one place, nothing moves.
+        // begins there. Where the two are one place, nothing moves.
         if let Some((front, back)) = row.split_at_mut_checked(at)
             && let (Some(to), Some(from)) = (front.get_mut(place), back.first_mut())
         {
@@ -95,9 +97,10 @@ mod tests {
     use super::*;
     use crate::error::Code;
 
-    /// Verifies: [DESIGN] column projections preserve order, multiplicity
-    /// and NULLs, including empty and identity projections. The last use
-    /// consumes shared storage; missing columns still report SQLCODE -910.
+    /// Verifies: [DESIGN] a projection of columns keeps their order, their
+    /// repeats and their nulls, of no column and of every column in place
+    /// too. A column's last use moves its value, and a column the row does
+    /// not have is SQLCODE -910.
     #[test]
     fn column_projections_move_last_uses_and_clone_only_duplicates() {
         for columns in [vec![], vec![0, 1, 2], vec![2, 0], vec![1, 2, 1, 0, 2]] {
@@ -119,14 +122,14 @@ mod tests {
         assert_eq!(identity.take(vec![Value::Null, Value::Null]).unwrap().len(), 1);
     }
 
-    /// Verifies: [DESIGN] RULES.md D787: a projection of columns each
+    /// Verifies: [DESIGN] RULES.md D787 a projection of columns each
     /// named once in ascending order keeps the row it is given, the
-    /// columns moved to its front, the rest cut off; one named out of order
+    /// columns moved to its front, the rest cut off. One named out of order
     /// or twice makes a row of its own. A column past the row is SQLCODE
     /// -910 either way.
     ///
     /// Decision: each pair of neighbours ascending. MC/DC: all ascending
-    /// (kept); a pair descending; a pair equal (made).
+    /// (kept), a pair descending, and a pair equal (made).
     #[test]
     fn ascending_projections_keep_their_row() {
         let row = || vec![Value::Char("a".into()), Value::Null, Value::Char("c".into()), Value::Char("d".into())];
@@ -141,10 +144,10 @@ mod tests {
         assert_eq!(Columns::of(&[Expr::Column(1), Expr::Column(4)]).unwrap().take(row()).unwrap_err().code, Code::Api);
     }
 
-    /// Verifies: [DESIGN] D31: projecting a borrowed pair gives exactly
-    /// the concatenated row's selected columns, including repeated,
-    /// reordered and NULL values. Either side can be empty; missing
-    /// columns report SQLCODE -910 instead of selecting another value.
+    /// Verifies: [DESIGN] RULES.md D31 the projection of a borrowed pair
+    /// gives the columns of the two rows joined, repeated, reordered and
+    /// null ones too. Either side may be empty. A column past both is
+    /// SQLCODE -910, never another value.
     #[test]
     fn pair_projections_preserve_both_offsets_and_duplicates() {
         let values = vec![Value::Null, Value::Char("left".into()), Value::Char("right".into()), Value::Char("last".into())];

@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.6 GR4, §9.25] The rows of a `<PTF derived
-//! table>`: its arguments' values found, its table arguments' rows read
+//! table>`, its arguments' values found, its table arguments' rows read
 //! whole, and its invocation run on them (`db/ptf/execute.rs`) as the
 //! cursor opens.
 
