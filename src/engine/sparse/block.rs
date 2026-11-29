@@ -69,9 +69,12 @@ pub enum Quantization {
 pub const QUANTIZATIONS: [&str; 3] = ["FLOAT32", "FLOAT16", "UINT8"];
 
 impl Quantization {
+    /// Every quantization, in code order.
+    const ALL: [Quantization; 3] = [Quantization::Float32, Quantization::Float16, Quantization::Uint8];
+
     /// The quantization `name` names, whatever its case.
     pub fn named(name: &str) -> Option<Quantization> {
-        [Quantization::Float32, Quantization::Float16, Quantization::Uint8].into_iter().find(|q| q.name().eq_ignore_ascii_case(name))
+        Quantization::ALL.into_iter().find(|q| q.name().eq_ignore_ascii_case(name))
     }
 
     /// Its option value.
@@ -93,11 +96,9 @@ impl Quantization {
         }
     }
 
-    fn of_code(code: u8) -> Result<Quantization> {
-        [Quantization::Float32, Quantization::Float16, Quantization::Uint8]
-            .into_iter()
-            .find(|q| q.code() == code)
-            .ok_or_else(|| corrupt("its weight quantization is unknown"))
+    /// The quantization of code `code`, if there is one.
+    pub fn of_code(code: u8) -> Option<Quantization> {
+        Quantization::ALL.into_iter().find(|q| q.code() == code)
     }
 
     /// The bytes of each weight.
@@ -153,7 +154,7 @@ impl Header {
         if format != BLOCK_FORMAT {
             return Err(corrupt("its format is not 1"));
         }
-        let quantization = Quantization::of_code(code)?;
+        let quantization = Quantization::of_code(code).ok_or_else(|| corrupt("its weight quantization is unknown"))?;
         let count = usize::from(u16::from_le_bytes([c0, c1]));
         let (max, min, error) = (f32::from_le_bytes(*max), f32::from_le_bytes(*min), f32::from_le_bytes(*error));
         if count == 0 || !(max.is_finite() && min.is_finite() && min <= max && error.is_finite() && error >= 0.0_f32) {
