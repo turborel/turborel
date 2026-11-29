@@ -1,13 +1,14 @@
 //! \[DESIGN\] Locks on state that threads share (RULES.md D27, R-ERR-4).
 //!
-//! A `std` lock is poisoned when a thread panics while holding it: the data
-//! it guards may be half changed. Production code does not panic (R-ERR-1),
-//! so poisoning means a plug-in panicked. Taking a poisoned lock is reported
-//! as SQLCODE -910 rather than unwrapped, so the database refuses to go on
-//! with state it cannot trust.
+//! A `std` lock is poisoned when a thread panics while holding it, as the
+//! data it guards may be half changed. Production code does not panic
+//! (R-ERR-1), so poisoning means a plug-in panicked. Taking a poisoned lock
+//! is reported as SQLCODE -910 rather than unwrapped, so the database
+//! refuses to go on with state it cannot trust.
 //!
-//! And the gate checkpoints shut (`Gate`), the stripe of each thread
-//! (`thread_stripe`), and a condition variable that counts its waiters
+//! It also holds the gate a checkpoint shuts (`Gate`), the stripe of each
+//! thread (`thread_stripe`), a value alone on its cache lines (`Alone`,
+//! `sync/alone.rs`), and a condition variable that counts its waiters
 //! (`Signal`, `sync/signal.rs`).
 
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -53,8 +54,9 @@ pub(crate) fn write<T>(lock: &RwLock<T>) -> Result<RwLockWriteGuard<'_, T>, SqlE
 }
 
 /// Locks a mutex of a built-in engine or index that runs no plug-in code
-/// while holding it, so no panic can poison it; if one somehow did, the data
-/// is used as it is. For methods whose signature cannot report an error.
+/// while holding it, so no panic can poison it. If one somehow did, the
+/// data is used as it is. It serves methods whose signature cannot report
+/// an error.
 pub(crate) fn lock_builtin<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -71,7 +73,7 @@ pub(crate) fn write_builtin<T>(lock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
     lock.write().unwrap_or_else(PoisonError::into_inner)
 }
 
-// Unit tests: a lock poisoned by a panicking thread is reported, not
+// Unit tests that a lock poisoned by a panicking thread is reported, not
 // unwrapped (RULES.md R-ERR-1, R-TEST-2 robustness).
 #[cfg(test)]
 mod tests {
@@ -85,9 +87,9 @@ mod tests {
         assert!(thread::spawn(hold).join().is_err(), "the holder panicked");
     }
 
-    /// Verifies: [DESIGN] RULES.md D27: taking a mutex or a read-write lock
-    /// whose holder panicked gives SQLCODE -910; a built-in's own lock is used
-    /// as it is.
+    /// Verifies: [DESIGN] RULES.md D27. Taking a mutex or a read-write lock
+    /// whose holder panicked gives SQLCODE -910. A built-in's own lock is
+    /// used as it is.
     #[test]
     fn poisoned_locks_are_reported() {
         let mutex = Arc::new(Mutex::new(0_u8));
@@ -109,24 +111,22 @@ mod tests {
     }
 }
 
-/// \[DESIGN\] Stripes of a `Gate` (RULES.md D795), derived. Stripes are
-/// given to threads in turn, so any run of this many threads made one
-/// after another takes as many stripes, none shared. That covers twice
-/// the 32 sessions of the benchmark runs, as each session's thread is made
-/// as it connects. The cost is on the exclusive side alone, one lock taken
-/// for each stripe by a checkpoint or an index build as it publishes,
-/// which is rare next to the commits taking one. A local sweep from 8 to
-/// 256 could not rank them above its noise (the commit's message).
+/// \[DESIGN\] Stripes of a `Gate` (RULES.md D795). Stripes are given to
+/// threads in turn, so any run of this many threads made one after another
+/// takes as many stripes, none shared. Each session's thread is made as it
+/// connects. The cost is on the exclusive side alone, one lock taken for
+/// each stripe by a checkpoint or an index build as it publishes, which is
+/// rare next to the commits taking one.
 const GATE_STRIPES: u64 = 64;
 
 /// The stripe the next thread to take a gate is given.
 static NEXT_STRIPE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 std::thread_local! {
-    /// The gates this thread holds, by address: taking one again is free.
+    /// The gates this thread holds, by address. Taking one again is free.
     static HELD: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// This thread's stripe of every gate: given in turn, so threads at
-    /// once take different stripes.
+    /// This thread's stripe of every gate. It is given in turn, so threads
+    /// at once take different stripes.
     static STRIPE: u64 = NEXT_STRIPE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % GATE_STRIPES;
 }
 
@@ -139,12 +139,13 @@ struct Stripe(RwLock<()>);
 /// \[DESIGN\] A lock taken shared by every operation that changes what a
 /// checkpoint writes, and exclusively by a checkpoint (`db/checkpoint.rs`)
 /// and an index build as it publishes (`db/indexes.rs`), so neither sees
-/// an operation half done. A shared holder takes one of
-/// several stripes, given to its thread in turn, each on a cache line of
-/// its own, so holders on different threads rarely meet; the exclusive holder takes them all, in order. A thread
-/// holding the gate takes it again without waiting, as a checkpoint
-/// waiting for it would otherwise wait for itself. It guards no data, so a
-/// panic while holding it poisons nothing that matters.
+/// an operation half done. A shared holder takes one of several stripes,
+/// given to its thread in turn, each on a cache line of its own, so
+/// holders on different threads rarely meet. The exclusive holder takes
+/// them all, in order. A thread holding the gate takes it again without
+/// waiting, as a checkpoint waiting for it would otherwise wait for
+/// itself. It guards no data, so a panic while holding it poisons nothing
+/// that matters.
 pub(crate) struct Gate {
     stripes: Box<[Stripe]>,
 }
@@ -219,9 +220,9 @@ impl Gate {
     }
 }
 
-/// \[DESIGN\] The thread's stripe of `stripes`: given in turn as threads
-/// first ask, so threads working at once seldom share one, for counters
-/// and marks kept by stripe, each on cache lines of its own.
+/// \[DESIGN\] The thread's stripe of `stripes`, for counters and marks kept
+/// by stripe, each on cache lines of its own. Stripes are given in turn as
+/// threads first ask, so threads working at once seldom share one.
 #[inline]
 pub(crate) fn thread_stripe(stripes: usize) -> usize {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

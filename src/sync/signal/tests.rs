@@ -1,4 +1,4 @@
-// Unit tests of `Signal`: waiters are counted while they wait, and a
+// Unit tests of `Signal`. Waiters are counted while they wait, and a
 // notify reaches each (RULES.md R-TEST-1, R-TEST-2).
 
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,7 @@ const SHORT: Duration = Duration::from_millis(5);
 /// rather than hang, as a notify lost would make it.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// Yields until `signal` counts `n` waiters; fails past `PATIENCE`.
+/// Yields until `signal` counts `n` waiters, and fails past `PATIENCE`.
 fn until_waiting(signal: &Signal, n: usize) {
     let start = Instant::now();
     while signal.waiting() != n {
@@ -24,11 +24,11 @@ fn until_waiting(signal: &Signal, n: usize) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D27, signals: threads waiting on a
+/// Verifies: [DESIGN] RULES.md D27, signals. Threads waiting on a
 /// condition are counted while they wait, a notify of all wakes each once
 /// the condition is changed under the mutex, and none is counted after.
-/// MC/DC of a notify, some thread waiting or not: the notify with three
-/// waiting wakes them, the one after with none waiting changes nothing.
+/// MC/DC of a notify, some thread waiting or not. The notify with three
+/// waiting wakes them, and the one after with none waiting changes nothing.
 #[test]
 fn a_notify_wakes_each_thread_counted_waiting() {
     let shared = Arc::new((Mutex::new(false), Signal::default()));
@@ -54,9 +54,9 @@ fn a_notify_wakes_each_thread_counted_waiting() {
     assert_eq!(signal.waiting(), 0, "a notify with none waiting");
 }
 
-/// Verifies: [DESIGN] RULES.md D27, signals: a condition already false is
-/// not waited for, so nothing is counted; one waiter is woken by a notify
-/// of one; a wait with a timeout ends uncounted.
+/// Verifies: [DESIGN] RULES.md D27, signals. A condition already false is
+/// not waited for, so nothing is counted. One waiter is woken by a notify
+/// of one, and a wait with a timeout ends uncounted.
 #[test]
 fn a_wait_counts_only_while_it_waits() {
     let shared = Arc::new((Mutex::new(0_u8), Signal::default()));

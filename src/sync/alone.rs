@@ -1,6 +1,6 @@
 //! \[DESIGN\] A value alone on its cache lines (RULES.md D782), so a
 //! thread writing it never takes the line from a thread reading a field
-//! beside it. Its size is derived, not tuned: a cache line is 64 bytes,
+//! beside it. Its size is derived, not tuned. A cache line is 64 bytes,
 //! and a processor's adjacent-line prefetcher fetches lines in aligned
 //! pairs, so a write to either line of a pair takes both from another
 //! processor. Two values 128 bytes apart and 128-aligned never share a
@@ -27,7 +27,7 @@ mod tests {
 
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D782: values side by side, each alone,
+    /// Verifies: [DESIGN] RULES.md D782. Values side by side, each alone,
     /// fall on separate pairs of cache lines.
     #[test]
     fn values_alone_share_no_line() {
