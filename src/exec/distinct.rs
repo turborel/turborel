@@ -113,13 +113,15 @@ fn firsts(partition: Records, (depth, sources): (usize, &mut Vec<Records>), (wor
     for record in partition {
         let record = record?;
         let k = key(&unnumbered(&record, work.types(), work.lobs())?.1);
-        if seen.contains(&k) {
-            continue;
-        }
+        // While the keys fit, one look-up finds a key held or holds it.
         if bytes <= work.limit() {
-            bytes = bytes.saturating_add(k.len()).saturating_add(ENTRY_BYTES);
-            seen.insert(k);
-            out.push(&record)?;
+            let held = k.len().saturating_add(ENTRY_BYTES);
+            if seen.insert(k) {
+                bytes = bytes.saturating_add(held);
+                out.push(&record)?;
+            }
+        } else if seen.contains(&k) {
+            continue;
         } else if again {
             let parts = match &mut parts {
                 Some(parts) => parts,
