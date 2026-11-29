@@ -1,21 +1,16 @@
 //! \[DESIGN\] Exact cell certificates for repeated point location in a
-//! polygon (RULES.md D85). A prepared polygon gets a grid of dyadic cells,
-//! squares of side 2^k at multiples of 2^k: every cell bound is an exact
-//! binary64 number, and a point's cell is found exactly by multiplying by
-//! 2^-k. A cell a boundary edge may touch is a boundary cell. Marking is
-//! conservative: each edge's columns in a row are widened by a bound on the
-//! floating error of locating them. Every other cell holds no boundary
-//! point, so it is wholly interior or wholly exterior, and the same for
-//! each ring. The grid is swept a row at a time, from the edges that may
-//! touch that row, and each row is labelled from the exact half-open
-//! crossings of its centre line, every crossing placed in its column by
-//! exact orientation. Each ring's parity is kept, and shells, holes and
-//! parts combine as exact point location combines them, so a label never
-//! differs from it, valid topology or not. A point in a labelled cell is
-//! located by one lookup. A boundary cell only one ring's edges may touch
-//! keeps that ring's side where the cell's right side meets the centre
-//! line, and a point in it is located from the few edges near it
-//! (`path.rs`); a cell several rings touch keeps a record of their sides
+//! polygon. RULES.md D85 gives the design and its argument.
+//!
+//! A prepared polygon gets a grid of dyadic cells, squares of side 2^k at
+//! multiples of 2^k, so every cell bound is an exact binary64 number. A
+//! cell a boundary edge may touch is a boundary cell, and marking is
+//! conservative. Every other cell holds no boundary point, so it is wholly
+//! interior or wholly exterior. A row sweep labels it from the exact
+//! half-open crossings of the row's centre line, and the label never
+//! differs from exact point location, valid topology or not. A point in a
+//! labelled cell is located by one lookup. A point in a boundary cell that
+//! one ring's edges touch is located from the few edges near it
+//! (`path.rs`). A cell several rings touch keeps a record of their sides
 //! and polygons (`several.rs`).
 
 use std::sync::{Arc, OnceLock};
@@ -37,7 +32,9 @@ mod within;
 const EXTERIOR: u8 = 0;
 /// A cell no boundary point touches, inside a polygon.
 const INTERIOR: u8 = 1;
-/// A cell edges of several rings may touch.
+/// A cell edges may touch, while its row is swept. Once labelled, it is a
+/// cell no label decides, as no record of its rings could be kept, and its
+/// points are left to the locator.
 const BOUNDARY: u8 = 2;
 /// A cell only one ring's edges may touch, whose reference point lies
 /// outside the polygon, or inside it.
@@ -52,23 +49,24 @@ const NEAR_SEVERAL: u8 = 5;
 const UNTOUCHED: usize = usize::MAX;
 const SEVERAL: usize = usize::MAX.saturating_sub(1);
 const CROWDED: usize = usize::MAX.saturating_sub(2);
-/// Room to note rings, per column of a row beyond one per edge: two rings
-/// running along a row through every column, twice over.
+/// Room to note rings, per column of a row beyond one per edge. It is
+/// enough for two rings running along a row through every column, twice
+/// over.
 const NOTED_PER_COLUMN: usize = 4;
 /// \[DESIGN\] Polygons with fewer edges are located as fast by a scan.
 pub(super) const MIN_EDGES: usize = 32;
-/// Cells per edge: fine enough that most cells hold no edge.
+/// Cells per edge, fine enough that most cells hold no edge.
 const CELLS_PER_EDGE: u32 = 64;
-/// The sweep's room per edge: its record, its place among the edges of a
-/// row, a crossing of that row's centre line, and a ring noted for a cell
-/// several rings touch.
+/// The sweep's room per edge. It holds the edge's record, its place among
+/// the edges of a row, a crossing of that row's centre line, and a ring
+/// noted for a cell several rings touch.
 const SWEPT_BYTES: usize = size_of::<Edge>()
     .saturating_add(size_of::<&Edge>())
     .saturating_add(size_of::<(usize, usize)>())
     .saturating_add(size_of::<(usize, usize)>());
 
-/// The edges of a polygon or multipolygon, none for another kind; counted
-/// without allocating, as every prepared operand asks.
+/// The edges of a polygon or multipolygon, none for another kind. They are
+/// counted without allocating, as every prepared operand asks.
 pub(super) fn edges(shape: &Shape) -> Option<usize> {
     let rings = |rings: &[Vec<Point>]| rings.iter().map(|ring| ring.len().saturating_sub(1)).sum::<usize>();
     match shape {
@@ -86,7 +84,8 @@ pub(super) fn edges(shape: &Shape) -> Option<usize> {
     }
 }
 
-/// A ring of a polygon: its polygon, and whether it is that polygon's shell.
+/// A ring of a polygon, by its polygon and whether it is that polygon's
+/// shell.
 #[derive(Clone, Copy)]
 struct Ring {
     polygon: usize,
@@ -148,8 +147,8 @@ impl Cells {
     /// Bounds on the distance from `point` to the polygon, as a point set,
     /// by its cell's distance, in cells, to the cells edges may touch
     /// (`within.rs`), counted the first time they are asked, in `budget`'s
-    /// room: none if they cannot be, or the point's cell number is not
-    /// exact.
+    /// room. None if they cannot be counted, or the point's cell number is
+    /// not exact.
     pub(super) fn measure_bounds(&self, point: Point, budget: &Arc<MemoryBudget>) -> Option<(f64, f64)> {
         let within = self.within.get_or_init(|| Within::new(&self.grid, &self.states, budget)).as_deref()?;
         within.bounds(&self.grid, &self.states, point)
@@ -162,8 +161,8 @@ impl Cells {
         Some(unit.max(self.grid.unit()))
     }
 
-    /// Where `point` lies in the polygon, if its cell decides it: by the
-    /// label of a cell no edge touches, or, in a cell rings' edges touch,
+    /// Where `point` lies in the polygon, if its cell decides it. A cell no
+    /// edge touches decides by its label. A cell rings' edges touch decides
     /// by those of them near the point, found in `tree`.
     pub(super) fn decide<'a>(&self, point: Point, tree: impl FnOnce() -> Option<&'a EdgeTree>) -> Option<Location> {
         let (row, col) = self.grid.place(point)?;
@@ -181,7 +180,7 @@ impl Cells {
 }
 
 /// Marks and labels the grid a row at a time, from the edges that may
-/// touch that row, so only one row's crossings are ever held; returns the
+/// touch that row, so only one row's crossings are ever held. Returns the
 /// records of cells several rings touch.
 fn sweep(grid: &Grid, rings: &[Ring], edges: &mut [Edge], states: &mut [u8]) -> Option<Records> {
     edges.sort_unstable_by_key(|edge| edge.first);
@@ -218,9 +217,9 @@ fn sweep(grid: &Grid, rings: &[Ring], edges: &mut [Edge], states: &mut [u8]) -> 
     Some(records)
 }
 
-/// What marking a row notes: each column's owner, the column and ring of
-/// each crossing of the row's centre line, and the column and ring of each
-/// edge in a column several rings touch, while room is left.
+/// What marking a row notes. It keeps each column's owner, the column and
+/// ring of each crossing of the row's centre line, and the column and ring
+/// of each edge in a column several rings touch, while room is left.
 struct Row {
     owners: Vec<usize>,
     found: Vec<(usize, usize)>,
@@ -229,9 +228,9 @@ struct Row {
 
 impl Row {
     /// Marks the cells of row `row`, held in `line`, that an edge may
-    /// touch, and notes its ring as each one's owner; if it crosses the
+    /// touch, and notes its ring as each one's owner. If it crosses the
     /// row's centre line by the half-open rule exact point location uses,
-    /// notes the column of that crossing too.
+    /// it notes the column of that crossing too.
     fn mark(&mut self, grid: &Grid, edge: &Edge, row: usize, line: &mut [u8]) -> Option<()> {
         let (first, last) = grid.columns((edge.a, edge.b), row)?;
         for col in first..=last {
@@ -276,9 +275,10 @@ impl Row {
 }
 
 /// The column of the point where `edge` crosses the centre line at
-/// `centre`, exactly: of the columns it may touch, `first` to `last`, the
-/// last whose left side lies left of it. On a side, the crossing is placed
-/// as it lies just above the line, by the edge's slope (`path.rs`).
+/// `centre`, exactly. It is the last of the columns the edge may touch,
+/// `first` to `last`, whose left side lies left of it. On a side, the
+/// crossing is placed as it lies just above the line, by the edge's slope
+/// (`path.rs`).
 fn column(grid: &Grid, edge: &Edge, centre: f64, first: usize, last: usize) -> Option<usize> {
     let (mut low, mut high) = (first, last);
     while low < high {
@@ -305,7 +305,7 @@ struct Parity<'a> {
     /// of rings.
     starts: Vec<usize>,
     odd: Vec<bool>,
-    /// Per polygon: its shell's parity and its holes with odd parity.
+    /// Per polygon, its shell's parity and its holes with odd parity.
     polygons: Vec<(bool, usize)>,
     inside: usize,
 }
@@ -362,7 +362,7 @@ impl<'a> Parity<'a> {
     /// Labels one row's cells, `line`, the first at cell index `base`, from
     /// right to left. A crossing is passed once the sweep is left of its
     /// column, flipping its ring's parity for every cell further left. An
-    /// unmarked cell takes the polygons' state; a boundary cell is
+    /// unmarked cell takes the polygons' state. A boundary cell is
     /// classified from the state at its reference point, where its right
     /// side meets the centre line.
     fn label(&mut self, line: &mut [u8], base: usize, row: &Row, records: &mut Records) -> Option<()> {
@@ -392,7 +392,7 @@ impl<'a> Parity<'a> {
     /// another polygon holding the reference point holds the cell, and a
     /// hole whose shell does not hold it leaves the cell outside. Otherwise
     /// the owner alone decides, unless another hole holds the reference
-    /// point: then the cell keeps a record (`several.rs`).
+    /// point. Then the cell keeps a record (`several.rs`).
     fn classify(&self, owner: usize, cell: usize, records: &mut Records) -> Option<u8> {
         let Some(&Ring { polygon, shell }) = self.rings.get(owner) else { return Some(BOUNDARY) };
         let (shell_odd, odd_holes) = *self.polygons.get(polygon)?;

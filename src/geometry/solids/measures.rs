@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1, §8.1, §8.4.4, §9.1,
 //! §10.3, §10.5] The measures in space of curves, surfaces and solids. A
-//! curve's come from the curve engine in space; a surface's from its
-//! patches, each a planar polygon in space; a solid's from the 3D engine.
-//! A measure without a unit is in the linear unit of SELF's reference
-//! system; one with a unit is converted to it.
+//! curve's come from the curve engine in space. A surface's come from its
+//! patches, each a planar polygon in space. A solid's come from the 3D
+//! engine. A measure without a unit is in the linear unit of SELF's
+//! reference system, and one with a unit is converted to it.
 
 use super::relations::{linear, truth};
 use super::units::in_unit;
@@ -42,7 +42,7 @@ fn curves(g: &Geom) -> Vec<Curve> {
     }
 }
 
-/// §7.1.3, §10.3.6 ST_3DLength: null of the empty set.
+/// §7.1.3, §10.3.6 ST_3DLength, null of the empty set.
 ///
 /// # Errors
 ///
@@ -58,9 +58,9 @@ pub fn length(g: &Geom, rest: &[Value]) -> Result<Value> {
     Ok(Value::Approx(in_unit(total, g.srid, unit(rest, 0)?, 1)?))
 }
 
-/// §7.1.7, §8.1.11, §10.3.4 ST_3DIsClosed: 0 of the empty set; a curve
-/// whose ends meet in space, a multicurve of such curves, a surface with
-/// no boundary.
+/// §7.1.7, §8.1.11, §10.3.4 ST_3DIsClosed. It is 0 of the empty set. It is
+/// 1 of a curve whose ends meet in space, a multicurve of such curves and
+/// a surface with no boundary.
 ///
 /// # Errors
 ///
@@ -79,8 +79,8 @@ pub fn is_closed(g: &Geom) -> Result<Value> {
     Ok(truth(all))
 }
 
-/// §7.1.9 ST_3DIsRing: 0 of the empty set; a closed simple curve in
-/// space.
+/// §7.1.9 ST_3DIsRing, 0 of the empty set and 1 of a closed simple curve
+/// in space.
 ///
 /// # Errors
 ///
@@ -90,13 +90,13 @@ pub fn is_ring(g: &Geom) -> Result<Value> {
     Ok(truth(!g.is_empty() && observe::is_ring(&from_model(c, g.dims), Metric::Space, &Planar)?))
 }
 
-/// §7.1.12 ST_3DDistanceToPt: the length along the curve from its start
-/// to the point, in space.
+/// §7.1.12 ST_3DDistanceToPt, the length along the curve from its start to
+/// the point, in space.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF10 for a point of another reference system; the curve
-/// engine's, as 2FF80 when the curve misses the point.
+/// SQLSTATE 2FF10 for a point of another reference system. Otherwise as
+/// the curve engine, such as 2FF80 when the curve misses the point.
 pub fn distance_to_pt(g: &Geom, rest: &[Value]) -> Result<Value> {
     let p = Geom::from_value(rest.first().unwrap_or(&Value::Null))?;
     if p.srid != g.srid {
@@ -110,12 +110,13 @@ pub fn distance_to_pt(g: &Geom, rest: &[Value]) -> Result<Value> {
     found.map_or(Ok(Value::Null), |d| Ok(Value::Approx(in_unit(d, g.srid, unit(rest, 1)?, 1)?)))
 }
 
-/// §7.1.16 ST_3DPtAtDistance: the point a length along the curve from
-/// its start, in space; the length in the unit named, if one is.
+/// §7.1.14 ST_3DPtAtDistance, the point a length along the curve from its
+/// start, in space. The length is in the unit named, if one is.
 ///
 /// # Errors
 ///
-/// As the curve engine, 2FF79 past the curve's end; as `in_unit`.
+/// As the curve engine, such as 2FF79 past the curve's end, and as
+/// `in_unit`.
 pub fn pt_at_distance(g: &Geom, rest: &[Value]) -> Result<Value> {
     let Body::Curve(c) = &g.body else { return Ok(Value::Null) };
     let given = number(rest.first().unwrap_or(&Value::Null))?;
@@ -143,7 +144,8 @@ fn surfaces(g: &Geom) -> Result<Vec<Vec<Patch>>> {
 }
 
 /// §8.1.3, §10.5.4 ST_3DArea and §8.1.5, §10.5.6 ST_3DPerimeter, as
-/// `perimeter` says: summed over the surfaces; null of the empty set.
+/// `perimeter` says. Each is summed over the surfaces, and null of the
+/// empty set.
 ///
 /// # Errors
 ///
@@ -157,8 +159,8 @@ pub fn area_or_perimeter(g: &Geom, rest: &[Value], perimeter: bool) -> Result<Va
     Ok(Value::Approx(in_unit(total, g.srid, unit(rest, 0)?, if perimeter { 1 } else { 2 })?))
 }
 
-/// §8.1.7, §9.1.4, §10.5.8 ST_3DCentroid: of a surface the centroid of
-/// its area, of a solid of its volume; null of the empty set.
+/// §8.1.7, §9.1.4, §10.5.8 ST_3DCentroid. It is the centroid of a
+/// surface's area or of a solid's volume, and null of the empty set.
 ///
 /// # Errors
 ///
@@ -174,7 +176,7 @@ pub fn centroid(g: &Geom) -> Result<Value> {
     Ok(patches::centroid(&all, Metric::Space).map_or(Value::Null, |c| point(g, c)))
 }
 
-/// §8.1.9, §10.5.10 ST_3DPointOnSurf: a point on the surface in space;
+/// §8.1.9, §10.5.10 ST_3DPointOnSurf, a point on the surface in space, and
 /// null of the empty set.
 ///
 /// # Errors
@@ -188,7 +190,7 @@ pub fn point_on_surf(g: &Geom) -> Result<Value> {
     Ok(patches::point_on_surface(&all, Metric::Space)?.map_or(Value::Null, |c| point(g, c)))
 }
 
-/// §8.1.13 ST_IsShell: 1 of a simple, closed surface; 0 of the empty set.
+/// §8.1.12 ST_IsShell, 1 of a simple, closed surface and 0 of the empty set.
 ///
 /// # Errors
 ///
@@ -199,12 +201,12 @@ pub fn is_shell(g: &Geom) -> Result<Value> {
     Ok(truth(!g.is_empty() && surface_is_closed(&g) && patches_simple(&[s], g.dims)?))
 }
 
-/// §8.4.4 ST_3DSlope: the triangle's rise over run; null of the empty
+/// §8.4.4 ST_3DSlope, the triangle's rise over run, and null of the empty
 /// set.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF02 for a vertical triangle, which has no slope.
+/// \[DESIGN\] SQLSTATE 2FF02 for a vertical triangle, which has no slope.
 pub fn slope(g: &Geom) -> Result<Value> {
     let Body::Surface(Surface::Triangle(ring)) = &g.body else { return Ok(Value::Null) };
     let corners: Vec<[f64; 3]> = ring.chunks(g.dims.stride()).take(3).map(|p| coord(p, g.dims).space()).collect();
@@ -214,7 +216,7 @@ pub fn slope(g: &Geom) -> Result<Value> {
         .ok_or_else(|| spatial(SqlState::SPATIAL_INVALID_ARGUMENT, "§8.4.4 Description 2", "a vertical triangle has no slope"))
 }
 
-/// §9.1.2 ST_3DSurfaceArea and §9.1.3 ST_3DVolume, as `volume` says;
+/// §9.1.2 ST_3DSurfaceArea and §9.1.3 ST_3DVolume, as `volume` says, and
 /// null of the empty set.
 ///
 /// # Errors
@@ -229,7 +231,7 @@ pub fn solid_measure(g: &Geom, rest: &[Value], volume: bool) -> Result<Value> {
     Ok(Value::Approx(in_unit(value, g.srid, unit(rest, 0)?, power)?))
 }
 
-/// §9.1.5 ST_3DPointOnSolid: a point in the solid; null of the empty set.
+/// §9.1.5 ST_3DPointOnSolid, a point in the solid, and null of the empty set.
 ///
 /// # Errors
 ///

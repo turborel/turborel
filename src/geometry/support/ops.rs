@@ -1,6 +1,6 @@
-//! The routines of the types, each a row: its name, whether it is a
-//! function, a constructor or a method, its parameters, SELF first of a
-//! method, its result, whether it is called on null input, whether it
+//! The routines of the types, each a row. A row holds its name, whether it
+//! is a function, a constructor or a method, its parameters, SELF first of
+//! a method, its result, whether it is called on null input, whether it
 //! reads the statement's catalog, and what it runs. A routine is a
 //! `ScalarFunction` that declares its parameter types, so of the
 //! routines of a name the binder invokes the one its arguments' types
@@ -16,11 +16,11 @@ use crate::spatial::srs::Fault;
 use crate::value::lob::{Lob, LobKind};
 use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 
-/// The systems a call knows: the statement's catalog, if it has one.
+/// The systems a call knows, from the statement's catalog if it has one.
 pub type Systems<'a> = Option<&'a SpatialCatalog>;
 
-/// What a routine runs: of its arguments, none null unless it is called
-/// on null input, and the systems the call knows.
+/// What a routine runs. It takes its arguments, none null unless it is
+/// called on null input, and the systems the call knows.
 pub type Run = fn(&[Value], Systems<'_>) -> Result<Value>;
 
 /// The longest text a large object argument is read to (RULES.md D85).
@@ -98,8 +98,8 @@ pub struct Op {
     pub params: &'static [Ty],
     /// Its result.
     pub result: Ty,
-    /// Whether it is called on null input; else a null argument makes
-    /// its result null.
+    /// Whether it is called on null input. Else a null argument makes its
+    /// result null.
     pub called: bool,
     /// Whether it reads the systems of the statement's catalog.
     pub catalog: bool,
@@ -139,8 +139,8 @@ impl Op {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 of other than as many arguments as it has parameters;
-    /// as it raises.
+    /// SQLCODE -103 of other than as many arguments as it has parameters,
+    /// and as it raises.
     pub fn invoke(&self, args: &[Value], systems: Systems<'_>) -> Result<Value> {
         if args.len() != self.params.len() {
             return Err(SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {} takes {} arguments", self.name, self.params.len())));
@@ -212,7 +212,7 @@ pub fn spatial(state: SqlState, clause: &str, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) {clause}] {detail}")).with_state(state)
 }
 
-/// SQLCODE -301: argument `at` is not of its parameter's type.
+/// SQLCODE -301, for an argument `at` not of its parameter's type.
 fn argument(at: usize) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] argument {} is not of its parameter's type", at.saturating_add(1)))
 }
@@ -235,7 +235,7 @@ pub fn integer(args: &[Value], at: usize) -> Result<i32> {
 }
 
 /// Argument `at`, a character string or a character large object, read
-/// whole; a fixed-length string's padding is not part of it.
+/// whole. A fixed-length string's padding is not part of it.
 pub fn text(args: &[Value], at: usize) -> Result<String> {
     let v = arg(args, at)?;
     if let Value::Char(s) = v {
@@ -267,7 +267,7 @@ pub fn geometry(args: &[Value], at: usize) -> Result<Geom> {
     Geom::from_value(arg(args, at)?)
 }
 
-/// Argument `at`, an array: its elements.
+/// The elements of argument `at`, an array.
 pub fn elements(args: &[Value], at: usize) -> Result<&[Value]> {
     let Value::Array(items) = arg(args, at)? else { return Err(argument(at)) };
     Ok(items)

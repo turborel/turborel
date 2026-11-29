@@ -24,7 +24,7 @@ pub fn truth(b: bool) -> Value {
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF72 unless both have z; 2FF10 for different systems.
+/// SQLSTATE 2FF72 unless both have z, and 2FF10 for different systems.
 fn other(g: &Geom, rest: &[Value]) -> Result<Geom> {
     let h = Geom::from_value(rest.first().unwrap_or(&Value::Null))?;
     if !g.dims.has_z() || !h.dims.has_z() {
@@ -40,8 +40,8 @@ fn other(g: &Geom, rest: &[Value]) -> Result<Geom> {
     Ok(h)
 }
 
-/// §5.1.31, §5.1.34, §5.1.36, §5.1.38: the set operation `op` of SELF
-/// `g` and the other geometry.
+/// §5.1.32, §5.1.34, §5.1.36, §5.1.38. The set operation `op` of SELF `g`
+/// and the other geometry.
 ///
 /// # Errors
 ///
@@ -51,7 +51,7 @@ pub fn set(op: SetOp, g: &Geom, rest: &[Value]) -> Result<Value> {
     Ok(set_op(op, g, &h)?.to_value())
 }
 
-/// §5.1.42 ST_3DDistance: null if either is empty, else in SELF's linear
+/// §5.1.42 ST_3DDistance, null if either is empty, else in SELF's linear
 /// unit or the one named.
 ///
 /// # Errors
@@ -64,7 +64,7 @@ pub fn distance(g: &Geom, rest: &[Value]) -> Result<Value> {
     Ok(Value::Approx(in_unit(d, g.srid, unit, 1)?))
 }
 
-/// §5.1.44, §5.1.47, §5.1.49: whether the pair are equal, disjoint or
+/// §5.1.44, §5.1.47, §5.1.49. Whether the pair are equal, disjoint or
 /// meet, as `which` says, 0 to 2.
 ///
 /// # Errors
@@ -79,7 +79,7 @@ pub fn relation(which: u8, g: &Geom, rest: &[Value]) -> Result<Value> {
     }))
 }
 
-/// §5.1.18 ST_3DBoundary: null of the empty set.
+/// §5.1.18 ST_3DBoundary, null of the empty set.
 ///
 /// # Errors
 ///
@@ -88,11 +88,12 @@ pub fn boundary(g: &Geom) -> Result<Value> {
     Ok(boundary_of(g)?.map_or(Value::Null, |b| b.to_value()))
 }
 
-/// §5.1.9 ST_3DIsSimple: 1 of the empty set; points that are not twice
-/// the same; curves that do not cross themselves in space; multicurves
-/// whose curves meet only where both end; polygons, as they are valid;
-/// patch surfaces, multisurfaces and solids whose patches meet only along
-/// their rims; collections whose elements are simple.
+/// §5.1.9 ST_3DIsSimple. It is 1 of the empty set and of points that are
+/// not twice the same. It is 1 of curves that do not cross themselves in
+/// space, and of multicurves whose curves meet only where both end.
+/// Polygons are simple as they are valid. Patch surfaces, multisurfaces
+/// and solids are simple when their patches meet only along their rims,
+/// and collections when their elements are simple.
 ///
 /// # Errors
 ///
@@ -161,10 +162,11 @@ fn curves_simple(g: &Geom, parts: Vec<Body>) -> Result<bool> {
     Ok(true)
 }
 
-/// §5.1.14 ST_3DLocateAlong and §5.1.16 ST_3DLocateBetween: the parts of
-/// SELF whose measures lie from the first measure to the second, z
-/// included; an empty point if there are none, SELF has no measures, or
-/// SELF is a surface or solid, for which it is implementation-defined.
+/// §5.1.14 ST_3DLocateAlong and §5.1.16 ST_3DLocateBetween. They give the
+/// parts of SELF whose measures lie from the first measure to the second,
+/// z included. The result is an empty point if there are none, if SELF has
+/// no measures, or if SELF is a surface or solid, for which it is
+/// implementation-defined.
 ///
 /// # Errors
 ///
@@ -184,8 +186,8 @@ pub fn locate(g: &Geom, rest: &[Value]) -> Result<Value> {
     Ok(g.part(found.body()).to_value())
 }
 
-/// `g` with its curves line strings and its curve polygons polygons;
-/// patch surfaces and solids as they are, which the 3D engine takes.
+/// `g` with its curves as line strings and its curve polygons as polygons.
+/// Patch surfaces and solids stay as they are, which the 3D engine takes.
 ///
 /// # Errors
 ///

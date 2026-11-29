@@ -1,5 +1,6 @@
-//! The types through the SqlType contract: their casts from character,
-//! numeric and binary strings, their literals and their lack of keys.
+//! The types through the SqlType contract. The tests cover their casts
+//! from character, numeric and binary strings, their literals and their
+//! lack of keys.
 
 use super::super::types::TYPES;
 use super::super::values::{Knot, Vector};
@@ -13,8 +14,8 @@ use crate::value::{Binary, SqlType, Value};
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.8, §16.1,
 /// §16.2, §17.2.22] a character string casts to a type of a transform
 /// group as its well-known text, a number to an angle or a direction as
-/// its radians, a binary string to a vector as its well-known binary; a
-/// type of no transform group takes none of them (22005).
+/// its radians, and a binary string to a vector as its well-known binary.
+/// A type of no transform group takes none of them (22005).
 #[test]
 fn values_cast_from_strings_and_numbers() {
     let cast = |s: Support, v: Value| TYPES[s.at()].cast(v, &data_type(s));

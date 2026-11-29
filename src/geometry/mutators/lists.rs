@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.2.3, §7.3.3, §7.4.3,
 //! §7.5.3, §7.10.3, §8.4.3] The mutators of a curve's or a triangle's
-//! points and of a compound curve's curves: ST_Points(ST_Point ARRAY) and
-//! ST_Curves(ST_Curve ARRAY). Each checks the array as ST_CheckNulls and,
-//! of points, ST_CheckConsecDups do; an array that is not empty is of
-//! SELF's spatial reference system, and the points are of one coordinate
-//! dimension, the value's.
+//! points and of a compound curve's curves, ST_Points(ST_Point ARRAY) and
+//! ST_Curves(ST_Curve ARRAY). Each checks the array as ST_CheckNulls does,
+//! and an array of points as ST_CheckConsecDups does too. An array that is
+//! not empty is of SELF's spatial reference system. The points are of one
+//! coordinate dimension, which becomes the value's.
 
 use super::{Mutator, invalid, mixed_systems};
 use crate::error::{Result, SqlState};
@@ -16,7 +16,7 @@ use crate::spatial::curves::circular;
 use crate::spatial::curves::types::Coord;
 use crate::value::Value;
 
-/// The points of a triangle's ring [§8.4.3 Description 4b].
+/// The points of a triangle's ring [§8.4.3 Description 4a].
 const TRIANGLE_POINTS: usize = 4;
 /// The points of a circle [§7.4.3 Description 4b].
 const CIRCLE_POINTS: usize = 3;
@@ -63,8 +63,8 @@ fn coord(coords: &[f64], dims: Dims, i: usize) -> Coord {
     Coord { x: at(0), y: at(1), z: dims.z_at().map_or(0.0_f64, at), m: dims.m_at().map_or(0.0_f64, at) }
 }
 
-/// [§7.3.3 Description 4c, §7.4.3 Description 4c, 4d] The conditions on
-/// the points of a circular string or a circle.
+/// [§7.3.3 Description 4b, §7.4.3 Description 4b] The conditions on the
+/// points of a circular string or a circle.
 fn arcs(g: &Geom, coords: &[f64], dims: Dims) -> Result<()> {
     let count = coords.len().checked_div(dims.stride()).unwrap_or_default();
     let same = |a: usize, b: usize| {

@@ -48,7 +48,7 @@ fn engine_intersects(left: &Shape, right: &Shape) -> Option<bool> {
     crate::spatial::planar::intersects(&of_shape(left), &of_shape(right)).unwrap()
 }
 
-/// Verifies: [DESIGN] D85: a prepared polygon's filed edges decide
+/// Verifies: [DESIGN] D85. A prepared polygon's filed edges decide
 /// intersection exactly as the planar engine's relationship does, for a holed
 /// polygon and a multipolygon against polygons inside, in the hole,
 /// crossing, containing, touching and apart, empty polygons, lines and

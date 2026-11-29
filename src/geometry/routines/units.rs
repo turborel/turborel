@@ -25,7 +25,7 @@ pub(in crate::geometry) fn fault(f: &Fault) -> SqlError {
     SqlError::new(Code::Data, f.message.clone()).with_state(state)
 }
 
-/// The systems a call knows: the statement's catalog, if it has one.
+/// The systems a call knows, from the statement's catalog if it has one.
 pub(in super::super) type Systems<'a> = Option<&'a SpatialCatalog>;
 
 /// Metres per unit of the numbers of a value of SRID `srid`.
@@ -54,7 +54,7 @@ fn metres_per(name: &str) -> Result<f64> {
 ///
 /// # Errors
 ///
-/// As `length_in`'s: an unknown unit, or a system without a linear unit.
+/// As `length_in`'s, for an unknown unit or a system without a linear unit.
 pub(crate) fn length_factors(srid: i32, systems: Systems<'_>, name: &str) -> Result<(f64, f64)> {
     Ok((metres_per_unit(srid, systems)?, metres_per(name)?))
 }

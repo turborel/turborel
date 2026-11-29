@@ -3,9 +3,9 @@
 //! and arity bind to. A method of one argument after SELF that is both
 //! an observer of a unit name and a mutator of a number, as
 //! ST_UAxisLength(unit) and ST_UAxisLength(DOUBLE PRECISION), is the one
-//! its argument's type chooses (`Either`); and the methods ST_WKTToSQL,
-//! ST_WKBToSQL and ST_GMLToSQL are their functions of the arguments
-//! after SELF (`WithoutSelf`).
+//! its argument's type chooses (`Either`). The methods ST_WKTToSQL,
+//! ST_WKBToSQL and ST_GMLToSQL are their functions of the arguments after
+//! SELF (`WithoutSelf`).
 
 use std::sync::Arc;
 
@@ -66,7 +66,7 @@ impl ScalarFunction for Either {
     }
 }
 
-/// A function as a method: SELF is not its argument.
+/// A function as a method, of which SELF is not an argument.
 #[derive(Clone)]
 pub struct WithoutSelf(pub Arc<dyn ScalarFunction>);
 

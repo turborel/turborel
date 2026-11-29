@@ -1,15 +1,15 @@
-//! The types through the SqlType contract (RULES.md D53,
-//! D123), and the families of one type ST_SpatialRefSys and
-//! ST_Vector are, so they are ordered EQUALS ONLY BY RELATIVE as the
-//! geometry types are (`value/types/family.rs`).
+//! The types through the SqlType contract (RULES.md D53, D123).
+//! ST_SpatialRefSys and ST_Vector are each a family of one type, so they
+//! are ordered EQUALS ONLY BY RELATIVE as the geometry types are
+//! (`value/types/family.rs`).
 //!
 //! A value is shown, and CAST to a character string, as its well-known
 //! text [§14.1.8, §16.1.20, §16.2.22, §17.2.21], the transform group
-//! ST_WellKnownText; a type of no transform group is shown as the
+//! ST_WellKnownText. A type of no transform group is shown as the
 //! constructor that makes the value. CAST from a character string reads
-//! the well-known text; ST_Angle and ST_Direction CAST from and to a
-//! number as their radians, and ST_Vector from and to a binary string as
-//! its well-known binary, the groups ST_WellKnownBinary.
+//! the well-known text. ST_Angle and ST_Direction CAST from and to a
+//! number as their radians. ST_Vector casts from and to a binary string as
+//! its well-known binary, the group ST_WellKnownBinary.
 
 use std::cmp::Ordering as Order;
 
@@ -53,7 +53,7 @@ pub struct OneType(Support);
 static SYSTEMS: OneType = OneType(Support::SpatialRefSys);
 static VECTORS: OneType = OneType(Support::Vector);
 
-/// The order-preserving bit of an `f64` key.
+/// The sign bit of an `f64`, which a key flips to keep its order.
 const SIGN: u64 = 1 << 63;
 
 impl SupportType {
@@ -77,7 +77,7 @@ impl SupportType {
     fn of_text(&self, text: &str) -> Result<Value> {
         let f = |e: crate::spatial::srs::Fault| ops::fault(&e);
         match self.which {
-            // [§14.1.8] as ST_WKTSRSToSQL, of the systems supplied.
+            // [§14.1.8] As ST_WKTSRSToSQL, of the systems supplied.
             Support::SpatialRefSys => super::systems::from_text(text, None),
             Support::Angle => Ok(angle_value(Angle::from_text(text).map_err(f)?)),
             Support::Direction => Ok(direction_value(Direction::from_text(text).map_err(f)?)),
@@ -129,8 +129,8 @@ pub(super) fn geometry_literal(bytes: &[u8]) -> String {
 }
 
 /// A value of attributes `parts`, each a method and its argument's
-/// literal if the attribute is present: the constructor `name` of them
-/// all if all are, else the constructor function and the mutators.
+/// literal if the attribute is present. It is the constructor `name` of
+/// them all if all are, else the constructor function and the mutators.
 pub(super) fn constructed(name: &str, parts: &[(&str, Option<String>)]) -> String {
     if let Some(all) = parts.iter().map(|(_, p)| p.clone()).collect::<Option<Vec<String>>>() {
         return format!("{name}({})", all.join(", "));
@@ -183,7 +183,7 @@ fn text_of(s: Support, v: &Value) -> Result<String> {
     }
 }
 
-/// SQLCODE -900: no key is of a type ordered EQUALS ONLY or of none.
+/// SQLCODE -900, as no key is of a type ordered EQUALS ONLY or of none.
 fn unkeyed(t: &DataType) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] no key is of {t}, whose values are not ordered (RULES.md D81, D123)"))
 }
@@ -319,7 +319,7 @@ impl SqlType for SupportType {
     }
 
     /// The radians of an angle or a direction, as a DOUBLE PRECISION's
-    /// key; no other is keyed (RULES.md D81, D123).
+    /// key. No other is keyed (RULES.md D81, D123).
     fn encode_key(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {
         let radians = self.radians(v).ok_or_else(|| unkeyed(t))?;
         let bits = (radians + 0.0_f64).to_bits();

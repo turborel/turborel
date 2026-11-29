@@ -29,7 +29,7 @@ fn walk(seed: &mut u64, start: Point, steps: u32, unit: f64) -> Vec<Point> {
     chain
 }
 
-/// Verifies: [DESIGN] D85: bucketed edge intersection answers as the
+/// Verifies: [DESIGN] D85. Bucketed edge intersection answers as the
 /// nested loops do for random walks on integer and fractional grids,
 /// where crossings, shared vertices and collinear overlaps are common,
 /// whenever it answers at all.
@@ -54,10 +54,10 @@ fn buckets_agree_with_nested_loops() {
     assert!(met > 0 && met < answered, "both outcomes occur: {met} of {answered}");
 }
 
-/// Verifies: [DESIGN] D85: meetings at one point are found: an endpoint
-/// on the other's interior, shared endpoints, and collinear overlap; and
-/// interleaved combs whose envelopes overlap but whose edges never meet
-/// are not.
+/// Verifies: [DESIGN] D85. Meetings at one point are found. They are an
+/// endpoint on the other's interior, shared endpoints and a collinear
+/// overlap. Interleaved combs whose envelopes overlap but whose edges never
+/// meet are not.
 #[test]
 fn touching_edges_meet_and_interleaved_combs_do_not() {
     let tee = ([[0.0_f64, 0.0_f64], [10.0_f64, 0.0_f64]], [[5.0_f64, 0.0_f64], [5.0_f64, 7.0_f64]]);
@@ -70,8 +70,8 @@ fn touching_edges_meet_and_interleaved_combs_do_not() {
     let (first, beside) = (square(0.0_f64, 10.0_f64), [[10.0_f64, 2.0_f64], [20.0_f64, 2.0_f64], [20.0_f64, 9.0_f64], [10.0_f64, 9.0_f64]]);
     assert_eq!(any_crossing(&[&first[..]], &[&beside[..]]), Some(true), "rings sharing part of a side meet");
     // Teeth rise from y = 0 to 10 and hang from y = 20 to 5, interleaved
-    // by half a period: the envelopes overlap from y = 5 to 10, the edges
-    // never meet.
+    // by half a period. The envelopes overlap from y = 5 to 10, and the
+    // edges never meet.
     let comb = |shift: f64, base: f64, tip: f64| -> Vec<Point> {
         let mut teeth = Vec::new();
         for k in 0..100_u32 {

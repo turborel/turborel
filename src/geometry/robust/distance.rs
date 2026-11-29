@@ -10,7 +10,7 @@ use super::Interval;
 use super::integer::Integer;
 use crate::geometry::shape::Point;
 
-/// IEEE binary64 exponent encoding; coordinates become integers at 2^1074.
+/// IEEE binary64 exponent encoding. Coordinates become integers at 2^1074.
 const MIN_SUBNORMAL_EXPONENT: i32 = -1074;
 const MIN_NORMAL_EXPONENT: i32 = -1022;
 const MAX_NORMAL_EXPONENT: i32 = 1023;

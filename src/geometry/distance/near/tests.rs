@@ -27,7 +27,7 @@ fn walk(seed: &mut u64, start: Point, steps: u32, unit: f64) -> Vec<Point> {
     chain
 }
 
-/// Verifies: [DESIGN] D85: the expanding search returns, to the bit, the
+/// Verifies: [DESIGN] D85. The expanding search returns, to the bit, the
 /// least measure the nested loops return, for walks apart and interleaved
 /// on integer, fractional, tiny and large scales.
 #[test]

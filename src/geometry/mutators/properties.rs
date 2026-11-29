@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.2, §5.1.3, §5.1.11,
 //! §5.1.12, §5.1.19, §5.1.20, §5.1.25 to §5.1.28, §6.1.5 to §6.1.7,
-//! §8.1.10, §10.3.3] The observers of a value's dimensions and extent:
-//! ST_Dimension, ST_CoordDim, ST_Is3D, ST_IsMeasured, ST_Envelope,
+//! §8.1.10, §10.3.3] The observers of a value's dimensions and extent.
+//! They are ST_Dimension, ST_CoordDim, ST_Is3D, ST_IsMeasured, ST_Envelope,
 //! ST_EnvelopeAsPts, ST_MinZ, ST_MaxZ, ST_MinM and ST_MaxM of every
-//! geometry; ST_Z, ST_M and ST_ExplicitPoint of a point; ST_IsWorld of a
-//! surface; and ST_IsClosed of a multicurve. Extremes are of the value's
+//! geometry, ST_Z, ST_M and ST_ExplicitPoint of a point, ST_IsWorld of a
+//! surface, and ST_IsClosed of a multicurve. Extremes are of the value's
 //! linear form, a curve of another interpolation approximated as
 //! ST_CurveToLine approximates it. A surface of the model is bounded, so
 //! its exterior is never empty and ST_IsWorld is 0.
@@ -22,7 +22,8 @@ use crate::value::Value;
 
 /// ETOL, the envelope tolerance, least [§5.1.19 Description 2c].
 const ETOL: f64 = 1.0e-9_f64;
-/// ETOL relative to a coordinate's magnitude, so a widened side is wider.
+/// ETOL relative to a coordinate's magnitude. A fixed ETOL would be lost to
+/// rounding beside a large coordinate, and this keeps the widened side wider.
 const ETOL_RELATIVE: f64 = 1.0e-12_f64;
 /// The position of y in a point's ordinates.
 const Y: usize = 1;
@@ -62,8 +63,8 @@ pub enum Property {
     IsClosed,
 }
 
-/// [§5.1.2] The dimension of `body`: -1 of the empty set, else the most
-/// of its parts.
+/// [§5.1.2] The dimension of `body`. It is -1 of the empty set, else the
+/// greatest of its parts'.
 fn dimension(body: &Body) -> i16 {
     if body.is_empty() {
         return -1;
@@ -114,8 +115,8 @@ fn envelope_points(g: &Geom) -> Result<Value> {
     Ok(Value::Array(vec![point(|(low, _)| low)?, point(|(_, high)| high)?].into()))
 }
 
-/// [§10.3.3] Whether a multicurve's boundary is empty: each end point is
-/// the end of an even number of its curves, x and y read.
+/// [§10.3.3] Whether a multicurve's boundary is empty. It is when each end
+/// point is the end of an even number of its curves, x and y read.
 fn closed(value: &Geometry) -> Result<bool> {
     let curves: Vec<Curve> = match &value.body {
         tree::Body::Collection(tree::Collection::MultiCurve(curves)) => curves.clone(),

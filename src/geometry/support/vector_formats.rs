@@ -1,8 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.2.15, §17.2.16, §17.2.22,
-//! §17.2.23] The representations of an ST_Vector value: its well-known
-//! text, `VECTOR [Z] EMPTY` or `VECTOR [Z] (x y [z])`; its well-known
-//! binary, a byte order, the code 101 or 1101 and the doubles; and its
-//! GML, a `vector` element of GML 3.2 whose text is the coordinates and
+//! §17.2.23] The representations of an ST_Vector value. Its well-known
+//! text is `VECTOR [Z] EMPTY` or `VECTOR [Z] (x y [z])`. Its well-known
+//! binary is a byte order, the code 101 or 1101 and the doubles. Its GML
+//! is a `vector` element of GML 3.2 whose text is the coordinates and
 //! whose srsName names its system.
 //!
 //! The text and binary written are those of the value's dimensions, the
@@ -68,8 +68,8 @@ fn number(word: &str) -> Option<f64> {
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF22 if it is no `<vector text representation>`; 2FF25 if
-/// its z is not as `<just z>` says.
+/// SQLSTATE 2FF22 if it is no `<vector text representation>`, and 2FF25
+/// if its z is not as `<just z>` says.
 pub(super) fn read_text(text: &str, srid: i32) -> Result<Vector> {
     let words = tokens(text);
     let upper: Vec<String> = words.iter().map(|w| w.to_ascii_uppercase()).collect();
@@ -212,12 +212,13 @@ impl Srs for Named<'_> {
     }
 }
 
-/// [§17.2.15] The vector the GML `gml` represents: of SRID `srid` if one
-/// is given, else of the system its srsName names, 0 if it names none.
+/// [§17.2.15] The vector the GML `gml` represents. It is of SRID
+/// `srid_given` if one is given, else of the system its srsName names, or
+/// 0 if it names none.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF24 if it is no vector element of two or three numbers;
+/// SQLSTATE 2FF24 if it is no vector element of two or three numbers, and
 /// 2FF59 if its srsName names no system known.
 pub(super) fn read_gml(gml: &str, srid_given: Option<i32>, systems: Systems<'_>) -> Result<Vector> {
     let root = xml::parse(gml)?;
@@ -241,7 +242,7 @@ pub(super) fn read_gml(gml: &str, srid_given: Option<i32>, systems: Systems<'_>)
     }
 }
 
-/// [§17.2.16] The GML of `v`; an empty vector has no coordinates.
+/// [§17.2.16] The GML of `v`. An empty vector has no coordinates.
 ///
 /// # Errors
 ///

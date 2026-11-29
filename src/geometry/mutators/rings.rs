@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.2.3, §8.2.4, §8.3.3,
 //! §8.3.4, §8.4.5, §8.4.6, §8.5.3, §8.6.7] The mutators of a surface's
-//! rings and patches: ST_ExteriorRing(ST_Curve) and
+//! rings and patches. They are ST_ExteriorRing(ST_Curve) and
 //! ST_InteriorRings(ST_Curve ARRAY) of a curve polygon, a polygon and a
-//! triangle, and ST_Patches of a polyhedral surface and a TIN. A ring is
-//! a closed curve, and the rings together make a valid polygon, read in x
+//! triangle, and ST_Patches of a polyhedral surface and a TIN. A ring is a
+//! closed curve, and the rings together make a valid polygon, read in x
 //! and y (`spatial::planar::is_valid`). The patches meet as §8.5.3
-//! Description 4e and 4f ask, read by their edges: every patch has an
-//! edge another patch has, and no edge is of three patches.
+//! Description 4e and 4f ask, read by their edges. Every patch has an edge
+//! another patch has, and no edge is of three patches.
 
 use std::collections::HashMap;
 
@@ -40,7 +40,7 @@ fn rings_of(g: &Geom) -> Result<Vec<Curve>> {
     }
 }
 
-/// [§8.2.3 Description 4d] Whether `c`, of `dims`, is a ring: closed.
+/// [§8.2.3 Description 4d] Whether `c`, of `dims`, is a ring, that is, closed.
 fn closed(c: &Curve, dims: Dims, srid: i32) -> Result<bool> {
     let line = Geom { srid, dims, body: Body::Curve(c.clone()) }.linear()?;
     let Body::Curve(Curve::LineString(points)) = &line.body else { return Ok(false) };
@@ -146,7 +146,7 @@ pub(super) fn interior(g: &Geom, array: &Value) -> Result<Geom> {
     surface(g, g.dims, out, CLAUSE)
 }
 
-/// The rings of a patch: a polygon's, or a triangle's one.
+/// The rings of a patch, a polygon's or a triangle's one.
 fn patch_rings(p: Geom, tin: bool) -> Result<Rings> {
     match (p.body, tin) {
         (Body::Surface(Surface::Triangle(ring)), _) => Ok(vec![ring]),
@@ -167,8 +167,8 @@ fn edges(ring: &Coords, stride: usize) -> Vec<(Vec<u64>, Vec<u64>)> {
         .collect()
 }
 
-/// [§8.5.3 Description 4e, 4f] Whether the patches meet: each has an
-/// edge of another, if there are two, and no edge is of three.
+/// [§8.5.3 Description 4e, 4f] Whether the patches meet. Each has an edge
+/// of another, if there are two, and no edge is of three.
 fn meet(patches: &[Rings], dims: Dims) -> bool {
     let mut of: HashMap<(Vec<u64>, Vec<u64>), Vec<usize>> = HashMap::new();
     for (i, rings) in patches.iter().enumerate() {

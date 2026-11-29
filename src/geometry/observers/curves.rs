@@ -1,6 +1,6 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7] The curve observers: those
-//! of every curve (§7.1), the point lists of line, circular and geodesic
-//! strings and circles (§7.2 to §7.5), the arcs' (§7.3, §7.4), the
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7] The curve observers. They
+//! are those of every curve (§7.1), the point lists of line, circular and
+//! geodesic strings and circles (§7.2 to §7.5), the arcs' (§7.3, §7.4), the
 //! parameters of the parametric curves (§7.6 to §7.9) and the parts of a
 //! compound curve (§7.10).
 
@@ -141,9 +141,9 @@ fn multi_curves(value: &Geometry) -> Option<Vec<Curve>> {
     }
 }
 
-/// [§10.3.7] ST_PerpPoints(ST_Point) of a multicurve of `curves`: null
-/// of the empty set or the empty point, the point if it is on a curve,
-/// else the feet on every curve.
+/// [§10.3.7] ST_PerpPoints(ST_Point) of a multicurve of `curves`. It is
+/// null of the empty set or the empty point, the point if it is on a
+/// curve, and else the feet on every curve.
 fn multi_perp(g: &Geom, curves: &[Curve], arg: Option<&Value>) -> Result<Value> {
     let Some(p) = point_argument(arg, CurveMethod::PerpPoints.name())? else { return Ok(Value::Null) };
     let mut feet = Vec::new();
@@ -158,8 +158,8 @@ fn multi_perp(g: &Geom, curves: &[Curve], arg: Option<&Value>) -> Result<Value> 
 }
 
 /// [§7.1.15 Description 2e] The feet as a point, a multipoint, a curve, a
-/// multicurve or a collection of both, x, y and m; the empty point if
-/// none; null of an empty curve.
+/// multicurve or a collection of both, of x, y and m. It is the empty point
+/// if there are none, and null of an empty curve.
 fn perpendicular(g: &Geom, feet: Option<Vec<Foot>>) -> Result<Value> {
     let Some(feet) = feet else { return Ok(Value::Null) };
     let dims = if g.dims.has_m() { Dims::Xym } else { Dims::Xy };
@@ -232,8 +232,8 @@ pub const POINT_LIST_METHODS: [PointListMethod; 9] = [
     PointListMethod::Radius,
 ];
 
-/// The points of `value`: a curve's given by points, or a triangle's
-/// three vertices [§8.4.3].
+/// The points of `value`, a curve's given by points or a triangle's three
+/// vertices [§8.4.3].
 fn points_of<'v>(value: &'v Geometry, name: &str) -> Result<&'v [Coord]> {
     if let Body::Surface(crate::spatial::formats::tree::Surface::Triangle(ring)) = &value.body {
         return Ok(ring.split_last().map_or(&[], |(_, vertices)| vertices));
@@ -313,7 +313,7 @@ impl Observer for PointListMethod {
 
 impl PointListMethod {
     /// The bulge, center or radius of a circle or of a circular string's
-    /// one arc; null of a straight one [§7.3.9, §7.3.11, §7.3.12].
+    /// one arc, and null of a straight one [§7.3.9, §7.3.11, §7.3.12].
     fn arc(self, g: &Geom, value: &Geometry, points: &[Coord]) -> Result<Value> {
         let arc =
             if let Body::Curve(Curve::Circle(_)) = &value.body { <[Coord; 3]>::try_from(points).ok() } else { circular::single(points)? };

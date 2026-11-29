@@ -46,9 +46,9 @@ fn to_point(p: Point, shape: &Shape) -> f64 {
     }
 }
 
-/// The least measure between the chains' edges: by an expanding search
-/// once the pairs are many enough to repay it, else, or where its
-/// arithmetic declines, over every pair.
+/// The least measure between the chains' edges. An expanding search takes
+/// it once the pairs are many enough to repay the search. Fewer pairs, or a
+/// search whose arithmetic declines, take it over every pair.
 fn lines(left: &[Point], right: &[Point]) -> f64 {
     let pairs = left.len().saturating_sub(1).saturating_mul(right.len().saturating_sub(1));
     let searched = (pairs >= SEARCH_PAIRS).then(|| near::nearest(left, right)).flatten();
@@ -59,14 +59,16 @@ fn lines(left: &[Point], right: &[Point]) -> f64 {
 /// its hierarchy.
 const SEARCH_PAIRS: usize = 4_096;
 
-/// IEEE 754 binary64 layout, for a unit in the last place.
+// IEEE 754 binary64 layout, for a unit in the last place.
+/// The stored fraction bits of a binary64 number.
 const FRACTION_BITS: u32 = 52;
+/// The biased exponent field of a binary64 number, once shifted down.
 const EXPONENT_MASK: u64 = 0x7ff;
-/// The widening of a search beyond its best measure: far more than a
-/// measure's relative rounding, plus far more than the absolute rounding
-/// of coordinate differences, in units of the largest coordinate's last
-/// place.
+/// The relative widening of a search beyond its best measure, 2^-20. It is
+/// far more than a measure's relative rounding.
 const SLACK: f64 = 9.536_743_164_062_5e-7;
+/// The absolute widening of a search, in units of the largest coordinate's
+/// last place. It is far more than the rounding of coordinate differences.
 const UNITS: f64 = 64.0;
 
 /// How far beyond the best measure so far, `best`, a search must still

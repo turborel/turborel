@@ -1,4 +1,4 @@
-//! Recognize a single, nondegenerate rectangular ring. Its envelope is
+//! Recognizes a single, nondegenerate rectangular ring. Its envelope is
 //! its exact closed point set, so point location needs no ray crossing.
 //! Diagonal edges, holes and repeated corners retain ordinary topology.
 

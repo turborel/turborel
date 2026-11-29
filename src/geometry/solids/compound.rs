@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.7.2, §8.7.3] The
-//! constructors of a compound surface, ST_CompoundSurface() and of a
-//! representation, a surface or an array of them, with an SRID or 0, and
-//! the mutator ST_Surfaces(ST_Surface ARRAY), which the constructors of
-//! surfaces call on the empty value. Each two surfaces next in the array
-//! meet in curves, as §8.7.3's definition checks them pair by pair.
+//! constructors of a compound surface and its mutator ST_Surfaces(ST_Surface
+//! ARRAY). ST_CompoundSurface() is the empty value. The others take a
+//! representation, a surface or an array of them, with an SRID or 0. The
+//! constructors of surfaces call the mutator on the empty value. Each two
+//! surfaces next in the array must meet in curves, checked pair by pair.
 
 use super::represented::{appended, is_representation, own, read, representation_type};
 use super::shells::array;
@@ -20,8 +20,8 @@ use crate::value::{DataType, Spelled, Value};
 const NAME: &str = "ST_COMPOUNDSURFACE";
 const MUTATOR: &str = "ST_SURFACES";
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
-/// The most arguments of a constructor, its representation or surfaces
-/// and the SRID.
+/// The most arguments of a constructor, which are its representation or
+/// surfaces and the SRID.
 const MOST: usize = 2;
 
 /// ST_CompoundSurface, called as a function or by NEW.
@@ -108,7 +108,7 @@ impl ScalarFunction for Surfaces {
 
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [first, surfaces] = args else { return Err(signature(MUTATOR)) };
-        // [§8.7.3 Description 4a] the array is checked though SELF is null.
+        // [§8.7.3 Description 4a] The array is checked though SELF is null.
         check_nulls(surfaces)?;
         if first.is_null() {
             return Ok(Value::Null);
@@ -121,7 +121,8 @@ impl ScalarFunction for Surfaces {
     }
 }
 
-/// [§18.1.1] ST_CheckNulls: that `array` is not null and holds no null.
+/// [§18.1.6] ST_CheckNulls, which checks that `array` is not null and holds
+/// no null.
 ///
 /// # Errors
 ///
@@ -138,10 +139,10 @@ fn check_nulls(array: &Value) -> Result<()> {
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF03 for a null array or element; 2FF10 for a surface of
-/// another reference system; 2FF85 for two next surfaces that do not
-/// meet in curves; 2FF25 for mixed coordinate dimensions; 2FF08 for an
-/// element that is no surface; 2FF06 for an empty one.
+/// SQLSTATE 2FF03 for a null array or element, 2FF10 for a surface of
+/// another reference system, 2FF85 for two next surfaces that do not meet
+/// in curves, 2FF25 for mixed coordinate dimensions, 2FF08 for an element
+/// that is no surface, and 2FF06 for an empty one.
 pub fn with_surfaces(g: &Geom, array: &Value) -> Result<Value> {
     check_nulls(array)?;
     let Value::Array(items) = array else { return Err(signature(MUTATOR)) };
@@ -169,8 +170,8 @@ pub fn with_surfaces(g: &Geom, array: &Value) -> Result<Value> {
     Ok(Geom::new(g.srid, dims, Body::Surface(Surface::Compound(surfaces)))?.to_value())
 }
 
-/// Whether the intersection of `one` and `two` is of dimension 1: in
-/// space if both have z, in the coordinate plane else.
+/// Whether the intersection of `one` and `two` is of dimension 1. It is
+/// taken in space if both have z, and in the coordinate plane else.
 fn meet_in_curves(one: &Geom, two: &Geom) -> Result<bool> {
     let shared = if one.dims.has_z() && two.dims.has_z() {
         set_op(SetOp::Intersection, &super::relations::linear(one)?, &super::relations::linear(two)?)?
@@ -180,8 +181,8 @@ fn meet_in_curves(one: &Geom, two: &Geom) -> Result<bool> {
     Ok(dimension(&shared) == Some(1))
 }
 
-/// [§5.1.2] The dimension of `g`, none of the empty set: a collection's
-/// is its greatest element's.
+/// [§5.1.2] The dimension of `g`, none of the empty set. A collection's is
+/// its greatest element's.
 fn dimension(g: &Geom) -> Option<i16> {
     if g.is_empty() {
         return None;

@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1, §7.1, §8.1, §8.3, §10.3,
 //! §10.5, §10.6] The routines the planar engine (`spatial::planar`)
-//! computes: the relationships, the set operations, ST_Buffer,
+//! computes. They are the relationships, the set operations, ST_Buffer,
 //! ST_ConvexHull, ST_Boundary, ST_IsValid, ST_IsSimple, ST_IsRing, the
 //! measures and the polygons built from rings. Each is a function of its
 //! subject first and a method of the type that declares it
@@ -124,7 +124,7 @@ enum Param {
     Text,
 }
 
-/// What a routine is: its subject, its parameters and its result.
+/// What a routine is, by its subject, its parameters and its result.
 enum Shape {
     /// Two geometries, a third parameter if any, and the result.
     Pair(Option<Param>, DataType),
@@ -196,7 +196,7 @@ impl Routine {
     }
 
     /// Whether a subject of declared type `t` may hold a value this
-    /// routine takes: a type above or below one it names.
+    /// routine takes, that is, a type above or below one it names.
     fn may_take(self, t: &DataType) -> bool {
         of_data_type(t).is_none_or(|kind| self.subjects().iter().any(|wanted| kind.is_subtype_of(*wanted) || wanted.is_subtype_of(kind)))
     }

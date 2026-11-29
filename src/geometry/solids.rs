@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1, §7.1, §8.1, §8.4, §8.6,
-//! §9.1, §9.2, §10.3, §10.5] The routines in space: the 3D relationships
-//! and set operations of every geometry, the 3D measures of curves,
-//! surfaces and solids, the slope of a triangle, the maximum side length
-//! and clip of a TIN, and the shells of a B-rep solid. Each is called as
-//! a method (`geometry/methods.rs`) or as a function of SELF first; the
-//! 3D engine (`spatial::solids`) does the work.
+//! §9.1, §9.2, §10.3, §10.5] The routines in space. They are the 3D
+//! relationships and set operations of every geometry, the 3D measures of
+//! curves, surfaces and solids, the slope of a triangle, the maximum side
+//! length and clip of a TIN, and the shells of a B-rep solid. Each is
+//! called as a method (`geometry/methods.rs`) or as a function of SELF
+//! first. The 3D engine (`spatial::solids`) does the work.
 
 mod compound;
 mod construct;
@@ -29,13 +29,13 @@ use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// ST_MaxUnitNameLength.
+/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
 const UNIT_NAME: DataType = DataType::Varying { length: 128, units: CharUnits::Characters };
 
 /// A routine in space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SolidFunction {
-    /// [§5.1.31] ST_3DIntersection(ST_Geometry).
+    /// [§5.1.32] ST_3DIntersection(ST_Geometry).
     Intersection,
     /// [§5.1.34] ST_3DUnion(ST_Geometry).
     Union,
@@ -68,9 +68,9 @@ pub enum SolidFunction {
     Is3DClosed,
     /// [§7.1.9] ST_3DIsRing().
     IsRing,
-    /// [§7.1.14] ST_3DDistanceToPt(ST_Point [, CHARACTER VARYING]).
+    /// [§7.1.12] ST_3DDistanceToPt(ST_Point [, CHARACTER VARYING]).
     DistanceToPt,
-    /// [§7.1.16] ST_3DPtAtDistance(DOUBLE PRECISION [, CHARACTER VARYING]).
+    /// [§7.1.14] ST_3DPtAtDistance(DOUBLE PRECISION [, CHARACTER VARYING]).
     PtAtDistance,
     /// [§8.1.3, §10.5.4] ST_3DArea([CHARACTER VARYING]).
     Area,
@@ -141,7 +141,7 @@ pub const SOLID_FUNCTIONS: [SolidFunction; 33] = [
     SolidFunction::Clip,
 ];
 
-/// What a routine is: its name, the types whose values it takes as SELF,
+/// What a routine is, by its name, the types whose values it takes as SELF,
 /// and the counts of its arguments, SELF among them.
 struct Spec {
     name: &'static str,
@@ -425,7 +425,7 @@ impl ScalarFunction for SolidFunction {
     }
 }
 
-/// The table functions, built in: [§8.6.5] ST_TINTable().
+/// The built-in table function ST_TINTable() [§8.6.5].
 pub fn table_functions() -> Vec<std::sync::Arc<dyn crate::functions::builtin::TableFunction>> {
     vec![std::sync::Arc::new(TinTable)]
 }

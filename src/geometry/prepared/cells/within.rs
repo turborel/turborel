@@ -1,17 +1,19 @@
 //! \[DESIGN\] Bounds on a point's distance to a prepared polygon from its
-//! cell certificates (RULES.md D85): each cell's Chebyshev distance, in
-//! cells, to the nearest cell edges may touch, by a two-pass chamfer over
-//! the grid, exact for that metric (Rosenfeld and Pfaltz, 1966). A point's
-//! distance to the polygon, as a point set, is at least k - 1 cells for k
-//! its cell's distance: an edge point lies in a cell at least k away, and
-//! the cells between are whole. It is at most k + 2 cells along a
-//! diagonal: a marked cell holds an edge point or sits beside one that
-//! does, as the columns an edge is said to touch are widened by less than
-//! a cell (`grid::columns`). An interior cell's distance is zero. A point
-//! beyond the grid is bounded through the cell nearest it, with how far
-//! beyond the grid it lies, in cells, added: along the axis realizing its
-//! distance to an edge's cell, at least that far more; along any, at
-//! most the farther.
+//! cell certificates (RULES.md D85). Each cell keeps its Chebyshev
+//! distance, in cells, to the nearest cell edges may touch. A two-pass
+//! chamfer over the grid counts it, exact for that metric (Rosenfeld and
+//! Pfaltz, 1966).
+//!
+//! For k a point's cell's distance, the point's distance to the polygon,
+//! as a point set, is at least k - 1 cells. An edge point lies in a cell at
+//! least k away, and the cells between are whole. It is at most k + 2
+//! cells along a diagonal. A marked cell holds an edge point or sits beside
+//! one that does, as the columns an edge is said to touch are widened by
+//! less than a cell (`grid::columns`). An interior cell's distance is zero.
+//! A point beyond the grid is bounded through the cell nearest it, with how
+//! far beyond the grid it lies, in cells, added. Along the axis realizing
+//! its distance to an edge's cell it is at least that far more, and along
+//! any it is at most the farther.
 
 use std::sync::Arc;
 
@@ -44,7 +46,7 @@ impl Within {
     }
 
     /// Bounds on the distance from `point` to the polygon, as a point set,
-    /// in its coordinates' units: none if the point's cell number is not
+    /// in its coordinates' units. None if the point's cell number is not
     /// exact. The upper bound is infinite past the farthest distance
     /// counted.
     pub(super) fn bounds(&self, grid: &Grid, states: &[u8], point: Point) -> Option<(f64, f64)> {
@@ -69,9 +71,9 @@ fn marked(state: u8) -> bool {
     matches!(state, BOUNDARY | NEAR_OUTSIDE | NEAR_INSIDE | NEAR_SEVERAL)
 }
 
-/// The first pass, in raster order: each cell's distance is at most one
-/// more than that of the cell left of it, or of the three in the row
-/// below it.
+/// The first pass, in raster order. Each cell's distance is at most one
+/// more than that of the cell left of it, or of the three in the row below
+/// it.
 fn forward(grid: &Grid, distances: &mut [u16]) -> Option<()> {
     let cols = grid.cols;
     for row in 0..grid.rows {
@@ -88,8 +90,9 @@ fn forward(grid: &Grid, distances: &mut [u16]) -> Option<()> {
     Some(())
 }
 
-/// The second pass, in reverse raster order: at most one more than the
-/// cell right of it, or the three in the row above it.
+/// The second pass, in reverse raster order. Each cell's distance is at
+/// most one more than that of the cell right of it, or of the three in the
+/// row above it.
 fn backward(grid: &Grid, distances: &mut [u16]) -> Option<()> {
     let cols = grid.cols;
     for row in (0..grid.rows).rev() {

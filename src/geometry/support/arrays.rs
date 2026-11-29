@@ -1,8 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §18.1] The support routines of
 //! arrays of geometry values, of ST_Vector values and of ST_NURBSPoint
-//! values: ST_MaxDimension, ST_CheckSRID, ST_GetCoordDim, ST_GetIs3D,
-//! ST_GetIsMeasured, the procedures ST_CheckNulls and ST_CheckConsecDups,
-//! and the nineteen cast functions ST_ToPointAry to ST_ToBRepSolidAry.
+//! values. They are ST_MaxDimension, ST_CheckSRID, ST_GetCoordDim,
+//! ST_GetIs3D, ST_GetIsMeasured, the procedures ST_CheckNulls and
+//! ST_CheckConsecDups, and the nineteen cast functions ST_ToPointAry to
+//! ST_ToBRepSolidAry.
 //!
 //! A null element of an array is passed over by ST_MaxDimension and
 //! ST_GetCoordDim, as the clauses' comparisons of its dimension are
@@ -61,7 +62,7 @@ pub(super) static OPS: &[Op] = &[
     Op::function("ST_TOBREPSOLIDARY", &[GEOMETRIES], Ty::GeomArray(Kind::BRepSolid), |a, _| to_array(a, Kind::BRepSolid)),
 ];
 
-/// [§4.2] The dimension of a geometry: -1 of the empty set, else its
+/// [§4.2] The dimension of a geometry. It is -1 of the empty set, else its
 /// type's, else of a collection the greatest of its elements'.
 fn dimension(body: &Body) -> i16 {
     if body.is_empty() {
@@ -84,7 +85,7 @@ fn geometries(args: &[Value], at: usize) -> Result<Vec<Geom>> {
     elements(args, at)?.iter().filter(|v| !v.is_null()).map(Geom::from_value).collect()
 }
 
-/// [§18.1.1] ST_MaxDimension: -1 of an empty array.
+/// [§18.1.1] ST_MaxDimension, -1 of an empty array.
 fn max_dimension(args: &[Value], _: Systems<'_>) -> Result<Value> {
     let max = geometries(args, 0)?.iter().map(|g| dimension(&g.body)).max().unwrap_or(-1);
     Ok(int(i64::from(max)))
@@ -100,8 +101,8 @@ fn mixed_systems() -> SqlError {
     spatial(SqlState::SPATIAL_MIXED_SPATIAL_REFERENCE_SYSTEMS, "§18.1.2 Description 2b ii", "mixed spatial reference systems")
 }
 
-/// [§18.1.3 Description 2] ST_GetCoordDim of geometries: 2 of none, else
-/// the first's, all of one ST_Is3D and ST_IsMeasured.
+/// [§18.1.3 Description 2] ST_GetCoordDim of geometries. It is 2 of none,
+/// else the first's, all of one ST_Is3D and ST_IsMeasured.
 fn geometry_coord_dim(all: &[Geom]) -> Result<i16> {
     let Some(first) = all.first() else { return Ok(2) };
     let shape = |g: &Geom| (g.dims.has_z(), g.dims.has_m());
@@ -111,8 +112,8 @@ fn geometry_coord_dim(all: &[Geom]) -> Result<i16> {
     Ok(first.dims.coordinate_dimension())
 }
 
-/// [§18.1.4, §18.1.5] ST_GetIs3D and ST_GetIsMeasured: 0 if the array's
-/// coordinate dimension is 2, else of its first element.
+/// [§18.1.4, §18.1.5] ST_GetIs3D and ST_GetIsMeasured. Each is 0 if the
+/// array's coordinate dimension is 2, else that of its first element.
 fn first_of(args: &[Value], of: fn(&Geom) -> bool) -> Result<Value> {
     let all = geometries(args, 0)?;
     let dim = geometry_coord_dim(&all)?;
@@ -120,8 +121,8 @@ fn first_of(args: &[Value], of: fn(&Geom) -> bool) -> Result<Value> {
     Ok(int(i64::from(first)))
 }
 
-/// [§18.1.6] ST_CheckNulls: `array` is not null; no element is null or
-/// the empty set.
+/// [§18.1.6] ST_CheckNulls, which checks that `array` is not null and that
+/// no element is null or the empty set.
 fn check_nulls(array: &Value, empty: fn(&Value) -> Result<bool>) -> Result<&[Value]> {
     let items = present(array, "§18.1.6 Description 2a")?;
     if items.iter().any(Value::is_null) {
@@ -176,8 +177,8 @@ pub(super) fn vector_srid(items: &[Value]) -> Result<i32> {
     Ok(srid)
 }
 
-/// [§18.1.3 Description 6] ST_GetCoordDim of vectors: 2 of none, else 2
-/// or 3, all of one ST_Is3D.
+/// [§18.1.3 Description 6] ST_GetCoordDim of vectors. It is 2 of none,
+/// else 2 or 3, all of one ST_Is3D.
 pub(super) fn vector_coord_dim(items: &[Value]) -> Result<i16> {
     let z: Vec<bool> = items.iter().filter(|v| !v.is_null()).map(|v| Vector::of(v).map(|v| v.z.is_some())).collect::<Result<_>>()?;
     coord_dim_of(&z, "§18.1.3 Description 6b i 2")
@@ -235,8 +236,8 @@ fn not_of_state(kind: Kind) -> SqlState {
     }
 }
 
-/// [§18.1.8 to §18.1.26] ST_ToPointAry and its peers: the array, its
-/// elements checked by ST_CheckNulls and each of type `kind`.
+/// [§18.1.8 to §18.1.26] ST_ToPointAry and its peers. Each gives the array
+/// once ST_CheckNulls passes it and each element is of type `kind`.
 fn to_array(args: &[Value], kind: Kind) -> Result<Value> {
     let items = check_nulls(arg(args, 0)?, geometry_empty)?;
     for v in items {
@@ -301,8 +302,9 @@ impl Procedure for ArrayProcedure {
 }
 
 /// [§18.1.6, §18.1.7, §18.1.2] The geometries of `array`, as a mutator
-/// takes them: ST_CheckNulls, ST_CheckConsecDups if `consecutive`, and
-/// ST_CheckSRID; with their one SRID, 0 of none.
+/// takes them, checked by ST_CheckNulls, by ST_CheckConsecDups if
+/// `consecutive`, and by ST_CheckSRID. Their one SRID comes with them, 0
+/// of none.
 ///
 /// # Errors
 ///
@@ -325,8 +327,8 @@ pub(crate) fn checked_geometries(array: &Value, consecutive: bool) -> Result<(Ve
     Ok((all, srid))
 }
 
-/// [§18.1.3 Description 2] The one coordinate dimension of `all`: 2 of
-/// none, 2FF25 of mixed.
+/// [§18.1.3 Description 2] The one coordinate dimension of `all`, 2 of
+/// none, and 2FF25 of mixed.
 pub(crate) fn same_dims(all: &[Geom]) -> Result<i16> {
     geometry_coord_dim(all)
 }

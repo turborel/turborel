@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6 to §7.9] The mutators of
-//! the curves given by parameters: the reference location, axis lengths
-//! and angles of an elliptical curve; the control points and knots of a
-//! NURBS curve; the scale factor and distances of a clothoid; the length,
-//! curvatures and type of a spiral; and the start and end measures of
-//! each. A length given with a unit is converted to the unit of SELF's
-//! spatial reference system [§7.6.4 Description 4b].
+//! the curves given by parameters. They set the reference location, axis
+//! lengths and angles of an elliptical curve, the control points and knots
+//! of a NURBS curve, the scale factor and distances of a clothoid, the
+//! length, curvatures and type of a spiral, and the start and end measures
+//! of each. A length given with a unit is converted to the unit of SELF's
+//! spatial reference system [§7.6.4 Description 8 to 10].
 
 use super::{Systems, invalid};
 use crate::error::{Result, SqlState};
@@ -153,8 +153,8 @@ pub(super) fn point_of(bytes: Option<&[u8]>, clause: &str) -> Result<(Vec<f64>, 
 }
 
 /// [§7.6.2, §7.6.3 Description 4c, 4d] The placement of the
-/// ST_AffinePlacement `arg`, and whether it is 3D: its directions are
-/// two, of its location's dimension.
+/// ST_AffinePlacement `arg`, and whether it is 3D. Its directions are two,
+/// of its location's dimension.
 pub(super) fn placement_of(arg: &Value) -> Result<(Placement, bool)> {
     const CLAUSE: &str = "§7.6.3 Description 4";
     let (location, directions) = support::placement_parts(arg)?;

@@ -1,11 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13, §5.1.15, §7, §8]
 //! The methods of curves and surfaces over the engines of
-//! `crate::spatial::curves`, each an `Observer` run as a routine of SELF
-//! and its other arguments, in the coordinate plane: the curve observers
-//! of §7.1 and those of each curve type (`observers/curves.rs`), the
-//! surface measures, rings, patches and parts of §8
-//! (`observers/surfaces.rs`) and the measure locators (RULES.md
-//! D124).
+//! `crate::spatial::curves`. Each is an `Observer` run as a routine of SELF
+//! and its other arguments, in the coordinate plane. They are the curve
+//! observers of §7.1 and those of each curve type (`observers/curves.rs`),
+//! the surface measures, rings, patches and parts of §8
+//! (`observers/surfaces.rs`), and the measure locators (RULES.md D124).
 
 mod curves;
 mod measures;
@@ -37,7 +36,7 @@ const SPIRAL_TYPE_LENGTH: u32 = 128;
 /// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
 const UNIT_NAME_LENGTH: u32 = 128;
 
-/// The most coordinates of a point: x, y, z and m.
+/// The most coordinates of a point, which are x, y, z and m.
 const COORDINATES: u32 = 4;
 
 /// The result of a call and the warning it raises, if one.
@@ -111,7 +110,7 @@ pub enum Unit {
     Argument,
 }
 
-/// The reference systems a unit form reads: the statement's catalog.
+/// The reference systems a unit form reads, from the statement's catalog.
 type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
 
 /// A method of a curve or a surface.
@@ -259,7 +258,7 @@ pub(crate) fn part(g: &Geom, dims: Dims, body: Body) -> Result<Value> {
     Ok(to_geom(&Geometry { dims, body }, g.srid)?.to_value())
 }
 
-/// The value of a lookup at a position: null and 01F01 when outside.
+/// The value of a lookup at a position, null and 01F01 when outside.
 pub(crate) fn found<T>(at: Position<T>, value: impl FnOnce(T) -> Result<Value>) -> Result<Warned> {
     match at {
         Position::Empty => Ok((Value::Null, None)),

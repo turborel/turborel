@@ -1,5 +1,5 @@
-//! Unit tests of the types beside the geometry types: their stored
-//! forms, keys, representations, routine tables and sizes.
+//! Unit tests of the types beside the geometry types. They cover the
+//! stored forms, keys, representations, routine tables and sizes.
 
 use super::annotation;
 use super::types::TYPES;
@@ -41,7 +41,7 @@ fn element(point: &crate::geometry::model::Geom) -> annotation::Element {
     annotation::Element { value: Some("Lake".to_owned()), location: Some(point.encode()), leader: None, attributes: Some(String::new()) }
 }
 
-/// Verifies: [DESIGN] RULES.md D53, D123: a value of each
+/// Verifies: [DESIGN] RULES.md D53, D123. A value of each
 /// type survives its stored form and its record field, and stored bytes
 /// that are no value of the type are refused.
 #[test]
@@ -59,7 +59,7 @@ fn values_round_trip_their_stored_forms() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1, §16.2] an
 /// angle's and a direction's keys order as their radians, and read back
-/// as the value; no other type has a key.
+/// as the value. No other type has a key.
 #[test]
 fn angle_keys_order_by_radians() {
     let angle = &TYPES[Support::Angle.at()];
@@ -96,7 +96,7 @@ fn vector_text_and_binary_round_trip() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.7, §17.2.20]
-/// ST_OrderingEquals of two systems or two vectors compares them, of a
+/// ST_OrderingEquals of two systems or two vectors compares them. Of a
 /// system and a vector it is not theirs to answer.
 #[test]
 fn ordering_equals_of_systems_and_vectors() {
@@ -112,8 +112,8 @@ fn ordering_equals_of_systems_and_vectors() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14 to §18; Annex
-/// A.1] each type has a constructor function of its name; each method's
-/// SELF is of a type; each transform group's routines are the type's;
+/// A.1] each type has a constructor function of its name. Each method's
+/// SELF is of a type. Each transform group's routines are the type's.
 /// ST_MaxAngleString and ST_MaxDirectionString are the engine's.
 #[test]
 fn routine_tables_are_whole() {

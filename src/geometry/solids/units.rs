@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.42 Description 4, §7.1.3
-//! Description 4] The units of a measure in space: a length, area or
-//! volume in the linear unit of SELF's spatial reference system, or in
-//! the unit a call names. A value of SRID 0, or of a system the catalog
-//! does not hold, measures in metres; one of a geographic system has no
-//! linear unit to convert from, so naming a unit for it is unsupported.
+//! Description 4] The units of a measure in space. A length, area or
+//! volume is in the linear unit of SELF's spatial reference system, or in
+//! the unit a call names. A value of SRID 0, or of a system not supplied,
+//! measures in metres. A geographic system has no linear unit to convert
+//! from, so naming a unit for it is unsupported.
 
 use super::spatial;
 use crate::error::{Result, SqlState};

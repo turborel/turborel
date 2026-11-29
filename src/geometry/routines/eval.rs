@@ -1,5 +1,5 @@
-//! The routines' calls: each decodes its values, takes their engine
-//! forms and gives the clause's result.
+//! The routines' calls. Each decodes its values, takes their engine forms
+//! and gives the clause's result.
 
 use super::super::engine::{engine_of, geom_of};
 use super::super::model::{Body, Collection, Dims, Geom, Kind, cast};
@@ -43,9 +43,9 @@ pub(super) fn name(routine: Routine) -> &'static str {
     }
 }
 
-/// What an index may find rows by: a relationship true only of operands
-/// that meet, equality, true also of two empty sets, or a relationship
-/// whose pattern says which.
+/// What an index may find rows by. It is a relationship true only of
+/// operands that meet, equality, which is true also of two empty sets, or
+/// a relationship whose pattern says which.
 pub(super) fn spatial_operation(routine: Routine) -> Option<SpatialOperation> {
     match routine {
         Routine::Touches | Routine::Crosses | Routine::Within | Routine::Contains | Routine::Overlaps => Some(SpatialOperation::Meets),
@@ -121,9 +121,9 @@ pub(super) fn call(routine: Routine, args: &[Value], systems: Systems<'_>) -> Re
     }
 }
 
-/// ST_Relate: the null value of an empty operand, else whether the
-/// DE-9IM matches the matrix, whose characters are checked [§5.1.45
-/// Description 2].
+/// ST_Relate, the null value of an empty operand, else whether the DE-9IM
+/// matches the matrix, whose characters are checked [§5.1.45 Description
+/// 2].
 fn relate(first: &Value, second: &Value, matrix: &str) -> Result<Value> {
     let (one, two) = pair(first, second)?;
     if one.is_empty() || two.is_empty() {
@@ -183,8 +183,8 @@ fn point(at: Option<Point>, srid: i32) -> Result<Value> {
     Ok(Geom::new(srid, Dims::Xy, Body::Point(vec![x, y]))?.to_value())
 }
 
-/// Whether the value's type is one the routine is declared for; a
-/// function call of another is an invalid argument.
+/// Whether the value's type is one the routine is declared for. A function
+/// call of another is an invalid argument.
 fn declared_for(routine: Routine, g: &Geom) -> Result<()> {
     let kind = g.kind();
     if routine.subjects().iter().any(|wanted| kind.is_subtype_of(*wanted)) {
@@ -201,9 +201,9 @@ fn measure(value: Option<f64>, (g, systems): (&Geom, Systems<'_>), unit: Option<
     Ok(Value::Approx(if area { units::area_in(value, of, name)? } else { units::length_in(value, of, name)? }))
 }
 
-/// [§5.1.10, §9.2.1 Description 8 to 10] Whether `g` is well formed: a
-/// solid when each shell is closed and its patches are simple, another
-/// value as the planar engine checks its linear form.
+/// [§5.1.10, §9.2.1 Description 8 to 10] Whether `g` is well formed. A
+/// solid is when each shell is closed and its patches are simple. Another
+/// value is as the planar engine checks its linear form.
 fn valid(g: &Geom) -> Result<bool> {
     if let Body::Solid(shells) = &g.body {
         let closed = shells.iter().all(|s| surface_is_closed(&g.part(Body::Surface(s.clone()))));
@@ -212,9 +212,9 @@ fn valid(g: &Geom) -> Result<bool> {
     planar::is_valid(&engine_of(g)?)
 }
 
-/// [§5.1.8, §9.2.1 Description 8] Whether `g` is simple: a solid when its
-/// patches meet only along their boundaries, as z is what makes a solid
-/// one; another value as the planar engine checks its linear form.
+/// [§5.1.8, §9.2.1 Description 8] Whether `g` is simple. A solid is when
+/// its patches meet only along their boundaries, as z is what makes a solid
+/// one. Another value is as the planar engine checks its linear form.
 fn simple(g: &Geom) -> Result<bool> {
     if let Body::Solid(shells) = &g.body {
         return patches_simple(&shells.iter().collect::<Vec<_>>(), g.dims);
@@ -300,7 +300,7 @@ fn observe(routine: Routine, (g, systems): (&Geom, Systems<'_>), planar: &Geomet
     }
 }
 
-/// ST_IsRing of a nonempty curve: simple and closed [§7.1.8], of x and y.
+/// ST_IsRing of a nonempty curve, simple and closed [§7.1.8], of x and y.
 fn ring(g: &Geom) -> Result<bool> {
     let line = engine_of(g)?;
     let Geometry::Line(points) = &line else { return Ok(false) };
@@ -308,8 +308,8 @@ fn ring(g: &Geom) -> Result<bool> {
     Ok(closed && planar::is_simple(&line)?)
 }
 
-/// ST_BdPolyFromText and its peers: the multilinestring the text or
-/// binary gives, its rings made into a polygon or multipolygon [§8.3.9,
+/// ST_BdPolyFromText and its peers. The multilinestring the text or binary
+/// gives has its rings made into a polygon or multipolygon [§8.3.9,
 /// §8.3.10, §10.6.7, §10.6.8].
 fn rings(routine: Routine, args: &[Value], target: Kind) -> Result<Value> {
     let super::Shape::Rings(constructor, _) = routine.shape() else { return Err(super::signature(name(routine))) };
