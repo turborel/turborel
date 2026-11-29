@@ -256,8 +256,9 @@ impl Lowered {
 
 /// \[EXTENSION\] The GQL text `text` with each list literal `[...]`
 /// written as SQL's array, `ARRAY[...]` (ISO/IEC 39075:2024 §21.2). A list
-/// literal is a "[" where an operand begins, after IN, RETURN, "=", "<>",
-/// "(", "," or "||". An edge's "[" follows "-", "<-" or "~".
+/// literal is a "[" where an operand begins. That is after a key word or
+/// word an operand follows, a comparison or arithmetic operator, "(",
+/// ",", ":" or "||". An edge's "[" follows "-", "<-" or "~".
 pub(crate) fn gql_source(text: &str) -> Result<String> {
     let toks = lex(text)?;
     let chars: Vec<char> = text.chars().collect();
@@ -276,13 +277,33 @@ pub(crate) fn gql_source(text: &str) -> Result<String> {
     Ok(out)
 }
 
-/// Whether an operand may begin after the token `t`.
+/// The words of GQL that are no SQL key word and that an operand follows.
+const OPERAND_WORDS: [&str; 2] = ["RETURN", "XOR"];
+
+/// Whether an operand may begin after the token `t`. A "-" is not such a
+/// token, for an edge's "[" follows it.
 fn opens_operand(t: &crate::lexer::Tok) -> bool {
     use crate::lexer::{Tok, delim, kw};
+    const KEY_WORDS: [&str; 9] = [kw::IN, kw::THEN, kw::ELSE, kw::WHEN, kw::AND, kw::OR, kw::NOT, kw::WHERE, kw::CASE];
+    const DELIMITERS: [&str; 13] = [
+        delim::EQUALS,
+        delim::NOT_EQUALS,
+        delim::LESS,
+        delim::GREATER,
+        delim::LESS_OR_EQUAL,
+        delim::GREATER_OR_EQUAL,
+        delim::PLUS,
+        delim::ASTERISK,
+        delim::SOLIDUS,
+        delim::LEFT_PAREN,
+        delim::COMMA,
+        delim::COLON,
+        delim::CONCATENATION,
+    ];
     match t {
-        Tok::KeyWord(k) => *k == kw::IN,
-        Tok::Identifier(w) => w == "RETURN",
-        Tok::Delimiter(d) => [delim::EQUALS, delim::LEFT_PAREN, delim::COMMA, delim::CONCATENATION, delim::NOT_EQUALS].contains(d),
+        Tok::KeyWord(k) => KEY_WORDS.contains(k),
+        Tok::Identifier(w) => OPERAND_WORDS.contains(&w.as_str()),
+        Tok::Delimiter(d) => DELIMITERS.contains(d),
         Tok::ExactNumeric(_)
         | Tok::ApproximateNumeric(_)
         | Tok::CharacterString(_)

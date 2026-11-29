@@ -50,6 +50,16 @@ fn for_each_element_9() {
     assert_eq!(gql(&s, "FOR x IN [10, 20] WITH OFFSET i RETURN x, i ORDER BY i DESC"), ["20,1", "10,0"]);
 }
 
+/// Verifies: [EXTENSION] graph standard §9: a list literal is read after
+/// THEN and AND as it is after IN. It is a regression test, since a "["
+/// after THEN or AND was left as written and failed as SQL.
+#[test]
+fn a_list_after_any_operator_9() {
+    let (_db, s) = bank();
+    assert_eq!(gql(&s, "RETURN CARDINALITY(CASE WHEN TRUE THEN [1, 2, 3] END) AS n"), ["3"]);
+    assert_eq!(gql(&s, "FOR x IN [10, 20] FILTER x > 10 AND [x] IS NOT NULL RETURN x"), ["20"]);
+}
+
 /// Verifies: [EXTENSION] graph standard §9: RETURN groups by its items
 /// that call no aggregate, with GROUP BY or without, and DISTINCT, ORDER
 /// BY, OFFSET and LIMIT page the result.
