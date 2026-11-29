@@ -238,3 +238,14 @@ fn consensus_payloads_cut_short_are_refused() {
         assert_eq!(whole(&written(|out| put_outputs(out, std::slice::from_ref(&o))), outputs), [o]);
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D167, R-TEST-7, `checked_count`. A count
+/// up to `u32::MAX` is written as it is. One past it is refused, SQLSTATE
+/// 38T03, where it was once cut to `u32::MAX` and written wrong.
+#[test]
+fn a_count_past_four_bytes_is_refused() {
+    assert_eq!(super::checked_count(7).unwrap(), 7);
+    assert_eq!(super::checked_count(usize::try_from(u32::MAX).unwrap()).unwrap(), u32::MAX);
+    let past = usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap();
+    assert_eq!(super::checked_count(past).unwrap_err().state, Some(VIOLATION));
+}

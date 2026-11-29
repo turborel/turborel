@@ -9,7 +9,7 @@ use crate::bytes::Put;
 use crate::error::Result;
 use crate::functions::builtin::TableFunction;
 use crate::plugin::manifest::Declared;
-use crate::plugin::payload::{TABLE_READS, TABLE_ROWS, strings};
+use crate::plugin::payload::{TABLE_READS, TABLE_ROWS, checked_count, strings};
 use crate::plugin::values::{put_values, stored};
 use crate::plugin::wire::{put_rows, rows};
 use crate::value::{DataType, Value};
@@ -62,7 +62,7 @@ impl TableFunction for PluginTable {
     fn rows(&self, args: &[Value], read: &[Vec<Vec<Value>>]) -> Result<Vec<Vec<Value>>> {
         let mut payload = Vec::new();
         put_values(&mut payload, args)?;
-        payload.put_u32(u32::try_from(read.len()).unwrap_or(u32::MAX));
+        payload.put_u32(checked_count(read.len())?);
         for query in read {
             put_rows(&mut payload, query)?;
         }

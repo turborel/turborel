@@ -111,9 +111,9 @@ fn a_package_packs_writes_and_reads_back() {
     assert!(kinds.contains(&("run", EntryKind::Executable)) && kinds.contains(&("doc/readme.txt", EntryKind::Doc)));
     assert!(kinds.contains(&("up/1.sql", EntryKind::Upgrade)) && kinds.contains(&("data/data.bin", EntryKind::Data)));
     assert!(!kinds.iter().any(|(p, _)| *p == "main.rs"), "{kinds:?}");
-    assert_eq!(Package::read(&package.write(), &Toy).unwrap(), package);
+    assert_eq!(Package::read(&package.write().unwrap(), &Toy).unwrap(), package);
     package.sign(&ToyKey(1)).unwrap();
-    let bytes = package.write();
+    let bytes = package.write().unwrap();
     assert_eq!(Package::read(&bytes, &Toy).unwrap(), package);
     let mut tampered = bytes.clone();
     let at = tampered.windows(7).position(|w| w == b"program").unwrap();

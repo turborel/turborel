@@ -74,6 +74,7 @@ pub mod types;
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
+use crate::plugin::errors::violation;
 
 /// The operation of a scalar function's call.
 pub const SCALAR_CALL: u8 = 1;
@@ -219,9 +220,21 @@ pub fn reader(payload: &[u8]) -> Reader<'_> {
     Reader::received(payload, "plug-in result")
 }
 
-/// A count, as a u32.
+/// A count, as a u32. It is for the payload of a message, which
+/// `Message::frame` refuses past 4 GiB. A list past `u32::MAX` items takes
+/// more than that, so a count cut to `u32::MAX` never reaches a program.
+/// What is written outside a frame takes `checked_count`.
 pub fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// A count, as a u32, refused past `u32::MAX`.
+///
+/// # Errors
+///
+/// SQLSTATE 38T03 if `n` is past `u32::MAX`, more than four bytes count.
+pub fn checked_count(n: usize) -> Result<u32> {
+    u32::try_from(n).map_err(|_| violation(&format!("a list of {n} items is past the {} a count holds", u32::MAX)))
 }
 
 /// A float, as its bits.

@@ -19,6 +19,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::plugin::MANIFEST_FILE;
 use crate::plugin::manifest::{Manifest, inside};
+use crate::plugin::payload::checked_count;
 
 use super::FORMAT;
 use super::crypto::{Digest, PackageCrypto, PublicKey, Signature, Signer};
@@ -146,10 +147,14 @@ impl Package {
     }
 
     /// Its file's bytes.
-    pub fn write(&self) -> Vec<u8> {
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 38T03 if it holds more entries than a count holds.
+    pub fn write(&self) -> Result<Vec<u8>> {
         let mut out = MAGIC.to_vec();
         out.put_u8(FORMAT);
-        out.put_u32(u32::try_from(self.entries.len()).unwrap_or(u32::MAX));
+        out.put_u32(checked_count(self.entries.len())?);
         for e in &self.entries {
             out.put_str(&e.path);
             out.put_u8(e.kind.code());
@@ -164,7 +169,7 @@ impl Package {
             }
             None => out.put_u8(0),
         }
-        out
+        Ok(out)
     }
 
     /// The package `bytes` hold, each entry's digest checked.

@@ -25,7 +25,7 @@ fn project(name: &str) -> (PathBuf, Package) {
 fn a_package_is_installed_from_its_file() {
     let (root, package) = project("install-file");
     let file = root.join("demo.package");
-    std::fs::write(&file, package.write()).unwrap();
+    std::fs::write(&file, package.write().unwrap()).unwrap();
     let dirs = Directories::parse(&root.join("plugins").display().to_string());
     let open = trust(&[], false);
     let dir = install_file(&file, &dirs, &Toy, &open).unwrap();
