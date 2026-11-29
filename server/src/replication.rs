@@ -41,7 +41,6 @@ use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::disk::io::OsFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLogOptions, Log, Lsn};
-use turborel::threads::JobHandle;
 use turborel_replication::driver::Retention;
 use turborel_replication::driver::{Blocking, Inbox, Ticks, Watch};
 use turborel_replication::plugin::{Plugged, plugged};
@@ -77,7 +76,6 @@ pub struct Prepared {
 pub struct Replication {
     driver: Arc<Driver>,
     transport: Arc<TcpTransport>,
-    job: JobHandle,
 }
 
 /// The group's log storage, shared with the node that made it.
@@ -295,7 +293,7 @@ impl Prepared {
         self.transport.serve(runtime, db, db.job_asker(job))?;
         db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);
-        Ok(Replication { driver, transport: self.transport, job })
+        Ok(Replication { driver, transport: self.transport })
     }
 }
 
@@ -303,16 +301,6 @@ impl Replication {
     /// \[EXTENSION\] Its driver.
     pub fn driver(&self) -> &Arc<Driver> {
         &self.driver
-    }
-
-    /// \[EXTENSION\] Its job.
-    pub fn job(&self) -> JobHandle {
-        self.job
-    }
-
-    /// \[EXTENSION\] Where its transport listens.
-    pub fn listen(&self) -> &str {
-        self.transport.listen()
     }
 
     /// \[EXTENSION\] Its transport.
