@@ -1,6 +1,6 @@
-# turborel rules
+# Turborel rules
 
-How turborel is designed, written and verified. Every change follows these
+How Turborel is designed, written and verified. Every change follows these
 rules. `cargo xtask verify` checks those a tool can check, and review
 checks the rest.
 
@@ -18,7 +18,7 @@ Code, tests, reviews and commit messages cite both by ID, as in
 
 Before changing code, read §3 (code rules), §4 (test rules) and the
 decisions covering your area. [CONFORMANCE.md](CONFORMANCE.md) says what
-turborel implements of the standards, and [TODO.md](TODO.md) holds the
+Turborel implements of the standards, and [TODO.md](TODO.md) holds the
 open work.
 
 The rules serve as the *Software Code Standards* that DO-178C expects, and
@@ -27943,7 +27943,7 @@ rust-toolchain.toml     pinned toolchain (D8)
 .gitattributes          text checked out with LF line ends everywhere
 Dockerfile              the server's image (D241)
 .dockerignore           what the image's build does not read
-README.md               what turborel is, and how to build and test it
+README.md               what Turborel is, and how to build and test it
 RULES.md                this file
 CONFORMANCE.md          what is implemented of the standards, and the
                         choices they leave to an implementation
@@ -28085,7 +28085,7 @@ file under a target's directory is a module of that target.
 |---|---|---|
 | R-SAFE-1 | No code is `unsafe`, but in two crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
 | R-SAFE-2 | No code uses `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
-| R-SAFE-3 | `dyn Trait` **shall** appear only at the extension points listed atop `src/db.rs`, in the traits they hand out, in the storage foundation's traits (D30), in row streams, and at a boundary marked `[DESIGN]` that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit. Each extension trait **shall** document its contract, and every built-in implementation **shall** pass the same contract tests. | review; tests |
+| R-SAFE-3 | `dyn Trait` **shall** be used only where the implementation is chosen at run time, where a closure is kept, or off the hot path. The uses are these: the extension points listed atop `src/db.rs` and the traits they hand out; the storage foundation's traits (D30); an internal strategy that a statement, a type or a setting chooses; a capability an object may or may not offer (`Option<&dyn …>`); a callback through a method of a trait object, since such a method cannot be generic; a closure kept in a value or passed down a recursion; a callback off the hot path; a row stream; and a boundary marked `[DESIGN]` that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit. Where the type is known at compile time on a hot path, the code **shall** be generic instead. Each extension trait **shall** document its contract, and every built-in implementation **shall** pass the same contract tests. | review; tests |
 | R-SAFE-4 | Each dependency **shall** have a §1 decision covering its rationale, version, license and review. Only the crates and features D3 lists may have any (D26, D42, D46, D48, D765). | review |
 | R-SAFE-5 | No thread **shall** be started but through the thread manager (`src/threads.rs`, D55), and none without a name. | xtask; review |
 | R-SAFE-6 | Every hash table, filter, partitioner, sketch, sampler and digest **shall** hash by XXH3 or XXH64 (`src/hash/xxhash.rs`). A checksum is one of them or of the CRC family, and an attacker's keys are hashed by SipHash where D357 falls back to it. Nothing hashes by an identity, a bare multiply, FNV or a mix of its own (D460). | review only, as clippy cannot tell a hash from arithmetic |
@@ -28246,6 +28246,14 @@ R-DOC-4 says.
 - OGC 06-103r4 and 06-104r4, *Simple feature access*, Part 1 (common
   architecture) and Part 2 (SQL option).
 - ISO/IEC 39075:2024, *GQL*.
+- The property graph implementation standard, version 1.0 of
+  2026-11-17, the project's working design text for property graphs, in
+  `graph_implementation_standard.txt` in the repository's root. It is
+  cited as `[GS §…]`.
+- The vector data type implementation standard, version 2.0 of
+  2026-11-17, the project's working design text for vectors, in
+  `vector_standard.txt` in the repository's root. It is cited as
+  `vector_standard §…`.
 
 The rules draw on these.
 
