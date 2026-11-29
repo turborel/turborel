@@ -66,9 +66,9 @@ impl Session {
                 let storage = cx.st.storage_of(table)?;
                 // The cursor's current row, if it is of the table `w` was
                 // bound for (`Session::positioned_member`).
-                let live = match u.current() {
-                    Some((of, id)) if of == table => storage.get(cx.tx.id, id)?.map(|_| id),
-                    Some(_) | None => None,
+                let live = match u.current().filter(|(of, _)| *of == table) {
+                    Some((_, id)) => storage.get(cx.tx.id, id)?.map(|_| id),
+                    None => None,
                 };
                 match live {
                     Some(id) => Ok(id),
