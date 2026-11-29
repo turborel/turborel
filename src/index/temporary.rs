@@ -66,55 +66,38 @@ pub trait TemporaryIndexes: Send + Sync {
     }
 }
 
-/// The projection of an index that keeps its keys, none.
-fn kept(_: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
-    None
-}
-
-/// The projection of a geometry index of one SRID (`RTreeMethod::projection`).
-fn spatial(columns: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
-    RTreeMethod::projection(columns)
-}
-
-/// The projection of a JSON index (`JsonMethod::projection`).
-fn documents(_: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
-    Some(JsonMethod::projection())
-}
-
-/// The projection of a dense vector index, every key to one.
-fn vectors(_: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
-    Some(super::vector::projection())
-}
-
 /// Each built-in method that keeps its indexes in a pager file serves a
 /// temporary table as a method of its kind made in the instance's file,
 /// its memory the instance's pool alone, and a vector method's metrics
 /// and quantizers the built-in ones; each with the projection its indexes
-/// declare.
+/// declare, of their key types: none of an index that keeps its keys, of
+/// a geometry index of one SRID its own (`RTreeMethod::projection`), and
+/// every key to one of a JSON or dense vector index.
 macro_rules! in_pages {
-    ($($method:ty => $projection:ident),+ $(,)?) => {$(
+    ($($method:ty => $projection:expr),+ $(,)?) => {$(
         impl TemporaryIndexes for $method {
             fn create_in(&self, pages: &InstancePages, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
                 <$method>::new(Arc::clone(&pages.pool), pages.file).create_on(columns, on)
             }
-            fn key_projection_of(&self, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Option<Arc<dyn KeyProjection>> {
-                $projection(columns, on.1)
+            fn key_projection_of(&self, columns: &[DataType], _on: (&TableDesc, &IndexDesc)) -> Option<Arc<dyn KeyProjection>> {
+                const PROJECTION: fn(&[DataType]) -> Option<Arc<dyn KeyProjection>> = $projection;
+                PROJECTION(columns)
             }
         }
     )+};
 }
 
 in_pages!(
-    BTreeMethod => kept,
-    HashMethod => kept,
-    RTreeMethod => spatial,
-    JsonMethod => documents,
-    AdjacencyMethod => kept,
-    LabelsMethod => kept,
-    ReachabilityMethod => kept,
-    DiskAnnMethod => vectors,
-    HnswMethod => vectors,
-    IvfMethod => vectors,
+    BTreeMethod => |_| None,
+    HashMethod => |_| None,
+    RTreeMethod => RTreeMethod::projection,
+    JsonMethod => |_| Some(JsonMethod::projection()),
+    AdjacencyMethod => |_| None,
+    LabelsMethod => |_| None,
+    ReachabilityMethod => |_| None,
+    DiskAnnMethod => |_| Some(super::vector::projection()),
+    HnswMethod => |_| Some(super::vector::projection()),
+    IvfMethod => |_| Some(super::vector::projection()),
 );
 
 /// Its documents' places sorted in the database's work areas (RULES.md
