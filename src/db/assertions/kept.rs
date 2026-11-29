@@ -56,6 +56,9 @@ const UNITS: usize = 3;
 const SCALE: usize = 4;
 const MOVE: usize = 5;
 pub(super) const WIDTH: usize = 6;
+/// The characters of UNITS. The longest i128 in decimal is 39 digits, and
+/// its sign makes 40.
+const UNITS_LENGTH: u32 = 40;
 
 /// The table of the totals assertion `assertion` keeps. It is in
 /// DEFINITION_SCHEMA, its schema's length first, so no two assertions'
@@ -82,7 +85,7 @@ pub(super) fn kept_desc(name: QualifiedName, generation: u32) -> TableDesc {
         column("FORM", integer.clone()),
         column("COUNTED", count.clone()),
         column("NULLED", count),
-        column("UNITS", DataType::Varying { length: 40, units: CharUnits::Characters }),
+        column("UNITS", DataType::Varying { length: UNITS_LENGTH, units: CharUnits::Characters }),
         column("SCALE", integer.clone()),
         column("MOVE", integer),
     ];
@@ -191,14 +194,16 @@ pub(super) fn moves(t: &Totalled, delta: &Totals) -> Move {
         return Move::of(sum.units.cmp(&0));
     }
     let Expr::Const(Value::Exact(k)) = &t.k else { return Move::Still };
-    // sum - k * count, at the larger scale. Past 128 bits it is taken as
-    // f64s, whose sign is taken as sure, the magnitudes far from zero.
+    // sum - k * count, at the larger scale. Past 128 bits it is found
+    // exactly in wider integers, so a sign is never guessed.
     let scale = sum.scale.max(k.scale);
-    let lift = |d: &Decimal| 10_i128.checked_pow(scale.saturating_sub(d.scale)).and_then(|p| d.units.checked_mul(p));
-    let exact = lift(&sum).zip(lift(k).and_then(|kk| kk.checked_mul(delta.counted))).and_then(|(s, kc)| s.checked_sub(kc));
-    match exact {
+    let (ds, dk) = (scale.saturating_sub(sum.scale), scale.saturating_sub(k.scale));
+    let lift = |units: i128, d: u32| 10_i128.checked_pow(d).and_then(|p| units.checked_mul(p));
+    let narrow =
+        lift(sum.units, ds).zip(lift(k.units, dk).and_then(|kk| kk.checked_mul(delta.counted))).and_then(|(s, kc)| s.checked_sub(kc));
+    match narrow {
         Some(difference) => Move::of(difference.cmp(&0)),
-        None => Move::of((sum.to_f64() - k.to_f64() * Decimal::new(delta.counted, 0).to_f64()).total_cmp(&0.0_f64)),
+        None => Move::of(exact::difference_sign((sum.units, ds), (k.units, dk), delta.counted)),
     }
 }
 
@@ -498,6 +503,8 @@ impl super::super::State {
             .try_fold(Totals::default(), |total, found| total.plus(row_totals(form, &found?.1, tx)?))
     }
 }
+
+mod exact;
 
 // Unit tests of totals added and taken, the way a change moves a value, what
 // is recorded of it, and a row written read back (RULES.md R-TEST-1).
