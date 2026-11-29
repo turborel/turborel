@@ -15,8 +15,8 @@ use super::types::composite::{bucket_parts, compare_parts};
 use super::types::{BINARY_VARYING, SqlType};
 use super::{DecFloat, Decimal, Value};
 
-mod proxies;
-pub use proxies::{LobEquality, any_lob, compare_checked, lob_proxies, proxies, row_proxies};
+mod lobs;
+pub use lobs::{LobEquality, any_lob, compare_checked, lob_proxies, proxies, row_proxies};
 
 /// [X3.135-1986 §5.11 GR5] Compares character strings after padding the
 /// shorter with spaces. The collating sequence is implementor-defined
