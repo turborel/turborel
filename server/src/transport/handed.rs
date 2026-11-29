@@ -182,10 +182,10 @@ pub struct Handed<S: Socket> {
 /// One millisecond, the finest a socket's wait is set in.
 const MILLI: Duration = Duration::from_millis(1);
 
-/// `within` rounded up to whole milliseconds.
+/// `within` rounded up to whole milliseconds, one at least, as the system refuses a socket's wait of none.
 fn whole_millis(within: Duration) -> Duration {
     let truncated = Duration::from_millis(u64::try_from(within.as_millis()).unwrap_or(u64::MAX));
-    if truncated < within { truncated.saturating_add(MILLI) } else { truncated }
+    if truncated < within || truncated.is_zero() { truncated.saturating_add(MILLI) } else { truncated }
 }
 
 /// The stream was lost as it was handed over.
@@ -504,13 +504,13 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] RULES.md D42. A wait is set in whole milliseconds,
-    /// rounded up, and only as it changes. MC/DC pairs, from a wait of a new
-    /// length, are the same length asked and a longer one.
+    /// rounded up, one at least, and only as it changes. MC/DC pairs, from a wait of a new length,
+    /// are the same length asked and a longer one. Regression test (R-TEST-7). A wait of none was refused.
     #[test]
     fn a_wait_is_set_in_whole_milliseconds_only_as_it_changes() {
         assert_eq!(whole_millis(MILLI), MILLI);
         assert_eq!(whole_millis(MILLI + Duration::from_nanos(1)), Duration::from_millis(2));
-        assert_eq!(whole_millis(Duration::ZERO), Duration::ZERO);
+        assert_eq!(whole_millis(Duration::ZERO), MILLI, "one at least");
         let (_runtime, mut handed) = handed(Told::default());
         handed.wait(Duration::from_micros(999)).unwrap();
         assert_eq!(told(&handed), ["deregistered", "nonblocking false", "timeouts Some(1)"], "a first wait");
