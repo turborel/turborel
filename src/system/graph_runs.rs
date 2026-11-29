@@ -1,16 +1,16 @@
 //! \[EXTENSION\] INFORMATION_SCHEMA.GRAPH_ALGO_RUNS, of the graph
-//! standard's §20 (RULES.md D145): the latest runs of the
-//! functions of GRAPH_ALGO, each its number, algorithm, arguments, user,
+//! standard's §20 (RULES.md D145), shows the latest runs of the functions
+//! of GRAPH_ALGO. A row gives a run's number, algorithm, arguments, user,
 //! start and time taken, its graph's vertices and edges, its rows, its
 //! threads and how it ended. The log is the database's, in memory, of the
-//! latest `KEPT` runs: the database's owner sees them all, any other user
-//! their own.
+//! latest `KEPT` runs. The database's owner sees them all, and any other
+//! user sees their own.
 //!
-//! It holds too the result of a run a statement reads more than once: an
-//! INTO PROPERTY of a property graph, whose MERGE of each vertex table
-//! reads one invocation. While the statement holds its transaction's
-//! place (`GraphRuns::hold`), the first run's rows are kept and the others
-//! read them, so the algorithm runs once and is noted once.
+//! The log also holds the result of a run a statement reads more than
+//! once. An INTO PROPERTY of a property graph is one, because its MERGE of
+//! each vertex table reads one invocation. While the statement holds its
+//! transaction's place (`GraphRuns::hold`), the first run's rows are kept
+//! and the others read them. So the algorithm runs once and is noted once.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -29,7 +29,7 @@ use crate::value::{BIGINT_PRECISION, DataType, Datetime, Decimal, Spelled, Value
 pub const KEPT: usize = 1_000;
 /// \[DESIGN\] The longest text of a run's arguments or message shown.
 const TEXT_LENGTH: u32 = 1024;
-/// The longest STATUS, FAILED.
+/// The longest STATUS, which is FAILED.
 const STATUS_LENGTH: u32 = 6;
 /// The digits of the seconds' fraction of STARTED.
 const PRECISION: u8 = 6;
@@ -103,7 +103,7 @@ pub struct GraphRuns {
 type HeldRows = (String, Arc<Vec<Row>>);
 
 /// \[EXTENSION\] A statement's hold of the results of transaction `tx`'s
-/// runs: given up as it drops.
+/// runs. It is given up as it drops.
 pub struct Held {
     runs: Arc<GraphRuns>,
     tx: TxId,
@@ -128,8 +128,9 @@ impl GraphRuns {
         log.1.push_back(run);
     }
 
-    /// A hold of the results of `tx`'s runs until it drops: the first
-    /// run's rows kept, each run after of the same invocation given them.
+    /// A hold of the results of `tx`'s runs until it drops. The first
+    /// run's rows are kept, and each later run of the same invocation is
+    /// given them.
     pub fn hold(self: &Arc<Self>, tx: TxId) -> Held {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).insert(tx, None);
         Held { runs: Arc::clone(self), tx }

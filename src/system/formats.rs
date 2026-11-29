@@ -1,9 +1,10 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.FILE_FORMATS:
-//! each kind of file of a database kept in a directory, and how much of it
-//! is still in other formats than STORAGE.ENCODINGS and
-//! STORAGE.CHECKSUM_KEY name (RULES.md D48, `db/rekey.rs`), an object
-//! "associated with INFORMATION_SCHEMA" this implementation adds. The
-//! database's owner sees them; any other, none, as MEMORY_RESERVATIONS.
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.FILE_FORMATS
+//! shows each kind of file of a database kept in a directory. It tells how
+//! much of it is still in other formats than STORAGE.ENCODINGS and
+//! STORAGE.CHECKSUM_KEY name (RULES.md D48, `db/rekey.rs`). It is an object
+//! "associated with INFORMATION_SCHEMA" this implementation adds. As with
+//! MEMORY_RESERVATIONS, the database's owner sees the rows and no other
+//! user does.
 
 use super::{Seen, SystemTable, text, text_column, yes};
 use crate::catalog::ColumnDesc;

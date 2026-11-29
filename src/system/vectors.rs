@@ -19,11 +19,11 @@ use crate::storage::Row;
 use crate::value::Value;
 use crate::vector::{Element, shape_of};
 
-/// The longest list of formats: each of the five, with commas.
+/// The longest list of formats, which is each of the five, with commas.
 const FORMATS_LENGTH: u32 = 64;
 /// The longest name of a format or layout.
 const WORD_LENGTH: u32 = 16;
-/// The longest body of a distance function shown; one longer is null, as
+/// The longest body of a distance function shown. One longer is null, as
 /// a routine's definition longer than CHARACTER_DATA holds is.
 const DEFINITION_LENGTH: u32 = 4096;
 /// The one language built in.

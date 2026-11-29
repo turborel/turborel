@@ -1,18 +1,20 @@
 //! \[EXTENSION\] The views of embedding models, vector pipelines and the
-//! queue of embeddings after commit (the vector design's §16), in
-//! INFORMATION_SCHEMA, each as SELECT on it is PUBLIC's:
+//! queue of embeddings after commit (the vector design's §16). They are in
+//! INFORMATION_SCHEMA, and SELECT on each is PUBLIC's.
 //!
-//! * EMBEDDING_MODELS: each model the current user owns or holds EXECUTE
-//!   on: its plug-in, shape, version, file, and whether its plug-in is
-//!   registered. Its options are not shown, as one may hold a secret.
-//! * EMBEDDING_MODEL_PRIVILEGES: each grant of EXECUTE on a model that the
-//!   current user made or holds, or PUBLIC holds, or of a model of a schema
-//!   the user owns, as ROUTINE_PRIVILEGES shows a routine's.
-//! * VECTOR_PIPELINES: each pipeline of a schema the current user owns.
-//! * EMBEDDING_QUEUE: of each column the queue fills, of a table of a
-//!   schema the current user owns, the rows that waited as its last round
-//!   began, those given a vector and the rounds failed since the database
-//!   opened, and the last round's error, if it failed (R12.6).
+//! * EMBEDDING_MODELS shows each model the current user owns or holds
+//!   EXECUTE on. A row gives its plug-in, shape, version, file, and whether
+//!   its plug-in is registered. Its options are not shown, as one may hold
+//!   a secret.
+//! * EMBEDDING_MODEL_PRIVILEGES shows each grant of EXECUTE on a model that
+//!   the current user made or holds, or PUBLIC holds, or on a model of a
+//!   schema the user owns, as ROUTINE_PRIVILEGES shows a routine's.
+//! * VECTOR_PIPELINES shows each pipeline of a schema the current user owns.
+//! * EMBEDDING_QUEUE shows each column the queue fills, of a table of a
+//!   schema the current user owns, or of any table to the database's owner.
+//!   A row gives the rows that waited as its last round began, those given
+//!   a vector and the rounds failed since the database opened, and the last
+//!   round's error, if it failed (R12.6).
 
 use std::sync::Arc;
 

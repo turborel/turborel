@@ -1,10 +1,10 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1]
-//! INFORMATION_SCHEMA.MEMORY_RESERVATIONS: what holds the memory budget's
-//! reservations, and their bytes (RULES.md D38), an object "associated with
-//! INFORMATION_SCHEMA" this implementation adds: the buffer pools, plug-ins'
-//! caches, and the spill areas of the statements spilling. The database's
-//! owner sees them; any other, none, as a spill area tells what others'
-//! statements do.
+//! INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows what holds the memory
+//! budget's reservations, and their bytes (RULES.md D38). It is an object
+//! "associated with INFORMATION_SCHEMA" this implementation adds. The
+//! holders are the buffer pools, plug-ins' caches, and the spill areas of
+//! the statements spilling. Only the database's owner sees the rows,
+//! because a spill area tells what others' statements do.
 
 use super::{Seen, SystemTable, text, text_column};
 use crate::catalog::ColumnDesc;

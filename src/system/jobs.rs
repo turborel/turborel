@@ -1,9 +1,10 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.JOBS: each
-//! job of the database's background work (RULES.md D55), an object
-//! "associated with INFORMATION_SCHEMA" this implementation adds: its
-//! label, whether it is idle, due or running, whether a thread of its own
-//! runs it, how often it ran and panicked, and its last error. The
-//! database's owner sees them; any other, none, as MEMORY_RESERVATIONS.
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.JOBS shows
+//! each job of the database's background work (RULES.md D55). It is an
+//! object "associated with INFORMATION_SCHEMA" this implementation adds. A
+//! row gives the job's label, whether it is idle, due or running, whether
+//! a thread of its own runs it, how often it ran and was restarted after a
+//! panic, and its last error. As with MEMORY_RESERVATIONS, only the
+//! database's owner sees the rows.
 
 use super::{Seen, SystemTable, text, text_column, yes};
 use crate::catalog::ColumnDesc;

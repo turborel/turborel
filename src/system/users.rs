@@ -1,15 +1,16 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.USERS: the
-//! users (RULES.md D43), an object "associated with INFORMATION_SCHEMA"
-//! this implementation adds. The database's owner sees every user; any
-//! other, only itself. No verifier is shown. CREATE_ROLE tells whether
-//! the user may create a role \[§12.4 AR1, IW141\].
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.USERS shows
+//! the users (RULES.md D43). It is an object "associated with
+//! INFORMATION_SCHEMA" this implementation adds. The database's owner sees
+//! every user, and any other user sees only itself. No verifier is shown.
+//! CREATE_ROLE tells whether the user may create a role
+//! [ISO/IEC 9075-2:2023 §12.4 AR1, IW141].
 
 use super::{Seen, SystemTable, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
 
-/// \[EXTENSION\] INFORMATION_SCHEMA.USERS: each user the session's
+/// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, and whether it may
 /// create a role.
 pub(super) struct Users;

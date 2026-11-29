@@ -1,6 +1,6 @@
-//! Unit tests of the sizes the system views show: a count up to the
-//! largest a column of counts holds shown, one past it the null value
-//! (RULES.md D1165, R-TEST-1).
+//! Unit tests of the sizes the system views show. A count up to the
+//! largest a column of counts holds is shown, and one past it is the null
+//! value (RULES.md D1165, R-TEST-1).
 
 use super::maybe;
 

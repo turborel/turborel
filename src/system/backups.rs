@@ -1,12 +1,12 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.BACKUPS,
-//! ARCHIVED_SEGMENTS and RESTORE_POINTS (RULES.md D166): objects
-//! "associated with INFORMATION_SCHEMA" this implementation adds, made
-//! from the database's durable backup history (`db/backup/history.rs`)
-//! and the backups under way. BACKUPS shows each backup's latest state,
-//! a backup the history records as running and no longer under way as
-//! INTERRUPTED, as after a crash; ARCHIVED_SEGMENTS each segment archived
-//! and not removed since; RESTORE_POINTS each restore point. The
-//! database's owner sees them; a non-owner sees no rows.
+//! ARCHIVED_SEGMENTS and RESTORE_POINTS (RULES.md D166). They are objects
+//! "associated with INFORMATION_SCHEMA" this implementation adds. They are
+//! made from the database's durable backup history (`db/backup/history.rs`)
+//! and the backups under way. BACKUPS shows each backup's latest state. A
+//! backup the history records as running that is not under way shows as
+//! INTERRUPTED, as after a crash. ARCHIVED_SEGMENTS shows each segment
+//! archived and not removed since. RESTORE_POINTS shows each restore
+//! point. Only the database's owner sees their rows.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -62,8 +62,8 @@ fn cut(s: &str) -> Value {
     text(&s.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>())
 }
 
-/// The entries of the history `kept` holds, if `seen` is the owner's;
-/// none else.
+/// The entries of the history `kept` holds, if `seen` is the owner's, and
+/// none otherwise.
 fn seen_entries(seen: &Seen<'_>, kept: &Kept) -> Result<Vec<Entry>> {
     if seen.is_owner() { history_entries(seen.state, kept) } else { Ok(Vec::new()) }
 }
