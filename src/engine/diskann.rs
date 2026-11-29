@@ -32,7 +32,6 @@ mod codes;
 mod consolidate;
 mod fresh;
 mod frontier;
-mod half;
 mod kmeans;
 mod load;
 mod merged;

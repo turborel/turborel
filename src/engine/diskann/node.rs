@@ -10,11 +10,9 @@
 //! neighbours. The norm is of the vector as stored. A metric measured by
 //! norms (COSINE) so reads it with the vector and sums only `q·v`.
 
-use crate::vector::kernels::squared_norm;
-
 use crate::error::{Code, Result, SqlError};
-
-use super::half::{from_half, to_half};
+use crate::vector::kernels::squared_norm;
+use crate::vector::{half, half_bits};
 
 /// The flags, degree, row id, reference count and norm before the vector.
 pub(super) const HEADER: usize = 19;
@@ -165,7 +163,7 @@ impl Shape {
         out.clear();
         match self.element {
             Element::Float32 => vector.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-            Element::Float16 => vector.iter().for_each(|v| out.extend_from_slice(&to_half(*v).to_le_bytes())),
+            Element::Float16 => vector.iter().for_each(|v| out.extend_from_slice(&half_bits(f64::from(*v)).to_le_bytes())),
         }
     }
 
@@ -205,7 +203,7 @@ impl Shape {
         out.clear();
         match self.element {
             Element::Float32 => out.extend(bytes.as_chunks::<F32>().0.iter().map(|c| f32::from_le_bytes(*c))),
-            Element::Float16 => out.extend(bytes.as_chunks::<F16>().0.iter().map(|c| from_half(u16::from_le_bytes(*c)))),
+            Element::Float16 => out.extend(bytes.as_chunks::<F16>().0.iter().map(|c| half(u16::from_le_bytes(*c)))),
         }
     }
 

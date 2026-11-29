@@ -29,7 +29,6 @@
 
 mod block;
 mod cursor;
-pub mod half;
 mod keys;
 mod load;
 mod maintain;

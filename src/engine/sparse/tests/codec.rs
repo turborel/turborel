@@ -25,7 +25,7 @@ fn image(format: u8, dims: u32, positions: &[u32], elements: &[u8]) -> Vec<u8> {
 fn sparse_images_round_trip_in_every_format() {
     let v = SparseVector::new(30_522, [(3, 0.25), (17, -2.0), (30_000, 7.5)]).unwrap();
     assert_eq!(SparseVector::from_image(&v.image()).unwrap(), v);
-    let halves: Vec<u8> = [0.25_f32, -2.0, 7.5].iter().flat_map(|&x| half::to_half(x).to_le_bytes()).collect();
+    let halves: Vec<u8> = [0.25_f32, -2.0, 7.5].iter().flat_map(|&x| crate::vector::half_bits(f64::from(x)).to_le_bytes()).collect();
     assert_eq!(SparseVector::from_image(&image(FORMAT_FLOAT16, 30_522, &[3, 17, 30_000], &halves)).unwrap(), v);
     let doubles: Vec<u8> = [0.25_f64, -2.0_f64, 7.5_f64].iter().flat_map(|x| x.to_le_bytes()).collect();
     assert_eq!(SparseVector::from_image(&image(FORMAT_FLOAT64, 30_522, &[3, 17, 30_000], &doubles)).unwrap(), v);

@@ -31,9 +31,9 @@
 //! Each re-encoding adds what it measures to the error inherited, so the
 //! error bounds the distance from every weight ever inserted.
 
-use super::half::{from_half, to_half};
 use super::vector::narrow;
 use crate::error::{Code, Result, SqlError};
+use crate::vector::{half, half_bits};
 
 /// The block format.
 const BLOCK_FORMAT: u8 = 1;
@@ -336,7 +336,7 @@ fn weights_of(stored: &[u8], header: &Header) -> Vec<f64> {
     match header.quantization {
         Quantization::Float32 => stored.as_chunks::<FLOAT32_BYTES>().0.iter().map(|&b| f64::from(f32::from_le_bytes(b))).collect(),
         Quantization::Float16 => {
-            stored.as_chunks::<FLOAT16_BYTES>().0.iter().map(|&b| f64::from(from_half(u16::from_le_bytes(b))) * scale).collect()
+            stored.as_chunks::<FLOAT16_BYTES>().0.iter().map(|&b| f64::from(half(u16::from_le_bytes(b))) * scale).collect()
         }
         Quantization::Uint8 => stored.iter().map(|&q| base + f64::from(q) * step).collect(),
     }
@@ -357,9 +357,9 @@ fn stored_weights(postings: &Postings, quantization: Quantization) -> (Vec<u8>, 
                 f64::from(single)
             }
             Quantization::Float16 => {
-                let half = to_half(narrow(weight / scale));
-                out.extend_from_slice(&half.to_le_bytes());
-                f64::from(from_half(half)) * scale
+                let bits = half_bits(f64::from(narrow(weight / scale)));
+                out.extend_from_slice(&bits.to_le_bytes());
+                f64::from(half(bits)) * scale
             }
             Quantization::Uint8 => {
                 let code = byte_of(((weight - base) / step).round());
