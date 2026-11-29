@@ -92,7 +92,7 @@ fn family_tables(plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
         let LogicalPlan::Project { input, .. } = &**right else { return None };
         let LogicalPlan::Scan { table, .. } = &**input else { return None };
         tables.push(table.clone());
-        at = left;
+        at = &**left;
     }
     let LogicalPlan::Scan { table, .. } = at else { return None };
     tables.push(table.clone());
