@@ -165,7 +165,7 @@ fn a_table_truncated_keeps_its_first_groups() {
     assert_eq!(bytes, expected);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (Feature F690) (RULES.md D1183) a
 /// seed that says a key's column is grouped unpadded hashes its strings
 /// whole and its tables compare them so: `'a'` and `'a '` hash apart and
 /// are two groups, of a vector of texts, of a dictionary's and of values

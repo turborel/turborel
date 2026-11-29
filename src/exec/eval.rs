@@ -507,9 +507,9 @@ mod tests {
         Value::Exact(Decimal::new(v, 0))
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR7] rows compare equal only if
-    /// every pair does, unequal if one pair does not, and in order by the first
-    /// pair not equal, unknown if a null comes first.
+    /// Verifies: [ISO/IEC 9075:1992 §8.2 GR7] (Feature F641) rows compare equal
+    /// only if every pair does, unequal if one pair does not, and in order by
+    /// the first pair not equal, unknown if a null comes first.
     #[test]
     fn rows_compare_pairwise() {
         use Truth::{False, True, Unknown};
@@ -525,12 +525,12 @@ mod tests {
         assert_eq!(compare_rows(&row(Some(2), Some(0)), CompOp::Le, &row(Some(1), Some(9))), False);
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.9 GR2, §8.10 GR2-GR4] UNIQUE counts
-    /// no row with a null, and MATCH by its type. [ISO/IEC 9075-2:2023 §8.11
-    /// GR2c] UNIQUE NULLS NOT DISTINCT counts each, a null equal to a null,
-    /// rows all null among them (IA201). MC/DC of the skip: a row with a
-    /// null skipped only if NULLS DISTINCT (rows 2 and 4), one of none
-    /// never (rows 1 and 3).
+    /// Verifies: [ISO/IEC 9075:1992 §8.9 GR2, §8.10 GR2-GR4] (Features F291,
+    /// F292, F741) UNIQUE counts no row with a null, and MATCH by its type.
+    /// [ISO/IEC 9075-2:2023 §8.11 GR2c] UNIQUE NULLS NOT DISTINCT counts each,
+    /// a null equal to a null, rows all null among them (IA201). MC/DC of the
+    /// skip: a row with a null skipped only if NULLS DISTINCT (rows 2 and 4),
+    /// one of none never (rows 1 and 3).
     #[test]
     fn unique_and_match() {
         let rows_of = |rows: &[Row]| rows.iter().cloned().map(Ok).collect::<Vec<Result<Row>>>();

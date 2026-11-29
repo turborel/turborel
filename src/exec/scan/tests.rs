@@ -75,7 +75,7 @@ fn ids_name_their_rows(st: &State, rows: &[Row]) {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6a]; [DESIGN] a
+/// Verifies: [ISO/IEC 9075-2:2023 §14.12 GR6a] (Feature F312); [DESIGN] a
 /// located scan of either engine follows each row with its id, by which
 /// its table gives that row, each id once. One not located gives the row
 /// alone, so `located` alone decides it.
@@ -137,7 +137,7 @@ fn a_located_index_scan_follows_its_row_with_its_id() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR5]; [DESIGN]
+/// Verifies: [ISO/IEC 9075-2:2023 §14.12 GR5] (Feature F312); [DESIGN]
 /// RULES.md D35. A LEFT index join of a located table follows each row it
 /// finds with its id, and a left row it finds none for with nulls, the
 /// id's too.

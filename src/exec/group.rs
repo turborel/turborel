@@ -426,7 +426,7 @@ mod tests {
     use crate::value::Decimal;
     use std::sync::Arc;
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.13 GR2a] a seed is a
+    /// Verifies: [ISO/IEC 9075-2:2023 §7.13 GR2a] (Feature T431) a seed is a
     /// group even of no rows, its set functions fed nothing. Rows of its
     /// values feed it, and no second group is made of them. Rows of others
     /// make groups after it.

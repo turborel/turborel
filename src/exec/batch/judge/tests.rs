@@ -479,7 +479,7 @@ fn judged_alike(units: &[i64], nulls: Option<Mask>) {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (Feature F690) (RULES.md D1183) a
 /// comparison of a column marked with a collation of NO PAD by octets is
 /// judged over the column's vector, no key made: either way round, an OR
 /// of them each so; one marked with a padded collation is not judged so.
@@ -543,7 +543,7 @@ fn a_like_over_entries_keeps_the_rows_their_texts_keep() {
     assert!(!texts::by_entries(held, &coded, Some(&all[..7])), "more entries than the rows asked");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] (Feature F690) (RULES.md D1183) a
 /// comparison judged unpadded keeps, of texts and of a dictionary's, the
 /// rows whose octets hold to the constant's: a prefix below, a trailing
 /// space apart, a tab after `'a'` above it, a null never; of every row and

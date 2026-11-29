@@ -46,11 +46,11 @@ fn topped(keys: &[SortKey], rows: &[Row], most: Most, work: &mut Work) -> Vec<Ro
     top(keys, input, most, work).unwrap().map(Result::unwrap).collect()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] the first
-/// rows a sort of only those holds are those a whole sort gives first,
-/// equal rows in the order they came, ascending or descending, nulls first
-/// or last. Of WITH TIES they come with the peers of the last, and of more
-/// asked for than there are, all.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] (Features F857, F867) the
+/// first rows a sort of only those holds are those a whole sort gives first,
+/// equal rows in the order they came, ascending or descending, nulls first or
+/// last. Of WITH TIES they come with the peers of the last, and of more asked
+/// for than there are, all.
 #[test]
 fn the_first_rows_held_are_a_whole_sorts_7_17() {
     let mut state = 7_u64;

@@ -58,7 +58,7 @@ fn upto(n: i128) -> Vec<i128> {
     (0..n).collect()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] OFFSET
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] (Features F857, F861) OFFSET
 /// passes over its count of rows, all of them past the last, and none of
 /// 0. FETCH FIRST keeps at most its count after. Both apply in order, and
 /// neither keeps every row.
@@ -77,8 +77,8 @@ fn the_rows_offset_and_fetch_first_keep_7_17() {
     assert_eq!(kept_of(&limit(Some(past), Some(past)), &upto(2)), Ok(vec![]), "a count past usize::MAX");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c] an offset
-/// below 0 is SQLSTATE 2201X, and a fetch first count below 1 is 2201W,
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c] (Features F857, F861) an
+/// offset below 0 is SQLSTATE 2201X, and a fetch first count below 1 is 2201W,
 /// either null as well.
 #[test]
 fn a_count_not_a_row_count_is_refused_7_17() {
@@ -91,7 +91,7 @@ fn a_count_not_a_row_count_is_refused_7_17() {
     assert_eq!(refused(Some(int(0)), Some(int(1))), Ok(vec![0]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7d i] WITH TIES keeps
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7d i] (Feature F867) WITH TIES keeps
 /// the peers of the last row its count keeps, those after it only, and no
 /// more. Of OFFSET, the peers of the rows passed over stay passed over.
 #[test]
@@ -107,10 +107,10 @@ fn with_ties_keeps_the_peers_of_the_last_row_7_17() {
     assert_eq!(kept_of(&only, &values), Ok(vec![1, 2]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7b ii, GR7c, NOTE
-/// 328] a percentage keeps CEILING ( FFP * LOCT / 100.0E0 ) rows, LOCT the
-/// rows before OFFSET, of an exact, approximate or DECFLOAT percentage.
-/// One of 0, below or null is SQLSTATE 2201W. One past 100 keeps every row.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7b ii, GR7c, NOTE 328] (Feature F866)
+/// a percentage keeps CEILING ( FFP * LOCT / 100.0E0 ) rows, LOCT the rows
+/// before OFFSET, of an exact, approximate or DECFLOAT percentage. One of 0,
+/// below or null is SQLSTATE 2201W. One past 100 keeps every row.
 #[test]
 fn a_percentage_keeps_its_ceiling_of_the_rows_7_17() {
     let percent = |offset: Option<i128>, p: Value| Limit { offset: offset.map(int), fetch: Some(fetch(Expr::Const(p), true)) };
@@ -130,7 +130,7 @@ fn a_percentage_keeps_its_ceiling_of_the_rows_7_17() {
     assert_eq!(kept_of(&percent(None, exact(10, 0)), &[]), Err("2201W".to_owned()), "of no rows, CEILING(0)");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7b ii; RULES.md D38]
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7b ii; RULES.md D38] (Feature F866)
 /// a percentage's rows held past their space spill, and are given back in
 /// order. A run that cannot be written or read back fails the query.
 #[test]
@@ -156,10 +156,10 @@ fn an_error_passes_on_and_no_row_past_is_read() {
     assert_eq!(Limited { rows: grouped, skip: 0, left: Some(4), ties, drain: false }.count(), 6, "the peers of 1, then no more read");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR6, GR7; ISO/IEC
-/// 9075:1992 §3.3.4.4] of an input that can raise an exception, the rows
-/// past those kept are read, and the first error among them is given after
-/// them. Of one that cannot, none is read.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6, GR7; ISO/IEC 9075:1992 §3.3.4.4]
+/// (Features F857, F861) of an input that can raise an exception, the rows past
+/// those kept are read, and the first error among them is given after them. Of
+/// one that cannot, none is read.
 #[test]
 fn an_input_that_can_raise_is_read_to_its_end_7_17() {
     let failing = || -> RowIter {

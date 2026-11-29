@@ -571,7 +571,7 @@ mod tests {
         assert!(matches!(batch::distinct_grouping(other(), 1_usize), Plan::Values { .. }), "not a DISTINCT: left as it is");
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §3.3.4.1, §6.10 GR5c ii]
+    /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.1, §6.10 GR5c ii]
     /// where no subquery can be, a warning an expression raises is heard
     /// only by what holds `Warnings` (`Heard`), and lost to `NoSubqueries`.
     /// Neither runs a subquery (SQLCODE -910).

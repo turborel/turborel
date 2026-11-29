@@ -482,7 +482,7 @@ mod tests {
     use crate::value::DataType;
     use crate::value::collation::{CASE_INSENSITIVE, CollationRef, builtin, default_pad};
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.13 GR2a] [DESIGN] an
+    /// Verifies: [ISO/IEC 9075-2:2023 §7.13 GR2a] (Feature T431) [DESIGN] an
     /// aggregation of a scan is read by batches unless it groups by a
     /// collation that makes sort keys or makes groups before any row,
     /// which batches do not.

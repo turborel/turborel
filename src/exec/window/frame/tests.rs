@@ -194,10 +194,10 @@ fn bound_of(state: &mut u64) -> B {
     [B::UnboundedPreceding, B::Preceding(k), B::CurrentRow, B::Following(k), B::UnboundedFollowing][below(state, 5)]
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b] the frames the
-/// pointers find row after row are those the General Rules leave of each
-/// row's partition, for ROWS, RANGE and GROUPS, every pair of bounds, every
-/// exclusion, the key ascending or descending and nulls first or last, of
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5b] (Features T611, T612, T620) the
+/// frames the pointers find row after row are those the General Rules leave of
+/// each row's partition, for ROWS, RANGE and GROUPS, every pair of bounds,
+/// every exclusion, the key ascending or descending and nulls first or last, of
 /// partitions held in memory and spilled, 4,000 fixed cases.
 #[test]
 fn frames_are_those_the_rules_leave_7_15() {
@@ -223,7 +223,7 @@ fn frames_are_those_the_rules_leave_7_15() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b ii] each
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5b ii] (Feature T612) each
 /// exclusion takes from the frame what it says and no more, the current
 /// row, its peers, or its peers but itself. A frame of none of them is
 /// left whole, and what is left is in order, in at most three ranges.
@@ -238,7 +238,7 @@ fn exclusions_cut_the_frame_7_15() {
     assert_eq!(excluded((5, 5), &current, Exclusion::NoOthers), [EMPTY, EMPTY, EMPTY]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b i 1 B I 1] an
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5b i 1 B I 1] (Features T611, T620) an
 /// offset negative or null is SQLSTATE 22013, of every unit, and one of 0 is
 /// taken.
 #[test]

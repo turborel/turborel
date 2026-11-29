@@ -223,7 +223,7 @@ fn database() -> (Work, Runner) {
     (Work::new(&db), Runner::new(&db, crate::txn::NO_TRANSACTION))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR1 to GR4, NOTE 170]
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR1 to GR4, NOTE 170] (Feature T619)
 /// a set function of nested window functions over a frame that moves is
 /// its value over the frame's rows of the argument the General Rules
 /// give, each marker's row its row number, VALUE_OF the value at the
@@ -255,7 +255,7 @@ fn nested_functions_are_their_general_rules_6_11() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR, §9.23 SR8d] a
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR, §9.23 SR8d] (Feature T619) a
 /// DISTINCT set function of nested window functions over a frame that
 /// grows takes each value once of each frame, its values taken apart for
 /// each frame where the argument is of the current row, in memory and
@@ -281,7 +281,7 @@ fn a_distinct_set_function_of_nested_functions_6_11() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR4d, GR4e i] row M is
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR4d, GR4e i] (Feature T619) row M is
 /// the marker's row moved by the offset, none if the offset is null, below
 /// 1 or past the partition. Offsets past any place are none, not an
 /// overflow.
@@ -297,7 +297,7 @@ fn row_m_is_the_marker_moved_6_11() {
     assert_eq!(place(1, Some(i128::MIN), 5), None);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.11 GR3b] BEGIN_FRAME and
+/// Verifies: [ISO/IEC 9075-2:2023 §6.11 GR3b] (Feature T619) BEGIN_FRAME and
 /// END_FRAME are the first and last rows of the frame as exclusion leaves
 /// it, of its first and last ranges not empty. An empty frame has none.
 #[test]

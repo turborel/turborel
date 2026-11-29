@@ -89,7 +89,7 @@ fn work() -> Work {
     Work::new(&State::with_builtins(Box::new(MemoryCatalog::default())))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5, §10.9 GR]; [DESIGN]
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5, §10.9 GR] (Feature T611); [DESIGN]
 /// a set function over a frame that moves is its value over the frame's
 /// rows, its nulls left out and told of, of a tree of states, a tree given
 /// too few bytes to finish, and each frame fed alone. It holds of
@@ -119,10 +119,10 @@ fn frames_that_move_are_their_rows_values_7_15() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5a, §10.9 GR]; [DESIGN]
-/// a frame that only grows feeds one accumulator the rows its end passes,
-/// so each frame is its rows' value, of a new partition's accumulator too,
-/// and COUNT(DISTINCT X) counts each value once, of the whole partition.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5a, §10.9 GR] (Features T611, T627);
+/// [DESIGN] a frame that only grows feeds one accumulator the rows its end
+/// passes, so each frame is its rows' value, of a new partition's accumulator
+/// too, and COUNT(DISTINCT X) counts each value once, of the whole partition.
 #[test]
 fn frames_that_grow_are_their_rows_values_7_15() {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
@@ -148,7 +148,7 @@ fn frames_that_grow_are_their_rows_values_7_15() {
 /// The bytes of a work area whose bag of counts spills past a few values.
 const FEW_VALUES: usize = 64;
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR8d ii, §10.9 GR4b,
+/// Verifies: [ISO/IEC 9075-2:2023 §9.23 SR8d ii, §10.9 GR4b,
 /// Feature T627]; [DESIGN] COUNT(DISTINCT X) over a frame that moves
 /// counts each value of the frame's rows once, its nulls left out and told
 /// of. It holds of frames of up to three ranges in any order, so rows are
@@ -175,7 +175,7 @@ fn count_distinct_over_frames_that_move_7_15() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.23 SR8d ii] a DISTINCT set
+/// Verifies: [ISO/IEC 9075-2:2023 §9.23 SR8d ii] (Feature T627) a DISTINCT set
 /// function but COUNT over a frame that moves, which the binder refuses,
 /// is SQLCODE -910 here, never a value of the wrong rows.
 #[test]
