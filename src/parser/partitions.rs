@@ -69,7 +69,7 @@ impl Parser {
                 parts.push(PartitionKeyPart::Expression(self.text_from(start), part_at));
                 self.expect_delim(delim::RIGHT_PAREN)?;
             } else {
-                parts.push(PartitionKeyPart::Column(self.identifier()?, at));
+                parts.push(PartitionKeyPart::Column(self.identifier()?, part_at));
             }
             if !self.accept_delim(delim::COMMA) {
                 break;
