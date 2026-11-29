@@ -239,13 +239,13 @@ fn what_is_not_a_record_is_refused() {
     let mut not_utf8 = schema.clone();
     let last = not_utf8.len() - tail - 1;
     not_utf8[last] = 0xFF;
-    let error = refused(&not_utf8);
-    assert!(error.code == Code::Corrupt && error.msg.contains("not UTF-8"), "{}", error.msg);
+    let bad_text = refused(&not_utf8);
+    assert!(bad_text.code == Code::Corrupt && bad_text.msg.contains("not UTF-8"), "{}", bad_text.msg);
     let mut far = schema.clone();
     let zone = far.len() - tail + 4;
     far[zone..zone + 16].copy_from_slice(&i128::MAX.to_le_bytes());
-    let error = refused(&far);
-    assert!(error.code == Code::Corrupt && error.msg.contains("time zone displacement is out of range"), "{}", error.msg);
+    let bad_zone = refused(&far);
+    assert!(bad_zone.code == Code::Corrupt && bad_zone.msg.contains("time zone displacement is out of range"), "{}", bad_zone.msg);
     let mut huge = Record { tx: 1, change: Change::Delete { table: table(), generation: 0, row: 1, before: vec![] } }.encode();
     let count = huge.len() - 4;
     huge[count..].copy_from_slice(&u32::MAX.to_le_bytes());
