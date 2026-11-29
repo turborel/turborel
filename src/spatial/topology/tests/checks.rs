@@ -3,8 +3,9 @@
 use super::*;
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1 to §11.3.3]
-/// the checks of isolated nodes: a node on another, on an edge, in the
-/// wrong face, a node that is not isolated and one that is not there.
+/// the checks of isolated nodes. They refuse a node on another, on an edge
+/// or in the wrong face, a node that is not isolated and one that is not
+/// there.
 #[test]
 fn node_checks() {
     let mut t = square();
@@ -21,7 +22,8 @@ fn node_checks() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.4] the checks
-/// of an isolated edge: its ends, its nodes, what it meets and its face.
+/// of an isolated edge, on its ends, its nodes, what it meets and its
+/// face.
 #[test]
 fn edge_checks() {
     let mut t = square();

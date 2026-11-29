@@ -1,11 +1,12 @@
-//! The 3D engine of SQL/MM Spatial, ISO/IEC 13249-3:2016 (DIS, SC32 N2593):
-//! plane-based exact geometry, on the planar engine's exact predicates,
-//! for the 3D set operations and relationships of §5.1; the measures of
-//! curves, surfaces and solids in space (§7.1, §8.1, §9.1); boundaries,
-//! closedness, simplicity and shells; and the clipping and tables of the
-//! TIN surfaces of §8.6, which the curve engine triangulates. It knows
-//! the geometry model (`geometry::model`) and no SQL type;
-//! `geometry/solids` adapts it to the routines.
+//! The 3D engine of SQL/MM Spatial, ISO/IEC 13249-3:2016 (DIS, SC32
+//! N2593). It is plane-based exact geometry on the planar engine's exact
+//! predicates. It does the 3D set operations and relationships of §5.1,
+//! and the measures of curves, surfaces and solids in space (§7.1, §8.1,
+//! §9.1). It finds boundaries, closedness, simplicity and shells. It
+//! clips the TIN surfaces of §8.6, which the curve engine triangulates,
+//! and builds their tables. It knows the geometry model
+//! (`geometry::model`) and no SQL type, and `geometry/solids` adapts it
+//! to the routines.
 
 pub mod assemble;
 pub mod boolean;

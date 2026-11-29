@@ -30,7 +30,7 @@ fn created_of_each_collection() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18 Description
-/// 2h] a solid, alone or in a collection, makes no topology (2FF02).
+/// 2i] a solid, alone or in a collection, makes no topology (2FF02).
 #[test]
 fn created_of_no_solid() {
     let ring = vec![0.0_f64, 0.0_f64, 0.0_f64, 4.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 4.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64];
@@ -41,8 +41,8 @@ fn created_of_no_solid() {
     assert_eq!(state(create(&mut fresh(), &held)), "2FF02");
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.12 Description
-/// 2f] an edge joining two nodes along the curve of another edge between
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.13 Description
+/// 2h viii] an edge joining two nodes along the curve of another edge between
 /// them, taken the other way, is a coincident edge (2FF27).
 #[test]
 fn a_reversed_coincident_edge() {

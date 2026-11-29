@@ -4,8 +4,8 @@
 //! A topology is a schema of the topology's name [§11.1.1]. It holds the
 //! views ST_NODE, ST_EDGE and ST_FACE of §11.1.2 to §11.1.4, and under
 //! them three base tables of its own, ST_TOPO_NODE, ST_TOPO_EDGE and
-//! ST_TOPO_FACE: the base tables of §11.2 without their TOPOLOGY column,
-//! as one schema holds one topology. The text gives §11.2 as a model only
+//! ST_TOPO_FACE. They are the base tables of §11.2 without their TOPOLOGY
+//! column, because one schema holds one topology. The text gives §11.2 as a model only
 //! [§11.2.1] and lets an implementation define more objects of a topology
 //! [§11.1.1]. The routines read the views, with the privileges of the
 //! user who invokes them, and write the base tables with those of the
@@ -28,8 +28,8 @@ pub(super) mod tables;
 pub use routines::procedures;
 pub use tables::tables;
 
-/// [§11.3 Definitional Rule 1] ST_MaxTopologyName, the most characters
-/// of a topology's name: the most an identifier has.
+/// [§11.2.2 Definitional Rule 1] ST_MaxTopologyName, the most characters
+/// of a topology's name. It is the most an identifier has.
 pub const MAX_TOPOLOGY_NAME: usize = crate::lexer::MAX_IDENTIFIER_LENGTH;
 
 /// The type INTEGER.
@@ -45,7 +45,7 @@ pub(super) fn fault(rule: &str, state: SqlState, detail: &str) -> SqlError {
     super::fault(rule, state, detail)
 }
 
-/// [§11.3 Description 2a] That argument `v` is not null.
+/// [Description 2a of a routine of §11.3] That argument `v` is not null.
 ///
 /// # Errors
 ///
@@ -54,7 +54,7 @@ pub(super) fn given<'v>(v: Option<&'v Value>, rule: &str) -> Result<&'v Value> {
     v.filter(|v| !v.is_null()).ok_or_else(|| fault(rule, SqlState::SPATIAL_NULL_ARGUMENT, "an argument is null"))
 }
 
-/// [§11.3 Description 2a, 2b] The topology's name `v`.
+/// [Description 2a, 2b of a routine of §11.3] The topology's name `v`.
 ///
 /// # Errors
 ///
@@ -104,7 +104,7 @@ pub(super) fn required(v: Option<&Value>, rule: &str) -> Result<i32> {
 ///
 /// # Errors
 ///
-/// SQLSTATE 2FF03 (null argument) if it is null; -301 if it is no
+/// SQLSTATE 2FF03 (null argument) if it is null; SQLCODE -301 if it is no
 /// geometry value.
 pub(super) fn geometry(v: Option<&Value>, rule: &str) -> Result<Geom> {
     Geom::from_value(given(v, rule)?)
@@ -126,8 +126,9 @@ pub(super) fn delimited(name: &str) -> String {
 }
 
 /// The query of the rows of view `view` of topology `name`, its columns
-/// `columns`, each row one value of a row type, as a multiset of rows is
-/// of degree one [ISO/IEC 9075-2:2023 §6.41 SR1].
+/// `columns`. Each row is one value of a row type, because a multiset
+/// made by a query is of degree one [ISO/IEC 9075-2:2023 §6.52 Syntax
+/// Rule 4a].
 fn query(name: &str, view: &str, columns: &str) -> String {
     format!("SELECT ROW({columns}) FROM {}.{view}", delimited(name))
 }
@@ -142,11 +143,12 @@ pub(super) fn reads(name: &str) -> Vec<String> {
     ]
 }
 
-/// [§11.3 Description 2b, 2c] What a failure to read a topology's views
-/// is: SQLSTATE 2FF63 (topology privilege denied) of a privilege the user
-/// lacks; 2FF62 (invalid topology name) of a view that is not there,
-/// whose name is so no topology's. Reading: the text's 2c applies where
-/// the view is there, as no privilege is granted on what is not.
+/// [Description 2b, 2c of a routine of §11.3] What a failure to read a
+/// topology's views is. A privilege the user lacks is SQLSTATE 2FF63
+/// (topology privilege denied). A view that is not there is 2FF62 (invalid
+/// topology name), because its name is then no topology's. The text's 2c
+/// applies only where the view is there, as no privilege is granted on
+/// what is not.
 pub fn read_failed(e: SqlError) -> SqlError {
     let rule = "§11.3 Description 2";
     if e.code == Code::Privilege {
@@ -214,14 +216,15 @@ fn fields(row: Vec<Value>) -> Vec<Value> {
     }
 }
 
-/// The base table of topology `name` under view `view`.
+/// The base table `table` of topology `name`.
 fn base(name: &str, table: &str) -> String {
     format!("{}.{table}", delimited(name))
 }
 
 /// The statements that make `changes` to the base tables of topology
-/// `name`, in an order no foreign key refuses: faces made, nodes and edges
-/// made or changed, then edges, nodes and faces deleted.
+/// `name`, in an order no foreign key refuses. Faces are made first, then
+/// nodes and edges are made or changed, then edges, nodes and faces are
+/// deleted.
 fn statements(name: &str, changes: Changes) -> Vec<(String, Vec<Value>)> {
     let (face, node, edge) = (base(name, "ST_TOPO_FACE"), base(name, "ST_TOPO_NODE"), base(name, "ST_TOPO_EDGE"));
     let mut made = Vec::new();
@@ -291,8 +294,9 @@ pub(super) fn save(cx: &mut dyn ProcedureContext, name: &str, (before, after): (
     Ok(())
 }
 
-/// [§11.3.17 Description 2c] The statements that make topology `name`:
-/// its schema, its base tables and views, and its universal face.
+/// [§11.3.17 Description 2c] The statements that make topology `name`.
+/// They make its schema, its base tables and views, and its universal
+/// face.
 pub(super) fn init_statements(name: &str) -> Vec<String> {
     let schema = delimited(name);
     let (face, node, edge) = ("ST_TOPO_FACE", "ST_TOPO_NODE", "ST_TOPO_EDGE");

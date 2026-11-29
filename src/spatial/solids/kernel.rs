@@ -89,19 +89,20 @@ impl Plane {
         Plane { n: [self.n[0].neg(), self.n[1].neg(), self.n[2].neg()], d: self.d.neg() }
     }
 
-    /// Whether it is no plane: its normal is zero.
+    /// Whether it is no plane, its normal being zero.
     pub fn is_degenerate(&self) -> bool {
         is_null(&self.n)
     }
 
-    /// The side of `h`: greater on the positive side, equal on it.
+    /// The side of `h`, greater on the positive side and equal on it.
     pub fn side(&self, h: &Hom) -> Ordering {
         let value = dot(&self.n, &h.p).add(&self.d.mul(&h.w)).sign();
         if h.w.sign() == Ordering::Less { value.reverse() } else { value }
     }
 
-    /// Whether `other` is this plane or this plane facing the other way:
-    /// Some(true) the same way, Some(false) the other, None if another.
+    /// Whether `other` is this plane or this plane facing the other way.
+    /// It is Some(true) the same way, Some(false) the other, and None if
+    /// another.
     pub fn coincides(&self, other: &Plane) -> Option<bool> {
         let aligned = self.n.iter().zip(&other.n).all(|(mine, theirs)| self.d.mul(theirs).sub(&other.d.mul(mine)).is_zero());
         if !is_null(&cross(&self.n, &other.n)) || !aligned {

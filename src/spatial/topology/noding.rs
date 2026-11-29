@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18 Description 2i v 1]
-//! Noding a collection into the nodes and edges of a planar graph: each
+//! Noding a collection into the nodes and edges of a planar graph. Each
 //! segment is cut where another crosses or touches it, or where a point
 //! lies on it, until no two pieces meet but at their ends. Whether pieces
-//! meet is decided exactly; where two cross inside both, the crossing is
-//! rounded to binary64 and made a vertex of both, and the rounds repeat
-//! until nothing is cut.
+//! meet is decided exactly. Where two cross inside both, the crossing is
+//! rounded to binary64 and made a vertex of both. The rounds repeat until
+//! nothing is cut.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -14,11 +14,12 @@ use super::predicates::{on_segment, same};
 use crate::error::{Code, Result, SqlError};
 use crate::spatial::planar::orient2d as orient;
 
-/// The rounds of cutting after which noding gives up: each round only
-/// cuts pieces whose rounded crossings moved, which settles in one or two.
+/// The rounds of cutting after which noding gives up. A round after the
+/// first cuts only pieces that a rounded crossing moved off another, so
+/// the rounds settle quickly.
 const MAX_ROUNDS: usize = 16;
 
-/// The noded graph: its nodes, in order of position, and its edges, each
+/// The noded graph. Its nodes are in order of position, and each edge is
 /// a line from a node to a node.
 #[derive(Debug, Default)]
 pub(super) struct Graph {
@@ -28,7 +29,7 @@ pub(super) struct Graph {
     pub edges: Vec<Vec<Point>>,
 }
 
-/// How two positions compare: by x, then y.
+/// How two positions compare, by x and then by y.
 fn by_position(a: &Point, b: &Point) -> Ordering {
     let ([ax, ay], [bx, by]) = (a, b);
     ax.total_cmp(bx).then(ay.total_cmp(by))
@@ -39,8 +40,8 @@ fn opposite(x: Ordering, y: Ordering) -> bool {
     matches!((x, y), (Ordering::Less, Ordering::Greater) | (Ordering::Greater, Ordering::Less))
 }
 
-/// The crossing of segments `a`-`b` and `c`-`d`, which cross inside both,
-/// rounded.
+/// The crossing of segments `first` and `second`, which cross inside
+/// both, rounded.
 fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
     let [[ax, ay], [bx, by]] = first;
     let [[cx, cy], [dx, dy]] = second;
@@ -49,9 +50,9 @@ fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
     [ax + along * (bx - ax), ay + along * (by - ay)]
 }
 
-/// The cuts each of segments `s` and `t` takes from the other: the
-/// crossing if they cross inside both, else each end of one inside the
-/// other.
+/// The cuts each of segments `first` and `second` takes from the other.
+/// They are the crossing if the two cross inside both, else each end of
+/// one inside the other.
 fn cuts(first: [Point; 2], second: [Point; 2]) -> (Vec<Point>, Vec<Point>) {
     let ([a0, a1], [b0, b1]) = (first, second);
     if opposite(orient(a0, a1, b0), orient(a0, a1, b1)) && opposite(orient(b0, b1, a0), orient(b0, b1, a1)) {
@@ -70,7 +71,8 @@ fn boxes([a, b]: [Point; 2], [c, d]: [Point; 2]) -> bool {
     ax.max(bx) >= cx.min(dx) && cx.max(dx) >= ax.min(bx) && ay.max(by) >= cy.min(dy) && cy.max(dy) >= ay.min(by)
 }
 
-/// Segment `s` cut at `at`, in order along it, into pieces of length.
+/// Segment `s` cut at `at`, in order along it, into pieces of positive
+/// length.
 fn pieces(s: [Point; 2], mut at: Vec<Point>) -> Vec<[Point; 2]> {
     let [a, b] = s;
     let [ax, ay] = a;
@@ -87,7 +89,8 @@ fn pieces(s: [Point; 2], mut at: Vec<Point>) -> Vec<[Point; 2]> {
     out
 }
 
-/// One round of cutting: the segments after it, and whether any was cut.
+/// One round of cutting. It gives the segments after it, and whether any
+/// was cut.
 fn round(segments: &[[Point; 2]], points: &[Point]) -> (Vec<[Point; 2]>, bool) {
     let mut at: Vec<Vec<Point>> = vec![Vec::new(); segments.len()];
     for (i, s) in segments.iter().enumerate() {
@@ -113,9 +116,9 @@ fn round(segments: &[[Point; 2]], points: &[Point]) -> (Vec<[Point; 2]>, bool) {
     (segments.iter().zip(at).flat_map(|(s, cuts)| pieces(*s, cuts)).collect(), cut)
 }
 
-/// [Description 2i v 1] The graph of `points` and `lines`: noded, each
+/// [Description 2i v 1] The noded graph of `points` and `lines`. Each
 /// point, each end of a line and each place where other than two pieces
-/// meet a node.
+/// meet is a node.
 ///
 /// # Errors
 ///
@@ -143,7 +146,8 @@ pub(super) fn node(points: &[Point], lines: &[Vec<Point>]) -> Result<Graph> {
     Ok(chains(&segments, &ends))
 }
 
-/// The graph of noded `segments`, the positions `ends` nodes among others.
+/// The graph of noded `segments`. The positions `ends` are nodes, among
+/// others.
 fn chains(segments: &[[Point; 2]], ends: &[Point]) -> Graph {
     let mut vertices: Vec<Point> = segments.iter().flatten().chain(ends).copied().collect();
     vertices.sort_by(by_position);
@@ -184,9 +188,9 @@ fn chains(segments: &[[Point; 2]], ends: &[Point]) -> Graph {
     graph
 }
 
-/// Each chain from vertex `start`, if it is a node or lies on a ring of no
-/// node (when it becomes one), walked to the next node and added to
-/// `graph`.
+/// Each chain from vertex `start` walked to the next node and added to
+/// `graph`. A start that is no node lies on a ring of no node, and it
+/// becomes that ring's node.
 fn walk_from(
     start: usize,
     (next, is_node): (&[Vec<usize>], &mut Vec<bool>),
@@ -200,7 +204,7 @@ fn walk_from(
             continue;
         }
         if !is_node.get(start).copied().unwrap_or(true) {
-            // A vertex of a ring no node is on: it becomes the ring's node.
+            // A vertex of a ring no node is on becomes the ring's node.
             if let Some(v) = is_node.get_mut(start) {
                 *v = true;
             }

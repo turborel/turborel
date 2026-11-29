@@ -13,7 +13,7 @@ fn three() -> Topology {
     t
 }
 
-/// An edge to add: its start and end nodes and the x of its two ends.
+/// An edge to add, as its start and end nodes and the x of its two ends.
 type Link = (i32, i32, f64, f64);
 
 /// The segment from `(a, 0)` to `(b, 0)`.
@@ -21,7 +21,7 @@ fn along(a: f64, b: f64) -> Geom {
     line(&[(a, 0.0_f64), (b, 0.0_f64)])
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.5 Description
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.7 Description
 /// 2e] an isolated edge is removed and its nodes are isolated again; an
 /// edge between two faces, or one another edge meets at either node, is
 /// not isolated (2FF50), and an edge that is not there is 2FF43.
@@ -84,7 +84,7 @@ fn healing_mixed_dimensions() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1, §11.3.4
-/// Description 2e v, §11.3.9] a ring within a face makes a hole of it, a
+/// Description 2h v, §11.3.9] a ring within a face makes a hole of it, a
 /// node in the hole is in the inner face and one between in the outer;
 /// an isolated edge may close on its node, nodes of different faces take
 /// no isolated edge (2FF39), and a point of other dimensions splits an
@@ -112,8 +112,8 @@ fn holes_loops_and_splits() {
     consistent(&t);
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.6 Description
-/// 2e] removing an edge whose left face is the universal face keeps the
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.14, §11.3.15
+/// Description 2e] removing an edge whose left face is the universal face keeps the
 /// universal face; removing a dangling edge keeps its one face.
 #[test]
 fn removing_edges_of_the_universal_face() {
@@ -134,9 +134,9 @@ fn removing_edges_of_the_universal_face() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19 Description
-/// 2d ii 1, 2, 4, 6, 8] rows contradicting the topology are reported:
-/// coincident nodes, a node on an edge, crossing edges, an edge whose
-/// nodes are not its ends, and a face no edge bounds.
+/// 2d ii 2, 3, 5, 6, 8] rows contradicting the topology are reported.
+/// They are coincident nodes, a node on an edge, crossing edges, an edge
+/// whose nodes are not its ends, and a face no edge bounds.
 #[test]
 fn validating_contradicting_rows() {
     let mut t = square();

@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3] The routines that
-//! change a topology, each a procedure written in Rust: those the text
-//! defines as procedures are invoked by CALL, those it defines as
-//! functions in a value expression that may invoke a function that
-//! possibly modifies SQL-data (RULES.md D125). Each reads
-//! the topology's views, makes its change to the topology read, checking
-//! in the order its Description gives, and writes the rows that changed.
+//! change a topology, each a procedure written in Rust. Those the text
+//! defines as procedures are invoked by CALL. Those it defines as
+//! functions are invoked in a value expression that may invoke a function
+//! that possibly modifies SQL-data (RULES.md D125). Each reads the
+//! topology's views and makes its change to the topology read, checking in
+//! the order its Description gives. It then writes the rows that changed.
 
 use std::sync::Arc;
 
@@ -167,7 +167,7 @@ impl TopoRoutine {
     }
 
     /// Its change of `topo`, of its arguments `args`, the topology's name
-    /// first; the identifier it returns, if it returns one.
+    /// first. It gives the identifier it returns, if it returns one.
     fn edit(self, topo: &mut Topology, args: &[Value]) -> Result<Option<i32>> {
         let rule = format!("{} 2", self.rule());
         let int = |k: usize| required(args.get(k), &rule);
@@ -192,7 +192,8 @@ impl TopoRoutine {
         })
     }
 
-    /// It run of `args` in `cx`: the identifier it returns, if any.
+    /// Its run of `args` in `cx`. It gives the identifier it returns, if
+    /// any.
     fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
         let name = topology_name(args.first(), self.rule())?;
         match self {
@@ -243,7 +244,7 @@ fn count(cx: &mut dyn ProcedureContext, sql: &str, args: &[Value]) -> Result<i32
     Ok(integer(first)?.unwrap_or_default())
 }
 
-/// [§11.3.17] ST_InitTopoGeo: topology `name` made in `cx`.
+/// [§11.3.17] ST_InitTopoGeo, topology `name` made in `cx`.
 ///
 /// # Errors
 ///
@@ -265,7 +266,8 @@ fn init(name: &str, cx: &mut dyn ProcedureContext) -> Result<()> {
 }
 
 /// [§11.3.18 Description 2c to 2h] Topology `name`, read for
-/// ST_CreateTopoGeo of `args`, twice: as it is and to change.
+/// ST_CreateTopoGeo of `args`. It is given twice, once as it is and once
+/// to change.
 ///
 /// # Errors
 ///
@@ -293,8 +295,8 @@ fn for_create(name: &str, args: &[Value], cx: &mut dyn ProcedureContext) -> Resu
     Ok((topo.clone(), topo))
 }
 
-/// [§11.3.18 Description 2e to 2h] Why topology `name` cannot be read:
-/// its schema or one of its views is not there.
+/// [§11.3.18 Description 2e to 2h] Why topology `name` cannot be read.
+/// Its schema or one of its views is not there.
 fn missing(name: &str, cx: &mut dyn ProcedureContext) -> Result<crate::error::SqlError> {
     let schemata = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?";
     let named = [Value::Char(name.into())];

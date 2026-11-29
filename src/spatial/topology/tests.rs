@@ -31,8 +31,8 @@ fn state<T: std::fmt::Debug>(r: Result<T>) -> String {
     r.unwrap_err().sqlstate().as_str().to_owned()
 }
 
-/// That `t` is consistent: no problem found, and its next edges are what
-/// the stars give.
+/// That `t` is consistent. No problem is found, and its next edges are
+/// what the stars give.
 fn consistent(t: &Topology) {
     if !(t.nodes.is_empty() && t.edges.is_empty()) {
         assert_eq!(validate(t).unwrap(), Vec::new());

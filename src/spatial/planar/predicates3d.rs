@@ -17,9 +17,9 @@ const ORIENT3D_BOUND: f64 = 7.771_561_172_376_103e-16;
 /// `isperrboundA` = (16 + 224ε)ε.
 const INSPHERE_BOUND: f64 = 1.776_356_839_400_253_2e-15;
 
-/// The side of the plane through `a`, `b` and `c` on which `d` lies:
-/// greater when `d` lies below it, `a`, `b`, `c` appearing
-/// counterclockwise seen from above; less above; equal when coplanar.
+/// The side of the plane through `a`, `b` and `c` on which `d` lies. It
+/// is greater when `d` lies below it, `a`, `b`, `c` appearing
+/// counterclockwise seen from above, less above, and equal when coplanar.
 /// This is the sign of the determinant of `a - d`, `b - d`, `c - d`.
 pub fn orient3d(a: Point3, b: Point3, c: Point3, d: Point3) -> Ordering {
     filtered_orient3d(a, b, c, d)
@@ -59,9 +59,9 @@ fn orient3d_determinant<T: Arithmetic>(a: Point3, b: Point3, c: Point3, d: Point
     first.plus(&second).plus(&third)
 }
 
-/// Whether `query` lies inside the sphere through `a`, `b`, `c` and `d`:
-/// greater inside, less outside, equal on it, when `orient3d(a, b, c,
-/// d)` is greater; the signs reverse when it is less.
+/// Whether `query` lies inside the sphere through `a`, `b`, `c` and `d`.
+/// It is greater inside, less outside and equal on it when `orient3d(a,
+/// b, c, d)` is greater, and the signs reverse when it is less.
 pub fn insphere(a: Point3, b: Point3, c: Point3, d: Point3, query: Point3) -> Ordering {
     filtered_insphere([a, b, c, d], query)
         .or_else(|| insphere_determinant::<Interval>([a, b, c, d], query).sign())

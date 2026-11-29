@@ -1,6 +1,6 @@
 //! \[DESIGN\] The TIN tables of ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §8.6.5: a TIN as rows of points, triangles and elements, and a TIN
-//! built from such rows. Points are the elements' points and, so every
+//! §8.6.5. A TIN becomes rows of points, triangles and elements, and a
+//! TIN is built from such rows. Points are the elements' points and, so every
 //! triangle can name its corners, the triangles' corners, without
 //! duplicates, sorted by x, then y, then z. A multipoint element is a
 //! row of its points' numbers, as Description 5c reads them back.
@@ -27,7 +27,7 @@ const HOLE: &str = " hole";
 /// A row of a TIN table [§8.6.5 Description 2a].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
-    /// What the row holds: a point, a triangle, or an element's type.
+    /// What the row holds, a point, a triangle or an element's type.
     pub item: String,
     /// Its position among the rows of its item.
     pub order: i64,
@@ -35,7 +35,7 @@ pub struct Row {
     pub point: Option<(f64, f64, Option<f64>)>,
     /// A triangle's points' numbers, increasing.
     pub triangle: Option<[i64; 3]>,
-    /// A triangle's visibility: -1 hole, 0 void, 1 visible.
+    /// A triangle's visibility, -1 hole, 0 void or 1 visible.
     pub visibility: Option<i64>,
     /// An element's identifier.
     pub id: Option<i64>,
@@ -50,7 +50,7 @@ fn number(at: usize) -> i64 {
     i64::try_from(at.saturating_add(1)).unwrap_or(i64::MAX)
 }
 
-/// The order of points: x, then y, then z.
+/// The order of points by x, then y, then z.
 fn by_place(p: &Coord, q: &Coord) -> std::cmp::Ordering {
     p.x.total_cmp(&q.x).then(p.y.total_cmp(&q.y)).then(p.z.total_cmp(&q.z))
 }
@@ -65,7 +65,7 @@ fn points_of(body: &Body) -> Vec<Vec<Coord>> {
     }
 }
 
-/// §8.6.5 ST_TINTable(): the rows of the TIN `g`.
+/// §8.6.5 ST_TINTable(), the rows of the TIN `g`.
 ///
 /// # Errors
 ///
@@ -91,7 +91,8 @@ pub fn table(g: &Geom) -> Result<Vec<Row>> {
     Ok(rows)
 }
 
-/// The triangle rows, sorted by their points' numbers [§8.6.5 D3f].
+/// The triangle rows, sorted by their points' numbers [§8.6.5
+/// Description 3f].
 fn triangle_rows(tin: &Tin, index: &dyn Fn(&Coord) -> i64) -> Result<Vec<Row>> {
     let mut all = Vec::with_capacity(tin.triangles.len());
     for ring in &tin.triangles {
@@ -123,8 +124,9 @@ fn plan(parts: &[Vec<Coord>], area: bool) -> planar::Geometry {
     planar::Geometry::Line(flat.into_iter().next().unwrap_or_default())
 }
 
-/// The visibility of a triangle [§8.6.5 D3f i 7]: -1 within a hole, else
-/// 0 within a void or crossed by a stop line, else 1.
+/// The visibility of a triangle [§8.6.5 Description 3f i 7]. It is -1
+/// within a hole, else 0 within a void or crossed by a stop line, else 1.
+/// Where several elements apply, the least value wins.
 fn visibility(corners: [&Coord; 3], elements: &[Element]) -> Result<i64> {
     let [a, b, c] = corners;
     let triangle = plan(&[vec![*a, *b, *c, *a]], true);
@@ -151,7 +153,7 @@ fn visibility(corners: [&Coord; 3], elements: &[Element]) -> Result<i64> {
 }
 
 /// The element rows, a polygon's holes each a row of their own, sorted
-/// by item and then points' numbers [§8.6.5 D3g].
+/// by item and then points' numbers [§8.6.5 Description 3g].
 fn element_rows(tin: &Tin, index: &dyn Fn(&Coord) -> i64) -> Vec<Row> {
     let mut all: Vec<(String, Vec<i64>, i64, String)> = Vec::new();
     for e in &tin.elements {
@@ -174,10 +176,10 @@ fn element_rows(tin: &Tin, index: &dyn Fn(&Coord) -> i64) -> Vec<Row> {
         .collect()
 }
 
-/// An element being read back: its type, identifier, tag and point lists.
+/// An element being read back, as its type, identifier, tag and point lists.
 type Reading = (ElementKind, i64, String, Vec<Vec<Coord>>);
 
-/// §8.6.5 Description 5: the TIN of `rows`, its sides held to `max_side`,
+/// §8.6.5 Description 5, the TIN of `rows`, its sides held to `max_side`,
 /// of SRID 0. Rows alike count once.
 ///
 /// # Errors

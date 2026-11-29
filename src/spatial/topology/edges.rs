@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.4, §11.3.6, §11.3.7] The
-//! routines of isolated edges and of an edge's geometry: ST_AddIsoEdge,
-//! ST_ChangeEdgeGeom and ST_RemIsoEdge, and the checks of a new curve the
-//! routines that add an edge share.
+//! routines of isolated edges and of an edge's geometry. They are
+//! ST_AddIsoEdge, ST_ChangeEdgeGeom and ST_RemIsoEdge. The checks of a new
+//! curve that the routines adding an edge share are here too.
 
 use super::predicates::{meet_except, same};
 use super::rings::polygon;
@@ -67,9 +67,10 @@ impl Topology {
         Ok(())
     }
 
-    /// [§11.3.4 Description 2h vi] Whether `line` is within face `face`:
-    /// within its geometry [§5.1.53], or, of the universal face, in the
-    /// interior of no other face, as the universal face has no geometry.
+    /// [§11.3.4 Description 2h vi] Whether `line` is within face `face`.
+    /// That is within its geometry [§5.1.52]. The universal face has no
+    /// geometry, so a line is within it when it is in the interior of no
+    /// other face.
     fn within_face(&self, line: &[Point], face: i32) -> Result<bool> {
         let curve = Geometry::Line(line.to_vec());
         for (f, shape) in self.shapes()? {
@@ -85,11 +86,11 @@ impl Topology {
         Ok(face == UNIVERSAL_FACE)
     }
 
-    /// [§11.3.4] ST_AddIsoEdge: a new edge of `curve` between isolated nodes
-    /// `start` and `end`; its identifier. Reading: a closed curve from a
-    /// node to itself bounds a new face, so it is added as ST_AddEdgeModFace
-    /// adds one; the text's row of one face would leave the face it encloses
-    /// out of the topology.
+    /// [§11.3.4] ST_AddIsoEdge, a new edge of `curve` between isolated
+    /// nodes `start` and `end`. It returns the edge's identifier. A closed
+    /// curve from a node to itself bounds a new face, so it is added as
+    /// ST_AddEdgeModFace adds one. The text's row of one face would leave
+    /// the face it encloses out of the topology.
     ///
     /// # Errors
     ///
@@ -159,10 +160,10 @@ impl Topology {
         }
     }
 
-    /// [§11.3.7] ST_RemIsoEdge: isolated edge `edge` removed. Reading: Table
-    /// 16 has no "not isolated edge", so its three cases raise "not isolated
-    /// node", as an edge is isolated when its nodes are; an edge that is
-    /// not there is SQLSTATE 2FF43. Its nodes are left isolated in its face.
+    /// [§11.3.7] ST_RemIsoEdge, isolated edge `edge` removed. Table 16 has
+    /// no "not isolated edge". An edge is isolated when its nodes are, so
+    /// its three cases raise "not isolated node". An edge that is not there
+    /// is SQLSTATE 2FF43. Its nodes are left isolated in its face.
     ///
     /// # Errors
     ///
@@ -191,10 +192,10 @@ impl Topology {
         Ok(())
     }
 
-    /// [§11.3.6] ST_ChangeEdgeGeom: edge `edge` given the geometry `curve`,
-    /// its next edges at its nodes set again from it. Reading: an edge that
-    /// is not there is SQLSTATE 2FF43; the text's "anothernode" of
-    /// Description 2g ii is the edge's end node.
+    /// [§11.3.6] ST_ChangeEdgeGeom, edge `edge` given the geometry `curve`.
+    /// The next edges at its nodes are set again from it. An edge that is
+    /// not there is SQLSTATE 2FF43. The text's "anothernode" of Description
+    /// 2g ii is read as the edge's end node.
     ///
     /// # Errors
     ///

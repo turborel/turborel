@@ -20,9 +20,9 @@ fn a_dangling_edge_bounds_no_area() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19] the
-/// inconsistencies of a topology edited by hand are found: coincident
-/// nodes, an edge through a node, a crossing, a mismatched end, a face of
-/// no edges, a missing universal face and mixed systems.
+/// inconsistencies of a topology edited by hand are found. They are
+/// coincident nodes, an edge through a node, a crossing, a mismatched end,
+/// a face of no edges, a missing universal face and mixed systems.
 #[test]
 fn validate_finds_inconsistencies() {
     let mut t = square();

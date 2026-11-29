@@ -1,14 +1,15 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1 Description 2e iii]
-//! Where a point lies in a topology: the face whose geometry it is
-//! within, the universal face if none, and the checks the routines share
-//! on a point or a curve against the nodes and edges there.
+//! Where a point lies in a topology. It lies in the face whose geometry it
+//! is within, or in the universal face if there is none. The checks the
+//! routines share on a point or a curve against the nodes and edges are
+//! here too.
 
 use super::predicates::{Side, inside_line, on_line, same};
 use super::{Point, Topology, UNIVERSAL_FACE, fault, line_of, point_of};
 use crate::error::{Result, SqlState};
 
 impl Topology {
-    /// The face whose geometry `p` is within; the universal face if it is
+    /// The face whose geometry `p` is within, or the universal face if it is
     /// within none. A point on an edge is within no face's interior, so it
     /// is given the universal face too; the routines refuse such a point
     /// first.
@@ -41,8 +42,8 @@ impl Topology {
     }
 
     /// [§11.3.1 Description 2e ii] That no edge passes through `p`.
-    /// Reading: ST_Crosses of a curve and a point is not defined [§5.1.51],
-    /// so an edge "crosses" a node it passes through.
+    /// ST_Crosses of a curve and a point is the null value [§5.1.51], so
+    /// an edge is taken to cross a node it passes through.
     pub(super) fn no_edge_through(&self, p: Point, rule: &str) -> Result<()> {
         for (id, edge) in &self.edges {
             if on_line(p, &line_of(&edge.geometry)?) {

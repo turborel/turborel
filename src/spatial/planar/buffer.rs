@@ -195,8 +195,8 @@ impl Pieces {
         }
     }
 
-    /// An open line string's pieces: both half strips of every segment,
-    /// a join at every inner vertex and a cap at each end.
+    /// An open line string's pieces. They are both half strips of every
+    /// segment, a join at every inner vertex and a cap at each end.
     fn line(&mut self, line: &[Point]) -> Result<()> {
         let normals = normals(line)?;
         let (Some(first), Some(last), Some(start), Some(end)) = (line.first(), line.last(), normals.first(), normals.last()) else {
@@ -221,8 +221,8 @@ impl Pieces {
         Ok(())
     }
 
-    /// A closed ring's pieces on its right: the right half strip of every
-    /// segment and the joins on the right, where it closes too.
+    /// A closed ring's pieces on its right. They are the right half strip of
+    /// every segment and the joins on the right, where it closes too.
     fn ring(&mut self, ring: &[Point]) -> Result<()> {
         let normals = normals(ring)?;
         let count = normals.len();

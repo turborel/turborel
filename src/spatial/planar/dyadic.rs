@@ -1,8 +1,9 @@
 //! \[DESIGN\] Exact dyadic rationals, the last stage of every predicate.
 //! A value is a sign, a magnitude in 64-bit limbs and a base-two
 //! exponent. Every finite binary64 value is one, and sums, differences
-//! and products of them are again exact; no division is ever needed, so
-//! a polynomial's sign is decided without rounding at any exponent.
+//! and products of them are again exact. No predicate needs a division,
+//! so a polynomial's sign is decided without rounding at any exponent.
+//! Only `quotient`, which constructions use, rounds back to binary64.
 
 use std::cmp::Ordering;
 

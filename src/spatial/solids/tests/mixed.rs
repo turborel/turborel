@@ -37,8 +37,8 @@ fn text(g: &Geom) -> String {
     write_geom(g).unwrap()
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.31, §5.1.34,
-/// §5.1.36, §9.2.1 D9] a tetrahedron whose slanted face cuts a cube's
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.32, §5.1.34,
+/// §5.1.36, §9.2.1 Description 9] a tetrahedron whose slanted face cuts a cube's
 /// faces meets it in the cube's corner below that plane, of volume 32/3
 /// less three corners of 4/3; the union and difference follow.
 #[test]
@@ -52,8 +52,9 @@ fn a_slanted_face_cuts_a_cube() {
     assert!(close(volume(&set_op(SetOp::Difference, &tetra, &box_).unwrap()).unwrap(), 4.0_f64));
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §9.2.1 D9, §5.1.40]
-/// a shell given facing inward bounds the same solid as one facing out.
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §9.2.1 Description 9,
+/// §5.1.44] a shell given facing inward bounds the same solid as one
+/// facing out.
 #[test]
 fn an_inward_shell_is_turned() {
     let turned = inverted([0.0_f64; 3], [1.0_f64, 2.0_f64, 3.0_f64]);
@@ -61,8 +62,8 @@ fn an_inward_shell_is_turned() {
     assert!(equals(&turned, &cube([0.0_f64; 3], [1.0_f64, 2.0_f64, 3.0_f64])).unwrap());
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.31, §5.1.34,
-/// §5.1.36, §5.1.44] points meet points, curves and surfaces where they
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.32, §5.1.34,
+/// §5.1.36, §5.1.49] points meet points, curves and surfaces where they
 /// lie on them; repeated points unite into one.
 #[test]
 fn points_meet_what_they_lie_on() {
@@ -81,7 +82,7 @@ fn points_meet_what_they_lie_on() {
     assert_eq!(text(&away), "POINT Z (5 5 5)");
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.31, §5.1.44]
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.32, §5.1.44]
 /// collinear segments meet in their overlap, crossing ones in a point,
 /// a segment within a polygon in itself, and coplanar polygons in their
 /// common area.
@@ -101,8 +102,8 @@ fn curves_and_surfaces_overlap() {
     assert!(equals(&mixed, &wkt("GEOMETRYCOLLECTION Z (POINT Z (9 9 9), LINESTRING Z (0 0 0, 2 0 0))")).unwrap(), "{}", text(&mixed));
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.31] a polygon
-/// lying on a cube's face, facing either way, is within the closed solid.
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.32, §5.1.49] a
+/// polygon lying on a cube's face, facing either way, is within the closed solid.
 #[test]
 fn a_face_on_a_solid() {
     let solid = cube([0.0_f64; 3], [2.0_f64; 3]);
@@ -113,7 +114,7 @@ fn a_face_on_a_solid() {
     }
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.42, §5.1.44] the
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.42, §5.1.49] the
 /// distance to an empty value is null, values that meet are 0 apart, and
 /// a point above a triangle is its height from it.
 #[test]

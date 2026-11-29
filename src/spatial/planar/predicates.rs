@@ -1,6 +1,6 @@
-//! \[DESIGN\] Exact geometric predicates on finite binary64 coordinates:
-//! the planar orientation and incircle tests here, the spatial
-//! orientation and insphere tests in `predicates3d.rs`. Each is decided
+//! \[DESIGN\] Exact geometric predicates on finite binary64 coordinates.
+//! The planar orientation and incircle tests are here, and the spatial
+//! orientation and insphere tests are in `predicates3d.rs`. Each is decided
 //! in three stages. A floating evaluation with Shewchuk's forward error
 //! bound settles the common case; outward-rounded intervals settle most
 //! of the rest; exact dyadic arithmetic settles everything else. No
