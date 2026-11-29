@@ -182,3 +182,18 @@ fn runs_are_shown() {
     let other = db.session("H");
     assert_eq!(query(&other, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.GRAPH_ALGO_RUNS"), ["0"]);
 }
+
+/// Verifies: [EXTENSION] [GS §18] a number argument that is not a number
+/// is refused with SQLCODE -301, as a count argument that is not one is,
+/// and a count past 32 bits is refused with SQLSTATE 22003. Regression
+/// test: DAMPING => 'x' ran with the default damping, and ITERATIONS past
+/// 32 bits ran capped at 4294967295.
+#[test]
+fn number_and_count_arguments_checked() {
+    let db = graph();
+    let s = db.session("G");
+    assert_eq!(refused(&s, "SELECT * FROM GRAPH_ALGO.PAGERANK(TABLE (E), DAMPING => 'x') AS P").0, -301);
+    assert_eq!(refused(&s, "SELECT * FROM GRAPH_ALGO.LOUVAIN(TABLE (E), RESOLUTION => 'x') AS P").0, -301);
+    let past = failed(&s, "SELECT * FROM GRAPH_ALGO.PAGERANK(TABLE (E), ITERATIONS => 5000000000) AS P");
+    assert_eq!((past.sqlcode(), past.sqlstate().as_str()), (-301, "22003"));
+}

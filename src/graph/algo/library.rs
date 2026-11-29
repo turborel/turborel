@@ -15,7 +15,7 @@ use super::{
     Betweenness, Cancel, Control, Jaccard, LabelPropagation, Louvain, PageRank, UNREACHED, Undirected, Vertex, betweenness, bfs_levels,
     graph, jaccard, k_core, label_propagation, local_clustering, louvain, pagerank, scc, sssp, triangle_count, wcc,
 };
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::storage::Row;
 use crate::value::{Decimal, Value};
 
@@ -209,8 +209,13 @@ impl Arguments {
     }
 
     /// The number of `name`, else `default`.
-    fn number(&self, name: &str, default: f64) -> f64 {
-        self.get(name).and_then(Value::as_f64).unwrap_or(default)
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -301 if it is given and not a number.
+    fn number(&self, algorithm: Algorithm, name: &str, default: f64) -> Result<f64> {
+        let Some(v) = self.get(name) else { return Ok(default) };
+        v.as_f64().ok_or_else(|| super::invalid(algorithm.name(), name, "a number"))
     }
 
     /// The count of `name`, if given.
@@ -228,8 +233,15 @@ impl Arguments {
     }
 
     /// The count of `name` as a `u32`, else `default`.
+    ///
+    /// # Errors
+    ///
+    /// As `count`, and SQLCODE -301 with SQLSTATE 22003 past 32 bits.
     fn count_u32(&self, algorithm: Algorithm, name: &str, default: u32) -> Result<u32> {
-        Ok(self.count(algorithm, name)?.map_or(default, |c| u32::try_from(c).unwrap_or(u32::MAX)))
+        let Some(c) = self.count(algorithm, name)? else { return Ok(default) };
+        u32::try_from(c).map_err(|_| {
+            super::invalid(algorithm.name(), name, &format!("at most {}", u32::MAX)).with_state(SqlState::NUMERIC_VALUE_OUT_OF_RANGE)
+        })
     }
 }
 
@@ -307,9 +319,9 @@ fn directed<C: Cancel>(
         Algorithm::PageRank => {
             let defaults = PageRank::default();
             let p = PageRank {
-                damping: arguments.number(DAMPING.name, defaults.damping),
+                damping: arguments.number(algorithm, DAMPING.name, defaults.damping)?,
                 iterations: arguments.count_u32(algorithm, ITERATIONS.name, defaults.iterations)?,
-                tolerance: arguments.number(TOLERANCE.name, defaults.tolerance),
+                tolerance: arguments.number(algorithm, TOLERANCE.name, defaults.tolerance)?,
             };
             keys.valued(pagerank(g, &p, control)?.ranks.into_iter().map(|r| Some(real(r))))
         }
@@ -351,9 +363,9 @@ fn undirected<C: Cancel>(
         Algorithm::Louvain => {
             let defaults = Louvain::default();
             let p = Louvain {
-                resolution: arguments.number(RESOLUTION.name, defaults.resolution),
+                resolution: arguments.number(algorithm, RESOLUTION.name, defaults.resolution)?,
                 levels: arguments.count_u32(algorithm, LEVELS.name, defaults.levels)?,
-                tolerance: arguments.number(TOLERANCE.name, defaults.tolerance),
+                tolerance: arguments.number(algorithm, TOLERANCE.name, defaults.tolerance)?,
                 seed: arguments.count(algorithm, SEED.name)?.unwrap_or(defaults.seed),
             };
             keys.labelled(&louvain(u, &p, control)?.labels)
@@ -366,7 +378,7 @@ fn undirected<C: Cancel>(
         Algorithm::KCore => keys.valued(k_core(u, control)?.into_iter().map(|k| Some(count(u64::from(k))))),
         Algorithm::Jaccard => {
             let top_k = arguments.count(algorithm, TOP_K.name)?.map(|k| usize::try_from(k).unwrap_or(usize::MAX));
-            let p = Jaccard { top_k, threshold: arguments.number(THRESHOLD.name, Jaccard::default().threshold) };
+            let p = Jaccard { top_k, threshold: arguments.number(algorithm, THRESHOLD.name, Jaccard::default().threshold)? };
             keys.paired(jaccard(u, &p, control)?)
         }
         Algorithm::PageRank | Algorithm::Wcc | Algorithm::Scc | Algorithm::BfsLevels | Algorithm::Sssp | Algorithm::Betweenness => {
