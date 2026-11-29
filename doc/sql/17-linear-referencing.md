@@ -104,7 +104,7 @@ position expression may name its element and method by identifier, and
 ST_LRPosition measures by the element's default method:
 
 ```sql
-CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRM LRMID 1, LRMNAME "km", LRMTYPE "absolute", LRMUOM "metre"', 'posts');
+CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRMID 1, LRMNAME "km", LRMTYPE "absolute", LRMUOM "metre"', 'posts');
 CALL ST_REGISTERLRCOLUMN('ANN', 'ROADS', 'ROAD', 1);
 SELECT LRM_NAME, LRMID, DESCRIPTION FROM ST_INFORMTN_SCHEMA.ST_LRMS;
 SELECT ST_ASTEXT(ROAD.ST_POINT(ST_POSITIONEXP(1, 1, ST_DISTANCEEXP(ST_LRMEASURE(25, 'metre'))))) AS AT_25

@@ -441,7 +441,7 @@ VALUES ST_CIRCLEFROMTXT('CIRCLE (1 0, 0 1, -1 0)').ST_POINTS(ARRAY[ST_POINT(0, 0
 --------------------------
                       3E3
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF78): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.4.3 Description 4d] points are collinear
+turborel: SQLCODE -301 (SQLSTATE 2FF78): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.4.3 Description 4b iii] points are collinear
 ```
 
 ## Text and binary forms
@@ -771,10 +771,11 @@ turborel: SQLCODE -301 (SQLSTATE 2FF85): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 
 A TIN is built from its elements, of the type ST_TINELEMENT, as their
 constrained Delaunay triangulation. Random points and spots are its
-vertices, breaklines and boundaries its edges, and voids and holes are
-cut out of it. A maximum side length above 0 removes the triangles of
-longer outer sides. ST_TIN takes the triangles too, and keeps them as
-they are.
+vertices, and breaklines, boundaries and the rings of voids and holes
+its edges. A boundary keeps only what it encloses, while the area a void
+or hole bounds stays part of the surface. A maximum side length above 0
+removes the triangles of longer outer sides. ST_TIN takes the triangles
+too, and keeps them as they are.
 
 | Routine | Result |
 |---|---|

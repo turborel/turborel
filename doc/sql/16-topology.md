@@ -266,7 +266,7 @@ SELECT * FROM TABLE(ST_VALIDATETOPOGEO('Nowhere')) AS V;
 turborel: SQLCODE -301 (SQLSTATE 2FF28): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1 Description 2e i] node 1 is there
 turborel: SQLCODE -301 (SQLSTATE 2FF43): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.7 Description 2e] no edge 99
 turborel: SQLCODE -301 (SQLSTATE 2FF56): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.17 Description 2b] schema "Field" exists
-turborel: SQLCODE -301 (SQLSTATE 2FF62): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3 Description 2b] table Nowhere.ST_NODE is not defined (at character 14)
+turborel: SQLCODE -301 (SQLSTATE 2FF62): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19 Description 2b] table Nowhere.ST_NODE is not defined (at character 14)
 ```
 
 | SQLSTATE | When |
