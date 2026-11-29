@@ -78,7 +78,8 @@ pub struct SearchStats {
     /// number of times the search frontier is expanded by making W
     /// parallel disk reads" [§4.2].
     pub hops: u32,
-    /// Nodes expanded.
+    /// Nodes expanded. A free node a list still named is skipped, so it is
+    /// not counted.
     pub expanded: u32,
     /// Nodes read from pages for expansion.
     pub reads: u32,
@@ -206,8 +207,8 @@ impl DiskAnn {
                 let distance = finite(self.inner.plugins.metric.normed(query, (&node.vector, node.norm)), "metric")?;
                 frontier.settle(id, distance);
                 expanded.push(Expanded { distance, id, node });
+                stats.expanded = stats.expanded.saturating_add(1);
             }
-            stats.expanded = stats.expanded.saturating_add(u32::try_from(batch.len()).unwrap_or(0));
             self.guided(&guide, query, &fresh, &mut distances)?;
             fresh.iter().zip(&distances).for_each(|(&n, &d)| frontier.add(d, n));
         }

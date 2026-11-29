@@ -264,3 +264,27 @@ fn consolidation_is_due_past_a_fifth_dead() {
     index.remove(&points[2], 2).unwrap();
     assert!(index.maintenance_due());
 }
+
+/// Verifies: [EXTENSION] A search counts as expanded only the nodes it
+/// expands. A free node an edge still leads to is read and skipped, so it
+/// is not counted. This is a regression test. Before the fix, every node of
+/// a round's batch was counted, the free one too.
+#[test]
+fn a_free_node_skipped_is_not_counted_expanded() {
+    let index = empty(4, 8, false);
+    for row in 0..20_u64 {
+        index.insert(&[f32::from(u8::try_from(row).unwrap()); 4], row).unwrap();
+    }
+    let free = index.allocate().unwrap();
+    lock_builtin(&index.inner.pending).remove(&free);
+    let vector = vec![3.5_f32; 4];
+    index.put(free, &Node { flags: node::FREE, row: 99, count: 0, vector: vector.clone(), norm: 0.0, neighbours: vec![0] }).unwrap();
+    index.link(0, free, &vector).unwrap();
+    let mut node = Node::default();
+    index.read_node(0, &mut node).unwrap();
+    assert!(node.neighbours.contains(&free), "an edge leads to the free node");
+    let mut stats = SearchStats::default();
+    let expanded = index.walk(&vector, (64, 4), &mut stats).unwrap();
+    assert!(expanded.iter().all(|e| e.id != free));
+    assert_eq!(usize::try_from(stats.expanded).unwrap(), expanded.len());
+}
