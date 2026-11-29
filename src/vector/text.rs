@@ -273,14 +273,25 @@ pub(crate) fn write(v: VectorRef<'_>) -> String {
 
 /// `v` in `layout`'s text form, a dense one's values written sparse or
 /// a sparse one's dense (FROM_VECTOR's FORMAT).
-pub(crate) fn write_as(v: VectorRef<'_>, layout: Layout) -> String {
+///
+/// # Errors
+///
+/// SQLCODE -301, SQLSTATE 22003, for a sparse vector written dense with
+/// more dimensions than a dense vector has (R3.4). It is refused before
+/// a value of each dimension is written.
+pub(crate) fn write_as(v: VectorRef<'_>, layout: Layout) -> Result<String> {
     match (v.layout(), layout) {
-        (Layout::Dense, Layout::Dense) | (Layout::Sparse, Layout::Sparse) => write(v),
-        (Layout::Sparse, Layout::Dense) => joined((0..v.dims).map(|d| number(v.at(d).unwrap_or_default(), v.element))),
+        (Layout::Dense, Layout::Dense) | (Layout::Sparse, Layout::Sparse) => Ok(write(v)),
+        (Layout::Sparse, Layout::Dense) => {
+            if let Some(fault) = super::build::dims_fault(v.dims, v.element, Layout::Dense) {
+                return Err(out_of_range(&fault));
+            }
+            Ok(joined((0..v.dims).map(|d| number(v.at(d).unwrap_or_default(), v.element))))
+        }
         (Layout::Dense, Layout::Sparse) => {
             let kept: Vec<(u32, f64)> = (0..v.dims).filter_map(|d| Some((d, v.at(d)?))).filter(|(_, x)| *x != 0.0_f64).collect();
             let indices = joined(kept.iter().map(|(d, _)| d.to_string()));
-            format!("[{},{indices},{}]", v.dims, joined(kept.iter().map(|(_, x)| number(*x, v.element))))
+            Ok(format!("[{},{indices},{}]", v.dims, joined(kept.iter().map(|(_, x)| number(*x, v.element)))))
         }
     }
 }

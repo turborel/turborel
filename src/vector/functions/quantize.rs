@@ -15,8 +15,8 @@
 use super::{Arg, number_at, text_at, vector_at};
 use crate::error::Result;
 use crate::value::Value;
-use crate::vector::build::Vector;
-use crate::vector::{Element, VectorRef, mismatch};
+use crate::vector::build::{Vector, dims_fault};
+use crate::vector::{Element, Layout, VectorRef, mismatch, out_of_range};
 
 /// The greatest INT8 magnitude a symmetric scale maps to.
 const INT8_REACH: f64 = 127.0;
@@ -74,8 +74,13 @@ impl Quantize {
     }
 }
 
-/// `v`'s values through `f`, as a dense vector of `element`.
+/// `v`'s values through `f`, as a dense vector of `element`. The count is
+/// checked before a value of each dimension is made, since a sparse vector
+/// may have 2^31 - 1 of them.
 fn dense(v: VectorRef<'_>, element: Element, f: impl Fn(f64) -> f64) -> Result<Value> {
+    if let Some(fault) = dims_fault(v.dims, element, Layout::Dense) {
+        return Err(out_of_range(&fault));
+    }
     let values = (0..v.dims).map(|d| f(v.at(d).unwrap_or_default())).collect();
     Vector::dense(element, values)?.value()
 }

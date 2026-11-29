@@ -85,7 +85,7 @@ fn vectors_are_written_as_text() {
     let s = sparse(Element::Int8, 6, &[(0, 3.0_f64), (5, -1.0_f64)]);
     assert_eq!(VECTOR.text(&s), "[6,[0,5],[3,-1]]");
     let view = vector_of(&s).unwrap();
-    assert_eq!(write_as(view, Layout::Dense), "[3,0,0,0,0,-1]");
-    assert_eq!(write_as(vector_of(&dense(Element::Float32, &[0.0_f64, 2.0_f64])).unwrap(), Layout::Sparse), "[2,[1],[2]]");
+    assert_eq!(write_as(view, Layout::Dense).unwrap(), "[3,0,0,0,0,-1]");
+    assert_eq!(write_as(vector_of(&dense(Element::Float32, &[0.0_f64, 2.0_f64])).unwrap(), Layout::Sparse).unwrap(), "[2,[1],[2]]");
     assert_eq!(read(&VECTOR.text(&v), &[]).unwrap().kind_name(), NAME);
 }
