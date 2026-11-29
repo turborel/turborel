@@ -1,6 +1,6 @@
-//! \[EXTENSION\] PARTITION BY LIST (RULES.md D154): each partition holds
+//! \[EXTENSION\] PARTITION BY LIST (RULES.md D154). Each partition holds
 //! the keys it lists, a key equal to one listed as values compare
-//! [X3.135-1986 §5.11], a null to a null listed. A key of one part is
+//! [X3.135-1986 §5.11], and a null to a null listed. A key of one part is
 //! listed as values, one of several as rows of values.
 
 use super::{LIST, PartitionStrategy, Restriction, meets, refused, same, scalar_key, typed};
@@ -44,7 +44,7 @@ impl PartitionStrategy for ListStrategy {
     }
 }
 
-/// The keys a list bound lists; none of another bound.
+/// The keys a list bound lists, and none of another bound.
 fn listed(bound: &PartitionBound) -> Option<&[Vec<Value>]> {
     match bound {
         PartitionBound::List(keys) => Some(keys),

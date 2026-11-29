@@ -1,4 +1,4 @@
-//! \[EXTENSION\] PARTITION BY HASH (RULES.md D154): a partition of MODULUS
+//! \[EXTENSION\] PARTITION BY HASH (RULES.md D154). A partition of MODULUS
 //! m and REMAINDER r holds the keys whose hash h has h mod m = r. The hash
 //! is XXH3-64's (`hash/xxhash.rs`) of the key's values in their
 //! normalized form (`Value::norm`), so values equal as they compare
@@ -6,8 +6,8 @@
 //!
 //! Siblings' moduli each divide every larger one. Then partitions (m1,
 //! r1) and (m2, r2), m1 dividing m2, overlap exactly when r2 mod m1 = r1,
-//! so overlap is decided exactly; a modulus that divides no other nor is
-//! divided by it is refused.
+//! so overlap is decided exactly. A modulus that divides no other, nor is
+//! divided by it, is refused.
 
 use super::{HASH, MODULUS, PartitionStrategy, REMAINDER, Restriction, refused, scalar_key};
 use crate::catalog::PartitionBound;
@@ -15,14 +15,17 @@ use crate::error::Result;
 use crate::hash::xxhash::xxh3_64_with_seed;
 use crate::value::{DataType, NormKey, Value};
 
-/// \[DESIGN\] The seed of the key's hash: fixed, as stored rows depend on it.
+/// \[DESIGN\] The seed of the key's hash, fixed, as stored rows depend on
+/// it.
 const SEED: u64 = 0;
 
-/// \[DESIGN\] The most combinations of equal values `admits` hashes; past
+/// \[DESIGN\] The most combinations of equal values `admits` hashes. Past
 /// it a partition is admitted unhashed.
 const MOST_HASHED: usize = 64;
 
-/// The tags of a normalized value's kinds in the bytes hashed.
+// The tags of a normalized value's kinds in the bytes hashed.
+
+/// The null value, or a kind no hash key holds.
 const NULL_TAG: u8 = 0;
 /// A character string.
 const CHAR_TAG: u8 = 1;
@@ -119,7 +122,7 @@ fn whole_number(v: &Value) -> Option<u64> {
     u64::try_from(units).ok()
 }
 
-/// The hash of a key: of its parts' normalized forms, each tagged.
+/// The hash of a key, of its parts' normalized forms, each tagged.
 pub fn key_hash(key: &[Value]) -> u64 {
     let mut bytes = Vec::new();
     for v in key {
@@ -161,7 +164,7 @@ fn tagged(out: &mut Vec<u8>, tag: u8, bytes: &[u8]) {
 }
 
 /// Every key the restrictions allow, if each part is equal to values (or
-/// null) and they are at most `MOST_HASHED`; none otherwise.
+/// null) and they are at most `MOST_HASHED`, and none otherwise.
 fn points(restrictions: &[Option<Restriction>]) -> Option<Vec<Vec<Value>>> {
     let mut keys: Vec<Vec<Value>> = vec![Vec::new()];
     for r in restrictions {
