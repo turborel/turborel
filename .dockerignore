@@ -1,0 +1,9 @@
+# What `docker build .` leaves out of the build context. The build needs
+# the workspace's crates, Cargo.lock and rust-toolchain.toml. It needs no
+# build output, no history and none of the standard texts and papers a
+# working copy may keep in its root.
+target/
+.git/
+/*.txt
+/*.pdf
+.claude/
