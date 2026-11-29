@@ -165,14 +165,12 @@ fn coloured<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Ve
         }
         colour(g, (&left, &labels, &colours), control)?;
         let roots: Vec<Vertex> = left.iter().copied().filter(|&v| load(&colours, v) == v).collect();
-        let found = morsels(control, (roots.len(), 1), |r| {
-            Ok(roots.get(r).unwrap_or_default().iter().map(|&root| (root, back(g, root, &labels, &colours))).collect::<Vec<_>>())
-        })?;
-        for (root, members) in found.into_iter().flatten() {
-            for v in members {
-                store(&labels, v, root);
+        morsels(control, (roots.len(), 1), |r| {
+            for &root in roots.get(r).unwrap_or_default() {
+                back(g, root, &labels, &colours);
             }
-        }
+            Ok(())
+        })?;
     }
     if (0..n).map(vertex).any(|v| unlabelled(&labels, v)) {
         return Err(unsettled("SCC's colouring"));
@@ -250,19 +248,21 @@ fn lower(colours: &[AtomicU32], w: Vertex, to: Vertex) -> bool {
     colours.get(ix(w)).is_some_and(|c| c.fetch_min(to, Ordering::AcqRel) > to)
 }
 
-/// The vertices of `root`'s colour that reach it, which are its component.
-fn back(g: &Graph<'_>, root: Vertex, labels: &[AtomicU32], colours: &[AtomicU32]) -> Vec<Vertex> {
+/// Labels `root` the vertices of its colour that reach it, which are its
+/// component. A vertex is labelled as it is found, so the label marks it
+/// seen. No other root's walk reads it, since each walk reads only the
+/// vertices of its own colour.
+fn back(g: &Graph<'_>, root: Vertex, labels: &[AtomicU32], colours: &[AtomicU32]) {
+    store(labels, root, root);
     let mut members = vec![root];
-    let mut seen = std::collections::HashSet::from([root]);
     let mut k = 0;
     while let Some(&v) = members.get(k) {
         k = k.saturating_add(1);
         for &u in g.ins(v) {
-            if load(colours, u) == root && unlabelled(labels, u) && !seen.contains(&u) {
-                seen.insert(u);
+            if load(colours, u) == root && unlabelled(labels, u) {
+                store(labels, u, root);
                 members.push(u);
             }
         }
     }
-    members
 }
