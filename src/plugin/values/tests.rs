@@ -48,15 +48,16 @@ fn values_read_back_as_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D167. Bytes of no value of protocol 1,
-/// a tag unknown or a value cut short, are refused. `Message::decode`
-/// gives each such error SQLSTATE 38T03, as this test does.
+/// Verifies: [EXTENSION] RULES.md D167. Bytes of no value of protocol 1
+/// are refused. A tag unknown is SQLSTATE 38T03. A value cut short is
+/// 08006, as a message received ended early.
 #[test]
 fn malformed_values_are_refused() {
-    for bad in [&[11_u8][..], &[EXACT, 1, 2], &[CHARACTER, 9, 0, 0, 0, b'a'], &[DENSE_VECTOR, 2, 0, 0, 0, 0]] {
-        let mut r = Reader::received(bad, "test");
-        let read = value(&mut r).map_err(|e| violation(&e.msg));
-        assert_eq!(read.err().and_then(|e| e.state).map(|s| s.as_str().to_owned()), Some("38T03".into()), "{bad:?}");
+    let unknown = value(&mut Reader::received(&[11_u8], "test")).unwrap_err();
+    assert_eq!(unknown.sqlstate().as_str(), "38T03");
+    for cut in [&[EXACT, 1, 2][..], &[CHARACTER, 9, 0, 0, 0, b'a'], &[DENSE_VECTOR, 2, 0, 0, 0, 0]] {
+        let read = value(&mut Reader::received(cut, "test")).unwrap_err();
+        assert_eq!(read.sqlstate(), crate::error::SqlState::CONNECTION_FAILURE, "{cut:?}");
     }
 }
 
