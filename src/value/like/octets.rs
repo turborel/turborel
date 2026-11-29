@@ -102,13 +102,13 @@ impl OctetPattern {
         let mut octets = pattern.iter().copied();
         while let Some(b) = octets.next() {
             specs.push(match (Some(b) == escape, b) {
-                (true, _) => match octets.next().filter(|&next| Some(next) == escape || next == UNDERSCORE || next == PERCENT) {
-                    Some(next) => Spec::Octet(next),
-                    None => {
+                (true, _) => {
+                    let Some(next) = octets.next().filter(|&next| Some(next) == escape || next == UNDERSCORE || next == PERCENT) else {
                         let msg = "[ISO/IEC 9075-2:2023 §8.5 GR4d i 2] the escape octet is followed by none but itself, '_' or '%'";
                         return fail_with(Code::Data, SqlState::INVALID_ESCAPE_SEQUENCE, msg);
-                    }
-                },
+                    };
+                    Spec::Octet(next)
+                }
                 (false, UNDERSCORE) => Spec::AnyOctet,
                 (false, PERCENT) => Spec::AnyString,
                 (false, other) => Spec::Octet(other),

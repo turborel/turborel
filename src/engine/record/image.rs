@@ -74,12 +74,11 @@ fn put_field(field: &Field<'_>, (i, data_type): (usize, &DataType), out: &mut Ve
         | DataType::Xml(_)
         | DataType::Extension(_) => None,
     };
-    match pad {
-        Some(pad) => put_spaced(out, bytes, pad),
-        None => {
-            put_value(out, &decode_value(bytes, data_type).ok_or_else(unfit)?);
-            Ok(())
-        }
+    if let Some(pad) = pad {
+        put_spaced(out, bytes, pad)
+    } else {
+        put_value(out, &decode_value(bytes, data_type).ok_or_else(unfit)?);
+        Ok(())
     }
 }
 

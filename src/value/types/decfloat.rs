@@ -313,6 +313,6 @@ pub(crate) fn compare_decfloat_exact(d: &DecFloat, exact: &Decimal) -> Option<Or
 /// The value of `coefficient` and `exponent` read back, if it is one in
 /// its one form.
 fn decoded(coefficient: i128, exponent: i32) -> Option<Value> {
-    let d = DecFloat::new(coefficient, i64::from(exponent), crate::value::MAX_DECFLOAT_PRECISION)?;
+    let d = DecFloat::new(coefficient, i64::from(exponent), MAX_DECFLOAT_PRECISION)?;
     (d.coefficient() == coefficient && d.exponent() == exponent).then_some(Value::DecFloat(d))
 }
