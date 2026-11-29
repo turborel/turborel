@@ -33,6 +33,7 @@ use crate::logical::{
     map_cond_exprs, map_expr_columns, or_all,
 };
 use crate::value::CompOp;
+pub(super) use rigid::ANONYMOUS;
 use rigid::{Hop, Rigid, rigids, twice};
 
 /// Of an edge variable's hidden columns, its source's identity's place.

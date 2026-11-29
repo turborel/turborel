@@ -18,7 +18,7 @@ const MOST_UNROLLED: u32 = 3;
 
 /// The first character of an anonymous variable's name, which
 /// normalization gives it (`parser/graph/normalize.rs`).
-const ANONYMOUS: char = '$';
+pub(in crate::binder::graph) const ANONYMOUS: char = '$';
 
 /// The most rigid patterns a GRAPH_TABLE unrolls to.
 const MOST_UNROLLINGS: usize = 16;

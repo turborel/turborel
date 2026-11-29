@@ -14,6 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use super::super::{Binder, Grouping, Scope, rule};
+use super::joins::ANONYMOUS;
 use crate::ast::{ColumnSpecification, GraphFunction, GraphFunctionName, GraphPredicate, PathEnd, SetFunctionSpecification};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::program::VarId;
@@ -187,7 +188,7 @@ impl Binder<'_> {
         if cs.qualifier.is_some() {
             return None;
         }
-        let v = g.vars.iter().position(|v| v.name == cs.column && !v.name.starts_with('$'))?;
+        let v = g.vars.iter().position(|v| v.name == cs.column && !v.name.starts_with(ANONYMOUS))?;
         let pos = g.vars.get(v)?.hidden(ID);
         Some((self.graph_column(pos, scope)?, crate::logical::identity_type()))
     }

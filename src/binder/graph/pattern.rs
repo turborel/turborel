@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 
 use super::super::{Scope, rule};
 use super::grf;
+use super::joins::ANONYMOUS;
 use crate::ast::{
     ElementPattern, GraphPattern, GraphVariable, LabelExpression, Orientation as Written, ParenthesizedPath, PathExpression, PathFactor,
     PathPrimary, PathTerm, Restrictor as WrittenRestrictor, Selector as WrittenSelector,
@@ -293,7 +294,7 @@ impl Walk<'_> {
         // An anonymous element is bound to no variable of the path, so
         // two such of alternatives do not tell their bindings apart.
         let found = self.vars.iter().position(|(_, _, s)| *s == shape);
-        let id = if found.is_some() || var.name.starts_with('$') {
+        let id = if found.is_some() || var.name.starts_with(ANONYMOUS) {
             found
         } else {
             self.vars.push((var.name.clone(), edge, shape));
