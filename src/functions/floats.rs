@@ -14,8 +14,10 @@ use crate::value::Value;
 fn numbers<'f>(floats: &'f Floats, rows: Option<&'f [u32]>) -> Box<dyn Iterator<Item = f64> + 'f> {
     match rows {
         Some(rows) => Box::new(rows.iter().filter_map(move |&n| floats.get(crate::storage::mask::index(n)))),
-        None if floats.nulls.is_none() => Box::new(floats.numbers.iter().copied()),
-        None => Box::new((0..floats.numbers.len()).filter_map(move |n| floats.get(n))),
+        None => match floats.nulls {
+            None => Box::new(floats.numbers.iter().copied()),
+            Some(_) => Box::new((0..floats.numbers.len()).filter_map(move |n| floats.get(n))),
+        },
     }
 }
 

@@ -274,8 +274,10 @@ impl AggregateFunction for MultisetAggregate {
             (Gathering::Collect, Some(DataType::Row(r))) => {
                 r.fields.first().map(|f| DataType::multiset(f.data_type.clone())).ok_or_else(|| no_argument(self.kind))
             }
-            (Gathering::Fusion | Gathering::Intersection, Some(t)) if t.multiset_type().is_some() => Ok(t),
             (Gathering::Fusion | Gathering::Intersection, Some(t)) => {
+                if t.multiset_type().is_some() {
+                    return Ok(t);
+                }
                 fail(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.9 SR7m, SR7n] {} is of a multiset, not of {t}", self.kind.name()))
             }
             (Gathering::Collect, Some(_)) | (_, None) => Err(no_argument(self.kind)),
