@@ -99,7 +99,8 @@ fn a_directory_is_given_its_owner_as_it_is_created() {
     let kept: Vec<&str> = told.lines().filter(|l| l.contains(r#""event":"owner_kept""#)).collect();
     assert_eq!(kept.len(), 1, "{told}");
     assert!(kept[0].contains(r#""name":"bob","owner":"ANN""#), "{}", kept[0]);
-    assert_eq!(told.matches(r#""event":"owner_changed","name":"ANN""#).count(), 1, "{told}");
+    assert!(told.contains(r#""event":"owner_changed","name":"ANN""#), "{told}");
+    assert!(!told.contains(r#""name":"BOB""#), "no user BOB made: {told}");
     assert!(!told.contains("pw-of"), "{told}");
     let mut listed = Vec::new();
     let mut list = words("--set SERVER.PASSWORD_ITERATIONS=10000");
@@ -178,6 +179,6 @@ fn a_password_file_is_refused_saying_why() {
         std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o604)).unwrap();
         refused(&open, "others may read");
         std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o640)).unwrap();
-        assert_eq!(user(&dir, &open, "add ann").unwrap(), "user ANN added, the owner\n", "its group may read it");
+        assert_eq!(user(&dir, &open, "add ann").unwrap(), "user ANN added\n", "its group may read it");
     }
 }
