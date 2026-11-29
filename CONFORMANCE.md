@@ -4303,8 +4303,8 @@ is no key word.
 
 ### Replication
 
-Neither standard has this (RULES.md D57). It runs outside a transaction, by
-the database's owner.
+No standard defines this (RULES.md D57). It runs outside a
+transaction, by the database's owner.
 
 ```
 ALTER DATABASE REPLICATION MEMBERS 'members'
@@ -4315,7 +4315,7 @@ A member added is numbered above every number the group has given
 
 ### Backups and recovery to a point in time
 
-Neither standard has these (RULES.md D160 to D166). They run outside a
+No standard defines these (RULES.md D160 to D166). They run outside a
 transaction, by the database's owner.
 
 ```
@@ -4373,7 +4373,8 @@ compressed groups and writes them again (RULES.md D31).
 The database declares ENCODINGS for every table. These are the registered
 encodings its rows pass through, such as LZ4, or AES-256-GCM or
 ChaCha20-Poly1305 with its key (RULES.md D48). RESEAL copies a table's rows
-through those it names now, and is a non-reserved word.
+through the encodings ENCODINGS names when it runs, and is a
+non-reserved word.
 
 RENAME COLUMN gives a column a new name in place (RULES.md D83), which
 SQL:2023 has no statement for [§11.10]. RENAME is a non-reserved word.
@@ -4450,7 +4451,8 @@ choice. An operator's line also shows what it did beside its rows, each
 only when it did any: its batches and their mean rows, what it spilled
 past its work area as bytes, partitions and passes, and of an index read
 the entries it took, the rows it fetched and those it judged again, and
-the leaf pages it read of a B-tree, an index's or its table's (D620, D621, `noted.rs`).
+the leaf pages it read of a B-tree, an index's or its table's (RULES.md
+D620, D621, `noted.rs`).
 
 `EXPLAIN ANALYZE` also takes INSERT, UPDATE, DELETE and MERGE. The
 statement runs for real in the session's transaction, which keeps its
@@ -4459,7 +4461,7 @@ naming the statement and its table with the rows it changed (D622,
 `db/explain/changed.rs`).
 
 `EXPLAIN` without ANALYZE takes them too, searched or positioned, and
-runs nothing: no row is read, locked or written and no trigger fires
+runs nothing. No row is read, locked or written and no trigger fires
 (D980, D982, `db/explain/unrun.rs`). It shows the plan EXPLAIN ANALYZE
 shows without the figures of a run, then the indexes the change
 maintains, the referential actions that cascade from it and the
@@ -4487,49 +4489,55 @@ D173 and D220 to D229, `src/plugin.rs`, [Plug-ins](doc/client/04-plugins.md),
 |---|---|
 | CREATE EXTENSION | `CREATE EXTENSION n [VERSION r] [FROM 'f']` loads the newest version installed under PLUGINS.DIRECTORIES that meets r, or the package file or directory f, creating the extensions it REQUIRES first. Its objects are the database's: scalar functions, aggregates, table functions, procedures, vector metrics, embedding models, authentication mechanisms, backup targets, partitioning strategies, full-text rankings, vector quantizers, collations, system tables, XQuery functions, data types, storage engines, index methods, credentials and sinks of events. The statement is logged with the manifest read and the extension kept in the catalog, so it is recovered, replicated and made again as the database opens. |
 | ALTER EXTENSION | `ALTER EXTENSION n UPDATE [TO r] [FROM 'f']` replaces it by another version, running the scripts of SQL its manifest names for the version it had, once each extension requiring it accepts the new version. |
-| DROP EXTENSION | RESTRICT, the default, is refused while an extension requiring it, or a view, generated column, constraint or routine calling one of its objects remains; CASCADE drops them first. Both are refused while a table uses its storage engine, a column its type or collation, a collation is made from its collation, or an index uses its method or names its ranking or quantizer, as what is stored by them goes first. |
+| DROP EXTENSION | RESTRICT, the default, is refused while an extension requiring it, or a view, generated column, constraint or routine calling one of its objects remains. CASCADE drops them first. Both are refused while a table uses its storage engine, a column its type or collation, a collation is made from its collation, or an index uses its method or names its ranking or quantizer, as what is stored by them goes first. |
 | Transactions | The three statements run in the session's transaction, and ROLLBACK undoes them, the processes of what is undone stopped. |
-| Privileges | Only the database's owner, or any user of a database with none, creates, updates or drops one; any user calls its objects. PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED are a node's settings the host gives, which SQL may not set. |
+| Privileges | Only the database's owner, or any user of a database with none, creates, updates or drops one. Any user calls its objects. PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED are a node's settings the host gives, which SQL may not set. |
 | Processes | At most PLUGINS.PROCESSES of an extension run at once. One that ends, breaks the protocol, runs past PLUGINS.CALL_TIMEOUT_MS or sends more than PLUGINS.MAX_MESSAGE_BYTES or PLUGINS.MAX_CALL_BYTES is stopped and its call fails, and the next call starts another. A statement cancelled sends CANCEL (D44). |
 | Calls | A function's rows, a metric's candidates and a model's texts are sent BATCH at a time, so a vector index search over a plug-in's metric is one call for many candidates. A function is DETERMINISTIC only as its manifest says. |
-| Errors | A program's SQLSTATE is kept if of class 22, 23, 38, 39, 42 or 2F, and is 38000 else; the database's own conditions of a plug-in are 38T01 to 38T11 ([SQLSTATE values](doc/appendix/a-sqlstate.md)). |
+| Errors | A program's SQLSTATE is kept if of class 22, 23, 38, 39, 42 or 2F, and is 38000 else. The database's own conditions of a plug-in are 38T01 to 38T11 ([SQLSTATE values](doc/appendix/a-sqlstate.md)). |
 | Plans | EXPLAIN ends with the plug-in calls a plan makes. |
-| Rankings, quantizers, collations | A ranking's weights and bounds are asked a batch a call; a quantizer trains a codebook in one call, which the database then searches by alone; a collation gives sort keys a batch a call, compared as bytes, and is refused (SQLCODE -103) by LIKE, TRIM, XQuery and index keys made character by character. |
+| Rankings, quantizers, collations | A ranking's weights and bounds are asked a batch a call. A quantizer trains a codebook in one call, which the database then searches by alone. A collation gives sort keys a batch a call, compared as bytes, and is refused (SQLCODE -103) by LIKE, TRIM, XQuery and index keys made character by character. |
 | System tables, XQuery functions | A system table is read in INFORMATION_SCHEMA a page of rows a call, told the reader and whether it is the owner, at most 1,000,000 rows. An XQuery function is called by its expanded name, of atomic arguments and result. |
-| Types | A type is made of its text by CAST from a character string and of its binary form by CAST from a binary string, a batch a call; each value is a key, a binary form and a text form the program made, compared, ordered and indexed by the key with no call. It has no arithmetic and no other cast. |
-| Storage engines | A table USING an extension's engine keeps its rows in the program; the coordinator's table locks isolate its transactions, whose writes are applied at commit, BATCH rows a call, each call all or none, and read back a page or a row by id a call. A checkpoint's position is the program's, and recovery replays the log from it. A process stopped while a transaction writes fails that transaction at commit with 40001. |
-| Index methods | An index USING an extension's method serves the equality, range and nearest searches its manifest declares; writes are given a batch a call, each entry is rechecked against the row the reader sees, and an index not clean is rebuilt as the database opens. |
+| Types | A type is made of its text by CAST from a character string and of its binary form by CAST from a binary string, a batch a call. Each value is a key, a binary form and a text form the program made, compared, ordered and indexed by the key with no call. It has no arithmetic and no other cast. |
+| Storage engines | A table USING an extension's engine keeps its rows in the program. The coordinator's table locks isolate its transactions, whose writes are applied at commit, BATCH rows a call, each call all or none, and read back a page or a row by id a call. A checkpoint's position is the program's, and recovery replays the log from it. A process stopped while a transaction writes fails that transaction at commit with 40001. |
+| Index methods | An index USING an extension's method serves the equality, range and nearest searches its manifest declares. Writes are given a batch a call, each entry is rechecked against the row the reader sees, and an index not clean is rebuilt as the database opens. |
 | Credentials, sinks of events | Credentials make each verifier, of at most one extension. A sink is told each event, queued and sent a batch a call on a thread of its own, the events past a full queue counted. |
 | Host plug-ins | Encodings, checksums, the clock, log and catalog storage, spill, the file system, served connections, listeners, package cryptography, keyrings and background jobs are served by host plug-ins, which the node names in PLUGINS.HOST and starts before the database opens. Each call either answers or stops the node, every later statement failing with 38T11 until the next start recovers. A commit's sync is one call for the records waiting, the clock is a copy pushed every EVERY milliseconds, a page is one call each way, and a listener relays bytes a call an exchange. Package cryptography is pinned by its program's digest (RULES.md D229, D246 to D255). |
-| Packages | A package is one file. Each entry carries its SHA-256 digest, and an optional Ed25519 signature covers the manifest and the digests; it is checked as it is installed and as each of its processes starts. |
+| Packages | A package is one file. Each entry carries its SHA-256 digest, and an optional Ed25519 signature covers the manifest and the digests. The package is checked as it is installed and as each of its processes starts. |
 | Versions | Versions are semantic and ranges npm-style. Resolution picks the newest compatible set among the package files given and the packages installed, backtracking where needed, and refuses cycles and conflicts with 38T09, a requirement nothing meets naming the package file to add. |
 | No registry | Turborel has no registry and fetches nothing. A package is a file the operator distributes (RULES.md D260). |
 | Lock | A lock file holds each package's digest and license, and `install --lock` reproduces a set exactly from the files given, refusing a file whose digest differs (38T07). |
 | Licenses | A manifest's LICENSE is an SPDX license expression, checked against the grammar alone, and LICENSE FILE a file of the package its digests and signature cover. A license is told by install, `license`, `info`, `\dx+`, the lock and INFORMATION_SCHEMA.EXTENSION_PACKAGES, and never enforced. `turborel::plugin::package::package_license` reads one for a host's plug-in. |
-| Starter and pack | `turborel extension new` writes a project on the plug-in SDK serving an object of each kind asked for, tested on its harness; `pack` builds a package of the manifest, the program cargo built, the files the manifest names and those under `doc/` and `data/` ([Writing a Plug-in](doc/client/04-plugins-sdk.md)). |
+| Starter and pack | `turborel extension new` writes a project on the plug-in SDK serving an object of each kind asked for, tested on its harness. `pack` builds a package of the manifest, the program cargo built, the files the manifest names and those under `doc/` and `data/` ([Writing a Plug-in](doc/client/04-plugins-sdk.md)). |
 | Command line | `turborel extension` has install, remove, autoremove, list, info, license, verify, why, lock export, new, pack and keygen ([Packages](doc/client/04-plugins-packages.md)). |
 
 ### Function call syntax
 
 Registered functions may be called by name in sessions whose setting
-SQL.FUNCTION_CALLS is ON, as it is by default. A name has one scalar function, or several that
-each declare the types of their parameters and that no call could invoke two
-of alike, chosen by the arguments' types as an SQL-invoked function is
-(RULES.md D53, D74). Any other second registration of a name is refused. A
-function of the default schema that takes the arguments is invoked before a
-registered one. A call of a registered aggregate's name is the
-aggregate's unless a function of the default schema of the name has as
-many parameters as the call has arguments, as that is told before the
-arguments are bound. The setting is checked as a definition is made. A
-view, constraint, assertion, domain, trigger, generated column or SQL
-routine body that calls a registered function keeps the call, whatever
-the setting is when it is used, reopened, recovered or replayed on a
-replica (RULES.md D74). CREATE and ALTER TABLE check the setting of the
-session writing a new CHECK or generation expression. A registered
-function whose `deterministic` is false is possibly non-deterministic,
-so a CHECK, assertion, domain constraint, generation expression or
-index key part calling it is SQLCODE -103 [ISO/IEC 9075-2:2023 §11.9
-SR5, CR2, §11.4 SR10d, §9.16 SR1am] (RULES.md D133).
+SQL.FUNCTION_CALLS is ON, as it is by default (RULES.md D53, D74).
+
+- A name has one scalar function, or several that each declare the
+  types of their parameters and that no call could invoke two of alike.
+  One is chosen by the arguments' types as an SQL-invoked function is.
+  Any other second registration of a name is refused.
+- A function of the default schema that takes the arguments is invoked
+  before a registered one.
+- A call of a registered aggregate's name is the aggregate's unless a
+  function of the default schema of the name has as many parameters as
+  the call has arguments, as that is told before the arguments are
+  bound.
+
+The setting is checked as a definition is made. A view, constraint,
+assertion, domain, trigger, generated column or SQL routine body that
+calls a registered function keeps the call, whatever the setting is
+when it is used, reopened, recovered or replayed on a replica (RULES.md
+D74). CREATE and ALTER TABLE check the setting of the session writing a
+new CHECK or generation expression.
+
+A registered function whose `deterministic` is false is possibly
+non-deterministic. So a CHECK, assertion, domain constraint, generation
+expression or index key part calling it is SQLCODE -103 [ISO/IEC
+9075-2:2023 §11.9 SR5, CR2, §11.4 SR10d, §9.16 SR1am] (RULES.md D133).
 
 ---
 
@@ -4544,7 +4552,7 @@ and subfeature of those taxonomies is not claimed, nor is any part of
 ISO/IEC 9075 whole, and none of those texts defines a package.
 
 INFORMATION_SCHEMA.SQL_FEATURES shows this table, and SQL_PARTS the
-parts: `cargo xtask features` writes their rows from it, and
+parts. `cargo xtask features` writes their rows from it, and
 `cargo xtask verify` fails if they differ (RULES.md D37).
 
 | Feature | Name | Claimed in |
