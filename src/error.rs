@@ -232,9 +232,21 @@ impl fmt::Display for SqlError {
 
 /// The tags that mark, in the source, what no standard governs.
 const TAGS: [&str; 2] = ["[DESIGN]", "[EXTENSION]"];
-/// The standards a citation may name.
-const STANDARDS: [&str; 5] =
-    ["X3.135-1986", "ISO/IEC 9075:1992", "ISO/IEC 9075-2:2023", "ISO/IEC 9075-4:2006 draft", "ISO/IEC 9075-14:2006 draft"];
+/// The standards a citation may name: the SQL standards, and the others
+/// messages cite first, SQL/MM Spatial (either edition's text), SQL/MM
+/// Full-Text, Simple feature access, XQuery and its functions, and XML.
+const STANDARDS: [&str; 10] = [
+    "X3.135-1986",
+    "ISO/IEC 9075:1992",
+    "ISO/IEC 9075-2:2023",
+    "ISO/IEC 9075-4:2006 draft",
+    "ISO/IEC 9075-14:2006 draft",
+    "ISO/IEC 13249-3:2016",
+    "ISO/IEC 13249-2:2002",
+    "OGC 06-104r4",
+    "XQuery",
+    "XML 1.",
+];
 
 /// The rule a message as the source writes it cites first, and its text:
 /// its leading tags dropped, and a leading citation of a standard taken
@@ -341,6 +353,28 @@ mod tests {
         let plain = SqlError::new(Code::Io, "[see below] the disk is full");
         assert_eq!((plain.rule, plain.msg.as_str()), (None, "[see below] the disk is full"));
         assert_eq!(e.described(), "column ID is ambiguous; qualify it [X3.135-1986 §5.7 SR3b]");
+    }
+
+    /// Verifies: [DESIGN] RULES.md R-ERR-2: the rule of each standard a
+    /// message cites first is kept apart, not the SQL standards' alone:
+    /// SQL/MM Spatial of either text, SQL/MM Full-Text, Simple feature
+    /// access, XQuery and its functions, and XML.
+    /// Regression test (R-TEST-7): a message citing a standard not of SQL
+    /// kept its citation in its text, and had no rule.
+    #[test]
+    fn errors_keep_the_rule_of_every_standard_cited() {
+        for rule in [
+            "ISO/IEC 13249-3:2016 §5.1.6 Description 3c",
+            "ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.3",
+            "ISO/IEC 13249-2:2002 §5.1.9",
+            "OGC 06-104r4 §7.2.8",
+            "XQuery §4.11",
+            "XQueryFO §7.6.1.1",
+            "XML 1.1 §2.2",
+        ] {
+            let e = SqlError::new(Code::Data, format!("[EXTENSION] [{rule}] what happened"));
+            assert_eq!((e.rule.as_deref(), e.msg.as_str()), (Some(rule), "what happened"));
+        }
     }
 
     /// Verifies: [X3.135-1986 §3.3, §7.3 GR3b ii] every error sets a negative

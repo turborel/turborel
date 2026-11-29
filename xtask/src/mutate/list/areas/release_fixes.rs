@@ -1,11 +1,12 @@
 //! The mutations of the defects the release review found (R-TEST-9). The
 //! owner `--owner` makes is told once, and Mercator variant B without its
-//! standard parallel is refused.
+//! standard parallel is refused. An error keeps the rule of SQL/MM and
+//! the other standards it cites apart.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 2] = [
+pub const RELEASE_FIXES: [Mutation; 3] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -25,5 +26,18 @@ pub const RELEASE_FIXES: [Mutation; 2] = [
         replacement: "e.m(params.parallel1.unwrap_or_default())",
         integration: &[],
         unit: &["spatial::srs::tests::projections::mercator_variant_b_needs_its_standard_parallel"],
+    },
+    Mutation {
+        name: "spatial-rule-in-message",
+        package: Package::Core,
+        breaks: "an error citing SQL/MM Spatial keeps its citation in its message, and has no rule",
+        file: "src/error.rs",
+        original: "    \"ISO/IEC 13249-3:2016\",\n",
+        replacement: "    \"ISO/IEC 9075:1992\",\n",
+        integration: &[],
+        unit: &[
+            "error::tests::errors_keep_the_rule_of_every_standard_cited",
+            "spatial::curves::fault::tests::faults_carry_their_table_16_states",
+        ],
     },
 ];

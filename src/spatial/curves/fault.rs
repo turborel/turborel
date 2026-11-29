@@ -158,7 +158,7 @@ mod tests {
         assert_eq!(error.code, Code::Data);
         assert_eq!(error.sqlstate().as_str(), "2FF25");
         assert!(error.msg.contains("mixed coordinate dimensions"));
-        assert!(error.msg.contains("§5.1.67"));
+        assert!(error.rule.as_deref().is_some_and(|r| r.ends_with("§5.1.67")), "{:?}", error.rule);
         for kind in [Fault::InvalidArgument, Fault::VectorCount, Fault::DistanceTooLong, Fault::Collinear] {
             assert!(kind.sqlstate().starts_with("2FF"));
             assert_ne!(kind.words(), "");

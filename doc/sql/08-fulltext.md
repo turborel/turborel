@@ -93,7 +93,7 @@ ROLLBACK;
 
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): cannot assign a CHARACTER(15) value to column BODY (FULLTEXT) [ISO/IEC 9075:1992 §13.8 SR6; ISO/IEC 9075:1992 §9.2 SR2] (at character 41)
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-2:2002 §5.1.9] no language is named KLINGON
+turborel: SQLCODE -301 (SQLSTATE 2FF02): no language is named KLINGON [ISO/IEC 13249-2:2002 §5.1.9]
 OK
 ```
 
@@ -190,9 +190,9 @@ SELECT ID FROM ARTICLES WHERE BODY.Contains('KLINGON "river"') = 1;
 ```
 
 ```
-turborel: SQLCODE -301 (SQLSTATE 2FF01): [ISO/IEC 13249-2:2002 §5.3.1 Description 3] expected a word or phrase in double quotes, at character 10 of the search pattern
-turborel: SQLCODE -301 (SQLSTATE 2FF03): [ISO/IEC 13249-2:2002 §6.4.2 Description 2a i] every word of the search pattern is a stop word
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-2:2002 §5.3.1 Description 3c] no language is named KLINGON, at character 1 of the search pattern
+turborel: SQLCODE -301 (SQLSTATE 2FF01): expected a word or phrase in double quotes, at character 10 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3]
+turborel: SQLCODE -301 (SQLSTATE 2FF03): every word of the search pattern is a stop word [ISO/IEC 13249-2:2002 §6.4.2 Description 2a i]
+turborel: SQLCODE -301 (SQLSTATE 2FF02): no language is named KLINGON, at character 1 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3c]
 ```
 
 ### Character string documents *(extension)*
@@ -318,7 +318,7 @@ SELECT TOKENIZE('plain') FROM ARTICLES WHERE ID = 1;
 --------------------------------------------------------------+--------------+--------------
  swim                                                         |         NULL |         NULL
 (1 row)
-turborel: SQLCODE -103 (SQLSTATE 42000): [ISO/IEC 13249-2:2002 §5.1.1] invalid arguments to TOKENIZE (at character 7)
+turborel: SQLCODE -103 (SQLSTATE 42000): invalid arguments to TOKENIZE [ISO/IEC 13249-2:2002 §5.1.1] (at character 7)
 turborel: SQLCODE -103 (SQLSTATE 42000): argument 1 of TOKENIZE, a CHARACTER(5) value, cannot be assigned to its type FULLTEXT [ISO/IEC 9075:1992 §9.2 SR2] (at character 7)
 ```
 
