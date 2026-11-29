@@ -355,7 +355,7 @@ fn mutated_set_clauses_of_a_view_are_refused_14_15() {
     let (_db, a) = boxed();
     refused_by(&a, "UPDATE V SET K.X = 1", "§14.15 SR7b iv, §9.19 SR3] attribute X is set of a value of INTEGER");
     refused_by(&a, "UPDATE V SET B.ZZ = 1", "§9.18 SR10] type A.BX has no attribute ZZ");
-    refused_by(&a, "UPDATE V SET Q.X = 1", "§14.11 SR10] view A.V has no column Q");
+    refused_by(&a, "UPDATE V SET Q.X = 1", "§8.12 SR4] view A.V has no column Q");
     let reads = "UPDATE V SET B.LO.X = 1, B.HI.X = CASE WHEN B IS NULL THEN 0 ELSE 1 END";
     refused(&a, reads, (Code::Unsupported, "0A000", "a later mutated set clause of column B"));
     assert_eq!(query(&a, "SELECT B FROM T"), ["A.BX(A.PT(1, 7), A.PT(2, 7))"]);
