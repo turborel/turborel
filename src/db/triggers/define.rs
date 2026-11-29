@@ -456,7 +456,8 @@ fn of_procedure(params: &Params) -> bool {
 fn refused() -> SqlError {
     SqlError::new(
         Code::SyntaxRule,
-        "[ISO/IEC 9075-2:2023 §11.49 SR13] a triggered action contains only INSERT, UPDATE, DELETE, MERGE, SELECT INTO, CALL and GET DIAGNOSTICS (IA046)",
+        "[ISO/IEC 9075-2:2023 §11.49 SR13] a triggered action contains only INSERT, UPDATE, DELETE, MERGE, SELECT INTO, CALL, \
+         GET DIAGNOSTICS, SQL control statements, and SIGNAL or RESIGNAL (IA046)",
     )
 }
 
