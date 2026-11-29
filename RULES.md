@@ -27989,7 +27989,7 @@ conditional ones left out, a cut with and without its warning, the one
 binding of a type, and vectors of ASCII, of longer folds and of a
 dictionary. The integration tests read the folds row by row and by
 batches, cut and warned of, stored too long, and an index and DISTINCT
-values in order keyed by the full fold. Mutations fold ASCII alone, cut
+values keyed by the full fold. Mutations fold ASCII alone, cut
 nothing, bind no type, bind each call anew and keep a vector's longer
 fold.
 
