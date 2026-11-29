@@ -11,9 +11,9 @@ fn again(m: &Message) -> Message {
     Message::decode(&body).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D167, D279, D282: every message of protocol
+/// Verifies: [DESIGN] RULES.md D167, D279, D282. Every message of protocol
 /// 1, SETTINGS and STATISTICS among them, reads back as framed, its length
-/// first, then its type.
+/// first and then its type.
 #[test]
 fn messages_read_back_as_framed() {
     let hello = Hello {
@@ -49,9 +49,9 @@ fn messages_read_back_as_framed() {
     assert_eq!(state, "22000", "padded to five characters");
 }
 
-/// Verifies: [DESIGN] RULES.md D167, D170: a frame longer than the most
-/// taken is 38T04, unread; one cut short is 38T01; the end between frames
-/// is none; a body of no message, or with bytes after its end, is 38T03.
+/// Verifies: [DESIGN] RULES.md D167, D170. A frame longer than the most
+/// taken is 38T04, unread. One cut short is 38T01. The end between frames
+/// is none. A body of no message, or with bytes after its end, is 38T03.
 #[test]
 fn malformed_frames_are_refused() {
     let state = |e: crate::error::SqlError| e.state.map(|s| s.as_str().to_owned()).unwrap_or_default();

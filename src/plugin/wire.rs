@@ -82,7 +82,7 @@ pub const HOST_CAPABILITIES: [&str; 4] = [BATCH, SQL_CAPABILITY, CANCEL_CAPABILI
 /// What the host tells a program first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hello {
-    /// The protocol's version: 1.
+    /// The protocol's version, 1.
     pub protocol: u32,
     /// The extension's name.
     pub extension: String,
@@ -99,7 +99,7 @@ pub struct Hello {
 /// What a program answers HELLO with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Welcome {
-    /// The protocol's version: 1.
+    /// The protocol's version, 1.
     pub protocol: u32,
     /// The extension's name, as its manifest gives it.
     pub name: String,
@@ -169,10 +169,10 @@ pub enum Message {
         /// The values of its `?`s.
         args: Vec<Value>,
     },
-    /// SETTINGS: the values of the settings the next call runs with, each
+    /// SETTINGS, the values of the settings the next call runs with, each
     /// with its name.
     Settings(Vec<(String, Value)>),
-    /// SQLDONE: the rows of the SQL asked for.
+    /// SQLDONE, the rows of the SQL asked for.
     SqlDone {
         /// The call.
         call: u64,
@@ -186,7 +186,7 @@ pub enum Message {
         /// What it asks the statistics of.
         asked: Asked,
     },
-    /// STATISTICSDONE: the statistics asked for, a table's or an index's
+    /// STATISTICSDONE, the statistics asked for, a table's or an index's
     /// as `payload/statistics.rs` writes them.
     StatisticsDone {
         /// The call.
@@ -234,7 +234,7 @@ impl Message {
         }
     }
 
-    /// Its whole frame: its length, its type and its body.
+    /// Its whole frame, its length, its type and its body.
     ///
     /// # Errors
     ///
@@ -362,7 +362,7 @@ impl Message {
     }
 }
 
-/// ERROR's body: a state of five characters, padded or cut.
+/// ERROR's body, with a state of five characters, padded with `0` or cut.
 fn put_error(out: &mut Vec<u8>, (call, state, message): (u64, &str, &str)) {
     out.put_u64(call);
     let mut bytes = [b'0'; SQLSTATE_BYTES];
@@ -383,18 +383,18 @@ pub fn write_message(to: &mut impl Write, message: &Message) -> Result<()> {
     to.write_all(&frame).and_then(|()| to.flush()).map_err(|e| super::errors::ended(&format!("its input closed: {e}")))
 }
 
-/// The body of the next frame `from` holds, if any: none at its end.
+/// The body of the next frame `from` holds, or none at its end.
 ///
 /// # Errors
 ///
-/// SQLSTATE 38T04 of a frame longer than `max` bytes, which is not read;
-/// 38T01 if the pipe fails or ends within a frame.
+/// SQLSTATE 38T04 of a frame longer than `max` bytes, which is not read,
+/// and 38T01 if the pipe fails or ends within a frame.
 pub fn read_frame(from: &mut impl Read, max: u64) -> Result<Option<Vec<u8>>> {
     let Some(length) = read_length(from, max)? else { return Ok(None) };
     read_body(from, length).map(Some)
 }
 
-/// The length of the next frame `from` holds, if any: none at its end.
+/// The length of the next frame `from` holds, or none at its end.
 ///
 /// # Errors
 ///

@@ -1,6 +1,7 @@
-//! Unit tests of a pool that starts no program: what it refuses before a
-//! process is started, and what it counts (RULES.md R-TEST-1, R-TEST-2).
-//! A pool of a program that runs is `test/integration/plugins.rs`'s.
+//! Unit tests of a pool that starts no program. They cover what it
+//! refuses before a process is started, and what it counts (RULES.md
+//! R-TEST-1, R-TEST-2). A pool of a program that runs is tested in
+//! `test/integration/plugins.rs`.
 
 use super::*;
 use crate::plugin::limits::Told;
@@ -32,11 +33,11 @@ fn state<T>(made: Result<T>) -> String {
     made.err().and_then(|e| e.state).map(|s| s.as_str().to_owned()).unwrap_or_default()
 }
 
-/// Verifies: [DESIGN] RULES.md D173: a pool whose directory is under none
-/// of PLUGINS.DIRECTORIES starts nothing and fails with 38T05; nor does
-/// one whose check of its directory fails, which fails with the check's
-/// error; a program that cannot be started is 38T05, its place freed, so
-/// the next call fails the same and none runs.
+/// Verifies: [DESIGN] RULES.md D173. A pool whose directory is under none
+/// of PLUGINS.DIRECTORIES starts nothing and fails with 38T05. One whose
+/// check of its directory fails starts nothing either, and fails with the
+/// check's error. A program that cannot be started is 38T05 and its place
+/// is freed, so the next call fails the same and none runs.
 #[test]
 fn a_pool_starts_nothing_it_may_not() {
     let dir = scratch("refused");
