@@ -7314,18 +7314,28 @@ runs.
 #### D167. An external plug-in is a process spoken to in protocol 1 over its pipes
 
 A plug-in of another party runs as processes of its own, started with
-`std::process`, never loaded into the database's address space, so a
-crash, a hang or a fault of memory fails its call and nothing else, and
-it may be written in any language (`src/plugin.rs`). The database writes
-to its standard input and reads its standard output in frames, a length
-of four bytes, a type and a body, of nine messages: HELLO, WELCOME, CALL,
-RESULT, ERROR, CANCEL, SHUTDOWN, SQL and SQL_DONE (`plugin/wire.rs`).
-Values cross as ten tags, a value of a type without one in its text form
-(`plugin/values.rs`), and each kind's operations have payloads of their
-own (`plugin/payload.rs`). Its standard error is kept, its last bytes
-told with a failure. The protocol is version 1 and so is every format of
-it. A program reads its pipes on threads `src/threads.rs` starts, as any
-other thread of the database is.
+`std::process` and never loaded into the database's address space
+(`src/plugin.rs`). So a crash, a hang or a fault of memory fails its
+call and nothing else, and a plug-in may be written in any language.
+
+The database writes to the program's standard input and reads its
+standard output in frames (`plugin/wire.rs`). A frame is a length of
+four bytes, a type and a body. There are twelve messages:
+
+- HELLO, WELCOME, CALL, RESULT, ERROR, CANCEL and SHUTDOWN;
+- SQL and SQL_DONE, a statement the program asks the database to run
+  and its answer;
+- SETTINGS, the settings the next call runs with (D282);
+- STATISTICS and STATISTICS_DONE, statistics a call asks of the
+  database and their answer (D279).
+
+Values cross as eleven tags, NULL among them, and a value of a type
+without a tag crosses in its text form (`plugin/values.rs`). Each kind's
+operations have payloads of their own (`plugin/payload.rs`). The
+program's standard error is kept, and its last bytes are told with a
+failure. The protocol is version 1, and so is every format of it. A
+program's pipes are read on threads that `src/threads.rs` starts, as
+every other thread of the database is.
 
 #### D168. An extension is a database object made of its manifest, logged with it
 
@@ -7333,76 +7343,99 @@ CREATE EXTENSION, ALTER EXTENSION ... UPDATE and DROP EXTENSION
 RESTRICT or CASCADE make, replace and drop an extension on the state of
 the session's transaction, as any definition is made
 (`db/extensions.rs`). Its manifest, format 1, is read by SQL's own
-tokens (`parser/manifest.rs`, `plugin/manifest.rs`). The session finds
-and checks the package first (`db/extensions/session.rs`) and logs the
-statement rewritten with what it read, the manifest as the hexadecimal
-of its UTF-8, its directory, signer and digest, so recovery and a
-replica make the extension of the log alone, and a statement that writes
-those clauses itself is refused. The catalog keeps each extension
-(`catalog/extensions.rs`), written in its image after the spatial
-catalog, and the database registers its objects again as it opens,
-starting no process until a call needs one. An extension's lock is a
-name of its own, outside every schema. What calls an extension's object
-depends on it, as on a routine, so DROP RESTRICT is refused while a
-view, generated column, constraint, routine or another extension
-requiring it remains, and CASCADE drops them first.
+tokens (`parser/manifest.rs`, `plugin/manifest.rs`).
+
+The session finds and checks the package first
+(`db/extensions/session.rs`). It logs the statement rewritten with what
+it read, which is the manifest as the hexadecimal of its UTF-8, its
+directory, its signer and its digest. So recovery and a replica make the
+extension from the log alone. A statement that writes those clauses
+itself is refused.
+
+The catalog keeps each extension (`catalog/extensions.rs`), written in
+its image after the spatial catalog. The database registers its objects
+again as it opens, and starts no process until a call needs one. An
+extension's lock is a name of its own, outside every schema.
+
+What calls an extension's object depends on it, as on a routine. So DROP
+RESTRICT is refused while a view, generated column, constraint, routine
+or another extension requiring it remains, and CASCADE drops them first.
 
 #### D169. An extension's objects are bridged onto the interfaces of their kinds
 
 Each object a manifest declares implements the interface its kind
-already has (`plugin/bridge/`), one kind of nineteen, its code a byte of
-CALL (`plugin/manifest.rs`). A function is a `ScalarFunction`, batching
-BATCH rows a call and cancelled with its statement (D44). An aggregate
-is an `AggregateFunction`, its state the program's bytes, which the
-database keeps. A table function is a `TableFunction`, the queries it
-reads run by the statement, and a procedure a `Procedure`, its SQL run
-in the caller's transaction. A metric is a `VectorMetric`, whose many
-distances from one query are one call, so VECTOR_DISTANCE over a batch
-and a DiskANN search batch them, and a model is an `Embedder`. An
-authenticator is found by the server by its mechanism. A backup
-target's scheme is a `TargetProvider` (D166), which a location of that
-scheme opens when no registered provider has it. A partitioning
-strategy is a `PartitionStrategy` (D153), its bounds checked and its
-rows routed by calls (`bridge/partition.rs`). Rankings, quantizers,
-collations, system tables, XQuery functions, types, storage engines,
-index methods, credentials and sinks of events are the kinds of D220 to
-D227, and the points beneath the database are host plug-ins' (D229). Functions are
-registered in the state's own registry, so a transaction rolled back
-leaves none. Metrics, models, rankings and quantizers are held weakly in
-the shared registries and strongly by the state that holds the
-extension, so they go when it does. No two extensions, nor an extension
-and a built-in or registered object, share a name of a kind.
+already has (`plugin/bridge/`). It is of one of twenty-one kinds
+(`manifest::ObjectKind`), whose code is a byte of CALL.
+
+- A function is a `ScalarFunction`, batching BATCH rows a call and
+  cancelled with its statement (D44).
+- An aggregate is an `AggregateFunction`, its state the program's bytes,
+  which the database keeps.
+- A table function is a `TableFunction`, the queries it reads run by the
+  statement.
+- A procedure is a `Procedure`, its SQL run in the caller's transaction.
+- A metric is a `VectorMetric`. Its distances from one query to many
+  vectors are one call, so VECTOR_DISTANCE over a batch and a DiskANN
+  search batch them.
+- A model is an `Embedder`.
+- An authenticator is found by the server by its mechanism.
+- A backup target's scheme is a `TargetProvider` (D166), which a
+  location of that scheme opens when no registered provider has it.
+- A partitioning strategy is a `PartitionStrategy` (D153), its bounds
+  checked and its rows routed by calls (`bridge/partition.rs`).
+- Rankings, quantizers, collations, system tables, XQuery functions,
+  types, storage engines, index methods, credentials and sinks of events
+  are the kinds of D220 to D227.
+- An optimizer rule is the kind of D275, and a language the kind of
+  D328.
+
+The points beneath the database are host plug-ins' (D229).
+
+Functions are registered in the state's own registry, so a transaction
+rolled back leaves none. Metrics, models, rankings and quantizers are
+held weakly in the shared registries and strongly by the state that
+holds the extension, so they go when it does. No two extensions, nor an
+extension and a built-in or registered object, share a name of a kind.
 
 #### D170. A plug-in's processes are pooled, bounded in time and bytes, and restarted after a failure
 
 An extension's pool starts processes as calls need them, at most
 PLUGINS.PROCESSES at once, each greeted by HELLO before its first call
-(`plugin/pool.rs`, `plugin/process.rs`). A start waits for the WELCOME
-while the program runs and its output is open, for PLUGINS.CALL_TIMEOUT_MS
-but never less than the least a start is given (`LEAST_START_MS`), as a
-loaded machine may take long to load and schedule a new program; a
-program silent past it is stopped with SQLSTATE 38T02. A start refused
-because the executable is busy, as it is while a process started by
-another thread at that moment still holds the file open for writing, is
-tried again within the same bound. A process that ends, breaks
-the protocol, runs past PLUGINS.CALL_TIMEOUT_MS or sends more than
+(`plugin/pool.rs`, `plugin/process.rs`).
+
+A start waits for the WELCOME while the program runs and its output is
+open. It waits for PLUGINS.CALL_TIMEOUT_MS, but never less than
+`LEAST_START_MS`, since a loaded machine may take long to load and
+schedule a new program. A program silent past it is stopped with
+SQLSTATE 38T02. A start refused because the executable is busy is tried
+again within the same bound. The file is busy while a process that
+another thread starts at that moment still holds it open for writing.
+
+A process is stopped and its call fails if it ends, breaks the
+protocol, runs past PLUGINS.CALL_TIMEOUT_MS, or sends more than
 PLUGINS.MAX_MESSAGE_BYTES in a message or PLUGINS.MAX_CALL_BYTES in a
-call is stopped and its call fails, and the next call starts another. A
-statement cancelled sends CANCEL and gives the program
-PLUGINS.CANCEL_GRACE_MS to answer before its process is stopped. Each
-frame read is reserved of the memory budget while it is held, and HELLO
-tells the program PLUGINS.MEMORY_BYTES, as capping a process's memory
-would need calls of the operating system the database does not make.
-A program starts in its directory with an environment of PATH and the
-temporary directory alone, and the coverage profile's path when there
-is one, so the measured tests measure the programs they run. A pool dropped, as the last state holding its
-extension is, sends SHUTDOWN and stops its processes.
+call. The next call starts another. A statement cancelled sends CANCEL
+and gives the program PLUGINS.CANCEL_GRACE_MS to answer before its
+process is stopped.
+
+Each frame read is reserved of the memory budget while it is held.
+HELLO tells the program PLUGINS.MEMORY_BYTES, since capping a process's
+memory would need calls of the operating system the database does not
+make.
+
+A program starts in its directory with an environment of the variables
+`process::KEPT_ENVIRONMENT` names alone, when they are set. They are
+PATH, SYSTEMROOT, the temporary directory's TMPDIR, TEMP and TMP, and
+LLVM_PROFILE_FILE, the coverage profile's path, so the measured tests
+measure the programs they run. A pool dropped, as the last state holding
+its extension is, sends SHUTDOWN and stops its processes.
 
 #### D171. Extensions are versioned packages, resolved together and locked per database
 
-An extension's VERSION is a semantic version and REQUIRES names another
-and an npm-style range of its versions, a prerelease taken only when
-asked for (`plugin/package/semver.rs`). Resolution picks the newest
+An extension's VERSION is a semantic version. REQUIRES names another
+extension and a range of its versions, written with the comparators,
+carets, tildes, wildcards and hyphens of semantic version ranges, a
+prerelease taken only when asked for (`plugin/package/semver.rs`). Resolution picks the newest
 versions that meet every range, backtracking where a choice fails, and
 refuses a cycle, a conflict or a package missing with SQLSTATE 38T09
 (`plugin/package/resolve.rs`). CREATE EXTENSION creates the extensions
@@ -7418,13 +7451,16 @@ new version.
 
 #### D172. What a plug-in does is shown, and its errors keep their class
 
-INFORMATION_SCHEMA.EXTENSIONS shows each extension, its version, signer,
-and its processes and calls since the database opened;
-EXTENSION_OBJECTS each object declared; EXTENSION_PACKAGES the lock
-(`system/extensions.rs`). EXPLAIN ends with the plug-in calls a plan
-makes. A program's ERROR keeps its SQLSTATE if of a class a routine may
-raise, 22, 23, 38, 39, 42 or 2F, and is 38000 else; the database's own
-conditions of a plug-in are of subclass 38T (`plugin/errors.rs`).
+INFORMATION_SCHEMA.EXTENSIONS shows each extension, its version, its
+signer, and its processes and calls since the database opened.
+EXTENSION_OBJECTS shows each object declared, and EXTENSION_PACKAGES
+the lock (`system/extensions.rs`). EXPLAIN ends with the plug-in calls a
+plan makes.
+
+A program's ERROR keeps its SQLSTATE if it is of a class a routine may
+raise, 22, 23, 38, 39, 42 or 2F (`errors::KEPT_CLASSES`), and is 38000
+otherwise. The database's own conditions of a plug-in are of subclass
+38T (`plugin/errors.rs`).
 
 #### D173. Only the operator chooses what runs, and packages are checked by digest and signature
 
@@ -7433,17 +7469,20 @@ database's owner, or any user of a database with none, creates, updates
 or drops one, and its directory must be under one of
 PLUGINS.DIRECTORIES as it is loaded and as each process starts.
 PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
-are a node's settings the host gives, which SQL may not set. A package
-is turborel's own archive, format 1: each entry carries its SHA-256
-digest, and an optional Ed25519 signature covers the manifest and every
-path and digest (`plugin/package/archive.rs`). The core makes no
-cryptography (D26), so the host gives it one (`PackageCrypto`, which
-`turborel_protocol::packages` implements on aws-lc-rs), and a package is
-refused without it. A package installs into
-`<first PLUGINS.DIRECTORIES>/<NAME>/<version>/` with its digests and
-signature beside it, checked again each time its program starts; with
-PLUGINS.REQUIRE_SIGNED ON, an unsigned package, or one signed by a key
-not trusted, is refused with 38T08. turborel has no registry, and
+are a node's settings the host gives, which SQL may not set.
+
+A package is turborel's own archive, format 1
+(`plugin/package/archive.rs`). Each entry carries its SHA-256 digest,
+and an optional Ed25519 signature covers the manifest and every path and
+digest. The core makes no cryptography (D26), so the host gives it one
+(`PackageCrypto`, which `turborel_protocol::packages` implements on
+aws-lc-rs), and a package is refused without it.
+
+A package installs into `<first PLUGINS.DIRECTORIES>/<NAME>/<version>/`
+with its digests and signature beside it, checked again each time its
+program starts. With PLUGINS.REQUIRE_SIGNED ON, an unsigned package, or
+one signed by a key not trusted, is refused with 38T08. turborel has no
+registry, and
 neither the server nor the command-line client fetches a package
 (D260).
 
