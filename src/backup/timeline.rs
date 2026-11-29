@@ -107,16 +107,24 @@ pub fn ancestry(target: &Arc<dyn BackupTarget>, timeline: u32, reading: &Reading
         return Ok(Vec::new());
     }
     let bytes = ObjectIn::only(target, &name, reading)?;
-    decode(&bytes).map_err(|e| super::damaged(&name, &e.msg))
+    decode(&bytes, timeline).map_err(|e| super::damaged(&name, &e.msg))
 }
 
-/// The ancestry `bytes` encode.
-fn decode(bytes: &[u8]) -> Result<Ancestry> {
+/// The ancestry `bytes` encode, as the history of `timeline`. A history
+/// that names another timeline is damage, as an object read under another's
+/// name would be.
+fn decode(bytes: &[u8], timeline: u32) -> Result<Ancestry> {
     let mut r = Reader::new(bytes, "a timeline's history");
     if r.u8()? != ARCHIVE_FORMAT {
         return Err(SqlError::new(Code::Corrupt, "[EXTENSION] RULES.md D165: a history of an unknown format"));
     }
-    let _timeline = r.u32()?;
+    let stored = r.u32()?;
+    if stored != timeline {
+        return Err(SqlError::new(
+            Code::Corrupt,
+            format!("[EXTENSION] RULES.md D165: the history of timeline {timeline} is that of timeline {stored}"),
+        ));
+    }
     let mut ancestors = Vec::new();
     for _ in 0..r.u32()? {
         ancestors.push((r.u32()?, Lsn(r.u64()?)));
@@ -161,7 +169,20 @@ mod tests {
         bytes.put_u32(1);
         bytes.put_u32(1);
         bytes.put_u64(7);
-        assert_eq!(decode(&bytes).unwrap(), vec![(1, Lsn(7))]);
+        assert_eq!(decode(&bytes, 3).unwrap(), vec![(1, Lsn(7))]);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D165, a history names its timeline.
+    /// One read as another timeline's history is refused as damage
+    /// (SQLCODE -916). It was once taken, the timeline it stores never
+    /// read.
+    #[test]
+    fn a_history_of_another_timeline_is_refused() {
+        let mut bytes = vec![ARCHIVE_FORMAT];
+        bytes.put_u32(3);
+        bytes.put_u32(0);
+        assert_eq!(decode(&bytes, 3).unwrap(), Vec::new());
+        assert_eq!(decode(&bytes, 4).unwrap_err().code, Code::Corrupt);
     }
 
     /// Verifies: [EXTENSION] RULES.md D165, the archive's timelines. The
