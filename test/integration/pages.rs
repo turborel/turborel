@@ -68,6 +68,11 @@ fn offset(id: u64) -> u64 {
     HEADER + id * u64::from(PAGE)
 }
 
+/// The `len` bytes at `at`, as a range of a file read whole.
+fn range(at: u64, len: u64) -> std::ops::Range<usize> {
+    usize::try_from(at).unwrap()..usize::try_from(at + len).unwrap()
+}
+
 fn file_len(path: &Path) -> u64 {
     std::fs::metadata(path).unwrap().len()
 }
@@ -329,7 +334,8 @@ fn a_torn_meta_slot_falls_back_to_the_other() {
 /// header's fields lie in a 4 KiB sector of their own. So when the whole
 /// sector of the current slot is torn, as a drive of 4 KiB sectors may
 /// tear it, opening reads the header and the other slot, and uses the
-/// previous record.
+/// previous record. A tear comes as the slot is written, before the sync
+/// frees the trunk page of the previous record, so that page is whole.
 ///
 /// Regression test (R-TEST-7). The slots once sat at 1024 and 2048, in
 /// the header's sector, so a torn write of that sector left neither.
@@ -341,11 +347,15 @@ fn a_torn_sector_of_one_meta_slot_leaves_the_other() {
     pager.allocate(10);
     pager.write(PageId(9), b"last").unwrap();
     pager.free(&[Extent { start: PageId(1), count: 4 }]).unwrap();
-    // Sequence 1, in slot 1; then sequence 2, in slot 0.
+    // Sequence 1, in slot 1, its trunk page 1; then sequence 2, in slot 0,
+    // its trunk page 0. The second sync zeroes page 1 once slot 0 is
+    // durable, so page 1 is put back as a crash in that write leaves it.
     pager.sync(Durability::Full).unwrap();
+    let trunk = std::fs::read(&path).unwrap().get(range(offset(1), u64::from(PAGE))).unwrap().to_vec();
     pager.free(&[one(0)]).unwrap();
     pager.sync(Durability::Full).unwrap();
     drop(pager);
+    overwrite(&path, offset(1), &trunk);
     let [current, _] = META_AT;
     let sector = current - current % 4096;
     overwrite(&path, sector, &[0xA5; 4096]);
