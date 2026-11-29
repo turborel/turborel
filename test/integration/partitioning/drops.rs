@@ -11,7 +11,7 @@ use super::sales;
 /// tree; neither while a foreign key references the tree.
 #[test]
 fn partitions_and_trees_are_dropped() {
-    let (db, s) = sales();
+    let (_db, s) = sales();
     exec(&s, "INSERT INTO SALES VALUES (1, DATE '2025-03-01', 10), (2, DATE '2026-03-01', 20)").unwrap();
     exec(&s, "COMMIT").unwrap();
     exec(&s, "DROP TABLE S2025 CASCADE").unwrap();
@@ -28,7 +28,6 @@ fn partitions_and_trees_are_dropped() {
     exec(&s, "COMMIT").unwrap();
     assert_eq!(exec(&s, "SELECT ID FROM S2026"), Err(Code::Syntax));
     assert_eq!(sorted(&s, "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.PARTITIONS"), Vec::<String>::new());
-    let _ = db;
 }
 
 /// Verifies: [EXTENSION] RULES.md D155. MERGE into a partitioned table

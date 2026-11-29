@@ -36,9 +36,9 @@ fn database(dir: &std::path::Path, budget: usize, make: bool) -> (Database, Open
     db.set_setting("MEMORY.BUDGET_BYTES", &number(budget)).unwrap();
     db.set_setting("STORAGE.POOL_BYTES", &number(1 << 20)).unwrap();
     let opened = db.open_files(&after_crash(), dir, &OpenOptions::default()).unwrap();
-    let _ = db.create_user("OWNER", b"x");
-    let _ = db.set_owner("OWNER");
     if make {
+        db.create_user("OWNER", b"x").unwrap();
+        db.set_owner("OWNER").unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, R INTEGER, V CHARACTER(100))").unwrap();
         let s = db.session("A");
         let values: Vec<String> = (0..ROWS).map(|k| format!("({k}, 0, 'v')")).collect();

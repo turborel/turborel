@@ -2,7 +2,7 @@
 
 use turborel::error::Code;
 
-use crate::common::{exec, failed, sorted};
+use crate::common::{exec, sorted};
 
 use super::sales;
 
@@ -47,5 +47,4 @@ fn tables_are_attached_and_detached() {
     assert_eq!(sorted(&s, "SELECT ID FROM SALES"), Vec::<String>::new());
     assert_eq!(sorted(&s, "SELECT ID FROM OLD"), ["7"]);
     assert_eq!(db.index_entries("BY_AMOUNT_OLD").unwrap(), 1);
-    let _ = failed;
 }
