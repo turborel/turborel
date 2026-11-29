@@ -1,6 +1,6 @@
-//! GREATEST and LEAST [ISO/IEC 9075-2:2023 §6.15]: of their arguments,
-//! each cast to the result type as it is bound, the greatest or the least,
-//! compared under the collation they are ordered by.
+//! GREATEST and LEAST [ISO/IEC 9075-2:2023 §6.15]. Each gives the greatest
+//! or the least of its arguments, each cast to the result type as it is
+//! bound, compared under the collation they are ordered by.
 
 use std::cmp::Ordering;
 
@@ -28,7 +28,7 @@ pub struct GreatestOrLeast {
 }
 
 impl GreatestOrLeast {
-    /// What `v` is ordered by: its sort key under the collation, else
+    /// What `v` is ordered by. That is its sort key under the collation, else
     /// itself.
     fn key(&self, v: &Value) -> Result<Value> {
         self.collation.as_ref().map_or_else(|| Ok(v.clone()), |c| c.sort_key(v))
@@ -44,15 +44,15 @@ impl ScalarFunction for GreatestOrLeast {
         Ok(self.result.clone())
     }
 
-    /// \[GR1\] Null if any argument is; else \[GR2, GR3\] the first argument
+    /// \[GR1\] Null if any argument is. Else \[GR2, GR3\] the first argument
     /// R that is >= (of GREATEST) or <= (of LEAST) every other, so of two
-    /// equal the first; null if none is, which of values each comparable
-    /// with each happens of rows alone, whose fields may be null.
+    /// equal ones the first. Null if none is. Of values each comparable with
+    /// each, that happens only of rows, whose fields may be null.
     fn call(&self, args: &[Value]) -> Result<Value> {
         if args.iter().any(Value::is_null) {
             return Ok(Value::Null);
         }
-        // [GR2, GR3] of rows, the one that is >= (or <=) each as the
+        // [GR2, GR3] Of rows, the one that is >= (or <=) each as the
         // comparison of rows has it [§8.2 GR7], else null.
         if let Some(Value::Row(_)) = args.first() {
             let op = if self.greatest { CompOp::Ge } else { CompOp::Le };

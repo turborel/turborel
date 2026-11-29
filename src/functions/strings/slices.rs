@@ -1,5 +1,5 @@
 //! \[DESIGN\] SUBSTRING over a vector of character strings (RULES.md
-//! D363, D1126, `ScalarFunction::eval_batch`): of a start and a length
+//! D363, D1126, `ScalarFunction::eval_batch`). Of a start and a length
 //! that are constants, each string's slice is copied from the vector's
 //! text into the result's, no value made of a row. A dictionary's entries
 //! are sliced once each, while they are no more than the rows, and the
@@ -7,10 +7,10 @@
 //! string [ISO/IEC 9075:1992 §6.7 GR1], as `span` places it.
 //!
 //! A vector whose call could raise an error, or give a null of a string
-//! not null, gives none, and its rows are then called one by one: a null
-//! start or length, a negative length [§6.7 GR1d], and, counted in
-//! octets, a string not of one octet a character, whose cut characters
-//! the call leaves out.
+//! not null, gives none, and its rows are then called one by one. That is
+//! a vector of a null start or length, of a negative length [§6.7 GR1d],
+//! or, counted in octets, of a string not of one octet a character, whose
+//! cut characters the call leaves out.
 
 use std::sync::Arc;
 
@@ -21,7 +21,7 @@ use crate::storage::{Coded, Column, Texts};
 use crate::value::{CharUnits, Value};
 
 /// SUBSTRING, counted in `units`, of `args`, a vector of strings, a
-/// start and, if written, a length: none unless the start and the length
+/// start and, if written, a length. None unless the start and the length
 /// are constants no row's call raises an error of.
 pub(super) fn of_vector(units: Option<CharUnits>, args: &[Arg<'_>]) -> Option<Result<Column>> {
     let (Arg::Column(Column::Texts(texts)), positions) = args.split_first()? else { return None };
@@ -51,9 +51,9 @@ pub(super) fn of_vector(units: Option<CharUnits>, args: &[Arg<'_>]) -> Option<Re
     Some(Ok(Column::Texts(made)))
 }
 
-/// The slice of each string of `texts` by `positions`, the start and the
-/// length and whether they count octets, a null's empty and null still:
-/// none if `slice_of` gives none of one.
+/// The slice of each string of `texts` by `given`, the start and the
+/// length, and by whether they count octets. A null's slice is empty and
+/// still null. None if `slice_of` gives none of one.
 fn sliced(texts: &Texts, (given, octets): (&[Value], bool)) -> Option<Texts> {
     let rows = texts.len();
     let (mut text, mut ends) = (String::new(), Vec::with_capacity(rows));
@@ -67,10 +67,10 @@ fn sliced(texts: &Texts, (given, octets): (&[Value], bool)) -> Option<Texts> {
 }
 
 /// [ISO/IEC 9075:1992 §6.7 GR1] The slice of `s` that SUBSTRING gives of
-/// the positions `given`: of a string of one octet a character its
-/// octets, of another its characters, found by their places; none if the
-/// positions give none, or it is counted in `octets` and is not of one
-/// octet a character.
+/// the positions `given`. Of a string of one octet a character they count
+/// its octets, and of another its characters, found by their places. None
+/// if the positions give none, or if it is counted in `octets` and is not
+/// of one octet a character.
 fn slice_of<'s>(s: &'s str, given: &[Value], octets: bool) -> Option<&'s str> {
     if s.is_ascii() {
         let (from, to) = span(given, length_of(s.len())).ok()??;
@@ -84,7 +84,7 @@ fn slice_of<'s>(s: &'s str, given: &[Value], octets: bool) -> Option<&'s str> {
     s.get(octet(from)..octet(to))
 }
 
-// Unit tests: each slice against the call's, of plain strings and of a
+// Unit tests of each slice against the call's, of plain strings and of a
 // dictionary's (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -128,8 +128,8 @@ mod tests {
     const STRINGS: [&str; 6] = ["13-702-694-4520", "", "null", "é", "naïve café", "ab"];
 
     /// Verifies: [ISO/IEC 9075:1992 §6.7 GR1] SUBSTRING over a vector
-    /// gives each row what its call gives: of starts before, in and past
-    /// the string, with a length and with none, of strings of one octet a
+    /// gives each row what its call gives. That holds of starts before, in
+    /// and past the string, with a length and with none, of strings of one octet a
     /// character and of others, an empty one and a null (RULES.md D1126).
     #[test]
     fn a_vector_s_slices_are_its_rows_calls() {
@@ -149,9 +149,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1126: a dictionary's entries are
+    /// Verifies: [DESIGN] RULES.md D1126, a dictionary's entries are
     /// sliced once each and its rows keep their codes, while the entries
-    /// are no more than the rows; of more entries each row is sliced.
+    /// are no more than the rows. Of more entries each row is sliced.
     #[test]
     fn a_dictionary_s_entries_are_sliced_once() {
         let entries = Arc::new(Texts::new("13-131-2".into(), vec![4, 8], None));
@@ -168,10 +168,10 @@ mod tests {
     }
 
     /// Verifies: [ISO/IEC 9075:1992 §6.7 GR1d] a vector gives none, so its
-    /// rows are called one by one, of a negative length, which raises an
-    /// error but of a null string; of a null position; of a position not
-    /// a constant; and, counted in octets, of a string of a character of
-    /// two octets, whose cut characters the call leaves out (RULES.md
+    /// rows are called one by one. It does so of a negative length, which
+    /// raises an error but of a null string, of a null position, of a
+    /// position not a constant, and, counted in octets, of a string of a
+    /// character of two octets, whose cut characters the call leaves out (RULES.md
     /// D1126). Counted in octets a string of one octet a character is
     /// sliced.
     #[test]

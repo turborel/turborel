@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.33] `<character overlay function>` and `<binary
-//! overlay function>` (Feature T312): OVERLAY(CV PLACING RS FROM SP \[FOR
-//! SL\] \[USING units\]), called with CV, RS, SP and, if written, SL. It
+//! overlay function>` (Feature T312), OVERLAY(CV PLACING RS FROM SP \[FOR
+//! SL\] \[USING units\]). It is called with CV, RS, SP and, if written, SL. It
 //! is SUBSTRING and concatenation \[SR17c, SR23c\], so it is made of them,
 //! of their types and values, and of a large object it slices and joins,
 //! copying nothing (RULES.md D79).
@@ -24,15 +24,16 @@ pub(super) struct Overlay {
     pub(super) units: Option<CharUnits>,
 }
 
-/// `n` as an integer value; null if none.
+/// `n` as an integer value, null if none.
 fn integer_value(n: Option<i128>) -> Value {
     n.map_or(Value::Null, |n| Value::Exact(Decimal::new(n, 0)))
 }
 
 impl Overlay {
-    /// \[SR17b, SR23b\] SL: as written, else the length of RS, in the units
-    /// written after USING (\[DESIGN\] SR17b says CHAR_LENGTH(RS), which
-    /// is in characters, but SUBSTRING then counts octets); null if RS is.
+    /// \[SR17b, SR23b\] SL as written, else the length of RS, in the units
+    /// written after USING. It is null if RS is. \[DESIGN\] SR17b says
+    /// CHAR_LENGTH(RS), which is in characters, but SUBSTRING then counts
+    /// octets.
     fn replaced_length(&self, rs: &Value, written: Option<&Value>) -> Result<Value> {
         if let Some(sl) = written {
             return Ok(sl.clone());
@@ -72,7 +73,7 @@ impl ScalarFunction for Overlay {
         for t in args.get(2..).unwrap_or_default() {
             integer(OVERLAY, t)?;
         }
-        // [SR17a, SR23a] two character strings or two binary strings, as
+        // [SR17a, SR23a] Two character strings or two binary strings, as
         // the formats say.
         if let (Some(x), Some(y)) = (shape(cv), shape(rs))
             && x.kind != y.kind
@@ -92,17 +93,17 @@ impl ScalarFunction for Overlay {
         Concatenation.return_type(&[left, cut])
     }
     /// [ISO/IEC 9075:1992 §17.6 GR5c] The start and the length
-    /// NUMERIC(P, 0), P the greatest precision, as SUBSTRING's; a string
-    /// beside the other as `||`'s operand.
+    /// are NUMERIC(P, 0), P the greatest precision, as SUBSTRING's are. A
+    /// string beside the other is typed as `||`'s operand.
     fn parameter_type(&self, position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
         if position > 1 {
             return Some(ParameterType::Of(DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }));
         }
         beside(position, args)
     }
-    /// \[GR3, GR17; §6.32 GR2, GR3\] As SUBSTRING and `||` give it: null if
-    /// any operand is; SQLSTATE 22011 if SP is less than 1, as the length
-    /// of the first SUBSTRING is SP - 1.
+    /// \[GR3, GR17; §6.32 GR2, GR3\] As SUBSTRING and `||` give it. It is
+    /// null if any operand is. It is SQLSTATE 22011 if SP is less than 1,
+    /// as the length of the first SUBSTRING is SP - 1.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let ([cv, rs, sp] | [cv, rs, sp, _]) = args else {
             return fail(Code::Api, "[DESIGN] OVERLAY takes a string, a string and positions");

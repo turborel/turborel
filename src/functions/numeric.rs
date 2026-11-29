@@ -1,22 +1,23 @@
 //! The numeric value functions of Feature T621 [ISO/IEC 9075-2:2023
-//! §6.31]: `<natural logarithm>` LN, `<exponential function>` EXP, `<power
-//! function>` POWER, `<square root>` SQRT, `<floor function>` FLOOR and
-//! `<ceiling function>` CEIL or CEILING; the `<absolute value
-//! expression>` ABS and the `<modulus expression>` MOD of Feature T441
-//! (`numeric/modulus.rs`); and the `<trigonometric
+//! §6.31]. They are `<natural logarithm>` LN, `<exponential function>`
+//! EXP, `<power function>` POWER, `<square root>` SQRT, `<floor function>`
+//! FLOOR and `<ceiling function>` CEIL or CEILING. Beside them are the
+//! `<absolute value expression>` ABS and the `<modulus expression>` MOD of
+//! Feature T441 (`numeric/modulus.rs`). Last are the `<trigonometric
 //! function>`s of Feature T622, the `<general logarithm function>` LOG of
 //! T623 and the `<common logarithm>` LOG10 of T624 (`numeric/trig.rs`).
 //! Their names are no key words of SQL-92, so the parser reads each before
-//! "(" as the function (`parser/numeric.rs`); each is registered, so the
+//! "(" as the function (`parser/numeric.rs`). Each is registered, so the
 //! binder finds it by name.
 //!
 //! \[DESIGN\] Of exact and approximate operands LN, EXP, POWER and SQRT
 //! are found in double precision, and their result is DOUBLE PRECISION
 //! (IV146, IV148, IV150). Of a DECFLOAT operand the result is DECFLOAT(34)
-//! (IV145, IV147, IV149): SQRT is found to its 34 digits, LN, EXP and
-//! POWER in double precision through the operand's decimal exponent, so
-//! a value past the range of a double is still taken, and are kept to
-//! 16 digits, what double precision holds (`numeric/decimal.rs`).
+//! (IV145, IV147, IV149). SQRT is found to its 34 digits. LN, EXP and
+//! POWER are found in double precision through the operand's decimal
+//! exponent, so a value past the range of a double is still taken. They
+//! are kept to 16 digits, which is what double precision holds
+//! (`numeric/decimal.rs`).
 
 use std::cmp::Ordering;
 
@@ -50,12 +51,12 @@ pub const CEILING: &str = "CEILING";
 pub const CEIL: &str = "CEIL";
 
 /// The double precision result of LN, EXP, POWER and SQRT (IV146, IV148,
-/// IV150): FLOAT(53), as SUM's approximate result.
+/// IV150). It is FLOAT(53), as SUM's approximate result is.
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::Float };
 /// The DECFLOAT result of LN, EXP, POWER and SQRT of a DECFLOAT operand
 /// (IV145, IV147, IV149).
 const DECFLOAT: DataType = DataType::DecFloat { precision: MAX_DECFLOAT_PRECISION };
-/// The exponent of SQRT as a power [§6.31 SR19]: 0.5.
+/// The exponent of SQRT as a power [§6.31 SR19], 0.5.
 const ONE_HALF: f64 = 0.5;
 
 /// Which of the functions it is.
@@ -134,7 +135,7 @@ impl Numeric {
         }
     }
 
-    /// How many operands it takes: POWER, MOD and LOG two, the others one.
+    /// How many operands it takes. POWER, MOD and LOG take two, the others one.
     pub fn operands(self) -> usize {
         if matches!(self, Numeric::Power | Numeric::Mod | Numeric::Log) { 2 } else { 1 }
     }
@@ -243,8 +244,8 @@ impl ScalarFunction for Numeric {
 }
 
 /// [§6.31 SR12] The type of MOD of operands of `types`, each exact of
-/// scale 0 or DECFLOAT: DECFLOAT(34) if one is, `decimal` (IV140), else
-/// the divisor's.
+/// scale 0 or DECFLOAT. It is DECFLOAT(34) if one is, `decimal` (IV140),
+/// else the divisor's.
 fn modulus_type(types: &[DataType], decimal: bool) -> Result<DataType> {
     let allowed = |t: &&DataType| matches!(t, DataType::Exact { scale: 0, .. } | DataType::DecFloat { .. });
     if let Some(t) = types.iter().find(|t| !allowed(t)) {
@@ -282,11 +283,11 @@ fn sign(v: &Value) -> Result<Ordering> {
     compare(v, &Value::Exact(Decimal::new(0, 0))).map_or_else(|| fail(Code::Api, format!("[DESIGN] {v} is not a number")), Ok)
 }
 
-/// [§6.31 GR8] ABS: `v` if it is not below 0 \[GR8b\], else −`v`
-/// \[GR8c\]. −N is a value of N's type, so GR8c's 22003 is never raised:
-/// an exact type here is of a decimal precision, as many digits either
-/// side of 0, which an `i128` holds negated; an approximate and a
-/// decimal floating-point type are as wide either side (RULES.md D333).
+/// [§6.31 GR8] ABS, `v` if it is not below 0 \[GR8b\], else −`v`
+/// \[GR8c\]. −N is a value of N's type, so GR8c's 22003 is never raised.
+/// An exact type here is of a decimal precision, as many digits either
+/// side of 0, which an `i128` holds negated. An approximate and a decimal
+/// floating-point type are as wide either side (RULES.md D333).
 fn absolute(v: &Value) -> Result<Value> {
     if sign(v)? != Ordering::Less {
         return Ok(v.clone());
@@ -300,7 +301,7 @@ fn absolute(v: &Value) -> Result<Value> {
     Ok(Value::Approx(-double(v)?))
 }
 
-/// [§6.31 GR12] LN: 2201E of 0 or below, else the natural logarithm.
+/// [§6.31 GR12] LN, 2201E of 0 or below, else the natural logarithm.
 fn natural_logarithm(v: &Value) -> Result<Value> {
     if sign(v)? != Ordering::Greater {
         return fail_with(
@@ -315,7 +316,7 @@ fn natural_logarithm(v: &Value) -> Result<Value> {
     finite(double(v)?.ln(), "§6.31 GR12c")
 }
 
-/// [§6.31 GR13] EXP: e raised to the power `v`, 22003 if out of range.
+/// [§6.31 GR13] EXP, e raised to the power `v`, 22003 if out of range.
 fn exponential(v: &Value) -> Result<Value> {
     if let Value::DecFloat(d) = v {
         return decimal::exp10(d.to_f64() * std::f64::consts::LOG10_E).map_or_else(|| out_of_range("§6.31 GR13b"), Ok);
@@ -323,8 +324,8 @@ fn exponential(v: &Value) -> Result<Value> {
     finite(double(v)?.exp(), "§6.31 GR13b")
 }
 
-/// [§6.31 SR19] SQRT ( NVE ), POWER ( NVE, 0.5 ): of a DECFLOAT, found
-/// to its 34 digits.
+/// [§6.31 SR19] SQRT ( NVE ), which is POWER ( NVE, 0.5 ). Of a DECFLOAT
+/// it is found to its 34 digits.
 fn square_root_of(v: &Value) -> Result<Value> {
     let Value::DecFloat(d) = v else { return power(v, &Value::Approx(ONE_HALF), false) };
     if sign(v)? == Ordering::Less {
@@ -349,8 +350,8 @@ fn power(base: &Value, exponent: &Value, decimal: bool) -> Result<Value> {
         (Ordering::Greater, _) => false,
     };
     let magnitude = if decimal {
-        // A whole exponent, by products, each of 34 digits: so POWER (-2,
-        // 3) is -8; else through the base's logarithm.
+        // A whole exponent is raised by products, each of 34 digits, so
+        // POWER (-2, 3) is -8. Any other goes through the base's logarithm.
         if let Some(raised) = decimal::whole_power(base, exponent) {
             return raised.map(Value::DecFloat);
         }
@@ -364,15 +365,15 @@ fn power(base: &Value, exponent: &Value, decimal: bool) -> Result<Value> {
     Ok(magnitude)
 }
 
-/// Whether the number `v` equals an exact number of scale 0: if it does,
-/// whether that is odd; none if it does not.
+/// Whether the number `v` equals an exact number of scale 0. If it does,
+/// it gives whether that is odd, and none if it does not.
 fn whole(v: &Value) -> Result<Option<bool>> {
     if let Value::Exact(Decimal { units, scale }) = v {
         let unit = pow10(*scale).unwrap_or(i128::MAX);
         return Ok((units.checked_rem(unit) == Some(0)).then(|| units.checked_div(unit).is_some_and(|w| w.checked_rem(2) != Some(0))));
     }
-    // Its coefficient has no trailing zeros: of a positive exponent it is
-    // a multiple of 10, even.
+    // Its coefficient has no trailing zeros. So of a positive exponent it
+    // is a multiple of 10, which is even.
     if let Value::DecFloat(d) = v {
         return Ok(match d.exponent().cmp(&0) {
             Ordering::Less => None,
@@ -380,13 +381,13 @@ fn whole(v: &Value) -> Result<Option<bool>> {
             Ordering::Greater => Some(false),
         });
     }
-    // A double past 2^53 is even: its last bit is above the units.
+    // A double past 2^53 is even, because its last bit is above the units.
     let f = double(v)?;
     Ok((compare(&Value::Approx(f.fract()), &Value::Approx(0.0)) == Some(Ordering::Equal))
         .then(|| compare(&Value::Approx(f.rem_euclid(2.0)), &Value::Approx(1.0)) == Some(Ordering::Equal)))
 }
 
-/// [§6.31 GR15, GR16] FLOOR, or CEILING if `up`: the greatest whole
+/// [§6.31 GR15, GR16] FLOOR, or CEILING if `up`. It is the greatest whole
 /// number not above `v`, or the least not below it, exact of an exact
 /// `v`.
 fn rounded(v: &Value, up: bool) -> Result<Value> {
@@ -404,7 +405,7 @@ fn rounded(v: &Value, up: bool) -> Result<Value> {
     finite(if up { f.ceil() } else { f.floor() }, why)
 }
 
-// Unit tests: each rule of §6.31 GR12 to GR16, of each type (RULES.md
+// Unit tests of each rule of §6.31 GR12 to GR16, of each type (RULES.md
 // R-TEST-2).
 #[cfg(test)]
 mod tests;

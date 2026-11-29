@@ -8,7 +8,7 @@ use crate::value::lob::{LobKind, MAX_LOB_LENGTH};
 use crate::value::{CharUnits, DOUBLE_PRECISION, Decimal, MAX_EXACT_PRECISION, Spelled};
 use std::sync::Arc;
 
-/// NUMERIC(18, 0).
+/// NUMERIC(38, 0), of the greatest precision.
 const WHOLE: DataType = DataType::Exact { precision: MAX_EXACT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 /// DOUBLE PRECISION.
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::Float };
@@ -31,10 +31,10 @@ fn part(func: &AggregateRef, result: &DataType, values: &[Value]) -> Value {
     acc.finish().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D341: a part of COUNT is its state, and
-/// parts merged count every value; a part of a sum of approximate
-/// numbers, which writes no state, is its result, which the merge gives;
-/// of no part, the function's result of no value.
+/// Verifies: [DESIGN] RULES.md D341, a part of COUNT is its state, and
+/// parts merged count every value. A part of a sum of approximate numbers,
+/// which writes no state, is its result, which the merge gives. Of no part
+/// the merge gives the function's result of no value.
 #[test]
 fn parts_merge_by_state_or_give_their_result() {
     let count = AggregateRef(Arc::new(Count));
@@ -51,8 +51,8 @@ fn parts_merge_by_state_or_give_their_result() {
     assert_eq!(shown(&whole.finish().unwrap()), shown(&Value::Approx(0.75)));
 }
 
-/// Verifies: [DESIGN] RULES.md D341: a part is given a vector, integers,
-/// rows and states as the function is; its state is the function's.
+/// Verifies: [DESIGN] RULES.md D341, a part is given a vector, integers,
+/// rows and states as the function is. Its state is the function's.
 #[test]
 fn a_part_is_fed_as_its_function() {
     let count = AggregateRef(Arc::new(Count));
@@ -70,9 +70,10 @@ fn a_part_is_fed_as_its_function() {
     assert_eq!(shown(&merged.finish().unwrap()), shown(&int(14)));
 }
 
-/// Verifies: [DESIGN] RULES.md D341: the merge's own state is a result
-/// it holds or its function's state, taken in again as a part; robustness:
-/// a value not a part, or a part of no kind, is refused (SQLCODE -916).
+/// Verifies: [DESIGN] RULES.md D341, the merge's own state is a result
+/// it holds or its function's state, taken in again as a part. As to
+/// robustness, a value not a part, or a part of no kind, is refused
+/// (SQLCODE -916).
 #[test]
 fn a_merge_writes_what_it_takes_and_refuses_others() {
     let sum = AggregateRef(Arc::new(Sum));
@@ -96,8 +97,8 @@ fn a_merge_writes_what_it_takes_and_refuses_others() {
     assert_eq!(counted.merge(&[]).unwrap_err().code, Code::Corrupt);
 }
 
-/// Verifies: [DESIGN] RULES.md D341: a function writing its state is
-/// split by it; one writing none by its result, unless that may be a
+/// Verifies: [DESIGN] RULES.md D341, a function writing its state is
+/// split by it, and one writing none by its result, unless that may be a
 /// value a table keeps apart, which it is not split by at all. The parts'
 /// functions name themselves and their types.
 #[test]

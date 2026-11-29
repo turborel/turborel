@@ -1,5 +1,5 @@
-//! Unit tests of the octet LIKE function (`octet_like.rs`): its operands
-//! of binary large objects, and its refusals.
+//! Unit tests of the octet LIKE function (`octet_like.rs`). They cover its
+//! operands of binary large objects, and its refusals.
 
 use super::*;
 use crate::value::Binary;
@@ -14,10 +14,10 @@ fn blob(b: &[u8]) -> Value {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.5 GR4] [DESIGN] RULES.md D79, an
-/// octet LIKE of binary large objects: a match value, pattern and escape
-/// octet each a BLOB match as binary strings do, one if they match, zero
-/// if not, null if one is null; the function shows its name and is of a
-/// SMALLINT.
+/// octet LIKE of binary large objects. A match value, pattern and escape
+/// octet each a BLOB match as binary strings do. The call is one if they
+/// match, zero if not, and null if one is null. The function shows its
+/// name and is of a SMALLINT.
 #[test]
 fn large_objects_match_as_binary_strings() {
     let like = |args: &[Value]| OctetLike.call(args).unwrap().to_string();
@@ -30,7 +30,7 @@ fn large_objects_match_as_binary_strings() {
 }
 
 /// Verifies: [DESIGN] RULES.md D79, a pattern of a large object is held
-/// whole up to a chunk: a longer one is refused with SQLCODE -900; an
+/// whole up to a chunk. A longer one is refused with SQLCODE -900. An
 /// operand not a binary string, or a call without a pattern, is a fault
 /// of the binding, SQLCODE -910.
 #[test]

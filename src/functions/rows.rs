@@ -9,7 +9,7 @@ use crate::value::{DataType, Value};
 const ROW: &str = "ROW";
 const FIELD: &str = "FIELD";
 
-/// [ISO/IEC 9075-2:2023 §7.1 GR3b] `<explicit row value constructor>`: a
+/// [ISO/IEC 9075-2:2023 §7.1 GR3b] `<explicit row value constructor>`, a
 /// row of its values.
 pub struct RowOf(pub DataType);
 
@@ -29,8 +29,8 @@ impl ScalarFunction for RowOf {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.16 GR2] `<field reference>`: the field at
-/// position `.1`, from 0, of type `.0`; null of a null row.
+/// [ISO/IEC 9075-2:2023 §6.16 GR2] `<field reference>`, the field at
+/// position `.1`, from 0, of type `.0`. It is null of a null row.
 pub struct FieldOf(pub DataType, pub usize);
 
 impl ScalarFunction for FieldOf {

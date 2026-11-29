@@ -2,9 +2,10 @@
 //! logarithm function>` LOG of Feature T623 and the `<common logarithm>`
 //! LOG10 of Feature T624 [ISO/IEC 9075-2:2023 §6.31 GR10, GR11, SR15].
 //!
-//! \[DESIGN\] Each is found in double precision, as LN is. Of a DECFLOAT
-//! operand through its decimal exponent where that keeps a value past a
-//! double's range (the logarithms), kept to the 16 digits a double holds.
+//! \[DESIGN\] Each is found in double precision, as LN is. The logarithms
+//! of a DECFLOAT operand go through its decimal exponent, which keeps a
+//! value past a double's range. A DECFLOAT result is kept to the 16 digits
+//! a double holds.
 //! LOG is the quotient of the base-10 logarithms of its argument and its
 //! base, so a power of 10 or of 2 comes out a whole number (RULES.md
 //! D331).
@@ -40,8 +41,8 @@ pub const LOG10: &str = "LOG10";
 
 /// [§6.31 SR15] The base LOG10 is LOG of.
 const TEN: i128 = 10;
-/// [§6.31 GR10b i 1, ii 1] The least value ASIN and ACOS take; 1 the
-/// greatest.
+/// [§6.31 GR10b i 1, ii 1] The least value ASIN and ACOS take. The
+/// greatest is 1.
 const LEAST_SINE: i128 = -1;
 
 /// [§6.31] A `<trigonometric function name>`.
@@ -109,8 +110,8 @@ fn equals(v: &Value, n: i128) -> bool {
     compare(v, &whole(n)) == Some(Ordering::Equal)
 }
 
-/// A double result `x` as the function's result: DECFLOAT of its 16
-/// digits if `decimal`, else itself; 22003 by `why` if it is not finite.
+/// A double result `x` as the function's result. It is DECFLOAT of its 16
+/// digits if `decimal`, else itself. It is 22003 by `why` if not finite.
 fn result(x: f64, decimal: bool, why: &str) -> Result<Value> {
     let value = finite(x, why)?;
     if decimal { decimal::of_double(x).map_or_else(|| out_of_range(why), Ok) } else { Ok(value) }
@@ -127,10 +128,10 @@ pub(super) fn trigonometric(t: Trig, v: &Value) -> Result<Value> {
     result(t.of(double(v)?), matches!(v, Value::DecFloat(_)), "§6.31 GR10b")
 }
 
-/// [§6.31 GR11] LOG ( `base`, `argument` ), neither null: 22003 if the
-/// argument is 0 or below \[GR11b\], or the base is 0 or below or 1
-/// \[GR11c\]; else the logarithm of the argument to the base \[GR11d\],
-/// DECFLOAT if either is.
+/// [§6.31 GR11] LOG ( `base`, `argument` ), neither null. It is 22003 if
+/// the argument is 0 or below \[GR11b\], or the base is 0 or below or 1
+/// \[GR11c\]. Else it is the logarithm of the argument to the base
+/// \[GR11d\], DECFLOAT if either is.
 pub(super) fn logarithm(base: &Value, argument: &Value) -> Result<Value> {
     if sign(argument)? != Ordering::Greater {
         return out_of_range("§6.31 GR11b");
@@ -142,7 +143,7 @@ pub(super) fn logarithm(base: &Value, argument: &Value) -> Result<Value> {
     result(decimal::log10(argument)? / decimal::log10(base)?, decimal, "§6.31 GR11d")
 }
 
-/// [§6.31 SR15] LOG10 ( `argument` ), LOG ( 10, `argument` ).
+/// [§6.31 SR15] LOG10 ( `argument` ), which is LOG ( 10, `argument` ).
 pub(super) fn common_logarithm(argument: &Value) -> Result<Value> {
     logarithm(&whole(TEN), argument)
 }

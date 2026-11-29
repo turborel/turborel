@@ -1,7 +1,7 @@
 //! The SQL-86 set functions SUM and AVG [X3.135-1986 §5.8], their
 //! accumulators in `sum.rs`; and \[EXTENSION\] of a VECTOR argument, the
-//! element-wise VECTOR_SUM and VECTOR_AVG (design document §6.5, RULES.md
-//! D93), so `AVG(v)` gives a centroid.
+//! element-wise VECTOR_SUM and VECTOR_AVG (the vector design document
+//! §6.5, RULES.md D93), so `AVG(v)` gives a centroid.
 
 use super::columnar::{Columnar, Kind};
 use super::sum::{AvgAcc, SumAcc};
@@ -21,8 +21,8 @@ fn vector_total(arg: Option<&DataType>, of: Aggregate) -> Option<Result<DataType
 // The SQL-86 set functions [X3.135-1986 §5.8]
 // ---------------------------------------------------------------------------
 
-/// [X3.135-1986 §5.8 SR9c] implementor-defined: AVG of an exact numeric with scale S has
-/// scale S + `AVG_EXTRA_SCALE`, truncated toward zero.
+/// [X3.135-1986 §5.8 SR9c] Implementor-defined. AVG of an exact numeric
+/// with scale S has scale S + `AVG_EXTRA_SCALE`, truncated toward zero.
 pub const AVG_EXTRA_SCALE: u32 = 2;
 
 fn not_character(name: &str, arg: Option<DataType>) -> Result<DataType> {
@@ -35,9 +35,10 @@ fn not_character(name: &str, arg: Option<DataType>) -> Result<DataType> {
     }
 }
 
-/// SUM. [X3.135-1986 §5.8 SR9b] exact with scale S stays exact with scale S. [ISO/IEC 9075:1992 §6.5 GR2b iv]
-/// the sum, not each sum on the way to it, shall be within range (`sum.rs`). [X3.135-1986 §5.8 GR4c] null when S is
-/// empty.
+/// SUM. An exact number of scale S sums to one of scale S [X3.135-1986
+/// §5.8 SR9b]. The sum, not each sum on the way to it, shall be within
+/// range [ISO/IEC 9075:1992 §6.5 GR2b iv] (`sum.rs`). It is null when S
+/// is empty [X3.135-1986 §5.8 GR4c].
 pub(super) struct Sum;
 
 impl AggregateFunction for Sum {
@@ -88,8 +89,9 @@ impl AggregateFunction for Sum {
     }
 }
 
-/// AVG. [ISO/IEC 9075:1992 §6.5 GR2b ii] the average, which alone shall be within range (`sum.rs`): SQL-92 drops
-/// the range of the sum that [X3.135-1986 §5.8 GR4f] sets (RULES.md D32).
+/// AVG. It is the average, which alone shall be within range [ISO/IEC
+/// 9075:1992 §6.5 GR2b ii] (`sum.rs`). SQL-92 drops the range of the sum
+/// that [X3.135-1986 §5.8 GR4f] sets (RULES.md D32).
 pub(super) struct Avg;
 
 impl AggregateFunction for Avg {

@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D356) The built-in set functions a grouping keeps
 //! in columns of states, one slot a group, in place of an accumulator a
-//! group (`exec/table/states.rs`): COUNT, SUM, AVG, MAX and MIN. Each
+//! group (`exec/table/states.rs`). They are COUNT, SUM, AVG, MAX and MIN. Each
 //! state is finished, written and turned into an accumulator by the
 //! accumulator's own code, given the state the columns hold, so a group
 //! kept in columns gives the result, the error and the written bytes one
@@ -27,8 +27,8 @@ pub(crate) enum Kind {
     Max,
 }
 
-/// A sum kept in a column: of no value yet, of exact numbers as their
-/// units at one scale, or of approximate ones (`Wide`).
+/// A sum kept in a column. It is of no value yet, of exact numbers as
+/// their units at one scale, or of approximate ones (`Wide`).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Summed {
     Empty,
@@ -96,21 +96,22 @@ pub(crate) fn extreme_acc(max: bool, best: Value, result: &DataType) -> Box<dyn 
 }
 
 /// \[DESIGN\] (RULES.md D1186) COUNT's state of `n`, written to `out` as
-/// its accumulator writes it, none made on the heap: whether it has one.
+/// its accumulator writes it, none made on the heap. It says whether it
+/// has one.
 pub(crate) fn count_written(n: i128, out: &mut Vec<u8>) -> bool {
     super::count::CountAcc(n).write_state(out)
 }
 
 /// \[DESIGN\] (RULES.md D1186) SUM's state of total `total`, of type
-/// `result`, written to `out` as its accumulator writes it: whether it
-/// has one.
+/// `result`, written to `out` as its accumulator writes it. It says
+/// whether it has one.
 pub(crate) fn sum_written(total: Summed, result: &DataType, out: &mut Vec<u8>) -> bool {
     super::sum::SumAcc::of(total, result.clone()).write_state(out)
 }
 
 /// \[DESIGN\] (RULES.md D1186) AVG's state of total `total` of `count`
 /// values, of type `result`, written to `out` as its accumulator writes
-/// it: whether it has one.
+/// it. It says whether it has one.
 pub(crate) fn avg_written(total: Summed, count: i128, result: &DataType, out: &mut Vec<u8>) -> bool {
     super::sum::AvgAcc::of(total, count, result.clone()).write_state(out)
 }

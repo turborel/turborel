@@ -1,8 +1,9 @@
 //! Unit tests of the inverse distribution functions' picks (RULES.md
-//! R-TEST-1, R-TEST-8): each against GR10 by brute force, in exact
-//! rational arithmetic, over every count of values to twelve and every
-//! fraction of twentieths, of values with ties; approximate and DECFLOAT
-//! fractions; a fraction out of range, null, and of no values.
+//! R-TEST-1, R-TEST-8). Each pick is checked against GR10 by brute force,
+//! in exact rational arithmetic, over every count of values to twelve and
+//! every fraction of twentieths, of values with ties. Approximate and
+//! DECFLOAT fractions are checked too, and a fraction out of range, null,
+//! and of no values.
 
 use super::*;
 use crate::value::{DOUBLE_PRECISION, DecFloat};
@@ -21,13 +22,13 @@ fn twentieths(num: i128) -> Value {
     Value::Exact(Decimal::new(num.checked_mul(5).unwrap(), 2))
 }
 
-/// Sorted values of `n` places, with ties: 0, 0, 2, 3, 3, 5, 6, 6, ...
+/// Sorted values of `n` places, with ties, as 0, 0, 2, 3, 3, 5, 6, 6, ...
 fn sorted_values(n: u64) -> Vec<i128> {
     (0..i128::from(n)).map(|i| i.checked_sub(i.checked_rem(3).and_then(|r| r.checked_rem(2)).unwrap()).unwrap()).collect()
 }
 
-/// \[GR10h iii\] PERCENTILE_DISC by brute force: the least value whose
-/// CUME_DIST, the values not after it over all, is at least num / 20.
+/// \[GR10h iii\] PERCENTILE_DISC by brute force. It is the least value
+/// whose CUME_DIST, the values not after it over all, is at least num / 20.
 fn disc(values: &[i128], num: i128) -> i128 {
     let n = i128::try_from(values.len()).unwrap();
     let cume_at_least = |v: &i128| {
@@ -42,8 +43,9 @@ fn disc(values: &[i128], num: i128) -> i128 {
 /// value whose CUME_DIST is at least the fraction, found by brute force,
 /// a share equal to the fraction at least it, of values with ties.
 ///
-/// Decision: what is left of NVE·N, nothing or more. Each changes the row
-/// alone: a twentieth of a count that it divides, and of one it does not.
+/// The decision is what is left of NVE·N, nothing or more. Each outcome
+/// changes the row alone, as a twentieth of a count that it divides, and of
+/// one it does not.
 #[test]
 fn disc_picks_the_first_value_of_a_cume_dist_at_least_10_9() {
     for n in 1..=12_u64 {
@@ -85,9 +87,9 @@ fn cont_interpolates_between_its_rows_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10b, GR10c, GR10h i]
-/// a null fraction picks nothing, so null; one below 0 or above 1 is
-/// SQLSTATE 22003, even of no values; no values pick nothing; approximate
-/// and DECFLOAT fractions pick as exact ones do; PERCENTILE_DISC's value
+/// a null fraction picks nothing, so null. One below 0 or above 1 is
+/// SQLSTATE 22003, even of no values. No values pick nothing. Approximate
+/// and DECFLOAT fractions pick as exact ones do. PERCENTILE_DISC's value
 /// is cast to the result's type.
 #[test]
 fn fractions_null_out_of_range_and_of_other_types_10_9() {

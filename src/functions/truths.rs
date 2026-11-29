@@ -1,6 +1,6 @@
 //! EVERY, ANY and SOME, the set functions of truth values [ISO/IEC
-//! 9075-2:2023 §10.9]: whether each value of a group is True, or whether
-//! one is.
+//! 9075-2:2023 §10.9]. They say whether each value of a group is True, or
+//! whether one is.
 
 use super::{Accumulator, AggregateFunction};
 use crate::bytes::Reader;
@@ -89,6 +89,6 @@ impl Accumulator for TruthsAcc {
     }
 }
 
-// Unit tests: each value given, states merged (RULES.md R-TEST-2).
+// Unit tests of each value given and of states merged (RULES.md R-TEST-2).
 #[cfg(test)]
 mod tests;

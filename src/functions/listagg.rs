@@ -4,7 +4,7 @@
 //! Its argument is the row of the value and its sort keys, null where the
 //! value is, so the null values are removed, and warned of, as any set
 //! function's are [GR11b]. Of a group's values it holds only those its
-//! result can show: past the type's length, a value in order after them
+//! result can show. Past the type's length, a value in order after them
 //! never can, so without DISTINCT those are let go as they are passed.
 
 use std::cmp::Ordering;
@@ -24,7 +24,7 @@ mod tests;
 pub const LISTAGG: &str = "LISTAGG";
 
 /// [ISO/IEC 9075-2:2023 §10.9 SR11d] MLRT, the most characters of its
-/// result, a variable-length character string (IA044): the most a
+/// result, a variable-length character string (IA044). It is the most a
 /// character string holds.
 pub const MAX_LISTAGG_LENGTH: u32 = MAX_CHARACTER_LENGTH;
 
@@ -36,7 +36,7 @@ const PERIODS: &str = "...";
 /// writes around the count.
 const PARENTHESES: i128 = 2;
 
-/// [ISO/IEC 9075-2:2023 §10.9] ON OVERFLOW TRUNCATE: its `<listagg
+/// [ISO/IEC 9075-2:2023 §10.9] ON OVERFLOW TRUNCATE, its `<listagg
 /// truncation filler>`, and whether WITH COUNT was written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Truncation {
@@ -118,13 +118,13 @@ impl AggregateFunction for Listagg {
     }
 }
 
-/// The text `v` gives LISTAGG: of a character large object (RULES.md D79)
-/// at most its first MLRT + 1 characters, as one longer than MLRT is in
-/// no result but SQLSTATE 22001's [GR11g ii, iii], and is still counted.
+/// The text `v` gives LISTAGG. Of a character large object (RULES.md D79)
+/// it is at most its first MLRT + 1 characters, as one longer than MLRT is
+/// in no result but SQLSTATE 22001's [GR11g ii, iii], and is still counted.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if it is no character string; as reading it fails.
+/// SQLCODE -910 if it is no character string, or as reading it fails.
 fn listed(v: Option<&Value>) -> Result<String> {
     if let Some(Value::Char(text)) = v {
         return Ok(text.to_string());
@@ -140,8 +140,8 @@ fn not_bound() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] LISTAGG was bound without its row of a value and sort keys")
 }
 
-/// Where a value is in the order of its group: by its sort keys, each as
-/// its collation orders it, in its direction, its nulls placed by its null
+/// Where a value is in the order of its group. It is placed by its sort
+/// keys, each as its collation orders it, in its direction, its nulls placed by its null
 /// ordering [GR11a, §10.10], and of keys alike by the order it was read.
 #[derive(Clone)]
 struct Place {
@@ -173,8 +173,8 @@ impl PartialEq for Place {
 impl Eq for Place {}
 
 /// The values of a group its result can show, in order, and how many it
-/// has. `chars` counts the characters of those kept; `trimmed` is whether
-/// any was let go; `seen` is, under DISTINCT, the place of each value
+/// has. `chars` counts the characters of those kept. `trimmed` is whether
+/// any was let go. `seen` is, under DISTINCT, the place of each value
 /// kept, by its value as DISTINCT compares it.
 struct Joined {
     spec: Arc<ListaggSpec>,
@@ -194,7 +194,7 @@ impl Joined {
     }
 
     /// [GR11c i] Of a value that equals one before it, the copy first in
-    /// order is kept: so `text`, at `place`, replaces it if before it.
+    /// order is kept. So `text`, at `place`, replaces it if before it.
     fn distinct(&mut self, id: NormKey, place: Place, text: String) {
         if let Some(old) = self.seen.get(&id) {
             if place >= *old {
@@ -211,10 +211,10 @@ impl Joined {
         self.kept.insert(place, text);
     }
 
-    /// Lets go of the last values while those kept are longer than MLRT:
-    /// no value from such a one on is in LIR's prefixes GR11g iii takes.
+    /// Lets go of the last values while those kept are longer than MLRT.
+    /// No value from such a one on is in LIR's prefixes GR11g iii takes.
     /// Of ON OVERFLOW ERROR, LIR is then longer than MLRT, whatever the
-    /// order of the values after: SQLSTATE 22001 [GR11g ii].
+    /// order of the values after, so it raises SQLSTATE 22001 [GR11g ii].
     fn trim(&mut self) -> Result<()> {
         let most = usize::try_from(MAX_LISTAGG_LENGTH).unwrap_or(usize::MAX);
         if self.length() > most && self.spec.truncation.is_none() {
@@ -234,7 +234,7 @@ impl Accumulator for Joined {
     /// its collation orders it.
     fn update(&mut self, v: &Value) -> Result<()> {
         let Value::Row(row) = v else { return Err(not_bound()) };
-        let text = &listed(row.first())?;
+        let text = listed(row.first())?;
         let keyed =
             row.iter().skip(1).enumerate().map(|(k, part)| {
                 self.spec.collations.get(k).and_then(Option::as_ref).map_or_else(|| Ok(part.clone()), |c| c.sort_key(part))
@@ -242,21 +242,21 @@ impl Accumulator for Joined {
         let place = Place { keys: keyed.collect::<Result<_>>()?, read: self.read, orders: Arc::clone(&self.spec.orders) };
         self.read = self.read.saturating_add(1);
         if self.spec.distinct {
-            let id = self
-                .spec
-                .collation
-                .as_ref()
-                .map_or_else(|| Ok(Value::Char(text.clone().into())), |c| c.sort_key(&Value::Char(text.clone().into())))?;
-            self.distinct(id.norm(), place, text.clone());
+            let as_value = Value::Char(text.as_str().into());
+            let id = match self.spec.collation.as_ref() {
+                None => as_value,
+                Some(c) => c.sort_key(&as_value)?,
+            };
+            self.distinct(id.norm(), place, text);
             return Ok(());
         }
         self.count = self.count.saturating_add(1);
-        self.chars = self.chars.saturating_add(characters(text));
-        self.kept.insert(place, text.clone());
+        self.chars = self.chars.saturating_add(characters(&text));
+        self.kept.insert(place, text);
         self.trim()
     }
-    /// [GR11e, GR11f, GR11g] Null of no values; else LIR, the values joined
-    /// by the separator in order, if it is no longer than MLRT; else
+    /// [GR11e, GR11f, GR11g] Null of no values. Else LIR, the values joined
+    /// by the separator in order, if it is no longer than MLRT. Else it is
     /// SQLSTATE 22001 of ON OVERFLOW ERROR, or LR of TRUNCATE.
     fn finish(&self) -> Result<Value> {
         if self.count == 0 {
@@ -297,7 +297,7 @@ fn truncated(values: &[&str], n: usize, separator: &str, t: &Truncation) -> Stri
     // [1)] LTFP1 is LAS || LTF.
     let ltfp1 = format!("{separator}{}", t.filler);
     let ltfp1l = count(&ltfp1);
-    // [2) A), B)] the greatest i, 1 <= i < N, whose LIRPi is short enough.
+    // [2) A), B)] The greatest i, 1 <= i < N, whose LIRPi is short enough.
     let (mut length, mut fit) = (0_i128, None);
     for (i, value) in (1..n).zip(values) {
         let joined = if i > 1 { count(separator) } else { 0 };
@@ -320,7 +320,7 @@ fn truncated(values: &[&str], n: usize, separator: &str, t: &Truncation) -> Stri
             let lir2 = format!("{ltfp1}({n})");
             if count(&lir2) > most { format!("{PERIODS}({n})") } else { lir2 }
         }
-        // [B) I)] three periods if LTFP1 is longer than MLRT, else LTFP1.
+        // [B) I)] Three periods if LTFP1 is longer than MLRT, else LTFP1.
         (None, false) => {
             if ltfp1l > most {
                 PERIODS.to_owned()
