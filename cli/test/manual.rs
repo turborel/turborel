@@ -11,6 +11,7 @@ mod connecting;
 mod debugging;
 mod delta;
 mod embedding;
+mod encryption;
 mod explain;
 mod extensions;
 mod graph;

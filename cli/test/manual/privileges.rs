@@ -33,12 +33,14 @@ fn staffed() -> (Database, [Client; 3]) {
     (db, clients)
 }
 
-/// Runs the examples `turns` of `page` in order, each given as the client
-/// that runs it and how many examples it runs. It returns how many ran.
-fn turns(page: &str, all: &[Example], turns: &mut [(&mut Client, usize)]) -> usize {
+/// Runs the examples `all` of `page` in order, in `turns`, each given as
+/// which of `clients`, ANN, BOB and CAROL, runs it and how many examples
+/// it runs. It returns
+/// how many ran.
+fn turns(page: &str, all: &[Example], clients: &mut [Client], turns: &[(usize, usize)]) -> usize {
     let mut from = 0;
-    for (client, count) in turns {
-        from += client.run(page, &all[from..from + *count], None);
+    for &(client, count) in turns {
+        from += clients[client].run(page, &all[from..from + count], None);
     }
     assert_eq!(from, all.len(), "{page}: each example is run");
     from
@@ -50,10 +52,10 @@ fn turns(page: &str, all: &[Example], turns: &mut [(&mut Client, usize)]) -> usi
 #[test]
 fn the_user_examples_run_as_printed() {
     let db = owned(&["BOB"], &[]);
-    let (mut ann, mut bob) = (Client::of(&db, "ANN"), Client::of(&db, "BOB"));
-    ann.set_up("CREATE ROLE CLERK; COMMIT");
+    let mut c = [Client::of(&db, "ANN"), Client::of(&db, "BOB")];
+    c[0].set_up("CREATE ROLE CLERK; COMMIT");
     let page = "sql/statements/create-user.md";
-    turns(page, &examples(page), &mut [(&mut ann, 1), (&mut bob, 1)]);
+    turns(page, &examples(page), &mut c, &[(0, 1), (1, 1)]);
     for page in ["sql/statements/alter-user.md", "sql/statements/drop-user.md"] {
         let db = owned(&["BOB", "CAROL"], &[]);
         assert!(Client::of(&db, "ANN").page(page) > 0, "{page} shows its examples' output");
@@ -66,13 +68,13 @@ fn the_user_examples_run_as_printed() {
 #[test]
 fn the_create_role_examples_run_as_printed() {
     let db = owned(&["BOB", "CAROL"], &[]);
-    let (mut ann, mut bob) = (Client::of(&db, "ANN"), Client::of(&db, "BOB"));
+    let mut c = [Client::of(&db, "ANN"), Client::of(&db, "BOB")];
     let page = "sql/statements/create-role.md";
     let all = examples(page);
-    turns(page, &all[..2], &mut [(&mut ann, 1), (&mut bob, 1)]);
-    ann.set_up("ALTER USER BOB CREATE ROLE; COMMIT");
-    bob.set_up("ROLLBACK; CREATE ROLE AUDITOR; COMMIT");
-    assert_eq!(ann.run(page, &all[2..], None), 1, "ANN's last example");
+    turns(page, &all[..2], &mut c, &[(0, 1), (1, 1)]);
+    c[0].set_up("ALTER USER BOB CREATE ROLE; COMMIT");
+    c[1].set_up("ROLLBACK; CREATE ROLE AUDITOR; COMMIT");
+    assert_eq!(c[0].run(page, &all[2..], None), 1, "ANN's last example");
 }
 
 /// The role CLERK ANN grants SELECT on STAFF, with `option`, and grants
@@ -86,10 +88,10 @@ fn clerk(option: &str) -> String {
 /// ANN granted SELECT on STAFF with grant option, and granted to BOB.
 #[test]
 fn the_drop_role_examples_run_as_printed() {
-    let (_db, [mut ann, mut bob, mut carol]) = staffed();
-    ann.set_up(&clerk(" WITH GRANT OPTION"));
+    let (_db, mut c) = staffed();
+    c[0].set_up(&clerk(" WITH GRANT OPTION"));
     let page = "sql/statements/drop-role.md";
-    turns(page, &examples(page), &mut [(&mut bob, 1), (&mut ann, 1), (&mut carol, 1)]);
+    turns(page, &examples(page), &mut c, &[(1, 1), (0, 1), (2, 1)]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §19.3] RULES.md R-DOC-8. The examples
@@ -97,10 +99,10 @@ fn the_drop_role_examples_run_as_printed() {
 /// granted SELECT on STAFF, and granted to BOB.
 #[test]
 fn the_set_role_examples_run_as_printed() {
-    let (_db, [mut ann, mut bob, mut carol]) = staffed();
-    ann.set_up(&clerk(""));
+    let (_db, mut c) = staffed();
+    c[0].set_up(&clerk(""));
     let page = "sql/statements/set-role.md";
-    turns(page, &examples(page), &mut [(&mut bob, 1), (&mut carol, 1)]);
+    turns(page, &examples(page), &mut c, &[(1, 1), (2, 1)]);
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §11.36, §11.37; ISO/IEC 9075-2:2023
@@ -110,17 +112,17 @@ fn the_set_role_examples_run_as_printed() {
 /// BOB's table FRIENDS of it are made as REVOKE's page says.
 #[test]
 fn the_grant_and_revoke_examples_run_as_printed() {
-    let (_db, [mut ann, mut bob, mut carol]) = staffed();
+    let (_db, mut c) = staffed();
     let page = "sql/statements/grant.md";
     let all = examples(page);
-    turns(page, &all, &mut [(&mut ann, 1), (&mut bob, 1), (&mut ann, 4), (&mut bob, 1)]);
-    bob.set_up("CREATE VIEW STAFF_NAMES AS SELECT NAME FROM ANN.STAFF; COMMIT");
+    turns(page, &all, &mut c, &[(0, 1), (1, 1), (0, 4), (1, 1)]);
+    c[1].set_up("CREATE VIEW STAFF_NAMES AS SELECT NAME FROM ANN.STAFF; COMMIT");
     let page = "sql/statements/revoke.md";
     let all = examples(page);
-    assert_eq!(ann.run(page, &all[..1], None), 1, "ANN's privileges of tables");
-    ann.set_up("CREATE COLLATION FOLD FOR SQL_TEXT FROM CASE_INSENSITIVE NO PAD; GRANT USAGE ON COLLATION ANN.FOLD TO BOB; COMMIT");
-    bob.set_up("CREATE TABLE FRIENDS (N VARCHAR(20) COLLATE ANN.FOLD UNIQUE); INSERT INTO FRIENDS VALUES ('Bob'); COMMIT");
-    turns(page, &all[1..], &mut [(&mut ann, 1), (&mut bob, 1), (&mut ann, 1), (&mut carol, 1)]);
+    assert_eq!(c[0].run(page, &all[..1], None), 1, "ANN's privileges of tables");
+    c[0].set_up("CREATE COLLATION FOLD FOR SQL_TEXT FROM CASE_INSENSITIVE NO PAD; GRANT USAGE ON COLLATION ANN.FOLD TO BOB; COMMIT");
+    c[1].set_up("CREATE TABLE FRIENDS (N VARCHAR(20) COLLATE ANN.FOLD UNIQUE); INSERT INTO FRIENDS VALUES ('Bob'); COMMIT");
+    turns(page, &all[1..], &mut c, &[(0, 1), (1, 1), (0, 1), (2, 1)]);
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §16.4] [EXTENSION] RULES.md R-DOC-8. The
@@ -130,10 +132,10 @@ fn the_grant_and_revoke_examples_run_as_printed() {
 #[test]
 fn the_owners_statement_examples_run_as_printed() {
     let db = owned(&["BOB"], &[]);
-    let (mut ann, mut bob) = (Client::of(&db, "ANN"), Client::of(&db, "BOB"));
-    ann.set_up("CREATE ROLE CLERK; COMMIT");
+    let mut c = [Client::of(&db, "ANN"), Client::of(&db, "BOB")];
+    c[0].set_up("CREATE ROLE CLERK; COMMIT");
     let page = "sql/statements/set-session-authorization.md";
-    turns(page, &examples(page), &mut [(&mut ann, 1), (&mut bob, 1), (&mut ann, 2)]);
+    turns(page, &examples(page), &mut c, &[(0, 1), (1, 1), (0, 2)]);
     let page = "sql/statements/set-database.md";
-    turns(page, &examples(page), &mut [(&mut ann, 1), (&mut bob, 1)]);
+    turns(page, &examples(page), &mut c, &[(0, 1), (1, 1)]);
 }

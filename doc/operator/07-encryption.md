@@ -55,6 +55,12 @@ CREATE TABLE PACKED (S VARCHAR(40)) WITH (ENCODINGS = 'LZ4');
 ALTER TABLE PACKED SET (ENCODINGS = 'LZ4,AES-256-GCM:MASTER');
 ```
 
+```
+OK
+OK
+OK
+```
+
 A key not in the key directory is refused. An encrypted table is indexed
 only where STORAGE.ENCODINGS encrypts the files too, as an index's keys
 are its values.
@@ -71,12 +77,22 @@ ALTER TABLE S.SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
 COMMIT;
 ```
 
+```
+OK
+OK
+```
+
 Then the table's rows are sealed again by its schema's owner, while the
 server runs.
 
 ```sql
 ALTER TABLE S.SECRET RESEAL;
 COMMIT;
+```
+
+```
+OK
+OK
 ```
 
 With the server stopped, `turboreld` seals them instead.
@@ -101,6 +117,10 @@ owner, or as the server starts.
 
 ```sql
 SET DATABASE STORAGE.ENCODINGS = 'LZ4,AES-256-GCM:SPARE';
+```
+
+```
+OK
 ```
 
 After the change, the log writes a new segment, the catalog a new file,
@@ -177,6 +197,10 @@ encodings are.
 SET DATABASE STORAGE.CHECKSUM_KEY = 'SPARE';
 ```
 
+```
+OK
+```
+
 The old key is needed until `turborel-rekey` has written every page
 checksummed with it again ([The files' formats](#the-files-formats)). An
 encryption authenticates what it encrypts already, so the checksum
@@ -209,6 +233,10 @@ table keeps the kernels registered, which it takes as it opens.
 
 ```sql
 SET EXECUTOR.KERNELS = 'PORTABLE';
+```
+
+```
+OK
 ```
 
 xxHash is Yann Collet's, under the BSD 2-Clause license, which a binary

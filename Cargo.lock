@@ -794,7 +794,9 @@ dependencies = [
  "rpassword",
  "tokio",
  "turborel",
+ "turborel-aes",
  "turborel-client",
+ "turborel-lz4",
  "turborel-server",
  "turborel-test-support",
 ]
