@@ -148,17 +148,16 @@ pub(super) fn reads(name: &str) -> Vec<String> {
 }
 
 /// [Description 2b, 2c of a routine of §11.3] What a failure to read a
-/// topology's views is. A privilege the user lacks is SQLSTATE 2FF63
-/// (topology privilege denied). A view that is not there is 2FF62 (invalid
-/// topology name), because its name is then no topology's. The text's 2c
-/// applies only where the view is there, as no privilege is granted on
-/// what is not.
-pub fn read_failed(e: SqlError) -> SqlError {
-    let rule = "§11.3 Description 2";
+/// topology's views is, for the routine whose Description is `rule`. A
+/// privilege the user lacks is SQLSTATE 2FF63 (topology privilege
+/// denied). A view that is not there is 2FF62 (invalid topology name),
+/// because its name is then no topology's. The text's 2c applies only
+/// where the view is there, as no privilege is granted on what is not.
+pub fn read_failed(e: SqlError, rule: &str) -> SqlError {
     if e.code == Code::Privilege {
-        fault(&format!("{rule}c"), SqlState::SPATIAL_TOPOLOGY_PRIVILEGE_DENIED, &e.msg)
+        fault(&format!("{rule} 2c"), SqlState::SPATIAL_TOPOLOGY_PRIVILEGE_DENIED, &e.msg)
     } else if e.code == Code::SyntaxRule {
-        fault(&format!("{rule}b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &e.msg)
+        fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &e.msg)
     } else {
         e
     }
@@ -202,13 +201,14 @@ pub fn from_rows(read: &[Vec<Vec<Value>>]) -> Result<Topology> {
     Ok(topo)
 }
 
-/// Topology `name`, read in `cx`.
+/// Topology `name`, read in `cx` for the routine whose Description is
+/// `rule`.
 ///
 /// # Errors
 ///
 /// As `read_failed`; SQLCODE -916 of a row that is not one of a view.
-pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str) -> Result<Topology> {
-    let read = reads(name).iter().map(|q| cx.rows(q, &[]).map_err(read_failed)).collect::<Result<Vec<_>>>()?;
+pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str, rule: &str) -> Result<Topology> {
+    let read = reads(name).iter().map(|q| cx.rows(q, &[]).map_err(|e| read_failed(e, rule))).collect::<Result<Vec<_>>>()?;
     from_rows(&read.into_iter().map(|rows| rows.into_iter().map(fields).collect()).collect::<Vec<_>>())
 }
 

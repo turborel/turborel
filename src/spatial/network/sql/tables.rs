@@ -79,7 +79,7 @@ impl TableFunction for NetReader {
     }
 
     fn read_failed(&self, e: SqlError) -> SqlError {
-        read_failed(e)
+        read_failed(e, self.rule())
     }
 
     fn rows(&self, _: &[Value], read: &[Vec<Vec<Value>>]) -> Result<Vec<Vec<Value>>> {

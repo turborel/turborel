@@ -250,3 +250,17 @@ fn an_invalid_name_to_init_cites_the_schema_it_creates() {
     assert_eq!(state(&a, "CALL ST_INITTOPOGEO('')"), "2FF62");
     assert!(cited(&a, "CALL ST_INITTOPOGEO('')").ends_with("§11.3.17 Description 2c i"));
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1, §11.3.19
+/// Description 2b] a name that is no topology's is refused under the
+/// clause of the routine called. Regression test: every routine cited
+/// §11.3 alone.
+#[test]
+fn no_topology_cites_the_routine_called() {
+    let db = database();
+    let a = topology(&db);
+    let add = "INSERT INTO R VALUES (ST_ADDISONODE('NOWHERE', CAST(NULL AS INTEGER), ST_POINT(5, 5)))";
+    assert!(cited(&a, add).ends_with("§11.3.1 Description 2b"));
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDATETOPOGEO('NOWHERE')) AS E").rule.unwrap_or_default();
+    assert!(validate.ends_with("§11.3.19 Description 2b"));
+}

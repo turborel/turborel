@@ -217,7 +217,7 @@ impl TopoRoutine {
             | Self::AddEdgeModFace
             | Self::RemEdgeNewFace
             | Self::RemEdgeModFace => {
-                let before = load(cx, &name)?;
+                let before = load(cx, &name, self.rule())?;
                 let mut after = before.clone();
                 let made = self.edit(&mut after, args)?;
                 save(cx, &name, (&before, &after))?;
@@ -275,7 +275,7 @@ fn init(name: &str, cx: &mut dyn ProcedureContext) -> Result<()> {
 /// null collection; 2FF47 (non-existent schema) if no schema has the
 /// name; 2FF48 (non-existent view) if one of its views is not there.
 fn for_create(name: &str, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<(Topology, Topology)> {
-    let loaded = load(cx, name);
+    let loaded = load(cx, name, "§11.3.18 Description");
     if let Err(e) = &loaded
         && e.sqlstate() == SqlState::SPATIAL_TOPOLOGY_PRIVILEGE_DENIED
     {

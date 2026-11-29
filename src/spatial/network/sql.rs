@@ -154,15 +154,16 @@ pub(super) fn reads(name: &str) -> Vec<String> {
 }
 
 /// [§12.3 Description 2b, 2c] What a failure to read a network's views
-/// is. It is SQLSTATE 2FF65 (network privilege denied) of a privilege the
-/// user lacks, and 2FF64 (invalid network name) of a view that is not
-/// there, whose name is then no network's. 2c applies only where the view
-/// is there, as no privilege is granted on what is not.
-pub fn read_failed(e: SqlError) -> SqlError {
+/// is, for the routine whose Description is `rule`. It is SQLSTATE 2FF65
+/// (network privilege denied) of a privilege the user lacks, and 2FF64
+/// (invalid network name) of a view that is not there, whose name is then
+/// no network's. 2c applies only where the view is there, as no privilege
+/// is granted on what is not.
+pub fn read_failed(e: SqlError, rule: &str) -> SqlError {
     if e.code == Code::Privilege {
-        fault("§12.3 Description 2c", SqlState::SPATIAL_NETWORK_PRIVILEGE_DENIED, &e.msg)
+        fault(&format!("{rule} 2c"), SqlState::SPATIAL_NETWORK_PRIVILEGE_DENIED, &e.msg)
     } else if e.code == Code::SyntaxRule {
-        fault("§12.3 Description 2b", SqlState::SPATIAL_INVALID_NETWORK_NAME, &e.msg)
+        fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_NETWORK_NAME, &e.msg)
     } else {
         e
     }
@@ -215,13 +216,14 @@ pub(super) fn read_all(cx: &mut dyn ProcedureContext, queries: &[String]) -> Res
     queries.iter().map(|q| cx.rows(q, &[]).map(|rows| rows.into_iter().map(fields).collect())).collect()
 }
 
-/// Network `name`, read in `cx`.
+/// Network `name`, read in `cx` for the routine whose Description is
+/// `rule`.
 ///
 /// # Errors
 ///
 /// As `read_failed`, and SQLCODE -916 of a row that is not one of a view.
-pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str) -> Result<Network> {
-    from_rows(&read_all(cx, &reads(name)).map_err(read_failed)?)
+pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str, rule: &str) -> Result<Network> {
+    from_rows(&read_all(cx, &reads(name)).map_err(|e| read_failed(e, rule))?)
 }
 
 /// The statements that make `changes` to the base tables of network

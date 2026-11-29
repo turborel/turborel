@@ -232,7 +232,7 @@ impl NetRoutine {
             | Self::ModGeoLinkSplit
             | Self::NewLinkHeal
             | Self::ModLinkHeal => {
-                let before = load(cx, &name)?;
+                let before = load(cx, &name, self.rule())?;
                 let mut after = before.clone();
                 let made = self.edit(&mut after, args)?;
                 save(cx, &name, (&before, &after))?;

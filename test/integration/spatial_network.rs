@@ -400,3 +400,16 @@ fn an_invalid_name_to_init_cites_the_schema_it_creates() {
     assert_eq!(state(&a, "CALL ST_INITTOPONET('')"), "2FF64");
     assert!(cited(&a, "CALL ST_INITTOPONET('')").ends_with("§12.3.7 Description 2c i"));
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.1, §12.3.17
+/// Description 2b] a name that is no network's is refused under the
+/// clause of the routine called. Regression test: every routine cited
+/// §12.3 alone.
+#[test]
+fn no_network_cites_the_routine_called() {
+    let db = database();
+    let a = network(&db);
+    assert!(cited(&a, "INSERT INTO R VALUES (ST_ADDISONETNODE('NOWHERE', ST_POINT(5, 5)))").ends_with("§12.3.1 Description 2b"));
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").rule.unwrap_or_default();
+    assert!(validate.ends_with("§12.3.17 Description 2b"));
+}

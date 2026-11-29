@@ -94,7 +94,7 @@ impl TableFunction for TopoReader {
     }
 
     fn read_failed(&self, e: SqlError) -> SqlError {
-        read_failed(e)
+        read_failed(e, self.rule())
     }
 
     fn scalar(&self) -> bool {
