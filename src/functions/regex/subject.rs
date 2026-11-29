@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §6.31, §6.33] The `<regex subject string>` of a
 //! regular expression function and the units its positions count [§9.28
-//! GR11b]: a character string's characters in memory, or a character
-//! large object's read a chunk at a time (`regex/lob_text.rs`), never held
-//! whole (RULES.md D79).
+//! GR11b]. A character string's characters are read in memory. A
+//! character large object's are read a chunk at a time
+//! (`regex/lob_text.rs`) and never held whole (RULES.md D79).
 
 use std::borrow::Cow;
 
@@ -14,8 +14,8 @@ use crate::value::Value;
 use crate::value::lob::{CHUNK_OCTETS, Lob};
 
 /// \[DESIGN\] The most octets of a pattern, flag or replacement given as
-/// a character large object that are read, whole, into memory: a chunk's
-/// (RULES.md D79). A pattern compiles to at most `MAX_INSTRUCTIONS`
+/// a character large object that are read, whole, into memory. It is a
+/// chunk's (RULES.md D79). A pattern compiles to at most `MAX_INSTRUCTIONS`
 /// instructions, so a longer one is of no use.
 const SHORT_OCTETS: usize = CHUNK_OCTETS;
 
@@ -24,7 +24,7 @@ pub(super) enum Body<'v> {
     /// A character string's, in memory.
     Chars(Vec<char>),
     /// A character string's of ASCII alone, read where it lies (RULES.md
-    /// D1188): its octets are its characters.
+    /// D1188). Its octets are its characters.
     Ascii(Ascii<'v>),
     /// Any other character string's, read where it lies too (RULES.md
     /// D1189). Its positions are the octets its characters begin at.
@@ -33,9 +33,9 @@ pub(super) enum Body<'v> {
     Lob(LobText<'v>),
 }
 
-/// Runs `$e` with `$t` the text of the subject `$s`, of whichever kind,
-/// each kind's code its own so a string's characters are read as fast as
-/// before.
+/// Runs `$e` with `$t` the text of the subject `$s`, of whichever kind.
+/// Each kind gets code of its own, so no kind is read through a dynamic
+/// call.
 macro_rules! on_text {
     ($s:expr, $t:ident => $e:expr) => {
         match &$s.body {
@@ -67,12 +67,13 @@ pub(super) struct Subject<'v> {
 }
 
 impl<'v> Subject<'v> {
-    /// `value` counted in `units`, a `<char length units>`; none if it is
+    /// `value` counted in `units`, a `<char length units>`. None if it is
     /// null.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 of a large object that cannot be read as characters.
+    /// SQLCODE -910 of a large object that cannot be read as characters, or
+    /// of units that are neither CHARACTERS nor OCTETS.
     pub(super) fn new(value: &'v Value, units: &Value) -> Result<Option<Subject<'v>>> {
         let octets = octets(units)?;
         let body = match value {
@@ -99,16 +100,16 @@ impl<'v> Subject<'v> {
     }
 
     /// \[DESIGN\] (RULES.md D1188) `text`, a character string of a vector
-    /// of them, counted in octets if `octets`, else in characters: as
-    /// `new` of its value, no value made, and the units read once for the
-    /// vector (`octets`, RULES.md D1311).
+    /// of them, counted in octets if `octets`, else in characters. It is as
+    /// `new` of its value, with no value made and the units read once for
+    /// the vector (`octets`, RULES.md D1311).
     pub(super) fn of_text(text: &'v str, octets: bool) -> Subject<'v> {
         Subject { body: body_of(text), octets }
     }
 
-    /// \[DESIGN\] (RULES.md D1347) As `of_text`, whether every octet of
-    /// `text` is one of ASCII known already if `ascii` says, as of the
-    /// strings of a vector read once for them all.
+    /// \[DESIGN\] (RULES.md D1347) As `of_text`, but `ascii` may say already
+    /// whether every octet of `text` is one of ASCII. A vector's strings are
+    /// read once for them all so.
     pub(super) fn of_known(text: &'v str, octets: bool, ascii: Option<bool>) -> Subject<'v> {
         let Some(ascii) = ascii else { return Subject::of_text(text, octets) };
         let body = Ascii::of_known(text, ascii).map_or_else(|| Body::Utf8(Utf8::of(text)), Body::Ascii);
@@ -146,8 +147,8 @@ impl<'v> Subject<'v> {
         Ok(i128::from(self.units_before(at)?).saturating_add(1))
     }
 
-    /// The position of the character `sp`, a start position, names:
-    /// none if it is less than 1 or past the string's length [§6.31
+    /// The position of the character that `sp`, a start position, names.
+    /// None if it is less than 1 or past the string's length [§6.31
     /// GR18b ii]. An octet within a character names the next character
     /// (UV074).
     ///
@@ -243,13 +244,13 @@ pub(super) fn slice(lob: &Lob, start: usize, end: usize) -> Result<Lob> {
     lob.slice_chars(at(start), at(end.saturating_sub(start)))
 }
 
-/// The text of a pattern, flag or replacement `v`; none if it is null. A
+/// The text of a pattern, flag or replacement `v`. None if it is null. A
 /// character large object's is read whole, being short.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 of a large object longer than `SHORT_OCTETS`; -910 if
-/// it cannot be read.
+/// SQLCODE -900 of a large object longer than `SHORT_OCTETS`. SQLCODE -910
+/// if it cannot be read.
 pub(super) fn short(v: &Value) -> Result<Option<Cow<'_, str>>> {
     let Value::Lob(lob) = v else { return Ok(text(v)?.map(Cow::Borrowed)) };
     let most = u64::try_from(SHORT_OCTETS).unwrap_or(u64::MAX);

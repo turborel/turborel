@@ -43,7 +43,7 @@ fn lob_text(v: &Value) -> String {
     text(lob)
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR9b iii, SR12f i 2 B]
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR9b iv 2, SR12f i 2 B]
 /// TRANSLATE_REGEX of a character large object of several chunks, each match
 /// replaced by a longer string, is a character large object longer than a chunk
 /// with the text the string's TRANSLATE_REGEX would have, of few parts, and its
@@ -69,9 +69,9 @@ fn translate_regex_of_a_large_object_is_one() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR9b; §9.29 GR3, GR5]
-/// TRANSLATE_REGEX of a character large object refuses as of a string: a
-/// pattern matching the zero-length string, SQLSTATE 2201U; a replacement that
-/// is none, 2201V; and an occurrence less than 1 gives the subject.
+/// TRANSLATE_REGEX of a character large object refuses as of a string. A
+/// pattern matching the zero-length string is SQLSTATE 2201U, and a replacement
+/// that is none is 2201V. An occurrence less than 1 gives the subject.
 #[test]
 fn translate_regex_of_a_large_object_refused() {
     let temp = Temp::default();
@@ -101,8 +101,9 @@ fn substring_regex_of_a_large_object_is_a_slice() {
     assert!(matches!(call("CHARACTERS", i128::try_from(before.chars().count()).unwrap() + 2, 0), Value::Null), "from past the match");
 }
 
-/// Seven subjects as a vector of texts, the fourth null: with a match,
-/// with several, with none, the empty string, one not of ASCII.
+/// Seven subjects as a vector of texts, the fourth null. Among them are ones
+/// with a match, with none and with several, the empty string, and one not
+/// of ASCII.
 const SUBJECTS: [&str; 7] =
     ["http://www.example.test/a/b", "https://b.test/", "ftp://x", "", "", "http://ü.test/é/x", "http://a/http://b/"];
 
@@ -118,8 +119,8 @@ fn subjects() -> Column {
 }
 
 /// The operands of a TRANSLATE_REGEX of `pattern` with `replacement`
-/// beside its subject: the units, ALL or OCCURRENCE, the pattern, the
-/// flag, the replacement, the start position and the occurrence.
+/// beside its subject. They are the units, ALL or OCCURRENCE, the pattern,
+/// the flag, the replacement, the start position and the occurrence.
 fn operands(pattern: &str, replacement: &str, every: &str, occurrence: i128) -> [Value; 7] {
     [chars("CHARACTERS"), chars(every), chars(pattern), chars(""), chars(replacement), number(1), number(occurrence)]
 }
@@ -147,11 +148,11 @@ fn beside(consts: &[Value; 7], subject: Value) -> [Value; 8] {
 }
 
 /// Verifies: [DESIGN] RULES.md D1188, D363 [ISO/IEC 9075-2:2023 §6.33
-/// GR9]: TRANSLATE_REGEX over a vector of subjects, its other operands
-/// constants, gives each row what a call of that row gives, the pattern's
-/// searcher and replacement kept across the rows: a subject with a match,
-/// with several, with none, a null, the empty string, one not of ASCII;
-/// of ALL and of an occurrence.
+/// GR9] TRANSLATE_REGEX over a vector of subjects, its other operands
+/// constants, gives each row what a call of that row gives. The pattern's
+/// searcher and replacement are kept across the rows. The subjects have a
+/// match, several, or none, or are a null, the empty string, or one not of
+/// ASCII. Both ALL and an occurrence are asked for.
 #[test]
 fn a_vector_of_subjects_is_translated_as_each_row_is() {
     let column = subjects();
@@ -174,10 +175,10 @@ fn a_vector_of_subjects_is_translated_as_each_row_is() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1189 [ISO/IEC 9075-2:2023 §6.33 GR9b;
-/// §9.29]: TRANSLATE_REGEX of a subject not of ASCII, read where it
+/// §9.29] TRANSLATE_REGEX of a subject not of ASCII, read where it
 /// lies, alone and in a vector, gives what its characters give. The
-/// cases are a group cut out between characters of several octets, each match of ALL of a
-/// character of two octets, an occurrence of one, matches of no ASCII
+/// cases are a group cut out between characters of several octets, each
+/// match of ALL of a character of two octets, an occurrence of one, matches of no ASCII
 /// character, and a start position in characters and in octets, one
 /// within a character naming the next.
 #[test]
@@ -210,10 +211,10 @@ fn a_subject_not_of_ascii_is_translated_where_it_lies() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1188, D363 [ISO/IEC 9075-2:2023 §6.33
-/// GR9b i, §9.29 GR3]: over a vector of subjects a null pattern gives
-/// nulls; a pattern that matches no characters fails as the call of a
-/// row does; and operands that are not constants beside the vector have
-/// no call over vectors, so each row is called.
+/// GR9b i, §9.29 GR3] over a vector of subjects a null pattern gives
+/// nulls. A pattern that matches no characters fails as the call of a row
+/// does. Operands that are not constants beside the vector have no call
+/// over vectors, so each row is called.
 #[test]
 fn a_vector_call_gives_nulls_fails_or_gives_way_as_rows_do() {
     let column = subjects();
@@ -232,11 +233,11 @@ fn a_vector_call_gives_nulls_fails_or_gives_way_as_rows_do() {
     assert!(state(Translate::default().call(&beside(&empty, chars(SUBJECTS[0])))).is_some());
 }
 
-/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.29 GR9a]: a
+/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.29 GR9a] a
 /// match is replaced as fn:replace replaces the match as a string of its
-/// own, whether it is searched again or replaced from its own groups:
+/// own, whether it is searched again or replaced from its own groups.
 /// `(^a)|(a)` matches the `a` after `b` by its second group and that `a`
-/// alone by its first, so the first is what is put; a match that is the
+/// alone by its first, so the first is what is put. A match that is the
 /// whole subject, and one of a pattern that reads nothing beside a
 /// character, give their own groups.
 #[test]
@@ -252,14 +253,14 @@ fn a_match_is_replaced_as_the_match_alone_is() {
     assert_eq!(made("http://www.a.test/b", "^https?://(www\\.)?([^/]+)/.*$", "$2"), wanted("a.test"));
 }
 
-/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.29 GR3]:
+/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.29 GR3]
 /// once a match of a subject is replaced, no match is searched for at
-/// the subject's end, where only one of no characters could begin and the
-/// pattern is known to have none: subjects that each match whole are a
-/// search each, every one finding a match, so their searcher stops
-/// asking its automaton first; subjects with no match keep it asking; and
-/// a pattern that matches no characters still fails at the end of a
-/// subject it has not matched before. The pattern of a host is not
+/// the subject's end. Only one of no characters could begin there, and the
+/// pattern is known to have none. Subjects that each match whole are a
+/// search each, every one finding a match, so their searcher stops asking
+/// its automaton first. Subjects with no match keep it asking. A pattern
+/// that matches no characters still fails at the end of a subject it has
+/// not matched before. The pattern of a host is not
 /// anchored, so it is not matched as steps (D1444).
 #[test]
 fn no_match_is_searched_for_at_the_end_of_a_subject_replaced() {
@@ -288,8 +289,8 @@ fn no_match_is_searched_for_at_the_end_of_a_subject_replaced() {
 /// gives that group's span. That is the host of a URL by `$2`, the whole
 /// match by `$0`, the empty string of a group that took part in no
 /// match, and the rest of the path by `$3`. A group with characters
-/// beside it, and a match of less than the subject, are replaced as
-/// before.
+/// beside it, and a match of less than the subject, are replaced as any
+/// other match is.
 #[test]
 fn a_whole_match_replaced_by_one_group_alone_is_its_span() {
     let temp = Temp::default();

@@ -1,14 +1,14 @@
-//! [ISO/IEC 9075-2:2023 §6.33, §9.29] TRANSLATE_REGEX: a string with one
-//! of an XQuery regular expression's matches, or all, replaced as
+//! [ISO/IEC 9075-2:2023 §6.33, §9.29] TRANSLATE_REGEX. It gives a string
+//! with one of an XQuery regular expression's matches, or all, replaced as
 //! fn:replace replaces it.
 //!
-//! It is called with its units, CHARACTERS or OCTETS [Feature F846]; ALL
-//! or OCCURRENCE; then the pattern, the flag, the subject, the
-//! replacement, the start position and the occurrence, 1 under ALL. The
-//! parser writes those not written as their implicit values [§6.33
-//! SR12]. A subject that is a character large object is read a chunk at
-//! a time, and the result made as one, the spans between matches slices of
-//! the subject [§6.33 SR12f i].
+//! It is called with its units, CHARACTERS or OCTETS [Feature F846], and
+//! with ALL or OCCURRENCE. Then come the pattern, the flag, the subject,
+//! the replacement, the start position and the occurrence, 1 under ALL.
+//! The parser writes those not written as their implicit values [§6.33
+//! SR12]. A subject that is a character large object is read a chunk at a
+//! time. The result is made as one too, and the spans between matches are
+//! slices of the subject [§6.33 SR12f i].
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -35,8 +35,8 @@ pub(super) const SUBJECT: usize = 4;
 const TRANSLATED_LENGTH: u32 = MAX_CHARACTER_LENGTH;
 
 /// \[DESIGN\] The fewest characters of a large object's span that its
-/// TRANSLATE_REGEX takes as a slice, not a copy: a chunk's octets' worth
-/// (RULES.md D79), so the result has a part at most for each chunk.
+/// TRANSLATE_REGEX takes as a slice, not a copy. It is a chunk's octets'
+/// worth (RULES.md D79), so the result has at most a part for each chunk.
 const SLICED_CHARS: usize = CHUNK_OCTETS;
 
 /// TRANSLATE_REGEX ( PAT FLAG FL IN RSS WITH REP FROM SP USING CLU
@@ -50,10 +50,10 @@ impl ScalarFunction for Translate {
     fn name(&self) -> &str {
         TRANSLATE_REGEX
     }
-    /// [§6.33 SR12f] CHARACTER VARYING as long as its subject at most if
-    /// the replacement is the empty string, else of the longest string; of
-    /// a character large object, its type, or a large object of the
-    /// longest (IL047).
+    /// [§6.33 SR12f] If the replacement is the empty string, CHARACTER
+    /// VARYING of the subject's length, or of a character large object its
+    /// type. Else CHARACTER VARYING of the longest string, or of a
+    /// character large object a large object of the longest (IL047).
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         let [_, _, pattern, flag, subject, replacement, from, occurrence] = args else {
             return fail(Code::Api, "[DESIGN] TRANSLATE_REGEX takes eight operands");
@@ -74,7 +74,7 @@ impl ScalarFunction for Translate {
         parameter(position, args, &[2, 3, 4, 5], &[6, 7])
     }
     /// \[GR9\] Null if an operand is, or the start position is not of the
-    /// string; else the string with the match, or each match from the
+    /// string. Else the string with the match, or each match from the
     /// last, replaced.
     ///
     /// # Errors
@@ -83,14 +83,14 @@ impl ScalarFunction for Translate {
     fn call(&self, args: &[Value]) -> Result<Value> {
         self.call_with(args, None)
     }
-    /// As `call`, the result of a character large object made in `temp`
-    /// if longer than a chunk.
+    /// As `call`. The result of a character large object is made in `temp`
+    /// if it is longer than a chunk.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2201U of a match of no characters, 2201V of a replacement
-    /// that is none [§9.29]; 22001 if the result is longer than the
-    /// longest string, or large object.
+    /// SQLSTATE 2201U of a match of no characters, and 2201V of a
+    /// replacement that is none [§9.29]. SQLSTATE 22001 if the result is
+    /// longer than the longest string, or the longest large object.
     fn call_with(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
         let [units, every, pattern, flag, subject, replacement, from, occurrence] = args else {
             return fail(Code::Api, "[DESIGN] TRANSLATE_REGEX takes eight operands");
@@ -101,12 +101,12 @@ impl ScalarFunction for Translate {
         asked.of(subject, (&mut regex.once(), &mut None), temp)
     }
     /// \[DESIGN\] (RULES.md D1188, D363) Over a vector of subjects in
-    /// memory, every other operand a constant: the pattern compiled, its
-    /// replacement read and its searcher made once for the vector, so its
-    /// automaton is kept from one subject to the next. Of a dictionary's
-    /// codes, each entry a row reads is translated once, and the rows keep
-    /// their codes (RULES.md D1291). None of any other operands, each row
-    /// then called.
+    /// memory, with every other operand a constant. The pattern is compiled,
+    /// its replacement read and its searcher made once for the vector, so
+    /// its automaton is kept from one subject to the next. Of a
+    /// dictionary's codes, each entry a row reads is translated once, and
+    /// the rows keep their codes (RULES.md D1291). None of any other
+    /// operands, so each row is then called.
     fn eval_batch(&self, args: &[Arg<'_>], rows: usize) -> Option<Result<Column>> {
         let [
             Arg::Const(units),
@@ -135,10 +135,11 @@ struct Asked<'a> {
 }
 
 impl Translate {
-    /// The pattern of `operands` compiled, and what else they ask: the
-    /// units, ALL or OCCURRENCE, the pattern, the flag, the replacement,
-    /// the start position and the occurrence; none if the pattern, the
-    /// flag, the replacement or the start position is null \[GR9b i\].
+    /// The pattern of `operands` compiled, and what else they ask. The
+    /// operands are the units, ALL or OCCURRENCE, the pattern, the flag,
+    /// the replacement, the start position and the occurrence. None if the
+    /// pattern, the flag, the replacement or the start position is null
+    /// \[GR9b i\].
     fn asked<'a>(&self, operands: [&'a Value; 7]) -> Result<Option<(Arc<Regex>, Asked<'a>)>> {
         let [units, every, pattern, flag, replacement, from, occurrence] = operands;
         let (Some(pattern), Some(flag), Some(replacement), Some(start)) =
@@ -150,10 +151,10 @@ impl Translate {
         Ok(Some((regex, Asked { units, every, replacement, start, occurrence })))
     }
 
-    /// `eval_batch`'s work: each of the first `rows` of `subjects`
-    /// translated as `operands` ask, a null of a null, made as a vector
-    /// of texts one after another, no value made of a subject or of what
-    /// it becomes.
+    /// `eval_batch`'s work. Each of the first `rows` of `subjects` is
+    /// translated as `operands` ask, and a null gives a null. The result is
+    /// a vector of texts one after another, with no value made of a subject
+    /// or of what it becomes.
     fn of_texts(&self, operands: [&Value; 7], subjects: &Texts, rows: usize) -> Result<Column> {
         let Some((regex, asked)) = self.asked(operands)? else { return Ok(Column::Values(vec![Value::Null; rows])) };
         let mut state = (regex.searcher(), None, Captures::default());
@@ -171,9 +172,10 @@ impl Translate {
 
 /// Which matches a TRANSLATE_REGEX is asked to replace.
 enum Chosen {
-    /// The occurrence is null: the result is \[GR9b iv 2 A\].
+    /// The occurrence is null, so the result is null \[GR9b iv 2 A I\].
     Null,
-    /// An occurrence less than 1: the subject as it is.
+    /// An occurrence less than 1. The result is the subject as it is
+    /// \[GR9b iv 2 A II\].
     Itself,
     /// These.
     Of(Which),
@@ -190,11 +192,12 @@ impl Asked<'_> {
         Ok(usize::try_from(occurrence).ok().filter(|o| *o >= 1).map_or(Chosen::Itself, |o| Chosen::Of(Which::Nth(o))))
     }
 
-    /// \[GR9\] `subject` translated: null if it is, or if the start
-    /// position is not of it; else it with the match, or each match from
-    /// the last, replaced, found by `searcher`, the replacement read into
-    /// `with` at the first match met; the result of a character large
-    /// object made in `temp` if longer than a chunk.
+    /// \[GR9\] `subject` translated. Null if it is null, or if the start
+    /// position is not of it. Else it with the match, or each match from
+    /// the last, replaced. `searcher` finds the matches, and the
+    /// replacement is read into `with` at the first match met. The result
+    /// of a character large object is made in `temp` if it is longer than
+    /// a chunk.
     fn of(
         &self,
         subject: &Value,
@@ -221,10 +224,11 @@ impl Asked<'_> {
     }
 
     /// Each of the first `count` strings of `texts` that `wanted` says is
-    /// wanted, translated (`of_text`), one after another, the empty string
-    /// of one not wanted, null, or given a null; and of each whether it
-    /// was given a string. `state` is the searcher, the replacement once
-    /// read, and the match vector, kept from one string to the next.
+    /// wanted, translated (`of_text`), one after another. One not wanted,
+    /// null, or given a null gives the empty string. With them comes, of
+    /// each, whether it was given a string. `state` is the searcher, the
+    /// replacement once read, and the match vector, kept from one string to
+    /// the next.
     fn of_each(
         &self,
         (texts, count): (&Texts, usize),
@@ -257,10 +261,11 @@ impl Asked<'_> {
     }
 
     /// \[GR9\] (RULES.md D1188) As `of`, of the character string
-    /// `subject` of a vector of them, counted in octets if `octets`,
-    /// `chosen` the matches asked for, what it becomes put after `out`:
-    /// false, and nothing put, if the result is null. Each match is read
-    /// into `found`, kept from one subject to the next (RULES.md D1189).
+    /// `subject` of a vector of them, counted in octets if `octets`, with
+    /// `chosen` the matches asked for. What it becomes is put after `out`.
+    /// It gives false, and puts nothing, if the result is null. Each match
+    /// is read into `found`, kept from one subject to the next (RULES.md
+    /// D1189).
     fn of_text(
         &self,
         (subject, (octets, ascii), chosen): (&str, (bool, Option<bool>), &Chosen),
@@ -285,9 +290,9 @@ impl Asked<'_> {
 /// Which matches are replaced.
 #[derive(Clone, Copy)]
 enum Which {
-    /// Each \[GR9b iii\].
+    /// Each \[GR9b iv 2 B\].
     All,
-    /// The one of this occurrence, from 1 \[GR9b iv\].
+    /// The one of this occurrence, from 1 \[GR9b iv 2 A III\].
     Nth(usize),
 }
 
@@ -318,7 +323,7 @@ impl Job<'_, '_> {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 22001 if it is longer (IL047); as `run`.
+    /// SQLSTATE 22001 if it is longer (IL047). Otherwise as `run`.
     fn put(&mut self, body: &Body<'_>, out: &mut String) -> Result<()> {
         let from = out.len();
         match body {
@@ -330,7 +335,7 @@ impl Job<'_, '_> {
         within_most(out.get(from..).unwrap_or_default())
     }
 
-    /// [GR9b iii, iv 2 B] Puts on `out` `text` with the matches chosen
+    /// [GR9b iv 2 A III, iv 2 B] Puts on `out` `text` with the matches chosen
     /// replaced, front to back, which gives what replacing them from the
     /// last does, as they do not overlap.
     fn run<T: Text + ?Sized, O: Out>(&mut self, text: &T, out: &mut O) -> Result<()> {
@@ -339,12 +344,12 @@ impl Job<'_, '_> {
             Which::All => {
                 // Each match is found before it is replaced, as replacing one searches within it.
                 let mut at = self.at;
-                // Once a match is replaced the pattern is known to match no
-                // zero-length string (`Regex::replacement`), so no match
+                // Once a match is replaced, the pattern is known to match no
+                // zero-length string (`Regex::replacement`). So no match
                 // begins at the subject's end, and none is searched for
-                // there: such a search of each subject would also tell
-                // the searcher that half its searches find nothing
-                // (RULES.md D1188).
+                // there. Such a search of each subject would also tell the
+                // searcher that half its searches find nothing (RULES.md
+                // D1188).
                 while at < text.len() || (at == text.len() && self.with.is_none()) {
                     // Its groups are read where the matcher left them
                     // (RULES.md D1347).
@@ -404,8 +409,8 @@ impl Job<'_, '_> {
     }
 }
 
-/// The match being replaced: read where the searcher's matcher left it,
-/// or the one found of an occurrence, copied out.
+/// The match being replaced. It is read where the searcher's matcher left
+/// it, or it is the one found of an occurrence, copied out.
 enum Found<'k> {
     Kept(Kept<'k>),
     Captured(&'k Captures),
@@ -421,22 +426,22 @@ impl Groups for Found<'_> {
 }
 
 /// \[DESIGN\] (RULES.md D1347) Of the strings of a vector of texts one
-/// after another, whether each is of ASCII alone, read once for them all:
-/// where the next octet that is no character of ASCII lies, at or after
-/// the string asked of last.
+/// after another, whether each is of ASCII alone, read once for them all.
+/// It keeps where the next octet that is no character of ASCII lies, at or
+/// after the string asked of last.
 struct AsciiRuns {
     next: Option<usize>,
 }
 
 impl AsciiRuns {
-    /// Of `texts`, if its strings lie one after another; none of codes.
+    /// Of `texts`, if its strings lie one after another. None of codes.
     fn of_vector(texts: &Texts) -> Option<AsciiRuns> {
         texts.coded.is_none().then_some(AsciiRuns { next: None })
     }
 
     /// Whether string `n` of `texts`, asked of after the strings before it,
-    /// is of ASCII alone: so if the next octet past ASCII from its start
-    /// lies at its end or after.
+    /// is of ASCII alone. It is so if the next octet past ASCII from its
+    /// start lies at its end or after.
     fn of(&mut self, texts: &Texts, n: usize) -> bool {
         let start = n.checked_sub(1).and_then(|before| texts.ends.get(before)).copied().unwrap_or(0);
         let end = texts.ends.get(n).copied().unwrap_or(start);
@@ -485,9 +490,9 @@ impl Out for Octets<'_> {
     }
 }
 
-/// A result made as a character large object: a long span of the subject
-/// taken as a slice of it, copying none of its octets, a short one copied,
-/// so the result has few parts.
+/// A result made as a character large object. A long span of the subject
+/// is taken as a slice of it, copying none of its octets. A short one is
+/// copied, so the result has few parts.
 struct Built<'a, 's> {
     text: &'a LobText<'a>,
     builder: LobBuilder<'s>,
