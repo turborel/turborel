@@ -64,6 +64,8 @@ pub mod database;
 #[cfg(feature = "database")]
 pub mod differential;
 #[cfg(feature = "database")]
+pub mod full;
+#[cfg(feature = "database")]
 pub mod kernels;
 #[cfg(feature = "database")]
 pub mod logs;
