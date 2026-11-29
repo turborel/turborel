@@ -248,8 +248,10 @@ fn restriction(schema: &Schema, def: &ComplexType, restrictions: Restrictions) -
     super::attributes_restrict(schema, (&def.attribute_uses, def.wildcard.as_ref()), (&base.attribute_uses, base.wildcard.as_ref()))
         .map_err(|clause| invalid(&format!("[Schema1 §3.4.6 {clause}]"), "a restriction's attributes restrict its base's"))?;
     let ok = match (&def.content, &base.content) {
+        // \[5.1\] by Type Derivation OK (Simple), a member of a union base
+        // included [Schema1 §3.14.6 2.2.4].
         (ContentType::Simple(s), ContentType::Simple(t)) => {
-            chain_avoids(schema, TypeDef::Simple(*s), TypeDef::Simple(*t), Derivations::NONE)
+            type_derives(schema, TypeDef::Simple(*s), TypeDef::Simple(*t), Derivations::NONE)
         }
         (ContentType::Simple(_), ContentType::Mixed(p)) | (ContentType::Empty, ContentType::Mixed(p) | ContentType::ElementOnly(p)) => {
             emptiable(schema, p)

@@ -298,6 +298,26 @@ fn types_derive_from_the_unions_they_are_members_of() {
     assert!(refused(&body("xs:string")).contains("e-props-correct.3"));
 }
 
+/// Verifies: [EXTENSION] [Schema1 §3.4.6 derivation-ok-restriction.5.1]
+/// [Schema1 §3.14.6 Type Derivation OK (Simple) 2.2.4] simple content
+/// restricting simple content of a union may be of one of its members.
+/// Regression: only the chain of bases was followed, so it was refused.
+#[test]
+fn simple_content_restricts_a_union_to_a_member() {
+    let body = |member: &str| {
+        format!(
+            r#"<xs:simpleType name="u"><xs:union memberTypes="xs:int xs:date"/></xs:simpleType>
+            <xs:complexType name="b"><xs:simpleContent><xs:extension base="u"/></xs:simpleContent></xs:complexType>
+            <xs:complexType name="r"><xs:simpleContent><xs:restriction base="b">
+            <xs:simpleType><xs:restriction base="{member}"/></xs:simpleType></xs:restriction></xs:simpleContent></xs:complexType>"#
+        )
+    };
+    let s = schema(&body("xs:int")).unwrap();
+    let ContentType::Simple(r) = complex(&s, "r").content else { panic!() };
+    assert!(read_as(&s, r, "7").is_some() && read_as(&s, r, "2001-01-01").is_none());
+    assert!(refused(&body("xs:string")).contains("derivation-ok-restriction.5"));
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.2.6 a-props-correct.2, .3] [Schema1
 /// §3.3.6 e-props-correct.2, .4] value constraints are valid for the
 /// defined types they are of: a default past a bound, and a value
