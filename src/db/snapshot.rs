@@ -45,6 +45,7 @@ mod xquery_modules;
 
 use std::sync::Arc;
 
+use super::image::written_count;
 use super::sequences::Settled;
 use super::{State, api};
 use crate::bytes::{Put, Reader};
@@ -203,95 +204,105 @@ impl Snapshot {
     }
 
     /// It in bytes.
-    pub(super) fn put(&self, out: &mut Vec<u8>) {
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a list holds more than a count holds, so none is
+    /// written short of its entries.
+    pub(super) fn put(&self, out: &mut Vec<u8>) -> Result<()> {
+        let count = |n: usize| written_count(n, "a snapshot's list");
         crate::catalog::put_extensions(out, &self.extensions);
-        out.put_u32(count(self.schemas.len()));
+        out.put_u32(count(self.schemas.len())?);
         for (schema, owner) in &self.schemas {
             out.put_str(schema);
             out.put_str(owner);
         }
-        out.put_u32(count(self.domains.len()));
+        out.put_u32(count(self.domains.len())?);
         self.domains.iter().for_each(|d| put_domain(out, d));
-        out.put_u32(count(self.collations.len()));
+        out.put_u32(count(self.collations.len())?);
         self.collations.iter().for_each(|c| put_collation(out, c));
-        out.put_u32(count(self.collation_versions.len()));
+        out.put_u32(count(self.collation_versions.len())?);
         for (name, version) in &self.collation_versions {
             out.put_str(name);
             out.put_str(version);
         }
-        out.put_u32(count(self.assertions.len()));
+        out.put_u32(count(self.assertions.len())?);
         self.assertions.iter().for_each(|a| put_constraint(out, a));
-        out.put_u32(count(self.tables.len()));
+        out.put_u32(count(self.tables.len())?);
         self.tables.iter().for_each(|t| put_table(out, t));
-        out.put_u32(count(self.views.len()));
+        out.put_u32(count(self.views.len())?);
         self.views.iter().for_each(|v| put_view(out, v));
-        out.put_u32(count(self.indexes.len()));
+        out.put_u32(count(self.indexes.len())?);
         self.indexes.iter().for_each(|i| put_index(out, i));
-        out.put_u32(count(self.privileges.len()));
+        out.put_u32(count(self.privileges.len())?);
         self.privileges.iter().for_each(|p| put_privilege(out, p));
-        out.put_u32(count(self.sequences.len()));
+        out.put_u32(count(self.sequences.len())?);
         self.sequences.iter().for_each(|s| put_sequence(out, s));
-        out.put_u32(count(self.user_types.len()));
+        out.put_u32(count(self.user_types.len())?);
         self.user_types.iter().for_each(|t| put_user_type(out, t));
-        out.put_u32(count(self.settings.len()));
+        out.put_u32(count(self.settings.len())?);
         for (name, v) in &self.settings {
             out.put_str(name);
             put_value(out, v);
         }
-        out.put_u32(count(self.users.len()));
+        out.put_u32(count(self.users.len())?);
         for (name, verifier) in &self.users {
             out.put_str(name);
             out.put_bytes(verifier);
         }
-        self.put_rest(out);
+        self.put_rest(out)
     }
 
     /// Its owner, epochs, counters, triggers, routines and the rest after
     /// them in bytes, the last of what `put` writes.
-    fn put_rest(&self, out: &mut Vec<u8>) {
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    ///
+    /// # Errors
+    ///
+    /// As `put`.
+    fn put_rest(&self, out: &mut Vec<u8>) -> Result<()> {
+        let count = |n: usize| written_count(n, "a snapshot's list");
         out.put_u8(u8::from(self.owner.is_some()));
         if let Some(owner) = &self.owner {
             out.put_str(owner);
         }
         out.put_u64(self.epochs);
-        out.put_u32(count(self.counters.len()));
+        out.put_u32(count(self.counters.len())?);
         for (name, epoch, base) in &self.counters {
             put_name(out, name);
             out.put_u64(*epoch);
             out.put_i128(*base);
         }
-        out.put_u32(count(self.triggers.len()));
+        out.put_u32(count(self.triggers.len())?);
         self.triggers.iter().for_each(|t| put_trigger(out, t));
-        out.put_u32(count(self.routines.len()));
+        out.put_u32(count(self.routines.len())?);
         self.routines.iter().for_each(|t| put_routine(out, t));
         put_roles(out, &self.roles);
-        out.put_u32(count(self.creators.len()));
+        out.put_u32(count(self.creators.len())?);
         self.creators.iter().for_each(|c| out.put_str(c));
-        out.put_u32(count(self.modules.len()));
+        out.put_u32(count(self.modules.len())?);
         self.modules.iter().for_each(|m| put_module(out, m));
-        out.put_u32(count(self.structured_types.len()));
+        out.put_u32(count(self.structured_types.len())?);
         self.structured_types.iter().for_each(|t| put_structured_type(out, t));
-        out.put_u32(count(self.casts.len()));
+        out.put_u32(count(self.casts.len())?);
         self.casts.iter().for_each(|c| put_cast(out, c));
-        out.put_u32(count(self.orderings.len()));
+        out.put_u32(count(self.orderings.len())?);
         self.orderings.iter().for_each(|o| put_ordering(out, o));
-        out.put_u32(count(self.transforms.len()));
+        out.put_u32(count(self.transforms.len())?);
         self.transforms.iter().for_each(|(n, g)| put_transforms(out, (n, g)));
-        out.put_u32(count(self.graphs.len()));
+        out.put_u32(count(self.graphs.len())?);
         self.graphs.iter().for_each(|g| put_graph(out, g));
         put_embeddings(out, &self.embeddings);
-        out.put_u32(count(self.graph_types.len()));
+        out.put_u32(count(self.graph_types.len())?);
         self.graph_types.iter().for_each(|t| put_graph_type(out, t));
-        out.put_u32(count(self.gql_graphs.len()));
+        out.put_u32(count(self.gql_graphs.len())?);
         self.gql_graphs.iter().for_each(|g| put_gql_graph(out, g));
-        out.put_u32(count(self.xml_schemas.len()));
+        out.put_u32(count(self.xml_schemas.len())?);
         self.xml_schemas.iter().for_each(|x| put_xml_schema(out, x));
-        out.put_u32(count(self.xquery_modules.len()));
+        out.put_u32(count(self.xquery_modules.len())?);
         self.xquery_modules.iter().for_each(|m| put_xquery_module(out, m));
         crate::catalog::codec::put_spatial(out, &self.spatial);
         crate::catalog::codec::put_partitioning(out, &self.partitioning);
+        Ok(())
     }
 
     /// The snapshot `put` wrote.
@@ -568,7 +579,7 @@ mod tests {
         let q = QualifiedName { auth: "A".into(), ident: "Q".into() };
         assert_eq!((snapshot.sequences.len(), snapshot.counters.clone()), (1, vec![(q, snapshot.epochs, 3)]));
         let mut bytes = Vec::new();
-        snapshot.put(&mut bytes);
+        snapshot.put(&mut bytes).unwrap();
         let mut r = Reader::new(&bytes, "snapshot");
         let again = Snapshot::get(&mut r).unwrap();
         r.finish().unwrap();

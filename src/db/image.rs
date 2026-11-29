@@ -84,7 +84,7 @@ impl Image {
         out.put_u64(self.through.0);
         out.put_u64(self.start.0);
         out.put_u64(self.highest);
-        self.snapshot.put(&mut out);
+        self.snapshot.put(&mut out)?;
         out.put_u32(written_count(self.tables.len(), "an image's list of tables")?);
         let mut tables: Vec<_> = self.tables.iter().collect();
         tables.sort_by(|a, b| (&a.0.auth, &a.0.ident).cmp(&(&b.0.auth, &b.0.ident)));
