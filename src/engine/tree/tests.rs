@@ -249,6 +249,20 @@ fn the_longest_entry_is_as_documented() {
     }
 }
 
+/// Verifies: [DESIGN] CONFORMANCE.md, Limits. An entry refused for its
+/// length is reported by the bytes counted, its short value as 8. A key one
+/// byte past the longest with an empty value counts one byte past the most.
+/// Reported as key and value alone, it would seem 7 bytes short of it, and
+/// the test fails.
+#[test]
+fn an_entry_refused_is_reported_by_the_bytes_counted() {
+    let (tree, _scratch) = tree("refused-counted");
+    let refused = tree.insert(&vec![2; tree.max_key() + 1], &[]).unwrap_err();
+    assert_eq!(refused.code, Code::Api);
+    let counted = format!("an entry of {} bytes", tree.max_entry() + 1);
+    assert!(refused.msg.contains(&counted), "{}", refused.msg);
+}
+
 /// Verifies: [DESIGN] RULES.md D30. A count of the entries within bounds,
 /// none copied, says what a forward scan gives, within a leaf, across
 /// leaves and past both ends, whichever bounds are given; past its most,

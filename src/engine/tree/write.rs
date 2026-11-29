@@ -388,12 +388,12 @@ impl BLinkTree {
 
     /// Refuses an entry longer than `max_entry`.
     pub(super) fn fits(&self, key: &[u8], value: &[u8]) -> Result<()> {
-        if key.len().saturating_add(value.len().max(CHILD)) > self.max_entry() {
+        let counted = key.len().saturating_add(value.len().max(CHILD));
+        if counted > self.max_entry() {
             return Err(SqlError::new(
                 Code::Api,
                 format!(
-                    "[DESIGN] an entry of {} bytes is longer than a B-link tree's {} bytes",
-                    key.len().saturating_add(value.len()),
+                    "[DESIGN] an entry of {counted} bytes, its value counted as 8 at least, is longer than a B-link tree's {} bytes",
                     self.max_entry()
                 ),
             ));
