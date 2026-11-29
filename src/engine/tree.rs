@@ -310,7 +310,7 @@ impl BLinkTree {
         self.max_entry().saturating_sub(CHILD)
     }
 
-    /// Levels in the tree: 1 while the root is a leaf.
+    /// Levels in the tree. It is 1 while the root is a leaf.
     ///
     /// # Errors
     ///
@@ -487,8 +487,9 @@ impl BLinkTree {
     }
 
     /// Splits node `id`, whose content was `copy`, making `slot`'s change
-    /// (§4): the right half written to a new page, then the left half over
-    /// the old, linked to it; a half past the page split again (`fit.rs`).
+    /// (§4). The right half is written to a new page, then the left half
+    /// over the old, linked to it. A half past the page is split again
+    /// (`fit.rs`).
     fn split(&self, id: PageId, copy: &[u8], entry: (&[u8], &[u8]), slot: Slot) -> Result<Vec<Split>> {
         let node = Node::parse(copy)?;
         let mut entries = node.entries()?;
@@ -537,8 +538,8 @@ impl BLinkTree {
     }
 
     /// Locks the node one level above `split` that takes its separator, and
-    /// the slot for it: the node remembered on the way down, moved right
-    /// from as far as the separator needs (§5). Past the top of the path, a
+    /// the slot for it. That is the node remembered on the way down, moved
+    /// right from as far as the separator needs (§5). Past the top of the path, a
     /// new root takes it if the split's level is the root's, and `None` is
     /// returned; else the parent is found again from the root.
     fn lock_parent(&self, within: Within<'_>, path: &mut Path, split: &Split) -> Result<Option<(NodeLock<'_>, usize)>> {

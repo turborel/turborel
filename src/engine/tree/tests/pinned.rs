@@ -1,10 +1,10 @@
-//! Unit tests of a tree pinned by a thread (RULES.md D857, `pin.rs`): its
+//! Unit tests of a tree pinned by a thread (RULES.md D857, `pin.rs`). Its
 //! operations count nothing while the pin lives, the pin keeps the pages
 //! taken out meanwhile, and a pin gone leaves them to count themselves.
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D857: a thread that pins a tree is guarded
+/// Verifies: [DESIGN] RULES.md D857. A thread that pins a tree is guarded
 /// by the pin, so its operations take no guard of their own, on that tree
 /// alone; a leaf taken out while the pin lives is not freed until the pin
 /// is dropped, whatever the thread does meanwhile; a second pin of the

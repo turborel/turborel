@@ -2,7 +2,7 @@
 
 use super::{BLinkTree, fill, tree};
 
-/// The pages `tree` frees as it is freed: every page it takes.
+/// The pages `tree` frees as it is freed. Every page it takes.
 fn freed(tree: &BLinkTree) -> u64 {
     let before = tree.pool.pages_in_use(tree.file).unwrap();
     tree.free().unwrap();
@@ -10,7 +10,7 @@ fn freed(tree: &BLinkTree) -> u64 {
 }
 
 /// Verifies: [DESIGN] RULES.md D1165, the pages a tree takes, its leaves
-/// counted as the level above names them, none read: those its freeing
+/// counted as the level above names them, none read. Those its freeing
 /// frees, of a tree of one leaf, of two levels and of three.
 #[test]
 fn a_trees_pages_are_those_it_frees() {

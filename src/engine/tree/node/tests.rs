@@ -1,4 +1,4 @@
-//! Unit tests of the B-link node format: nodes read back as built,
+//! Unit tests of the B-link node format. Nodes read back as built,
 //! searched in key order, changed in place, split as `split` says, where
 //! runs split, and malformed nodes refused (RULES.md R-TEST-1, R-TEST-2).
 
@@ -39,7 +39,7 @@ fn keys(content: &[u8]) -> Vec<Vec<u8>> {
     (0..node.len()).map(|i| node.key(i).unwrap().to_vec()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link node: a node reads back as
+/// Verifies: [DESIGN] RULES.md D31, B-link node. A node reads back as
 /// built, its entries found by binary search (`Ok` where present, `Err`
 /// where they would go), its range bounded by its high key; inserting
 /// and removing in place keep key order, removed bytes counted as
@@ -68,7 +68,7 @@ fn nodes_read_back_and_change_in_place() {
     assert!(remove(&mut content, 4).is_err(), "no entry 4");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link node: an inner node sends a
+/// Verifies: [DESIGN] RULES.md D31, B-link node. An inner node sends a
 /// key to the first child up to the first entry's key, a key equal to
 /// an entry's to the child on its left, and keys above it to its child;
 /// the rightmost node of a level covers every key.
@@ -85,7 +85,7 @@ fn inner_nodes_route_keys_to_children() {
     assert!(node.covers(b"\xff\xff"));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link split (Lehman and Yao §4): a
+/// Verifies: [DESIGN] RULES.md D31, B-link split (Lehman and Yao §4). A
 /// leaf splits evenly by bytes, the left half keeping the separator as
 /// its high key and linking to the new page, the right half taking the
 /// old high key and link; appended past the rightmost leaf's end, the
@@ -112,7 +112,7 @@ fn splits_halve_and_link() {
     assert!(split(&shape, &refs(&entries[..1]), None, (PageId(4), usize::MAX)).is_err(), "one entry cannot split");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, where nodes split: an insert marks
+/// Verifies: [DESIGN] RULES.md D31, where nodes split. An insert marks
 /// its entry as the last, which compaction keeps; a node whose inserts
 /// run in order splits where the new entry goes, the entries before it
 /// staying and the new one starting the right half, marked there; an
@@ -147,7 +147,7 @@ fn runs_split_where_the_entry_goes() {
     assert_eq!((inner_right.first_child(), keys(&inner_halves.right)), (PageId(12), vec![b"x".to_vec(), b"y".to_vec()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D500: a run's split that moves left
+/// Verifies: [DESIGN] RULES.md D31, D500. A run's split that moves left
 /// to fit, the rightmost leaf full to its page without the high key its
 /// left half then takes, keeps the new entry marked inserted last in the
 /// right half, so the run goes on there.
@@ -163,8 +163,8 @@ fn a_run_split_moved_left_keeps_the_new_entry_marked() {
     assert_eq!(Node::parse(&halves.right).unwrap().last_insert().unwrap(), Some(1), "the new entry, not the one before it");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link node: content that is not a
-/// node is refused with SQLCODE -916: too short for its header, slots
+/// Verifies: [DESIGN] RULES.md D31, B-link node. Content that is not a
+/// node is refused with SQLCODE -916. Too short for its header, slots
 /// overlapping the header, a high key without a right neighbour, an
 /// entry past the heap, a child that is not a page number.
 #[test]
@@ -184,9 +184,9 @@ fn malformed_nodes_are_refused() {
     assert_eq!(child_of(b"short").err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, suffix truncation: a leaf split keeps
+/// Verifies: [DESIGN] RULES.md D31, suffix truncation. A leaf split keeps
 /// as its high key the shortest key at or above its last and below the
-/// right half's first: a prefix of that first key, one byte past what the
+/// right half's first. A prefix of that first key, one byte past what the
 /// two share; its last key itself when that is a prefix of the first, or
 /// when no shorter key lies between; an inner node's separator is kept
 /// whole. Every key still goes to the half that holds it.
@@ -210,7 +210,7 @@ fn leaf_separators_are_truncated() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D500, a value written over in place
-/// (a version stamped committed): its entry reads back with it, the
+/// (a version stamped committed). Its entry reads back with it, the
 /// node's live bytes, garbage and last insert as they were; a shorter one
 /// is written in place too, the bytes it leaves counted as garbage, which
 /// building the node again reclaims; a longer one is refused.

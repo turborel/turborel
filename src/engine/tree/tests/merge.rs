@@ -1,5 +1,5 @@
 //! Unit tests of sparse leaves merged into their right neighbour (RULES.md
-//! D814, `merge.rs`): a leaf thinned beside a thin neighbour merges, one
+//! D814, `merge.rs`). A leaf thinned beside a thin neighbour merges, one
 //! beside a full neighbour stays, a copy of a leaf merged since is not
 //! read, a count and a backward scan across a merge take its keys once,
 //! and scans and reads running while threads delete see every key that
@@ -22,10 +22,10 @@ fn thin(tree: &BLinkTree, keys: &[u64]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D814: a leaf thinned to a quarter beside a
+/// Verifies: [DESIGN] RULES.md D814. A leaf thinned to a quarter beside a
 /// full right neighbour stays. Its left neighbour thinned so beside it
-/// merges into it once sparse, as the two fit in three quarters of a page:
-/// one leaf holds the keys of both, the one merged is marked deleted, and
+/// merges into it once sparse, as the two fit in three quarters of a page.
+/// One leaf holds the keys of both, the one merged is marked deleted, and
 /// every key left is found and scanned both ways, in order, none twice.
 #[test]
 fn a_sparse_leaf_merges_into_a_sparse_right_neighbour() {
@@ -52,7 +52,7 @@ fn a_sparse_leaf_merges_into_a_sparse_right_neighbour() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D814, D806: a copy kept of a leaf merged
+/// Verifies: [DESIGN] RULES.md D814, D806. A copy kept of a leaf merged
 /// into its right neighbour since is not read. The leaf's keys left are
 /// found where they went, and those deleted are not.
 #[test]
@@ -73,7 +73,7 @@ fn a_copy_of_a_leaf_merged_since_is_not_read() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D814: a count of a range across a leaf
+/// Verifies: [DESIGN] RULES.md D814. A count of a range across a leaf
 /// merged into the next after it was counted counts its keys once, as the
 /// count goes on past the leaf's high key.
 #[test]
@@ -100,9 +100,9 @@ fn a_count_across_a_leaf_merged_since_counts_its_keys_once() {
     assert_eq!(counted, 400_usize.checked_sub(thinned).unwrap(), "the leaf's keys counted once, as they were");
 }
 
-/// Verifies: [DESIGN] RULES.md D814: a backward scan's next bound is the
+/// Verifies: [DESIGN] RULES.md D814. A backward scan's next bound is the
 /// low of its leaf's range, unless it took keys that low or lower, from a
-/// leaf merged into it since its parent was read: then just below the
+/// leaf merged into it since its parent was read. Then just below the
 /// lowest it took, so none is taken twice.
 #[test]
 fn a_backward_scan_goes_below_keys_merged_in() {
@@ -120,7 +120,7 @@ fn pinned(k: u64) -> bool {
     k.is_multiple_of(5)
 }
 
-/// Checks a scan of `tree` in `direction` while others delete: its keys in
+/// Checks a scan of `tree` in `direction` while others delete. Its keys in
 /// order, none twice, every pinned key among them.
 fn scan_checked(tree: &BLinkTree, direction: Direction) {
     let mut found: Vec<u64> = keys(tree, direction).iter().map(|k| number(k)).collect();
@@ -132,7 +132,7 @@ fn scan_checked(tree: &BLinkTree, direction: Direction) {
     assert_eq!(kept, (1..=KEYS).filter(|&k| pinned(k)).collect::<Vec<_>>(), "{direction:?}: every key kept");
 }
 
-/// Deletes the keys of deleter `t` that are not pinned, scattered: a
+/// Deletes the keys of deleter `t` that are not pinned, scattered. A
 /// stride prime to `KEYS` visits each key once.
 fn delete_own(tree: &BLinkTree, t: u64) {
     for i in 0..KEYS {
@@ -148,7 +148,7 @@ fn delete_own(tree: &BLinkTree, t: u64) {
 const SCANNERS: usize = 3;
 const ROUNDS: usize = 8;
 
-/// One round of the concurrent test: the deleters' keys deleted while
+/// One round of the concurrent test. The deleters' keys deleted while
 /// `SCANNERS` threads scan and this one reads every pinned key, twice at
 /// least and until the deletes are done.
 fn round_of_deletes(tree: &BLinkTree) {
@@ -186,7 +186,7 @@ fn round_of_deletes(tree: &BLinkTree) {
     });
 }
 
-/// Verifies: [DESIGN] RULES.md D814, D31: while threads delete four keys
+/// Verifies: [DESIGN] RULES.md D814, D31. While threads delete four keys
 /// in five in a fixed scattered order, so leaves merge under them, scans
 /// forward and backward return keys in order and none twice, every key
 /// never deleted among them, and reads find each such key, from a copy of

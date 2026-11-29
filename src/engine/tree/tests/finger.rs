@@ -11,7 +11,7 @@ fn first_leaf(tree: &BLinkTree, n: u64) -> Vec<u64> {
     (1..=n).filter(|&k| leaf_of(tree, k) == leaf).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D806, D502: keys of one leaf read one
+/// Verifies: [DESIGN] RULES.md D806, D502. Keys of one leaf read one
 /// after another read the leaf from the pool twice, then from the copy
 /// kept, with no page read; a value replaced in the leaf moves its frame's
 /// version, so the next read takes the leaf again and finds the new value.
@@ -41,7 +41,7 @@ fn a_run_of_keys_of_one_leaf_is_read_from_its_copy() {
     assert_eq!(near.bytes, newer, "the change seen, the copy dropped");
 }
 
-/// Verifies: [DESIGN] RULES.md D806, Lehman and Yao §5: a copy kept of a
+/// Verifies: [DESIGN] RULES.md D806, Lehman and Yao §5. A copy kept of a
 /// leaf that splits since is not read. Keys that moved right are found
 /// in the right half, and keys inserted are found.
 #[test]
@@ -67,7 +67,7 @@ fn a_copy_of_a_leaf_split_since_is_not_read() {
     assert!(!tree.get_near(&key(end.checked_add(1).unwrap()), &mut near).unwrap(), "odd keys past it are not in");
 }
 
-/// Verifies: [DESIGN] RULES.md D808, D950: keys read in order, backwards
+/// Verifies: [DESIGN] RULES.md D808, D950. Keys read in order, backwards
 /// and skipping through the copy of a leaf `near` keeps are each found,
 /// at their slots, with no page read, and a key not in the leaf is not.
 /// For MC/DC of `in_copy`'s decision, a key at the slot after the last
@@ -99,7 +99,7 @@ fn keys_of_a_leaf_copied_are_read_at_their_slots() {
     assert!(tree.pool.counts().hits > hits, "read from the pool, not the copy");
 }
 
-/// Verifies: [DESIGN] RULES.md D863: a read shown its value where it lies
+/// Verifies: [DESIGN] RULES.md D863. A read shown its value where it lies
 /// is shown the value of its key from every place a read looks in, a
 /// descent, the leaf remembered, the copy of it and the leaf noted for
 /// the row; a key absent shows nothing; the bytes `near` keeps are not

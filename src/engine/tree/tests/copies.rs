@@ -1,5 +1,5 @@
 //! Unit tests of the inner node copies a thread keeps (RULES.md D807,
-//! `inner.rs`): 256 of them, the one to give way chosen by a clock bit,
+//! `inner.rs`). 256 of them, the one to give way chosen by a clock bit,
 //! each with its own header parsed (D840).
 
 use super::*;
@@ -16,7 +16,7 @@ fn leaves(tree: &BLinkTree, n: u64) -> Vec<u64> {
     found
 }
 
-/// Verifies: [DESIGN] RULES.md D807, D502: a thread keeps 256 copies, not
+/// Verifies: [DESIGN] RULES.md D807, D502. A thread keeps 256 copies, not
 /// fewer; when one must give way, those read since the hand last passed
 /// are kept and the first unread one goes, where taking each in turn
 /// would drop the ones read. A copy found is put in its place whether
