@@ -33,7 +33,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::mem::discriminant;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use super::super::{PointRead, RowIter, execute, point_operations};
 use super::Runner;
@@ -143,13 +143,14 @@ impl fmt::Debug for KeptSubqueries {
 impl KeptSubqueries {
     /// What the subquery `at` settled, if it did.
     pub(super) fn get(&self, at: u64) -> Option<Planned> {
-        self.0.lock().ok()?.get(&at).and_then(Planned::settled)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&at).and_then(Planned::settled)
     }
 
-    /// `planned` kept as the subquery `at`'s, once it is settled.
+    /// `planned` kept as the subquery `at`'s, once it is settled. A map a
+    /// panic poisoned is used as it is, as each entry is whole.
     fn put(&self, at: u64, planned: &Planned) {
-        if let (Some(settled), Ok(mut kept)) = (planned.settled(), self.0.lock()) {
-            kept.insert(at, settled);
+        if let Some(settled) = planned.settled() {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(at, settled);
         }
     }
 }
