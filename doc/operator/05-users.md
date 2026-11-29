@@ -113,18 +113,21 @@ in as ANN, if ANN is a user. One name, compared whole, is the mapping.
 Whoever the authorities certify as ANN may log in as ANN, and no one else
 may by that certificate.
 
+A server that takes certificates, and a client that presents one, are
+started so.
+
+```
+$ turboreld --dir db --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turborel/cert.pem \
+      --set SERVER.TLS_KEY=/etc/turborel/key.pem --set SERVER.TLS_CLIENT_CA=/etc/turborel/clients.pem
+$ turborel -h localhost -U ann --tls /etc/turborel/ca.pem --certificate ann.pem --key ann.key
+```
+
 A certificate of other authorities fails the TLS handshake. A client
 presenting none is served by a password. A certificate naming another
 user than the one asked for, or a name that is no user's, is refused.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 28000): the certificate is not of the user named
-```
-
-```
-$ turboreld --dir db --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turborel/cert.pem \
-      --set SERVER.TLS_KEY=/etc/turborel/key.pem --set SERVER.TLS_CLIENT_CA=/etc/turborel/clients.pem
-$ turborel -h localhost -U ann --tls /etc/turborel/ca.pem --certificate ann.pem --key ann.key
 ```
 
 ## Trusted local clients
