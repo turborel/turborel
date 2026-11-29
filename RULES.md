@@ -27545,38 +27545,34 @@ and the removal is told. A mutation tells the removal at once.
 
 A value of bit-packed bytes read alone (`get` in
 `engine/columns/packed.rs`, D31) is read from a window of 16 bytes from
-the byte it begins in. The window was filled by a copy of as many of
-those bytes as there were, up to 16. As that length is known only as
-the program runs, each copy was a call of the library's copy. A
-dictionary's code is read so for each row a scan reads alone, as a
-LIKE does of the rows an earlier conjunct leaves (D1358). On the test
-box that call was 4% of a query's time.
+the byte it begins in. Filled by a copy of as many of those bytes as
+there are, up to 16, the window's length would be known only as the
+program runs, and each copy would be a call of the library's copy. A
+dictionary's code is read so for each row a scan reads alone, as a LIKE
+does of the rows an earlier conjunct leaves (D1358).
 
 - Where the 16 bytes lie whole in the bytes, as they do of every value
   but the last few, the window is read by one load of its fixed length
   (`window`).
 - Only a window at the end of the bytes is copied by its length, the
-  places past them 0, as before.
-- The value is the same either way, as the bits past it are masked
-  off.
+  places past them 0.
+- The value is the same either way, as the bits past it are masked off.
 
-The unit test reads every value of every width as packed. It also
-reads values whose window runs past the packed bytes into bytes of all
-ones, and values at the end of the bytes with nothing after them.
-Mutations read the window a byte late, and leave a window at the end
-empty.
+The unit test reads every value of every width as packed. It also reads
+values whose window runs past the packed bytes into bytes of all ones,
+and values at the end of the bytes with nothing after them. Mutations
+read the window a byte late, and leave a window at the end empty.
 
 #### D1434. A chunk's page is read first in the frame its zone notes, checked as the pool's hint is
 
 A scan reads the page of each chunk it decodes through the pool
-(`Pages::with_run` in `engine/columns/group.rs`). The pool found its
-frame by its hint (D30), a slot of a table placed by the page's hash.
-The table has two slots a frame, far more than a cache holds, and a
-scan's pages lie at slots apart, so each read waited on memory for its
-slot. Most of a page's read was that one load. On the test box the
-reads were 7% of a query that searches a column of many small chunks.
-Its pages are seldom read twice in a row by one thread, so a page held
-across chunks would save few reads.
+(`Pages::with_run` in `engine/columns/group.rs`). The pool finds a
+page's frame by its hint (D30), a slot of a table placed by the page's
+hash. The table has two slots a frame, far more than a cache holds, and
+a scan's pages lie at slots apart, so each read would wait on memory for
+its slot, and most of a page's read would be that one load. A scan's
+pages are seldom read twice in a row by one thread, so a page held
+across chunks would save few reads. So the zone notes the frame.
 
 - Each zone keeps a note of the frame its page was last found in
   (`Zone::found`, a `FrameNote` of `disk/buffer/noted.rs`). The zone is
@@ -27587,10 +27583,10 @@ across chunks would save few reads.
   (`read_in_frame`). The frame is latched shared without waiting, then
   checked to hold the page and not be filling. The latch keeps it from
   eviction, and no pin is taken.
-- A note gone stale, or a frame busy, reads the page as before, by the
-  pool's hint and then the locked way. The note then names the frame the
-  page was found in, written only if it named another.
-- Eviction and pins are as they were. A frame is taken from its page the
+- A note gone stale, or a frame busy, reads the page by the pool's hint
+  and then the locked way. The note then names the frame the page was
+  found in, written only if it named another.
+- Eviction and pins do not change. A frame is taken from its page the
   same way, and a read through a note holds it as a read through a hint
   does.
 
@@ -27602,105 +27598,87 @@ frame one past the one found.
 
 #### D1435. The last wave's units are split to a part of a thread's share and taken largest first
 
-D1326 split a pair's partition that held more than a thread's share
-of the last wave's groups, and the threads took the units in the order
-of their partitions. A count of distinct users by region on 8 threads
-showed what was left. Its 22 million groups lay among 128 partitions,
-one of them 3.7 million groups, split in two, and another 1.5 million,
-under a share and so whole. The heavy whole partition's number came
-late, so it began when most of the work was done, and its merge of
-142 ms ran on with one or two threads busy. The units took 1.69 s of
-work, 211 ms for each of 8 threads, and the merge ended after 269 ms.
+D1326 splits a pair's partition that holds more than a thread's share
+of the last wave's groups. Were the threads to take the units in the
+order of their partitions, a heavy partition under a share, and so
+whole, whose number comes late would begin when most of the work was
+done, and its merge would run on with one or two threads busy.
 
 - A partition that may be split is split where it holds more than a
   part of a share, `PIECES` parts to a share
-  (`exec/parallel/grouped/waves/split.rs`, `units`), into the fewest
-  sub-parts, a power of two, each holding no more than a part were its
-  groups spread evenly. On one thread none is split.
-- The units are taken by the groups each holds, the most first, a
-  split partition's spread evenly over its sub-parts, and units that
-  hold as many in the order of their numbers (`taken_order`). Each
-  unit's result is put back at its number (`in_unit_order`), so the
-  partitions are gathered, and their groups given, as before.
+  (`exec/parallel/grouped/waves/split.rs`, `units`). It is split into
+  the fewest sub-parts, a power of two, each holding no more than a part
+  were its groups spread evenly. On one thread none is split.
+- The units are taken by the groups each holds, the most first, a split
+  partition's spread evenly over its sub-parts, and units that hold as
+  many in the order of their numbers (`taken_order`). Each unit's result
+  is put back at its number (`in_unit_order`), so the partitions are
+  gathered, and their groups given, in the order of their numbers.
 - `PIECES` is 4. Taken largest first, the last unit to end began no
   later than the even share of the work before it, so the merge ends
   within a share and the size of that unit. Smaller parts bound the
   merge closer to a share, and split more partitions into more
   sub-parts, each reading every morsel's run of its partition again.
-  Swept at 1, 2, 4 and 8 parts on 8 threads over a hundred million
-  rows, two rounds each, least of three runs: the count of distinct
-  users by region with three sums (0.613 s mean at 1 part taken in
-  order) ran 0.604 s at 1 part largest first, 0.567 at 2, 0.543 at 4
-  and 0.539 at 8; the count by region alone 0.457, then 0.428, 0.422,
-  0.421 and 0.426; the one by phone model, of few groups, 0.103, then
-  0.103, 0.106, 0.112 and 0.124; the one by search phrase level at
-  0.39. The four take least in all at 4, 1.465 s against 1.486 at 2
-  and 1.479 at 8. The one by phone model loses at 4 by the sub-parts
-  of its one partition past a share, 8 at 1 part and 32 at 4, so
-  splitting only partitions past a share would not spare it.
+  The count was found by running counts of distinct values by a skewed
+  key, with and without other set functions, and a grouping of few
+  groups, at 1, 2, 4 and 8 parts. They take least in all at 4. The
+  grouping of few groups loses a little at 4 by the sub-parts of its one
+  partition past a share, so splitting only partitions past a share
+  would not spare it.
 
-This is the rule of Graham, "Bounds on Multiprocessing Timing
-Anomalies" (SIAM Journal on Applied Mathematics 17(2), 1969), which
-orders independent tasks by their times, the longest first, for
-identical processors, and bounds the schedule's length to 4/3 of the
-least. The units' times are taken by their groups, which the wave
-counts before it merges (D1326). Splitting the heavy partitions as
-well follows DeWitt, Naughton, Schneider and Seshadri, "Practical
-Skew Handling in Parallel Joins" (VLDB 1992, section 3), as D1326
-does.
+This is the rule of Graham, "Bounds on Multiprocessing Timing Anomalies"
+(SIAM Journal on Applied Mathematics 17(2), 1969), which orders
+independent tasks by their times, the longest first, for identical
+processors, and bounds the schedule's length to 4/3 of the least. The
+units' times are taken by their groups, which the wave counts before it
+merges (D1326). Splitting the heavy partitions as well follows DeWitt,
+Naughton, Schneider and Seshadri, "Practical Skew Handling in Parallel
+Joins" (VLDB 1992, section 3), as D1326 does.
 
-The groups, their order and each set function's value are unchanged,
-as each unit gives what it gave before and the partitions are gathered
-in their order. The tests split partitions of a share of one part and
-of two, past and within a part, on one thread and on several, and take
-a split partition's sub-parts and the heaviest partition, last by
-number, first. A mutation takes the units least first.
+The groups, their order and each set function's value do not depend on
+the order the units are taken in, as each unit gives what it gives in
+any order and the partitions are gathered in their order. The tests
+split partitions of a share of one part and of two, past and within a
+part, on one thread and on several, and take a split partition's
+sub-parts and the heaviest partition, last by number, first. A mutation
+takes the units least first.
 
 #### D1436. The ends of the runs of rows alike are gathered with no branch on each row's mark
 
 A grouping by batch finds the runs of rows of one key before it looks
-any up (D1323): each grouping column marks the rows unlike the row
+any up (D1323). Each grouping column marks the rows unlike the row
 before them, and the places marked are gathered as the runs' ends
-(`exec/batch/groups/alike.rs`, `ends_of`). The gathering kept a place
-on a branch taken where the row was marked. A count of distinct users
-by region on a hundred million rows finds runs of about four and a half
-rows of its two keys, so that branch went one way and the other about
-as often, and the gathering's own loop took 4 per cent of the query's
-samples, more than the marking of both columns (2.3).
+(`exec/batch/groups/alike.rs`, `ends_of`). Kept on a branch taken where
+the row is marked, a place would cost a mispredicted branch about every
+few rows where runs are short, as of keys whose runs hold a few rows
+each.
 
-Each place is now written where the next end goes, and that place
-moves on by the mark alone, as a number, so no branch follows the
-marks. The ends are those gathered before, in their order, and then
-the count of the rows. This is the branch-free selection of Ross,
-"Selection Conditions in Main Memory" (ACM TODS 29(1), 2004, section
-3), which writes each candidate and advances the output by the
-outcome of its test.
+So each place is written where the next end goes, and that place moves
+on by the mark alone, as a number, so no branch follows the marks. The
+ends are the places marked, in their order, and then the count of the
+rows. This is the branch-free selection of Ross, "Selection Conditions
+in Main Memory" (ACM TODS 29(1), 2004, section 3), which writes each
+candidate and advances the output by the outcome of its test.
 
-Written so for every batch, the ends took a word a row, zeroed, where
-sorted data of long runs needs a few, and the branch it removed was
-predicted there. So the runs are counted first, a sum of the marks,
-and the ends take room for them alone. A batch whose runs hold
-`BRANCHED_RUN` rows or more on average keeps the places marked on a
-branch, as before, and one of shorter runs gathers them with none. A
+Written so for every batch, the ends would take a word a row, zeroed,
+where sorted data of long runs needs a few, and the branch is predicted
+there. So the runs are counted first, a sum of the marks, and the ends
+take room for them alone. A batch whose runs hold `BRANCHED_RUN` rows or
+more on average keeps the places marked on a branch, and one of shorter
+runs gathers them with none.
+
+`BRANCHED_RUN` is 16, derived from the costs of the two loops. A
 predicted branch costs about the store and add the branch-free loop
-makes, a cycle a row, and a mispredicted one some 15 to 20 cycles,
-about once a run, at its end, so from 16 rows a run the branch costs
-no more than the store. Swept at 1 (the branch always), 4, 8, 16 and
-never, two rounds on a hundred million web-log rows and four on ten
-gigabytes of sorted decision-support data, least of three runs: a
-count of orders by customer took 2.97 to 3.01 CPU seconds at every
-setting, the branch always as well; a count of rows by user 1.82 CPU
-seconds on the branch always, 1.75 at 4 and 1.70 to 1.72 at 8, 16 and
-never; a count by user, minute and search phrase 11.16, then
-10.94, 10.95, 10.95 and 10.88. 16 is as fast as never and keeps the
-branch where the runs are long. A run-to-run gap of that count of
-orders between two builds of this code, 2.92 against 3.25 CPU seconds,
-was not of this loop, as no setting of it moved the count.
+makes, a cycle a row, and a mispredicted one some 15 to 20 cycles, about
+once a run, at its end. So from 16 rows a run the branch costs no more
+than the store. Runs of groupings at 1, 4, 8 and 16 rows and with the
+branch never taken agree. 16 is as fast as never and keeps the branch
+where the runs are long.
 
-The runs found, and the groups and results of every grouping, are
-unchanged. The tests gather the ends of runs of one row, of one run of
-all, of one row, of none, and of runs of many rows on the branch. A
-mutation takes every row to end a run.
+The runs found, and the groups and results of every grouping, do not
+depend on the loop. The tests gather the ends of runs of one row, of one
+run of all, of one row, of none, and of runs of many rows on the
+branch. A mutation takes every row to end a run.
 
 #### D1438. A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run
 
