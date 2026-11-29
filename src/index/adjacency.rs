@@ -32,6 +32,7 @@ pub use options::{
     BOTH, CSR_BYTES_OPTION, DEFAULT_CSR_BYTES, DIRECTION_OPTION, IN, INCLUDE_OPTION, OUT, SOURCE_COLUMNS_OPTION, planned_ends,
 };
 
+use super::counted::Files;
 use super::stats::KeyCounts;
 use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -56,11 +57,9 @@ pub const ADJACENCY_METHOD: &str = "adjacency";
 /// \[EXTENSION\] The built-in adjacency index method. It keeps adjacency
 /// indexes in B-link trees in one pager file.
 pub struct AdjacencyMethod {
-    /// Where its indexes are; for a method in memory, made when the first
-    /// index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory.
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
     /// The budget its indexes' compacted adjacencies are held of. It is the
     /// database's once attached, and none before, when they have none.
     budget: Mutex<Option<Arc<MemoryBudget>>>,
@@ -69,7 +68,7 @@ pub struct AdjacencyMethod {
 impl AdjacencyMethod {
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> AdjacencyMethod {
-        AdjacencyMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0), budget: Mutex::new(None) }
+        AdjacencyMethod { files: Files::new(pool, file), budget: Mutex::new(None) }
     }
 
     /// A method keeping its indexes in memory, in a pool of its own made
@@ -81,7 +80,7 @@ impl AdjacencyMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> AdjacencyMethod {
-        AdjacencyMethod { files: Mutex::new(None), memory, budget: Mutex::new(None) }
+        AdjacencyMethod { files: Files::sharing(memory), budget: Mutex::new(None) }
     }
 
     /// The method, its indexes' compacted adjacencies held of `budget`, as
@@ -90,17 +89,6 @@ impl AdjacencyMethod {
     pub fn with_budget(self, budget: Arc<MemoryBudget>) -> AdjacencyMethod {
         *lock_builtin(&self.budget) = Some(budget);
         self
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
     }
 
     /// An index of `layout` in `tree`. `counted` is its key counts and the
@@ -161,7 +149,7 @@ impl IndexMethod for AdjacencyMethod {
         ADJACENCY_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         *lock_builtin(&self.budget) = Some(Arc::clone(&host.memory));
         Ok(())
     }
@@ -187,30 +175,30 @@ impl IndexMethod for AdjacencyMethod {
     /// One column of the source, the rest the destination's, kept both ways.
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         let layout = Layout::new(columns, (1, 0), Kept::Both)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(self.index(BLinkTree::create(pool, file)?, layout, (KeyCounts::new(), DEFAULT_CSR_BYTES)))
     }
     fn create_on(&self, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
         let layout = layout_of(columns, on.1)?;
         admitted(on, &layout)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(self.index(BLinkTree::create(pool, file)?, layout, (KeyCounts::new(), csr_bytes_of(on.1))))
     }
     fn open(&self, columns: &[DataType], locator: &[u8]) -> Result<Option<Box<dyn Index>>> {
         let (layout, counts) = located(locator, columns)?;
         let (meta, keys) = KeyCounts::located(counts)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Some(self.index(BLinkTree::open(pool, file, PageId(meta))?, layout, (keys, DEFAULT_CSR_BYTES))))
     }
     fn open_on(&self, columns: &[DataType], locator: &[u8], on: (&TableDesc, &IndexDesc)) -> Result<Option<Box<dyn Index>>> {
         let (layout, counts) = located(locator, columns)?;
         let (meta, keys) = KeyCounts::located(counts)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Some(self.index(BLinkTree::open(pool, file, PageId(meta))?, layout, (keys, csr_bytes_of(on.1)))))
     }
     /// Writes back every page and syncs the file.
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

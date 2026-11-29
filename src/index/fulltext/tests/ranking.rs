@@ -238,7 +238,7 @@ fn the_ranking_option_round_trips() {
     let builtin = FullTextMethod::in_memory();
     assert_eq!(builtin.create_on(&column, (&table, &tfidf)).err().unwrap().code, Code::SyntaxRule, "not registered");
     let options = options_of(&tfidf).unwrap();
-    let tree = BLinkTree::create(method.files().unwrap().0, method.files().unwrap().1).unwrap();
+    let tree = BLinkTree::create(method.files.get().unwrap().0, method.files.get().unwrap().1).unwrap();
     let index = method.index_of(tree, options).unwrap();
     assert_eq!(index.ranking().name(), "TFIDF");
     index.reconfigure((&table, &set("BM25").1));

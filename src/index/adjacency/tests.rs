@@ -40,7 +40,7 @@ pub(super) fn method(bytes: Option<usize>) -> AdjacencyMethod {
 /// amount), kept as `kept` says.
 pub(super) fn index(method: &AdjacencyMethod, kept: Kept) -> Arc<AdjacencyIndex> {
     let layout = Layout::new(&[int(), int(), int()], (1, 1), kept).unwrap();
-    let (pool, file) = method.files().unwrap();
+    let (pool, file) = method.files.get().unwrap();
     Arc::new(method.index_of(BLinkTree::create(pool, file).unwrap(), layout, (KeyCounts::new(), DEFAULT_CSR_BYTES)))
 }
 

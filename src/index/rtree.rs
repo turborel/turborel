@@ -12,6 +12,7 @@ mod probe;
 
 pub use paired::{Envelopes, KeyPairs};
 
+use super::counted::Files;
 use super::{
     Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, MOST_COUNTED, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
     Probe, RTREE_METHOD, RowIds,
@@ -28,10 +29,9 @@ use crate::memory::{Host, MemoryBudget};
 use crate::spatial::{Bounds, DIMENSIONS};
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::sync::lock_builtin;
 use crate::value::{CompOp, DataType, Value};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
 /// Four coordinates describe two lower and two upper bounds.
 const RECTANGLE_COLUMNS: usize = 4;
@@ -43,14 +43,13 @@ const LOCATOR_VERSION: u8 = 1;
 /// An R-link index method in one pager file. Its indexes use R* subtree
 /// selection and splits without forced reinsertion (RULES.md D72).
 pub struct RTreeMethod {
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    memory: Arc<MemoryPages>,
+    files: Files,
 }
 
 impl RTreeMethod {
     /// Stores its indexes in the registered file of this buffer pool.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> RTreeMethod {
-        RTreeMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0) }
+        RTreeMethod { files: Files::new(pool, file) }
     }
 
     /// Creates its budgeted memory file lazily, when the first index is
@@ -60,7 +59,7 @@ impl RTreeMethod {
     }
 
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> RTreeMethod {
-        RTreeMethod { files: Mutex::new(None), memory }
+        RTreeMethod { files: Files::sharing(memory) }
     }
 
     /// Temporary instances need the same projection before their pages
@@ -68,16 +67,6 @@ impl RTreeMethod {
     pub(crate) fn projection(columns: &[DataType]) -> Option<Arc<dyn KeyProjection>> {
         let [column] = columns else { return None };
         crate::geometry::fixed_srid(column).map(geometry::projection)
-    }
-
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
     }
 }
 
@@ -91,7 +80,7 @@ impl IndexMethod for RTreeMethod {
         RTREE_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         Ok(())
     }
     fn supports(&self, op: CompOp) -> bool {
@@ -118,8 +107,8 @@ impl IndexMethod for RTreeMethod {
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         let srid = validate(columns)?;
-        let (pool, file) = self.files()?;
-        Ok(Box::new(RTreeIndex::new(RTree::create(pool, file)?, columns.len(), srid, self.memory.budget())))
+        let (pool, file) = self.files.get()?;
+        Ok(Box::new(RTreeIndex::new(RTree::create(pool, file)?, columns.len(), srid, self.files.budget())))
     }
     fn create_on(&self, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
         if on.1.nulls {
@@ -143,11 +132,11 @@ impl IndexMethod for RTreeMethod {
         }
         let meta = PageId(reader.u64()?);
         reader.finish()?;
-        let (pool, file) = self.files()?;
-        Ok(Some(Box::new(RTreeIndex::new(RTree::open(pool, file, meta)?, width, srid, self.memory.budget()))))
+        let (pool, file) = self.files.get()?;
+        Ok(Some(Box::new(RTreeIndex::new(RTree::open(pool, file, meta)?, width, srid, self.files.budget()))))
     }
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

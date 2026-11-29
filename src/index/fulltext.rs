@@ -48,6 +48,7 @@ pub use options::{
 pub use postings::Position;
 pub(crate) use rank::score;
 
+use super::counted::Files;
 use super::{
     Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe, RowIds,
 };
@@ -117,11 +118,9 @@ impl Spill {
 /// \[EXTENSION\] The built-in full-text index method. It keeps inverted
 /// indexes in B-link trees in one pager file (RULES.md D86).
 pub struct FullTextMethod {
-    /// Where its indexes are; for a method in memory, made when the first
-    /// index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory.
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
     /// The work areas its indexes spill to.
     work: Work,
     /// The rankings its indexes may name.
@@ -131,18 +130,13 @@ pub struct FullTextMethod {
 impl FullTextMethod {
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> FullTextMethod {
-        FullTextMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0), work: Work::default(), rankings: built_in() }
+        FullTextMethod { files: Files::new(pool, file), work: Work::default(), rankings: built_in() }
     }
 
     /// As `new`, its indexes spilling to `work` at once, for a method not
     /// attached to a database (`attach`), as a temporary table's indexes'.
     pub fn with_work(pool: Arc<BufferPool>, file: FileId, work: Arc<WorkAreas>) -> FullTextMethod {
-        FullTextMethod {
-            files: Mutex::new(Some((pool, file))),
-            memory: MemoryPages::new(0),
-            work: Arc::new(Mutex::new(Some(work))),
-            rankings: built_in(),
-        }
+        FullTextMethod { files: Files::new(pool, file), work: Arc::new(Mutex::new(Some(work))), rankings: built_in() }
     }
 
     /// \[EXTENSION\] The projection of the keys of the index `index`
@@ -179,7 +173,7 @@ impl FullTextMethod {
 
     /// Where its indexes spill.
     fn spill(&self) -> Spill {
-        Spill { work: Arc::clone(&self.work), budget: self.memory.budget(), area: Area::new(WORK_FLOOR, DEFAULT_SPILL_BATCH) }
+        Spill { work: Arc::clone(&self.work), budget: self.files.budget(), area: Area::new(WORK_FLOOR, DEFAULT_SPILL_BATCH) }
     }
 
     /// A method keeping its indexes in memory, in a pool of its own made
@@ -191,18 +185,7 @@ impl FullTextMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> FullTextMethod {
-        FullTextMethod { files: Mutex::new(None), memory, work: Work::default(), rankings: built_in() }
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        FullTextMethod { files: Files::sharing(memory), work: Work::default(), rankings: built_in() }
     }
 }
 
@@ -238,7 +221,7 @@ impl IndexMethod for FullTextMethod {
         FULLTEXT_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         *lock_builtin(&self.work) = Some(Arc::clone(&host.work));
         Ok(())
     }
@@ -264,7 +247,7 @@ impl IndexMethod for FullTextMethod {
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         validate(columns)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::create(pool, file)?;
         let reading = Reading { language: Language::English, stop: StopWords::Language };
         Ok(Box::new(FullTextIndex::with(tree, (reading, Weights::default()), self.spill())))
@@ -281,14 +264,14 @@ impl IndexMethod for FullTextMethod {
         validate(columns)?;
         let options = options_of(on.1)?;
         ranking_named(&self.rankings, &options.ranking)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::create(pool, file)?;
         Ok(Box::new(self.index_of(tree, options)?))
     }
     fn open(&self, columns: &[DataType], locator: &[u8]) -> Result<Option<Box<dyn Index>>> {
         validate(columns)?;
         let (meta, reading) = located(locator)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::open(pool, file, meta)?;
         let index = FullTextIndex::with(tree, (reading, Weights::default()), self.spill());
         index.read_languages()?;
@@ -300,7 +283,7 @@ impl IndexMethod for FullTextMethod {
         validate(columns)?;
         let (meta, reading) = located(locator)?;
         let options = Options { reading, ..options_of(on.1)? };
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let tree = BLinkTree::open(pool, file, meta)?;
         let index = self.index_of(tree, options)?;
         index.read_languages()?;
@@ -308,7 +291,7 @@ impl IndexMethod for FullTextMethod {
     }
     /// Writes back every page and syncs the file.
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

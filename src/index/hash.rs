@@ -28,6 +28,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use super::counted::Files;
 use super::stats::KeyCounts;
 use super::{Entries, HASH_METHOD, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -63,12 +64,9 @@ type Work = Arc<Mutex<Option<Arc<WorkAreas>>>>;
 /// \[DESIGN\] The built-in hash index method: hash tables in one pager
 /// file of a buffer pool.
 pub struct HashMethod {
-    /// Where its indexes are. For a method in memory it is made when the
-    /// first index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory. They draw on a budget
-    /// of their own until it is attached to a database's (`attach`).
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
     /// Its indexes not yet dropped, whose counts a close writes to their
     /// meta pages.
     tables: Mutex<Vec<Weak<HashTable>>>,
@@ -80,12 +78,7 @@ pub struct HashMethod {
 impl HashMethod {
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> HashMethod {
-        HashMethod {
-            files: Mutex::new(Some((pool, file))),
-            memory: MemoryPages::new(0),
-            tables: Mutex::new(Vec::new()),
-            work: Work::default(),
-        }
+        HashMethod { files: Files::new(pool, file), tables: Mutex::new(Vec::new()), work: Work::default() }
     }
 
     /// \[DESIGN\] A method keeping its indexes in memory, in a file system of
@@ -99,23 +92,12 @@ impl HashMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> HashMethod {
-        HashMethod { files: Mutex::new(None), memory, tables: Mutex::new(Vec::new()), work: Work::default() }
+        HashMethod { files: Files::sharing(memory), tables: Mutex::new(Vec::new()), work: Work::default() }
     }
 
     /// Makes `budget` the one its pool in memory draws on, if made after.
     pub(crate) fn use_budget(&self, budget: Arc<MemoryBudget>) {
-        self.memory.use_budget(budget);
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        self.files.use_budget(budget);
     }
 
     /// `table` as an index on columns of `types`, its keys counted by
@@ -149,7 +131,7 @@ impl IndexMethod for HashMethod {
         equal == columns && then.is_none()
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(self.index((HashTable::create(pool, file)?, KeyCounts::new()), columns))
     }
     /// The index whose table's meta page the locator names, counting the
@@ -160,7 +142,7 @@ impl IndexMethod for HashMethod {
             return Err(SqlError::new(Code::Corrupt, "[DESIGN] a hash index's locator is malformed".to_owned()));
         };
         let (meta, keys) = KeyCounts::located(located)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let table = HashTable::open(pool, file, PageId(meta))?.counted((entries, bytes));
         Ok(Some(self.index((table, keys), columns)))
     }
@@ -169,7 +151,7 @@ impl IndexMethod for HashMethod {
     fn checkpoint(&self) -> Result<()> {
         let tables: Vec<Arc<HashTable>> = lock_builtin(&self.tables).iter().filter_map(Weak::upgrade).collect();
         tables.iter().try_for_each(|t| t.persist())?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

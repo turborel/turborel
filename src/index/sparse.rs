@@ -22,11 +22,12 @@
 mod nearest;
 mod options;
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
 pub use options::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, VECTOR_TYPE};
 
+use super::counted::Files;
 use super::{
     Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Probe, RowFilter, RowIds,
 };
@@ -39,7 +40,6 @@ use crate::error::{Code, Result, SqlError};
 use crate::memory::{Host, MemoryBudget};
 use crate::spill::{Area, WorkAreas};
 use crate::storage::{RowId, TableOption};
-use crate::sync::lock_builtin;
 use crate::value::{CompOp, DataType, Value};
 use crate::vector::Element;
 use crate::vector::metric::DOT;
@@ -53,14 +53,13 @@ fn unsupported(detail: &str) -> SqlError {
 
 /// \[EXTENSION\] The sparse inverted index method, in one pager file.
 pub struct SparseMethod {
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    memory: Arc<MemoryPages>,
+    files: Files,
 }
 
 impl SparseMethod {
     /// Stores its indexes in the registered file of this buffer pool.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> SparseMethod {
-        SparseMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0) }
+        SparseMethod { files: Files::new(pool, file) }
     }
 
     /// Creates its budgeted memory file lazily, when the first index is
@@ -71,30 +70,20 @@ impl SparseMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> SparseMethod {
-        SparseMethod { files: Mutex::new(None), memory }
-    }
-
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        SparseMethod { files: Files::sharing(memory) }
     }
 
     /// A new index of `layout`, its column's type not checked. It is
     /// `create`'s work, for the method and its tests.
     pub(crate) fn make(&self, layout: Layout) -> Result<SparseIndex> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(SparseIndex::new(SparseTree::create(pool, file, layout)?, None))
     }
 
     /// The index `locator` finds, of `layout`, its type not checked.
     pub(crate) fn reopen(&self, locator: &[u8], layout: Layout) -> Result<SparseIndex> {
         let meta = options::located(locator)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(SparseIndex::new(SparseTree::open(pool, file, meta, layout)?, None))
     }
 }
@@ -118,7 +107,7 @@ impl IndexMethod for SparseMethod {
         SPARSE_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         Ok(())
     }
     /// None, as vectors have no order (R3.11).
@@ -157,7 +146,7 @@ impl IndexMethod for SparseMethod {
         Ok(Some(Box::new(self.reopen(locator, options::layout_of(on.1)?)?.of_shape(shape))))
     }
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

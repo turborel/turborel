@@ -46,6 +46,7 @@ pub use lookup::{
 pub use probe::{MAX_LOOKUPS, XmlProbe};
 pub use related::{Relation, XmlRelated};
 
+use super::counted::Files;
 use super::{Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, Probe, RowIds};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -148,11 +149,9 @@ type Work = Arc<Mutex<Option<Arc<WorkAreas>>>>;
 /// trees in one pager file of a buffer pool.
 pub struct XmlMethod {
     method: Method,
-    /// Where its indexes are; for a method in memory, made when the first
-    /// index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory.
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
     /// The work areas of the database it is attached to.
     work: Work,
 }
@@ -161,7 +160,7 @@ impl XmlMethod {
     /// The method `method`, keeping its indexes in pager file `file` of
     /// `pool`.
     pub fn new(method: Method, pool: Arc<BufferPool>, file: FileId) -> XmlMethod {
-        XmlMethod { method, files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0), work: Work::default() }
+        XmlMethod { method, files: Files::new(pool, file), work: Work::default() }
     }
 
     /// \[DESIGN\] The method `method`, keeping its indexes in memory, in a
@@ -173,23 +172,12 @@ impl XmlMethod {
     /// The method `method`, keeping its indexes in `memory`, which others
     /// may share.
     pub(crate) fn sharing(method: Method, memory: Arc<MemoryPages>) -> XmlMethod {
-        XmlMethod { method, files: Mutex::new(None), memory, work: Work::default() }
+        XmlMethod { method, files: Files::sharing(memory), work: Work::default() }
     }
 
     /// Makes `budget` the one its pool in memory draws on, if made after.
     pub(crate) fn use_budget(&self, budget: Arc<MemoryBudget>) {
-        self.memory.use_budget(budget);
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        self.files.use_budget(budget);
     }
 
     /// An index of the method in `tree`.
@@ -229,7 +217,7 @@ impl IndexMethod for XmlMethod {
         ))
     }
     fn create(&self, _columns: &[DataType]) -> Result<Box<dyn Index>> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Box::new(self.made(BLinkTree::create(pool, file)?)))
     }
     /// The index whose tree's meta page the locator names.
@@ -237,7 +225,7 @@ impl IndexMethod for XmlMethod {
         let meta = <[u8; LOCATOR]>::try_from(locator)
             .map(u64::from_le_bytes)
             .map_err(|_| SqlError::new(Code::Corrupt, "[DESIGN] an XML index's locator is malformed (RULES.md D106)"))?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Some(Box::new(self.made(BLinkTree::open(pool, file, PageId(meta))?))))
     }
     fn create_on(&self, columns: &[DataType], _on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
@@ -245,7 +233,7 @@ impl IndexMethod for XmlMethod {
     }
     /// Writes back every page and syncs the file.
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

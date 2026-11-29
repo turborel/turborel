@@ -161,7 +161,7 @@ fn discarded_index_pages_outlive_both_cursor_kinds() {
         } else {
             Box::new(Arc::clone(&index).search(&Probe::All, KeyOrder::Ascending).map(|e| e.map(|e| e.1)))
         };
-        let (pool, file) = method.files().unwrap();
+        let (pool, file) = method.files.get().unwrap();
         index.discard();
         drop(index);
         assert!(pool.pages_in_use(file).unwrap() > 0);

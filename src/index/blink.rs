@@ -32,9 +32,10 @@
 //! each leaf, none copied, unless each key is to be checked.
 
 use std::ops::Bound;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
+use super::counted::Files;
 use super::stats::KeyCounts;
 use super::{BTREE_METHOD, Encoded, Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, KeyProbe, MOST_COUNTED, Probe, RowIds};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -49,7 +50,6 @@ use crate::physical::parallel_rows as rows_of;
 use crate::spill::{Area, WorkAreas, sorted_records};
 use crate::stats::parts::count;
 use crate::storage::RowId;
-use crate::sync::lock_builtin;
 use crate::value::{CompOp, DataType, Value};
 
 /// Bytes of a row id at the end of an entry's key.
@@ -65,11 +65,9 @@ const SMALL_COUNT: usize = 128;
 
 /// \[DESIGN\] The built-in ordered index method, of B-link trees in one pager file.
 pub struct BTreeMethod {
-    /// Where its indexes are; for a method in memory, made when the first index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory. They draw on a budget
-    /// of their own until it is attached to a database's (`attach`).
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
 }
 
 impl BTreeMethod {
@@ -79,7 +77,7 @@ impl BTreeMethod {
 
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> BTreeMethod {
-        BTreeMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0) }
+        BTreeMethod { files: Files::new(pool, file) }
     }
 
     /// \[DESIGN\] A method keeping its indexes in memory, in a file system of
@@ -93,23 +91,12 @@ impl BTreeMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> BTreeMethod {
-        BTreeMethod { files: Mutex::new(None), memory }
+        BTreeMethod { files: Files::sharing(memory) }
     }
 
     /// Makes `budget` the one its pool in memory draws on, if made after.
     pub(crate) fn use_budget(&self, budget: Arc<MemoryBudget>) {
-        self.memory.use_budget(budget);
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        self.files.use_budget(budget);
     }
 }
 
@@ -140,19 +127,19 @@ impl IndexMethod for BTreeMethod {
         true
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Box::new(BLinkIndex::with(BLinkTree::create(pool, file)?, columns, KeyCounts::new())))
     }
     /// The index whose tree's meta page the locator names, with the key
     /// counts it holds.
     fn open(&self, columns: &[DataType], locator: &[u8]) -> Result<Option<Box<dyn Index>>> {
         let (meta, keys) = KeyCounts::located(locator)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(Some(Box::new(BLinkIndex::with(BLinkTree::open(pool, file, PageId(meta))?, columns, keys))))
     }
     /// Writes back every page and syncs the file.
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }

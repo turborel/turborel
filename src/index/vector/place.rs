@@ -17,6 +17,7 @@ use crate::disk::io::Durability;
 use crate::engine::hnsw;
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
+use crate::index::counted::Files;
 use crate::memory::{Host, MemoryBudget};
 use crate::sync::lock_builtin;
 use crate::vector::metric::{Metrics, VectorMetric, built_in_metrics, metric_named};
@@ -49,8 +50,7 @@ pub(crate) const NO_QUANTIZER: &str = "NONE";
 
 /// A vector index method's place.
 pub(crate) struct Place<E: Engine> {
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    memory: Arc<MemoryPages>,
+    files: Files,
     metrics: Metrics,
     quantizers: Quantizers,
     made: Mutex<Vec<Weak<Held<E>>>>,
@@ -59,7 +59,7 @@ pub(crate) struct Place<E: Engine> {
 impl<E: Engine> Place<E> {
     /// In the registered file of `pool`.
     pub(crate) fn new(pool: Arc<BufferPool>, file: FileId) -> Place<E> {
-        Self::with(Some((pool, file)), MemoryPages::new(0))
+        Self::with(Files::new(pool, file))
     }
 
     /// In a budgeted file in memory, made when the first index is.
@@ -69,17 +69,11 @@ impl<E: Engine> Place<E> {
 
     /// In the file in memory the database's built-in methods share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> Place<E> {
-        Self::with(None, memory)
+        Self::with(Files::sharing(memory))
     }
 
-    fn with(files: Option<(Arc<BufferPool>, FileId)>, memory: Arc<MemoryPages>) -> Place<E> {
-        Place {
-            files: Mutex::new(files),
-            memory,
-            metrics: built_in_metrics(),
-            quantizers: built_in_quantizers(),
-            made: Mutex::new(Vec::new()),
-        }
+    fn with(files: Files) -> Place<E> {
+        Place { files, metrics: built_in_metrics(), quantizers: built_in_quantizers(), made: Mutex::new(Vec::new()) }
     }
 
     /// Of the metrics `metrics` gives.
@@ -94,7 +88,7 @@ impl<E: Engine> Place<E> {
 
     /// Takes the database's memory budget.
     pub(crate) fn attach(&self, host: &Host) {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
     }
 
     /// The pool and file its indexes' pages are in.
@@ -103,18 +97,12 @@ impl<E: Engine> Place<E> {
     ///
     /// SQLCODE -918 if the file in memory cannot be made.
     pub(crate) fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        self.files.get()
     }
 
     /// The memory budget its engines reserve of.
     pub(crate) fn budget(&self) -> Arc<MemoryBudget> {
-        self.memory.budget()
+        self.files.budget()
     }
 
     /// The metric an index of `column` ordered by the metric named `name`
@@ -200,8 +188,7 @@ impl<E: Engine> Place<E> {
             h.engine.flush()?;
         }
         drop(held);
-        let files = lock_builtin(&self.files).clone();
-        match files {
+        match self.files.made() {
             Some((pool, file)) => pool.sync(file, Durability::Full),
             None => Ok(()),
         }

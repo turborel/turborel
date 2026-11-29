@@ -18,7 +18,7 @@ use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::tree::{BLinkTree, Update};
 use crate::error::{Code, Result, SqlError};
-use crate::memory::Host;
+use crate::memory::{Host, MemoryBudget};
 use crate::sync::lock_builtin;
 
 /// Bytes of a count of versions.
@@ -30,6 +30,7 @@ const LOCATOR_BYTES: usize = 1 + 4 + 8;
 
 /// \[DESIGN\] Where a method's indexes are. They are in a pager file of a
 /// pool, or in a pool of its own in memory, made with its first index.
+/// Each built-in index method keeps its file so.
 pub(super) struct Files {
     files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
     memory: Arc<MemoryPages>,
@@ -48,7 +49,22 @@ impl Files {
 
     /// Its pool in memory draws on `host`'s budget.
     pub(super) fn attach(&self, host: &Host) {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.use_budget(Arc::clone(&host.memory));
+    }
+
+    /// Its pool in memory draws on `budget`.
+    pub(super) fn use_budget(&self, budget: Arc<MemoryBudget>) {
+        self.memory.use_budget(budget);
+    }
+
+    /// The budget its pool in memory draws on.
+    pub(super) fn budget(&self) -> Arc<MemoryBudget> {
+        self.memory.budget()
+    }
+
+    /// Its file, if it has one yet.
+    pub(super) fn made(&self) -> Option<(Arc<BufferPool>, FileId)> {
+        lock_builtin(&self.files).clone()
     }
 
     /// Its file, made in memory if it has none yet.
