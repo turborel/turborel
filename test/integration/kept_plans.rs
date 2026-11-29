@@ -360,6 +360,27 @@ const WRITES: [&[&str]; 3] = [
 const CHANGES: [&str; 5] =
     ["CREATE INDEX A_K ON A (K)", "DROP INDEX A_K", "CREATE INDEX A_N ON A (N)", "DROP INDEX A_N", "SET EXECUTOR.BATCHES = 'OFF'"];
 
+/// Runs `change`, one of `CHANGES`, in `s`, `indexes` naming those made.
+/// An index made twice, or dropped while there is none, is refused
+/// (SQLCODE -103), and the others are made.
+fn changed(s: &Session, change: &str, indexes: &mut Vec<String>) {
+    let ran = s.run(change).map(drop).map_err(|e| e.code);
+    let Some(name) = change.strip_prefix("CREATE INDEX ").or(change.strip_prefix("DROP INDEX ")) else {
+        assert_eq!(ran, Ok(()), "{change}");
+        return;
+    };
+    let name = name.split(' ').next().unwrap_or(name).to_owned();
+    let had = indexes.contains(&name);
+    let making = change.starts_with("CREATE");
+    let refused = had == making;
+    assert_eq!(ran, if refused { Err(Code::SyntaxRule) } else { Ok(()) }, "{change}");
+    if !refused && making {
+        indexes.push(name);
+    } else if !refused {
+        indexes.retain(|n| *n != name);
+    }
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR5]; [DESIGN] RULES.md
 /// D45, R-TEST-5. Prepared queries and writes executed with random values,
 /// between random changes of indexes and settings, give what the same
@@ -381,13 +402,13 @@ fn kept_plans_answer_as_statements_written_with_their_values() {
     let writes: Vec<Form> = WRITES.iter().map(|parts| Form::new(&s, parts)).collect();
     let mut rng = Rng::new(0x5EED_D045_0000_0001);
     let mut batches = true;
+    let mut indexes = Vec::new();
     for step in 0..300 {
         if rng.chance(8) {
             let change = CHANGES[rng.below(CHANGES.len())];
             let toggled = if batches { change.to_owned() } else { change.replace("'OFF'", "'ON'") };
             batches ^= change.starts_with("SET");
-            // An index made twice, or dropped while there is none, is refused.
-            let _ = s.run(&toggled);
+            changed(&s, &toggled, &mut indexes);
             s.commit().unwrap();
         }
         let values: Vec<i128> = (0..3).map(|_| i128::try_from(rng.below(70)).unwrap() - 5).collect();

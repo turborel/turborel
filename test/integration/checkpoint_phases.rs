@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use turborel::db::{Database, OpenOptions, Opened};
+use turborel::error::Code;
 
 use crate::common::{Scratch, after_crash, number, small_pool, sorted};
 use crate::faults::{FaultyFs, Op, Rule};
@@ -100,13 +101,16 @@ fn run(scratch: &Scratch, n: usize, rule: Rule) -> bool {
     let stop = Arc::new(AtomicBool::new(false));
     let running = writers(&db, &stop);
     faults.inject(rule);
-    // The rule may fail the checkpoint, which is what the run tries.
-    let _ = db.checkpoint();
+    // The rule may fail the checkpoint, which is what the run tries. One
+    // that fired no fault succeeds, and a failure is the fault's.
+    let checkpointed = db.checkpoint().map_err(|e| e.code);
     stop.store(true, Ordering::Release);
     for w in running {
         w.join().unwrap();
     }
     let fired = faults.injected() > 0;
+    assert!(matches!(checkpointed, Ok(()) | Err(Code::Io)), "run {n}: {checkpointed:?}");
+    assert!(fired || checkpointed.is_ok(), "run {n}: failed with no fault");
     faults.clear();
     let expected = contents(&db);
     drop(db);

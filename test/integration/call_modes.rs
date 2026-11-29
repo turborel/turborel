@@ -10,7 +10,7 @@ use turborel::db::{Database, Prepared, Session};
 use turborel::error::Code;
 use turborel::value::{Decimal, Value};
 
-use crate::common::{code_with as code, dynamic_host, run_with as run, set_text as text};
+use crate::common::{code_with as code, dynamic_host, rows, run_with as run, set_text as text};
 
 /// Schema A, of T (K, N) of rows (1, 10) and (2, 20), MIXED (OUT, IN,
 /// INOUT), specific MIXED, and FIND of two parameters (IN, OUT) and of
@@ -122,7 +122,8 @@ fn describe_sets_each_parameters_mode_20_10() {
     run(&a, "DESCRIBE INPUT C USING SQL DESCRIPTOR 'D'", &mut p).unwrap();
     assert_eq!(item(&mut p, 1), ["1", "2", "MIXED", "A"]);
     assert_eq!(item(&mut p, 2), ["2", "3", "MIXED", "A"]);
-    assert!(!p.value("DN").to_string().is_empty(), "the catalog's name");
+    let catalog = rows(&a, "SELECT CATALOG_NAME FROM INFORMATION_SCHEMA.INFORMATION_SCHEMA_CATALOG_NAME").unwrap().concat();
+    assert_eq!(p.value("DN").to_string(), catalog, "the catalog's name");
     run(&a, "DESCRIBE OUTPUT C USING SQL DESCRIPTOR 'D'", &mut p).unwrap();
     assert_eq!(item(&mut p, 1), ["4", "1", "MIXED", "A"]);
     assert_eq!(item(&mut p, 2), ["2", "3", "MIXED", "A"]);

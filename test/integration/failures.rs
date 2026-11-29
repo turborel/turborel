@@ -436,9 +436,8 @@ fn opening_a_torn_log_reports_each_failure() {
                     assert!(recovery.cut > 0, "{template:?}");
                     return true;
                 }
-                if let Err(e) = opened {
-                    assert!(matches!(e.code, Code::Io | Code::Corrupt), "{op:?} {k}: {e}");
-                }
+                let code = opened.err().map(|e| e.code);
+                assert!(matches!(code, Some(Code::Io | Code::Corrupt)), "{op:?} {k}: {code:?}, a failure reported");
                 false
             });
             assert!(passed.is_some(), "{template:?} {op:?}");
