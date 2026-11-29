@@ -102,3 +102,10 @@ fn a_password_typed_wrong_is_not_changed() {
     let unread = admin(&server, &["password", "X"], Asked { confirm: None, secret: Some(&mut broken) });
     assert_eq!(unread.unwrap_err(), "no tty");
 }
+
+/// Verifies: [DESIGN] RULES.md D217. The verifier a client makes takes the
+/// iterations the server takes by default, so the two never drift apart.
+#[test]
+fn a_client_verifier_takes_the_server_default_iterations() {
+    assert_eq!(turborel_cli::password::ITERATIONS, turborel_server::settings::DEFAULT_PASSWORD_ITERATIONS.get());
+}
