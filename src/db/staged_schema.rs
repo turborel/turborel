@@ -62,9 +62,7 @@ impl Session {
         }
         let change = Change::Schema { sql: sql.to_owned(), owner, engines, now, epochs: epochs.given(), typed };
         self.stage(&fresh, tx, Changed { next, change, made: Some(made) })?;
-        let done = if warned { Completion::Warning(SqlState::PRIVILEGE_NOT_GRANTED) } else { Completion::Success };
-        let schema = || Parser::for_stored(sql).and_then(|mut p| p.schema()).ok().as_ref().and_then(long_texts::of_schema);
-        Ok(long_texts::warned(done, sql, schema))
+        Ok(schema_done(sql, warned))
     }
 }
 
@@ -103,9 +101,7 @@ impl Database {
                 if logged.is_ok() { probe.commit(&tx)? } else { probe.rollback(&tx)? }
             }
             logged?;
-            let done = if warned { Completion::Warning(SqlState::PRIVILEGE_NOT_GRANTED) } else { Completion::Success };
-            let schema = || Parser::for_stored(sql).and_then(|mut p| p.schema()).ok().as_ref().and_then(long_texts::of_schema);
-            Ok(long_texts::warned(done, sql, schema))
+            Ok(schema_done(sql, warned))
         }))
     }
 }
@@ -137,4 +133,12 @@ impl State {
 pub(super) fn schema_tables(sql: &str, engines: &[(String, String)]) -> Vec<QualifiedName> {
     let Ok(schema) = Parser::for_stored(sql).and_then(|mut p| p.schema()) else { return Vec::new() };
     engines.iter().map(|(ident, _)| QualifiedName { auth: schema.name.clone(), ident: ident.clone() }).collect()
+}
+
+/// What the `<schema definition>` `sql` completes with. It warns if a grant
+/// was not made, and of a text past its column (`long_texts`).
+fn schema_done(sql: &str, warned: bool) -> Completion {
+    let done = if warned { Completion::Warning(SqlState::PRIVILEGE_NOT_GRANTED) } else { Completion::Success };
+    let schema = || Parser::for_stored(sql).and_then(|mut p| p.schema()).ok().as_ref().and_then(long_texts::of_schema);
+    long_texts::warned(done, sql, schema)
 }
