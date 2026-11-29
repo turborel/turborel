@@ -57,12 +57,12 @@ pub fn vr_alone(options: VrOptions) -> MakeAlone {
 }
 
 /// The directory of the journal at `place`.
-fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
+pub(crate) fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
     place.dir.join("log")
 }
 
 /// `log`, telling the events of `place`, if it has any.
-fn told(log: FileLog, place: &StorePlace<'_>) -> Arc<dyn Log> {
+pub(crate) fn told(log: FileLog, place: &StorePlace<'_>) -> Arc<dyn Log> {
     Arc::new(match place.events {
         Some(events) => log.telling(Arc::clone(events)),
         None => log,

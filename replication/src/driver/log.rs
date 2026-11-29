@@ -14,7 +14,6 @@
 //! files, of one made as the database opens, its journal the file log in
 //! the directory's `log/`.
 
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use turborel::db::{LogStorage, OpenedLog, StorePlace};
@@ -23,6 +22,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
+use crate::storage::{journal_dir, told};
 use crate::{Configuration, Consensus, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
@@ -371,19 +371,6 @@ fn holds_any(recovered: &Recovered) -> bool {
 
 /// The name of `GroupLogs`, for messages and events.
 pub const GROUP_LOGS: &str = "group";
-
-/// The directory of the journal at `place`.
-fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
-    place.dir.join("log")
-}
-
-/// `log`, telling the events of `place`, if it has any.
-fn told(log: FileLog, place: &StorePlace<'_>) -> Arc<dyn Log> {
-    Arc::new(match place.events {
-        Some(events) => log.telling(Arc::clone(events)),
-        None => log,
-    })
-}
 
 impl LogStorage for GroupLogs {
     fn name(&self) -> &'static str {
