@@ -17141,101 +17141,106 @@ all the columns the list may read.
 
 #### D920. A commit collects a table only once a batch is due, quiet or busy, and the maintenance job's pass collects what a batch leaves
 
-With no transaction open in a table, its collection was due at every
-end (D451), so a session writing alone collected each table it wrote at
-every commit, for that one commit's garbage. Each collection entered the
-gate, found the table's lock and storage by name, took the locks of its
-garbage, of its undone versions, of its commits to stamp and of its
-validated transactions, split the garbage list, and truncated the undo
-store. In an order entry workload at one session that was near a third
-of each commit, and it was the committer that paid it, before its reply.
+With no transaction open in a table, its collection would be due at
+every end (D451). A session writing alone would then collect each table
+it wrote at every commit, for that one commit's garbage. Each
+collection enters the gate, finds the table's lock and storage by name,
+and takes the locks of its garbage, of its undone versions, of its
+commits to stamp and of its validated transactions. It splits the
+garbage list and truncates the undo store. The committer would pay all
+of that before its reply.
 
-A transaction's end now collects a table it joined only when a batch is
+So a transaction's end collects a table it joined only when a batch is
 due, whether or not the table is quiet (`RowTable::due_at`,
-`txn/collect.rs`). One collection then takes the garbage of many commits
-with one set of locks. A table left with garbage is noted as awaiting
-collection, once (D795). The end of a transaction looks only at the
-tables it joined. It no longer walks the set of tables awaiting, and the
-end of a transaction that wrote nothing collects nothing (D453).
+`txn/collect.rs`). One collection then takes the garbage of many
+commits with one set of locks. A table left with garbage is noted as
+awaiting collection, once (D795). The end of a transaction looks only
+at the tables it joined, not at the set of tables awaiting. The end of
+a transaction that wrote nothing collects nothing (D453).
 
 What a batch leaves is collected by the maintenance job
 (`db/maintenance.rs`). An end that leaves a table awaiting asks for the
-job a second later, once until its pass begins. The pass collects every
-table awaiting as far as the horizon lets, due or not, waiting for a
-collection under way, and then does the maintenance noted. A run of the
-job before the second is up, as for maintenance a commit noted, makes
-no pass. Commits of a busy table note maintenance nearly every time, and
-a pass with each run would be a collection at every commit again, on the
-job's thread.
-`Database::maintain` does the same at once. Under JOBS.POLICY MANUAL the
-program's `run_due` runs the pass, and under PAUSED it waits for the
-policy to change, a batch that comes due being collected meanwhile.
+job a second later (`AGAIN`), once until its pass begins. The pass
+collects every table awaiting as far as the horizon lets, due or not,
+waiting for a collection under way, and then does the maintenance
+noted. A run of the job before the second is up, as for maintenance a
+commit noted, makes no pass. Commits of a busy table note maintenance
+nearly every time, and a pass with each run would be a collection at
+every commit again, on the job's thread.
 
-The bound is 64 commits past a table's earliest garbage, the bound D451
-chose for a busy table. A sweep of it on the in-repo order entry bench
-at one session, over 1, 4, 16, 64, 256 and 1024 commits, counted the
-allocations a commit makes, which no load on the machine moves. They
-fall from 1 to 4 to 16 to 64 and are level from there, and a commit's
-time follows them within the spread of the runs. A larger batch saves
-nothing more and holds more versions, so the bound stays the one rule
-for quiet and busy tables. The sweep's figures are in the commit that
-made the change.
+`Database::maintain` makes the pass at once. Under JOBS.POLICY MANUAL
+the program's `run_due` runs the pass. Under PAUSED the pass waits for
+the policy to change, and a batch that comes due meanwhile is collected
+by the end that finds it long due (D925).
+
+A batch is due once the horizon is 64 commits past a table's earliest
+garbage (`COLLECT_AFTER`), the bound D451 chose for a busy table, or
+once 4096 versions are filed (`COLLECT_ITEMS`). The bound comes from a
+sweep of the batch size that counted the allocations a commit makes,
+which no load on the machine moves. They fall as the batch grows to 64
+commits and are level past it, and a commit's time follows them. A
+larger batch saves nothing more and holds more versions, so the one
+bound serves quiet and busy tables alike.
 
 The semantics hold for these reasons.
 
-- The horizon rule is unchanged. A collection removes only what commits
-  at or before the horizon superseded, so no reader, at any isolation
-  level, meets a version collected too early. A batch only comes later.
+- The horizon rule is that of D451. A collection removes only what
+  commits at or before the horizon superseded, so no reader, at any
+  isolation level, meets a version collected too early. A batch only
+  comes later.
 - The garbage a table holds is bounded by a batch, 64 commits or 4096
-  versions, whichever comes first, beyond what a lagging horizon keeps
-  as before. Its lists are counted against the memory budget and spill
-  as before (D38, D870).
-- A table no transaction writes again is collected by the pass, within
-  a second of the end that left it, so its zones become visible to all
+  versions, whichever comes first, beyond what a lagging horizon keeps.
+  Its lists are counted against the memory budget and spill (D38,
+  D870).
+- A table no transaction writes again is collected by the pass within a
+  second of the end that left it. So its zones become visible to all
   and its undo store is truncated without another commit.
-- Maintenance is noted as before. An end notes a table whose engine has
-  some due whether or not it collected it.
-- A checkpoint and a close collect every table, waiting, as before.
+- An end notes a table whose engine has maintenance due whether or not
+  it collected it.
+- A checkpoint and a close collect every table, waiting.
 
 #### D921. The log holds a segment's records in a buffer, and a commit that does not wait for its sync makes no write of its own
 
-A commit wrote its records to the log's segment with one positional
-write (D470, D882), whether or not it then waited for a sync. With
-LOG.COMMIT_SYNC OFF that write was the one call into the system a commit
-made, and many sessions' writes took the file's lock in turn.
+Each commit appends its records to the log's segment (D470, D882). With
+LOG.COMMIT_SYNC OFF a write of its own would be the one call into the
+system a commit makes, and many sessions' writes would take the file's
+lock in turn.
 
-The database's file log now writes its segments through a buffer
-(`log/file/buffered.rs`, `FileLogOptions::buffer`, 64 KiB). An append
-copies its records into the buffer and returns. The buffer is written to
-the segment, in one write for the records of many commits, when it
-fills, when a sync, a rotation or a cut of the segment needs the file
-whole, when the log is dropped, when the log sync job runs
-(`Log::write_buffered`), and with the first append made a second after
-the oldest record it holds. Records are read back from the buffer from
-the moment they are appended, so the undo of a statement, a reader of the
-log and recovery's replay find them as before. A position is given as
-before, by the block file, so the order of records is unchanged.
+So the database's file log writes its segments through a buffer
+(`log/file/buffered.rs`, `FileLogOptions::buffer`). Its size is
+`LOG_BUFFER`, 64 KiB. An append copies its records into the buffer and
+returns. The buffer is written to the segment, in one write for the
+records of many commits, at each of these times:
+
+- when it fills;
+- when a sync, a rotation or a cut of the segment needs the file whole;
+- when the log is dropped;
+- when the log sync job runs (`Log::write_buffered`);
+- with the first append made a second after the oldest record it holds
+  (`WRITE_AFTER`).
+
+Records are read back from the buffer from the moment they are
+appended. So the undo of a statement, a reader of the log and
+recovery's replay all find them. A position is given by the block file,
+so the order of records is that of the appends.
 
 A commit that waits (LOG.COMMIT_SYNC ON) appends and then syncs. Its
 sync writes the buffer, its own records and those of the commits before
-it together, and syncs the segment, so a lone committer still makes one
-write and one sync, and a group commit one write and one sync for the
+it together, and syncs the segment. So a lone committer makes one write
+and one sync, and a group commit makes one write and one sync for the
 group. A log that syncs nothing (LOG.DURABILITY NONE) still writes the
 buffer at each sync asked of it. Under LOG.SYNC_AFTER_MS 0 the log sync
-job is asked for a second after a commit left unsynced and only has the
-log write its buffer.
+job is asked for a second after a commit left unsynced, and it only has
+the log write its buffer.
 
-What a failure may lose is what LOG.COMMIT_SYNC OFF promised before. A
-commit that did not wait is lost by a failure before the log's next
+A commit that does not wait is lost by a failure before the log's next
 sync, with every commit after it, so recovery finds a prefix of the
-commits (D25). The log's next sync comes within LOG.SYNC_AFTER_MS as
-before. One case changes inside that promise. A failure of the process
-alone, the system going on, used to keep such a commit once its record
-was written, and now loses it while the record is still in the buffer,
-which is at most a second while commits come, or until the log sync job
-runs, a second after the commit by default. A failure of the system
-loses the same commits as before, those not synced. A commit that waits
-is durable when it returns, as before, under either failure.
+commits (D25). The log's next sync comes within LOG.SYNC_AFTER_MS. A
+failure of the process alone, the system going on, loses such a commit
+while its record is still in the buffer. That is at most a second while
+commits come, or until the log sync job runs, a second after the commit
+by default. A failure of the system loses those commits not synced. A
+commit that waits is durable when it returns, under either failure.
 
 A write of the buffer that fails is kept by the file, and every later
 append, sync and cut of the segment fails with it. The log then fails
@@ -17244,164 +17249,160 @@ again, as after any failed write of the log (D25).
 
 A segment keeps zeros written past its records so that a commit's sync
 carries no growth of the file (`disk/block/fill.rs`). While no commit
-waits for a sync those zeros bought nothing, and every byte of the log
-was written twice, the zeros being most of the time a commit spent in
-the system. A buffered log's segments are now refilled only once the
-segment has been synced since its last refill
-(`BlockOptions::ahead_once_synced`). A database whose commits wait keeps
-its zeros as before, one whose commits do not writes them once after
+waits for a sync those zeros buy nothing, and every byte of the log
+would be written twice. So a buffered log's segments are refilled only
+once the segment has been synced since its last refill
+(`BlockOptions::ahead_once_synced`). A database whose commits wait
+keeps its zeros. One whose commits do not wait writes them once after
 each sync of the log sync job, and a block past the zeros is written
 past the file's end, as in a file given none.
 
 The undo stores, the replicated journal and a log a program opens for
 itself are not buffered. Their options leave the buffer at 0.
 
-The buffer is 64 KiB. A sweep on the in-repo order entry bench at one
-session, of none, 4, 16, 64 and 256 KiB, showed no difference between
-the sizes beyond the spread of the runs, and little against none. At one
-session a commit's write of its own is a small write over zeros already
-there. What the buffer takes away is that write from each commit, and
-with it the file's lock each session's commit took in turn. 64 KiB
-holds the records of some tens of order entry commits, and stays under
-half of the zeros a segment keeps written ahead (`DEFAULT_FILL_AHEAD`),
-so a refill of those never passes through it. The sweep's figures are
-in the commit that made the change.
+The size of the buffer matters little. What it takes away is a write
+from each commit, and with it the file's lock each session's commit
+would take in turn, and a buffer of any size does that. 64 KiB holds
+the records of some tens of small commits. It stays well under half of
+the zeros a segment keeps written ahead (`DEFAULT_FILL_AHEAD`, 1 MiB),
+so a refill of those never passes through it.
 
 #### D922. A commit takes its participants without copying them, and names the tables it wrote only for the embedders
 
-A commit of a transaction that wrote copied its list of participants, to
-keep the list for a rollback should the commit fail, and its session
-named every table it wrote, a copy of each name, for the queue of
-embeddings after commit, which reads the names only while a column
-waits for an embedder. An order entry's new order writes five tables,
-so each of its commits made eleven allocations for names nothing read.
+A commit of a transaction that wrote takes its list of participants
+with no copy made. It gives the list back to the transaction before the
+rollback of a commit that fails (`txn/end.rs`), so a failed commit
+rolls back in the same participants.
 
-The commit now takes the list, and gives it back to the transaction
-before the rollback of a commit that fails (`txn/end.rs`). The session
-names the tables written only while the embedders watch (`db.rs`), read
-once the commit has ended, as the queue's mark was. Nothing else changes:
-a failed commit rolls back in the same participants, and a commit while
-a column waits for an embedder marks the same tables.
+The queue of embeddings after commit reads the names of the tables a
+commit wrote, and only while a column waits for an embedder. So the
+session names the tables written only while the embedders watch
+(`db.rs`), and the names are read once the commit has ended, as the
+queue's mark is. A commit while a column waits for an embedder marks
+the same tables it would mark with every name made.
 
 #### D923. Increments reserved are applied by a write told the columns they add to
 
 A transaction's increments reserved are applied as it commits, each
-row's as one write of the row (D452). That write went the general way.
-The table's storage, lock, seal and indexes were found again for each
-row, the column types were copied for each table, the row replaced was
-read whole a second time by the write, each index's key was compared
-between the two versions, and the log record was made from both rows
-whole.
+row's as one write of the row (D452). The general write would find the
+table's storage, lock, seal and indexes again for each row, copy the
+column types for each table, read the row replaced whole a second time,
+compare each index's key between the two versions, and make the log
+record from both rows whole.
 
-The application now finds what a table's writes need once
+The application finds what a table's writes need once
 (`State::writing`), tells it the columns the increments add to
 (`Writing::setting`), and makes each row's write as a point UPDATE
 written straight makes its own (D875, `db/escrow.rs`). Of the row
-replaced the write reads those columns alone, it looks at no index,
-since no key or index names a column an increment is reserved on, and
-its log record is made of those columns, the bytes a record of the rows
+replaced the write reads those columns alone. It looks at no index,
+since no key or index names a column an increment is reserved on. Its
+log record is made of those columns, the bytes a record of the rows
 whole holds. The increments are added using the column types of the
 table's description, which is not copied. A table whose column reserved
-on lies past the last a mask tells apart is written whole, as before.
+on lies past the last a mask tells apart is written whole.
 
 The semantics hold for these reasons.
 
-- The row written is the row the general write wrote: the newest version
-  with the sums in its columns, recomputed over a version another
-  transaction committed first.
-- The write still passes the reservations of others, waits for a row
-  another transaction is writing, and is undone with its statement, as
-  the same `change_row` makes it.
-- The log holds the same record, so recovery replays it to the same row.
+- The row written is the row the general write writes. It is the newest
+  version with the sums in its columns, recomputed over a version
+  another transaction committed first.
+- The write passes the reservations of others, waits for a row another
+  transaction is writing, and is undone with its statement, as the same
+  `change_row` makes it.
+- The log holds the same record, so recovery replays it to the same
+  row.
 
 #### D924. A commit's rows that one leaf holds are stamped with the leaf latched once
 
 A commit stamps each row it wrote first, from the leaf its write left
-the entry in (D440, D843). Each stamp latched its leaf, searched it and
-wrote. A transaction that inserts a run of rows, as an order's lines,
-leaves them in one leaf, and latched and searched that leaf once a row.
+the entry in (D440, D843). A transaction that inserts a run of rows, as
+an order's lines, leaves them in one leaf.
 
-The rows of a commit are now sorted by the leaf their writes named, and
+So the rows of a commit are sorted by the leaf their writes named, and
 those of one leaf are stamped under one hold of it
-(`BLinkTree::change_placed_run`, `mvcc/stamps.rs`). A row the node no
-longer holds, as after a split moved it right, ends the run, and it and
-the rows after it are stamped one at a time as before, by the leaf or
-by a descent.
+(`BLinkTree::change_placed_run`, `mvcc/stamps.rs`). The leaf is
+latched and searched once for the run, not once a row. A row the node
+does not hold, as after a split moved it right, ends the run. It and
+the rows after it are stamped one at a time, by the leaf or by a
+descent.
 
-Leaving the stamps to the first reader or to collection was weighed and
-not done. The statuses of a store's transactions (D440) already let a
-reader resolve a version left unstamped, and a slot is taken again only
-once every table of its commit is stamped, so readers would be safe. A
-checkpoint is not. Its image must hold stamps, since recovery resolves
-an unstamped version by the log, and redoes only commits whose records
-lie after the checkpoint (`db/recovery.rs`). Stamps left to collection
-would have every checkpoint stamp each table's backlog with the gate
-shut, and a stamp made long after its write goes down from the root
-whenever a leaf of its tree was retired meanwhile (D843). The stamp of a version a later writer
-replaces first is saved either way, as that writer appends it stamped.
+Stamps are not left to the first reader or to collection. The statuses
+of a store's transactions (D440) let a reader resolve a version left
+unstamped, and a slot is taken again only once every table of its
+commit is stamped, so readers would be safe. A checkpoint would not be.
+Its image must hold stamps, since recovery resolves an unstamped
+version by the log and redoes only commits whose records lie after the
+checkpoint (`db/recovery.rs`). Stamps left to collection would have
+every checkpoint stamp each table's backlog with the gate shut. A stamp
+made long after its write also goes down from the root whenever a leaf
+of its tree was retired meanwhile (D843). The stamp of a version a
+later writer replaces first is saved either way, as that writer appends
+it stamped.
 
-The semantics are unchanged. Each row is stamped as it was, a version
-another writer replaced meanwhile left alone, a deletion filed as
-garbage, and a row that cannot be stamped queued for collection.
+Each row is stamped as a lone stamp would stamp it. A version another
+writer replaced meanwhile is left alone, a deletion is filed as
+garbage, and a row that cannot be stamped is queued for collection.
 
 #### D925. A batch due is collected by the maintenance job's pass, and by a commit only once it is long due
 
-A commit that found a table's batch due collected it (D451, D920). The
-fixed costs of a collection were then paid once a batch, but the work a
-version takes, its undo slot released, its values freed, its index
-entries and its deleted row taken out of their trees, was still the
-committer's, before its reply.
+A collection's fixed costs are paid once a batch (D451, D920). The work
+a version takes is not. Its undo slot is released, its values freed,
+and its index entries and its deleted row taken out of their trees. A
+commit that collected a batch due would do that work before its reply.
 
-The end of a transaction that finds a batch due now leaves the table
-noted and asks for the maintenance job at once, whose pass collects
+So the end of a transaction that finds a batch due leaves the table
+noted and asks for the maintenance job at once. The job's pass collects
 every table awaiting (`txn/collect.rs`, `db/maintenance.rs`). The end
-collects a table itself only once its batch has been due for 256 commits
-of the horizon, four batches, or 4096 versions wait, or a rollback's
-versions do. So the versions a table holds are bounded as before when
-the job does not run, as under JOBS.POLICY PAUSED, or falls behind many
-sessions' commits, and the committers then take the work back. A
-session that collects once its reply is sent collects its tables' batches
-itself, after the reply, as before (D450, D453).
+collects a table itself only in these cases:
+
+- its batch has been due for 256 commits of the horizon, four batches
+  (`COLLECT_BEHIND`);
+- 4096 versions wait;
+- a rollback's versions wait.
+
+So the versions a table holds stay bounded when the job does not run,
+as under JOBS.POLICY PAUSED, or falls behind many sessions' commits.
+The committers then take the work back. A session that collects once
+its reply is sent collects its tables' batches itself, after the reply
+(D450, D453).
 
 Four batches is a derivation, not a sweep. A pass that keeps up takes a
-batch within the one after it, so the bound is not met while it does,
-and four leaves the job's thread time to be woken and to run while
-bounding the versions held to five batches.
+batch within the one after it, so the bound is not met while it does.
+Four leaves the job's thread time to be woken and to run, while the
+versions held stay bounded to five batches.
 
 The work is not less. It is the job's thread's, not the committer's, so
 a commit is shorter and the database uses more of a second processor
 while commits come. The semantics hold as D920's do. The horizon rule
-is unchanged, and a collection only comes at another moment.
+is the same, and a collection only comes at another moment.
 
 #### D926. A database following takes back the entries its image's checkpoint saw awaiting collection as it replays them, and notes what a replay leaves
 
 A checkpoint logs the index entries of the versions awaiting collection
 after its position (`Change::Stale`), and recovery from it takes them
 back (D25). An export carries the records recovery reads through the
-checkpoint's position, not those after it (D57), so a database
-following that installed one held the image's stale entries and met
-their records only as it replayed what came after, which it passed
-over. Its tables then kept an entry more for each such version for
-good. Before D920 a checkpoint seldom found a version awaiting
-collection; with commits leaving a batch for later, most do, and the
-replication simulation's replicas held an entry more than their
-primaries.
+checkpoint's position, not those after it (D57). A database following
+that installed one holds the image's stale entries, and meets their
+records only as it replays what comes after. With commits leaving a
+batch for later (D920), most checkpoints find versions awaiting
+collection. If the replay passed those records over, the replica's
+tables would keep an entry more for each such version for good.
 
-A database following now replays the log knowing the checkpoint its
+So a database following replays the log knowing the checkpoint its
 image came from (`Definitions::Following`, `recovery/stale.rs`). A
-stale entry that names it is mended as `State::mend_indexes` mends a
-row a change touched: every entry of the row under the key taken back,
-then the entry of its version now made again if that version has the
-key. A change of the row replayed in an earlier call may have mended
-its entries under that key already, so taking back one entry, as
-recovery does before it redoes the changes after, could take the
-row's own. Every other reading of the log passes such an entry over as
-before.
+stale entry that names that checkpoint is mended as
+`State::mend_indexes` mends a row a change touched. Every entry of the
+row under the key is taken back, and then the entry of its version is
+made again if that version has the key. Taking back one entry, as
+recovery does before it redoes the changes after, would not do here. A
+change of the row replayed in an earlier call may have mended its
+entries under that key already, so that could take the row's own entry.
+Every other reading of the log passes such an entry over.
 
 A replay ends no transaction, so no end leaves the tables it changed
-noted as awaiting collection (D920). Its end now notes each table
-whose versions await collection (`State::note_replayed`), and a
-standby's asks for the maintenance job, so a replica collects what its
+noted as awaiting collection (D920). So the end of a replay notes each
+table whose versions await collection (`State::note_replayed`), and a
+standby's asks for the maintenance job. A replica collects what its
 replays leave as its primary does.
 
 #### D930. A kept plan of one index range is run where it is kept, its rows handed up through its filters, projections, sort, limit and set functions with no operator built
