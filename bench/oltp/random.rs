@@ -1,6 +1,6 @@
 //! The bench's random draws: SplitMix64 (Steele, Lea and Flood, OOPSLA
 //! 2014) from a fixed seed, so a run makes the same data and the same
-//! transactions each time, and the draws a TPROC-C-style terminal and loader
+//! transactions each time, and the draws an order-entry terminal and loader
 //! make from it: a whole number in a range, NURand, and the strings of
 //! letters and digits the tables are filled with.
 

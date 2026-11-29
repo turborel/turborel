@@ -1,4 +1,4 @@
-//! A TPROC-C-style case: one warehouse loaded anew for each thread count,
+//! An order-entry case: one warehouse loaded anew for each thread count,
 //! as the measurement box restores it for each, its procedures those of
 //! the set named, and its terminals run on the harness. Beside the rate
 //! go NOPM, the New Orders committed a minute, counted as the driver
@@ -13,17 +13,17 @@ use turborel::db::Database;
 use crate::client::Connect;
 use crate::harness::{Bench, Case, note};
 use crate::measure::{Statements, Totals, index_rows, index_use, on_threads, statement_rows, statements};
-use crate::tpcc::{TYPES, Tally, Terminal, orders_taken};
-use crate::{tpcc_load, tpcc_procs, tpcc_procs_new};
+use crate::orders::{TYPES, Tally, Terminal, orders_taken};
+use crate::{orders_load, orders_procs, orders_procs_new};
 
 /// The user, and schema, the workload runs as.
-pub const USER: &str = "TPCC";
+pub const USER: &str = "ORDERS";
 
 /// The procedures of set `name`.
 pub fn procedures(name: &str) -> [&'static str; 5] {
     match name {
-        "old" => [tpcc_procs::NEWORD, tpcc_procs::PAYMENT, tpcc_procs::DELIVERY, tpcc_procs::OSTAT, tpcc_procs::SLEV],
-        "new" => [tpcc_procs_new::NEWORD, tpcc_procs::PAYMENT, tpcc_procs_new::DELIVERY, tpcc_procs::OSTAT, tpcc_procs_new::SLEV],
+        "old" => [orders_procs::NEWORD, orders_procs::PAYMENT, orders_procs::DELIVERY, orders_procs::OSTAT, orders_procs::SLEV],
+        "new" => [orders_procs_new::NEWORD, orders_procs::PAYMENT, orders_procs_new::DELIVERY, orders_procs::OSTAT, orders_procs_new::SLEV],
         other => panic!("TURBOREL_OLTP_PROCEDURES names old or new, not {other}"),
     }
 }
@@ -31,7 +31,7 @@ pub fn procedures(name: &str) -> [&'static str; 5] {
 /// Creates the schema in `db` and loads it, with procedure set `set`.
 pub fn build(db: &Database, set: &str) {
     db.schema(&format!("CREATE SCHEMA AUTHORIZATION {USER}")).unwrap();
-    tpcc_load::load(&db.session(USER), &procedures(set));
+    orders_load::load(&db.session(USER), &procedures(set));
 }
 
 /// What the timed runs did together.
@@ -46,13 +46,13 @@ struct Figures {
     indexes: Vec<Statements>,
 }
 
-/// Measures the TPROC-C-style workload on `threads` terminals of `connect`,
+/// Measures the order-entry workload on `threads` terminals of `connect`,
 /// for `secs` each run, its procedure set named `set`, the case named with
 /// the store's settings `store`.
 pub fn measure<K: Connect>(bench: &Bench, connect: &K, (set, threads, store): (&str, usize, &str), secs: std::time::Duration) {
     let figures = RefCell::new(Figures::default());
     figures.borrow_mut().seen.push(statements(&mut connect.connect(USER), CALLS));
-    let label = format!("tpcc {set} {store} {}s", secs.as_secs_f64());
+    let label = format!("orders {set} {store} {}s", secs.as_secs_f64());
     bench.measure(Case::new(label, "transactions").threads(threads), || {
         let mut admin = connect.connect(USER);
         let before = orders_taken(&mut admin);
@@ -115,7 +115,7 @@ fn report(f: &Figures, threads: usize) {
     }
 }
 
-/// The TPROC-C consistency conditions, each a count of the warehouses or
+/// The order-entry consistency conditions, each a count of the warehouses or
 /// districts that break it, checked by SQL once the runs are done.
 const CONSISTENCY: [(&str, &str); 6] = [
     ("W_YTD is the sum of D_YTD", "SELECT COUNT(*) FROM WAREHOUSE WHERE W_YTD <> (SELECT SUM(D_YTD) FROM DISTRICT WHERE D_W_ID = W_ID)"),
@@ -142,7 +142,7 @@ const CONSISTENCY: [(&str, &str); 6] = [
     ),
 ];
 
-/// Each of the TPROC-C consistency conditions checked, and what broke.
+/// Each of the order-entry consistency conditions checked, and what broke.
 fn consistency(client: &mut impl crate::client::Client) {
     let mut failed = Vec::new();
     for (condition, sql) in CONSISTENCY {

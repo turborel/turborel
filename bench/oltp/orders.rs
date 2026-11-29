@@ -1,4 +1,4 @@
-//! The TPROC-C-style terminal: the driver's timed loop, with no keying or
+//! The order-entry terminal: the driver's timed loop, with no keying or
 //! thinking time. Each transaction is drawn from 1 to 23: New Order up to
 //! 10, Payment up to 20, then Delivery, Stock Level and Order Status at one
 //! each, so 10/23, 10/23 and 1/23 of each of the others. Each is a CALL of
@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use turborel::value::Value;
 
 use crate::client::{Client, Failed};
+use crate::orders_load::{C_LAST, CUSTOMERS, DISTRICTS, ITEMS, int};
 use crate::random::{Random, last_name};
-use crate::tpcc_load::{C_LAST, CUSTOMERS, DISTRICTS, ITEMS, int};
 
 /// The transaction types, in the order they are reported.
 pub const TYPES: [&str; 5] = ["New Order", "Payment", "Delivery", "Stock Level", "Order Status"];

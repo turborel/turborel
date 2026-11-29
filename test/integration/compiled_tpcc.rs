@@ -1,4 +1,4 @@
-//! \[DESIGN\] The TPROC-C-style procedures the oltp bench installs, both
+//! \[DESIGN\] The order-entry procedures the oltp bench installs, both
 //! procedure sets, run compiled and by the interpreter (RULES.md D841):
 //! each CALL's outputs, completion or error, and the tables as they end
 //! are the same of both.
@@ -6,11 +6,11 @@
 use turborel::db::{Database, Session};
 use turborel::value::{Decimal, Value};
 
-#[path = "../../bench/oltp/tpcc_procs_new.rs"]
+#[path = "../../bench/oltp/orders_procs_new.rs"]
 mod new;
-#[path = "../../bench/oltp/tpcc_procs.rs"]
+#[path = "../../bench/oltp/orders_procs.rs"]
 mod old;
-#[path = "../../bench/oltp/tpcc_schema.rs"]
+#[path = "../../bench/oltp/orders_schema.rs"]
 mod schema;
 
 /// An exact integer.

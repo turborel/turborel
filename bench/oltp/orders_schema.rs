@@ -1,4 +1,4 @@
-//! The TPROC-C-style schema, as the driver the workload follows creates
+//! The order-entry schema, as the driver the workload follows creates
 //! it: nine tables, each keyed but HISTORY, and two indexes, CUSTOMER's by
 //! last name and ORDERS' by customer, made after the load.
 

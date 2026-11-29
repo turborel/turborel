@@ -1,4 +1,4 @@
-//! The TPROC-C-style procedures of the `new` set that differ from the
+//! The order-entry procedures of the `new` set that differ from the
 //! `old`: NEWORD prices every line by one join of the items to ITEM and
 //! changes every stock row by one MERGE, DELIVERY deletes, updates and
 //! credits all ten districts by set statements, and SLEV reads the

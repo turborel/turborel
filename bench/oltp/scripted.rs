@@ -1,4 +1,4 @@
-//! The sysbench-style workloads: each event of a script, on ten tables of
+//! The scripted workloads: each event of a script, on ten tables of
 //! `id`, `k`, `c` and `pad`, keyed by `id` and indexed by `k`. Each
 //! statement is the script's, prepared once for each table as the driver
 //! prepares it, and each key is drawn uniformly over the table's rows, as
@@ -12,8 +12,8 @@ use std::time::Instant;
 use turborel::value::Value;
 
 use crate::client::{Client, Failed};
+use crate::orders_load::int;
 use crate::random::Random;
-use crate::tpcc_load::int;
 
 /// The tables, `sbtest1` to `sbtest10`.
 pub const TABLES: i64 = 10;

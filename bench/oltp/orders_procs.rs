@@ -1,4 +1,4 @@
-//! The TPROC-C-style procedures both procedure sets share, PAYMENT and
+//! The order-entry procedures both procedure sets share, PAYMENT and
 //! ORDER STATUS (OSTAT), and those of the `old` set: NEWORD, which changes
 //! each stock row by a statement of its own in a loop, DELIVERY, a loop
 //! over the ten districts, and SLEV, which reads the district first. The

@@ -1,4 +1,4 @@
-//! A sysbench-style case: the ten tables loaded anew for each script and
+//! A scripted case: the ten tables loaded anew for each script and
 //! thread count, as the measurement box restores them for each, and the
 //! script's terminals run on the harness. Beside the rate of events go
 //! their cost, the failures by SQLCODE, and each statement's rows, as the
@@ -13,8 +13,8 @@ use turborel::db::Database;
 use crate::client::{Connect, Failed};
 use crate::harness::{Bench, Case, note};
 use crate::measure::{Totals, on_threads, statement_rows, statements};
-use crate::sysbench::{Script, Terminal};
-use crate::sysbench_load;
+use crate::scripted::{Script, Terminal};
+use crate::scripted_load;
 
 /// The user, and schema, the workloads run as.
 pub const USER: &str = "SBTEST";
@@ -22,7 +22,7 @@ pub const USER: &str = "SBTEST";
 /// Creates the schema in `db` and loads its tables of `rows` rows.
 pub fn build(db: &Database, rows: i64) {
     db.schema(&format!("CREATE SCHEMA AUTHORIZATION {USER}")).unwrap();
-    sysbench_load::load(&db.session(USER), rows);
+    scripted_load::load(&db.session(USER), rows);
 }
 
 /// Measures `script` on `threads` terminals of `connect`, on tables of

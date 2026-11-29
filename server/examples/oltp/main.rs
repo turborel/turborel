@@ -43,31 +43,31 @@ mod cases;
 mod client;
 #[path = "../../../bench/oltp/measure.rs"]
 mod measure;
+#[path = "../../../bench/oltp/orders.rs"]
+mod orders;
+#[path = "../../../bench/oltp/orders_load.rs"]
+mod orders_load;
+#[path = "../../../bench/oltp/orders_procs.rs"]
+mod orders_procs;
+#[path = "../../../bench/oltp/orders_procs_new.rs"]
+mod orders_procs_new;
+#[path = "../../../bench/oltp/orders_run.rs"]
+mod orders_run;
+#[path = "../../../bench/oltp/orders_schema.rs"]
+mod orders_schema;
 #[path = "../../../bench/oltp/random.rs"]
 mod random;
+#[path = "../../../bench/oltp/scripted.rs"]
+mod scripted;
+#[path = "../../../bench/oltp/scripted_load.rs"]
+mod scripted_load;
+#[path = "../../../bench/oltp/scripted_run.rs"]
+mod scripted_run;
 mod served;
 #[path = "../../../bench/oltp/settings.rs"]
 mod settings;
 #[path = "../../../bench/oltp/store.rs"]
 mod store;
-#[path = "../../../bench/oltp/sysbench.rs"]
-mod sysbench;
-#[path = "../../../bench/oltp/sysbench_load.rs"]
-mod sysbench_load;
-#[path = "../../../bench/oltp/sysbench_run.rs"]
-mod sysbench_run;
-#[path = "../../../bench/oltp/tpcc.rs"]
-mod tpcc;
-#[path = "../../../bench/oltp/tpcc_load.rs"]
-mod tpcc_load;
-#[path = "../../../bench/oltp/tpcc_procs.rs"]
-mod tpcc_procs;
-#[path = "../../../bench/oltp/tpcc_procs_new.rs"]
-mod tpcc_procs_new;
-#[path = "../../../bench/oltp/tpcc_run.rs"]
-mod tpcc_run;
-#[path = "../../../bench/oltp/tpcc_schema.rs"]
-mod tpcc_schema;
 
 use benches::harness;
 use harness::Bench;

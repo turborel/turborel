@@ -1,4 +1,4 @@
-//! The TPROC-C-style load of one warehouse, as the driver the workload
+//! The order-entry load of one warehouse, as the driver the workload
 //! follows builds it: 100,000 items, the warehouse with its 100,000 stock
 //! rows and ten districts, 3,000 customers a district each with a history
 //! row, and 3,000 orders a district, the last 900 of them new, each of 5 to
@@ -11,8 +11,8 @@ use turborel::params::Load;
 use turborel::storage::Row;
 use turborel::value::{DataType, Decimal, Value, cast};
 
+use crate::orders_schema::{INDEXES, TABLES};
 use crate::random::{Random, last_name};
-use crate::tpcc_schema::{INDEXES, TABLES};
 
 /// Items, and stock rows of a warehouse.
 pub const ITEMS: i64 = 100_000;

@@ -1,4 +1,4 @@
-//! The sysbench-style tables, as the prepare command makes them: ten tables
+//! The scripted tables, as their load step makes them: ten tables
 //! `sbtest1` to `sbtest10`, `id` an identity column given its values by
 //! default, each row's `k` drawn uniformly over the rows and `c` and `pad`
 //! of random digits in groups; then the index on `k` of each.
@@ -6,9 +6,9 @@
 use turborel::db::Session;
 use turborel::value::Value;
 
+use crate::orders_load::{Insert, int};
 use crate::random::Random;
-use crate::sysbench::{C_TEMPLATE, PAD_TEMPLATE, TABLES};
-use crate::tpcc_load::{Insert, int};
+use crate::scripted::{C_TEMPLATE, PAD_TEMPLATE, TABLES};
 
 /// The seed of the load's draws.
 const SEED: u64 = 1_140;
