@@ -11,13 +11,11 @@
 //!        least, of bits | each run's end, of the bits the count needs
 //! ```
 
+use super::encoded::{FRAMED, integer};
 use super::fields::Cells;
 use super::packed::{bits_for, dense, get, pack, packed_len, unpack_words};
 use super::{WORD, corrupt, read_word, word};
 use crate::error::Result;
-
-/// The bytes of an integer field.
-const FRAMED: usize = 8;
 
 /// \[DESIGN\] (RULES.md D1315) The integers a run's value is appended as
 /// at once, of a run no longer than that, and the room a vector of rows
@@ -64,10 +62,6 @@ fn held(fields: Cells<'_>) -> impl Iterator<Item = i64> + '_ {
         }
         Some(*last)
     })
-}
-
-fn integer(field: &[u8]) -> Option<i64> {
-    <[u8; FRAMED]>::try_from(field).ok().map(i64::from_le_bytes)
 }
 
 /// The bytes the runs of `count` values take, of `runs` runs of values

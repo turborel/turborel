@@ -51,8 +51,8 @@ pub(super) const DICTIONARY: u8 = 5;
 pub(super) const RUNS: u8 = 6;
 pub(super) const ALP: u8 = 7;
 pub(super) const FSST: u8 = 8;
-/// The bytes of a field frame of reference takes.
-const FRAMED: usize = 8;
+/// The bytes of a field frame of reference, or runs, take.
+pub(super) const FRAMED: usize = 8;
 /// The most entries of a dictionary: as many as a code of 16 bits names.
 const MOST_ENTRIES: usize = 1 << 16;
 /// The bits of a code of the most entries.
@@ -109,7 +109,9 @@ pub(super) struct Sizer<'f> {
     priced: Option<(&'f Table, usize)>,
 }
 
-fn integer(field: &[u8]) -> Option<i64> {
+/// The field of 8 bytes `field` as a signed integer, none of another
+/// width.
+pub(super) fn integer(field: &[u8]) -> Option<i64> {
     <[u8; FRAMED]>::try_from(field).ok().map(i64::from_le_bytes)
 }
 
