@@ -368,8 +368,11 @@ impl RowTable {
         let Some((place, table)) = self.frozen.extents.placed() else { return Ok(None) };
         let mut open = lock_builtin(&self.frozen.extents.open);
         let room = |s: &Arc<Segment>| s.blocks.end().0.saturating_add(bytes) <= SEGMENT_BYTES;
-        if let Some(free) = open.values().find(|s| room(s) && !s.taken.swap(true, Ordering::AcqRel)) {
-            return Ok(Some(Arc::clone(free)));
+        for segment in open.values().filter(|s| room(s)) {
+            let was_taken = segment.taken.swap(true, Ordering::AcqRel);
+            if !was_taken {
+                return Ok(Some(Arc::clone(segment)));
+            }
         }
         let n = place.next.fetch_add(1, Ordering::AcqRel);
         let blocks = BlockFile::create(&*place.fs, &place.path(*table, n), place.hash(), Pipeline::none(), BlockOptions::default())?;
