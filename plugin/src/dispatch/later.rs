@@ -103,12 +103,12 @@ fn system_rows(plugin: &mut Plugin, object: &str, r: &mut Reader<'_>) -> Answer<
     let all = plugin.held.pages.get(&key).map(Vec::as_slice).unwrap_or_default();
     let from = usize::try_from(page.from).unwrap_or(usize::MAX).min(all.len());
     let to = from.saturating_add(usize::try_from(page.max).unwrap_or(usize::MAX)).min(all.len());
-    let given = all.get(from..to).unwrap_or_default().to_vec();
     let more = to < all.len();
+    let answered = written(|o| system::put_paged(o, all.get(from..to).unwrap_or_default(), more));
     if !more {
         plugin.held.pages.remove(&key);
     }
-    written(|o| system::put_paged(o, &given, more))
+    answered
 }
 
 /// A type's values made of text or binary forms.

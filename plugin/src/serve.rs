@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::sync::mpsc::Receiver;
 
+use turborel::plugin::errors::TOO_LONG;
 use turborel::plugin::payload::reader;
 use turborel::plugin::payload::statistics::{self, Asked};
 use turborel::plugin::wire::{BATCH, CANCEL_CAPABILITY, Call, Hello, Message, SETTINGS_CAPABILITY, SQL_CAPABILITY, Welcome, write_message};
@@ -16,6 +17,10 @@ use turborel::value::Value;
 
 use super::registry::Plugin;
 use super::{Answer, IndexAnswer, PluginError, TableAnswer, dispatch};
+
+/// \[DESIGN\] The most bytes a RESULT's frame body holds beyond its
+/// payload. Its type and call number take 9, and the rest is margin.
+const RESULT_OVERHEAD: u64 = 16;
 
 /// The limits HELLO gave (RULES.md D170).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -291,12 +296,12 @@ pub(super) fn called(plugin: &mut Plugin, link: &mut dyn Link, limits: Limits, c
     let got = dispatch::answer(plugin, &mut cx, (c.kind, c.op, &c.object), &c.payload);
     plugin.settings = told;
     let most = [limits.max_message_bytes, limits.max_call_bytes].into_iter().filter(|m| *m > 0).min();
-    let too_long = |p: &Vec<u8>| most.is_some_and(|m| u64::try_from(p.len()).unwrap_or(u64::MAX).saturating_add(16) > m);
+    let too_long = |p: &Vec<u8>| most.is_some_and(|m| u64::try_from(p.len()).unwrap_or(u64::MAX).saturating_add(RESULT_OVERHEAD) > m);
     let refused = |state: String, message: String| Message::Error { call: c.call, state, message };
     match got {
         Ok(payload) => {
             if too_long(&payload) {
-                refused("38T04".to_owned(), "the answer is longer than the database takes".to_owned())
+                refused(TOO_LONG.to_string(), "the answer is longer than the database takes".to_owned())
             } else {
                 Message::Result { call: c.call, payload }
             }

@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 
+use turborel::plugin::manifest::{LANGUAGE_CODE, RULE_CODE};
+
 use super::kinds::{
     Aggregate, Authenticator, Collation, Credentials, Diagnostics, Embedder, Language, Metric, PartitionStrategy, Procedure, Quantizer,
     Ranking, Scalar, SystemTable, TableFunction, Target, Type, XQueryFunction,
@@ -11,11 +13,6 @@ use super::objects::Held;
 use super::rule::Rule;
 use super::storage::{Engine, IndexMethod};
 use super::{Answer, PluginError};
-
-/// The code of an optimizer rule's kind, as WELCOME gives it.
-const RULE_CODE: u8 = 37;
-/// The code of a language's kind (RULES.md D328).
-pub(super) const LANGUAGE_CODE: u8 = 39;
 
 /// The objects of one kind, by name.
 pub(super) type Of<T> = HashMap<String, Box<T>>;
