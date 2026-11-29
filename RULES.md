@@ -2453,104 +2453,130 @@ paths by the same engine as the query operators (D90).
 
 #### D33. Schema changes are transactional
 
-CREATE SCHEMA run by a session [ISO/IEC 9075:1992 §20.1 GR6b ii, iii],
-CREATE TABLE, CREATE VIEW, GRANT, REVOKE (D47), DROP SCHEMA, TABLE and
-VIEW, and ALTER TABLE all run in transactions. SQL-92 lets schema and data
-statements share a transaction [§4.28], and an irreversible schema change
-is a trap.
+These statements all run in transactions: CREATE SCHEMA run by a session
+[ISO/IEC 9075:1992 §20.1 GR6b ii, iii], CREATE TABLE, CREATE VIEW, GRANT,
+REVOKE (D47), DROP SCHEMA, DROP TABLE, DROP VIEW and ALTER TABLE. SQL-92
+lets schema statements and data statements share a transaction [§4.28],
+and a schema change that cannot be undone is a trap.
 
-Definition changes are staged on a copy, published at commit and forgotten
-at rollback. Each holds its table's exclusive lock until the transaction
-ends. It is logged under its transaction, and recovery applies it at the
-commit record. ALTER TABLE copies rows to a new storage generation, so
-rollback leaves the old one intact. A transaction begun before a change it
-can't see is refused on next using the table (SQLCODE -911).
+Definition changes are staged on a copy, published at commit and
+forgotten at rollback. Each holds its table's exclusive lock until the
+transaction ends. It is logged under its transaction, and recovery
+applies it at the commit record. ALTER TABLE copies rows to a new
+generation of storage, so rollback leaves the old one intact. A
+transaction that began before a change it cannot see is refused when it
+next uses the table (SQLCODE -911).
 
 #### D47. Schema statements on their own
 
-CREATE TABLE, CREATE VIEW, GRANT and REVOKE run outside a `<schema
-definition>` [ISO/IEC 9075:1992 §20.1], in the session's transaction
-(D33). Operators define and secure tables over a connection, one statement
-at a time, and a definition commits together with the rows that fill it.
+CREATE TABLE, CREATE VIEW, GRANT and REVOKE run outside a
+`<schema definition>` [ISO/IEC 9075:1992 §20.1], in the session's
+transaction (D33). Operators define and secure tables over a connection,
+one statement at a time, and a definition commits together with the rows
+that fill it.
 
-Only an existing schema's owner defines objects in it. Unqualified names
-are in the session's default schema [§5.4 SR8b]. Kept texts store their
-names' schema and are reread there, whatever the default.
+Only the owner of a schema that exists defines objects in it.
+Unqualified names are in the session's default schema [§5.4 SR8b]. Kept
+texts store their names' schema and are read again there, whatever the
+default.
 
 Beyond SQL-92's text, a constraint's schema must belong to its definer,
-else SQLCODE -104, because a name in another's schema would block that
-owner's own constraints of the name [EXTENSION]. DROP SCHEMA RESTRICT is
-refused (SQLCODE -103) while a constraint named in it belongs to another
+else SQLCODE -104 [EXTENSION]. A name in another's schema would block
+that owner's own constraints of the name. DROP SCHEMA RESTRICT is refused
+(SQLCODE -103) while a constraint named in the schema belongs to another
 schema's table or domain.
 
 GRANT and REVOKE follow §11.36 and §11.37. A privilege stands while its
-grantor holds it with grant option, as a fixed point built from owners'
-privileges, so mutually supporting cycles fall together [§11.37 SR11].
-Warnings are completions, SQLCODE 0 plus their SQLSTATE [§22.2, Table 24].
-SQL-92's PUBLIC rules replace SQL-86's narrower ones. REVOKE USAGE on a
-collation follows ISO/IEC 9075-2:2023 §12.7 GR12, as SQL-92 has no rule for a
-column of it.
+grantor holds it with grant option. That is a fixed point built from the
+owners' privileges, so cycles that support each other fall together
+[§11.37 SR11]. Warnings are completions, SQLCODE 0 with their SQLSTATE
+[§22.2, Table 24]. SQL-92's rules for PUBLIC replace SQL-86's narrower
+ones. REVOKE USAGE on a collation follows ISO/IEC 9075-2:2023 §12.7 GR12,
+since SQL-92 has no rule for a column of it.
 
 #### D49. Temporary tables, an instance per session
 
-A global or created local temporary table [ISO/IEC 9075:1992 §4.9, §11.3]
-is defined like a persistent one, in the catalog and logged, with empty
-storage. Each session gets its own instance of rows, indexes and lock
-(`db/temporary.rs`) when its transaction first touches the table. Giving
-the session's view of the definitions its own storage meets §4.9 without
-changing how a table is found, bound or checked.
+A global or created local temporary table [ISO/IEC 9075:1992 §4.9,
+§11.3] is defined like a persistent one, in the catalog and logged, with
+empty storage. Each session gets its own instance of rows, indexes and
+lock (`db/temporary.rs`) when its transaction first touches the table.
+Giving the session's view of the definitions its own storage meets §4.9
+without changing how a table is found, bound or checked.
 
-Instances are never logged or recovered. Their pages live in a spill file
-through a pool of MEMORY.WORK_BYTES (`db/temporary/pages.rs`), so an
-instance may outgrow the budget. A session is one module, so its declared
-local temporary tables [§13.11] live in a schema MODULE that only it can
-see (`db/declared.rs`).
+Instances are never logged or recovered. Their pages live in a spill
+file, through a pool of MEMORY.WORK_BYTES (`db/temporary/pages.rs`), so
+an instance may outgrow the budget. A session is one module, so its
+declared local temporary tables [§13.11] live in a schema MODULE that
+only it can see (`db/declared.rs`, D77).
 
-One definition serves every session, so ALTER TABLE changes each session's
-rows. It is refused (SQLSTATE TB911) while another transaction has an
-instance's rows open, which keeps a transaction's table as it began
-(`db/temporary/reshape.rs`).
+One definition serves every session, so ALTER TABLE changes each
+session's rows. It is refused (SQLSTATE TB911) while another transaction
+has an instance's rows open, which keeps a transaction's table as it
+began (`db/temporary/reshape.rs`).
 
 #### D50. Domains copy their constraints onto their columns
 
-A domain's column takes its data type and keeps a copy of its default and
-of each constraint as a table CHECK with VALUE the column [ISO/IEC
-9075:1992 §11.21]. A table CHECK is already bound, checked, deferred and
-logged, so this needs no new machinery. The Information Schema shows the
-domain's constraint and not the copies. DROP DOMAIN CASCADE leaves the
-copies as table constraints [§11.27 GR1c]. CAST to a domain needs USAGE
-and checks its constraints [§6.10 GR13].
+A column of a domain takes its data type, and keeps a copy of its
+default and of each of its constraints, as a table CHECK with the column
+as VALUE [ISO/IEC 9075:1992 §11.21]. A table CHECK is already bound,
+checked, deferred and logged, so this needs no machinery of its own. The
+Information Schema shows the domain's constraint and not the copies. DROP
+DOMAIN CASCADE leaves the copies as table constraints [§11.27 GR1c]. CAST
+to a domain needs USAGE and checks its constraints [§6.10 GR13].
 
 #### D51. An assertion is a query whose rows break it
 
 An assertion [ISO/IEC 9075:1992 §11.34] is a schema constraint on no
-table, bound as `SELECT 1 FROM (VALUES (1)) WHERE NOT (condition)`. Any
-row means it is broken [GR2]. It is checked when made and at the end of
-each statement changing a table it reads, or at commit if deferred. A CHECK
-with a subquery is already checked, deferred and logged, so an assertion
-needs only its query.
+table. It is bound as `SELECT 1 FROM (VALUES (1)) WHERE NOT (condition)`,
+and any row means it is broken [GR2]. It is checked when it is made, and
+at the end of each statement that changes a table it reads, or at commit
+if it is deferred. A CHECK with a subquery is already checked, deferred
+and logged, so an assertion needs only its query.
 
 A whole check reads its tables on every statement, however small the
-change. Where a form can be proved equal to the whole check, given the
-assertion held when the statement began, it is checked from the changed
-rows instead (`db/assertions/changes.rs`, `forms.rs`, `queried.rs`,
-`delta.rs`). Counts and exact sums use kept totals in a hidden
-DEFINITION_SCHEMA table (`assertions/kept.rs`, `totals.rs`), folded by the
-job `turborel-assertion-totals` (D55) and shown in
-INFORMATION_SCHEMA.ASSERTION_TOTALS.
+change. Where a form can be proved equal to the whole check, given that
+the assertion held when the statement began, it is checked from the
+changed rows instead (`db/assertions/changes.rs`, `forms.rs`,
+`queried.rs`, `delta.rs`).
+
+The proof rests on two facts. An immediate assertion held as the
+statement began, since the statement before was checked, or the assertion
+was checked as it was made, and a statement that breaks it is undone. And
+each form is over the rows of one table that pass steps of the row alone,
+with no function, CAST, subquery or outer reference. Such a step gives
+the same truth, or the same error, every time it is evaluated on a row.
+So a row the statement did not change gives what it gave.
+
+- NOT EXISTS, and MAX or MIN bounded, are false after the statement
+  exactly when a row it inserted or updated passes. Those rows alone are
+  evaluated.
+- A count compared with a constant is judged of a kept count, with the
+  change's rows.
+- A count of distinct values, and MAX or MIN reached or apart, hold from
+  the change only when the change cannot move the result the wrong way,
+  at one snapshot. Any other change is checked whole.
+
+Every form is evaluated on the change, as AND evaluates both operands,
+so any error is raised (D15). The module doc of `db/assertions/changes.rs`
+gives each form's argument whole.
+
+Counts and exact sums use kept totals in a hidden table of
+DEFINITION_SCHEMA (`assertions/kept.rs`, `totals.rs`). The job
+`turborel-assertion-totals` (D55) folds them, and
+INFORMATION_SCHEMA.ASSERTION_TOTALS shows them.
 
 Every other form is checked whole. That includes SUM and AVG of
 approximate numbers, DISTINCT sums, outer joins, set operators and
-groupings of joins. Keeping a query's result current under every change is
-a design of its own, for forms that are rare in assertions.
+groupings of joins. Keeping a query's result current under every change
+is a design of its own, for forms that are rare in assertions.
 
 #### D52. A view's REFERENCES come from what its columns are drawn from
 
-An owner holds REFERENCES on view column CV if they hold it on every
+An owner holds REFERENCES on a view column CV if they hold it on every
 underlying column of CV in the view's leaf tables, and on some column of
-each [ISO/IEC 9075:1992 §11.19 GR6b]. Underlying columns are recorded at
-definition in the view's descriptor (`Underlying`), because deriving them
-at every privilege check would bind the view each time.
+each [ISO/IEC 9075:1992 §11.19 GR6b]. The underlying columns are recorded
+at definition in the view's descriptor (`Underlying`), since deriving
+them at every privilege check would bind the view each time.
 
 #### D53. One contract for data types, with the standard types built in
 
