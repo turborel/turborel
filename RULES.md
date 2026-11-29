@@ -27137,7 +27137,7 @@ for. In the first pass a lane is charged twice the octets it took of
 each chunk it shares. Settled, it is charged the chunk's room in the
 share its own texts are of those every partition took, rounded up, so
 the partitions together are charged each kept chunk's room, and the
-statement's grant counts it as it counts a chunk made (D1372). A later
+statement's grant counts it as it counts a chunk made (D1255). A later
 Made's lookups in the first pass compare with the texts an earlier Made
 gave, where they lie, as copies would read. A chunk shared in one wave,
 held by a partition frozen and thawed for the next, is one of no Made of
