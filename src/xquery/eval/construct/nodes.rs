@@ -4,10 +4,11 @@
 
 use super::super::super::error::{ErrorCode, error};
 use super::super::super::plan::{NameOp, Op, PiOp};
+use super::super::sequence::atomize;
 use super::super::{Evaluator, Focus, Frame, Seq};
 use super::{id_value, joined, names};
 use crate::error::Result;
-use crate::xml::{Builder, Specified, Version, XMLNS_NAMESPACE, is_ncname, is_space, is_xml_id};
+use crate::xml::{AtomicType, Builder, Specified, Version, XMLNS_NAMESPACE, is_ncname, is_space, is_xml_id};
 
 /// [XQuery §3.7.3.2] The name of an attribute that is no attribute.
 const XMLNS: &str = "xmlns";
@@ -84,24 +85,14 @@ impl Evaluator<'_> {
         self.built(builder)
     }
 
-    /// A processing instruction constructor [XQuery §3.7.2, §3.7.3.5]. A
-    /// computed target is one item whose atomized string is an NCName
-    /// \[err:XQDY0041\], not `xml` in any case \[err:XQDY0064\]. A computed
+    /// A processing instruction constructor [XQuery §3.7.2, §3.7.3.5]. Its
+    /// target is not `xml` in any case \[err:XQDY0064\]. A computed
     /// content is its strings a space apart, holding no "?>" \[err:XQDY0026\],
     /// its leading white space removed.
     pub(in super::super) fn pi(&self, pi: &PiOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let target = match &pi.target {
             Ok(target) => target.to_string(),
-            Err(op) => {
-                let value = self.eval(op, frame, focus)?;
-                let target = joined(&value)?;
-                let atomic = matches!(value.as_slice(), [_]);
-                if !atomic || !is_ncname(Version::V11, target.trim_matches(is_space)) {
-                    let why = format!("'{target}' is no NCName a processing instruction is named [XQuery §3.7.3.5]");
-                    return Err(error(ErrorCode::XQDY0041, &why));
-                }
-                target.trim_matches(is_space).to_owned()
-            }
+            Err(op) => computed_target(&self.eval(op, frame, focus)?)?,
         };
         if target.eq_ignore_ascii_case(XML) {
             return Err(error(ErrorCode::XQDY0064, "a processing instruction is named XML, in some case [XQuery §3.7.3.5]"));
@@ -123,4 +114,27 @@ impl Evaluator<'_> {
         builder.processing_instruction(&target, &content)?;
         self.built(builder)
     }
+}
+
+/// The target the name expression of a computed processing instruction
+/// gives, of its value `value` [XQuery §3.7.3.5]. Atomized it is one value
+/// of `xs:NCName`, `xs:string` or `xdt:untypedAtomic` \[err:XPTY0004\],
+/// whose cast to `xs:NCName` succeeds \[err:XQDY0041\]. `xs:NCName` is
+/// derived from `xs:string`.
+fn computed_target(value: &Seq) -> Result<String> {
+    let atomized = atomize(value)?;
+    let [target] = atomized.as_slice() else {
+        return Err(error(ErrorCode::XPTY0004, "a processing instruction's name expression is not one atomic value [XQuery §3.7.3.5]"));
+    };
+    if !target.kind.derives_from(AtomicType::String) && target.kind != AtomicType::UntypedAtomic {
+        let why =
+            format!("a processing instruction's name expression is a string or untyped, not {} [XQuery §3.7.3.5]", target.kind.name());
+        return Err(error(ErrorCode::XPTY0004, &why));
+    }
+    let name = target.lexical.trim_matches(is_space);
+    if !is_ncname(Version::V11, name) {
+        let why = format!("'{name}' is no NCName a processing instruction is named [XQuery §3.7.3.5]");
+        return Err(error(ErrorCode::XQDY0041, &why));
+    }
+    Ok(name.to_owned())
 }

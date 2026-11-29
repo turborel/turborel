@@ -79,6 +79,20 @@ fn computed_constructors() {
     assert_eq!(code_of("document { attribute a {1} }"), "err:XPTY0004");
 }
 
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQuery
+/// §3.7.3.5] a computed processing instruction's name expression is, atomized,
+/// one value of `xs:NCName`, `xs:string` or `xdt:untypedAtomic`
+/// \[err:XPTY0004\], cast to `xs:NCName` \[err:XQDY0041\]. Regression: a
+/// number or two strings was err:XQDY0041.
+#[test]
+fn computed_pi_targets_are_typed() {
+    assert_eq!(run("processing-instruction { <x> p </x> } { 'q' }, processing-instruction { xs:NCName('r') } { 's' }"), "<?p q?><?r s?>");
+    assert_eq!(code_of("processing-instruction { 1 } { 'q' }"), "err:XPTY0004");
+    assert_eq!(code_of("processing-instruction { 'a', 'b' } { 'q' }"), "err:XPTY0004");
+    assert_eq!(code_of("processing-instruction { () } { 'q' }"), "err:XPTY0004");
+    assert_eq!(code_of("processing-instruction { 'a b' } { 'q' }"), "err:XQDY0041");
+}
+
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQuery §3.7.1.3,
 /// §4.6, §4.9] construction mode strip makes no copied attribute an ID
 /// but xml:id; copy-namespaces no-preserve keeps the bindings a copied
