@@ -926,46 +926,61 @@ retrofitting.
 
 #### D3. No third-party dependencies
 
-This covers the library, client and tools, so that every line is
-reviewable and no supply chain needs qualifying. The exceptions are:
+The library, the client and the tools take no third-party crate, so that
+every line can be reviewed and no supply chain needs qualifying. The
+exceptions are these:
 
-- cryptography in plug-ins (D26), and in the client and protocol only with
-  their features `tls` and `scram`
+- cryptography in plug-ins (D26), and in the client and the protocol only
+  with their features `tls` and `scram`
 - the platform's certificate authorities, in the client only with its
   feature `system-roots` (D26)
 - compression in plug-ins (D48)
-- tokio and socket2 in the server crate (D42)
-- tokio's signals in the command-line client
-- rpassword in the command-line client and `turboreld` (D46)
-- an allocator in `turboreld` only, jemalloc by default where it builds, its C source vendored in `jemalloc/` and bound by turborel's own crate, or one an operator picks (D765)
+- tokio and socket2 in the server crate, and tokio in `turboreld` (D42)
+- tokio's signals in the command-line client (D46)
+- rpassword in the command-line client and in `turboreld` (D46)
+- an allocator in `turboreld` only (D765)
+- tokio and rcgen in the test support crate, only with its features
+  `client`, `server` and `tls`
+
+The allocator is jemalloc by default where it builds. Its C source is
+vendored in `jemalloc/` and bound by turborel's own crate. An operator may
+build on another instead.
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
-dependency, but it can't be read line by line. So `cargo xtask unicode` makes
-it from Unicode's own files, the build holds it to a digest, and
-`cargo xtask unicode-check` runs Unicode's conformance file against it (D60).
+dependency, but it cannot be read line by line. So `cargo xtask unicode`
+makes it from Unicode's own files, a test holds it to a digest, and
+`cargo xtask unicode-check` runs Unicode's conformance file against it
+(D60). The same command makes `src/regex/unicode13.bin`, the General
+Categories, blocks and case variants that regular expressions read (D61),
+and `src/xquery/library/unicode13.bin`, the normalization and case data
+that the XQuery functions on strings read (D106). A test holds each to a
+digest.
+
 `src/value/collation/cldr38.rules` and `cldr38.groups` can be read, but
-`cargo xtask cldr` makes them from CLDR's files all the same, and the build
-holds the rules to a digest too. `src/regex/unicode13.bin`, the General
-Categories, blocks and case variants regular expressions read (D61), comes
-from the same `cargo xtask unicode`, and the build holds it to a digest too.
+`cargo xtask cldr` makes them from CLDR's files all the same, and a test
+holds the rules to a digest.
 
 #### D6. Production code only
 
-There is no demo program, `examples/` directory or golden-file test,
-because a toy costs upkeep and hides what is real. Built-in plug-ins are
-what a production database ships, and a test needing another uses a
-test-local one. `bench/` measures and is a tool.
+There is no demo program, no examples directory of demonstrations and no
+golden-file test, because a toy costs upkeep and hides what is real.
+Built-in plug-ins are what a production database ships, and a test that
+needs another uses a test-local one.
+
+`bench/` measures and is a tool. So are the programs in `simd/examples/`,
+which time the vector kernels (D570), and those in `support/src/bin/`,
+which run the replica simulator and Unicode's conformance file.
 
 #### D23. A manual of what is settled, and no design documents yet
 
 The README introduces the project. RULES.md, CONFORMANCE.md and TODO.md
-are the working documents. `doc/` is the manual, covering settled
+are the working documents. `doc/` is the manual. It covers settled
 behaviour that users and operators can see. A statement's page has the
 sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES,
 STANDARD and SEE ALSO.
 
-Internals are documented in doc comments, which live beside their code,
-because documents written before a design settles go stale.
+Internals are documented in doc comments beside their code. A document
+written before a design settles goes stale.
 
 ### Tooling and process
 
@@ -976,10 +991,10 @@ the Rust Book describe.
 
 #### D5. One integration test binary for each crate tested from outside
 
-Each binary has a module per area, which gives one link step and shares
-fixtures without `mod.rs` tricks. They are `test/integration/main.rs`,
-`server/test/main.rs`, `turboreld/test/main.rs`, `cli/test/main.rs` and
-`replication/test/main.rs`.
+Each binary has a module for each area. That gives one link step and
+shares fixtures without `mod.rs` tricks. The binaries are
+`test/integration/main.rs`, `server/test/main.rs`, `turboreld/test/main.rs`,
+`cli/test/main.rs` and `replication/test/main.rs`.
 
 #### D7. Automation in Rust
 
@@ -993,23 +1008,24 @@ configuration item (R-CM-1).
 
 #### D9. Formatting
 
-`rustfmt.toml` sets `max_width = 140` and `use_small_heuristics = "Max"`,
-the width that changed existing code least.
+`rustfmt.toml` sets `max_width = 140` and `use_small_heuristics = "Max"`.
+That width changed the existing code least.
 
 #### D10. Lints
 
-Clippy `pedantic` plus the restriction lints in `Cargo.toml`, with
+Clippy `pedantic` and the restriction lints in `Cargo.toml`, with the
 thresholds in `clippy.toml`, enforce R-ERR, R-NUM, R-CF and R-SIZE
 mechanically.
 
 #### D11. Lint baselines only shrink
 
-Code predating a rule may carry a file-level `#![expect(...)]` listing
-what it still breaks. None does today.
+Code that predates a rule may carry a file-level baseline,
+`#![cfg_attr(not(lint_audit), expect(...))]`, listing what it still
+breaks (R-DEV-2). No file carries one.
 
 #### D12. Overflow checks in release builds
 
-`overflow-checks = true` makes release builds behave like tested builds
+`overflow-checks = true` makes release builds behave as tested builds do
 (R-NUM-1).
 
 #### D13. `doc_markdown` is allowed
@@ -1024,8 +1040,8 @@ See R-COV-2.
 #### D16. Three consuming idioms are allowed in conditions
 
 These are a recorded deviation from R-CF-4 (R-DEV-5). Each is one call
-that only consumes the input decided on, and rewriting about 50 sites
-would hide the parser's structure.
+that only consumes the input decided on. The parser alone has nearly a
+thousand such conditions, and rewriting them would hide its structure.
 
 - `if self.accept_*(..)` in the parser
 - `while let Some(x) = q.pop_front()`
@@ -1038,38 +1054,42 @@ for MC/DC test design.
 
 #### D20. Lint baselines are counted
 
-`cargo xtask lint-audit` builds with baselines off and compares each
+`cargo xtask lint-audit` builds with the baselines off and compares each
 file's count of each lint with `xtask/lint-baseline.txt`. A list of lint
 names alone would let another violation of a listed lint pass.
 
 #### D21. `verify` runs in a pre-commit hook and in CI
 
-The hook (`cargo xtask install-hooks`) runs before each commit. CI runs on
-Linux, macOS and Windows for every push and pull request, with coverage on
-Linux. We need both because a hook can be skipped and only checks one
-platform.
+The hook (`cargo xtask install-hooks`) runs it before each commit. CI runs
+it on Linux, macOS and Windows for every pull request and every push to
+main, and measures coverage on Linux. Both are needed, because a hook can
+be skipped and checks only one platform.
 
 #### D241. The server ships as a container image, built by CI from the Dockerfile
 
-The image holds `turboreld` and `turborel` on a distroless base, as a
-non-root user, for Linux x86-64 and arm64. CI (`image.yml`) builds it
-once a change on main has passed `verify`, each platform on a runner of
-its own architecture, and publishes it to ghcr.io as `nightly` and by
-commit, as the archives are. Its build stage is the official Rust image
-at the version `rust-toolchain.toml` pins, and the build fails if the two
-differ, so the compiler stays one configuration item (R-CM-1): a
-toolchain change moves both.
+The image holds `turboreld` and `turborel` on a distroless base, run as a
+non-root user, for Linux x86-64 and arm64. CI (`image.yml`) builds it once
+a push to main has passed `verify`, each platform on a runner of its own
+architecture. It publishes the image to ghcr.io as `nightly` and by
+commit, as the archives are. A pull request that touches the Dockerfile
+builds the image and publishes nothing.
+
+The build stage is the official Rust image at the version
+`rust-toolchain.toml` pins, and the build fails if the two differ. So the
+compiler stays one configuration item (R-CM-1), and a toolchain change
+moves both.
 
 #### D22. No instrumented MC/DC
 
-Test design shows MC/DC (R-TEST-8) and review checks it. Stable Rust
-can't measure it, and a rule awaiting a nonexistent tool can't be met.
+Test design shows MC/DC (R-TEST-8), and review checks it. Stable Rust
+cannot measure it, and a rule that waits for a tool that does not exist
+cannot be met.
 
 #### D24. Format errors name tokens, not clauses
 
 A BNF violation (SQLCODE -102) says "expected *x*, found *y*" at its
-position, and every other error cites its rule (R-ERR-2). Generic parser
-helpers can't know their caller's clause, and the position identifies it
+position. Every other error cites its rule (R-ERR-2). A generic parser
+helper cannot know its caller's clause, and the position identifies it
 anyway.
 
 ### SQL semantics
