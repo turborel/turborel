@@ -3,7 +3,6 @@
 //! concurrent writers.
 
 use super::*;
-use crate::disk::pager::PageId;
 use node::Node;
 
 fn empty(dims: u32, degree: u32, pq: bool) -> DiskAnn {
@@ -126,7 +125,6 @@ fn unfinished_nodes_are_invisible_and_freed() {
     assert!(!node.free());
     index.read_node(0, &mut node).unwrap();
     assert!(!node.neighbours.contains(&orphan));
-    let _ = PageId(0);
 }
 
 /// Verifies: [DESIGN] Concurrent writers each insert their rows through
