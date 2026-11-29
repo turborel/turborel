@@ -120,14 +120,12 @@ pub struct Judgment {
     preds: Vec<Pred>,
 }
 
-/// \[DESIGN\] What judging a run gave. It holds the places of its rows
-/// kept, from its first, ascending, and each column decoded whole to
-/// judge it, by its number, which the run gives as decoded if every row
-/// is kept.
+/// \[DESIGN\] What judging a run gave.
 pub struct Judged {
-    /// The rows kept.
+    /// The rows kept, as places from the run's first, ascending.
     pub kept: Vec<u32>,
-    /// The columns decoded of every row of the run.
+    /// The columns decoded of every row of the run to judge it, by number.
+    /// The run gives them as decoded if every row is kept.
     pub decoded: Vec<(usize, Column)>,
     /// \[DESIGN\] (RULES.md D1266) The conjuncts judged exactly, by
     /// their places in the condition (`Vetted::bit`). Each is true of every
@@ -385,8 +383,7 @@ impl Pred {
     }
 
     /// Where it is judged among the others. A LIKE goes last (RULES.md
-    /// D1251), a join's keys before it (RULES.md D1294), and the rest
-    /// first.
+    /// D1251), a join's keys before it (RULES.md D1294), the rest first.
     fn rank(&self) -> u8 {
         match self.conjunct {
             Conjunct::Like { .. } => 2,
@@ -420,13 +417,11 @@ impl Pred {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1241) It as a run is judged. That is itself,
-    /// but for a sort's bound it is the test the bound is of a row now
-    /// (`Threshold::row_test`). That test is a conjunct of a kind judged as
-    /// any other, and never true of a null. None while the bound holds no
-    /// value, when it keeps every row. The bound chooses the test by what
-    /// it holds, so a bound of another kind of key is judged here with no
-    /// change.
+    /// \[DESIGN\] (RULES.md D1241) It as a run is judged. A sort's bound
+    /// gives the test it is of a row now (`Threshold::row_test`), a conjunct
+    /// judged as any other and never true of a null. It gives none while it
+    /// holds no value, and every row is then kept. The bound chooses the
+    /// test by what it holds, so any kind of key's bound is judged alike.
     fn now(&self) -> Option<Cow<'_, Pred>> {
         let Conjunct::Dynamic { column, threshold } = &self.conjunct else { return Some(Cow::Borrowed(self)) };
         let conjunct = threshold.row_test(*column)?;
@@ -485,9 +480,8 @@ impl Pred {
         self.by_values(floats.numbers.len(), given, |r| floats.get(r).map(Value::Approx))
     }
 
-    /// Of datetimes of no time zone. A comparison with a datetime of their
-    /// fields and of no time zone is judged by the kernel, by their
-    /// instants.
+    /// Of datetimes of no time zone. A comparison with a datetime of the
+    /// same fields and no time zone is judged by the kernel, by instants.
     fn datetimes(&self, datetimes: &Datetimes, given: Option<&[u32]>, kernels: &dyn Kernels) -> Vec<u32> {
         if let Some((op, Value::Datetime(c))) = self.compared()
             && c.moment == datetimes.moment
