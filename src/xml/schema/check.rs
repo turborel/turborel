@@ -14,7 +14,7 @@ pub use restrict::particle_restricts;
 
 use super::automaton::compile;
 use super::builtin;
-use super::component::{AttributeUse, ComplexId, Compositor, Expanded, Particle, Schema, Term, TypeDef, Wildcard};
+use super::component::{AttributeUse, ComplexId, Compositor, Expanded, GroupId, Particle, Schema, Term, TypeDef, Wildcard};
 use super::{MAX_DEPTH, beyond, invalid};
 use crate::error::Result;
 
@@ -50,9 +50,7 @@ pub fn schema(mut schema: Schema, restrictions: Restrictions) -> Result<Schema> 
             }
         }
     }
-    for g in 0..schema.groups.len() {
-        not_circular(&schema, super::component::GroupId(g))?;
-    }
+    groups_bounded(&schema)?;
     for id in (1..schema.complex_types.len()).map(ComplexId) {
         derive::complex_type(&schema, id, restrictions)?;
         let automaton = match schema.complex(id).and_then(|c| c.content.particle()) {
@@ -94,36 +92,90 @@ fn particle_correct(p: &Particle) -> Result<()> {
     Ok(())
 }
 
-/// [Schema1 §3.8.6 mg-props-correct.2] Whether model group `start` holds,
-/// at no depth, a particle whose term is itself.
+/// The extent of a model group once the groups it refers to are unfolded.
+#[derive(Debug, Clone, Copy)]
+struct Extent {
+    /// How many groups it then holds, itself included.
+    groups: usize,
+    /// How deep they nest below it.
+    depth: usize,
+}
+
+/// A model group's place in the walk of `groups_bounded`.
+#[derive(Debug, Clone, Copy)]
+enum Walk {
+    /// Not yet reached.
+    New,
+    /// Reached, the groups it refers to still being walked.
+    Open,
+    /// Walked, of this extent.
+    Done(Extent),
+}
+
+/// [Schema1 §3.8.6 mg-props-correct.2] Whether no model group holds, at
+/// any depth, a particle whose term is itself. \[DESIGN\] RULES.md D18.
+/// Also whether each, its references unfolded, holds at most
+/// `MAX_POSITIONS` groups nested at most `MAX_DEPTH` deep. The checks and
+/// the compiler after this walk a content model whole, so a group shared
+/// widely is bounded here. Each group is walked once.
 ///
 /// # Errors
 ///
-/// SQLSTATE 22000 if it does; SQLCODE -900 if its groups nest deeper than
-/// `MAX_DEPTH`.
-fn not_circular(schema: &Schema, start: super::component::GroupId) -> Result<()> {
-    let mut stack: Vec<(super::component::GroupId, usize)> = vec![(start, 0)];
-    let mut steps = 0usize;
-    while let Some((g, depth)) = stack.pop() {
-        steps = steps.saturating_add(1);
-        if depth > MAX_DEPTH || steps > super::MAX_POSITIONS {
-            return Err(beyond("its model groups nest too deeply"));
-        }
-        for p in schema.group(g).map(|m| m.particles.as_slice()).unwrap_or_default() {
-            if let Term::Group(inner) = &p.term {
-                if *inner == start {
-                    return Err(invalid("[Schema1 §3.8.6 mg-props-correct.2]", "a model group holds itself"));
-                }
-                stack.push((*inner, depth.saturating_add(1)));
-            }
-        }
+/// SQLSTATE 22000 if one holds itself; SQLCODE -900 if one is beyond
+/// either bound.
+fn groups_bounded(schema: &Schema) -> Result<()> {
+    let mut walks = vec![Walk::New; schema.groups.len()];
+    for g in 0..schema.groups.len() {
+        extent(schema, GroupId(g), &mut walks, 0)?;
     }
     Ok(())
 }
 
+/// The extent of model group `g`, `depth` below the group the walk began
+/// at, kept in `walks` once known. A group met again while still open
+/// holds itself.
+///
+/// # Errors
+///
+/// As `groups_bounded`.
+fn extent(schema: &Schema, g: GroupId, walks: &mut [Walk], depth: usize) -> Result<Extent> {
+    match walks.get(g.0).copied() {
+        Some(Walk::Done(known)) => return Ok(known),
+        Some(Walk::Open) => return Err(invalid("[Schema1 §3.8.6 mg-props-correct.2]", "a model group holds itself")),
+        Some(Walk::New) | None => {}
+    }
+    if depth > MAX_DEPTH {
+        return Err(beyond("its model groups nest too deeply"));
+    }
+    mark(walks, g, Walk::Open);
+    let mut out = Extent { groups: 1, depth: 0 };
+    for p in schema.group(g).map(|m| m.particles.as_slice()).unwrap_or_default() {
+        let Term::Group(inner) = &p.term else { continue };
+        let held = extent(schema, *inner, walks, depth.saturating_add(1))?;
+        out.groups = out.groups.saturating_add(held.groups);
+        out.depth = out.depth.max(held.depth.saturating_add(1));
+    }
+    if out.depth > MAX_DEPTH {
+        return Err(beyond("its model groups nest too deeply"));
+    }
+    if out.groups > super::MAX_POSITIONS {
+        return Err(beyond("a model group holds too many groups once the groups it refers to are unfolded"));
+    }
+    mark(walks, g, Walk::Done(out));
+    Ok(out)
+}
+
+/// `walk` made the place of group `g` in `walks`.
+fn mark(walks: &mut [Walk], g: GroupId, walk: Walk) {
+    if let Some(slot) = walks.get_mut(g.0) {
+        *slot = walk;
+    }
+}
+
 /// [Schema1 §3.8.6 cos-element-consistent] Whether the element
 /// declaration particles content model `p` holds, directly, indirectly or
-/// implicitly, of one name, are all of one named top-level type.
+/// implicitly, of one name, are all of one named top-level type. Each
+/// group is walked once, as a second walk would meet the same elements.
 ///
 /// # Errors
 ///
@@ -132,12 +184,17 @@ fn not_circular(schema: &Schema, start: super::component::GroupId) -> Result<()>
 fn consistent(schema: &Schema, p: &Particle) -> Result<()> {
     let mut seen: Vec<(&Expanded, super::component::ElementId, TypeDef)> = Vec::new();
     let mut stack: Vec<(&Particle, usize)> = vec![(p, 0)];
+    let mut walked = vec![false; schema.groups.len()];
     while let Some((q, depth)) = stack.pop() {
         if depth > MAX_DEPTH {
             return Err(beyond("its model groups nest too deeply"));
         }
         match &q.term {
-            Term::Group(g) => stack.extend(schema.group(*g).into_iter().flat_map(|m| &m.particles).map(|r| (r, depth.saturating_add(1)))),
+            Term::Group(g) => {
+                let Some(first) = walked.get_mut(g.0).filter(|w| !**w) else { continue };
+                *first = true;
+                stack.extend(schema.group(*g).into_iter().flat_map(|m| &m.particles).map(|r| (r, depth.saturating_add(1))));
+            }
             Term::Wildcard(_) => {}
             Term::Element(e) => {
                 for member in super::automaton::substitution_group(schema, *e) {

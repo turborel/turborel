@@ -211,6 +211,37 @@ fn circular_definitions_are_refused() {
     assert!(refused(attributes).contains("src-attribute_group.3"));
 }
 
+/// `n` model group definitions `g0` to `g{n-1}`, each referring twice to
+/// the next, and `g{n}` of one element: `g0` unfolds to `2^(n+1) - 1`
+/// groups.
+fn shared_groups(n: usize) -> String {
+    let groups: String = (0..n)
+        .map(|i| {
+            let next = i.saturating_add(1);
+            format!(r#"<xs:group name="g{i}"><xs:sequence><xs:group ref="g{next}"/><xs:group ref="g{next}"/></xs:sequence></xs:group>"#)
+        })
+        .collect();
+    format!(r#"{groups}<xs:group name="g{n}"><xs:sequence><xs:element name="e"/></xs:sequence></xs:group>"#)
+}
+
+/// Verifies: [EXTENSION] [Schema1 §3.8.6 mg-props-correct.2] [DESIGN]
+/// RULES.md D18. A cycle of groups is refused as one, though a group
+/// before it refers to it, and groups shared within `MAX_POSITIONS` once
+/// unfolded read; past it they are SQLCODE -900 for their number, not
+/// their depth. Regression: the walk from the first group followed the
+/// cycle until it was too deep, and counted shared groups as nesting.
+#[test]
+fn group_cycles_and_shared_groups_are_told_apart() {
+    let cycle = r#"<xs:group name="a"><xs:sequence><xs:group ref="b"/></xs:sequence></xs:group>
+        <xs:group name="b"><xs:sequence><xs:group ref="c"/></xs:sequence></xs:group>
+        <xs:group name="c"><xs:sequence><xs:element name="e"/><xs:group ref="b" minOccurs="0"/></xs:sequence></xs:group>"#;
+    assert!(refused(cycle).contains("mg-props-correct.2"));
+    schema(&shared_groups(11)).unwrap();
+    let wide = schema(&shared_groups(12)).unwrap_err();
+    assert_eq!(wide.sqlcode(), -900_i32);
+    assert!(wide.to_string().contains("too many groups"), "{wide}");
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.15.3 src-resolve] [Schema1 §3.15.6
 /// sch-props-correct.2] a reference that names nothing, and two
 /// top-level components of one kind and name, are refused; a type and an
