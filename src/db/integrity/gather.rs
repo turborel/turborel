@@ -140,7 +140,7 @@ impl State {
                 // has its period's columns too.
                 let parent = self.catalog.table(&fk.table);
                 let key = parent.map_or_else(|| fk.referenced.clone(), |p| fk.referenced_key(p));
-                if columns.is_none_or(|set| key.iter().any(|r| set.contains(r))) {
+                if assigned(&key, columns) {
                     let id = id.filter(|_| fk.table == *table);
                     out.push(Check::Referenced { child: child.name.clone(), constraint: name.clone(), old: old.clone(), id })?;
                 }
