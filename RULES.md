@@ -26482,8 +26482,9 @@ column's chunks (`Zone::table`), one table shared by them. Whatever
 opens a chunk holds its zone and parses the chunk by it
 (`Chunk::parse_of`). A chunk that says its group holds its table, in a
 group that holds none, is refused with SQLCODE -916 and never decoded
-by another table. A chunk with a table of its own is read by its own
-though its group holds one, so a group may mix the two. A table that no
+by another table. No writer makes a chunk with a table of its own, but a
+reader reads one by its own table though its group holds one, so a group
+may mix the two. A table that no
 chunk is coded by is read and never used.
 
 A group holds a column's table only if one of the column's chunks ended
