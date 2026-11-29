@@ -7,7 +7,7 @@
 
 use super::descriptor::{Descriptor, Item, exact, number};
 use super::{Name, dynamic_error};
-use crate::ast::{DescriptorItem, ParameterSpecification, UsingClause};
+use crate::ast::{DescriptorItem, ParameterSpecification, TargetKind, UsingClause};
 use crate::binder::{OutColumn, assignable, cast_is_valid};
 use crate::db::assignment::{assign_targets, check_targets};
 use crate::db::{Completion, Session};
@@ -46,6 +46,27 @@ fn transformed(from: &DataType, to: &DataType) -> bool {
         return compatible(&d.source, to);
     }
     cast_is_valid(from, to)
+}
+
+/// [ISO/IEC 9075-2:2023 §20.12 GR5d ii 2 A, GR5d iii 3 A II] Each column
+/// of `columns` whose value cannot go to its host argument of `targets`,
+/// declared in `params`, raises 07006. That is where CAST to the
+/// argument's type is not valid, or a distinct type's source type and the
+/// argument's are not each assignable to the other. An argument with an
+/// element, or none declared, is left to `check_targets`.
+fn restricted_arguments(columns: &[OutColumn], targets: &[ParameterSpecification], params: &Params) -> Result<()> {
+    for (column, target) in columns.iter().zip(targets) {
+        if target.kind != TargetKind::Parameter || target.element.is_some() {
+            continue;
+        }
+        let Some(to) = params.get(&target.name).map(|p| p.data_type.clone()) else {
+            continue;
+        };
+        if !transformed(&column.data_type, &to) {
+            return Err(restricted("§17.9 GR7c; ISO/IEC 9075-2:2023 §20.12 GR5d", &column.data_type, &to));
+        }
+    }
+    Ok(())
 }
 
 /// [ISO/IEC 9075:1992 §17.9 GR5a, GR5b ii-iv] The `<using clause>` does
@@ -220,6 +241,7 @@ impl Session {
                 if targets.len() != d {
                     return Err(targets_mismatch("§17.9 GR6a", &format!("{} arguments for {d} columns", targets.len())));
                 }
+                restricted_arguments(columns, targets, params)?;
                 check_targets(columns, targets, params, "§8.6 SR2", "§8.6 SR3")?;
                 return Ok(Targets::Arguments(targets, rules));
             }
