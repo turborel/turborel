@@ -9,6 +9,9 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
+// The rows of a query, each value cut of its spaces, for this file and its modules.
+use crate::common::stripped as rows;
+
 mod alter;
 mod catalog;
 mod dependents;
@@ -51,16 +54,6 @@ const BANK: &str = "CREATE PROPERTY GRAPH BANK \
        LOCATED_IN SOURCE ACCOUNT DESTINATION CITY LABEL IS_LOCATED_IN NO PROPERTIES, \
        HAS_PHONE UNDIRECTED SOURCE KEY (ACCT_ID) REFERENCES ACCOUNT \
          DESTINATION KEY (PHONE_ID) REFERENCES PHONE LABEL HAS_PHONE)";
-
-/// The values of `query` in `s`, each row its values joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
 
 /// The SQLCODE of the error `sql` raises in `s`, and its message, the
 /// transaction rolled back after.

@@ -2,36 +2,18 @@
 //! preserved operand, with nulls, and raise what the product would
 //! [ISO/IEC 9075:1992 §7.5] (D15, D85, D135).
 
-use super::populated;
+use super::{populated, same_unindexed, with_windows};
 use crate::common::rows;
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 use turborel::params::Params;
 
-fn windows(db: &Database, reference: &str) {
-    let a = db.session("A");
-    a.run(&format!("CREATE TABLE WINDOWS (ID INTEGER, G {reference})")).unwrap();
-    a.run("INSERT INTO WINDOWS VALUES (10, ST_GEOMFROMTEXT('POLYGON ((0 0, 3 0, 3 3, 0 3, 0 0))', 4326)), (11, ST_POINT(5, 5, 4326)), (12, ST_GEOMFROMTEXT('POINT EMPTY', 4326)), (13, NULL)").unwrap();
-    a.commit().unwrap();
-}
-
 /// Each query's rows, its plan containing `shown`, then the same rows
 /// once the index is dropped.
 fn indexed_then_scanned(db: &Database, a: &Session, queries: &[(&str, &str)]) -> Vec<Vec<String>> {
-    let mut results = Vec::new();
-    for (query, shown) in queries {
-        let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert!(plan.contains(shown) && plan.contains("SHAPES_G"), "{query}\n{plan}");
-        results.push(rows(a, query).unwrap());
-    }
-    a.commit().unwrap();
-    db.drop_index("SHAPES_G").unwrap();
-    for ((query, _), expected) in queries.iter().zip(&results) {
-        let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert!(!plan.contains("SHAPES_G"), "{plan}");
-        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
-    }
-    results
+    let sql: Vec<&str> = queries.iter().map(|(query, _)| *query).collect();
+    let shown = |at: usize, plan: &str| plan.contains(queries[at].1) && plan.contains("SHAPES_G");
+    same_unindexed(db, a, ("SHAPES_G", &sql), (&shown, &|plan| !plan.contains("SHAPES_G")))
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR2 to GR5] D135. LEFT, RIGHT
@@ -43,7 +25,7 @@ fn indexed_then_scanned(db: &Database, a: &Session, queries: &[(&str, &str)]) ->
 #[test]
 fn geometry_outer_joins_keep_unmatched_rows_and_equal_products() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let on = "ON ST_INTERSECTS(P.G, W.G) = 1";
     let left = format!("SELECT W.ID, P.ID FROM WINDOWS W LEFT JOIN SHAPES P {on} ORDER BY W.ID, P.ID");
@@ -81,7 +63,7 @@ fn geometry_outer_joins_keep_unmatched_rows_and_equal_products() {
 #[test]
 fn geometry_outer_joins_of_every_windowed_relationship() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let conditions = [
         "ST_WITHIN(P.G, W.G) = 1",
@@ -130,7 +112,7 @@ fn geometry_outer_joins_preserve_runtime_errors() {
         }
     }
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let query = "SELECT P.ID FROM WINDOWS W LEFT JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 100) > 0";
     assert!(!a.physical_plan(query, &Params::new()).unwrap().contains("IndexNestedLoop"));
@@ -144,7 +126,7 @@ fn geometry_outer_joins_preserve_runtime_errors() {
 #[test]
 fn geometry_outer_joins_explain_their_probes() {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let plan = |sql: &str| a.physical_plan(sql, &Params::new()).unwrap();
     let left = plan("SELECT W.ID, P.ID FROM WINDOWS W LEFT JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1");

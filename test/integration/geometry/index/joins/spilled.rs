@@ -2,7 +2,7 @@
 //! partitioned by envelope and spilled, and return the product's rows
 //! (D38, D138).
 
-use super::{populated, windows};
+use super::{populated, with_windows};
 use crate::common::rows;
 use turborel::db::Database;
 use turborel::error::Code;
@@ -14,7 +14,7 @@ const JOIN: &str = "SELECT P.ID, W.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSE
 /// a polygon, a point, an empty geometry and a null.
 fn crowded() -> Database {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let squares: Vec<_> = (0..200_i32)
         .map(|n| format!("({}, ST_MAKEENVELOPE({}, {}, {}, {}, 4326))", n + 3000, n * 9, n * 5, n * 9 + 40, n * 5 + 40))

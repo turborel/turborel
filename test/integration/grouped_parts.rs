@@ -60,13 +60,11 @@ fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
     (alone, rows(s, sql), shown)
 }
 
-/// Whether `shown`, a plan, has a part run in parallel whose top is a
-/// filter. That is, the line after a `Parallel` line begins with `Filter`.
-fn filtered_part(shown: &str) -> bool {
+/// Whether `shown`, a plan, has a part run in parallel whose top is
+/// `top`. That is, the line after a `Parallel` line begins with `top`.
+fn part_topped(shown: &str, top: &str) -> bool {
     let lines: Vec<&str> = shown.lines().map(str::trim_start).collect();
-    lines
-        .windows(2)
-        .any(|pair| pair.first().is_some_and(|l| l.starts_with("Parallel")) && pair.get(1).is_some_and(|l| l.starts_with("Filter")))
+    lines.windows(2).any(|pair| pair.first().is_some_and(|l| l.starts_with("Parallel")) && pair.get(1).is_some_and(|l| l.starts_with(top)))
 }
 
 /// Verifies: [X3.135-1986 §5.23 GR1] (RULES.md D1073, D1135) a HAVING condition
@@ -102,7 +100,7 @@ fn a_having_condition_is_judged_by_its_part() {
         ] {
             let sql = shape.replace("{t}", table);
             let (alone, together, shown) = both(&a, &sql);
-            assert!(filtered_part(&shown), "{sql}\n{shown}");
+            assert!(part_topped(&shown, "Filter"), "{sql}\n{shown}");
             assert!(alone.is_ok(), "{sql}: {alone:?}");
             assert_eq!(alone, together, "{sql}");
         }
@@ -120,7 +118,7 @@ fn a_having_condition_that_can_raise_stays_above_its_part() {
         "SELECT G, COUNT(N) FROM C GROUP BY G HAVING 10 / (COUNT(N) - 12) > 1",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(!filtered_part(&shown) && shown.contains("Parallel"), "{sql}\n{shown}");
+        assert!(!part_topped(&shown, "Filter") && shown.contains("Parallel"), "{sql}\n{shown}");
         assert_eq!(alone, together, "{sql}");
     }
 }
@@ -221,16 +219,6 @@ fn a_grouping_run_in_parallel_gives_its_tables_groups() {
     }
 }
 
-/// Whether `shown`, a plan, has a grouping that is a part run in
-/// parallel. That is, the line after a `Parallel` line begins with
-/// `Aggregate`.
-fn grouped_part(shown: &str) -> bool {
-    let lines: Vec<&str> = shown.lines().map(str::trim_start).collect();
-    lines
-        .windows(2)
-        .any(|pair| pair.first().is_some_and(|l| l.starts_with("Parallel")) && pair.get(1).is_some_and(|l| l.starts_with("Aggregate")))
-}
-
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR1] (RULES.md D1221) a join that
 /// builds of a grouping run in parallel on keys holding every grouping
 /// column, which is handed the partitions' groups in any order, gives the
@@ -259,7 +247,7 @@ fn a_join_keyed_by_a_groupings_columns_gives_the_plans_rows() {
         "SELECT C.K, X.G, X.S FROM C FULL JOIN (SELECT G, SUM(N) AS S FROM C GROUP BY G) AS X ON X.G = C.K + 6700",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown) && !shown.contains("IndexNestedLoop"), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate") && !shown.contains("IndexNestedLoop"), "{sql}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         assert_eq!(alone, together, "{sql}");
     }
@@ -280,7 +268,7 @@ fn an_analyzed_sort_takes_its_first_rows_from_the_tables() {
     exec(&a, "SET OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST = 'OFF'").unwrap();
     let counted = |sql: &str| -> (u64, Option<u64>, Option<u64>) {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{sql}\n{shown}");
         assert_eq!(alone, together, "{sql}");
         let analyzed = a.analyzed(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
         let of = |label: &str| analyzed.operators.iter().find(|o| o.label.starts_with(label)).map(|o| o.rows);
@@ -335,7 +323,7 @@ fn the_first_rows_by_set_functions_are_picked_before_they_are_made() {
         "SELECT G, COUNT(*), MAX(X) FROM E GROUP BY G ORDER BY 2 DESC FETCH FIRST 3 ROWS ONLY",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{sql}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         assert_eq!(alone, together, "{sql}");
     }
@@ -346,7 +334,7 @@ fn the_first_rows_by_set_functions_are_picked_before_they_are_made() {
         "SELECT G, COUNT(*), SUM(K), AVG(X) FROM E GROUP BY G ORDER BY 2 DESC FETCH FIRST 3 ROWS ONLY",
     ] {
         let (alone, together, shown) = both(&a, raising);
-        assert!(grouped_part(&shown), "{raising}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{raising}\n{shown}");
         assert_eq!(alone, Err(turborel::error::Code::Data), "{raising}: group 77's total is past its type's precision");
         assert_eq!(alone, together, "{raising}");
     }
@@ -389,7 +377,7 @@ fn morsels_that_reduce_nothing_hand_their_rows_on_ungrouped() {
         "SELECT V, COUNT(*), MIN(K) FROM H GROUP BY V ORDER BY 2 DESC FETCH FIRST 9 ROWS ONLY",
     ] {
         let (alone, together, shown) = both(&a, sql);
-        assert!(grouped_part(&shown), "{sql}\n{shown}");
+        assert!(part_topped(&shown, "Aggregate"), "{sql}\n{shown}");
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         assert_eq!(alone, together, "{sql}");
     }

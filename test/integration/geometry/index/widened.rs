@@ -1,10 +1,9 @@
 //! Serializable reads of distance windows and outer joins through a
 //! geometry index record the widened window they read (D134, D135).
 
-use super::populated;
+use super::{commits_after, populated};
 use crate::common::{rows, serializable};
 use turborel::db::{Database, Session};
-use turborel::error::Code;
 use turborel::params::Params;
 
 /// The serializable database of `populated`, its table WINDOWS of one point
@@ -24,21 +23,6 @@ fn reader(query: &str, shown: &str) -> (Database, Session) {
     rows(&a, query).unwrap();
     a.run("INSERT INTO WINDOWS VALUES (20, NULL)").unwrap();
     (db, a)
-}
-
-/// Whether `a` commits after another session, its snapshot earlier, runs
-/// `write` and commits. It is false if `a` is refused as not serializable.
-fn commits_after(db: &Database, a: &Session, write: &str) -> bool {
-    let b = db.session("A");
-    b.run(write).unwrap();
-    b.commit().unwrap();
-    match a.commit() {
-        Ok(()) => true,
-        Err(error) => {
-            assert_eq!(error.code, Code::Conflict, "{error:?}");
-            false
-        }
-    }
 }
 
 fn insert(x: f64, y: f64) -> String {

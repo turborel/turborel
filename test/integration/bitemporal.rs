@@ -10,7 +10,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, rows};
+use crate::common::{Scratch, query};
 
 /// A database of schema A.
 fn database() -> Database {
@@ -39,11 +39,6 @@ fn refused_by(s: &Session, sql: &str, (code, cited): (Code, &str)) {
     let e = refused(s, sql);
     assert_eq!(e.code, code, "{sql}: {e}");
     assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
-
-/// The rows of `sql` in `s`.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// A bitemporal table of who works where, when.

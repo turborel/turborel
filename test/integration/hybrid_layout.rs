@@ -5,13 +5,11 @@
 //! in order and filtered. It changes its layout either way, its groups
 //! written again. It is recovered as it was.
 
-use std::path::Path;
-
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::error::Code;
 use turborel::threads::JobPolicy;
 
-use crate::common::{Scratch, exec, os, rows, sorted};
+use crate::common::{Scratch, exec, opened, os, rows, sorted};
 
 /// The rows of each table.
 const ROWS: i64 = 6000;
@@ -102,13 +100,6 @@ fn a_hybrid_table_answers_as_a_row_table() {
     assert_eq!(exec(&a, "ALTER TABLE P SET (COLUMNSTORE.LAYOUT = 'ROWS')").err(), Some(Code::SyntaxRule));
 }
 
-/// The database in `dir`.
-fn open(dir: &Path) -> Database {
-    let db = Database::new();
-    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
-    db
-}
-
 /// Verifies: [EXTENSION] RULES.md D25, D31. A table laid out as PAX in a
 /// database kept in a directory answers alike once the database is opened
 /// again, whether it stopped without closing or closed.
@@ -116,12 +107,12 @@ fn open(dir: &Path) -> Database {
 fn a_hybrid_table_is_recovered() {
     let scratch = Scratch::new("hybrid-layout");
     let dir = scratch.path("db");
-    let db = open(&dir);
+    let db = opened(&os(), &dir);
     let a = both(&db);
     alike(&a, "frozen");
     drop((a, db));
     for round in 0..2 {
-        let db = open(&dir);
+        let db = opened(&os(), &dir);
         db.set_job_policy(JobPolicy::Manual).unwrap();
         let a = db.session("A");
         alike(&a, &format!("round {round}"));

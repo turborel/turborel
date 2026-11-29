@@ -3,7 +3,7 @@
 //! filters few rows pass, farthest first, and a nearest read for each
 //! outer row.
 
-use super::populated;
+use super::{populated, same_unindexed};
 use crate::common::rows;
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -11,19 +11,9 @@ use turborel::params::Params;
 /// Each query's rows, its plan holding a nearest read of SHAPES_G or not
 /// as `nearest` says, then the same rows once the index is dropped.
 fn indexed_then_scanned(db: &Database, a: &Session, queries: &[(&str, bool)]) -> Vec<Vec<String>> {
-    let mut results = Vec::new();
-    for (query, nearest) in queries {
-        let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert_eq!(plan.contains("NearestScan A.SHAPES using SHAPES_G"), *nearest, "{query}\n{plan}");
-        results.push(rows(a, query).unwrap());
-    }
-    a.commit().unwrap();
-    db.drop_index("SHAPES_G").unwrap();
-    for ((query, _), expected) in queries.iter().zip(&results) {
-        assert!(!a.physical_plan(query, &Params::new()).unwrap().contains("SHAPES_G"));
-        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
-    }
-    results
+    let sql: Vec<&str> = queries.iter().map(|(query, _)| *query).collect();
+    let nearest = |at: usize, plan: &str| plan.contains("NearestScan A.SHAPES using SHAPES_G") == queries[at].1;
+    same_unindexed(db, a, ("SHAPES_G", &sql), (&nearest, &|plan| !plan.contains("SHAPES_G")))
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5] D85, D135. FETCH FIRST WITH

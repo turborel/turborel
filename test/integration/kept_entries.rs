@@ -11,7 +11,7 @@ use std::thread;
 use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::params::Params;
 
-use crate::common::{Scratch, after_crash, count, number, rows, small_pool};
+use crate::common::{Scratch, after_crash, count, number, rows, settle, small_pool};
 
 /// The rows of T.
 const ROWS: usize = 200;
@@ -39,13 +39,6 @@ fn reader(db: &Database) -> Session {
     let s = db.session("APP");
     s.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
     s
-}
-
-/// Has the maintenance pass collect T with no transaction open, so every
-/// version no one reads is collected, with its index entries (RULES.md
-/// D920).
-fn settle(db: &Database) {
-    db.maintain().unwrap();
 }
 
 /// The Y of the rows `s` finds through T_X with X = `x`, the plan checked

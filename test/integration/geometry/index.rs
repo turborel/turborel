@@ -2,7 +2,7 @@
 
 use super::registered;
 use crate::common::{Scratch, after_crash, rows, serializable};
-use turborel::db::{Database, OpenOptions};
+use turborel::db::{Database, OpenOptions, Session};
 use turborel::error::Code;
 use turborel::geometry::Geometry;
 use turborel::params::Params;
@@ -36,6 +36,55 @@ fn populate(db: &Database) {
     session.run("INSERT INTO SHAPES VALUES (2000, ST_GEOMFROMTEXT('POINT EMPTY', 4326)), (2001, NULL), (2002, ST_GEOMFROMTEXT('POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 2 8, 8 8, 8 2, 2 2))', 4326))").unwrap();
     session.commit().unwrap();
     db.create_index("SHAPES_G", "A.SHAPES", &["G"], "rtree").unwrap();
+}
+
+/// Whether `a` commits after another session, its snapshot earlier, runs
+/// `write` and commits. It is false if `a` is refused as not serializable.
+fn commits_after(db: &Database, a: &Session, write: &str) -> bool {
+    let b = db.session("A");
+    b.run(write).unwrap();
+    b.commit().unwrap();
+    match a.commit() {
+        Ok(()) => true,
+        Err(error) => {
+            assert_eq!(error.code, Code::Conflict, "{error:?}");
+            false
+        }
+    }
+}
+
+/// Table WINDOWS of schema A, its G of type `reference`, of a polygon, a
+/// point, an empty point and a null.
+fn with_windows(db: &Database, reference: &str) {
+    let a = db.session("A");
+    a.run(&format!("CREATE TABLE WINDOWS (ID INTEGER, G {reference})")).unwrap();
+    a.run("INSERT INTO WINDOWS VALUES (10, ST_GEOMFROMTEXT('POLYGON ((0 0, 3 0, 3 3, 0 3, 0 0))', 4326)), (11, ST_POINT(5, 5, 4326)), (12, ST_GEOMFROMTEXT('POINT EMPTY', 4326)), (13, NULL)").unwrap();
+    a.commit().unwrap();
+}
+
+/// The plan checks of `same_unindexed`. The first is asked of each query's
+/// place in the list and its plan with the index, the second of each plan
+/// once the index is dropped.
+type PlanChecks<'a> = (&'a dyn Fn(usize, &str) -> bool, &'a dyn Fn(&str) -> bool);
+
+/// Each of `queries`' rows, the first of `checks` true of its plan, then
+/// the same rows once `index` is dropped, the second true of its plan then.
+fn same_unindexed(db: &Database, a: &Session, (index, queries): (&str, &[&str]), checks: PlanChecks<'_>) -> Vec<Vec<String>> {
+    let (planned, dropped) = checks;
+    let mut results = Vec::new();
+    for (at, query) in queries.iter().enumerate() {
+        let plan = a.physical_plan(query, &Params::new()).unwrap();
+        assert!(planned(at, &plan), "{query}\n{plan}");
+        results.push(rows(a, query).unwrap());
+    }
+    a.commit().unwrap();
+    db.drop_index(index).unwrap();
+    for (query, expected) in queries.iter().zip(&results) {
+        let plan = a.physical_plan(query, &Params::new()).unwrap();
+        assert!(dropped(&plan), "{query}\n{plan}");
+        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
+    }
+    results
 }
 
 /// Verifies: [EXTENSION] D85. ST_Intersects = 1 in either orientation

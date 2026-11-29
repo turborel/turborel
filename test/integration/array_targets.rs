@@ -8,6 +8,8 @@ use turborel::error::{Code, SqlState};
 use turborel::params::Params;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
+use crate::common::query;
+
 /// The maximum cardinality of the arrays of these tests.
 const MAX: u32 = 3;
 
@@ -56,16 +58,6 @@ fn state(s: &Session, sql: &str, p: &mut Params) -> Option<SqlState> {
 /// The SQLCODE class of `sql` run in `s`, which fails.
 fn code(s: &Session, sql: &str) -> Code {
     s.run(sql).unwrap_err().code
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(ToString::to_string).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.4 SR8, §14.7 GR4b ii 1]
@@ -180,8 +172,8 @@ fn a_trigger_assigns_an_element_of_the_new_row_6_4() {
     a.commit().unwrap();
     a.run("INSERT INTO H VALUES (4, ARRAY[1, 1, 1])").unwrap();
     a.run("INSERT INTO G VALUES (5, CAST(ARRAY[1] AS TRIO))").unwrap();
-    assert_eq!(rows(&a, "SELECT CARDINALITY(V), V[2] FROM H"), ["3,4"]);
-    assert_eq!(rows(&a, "SELECT CARDINALITY(CAST(V AS INTEGER ARRAY[3])), CAST(V AS INTEGER ARRAY[3])[3] FROM G"), ["3,7"]);
+    assert_eq!(query(&a, "SELECT CARDINALITY(V), V[2] FROM H"), ["3,4"]);
+    assert_eq!(query(&a, "SELECT CARDINALITY(CAST(V AS INTEGER ARRAY[3])), CAST(V AS INTEGER ARRAY[3])[3] FROM G"), ["3,7"]);
     let e = a.run("INSERT INTO H VALUES (6, NULL)").unwrap_err();
     assert_eq!(e.state, Some(SqlState::TRIGGERED_ACTION_EXCEPTION), "{e}");
     assert!(e.msg.contains("2200E"), "{e}");

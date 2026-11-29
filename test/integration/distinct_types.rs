@@ -9,11 +9,11 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::Session;
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, after_crash, money, rows};
+use crate::common::{Scratch, after_crash, money, opened, rows};
 
 /// The SQLCODE class and the text, with its rule, of the refusal of
 /// `result`.
@@ -203,13 +203,6 @@ fn drop_schema_drops_its_types_11_2() {
     a.commit().unwrap();
     assert_eq!(query(&b, "SELECT * FROM U"), ["1"]);
     assert_eq!(query(&b, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES"), ["0"]);
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D69, D25 a distinct type, its columns, an

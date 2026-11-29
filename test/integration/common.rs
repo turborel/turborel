@@ -5,6 +5,7 @@ mod dynamic;
 mod encodings;
 mod fixtures;
 mod settings;
+mod shared;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -29,6 +30,7 @@ pub use dynamic::{code_with, dynamic_host, run_with, set_text};
 pub use encodings::{RunLength, Scramble};
 pub use fixtures::{prices, recognized, staff, state};
 pub use settings::{Noted, whole};
+pub use shared::{code_of, opened, serial_then_parallel, settle, stripped, trimmed};
 
 /// Schema D with tables T (btree index on N) and U, each holding 1-3. Its
 /// views are V over T, W over V, X over U, and S all of T. P may read T

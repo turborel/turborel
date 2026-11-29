@@ -1,7 +1,7 @@
 //! Broad geometry joins retain exact refinement, residuals and snapshots
 //! when the small input permits a single scan of the large input.
 
-use super::{populated, windows};
+use super::{populated, with_windows};
 use crate::common::{rows, serializable};
 use turborel::db::Database;
 use turborel::error::Code;
@@ -12,7 +12,7 @@ const JOIN: &str = "SELECT P.ID, W.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSE
 
 fn broad() -> Database {
     let db = populated();
-    windows(&db, "GEOMETRY(4326)");
+    with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     a.run("UPDATE WINDOWS SET G = ST_MAKEENVELOPE(-1, -1, 3000, 3000, 4326) WHERE ID = 10").unwrap();
     a.run("UPDATE WINDOWS SET G = ST_GEOMFROMTEXT('POLYGON ((-1 -1, 3000 -1, 3000 3000, -1 3000, -1 -1), (2 2, 2 20, 20 20, 20 2, 2 2))', 4326) WHERE ID = 11").unwrap();
