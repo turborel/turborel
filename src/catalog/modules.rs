@@ -49,8 +49,7 @@ impl ModuleDesc {
     /// enables or to PUBLIC. Its owner holds it by the grant of `_SYSTEM`
     /// its definition made.
     pub fn execute_of(&self, who: Who<'_>) -> (bool, bool) {
-        let granted = self.execute.iter().filter(|u| who.holds(u.grantee.as_deref()));
-        granted.fold((false, false), |(_, grantable), u| (true, grantable || u.grantable))
+        super::domains::granted(&self.execute, who)
     }
 
     /// The name of its own schema, of its declared local temporary tables.

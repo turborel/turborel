@@ -148,6 +148,19 @@ fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
     if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
 }
 
+/// A string that may be absent, 0 or 1 and the string.
+pub(super) fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
+    put_flag(out, text.is_some());
+    if let Some(text) = text {
+        out.put_str(text);
+    }
+}
+
+/// The string `put_optional` wrote, if any.
+pub(super) fn optional(r: &mut Reader<'_>) -> Result<Option<String>> {
+    if flag(r)? { r.str().map(Some) } else { Ok(None) }
+}
+
 fn put_positions<'a>(out: &mut Vec<u8>, positions: impl ExactSizeIterator<Item = &'a usize>) {
     put_all(out, positions, |out, &p| out.put_u32(count(p)));
 }
@@ -156,11 +169,13 @@ fn positions(r: &mut Reader<'_>) -> Result<Vec<usize>> {
     get_all(r, position)
 }
 
-fn put_flag(out: &mut Vec<u8>, flag: bool) {
+/// A flag, 0 or 1.
+pub(super) fn put_flag(out: &mut Vec<u8>, flag: bool) {
     out.put_u8(u8::from(flag));
 }
 
-fn flag(r: &mut Reader<'_>) -> Result<bool> {
+/// The flag `put_flag` wrote. Any byte but 0 or 1 is corrupt.
+pub(super) fn flag(r: &mut Reader<'_>) -> Result<bool> {
     match r.u8()? {
         0 => Ok(false),
         1 => Ok(true),
@@ -226,7 +241,7 @@ fn put_kind(out: &mut Vec<u8>, kind: &ConstraintKind) {
             put_positions(out, columns.iter());
             put_flag(out, *primary);
             put_flag(out, *nulls_distinct);
-            triggers::put_optional(out, period.as_deref());
+            put_optional(out, period.as_deref());
         }
         ConstraintKind::ForeignKey(fk) => {
             out.put_u8(2);
@@ -248,7 +263,7 @@ fn kind(r: &mut Reader<'_>) -> Result<ConstraintKind> {
         0 => ConstraintKind::NotNull(position(r)?),
         1 => {
             let (columns, primary, nulls_distinct) = (positions(r)?, flag(r)?, flag(r)?);
-            ConstraintKind::Unique { columns, primary, nulls_distinct, period: triggers::optional(r)? }
+            ConstraintKind::Unique { columns, primary, nulls_distinct, period: optional(r)? }
         }
         2 => ConstraintKind::ForeignKey(foreign::foreign_key(r)?),
         3 => ConstraintKind::Check { text: r.str()?, names: r.str()?, reads: get_all(r, qualified)?, horizon: horizon(r)? },
@@ -360,22 +375,19 @@ pub(crate) fn domain(r: &mut Reader<'_>) -> Result<DomainDesc> {
 
 /// Each USAGE grant, its grantor, grantee (0 for PUBLIC, or 1 then the
 /// name) and grant option.
-fn put_usage(out: &mut Vec<u8>, usage: &[UsageDesc]) {
+pub(super) fn put_usage(out: &mut Vec<u8>, usage: &[UsageDesc]) {
     put_all(out, usage.iter(), |out, u| {
         out.put_str(&u.grantor);
-        put_flag(out, u.grantee.is_some());
-        if let Some(grantee) = &u.grantee {
-            out.put_str(grantee);
-        }
+        put_optional(out, u.grantee.as_deref());
         put_flag(out, u.grantable);
     });
 }
 
 /// The grants `put_usage` wrote.
-fn usage(r: &mut Reader<'_>) -> Result<Vec<UsageDesc>> {
+pub(super) fn usage(r: &mut Reader<'_>) -> Result<Vec<UsageDesc>> {
     get_all(r, |r| {
         let grantor = r.str()?;
-        let grantee = if flag(r)? { Some(r.str()?) } else { None };
+        let grantee = optional(r)?;
         Ok(UsageDesc { grantor, grantee, grantable: flag(r)? })
     })
 }

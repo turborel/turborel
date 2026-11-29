@@ -20,11 +20,11 @@
 //!          unregister, table name, column (str)
 //! ```
 
-use super::triggers::{optional, put_optional};
 use super::{count, flag, put_flag, put_name, qualified};
+use super::{optional, put_optional};
 use crate::bytes::{Put, Reader};
 use crate::catalog::{GeometryColumnDesc, LrColumnDesc, LrmDesc, SpatialCatalog, SpatialChange, SpatialRefSysDesc};
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
 
 fn put_i32(out: &mut Vec<u8>, v: i32) {
     out.put_u32(u32::from_le_bytes(v.to_le_bytes()));
@@ -172,7 +172,7 @@ pub(crate) fn spatial_change(r: &mut Reader<'_>) -> Result<SpatialChange> {
         5 => r.str().map(SpatialChange::DropLrm),
         6 => lr_column(r).map(SpatialChange::RegisterLr),
         7 => Ok(SpatialChange::UnregisterLr(qualified(r)?, r.str()?)),
-        tag => Err(SqlError::new(Code::Corrupt, format!("a spatial change of tag {tag}"))),
+        tag => Err(r.corrupt(&format!("{tag} is not the tag of a spatial change"))),
     }
 }
 
@@ -226,6 +226,16 @@ mod tests {
             assert_eq!(spatial_change(&mut read).unwrap(), change);
             read.finish().unwrap();
         }
-        assert!(spatial_change(&mut Reader::new(&[9], "change")).is_err());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D25: a spatial change of no known tag is
+    /// SQLCODE -916, reported as a malformed record at its byte.
+    /// Regression test (R-TEST-7): its message lacked where and what was
+    /// malformed, as the reader's other refusals give it.
+    #[test]
+    fn an_unknown_spatial_change_is_corrupt() {
+        let err = spatial_change(&mut Reader::new(&[9], "change")).unwrap_err();
+        assert_eq!(err.code, crate::error::Code::Corrupt);
+        assert_eq!(err.msg, "a stored change is malformed at byte 1: 9 is not the tag of a spatial change");
     }
 }

@@ -134,7 +134,7 @@ pub(super) fn parse(text: &str) -> Result<Rules> {
             Token::Option(o) => option(&o, &mut out)?,
             Token::Reset => {
                 let mut before = None;
-                if let Some(Token::Option(o)) = tokens.next_if(|t| matches!(t, Token::Option(o) if o.starts_with(BEFORE))) {
+                if let Some(Token::Option(o)) = tokens.next_if(is_before) {
                     before = Some(before_level(&o)?);
                 }
                 let reset = match tokens.next() {
@@ -200,6 +200,11 @@ fn option(option: &str, out: &mut Rules) -> Result<()> {
         _ => return Err(damaged(&format!("the option [{option}]"))),
     }
     Ok(())
+}
+
+/// Whether `token` is a `[before n]` option.
+fn is_before(token: &Token) -> bool {
+    if let Token::Option(o) = token { o.starts_with(BEFORE) } else { false }
 }
 
 /// The level of `[before n]`.

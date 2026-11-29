@@ -104,12 +104,12 @@ impl Base {
     /// \[UTS #10 S2\] The elements of the longest match at `at`, added to
     /// `out`, and where the next starts.
     fn step(&self, chars: &mut Vec<char>, at: usize, out: &mut Vec<Element>) -> usize {
-        match chars.get(at) {
-            Some(c) if self.suppressed.contains(c) => {
+        match chars.get(at).filter(|c| self.suppressed.contains(*c)) {
+            Some(c) => {
                 self.unicode.alone(*c, out);
                 at.saturating_add(1)
             }
-            _ => self.unicode.step(chars, at, out),
+            None => self.unicode.step(chars, at, out),
         }
     }
 

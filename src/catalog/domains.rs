@@ -53,6 +53,12 @@ pub fn usage_held(usage: &[UsageDesc], who: Who<'_>, owner: &str) -> (bool, bool
     if who.includes(owner) {
         return (true, true);
     }
-    let granted = usage.iter().filter(|u| who.holds(u.grantee.as_deref()));
-    granted.fold((false, false), |(_, grantable), u| (true, grantable || u.grantable))
+    granted(usage, who)
+}
+
+/// Whether `usage` grants `who` the privilege, to an identifier it enables
+/// or to PUBLIC, and whether one such grant is grantable.
+pub(super) fn granted(usage: &[UsageDesc], who: Who<'_>) -> (bool, bool) {
+    let mut held = usage.iter().filter(|u| who.holds(u.grantee.as_deref())).peekable();
+    (held.peek().is_some(), held.any(|u| u.grantable))
 }

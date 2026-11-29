@@ -274,16 +274,14 @@ fn many_safe_cuts_keep_each_levels_weights() {
             while !text.is_char_boundary(end) {
                 end += 1;
             }
-            match c.safe_cut(part(&text, at, end)).filter(|&p| p > 0 && end < text.len()) {
-                Some(p) => {
-                    pieces.push(part(&text, at, at + p));
-                    (at, grow) = (at + p, 0);
-                }
-                None if end == text.len() => {
-                    pieces.push(part(&text, at, text.len()));
-                    at = end;
-                }
-                None => grow += 8,
+            if let Some(p) = c.safe_cut(part(&text, at, end)).filter(|&p| p > 0 && end < text.len()) {
+                pieces.push(part(&text, at, at + p));
+                (at, grow) = (at + p, 0);
+            } else if end == text.len() {
+                pieces.push(part(&text, at, text.len()));
+                at = end;
+            } else {
+                grow += 8;
             }
         }
         assert!(pieces.len() > 50, "{name}: {} pieces", pieces.len());

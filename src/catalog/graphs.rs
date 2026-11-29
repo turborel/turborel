@@ -293,8 +293,7 @@ impl GraphDesc {
             let sole = Who::sole(who.roles, owner);
             return (true, self.reads.iter().all(|t| applicable(catalog, sole, t).1.select));
         }
-        let granted = self.select.iter().filter(|u| who.holds(u.grantee.as_deref()));
-        granted.fold((false, false), |(_, grantable), u| (true, grantable || u.grantable))
+        super::domains::granted(&self.select, who)
     }
 }
 

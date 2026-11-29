@@ -316,7 +316,7 @@ pub(super) fn put_parameter(out: &mut Vec<u8>, p: &SqlParameter) {
             });
         }
     }
-    super::triggers::put_optional(out, p.default.as_deref());
+    super::put_optional(out, p.default.as_deref());
 }
 
 /// The SQL parameter `put_parameter` wrote.
@@ -343,6 +343,6 @@ pub(super) fn parameter(r: &mut Reader<'_>) -> Result<SqlParameter> {
         }
         _ => return Err(r.corrupt("not what a parameter is")),
     };
-    let default = super::triggers::optional(r)?;
+    let default = super::optional(r)?;
     Ok(SqlParameter { name, data_type, mode, generic, default })
 }

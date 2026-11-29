@@ -154,8 +154,13 @@ impl Builder<'_> {
         let mut before = rule.before;
         for r in &rule.relations {
             let level = match r.level {
-                QUATERNARY if strength < QUATERNARY => 0,
-                QUATERNARY => return Err(damaged("a fourth-level relation compared")),
+                QUATERNARY => {
+                    if strength < QUATERNARY {
+                        0
+                    } else {
+                        return Err(damaged("a fourth-level relation compared"));
+                    }
+                }
                 level => level,
             };
             if level != 0 {
@@ -236,13 +241,15 @@ impl Builder<'_> {
         let at = level.checked_sub(1).ok_or_else(|| damaged("a relation of no level"))?;
         let anchor = *position.ids.get(at).ok_or_else(|| damaged("a relation past the third level"))?;
         let node = self.nodes.len();
+        if level == 1 && matches!(anchor, Id::Base(0)) {
+            return Err(damaged("a first-level relation after an ignorable"));
+        }
         match anchor {
             Id::Node(m) => {
                 let n = self.nodes.get(m).ok_or_else(|| damaged("a node of no run"))?;
                 let (run, prev, next) = (n.run, n.prev, n.next);
                 if before { self.link(node, run, prev, Some(m)) } else { self.link(node, run, Some(m), next) }?;
             }
-            Id::Base(0) if level == 1 => return Err(damaged("a first-level relation after an ignorable")),
             Id::Base(_) | Id::Common => {
                 let key = Run { above: position.ids.get(..at).unwrap_or_default().to_vec(), anchor, before };
                 let run = if let Some(run) = self.run_of.get(&key) {
@@ -349,7 +356,7 @@ impl Symbol {
                 }
             };
         }
-        let base_upper = matches!(self.ids.get(2), Some(Id::Base(t)) if is_upper(*t));
+        let base_upper = if let Some(Id::Base(t)) = self.ids.get(2) { is_upper(*t) } else { false };
         Ok(Wide { weights: wide, variable: self.variable, upper: if tailored { upper } else { base_upper } })
     }
 }

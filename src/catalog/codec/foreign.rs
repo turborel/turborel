@@ -2,8 +2,8 @@
 //! GR2]: its columns, the table and columns it references, its match type
 //! and actions, and of a temporal one its two periods' names.
 
-use super::triggers::{optional, put_optional};
 use super::{ACTIONS, MATCHES, of_tag, positions, put_name, put_positions, qualified, tag_of};
+use super::{optional, put_optional};
 use crate::bytes::{Put, Reader};
 use crate::catalog::ForeignKey;
 use crate::error::{Result, SqlError};
