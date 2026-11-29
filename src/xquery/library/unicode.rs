@@ -27,7 +27,7 @@ const SECTIONS: usize = 10;
 /// The octets of a number.
 const NUMBER_BYTES: usize = 4;
 /// The bytes before the first section, the magic and the counts.
-const HEADER: usize = 8 + SECTIONS * NUMBER_BYTES;
+const HEADER: usize = MAGIC.len() + SECTIONS * NUMBER_BYTES;
 /// The octets of a record of a pair, of a mapping's record, and of a
 /// composite's.
 const PAIR_BYTES: usize = 8;
