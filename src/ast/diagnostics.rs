@@ -203,8 +203,8 @@ impl StatementItem {
 
 impl ConditionItem {
     /// [ISO/IEC 9075-2:2023 §23.1] Every item, in the order its Format
-    /// lists them, which is the order `<all information>` gives them
-    /// (US050).
+    /// lists them, then CONDITION_IDENTIFIER [ISO/IEC 9075-4:2006 draft
+    /// §17.1]. This is the order `<all information>` gives them (US050).
     pub const EVERY: [ConditionItem; 28] = [
         ConditionItem::CatalogName,
         ConditionItem::ClassOrigin,

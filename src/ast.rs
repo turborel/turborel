@@ -262,7 +262,7 @@ pub enum SqlStatement {
     /// [ISO/IEC 9075-2:2023 §19.10] `<set session collation statement>`: the
     /// `<collation specification>`, or none for SET NO COLLATION.
     SetCollation(Option<ValueSpecification>),
-    /// [ISO/IEC 9075-2:2023 §19.13] `<set transform group statement>` ::=
+    /// [ISO/IEC 9075-2:2023 §19.9] `<set transform group statement>` ::=
     /// SET `<transform group characteristic>`.
     SetTransformGroup(TransformGroupSetting),
     /// [X3.135-1986 §8.2; ISO/IEC 9075:1992 §14.3] `<commit statement>` ::= COMMIT \[WORK\]. Also what the parser
@@ -284,7 +284,7 @@ pub enum SqlStatement {
         /// The `<table name>`.
         table: TableName,
         /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written:
-        /// the rows of no proper subtable \[GR3\].
+        /// the rows of no proper subtable \[GR6a\].
         only: bool,
         /// [ISO/IEC 9075-2:2023 §14.9 SR7a] FOR PORTION OF, if written.
         portion: Option<Box<Portion>>,
@@ -363,7 +363,7 @@ pub enum SqlStatement {
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §17.10, §17.11] EXECUTE or EXECUTE
     /// IMMEDIATE.
     Execute(Box<ExecuteStatement>),
-    /// \[EXTENSION\] EXECUTE GQL (graph standard §9).
+    /// \[EXTENSION\] EXECUTE GQL [GS §9].
     ExecuteGql(ExecuteGql),
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §13.11, §20.1] `<temporary table
     /// declaration>`: a declared local temporary table, of kind
@@ -410,8 +410,8 @@ pub enum SqlStatement {
     SetSessionAuthorization(ValueSpecification),
     /// [ISO/IEC 9075-2:2023 §19.3] `<set role statement>`.
     SetRole(SetRole),
-    /// [ISO/IEC 9075:1992 §15] A statement of connections, the SQL-agent's:
-    /// a client runs it, never a session.
+    /// [ISO/IEC 9075:1992 §15] A statement of connections, the SQL-agent's.
+    /// A client runs it, never a session.
     Connection(ConnectionStatement),
     /// \[EXTENSION\] SET `<setting name>` {= | TO} {`<value
     /// specification>` | DEFAULT}: the session's own value of a setting
@@ -426,8 +426,8 @@ pub enum SqlStatement {
     /// \[EXTENSION\] `<set database setting statement>` ::= SET DATABASE
     /// `<setting name>` {`<equals operator>` | TO} {`<value specification>`
     /// | DEFAULT}: the database's value of a setting (RULES.md D36), set by
-    /// its owner (D43). ISO/IEC 9075:1992 has no such statement: its SET
-    /// statements of a session [§16.1–§16.5] set no database's value.
+    /// its owner (D43). ISO/IEC 9075:1992 has no such statement. Its SET
+    /// statements of a session [§16.1 to §16.5] set no database's value.
     SetDatabase {
         /// The setting's name, its parts joined by periods.
         name: String,
@@ -472,7 +472,7 @@ pub enum SqlStatement {
         /// The `<table name>`.
         table: TableName,
         /// [ISO/IEC 9075-2:2023 §14.14] ONLY ( `<table name>` ) was written:
-        /// the rows of no proper subtable \[GR6\].
+        /// the rows of no proper subtable \[GR5a\].
         only: bool,
         /// [ISO/IEC 9075-2:2023 §14.14 SR7a] FOR PORTION OF, if written.
         portion: Option<Box<Portion>>,

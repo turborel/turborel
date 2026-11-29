@@ -63,7 +63,9 @@ impl ValueExpression {
     }
 
     /// Calls `f` with each subquery in it, not those nested in them: its
-    /// scalar subqueries, and those of the conditions of its CASEs.
+    /// scalar subqueries, those of its arrays, multisets, JSON and XMLMAP,
+    /// and those the conditions of its searched CASEs, Boolean values and
+    /// filters apply to.
     pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         if let ValueExpression::Subquery(s) = self {
             f(s);

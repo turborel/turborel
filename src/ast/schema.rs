@@ -28,7 +28,7 @@ pub struct Schema {
     /// Its `<unqualified schema name>`, the `<schema authorization
     /// identifier>` if none is written \[SR1\].
     pub name: String,
-    /// The `<schema authorization identifier>`, if written: else the
+    /// The `<schema authorization identifier>`, if written, else the
     /// session's \[SR2b\].
     pub auth: Option<String>,
     /// The `<collation definition>`s, in order [ISO/IEC 9075-2:2023 §11.43].
@@ -69,7 +69,7 @@ pub struct Schema {
     pub defined: Vec<(usize, SchemaStatement)>,
 }
 
-/// \[EXTENSION\] [ISO/IEC 9075:1992 §20.1] An `<SQL schema statement>` of
+/// \[EXTENSION\] [ISO/IEC 9075:1992 §12.5] An `<SQL schema statement>` of
 /// those implemented outside a `<schema definition>`, run in a transaction
 /// (RULES.md D33): a `<table definition>` [§11.3], a `<view definition>`
 /// [§11.19], a `<grant statement>` [§11.36], a `<revoke statement>`
@@ -111,7 +111,7 @@ pub enum SchemaStatement {
     Module(Box<ModuleDefinition>),
     /// An `<alter type statement>` [ISO/IEC 9075-2:2023 §11.53].
     AlterType(super::AlterType),
-    /// An `<SQL-invoked method>` [ISO/IEC 9075-2:2023 §11.60, §11.61].
+    /// An SQL-invoked method [ISO/IEC 9075-2:2023 §11.60].
     Method(Box<super::MethodDefinition>),
     /// A `<user-defined cast definition>` [ISO/IEC 9075-2:2023 §11.63].
     Cast(Box<super::CastDefinition>),
@@ -132,9 +132,9 @@ pub enum SchemaStatement {
     /// \[EXTENSION\] CREATE EXTENSION or ALTER EXTENSION ... UPDATE
     /// (RULES.md D168).
     Extension(Box<super::ExtensionStatement>),
-    /// \[EXTENSION\] CREATE GRAPH TYPE (graph standard §4.3).
+    /// \[EXTENSION\] CREATE GRAPH TYPE [GS §4.3].
     GraphType(Box<super::GraphTypeDefinition>),
-    /// \[EXTENSION\] CREATE GRAPH, of a GQL graph typed or open (§4.3).
+    /// \[EXTENSION\] CREATE GRAPH, of a GQL graph typed or open [GS §4.3].
     GqlGraph(super::GqlGraphDefinition),
     /// \[EXTENSION\] An `<XML Schema definition>` [ISO/IEC 9075-14:2006
     /// draft §4.2.6].
@@ -202,7 +202,7 @@ pub struct AlterDomain {
     pub action: AlterDomainAction,
 }
 
-/// [ISO/IEC 9075:1992 §11.22–§11.26] `<alter domain action>`.
+/// [ISO/IEC 9075:1992 §11.22 to §11.26] `<alter domain action>`.
 #[derive(Debug, Clone)]
 pub enum AlterDomainAction {
     /// SET `<default clause>` [§11.23].
@@ -369,7 +369,7 @@ pub struct TableDefinition {
     /// [ISO/IEC 9075-2:2023 §11.3] Where WITH SYSTEM VERSIONING begins, if
     /// written.
     pub versioning: Option<usize>,
-    /// \[EXTENSION\] (§4.2) AS NODE or AS EDGE, if written, and where.
+    /// \[EXTENSION\] [GS §4.2] AS NODE or AS EDGE, if written, and where.
     pub graph: Option<(crate::catalog::NativeKind, usize)>,
     /// \[EXTENSION\] Its PARTITION BY and PARTITION OF, if written (RULES.md D153).
     pub partitioning: Option<Box<super::TablePartitioning>>,
@@ -575,7 +575,7 @@ pub enum TableConstraintKind {
     },
     /// [§11.9] A `<check constraint definition>`.
     Check(Check),
-    /// \[EXTENSION\] (§4.2) `<connection constraint>` ::= CONNECTION (
+    /// \[EXTENSION\] [GS §4.2] `<connection constraint>` ::= CONNECTION (
     /// `<connection clause>` \[{, `<connection clause>`}...\] ) \[ON DELETE
     /// {CASCADE | NO ACTION}\], where `<connection clause>` ::= `<table
     /// name>` TO `<table name>`.

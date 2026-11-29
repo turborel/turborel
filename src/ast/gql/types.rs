@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The definitions of Mode C of the property graph
-//! implementation standard (§4.3): CREATE GRAPH TYPE, its node and edge
+//! implementation standard [GS §4.3]: CREATE GRAPH TYPE, its node and edge
 //! types, and CREATE GRAPH, typed or open.
 
 use super::super::TableName;

@@ -14,8 +14,8 @@ use super::{
 
 /// [ISO/IEC 9075-2:2023 §14.3] `<cursor specification>` ::= `<query
 /// expression>` \[`<updatability clause>`\], its `<order by clause>` the
-/// query expression's [§7.17], as it was SQL-92's own [ISO/IEC 9075:1992
-/// §13.1].
+/// query expression's [§7.17], where ISO/IEC 9075:1992 §13.1 makes it the
+/// cursor specification's.
 #[derive(Debug, Clone)]
 pub struct CursorSpecification {
     /// The `<query expression>`.
@@ -279,9 +279,9 @@ fn named_in_from<'a>(
                     c.for_each_subquery(&mut |s| subqueries.push(s));
                 }
             }
-            // Its arguments are read again when it is bound; a GQL_TABLE's
-            // text is read when it is bound.
-            // A delta table's statement is run before its query is bound.
+            // A HYBRID_SEARCH's arguments and a GQL_TABLE's text are read
+            // when it is bound. A delta table's statement runs before its
+            // query is bound.
             TableReference::Hybrid(_) | TableReference::Gql(_) | TableReference::Delta(_) => {}
             // [§7.6, §10.4] Its table arguments name tables and queries.
             TableReference::Polymorphic(p) => {
@@ -507,7 +507,7 @@ pub enum TableReference {
     /// \[EXTENSION\] HYBRID_SEARCH (the vector design document §11.2).
     Hybrid(Box<super::HybridSearch>),
     /// \[EXTENSION\] A GQL_TABLE and its correlation name, if written
-    /// (graph standard §9).
+    /// [GS §9].
     Gql(Box<super::GqlTable>),
     /// [ISO/IEC 9075-2:2023 §7.6] A `<data change delta table>` and its
     /// correlation name, if written (RULES.md D174).
@@ -527,7 +527,7 @@ pub struct NamedTable {
     /// The `<table name>`.
     pub table: TableName,
     /// [ISO/IEC 9075-2:2023 §7.6] ONLY ( `<table name>` ) was written: its
-    /// rows that have no subrow \[GR3\].
+    /// rows that have no subrow \[GR2c i\].
     pub only: bool,
     /// The `<correlation name>`, if written.
     pub correlation: Option<String>,

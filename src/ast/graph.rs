@@ -281,7 +281,7 @@ pub struct EdgePattern {
 pub struct ParenthesizedPath {
     /// The subpath variable, if written.
     pub variable: Option<GraphVariable>,
-    /// The prefix, if written: a restrictor, a selector being refused
+    /// The prefix, if written: a restrictor. A selector here is refused
     /// (GRF-0033).
     pub prefix: Option<PathPrefix>,
     /// The pattern.

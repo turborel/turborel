@@ -1,6 +1,6 @@
-//! Unit tests of the delimiters row pattern recognition adds [ISO/IEC
-//! 9075-2:2023 §5.2], and of the tokens beside them that lex as they did
-//! [X3.135-1986 §5.3].
+//! Unit tests of the delimiters of row patterns, graph patterns and vectors
+//! [ISO/IEC 9075-2:2023 §5.2], and of the tokens beside them [X3.135-1986
+//! §5.3].
 
 use super::*;
 
@@ -41,7 +41,7 @@ fn the_row_pattern_delimiters_5_2() {
 }
 
 /// Verifies: [X3.135-1986 §5.3] subtraction, a negative number and a
-/// `<comment>` lex as they did beside the new delimiters.
+/// `<comment>` are not taken for the delimiters of row patterns.
 #[test]
 fn minus_and_comments_lex_as_they_did_5_3() {
     let d = Tok::Delimiter;
@@ -55,8 +55,8 @@ fn minus_and_comments_lex_as_they_did_5_3() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.2] `->`, the `<right arrow>`, and
 /// `::`, the `<double colon>`, are `<delimiter token>`s of two characters,
-/// longest first; a minus before a greater than sign apart, a single colon
-/// and a `<comment>` lex as they did.
+/// longest first. A minus apart from a greater than sign, a single colon
+/// and a `<comment>` are not taken for them.
 #[test]
 fn the_right_arrow_and_double_colon_5_2() {
     let d = Tok::Delimiter;

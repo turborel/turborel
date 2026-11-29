@@ -1,13 +1,13 @@
 //! Abstract syntax of structured types, their methods, and what is defined
-//! for a user-defined type [ISO/IEC 9075-2:2023 §11.51 to §11.58, §11.61],
-//! as written: attributes, method specifications and SQL-invoked methods,
-//! ALTER TYPE, user-defined casts, orderings and transforms, and SET
-//! TRANSFORM GROUP [§19.13] (RULES.md D81).
+//! for a user-defined type [ISO/IEC 9075-2:2023 §11.51 to §11.58, §11.60,
+//! §11.63, §11.65, §11.67 to §11.70], as written: attributes, method
+//! specifications and SQL-invoked methods, ALTER TYPE, user-defined casts,
+//! orderings and transforms, and SET TRANSFORM GROUP [§19.9] (RULES.md D81).
 
 use super::{DefaultOption, ParameterDeclaration, RoutineBody, RoutineDesignator, TableName, TypeName};
 use crate::ast::DataAccess;
 
-/// [ISO/IEC 9075-2:2023 §11.51] `<attribute definition>` ::= `<attribute
+/// [ISO/IEC 9075-2:2023 §11.52] `<attribute definition>` ::= `<attribute
 /// name>` `<data type>` \[`<attribute default>`\] \[`<collate clause>`\]
 #[derive(Debug, Clone)]
 pub struct AttributeDefinition {
@@ -38,8 +38,8 @@ pub enum RefRepresentation {
     Derived(Vec<String>),
 }
 
-/// [ISO/IEC 9075-2:2023 §11.52] The kind of a method: INSTANCE, the
-/// default, STATIC or CONSTRUCTOR.
+/// [ISO/IEC 9075-2:2023 §11.51] The kind of a method: INSTANCE, the
+/// default \[SR9b i\], STATIC or CONSTRUCTOR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MethodKind {
     /// An instance SQL-invoked method, of SELF.
@@ -87,12 +87,13 @@ pub struct MethodSpecification {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51] `<method characteristics>`, each as
-/// written or its default \[SR8\].
+/// written or its default \[SR9b xiv\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MethodCharacteristics {
     /// DETERMINISTIC was written.
     pub deterministic: bool,
-    /// The `<SQL-data access indication>`: CONTAINS SQL by default.
+    /// The `<SQL-data access indication>`, CONTAINS SQL if an ALTER TYPE
+    /// writes none [§11.56 SR9d].
     pub access: DataAccess,
     /// RETURNS NULL ON NULL INPUT was written.
     pub null_call: bool,
@@ -122,14 +123,14 @@ pub enum AlterTypeAction {
     /// [§11.55] DROP ATTRIBUTE `<attribute name>` RESTRICT, and where it
     /// is written.
     DropAttribute(String, usize),
-    /// [§11.56] ADD `<method specification>`.
+    /// [§11.56, §11.57] ADD `<method specification>`.
     AddMethod(MethodSpecification),
-    /// [§11.57] DROP `<specific method specification designator>`
+    /// [§11.58] DROP `<specific method specification designator>`
     /// RESTRICT.
     DropMethod(MethodDesignator),
 }
 
-/// [ISO/IEC 9075-2:2023 §11.57] `<specific method specification
+/// [ISO/IEC 9075-2:2023 §11.58] `<specific method specification
 /// designator>` ::= \[INSTANCE | STATIC | CONSTRUCTOR\] METHOD `<method
 /// name>` `<data type list>`
 #[derive(Debug, Clone)]
@@ -142,7 +143,7 @@ pub struct MethodDesignator {
     pub parameters: Vec<TypeName>,
 }
 
-/// [ISO/IEC 9075-2:2023 §11.61] `<method specification designator>`:
+/// [ISO/IEC 9075-2:2023 §11.60] `<method specification designator>`:
 /// which method specification a CREATE METHOD gives the body of.
 #[derive(Debug, Clone)]
 pub enum MethodSignature {
@@ -167,8 +168,8 @@ pub enum MethodSignature {
     },
 }
 
-/// [ISO/IEC 9075-2:2023 §11.60, §11.61] `<SQL-invoked method>` ::=
-/// CREATE `<method specification designator>` `<routine body>`
+/// [ISO/IEC 9075-2:2023 §11.60] A `<schema function>` of an SQL-invoked
+/// method: CREATE `<method specification designator>` `<routine body>`
 #[derive(Debug, Clone)]
 pub struct MethodDefinition {
     /// The method specification it gives the body of.
@@ -295,7 +296,7 @@ pub struct AlterTransform {
     pub groups: Vec<AlterGroup>,
 }
 
-/// [ISO/IEC 9075-2:2023 §19.13] `<transform group characteristic>`.
+/// [ISO/IEC 9075-2:2023 §19.9] `<transform group characteristic>`.
 #[derive(Debug, Clone)]
 pub enum TransformGroupSetting {
     /// DEFAULT TRANSFORM GROUP `<group name>`.
@@ -350,7 +351,7 @@ pub enum StructuredExpression {
         /// The `<target subtype>`: a user-defined type, or a reference type.
         target: TypeName,
     },
-    /// [§6.40] `<specific type method>` ::= `<user-defined type value
+    /// [§6.33] `<specific type method>` ::= `<user-defined type value
     /// expression>` . SPECIFICTYPE \[( )\].
     SpecificType(super::ValueExpression),
     /// [§6.22] `<dereference operation>` ::= `<reference value

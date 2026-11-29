@@ -91,7 +91,7 @@ pub struct PrivilegeDefinition {
     /// [ISO/IEC 9075-2:2023 §12.2] WITH HIERARCHY OPTION was written, of
     /// SELECT on a table of a structured type \[SR3\].
     pub hierarchy_option: bool,
-    /// [ISO/IEC 9075-2:2023 §12.2 SR6] GRANTED BY's `<grantor>`, if written.
+    /// [ISO/IEC 9075-2:2023 §12.2 SR4] GRANTED BY's `<grantor>`, if written.
     pub grantor: Option<Grantor>,
     /// [ISO/IEC 9075-2:2023 §12.3] The `<privilege method list>` of an
     /// `Action::SelectMethods`, in order.

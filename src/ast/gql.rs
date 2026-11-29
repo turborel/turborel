@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Abstract syntax of GQL (ISO/IEC 39075:2024), the second
-//! host language of the property graph implementation standard (§9): its
+//! host language of the property graph implementation standard [GS §9]: its
 //! session and transaction statements, and the procedures its queries and
 //! data-modifying statements make, linear blocks chained by NEXT and
 //! combined by UNION, EXCEPT, INTERSECT and OTHERWISE.
@@ -9,7 +9,7 @@
 //! tokens of the GQL text it was read from (`GqlSpan`): the lowering to
 //! SQL (`binder/gql.rs`) writes it again from them, its variables
 //! replaced by the columns of the binding table. The graph type
-//! definitions of Mode C (§4.3) are in `gql/types.rs`.
+//! definitions of Mode C [GS §4.3] are in `gql/types.rs`.
 
 mod types;
 
@@ -322,7 +322,7 @@ pub enum GqlRemoveItem {
 }
 
 /// \[EXTENSION\] EXECUTE GQL \[ON GRAPH `<graph name>`\] `<character
-/// string literal>`: a GQL request run on the graph (graph standard §9),
+/// string literal>`: a GQL request run on the graph [GS §9],
 /// or on the session's GQL graph if none is named.
 #[derive(Debug, Clone)]
 pub struct ExecuteGql {
@@ -337,7 +337,7 @@ pub struct ExecuteGql {
 /// \[EXTENSION\] GQL_TABLE ( `<graph name>` , `<character string
 /// literal>` ) \[\[AS\] `<correlation name>` \[( `<derived column list>`
 /// )\]\]: the table a GQL query of the graph returns, a `<table primary>`
-/// (graph standard §9).
+/// [GS §9].
 #[derive(Debug, Clone)]
 pub struct GqlTable {
     /// The graph.

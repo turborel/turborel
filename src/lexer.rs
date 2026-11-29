@@ -397,8 +397,8 @@ impl Scanner {
         } else if first == DOUBLE_QUOTE {
             self.delimited_identifier()
         } else if first == '!' && self.peek(1) == Some('=') {
-            // [EXTENSION] "!" is a delimiter of label expressions, and
-            // "!=" still no token: not equals is written "<>".
+            // [EXTENSION] "!" is a delimiter of label expressions. "!=" is
+            // still no token, because not equals is written "<>".
             Err(error(Code::Lexical, self.at, "[X3.135-1986 §5.3 F] \"!=\" is not a <token>; not equals is written \"<>\""))
         } else if let Some((d, length)) = self.delimiter() {
             self.advance(length);
@@ -582,6 +582,6 @@ impl Scanner {
     }
 }
 
-// Unit tests: the delimiters of row patterns (RULES.md R-TEST-1).
+// Unit tests of the delimiters (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

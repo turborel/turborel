@@ -366,7 +366,7 @@ pub enum DynamicStatement {
     DeletePositioned {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written.
+        /// [ISO/IEC 9075-2:2023 §14.8] ONLY ( `<table name>` ) was written.
         only: bool,
         /// The `<extended cursor name>`.
         cursor: ExtendedName,
@@ -376,7 +376,7 @@ pub enum DynamicStatement {
     UpdatePositioned {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written.
+        /// [ISO/IEC 9075-2:2023 §14.13] ONLY ( `<table name>` ) was written.
         only: bool,
         /// The `<set clause>`s, in order.
         set: Vec<SetClause>,

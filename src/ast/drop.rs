@@ -45,10 +45,10 @@ pub enum DropObject {
     /// \[EXTENSION\] An extension (RULES.md D168), by its name, and where
     /// its name begins.
     Extension(String, usize),
-    /// \[EXTENSION\] A graph type (graph standard §4.3), and whether IF
-    /// EXISTS was written.
+    /// \[EXTENSION\] A graph type [GS §4.3], and whether IF EXISTS was
+    /// written.
     GraphType(TableName, bool),
-    /// \[EXTENSION\] A GQL graph, typed or open (§4.3), and whether IF
+    /// \[EXTENSION\] A GQL graph, typed or open [GS §4.3], and whether IF
     /// EXISTS was written.
     GqlGraph(TableName, bool),
     /// \[EXTENSION\] A registered XML Schema [ISO/IEC 9075-14:2006 draft
