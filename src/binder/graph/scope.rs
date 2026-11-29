@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 
 use super::super::{Binder, Grouping, Scope, rule};
 use super::joins::ANONYMOUS;
+use crate::binder::gql::sources::label_holds;
 use crate::ast::{ColumnSpecification, GraphFunction, GraphFunctionName, GraphPredicate, PathEnd, SetFunctionSpecification};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::program::VarId;
@@ -295,7 +296,7 @@ impl Binder<'_> {
                 g.of_tables(g.var_named(&element.name)?, &|_, props| props.iter().any(|name| name == property))
             }
             GraphPredicate::Labeled { element, label, not } => {
-                let held = g.of_tables(g.var_named(&element.name)?, &|labels, _| super::functions::label_holds(label, labels));
+                let held = g.of_tables(g.var_named(&element.name)?, &|labels, _| label_holds(label, labels));
                 negated(held, *not)
             }
             GraphPredicate::Endpoint { node, edge, end, not } => {

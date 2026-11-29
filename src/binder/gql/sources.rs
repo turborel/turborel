@@ -8,10 +8,11 @@ use crate::ast::LabelExpression;
 use crate::catalog::{ElementKind, ElementTableDesc};
 use crate::error::{Code, Result, SqlError};
 
-/// Whether the label set `labels` satisfies `e`.
-pub(super) fn label_holds(e: &LabelExpression, labels: &[&str]) -> bool {
+/// \[GS §6.2\] Whether an element of the label set `labels` satisfies
+/// `e`. GQL's MATCH and GRAPH_TABLE both test it.
+pub(crate) fn label_holds<S: AsRef<str>>(e: &LabelExpression, labels: &[S]) -> bool {
     match e {
-        LabelExpression::Label(l, _) => labels.contains(&l.as_str()),
+        LabelExpression::Label(l, _) => labels.iter().any(|s| s.as_ref() == l.as_str()),
         LabelExpression::Wildcard(_) => !labels.is_empty(),
         LabelExpression::Negation(inner) => !label_holds(inner, labels),
         LabelExpression::Conjunction(a, b) => label_holds(a, labels) && label_holds(b, labels),

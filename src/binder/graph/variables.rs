@@ -12,10 +12,10 @@
 use super::super::FromItem;
 use super::super::graph_properties::property_type;
 use super::elements::TableInfo;
-use super::functions::label_holds;
 use super::grf;
 use super::scope::ScopeVar;
 use crate::ast::{GraphPattern, LabelExpression, PathExpression, PathPrimary, PathTerm};
+use crate::binder::gql::sources::label_holds;
 use crate::catalog::{ColumnDesc, EDGE_ID, NODE_ID, QualifiedName, TableDesc};
 use crate::error::Result;
 use crate::logical::{EDGE_COLUMNS, VERTEX_COLUMNS, identity_type};
