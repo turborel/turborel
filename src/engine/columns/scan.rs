@@ -312,6 +312,13 @@ fn float_of(word: i64) -> f64 {
     f64::from_bits(u64::from_le_bytes(word.to_le_bytes()))
 }
 
+/// The type the values of a column of type `t` are stored as. Those of a
+/// distinct type are its source type's, so a column of one is read as its
+/// source type's column is, as imprints take it (`imprints::imprinted`).
+pub(super) fn stored_as(t: &DataType) -> &DataType {
+    if let DataType::Distinct(d) = t { &d.source } else { t }
+}
+
 /// \[DESIGN\] (RULES.md D1287) The scale of the integers that column
 /// `column` of `group`, of type `t`, is read as, of the chunks `touched`
 /// says a reading takes of. It is that of an exact numeric type of no more
@@ -326,10 +333,10 @@ fn float_of(word: i64) -> f64 {
 ///
 /// As `Group::zones`.
 fn ints_scale(group: &Group, (column, t): (usize, &DataType), touched: impl Fn(&Zone) -> bool) -> Result<Option<u32>> {
-    if let Some(scale) = narrow_scale(t) {
+    if let Some(scale) = narrow_scale(stored_as(t)) {
         return Ok(Some(scale));
     }
-    let Some(scale) = wide_scale(t) else { return Ok(None) };
+    let Some(scale) = wide_scale(stored_as(t)) else { return Ok(None) };
     let Some(zones) = group.zones(column)? else { return Ok(None) };
     let fits = |z: &Zone| z.bounds.as_ref().is_none_or(|(least, greatest)| word_holds(least, scale) && word_holds(greatest, scale));
     Ok(zones.iter().filter(|z| touched(z)).all(fits).then_some(scale))
@@ -337,8 +344,9 @@ fn ints_scale(group: &Group, (column, t): (usize, &DataType), touched: impl Fn(&
 
 /// \[DESIGN\] The values of column `column`, of type `t`, of the rows at
 /// positions `from` to `to` of `group`, as integers (`storage::Ints`), if
-/// `t` is an exact numeric type whose values among them 64 bits hold
-/// (`ints_scale`), and every chunk's encoding holds integers.
+/// `t` is an exact numeric type, or a distinct type of one (`stored_as`),
+/// whose values among them 64 bits hold (`ints_scale`), and every chunk's
+/// encoding holds integers.
 ///
 /// # Errors
 ///
@@ -361,8 +369,8 @@ pub fn ints<S: Seal>(
 }
 
 /// \[DESIGN\] As `ints`, as approximate numbers (`storage::Floats`), if `t`
-/// is an approximate numeric type, which a record writes as its bits in 8
-/// bytes.
+/// is an approximate numeric type or a distinct type of one, which a
+/// record writes as its bits in 8 bytes.
 ///
 /// # Errors
 ///
@@ -373,16 +381,17 @@ pub fn floats<S: Seal>(
     (column, t): (usize, &DataType),
     (from, to): (u32, u32),
 ) -> Result<Option<Floats>> {
-    let DataType::Approximate { .. } = t else { return Ok(None) };
+    let DataType::Approximate { .. } = stored_as(t) else { return Ok(None) };
     Ok(words(group, (pages, prepared), (column, t), (from, to))?
         .map(|((words, nulls), _)| Floats::new(words.into_iter().map(float_of).collect(), nulls_of(nulls))))
 }
 
 /// \[DESIGN\] (RULES.md D354) The fields, zone and precision of a datetime
-/// type without a time zone, which a record writes as its instant's
-/// microseconds in 8 bytes; none of any other type.
+/// type without a time zone, or a distinct type of one, which a record
+/// writes as its instant's microseconds in 8 bytes. None of any other
+/// type.
 fn datetime_shape(t: &DataType) -> Option<(Moment, bool, u8)> {
-    let (moment, precision) = match t {
+    let (moment, precision) = match stored_as(t) {
         DataType::Date => (Moment::Date, 0),
         DataType::Time { precision, zoned: false } => (Moment::Time, *precision),
         DataType::Timestamp { precision, zoned: false } => (Moment::Timestamp, *precision),
@@ -574,3 +583,8 @@ pub fn column_of_run<S: Seal>(
     }
     Ok(Column::from(values(group, (pages, prepared), (c, t), (from, to))?))
 }
+
+// Unit tests of columns of distinct types read as their source types'
+// columns are (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

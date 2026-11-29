@@ -13,7 +13,7 @@ use super::super::prepared::Made;
 use super::super::runs::Unpacked;
 use super::super::texts::{Asked, Gathered};
 use super::super::{Chunk, padding};
-use super::{Reading, Words, datetime_shape, float_of, ints_scale, nulls_of, stored};
+use super::{Reading, Words, datetime_shape, float_of, ints_scale, nulls_of, stored, stored_as};
 use crate::error::Result;
 use crate::storage::{Column, Datetimes, Floats, Ints, Mask, Texts};
 use crate::value::{DataType, Value};
@@ -61,7 +61,7 @@ pub fn floats_at<S: Seal>(
     (column, t): (usize, &DataType),
     positions: &[u32],
 ) -> Result<Option<Floats>> {
-    let DataType::Approximate { .. } = t else { return Ok(None) };
+    let DataType::Approximate { .. } = stored_as(t) else { return Ok(None) };
     Ok(words_at(group, (pages, prepared), (column, t), positions)?
         .map(|(words, nulls)| Floats::new(words.into_iter().map(float_of).collect(), nulls_of(nulls))))
 }
