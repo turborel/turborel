@@ -8646,8 +8646,7 @@ each 64 bits it needs and hashes the word's index with it
 (`uuid/generate.rs`). The bits are unpredictable to one who does not know
 the keys, and two calls never share a key, but they are not a
 cryptographic generator's, so a UUID is an identifier and never a
-secret. No plug-in point was added for a source, since none is needed
-for that use. The version and variant are set as RFC 9562 §5.4 says.
+secret. No plug-in point gives a source, since that use needs none. The version and variant are set as RFC 9562 §5.4 says.
 
 #### D183. UUID_V7 takes the database's clock, and never sorts before the last one its database made
 
@@ -8672,8 +8671,7 @@ unregistered (D53). UUID has tag 27 instead, as a type with no
 parameters and as a value its kind's bytes, the count then the 16
 octets (`protocol/src/fields.rs`). A client then reads a UUID as a UUID
 with no type registry, and sends one back as a parameter the same way.
-This is part of protocol version 1, which stays 1 while turborel is in
-alpha.
+The tag is part of protocol version 1.
 
 #### D185. The protocol grows by capabilities a client asks for and the server grants, its version staying 1
 
@@ -8787,9 +8785,11 @@ With `multi-statement`, a Query marked multi (tag 2) holds several
 statements, split as the client library splits a script
 (`turborel_protocol::split`). The command-line client keeps its own
 splitter, which also reads backslash commands, variables and
-`\delimiter` (D210, D212, D219), and a test holds the two to splitting
-SQL alike, whole or a character at a time. The server runs each as a Query of it
-would, each statement's replies its own, every completion but the last
+`\delimiter` (D210, D212, D219). A test holds the two to splitting SQL
+alike, whole or a character at a time.
+
+The server runs each statement as a Query of it alone would, each
+statement's replies its own, every completion but the last
 marked more (tag 5). The first that fails is the last run, and its Error
 ends the replies. Under autocommit each statement is its own transaction.
 A Query of no statement completes.
@@ -8823,14 +8823,17 @@ with no reply, and CopyEnd ends the copy, or abandons it. Each value is
 assigned to its column as INSERT assigns it [ISO/IEC 9075:1992 §13.8 GR4b
 iii], so a string too long is refused rather than cut. Rows are inserted
 in batches of 4096, each by one execution of a prepared INSERT of one
-row given them all (D530). A batch that fails is retried row by row to
-find the row, its failure's detail "row N of the copy". A copy
-is all or nothing, under a savepoint within the transaction, or its own
+row given them all (D530). A batch that fails is retried row by row to find the row, its
+failure's detail "row N of the copy".
+
+A copy is all or nothing, under a savepoint within the transaction, or its own
 transaction if CopyIn says it ends it. A savepoint that cannot be taken
 fails the copy before it inserts anything, and a client that terminates
-the session during a copy has it undone before the session ends. CopyEnd's completion carries the
-rows inserted whatever was granted. The client library's import copies
-when granted and no column is a large object, and inserts else.
+the session during a copy has it undone before the session ends.
+CopyEnd's completion carries the rows inserted, whatever was granted.
+The client library's import copies when granted and no column is a large
+object, and inserts otherwise.
+
 `Connection::export` writes a query's rows as CSV (RFC 4180), a header
 then a record each, or as native rows, the protocol's encoding, read
 back by `read_native`.
@@ -8843,9 +8846,9 @@ and the zlib stream of its body (`turborel_protocol::compress`). The
 server's threshold is SERVER.COMPRESSION_MIN_BYTES, 0 granting no
 compression, and the client's an option of 1024 by default. The Ready
 of a login is sent uncompressed, as compression starts once it is
-granted, and the replies of a ChangeUser, which comes once it was, may
-be compressed. A
-compressed frame is inflated to at most SERVER.MAX_MESSAGE_BYTES.
+granted. The replies of a ChangeUser, which comes after the grant, may
+be compressed. A compressed frame is inflated to at most
+SERVER.MAX_MESSAGE_BYTES.
 
 #### D197. A completion carries the rows its statement counted, as GET DIAGNOSTICS does
 
@@ -8981,8 +8984,8 @@ not a server in the middle. `verify-ca` checks the certificate against
 the authorities trusted and not its name, and `verify-full` checks both
 (`tls/modes.rs`, custom rustls verifiers over its WebPKI verifier). A
 TLS stream begins with its handshake, so `prefer` reconnects in the
-clear when the server is reached but its handshake fails, never doubling
-the wait of a server that cannot be reached.
+clear when the server is reached but its handshake fails. It never
+doubles the wait for a server that cannot be reached.
 
 `channel_binding` is `disable`, `prefer` or `require`. `disable` makes
 SCRAM unbound even over TLS, and `prefer` binds where the connection
@@ -9006,11 +9009,12 @@ The cache is bounded at 64 entries, the oldest dropped first, and an
 entry is dropped when an exchange that used it fails, by the server's
 refusal (`Mechanism::refused`) or its wrong signature. It is shared by
 its clones across threads, and `Settings` keeps one for all the
-connections it makes. The protocol's own client
-(`turborel_protocol::scram::Client`) proves from derived keys: `read`
-gives the salt and iterations of the server's first message, and
-`prove` answers it by a `Derived`, the cache's or one the password
-derives. So the client library makes no SCRAM message of its own, and
+connections it makes.
+
+The protocol's own client (`turborel_protocol::scram::Client`) proves
+from derived keys. `read` gives the salt and iterations of the server's
+first message, and `prove` answers it by a `Derived`, the cache's or one
+the password derives. So the client library makes no SCRAM message of its own, and
 the protocol's server side checks it in the client's tests.
 
 #### D206. A pool hands out checked connections and takes them back reset, by the standard library alone
@@ -9019,18 +9023,18 @@ A `Pool` holds at most `max` connections a `Source` makes, such as
 `Settings` or a closure, shared by its clones under a `Mutex` and a
 `Condvar`. It starts no thread (D55), and each wait is the borrower's.
 `get` hands out an idle connection that answers, makes one while there
-is room, or waits for one to come back within `wait` (SQLSTATE 08001
-past it). A connection idle past `idle_timeout`, older than
+is room, or waits for one to come back within `wait` (SQLSTATE 08001 past it). A connection idle past `idle_timeout`, older than
 `max_lifetime`, or beyond `max_idle` is closed rather than kept.
 
 A `Pooled` gives its connection back as it is dropped, reset. Of a
 server that grants `reset` it sends Reset (D189), which ends the
 session's transaction, prepared statements, cursors, temporary tables
-and settings in one request and keeps its user. Of another it resets in
-one pipeline. Its transaction is rolled back, the statements it
-prepared are closed and destroyed, its user, role and schema are its
-login's, and its zone is local, and a setting a borrower SET stays.
-Either way autocommit is off and the program's own statements run. A
+and settings in one request and keeps its user. Of another server it
+resets in one pipeline. Its transaction is rolled back, the statements
+it prepared are closed and destroyed, its user, role and schema are set
+back to its login's, and its zone to local. A setting a borrower SET
+stays. Either way autocommit is off and the program's own statements
+run. A
 connection lost, or whose reset fails, is closed, so no borrower sees
 another's session. The check is Ping, which the server answers with no
 worker, of a server that grants `ping`, else ROLLBACK, which does
