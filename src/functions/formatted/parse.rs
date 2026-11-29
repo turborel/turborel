@@ -43,7 +43,8 @@ pub(super) type Target = (Moment, u32, bool);
 impl Template {
     /// \[SR4\]-\[SR6\] Its regular expression, `'^' || RE1 || ... || REN ||
     /// '$'`, and of each field the number of left parens before its REi,
-    /// plus one.
+    /// plus one. Those are the groups opened before it, an escaped paren of
+    /// a delimiter opening none.
     ///
     /// # Errors
     ///
@@ -51,14 +52,17 @@ impl Template {
     pub(super) fn pattern(&self) -> Result<Pattern> {
         let mut rx = String::from("^");
         let mut positions = Vec::new();
+        let mut opened = 0_usize;
         for (i, part) in self.parts().iter().enumerate() {
-            match part {
-                Part::Delimiter(c) => rx.push_str(delimiter(*c)),
+            let expression = match part {
+                Part::Delimiter(c) => delimiter(*c).to_owned(),
                 Part::Field(f) => {
-                    positions.push((*f, rx.matches('(').count().saturating_add(1)));
-                    rx.push_str(&field_expression(*f, &self.quantifier(i)));
+                    positions.push((*f, opened.saturating_add(1)));
+                    field_expression(*f, &self.quantifier(i))
                 }
-            }
+            };
+            opened = opened.saturating_add(groups(&expression));
+            rx.push_str(&expression);
         }
         rx.push('$');
         Ok(Pattern { regex: Regex::new(&rx, "")?, positions })
@@ -88,6 +92,23 @@ impl Template {
             .any(|(i, p)| matches!(p, Part::Field(Field::Year(YEAR_DIGITS) | Field::RoundedYear(YEAR_DIGITS))) && !self.delimited(i));
         !whole_year || !self.has(|f| matches!(f, Field::Month | Field::DayOfYear))
     }
+}
+
+/// The groups `expression` opens. Each is a left paren not escaped by a
+/// backslash before it.
+fn groups(expression: &str) -> usize {
+    let mut chars = expression.chars();
+    let mut n = 0_usize;
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '(' => n = n.saturating_add(1),
+            _ => {}
+        }
+    }
+    n
 }
 
 /// \[SR4d i\] The expression of a delimiter `c`.
@@ -324,6 +345,17 @@ mod tests {
     const DATE: Target = (Moment::Date, 0, false);
     const TIME: Target = (Moment::Time, 0, false);
 
+    /// Verifies: [ISO/IEC 9075-2:2023 §9.51 SR6] a left paren escaped by a
+    /// backslash opens no group, so it moves no field's group, and an
+    /// escaped backslash escapes nothing after it. No delimiter of SR4d i
+    /// holds a paren, so this is checked of the count alone.
+    #[test]
+    fn escaped_parens_open_no_group() {
+        assert_eq!(groups("\\(a)([0-9])"), 1);
+        assert_eq!(groups("\\\\(a)"), 1);
+        assert_eq!(groups("\\-"), 0);
+    }
+
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.51 SR4-SR6] the
     /// template's regular expression. Each delimiter is itself, escaped as the
     /// rule writes it. Each field's digits are quantified, 1 to its length if
@@ -334,6 +366,7 @@ mod tests {
         let p = Template::read("HH12A.M.MI TZH:TZM", Moment::Time, true).unwrap().pattern().unwrap();
         let groups: Vec<usize> = p.positions.iter().map(|(_, g)| *g).collect();
         assert_eq!(groups, [1, 2, 4, 5, 7]);
+        assert_eq!(super::groups(&field_expression(Field::ZoneHour, "{1,2}")), 2);
         assert_eq!(Template::read("YYYYMMDD", Moment::Date, false).unwrap().quantifier(0), "{4}");
         assert_eq!(Template::read("YYYY-MM", Moment::Date, false).unwrap().quantifier(2), "{1,2}");
         assert_eq!(Template::read("HH24 TZH", Moment::Time, true).unwrap().quantifier(2), "{1,2}");
