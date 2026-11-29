@@ -372,7 +372,7 @@ impl State {
         // RULES.md D917. A row of the columns set alone is written as one,
         // and its table gives the row after for its log record, in the
         // image this thread keeps from one update to the next.
-        let mut image = sparse.filter(|_| how == How::Patch).map(|_| IMAGE.take());
+        let mut image = KeptImage(sparse.filter(|_| how == How::Patch).map(|_| IMAGE.take()));
         // Borrowed. The engine encodes it, and the caller keeps it for its
         // index entries and its log record, with no copy made (RULES.md D417).
         let new = match write {
@@ -396,9 +396,9 @@ impl State {
             (None, None) => match sparse {
                 Some(sparse) => {
                     let (set, read) = (sparse.columns(), sparse.read());
-                    let patch = image.as_mut().map(|image| Patch { set: &set, image });
+                    let patch = image.0.as_mut().map(|image| Patch { set: &set, image });
                     let old = storage.replace_set(tx.id, id, new, (patch, &read))?;
-                    Self::imaged(writing, image.as_ref(), new)?;
+                    Self::imaged(writing, image.0.as_ref(), new)?;
                     (old, None)
                 }
                 None => (storage.replace(tx.id, id, new)?, None),
@@ -406,12 +406,9 @@ impl State {
         };
         let set = if how.set() { writing.set_columns() } else { None };
         let logged = match write {
-            Write::Update(row) => Self::updated(tx, (writing, id), (&old, row), (set.as_deref(), image.as_ref())),
+            Write::Update(row) => Self::updated(tx, (writing, id), (&old, row), (set.as_deref(), image.0.as_ref())),
             Write::Delete => Self::deleted(tx, writing, id, &old),
         };
-        if let Some(image) = image {
-            IMAGE.set(image);
-        }
         logged.map(|()| (old, history))
     }
 
@@ -522,6 +519,18 @@ thread_local! {
     /// The image of the row after the last patch this thread wrote
     /// (RULES.md D917), its room kept for the next.
     static IMAGE: std::cell::Cell<AfterImage> = const { std::cell::Cell::new(AfterImage::new()) };
+}
+
+/// The image `IMAGE` kept, if a write took it. It goes back to `IMAGE` as
+/// the write ends, whether it failed or not, so its room is kept.
+struct KeptImage(Option<AfterImage>);
+
+impl Drop for KeptImage {
+    fn drop(&mut self) {
+        if let Some(image) = self.0.take() {
+            IMAGE.set(image);
+        }
+    }
 }
 
 /// A row's change as a statement writes it. Its row is borrowed from the
