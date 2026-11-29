@@ -184,7 +184,8 @@ impl SpillStore for Memory {
         let run = self.runs.get(&id).ok_or_else(|| none(id))?;
         let from = usize::try_from(from).unwrap_or(usize::MAX);
         let page: Vec<Vec<u8>> = run.iter().skip(from).take(usize::try_from(max).unwrap_or(usize::MAX)).cloned().collect();
-        Ok((page.clone(), from.saturating_add(page.len()) < run.len()))
+        let more = from.saturating_add(page.len()) < run.len();
+        Ok((page, more))
     }
     fn insert(&mut self, id: u64, pairs: Vec<(Vec<u8>, Vec<u8>)>) -> Answer<()> {
         let table = self.tables.get_mut(&id).ok_or_else(|| none(id))?;
