@@ -1,5 +1,5 @@
-//! \[DESIGN\] The format of a pager file (RULES.md D30), the same on every
-//! platform: every field little-endian, at a fixed place.
+//! \[DESIGN\] The format of a pager file (RULES.md D30). It is the same on
+//! every platform, with every field little-endian, at a fixed place.
 //!
 //! ```text
 //! header slot (the first page-sized slot):
@@ -24,17 +24,22 @@
 //! ```
 //!
 //! A data page's content is as the pipeline its ids name left it
-//! (`named.rs`); a scratch file's begins with a byte naming which of the
-//! pipelines it was written through did (`live.rs`). The header names
-//! the encodings and key the file was made with, and is written again,
-//! its fields alone, naming those every page is in once the file is
-//! settled in others (`formats.rs`). A key name is a keyed
-//! function's, by which the digest beside it is verified; of one not keyed
-//! it is empty in the header and meta slots and absent from pages. A data
-//! page lists the first `INLINE_EXTENTS` extents of its overflow
-//! itself, so most overflowing content needs no directory page; directories
-//! list the rest. A trunk lists free runs. `NONE` stands for no page. A body of all zeros, never
-//! written, is a new data page with no content.
+//! (`named.rs`). A scratch file's content begins with a byte naming which
+//! of the pipelines it was written through encoded it (`live.rs`).
+//!
+//! The header names the encodings and key the file was made with. Once the
+//! file is settled in others, its fields alone are written again, naming
+//! those every page is in (`formats.rs`).
+//!
+//! A key name is a keyed function's, and the digest beside it is verified
+//! by it. A function not keyed leaves it empty in the header and meta
+//! slots, and absent from pages.
+//!
+//! A data page lists the first `INLINE_EXTENTS` extents of its overflow
+//! itself, so most overflowing content needs no directory page.
+//! Directories list the rest. A trunk lists free runs. `NONE` stands for no
+//! page. A body of all zeros, never written, is a new data page with no
+//! content.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -55,16 +60,16 @@ const PAGE_SIZE_AT: usize = 16;
 const ENCODINGS_AT: usize = 24;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
-/// Where the two meta slots start: in separate disk sectors, so a torn
-/// write of one leaves the other whole.
+/// Where the two meta slots start. They are in separate disk sectors, so a
+/// torn write of one leaves the other whole.
 pub(super) const META_AT: [usize; 2] = [1024, 2048];
-/// Bytes of a meta slot's fields, before its digest: its numbers, then
-/// the key name.
+/// Bytes of a meta slot's fields before its digest. The numbers come
+/// first, then the key name.
 const META_NUMBERS: usize = 24;
 const META_FIELDS: usize = META_NUMBERS + KEY_FIELD;
 // The header and each meta slot hold the widest digest, SHA-512's
-// (RULES.md D26), each before the next; the last within the header slot
-// of the smallest page, as a unit test checks.
+// (RULES.md D26), each ending before the next begins. A unit test checks
+// that the last ends within the header slot of the smallest page.
 const _: () = assert!(DIGEST_AT + MAX_DIGEST_BYTES <= META_AT[0]);
 const _: () = assert!(META_AT[0] + META_FIELDS + MAX_DIGEST_BYTES <= META_AT[1]);
 /// Bytes of the page number in a page's trailer.
@@ -85,8 +90,8 @@ pub(super) const OVERFLOW_HEADER: usize = 8;
 pub(super) const LIST_HEADER: usize = 16;
 /// Bytes of a directory or trunk entry.
 pub(super) const ENTRY: usize = 16;
-/// \[DESIGN\] Overflow extents a data page lists itself: enough for content
-/// allocated in a few runs, without spending a directory page on it.
+/// \[DESIGN\] Overflow extents a data page lists itself. That is enough for
+/// content allocated in a few runs, without spending a directory page on it.
 pub(super) const INLINE_EXTENTS: usize = 4;
 /// Where fields of a body start.
 const LENGTH_AT: usize = 8;
@@ -105,8 +110,8 @@ pub(super) fn le_u64(bytes: &[u8], at: usize) -> Option<u64> {
     field(bytes, at).map(u64::from_le_bytes)
 }
 
-/// The header of a new file whose content `pipeline` encodes, with an
-/// empty meta slot 0: a header slot of `size` bytes.
+/// The header slot, of `size` bytes, of a new file whose content
+/// `pipeline` encodes, with an empty meta slot 0.
 pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u32, size: usize) -> Vec<u8> {
     let mut h = header_fields(hash, &pipeline.ids(), page_size);
     h.resize(size, 0);
@@ -118,9 +123,9 @@ pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u3
     h
 }
 
-/// The header's fields, before its meta slots: the file naming the
-/// encodings `ids` and the key `hash` is keyed by, digest included
-/// (`formats.rs`: written again once every page is in them).
+/// The header's fields before its meta slots, digest included. They name
+/// the encodings `ids` and the key `hash` is keyed by. `formats.rs` writes
+/// them again once every page is in those.
 pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_size: u32) -> Vec<u8> {
     let mut h = Vec::with_capacity(DIGEST_AT.saturating_add(MAX_DIGEST_BYTES));
     h.extend_from_slice(&MAGIC);
@@ -138,7 +143,7 @@ pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_si
 
 /// What a header slot records, after checking it.
 pub(super) struct Header {
-    /// The file's hash function, as given: keyed by the key given.
+    /// The file's hash function, as given, so keyed by the key given.
     pub(super) hash: Arc<dyn HashFunction>,
     pub(super) page_size: u32,
     pub(super) encodings: Vec<EncodingId>,
@@ -176,7 +181,7 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
     Ok(Header { hash: Arc::clone(hash), page_size, encodings, key: name.to_owned() })
 }
 
-/// What a meta slot records: the state of the last `sync`.
+/// What a meta slot records, the state of the last `sync`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Meta {
     /// Counts the syncs; the slot with the higher one is current.
@@ -199,8 +204,9 @@ pub(super) fn encode_meta(hash: &dyn HashFunction, meta: Meta) -> Vec<u8> {
     m
 }
 
-/// The meta slot at `at` of a header slot, if it is whole: verified by the
-/// function keyed as the slot names, `verifier` gives, if it can.
+/// The meta slot at `at` of a header slot, if it is whole. It is verified
+/// by the function keyed as the slot names, which `verifier` gives if it
+/// can.
 pub(super) fn decode_meta(verifier: &dyn Fn(&str) -> Option<Arc<dyn HashFunction>>, header: &[u8], at: usize) -> Option<Meta> {
     let fields = header.get(at..at.checked_add(META_FIELDS)?)?;
     let hash = verifier(read_key_field(fields, META_NUMBERS)?)?;
@@ -307,14 +313,14 @@ pub(super) fn list_entries(body: &[u8]) -> Option<(Vec<Extent>, u64)> {
     Some((entries_at(body, LIST_HEADER, count)?, le_u64(body, NEXT_AT)?))
 }
 
-// Unit tests: the header slot has room for the widest digests (RULES.md
-// R-TEST-1).
+// Unit tests that the header slot has room for the widest digests
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::disk::pager::MIN_PAGE_SIZE;
 
-    /// Verifies: [DESIGN] RULES.md D26, D30: the second meta slot, its
+    /// Verifies: [DESIGN] RULES.md D26, D30. The second meta slot, its
     /// digest of `MAX_DIGEST_BYTES` (SHA-512's 64 bytes) included, ends
     /// within the header slot of the smallest page.
     #[test]

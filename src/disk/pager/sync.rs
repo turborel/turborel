@@ -1,10 +1,10 @@
-//! \[DESIGN\] `Pager::sync` (RULES.md D30): the pages written made durable,
-//! and the free list recorded: on new trunk pages, then in the meta slot that
-//! is not current, so a crash at any point leaves the previous record, and
-//! the trunk pages it names, whole. Free pages at the end of the file are cut
-//! off once the record is durable. The record is written again, as it is,
-//! after the header is settled in other formats (`formats.rs`), so the slot
-//! names the header's key.
+//! \[DESIGN\] `Pager::sync` (RULES.md D30). It makes the pages written
+//! durable and records the free list. The list goes on new trunk pages,
+//! then into the meta slot that is not current, so a crash at any point
+//! leaves the previous record, and the trunk pages it names, whole. Free
+//! pages at the end of the file are cut off once the record is durable. The
+//! record is written again, as it is, after the header is settled in other
+//! formats (`formats.rs`), so the slot names the header's key.
 
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
@@ -17,14 +17,15 @@ use crate::sync::lock_builtin;
 
 impl Pager {
     /// Makes the pages written durable as `durability` says, and records
-    /// the free list: on new trunk pages, then in the meta slot not current,
-    /// so a crash at any point leaves the previous record whole. Free pages
-    /// at the end of the file are cut off. Syncs take turns.
+    /// the free list. The list goes on new trunk pages, then into the meta
+    /// slot not current, so a crash at any point leaves the previous record
+    /// whole. Free pages at the end of the file are cut off. Syncs take
+    /// turns.
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if a write or sync fails; the previous record stays
-    /// current.
+    /// SQLCODE -915 if a write or sync fails. The previous record then
+    /// stays current.
     pub fn sync(&self, durability: Durability) -> Result<()> {
         let (sequence, old_trunk) = {
             let mut s = lock_builtin(&self.sync_state);
@@ -45,8 +46,9 @@ impl Pager {
         drop(s);
         self.synced.notify_all();
         if recorded {
-            // The new record already lists the old trunk pages as free; if
-            // they cannot be zeroed they stay in use: lost space, not damage.
+            // The new record already lists the old trunk pages as free. If
+            // they cannot be zeroed they stay in use, as lost space, not
+            // damage.
             if self.zero_all(&old_trunk).is_ok() {
                 lock_builtin(&self.free).free_recorded(&old_trunk);
                 self.in_use.mark(&old_trunk, false);
@@ -57,13 +59,13 @@ impl Pager {
     }
 
     /// Syncs the pages written and, if the free list changed since it was
-    /// last recorded, writes it and the meta slot after `sequence`: the meta
-    /// written and the new trunk pages, or `None` if nothing changed. The
-    /// new trunk pages come from the free runs, the file grown only if none
-    /// is free; then the free run that ends the file is set aside, recorded
-    /// as cut, and cut once the record is durable, so the cut never takes a
-    /// trunk page. The record lists `old_trunk` as free, so freeing it
-    /// afterwards changes nothing.
+    /// last recorded, writes it and the meta slot after `sequence`. It
+    /// returns the meta written and the new trunk pages, or `None` if
+    /// nothing changed. The new trunk pages come from the free runs, and the
+    /// file grows only if none is free. The free run that ends the file is
+    /// then set aside, recorded as cut, and cut once the record is durable,
+    /// so the cut never takes a trunk page. The record lists `old_trunk` as
+    /// free, so freeing it afterwards changes nothing.
     fn record(&self, sequence: u64, old_trunk: &[Extent], durability: Durability) -> Result<Option<(Meta, Vec<Extent>)>> {
         let per_trunk = self.body_size().saturating_sub(format::LIST_HEADER).checked_div(format::ENTRY).unwrap_or(1).max(1);
         let (trailing, pages, trunk, runs) = {
@@ -102,7 +104,7 @@ impl Pager {
                 Ok(Some((meta, trunk)))
             }
             Err(e) => {
-                // Nothing refers to the new trunk pages; as in `write`.
+                // Nothing refers to the new trunk pages, as in `write`.
                 let _ = self.release(&trunk);
                 let mut free = lock_builtin(&self.free);
                 if let Some(run) = trailing {
@@ -130,8 +132,8 @@ impl Pager {
     }
 
     /// Holds room in its file for page `id`, where the file is kept in
-    /// memory of a budget (`DiskFile::reserve`, RULES.md D56): so a page is
-    /// refused as it is allocated, never as it is written back.
+    /// memory of a budget (`DiskFile::reserve`, RULES.md D56). A page is
+    /// then refused as it is allocated, never as it is written back.
     ///
     /// # Errors
     ///
@@ -141,8 +143,8 @@ impl Pager {
     }
 
     /// Cuts the file at the start of `run`, the free run that ended it, set
-    /// aside by `take_trailing` so no allocation used its pages meanwhile;
-    /// no lock is held during the cut.
+    /// aside by `take_trailing` so no allocation used its pages meanwhile.
+    /// No lock is held during the cut.
     fn cut(&self, run: Extent) -> Result<()> {
         let cut = self.offset(run.start.0).and_then(|at| self.file.set_size(at));
         let mut free = lock_builtin(&self.free);

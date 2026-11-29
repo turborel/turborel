@@ -1,12 +1,14 @@
-//! \[DESIGN\] The encodings a pager file's pages pass through (RULES.md D30,
-//! D48): a durable file's, the pipeline set as each page is written, which
-//! the page names by its ids (`named.rs`); a scratch file's, those a
-//! `LivePipeline` holds as each page is written, so a spill area made before
-//! a table is encrypted writes its pages encrypted from then on, those still
-//! in its pool among them. A scratch file's stored content begins with a
-//! byte naming which of the pipelines it was written through encoded it, the
-//! first the one its header names; nothing but the file's maker reads it, so
-//! they are kept in memory, at most `MAX_PIPELINES`.
+//! \[DESIGN\] The encodings a pager file's pages pass through (RULES.md
+//! D30, D48). A durable file's page takes the pipeline set as it is
+//! written, and names it by its ids (`named.rs`). A scratch file's page
+//! takes the one a `LivePipeline` holds as it is written. So a spill area
+//! made before a table is encrypted writes its pages encrypted from then
+//! on, those still in its pool among them.
+//!
+//! A scratch file's stored content begins with a byte naming which of the
+//! pipelines it was written through encoded it. The first is the one its
+//! header names. Nothing but the file's maker reads it, so the pipelines
+//! are kept in memory, at most `MAX_PIPELINES`.
 
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
@@ -16,10 +18,10 @@ use super::named::Named;
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The most pipelines one scratch file is written through: those
-/// a byte names. Pipelines of the same encodings count once, so only as
-/// many changes of SPILL.ENCODINGS and of the first encryption in use as
-/// that, in the life of one spill area, exceed it.
+/// \[DESIGN\] The most pipelines one scratch file is written through, as
+/// many as a byte names. Pipelines of the same encodings count once. Only
+/// that many changes of SPILL.ENCODINGS and of the first encryption in use,
+/// in the life of one spill area, exceed it.
 const MAX_PIPELINES: usize = 256;
 
 /// The encodings of a pager file's pages.
@@ -30,15 +32,16 @@ pub(super) enum Encoded {
     Live(Live),
 }
 
-/// A scratch file's encodings: where it takes them, and those it took.
+/// A scratch file's encodings, where it takes them and those it took.
 pub(super) struct Live {
     source: Arc<LivePipeline>,
     taken: Mutex<Taken>,
 }
 
 /// The pipelines a scratch file was written through, each with its ids,
-/// read without a call into a plug-in under the lock (RULES.md R-ERR-4);
-/// the one it writes through now; and the setting of the source it is.
+/// read without a call into a plug-in under the lock (RULES.md R-ERR-4). It
+/// holds the one it writes through now, and which setting of the source
+/// that is.
 struct Taken {
     used: Vec<(Vec<EncodingId>, Arc<Pipeline>)>,
     now: usize,
@@ -46,8 +49,8 @@ struct Taken {
 }
 
 impl Encoded {
-    /// A scratch file's, taken from `source`; and the pipeline its header
-    /// names, the one `source` holds now.
+    /// A scratch file's, taken from `source`, and the pipeline its header
+    /// names, which is the one `source` holds now.
     pub(super) fn live(source: &Arc<LivePipeline>) -> (Encoded, Pipeline) {
         let (seen, first) = source.current();
         let used = vec![(first.ids(), Arc::clone(&first))];
@@ -55,8 +58,8 @@ impl Encoded {
         (Encoded::Live(Live { source: Arc::clone(source), taken }), Pipeline::clone(&first))
     }
 
-    /// The ids of the pipeline pages are written through now; a scratch
-    /// file's, none, as its pages name no formats a file settles in.
+    /// The ids of the pipeline pages are written through now. A scratch
+    /// file has none, as its pages name no formats a file settles in.
     pub(super) fn current_ids(&self) -> Vec<EncodingId> {
         match self {
             Encoded::Named(named) => named.current().ids(),
@@ -69,9 +72,9 @@ impl Encoded {
         matches!(self, Encoded::Named(_))
     }
 
-    /// Whether a page whose body names `ids` holds its content as it is:
-    /// of a durable file, one naming no encoding; a scratch file's never,
-    /// as each page's content begins with its tag.
+    /// Whether a page whose body names `ids` holds its content as it is. A
+    /// durable file's page does if it names no encoding. A scratch file's
+    /// never does, as each page's content begins with its tag.
     pub(super) fn plain(&self, ids: &[EncodingId]) -> bool {
         match self {
             Encoded::Named(_) => ids.is_empty(),
@@ -79,8 +82,12 @@ impl Encoded {
         }
     }
 
-    /// The pipeline a durable file writes through now; a scratch file's
-    /// is its source's.
+    /// Sets the pipeline a durable file writes through from now on. A
+    /// scratch file's is its source's.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 for a scratch file.
     pub(super) fn set(&self, pipeline: Pipeline) -> Result<()> {
         match self {
             Encoded::Named(named) => {
@@ -91,10 +98,10 @@ impl Encoded {
         }
     }
 
-    /// The most bytes it adds to content: a durable file's current
-    /// pipeline's growth; a scratch file's tag and the growth of the
-    /// pipeline its header names; what a later one adds past that goes to
-    /// overflow pages.
+    /// The most bytes it adds to content. For a durable file it is the
+    /// current pipeline's growth. For a scratch file it is the tag and the
+    /// growth of the pipeline its header names, and what a later one adds
+    /// past that goes to overflow pages.
     pub(super) fn overhead(&self) -> usize {
         match self {
             Encoded::Named(named) => named.current().overhead(),
@@ -110,7 +117,7 @@ impl Encoded {
     ///
     /// # Errors
     ///
-    /// The encodings'; SQLCODE -910 if a scratch file would pass
+    /// The encodings'. SQLCODE -910 if a scratch file would pass
     /// `MAX_PIPELINES`.
     pub(super) fn encode<'a>(&self, context: u64, input: &'a [u8]) -> Result<(Vec<EncodingId>, Cow<'a, [u8]>)> {
         match self {
@@ -130,8 +137,8 @@ impl Encoded {
     ///
     /// # Errors
     ///
-    /// The encodings'; SQLCODE -910 if a durable file's page names an
-    /// encoding the file was not opened with; SQLCODE -916 if a scratch
+    /// The encodings'. SQLCODE -910 if a durable file's page names an
+    /// encoding the file was not opened with. SQLCODE -916 if a scratch
     /// file's content names no pipeline it was written through.
     pub(super) fn decode<'a>(&self, context: u64, ids: &[EncodingId], input: &'a [u8]) -> Result<Cow<'a, [u8]>> {
         match self {
@@ -147,10 +154,11 @@ impl Encoded {
 }
 
 impl Live {
-    /// The pipeline to write through now, and its tag: the source's, taken
-    /// again only once it is set again. One of the encodings of one taken
-    /// before replaces it under its tag, as its encodings' output records
-    /// what decoding needs (RULES.md D48).
+    /// The pipeline to write through now, and its tag. It is the source's,
+    /// taken again only once the source is set again. A pipeline of the
+    /// same encodings as one taken before replaces it under its tag,
+    /// because its encodings' output records what decoding needs (RULES.md
+    /// D48).
     fn now(&self) -> Result<(u8, Arc<Pipeline>)> {
         let (setting, current) = self.source.current();
         let seen = lock_builtin(&self.taken).seen;

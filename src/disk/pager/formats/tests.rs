@@ -17,13 +17,13 @@ fn formats(id: u32, key: &str) -> Formats {
     Formats { encodings: vec![EncodingId(id)], key: key.to_owned() }
 }
 
-/// Verifies: [DESIGN] RULES.md D48: a file's pages in other formats than
-/// the current are found by reading them raw, in runs: a data page in the
+/// Verifies: [DESIGN] RULES.md D48. A file's pages in other formats than
+/// the current are found by reading them raw, in runs. A data page in the
 /// current ones, a page never written, a free page and the pager's own
-/// pages are not listed, and the run ends at the file's end; the header
-/// settled in the formats every page is in, the file reopens by the new
-/// key alone, keyed by none other, and names the encodings settled; the
-/// header is settled only in the current formats.
+/// pages are not listed, and the run ends at the file's end. Once the
+/// header is settled in the formats every page is in, the file reopens by
+/// the new key alone and names the encodings settled. The header is
+/// settled only in the current formats.
 #[test]
 fn pages_behind_the_formats_are_found_and_the_file_settled() {
     let (fs, path) = (MemoryFileSystem::new(), Path::new("/formats"));
@@ -62,9 +62,9 @@ fn pages_behind_the_formats_are_found_and_the_file_settled() {
     assert_eq!(Pager::open(&fs, path, &[Keyed::holding("k2", &["k2"])], &[]).err().map(|e| e.code), Some(Code::Api), "names shift");
 }
 
-/// Verifies: [DESIGN] RULES.md D48: a scratch file's pages name no
-/// encodings a file settles in, its formats the key alone, and it is
-/// never settled (SQLCODE -910): nothing opens it again.
+/// Verifies: [DESIGN] RULES.md D48. A scratch file's pages name no
+/// encodings a file settles in, so its formats are the key alone. It is
+/// never settled (SQLCODE -910), because nothing opens it again.
 #[test]
 fn a_scratch_file_is_never_settled() {
     let fs = MemoryFileSystem::new();

@@ -1,12 +1,13 @@
 //! \[DESIGN\] Statistics of file I/O, for the heuristics of the components
-//! above (RULES.md D30): how much is read, written and synced, and how long
-//! syncs take, so that a buffer pool, a log's group commit or a cost model
-//! can decide from measurements rather than assumptions.
+//! above (RULES.md D30). They count how much is read, written and synced,
+//! and how long syncs take. A buffer pool, a log's group commit or a cost
+//! model can then decide from measurements rather than assumptions.
 //!
 //! `MeasuredFileSystem` wraps any `FileSystem`, so plug-ins are measured the
-//! same way as the built-in one. Counting is lock-free: one atomic addition
-//! per counter, with no ordering between counters, since a statistic need
-//! only be close to the truth, never consistent with another.
+//! same way as the built-in one. Counting is lock-free. Each counter takes
+//! one atomic addition, with no ordering between counters, since a
+//! statistic need only be close to the truth, never consistent with
+//! another.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,7 +41,8 @@ pub struct IoCounts {
     pub writes: u64,
     /// Bytes those calls wrote.
     pub bytes_written: u64,
-    /// Syncs that reached the device: `Durability::Data` or `Full`.
+    /// Syncs that reached the device. These are a file's syncs with
+    /// `Durability::Data` or `Full`, and every `FileSystem::sync_dir`.
     pub syncs: u64,
     /// Time spent in those syncs.
     pub sync_time: Duration,
@@ -63,8 +65,8 @@ impl IoStats {
         }
     }
 
-    /// Records the outcome of an operation: a failure, or what `count`
-    /// adds for a success.
+    /// Records the outcome of an operation. A failure is counted as one,
+    /// and a success as `count` says.
     fn record<T>(&self, outcome: Result<T>, count: impl FnOnce(&Self, &T)) -> Result<T> {
         match &outcome {
             Ok(value) => count(self, value),

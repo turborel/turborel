@@ -1,22 +1,22 @@
-//! \[DESIGN\] A file system in memory (RULES.md D30): files and directories
-//! kept for as long as the process runs, behind the same `FileSystem`
+//! \[DESIGN\] A file system in memory (RULES.md D30). Its files and
+//! directories last as long as the process. It keeps the same `FileSystem`
 //! contract as the operating system's, so every component on files runs on
-//! it unchanged. It is what a database with no directory keeps its tables
-//! in (`Database::new`): nothing survives the
-//! process, and syncing does nothing more.
+//! it unchanged. A database with no directory keeps its tables in it
+//! (`Database::new`). Nothing survives the process, and a sync does
+//! nothing.
 //!
-//! It behaves as `OsFileSystem` does where the contract says: a file is
-//! created only in a directory that exists, and only if absent; it is
-//! opened only if present; a file opened for reading only refuses writes;
-//! removing a file that is not there is an error; directories list their
+//! It behaves as `OsFileSystem` does where the contract speaks. A file is
+//! created only in a directory that exists, and only if absent. It is
+//! opened only if present. A file opened for reading only refuses writes.
+//! Removing a file that is not there is an error. Directories list their
 //! entries sorted. Every failure is SQLCODE -915.
 //!
 //! Given a memory budget (`within`, RULES.md D56), each file's bytes are
 //! reserved of it, and given back as it shrinks or goes. Room is held
-//! ahead (`DiskFile::reserve`) or as the size is set, refused past the
-//! budget's limit with SQLCODE -918; a write past the room held is never
-//! refused, what it holds counted even past the limit, so a page written
-//! back is not lost.
+//! ahead (`DiskFile::reserve`) or as the size is set, and refused past the
+//! budget's limit with SQLCODE -918. A write past the room held is never
+//! refused. What it holds is counted even past the limit, so a page
+//! written back is not lost.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -34,16 +34,16 @@ enum Entry {
     File(Arc<RwLock<Content>>),
 }
 
-/// A file's bytes, and what they hold of the budget, if one is given: at
-/// least its size, more if room is held ahead.
+/// A file's bytes, and what they hold of the budget, if one is given. That
+/// is at least its size, and more if room is held ahead.
 struct Content {
     bytes: Vec<u8>,
     held: Option<Reservation>,
 }
 
 impl Content {
-    /// Makes it of `size` bytes, as `set_size` does: its reservation first,
-    /// refused past the limit, and no more than it now needs.
+    /// Makes it of `size` bytes, as `set_size` does. Its reservation is
+    /// set first, refused past the limit, to no more than it now needs.
     fn set_size(&mut self, size: usize) -> Result<()> {
         if let Some(held) = &mut self.held {
             held.resize(size)?;
@@ -52,8 +52,8 @@ impl Content {
         Ok(())
     }
 
-    /// Makes it at least `size` bytes, for a write: past the room held,
-    /// reserved even past the limit.
+    /// Makes it at least `size` bytes, for a write. Bytes past the room
+    /// held are reserved even past the limit.
     fn grow(&mut self, size: usize) {
         if let Some(held) = self.held.as_mut().filter(|held| held.bytes() < size) {
             held.resize_anyway(size);
@@ -98,7 +98,7 @@ fn failed(what: &str, path: &Path, why: &str) -> SqlError {
 }
 
 impl MemoryFileSystem {
-    /// An empty file system: only its root directory exists.
+    /// An empty file system, where only its root directory exists.
     pub fn new() -> MemoryFileSystem {
         MemoryFileSystem::default()
     }
@@ -109,7 +109,7 @@ impl MemoryFileSystem {
         MemoryFileSystem { budget: Some((budget, what.to_owned())), ..MemoryFileSystem::default() }
     }
 
-    /// The content of a new file at `path`: no bytes, and none reserved.
+    /// The content of a new file at `path`, with no bytes and none reserved.
     fn content(&self, path: &Path) -> Result<Arc<RwLock<Content>>> {
         let held = match &self.budget {
             Some((budget, what)) => Some(budget.reserve(0, &format!("{what} {}", path.display()))?),
@@ -273,16 +273,16 @@ impl DiskFile for MemoryFile {
     }
 }
 
-// Unit tests: what the memory file system refuses beyond the contract tests
-// it shares with the operating system's (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of what the memory file system refuses beyond the contract
+// tests it shares with the operating system's (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D30, `MemoryFileSystem`: a file is not
-    /// created in a directory that does not exist, a directory is neither
-    /// opened as a file nor removed as one, each with SQLCODE -915; the
-    /// root always exists; a file read-only refuses a new size.
+    /// Verifies: [DESIGN] RULES.md D30, `MemoryFileSystem`. A file is not
+    /// created in a directory that does not exist, and a directory is
+    /// neither opened as a file nor removed as one, each with SQLCODE -915.
+    /// The root always exists. A file read-only refuses a new size.
     #[test]
     fn directories_are_not_files() {
         let fs = MemoryFileSystem::new();
@@ -297,12 +297,12 @@ mod tests {
         assert_eq!(code(fs.open(Path::new("/d/f"), OpenMode::ReadOnly).unwrap().set_size(4)), Some(Code::Io));
     }
 
-    /// Verifies: [DESIGN] RULES.md D56: within a budget, a file's bytes are
-    /// reserved, held by what and its path: room held ahead, or a size set,
-    /// is refused past the limit with SQLCODE -918, the file left as it
-    /// was; a write within the room takes no more, one past it is counted
-    /// even past the limit; a smaller size, and the file removed and
-    /// closed, give them back.
+    /// Verifies: [DESIGN] RULES.md D56. Within a budget, a file's bytes are
+    /// reserved, held by what and its path. Room held ahead, or a size set,
+    /// is refused past the limit with SQLCODE -918, and the file is left as
+    /// it was. A write within the room takes no more, and one past it is
+    /// counted even past the limit. A smaller size gives bytes back, and so
+    /// does the file removed and closed.
     #[test]
     fn files_are_reserved_of_a_budget() {
         let budget = MemoryBudget::new(100);
@@ -358,9 +358,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D56, `FileSystem::create_dir_durably`:
-    /// each directory made is synced in its parent, and none that was there
-    /// before; made again, nothing is synced.
+    /// Verifies: [DESIGN] RULES.md D56, `FileSystem::create_dir_durably`.
+    /// Each directory made is synced in its parent, and none that was there
+    /// before. Made again, nothing is synced.
     #[test]
     fn directories_made_are_synced_in_their_parents() {
         let fs = Noting::default();

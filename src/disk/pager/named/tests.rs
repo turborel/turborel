@@ -1,4 +1,4 @@
-//! Unit tests of what a durable pager file's pages name: their encodings
+//! Unit tests of what a durable pager file's pages name, their encodings
 //! and their checksum's key, as both change (RULES.md R-TEST-1, R-TEST-2).
 
 use std::path::Path;
@@ -12,7 +12,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::hash::{Digest, HashFunction, HashId, MAX_KEY_NAME, key_field, read_key_field, verifier_of};
 
-/// An encoding, near enough: adds `id` to every byte.
+/// An encoding, near enough, that adds `id` to every byte.
 pub(in crate::disk::pager) struct Shift(pub(in crate::disk::pager) u32);
 
 impl Encoding for Shift {
@@ -40,9 +40,9 @@ pub(in crate::disk::pager) fn shift(id: u32) -> Pipeline {
     Pipeline::new(vec![Arc::new(Shift(id))]).unwrap()
 }
 
-/// A keyed hash function, near enough: CRC-32 of the key's name and the
-/// bytes; keyed by any name beginning with `k`, or by those of a keyring
-/// given.
+/// A keyed hash function, near enough. It is CRC-32 of the key's name and
+/// the bytes, keyed by any name beginning with `k`, or by those of a
+/// keyring given.
 pub(in crate::disk::pager) struct Keyed {
     name: String,
     held: Option<Vec<String>>,
@@ -103,12 +103,12 @@ fn content(pager: &Pager, id: u64) -> std::result::Result<Vec<u8>, Code> {
     pager.read(PageId(id), &mut out).map(|()| out).map_err(|e| e.code)
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D48: a page names the pipeline it was
-/// written through: pages written before and after the file's pipeline
-/// changes read back as written, a page written again takes the new one,
-/// and the file reopened reads each page by what it names, refusing one
-/// naming an encoding it was not opened with (SQLCODE -910), the others
-/// read still; a scratch file's pipeline is its source's, not set.
+/// Verifies: [DESIGN] RULES.md D30, D48. A page names the pipeline it was
+/// written through. Pages written before and after the file's pipeline
+/// changes read back as written, and a page written again takes the new
+/// one. The file reopened reads each page by what it names. It refuses one
+/// naming an encoding it was not opened with (SQLCODE -910), and still
+/// reads the others. A scratch file's pipeline is its source's, not set.
 #[test]
 fn pages_name_the_pipeline_they_were_written_through() {
     let (fs, path) = (MemoryFileSystem::new(), Path::new("/named"));
@@ -141,13 +141,13 @@ fn pages_name_the_pipeline_they_were_written_through() {
     assert_eq!(scratch.set_pipeline(Pipeline::none()).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D48: a keyed function names its key
-/// in each page's trailer, the header and the meta slots: pages checksummed
-/// under one key read back once the file is keyed by another, the file
+/// Verifies: [DESIGN] RULES.md D30, D48. A keyed function names its key
+/// in each page's trailer, the header and the meta slots. Pages checksummed
+/// under one key read back once the file is keyed by another. The file
 /// reopened keyed by either verifies them all, its header by the key it
-/// was made with, and a page naming a key the function cannot take is
-/// refused (SQLCODE -910); the file is keyed again only by its own
-/// function, keyed.
+/// was made with. A page naming a key the function cannot take is refused
+/// (SQLCODE -910). The file is keyed again only by its own function,
+/// keyed.
 #[test]
 fn pages_keep_the_key_their_checksums_were_made_with() {
     let (fs, path) = (MemoryFileSystem::new(), Path::new("/keyed"));
@@ -173,11 +173,11 @@ fn pages_keep_the_key_their_checksums_were_made_with() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a key name's field holds the name,
-/// at most `MAX_KEY_NAME` bytes, read back as written, none as empty; one
-/// claiming more is malformed; a function not keyed verifies with itself
-/// whatever the name, a keyed one with itself for its own name and keyed
-/// anew for another.
+/// Verifies: [DESIGN] RULES.md D30. A key name's field holds the name, at
+/// most `MAX_KEY_NAME` bytes, read back as written, and none as empty. One
+/// claiming more is malformed. A function not keyed verifies with itself
+/// whatever the name. A keyed one verifies with itself for its own name,
+/// and keyed anew for another.
 #[test]
 fn key_names_are_recorded_and_read_back() {
     assert_eq!(read_key_field(&key_field(Some("payroll")), 0), Some("payroll"));

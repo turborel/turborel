@@ -1,14 +1,15 @@
-//! \[DESIGN\] The pager's free list (RULES.md D30), in memory: the free pages
-//! as runs of consecutive pages, merged when they touch, and the number of
-//! pages in the file. It does no I/O; the pager persists it on trunk pages
-//! at `sync` and loads it on open.
+//! \[DESIGN\] The pager's free list (RULES.md D30), in memory. It holds the
+//! free pages as runs of consecutive pages, merged when they touch, and the
+//! number of pages in the file. It does no I/O. The pager persists it on
+//! trunk pages at `sync` and loads it on open.
 //!
 //! Allocation uses free pages before it grows the file, so the file stays
-//! as small as its content allows, and prefers consecutive pages, so
-//! overflowing content is read with few, large reads: the smallest free run
-//! that holds the request; failing that, if the free pages hold it, free
-//! runs largest first; failing that, every free run, the one at the end of
-//! the file (if there is one) last and grown, so the new pages continue it.
+//! as small as its content allows. It prefers consecutive pages, so
+//! overflowing content is read with few, large reads. It takes the smallest
+//! free run that holds the request. Failing that, if the free pages hold
+//! it, it takes free runs largest first. Failing that, it takes every free
+//! run, the one at the end of the file (if there is one) last and grown, so
+//! the new pages continue it.
 //!
 //! The runs are kept by size too, and their pages counted as they change,
 //! so the smallest run that holds a request is found, and the free pages
@@ -70,15 +71,15 @@ impl FreeList {
         self.runs.iter().map(|(&start, &count)| Extent { start: PageId(start), count }).collect()
     }
 
-    /// The free runs a record lists: all but the one that ends the file,
-    /// which `sync` cuts instead.
+    /// The free runs a record lists. That is all but the one that ends the
+    /// file, which `sync` cuts instead.
     pub(super) fn runs_recorded(&self) -> usize {
         let ends = self.runs.iter().next_back().is_some_and(|(&start, &count)| start.saturating_add(count) == self.pages);
         self.runs.len().saturating_sub(usize::from(ends))
     }
 
-    /// Whether page `id` is free: of the tests, as the pager checks a page
-    /// by its bit (`in_use.rs`).
+    /// Whether page `id` is free. Only tests ask, because the pager checks a
+    /// page by its bit (`in_use.rs`).
     #[cfg(test)]
     fn is_free(&self, id: u64) -> bool {
         self.runs.range(..=id).next_back().is_some_and(|(&start, &count)| id < start.saturating_add(count))
@@ -108,7 +109,7 @@ impl FreeList {
         self.changed = changed;
     }
 
-    /// Takes `n` pages: consecutive where it can.
+    /// Takes `n` pages, consecutive where it can.
     pub(super) fn allocate(&mut self, n: u64) -> Vec<Extent> {
         if n == 0 {
             return Vec::new();
@@ -159,7 +160,7 @@ impl FreeList {
     /// # Errors
     ///
     /// Why, if an extent is empty, reaches past the file, or overlaps a
-    /// page already free; nothing is freed then.
+    /// page already free. Nothing is freed then.
     pub(super) fn free(&mut self, extents: &[Extent]) -> Result<(), String> {
         self.check(extents)?;
         for e in extents {
@@ -169,11 +170,11 @@ impl FreeList {
         Ok(())
     }
 
-    /// Whether `free` would free `extents`: each within the file, none
-    /// overlapping a free page or another of them. Checked before any is
-    /// freed, so a refusal frees nothing, with no copy of the list made:
-    /// a copy costs a pass over every free run, at each page a delete
-    /// frees (RULES.md D30).
+    /// Whether `free` would free `extents`. Each must be within the file,
+    /// and none may overlap a free page or another of them. It is checked
+    /// before any is freed, so a refusal frees nothing, and no copy of the
+    /// list is made. A copy costs a pass over every free run, at each page
+    /// a delete frees (RULES.md D30).
     ///
     /// # Errors
     ///
@@ -232,9 +233,9 @@ impl FreeList {
         Some(Extent { start: PageId(start), count })
     }
 
-    /// Ends what `take_trailing` began: if `run` still ends the file, the
-    /// file now ends where it starts; otherwise (pages were allocated past
-    /// it meanwhile) it is free again.
+    /// Ends what `take_trailing` began. If `run` still ends the file, the
+    /// file now ends where it starts. Otherwise pages were allocated past
+    /// it meanwhile, and it is free again.
     pub(super) fn release_trailing(&mut self, run: Extent) {
         self.changed = true;
         if run.start.0.saturating_add(run.count) == self.pages {
@@ -257,7 +258,7 @@ impl FreeList {
     }
 }
 
-// Unit tests: allocation and freeing, which do no I/O (RULES.md R-TEST-1).
+// Unit tests of allocation and freeing, which do no I/O (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,10 +267,10 @@ mod tests {
         Extent { start: PageId(start), count }
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, free list: with no free pages, pages
-    /// come from the end of the file; freed pages merge with touching runs,
-    /// before and after; the smallest run that fits is used, and what is
-    /// left of it stays free.
+    /// Verifies: [DESIGN] RULES.md D30, free list. With no free pages,
+    /// pages come from the end of the file. Freed pages merge with touching
+    /// runs, before and after. The smallest run that fits is used, and what
+    /// is left of it stays free.
     #[test]
     fn allocation_prefers_the_smallest_run_that_fits() {
         let mut f = FreeList::new(0);
@@ -289,11 +290,11 @@ mod tests {
         assert!(g.is_free(3) && !g.is_free(5) && !g.is_free(0));
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, free list: a request no run holds is
-    /// made of free runs, largest first, while the free pages hold it, even
-    /// with a free run at the end of the file; when they do not, every free
-    /// run is used, the one at the end last and grown, so the file grows
-    /// only by what no free page could hold.
+    /// Verifies: [DESIGN] RULES.md D30, free list. A request no run holds
+    /// is made of free runs, largest first, while the free pages hold it,
+    /// even with a free run at the end of the file. When they do not, every
+    /// free run is used, the one at the end last and grown, so the file
+    /// grows only by what no free page could hold.
     #[test]
     fn large_requests_grow_the_last_run_or_gather_large_runs() {
         let mut f = FreeList::new(30);
@@ -311,10 +312,10 @@ mod tests {
         assert_eq!((g.runs(), g.pages()), (vec![], 53), "every free page used first");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1122, free list: of runs of one size that
-    /// fit, the first is taken; through frees that merge runs, takes that
-    /// split them and the run that ends the file taken and released, the
-    /// runs by size and the free pages counted stay those of the runs.
+    /// Verifies: [DESIGN] RULES.md D1122, free list. Of runs of one size
+    /// that fit, the first is taken. Through frees that merge runs, takes
+    /// that split them, and the run that ends the file taken and released,
+    /// the runs by size and the free pages counted stay those of the runs.
     #[test]
     fn runs_kept_by_size_stay_the_runs() {
         let mut f = FreeList::new(64);
@@ -337,12 +338,12 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, free list: freeing an empty extent,
-    /// one past the end of the file, or one overlapping a free page (a double
-    /// free, from before or after) is refused and frees nothing; the free
-    /// run that ends the file is taken while the file is cut, then the file
-    /// ends at its start, unless pages were allocated past it meanwhile, when
-    /// it is free again; growing adds free pages.
+    /// Verifies: [DESIGN] RULES.md D30, free list. Freeing an empty extent,
+    /// one past the end of the file, or one overlapping a free page (a
+    /// double free, from before or after) is refused and frees nothing. The
+    /// free run that ends the file is taken while the file is cut, and then
+    /// the file ends at its start. If pages were allocated past it
+    /// meanwhile, it is free again instead. Growing adds free pages.
     #[test]
     fn invalid_frees_are_refused_and_the_end_is_trimmed() {
         let mut f = FreeList::new(10);
@@ -367,11 +368,11 @@ mod tests {
         assert_eq!(f.pages(), 7, "never shrinks");
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, free list: extents of one call that
+    /// Verifies: [DESIGN] RULES.md D30, free list. Extents of one call that
     /// overlap each other, though no free page, are refused before any is
-    /// freed, in either order; extents of one call that touch are freed
-    /// and merged. A regression test: the check made without a copy of the
-    /// list must still free nothing on a refusal.
+    /// freed, in either order. Extents of one call that touch are freed and
+    /// merged. This is a regression test, because the check made without a
+    /// copy of the list must still free nothing on a refusal.
     #[test]
     fn a_call_freeing_a_page_twice_frees_nothing() {
         let mut f = FreeList::new(10);
