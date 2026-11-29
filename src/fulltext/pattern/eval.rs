@@ -102,8 +102,9 @@ fn unexpanded() -> SqlError {
 /// SQLCODE -910 for a thesaurus expansion, or past the depth an expanded
 /// pattern can reach.
 fn compile(pattern: &Pattern, leaves: &mut Vec<Leaf>, depth: usize) -> Result<Node> {
-    if depth > MAX_DEPTH.saturating_add(EXPANSION_DEPTH) {
-        return Err(SqlError::new(Code::Api, format!("[DESIGN] a search pattern may nest at most {MAX_DEPTH} deep")));
+    let most = MAX_DEPTH.saturating_add(EXPANSION_DEPTH);
+    if depth > most {
+        return Err(SqlError::new(Code::Api, format!("[DESIGN] an expanded search pattern may nest at most {most} deep")));
     }
     let deeper = depth.saturating_add(1);
     Ok(match pattern {
