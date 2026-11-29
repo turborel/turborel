@@ -239,7 +239,8 @@ mod tests {
     #[test]
     fn the_limits_are_the_settings_told() {
         let limits = Limits::default();
-        assert_eq!((limits.processes(), limits.timeout()), (4, Some(Duration::from_millis(DEFAULT_CALL_TIMEOUT_MS))));
+        let default = usize::try_from(DEFAULT_PROCESSES).unwrap();
+        assert_eq!((limits.processes(), limits.timeout()), (default, Some(Duration::from_millis(DEFAULT_CALL_TIMEOUT_MS))));
         assert_eq!(limits.start_timeout(), Some(Duration::from_millis(LEAST_START_MS)));
         let long = LEAST_START_MS.saturating_mul(2);
         limits.tell(&Told { timeout_ms: long, ..Told::default() });
