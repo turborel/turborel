@@ -1,10 +1,11 @@
 //! \[DESIGN\] (RULES.md D31, D360) The values of a frozen row group's
 //! column at positions, ascending, as a scan gives the rows of a run the
 //! tree shadows some of, or those its conditions kept
-//! (`engine/columns/judged.rs`): of each chunk, positions one after
-//! another read as a run, positions dense in their span by decoding the
-//! span whole, and the rest each read alone (`packed::dense`), so a scan
-//! that kept one row in a hundred decodes about one value in a hundred.
+//! (`engine/columns/judged.rs`). Of each chunk, positions one after
+//! another are read as a run, and positions dense in their span by
+//! decoding the span whole. The rest are each read alone (`packed::dense`),
+//! so a scan that kept one row in a hundred decodes about one value in a
+//! hundred.
 
 use super::super::group::{Group, Seal, Zone};
 use super::super::packed::dense;
@@ -18,8 +19,8 @@ use crate::storage::{Column, Datetimes, Floats, Ints, Mask, Texts};
 use crate::value::{DataType, Value};
 
 /// \[DESIGN\] Column `c`, of type `t`, of the rows at `positions` of
-/// `group`, ascending: as integers, approximate numbers, datetimes, truth
-/// values or text if it is of them, else as values.
+/// `group`, ascending. It is read as integers, approximate numbers,
+/// datetimes, truth values or text if it is of them, else as values.
 ///
 /// # Errors
 ///
@@ -83,9 +84,9 @@ pub fn datetimes_at<S: Seal>(
 
 /// \[DESIGN\] The values of column `column`, of type `t`, of the rows at
 /// `positions` of `group`, in increasing order, as integers, as `ints`
-/// gives those of a run: each chunk's span from the first position asked
-/// of it to the last decoded at once, and those asked taken of it, if they
-/// are dense in it, else each read alone (`words_of`).
+/// gives those of a run. Each chunk's span from the first position asked
+/// of it to the last is decoded at once, and those asked taken of it, if
+/// they are dense in it. Else each is read alone (`words_of`).
 ///
 /// # Errors
 ///
@@ -143,10 +144,10 @@ fn words_at<S: Seal>(
 
 /// \[DESIGN\] (RULES.md D360) The 8-byte fields at `these`, ascending, of a
 /// chunk whose first row is `first`, pushed to `units` and whether each is
-/// null to `nulls`: of positions one after another, read as a run; of
-/// positions dense in their span (`packed::dense`), the span decoded whole
-/// into `span` and those asked taken of it; else each read alone, so a
-/// scan that kept few rows of a chunk unpacks no others. Of a chunk of
+/// null to `nulls`. Positions one after another are read as a run. Of
+/// positions dense in their span (`packed::dense`), the span is decoded
+/// whole into `span` and those asked taken of it. Else each is read alone,
+/// so a scan that kept few rows of a chunk unpacks no others. Of a chunk of
 /// runs, positions not one after another are read along its runs, which
 /// are unpacked into `unpacked` where the positions are dense among them
 /// and not among the rows (`Chunk::ints_among`, RULES.md D1340). None if
@@ -199,10 +200,10 @@ fn asked_of<'z, 'p>(zones: &'z [Zone], positions: &'p [u32]) -> impl Iterator<It
 
 /// \[DESIGN\] (RULES.md D1252, D1316) The values of column `column`, of
 /// type `t`, of the rows at `positions` of `group`, in increasing order,
-/// as text, as `texts` gives those of a run: each chunk's rows asked
-/// gathered into one vector of octets, a dictionary asked for fewer rows
-/// than it has entries giving only the entries those rows read
-/// (`texts::Gathered`).
+/// as text, as `texts` gives those of a run. Each chunk's rows asked are
+/// gathered into one vector of octets (`texts::Gathered`). A dictionary
+/// asked for fewer rows than it has entries gives only the entries those
+/// rows read.
 ///
 /// # Errors
 ///
