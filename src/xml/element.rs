@@ -6,6 +6,8 @@
 //! and nodes to copy. The element is built from them with `Builder`, each
 //! node copied by the tree's links, so nothing recurses (RULES.md D106).
 
+use std::collections::HashSet;
+
 use super::sequence::{Item, Node, Sequence};
 use super::tree::{Annotation, Binding, Builder, ElementStart, Kind, NodeId, QName, Specified, Tree, XML_PREFIX};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -168,8 +170,10 @@ pub fn element(mut name: QName, mut attributes: Vec<Specified>, content: &[&Sequ
             Piece::Copy(tree, id) => children.push(Child::Copy(tree, id)),
         }
     }
-    for (i, a) in attributes.iter().enumerate() {
-        if attributes.iter().skip(i.saturating_add(1)).any(|b| b.name.same(&a.name)) {
+    // One pass, each expanded name kept once, as `QName::same` compares.
+    let mut seen = HashSet::with_capacity(attributes.len());
+    for a in &attributes {
+        if !seen.insert((a.name.uri.as_deref(), &*a.name.local)) {
             return Err(xquery_error(&format!("two attributes are named {}", a.name.local), "err:XQDY0025"));
         }
     }
