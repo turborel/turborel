@@ -155,7 +155,7 @@ record before it durable too, the change of the setting made under NONE
 among them.
 
 ```sql
-SET DATABASE LOG.DURABILITY = 'FULL'
+SET DATABASE LOG.DURABILITY = 'FULL';
 ```
 
 A replicated database's log is its node's, synced before the node
@@ -272,10 +272,12 @@ JOBS.POLICY says how this work is done.
   due.
 - MANUAL does it only when the program embedding the database asks.
 
-A change takes effect at once.
+A change takes effect at once. SET DATABASE runs outside a transaction,
+so COMMIT first ends the one the query of FILES began.
 
 ```sql
-SET DATABASE JOBS.POLICY = 'PAUSED'
+COMMIT;
+SET DATABASE JOBS.POLICY = 'PAUSED';
 ```
 
 A table's statistics are gathered from every row of a table of up to

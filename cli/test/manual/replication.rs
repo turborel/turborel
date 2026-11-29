@@ -63,10 +63,13 @@ fn connected(db: &Database) -> Option<usize> {
 /// Whether `done` comes true within thirty seconds.
 fn eventually(done: impl Fn() -> bool) -> bool {
     let began = Instant::now();
-    while began.elapsed() < Duration::from_secs(30) && !done() {
+    while began.elapsed() < Duration::from_secs(30) {
+        if done() {
+            return true;
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
-    done()
+    false
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D57. The examples of the
