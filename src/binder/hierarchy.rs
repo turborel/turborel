@@ -82,16 +82,21 @@ pub fn family_in(db: &State, plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
 }
 
 /// The tables a UNION ALL that `family_plan` made reads, in its order. Its
-/// own scan's comes first, then each subtable's under its projection.
+/// own scan's comes first, then each subtable's under its projection. The
+/// UNION ALL is walked down its left operands in a loop, not by recursion,
+/// as a hierarchy may have any number of subtables (RULES.md R-CF-6).
 fn family_tables(plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
-    if let LogicalPlan::Scan { table, .. } = plan {
-        return Some(vec![table.clone()]);
+    let mut tables = Vec::new();
+    let mut at = plan;
+    while let LogicalPlan::SetOp { op: SetOp::Union, all: true, compared: None, left, right } = at {
+        let LogicalPlan::Project { input, .. } = &**right else { return None };
+        let LogicalPlan::Scan { table, .. } = &**input else { return None };
+        tables.push(table.clone());
+        at = left;
     }
-    let LogicalPlan::SetOp { op: SetOp::Union, all: true, compared: None, left, right } = plan else { return None };
-    let LogicalPlan::Project { input, .. } = &**right else { return None };
-    let LogicalPlan::Scan { table, .. } = &**input else { return None };
-    let mut tables = family_tables(left)?;
+    let LogicalPlan::Scan { table, .. } = at else { return None };
     tables.push(table.clone());
+    tables.reverse();
     Some(tables)
 }
 
@@ -106,11 +111,17 @@ pub fn member_plan(plan: LogicalPlan, members: &[QualifiedName], k: usize) -> Lo
     plan.map_inputs(|input| member_plan(input, members, k))
 }
 
-/// Arm `k` of the `n` of a UNION ALL `family_plan` made.
-fn arm(plan: LogicalPlan, n: usize, k: usize) -> LogicalPlan {
-    let LogicalPlan::SetOp { left, right, .. } = plan else { return plan };
-    if n < 2 {
-        return LogicalPlan::SetOp { op: SetOp::Union, all: true, compared: None, left, right };
+/// Arm `k` of the `n` of a UNION ALL `family_plan` made. It is found down
+/// the left operands in a loop, not by recursion (RULES.md R-CF-6).
+fn arm(mut plan: LogicalPlan, mut n: usize, k: usize) -> LogicalPlan {
+    loop {
+        let LogicalPlan::SetOp { left, right, .. } = plan else { return plan };
+        if n < 2 {
+            return LogicalPlan::SetOp { op: SetOp::Union, all: true, compared: None, left, right };
+        }
+        if k.saturating_add(1) == n {
+            return *right;
+        }
+        (plan, n) = (*left, n.saturating_sub(1));
     }
-    if k.saturating_add(1) == n { *right } else { arm(*left, n.saturating_sub(1), k) }
 }
