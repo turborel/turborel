@@ -3523,12 +3523,15 @@ everywhere.
 
 The binding is turborel's own crate, `turborel-jemalloc` (`jemalloc/`),
 not a third party's, so nothing the build needs can be withdrawn or
-changed by anyone else. It holds jemalloc 5.3.0's release source in
-`jemalloc/vendor/`, from the release's tarball `jemalloc-5.3.0.tar.bz2`,
+changed by anyone else. It holds jemalloc 5.4.0's release source in
+`jemalloc/vendor/`, from the tarball `jemalloc-5.4.0.tar.bz2` of the
+release tagged 5.4.0 (commit `7a34f18502e7b222724097cdcd499b437d189acc`),
 whose SHA-256 is
-`2db82d1e7119df3e71b7640219b6dfe84789bc0537983c3b7ac4f7189aecfeaa` as
-published. The tarball carries a generated configure, so the build needs
-no autoconf. It is trimmed to what building the static library needs,
+`200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d` as the
+release publishes it. The tarball carries a generated configure, so the
+build needs no autoconf. 5.3.0 was tried first. It handed the pages of
+the analytical statements' large buffers back to the system and faulted
+them in again in every statement, and 5.4.0 keeps them. It is trimmed to what building the static library needs,
 and keeps jemalloc's `COPYING`, the BSD-2-Clause license. Its files are
 jemalloc's as released, unchanged, and a new version replaces the tree
 whole.
@@ -3573,7 +3576,7 @@ allocations independently, in the paths that make them, and that work is
 what every build gains from.
 
 R-SAFE-4 records four dependencies, each in `turboreld` alone and none in a
-library crate. jemalloc 5.3.0 (BSD-2-Clause) is vendored and reviewed as
+library crate. jemalloc 5.4.0 (BSD-2-Clause) is vendored and reviewed as
 the source in the tree, bound by turborel's own code, and the default.
 mimalloc 0.1.52 (MIT) with libmimalloc-sys 0.1.49 builds mimalloc's C
 sources with cc. snmalloc-rs 0.7.6 (MIT) with snmalloc-sys 0.7.6 builds

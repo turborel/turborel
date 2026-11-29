@@ -18,7 +18,7 @@ const VENDOR: &str = "vendor";
 /// jemalloc's version as its configure takes it, the release tag's
 /// commit, so configure never asks git: the vendored tree sits inside
 /// turborel's repository, whose tags are not jemalloc's.
-const VERSION: &str = "5.3.0-0-g54eaed1d8b56b1aa528be3bdd1877e59c56fa90c";
+const VERSION: &str = "5.4.0-0-g7a34f18502e7b222724097cdcd499b437d189acc";
 /// The prefix of jemalloc's public functions, `_tr_je_mallocx` and so on.
 const PREFIX: &str = "_tr_je_";
 /// The namespace of jemalloc's internal symbols.
@@ -54,6 +54,11 @@ fn main() -> Result<(), String> {
     let out = PathBuf::from(var("OUT_DIR")?);
     let source = PathBuf::from(var("CARGO_MANIFEST_DIR")?).join(VENDOR);
     let build = out.join("build");
+    // Each build starts empty: make's records of an earlier build name the
+    // headers of the source it was made of, which a new version may lack.
+    if build.exists() {
+        std::fs::remove_dir_all(&build).map_err(|e| format!("cannot empty {}: {e}", build.display()))?;
+    }
     std::fs::create_dir_all(&build).map_err(|e| format!("cannot make {}: {e}", build.display()))?;
     configure(&source, &build)?;
     make(&build)?;
