@@ -1,24 +1,24 @@
 //! \[EXTENSION\] [P1 §4.1, Fig. 5] The seven orientations of an edge
-//! pattern: each one's full form, its abbreviation, and the edges it
-//! matches, as one table.
+//! pattern. Each one's full form, its abbreviation, and the edges it
+//! matches are in one table.
 
 /// [P1 Fig. 5] Which edges an edge pattern matches, and which way it
 /// walks them from the node before it to the node after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Orientation {
-    /// `<-[ ]-`, `<-`: a directed edge, pointing left.
+    /// `<-[ ]-`, `<-`. It matches a directed edge, pointing left.
     Left,
-    /// `~[ ]~`, `~`: an undirected edge.
+    /// `~[ ]~`, `~`. It matches an undirected edge.
     Undirected,
-    /// `-[ ]->`, `->`: a directed edge, pointing right.
+    /// `-[ ]->`, `->`. It matches a directed edge, pointing right.
     Right,
-    /// `<~[ ]~`, `<~`: pointing left, or undirected.
+    /// `<~[ ]~`, `<~`. It matches an edge pointing left, or undirected.
     LeftOrUndirected,
-    /// `~[ ]~>`, `~>`: undirected, or pointing right.
+    /// `~[ ]~>`, `~>`. It matches an edge undirected, or pointing right.
     UndirectedOrRight,
-    /// `<-[ ]->`, `<->`: pointing left or right.
+    /// `<-[ ]->`, `<->`. It matches an edge pointing left or right.
     LeftOrRight,
-    /// `-[ ]-`, `-`: pointing left, undirected or pointing right.
+    /// `-[ ]-`, `-`. It matches an edge pointing left, undirected or pointing right.
     Any,
 }
 
@@ -60,8 +60,8 @@ pub const ORIENTATIONS: [OrientationForm; 7] = [
     row(Orientation::Any, ("-[", "]-", "-"), (true, true, true)),
 ];
 
-/// A row of the table: the orientation, its forms (opening, closing,
-/// abbreviation), and whether it matches (left, undirected, right).
+/// A row of the table. It holds the orientation, its forms (opening,
+/// closing, abbreviation), and whether it matches (left, undirected, right).
 const fn row(orientation: Orientation, forms: (&'static str, &'static str, &'static str), ways: (bool, bool, bool)) -> OrientationForm {
     OrientationForm {
         orientation,
@@ -93,8 +93,8 @@ impl Orientation {
         self.form().directions
     }
 
-    /// The orientation matching what it does walked the other way: of a
-    /// pattern read from its end, as a search may.
+    /// The orientation matching what it does walked the other way. It is
+    /// that of a pattern read from its end, as a search may read it.
     #[must_use]
     pub fn reversed(self) -> Orientation {
         match self {

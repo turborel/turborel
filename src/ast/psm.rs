@@ -54,9 +54,9 @@ pub struct CompoundStatement {
     /// ATOMIC was written; NOT ATOMIC is the default \[SR5\].
     pub atomic: bool,
     /// [ISO/IEC 9075-14:2006 draft §15.1] DECLARE's `<XML lexically scoped
-    /// options>`, if written: their scope is the compound statement.
+    /// options>`, if written. Their scope is the compound statement.
     pub options: Option<super::LexicallyScopedOptions>,
-    /// The `<local declaration>`s, in order: variables and conditions.
+    /// The `<local declaration>`s, in order. They declare variables and conditions.
     pub declarations: Vec<LocalDeclaration>,
     /// The `<declare cursor>`s of its `<local cursor declaration list>`.
     pub cursors: Vec<LocalCursor>,
@@ -135,7 +135,7 @@ pub enum HandlerType {
 /// [ISO/IEC 9075-4:2006 draft §14.2] `<condition value>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConditionValue {
-    /// `<sqlstate value>`: its `<character string literal>`.
+    /// `<sqlstate value>`. It holds its `<character string literal>`.
     Sqlstate(String),
     /// A `<condition name>`.
     Name(String),
@@ -156,7 +156,7 @@ pub struct HandlerDeclaration {
     pub kind: HandlerType,
     /// The `<condition value list>`, each with where it is written.
     pub conditions: Vec<(ConditionValue, usize)>,
-    /// The `<handler action>`: an `<SQL procedure statement>`.
+    /// The `<handler action>`. It is an `<SQL procedure statement>`.
     pub action: Box<SqlStatement>,
     /// \[DESIGN\] Where its `<handler action>` begins (RULES.md D1003).
     pub action_at: usize,
@@ -168,9 +168,9 @@ pub struct HandlerDeclaration {
 /// `<singleton variable assignment>` | `<multiple variable assignment>`
 #[derive(Debug, Clone)]
 pub struct Assignment {
-    /// Each `<assignment target>`: one of a `<singleton variable
-    /// assignment>`, of a `<multiple variable assignment>` one or more
-    /// (Feature P006).
+    /// Each `<assignment target>`. A `<singleton variable assignment>` has
+    /// one, and a `<multiple variable assignment>` one or more (Feature
+    /// P006).
     pub targets: Vec<AssignmentTarget>,
     /// The `<assignment source>`, or the `<assigned row>` of a `<multiple
     /// variable assignment>`.
@@ -184,9 +184,9 @@ pub struct Assignment {
 /// which the binder tells apart by the type of each part.
 #[derive(Debug, Clone)]
 pub struct AssignmentTarget {
-    /// The `<target specification>`: an SQL variable, an SQL parameter, a
-    /// new transition variable's column, or an element of an array one of
-    /// them holds.
+    /// The `<target specification>`. It is an SQL variable, an SQL
+    /// parameter, a new transition variable's column, or an element of an
+    /// array one of them holds.
     pub target: ParameterSpecification,
     /// Of a `<modified field reference>` or a `<mutator reference>`, each
     /// `<field name>` or `<method name>` after the target, the outermost
@@ -204,7 +204,7 @@ pub enum AssignmentSource {
     /// written.
     Null(usize),
     /// The `<assigned row>` of a `<multiple variable assignment>`, a
-    /// `<contextually typed row value expression>`: a row value
+    /// `<contextually typed row value expression>`. It is a row value
     /// constructor's elements, or one subquery of a row.
     Row(RowValue, usize),
 }
@@ -258,8 +258,8 @@ pub enum Iteration {
     Loop,
     /// [§14.11] WHILE `<search condition>` DO: while it is true.
     While(SearchCondition),
-    /// [§14.12] REPEAT ... UNTIL `<search condition>`: until it is true,
-    /// read after each time.
+    /// [§14.12] REPEAT ... UNTIL `<search condition>`. It repeats until the
+    /// condition is true, read after each time.
     Repeat(SearchCondition),
 }
 
@@ -326,16 +326,16 @@ pub struct SignalStatement {
     pub resignal: bool,
     /// The `<signal value>`; of SIGNAL always one.
     pub value: Option<SignalValue>,
-    /// Each `<signal information item>`: a `<condition information item
-    /// name>` and its `<simple value specification>`.
+    /// Each `<signal information item>`. It is a `<condition information
+    /// item name>` and its `<simple value specification>`.
     pub items: Vec<(ConditionItem, ValueExpression)>,
     /// Where SIGNAL or RESIGNAL is written.
     pub at: usize,
 }
 
 impl CompoundStatement {
-    /// Each statement it holds directly: its handlers' actions, then its
-    /// statement list.
+    /// Each statement it holds directly. These are its handlers' actions,
+    /// then its statement list.
     pub fn statements(&self) -> impl Iterator<Item = &SqlStatement> {
         self.handlers.iter().map(|h| &*h.action).chain(&self.statements)
     }
@@ -355,9 +355,9 @@ impl ControlStatement {
     }
 }
 
-/// [ISO/IEC 9075-4:2006 draft §14.1] An `<SQL statement list>`: its
-/// statements, and \[DESIGN\] where each begins, which a debugger places
-/// a statement by (RULES.md D1003).
+/// [ISO/IEC 9075-4:2006 draft §14.1] An `<SQL statement list>`. It holds
+/// its statements, and \[DESIGN\] where each begins, which a debugger
+/// places a statement by (RULES.md D1003).
 #[derive(Debug, Clone, Default)]
 pub struct StatementList {
     statements: Vec<SqlStatement>,

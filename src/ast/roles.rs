@@ -31,8 +31,8 @@ pub enum RoleStatement {
     Grant {
         /// Each `<role granted>`, and where it begins.
         roles: Vec<(String, usize)>,
-        /// The `<grantee>`s: an `<authorization identifier>`, or none for
-        /// PUBLIC.
+        /// The `<grantee>`s. Each is an `<authorization identifier>`, or
+        /// none for PUBLIC.
         grantees: Vec<Option<String>>,
         /// WITH ADMIN OPTION was written.
         admin: bool,
@@ -43,8 +43,8 @@ pub enum RoleStatement {
     /// `<role revoked>` \[{, `<role revoked>`}...\] FROM `<grantee>` \[{,
     /// `<grantee>`}...\] \[GRANTED BY `<grantor>`\] `<drop behavior>`
     Revoke {
-        /// ADMIN OPTION FOR was written: the admin option goes, the role
-        /// stays granted.
+        /// ADMIN OPTION FOR was written. The admin option goes, and the
+        /// role stays granted.
         admin_option: bool,
         /// Each `<role revoked>`, and where it begins.
         roles: Vec<(String, usize)>,

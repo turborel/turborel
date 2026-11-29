@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §14.12] The `<merge statement>`: rows of a table
-//! updated, deleted or inserted from one source, each as the first of its
-//! WHEN clauses that applies to it says.
+//! [ISO/IEC 9075-2:2023 §14.12] The `<merge statement>`. It updates,
+//! deletes or inserts rows of a table from one source, each as the first
+//! of its WHEN clauses that applies to it says.
 
 use super::{ColumnName, Overriding, SearchCondition, SetClause, TableName, TableReference, ValuesRow};
 
@@ -11,8 +11,8 @@ use super::{ColumnName, Overriding, SearchCondition, SetClause, TableName, Table
 pub struct MergeStatement {
     /// The `<table name>` of the `<target table>` \[SR1\].
     pub target: TableName,
-    /// ONLY ( `<table name>` ) was written: of a typed table, its rows
-    /// that have no subrow in a proper subtable [GR6a i 1 A I].
+    /// ONLY ( `<table name>` ) was written. Of a typed table, it names its
+    /// rows that have no subrow in a proper subtable [GR6a i 1 A I].
     pub only: bool,
     /// The `<merge correlation name>`, if written, and where \[SR8a\].
     pub correlation: Option<(String, usize)>,
@@ -34,10 +34,10 @@ pub struct MergeStatement {
 
 /// \[EXTENSION\] `GRAPH_ALGO.<name> ( ... ) INTO PROPERTY <column>`
 /// `[ OF <table> [ ( <key column> ) ] ]` (RULES.md D145), a graph
-/// algorithm's result written as a property of the vertices [GS §18]: the
-/// MERGE that sets the column of each row whose key is a result row's
-/// vertex to its value, the column added first if the table has none of
-/// its name. Of a property graph named in place of the edges, the rows
+/// algorithm's result written as a property of the vertices [GS §18]. It
+/// is the MERGE that sets the column of each row whose key is a result
+/// row's vertex to its value. The column is added first if the table has
+/// none of its name. Of a property graph named in place of the edges, the rows
 /// are its vertex tables', each of the vertices its identities name, of
 /// every vertex table unless OF names one (`db/graphs/property.rs`).
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ pub struct IntoProperty {
     pub invocation: String,
     /// The table, as written, if OF names one.
     pub table: Option<String>,
-    /// The name the edges are written as, if they are a name: of a
+    /// The name the edges are written as, if they are a name. It may name a
     /// property graph, whose vertex tables the property is written to.
     pub graph: Option<TableName>,
     /// The column written.
@@ -128,10 +128,10 @@ pub struct MergeInsert {
     pub columns: Option<Vec<ColumnName>>,
     /// The `<override clause>`, if written \[SR18h\].
     pub overriding: Option<Overriding>,
-    /// The `<merge insert value list>`: each `<merge insert value
-    /// element>` a value expression, NULL, DEFAULT or another
-    /// `<contextually typed value specification>`, as a row of a `<table
-    /// value constructor>` is \[SR18b, SR18e\].
+    /// The `<merge insert value list>`. Each `<merge insert value
+    /// element>` is a value expression, NULL, DEFAULT or another
+    /// `<contextually typed value specification>`, as in a row of a `<table
+    /// value constructor>` \[SR18b, SR18e\].
     pub values: ValuesRow,
     /// Where INSERT begins.
     pub at: usize,

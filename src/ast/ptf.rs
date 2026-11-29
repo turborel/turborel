@@ -1,8 +1,8 @@
 //! Abstract syntax of polymorphic table functions [ISO/IEC 9075-2:2023
-//! §4.35.4] (Feature B200): the `<generic table parameter type>` and
-//! `<descriptor parameter type>` of their parameters, their `<returns
+//! §4.35.4] (Feature B200). It covers the `<generic table parameter type>`
+//! and `<descriptor parameter type>` of their parameters, their `<returns
 //! table type>` and `<polymorphic table function body>` [§11.60], and
-//! their invocation in a `<PTF derived table>` [§7.6], its `<table
+//! their invocation in a `<PTF derived table>` [§7.6], with its `<table
 //! argument>`s, `<descriptor argument>`s and `<co-partition clause>`
 //! [§10.4].
 
@@ -45,12 +45,13 @@ pub enum TableSemantics {
 }
 
 /// [§11.60] What a polymorphic table function's definition has that an
-/// SQL routine's has not: its `<returns table type>` and its
+/// SQL routine's has not. That is its `<returns table type>` and its
 /// `<polymorphic table function body>`.
 #[derive(Debug, Clone)]
 pub struct PtfDefinition {
-    /// Its `<table function column list>`, if written: each column's name,
-    /// type and where it begins; none of RETURNS ONLY PASS THROUGH.
+    /// Its `<table function column list>`, if written. It holds each
+    /// column's name, type and where it begins. RETURNS ONLY PASS THROUGH
+    /// has none.
     pub columns: Option<Vec<(String, TypeName, usize)>>,
     /// RETURNS ONLY PASS THROUGH.
     pub only_pass_through: bool,
@@ -67,22 +68,22 @@ pub struct PtfDefinition {
 }
 
 /// [§11.60 SR10e] An `<SQL parameter declaration>` of `<PTF private
-/// parameters>`: a name, a `<data type>` and a default.
+/// parameters>`. It has a name, a `<data type>` and a default.
 #[derive(Debug, Clone)]
 pub struct PrivateParameter {
     /// Its `<SQL parameter name>`.
     pub name: String,
     /// Its `<data type>`.
     pub data_type: TypeName,
-    /// Its `<parameter default>`, if written: its value expression, none
-    /// of NULL; and its text.
+    /// Its `<parameter default>`, if written. It holds its value
+    /// expression, none of NULL, and its text.
     pub default: Option<(Option<ValueExpression>, String)>,
     /// Where it begins in the statement.
     pub at: usize,
 }
 
-/// [§11.60] `<routine body>`: an `<SQL routine spec>`, or a `<polymorphic
-/// table function body>`.
+/// [§11.60] `<routine body>`. It is an `<SQL routine spec>`, or a
+/// `<polymorphic table function body>`.
 #[derive(Debug, Clone)]
 pub enum RoutineBody {
     /// The `<SQL procedure statement>` of an SQL routine.
@@ -108,8 +109,8 @@ impl RoutineBody {
 pub struct PtfTable {
     /// The `<routine invocation>`.
     pub invocation: PtfInvocation,
-    /// Its `<correlation name>`, if written: none of a function of RETURNS
-    /// ONLY PASS THROUGH \[SR7d\].
+    /// Its `<correlation name>`, if written. A function of RETURNS ONLY
+    /// PASS THROUGH has none \[SR7d\].
     pub correlation: Option<String>,
     /// Its `<derived column list>`, if written.
     pub columns: Option<Vec<String>>,
@@ -130,13 +131,13 @@ pub struct PtfInvocation {
     /// Of each argument, the `<SQL parameter name>` of its `<named
     /// argument specification>`, if it is one (Feature T524).
     pub names: Vec<Option<String>>,
-    /// Its `<co-partition clause>`: each `<co-partition specification>`'s
-    /// `<range variable>`s, each with where it begins.
+    /// Its `<co-partition clause>`. It holds each `<co-partition
+    /// specification>`'s `<range variable>`s, each with where it begins.
     pub copartition: Vec<Vec<(TableName, usize)>>,
     /// Where its name begins.
     pub at: usize,
     /// \[EXTENSION\] Whether the session took function calls as it was
-    /// read: of one the binder reads as a function's invocation.
+    /// read. It counts for one the binder reads as a function's invocation.
     pub extension: bool,
 }
 
@@ -198,8 +199,8 @@ pub enum PtfArgument {
     /// NULL, or DEFAULT, of a parameter of no default [§9.18 SR12e i 2];
     /// and where it is written.
     Null(usize),
-    /// A `<descriptor argument>`: DESCRIPTOR ( its columns ), or none of
-    /// CAST ( NULL AS DESCRIPTOR ); and where it begins.
+    /// A `<descriptor argument>`. It is DESCRIPTOR ( its columns ), or none
+    /// of CAST ( NULL AS DESCRIPTOR ), and where it begins.
     Descriptor(Option<Vec<DescriptorColumn>>, usize),
 }
 
@@ -225,10 +226,11 @@ pub struct TableArgument {
     pub columns: Option<Vec<String>>,
     /// Its `<table argument partitioning>`'s columns, if written.
     pub partition: Option<Vec<ColumnSpecification>>,
-    /// Its `<table argument pruning>`, if written: whether PRUNE WHEN EMPTY.
+    /// Its `<table argument pruning>`, if written. It is true for PRUNE WHEN EMPTY.
     pub prune: Option<bool>,
     /// Its `<table argument ordering>`'s columns, each with whether DESC
-    /// and its `<null ordering>`, if written: whether NULLS FIRST.
+    /// and its `<null ordering>`, if written. The ordering is true for
+    /// NULLS FIRST.
     pub order: Vec<(ColumnSpecification, bool, Option<bool>)>,
     /// Where it begins.
     pub at: usize,
@@ -237,7 +239,7 @@ pub struct TableArgument {
 /// [§10.4] `<table argument proper>`.
 #[derive(Debug, Clone)]
 pub enum TableArgumentProper {
-    /// TABLE ( `<table or query name>` ): its correlation name and column
+    /// TABLE ( `<table or query name>` ). Its correlation name and column
     /// list are the `<table argument>`'s, none of its own.
     Named(NamedTable),
     /// TABLE `<table subquery>`.

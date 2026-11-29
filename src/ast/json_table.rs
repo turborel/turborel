@@ -1,7 +1,7 @@
 //! Abstract syntax of `<JSON table>` [ISO/IEC 9075-2:2023 §7.11], a
-//! `<table primary>` [§7.6]: its `<JSON API common syntax>` with the path
-//! name of its row pattern, its columns, nested to any depth, its plan
-//! and its `<JSON table error behavior>`.
+//! `<table primary>` [§7.6]. It holds its `<JSON API common syntax>` with
+//! the path name of its row pattern, its columns, nested to any depth, its
+//! plan and its `<JSON table error behavior>`.
 //!
 //! A clause not written is none here; the binder applies the Syntax Rules
 //! that make one implicit. A column with a `<JSON representation>`, a
@@ -15,8 +15,8 @@ use crate::json::{QueryBehavior, Quotes, TableErrorBehavior, Wrapper};
 /// [§7.11] `<JSON table>` ::= JSON_TABLE ( `<JSON API common syntax>`
 /// `<JSON table columns clause>` \[`<JSON table plan clause>`\]
 /// \[`<JSON table error behavior>` ON ERROR\] ), then its `<correlation or
-/// recognition>` [§7.6]: \[AS\] `<correlation name>` \[(`<derived column
-/// list>`)\].
+/// recognition>` [§7.6], which is \[AS\] `<correlation name>` \[(`<derived
+/// column list>`)\].
 #[derive(Debug, Clone)]
 pub struct JsonTable {
     /// The `<JSON API common syntax>`.
@@ -62,7 +62,7 @@ pub struct JsonTableNamed {
 /// [§7.11] What a named column of a `<JSON table>` is.
 #[derive(Debug, Clone)]
 pub enum JsonTableColumnKind {
-    /// `<JSON table ordinality column definition>`: FOR ORDINALITY.
+    /// `<JSON table ordinality column definition>`. It is FOR ORDINALITY.
     Ordinality,
     /// `<JSON table regular column definition>`.
     Regular {
@@ -101,7 +101,7 @@ pub struct JsonTableFormatted {
 }
 
 /// [§7.11] A `<JSON path specification>` of a column or of nested
-/// columns: its text and where it is written.
+/// columns. It holds its text and where it is written.
 #[derive(Debug, Clone)]
 pub struct JsonTablePath {
     /// The value of the `<character string literal>`.
@@ -127,9 +127,9 @@ pub struct JsonTableNested {
 /// [§7.11] `<JSON table plan clause>`.
 #[derive(Debug, Clone)]
 pub enum JsonTablePlanClause {
-    /// `<JSON table specific plan>`: PLAN ( `<JSON table plan>` ).
+    /// `<JSON table specific plan>`. It is PLAN ( `<JSON table plan>` ).
     Specific(JsonTablePlan),
-    /// `<JSON table default plan>`: PLAN DEFAULT ( ... ), its choices.
+    /// `<JSON table default plan>`. It is PLAN DEFAULT ( ... ), with its choices.
     Default {
         /// INNER, else OUTER, written or not.
         inner: bool,
@@ -144,9 +144,9 @@ pub enum JsonTablePlanClause {
 pub enum JsonTablePlan {
     /// A `<JSON table path name>`, and where it is written.
     Name(String, usize),
-    /// `<JSON table plan outer>` or `<JSON table plan inner>`: the path
-    /// name of the parent, where it is written, INNER if written, and the
-    /// `<JSON table plan primary>` of the children.
+    /// `<JSON table plan outer>` or `<JSON table plan inner>`. It holds the
+    /// path name of the parent, where it is written, INNER if written, and
+    /// the `<JSON table plan primary>` of the children.
     Parent {
         /// The `<JSON table path name>`, the first operand.
         name: String,
@@ -157,8 +157,8 @@ pub enum JsonTablePlan {
         /// The second operand.
         child: Box<JsonTablePlan>,
     },
-    /// `<JSON table plan sibling>`: the `<JSON table plan primary>`s, and
-    /// whether they are of CROSS, else of UNION.
+    /// `<JSON table plan sibling>`. It holds the `<JSON table plan
+    /// primary>`s, and whether they are of CROSS, else of UNION.
     Siblings {
         /// CROSS, else UNION.
         cross: bool,
@@ -169,9 +169,9 @@ pub enum JsonTablePlan {
 
 impl JsonTable {
     /// Its operands, each a `<value expression>`, in the order the binder
-    /// binds them: the context item's, each PASSING argument's, then the
-    /// DEFAULT of each regular column, in the order the columns are
-    /// written at every depth, its ON EMPTY's before its ON ERROR's.
+    /// binds them. They are the context item's, each PASSING argument's,
+    /// then the DEFAULT of each regular column, in the order the columns
+    /// are written at every depth, its ON EMPTY's before its ON ERROR's.
     pub fn operands(&self) -> Vec<&ValueExpression> {
         let mut out = vec![&self.common.context.value];
         out.extend(self.common.passing.iter().map(|argument| &argument.input.value));

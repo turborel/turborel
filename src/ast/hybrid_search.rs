@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The table function HYBRID_SEARCH (the vector design
-//! document §11.2), as read: the binder makes it the query it stands for
+//! document §11.2), as read. The binder makes it the query it stands for
 //! (`binder/hybrid_search.rs`), as it needs the index it names.
 
 use std::collections::HashSet;
@@ -7,10 +7,10 @@ use std::collections::HashSet;
 /// [§11.3] How the two lists of candidates are fused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fusion {
-    /// Reciprocal rank fusion: each list adds its weight over K and the
+    /// Reciprocal rank fusion. Each list adds its weight over K and the
     /// document's rank in it.
     Rrf,
-    /// Weighted fusion: each list adds its weight times the document's
+    /// Weighted fusion. Each list adds its weight times the document's
     /// score in it, normalized min-max over its candidates.
     Weighted,
 }
@@ -25,7 +25,7 @@ pub struct SearchValue {
 }
 
 /// Which value argument of HYBRID_SEARCH a copy of its text in the query
-/// it stands for is: each copy's dynamic parameters take that argument's
+/// it stands for is. Each copy's dynamic parameters take that argument's
 /// numbers (`Parser::hybrid_expansion`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchArgument {

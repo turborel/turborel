@@ -23,8 +23,8 @@ pub struct OrderedQuery {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17] An `<offset row count>` or a `<fetch first
-/// row count>`: a `<simple value specification>`, or \[EXTENSION\] a
-/// `<dynamic parameter specification>`.
+/// row count>`. It is a `<simple value specification>`, or \[EXTENSION\]
+/// a `<dynamic parameter specification>`.
 #[derive(Debug, Clone)]
 pub struct RowCount {
     /// Its value.
@@ -39,7 +39,7 @@ pub struct RowCount {
 /// hints after it (`parser/query/ordered.rs`).
 #[derive(Debug, Clone)]
 pub struct FetchFirst {
-    /// Its `<fetch first quantity>`, if written: 1 if not \[GR7b iii\].
+    /// Its `<fetch first quantity>`, if written. It is 1 if not \[GR7b iii\].
     pub quantity: Option<FetchQuantity>,
     /// WITH TIES was written.
     pub ties: bool,
@@ -60,8 +60,8 @@ pub struct FetchFirst {
 pub enum FetchQuantity {
     /// A `<fetch first row count>`.
     Rows(RowCount),
-    /// A `<fetch first percentage>`: its `<simple value specification>`,
-    /// then PERCENT.
+    /// A `<fetch first percentage>`. It is its `<simple value
+    /// specification>`, then PERCENT.
     Percent(RowCount),
 }
 
@@ -75,7 +75,7 @@ impl QueryExpression {
     /// The `<query specification>` it is, alone or with an `<order by
     /// clause>` but no `<result offset clause>` or `<fetch first clause>`,
     /// which leave it not updatable [ISO/IEC 9075-2:2023 §7.17 SR7, SR8,
-    /// SR11]: whose updatability decides its own.
+    /// SR11]. Its updatability decides that of the query expression.
     pub fn updatable_spec(&self) -> Option<&QuerySpecification> {
         self.updatable_body().and_then(QueryExpression::spec)
     }

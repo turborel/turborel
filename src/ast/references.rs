@@ -1,6 +1,6 @@
 //! Abstract syntax of a `<references specification>` [ISO/IEC 9075:1992
-//! §11.8; ISO/IEC 9075-2:2023 §11.8]: the table and columns referenced,
-//! its period, its match type and its referential actions.
+//! §11.8; ISO/IEC 9075-2:2023 §11.8]. It holds the table and columns
+//! referenced, its period, its match type and its referential actions.
 
 use super::TableName;
 
@@ -29,7 +29,7 @@ pub struct References {
 /// none written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchType {
-    /// None written: a row with a null matches [§8.10 GR2a].
+    /// None written. A row with a null matches [§8.10 GR2a].
     Simple,
     /// PARTIAL: the values not null match [§8.10 GR3].
     Partial,

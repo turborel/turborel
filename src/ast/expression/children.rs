@@ -6,10 +6,10 @@ use super::{CaseExpression, Predicate, SearchCondition, Subquery, ValueExpressio
 use crate::ast::{PeriodOperand, SetArg};
 
 impl ValueExpression {
-    /// Calls `f` with each value expression this one is made of: operands,
-    /// arguments, a set function's argument and those its filter compares,
-    /// the parts of a CASE and the values its conditions compare; not those
-    /// of a subquery.
+    /// Calls `f` with each value expression this one is made of. These are
+    /// operands, arguments, a set function's argument and those its filter
+    /// compares, the parts of a CASE and the values its conditions compare.
+    /// Those of a subquery are not among them.
     pub fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         match self {
             ValueExpression::Value(_)
@@ -62,10 +62,10 @@ impl ValueExpression {
         }
     }
 
-    /// Calls `f` with each subquery in it, not those nested in them: its
-    /// scalar subqueries, those of its arrays, multisets, JSON and XMLMAP,
-    /// and those the conditions of its searched CASEs, Boolean values and
-    /// filters apply to.
+    /// Calls `f` with each subquery in it, not those nested in them. These
+    /// are its scalar subqueries, those of its arrays, multisets, JSON and
+    /// XMLMAP, and those the conditions of its searched CASEs, Boolean
+    /// values and filters apply to.
     pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         if let ValueExpression::Subquery(s) = self {
             f(s);
@@ -170,8 +170,9 @@ impl SearchCondition {
         }
     }
 
-    /// Calls `f` with each subquery in it, not those nested in them: those
-    /// its predicates apply to, and those in the values it compares.
+    /// Calls `f` with each subquery in it, not those nested in them. These
+    /// are those its predicates apply to, and those in the values it
+    /// compares.
     pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         self.for_each_own_subquery(f);
         self.for_each_value(&mut |v| v.for_each_subquery(f));
@@ -192,8 +193,8 @@ impl SearchCondition {
 }
 
 impl PeriodOperand {
-    /// Calls `f` with each of its value expressions: a period's start and
-    /// end, or the value.
+    /// Calls `f` with each of its value expressions. These are a period's
+    /// start and end, or the value.
     pub fn for_each_value<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         match self {
             PeriodOperand::Written(start, end) => {

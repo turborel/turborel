@@ -1,7 +1,7 @@
-//! \[EXTENSION\] Abstract syntax of partitioning (RULES.md D153): a table
-//! definition's `<partition by clause>` and `<partition of clause>`, and
-//! the bound of a partition, which ALTER TABLE ... ATTACH PARTITION
-//! writes too.
+//! \[EXTENSION\] Abstract syntax of partitioning (RULES.md D153). It covers
+//! a table definition's `<partition by clause>` and `<partition of
+//! clause>`, and the bound of a partition, which ALTER TABLE ... ATTACH
+//! PARTITION writes too.
 
 use super::{Literal, TableName};
 
@@ -18,7 +18,7 @@ pub enum PartitionKeyPart {
 /// `<partition key part>` \[{, `<partition key part>`}...\] )
 #[derive(Debug, Clone)]
 pub struct PartitionBy {
-    /// The strategy's name: RANGE, LIST, HASH or an `<identifier>`.
+    /// The strategy's name. It is RANGE, LIST, HASH or an `<identifier>`.
     pub strategy: String,
     /// Where the strategy's name begins.
     pub at: usize,
@@ -26,7 +26,7 @@ pub struct PartitionBy {
     pub parts: Vec<PartitionKeyPart>,
 }
 
-/// A value of a partition bound: `<literal>`, NULL, MINVALUE or MAXVALUE.
+/// A value of a partition bound. It is `<literal>`, NULL, MINVALUE or MAXVALUE.
 #[derive(Debug, Clone)]
 pub enum BoundDatum {
     /// A `<literal>`.
@@ -52,9 +52,9 @@ pub enum BoundSpec {
         /// The upper bound's values.
         to: Vec<BoundDatum>,
     },
-    /// IN ( `<list datum>`... ): each key listed, one value per key part.
+    /// IN ( `<list datum>`... ). It holds each key listed, one value per key part.
     List(Vec<Vec<BoundDatum>>),
-    /// WITH ( `<bound option>`... ): each option's name and value.
+    /// WITH ( `<bound option>`... ). It holds each option's name and value.
     With(Vec<(String, BoundDatum)>),
 }
 
@@ -70,9 +70,9 @@ pub struct PartitionOfClause {
     pub at: usize,
 }
 
-/// A table definition's partitioning: of a partitioned table its PARTITION
-/// BY, of a partition its PARTITION OF, of a partition partitioned in
-/// turn both.
+/// A table definition's partitioning. A partitioned table has its PARTITION
+/// BY, a partition its PARTITION OF, and a partition partitioned in turn
+/// both.
 #[derive(Debug, Clone, Default)]
 pub struct TablePartitioning {
     /// Its `<partition by clause>`, if written.

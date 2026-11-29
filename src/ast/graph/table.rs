@@ -53,9 +53,9 @@ pub struct GraphLimits {
 pub enum GraphReference {
     /// A property graph's name, perhaps of a schema.
     Named(TableName),
-    /// \[EXTENSION\] LINE_GRAPH ( `<graph name>` , `<label>` ): the graph
-    /// whose nodes are the named graph's edges of the label, an edge from
-    /// each to each that follows it.
+    /// \[EXTENSION\] LINE_GRAPH ( `<graph name>` , `<label>` ). It is the
+    /// graph whose nodes are the named graph's edges of the label, with an
+    /// edge from each to each that follows it.
     LineGraph {
         /// The graph.
         graph: TableName,
@@ -81,12 +81,12 @@ impl GraphReference {
 pub enum GraphRows {
     /// ONE ROW PER MATCH, also when none is written.
     Match,
-    /// ONE ROW PER VERTEX ( `<variable>` ): a row per node of the path,
-    /// the variable bound to it.
+    /// ONE ROW PER VERTEX ( `<variable>` ). It gives a row per node of the
+    /// path, with the variable bound to it.
     Vertex(GraphVariable),
-    /// ONE ROW PER STEP ( `<variable>` , `<variable>` , `<variable>` ): a
-    /// row per edge of the path, bound to the second, its nodes before and
-    /// after to the first and third.
+    /// ONE ROW PER STEP ( `<variable>` , `<variable>` , `<variable>` ). It
+    /// gives a row per edge of the path. The edge is bound to the second,
+    /// and its nodes before and after to the first and third.
     Step(GraphVariable, GraphVariable, GraphVariable),
 }
 
@@ -148,8 +148,8 @@ impl GraphTable {
 
 impl GraphPattern {
     /// Adds to `conditions` and `values` the search conditions and value
-    /// expressions written in it: its prefilters and postfilter, its
-    /// properties' values and its selectors' costs.
+    /// expressions written in it. These are its prefilters and postfilter,
+    /// its properties' values and its selectors' costs.
     pub fn operands<'a>(&'a self, conditions: &mut Vec<&'a SearchCondition>, values: &mut Vec<&'a ValueExpression>) {
         conditions.extend(&self.where_clause);
         let mut todo: Vec<&super::PathExpression> = Vec::new();

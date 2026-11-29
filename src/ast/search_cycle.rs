@@ -1,5 +1,5 @@
 //! Abstract syntax of the `<search or cycle clause>` of a `<with list
-//! element>` [ISO/IEC 9075-2:2023 §7.18]: its `<search clause>`, its
+//! element>` [ISO/IEC 9075-2:2023 §7.18]. It is a `<search clause>`, a
 //! `<cycle clause>`, or both.
 
 use super::ValueExpression;

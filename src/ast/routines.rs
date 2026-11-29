@@ -1,6 +1,6 @@
 //! Abstract syntax of SQL-invoked routines [ISO/IEC 9075-2:2023 §11.60,
-//! §11.62, §10.6, §16.1, §16.2] (Feature T321): CREATE FUNCTION and
-//! CREATE PROCEDURE of an SQL routine body, the `<specific routine
+//! §11.62, §10.6, §16.1, §16.2] (Feature T321). It covers CREATE FUNCTION
+//! and CREATE PROCEDURE of an SQL routine body, the `<specific routine
 //! designator>` DROP and GRANT name one by, CALL and RETURN.
 
 use super::{ParameterType, RoutineBody, TableName, TypeName, ValueExpression};
@@ -39,7 +39,7 @@ pub enum RoutineType {
 pub struct RoutineDesignator {
     /// Which routines it may name.
     pub routine_type: RoutineType,
-    /// SPECIFIC was written: `name` is a `<specific name>`.
+    /// SPECIFIC was written, so `name` is a `<specific name>`.
     pub specific: bool,
     /// The `<specific name>` or the `<schema qualified routine name>`.
     pub name: TableName,
@@ -72,8 +72,8 @@ impl ParameterMode {
     }
 
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e iv, Table 33] Its code, as an item
-    /// descriptor area's PARAMETER_MODE gives it: 1 of IN, 2 of INOUT, 4
-    /// of OUT.
+    /// descriptor area's PARAMETER_MODE gives it. It is 1 of IN, 2 of
+    /// INOUT and 4 of OUT.
     pub const fn code(self) -> u8 {
         match self {
             ParameterMode::In => 1,
@@ -113,7 +113,7 @@ pub struct ParameterDeclaration {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.60] A `<parameter default>` of a procedure's
-/// parameter: a `<value expression>`, or NULL, a `<contextually typed
+/// parameter. It is a `<value expression>`, or NULL, a `<contextually typed
 /// value specification>`.
 #[derive(Debug, Clone)]
 pub struct ParameterDefault {
@@ -158,18 +158,18 @@ pub struct RoutineDefinition {
     pub deterministic: bool,
     /// The `<SQL-data access indication>`.
     pub access: DataAccess,
-    /// RETURNS NULL ON NULL INPUT was written: a null-call function;
-    /// CALLED ON NULL INPUT is the default \[SR9f ii\].
+    /// RETURNS NULL ON NULL INPUT was written, so it is a null-call
+    /// function. CALLED ON NULL INPUT is the default \[SR9f ii\].
     pub null_call: bool,
     /// [ISO/IEC 9075-2:2023 §11.60 SR9k, GR3k] Whether a procedure's NEW
     /// SAVEPOINT LEVEL was written, OLD SAVEPOINT LEVEL being the default.
     pub new_savepoint_level: bool,
-    /// Its `<routine body>`: the `<SQL procedure statement>` of its `<SQL
-    /// routine body>`, or a polymorphic table function's.
+    /// Its `<routine body>`. It is the `<SQL procedure statement>` of its
+    /// `<SQL routine body>`, or a polymorphic table function's.
     pub body: RoutineBody,
     /// \[DESIGN\] The `<SQL-invoked routine>` as written, alone even in a
-    /// `<schema definition>`: what the routine descriptor keeps, to read
-    /// its body again.
+    /// `<schema definition>`. The routine descriptor keeps it, to read its
+    /// body again.
     pub text: String,
     /// The `<SQL routine body>` as written, which the Information Schema
     /// shows.
