@@ -68,8 +68,8 @@ fn extract_of_timestamps_as_shown_is_computed_over_vectors() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1320, D15 [ISO/IEC 9075:1992 §6.10 GR9,
-/// GR11, §6.1 GR6]: CAST of a vector of timestamps to DATE and to a
-/// timestamp WITH TIME ZONE of fewer digits gives over vectors each row's
+/// GR11, §6.1 GR6]: CAST of a vector of timestamps to DATE, to a
+/// timestamp WITH TIME ZONE of fewer digits and to TIME gives over vectors each row's
 /// value as its call gives it; to a character string no vector, its rows
 /// called; and where a row's cast raises, the first instant shown west of
 /// UTC in the year before 0001, no vector, the call of that row raising

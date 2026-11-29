@@ -1,10 +1,10 @@
 //! The registered XML Schema an `<XML valid according to what>` of a
 //! definition indicates, fixed as the definition is created [ISO/IEC
-//! 9075-14:2006 draft §4.2.6]: noted then (`Invoked::indicated`), so the
-//! definition's horizon keeps it (`catalog::Horizon::xml_schemas`), and,
-//! of a URI, taken again of those whenever the definition is bound again
-//! (`Horizon::pins`), so a registered XML Schema of a lesser name, or one
-//! its owner may use later, never takes its place.
+//! 9075-14:2006 draft §4.2.6]. It is noted then (`Invoked::indicated`),
+//! so the definition's horizon keeps it (`catalog::Horizon::xml_schemas`).
+//! Whenever the definition is bound again, a URI is taken of those
+//! schemas alone (`Horizon::pins`). So a registered XML Schema of a lesser
+//! name, or one its owner may use later, never takes its place.
 
 use std::borrow::Cow;
 

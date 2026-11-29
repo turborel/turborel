@@ -3,7 +3,7 @@
 //! one of each `<JSON table columns clause>`, and its plan tree
 //! (`table/plan.rs`), and planned as a collection derived table is
 //! (`binder/unnest.rs`), laterally over the table references before it
-//! [§7.6 SR5]: its operands, the context item, the PASSING arguments and
+//! [§7.6 SR5]. Its operands, the context item, the PASSING arguments and
 //! each DEFAULT, may reference them, and a `?` among them is typed as
 //! JSON_VALUE's is.
 //!
@@ -105,7 +105,7 @@ pub(in crate::binder) fn json_table_item(bounds: Bounds<'_>, table: &JsonTable, 
 /// types: the context item, a character string, of which a `?` is
 /// CHARACTER VARYING; each PASSING argument, FORMAT JSON a character
 /// string, else of a type a `<JSON argument>` has [§10.12]; each DEFAULT,
-/// which is cast to its column's type, of `defaults`, and a `?` is of.
+/// cast to its column's type in `defaults`, which a `?` among them takes.
 fn operands(binder: &Binder<'_>, table: &JsonTable, defaults: &[DataType]) -> Result<(Vec<Expr>, Vec<DataType>)> {
     let scope = Scope::Rows(SET_FUNCTION_RULE);
     let passing = &table.common.passing;
@@ -271,8 +271,8 @@ impl<'t> Shape<'t> {
         Ok(())
     }
 
-    /// [§7.11 SR1k iii 6, §10.14 SR5] The primitives of the clauses: each
-    /// row pattern parsed, its named variables the PASSING arguments of
+    /// [§7.11 SR1k iii 6, §10.14 SR5] The primitives of the clauses, each
+    /// path parsed, its named variables the PASSING arguments of
     /// `table`, of `types` after the context item's [§9.46 SR4, SR8].
     fn primitives(&mut self, binder: &Binder<'_>, table: &JsonTable, types: &[DataType]) -> Result<Vec<Primitive>> {
         let names: Vec<&str> = table.common.passing.iter().map(|argument| argument.name.as_str()).collect();
@@ -330,7 +330,7 @@ fn formatted_type(f: &JsonTableFormatted) -> Result<DataType> {
 }
 
 /// [§7.11] A column of the JSON type that reads as a regular column, of
-/// no formatted column's clause, which is formatted: a regular column is
+/// no formatted column's clause, which is formatted. A regular column is
 /// of no JSON type [SR1e ii].
 ///
 /// # Errors

@@ -36,7 +36,7 @@ pub(in crate::binder) type Matched = (WindowMatching, Vec<DataType>);
 /// gives: one copy of the input's columns each, the universal row pattern
 /// variable's last, unnamed and the one seen unqualified [§7.9 SR18]. It
 /// sees no outer reference [§7.8 SR2, §7.9 SR13] and no row pattern input
-/// name [§7.6 SR8b i 5].
+/// name [§7.6 SR12b i 5].
 pub(super) fn pattern_binder<'a>(cx: Context<'a>, columns: &[ColumnDesc], shape: Shape) -> Result<Binder<'a>> {
     let width = columns.len();
     let (mut items, mut names) = (Vec::new(), Vec::new());

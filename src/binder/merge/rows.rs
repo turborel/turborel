@@ -89,7 +89,7 @@ impl Sides<'_> {
     /// target's rows applied to the source's: each column of the source a
     /// slot, the outer expression of the same number its column of a
     /// source row. Its recursion is as deep as `e`, which the parser's
-    /// nesting bounds made (RULES.md R-CF-6).
+    /// nesting bound limits (RULES.md R-CF-6).
     fn correlated(&self, e: Expr) -> Expr {
         if let Expr::Column(p) = e {
             return match p.checked_sub(self.target_width) {

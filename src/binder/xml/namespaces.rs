@@ -3,7 +3,7 @@
 //! URI of an XML QName written in it.
 //!
 //! An XMLELEMENT's or XMLFOREST's declaration is in scope within it
-//! [§6.14 SR1, §6.15 SR1], so within a subquery of it too; those of the
+//! [§6.14 SR1, §6.15 SR1], so within a subquery of it too. Those of the
 //! `<XML lexically scoped options>` of a query, a definition, a
 //! statement or a compound statement are in scope within it [§7.2 SR2,
 //! §12.1 SR1, §12.2 SR1, §12.4 SR1, §14.3 to §14.7 SR1, §15.1 SR1]. They

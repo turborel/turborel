@@ -103,7 +103,7 @@ fn required(cx: Context<'_>, stmt: &MergeStatement, named: &TableDesc) -> Result
     if deletes {
         require(cx.db, cx.who(), named, &Actions { delete: true, ..Actions::default() }, DELETE_PRIVILEGE)?;
     }
-    // [§14.12 AR] ONLY ( T ), as a <target table> of DELETE or UPDATE is.
+    // [§14.12 AR1b iv] ONLY ( T ), as a <target table> of DELETE or UPDATE is.
     if stmt.only {
         super::super::hierarchy::only_allowed(cx.db, cx.who(), named, "§14.12 AR1b iv")?;
     }

@@ -15,8 +15,8 @@
 //! correlation name of the one table it reads, so no name of the
 //! statement's is mistaken for it. The level of BREADTH FIRST is read as
 //! the first field of the row the sequence column holds, as SR5c ii's
-//! LEVEL names it: turborel names the fields of `ROW(...)` by their
-//! places (`binder/composite.rs`). A `*` of TRO, which would take the
+//! LEVEL names it, because turborel names the fields of `ROW(...)` by
+//! their places (`binder/composite.rs`). A `*` of TRO, which would take the
 //! columns the expansion adds to the element's, is each table's columns,
 //! the element's those of its `<with column list>`.
 
@@ -44,8 +44,8 @@ const PATH_ROWS: &str = "P";
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if TRO's select list is `*` of a table that a NATURAL join
-/// or a join USING columns reads.
+/// SQLCODE -900 if TRO's select list is `*` of a FROM clause that
+/// `every_table` cannot spell as a `<qualifier>`.* of each table.
 pub(super) fn expanded(p: &Parts<'_>) -> Result<(WithElement, Vec<usize>)> {
     let e = p.element;
     let mut columns = p.columns.to_vec();

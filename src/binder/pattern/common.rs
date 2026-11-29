@@ -71,8 +71,8 @@ pub(super) fn pattern(p: &RowPattern, variables: &[Variable]) -> Result<Pattern>
 
 /// `pattern`, `depth` deep.
 fn pattern_at(p: &RowPattern, variables: &[Variable], depth: usize) -> Result<Pattern> {
-    // Deactivated: the parser nests a <row pattern> no deeper than this
-    // (RULES.md R-COV-3), so it is bound by no more recursion.
+    // Deactivated code (RULES.md R-COV-3). The parser nests a <row pattern>
+    // no deeper than this, so no recursion here reaches it.
     if depth > MAX_NESTING_DEPTH {
         return Err(SqlError::new(Code::Unsupported, format!("[DESIGN] a <row pattern> nests at most {MAX_NESTING_DEPTH} deep")));
     }

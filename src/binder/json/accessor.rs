@@ -2,21 +2,22 @@
 //! the JSON_VALUE or JSON_QUERY it is equivalent to \[SR3\]: of a value
 //! of the JSON type \[SR2\], its op chain JC made the path `lax $JC`.
 //!
-//! A JSON column is refinable [§6.6 SR6], so an identifier chain whose
-//! basis is one is the accessor of its other identifiers \[§6.6 SR11\]:
-//! `j.a.b` and `t.j.a` are member accessors, one at a time, each an
+//! A JSON column is refinable [§6.6 SR6]. So an identifier chain whose
+//! basis is one is the accessor of its other identifiers \[§6.6 SR11\].
+//! `j.a.b` and `t.j.a` are member accessors, one at a time. Each key is an
 //! `<identifier>` of SQL, so a regular one is upper case and a delimited
-//! one as written (`refined`); an element reference `j[n]` an array
-//! accessor of the value of `n`; and `j.m(...)` an item method. A chain
-//! written with an op SQL has none, `.*`, `[*]` or a `<JSON path string
-//! literal>` member name, is read whole as written, its keys' case kept
+//! one as written (`refined`). An element reference `j[n]` is an array
+//! accessor of the value of `n`, and `j.m(...)` an item method. A chain
+//! written with an op SQL has none (`.*`, `[*]` or a `<JSON path string
+//! literal>` member name) is read whole as written, its keys' case kept
 //! \[NOTE 198\] (`JsonTyped::Accessor`).
 //!
 //! \[SR3a\] A last item method of an SQL type gives JSON_VALUE RETURNING
-//! it. As printed, SR3a i 7 makes `size()` CHARACTER VARYING and 8 makes
-//! `string()` and `type()` BIGINT, the two swapped against what the
-//! methods give [§9.46 GR11g ii 6 C]: turborel reads `size()` as BIGINT
-//! and `string()`, `type()` and `number()` as CHARACTER VARYING.
+//! it. As printed, SR3a i 7 makes `number()` and `size()` CHARACTER
+//! VARYING, and SR3a i 8 makes `string()` and `type()` BIGINT. Against what
+//! the methods give [§9.46 GR11g ii 6 C], `size()` is swapped with
+//! `string()` and `type()`. So turborel reads `size()` as BIGINT, and
+//! `string()`, `type()` and `number()` as CHARACTER VARYING.
 
 use std::sync::Arc;
 
@@ -78,8 +79,9 @@ impl Binder<'_> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 of a method's argument other than a literal of a
-    /// number or a character string, which the path language writes.
+    /// SQLCODE -103 of a subscript not of a number, or of a method's
+    /// argument other than a literal of a number or a character string,
+    /// which the path language writes.
     pub(in crate::binder) fn json_step(&self, bound: (Expr, DataType), step: Step<'_>, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         match step {
             Step::Member(key) => self.accessed(bound, &format!(".{}", path_string(key)), None),

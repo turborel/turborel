@@ -1,21 +1,23 @@
-//! \[EXTENSION\] XMLMAP bound (RULES.md D106): a table, a schema or the
-//! catalog mapped to XML and to an XML Schema document [ISO/IEC
-//! 9075-14:2006 draft §9.11, §9.14, §9.17]. Each table it maps is read by
-//! a query, `SELECT * FROM` it, bound as a `<table reference>` naming it
-//! is, each row's text written by a function of its values; the rows of
-//! all of them, one table's after another's, are a subquery whose set
-//! function writes the mapping's data as they come, so one bound holds
-//! it whole (`functions/xml/map/rows.rs`); the mapping is a call of
-//! XMLMAP's function of that subquery (`functions/xml/map.rs`).
+//! \[EXTENSION\] XMLMAP bound (RULES.md D106). It maps a table, a schema
+//! or the catalog to XML and to an XML Schema document [ISO/IEC
+//! 9075-14:2006 draft §9.11, §9.14, §9.17].
+//!
+//! Each table it maps is read by the query `SELECT * FROM` it, bound as a
+//! `<table reference>` naming it is. A function of each row's values
+//! writes the row's text. The rows of all the tables, one table's after
+//! another's, are a subquery. Its set function writes the mapping's data
+//! as the rows come, so one bound holds it whole
+//! (`functions/xml/map/rows.rs`). The mapping is a call of XMLMAP's
+//! function of that subquery (`functions/xml/map.rs`).
 //!
 //! \[§4.10.8\] A column is visible if the statement's authorization
-//! identifier holds SELECT on its table, and, of a distinct type, EXECUTE
-//! on its cast to its source type; XML visible if its type is mappable
-//! (`functions/xml/map/types.rs`). A schema's and the catalog's mappings
-//! hold their XML visible tables alone, those of an XML visible column,
-//! each schema's in order of name, and the catalog's XML visible schemas,
-//! in order of name: the implementation-dependent repeatable orderings
-//! [§9.12 GR5a, §9.16 GR5a].
+//! identifier holds SELECT on its table and, of a distinct type, EXECUTE
+//! on its cast to its source type. It is XML visible if its type is
+//! mappable (`functions/xml/map/types.rs`). A schema's mapping holds its
+//! XML visible tables alone, those of an XML visible column, in order of
+//! name. The catalog's holds its XML visible schemas in order of name.
+//! These are the implementation-dependent repeatable orderings [§9.12
+//! GR5a, §9.16 GR5a].
 
 use std::cell::RefCell;
 use std::sync::Arc;

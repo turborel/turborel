@@ -80,10 +80,11 @@ fn json_value_returns_a_predefined_scalar_6_28() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.14 SR1; §10.12 SR3; §9.46 SR8;
-/// §9.48 GR4c iii] the operands checked as a statement is prepared: a
-/// context item of no string type, a PASSING argument of a type the path
-/// cannot take, a `starts with` variable that is no character string, and
-/// a DEFAULT not cast to the returned type, each refused -103.
+/// §9.48 GR4c iii; §6.35 SR3] the operands checked as a statement is
+/// prepared: a context item of no string type, a `starts with` variable
+/// that is no character string or is FORMAT JSON, a DEFAULT not cast to the
+/// returned type, and OMIT QUOTES of a JSON_QUERY RETURNING JSON, each
+/// refused -103.
 #[test]
 fn the_operands_are_checked_10_14() {
     assert_eq!(refused("SELECT JSON_VALUE(N, 'lax $') FROM T").0, -103_i32);

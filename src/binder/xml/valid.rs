@@ -5,13 +5,14 @@
 //! holding the schemas it validates by, as the statement is bound.
 //!
 //! \[DESIGN\] Implementation-defined [§6.20 GR6a iii 2 A II 2, GR6b i 2,
-//! §8.5 GR7a iii 3 A II 2, GR7b i 2], RULES.md D106: a validation of no
-//! `<XML valid according to clause>` validates an element by the
-//! registered XML Schema of its namespace, the zero-length one of an
-//! element in none, that the current user may use, of the least name,
-//! schema then identifier, the permanently registered ones last; chosen
-//! as the statement is bound, so again of the same registered XML
-//! Schemas and the same value it is the same.
+//! §8.5 GR7a iii 3 A II 2, GR7b i 2] (RULES.md D106). A validation of no
+//! `<XML valid according to clause>` validates an element by a registered
+//! XML Schema of the element's namespace, the zero-length namespace of an
+//! element in none. Of those the current user may use, it is the one of
+//! the least name, schema then identifier, the permanently registered ones
+//! last. It is chosen as the statement is bound, so a validation of the
+//! same value against the same registered XML Schemas gives the same
+//! result.
 
 use std::sync::Arc;
 

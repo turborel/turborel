@@ -22,7 +22,7 @@ impl Binder<'_> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if `as_type` is written [§6.18 SR], or no method of the
+    /// SQLCODE -103 if `as_type` is written [§9.18 SR10e], or no method of the
     /// name, arity and arguments' types is the type's [§9.18 SR10b]; an
     /// argument's.
     pub(super) fn support_method(

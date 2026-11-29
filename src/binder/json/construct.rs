@@ -24,8 +24,8 @@ use crate::json::{JsonType, Keys, OnNull};
 use crate::logical::{Cond, Expr};
 use crate::value::{DataType, SortOrder};
 
-/// The Syntax Rule an input of IS JSON of another type than a string's
-/// breaks.
+/// The rule an input of IS JSON of another type than a string's breaks:
+/// the Format of §8.22, which takes a `<string value expression>`.
 const IS_JSON_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is a <string value expression>";
 
 impl Binder<'_> {
@@ -155,7 +155,8 @@ impl Binder<'_> {
     /// name and value, so a null value is kept.
     fn object_aggregate(&self, sf: &SetFunctionSpecification, json: &JsonAggregate, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let SetArg::All(row) = &sf.arg else { return Err(not_read()) };
-        // [§10.11 SR1a] Its value, the ROW's second field.
+        // [§10.11 SR1a] Its value, the ROW's second field, whose type says
+        // whether RETURNING JSON is implicit.
         let value = if let ValueExpression::Composite(c, _) = &**row
             && let Composite::Row(parts) = &**c
         {

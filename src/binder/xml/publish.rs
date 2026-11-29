@@ -1,7 +1,7 @@
 //! Binding SQL/XML's publishing operators [ISO/IEC 9075-14:2006 draft
 //! §6]: XMLCOMMENT [§6.11], XMLCONCAT [§6.12], XMLPI [§6.17] and XMLTEXT
-//! [§6.19], each a call of its function (`functions/xml/publish.rs`), and
-//! RETURNING CONTENT a call of XMLDOCUMENT's of that.
+//! [§6.19], each a call of its function (`functions/xml/publish.rs`).
+//! RETURNING CONTENT makes it a call of XMLDOCUMENT's function of that.
 
 use std::sync::Arc;
 
@@ -99,9 +99,9 @@ impl Binder<'_> {
 
     /// [§6.12] XMLCONCAT of `operands`, XML values: RETURNING SEQUENCE,
     /// of XML(SEQUENCE) \[SR2b\]; RETURNING CONTENT, XMLDOCUMENT of that,
-    /// of the type the operands' make \[SR2a, SR4\]. \[DESIGN\] RULES.md
-    /// D106: the document node is made as XMLDOCUMENT of that type makes
-    /// one, not of XML(CONTENT(UNTYPED)) and cast after, so the types of
+    /// of the type the operands' make \[SR2a, SR4\]. \[DESIGN\] (RULES.md
+    /// D106) The document node is made as XMLDOCUMENT of that type makes
+    /// one, not of XML(CONTENT(UNTYPED)) and cast after. So the types of
     /// nodes of XMLSCHEMA or ANY are kept, as SR4's cast to one of
     /// XMLSCHEMA needs [§6.5 SR4b].
     pub(super) fn xml_concatenation(

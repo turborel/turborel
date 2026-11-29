@@ -175,10 +175,10 @@ impl<'a> Binder<'a> {
         self.static_of(host, name, (args, scope))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.20 SR3] NEW `udt` (`args`): `RN()` of none
-    /// if the type's schema has no constructor method of the type's name
-    /// and no parameters; else `RN().MN(args)`, of the constructor method
-    /// of the arguments.
+    /// [ISO/IEC 9075-2:2023 §6.20 SR3] NEW `udt` (`args`). Of no arguments
+    /// it is `RN()` if the type's schema has no constructor method of the
+    /// type's name and no parameters. Else it is `RN().MN(args)`, of the
+    /// constructor method the arguments choose.
     ///
     /// # Errors
     ///

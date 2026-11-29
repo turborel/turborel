@@ -125,8 +125,8 @@ impl<'a> Binder<'a> {
 
     /// [ISO/IEC 9075-2:2023 §6.20 SR3, §9.19 SR5a] `constructed`, the
     /// invocation of `desc`'s constructor function, then the constructor
-    /// method of the type's name of the type's schema that is the subject
-    /// routine of it and `args`: of the type [§11.52 SR].
+    /// method of the type's name that the type itself declares, so of its
+    /// schema alone, that is the subject routine of it and `args`.
     ///
     /// # Errors
     ///

@@ -1,6 +1,6 @@
 //! \[EXTENSION\] [GS §10.1] The conditions of a MATCH query's WHERE
 //! clause that test one table of the MATCH alone, also tested as the
-//! element pattern of its variable is bound [GS §6.4]: so a search
+//! element pattern of its variable is bound [GS §6.1, §6.3]. So a search
 //! starts at the rows they keep, not at every element. A condition is
 //! taken when it reads columns of that table that are properties of the
 //! same name and value, and literals; it stays in the WHERE clause too,

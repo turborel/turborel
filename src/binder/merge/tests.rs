@@ -12,7 +12,7 @@ use crate::params::Params;
 use crate::parser::Parser;
 use crate::value::Value;
 
-/// A schema of S: table T, to merge into, tables U and X, sources, an
+/// A schema of S: table T, to merge into, tables U and Y, sources, an
 /// updatable view of T's rows of V over 0, a read-only view, and R's
 /// privileges, UPDATE of T's V alone and SELECT on U.
 fn database() -> Database {
@@ -195,8 +195,8 @@ fn the_target_is_not_in_scope_of_insert_values_14_12() {
 
 /// Verifies: [X3.135-1986 §5.7 SR3a; ISO/IEC 9075-2:2023 §14.12 SR16] a
 /// column neither side has, in the ON condition or as a SET clause's
-/// object, is refused; and a set function in a search condition [X3.135-1986
-/// §5.8 SR1].
+/// object, is refused; so are an object written twice [§14.15 SR8] and a
+/// set function in a search condition [X3.135-1986 §5.8 SR1].
 #[test]
 fn undefined_columns_and_set_functions_are_refused_14_12() {
     let undefined = refused_as("S", "MERGE INTO T USING U ON T.K = U.NOPE WHEN MATCHED THEN DELETE");

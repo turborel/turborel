@@ -9,8 +9,9 @@
 //! [§4.35.2] (RULES.md D73). A function's is chosen by the types of its
 //! arguments (`candidates.rs`).
 //!
-//! A name not qualified is of the schema the statement's names are of,
-//! the SQL-path [SR9c] (ID047).
+//! A name not qualified is sought in each schema of the SQL-path, in
+//! order [SR9c i]. With no path set it is of the schema the statement's
+//! names are of (ID047).
 
 use std::sync::Arc;
 
@@ -55,7 +56,7 @@ pub fn resolve_procedure(cx: Context<'_>, name: &TableName, labels: &[Option<Str
     if named.is_empty() {
         return Err(rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR9e] there is no procedure {qn}")));
     }
-    // [ISO/IEC 9075-4:2006 draft §8.1 SR2] of the schema first in the path.
+    // [§9.18 SR9e, SR9f] Of the schema first in the path, then of fewest parameters.
     let rank = |r: &&SqlRoutineDesc| schemas.iter().position(|s| *s == r.name.auth);
     let fewest = |r: &&SqlRoutineDesc| (rank(r), r.parameters.len());
     let Some(r) = named.iter().copied().filter(|r| takes(r, labels)).min_by_key(fewest) else {

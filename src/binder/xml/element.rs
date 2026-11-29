@@ -1,6 +1,6 @@
 //! Binding XMLELEMENT [ISO/IEC 9075-14:2006 draft §6.14] and XMLFOREST
-//! [§6.15], each a call of its function (`functions/xml/element.rs`), and
-//! RETURNING CONTENT a call of XMLDOCUMENT's of that.
+//! [§6.15], each a call of its function (`functions/xml/element.rs`).
+//! RETURNING CONTENT makes it a call of XMLDOCUMENT's function of that.
 
 use std::sync::Arc;
 

@@ -1,9 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §6.11] Nested window functions, bound: only while
-//! the aggregated argument of a window function's set function is
-//! \[SR1\], each a placeholder column of its place among that call's, ROW_NUMBER
-//! of a row marker of COUNT's type (IV085) \[SR2\], VALUE_OF of the type of
-//! its value expression and default \[SR3\], an offset exact of scale 0
-//! \[SR4\].
+//! [ISO/IEC 9075-2:2023 §6.11] Nested window functions, bound. One is
+//! bound only in the aggregated argument of a window function's set
+//! function \[SR1\], as a placeholder column of its place among that
+//! call's nested functions. ROW_NUMBER of a row marker is of COUNT's type
+//! (IV085) \[SR2\]. VALUE_OF is of the type of its value expression and
+//! default \[SR3\]. An offset is exact of scale 0 \[SR4\].
 
 use super::super::case::set_type;
 use super::super::{Binder, Scope, rule};

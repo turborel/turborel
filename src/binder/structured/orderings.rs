@@ -1,9 +1,10 @@
 //! [ISO/IEC 9075-2:2023 §4.13, §9.10 to §9.14, §11.65] Values of
 //! user-defined types compared by their types' orderings, bound.
 //!
-//! A type of no ordering is UDT-NC-ordered, one of EQUALS ONLY UDT-EC-
-//! ordered [§4.2.4]: neither is an operand of a grouping or an ordering
-//! operation, nor the first of an equality operation. Of a structured type
+//! A type of no ordering is UDT-NC-ordered, and one of EQUALS ONLY
+//! UDT-EC-ordered [§4.2.4]. Neither is an operand of a grouping or an
+//! ordering operation, and the first is no operand of an equality
+//! operation either. Of a structured type
 //! ordered by MAP, each operand is given its map function's value as its
 //! comparison key (`functions::Keyed`), so comparing, grouping and sorting
 //! it compare that. Ordered by RELATIVE, `x op y` is `RF(x, y) op 0`. By
@@ -161,7 +162,7 @@ impl Binder<'_> {
             }
             OrderingCategory::State(_) => Ok((e, t)),
             OrderingCategory::Relative(_) if need == Need::Equality => Ok((e, t)),
-            // Valid SQL [§9.12 SR3, §9.14 SR3]: a sort or a grouping of
+            // Valid SQL [§9.12 SR3, §9.14 SR3], but a sort or a grouping of
             // values compared by a function alone is not built.
             OrderingCategory::Relative(_) => Err(SqlError::new(
                 Code::Unsupported,
@@ -172,7 +173,7 @@ impl Binder<'_> {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR] `x` and `y` compared: of a structured
+    /// [ISO/IEC 9075-2:2023 §8.2 GR1b iv] `x` and `y` compared: of a structured
     /// type ordered by RELATIVE, `RF(x, y)` and 0, so any comparison of the
     /// two is of `RF(x, y)` with 0; else each as `compared_as` gives it.
     ///
@@ -203,7 +204,7 @@ impl Binder<'_> {
         Ok((self.compared_as(x, need, "the comparison")?, self.compared_as(y, need, "the comparison")?))
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR, §8.7, §8.10] `x`, a row compared by
+    /// [ISO/IEC 9075-2:2023 §8.2 GR1b iv, §8.7, §8.10] `x`, a row compared by
     /// `need` with each row of `s`, of column types `types`, and `s`, each
     /// pair of user-defined type as its ordering compares it: of MAP, both
     /// by their keys; of RELATIVE, 0 in `x` and `RF(x, y)` in `s`, `x`

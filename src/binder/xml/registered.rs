@@ -4,12 +4,12 @@
 //! bound or a registered XQuery module is analysed; and of each registered
 //! XQuery module, what it was registered with (`xquery::LibraryModule`).
 //!
-//! \[DESIGN\] Implementation-defined, RULES.md D106: of the registered XML
-//! Schemas, in the order of their names, then the permanently registered
-//! ones; of the registered XQuery modules, in the order of their names,
-//! and those they import at any remove, each as it was registered, found
-//! by a walk of their imports, each once, so it ends with the catalog's
-//! modules.
+//! \[DESIGN\] Implementation-defined (RULES.md D106). The registered XML
+//! Schemas come in the order of their names, then the permanently
+//! registered ones. The registered XQuery modules come in the order of
+//! their names, then those they import at any remove, each as it was
+//! registered. A walk of their imports finds those, each once, so it ends
+//! with the catalog's modules.
 
 use crate::catalog::xml_schemas::{PERMANENT, may_use};
 use crate::catalog::{Catalog, QualifiedName, Who, XQueryModuleDesc, xquery_modules};
