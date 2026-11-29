@@ -137,13 +137,15 @@ fn mismatches(topo: &Topology, out: &mut Vec<Problem>) -> Result<()> {
     let mut ends = Vec::new();
     for (id, e) in &topo.edges {
         let line = line_of(&e.geometry)?;
-        for (node, at) in [(e.start, line.first()), (e.end, line.last())] {
+        // Which end is checked is carried, not read back from the node,
+        // because a closed edge starts and ends at one node.
+        for (node, at, is_end) in [(e.start, line.first(), false), (e.end, line.last(), true)] {
             let fits = match topo.nodes.get(&node) {
                 Some(n) => at.is_some_and(|p| point_of(&n.geometry).is_ok_and(|q| same(*p, q))),
                 None => false,
             };
             if !fits {
-                ends.push((*id, node, at.is_some() && node == e.end));
+                ends.push((*id, node, is_end));
             }
         }
     }
