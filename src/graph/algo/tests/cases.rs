@@ -1,6 +1,7 @@
 //! Hand-computed results on small graphs, on one thread and on four.
 
 use super::*;
+use crate::value::Value;
 
 /// The widths each case runs on.
 const WIDTHS: [usize; 2] = [1, 4];
@@ -178,4 +179,21 @@ fn jaccard_of_small_graphs() {
     let u = g.undirected(&control).unwrap();
     assert_eq!(jaccard(&u, &Jaccard { top_k: None, threshold: 1.5_f64 }, &control).unwrap_err().sqlcode(), -301_i32);
     assert_eq!(jaccard(&u, &Jaccard { top_k: Some(0), threshold: 0.0_f64 }, &control).unwrap_err().sqlcode(), -301_i32);
+}
+
+/// Verifies: [EXTENSION] [GS §18] [DESIGN] RULES.md D145 keys of
+/// different families are different vertices, ordered by family, and keys
+/// that compare equal are one. Regression test: a number and a string do
+/// not compare, so they were taken as equal and merged into one vertex.
+#[test]
+fn keys_of_different_types_are_different_vertices() {
+    let memory = Memory::new(PLENTY);
+    let one = Value::Exact(crate::value::Decimal::new(1, 0));
+    let text = Value::Char("1".into());
+    let edges = vec![vec![one.clone(), text.clone()], vec![text.clone(), Value::Approx(1.0_f64)]];
+    let keys = keys::Keys::of(&edges, None, &memory).unwrap();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys.find(&one), Some(0));
+    assert_eq!(keys.find(&Value::Approx(1.0_f64)), Some(0));
+    assert_eq!(keys.find(&text), Some(1));
 }
