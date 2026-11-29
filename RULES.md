@@ -12084,25 +12084,28 @@ elsewhere, so none is renamed.
 
 ### OLTP paths
 
-#### D403. A B-tree index not a constraint's holds keys with a null
+#### D403. A B-tree index that is not unique holds keys with a null
 
 An index that holds no key with a null (D66) misses the rows of a null
-in any of its columns, so a probe of its first columns was refused
+in any of its columns, so a probe of its first columns would be refused
 whenever a later column could be null. An index on a customer's
 warehouse, district, last and first names could then never answer a
 search by the last name, as the first name may be null, and every such
-search read the whole table. So a B-tree index made by CREATE INDEX
-holds every key, a null in it or not, and a probe of its first columns
-is taken whatever the others may hold (`db/collations.rs`,
-`physical/access/predicate.rs`, `physical/indexed.rs`). A probe still
-selects no null in the columns it compares, as a null sorts before
-every value and the `Index` contract asks. A constraint's index is
-unchanged, as its duplicates are found by probes of its whole key. Its
-entries keep a null before every value, where SQL may want it after,
-so the planner keeps the sort an ORDER BY asks for whenever a column
-the probe does not compare may be null (`surviving_nulls`). An index
-made before this decision lacks those entries, so a database made
-before it is loaded again.
+search would read the whole table.
+
+So a B-tree index that is not unique holds every key, a null in it or
+not, and a probe of its first columns is taken whatever the others may
+hold (`db/collations.rs`, `physical/access/predicate.rs`,
+`physical/indexed.rs`). A probe still selects no null in the columns it
+compares, as a null sorts before every value and the `Index` contract
+asks.
+
+A unique index, a constraint's among them, holds no key with a null
+unless its constraint is UNIQUE NULLS NOT DISTINCT, as its duplicates
+are found by probes of its whole key. An index's entries keep a null before
+every value, where SQL may want it after. So the planner keeps the sort
+an ORDER BY asks for whenever a column the probe does not compare may be
+null (`surviving_nulls`).
 
 #### D404. Columns of two tables equal to one value are equated for a join
 
@@ -12110,10 +12113,11 @@ A join of two tables each filtered by one value, such as a stock
 level's order lines and stock rows of one warehouse, holds the two
 columns equal, though no conjunct says so. Without that equality the
 join could not probe the stock table's key, whose first column is the
-warehouse, and hashed every stock row of the warehouse instead. So
-predicate transitivity (D35) adds `a = b` where a filter over a product
-holds `a = v` and `b = v`, `a` and `b` of different tables and `v` one
-exact number or one `?` of exact numeric type
+warehouse, and would hash every stock row of the warehouse instead.
+
+So predicate transitivity (D35) adds `a = b` where a filter over a
+product holds `a = v` and `b = v`, `a` and `b` of different tables and
+`v` one exact number or one `?` of exact numeric type
 (`optimizer/transitivity/joined.rs`). A column compared with an exact
 number is of a numeric type, so the equality added compares without
 error and keeps the rows the two keep. The join then probes the index
@@ -12121,158 +12125,170 @@ by both columns, as it would by any other equality of theirs.
 
 #### D405. A statement planned asks the system nothing
 
-Planning a statement asked the system how many threads it runs, to
-size parallel parts (D291), and the asking opens and reads files of the
-system's each time, about a dozen calls. It is asked once, as the
-system's threads do not change while the database runs
-(`physical/parallel.rs`). The catalog's lists sorted by name, read at
-each statement's end to find the constraints a change may break, are
-sorted once: the catalog keeps its tables' names in that order, sorted
-as first asked and again once a table is added or removed
-(`catalog/memory.rs`).
+Planning a statement sizes parallel parts by how many threads the
+system runs (D291). Asking the system opens and reads its files, about
+a dozen calls each time. So it is asked once, as the system's threads
+do not change while the database runs (`SYSTEM_THREADS`,
+`physical/parallel.rs`).
+
+The catalog's lists sorted by name are read at each statement's end to
+find the constraints a change may break. They are sorted once. The
+catalog keeps its tables' names in that order, sorted as first asked
+and again once a table is added or removed (`catalog/memory.rs`).
 
 #### D406. A procedure's body is kept between CALLs
 
-A CALL read the procedure's text again and bound its body again, and
-each INSERT, UPDATE and DELETE in it was bound and planned again as it
-ran, though the body and the definitions it reads seldom change. A
-session keeps each procedure's text read while it stays the same, and
-its body's program (D76) with what it was bound with, as a prepared
-statement keeps its plan (D45): the snapshot's generation, the
-catalog, the authorization, the schema, the time zone and the session's
-own settings. A CALL that finds any of them changed binds the body
-again, so its rules are checked against the definitions of then. A
-binding that reads the statement's instant holds it, and is not kept.
-Each INSERT, searched UPDATE and searched DELETE of a program kept
-keeps its plan as a prepared statement's does, its SQL parameters and
-variables slots each execution fills (`db/routines/kept.rs`).
+The body of a procedure and the definitions it reads seldom change, so
+a CALL does not read the text and bind the body each time, nor plan each
+INSERT, UPDATE and DELETE in it as it runs. A session keeps each
+procedure's text read while it stays the same. It keeps its body's
+program (D76) with what it was bound with, as a prepared statement
+keeps its plan (D45). That is the snapshot's generation, the catalog,
+the authorization, the schema, the time zone and the session's own
+settings.
+
+A CALL that finds any of them changed binds the body again, so its
+rules are checked against the definitions in force. A binding that
+reads the statement's instant holds it, and is not kept. Each INSERT,
+searched UPDATE and searched DELETE of a program kept keeps its plan as
+a prepared statement's does, its SQL parameters and variables slots
+each execution fills (`db/routines/kept.rs`).
 
 #### D407. A table's statistics are gathered no more often than their cost allows
 
 The row store gathers a table's statistics again once its changes pass
 a tenth of its rows and 50 more (D31), so each change costs about ten
-rows read by a later pass. A table written fast, as the stock, customer
-and order tables of an order entry load are, had its statistics
-gathered again every second or two, and the maintenance thread spent
-about a third of the server's time reading rows for them. A pass now
-also waits fifty times as long as the last one took, so a table's
-passes take at most a fiftieth of one thread's time
-(`engine/rows/stats.rs`, `PASS_SPACING`). A table whose changes
-outnumber the rows of its last pass, as one loaded after it was made,
-is not made to wait, nor one whose statistics a plan asked for first.
-The table stays due while it waits, and the maintenance job looks at
-it again a second later. `Database::maintain` and `Database::analyze`
-gather at once, as asked (`TableStorage::maintain`, `now`).
+rows read by a later pass. A table written fast would by that rule
+alone be gathered every second or two, and the maintenance thread would
+spend much of its time reading rows for it.
+
+So a pass also waits fifty times as long as the last one took
+(`PASS_SPACING`, `engine/rows/stats.rs`), and a table's passes take at
+most a fiftieth of one thread's time. A table whose changes outnumber
+the rows of its last pass, as one loaded after it was made, is not made
+to wait, nor one whose statistics a plan asked for first. The table
+stays due while it waits, and the maintenance job looks at it again a
+second later. `Database::maintain` and `Database::analyze` gather at
+once, as asked (`TableStorage::maintain`, `now`).
 
 #### D408. A kept procedure body keeps the plans of its point reads
 
-A procedure body kept between CALLs (D406) still ran each of its
-leaves, the values, conditions and queries over its variables (D76),
-as a new subquery, optimized and planned with the variables' values as
-constants. An order entry body reads a row by its whole primary key a
-dozen times, and planning those reads cost about as much as running
-them. A leaf of a kept body whose outer references are each a variable
-or parameter, or each subquery of a leaf's row of values whose outer
-references name those, is now planned once with each reference a slot
-of the variable's type. A plan that is one probe of a whole unique key
+A procedure body kept between CALLs (D406) runs each of its leaves, the
+values, conditions and queries over its variables (D76), as a subquery.
+Planned each run with the variables' values as constants, a body that
+reads a row by its whole primary key a dozen times would spend about as
+much planning those reads as running them.
+
+So a leaf of a kept body is planned once with each reference a slot of
+the variable's type, when its outer references are each a variable or
+parameter, or are each a subquery of a leaf's row of values whose outer
+references name those. A plan that is one probe of a whole unique key
 is kept with the body and filled with the values at each run, as a
-prepared statement's is (D45, `physical/kept.rs`). Any other leaf runs
-as before. The plans are made again when the body is bound again, so a
-dropped index or a table made again is seen; a leaf first planned over
-a table too small for an unpriced probe keeps no plan until then
-(`routines/kept/leaves.rs`).
+prepared statement's is (D45, `physical/kept.rs`). Any other leaf is
+planned at each run with the values as constants.
+
+The plans are made again when the body is bound again, so a dropped
+index or a table made again is seen. A leaf first planned over a table
+too small for an unpriced probe keeps no plan until then
+(`db/routines/kept/leaves.rs`).
 
 #### D409. A shadowed file is read outside its lock, each run of the file's granules at once
 
-A read of a shadowed file (D30) held the file's lock while it read each
-granule, one call of 4 KiB at a time, so every write, which takes the
-lock alone to append to the side file, waited for the reads under way,
-and every read for that write. Under a write load the threads spent
-more time waiting for that lock than reading. A read now copies under
-the lock what was written since the last commit, held or in the side
-files, and finds the rest to be the file's; it then lets the lock go and
-reads each run of the file's granules with one call. A commit writes
-into the file only granules the sealed batch holds, which a read copies
-from the side file instead, and cuts the file no lower than the limit a
-read takes, so what is read of the file is what the lock saw
-(`disk/shadow/file.rs`).
+Every write of a shadowed file (D30) takes the file's lock alone to
+append to the side file. A read that held the lock while it read each
+4 KiB granule would make writes wait for reads, and reads for writes.
+
+So a read copies under the lock what was written since the last commit,
+held or in the side files, and finds the rest to be the file's. It then
+lets the lock go and reads each run of the file's granules with one
+call. A commit writes into the file only granules the sealed batch
+holds, which a read copies from the side file instead. It cuts the file
+no lower than the limit a read takes, so what is read of the file is
+what the lock saw (`disk/shadow/file.rs`).
 
 #### D410. A log's sync tells how far the log is durable
 
-A transaction that commits waits for its commit record to be durable,
-and the file log groups those waits into one sync (D25), which makes
+A transaction that commits waits for its commit record to be durable.
+The file log groups those waits into one sync (D25), which makes
 durable every record appended before it began, often other
 transactions' commit records too. `Log::sync_reached` syncs as `sync`
-does and gives the position before which every record is now durable,
-so those transactions can know their records durable without a sync of
-their own, and the database can keep how far the log is durable. The
-file log gives the end of its segment's blocks the group's sync made
-durable (`log/file/segments.rs`). A log syncing nothing, and the
-default, claim just past the record asked for.
+does and gives the position before which every record is durable after
+it. So those transactions can know their records durable without a
+sync of their own, and the database can keep how far the log is
+durable.
+
+The file log gives the end of its segment's blocks the group's sync
+made durable (`log/file/segments.rs`). A log syncing nothing, and the
+trait's default, claim just past the record asked for.
 
 #### D470. A transaction's log records are held until its commit and written with its commit record in one write
 
-Each row change was its own append to the log (D25): a frame, a
-checksum, a reservation, a positional write and an in-order publish per
-change, so an order entry wrote the log thirty times, and its appenders
-waited on each other's publishes. A transaction now encodes each record
-as it changes a row and holds it in a buffer of its own; at its commit
-the records held and its commit record go to the log together
-(`Log::append_all`), which the file log writes as one run of blocks,
-each framed and checksummed as before, with one reservation, one write
-and one publish (`disk/block/batch.rs`). Readers, recovery, backups and
-replicas meet the same records at their own positions, and only those
-written: a transaction whose records are all still held is in no log,
-so a primary's failure loses it as recovery would, and a backup
-promoted has none of it to abort.
+An append to the log costs a frame, a checksum, a reservation, a
+positional write and an in-order publish (D25). One append for each row
+change would cost all of that for each, and appenders would wait on
+each other's publishes. So a transaction encodes each record as it
+changes a row and holds it in a buffer of its own (`txn/pending.rs`).
+At its commit the records held and its commit record go to the log
+together (`Log::append_all`). The file log writes them as one run of
+blocks, each framed and checksummed, with one reservation, one write
+and one publish (`disk/block/batch.rs`).
 
-The data file moves only at a checkpoint, and a checkpoint, with its
-gate shut, first writes every open transaction's held records, so the
-image never holds a change whose record follows it in the log; that
-write also notes the transaction's first record, from which recovery
-reads. A transaction holding more than 1 MiB writes it as a run of its
-own and holds on from there. A rollback whose records were all held
-writes nothing and drops them under the gate (D1250), and a statement,
-mark or savepoint undone while its
-records are held drops them; one whose first record was written logs
-the records from it undone, as before, by the position a write noted
-for it. Conflicting changes are ordered by their commits (D29), and so
-are their records. A definition a transaction logs apart from its
-records writes them first (`txn/pending.rs`).
+Readers, recovery, backups and replicas meet the same records at their
+own positions, and only those written. A transaction whose records are
+all still held is in no log. So a primary's failure loses it as
+recovery would, and a backup promoted has none of it to abort.
+
+The data file moves only at a checkpoint. A checkpoint, with its gate
+shut, first writes every open transaction's held records, so the image
+never holds a change whose record follows it in the log. That write
+also notes the transaction's first record, from which recovery reads. A
+transaction holding more than 1 MiB (`HELD_BYTES`) writes it as a run of
+its own and holds on from there.
+
+A rollback whose records were all held writes nothing and drops them
+under the gate (D1250). A statement, mark or savepoint undone while its
+records are held drops them. One whose first record was written logs
+the records from it undone, by the position a write noted for it.
+Conflicting changes are ordered by their commits (D29), and so are
+their records. A definition a transaction logs apart from its records
+writes them first.
 
 #### D471. A side file holds each page written back whole as one block, read back unchecked, checked where a crash leaves it
 
-A shadow file's side file (D30) held each 4 KiB granule as its own
-block, so a page written back took two or more blocks, and every read
-of it from the side file read and checksummed each block apart, then
-the pager checksummed the page again. A write of whole granules now
-goes as one block, its run, written over in place while it stays one
-run; a granule written in part takes a block of its own.
+A shadow file's side file (D30) holds a write of whole granules as one
+block, its run, written over in place while it stays one run. A granule
+written in part takes a block of its own. A block for each 4 KiB
+granule would make a page written back take two or more blocks, and a
+read of it would checksum each block apart before the pager checksums
+the page again.
 
 The writer knows where each granule's content lies in its side file,
 so a read takes it with one positional read and no checksum
-(`disk/block/trusted.rs`), as a read of the file's own bytes does: what
+(`disk/block/trusted.rs`), as a read of the file's own bytes does. What
 it holds is checked where it is used, as a page by its own checksum
-over its body and number. Every block is still framed and checksummed
-as it is written, so as a file is opened a block torn or changed before
-a commit block is refused, and a side file cut short has no commit
-block and is thrown away. An overwrite takes the length it writes over
-from the writer, not from the file.
+over its body and number.
+
+Every block is still framed and checksummed as it is written. So as a
+file is opened a block torn or changed before a commit block is
+refused, and a side file cut short has no commit block and is thrown
+away. An overwrite takes the length it writes over from the writer, not
+from the file.
 
 #### D472. A page written back again is written over its side-file block with no lock held
 
-A shadow file's writes and reads of its side file took its lock, a
-write exclusively, so while one page was written back every read of
-the file's other pages from the side file or the file waited for it;
-under a buffer pool smaller than its tables that wait was the most
-common one of a statement. A write of a run whose granules are all
-still in its block now marks those granules in flight under the lock,
-then writes the block over with no lock held, and lands them. A read
-of a granule in flight waits for it, so it sees one write or the
-other, never a mix; any other change of the file, as a seal, a cut or a
-first write of a page, waits until none is in flight
-(`disk/shadow/flight.rs`). A writer in flight takes no lock of the
-file to land, so a waiter may hold it.
+A shadow file's writes of its side file take its lock. If a write held
+it while one page was written back, every read of the file's other
+pages from the side file or the file would wait for it. Under a buffer
+pool smaller than its tables that wait would be the most common one of
+a statement.
+
+So a write of a run whose granules are all still in its block marks
+those granules in flight under the lock, then writes the block over
+with no lock held, and lands them (`disk/shadow/flight.rs`). A read of a
+granule in flight waits for it, so it sees one write or the other,
+never a mix. Any other change of the file, as a seal, a cut or a first
+write of a page, waits until none is in flight. A writer in flight
+takes no lock of the file to land, so a waiter may hold it.
 
 ### Order entry execution
 
