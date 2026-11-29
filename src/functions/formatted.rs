@@ -1,12 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §6.13 SR4, GR5e, GR6e, GR14-GR18] CAST with FORMAT
-//! [Feature T839]: a datetime to a character string as a `<datetime
-//! template>` writes it [§9.50], or a character string to a datetime as one
-//! reads it [§9.51].
+//! [Feature T839]. A datetime is cast to a character string as a
+//! `<datetime template>` writes it [§9.50]. A character string is cast to a
+//! datetime as one reads it [§9.51].
 //!
-//! The template is a `<character string literal>`, so it is read, and held
-//! to the Syntax Rules of §9.52, as the statement is bound
-//! (`template.rs`); the functions here are made of it then, and none is
-//! registered.
+//! The template is a `<character string literal>`. So it is read, and held
+//! to the Syntax Rules of §9.52, as the statement is bound (`template.rs`).
+//! The functions here are made of it then, and none is registered.
 
 mod format;
 mod implicit;
@@ -92,7 +91,7 @@ fn refused(rule: &str, why: &str) -> SqlError {
 }
 
 /// [§6.13 SR4] CAST of a value of `from` to `to` FORMAT `template`, as a
-/// function of that value, of the SQL-session `now` gives: its instant
+/// function of that value, in the SQL-session `now` gives. Its instant is
 /// read only if the cast takes the current year or month [§9.51 GR5].
 ///
 /// # Errors
@@ -136,8 +135,8 @@ struct Formatted {
     to: DataType,
     length: u32,
     fixed: bool,
-    /// The SQL-session's displacement, a datetime without time zone shown
-    /// in it [§6.1 GR5].
+    /// The SQL-session's displacement. A datetime without time zone is
+    /// shown in it [§6.1 GR5].
     zone: i16,
 }
 
@@ -148,7 +147,7 @@ impl ScalarFunction for Formatted {
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
         Ok(self.to.clone())
     }
-    /// [§6.13 GR5e, GR6e] Null of null; else the datetime as the template
+    /// [§6.13 GR5e, GR6e] Null of null. Else the datetime as the template
     /// writes it, fitted to the type.
     ///
     /// # Errors
@@ -188,7 +187,8 @@ struct Parsed {
     pattern: Pattern,
     to: DataType,
     target: Target,
-    /// The SQL-session's clock: its instant if read, else 0001-01-01.
+    /// The SQL-session's clock. Its instant is 0001-01-01 unless the cast
+    /// reads it.
     now: Now,
 }
 
@@ -200,7 +200,7 @@ impl ScalarFunction for Parsed {
         Ok(self.to.clone())
     }
     /// [§6.13 GR14a i, GR15a i, GR16a i, GR17a i, GR18a i] Null of null
-    /// [§9.51 GR2]; else the string, untrimmed, as the template reads it.
+    /// [§9.51 GR2]. Else the string, untrimmed, as the template reads it.
     ///
     /// # Errors
     ///
