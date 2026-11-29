@@ -1,7 +1,7 @@
 //! Unit tests of what a session does when the snapshot cannot be taken
 //! (`database.rs`).
 
-use std::thread;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use super::*;
 
@@ -11,12 +11,13 @@ use super::*;
 #[test]
 fn a_poisoned_snapshot_is_reported() {
     let db = Database::new();
-    let shared = Arc::clone(&db.0);
-    let poisoned = thread::spawn(move || {
-        let _held = shared.current.write();
+    // A panic while the snapshot is held for writing poisons it. It is
+    // caught on this thread, so the test starts none (RULES.md R-SAFE-5).
+    let poisoned = catch_unwind(AssertUnwindSafe(|| {
+        let _held = db.0.current.write();
         panic!("a thread panicked while publishing");
-    });
-    assert!(poisoned.join().is_err());
+    }));
+    assert!(poisoned.is_err());
     let s = db.session("A");
     for attempt in ["first call", "second call"] {
         let failed = s.run("COMMIT WORK").err();
