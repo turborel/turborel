@@ -92,7 +92,7 @@ pub const XML_SCHEMA_CATALOG: [Mutation; 10] = [
         package: Package::Core,
         breaks: "no one holds USAGE on the permanently registered XML Schemas",
         file: "src/system/definition/xml_schemas.rs",
-        original: "PERMANENT.iter().map(|p| row(&p.qualified(), (SYSTEM_GRANTOR, PUBLIC), false)).collect();",
+        original: "PERMANENT.iter().flat_map(|p| privilege_rows(&catalog, (&p.qualified(), XML_SCHEMA_OBJECT), public(false))).collect();",
         replacement: "Vec::new();",
         integration: &["xml_schema_catalog::the_permanent_xml_schemas_are_everyones"],
         unit: &[],
