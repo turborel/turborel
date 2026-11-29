@@ -267,7 +267,6 @@ fn messages_of_earlier_views_are_dropped() {
     start.extend_from_slice(&ONE.0.to_le_bytes());
     assert_eq!(group.step(THREE, Input::Received { from: ONE, frame: start }), Vec::new());
     assert_eq!(group.node(THREE).journal.records(), &[record("a")]);
-    let _ = vr.name();
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 step 3]. The new primary

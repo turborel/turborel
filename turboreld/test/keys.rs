@@ -137,7 +137,6 @@ fn retired_by_rekeying(scratch: &Scratch, keys: &Path, (base, server): (&str, &s
     assert_eq!(served(config(&by_m), &["SELECT S FROM T"]), ["under K"]);
     let none = turboreld::run_rekey(&config("--memory"), &mut Vec::new()).unwrap_err();
     assert!(none.contains("--dir"), "{none}");
-    {}
 }
 
 /// Verifies: [EXTENSION] RULES.md D26, D30. The program registers SHA-512.

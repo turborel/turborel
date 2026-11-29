@@ -11,7 +11,7 @@ use std::sync::Arc;
 use turborel_replication::vr::Status;
 use turborel_replication::{Configuration, Consensus, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role, Vr};
 use turborel_test_support::replication::sim::{plans, simulate, simulate_databases};
-use turborel_test_support::replication::{Frame, Group, Make, configuration};
+use turborel_test_support::replication::{Frame, Group, Make};
 
 use crate::common::{committed, config, make_vr, options, record, served, serving, settle_without};
 
@@ -381,15 +381,12 @@ fn reconfigurations_out_of_place_are_refused_and_marks_survive_restarts() {
 /// removed, its database retired again, and asks nothing.
 #[test]
 fn a_replica_restarted_out_of_its_epochs_configuration_is_leaving() {
-    let make: Make = Arc::new(make_vr);
-    let _ = (make, config(3), configuration(&[ONE]), options());
     let mut group = with_two_records();
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
     group.settle();
     assert!(group.node(THREE).journal.recovered().state.is_some());
     group.crash(THREE, usize::MAX);
     let before = group.node(THREE).outputs.len();
-    let _ = Recovered::default();
     group.step(THREE, Input::Tick);
     group.step(THREE, Input::Tick);
     let sent: Vec<&Output> = group.node(THREE).outputs[before..].iter().filter(|o| matches!(o, Output::Send { .. })).collect();
