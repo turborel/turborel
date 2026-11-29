@@ -130,6 +130,15 @@ fn truth_of(value: &[Item], position: usize) -> Result<bool> {
     if let [Item::Atomic(a)] = value
         && super::super::types::numeric(a.kind)
     {
+        // An integer's lexical form is read as the number it writes, so no
+        // `xs:integer` of the position is made for each item. One that
+        // `usize` does not read, a negative one or one past it, is compared
+        // as a number.
+        if a.kind.derives_from(AtomicType::Integer)
+            && let Ok(n) = a.lexical.parse::<usize>()
+        {
+            return Ok(n == position);
+        }
         return op::numeric_equal(a, &Atomic::new(AtomicType::Integer, position.to_string()));
     }
     ebv(value)
