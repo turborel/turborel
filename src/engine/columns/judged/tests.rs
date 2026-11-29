@@ -6,7 +6,7 @@ use super::super::encoded::Body;
 use super::super::{Chunk, Fields};
 use super::*;
 use crate::storage::Coded;
-use crate::value::Spelled;
+use crate::value::{Spelled, compare_strings};
 use crate::value::datetime::Moment;
 
 const TEXT: DataType = DataType::varying(100);
