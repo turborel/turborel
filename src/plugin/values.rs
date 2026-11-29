@@ -29,6 +29,7 @@ use crate::value::{Binary, DataType, Decimal, Value, assign, cast};
 use crate::vector::{Element, Layout, Vector, value_of, vector_of};
 
 use super::errors::violation;
+use super::payload::count;
 
 /// The tag of the null value.
 pub const NULL: u8 = 0;
@@ -59,11 +60,6 @@ pub const SPARSE_VECTOR: u8 = 10;
 const TEXT_LENGTH: u32 = 1_048_576;
 /// What an assignment of a returned value cites.
 const RETURNED: &str = "ISO/IEC 9075-2:2023 §9.2";
-
-/// A count, as a u32.
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
-}
 
 /// Appends `v`.
 ///

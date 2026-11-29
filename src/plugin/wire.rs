@@ -30,8 +30,8 @@ use std::io::{ErrorKind, Read, Write};
 
 use super::errors::violation;
 use super::payload::statistics::{Asked, asked, put_asked};
-use super::payload::{put_strings, strings};
-use super::values::{put_values, values};
+use super::payload::{count, put_strings, strings};
+use super::values::{put_value, put_values, values};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::Value;
@@ -202,7 +202,7 @@ pub enum Message {
 ///
 /// As `put_values`.
 pub fn put_rows(out: &mut Vec<u8>, rows: &[Vec<Value>]) -> Result<()> {
-    out.put_u32(u32::try_from(rows.len()).unwrap_or(u32::MAX));
+    out.put_u32(count(rows.len()));
     rows.iter().try_for_each(|row| put_values(out, row))
 }
 
@@ -290,8 +290,10 @@ impl Message {
                 put_rows(out, rows)?;
             }
             Message::Settings(told) => {
-                put_strings(out, &told.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
-                put_values(out, &told.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>())?;
+                out.put_u32(count(told.len()));
+                told.iter().for_each(|(name, _)| out.put_str(name));
+                out.put_u32(count(told.len()));
+                told.iter().try_for_each(|(_, v)| put_value(out, v))?;
             }
             Message::Statistics { call, asked } => {
                 out.put_u64(*call);
