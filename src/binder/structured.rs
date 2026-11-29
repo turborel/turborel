@@ -138,7 +138,7 @@ impl Binder<'_> {
             if let Some(written) = as_type
                 && self.db.resolve_type(written, (self.schema, self.who()))?.0 != t
             {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {} has no proper supertype", d.name)));
+                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {} has no proper supertype", d.name)));
             }
             return self.method_of(((e, t.clone()), &of), (name, args), (as_type.is_some(), scope));
         }
@@ -153,7 +153,7 @@ impl Binder<'_> {
         let dt = self.named_structured(written)?;
         let of = udt_name(dt);
         if of != declared.name && !declared.supertypes.contains(&of) {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {} is no supertype of {}", dt.name, declared.name)));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {} is no supertype of {}", dt.name, declared.name)));
         }
         self.method_of(((e, dt.data_type()), &of), (name, args), (true, scope))
     }
@@ -234,7 +234,7 @@ impl Binder<'_> {
             }
         }
         if as_type.is_some() {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] a value of a registered type has no supertype for {name}")));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] a value of a registered type has no supertype for {name}")));
         }
         let args = std::iter::once(subject.clone()).chain(args.iter().cloned()).collect();
         // The call is marked an extension, so it binds whatever

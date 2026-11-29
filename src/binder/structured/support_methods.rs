@@ -35,7 +35,7 @@ impl Binder<'_> {
         let (e, t) = self.value_expression(subject, scope)?;
         let Some(of) = support::of_data_type(&t) else { return Ok(None) };
         if as_type.is_some() {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {} has no proper supertype", of.sql_name())));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {} has no proper supertype", of.sql_name())));
         }
         let upper = name.to_ascii_uppercase();
         let none = || {

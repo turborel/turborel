@@ -82,6 +82,6 @@ impl Binder<'_> {
         let (t, _) = self.db.resolve_type(written, (self.schema, self.who()))?;
         of_data_type(&t)
             .filter(|k| declared.is_subtype_of(*k))
-            .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {t} is no supertype of {}", declared.sql_name())))
+            .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {t} is no supertype of {}", declared.sql_name())))
     }
 }
