@@ -99,7 +99,8 @@ impl Parser {
     /// `<cypher labels>`.
     fn cypher_labels(&mut self) -> Result<LabelExpression> {
         self.expect_delim(delim::COLON)?;
-        let mut labels = LabelExpression::Label(self.identifier()?, self.here());
+        let first = self.here();
+        let mut labels = LabelExpression::Label(self.identifier()?, first);
         loop {
             let or = self.accept_delim(delim::VERTICAL_BAR);
             let and = !or && self.accept_delim(delim::COLON);
@@ -109,7 +110,8 @@ impl Parser {
             if or {
                 self.accept_delim(delim::COLON);
             }
-            let next = Box::new(LabelExpression::Label(self.identifier()?, self.here()));
+            let written = self.here();
+            let next = Box::new(LabelExpression::Label(self.identifier()?, written));
             labels = if or {
                 LabelExpression::Disjunction(Box::new(labels), next)
             } else {

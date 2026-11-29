@@ -3,8 +3,8 @@
 
 use super::super::tests::shape;
 use crate::ast::{
-    GraphColumn, GraphPattern, GraphTable, MatchClause, PathAlgorithm, Predicate, QueryExpression, QuerySpecification, SearchCondition,
-    SelectList, SelectSublist, TableReference, ValueExpression,
+    GraphColumn, GraphPattern, GraphTable, LabelExpression, MatchClause, PathAlgorithm, PathExpression, PathPrimary, Predicate,
+    QueryExpression, QuerySpecification, SearchCondition, SelectList, SelectSublist, TableReference, ValueExpression,
 };
 use crate::error::Result;
 use crate::lexer::Tok;
@@ -192,6 +192,20 @@ fn cypher_query_is_a_graph_table() {
     assert_eq!(shape(&t3.pattern), "DIFFERENT EDGES ANY SHORTEST P = (A)-[:R]-{1,}(B)");
     let t4 = graph_table("MATCH (a)<-[:R|:S *2]-(b) RETURN a.x");
     assert_eq!(shape(&t4.pattern), "DIFFERENT EDGES TRAIL (A)<-[:(R|S)]-{2,2}(B)");
+}
+
+/// Verifies: [EXTENSION] [GS §10.3] Each label of a Cypher node is placed
+/// where its name is written. A regression test, as each was once placed at
+/// the token after its name.
+#[test]
+fn cypher_labels_are_placed_where_written() {
+    let text = "MATCH (a:Person:Admin) RETURN a.x";
+    let t = graph_table(text);
+    let PathExpression::Term(term) = &t.pattern.paths[0].expression else { panic!("{:?}", t.pattern) };
+    let PathPrimary::Node(node) = &term.factors[0].primary else { panic!("{term:?}") };
+    let Some(LabelExpression::Conjunction(first, second)) = &node.label else { panic!("{node:?}") };
+    let (LabelExpression::Label(_, at1), LabelExpression::Label(_, at2)) = (&**first, &**second) else { panic!("{node:?}") };
+    assert_eq!((Some(*at1), Some(*at2)), (text.find("Person"), text.find("Admin")));
 }
 
 /// Verifies: [EXTENSION] [GS §10.3]
