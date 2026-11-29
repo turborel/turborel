@@ -1,3 +1,6 @@
+//! Unit tests of the large objects and XML values held inline inside
+//! values made of values (RULES.md R-TEST-1, D79, D106).
+
 use super::*;
 use crate::value::lob::Part;
 use crate::value::types::UdtName;
@@ -26,7 +29,7 @@ fn inlined_part(mut row: Vec<Value>) -> Value {
     parts(&row[0])[0].clone()
 }
 
-/// Verifies: [DESIGN] RULES.md D79, D106: a value made of values needs
+/// Verifies: [DESIGN] (RULES.md D79, D106) a value made of values needs
 /// keeping exactly when it holds a large object or an XML value at some
 /// depth; a large object or an XML value does itself; nothing else does.
 #[test]
@@ -39,7 +42,7 @@ fn which_values_need_keeping() {
     assert!(!Value::Char("a".into()).needs_keeping());
 }
 
-/// Verifies: [DESIGN] RULES.md D106: each XML value inside an array, a
+/// Verifies: [DESIGN] (RULES.md D106) each XML value inside an array, a
 /// multiset, a row or a structured value is made its stored form held
 /// inline, its serialization kept; other parts and top-level values are
 /// left as they are.
@@ -64,7 +67,7 @@ fn xml_parts_are_held_inline() {
     assert_eq!(x.text().unwrap(), "<r/>");
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a large object inside a value made of
+/// Verifies: [DESIGN] (RULES.md D79) a large object inside a value made of
 /// values is held inline up to a chunk, its octets and characters kept;
 /// one longer is refused, SQLCODE -900, the boundary a chunk exactly.
 #[test]
@@ -83,7 +86,7 @@ fn large_object_parts_are_held_to_a_chunk() {
     assert_eq!(hold_parts_inline(&mut longer).unwrap_err().code, Code::Unsupported);
 }
 
-/// Verifies: [DESIGN] R-CF-6: values nested deeper than `MAX_DEPTH` are
+/// Verifies: [DESIGN] (RULES.md R-CF-6) values nested deeper than `MAX_DEPTH` are
 /// refused, SQLCODE -900, not walked, whatever they hold; those as deep
 /// are held inline.
 #[test]

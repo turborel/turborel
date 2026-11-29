@@ -1,15 +1,15 @@
-//! \[DESIGN\] RULES.md D79, D106: the large objects and XML values inside an
-//! array, a multiset, a row or a value of a structured type, kept in the
+//! \[DESIGN\] (RULES.md D79, D106) The large objects and XML values inside
+//! an array, a multiset, a row or a value of a structured type, kept in the
 //! record of the row holding that value, and logged with it.
 //!
 //! A table keeps large objects of its own for its own columns alone
-//! (`engine/rows/lobs.rs`), so it never names one inside another value: an
+//! (`engine/rows/lobs.rs`), so it never names one inside another value. An
 //! id there would be another table's, or none once its row is gone. So,
-//! before a row is written, each such part is read whole into its value: an
-//! XML value's stored form, up to `xml::MAX_STORED` octets, as an XML value
-//! is read whole (D106); a large object up to a chunk, as what is held whole
-//! is (D79). A part past either is refused, SQLCODE -900, and the row is
-//! not written.
+//! before a row is written, each such part is read whole into its value.
+//! An XML value's stored form is read up to `xml::MAX_STORED` octets, as an
+//! XML value is read whole (D106). A large object is read up to a chunk, as
+//! what is held whole is (D79). A part past either is refused, SQLCODE
+//! -900, and the row is not written.
 
 use std::sync::Arc;
 
@@ -20,12 +20,12 @@ use super::xml::XmlValue;
 use crate::error::{Code, Result, SqlError};
 use crate::xml::MAX_STORED;
 
-/// How many values may enclose a value walked (R-CF-6): as many as types
-/// nest, so each value of a column's type is walked whole.
+/// How many values may enclose a value walked (R-CF-6). It is as many as
+/// types nest, so each value of a column's type is walked whole.
 const MAX_DEPTH: usize = MAX_TYPE_NESTING;
 
-/// The parts of `v`, if it is made of values: an array's or a multiset's
-/// elements, a row's fields, a structured value's attributes.
+/// The parts of `v`, if it is made of values. They are an array's or a
+/// multiset's elements, a row's fields, or a structured value's attributes.
 fn parts_of(v: &Value) -> Option<&[Value]> {
     match v {
         Value::Array(parts) | Value::Multiset(parts) | Value::Row(parts) => Some(parts),
@@ -58,8 +58,8 @@ fn holds(v: &Value, depth: usize) -> bool {
     depth >= MAX_DEPTH || parts.iter().any(|p| holds(p, depth.saturating_add(1)))
 }
 
-/// The error of a part beyond what a record holds of one: `what`, held
-/// in a row at most `most`.
+/// The error of a part `what` beyond what a record holds of one, which is
+/// at most `most`.
 fn beyond(what: &str, most: &str) -> SqlError {
     SqlError::new(
         Code::Unsupported,
@@ -69,7 +69,7 @@ fn beyond(what: &str, most: &str) -> SqlError {
     )
 }
 
-/// `l` held inline, read whole if a source holds it: at most a chunk.
+/// `l` held inline, read whole if a source holds it, at most a chunk.
 fn lob_inline(l: &Lob) -> Result<Value> {
     let most = u64::try_from(CHUNK_OCTETS).unwrap_or(u64::MAX);
     if l.octets() > most {
@@ -89,7 +89,7 @@ fn lob_inline(l: &Lob) -> Result<Value> {
     }
 }
 
-/// `x` as its stored form held inline, read whole if a source holds it: at
+/// `x` as its stored form held inline, read whole if a source holds it, at
 /// most `MAX_STORED` octets.
 fn xml_inline(x: &XmlValue) -> Result<Value> {
     let lob = match x.stored_lob() {
@@ -151,10 +151,10 @@ fn inlined(v: &Value, depth: usize) -> Result<Value> {
 }
 
 impl Value {
-    /// \[DESIGN\] Whether a table's write of it does more than copy it: a
-    /// large object or an XML value, which a table may keep apart (RULES.md
-    /// D79, D106), or a value made of values holding one, read into it
-    /// (`hold_parts_inline`).
+    /// \[DESIGN\] Whether a table's write of it does more than copy it. It
+    /// does for a large object or an XML value, which a table may keep apart
+    /// (RULES.md D79, D106), and for a value made of values holding one,
+    /// which is read into it (`hold_parts_inline`).
     #[must_use]
     pub fn needs_keeping(&self) -> bool {
         self.is_lob_stored() || (parts_of(self).is_some() && holds(self, 0))
@@ -167,8 +167,8 @@ impl Value {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if one is beyond what a record holds of one: a large
-/// object of more than a chunk, an XML value stored in more than
+/// SQLCODE -900 if one is beyond what a record holds of one, as a large
+/// object of more than a chunk or an XML value stored in more than
 /// `MAX_STORED` octets; the errors of reading one.
 pub(crate) fn hold_parts_inline(row: &mut [Value]) -> Result<()> {
     for v in row.iter_mut() {

@@ -1,13 +1,13 @@
 //! [ISO/IEC 9075-2:2023 §4.12.3] What multisets are made of and compared
-//! by: their elements in classes, each of elements not distinct from one
-//! another, or, of elements holding no null, equal to one another; and,
-//! where a null makes an element's equality unknown, a matching of what
-//! the classes leave (RULES.md D80).
+//! by. Their elements fall in classes, each of elements not distinct from
+//! one another, or, of elements holding no null, equal to one another.
+//! Where a null makes an element's equality unknown, what the classes
+//! leave is matched (RULES.md D80).
 //!
 //! Equality [§8.2 GR1b iii] and SUBMULTISET [§8.17 GR3] ask whether the
 //! elements of one multiset pair with those of another, each pair equal,
 //! or each equal or unknown. Elements holding no null pair by their
-//! classes: two equal elements are interchangeable. What is left pairs
+//! classes, as two equal elements are interchangeable. What is left pairs
 //! by a maximum matching, the null elements matching any element. The
 //! grouping operations [§9.13], MULTISET UNION DISTINCT, EXCEPT, INTERSECT,
 //! SET, IS A SET and INTERSECTION, count each class of elements not
@@ -23,9 +23,9 @@ use super::types::composite::rows_hold;
 use super::{Bucket, CompOp, NormKey, Value, bucket, compare};
 use crate::error::{Result, SqlError};
 
-/// What makes elements alike, so of one class: the bucket a value's class
-/// is found under, none being a bucket no value holds, and whether two
-/// values are alike.
+/// What makes elements alike, so of one class. It gives the bucket a
+/// value's class is found under, none being a bucket no value holds, and
+/// whether two values are alike.
 trait Alike {
     /// What finding either fails with.
     type Error;
@@ -35,7 +35,7 @@ trait Alike {
     fn same(&self, a: &Value, b: &Value) -> std::result::Result<bool, Self::Error>;
 }
 
-/// The classes of elements not distinct from one another [§8.15]: a null
+/// The classes of elements not distinct from one another [§8.15], a null
 /// like a null.
 struct NotDistinct;
 
@@ -50,7 +50,7 @@ impl Alike for NotDistinct {
 }
 
 /// The classes of elements equal to one another [§8.2], of elements
-/// holding no null: neither ever fails.
+/// holding no null, so neither ever fails.
 struct EqualOnes;
 
 impl Alike for EqualOnes {
@@ -71,8 +71,8 @@ fn sure<T>(r: std::result::Result<T, Infallible>) -> T {
     }
 }
 
-/// A class of alike elements: the first found, and how many of each of
-/// two operands' elements are in it.
+/// A class of alike elements. It holds the first found, and how many of
+/// each of two operands' elements are in it.
 #[derive(Debug, Clone, Copy)]
 struct Class<'v> {
     first: &'v Value,
@@ -81,9 +81,10 @@ struct Class<'v> {
 }
 
 /// The classes of the elements of `left` and `right`, in the order each
-/// is first found, and the class of each element of `left`, in order: a
-/// value's class found under the bucket `alike` gives it, of the values
-/// it finds alike; the classes of one bucket searched one by one.
+/// is first found, and the class of each element of `left`, in order. A
+/// value's class is found under the bucket `alike` gives it, among the
+/// values `alike` finds alike, and the classes of one bucket are searched
+/// one by one.
 fn classes<'v, A: Alike>(
     (left, right): (&[&'v Value], &[&'v Value]),
     alike: &A,
@@ -151,8 +152,8 @@ fn known_and_partial(of: &[Value]) -> (Vec<&Value>, Vec<&Value>) {
     of.iter().partition(|v| !holds_null(v))
 }
 
-/// The elements of each operand its classes leave unpaired: of each
-/// class, those past the other's count; then each operand's `partial`.
+/// The elements of each operand its classes leave unpaired. They are of
+/// each class those past the other's count, then each operand's `partial`.
 fn unpaired<'v>(all: &[Class<'v>], partial: (Vec<&'v Value>, Vec<&'v Value>)) -> (Vec<&'v Value>, Vec<&'v Value>) {
     let (mut left, mut right) = partial;
     for c in all {
@@ -163,10 +164,10 @@ fn unpaired<'v>(all: &[Class<'v>], partial: (Vec<&'v Value>, Vec<&'v Value>)) ->
 }
 
 /// [ISO/IEC 9075-2:2023 §8.2 GR1b iii] Whether multisets of the elements
-/// `xs` and `ys` are equal: false of other cardinalities; true if their
-/// elements pair, each pair equal \[2\]; unknown, none, if they pair each
-/// pair equal or unknown \[3\]; else false \[4\]. Its elements are of
-/// no LOB-ordered type [§9.13 SR3], so none is read to be compared.
+/// `xs` and `ys` are equal. It is false of other cardinalities, true if
+/// their elements pair, each pair equal \[2\], unknown, none, if they pair
+/// each pair equal or unknown \[3\], and else false \[4\]. Its elements
+/// are of no LOB-ordered type [§9.13 SR3], so none is read to be compared.
 pub fn equal(xs: &[Value], ys: &[Value]) -> Option<bool> {
     if xs.len() != ys.len() {
         return Some(false);
@@ -184,10 +185,10 @@ pub fn equal(xs: &[Value], ys: &[Value]) -> Option<bool> {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.17 GR3c] Whether a multiset of the elements
-/// `xs` is a submultiset of one of `ys`, of no fewer: true if each of its
-/// elements pairs with one of the other, each pair equal \[ii\]; unknown,
-/// none, if each pair is equal or unknown \[iii\]; else false \[iv\].
-/// Its elements are of no LOB-ordered type [§9.13 SR3].
+/// `xs` is a submultiset of one of `ys`, of no fewer. It is true if each
+/// of its elements pairs with one of the other, each pair equal \[ii\],
+/// unknown, none, if each pair is equal or unknown \[iii\], and else false
+/// \[iv\]. Its elements are of no LOB-ordered type [§9.13 SR3].
 pub fn submultiset(xs: &[Value], ys: &[Value]) -> Option<bool> {
     if xs.len() > ys.len() {
         return Some(false);
@@ -204,9 +205,9 @@ pub fn submultiset(xs: &[Value], ys: &[Value]) -> Option<bool> {
 
 /// A maximum matching of the elements `left` and `right` that are no
 /// null, an element matching one whose equality with it is not false, a
-/// row's as its fields' [§8.2 GR7]:
-/// the pairs it makes, and of each side, its elements no null and its
-/// nulls, each of which matches any element.
+/// row's as its fields' [§8.2 GR1b i]. It gives the pairs it makes, and of
+/// each side its elements no null and its nulls, each of which matches
+/// any element.
 fn matching(left: &[&Value], right: &[&Value]) -> (usize, (usize, usize), (usize, usize)) {
     let (lv, ln): (Vec<&Value>, Vec<&Value>) = left.iter().copied().partition(|v| !v.is_null());
     let (rv, rn): (Vec<&Value>, Vec<&Value>) = right.iter().copied().partition(|v| !v.is_null());
@@ -232,10 +233,10 @@ fn matching(left: &[&Value], right: &[&Value]) -> (usize, (usize, usize), (usize
 }
 
 /// Kuhn's augmenting path from the left vertex `start` over `edges`, the
-/// right vertices `owner` gives a left one matched, `seen` those tried:
-/// whether it found one, the matching then grown by it. Its search is a
-/// stack of left vertices and the edge each tries next, so it recurses
-/// not at all (RULES.md R-CF-6), and each right vertex is tried once.
+/// right vertices `owner` gives a left one matched, `seen` those tried.
+/// It tells whether it found one, the matching then grown by it. Its
+/// search is a stack of left vertices and the edge each tries next, so it
+/// does not recurse (RULES.md R-CF-6), and each right vertex is tried once.
 fn augment(start: usize, edges: &[Vec<usize>], owner: &mut [Option<usize>], seen: &mut [bool]) -> bool {
     let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
     let mut through: Vec<usize> = Vec::new();
@@ -272,7 +273,7 @@ fn augment(start: usize, edges: &[Vec<usize>], owner: &mut [Option<usize>], seen
 }
 
 /// [ISO/IEC 9075-2:2023 §8.15 GR1c vi] Whether multisets of the elements
-/// `xs` and `ys` are distinct: whether some value is not distinct from
+/// `xs` and `ys` are distinct, so whether some value is not distinct from
 /// more elements of one than of the other.
 ///
 /// # Errors
@@ -301,11 +302,11 @@ pub enum BagOp {
 
 /// [ISO/IEC 9075-2:2023 §6.50 SR2d, SR3d, SR4d] The elements of `op` of
 /// multisets of the elements `xs` and `ys`, ALL or DISTINCT as `distinct`
-/// says, as the query of UNNEST of each its rules give: of ALL, as many
-/// of each class of elements not distinct from one another as UNION ALL
-/// [§7.17 GR3b], EXCEPT ALL or INTERSECT ALL keep; of DISTINCT, one of
-/// each class those keep. The elements kept are the first operand's,
-/// then the second's.
+/// says, as the query of UNNEST of each its rules give. Of ALL they are
+/// as many of each class of elements not distinct from one another as
+/// UNION ALL [§7.17 GR3b], EXCEPT ALL or INTERSECT ALL keep. Of DISTINCT
+/// they are one of each class those keep. The elements kept are the first
+/// operand's, then the second's.
 ///
 /// # Errors
 ///
@@ -339,7 +340,7 @@ pub fn combined(op: BagOp, distinct: bool, xs: &[Value], ys: &[Value]) -> Result
 }
 
 /// [ISO/IEC 9075-2:2023 §8.18 SR4] Whether a multiset of the elements
-/// `xs` is a set: whether no two are not distinct from each other.
+/// `xs` is a set, so whether no two are not distinct from each other.
 ///
 /// # Errors
 ///
@@ -350,9 +351,9 @@ pub fn is_set(xs: &[Value]) -> Result<bool> {
     Ok(all.len() == xs.len())
 }
 
-/// The hash of `b`, the same in each call, on every machine and build:
-/// XXH3-64 of what it writes (RULES.md D460), as a column's Bloom filters
-/// keep a multiset's bucket.
+/// The hash of `b`, the same in each call, on every machine and build. It
+/// is XXH3-64 of what it writes (RULES.md D460), as a column's Bloom
+/// filters keep a multiset's bucket.
 fn hashed(b: &impl Hash) -> u64 {
     let mut h = crate::hash::xxhash::Xxh3Hasher::default();
     b.hash(&mut h);
@@ -360,8 +361,9 @@ fn hashed(b: &impl Hash) -> u64 {
 }
 
 /// The bucket of a multiset of `parts`, shared by every multiset whose
-/// elements pair equal with them, in any order: their buckets' hashes
-/// summed. None if a part has none, as such a multiset equals nothing.
+/// elements pair equal with them, in any order. It is their buckets'
+/// hashes summed. None if a part has none, as such a multiset equals
+/// nothing.
 pub fn bag_bucket(parts: &[Value]) -> Option<Bucket> {
     let mut sum = 0_u64;
     for p in parts {
@@ -386,8 +388,8 @@ pub fn null_bag_bucket(parts: &[Value], bucket_of: impl Fn(&Value) -> Result<Opt
 }
 
 /// [ISO/IEC 9075-2:2023 §4.12.3] The form `Value::norm` gives a multiset
-/// of `parts`: its parts' forms, in any order, equal when the multisets
-/// are identical.
+/// of `parts`. It is its parts' forms, in any order, equal when the
+/// multisets are identical.
 pub fn norm_bag(parts: &[Value]) -> NormKey {
     NormKey::Bag(BagKey(parts.iter().map(Value::norm).collect()))
 }
@@ -428,7 +430,7 @@ impl Hash for BagKey {
     }
 }
 
-// Unit tests: equality, SUBMULTISET, distinctness and the grouping
+// Unit tests of equality, SUBMULTISET, distinctness and the grouping
 // operations, each case of their rules (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;
