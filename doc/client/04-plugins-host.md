@@ -42,7 +42,7 @@ turboreld --dir /srv/db --set "PLUGINS.HOST=VAULT=/opt/vault"
 ```
 
 ```
-listening at 127.0.0.1:5433
+turboreld: listening at 127.0.0.1:7422
 ```
 
 A program embedding the database sets it and starts its host plug-ins
@@ -57,16 +57,14 @@ db.open_files(&db.file_system()?, Path::new("/srv/db"), &OpenOptions::default())
 
 INFORMATION_SCHEMA.HOST_PLUGINS shows the database's owner each object
 started, with its license as the manifest declares it, and `turborel
-admin host-plugins` lists them from the command line.
+admin host-plugins`, run as the owner, lists them from the command
+line.
 
 ```
-turborel admin host-plugins
-```
-
-```
-PLUGIN_NAME  VERSION  OBJECT_TYPE  OBJECT_NAME  IS_PINNED  LICENSE  PROCESSES_RUNNING  CALLS  STOPPED
------------  -------  -----------  -----------  ---------  -------  -----------------  -----  -------
-VAULT        1.0.0    CLOCK        SYSTEM       NO         MIT                      1     52  NULL
+$ turborel admin -U ann host-plugins
+ PLUGIN_NAME | VERSION | OBJECT_TYPE | OBJECT_NAME | IS_PINNED | LICENSE | PROCESSES_RUNNING | CALLS | STOPPED
+-------------+---------+-------------+-------------+-----------+---------+-------------------+-------+---------
+ VAULT       | 1.0.0   | CLOCK       | SYSTEM      | NO        | MIT     |                 1 |    52 |
 (1 row)
 ```
 
@@ -106,7 +104,7 @@ SELECT COUNT(*) FROM T;
 ```
 
 ```
-ERROR 38T11: the host plug-in VAULT failed, so the node stopped until it starts again: the plug-in process ended: its output ended
+turborel: SQLCODE -301 (SQLSTATE 38T11): the host plug-in VAULT failed, so the node stopped until it starts again: the plug-in process ended: its output ended
 ```
 
 `turboreld` stops serving and exits with the reason. At its next start
@@ -218,9 +216,9 @@ SELECT LABEL FROM INFORMATION_SCHEMA.JOBS WHERE LABEL = 'turborel-tick' AND RUNS
 ```
 
 ```
-LABEL
--------------
-turborel-tick
+ LABEL
+--------------------------------------------------------------
+ turborel-tick
 (1 row)
 ```
 
