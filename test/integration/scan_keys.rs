@@ -111,8 +111,9 @@ fn a_join_whose_keys_a_scan_asks_gives_the_rows_it_gave_5_20() {
 /// keys of 4,096, each of four rows, 164 rows of 16,384, its plan alone
 /// and in parallel, where a morsel's scan gave every row of the parts
 /// the keys' spans reach before it asked the keys; with a condition of
-/// two of its columns beside the join, which then judges those rows
-/// alone; and under a semi join that holds the other operand.
+/// two of its columns beside the join, which the scan judges too (RULES.md
+/// D1461), so it gives the rows both keep alone; and under a semi join
+/// that holds the other operand.
 #[test]
 fn a_scan_told_few_keys_gives_their_rows_alone() {
     let (db, _) = tables();
@@ -124,8 +125,11 @@ fn a_scan_told_few_keys_gives_their_rows_alone() {
         // The runtime filters alone are measured, without a phase of
         // predicate transfer before the joins (RULES.md D665).
         exec(&a, "SET PLANNER.PREDICATE_TRANSFER = 'OFF'").unwrap();
-        for sql in [FEW, FEW_FILTERED, SEMI] {
-            assert_eq!(scanned(&a, &sql.replace("{t}", "F"), "F"), held, "{way:?}: {sql}");
+        assert_eq!(scanned(&a, &FEW.replace("{t}", "F"), "F"), held, "{way:?}: {FEW}");
+        let both = u64::try_from(rows(&a, &FEW_FILTERED.replace("{t}", "F")).unwrap().len()).unwrap();
+        assert!(both > 0 && both < held, "{both} of {held}");
+        for sql in [FEW_FILTERED, SEMI] {
+            assert_eq!(scanned(&a, &sql.replace("{t}", "F"), "F"), both, "{way:?}: and the two columns compared, {sql}");
         }
         assert_eq!(scanned(&a, &BY_ROW.replace("{t}", "F"), "F"), keys, "{way:?}: a key a row");
         exec(&a, "SET EXECUTOR.RUNTIME_FILTERS = 'OFF'").unwrap();
