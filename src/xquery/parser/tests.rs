@@ -60,7 +60,7 @@ fn operators_by_precedence() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.1
 /// \[48\], \[49\]] a comparison and a range have two operands each, so
-/// neither chains without parentheses: err:XPST0003.
+/// neither chains without parentheses. A chain is err:XPST0003.
 #[test]
 fn comparisons_and_ranges_do_not_chain() {
     for text in ["1 = 2 = 3", "1 eq 2 lt 3", "$a is $b << $c", "1 to 2 to 3"] {
@@ -124,9 +124,9 @@ fn occurrence_indicators_bind_to_item_types() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.1.2,
-/// leading-lone-slash] [XQuery §3.2] a `/` is a path alone or begins one;
-/// a `*` or a keyword after it is a name test, so `/ * 5` is no
-/// expression and `(/) * 5` and `5 * /` are; `//` begins a path and is
+/// leading-lone-slash] [XQuery §3.2] a `/` is a path alone or begins one.
+/// A `*` or a keyword after it is a name test, so `/ * 5` is no
+/// expression and `(/) * 5` and `5 * /` are. `//` begins a path and is
 /// none alone.
 #[test]
 fn leading_lone_slash() {
@@ -139,7 +139,7 @@ fn leading_lone_slash() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2]
-/// keywords are not reserved: where the grammar has no keyword, each is a
+/// keywords are not reserved. Where the grammar has no keyword, each is a
 /// name, so `for`, `if`, `div div div` and `child::div` are paths, and a
 /// variable may be named `for`.
 #[test]
@@ -281,7 +281,7 @@ fn typeswitch_expressions() {
     ]);
 }
 
-/// The kind of `expr`: its variant's name.
+/// The kind of `expr`, which is its variant's name.
 fn kind_of(expr: &Expr) -> String {
     format!("{expr:?}").split(['(', ' ']).next().unwrap().to_owned()
 }
@@ -495,7 +495,7 @@ fn validate_and_extension_expressions() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix F] a
-/// query parses as a whole: what follows its body, or a token where the
+/// query parses as a whole. What follows its body, or a token where the
 /// grammar has none, is err:XPST0003.
 #[test]
 fn a_query_is_one_module() {

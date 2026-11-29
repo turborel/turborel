@@ -24,11 +24,11 @@ fn each_alone(cases: &[(&str, &str)]) {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §8.2.2.1,
-/// §8.2.3.1.2, §4.2.1] every axis of an untyped document is typed: the
-/// following and preceding axes by the parents' children and the
-/// ancestors' siblings' descendants; an attribute's parent an element; an
-/// attribute and a text node have no children nor attributes, so a step
-/// from them is err:XPST0005; a kind test keeps the item types it admits.
+/// §8.2.3.1.2, §4.2.1] every axis of an untyped document is typed. The
+/// following and preceding axes are typed by the parents' children and the
+/// ancestors' siblings' descendants. An attribute's parent is an element.
+/// An attribute and a text node have no children nor attributes, so a step
+/// from them is err:XPST0005. A kind test keeps the item types it admits.
 #[test]
 fn every_axis_and_kind_test_of_untyped_documents() {
     each_of(
@@ -66,9 +66,9 @@ fn every_axis_and_kind_test_of_untyped_documents() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6, §10.21 SR5g]
 /// [XQueryFS §4.2.1, §7.2.6, §8.1.9] a context item of XML(SEQUENCE) may
-/// be an atomic value, so a path from it is err:XPTY0019; one of
-/// XML(CONTENT(ANY)) a document of `xs:anyType`'s content, of any
-/// children and attributes, its elements' typed values any number of
+/// be an atomic value, so a path from it is err:XPTY0019. One of
+/// XML(CONTENT(ANY)) is a document of `xs:anyType`'s content, of any
+/// children and attributes. Its elements' typed values are any number of
 /// atomic values.
 #[test]
 fn context_items_of_sequence_and_any_content() {
@@ -92,11 +92,12 @@ fn context_items_of_sequence_and_any_content() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §7.2.6,
-/// §7.2.4, §4.2.1, §4.7.3.4] typed values of each node kind, a comment's
-/// and a processing instruction's strings, a text node's and a
-/// document's untyped; the effective boolean value of no value, one
-/// string or number, never of nodes and a number, nor of `xs:anyURI`
-/// [7.2.4]; a step from an atomic value err:XPTY0019.
+/// §7.2.4, §4.2.1, §4.7.3.4] typed values of each node kind. A comment's
+/// and a processing instruction's are strings, and a text node's and a
+/// document's are untyped. The effective boolean value is defined of no
+/// value and of one string or number. It is never defined of nodes and a
+/// number, nor of `xs:anyURI` [XQueryFS §7.2.4]. A step from an atomic
+/// value is err:XPTY0019.
 #[test]
 fn typed_values_and_effective_boolean_values() {
     each_alone(&[
@@ -116,11 +117,11 @@ fn typed_values_and_effective_boolean_values() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §3.5.4,
-/// §4.8.3, §4.7.3.4] each sequence type is normalized: `empty-sequence()`,
-/// occurrences, processing instructions of a name or none, documents of
-/// an element test or none, attributes of a name, items and nodes; a
-/// value bound to a variable of it is a subtype of it or err:XPTY0004, a
-/// text constructor's value optional.
+/// §4.8.3, §4.7.3.4] each sequence type is normalized. The kinds are
+/// `empty-sequence()`, occurrences, processing instructions of a name or
+/// none, documents of an element test or none, attributes of a name, items
+/// and nodes. A value bound to a variable of it is a subtype of it or
+/// err:XPTY0004. A text constructor's value is optional.
 #[test]
 fn sequence_types_of_each_kind() {
     each_alone(&[
@@ -146,11 +147,11 @@ fn sequence_types_of_each_kind() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §5.14,
-/// §5.15] a prolog's variables are of their declared types, an
-/// initializing value a subtype of it, of none its value's, external
-/// ones their declared types; a function's body is a subtype of its
-/// result type, called or not, recursive or not; one of no declared
-/// types takes and gives `item()*`.
+/// §5.15] a prolog's variables are of their declared types. An
+/// initializing value is a subtype of it. Of none declared, a variable is
+/// of its value's type. External ones are of their declared types. A
+/// function's body is a subtype of its result type, called or not,
+/// recursive or not. One of no declared types takes and gives `item()*`.
 #[test]
 fn prolog_variables_and_functions() {
     each_alone(&[

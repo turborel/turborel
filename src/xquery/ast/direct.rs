@@ -1,6 +1,6 @@
-//! Constructors [XQuery §3.7] [XQuery Appendix A.1 \[94\] to \[116\]]: the
-//! direct constructors, written as XML is, and the computed constructors,
-//! written as expressions are.
+//! Constructors [XQuery §3.7] [XQuery Appendix A.1 \[94\] to \[116\]]. The
+//! direct constructors are written as XML is, and the computed constructors
+//! as expressions are.
 
 use super::QName;
 use super::expr::Expr;
@@ -10,14 +10,14 @@ use super::expr::Expr;
 pub enum Constructor {
     /// `DirElemConstructor` \[96\] [XQuery §3.7.1].
     Element(DirElement),
-    /// `DirCommentConstructor` \[103\]: its `DirCommentContents` [XQuery
+    /// `DirCommentConstructor` \[103\], with its `DirCommentContents` [XQuery
     /// §3.7.2].
     Comment(String),
     /// `DirPIConstructor` \[105\].
     Pi(DirPi),
     /// `CompDocConstructor` \[110\] [XQuery §3.7.3.3].
     Document(Expr),
-    /// `CompElemConstructor` \[111\] [XQuery §3.7.3.1]: its name, and its
+    /// `CompElemConstructor` \[111\] [XQuery §3.7.3.1], with its name and its
     /// `ContentExpr` \[112\] if it has one.
     ComputedElement(ComputedName, Option<Expr>),
     /// `CompAttrConstructor` \[113\] [XQuery §3.7.3.2].
@@ -58,7 +58,7 @@ pub struct DirElement {
     /// `DirAttributeList` \[97\]'s attributes, namespace declaration
     /// attributes among them [XQuery §3.7.1.2].
     pub attributes: Vec<DirAttribute>,
-    /// `DirElemContent` \[101\]: nothing for `/>`.
+    /// `DirElemContent` \[101\], empty for `/>`.
     pub content: Vec<DirContent>,
 }
 
@@ -78,7 +78,7 @@ pub enum AttributeValuePart {
     /// Characters as written, with `EscapeQuot` \[146\], `EscapeApos`
     /// \[147\], `{{` and `}}` each the one character it stands for.
     Chars(String),
-    /// A `PredefinedEntityRef` \[145\] or `CharRef` \[153\]: the character
+    /// A `PredefinedEntityRef` \[145\] or `CharRef` \[153\], as the character
     /// it stands for, which attribute value normalization keeps [XML
     /// §3.3.3].
     Reference(char),
@@ -90,10 +90,10 @@ pub enum AttributeValuePart {
 /// \[102\].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DirContent {
-    /// `ElementContentChar` \[148\]s, with `{{` and `}}` each the one
-    /// character it stands for: as many as are written together.
+    /// `ElementContentChar` \[148\]s, as many as are written together, with
+    /// `{{` and `}}` each the one character it stands for.
     Chars(String),
-    /// A `PredefinedEntityRef` or `CharRef`: the character it stands for,
+    /// A `PredefinedEntityRef` or `CharRef`, as the character it stands for,
     /// which is no whitespace [XQuery §3.7.1.4].
     Reference(char),
     /// `CDataSection` \[107\]'s contents.
@@ -118,10 +118,10 @@ pub struct DirPi {
     pub contents: String,
 }
 
-/// Whether `content[index]` is boundary whitespace [XQuery §3.7.1.4]:
+/// Whether `content[index]` is boundary whitespace [XQuery §3.7.1.4]. That is
 /// whitespace characters alone, delimited at each end by the start or end
 /// of the content, a direct constructor or an enclosed expression. The
-/// boundary-space policy decides whether it is kept [XQuery §4.3]; a
+/// boundary-space policy decides whether it is kept [XQuery §4.3]. A
 /// character a reference or a CDATA section stands for is no whitespace,
 /// and delimits nothing.
 #[must_use]
@@ -131,9 +131,9 @@ pub fn boundary_whitespace(content: &[DirContent], index: usize) -> bool {
     white && before && delimits(content.get(index.saturating_add(1)))
 }
 
-/// Whether `part`, beside whitespace, makes it boundary whitespace: none,
-/// past the content's start or end, or a direct constructor or an
-/// enclosed expression [XQuery §3.7.1.4].
+/// Whether `part`, beside whitespace, makes it boundary whitespace. It does
+/// when it is none, past the content's start or end, or when it is a direct
+/// constructor or an enclosed expression [XQuery §3.7.1.4].
 fn delimits(part: Option<&DirContent>) -> bool {
     match part {
         None | Some(DirContent::Enclosed(_) | DirContent::Element(_) | DirContent::Comment(_) | DirContent::Pi(_)) => true,

@@ -25,10 +25,10 @@ fn chars(text: &str) -> DirContent {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §3.7.1, §3.7.1.1]
-/// [XQuery Appendix A.1 \[96\] to \[100\]] a direct element: its QName
-/// right after `<`, attributes each after whitespace, with whitespace
-/// allowed around `=`, their values in either quote; `/>` or content and
-/// an end tag.
+/// [XQuery Appendix A.1 \[96\] to \[100\]] a direct element has its QName
+/// right after `<`, then attributes each after whitespace, with whitespace
+/// allowed around `=` and their values in either quote. Then comes `/>`,
+/// or content and an end tag.
 #[test]
 fn elements_and_attributes() {
     let e = element("<p:a b = \"1\" c='2' p:d=\"\"/>");
@@ -116,8 +116,8 @@ fn element_content() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.1.3,
 /// grammar-note: comments] [XQuery Appendix A.2.4.2] no comment is
-/// recognized in a direct constructor: in content it is text, and in a
-/// start tag a syntax error; within an enclosed expression it is one.
+/// recognized in a direct constructor. In content it is text, and in a
+/// start tag it is a syntax error. Within an enclosed expression it is one.
 #[test]
 fn no_comments_in_direct_constructors() {
     assert_eq!(element("<eg> (: an example:) </eg>").content, vec![chars(" (: an example:) ")]);
@@ -127,7 +127,7 @@ fn no_comments_in_direct_constructors() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery Appendix A.2]
 /// the lexer switches state at a direct constructor and back at each
-/// enclosed expression: quotes and apostrophes in content are text, a
+/// enclosed expression. Quotes and apostrophes in content are text, a
 /// string in an enclosed expression may hold the attribute's quote, and
 /// `<` is a constructor where an operand is and a comparison where an
 /// operator is.

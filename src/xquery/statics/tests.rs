@@ -34,7 +34,7 @@ fn typed(text: &str, context: Option<Formal>, variables: &[(&str, Formal)]) -> R
     Query::compile(text, &env)
 }
 
-/// What compiling `text` statically typed gives: `ok`, or the XQuery
+/// What compiling `text` statically typed gives. It is `ok`, or the XQuery
 /// error's code its message names.
 fn outcome(text: &str, context: Option<Formal>, variables: &[(&str, Formal)]) -> String {
     match typed(text, context, variables) {
@@ -59,8 +59,8 @@ fn untyped_content() -> Formal {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §5.2.3]
-/// [XQueryFS §4.1.1, §4.4, Appendix B.2] literals are of their types and
-/// arithmetic of the operator mapping's: a pair it has none of is a type
+/// [XQueryFS §4.1.1, §4.4, Appendix B.2] literals are of their types, and
+/// arithmetic is of the operator mapping's. A pair it has none of is a type
 /// error as the query is analysed, of no input.
 #[test]
 fn arithmetic_is_typed_as_analysed() {
@@ -74,9 +74,9 @@ fn arithmetic_is_typed_as_analysed() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.21 SR3, SR5d] [XQueryFS
 /// §4.2.1, §8.2.2.1.3, §7.2.6, §7.1.1] a passed XML(CONTENT(UNTYPED)) is
-/// an optional document of untyped elements; its child's untyped value is
-/// a double in arithmetic, of one element; of any number of them, a type
-/// error, though a value of one would evaluate.
+/// an optional document of untyped elements. Its child's untyped value is
+/// a double in arithmetic, of one element. Of any number of them it is a
+/// type error, though a value of one would evaluate.
 #[test]
 fn passed_values_are_of_their_formal_types() {
     let x = [("x", untyped_content())];
@@ -91,8 +91,8 @@ fn passed_values_are_of_their_formal_types() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §2.3.1] [XQueryFS §4] an expression of the empty type
-/// is err:XPST0005, but `()` and `fn:data(())`: an attribute's children, a
-/// variable bound to `()`.
+/// is err:XPST0005, but `()` and `fn:data(())` are not. An attribute's
+/// children and a variable bound to `()` are of the empty type.
 #[test]
 fn the_empty_type_is_a_static_error() {
     let x = [("x", untyped_content())];
@@ -107,7 +107,7 @@ fn the_empty_type_is_a_static_error() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery Appendix C.1] [ISO/IEC 9075-14:2006 draft §6.18
 /// SR5b] the context item's static type is none where none is passed, so
-/// reading it is err:XPST0001; a passed one is exactly one item [§10.21
+/// reading it is err:XPST0001. A passed one is exactly one item [§10.21
 /// SR3a].
 #[test]
 fn the_context_item_is_typed() {
@@ -120,8 +120,8 @@ fn the_context_item_is_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §7.2.4, §4.10, §4.6] a condition's effective
-/// boolean value is defined: of nodes, of no value, of one boolean,
-/// string, untyped value or number; of two numbers not.
+/// boolean value is defined. It is defined of nodes, of no value, and of
+/// one boolean, string, untyped value or number. It is not of two numbers.
 #[test]
 fn conditions_have_effective_boolean_values() {
     assert_eq!(alone("if (1) then 1 else 2"), "ok");
@@ -132,9 +132,9 @@ fn conditions_have_effective_boolean_values() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.1.5, §8.5.1, §5.15] a call's arguments are
-/// converted by its parameters' types and promoted to them; a declared
-/// function's body is of its result type; a built-in function's
-/// signature is [XQueryFO]'s.
+/// converted by their parameters' types and promoted to them. A declared
+/// function's body is of its result type. A built-in function's signature
+/// is [XQueryFO]'s.
 #[test]
 fn calls_are_typed_by_their_signatures() {
     assert_eq!(alone("upper-case('a')"), "ok");
@@ -164,8 +164,8 @@ fn paths_are_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.8, §4.11, §4.12] variables declared of a type
-/// are bound to values of it; casts take one atomic value, or none if
-/// `?`; treat gives its type; typeswitch the union of its clauses'.
+/// are bound to values of it. Casts take one atomic value, or none if
+/// `?`. Treat gives its type. Typeswitch gives the union of its clauses'.
 #[test]
 fn bindings_and_sequence_types_are_typed() {
     assert_eq!(alone("for $i as xs:integer in (1, 2) return $i + 1"), "ok");
@@ -180,7 +180,7 @@ fn bindings_and_sequence_types_are_typed() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.7, §7.1.5] [XQuery §3.7.1.3, §3.13] an
 /// element's content holds no attribute after another node
-/// \[err:XQTY0024\]; a document's no attribute; validate is given one
+/// \[err:XQTY0024\]. A document's holds no attribute. Validate is given one
 /// element or document \[err:XQTY0030\].
 #[test]
 fn constructors_are_typed() {
@@ -194,7 +194,7 @@ fn constructors_are_typed() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQuery §4.16] [EXTENSION] the option static-typing of
 /// turborel's namespace puts the Static Typing Feature in effect for its
-/// query, and none takes it out; a query of no such option is typed as
+/// query, and none takes it out. A query of no such option is typed as
 /// it is evaluated.
 #[test]
 fn the_option_puts_static_typing_in_effect() {
@@ -222,10 +222,10 @@ fn the_option_puts_static_typing_in_effect() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §8.2.2.1, §8.2.3.1] [XQuery §5.2.4] every axis is
-/// typed: the descendants and ancestors by closure, the siblings and the
-/// following and preceding by their normalizations; kind tests select
-/// what they admit, of a type neither is a subtype of what both admit,
-/// and nothing of what none admits.
+/// typed. The descendants and ancestors are typed by closure, and the
+/// siblings, following and preceding by their normalizations. Kind tests
+/// select what they admit. Of a type neither is a subtype of, they select
+/// what both admit, and of what none admits nothing.
 #[test]
 fn axes_and_kind_tests_are_typed() {
     let doc = || Some(formal(FormalKind::Document(Typed::Untyped), Occurrence::Optional));
@@ -258,9 +258,10 @@ fn axes_and_kind_tests_are_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.5, Appendix B.2] [XQuery Appendix B.1, B.2]
-/// comparisons: values of a pair the operator mapping compares, an
-/// untyped value converted to a string, or of a general comparison to
-/// the other's type; a pair it does not compare a type error.
+/// comparisons. Values compare if the operator mapping compares their
+/// pair. An untyped value is converted to a string, or in a general
+/// comparison to the other's type. A pair it does not compare is a type
+/// error.
 #[test]
 fn comparisons_are_typed() {
     let doc = || Some(formal(FormalKind::Content(Typed::Untyped), Occurrence::One));
@@ -311,7 +312,7 @@ fn arithmetic_of_each_type_is_typed() {
     assert_eq!(alone("xdt:yearMonthDuration('P1Y') mod 2"), "err:XPTY0004");
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §7.2] the functions of typing rules of their own:
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §7.2] the functions of typing rules of their own,
 /// rounding, the aggregates, fn:remove, fn:reverse, fn:subsequence,
 /// fn:insert-before, fn:distinct-values, fn:unordered, fn:error, fn:doc,
 /// fn:collection, fn:data and the cardinality functions.
@@ -358,10 +359,10 @@ fn functions_of_their_own_rules_are_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §4.7.3, §7.1.5] [XQuery §3.7] the computed
-/// constructors: a computed name of one QName, string or untyped value;
-/// a text, comment or processing instruction of any content; an
-/// attribute of an untyped value; a document of no attribute; in
-/// construction mode strip an element of `xdt:untyped`.
+/// constructors. A computed name is of one QName, string or untyped value.
+/// A text, comment or processing instruction is of any content. An
+/// attribute is of an untyped value, and a document of no attribute. In
+/// construction mode strip an element is of `xdt:untyped`.
 #[test]
 fn computed_constructors_are_typed() {
     for q in [
@@ -383,9 +384,9 @@ fn computed_constructors_are_typed() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §5.14, §5.15, §4.8.4, §4.12.2] a prolog's
-/// variables of their declared or initializing types, external ones of
-/// their declared types; a function's body of no focus; order by keys
-/// compared by gt; typeswitch's default variable of the operand's type.
+/// variables are of their declared or initializing types, and external ones
+/// of their declared types. A function's body has no focus. Order by keys
+/// are compared by gt. Typeswitch's default variable is of the operand's type.
 #[test]
 fn prologs_and_clauses_are_typed() {
     for q in [
@@ -412,7 +413,7 @@ fn prologs_and_clauses_are_typed() {
 }
 
 /// The variable whose presence makes `deep_queries_are_analysed_within_half_a_stack`
-/// analyse its query in this process: the child process it started.
+/// analyse its query in this process. It marks the child process the test started.
 const CHILD: &str = "TURBOREL_XQUERY_DEPTH_CHILD";
 /// The query the child analyses.
 const CHILD_QUERY: &str = "TURBOREL_XQUERY_DEPTH_QUERY";
@@ -421,9 +422,9 @@ const CHILD_TYPED: &str = "TURBOREL_XQUERY_DEPTH_TYPED";
 
 /// Verifies: [DESIGN] RULES.md R-CF-6, D106: the deepest query the parser
 /// takes, of each shape, is analysed and, in a second run, statically
-/// typed within half of a thread's default stack, of a context item so
+/// typed within half of a thread's default stack. It has a context item so
 /// each path is typed. Each runs in a child process this test starts, as a
-/// stack overflow aborts the process it happens in: an overflow fails
+/// stack overflow aborts the process it happens in. So an overflow fails
 /// this test rather than the run of every test.
 #[test]
 fn deep_queries_are_analysed_within_half_a_stack() {
@@ -477,10 +478,11 @@ fn deep_queries_are_analysed_within_half_a_stack() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §8.3.2, §8.4, §8.5.1] subtyping of each shape the
-/// rules compare with: factored types by item types and occurrence; a
-/// sequence of attributes then other nodes, an attribute after another
-/// node refused; an interleaving of parts, each part's items counted; a
-/// choice alternative by alternative; and the empty and none types.
+/// rules compare with. Factored types compare by item types and occurrence.
+/// A sequence is attributes then other nodes, and an attribute after
+/// another node is refused. An interleaving counts each part's items. A
+/// choice compares alternative by alternative. The empty and none types are
+/// covered too.
 #[test]
 fn subtyping_decides_each_shape() {
     use super::sequence::{any_attribute, any_element};
@@ -512,7 +514,7 @@ fn subtyping_decides_each_shape() {
     assert!(!subtype(&Type::Empty, &Type::None).unwrap());
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §8.5.1] type promotion: an integer to a double, an
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 SR6] [XQueryFS §8.5.1] type promotion of an integer to a double, an
 /// untyped value to any atomic type, never a double to an integer, nor
 /// more items than the type allows.
 #[test]

@@ -7,12 +7,12 @@ use super::super::types::{AttributeKind, ElementKind, ItemKind, NodeKind, Schema
 use super::types::{Atom, Item, Name, Node, Occ, Type};
 use crate::xml::AtomicType;
 
-/// `element * nillable of type xs:anyType` [XQueryFS §3.5.4]: of any
+/// `element * nillable of type xs:anyType` [XQueryFS §3.5.4]. It is of any
 /// element, as `element()` matches any, nilled too [XQuery §2.5.4.3].
 ///
 /// \[DESIGN\] RULES.md D106: \[XQueryFS §3.5.4\] normalizes `element()` to
 /// a type that is not nillable, so of no nilled element [XQueryFS §8.3.1],
-/// though XQuery's `element()` matches one; the type here is nillable, as
+/// though XQuery's `element()` matches one. The type here is nillable, as
 /// the analysis makes `element()`'s test.
 #[must_use]
 pub fn any_element() -> Item {
@@ -26,7 +26,8 @@ pub fn any_attribute() -> Item {
 }
 
 /// `(element * of type xs:anyType | text | comment | processing-instruction)*`,
-/// the content of `document-node()` [XQueryFS §3.5.4].
+/// the content of `document-node()` [XQueryFS §3.5.4], its element type
+/// nillable as `any_element` is.
 #[must_use]
 pub fn any_content() -> Type {
     Type::of_prime(vec![any_element(), Item::Text, Item::Comment, Item::Pi], Occ::Star)
@@ -91,8 +92,9 @@ fn item_type(kind: &ItemKind) -> Type {
     }
 }
 
-/// A kind test normalized [XQueryFS §3.5.4]: of `processing-instruction`
-/// with a target, an optional one, as the type system has no targets.
+/// A kind test normalized [XQueryFS §3.5.4]. A `processing-instruction`
+/// test with a target gives an optional one, as the type system has no
+/// targets.
 #[must_use]
 pub fn node_type(kind: &NodeKind) -> Type {
     match kind {
@@ -111,10 +113,10 @@ pub fn node_type(kind: &NodeKind) -> Type {
     }
 }
 
-/// An element test or schema element test normalized [XQueryFS §3.5.4]:
-/// of its name and those of the substitution group a schema element test's
-/// element heads, of its type, `xs:anyType` of none, nillable as the test
-/// lets a nilled element match.
+/// An element test or schema element test normalized [XQueryFS §3.5.4]. It
+/// is of its name and those of the substitution group a schema element
+/// test's element heads, and of its type, `xs:anyType` if it has none. It
+/// is nillable as the test lets a nilled element match.
 #[must_use]
 pub fn element_type(e: &ElementKind) -> Type {
     let of = e.annotation.clone().unwrap_or(SchemaType::AnyType);
@@ -126,8 +128,8 @@ pub fn element_type(e: &ElementKind) -> Type {
     Type::of_prime(items.collect(), Occ::One)
 }
 
-/// An attribute test normalized [XQueryFS §3.5.4]: `xs:anySimpleType` of
-/// no type.
+/// An attribute test normalized [XQueryFS §3.5.4], of `xs:anySimpleType`
+/// if it names no type.
 #[must_use]
 pub fn attribute_type(a: &AttributeKind) -> Type {
     let name = a.name.as_ref().map_or(Name::ANY, |q| Name::new(q.uri.as_deref(), &q.local));

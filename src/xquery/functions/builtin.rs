@@ -1,11 +1,11 @@
-//! The built-in functions [XQueryFO]: each function of the library of
-//! XQuery 1.0 Functions and Operators (`xquery::library`), a row of its
-//! section's table, made an `XQueryFunction` of each number of arguments
-//! it takes, or one that takes any number past its least.
+//! The built-in functions [XQueryFO]. Each function of the library of
+//! XQuery 1.0 Functions and Operators (`xquery::library`) is a row of its
+//! section's table. It is made an `XQueryFunction` for each number of
+//! arguments it takes, or one that takes any number past its least.
 //!
-//! \[DESIGN\] RULES.md D106: a built-in function declares each parameter
+//! \[DESIGN\] RULES.md D106. A built-in function declares each parameter
 //! and its result `item()*`, as it applies the function conversion rules
-//! of its own signature to its arguments itself [XQuery §3.1.5], so the
+//! of its own signature to its arguments itself [XQuery §3.1.5]. So the
 //! evaluation converts nothing before it.
 
 use std::sync::Arc;
@@ -58,8 +58,8 @@ fn native(local: &str, arity: usize, variadic: bool, body: Body) -> Arc<dyn XQue
     Arc::new(Native { name, parameters: vec![SeqType::ANY; arity], variadic, body })
 }
 
-/// Every built-in function: of each row of the library, one of each arity
-/// it takes, or one variadic of its least if it takes any number.
+/// Every built-in function. Each row of the library gives one function of
+/// each arity it takes, or one variadic of its least if it takes any number.
 pub(super) fn all() -> Vec<Arc<dyn XQueryFunction>> {
     let mut out = Vec::new();
     for f in library::all() {

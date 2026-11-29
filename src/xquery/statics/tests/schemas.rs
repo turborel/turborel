@@ -1,5 +1,5 @@
-//! Tests of the static typing of values of the types of a schema: its
-//! content models' particles, compositors and occurrences, simple
+//! Tests of the static typing of values of the types of a schema. They
+//! cover its content models' particles, compositors and occurrences, simple
 //! content, lists and unions, nillable elements and wildcards.
 
 use std::sync::Arc;
@@ -52,10 +52,11 @@ fn each_of(kind: FormalKind, cases: &[(&str, &str)]) {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.21 SR4, SR5c] [XQueryFS
 /// §8.1.9, §8.1.10, Appendix C.1.4, C.2] a document of a schema's global
-/// element is typed by its content model: a choice's elements optional, a
-/// particle of no occurrence none, of many a sequence of them, an all
-/// group's elements of their own occurrences; an element only a wildcard
-/// admits is of `xs:anyType`, any name it allows; every axis over them.
+/// element is typed by its content model. A choice's elements are optional.
+/// A particle of no occurrence gives none, and one of many a sequence of
+/// them. An all group's elements keep their own occurrences. An element
+/// only a wildcard admits is of `xs:anyType`, of any name it allows. Every
+/// axis over them is typed.
 #[test]
 fn content_models_are_typed_by_their_particles() {
     let schema = shapes();
@@ -90,11 +91,12 @@ fn content_models_are_typed_by_their_particles() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.21 SR5c] [XQueryFS §8.1.7,
-/// §7.2.6, Appendix C.1.4] typed values of each kind of content: a
-/// built-in list's its items', a list's and a union's their items' and
-/// members', simple content's its type's with its attributes, nillable
-/// optional, `xs:anyType`'s and `xs:anySimpleType`'s any atomic values,
-/// empty content's none, so err:XPST0005.
+/// §7.2.6, Appendix C.1.4] typed values of each kind of content. A
+/// built-in list's are of its items' type. A list's and a union's are of
+/// their items' and members' types. Simple content's is of its type, with
+/// its attributes, and optional if nillable. `xs:anyType`'s and
+/// `xs:anySimpleType`'s are any atomic values. Empty content's is none, so
+/// err:XPST0005.
 #[test]
 fn simple_content_lists_and_unions_are_typed() {
     let schema = shapes();

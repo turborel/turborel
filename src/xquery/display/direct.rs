@@ -1,9 +1,9 @@
 //! Constructors written back as text [XQuery Appendix A.1 \[94\] to
-//! \[116\]]: a direct constructor's characters as they were, but a brace
-//! doubled [XQuery §3.7.1] and a quotation mark of an attribute value
-//! doubled [Appendix A.1 \[146\]], and what a reference stood for as a
-//! reference again. As in `display/expr.rs`, what nests is written by
-//! its `fmt` (RULES.md R-CF-6).
+//! \[116\]]. A direct constructor's characters are written as they were,
+//! but a brace is doubled [XQuery §3.7.1], and so is a quotation mark of an
+//! attribute value [Appendix A.1 \[146\]]. What a reference stood for is
+//! written as a reference again. As in `display/expr.rs`, what nests is
+//! written by its `fmt` (RULES.md R-CF-6).
 
 use std::fmt::{self, Display, Formatter};
 
@@ -126,7 +126,8 @@ impl Display for DirContent {
 }
 
 /// Writes characters of content, or of an attribute value delimited by
-/// `quote`: each brace and each `quote` doubled, markup as references.
+/// `quote`. Each brace and each `quote` is doubled, and markup is written
+/// as references.
 fn chars(f: &mut Formatter<'_>, text: &str, quote: Option<char>) -> fmt::Result {
     for c in text.chars() {
         if c == '{' || c == '}' || Some(c) == quote {

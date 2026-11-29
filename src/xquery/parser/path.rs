@@ -1,6 +1,6 @@
-//! `ValueExpr` [XQuery Appendix A.1 \[59\]]: validate and extension
-//! expressions [XQuery §3.13, §3.14], and path expressions [XQuery §3.2]
-//! with their steps, axes, node tests and predicates [Appendix A.1 \[68\]
+//! `ValueExpr` [XQuery Appendix A.1 \[59\]]. It is a validate or extension
+//! expression [XQuery §3.13, §3.14], or a path expression [XQuery §3.2]
+//! with its steps, axes, node tests and predicates [Appendix A.1 \[68\]
 //! to \[83\]].
 
 use super::Parser;
@@ -43,8 +43,8 @@ const BRACED_KEYWORDS: [&str; 5] = [DOCUMENT, TEXT, COMMENT, ORDERED, UNORDERED]
 /// `StepExpr`, beside `<`.
 const STEP_SYMBOLS: [Sym; 8] = [Sym::Star, Sym::At, Sym::Dot, Sym::DotDot, Sym::Dollar, Sym::LParen, Sym::CommentStart, Sym::PiStart];
 
-/// Whether `tok` begins a `StepExpr` [XQuery Appendix A.1 \[70\]]: a name,
-/// a wildcard, a literal, or one of `STEP_SYMBOLS`.
+/// Whether `tok` begins a `StepExpr` [XQuery Appendix A.1 \[70\]], as a
+/// name, a wildcard, a literal, or one of `STEP_SYMBOLS` does.
 fn begins_step(tok: &Tok) -> bool {
     match tok {
         Tok::Name(_)
@@ -76,7 +76,7 @@ impl Parser {
         self.path_expr()
     }
 
-    /// Whether a `ValidateExpr` is next: `validate`, then `{` or a
+    /// Whether a `ValidateExpr` is next, which is `validate`, then `{` or a
     /// validation mode and `{` [XQuery Appendix A.1 \[63\]].
     fn validate_follows(&mut self) -> bool {
         let mode = self.is_keyword(1, LAX) || self.is_keyword(1, STRICT);
@@ -111,7 +111,7 @@ impl Parser {
     }
 
     /// `PathExpr` [XQuery Appendix A.1 \[68\]]. A path of one step that is
-    /// a `FilterExpr` is that expression; a `FilterExpr` of no predicate
+    /// a `FilterExpr` is that expression. A `FilterExpr` of no predicate
     /// is its primary expression.
     fn path_expr(&mut self) -> Result<Expr> {
         let Some(root) = self.path_root()? else {
@@ -121,7 +121,7 @@ impl Parser {
         self.path_rest(root, first)
     }
 
-    /// What a path starts with, read: none for a `/` alone [XQuery
+    /// What a path starts with, read. It is none for a `/` alone [XQuery
     /// Appendix A.1 \[68\]].
     fn path_root(&mut self) -> Result<Option<Root>> {
         if self.accept_sym(Sym::Slash) {
@@ -170,11 +170,11 @@ impl Parser {
     }
 
     /// Whether a step follows a leading `/` [XQuery Appendix A.1.2,
-    /// leading-lone-slash]: a token that can begin a `StepExpr`, so a
-    /// `*` or a keyword after the slash is a name test, never an
-    /// operator. \[DESIGN\] A `<` begins one only if a name is right
-    /// after it, the start of a direct element constructor: else it is
-    /// the comparison, as `/ < 3` intends.
+    /// leading-lone-slash]. It does if the next token can begin a
+    /// `StepExpr`, so a `*` or a keyword after the slash is a name test,
+    /// never an operator. \[DESIGN\] A `<` begins one only if a name is
+    /// right after it, as it then starts a direct element constructor.
+    /// Else it is the comparison, as `/ < 3` intends.
     fn step_follows(&mut self) -> bool {
         if self.is_sym(0, Sym::Lt) {
             let after = self.peek_token(0).map_or(0, |t| t.end);
@@ -183,7 +183,7 @@ impl Parser {
         self.peek(0).is_some_and(begins_step)
     }
 
-    /// `StepExpr` [XQuery Appendix A.1 \[70\]]: an `AxisStep` \[71\] or a
+    /// `StepExpr` [XQuery Appendix A.1 \[70\]], an `AxisStep` \[71\] or a
     /// `FilterExpr` \[81\], each with its predicates.
     fn step_expr(&mut self) -> Result<StepExpr> {
         if self.axis_step_follows() {
@@ -200,9 +200,9 @@ impl Parser {
     }
 
     /// Whether an `AxisStep` [XQuery Appendix A.1 \[71\]] is next, rather
-    /// than a primary expression: `@`, `..`, an axis and `::`, a wildcard,
-    /// a kind test, or a name that begins no function call or computed
-    /// constructor.
+    /// than a primary expression. One begins with `@`, `..`, an axis and
+    /// `::`, a wildcard, a kind test, or a name that begins no function
+    /// call or computed constructor.
     fn axis_step_follows(&mut self) -> bool {
         let symbol = self.is_sym(0, Sym::At) || self.is_sym(0, Sym::DotDot) || self.is_sym(1, Sym::Axis);
         let name_test = matches!(self.peek(0), Some(Tok::Sym(Sym::Star) | Tok::PrefixWildcard(_) | Tok::LocalWildcard(_)));
@@ -210,8 +210,8 @@ impl Parser {
         symbol || name_test || name || self.kind_test_follows()
     }
 
-    /// `AxisStep` [XQuery Appendix A.1 \[71\]], which is next: its step
-    /// \[72\] to \[77\], then its predicates.
+    /// `AxisStep` [XQuery Appendix A.1 \[71\]], which is next. It is its
+    /// step \[72\] to \[77\], then its predicates.
     fn axis_step(&mut self) -> Result<StepExpr> {
         let mut axis_step = self.step()?;
         axis_step.predicates = self.predicates()?;
@@ -219,8 +219,8 @@ impl Parser {
     }
 
     /// The step of an `AxisStep` [XQuery Appendix A.1 \[72\] to \[77\]],
-    /// which is next, its predicates not yet read: boxed, as the frame
-    /// that reads its predicates holds it (RULES.md R-CF-6).
+    /// which is next, its predicates not yet read. It is boxed, as the
+    /// frame that reads its predicates holds it (RULES.md R-CF-6).
     fn step(&mut self) -> Result<Box<AxisStep>> {
         let step = if self.accept_sym(Sym::At) {
             Step::Attribute(self.node_test()?)
@@ -249,7 +249,7 @@ impl Parser {
         }
     }
 
-    /// `NodeTest` [XQuery Appendix A.1 \[78\]]: a kind test, or a
+    /// `NodeTest` [XQuery Appendix A.1 \[78\]], a kind test or a
     /// `NameTest` \[79\] with its wildcards \[80\].
     fn node_test(&mut self) -> Result<NodeTest> {
         if self.kind_test_follows() {
@@ -269,8 +269,8 @@ impl Parser {
     }
 
     /// Whether a computed constructor, or an ordered or unordered
-    /// expression, is next [XQuery Appendix A.1 \[91\], \[92\], \[109\]]:
-    /// its keyword, its name if it has one, then `{`.
+    /// expression, is next [XQuery Appendix A.1 \[91\], \[92\], \[109\]].
+    /// One is its keyword, its name if it has one, then `{`.
     pub(super) fn constructor_follows(&mut self) -> bool {
         if BRACED_KEYWORDS.iter().any(|keyword| self.is_keyword(0, keyword)) {
             return self.is_sym(1, Sym::LBrace);
@@ -281,7 +281,7 @@ impl Parser {
         (named || target) && (self.is_sym(1, Sym::LBrace) || (braced_name && self.is_sym(2, Sym::LBrace)))
     }
 
-    /// `PredicateList` [XQuery Appendix A.1 \[82\]]: each `Predicate` \[83\]'s
+    /// `PredicateList` [XQuery Appendix A.1 \[82\]], each `Predicate` \[83\]'s
     /// expression.
     fn predicates(&mut self) -> Result<Vec<Expr>> {
         let mut predicates = Vec::new();
