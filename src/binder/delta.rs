@@ -79,6 +79,7 @@ pub(super) fn delta_item(b: &Bounds<'_>, d: &DeltaTable, offset: usize) -> Resul
     let ident = d.correlation.clone().unwrap_or_else(|| table.ident.clone());
     let name = QualifiedName { auth: String::new(), ident: ident.clone() };
     let names = columns.iter().map(|c| c.name.clone()).collect();
+    let subject = Some(table);
     let desc = TableDesc {
         periods: Vec::new(),
         typed: None,
@@ -96,7 +97,7 @@ pub(super) fn delta_item(b: &Bounds<'_>, d: &DeltaTable, offset: usize) -> Resul
         correlation: Some(ident),
         desc,
         offset,
-        source: Source::Derived(LogicalPlan::Transition { rows, names }),
+        source: Source::Derived(LogicalPlan::Transition { rows, names, subject }),
         nullable: false,
         common: Vec::new(),
         drawn: None,

@@ -44,7 +44,7 @@ impl Sides<'_> {
         let mut names: Vec<String> = self.names.get(..self.target_width).unwrap_or_default().to_vec();
         if let Some(rows) = self.held {
             names.push(ROW_ID.to_owned());
-            let all = LogicalPlan::Transition { rows: rows.clone(), names };
+            let all = LogicalPlan::Transition { rows: rows.clone(), names, subject: None };
             if located {
                 return all;
             }

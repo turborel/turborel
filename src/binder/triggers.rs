@@ -82,8 +82,8 @@ pub(super) fn transition_item(b: &Bounds<'_>, t: &NamedTable, offset: usize) -> 
     if t.table.auth.is_some() {
         return None;
     }
-    let (rows, columns) = transitions.table(&t.table.ident)?;
-    let (rows, mut columns) = (rows.clone(), columns.to_vec());
+    let (rows, columns, subject) = transitions.table(&t.table.ident)?;
+    let (rows, mut columns, subject) = (rows.clone(), columns.to_vec(), Some(subject.clone()));
     let names = columns.iter().map(|c| c.name.clone()).collect();
     let name = QualifiedName { auth: String::new(), ident: t.table.ident.clone() };
     // It is as a table of no constraints. What a column is drawn from is no
@@ -108,7 +108,7 @@ pub(super) fn transition_item(b: &Bounds<'_>, t: &NamedTable, offset: usize) -> 
         correlation: Some(t.correlation.clone().unwrap_or_else(|| t.table.ident.clone())),
         desc,
         offset,
-        source: Source::Derived(LogicalPlan::Transition { rows, names }),
+        source: Source::Derived(LogicalPlan::Transition { rows, names, subject }),
         nullable: false,
         common: Vec::new(),
         drawn: None,

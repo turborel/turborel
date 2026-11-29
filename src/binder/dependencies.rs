@@ -35,6 +35,7 @@ mod tests;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
+use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::logical::{Cond, Expr, LogicalPlan, SetOp, Unnest, expr_columns};
 use crate::value::DataType;
@@ -302,14 +303,24 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
         LogicalPlan::Recognize(_) => w.fresh(plan.width()),
         // [§4.26.8] Of a <PTF derived table>, nothing.
         LogicalPlan::Polymorphic(p) => w.fresh(p.names.len()),
+        LogicalPlan::Transition { names, subject, .. } => transition(w, subject.as_ref(), names),
         // Of a system table, whose rows are made anew, nothing is known. Of
-        // a recursive query nothing is known either (IA204) [§4.26.16]. Of a
-        // transition table nothing is taken, though §4.26.5 gives it its
-        // subject table's.
-        LogicalPlan::System { names, .. }
-        | LogicalPlan::Recursive { names, .. }
-        | LogicalPlan::WorkTable { names, .. }
-        | LogicalPlan::Transition { names, .. } => w.fresh(names.len()),
+        // a recursive query nothing is known either (IA204) [§4.26.16].
+        LogicalPlan::System { names, .. } | LogicalPlan::Recursive { names, .. } | LogicalPlan::WorkTable { names, .. } => {
+            w.fresh(names.len())
+        }
+    }
+}
+
+/// [§4.26.5, §4.26.8] A transition table, or a `<data change delta
+/// table>`, of the table `subject`, its columns `names`. Its BPK-sets,
+/// BUC-sets and known functional dependencies are those of the subject
+/// table, whose first columns are its own, renamed or not. Of a view's
+/// nothing is known, as the catalog has no table of its name.
+fn transition(w: &Walk<'_>, subject: Option<&QualifiedName>, names: &[String]) -> Known {
+    match subject {
+        Some(table) => tables::base_table(w, table, names.len()),
+        None => w.fresh(names.len()),
     }
 }
 
