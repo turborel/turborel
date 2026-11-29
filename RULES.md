@@ -910,6 +910,7 @@ verification approach DO-178C expects (§8).
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 | D1445 | A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable |
+| D1446 | SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE |
 
 ### The project
 
@@ -27972,6 +27973,73 @@ and revoke USAGE on a sequence generator and on SQL_TEXT while a
 declared table is held. The manual's examples run as printed. Mutations
 show PUBLIC's privilege grantable, complete a GRANT with no warning, and
 look up every GRANT as a table's while a declared table is held.
+
+#### D1446. SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE
+
+The `<similar predicate>` [ISO/IEC 9075-2:2023 §8.6] matches a regular
+expression of its own syntax, which no other part of turborel reads. A
+matcher of its own would have needed the bounds D61 gives LIKE_REGEX's
+again, a time linear in the value, a limit on the program's size and a
+large object read a chunk at a time, and would have been slower than
+the automata D1188 and D1444 built. Translating a pattern to the text of
+an XQuery one would have needed every character escaped as XQuery reads
+it, and a pattern's errors then reported as XQuery's.
+
+So a pattern is read by a parser of its own (`regex/similar/read.rs`),
+one method a production of §8.6's Format, into the tree `regex/parse.rs`
+reads an XQuery pattern into, and compiled and matched as LIKE_REGEX's
+are (`regex/similar.rs`). `%` is any character any number of times, `_`
+any one, a bracket one set of characters, a character set identifier
+the set GR7 gives it, and the whole is anchored at the value's ends, as
+GR8 asks for an element of the language equal to the whole value. The
+parser raises the standard's own errors, 2201B of a pattern that is no
+`<regular expression>`, 22019, 2200C and 2200B of the escape [GR2,
+GR3], and SQLCODE -900 of what is past the matcher's bounds.
+
+The Format is read as it is written. `a|`, `()` and `a**` are no
+regular expressions, nor is `{0}`, as SR8 makes a low value positive. A
+repeat factor's upper limit of no high value is of the value's length
+[GR6c], which no value passes, so it is a loop of no most.
+
+GR8 compares an element of the language with the value under the
+predicate's collation, and under PAD SPACE, the default's pad, a value
+equals one with spaces added at its end. So under such a collation the
+tree ends with a loop of spaces, which takes a value's own, and the
+value is matched with spaces added past its end, one for each
+instruction of the program but that loop's that takes a space. That is
+enough. A shortest way through the program to its match takes no
+instruction twice, so it reads no more added spaces than there are such
+instructions. A pattern that takes no space adds none, and a value is
+matched in place.
+
+GR5a orders a range by the collation, and a collation that compares
+other than one character with one, as CASE_INSENSITIVE or UNICODE does,
+would need ranges of sort keys the tree cannot hold. Which collations
+SIMILAR may be under is implementation-defined (IA061), so it is
+UCS_BASIC and SQL_TEXT of either pad, a range of code points, and any
+other is SQLCODE -103.
+
+The `<normalized predicate>` [§8.12] is the same choice made smaller.
+Its forms are those of the Unicode Normalization Algorithm XQuery's
+fn:normalize-unicode already runs (`xquery/library/normalize.rs`), so a
+value is in a form if that function gives it back, and SQL and XQuery
+agree on every string. A string of ASCII is in every form and is not
+normalized at all.
+
+SIMILAR, NORMALIZED and the normal forms are no key words of SQL-92, so
+each stays an identifier, as LIKE_REGEX does. SIMILAR is the
+predicate's only before TO, a normal form only between IS \[NOT\] and
+NORMALIZED, so a column of any of those names is read as before, in a
+WHERE clause and as a simple CASE's `<when operand>` too.
+
+Unit tests read each form of a pattern's language, a bracket's sets,
+each pattern the Format refuses, each error of the escape and the
+padding, of a string and of a text read by position. Integration tests
+run both predicates in WHERE clauses, select lists, a join on a column
+of patterns, a simple CASE's `<when operand>`s with NOT and without, of
+CHAR columns, under UCS_BASIC of NO PAD and of large objects, and each
+refusal. Mutations drop the anchor at the value's end, the added
+spaces, and the test of the form.
 
 ## 2. Project layout
 

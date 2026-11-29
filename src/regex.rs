@@ -17,6 +17,9 @@
 //! the text's length. Character classes come from Unicode 13.0's General
 //! Categories, blocks and case mappings (`regex/unicode.rs`).
 //!
+//! The `<similar predicate>`'s patterns are read into the same tree and
+//! matched by the same matchers (`regex/similar.rs`, RULES.md D1446).
+//!
 //! [§9.28 GR9a] The standard's changes to F&O are kept: `^`, `$` and `.`
 //! know UTS #18 RL1.6's newlines, LF, VT, FF, CR, NEL, LINE SEPARATOR,
 //! PARAGRAPH SEPARATOR and CRLF; `\s` matches a space, a tab or a newline
@@ -40,6 +43,7 @@ mod onepass;
 mod parse;
 mod pike;
 mod replace;
+mod similar;
 mod text;
 pub(crate) mod unicode;
 
@@ -53,6 +57,7 @@ pub(crate) use unicode::general_category;
 pub use lob_text::LobText;
 pub(crate) use replace::zero_length;
 pub use replace::{Emit, Replacement};
+pub use similar::Similar;
 pub use text::{Ascii, Text, Utf8, Window, first_past_ascii};
 
 use crate::error::{Code, Result, SqlError, SqlState, fail_with};

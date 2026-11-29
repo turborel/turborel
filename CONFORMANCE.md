@@ -518,6 +518,7 @@ whatever its collation.
 | Rule | Choice | Where |
 |---|---|---|
 | IA060, §8.5 LIKE under a collation | By each character's folding, of UCS_BASIC, SQL_TEXT and CASE_INSENSITIVE. Under UNICODE and its tailorings, whose characters contract and expand, a run of the pattern's characters matches a substring equal to it under the collation [GR3d]. | `binder/collation.rs`, `value/like/collated.rs` |
+| IA061, §8.6 SIMILAR under a collation | UCS_BASIC and SQL_TEXT, of either pad characteristic. Another is SQLCODE -103. | `binder/predicates/similar.rs` |
 | §9.11 POSITION | Exact, by characters, not by the collation | `functions/strings.rs` |
 | §4.3.6 a key's length | About 16 bytes for each character under UNICODE and half as many again under a tailoring, so an index's limit holds less text | `value/collation/unicode.rs`, `value/collation/tailored.rs`, `index/blink.rs` |
 | §12.7 GR12l, an impacted collation | A collation made FROM another made one keeps only the built-in it orders by, so none is impacted when USAGE on its source is revoked | `db/collations.rs` |
@@ -633,7 +634,7 @@ in memory, in the log or on the wire. RULES.md D79 says how.
 | POSITION | §6.31 SR2, GR2, GR3 | Searched a chunk at a time, of either operand, in characters or USING OCTETS. |
 | SUBSTRING, OVERLAY | §6.33 SR4a ii, SR17, SR21b, SR23, GR3, GR17, GR19 | Large objects of its type, slices of the value, nothing copied. USING OCTETS of a CLOB takes whole characters (UV074). |
 | TRIM, LTRIM, RTRIM, BTRIM, UPPER, LOWER, LPAD, RPAD | §6.33 SR9, SR14b ii, SR15a ii, SR16c ii, SR22, GR7, GR12, GR13, GR14, GR18 | Large objects of their argument's type, read from either end, or folded, a chunk at a time into the database's temporary store. A pad of a CLOB is a CLOB of 4G (IL046), its padding written to that store and joined to it uncopied, or the CLOB cut by a slice. |
-| LIKE | §8.5 GR3d, GR4 | A CLOB or BLOB match value read a chunk at a time, under a collation of one character at a time too. Under a collation of contractions (IA060), a pattern, escape or match value longer than a chunk is SQLCODE -900, SQLSTATE 0A000, and so is a pattern or escape of a large object longer than one. SIMILAR is not implemented (T141). |
+| LIKE | §8.5 GR3d, GR4 | A CLOB or BLOB match value read a chunk at a time, under a collation of one character at a time too. Under a collation of contractions (IA060), a pattern, escape or match value longer than a chunk is SQLCODE -900, SQLSTATE 0A000, and so is a pattern or escape of a large object longer than one. |
 | Regular expressions | §6.31 GR18, GR19, §6.33 GR4b, GR9b, §8.7 | LIKE_REGEX, OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and TRANSLATE_REGEX read a CLOB subject a chunk at a time, and SUBSTRING_REGEX and TRANSLATE_REGEX of one are CLOBs. A pattern, flag or replacement longer than a chunk is SQLCODE -900. |
 | LISTAGG | §10.9 SR11d, GR11g | Of CLOBs, CHARACTER VARYING of 32,767 characters (IA044), a longer value 22001 or left out under TRUNCATE. |
 | Locators | §4.37.5, §14.17, §14.18 | A session's four-octet integer (UV065) of a value sent to a client or made by one a piece at a time. Valid until its transaction ends, FREE LOCATOR ending it sooner and HOLD LOCATOR keeping it past a commit. A rollback ends every one. FREE and HOLD take dynamic parameters [SR1]. One not valid is 0F001. A character one a client makes is checked as UTF-8 as each Append comes, across Appends, else 22021 (RULES.md D392). |
@@ -658,14 +659,16 @@ and is true if any is, as `WHEN (CO EWO1) OR ... OR (CO EWOm)` [SR2i].
 |---|---|---|
 | `<case operand>` | §6.12 SR2c, CR1 | A `<row value predicand>`, a value or a row, or an `<overlaps predicate part 1>`. |
 | A `<row value predicand>` as a `<when operand>` | SR2f i | True if the case operand equals it. A dynamic parameter among them takes the type of the first WHEN's first operand [92 §17.6 GR5k]. |
-| A predicate's second part as a `<when operand>` | SR2f ii, CR2 | A comparison, BETWEEN, IN of a list or a subquery, LIKE, IS NULL, IS DISTINCT FROM, each with NOT where it takes one, a quantified comparison, MATCH and OVERLAPS, the case operand its first part. |
+| A predicate's second part as a `<when operand>` | SR2f ii, CR2 | A comparison, BETWEEN, IN of a list or a subquery, LIKE, SIMILAR, IS NULL, IS NORMALIZED, IS DISTINCT FROM, each with NOT where it takes one, a quantified comparison, MATCH and OVERLAPS, the case operand its first part. |
 | OVERLAPS | SR2c | Every `<when operand>` of a CASE is OVERLAPS or none is, else SQLCODE -103. |
 
 The case operand is evaluated once for each operand it is compared with,
-as the equivalent searched CASE does. LIKE_REGEX is a `<when operand>`
-too, with NOT or without. The predicates turborel has not, SIMILAR, IS
-NORMALIZED, MEMBER, SUBMULTISET, IS A SET and IS OF, are no `<when
-operand>`s either.
+as the equivalent searched CASE does. LIKE_REGEX, MEMBER, SUBMULTISET,
+IS A SET, IS OF, and IS DOCUMENT, IS CONTENT and IS VALID of SQL/XML are
+`<when operand>`s too, each with NOT or without. SIMILAR, NORMALIZED and
+the normal forms are no key words of SQL-92, so a column so named is
+still a `<when operand>` that is a value, SIMILAR the predicate's only
+before TO.
 
 ### DISTINCT predicate
 
@@ -835,6 +838,53 @@ start position past the string. The four names are no key words of
 SQL-92, so each stays an identifier, a function before a parenthesis.
 START or AFTER is the word of POSITION_REGEX unless IN or FLAG follows
 it, so a column of either name may be its pattern.
+
+### SIMILAR predicate
+
+Feature T141 (SIMILAR predicate). `CM SIMILAR TO SP ESCAPE EC` is true
+if an element of the regular language of the pattern SP equals CM under
+the predicate's collation [§8.6 GR8], and NOT SIMILAR is its negation
+[SR2]. It is unknown if any operand is null [GR4]. Each is a character
+string, CM a value and not a row [SR1], else SQLCODE -103, and a `?` is
+CHARACTER VARYING [§20.7 GR5a xxv]. A pattern and escape may be any
+character expressions, a column's or a parameter's included.
+
+| Feature | Rules | What turborel does |
+|---|---|---|
+| The pattern | §8.6 Format, SR5 to SR8, GR2, GR7 | The Format's `<regular expression>` as written: choices, `*`, `+`, `?`, `{m}`, `{m,}` and `{m,n}`, groups, `%`, `_`, brackets of enumerations and ranges, of `^` and of an include and an exclude, and the seven character set identifiers, an identifier upper or lower case. A term of no factor, `a|` or `()`, a second quantifier, a bracket of no enumeration, a character SR5 names where no production takes it, a low value of 0, a high value below the low, and digits with an underscore [SR7] are no regular expression, SQLSTATE 2201B. The zero-length pattern is of the zero-length string [GR7u]. |
+| The escape | §8.6 SR6, GR3 | Before a character SR5 names or itself, that character. Not of one character 22019 [GR3a], checked first, as the pattern's form depends on it. One SR5 names written alone in the pattern 2200C [GR3b]; another before a character it does not escape 2201B. `:` in a pattern of a character set identifier 2200B [GR3c]. |
+| Character sets | §8.6 GR7m to GR7s; §4.3.4 NOTE 7 | ALPHA, UPPER, LOWER, DIGIT and ALNUM of the simple Latin letters and digits, SPACE the space alone, WHITESPACE the characters of Unicode 13.0's White_Space. |
+| Collations | §8.6 SR4, GR5a, GR8 (IA061) | UCS_BASIC and SQL_TEXT, of either pad characteristic, a range the characters whose code points lie between its ends. Under PAD SPACE a value equals an element with spaces added to either, so `'ab  '` is similar to `'ab'` and `'ab'` to `'ab  '`. Any other collation is SQLCODE -103. |
+| Large objects | §8.6 CR2 | A CLOB match value read a chunk at a time. A pattern or escape longer than a chunk is SQLCODE -900, SQLSTATE 0A000. |
+| Where it is written | §8.6, §6.12 SR2f ii | A search condition, a value, a CHECK constraint, and a simple CASE's `<when operand>`. |
+
+A pattern is read into the tree an XQuery regular expression is read
+into and matched by LIKE_REGEX's matchers, anchored at the value's ends
+(`regex/similar.rs`, RULES.md D1446). So a pattern has their bounds, in
+time linear in the value and in a program of `MAX_INSTRUCTIONS` at most,
+past which it is SQLCODE -900. SIMILAR is no key word of SQL-92, so it
+stays an identifier.
+
+### Normalized predicate
+
+`CVE IS NF NORMALIZED` is true if CVE is in the normalization form NF
+[§8.12 GR1b], NFC if no `<normal form>` is written [SR2], false if not,
+and unknown if CVE is null [GR1a]. IS NOT NORMALIZED is its negation
+[SR3]. CVE is a character string and not a row [SR1], else SQLCODE
+-103. A form is Unicode 13.0's, by the Unicode Normalization Algorithm
+that fn:normalize-unicode runs (`functions/strings/normalized.rs`,
+`xquery/library/normalize.rs`). SR1 asks for a character set of UTF8,
+UTF16 or UTF32. Turborel has SQL_TEXT alone, whose characters are the
+UCS's and whose form of use is UTF-8, and takes it as UTF8. A CLOB is
+read whole, and one longer than a chunk is SQLCODE -900. NORMALIZED and
+the normal forms are no key words of SQL-92, so each stays an
+identifier.
+
+Neither of its features is claimed. T061 (UCS support) asks for the
+character sets UTF8, UTF16 and UTF32 and for UNICODE as their default
+collation [§25.2], and turborel names none of them and keeps UCS_BASIC
+the default. F394 (optional normal form specification) is of the
+`<normalize function>` too [§6.33], which turborel has not.
 
 ### Character length units
 
@@ -4481,6 +4531,7 @@ parts: `cargo xtask features` writes their rows from it, and
 | T071 | BIGINT data type | [BIGINT](#bigint) |
 | T076 | DECFLOAT data type | [Decimal floating point](#decimal-floating-point) |
 | F841 | LIKE_REGEX predicate | [Regular expressions](#regular-expressions) |
+| T141 | SIMILAR predicate | [SIMILAR predicate](#similar-predicate) |
 | F842 | OCCURRENCES_REGEX function | [Regular expressions](#regular-expressions) |
 | F843 | POSITION_REGEX function | [Regular expressions](#regular-expressions) |
 | F844 | SUBSTRING_REGEX | [Regular expressions](#regular-expressions) |

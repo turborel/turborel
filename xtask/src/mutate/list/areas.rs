@@ -81,6 +81,7 @@ mod server_lines;
 mod set_types;
 mod shared_lines;
 mod shared_work;
+mod similar;
 mod skipping;
 mod sorts;
 mod split_pairs;
@@ -401,9 +402,9 @@ fn closing() -> [&'static [Mutation]; 45] {
 /// sub-part's, the runs handed on an entry each's, a group's tables of
 /// symbols', the partitions split into sub-parts', the jemalloc
 /// allocator's, a wave's texts shared', the substring search's last
-/// step's, a database opened again's, a replica's liveness and a login
-/// across a reopen's, as `closing` holds no more.
-fn grouping() -> [&'static [Mutation]; 13] {
+/// step's, a database opened again's, a replica's liveness, a login
+/// across a reopen's and SIMILAR's, as `closing` holds no more.
+fn grouping() -> [&'static [Mutation]; 14] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -418,6 +419,7 @@ fn grouping() -> [&'static [Mutation]; 13] {
         &reopened::REOPENED,
         &liveness::LIVENESS,
         &logins::LOGINS,
+        &similar::SIMILAR,
     ]
 }
 

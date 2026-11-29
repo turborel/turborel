@@ -319,7 +319,7 @@ FEATURE	T122	 	WITH (excluding RECURSIVE) in subquery	 	YES		CONFORMANCE.md, WIT
 FEATURE	T131	 	Recursive query	 	YES		CONFORMANCE.md, WITH and WITH RECURSIVE
 FEATURE	T132	 	Recursive query in subquery	 	YES		CONFORMANCE.md, WITH and WITH RECURSIVE
 FEATURE	T133	 	Enhanced cycle mark values	 	YES		CONFORMANCE.md, WITH and WITH RECURSIVE
-FEATURE	T141	 	SIMILAR predicate	 	NO		
+FEATURE	T141	 	SIMILAR predicate	 	YES		CONFORMANCE.md, SIMILAR predicate
 FEATURE	T151	 	DISTINCT predicate	 	YES		CONFORMANCE.md, DISTINCT predicate
 FEATURE	T152	 	DISTINCT predicate with negation	 	YES		CONFORMANCE.md, DISTINCT predicate
 FEATURE	T171	 	LIKE clause in table definition	 	YES		CONFORMANCE.md, LIKE and AS in CREATE TABLE

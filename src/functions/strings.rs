@@ -5,7 +5,8 @@
 //! calls it with its operands in order (`parser/primary/strings.rs`).
 //!
 //! The trims and pads are in `functions/trim.rs`, POSITION and the lengths
-//! in `strings/counts.rs`, and OVERLAY in `strings/overlay.rs`.
+//! in `strings/counts.rs`, OVERLAY in `strings/overlay.rs`, and the
+//! `<normalized predicate>` in `strings/normalized.rs`.
 //!
 //! A result is of the type its Syntax Rules give: CHARACTER VARYING of
 //! SUBSTRING [§6.7 SR2a], the string's type of UPPER and
@@ -18,6 +19,7 @@
 //! a time (`functions/lobs/ops.rs`).
 
 mod counts;
+mod normalized;
 mod overlay;
 pub(super) mod shapes;
 mod slices;
@@ -34,6 +36,7 @@ use crate::value::lob::{Lob, LobKind, TempLobs};
 use crate::value::{BIGINT_PRECISION, Binary, DataType, Decimal, MAX_BINARY_LENGTH, MAX_CHARACTER_LENGTH, Value};
 use crate::value::{CharUnits, Spelled};
 use counts::{Length, Position, Unit};
+pub use normalized::{IsNormalized, NORMALIZED, normal_form};
 pub use overlay::{OVERLAY, PLACING};
 use shapes::{large, large_concatenation};
 
