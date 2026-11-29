@@ -1488,7 +1488,7 @@ a stratum of one member, whose recursive operand keeps each row of its
 work table as it would alone, is evaluated over only the rows each
 iteration adds. That gives the same rows. Any other stratum is evaluated
 as the rules say. A recursive operand's column takes its anchor's type
-[SR19b ii 2], so the types are found by binding again until they settle.
+[SR19b ii 2C], so the types are found by binding again until they settle.
 
 A recursion may have no finite fixpoint [NOTE 322]. So the session
 setting EXECUTOR.MAX_ITERATIONS refuses one past its count of iterations
@@ -1501,16 +1501,17 @@ An array type and a row type [ISO/IEC 9075-2:2023 §4.10, §4.12.2] are
 data types like any other, two kinds of the `SqlType` contract (D53,
 `value/types/array.rs`, `value/types/row.rs`). A value of either holds its
 elements or fields behind one shared pointer, and a type holds its element
-type or fields the same way, so a copy of either costs a count, and a value
-of a scalar type is no larger than before. A data type is cloned, not
-copied, so a scalar one still costs a few bytes to copy and no allocation.
-A multiset is held the same way, its elements unordered (D80).
+type or fields the same way. So a copy of either costs a count, and a
+value of a scalar type is no larger for them. A data type is cloned, not
+copied, so a scalar one costs a few bytes to copy and no allocation. A
+multiset is held the same way, its elements unordered (D80).
 
-A type may hold another, so every walk of one recurses. Types nest at most
-`MAX_TYPE_NESTING` deep, 16, checked as a type is read from SQL text, from
-the catalog and from the protocol, so every walk is bounded (R-CF-6). An
-array's maximum cardinality is at most `MAX_ARRAY_CARDINALITY`, which is
-also the maximum of one written without it [IL008].
+A type may hold another, so every walk of one recurses. Types nest at
+most `MAX_TYPE_NESTING` (16) deep. That is checked as a type is read from
+SQL text, from the catalog and from the protocol, so every walk is
+bounded (R-CF-6). An array's maximum cardinality is at most
+`MAX_ARRAY_CARDINALITY`, which is also the maximum of an array type
+written without one [IL008].
 
 One element is assigned the same way wherever it is written, by UPDATE's
 `SET A[i] = v` [§15.5 GR3b] or by a target `A[i]` of SELECT INTO, FETCH
@@ -1519,26 +1520,28 @@ extension with nulls and the SQLSTATEs 2200E and 2202E are written once.
 
 Arrays take part in equality alone [§9.11]. The binder refuses an array
 wherever values are ordered or grouped [§9.12 SR3, §9.14 SR3], keys and
-indexes among them, so no array is ever keyed and its kind gives no key
+indexes among them. So no array is ever keyed, and its kind gives no key
 bytes. A row is ordered field by field, and its key is each field's null
-flag and key in turn. Equality is three valued at every depth [§8.2 GR1b],
-so arrays of different cardinalities are unequal, and a pair of parts known
-unequal decides though another is unknown.
+flag and key in turn. Equality is three-valued at every depth
+[§8.2 GR1b]. So arrays of different cardinalities are unequal, and a pair
+of parts known to be unequal decides even though another pair is
+unknown.
 
 UNNEST [§7.6] reads the FROM items before it. It is planned as one
-operator over the plan of those items, giving each of their rows the rows
-of its arrays, so it costs one pass over them and no join. When it stands
-in a RIGHT or FULL join and reads an item outside that join, no such plan
-keeps the outer join's rows, so the query is refused as unsupported
-(SQLCODE -900) rather than evaluated otherwise.
+operator over the plan of those items, which gives each of their rows the
+rows of its arrays. So it costs one pass over them and no join. When it
+stands in a RIGHT or FULL join and reads an item outside that join, no
+such plan keeps the outer join's rows. The query is then refused as
+unsupported (SQLCODE -900) rather than evaluated some other way.
 
-A dynamic descriptor area holds the items of a composite type's parts after
-it, in preorder, each with its LEVEL [§20.1]. COUNT counts every item and
-TOP_LEVEL_COUNT those of LEVEL 0, so the area's limit of occurrences bounds
-both. In the Information Schema a column's or domain's data type descriptor
-is identified by its ordinal position, or 1 for a domain, and each part's
-by its parent's, a point and its place, so ELEMENT_TYPES and FIELDS join
-them without a counter of their own.
+A dynamic descriptor area holds the items of a composite type's parts
+after it, in preorder, each with its LEVEL [§20.1]. COUNT counts every
+item and TOP_LEVEL_COUNT counts those of LEVEL 0, so the area's limit of
+occurrences bounds both. In the Information Schema, a column's or
+domain's data type descriptor is identified by its ordinal position, or
+by 1 for a domain. Each part's descriptor is identified by its parent's,
+a point and its place. So ELEMENT_TYPES and FIELDS join them without a
+counter of their own.
 
 #### D69. A distinct type's value is its source's, untagged
 
@@ -1548,73 +1551,82 @@ and its source type behind one shared pointer. It is FINAL and never
 altered, so a column's descriptor holds the type itself, and DROP TYPE
 drops every column of it first or refuses. A value of the type is its
 source's value, with no tag [UV103]. The binder knows the type, so each
-comparison, assignment and CAST is checked as it is bound, and no value
-grows nor any path of execution changes.
+comparison, assignment and CAST is checked as it is bound. No value
+grows, and no path of execution changes.
 
 The source is a predefined type or an array type [§11.51 SR5a]. An exact
-source is kept as NUMERIC of its precision and scale, an approximate one
-as FLOAT of its precision [IV223]. Values compare within one type alone,
-as their source values do [GR2c], and those of an array source with none,
-as no ordering is made of them.
+source is kept as NUMERIC of its precision and scale, and an approximate
+one as FLOAT of its precision [IV223]. Values compare within one type
+alone, as their source values do [GR2c]. Those of an array source compare
+with none, since no ordering is made of them.
 
-The two functions of its definition [GR2b], FNUDT from the source and
-FNSDT to it, are kept in the type's descriptor, each with its name, its
-specific name and its EXECUTE grants, not as routines apart. Their
-specific names are the type's name and _TO_DISTINCT or _TO_SOURCE, unique
-while the types' names are. Each binds as the change of representation it
-is, which is none. A name not qualified is found in the schema of the
-statement's names, the SQL-path [ID047], before a function a plug-in
-registered.
+The two functions of its definition [GR2b] are FNUDT, from the source,
+and FNSDT, to it. They are kept in the type's descriptor, each with its
+name, its specific name and its EXECUTE grants, not as routines apart.
+Their specific names are the type's name followed by `_TO_DISTINCT` or
+`_TO_SOURCE`, which are unique while the types' names are. Each binds as
+the change of representation it is, which is none. A name that is not
+qualified is found in the schemas of the statement's SQL-path [ID047]
+before a function that a plug-in registered.
 
 Every session's transform group for a distinct type is the one its
 definition makes [ID048], so a value crosses to a host or a client as its
 source's. The protocol describes a column of one as its source type, and
 no client needs to know the type.
 
-What references a type is found by binding each view's query, each search
-condition and each generation expression again, in the definitions
-without the type, or with the privileges a REVOKE leaves. One that no
-longer binds referenced it. DROP TYPE's RESTRICT counts a transform only
-if a CREATE TRANSFORM made it [§11.59 SR4e], since the one its definition
-makes goes with it [GR2], and a user-defined cast that names the type
-[SR4f iv] (D81). CASCADE
-drops each column of a type based on it first, as ALTER TABLE DROP COLUMN
-does, and refuses before dropping any where that would drop every column
-of a table [§11.23 SR4].
+What references a type is found by binding each view's query, each
+search condition and each generation expression again, in the
+definitions without the type or with the privileges a REVOKE leaves. One
+that no longer binds referenced it.
+
+- DROP TYPE's RESTRICT counts a transform only if a CREATE TRANSFORM made
+  it [§11.59 SR4e], since the one its definition makes goes with it
+  [GR2]. It also counts a user-defined cast that names the type
+  [SR4f iv] (D81).
+- CASCADE first drops each column of a type based on it, as ALTER TABLE
+  DROP COLUMN does. It refuses before it drops any, where that would drop
+  every column of a table [§11.23 SR4].
 
 #### D70. SEARCH and CYCLE are their expansion, its growing columns widened
 
-A `<with list element>` with a `<search or cycle clause>` is replaced in
-the binder by the expanded element ISO/IEC 9075-2:2023 §7.18 SR8 says it
-is equivalent to, which is then bound and iterated as any recursive
-element is (D67). So the clause costs no operator of its own, and its
-rows are those of the rules (`binder/search_cycle.rs`). The expansion's
-own columns are qualified by its own correlation names, so no name of the
-statement is taken for one.
+The binder replaces a `<with list element>` that has a
+`<search or cycle clause>` by the expanded element it is equivalent to
+[ISO/IEC 9075-2:2023 §7.18 SR8]. That element is then bound and iterated
+as any recursive element is (D67). So the clause costs no operator of its
+own, and its rows are those of the rules (`binder/search_cycle.rs`). The
+expansion's own columns are qualified by its own correlation names, so no
+name of the statement is taken for one.
 
-Read to the letter, the expansion cannot recurse. The anchor's `ARRAY
-[ROW(...)]` has a maximum cardinality of 1 [§6.49 SR2], and a recursive
-query's column takes the anchor's type [§7.17 SR17c]. So the path column
-and DEPTH FIRST's sequence column would fail (2202F) at the second level.
-BREADTH FIRST's level starts as the literal 0, NUMERIC(1,0), and would
-fail (-301) at level 10. Those columns are therefore arrays of the
-greatest maximum cardinality, `MAX_ARRAY_CARDINALITY` [IL008], which
-bounds a path's length, and the level is INTEGER, which is NUMERIC(10,0)
-here.
+Read to the letter, the expansion cannot recurse. The anchor's
+`ARRAY [ROW(...)]` has a maximum cardinality of 1 [§6.49 SR2], and a
+recursive query's column takes the anchor's type [§7.17 SR19b ii 2C].
 
-SR5c ii renames the fields of BREADTH FIRST's row to read its level as
-LEVEL, which no SQL turborel takes can write. The level is read as the
-row's first field, F1, as turborel names the fields of `ROW(...)` by place
-(D68). A `*` of the recursive operand, which would take the columns the
-expansion adds to the element, is each table's columns, the element's
-those of its `<with column list>`. One of a NATURAL join, or a join USING
-columns, is not supported (SQLCODE -900), nor is a UNION CORRESPONDING.
+- The path column and the sequence column of DEPTH FIRST would fail
+  (2202F) at the second level.
+- The level of BREADTH FIRST starts as the literal 0, of NUMERIC(1,0), and
+  would fail (-301) at level 10.
 
-What follows from the rules is kept. The DEPTH FIRST sequence is an
-array, so it is ordered by no operation [§9.14 SR3]. A UNION, not UNION
-ALL, groups the arrays a cycle clause or DEPTH FIRST adds, so it is
-refused [§9.12 SR3]. A cycle mark value of UNKNOWN is refused, since it is
-neither equal to the other nor unequal [§7.18 SR6c].
+Those columns are therefore arrays of the greatest maximum cardinality,
+`MAX_ARRAY_CARDINALITY` [IL008], which bounds a path's length. The level
+is INTEGER, which is NUMERIC(10,0) here.
+
+SR5c ii renames the fields of BREADTH FIRST's row so as to read its level
+as LEVEL, which no SQL that turborel takes can write. The level is read
+as the row's first field, F1, since turborel names the fields of
+`ROW(...)` by place (D68). A `*` of the recursive operand would take the
+columns the expansion adds to the element. So it stands for each table's
+columns, and for the element those of its `<with column list>`. A `*` of
+a NATURAL join or of a join with USING columns is not supported
+(SQLCODE -900), nor is a UNION CORRESPONDING.
+
+What follows from the rules is kept.
+
+- The DEPTH FIRST sequence is an array, so no operation orders it
+  [§9.14 SR3].
+- A UNION, not UNION ALL, groups the arrays that a cycle clause or DEPTH
+  FIRST adds, so it is refused [§9.12 SR3].
+- A cycle mark value of UNKNOWN is refused, since it is neither equal to
+  the other nor unequal [§7.18 SR6c].
 
 #### D71. Triggered actions run inside their statement, nested to a bound
 
@@ -1622,35 +1634,38 @@ A triggered action runs inside the statement that activated it, under
 that statement's single undo mark (`db/triggers/run.rs`). Each statement
 of the action is a statement of its own, with its own referential
 actions, checks and AFTER triggers [ISO/IEC 9075-2:2023 §15.21 GR6]. It
-neither opens a transaction statement nor takes a mark of its own. So a
-failure anywhere fails the outermost statement whole, as §15.21 GR6m
-asks. The action runs at a savepoint level of its own [§15.21 GR6c,
-GR6j], which holds no savepoint, since no savepoint statement runs in it
-[GR6e iii] (D88). The action shares its statement's instant [§9.17
-GR5].
+opens no transaction and takes no mark of its own. So a failure anywhere
+fails the outermost statement whole, as §15.21 GR6m asks. The action runs
+at a savepoint level of its own [§15.21 GR6c, GR6j]. That level holds no
+savepoint, since no savepoint statement runs in it [GR6e iii] (D88). The
+action shares its statement's instant [§9.17 GR5].
 
-Nesting is bounded by `MAX_NESTING`, 16, so the deepest chain runs on
+Nesting is bounded by `MAX_NESTING` (16), so the deepest chain runs on
 half the default stack (`db/nested.rs`). Triggered actions and the
-procedures CALL runs (D73) count against the one bound, each a context
-pushed with its owner, schema and diagnostics area. A deeper one fails
-with SQLCODE -900, raised as SQLSTATE 09000 of a trigger's action. A trigger that writes its own table recurses until its
-WHEN condition stops it or the bound does.
+procedures that CALL runs (D73) count against the one bound. Each is a
+context pushed with its owner, schema and diagnostics area. A deeper one
+fails with SQLCODE -900, raised as SQLSTATE 09000 of a trigger's action.
+A trigger that writes its own table recurses until its WHEN condition
+stops it or the bound does.
 
 A state change's transitions are held rows (D38), spilled past the work
-area, so a transition table of any size is read whole. A database with
-no trigger records nothing and takes no new path, so a write costs what
-it did before triggers. An action and its WHEN condition are bound when
-the trigger is defined, under its schema's owner, and kept with the
-columns its tables had then [§11.21 Note 561]. A column added later is
-seen by no action.
+area, so a transition table of any size is read whole. A database with no
+trigger records nothing and takes no other path, so a write pays nothing
+for triggers. An action and its WHEN condition are bound when the trigger
+is defined, under its schema's owner. They are kept with the columns
+their tables had then, so no action sees a column added later
+[§11.11 NOTE 561].
 
 A BEFORE trigger changes its new row only through a `SELECT ... INTO` or
-GET DIAGNOSTICS whose target is a new transition variable [§6.4 SR7, §6.6
-SR13], since Part 2 gives it no assignment statement. A change of a view
-with an INSTEAD OF trigger of its event, by INSERT, a searched or
-positioned UPDATE or DELETE, a MERGE's clause, or through an updatable
-view over it, executes the trigger and writes nothing through the view
-[§14.12 GR6a, §15.6 GR11b, §15.7 GR17b, §15.12 GR2b].
+a GET DIAGNOSTICS whose target is a new transition variable
+[§6.4 SR7, §6.6 SR13], since Part 2 gives it no assignment statement.
+
+A change of a view that has an INSTEAD OF trigger of its event executes
+the trigger and writes nothing through the view. That holds for INSERT,
+for a searched or positioned UPDATE or DELETE, for a MERGE's clause and
+for a change through an updatable view over it [§14.12 GR6a,
+§15.6 GR11b, §15.7 GR17b, §15.12 GR2b]. Those rules reach the triggers
+through §15.10, §15.13 and §15.16.
 
 #### D73. SQL-invoked routines are bound as their owner, a function's body a subquery of its parameters
 
