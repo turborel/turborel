@@ -321,7 +321,8 @@ fn representations_follow_the_schema_for_schemas() {
 
 /// Verifies: [DESIGN] RULES.md D18. A content model whose occurrence
 /// ranges unfold past `MAX_POSITIONS` positions is SQLCODE -900, and one
-/// within it reads.
+/// within it reads. So is an empty group required more than `MAX_POSITIONS`
+/// times, which makes no positions but would loop that often.
 #[test]
 fn content_models_are_bounded() {
     let model = |max: usize| {
@@ -329,6 +330,9 @@ fn content_models_are_bounded() {
     };
     schema(&model(1000)).unwrap();
     assert_eq!(schema(&model(MAX_POSITIONS.saturating_add(1))).unwrap_err().sqlcode(), -900_i32);
+    let empty = r#"<xs:sequence minOccurs="100000000000000" maxOccurs="unbounded"/>"#;
+    let empty = format!(r#"<xs:complexType name="t"><xs:sequence>{empty}</xs:sequence></xs:complexType>"#);
+    assert_eq!(schema(&empty).unwrap_err().sqlcode(), -900_i32);
 }
 
 /// Verifies: [EXTENSION] [Schema1 §3.11.2, §3.11.6 c-props-correct.2,

@@ -36,6 +36,10 @@ pub const MAX_POSITIONS: usize = 4096;
 /// positions.
 pub const MAX_STATES: usize = 16384;
 
+/// The message of a content model past `MAX_POSITIONS` once its occurrence
+/// ranges are unfolded.
+const UNFOLDED: &str = "a content model has too many particles once its occurrences are unfolded";
+
 /// A state of an automaton.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StateId(pub usize);
@@ -115,7 +119,7 @@ impl Glushkov {
     /// A new position of label `label`.
     fn position(&mut self, label: usize) -> Result<usize> {
         if self.labels.len() >= MAX_POSITIONS {
-            return Err(beyond("a content model has too many particles once its occurrences are unfolded"));
+            return Err(beyond(UNFOLDED));
         }
         self.labels.push(label);
         self.follow.push(Vec::new());
@@ -163,6 +167,9 @@ impl Glushkov {
             return Err(beyond("a content model nests too deeply"));
         }
         let required = if p.max.is_none() { p.min.max(1) } else { p.min };
+        if usize::try_from(required).map_or(true, |n| n > MAX_POSITIONS) {
+            return Err(beyond(UNFOLDED));
+        }
         let mut frag = Frag { nullable: true, ..Frag::default() };
         let mut count = 0u64;
         while count < required {
@@ -192,7 +199,7 @@ impl Glushkov {
     /// `n` nested optional copies of `p`'s term: `(t (t ...)?)?`.
     fn optional_copies(&mut self, schema: &Schema, p: &Particle, key: (Option<usize>, usize), (n, depth): (u64, usize)) -> Result<Frag> {
         if usize::try_from(n).map_or(true, |n| n > MAX_POSITIONS) {
-            return Err(beyond("a content model has too many particles once its occurrences are unfolded"));
+            return Err(beyond(UNFOLDED));
         }
         let mut rest = Frag { nullable: true, ..Frag::default() };
         for _ in 0..n {
