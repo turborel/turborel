@@ -285,7 +285,8 @@ fn every_table(from: &[TableReference], at: usize) -> Result<Vec<SelectSublist>>
             TableReference::Json(j) => TableName { auth: None, ident: j.correlation.clone(), at },
             TableReference::Recognized(r) => {
                 let Some(name) = &r.correlation else {
-                    let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a <row pattern recognition clause> of no <row pattern output name> is not supported";
+                    let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                        a <row pattern recognition clause> of no <row pattern output name> is not supported";
                     return Err(SqlError::new(Code::Unsupported, msg));
                 };
                 TableName { auth: None, ident: name.clone(), at }
@@ -294,18 +295,21 @@ fn every_table(from: &[TableReference], at: usize) -> Result<Vec<SelectSublist>>
             TableReference::Delta(d) => TableName { auth: None, ident: d.correlation.clone().unwrap_or_default(), at },
             TableReference::Graph(g) => {
                 let Some(name) = &g.correlation else {
-                    let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a GRAPH_TABLE of no correlation name is not supported";
+                    let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                        a GRAPH_TABLE of no correlation name is not supported";
                     return Err(SqlError::new(Code::Unsupported, msg));
                 };
                 TableName { auth: None, ident: name.clone(), at }
             }
             TableReference::Polymorphic(_) | TableReference::Hybrid(_) => {
-                let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a <PTF derived table> or HYBRID_SEARCH is not supported";
+                let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                    a <PTF derived table> or HYBRID_SEARCH is not supported";
                 return Err(SqlError::new(Code::Unsupported, msg));
             }
             TableReference::Joined(j) => {
                 if coalesces(j) {
-                    let msg = "a <search or cycle clause> of a recursive query whose second operand selects * of a NATURAL join or a join USING columns is not supported";
+                    let msg = "[DESIGN] a <search or cycle clause> of a recursive query whose second operand selects * of \
+                        a NATURAL join or a join USING columns is not supported";
                     return Err(SqlError::new(Code::Unsupported, msg));
                 }
                 todo.extend([&j.right, &j.left]);
