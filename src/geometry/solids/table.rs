@@ -150,7 +150,8 @@ fn query(constants: &[Option<&Value>]) -> Option<AppendedQuery> {
     Some(AppendedQuery { query, tables: vec![(schema, ident)], columns })
 }
 
-/// The engine's row of a row of the table read.
+/// The engine's row of a row of the table read. Its visibility is not
+/// read, as §8.6.5 Description 5 builds the TIN without it.
 fn row(v: &Value) -> Result<Option<Row>> {
     let Value::Row(fields) = v else { return Err(invalid("the table's rows are not readable")) };
     let [item, order, x, y, z, triangle, _visibility, id, tag, element] = fields.as_ref() else {

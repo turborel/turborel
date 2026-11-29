@@ -266,7 +266,7 @@ fn to_array(args: &[Value], kind: Kind) -> Result<Value> {
         let of = crate::geometry::kind::payload(v).and_then(crate::geometry::most_specific);
         if !of.is_some_and(|k| k.is_subtype_of(kind)) {
             let msg = format!("element is not an {} type", kind.sql_name());
-            return Err(spatial(not_of_state(kind), "§18.1.8 Description 2b i", &msg));
+            return Err(spatial(not_of_state(kind), "§18.1.8 to §18.1.26 Description 2b i", &msg));
         }
     }
     Ok(Value::Array(Arc::from(items)))
