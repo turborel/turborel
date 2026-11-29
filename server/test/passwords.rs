@@ -1,7 +1,6 @@
-//! Passwords: a user proves itself by its password, over a secure
-//! connection only; the owner manages users over the wire, in SQL.
+//! Passwords. A user proves itself by its password, over a secure
+//! connection only. The owner manages users over the wire, in SQL.
 
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use turborel::db::Database;
@@ -13,20 +12,21 @@ use turborel_server::password::{self as pbkdf2, Pbkdf2};
 use turborel_server::server::Server;
 use turborel_server::settings::{PASSWORD_ITERATIONS, mark_started};
 
-use crate::common::{Pki, Running, done, pki, rows, secured, set, start_with, state};
+use crate::common::{FEW_ITERATIONS, Pki, Running, done, pki, rows, secured, set, start_with, state};
 
-/// \[DESIGN\] The iterations of the tests' verifiers: the fewest the
-/// setting takes, so the tests run quickly.
-const FEW: i128 = 10_000;
+/// The iterations of the tests' verifiers, as the setting takes them.
+fn few() -> i128 {
+    i128::from(FEW_ITERATIONS.get())
+}
 
 /// A server of a database whose users are ANN, the owner, with the
-/// password "ann's", and BOB, with "bob's"; over TLS, offered, of `pki`;
-/// taking passwords beside trust.
+/// password "ann's", and BOB, with "bob's". It offers TLS of `pki`, and
+/// takes passwords beside trust.
 fn served(pki: &Pki) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, "ON");
-    set(&db, PASSWORD_ITERATIONS, FEW);
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    set(&db, PASSWORD_ITERATIONS, few());
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     for (user, password) in [("ANN", "ann's"), ("BOB", "bob's")] {
         db.create_user(user, made.make(password).unwrap().as_bytes()).unwrap();
     }
@@ -46,10 +46,11 @@ fn as_user(server: &Running, pki: &Pki, (user, password): (&str, &str)) -> conne
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D26,
-/// D43: a user proves itself by its password, its name an identifier, so
-/// `ann` is ANN; over TLS, or over a Unix socket or named pipe. A wrong password, and
-/// a user not there, are refused alike (SQLSTATE 28000); so is a password
-/// sent in the clear, saying why; and a name not an identifier.
+/// D43. A user proves itself by its password, its name an identifier, so
+/// `ann` is ANN. It does so over TLS, or over a Unix socket or named
+/// pipe. A wrong password, and a user not there, are refused alike
+/// (SQLSTATE 28000). So is a password sent in the clear, saying why, and
+/// a name not an identifier.
 #[test]
 fn a_user_proves_itself_by_its_password() {
     let pki = pki("passwords");
@@ -79,11 +80,11 @@ fn a_user_proves_itself_by_its_password() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D26, D42, D43: a client refuses to send a
+/// Verifies: [DESIGN] RULES.md D26, D42, D43. A client refuses to send a
 /// password over plain TCP, by `connect` or `connect_to`, before it makes
 /// a connection (SQLSTATE 28000, saying to use TLS, a Unix socket or a
-/// named pipe): a listener is never reached. Regression test (R-TEST-7):
-/// the password crossed the network in Hello, and only the server refused
+/// named pipe). A listener is never reached. Regression test (R-TEST-7).
+/// The password crossed the network in Hello, and only the server refused
 /// it.
 #[test]
 fn a_password_never_leaves_over_plain_tcp() {
@@ -110,13 +111,13 @@ fn a_password_never_leaves_over_plain_tcp() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43:
-/// over the wire, the owner creates a user with a password, as the
-/// server's PBKDF2 and SCRAM make its verifier, who then proves itself by it; gives
-/// it another, the old one refused then; and drops it. Another user
-/// manages none (SQLCODE -104), and sees itself alone in
-/// INFORMATION_SCHEMA.USERS. A user statement waits for no transaction:
-/// in one it is refused (SQLSTATE 25000).
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43.
+/// Over the wire, the owner creates a user with a password, its verifier
+/// made as the server's PBKDF2 and SCRAM make it. The user then proves
+/// itself by it. The owner gives it another, and the old one is refused.
+/// The owner drops it. Another user manages none (SQLCODE -104), and sees
+/// itself alone in INFORMATION_SCHEMA.USERS. A user statement waits for
+/// no transaction, so in one it is refused (SQLSTATE 25000).
 #[test]
 fn the_owner_manages_users_over_the_wire() {
     let pki = pki("passwords-sql");
@@ -141,12 +142,12 @@ fn the_owner_manages_users_over_the_wire() {
     assert_eq!(connection::connect(server.address, "carol", &mut Trust).unwrap().authorization(), "CAROL", "trust is another mechanism");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D43: the verifiers the server makes
+/// Verifies: [DESIGN] RULES.md D36, D43. The verifiers the server makes
 /// of the users SQL creates take SERVER.PASSWORD_ITERATIONS as the server
-/// starts, told it as any plug-in is told its settings: until it has
-/// started, each value set; once it has, the value it started with, a
-/// change shown waiting for a restart; and the new one once it starts
-/// again.
+/// starts, told it as any plug-in is told its settings. Until it has
+/// started, each value set is taken. Once it has, the value it started
+/// with is taken, and a change is shown waiting for a restart. The new
+/// one is taken once it starts again.
 #[test]
 fn verifiers_take_the_iterations_as_the_server_starts() {
     let db = Database::new();
@@ -158,15 +159,15 @@ fn verifiers_take_the_iterations_as_the_server_starts() {
         ann.run(&format!("CREATE USER {user} PASSWORD 'x'")).unwrap();
         pbkdf2::Verifier::read(&db.verifier(user).unwrap().unwrap()).unwrap().iterations.get()
     };
-    set(&db, PASSWORD_ITERATIONS, FEW.checked_mul(2_i128).unwrap());
+    set(&db, PASSWORD_ITERATIONS, few().checked_mul(2_i128).unwrap());
     assert_eq!(made("BOB"), 20_000_u32, "the value set, before the server starts");
     mark_started(&db).unwrap();
-    set(&db, PASSWORD_ITERATIONS, FEW);
+    set(&db, PASSWORD_ITERATIONS, few());
     assert_eq!(made("CAROL"), 20_000_u32, "kept as it started");
     let pending = "SELECT STARTED_VALUE, IS_PENDING FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.PASSWORD_ITERATIONS'";
     let shown = ann.open_cursor(pending).unwrap().fetch().unwrap().unwrap();
     assert_eq!(shown.iter().map(|v| v.to_string().trim().to_owned()).collect::<Vec<_>>(), ["20000", "YES"]);
     ann.run("COMMIT").unwrap();
     mark_started(&db).unwrap();
-    assert_eq!(made("DAN"), 10_000_u32, "started again");
+    assert_eq!(made("DAN"), FEW_ITERATIONS.get(), "started again");
 }

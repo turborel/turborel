@@ -1,17 +1,18 @@
-//! \[DESIGN\] A limit on how many of something are held at once, read anew
-//! each time one is taken, so a setting that changes moves it: raised, it
-//! lets more in as soon as one is taken or given back; lowered, it lets
-//! none in until enough are given back. A semaphore's permits are fixed.
-//! A worker's permit (`Permit`) is one of the limit of SERVER.WORKERS,
-//! given up while the worker waits on its client, and taken again.
+//! \[DESIGN\] A limit on how many of something are held at once. It is read
+//! anew each time one is taken, so a setting that changes moves it. Raised,
+//! it lets more in as soon as one is taken or given back. Lowered, it lets
+//! none in until enough are given back. A semaphore's permits are fixed, so
+//! one would not do. A worker's permit (`Permit`) is one of the limit of
+//! SERVER.WORKERS. It is given up while the worker waits on its client, and
+//! taken again.
 //!
-//! One given back wakes one waiter, not every one, as only one can take
-//! it: a waiter woken that finds none, another having taken it first,
-//! waits again, and one dropped as it is woken passes the wake on
-//! (`Notify::notify_one`). One taken that leaves room wakes the next, so
-//! a limit raised lets in as many as it allows.
+//! One given back wakes one waiter, not every one, as only one can take it.
+//! A waiter woken that finds none, because another took it first, waits
+//! again. One dropped as it is woken passes the wake on
+//! (`Notify::notify_one`). One taken that leaves room wakes the next, so a
+//! limit raised lets in as many as it allows.
 //!
-//! The ones waiting are counted, alone on their cache line, so a worker
+//! The ones waiting are counted, alone on their cache line. So a worker
 //! that would give its permit up only to take it again at once keeps it
 //! while none waits (`Permit::lend`, RULES.md D815).
 
@@ -35,13 +36,14 @@ pub(crate) struct Limit {
 }
 
 /// A count alone on its cache lines, so the workers reading it never take
-/// a line another writes: 128 bytes, a pair of 64-byte lines, as a
+/// a line another writes. It takes 128 bytes, a pair of 64-byte lines, as a
 /// processor's adjacent-line prefetcher moves them (RULES.md D782).
 #[repr(align(128))]
 #[derive(Default)]
 struct Alone(AtomicUsize);
 
-/// One waiting, counted until it is dropped: taken, or its wait given up.
+/// One waiting, counted until it is dropped, once it has taken one or given
+/// its wait up.
 struct Waiting<'a>(&'a AtomicUsize);
 
 impl<'a> Waiting<'a> {
@@ -77,8 +79,8 @@ impl Limit {
         Some(Held(Arc::clone(self)))
     }
 
-    /// One, once fewer than `limit()` are held: read each time one is
-    /// given back.
+    /// One, once fewer than `limit()` are held. The limit is read each time
+    /// one is given back.
     pub(crate) async fn take(self: &Arc<Self>, limit: impl Fn() -> usize) -> Held {
         let _waiting = Waiting::of(&self.waiting.0);
         loop {
@@ -114,10 +116,10 @@ impl Drop for Held {
     }
 }
 
-/// \[DESIGN\] A worker's permit to run a statement, one of SERVER.WORKERS,
-/// counted busy while it holds it: given up while the worker waits on its
-/// client for the next request, and taken again, counted waiting until it
-/// is, for the request that came (`native/lent.rs`).
+/// \[DESIGN\] A worker's permit to run a statement, one of SERVER.WORKERS.
+/// It is counted busy while the worker holds it. It is given up while the
+/// worker waits on its client for the next request. It is taken again for
+/// the request that came, counted waiting until it is (`native/lent.rs`).
 pub struct Permit {
     workers: Arc<Limit>,
     shown: Arc<Shown>,
@@ -134,8 +136,8 @@ impl Permit {
     }
 
     /// One of `workers`, once fewer statements run than SERVER.WORKERS of
-    /// `db` says: counted waiting in `shown` until then, and busy while it
-    /// is held.
+    /// `db` says. It is counted waiting in `shown` until then, and busy
+    /// while it is held.
     pub(crate) async fn taken(workers: &Arc<Limit>, shown: &Arc<Shown>, db: &Database) -> Permit {
         let waiting = Counted::of(shown, |s| &s.waiting);
         let held = workers.take(|| count(db, WORKERS)).await;
@@ -149,10 +151,10 @@ impl Permit {
     }
 
     /// Gives the permit up while its worker waits on its client, at most
-    /// `lent::WAITED`, if another waits for one; else keeps it, to run the
+    /// `lent::WAITED`, if another waits for one. Else it keeps it to run the
     /// request that comes, so a fast client's request takes nothing every
     /// worker shares (RULES.md D815). A waiter that comes meanwhile is let
-    /// in once the worker is done with its next request, or with its client.
+    /// in once some worker ends its next request, or its wait.
     pub fn lend(&mut self) {
         if self.workers.wanted() {
             self.release();
@@ -160,7 +162,7 @@ impl Permit {
     }
 
     /// Takes a permit again, once fewer statements run than SERVER.WORKERS
-    /// says; waiting on `handle`, the runtime's, from a thread apart from
+    /// says. It waits on `handle`, the runtime's, from a thread apart from
     /// it.
     pub fn retake(&mut self, handle: &Handle) {
         if self.held.is_some() {
@@ -181,10 +183,10 @@ mod tests {
 
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42: no more are held than the limit;
-    /// one given back lets a waiter in; a limit raised lets more in, read
-    /// when one is taken; a limit lowered lets none in until enough are
-    /// given back.
+    /// Verifies: [DESIGN] RULES.md D42. No more are held than the limit. One
+    /// given back lets a waiter in. A limit raised lets more in, read when
+    /// one is taken. A limit lowered lets none in until enough are given
+    /// back.
     #[test]
     fn a_limit_is_read_each_time_one_is_taken() {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
@@ -239,11 +241,11 @@ mod tests {
         })
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: one given back lets in one of two
-    /// waiters, the other waiting still; with the limit raised meanwhile,
-    /// the one let in, leaving room, lets the other in too. MC/DC of the
-    /// wake on a take: room left (the second let in) against none left (it
-    /// waits).
+    /// Verifies: [DESIGN] RULES.md D42. One given back lets in one of two
+    /// waiters, and the other waits still. With the limit raised meanwhile,
+    /// the one let in leaves room and lets the other in too. MC/DC of the
+    /// wake on a take is room left (the second let in) against none left
+    /// (it waits).
     #[test]
     fn one_given_back_lets_in_one_waiter_and_room_left_the_next() {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
@@ -251,10 +253,10 @@ mod tests {
         assert_eq!(let_in(&runtime, 2), 2_usize, "room left");
     }
 
-    /// Verifies: [DESIGN] RULES.md D815: a worker lending its permit keeps
-    /// it while none waits for one, taking nothing every worker shares,
-    /// and gives it up once one waits, which lets the waiter in. MC/DC of
-    /// lending: wanted or not.
+    /// Verifies: [DESIGN] RULES.md D815. A worker lending its permit keeps
+    /// it while none waits for one, taking nothing every worker shares. It
+    /// gives it up once one waits, which lets the waiter in. MC/DC of
+    /// lending is wanted against not.
     #[test]
     fn a_permit_lent_is_kept_while_none_waits() {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

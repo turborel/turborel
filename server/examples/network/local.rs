@@ -1,5 +1,5 @@
-//! The server's local transport, as SERVER.SOCKET names it (RULES.md
-//! D42): a Unix socket, or on Windows a named pipe, which the client
+//! The server's local transport, as SERVER.SOCKET names it (RULES.md D42).
+//! It is a Unix socket, or on Windows a named pipe, which the client
 //! library opens as a file.
 
 use std::path::Path;

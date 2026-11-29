@@ -1,13 +1,13 @@
-//! SCRAM-SHA-256: a user proves its password without sending it, the
-//! server proving it knows the verifier; over TLS, a Unix socket or a
-//! named pipe, over plain TCP only if the server allows it; proofs wrong, tampered with or
-//! replayed refused, and a server that does not prove itself refused by
-//! the client. Over TLS, SCRAM-SHA-256-PLUS binds the exchange to the
-//! connection, over TLS 1.3 by `tls-exporter`, over TLS 1.2 by the
-//! certificate the server presented: relayed or downgraded, refused.
+//! SCRAM-SHA-256. A user proves its password without sending it, and the
+//! server proves it knows the verifier. It runs over TLS, a Unix socket or
+//! a named pipe, and over plain TCP only if the server allows it. Proofs
+//! wrong, tampered with or replayed are refused, and the client refuses a
+//! server that does not prove itself. Over TLS, SCRAM-SHA-256-PLUS binds
+//! the exchange to the connection, over TLS 1.3 by `tls-exporter` and over
+//! TLS 1.2 by the certificate the server presented. An exchange relayed or
+//! downgraded is refused.
 
 use std::net::TcpStream;
-use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -28,7 +28,7 @@ use turborel_server::scram::{MECHANISM, MECHANISM_PLUS, Scram as Scrammed};
 use turborel_server::settings::{SCRAM_WITHOUT_TLS, TLS_CERTIFICATE, TLS_KEY};
 use turborel_test_support::server::Raw;
 
-use crate::common::{Kept, Pki, Running, ed25519_certificate, pki, secured, start_with, state};
+use crate::common::{FEW_ITERATIONS, Kept, Pki, Running, ed25519_certificate, pki, secured, start_with, state};
 
 /// A server of `pki`, its TLS offered, whose user ANN's password is
 /// "ann's", proved by SCRAM-SHA-256 or SCRAM-SHA-256-PLUS beside trust; at
@@ -41,7 +41,7 @@ fn served(pki: &Pki) -> (Database, Running) {
 fn served_by(pki: &Pki, plus_only: bool) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, "ON");
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     #[cfg(any(unix, windows))]
     db.set_setting(turborel_server::settings::SOCKET, &Value::Char(pki.scratch.socket("s").display().to_string().into())).unwrap();
@@ -62,7 +62,7 @@ fn over_tls(server: &Running, pki: &Pki, (user, password): (&str, &str)) -> conn
     Ok(c.authorization().to_owned())
 }
 
-/// Verifies: [DESIGN] RULES.md D43; RFC 5802: a user proves its password
+/// Verifies: [DESIGN] RULES.md D43; RFC 5802. A user proves its password
 /// by SCRAM-SHA-256 over TLS, and over a Unix socket or, on Windows, a
 /// named pipe; a wrong password and a user not there are refused alike
 /// (SQLSTATE 28000), each told to the diagnostics as a failed login; over
@@ -90,7 +90,7 @@ fn a_user_proves_its_password_by_scram() {
     assert_eq!((MECHANISM, format!("{:?}", Scram::new("ann's"))), ("scram-sha-256", "Scram(..)".to_owned()));
 }
 
-/// Verifies: [DESIGN] RULES.md D43: over plain TCP the server refuses
+/// Verifies: [DESIGN] RULES.md D43. Over plain TCP the server refuses
 /// SCRAM-SHA-256, saying why, while SERVER.SCRAM_WITHOUT_TLS is OFF, its
 /// default; ON, it takes it. The client sends it so only if its program
 /// says (`Scram::in_the_clear`).
@@ -122,9 +122,9 @@ fn begin(raw: &mut Raw, user: &str, (client, nonce): (&mut Client, &str)) -> Vec
     server_first
 }
 
-/// Verifies: [DESIGN] RULES.md D43; RFC 5802 §5, §9: the exchange by hand:
-/// server-first extends the client's nonce with the server's, and gives
-/// the verifier's salt and iterations; server-final is the server's
+/// Verifies: [DESIGN] RULES.md D43; RFC 5802 §5, §9. The exchange runs by
+/// hand. Server-first extends the client's nonce with the server's, and gives
+/// the verifier's salt and iterations. Server-final is the server's
 /// signature, which the client checks, and an empty answer then is Ready.
 /// A client-final replayed into another exchange is refused, its nonce
 /// not the new one's, as is a proof tampered with (SQLSTATE 28000). A user
@@ -167,7 +167,7 @@ fn proofs_replayed_or_tampered_with_are_refused() {
 }
 
 /// An authenticator that takes any client as `scram-sha-256-plus`, as
-/// clients over TLS ask, at once, proving nothing: an impostor. A
+/// clients over TLS ask, at once, proving nothing, as an impostor would. A
 /// test-local plug-in (RULES.md D6).
 struct Impostor;
 
@@ -188,7 +188,7 @@ impl Exchange for Accepting {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D43; RFC 5802 §3: a client does not take a
+/// Verifies: [DESIGN] RULES.md D43; RFC 5802 §3. A client does not take a
 /// server that sends Ready without proving it knows the user's verifier
 /// (SQLSTATE 08006), nor a signature before its proof, nor a server-first
 /// before its own first message.
@@ -209,7 +209,7 @@ fn a_client_refuses_a_server_that_does_not_prove_itself() {
 }
 
 /// A TLS stream to `server`, trusting `pki`'s authority, its handshake
-/// done: for a mechanism bound by hand (`Mechanism::bind`).
+/// done, for a mechanism bound by hand (`Mechanism::bind`).
 fn handshaken(server: &Running, pki: &Pki) -> tls::TlsStream {
     handshaken_by(server, tls::trusting(&pki.authority).unwrap())
 }
@@ -222,7 +222,7 @@ fn tls12(pki: &Pki) -> Arc<ClientConfig> {
 }
 
 /// The binding of a TLS connection whose server presented `certificate`,
-/// as DER, of no `tls-exporter`: as over TLS 1.2.
+/// as DER, of no `tls-exporter`, as over TLS 1.2.
 fn by_certificate(certificate: Vec<u8>) -> TlsChannel {
     TlsChannel { certificate: Some(certificate), exporter: None }
 }
@@ -242,7 +242,7 @@ fn der_of(path: &Path) -> Vec<u8> {
     CertificateDer::from_pem_file(path).unwrap().as_ref().to_vec()
 }
 
-/// Verifies: [DESIGN] RULES.md D43; RFC 5802 §6; RFC 5929 §4: over TLS a
+/// Verifies: [DESIGN] RULES.md D43; RFC 5802 §6; RFC 5929 §4. Over TLS a
 /// client proves its password by SCRAM-SHA-256-PLUS, bound to the
 /// certificate the server presented, which a server of that mechanism
 /// alone takes. A client bound to another certificate, as one is through
@@ -250,7 +250,7 @@ fn der_of(path: &Path) -> Vec<u8> {
 /// is refused (SQLSTATE 28000). A client of SCRAM-SHA-256 binding nothing
 /// (`n`) is still taken over TLS; one that could bind but sees none
 /// offered (`y`), as of a certificate signed by Ed25519, which defines
-/// none, is refused where the server offers one: a downgrade.
+/// none, is refused where the server offers one, as a downgrade.
 #[test]
 fn scram_over_tls_is_bound_to_its_connection() {
     let (alone, both) = (pki("scram-plus"), pki("scram-bound"));
@@ -276,10 +276,10 @@ fn scram_over_tls_is_bound_to_its_connection() {
     assert_eq!(once.name(), MECHANISM, "a binding is of one connection");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D43; RFC 5929 §4: a certificate taken
-/// again, its settings changed, binds the connections after: a client
-/// bound to the certificate the server now presents proves its password;
-/// one bound to the certificate it presented before is refused (SQLSTATE
+/// Verifies: [DESIGN] RULES.md D42, D43; RFC 5929 §4. A certificate taken
+/// again, its settings changed, binds the connections after. A client
+/// bound to the certificate the server now presents proves its password.
+/// One bound to the certificate it presented before is refused (SQLSTATE
 /// 28000).
 #[test]
 fn a_certificate_taken_again_binds_the_connections_after() {
@@ -295,10 +295,10 @@ fn a_certificate_taken_again_binds_the_connections_after() {
     assert_eq!(state(&refused).0, "28000", "{refused}");
 }
 
-/// Verifies: [DESIGN] RULES.md D43; RFC 9266 §2, §3: over TLS 1.3 the
+/// Verifies: [DESIGN] RULES.md D43; RFC 9266 §2, §3. Over TLS 1.3 the
 /// client binds by `tls-exporter`, 32 bytes the connection exports, which
-/// the server takes though the certificate the client names is another's:
-/// the connection, not the certificate, is bound. A client of another
+/// the server takes though the certificate the client names is another's.
+/// The connection, not the certificate, is bound. A client of another
 /// connection's keying material, as one is through a server in the
 /// middle relaying between two TLS connections to the same server, is
 /// refused (SQLSTATE 28000), though the certificate is the server's own.
@@ -323,8 +323,8 @@ fn over_tls_1_3_scram_is_bound_by_the_exporter() {
 }
 
 /// Verifies: [DESIGN] RULES.md D43; RFC 9266 §2; RFC 5929 §4; RFC 5802
-/// §6: over TLS 1.2 the connection has no `tls-exporter`, so the client
-/// binds by `tls-server-end-point`, through `tls::connect` too; one bound
+/// §6. Over TLS 1.2 the connection has no `tls-exporter`, so the client
+/// binds by `tls-server-end-point`, through `tls::connect` too. One bound
 /// to another certificate is refused, as is one naming `tls-exporter`
 /// there, a binding type the connection does not offer (SQLSTATE 28000).
 #[test]

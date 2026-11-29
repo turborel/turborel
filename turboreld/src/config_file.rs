@@ -1,17 +1,18 @@
-//! \[DESIGN\] A configuration file, `turboreld --config FILE`: a source of
-//! the database's settings as the program starts, as `--set` is (RULES.md
-//! D36, D42). It is no configuration of its own: each key names a
-//! setting, each value is the setting's, and the settings it gives are set
-//! as `--set` sets them, those read as the database opens before it
-//! opens, the others once the server is made, kept with the database. One
-//! `--set` gives too is set as `--set` gives it: the command line wins.
+//! \[DESIGN\] A configuration file, `turboreld --config FILE`. It is a
+//! source of the database's settings as the program starts, as `--set` is
+//! (RULES.md D36, D42). It is no configuration of its own. Each key names a
+//! setting, and each value is the setting's. The settings it gives are set
+//! as `--set` sets them, kept with the database. Those read as the database
+//! opens are set before it opens, and the others once the server is made.
+//! One `--set` gives too is set as `--set` gives it, so the command line
+//! wins.
 //! The program's options (`--dir`, `--log`, `--keys` and the rest) say
 //! where the database, its diagnostics and its keys are, not how the
 //! database behaves, so they stay on the command line.
 //!
-//! The file is in a subset of TOML 1.0: a file read here means what TOML
-//! means by it; what TOML has beyond the subset is refused, its line and
-//! column said. The subset, in the notation of ISO/IEC 9075:1992:
+//! The file is in a subset of TOML 1.0. A file read here means what TOML
+//! means by it. What TOML has beyond the subset is refused, its line and
+//! column said. Here is the subset, in the notation of ISO/IEC 9075:1992.
 //!
 //! ```text
 //! <configuration file> ::= [ <line> [ { <newline> <line> }... ] ]
@@ -45,28 +46,29 @@
 //! ```
 //!
 //! A `<basic character>` is any character but a double quote, a reverse
-//! solidus and a control character other than tab; a `<literal
-//! character>` any but a quote and such a control character; a `<comment
-//! character>` any but such a control character and a newline. A string
+//! solidus and a control character other than tab. A `<literal
+//! character>` is any but a quote and such a control character. A
+//! `<comment character>` is any but such a control character and a
+//! newline. A string
 //! is on one line. A `<hex digit>4` is four hexadecimal digits, of a
 //! Unicode scalar value. An integer is of 64 bits, a float finite. A
 //! leading byte order mark is passed over.
 //!
 //! A setting's name is the parts of the last `<table header>`'s key and
-//! of the pair's key, joined by periods: `PORT = 7422` under `[SERVER]` is
-//! the setting SERVER.PORT, as `SERVER.PORT = 7422` is anywhere before
-//! the first header. A name is in any case, as setting names are. Values:
-//! a string is a character string; an integer an exact whole number; a
-//! float an approximate number; `true` and `false` the words ON and OFF
-//! of a switch; an array of strings those strings joined by commas, as a
-//! list setting takes them (SERVER.HOST, STORAGE.ENCODINGS), none holding
-//! a comma itself. A setting given twice, or a header, is refused. Setting
-//! names are data here: each is checked against the settings declared
-//! (`given`), so the parser knows of none.
+//! of the pair's key, joined by periods. So `PORT = 7422` under `[SERVER]`
+//! is the setting SERVER.PORT, as `SERVER.PORT = 7422` is anywhere before
+//! the first header. A name is in any case, as setting names are. A string
+//! value is a character string, and an integer an exact whole number. A
+//! float is an approximate number. `true` and `false` are the words ON and
+//! OFF of a switch. An array of strings is those strings joined by commas,
+//! as a list setting takes them (SERVER.HOST, STORAGE.ENCODINGS), none
+//! holding a comma itself. A setting or a header given twice is refused.
+//! Setting names are data here. Each is checked against the settings
+//! declared (`given`), so the parser knows of none.
 //!
-//! Refused, beyond the subset: multi-line strings, integers other than
-//! decimal, infinite or not-a-number floats, dates and times, arrays of
-//! anything but strings, inline tables, and arrays of tables.
+//! Beyond the subset, multi-line strings, integers other than decimal,
+//! infinite or not-a-number floats, dates and times, arrays of anything
+//! but strings, inline tables, and arrays of tables are refused.
 
 use std::fmt;
 use std::path::Path;
@@ -79,8 +81,8 @@ use crate::Config;
 /// A byte order mark, passed over at the start of a file (TOML 1.0).
 const BYTE_ORDER_MARK: char = '\u{feff}';
 
-/// Where in a file: its line and column, each from 1, a column counted in
-/// characters.
+/// Where in a file, by its line and column, each from 1, a column counted
+/// in characters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct At {
     /// The line.
@@ -89,8 +91,9 @@ pub struct At {
     pub column: usize,
 }
 
-/// A setting a file sets: its name, the parts of its header's key and its
-/// own key joined by periods, as written; its value; where its key begins.
+/// A setting a file sets. It holds its name, the parts of its header's key
+/// and its own key joined by periods, as written. It holds its value, and
+/// where its key begins.
 #[derive(Debug, Clone)]
 pub struct Entry {
     /// The setting's name.
@@ -121,9 +124,9 @@ impl fmt::Display for Refusal {
 ///
 /// # Errors
 ///
-/// What is not of the subset, where it begins: a key, a value, a setting
-/// or header given twice, or anything after a line's pair or header but a
-/// comment.
+/// What is not of the subset, where it begins. That is a key, a value, a
+/// setting or header given twice, or anything after a line's pair or
+/// header but a comment.
 pub fn read(text: &str) -> Result<Vec<Entry>, Refusal> {
     let mut reader = Reader::new(text);
     let mut file = File::default();
@@ -133,15 +136,15 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Refusal> {
     Ok(file.entries)
 }
 
-/// A setting to set as the program starts: its name and value, and, if a
-/// file gave it, where (`FILE:LINE:COLUMN`).
+/// A setting to set as the program starts. It holds its name and value,
+/// and, if a file gave it, where (`FILE:LINE:COLUMN`).
 #[derive(Debug, Clone)]
 pub(crate) struct Given {
     /// The setting's name.
     pub(crate) name: String,
     /// Its value.
     pub(crate) value: Value,
-    /// Where a file gave it; none for `--set`.
+    /// Where a file gave it, none for `--set`.
     pub(crate) from: Option<String>,
 }
 
@@ -173,10 +176,10 @@ pub(crate) fn entries(config: &Config) -> Result<Vec<Entry>, String> {
     read(&text).map_err(|refusal| format!("{}:{refusal}", path.display()))
 }
 
-/// The settings `config` gives to set as the program starts: those of its
-/// file, its `entries`, each of the settings `db` declares or a server
-/// declares, but those `--set` gives too; then those `--set` gives, so the
-/// command line wins.
+/// The settings `config` gives to set as the program starts. First come
+/// those of its file, its `entries`, each of the settings `db` declares or
+/// a server declares, but those `--set` gives too. Then come those `--set`
+/// gives, so the command line wins.
 ///
 /// # Errors
 ///
@@ -207,8 +210,8 @@ pub(crate) fn given(db: &Database, config: &Config, entries: Vec<Entry>) -> Resu
 
 /// Whether `name` may be a setting a plug-in's manifest declares, which
 /// is declared only as its host plug-in starts or its extension is opened
-/// (RULES.md D281): under a group no setting declared now has. Setting it
-/// tells if it is none.
+/// (RULES.md D281). It may be if it is under a group no setting declared
+/// now has. Setting it tells if it is none.
 fn of_a_plugin(name: &str, known: &[String]) -> bool {
     let group = |n: &str| n.split_once('.').map(|(g, _)| g.trim().to_ascii_uppercase());
     group(name).is_some_and(|g| !known.iter().any(|k| group(k).as_deref() == Some(g.as_str())))
@@ -217,7 +220,7 @@ fn of_a_plugin(name: &str, known: &[String]) -> bool {
 /// The settings and headers a file has given so far, and the header now.
 #[derive(Default)]
 struct File {
-    /// The parts of the last header's key; none before the first.
+    /// The parts of the last header's key, none before the first.
     table: Vec<String>,
     /// Each header's name, and where it is.
     headers: Vec<(String, At)>,
@@ -315,7 +318,7 @@ impl Reader {
         self.end_of_line()
     }
 
-    /// The rest of a line: blanks, a comment, and its newline or the end.
+    /// The rest of a line, its blanks, a comment, and its newline or the end.
     fn end_of_line(&mut self) -> Result<(), Refusal> {
         self.blanks();
         if self.peek() == Some('#') {
@@ -367,7 +370,7 @@ impl Reader {
         file.entry(&parts, value, at)
     }
 
-    /// A `<key>`: its parts, the blanks after it taken.
+    /// A `<key>`, by its parts, the blanks after it taken.
     fn key(&mut self) -> Result<Vec<String>, Refusal> {
         let mut parts = vec![self.simple_key()?];
         loop {
@@ -425,7 +428,7 @@ fn refuse<T>(at: At, message: &str) -> Result<T, Refusal> {
 
 mod value;
 
-// Unit tests: the subset read, and refused where it is not (RULES.md
+// Unit tests of the subset read, and refused where it is not (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

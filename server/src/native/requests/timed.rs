@@ -1,13 +1,13 @@
 //! \[DESIGN\] The server's time for a statement, which its completion
 //! carries for a client granted `row-counts` (RULES.md D240). The clock
-//! starts as a worker begins the statement's request and stops as its
-//! completion is ready, the transaction it ends committed by then. A
+//! starts as a worker begins the statement's request. It stops as its
+//! completion is ready, with the transaction it ends committed by then. A
 //! cursor's time is summed over the Execute that opened it and each Fetch,
-//! told by the Fetch that completes it; a copy's over each of its
-//! requests, told by CopyEnd. Beside the whole, the time the request
-//! waited, read, for a worker, and the time the statement waited for
-//! locks, which a lock adds only once it was waited for. Not granted, no
-//! clock is read.
+//! and told by the Fetch that completes it. A copy's is summed over each of
+//! its requests and told by CopyEnd. Beside the whole, it tells how long
+//! the request waited for a worker once read, and how long the statement
+//! waited for locks. A lock adds to that only once it was waited for. A
+//! client not granted `row-counts` has no clock read.
 
 use std::mem;
 use std::time::{Duration, Instant};
@@ -17,8 +17,8 @@ use turborel_protocol::{Completed, Reply, Timing};
 
 use super::{Counted, Held};
 
-/// A statement's clock: when a worker began it, and the microseconds its
-/// request waited for a worker before.
+/// A statement's clock, with when a worker began it and the microseconds
+/// its request waited for a worker before.
 pub(super) struct Clock {
     began: Instant,
     queued: u64,
@@ -37,8 +37,8 @@ impl Held {
         }
     }
 
-    /// Starts a statement's clock, if its time will be told: its request's
-    /// wait for a worker its own if it is the request's first statement.
+    /// Starts a statement's clock, if its time will be told. The request's
+    /// wait for a worker is its own if it is the request's first statement.
     pub(super) fn start(&mut self) {
         let arrived = self.arrived.take();
         self.clock = None;
@@ -52,8 +52,8 @@ impl Held {
         self.clock = Some(Clock { began, queued });
     }
 
-    /// The statement's time so far, the lock waits since taken; none if
-    /// its time is not told.
+    /// The statement's time so far, with the lock waits since it started.
+    /// It is none if its time is not told.
     pub(super) fn so_far(&mut self) -> Option<Timing> {
         let clock = self.clock.take()?;
         let locks = self.session.canceller().served().take_lock_waits();
@@ -70,8 +70,9 @@ impl Held {
 
     /// `last`, of work `counted`, carrying the statement's time if it is a
     /// completion of a statement, a cursor's fetch or a copy, and the time
-    /// is told: with that of the cursor's earlier requests, or the copy's.
-    /// A Close, a Deallocate or a request of a large object carries none.
+    /// is told. A cursor's fetch adds the time of its earlier requests, and
+    /// a copy's end the copy's. A Close, a Deallocate or a request of a
+    /// large object carries none.
     pub(super) fn timed(&mut self, last: Reply, counted: Counted) -> Reply {
         let earlier = mem::take(&mut self.carried);
         let Reply::Complete(c) = last else { return last };

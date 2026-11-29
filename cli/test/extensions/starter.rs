@@ -1,13 +1,13 @@
 //! Tests of the author's side of `turborel extension` (RULES.md D263 to
-//! D267): a starter project made by `new`, its program built, packed with
-//! its license, installed from the file and called by CREATE EXTENSION;
-//! and what `new` and `pack` refuse.
+//! D267). A starter project is made by `new`, its program built, packed
+//! with its license, installed from the file and called by CREATE
+//! EXTENSION. The tests also check what `new` and `pack` refuse.
 //!
 //! The starter's program is not compiled here, as a test may not run
 //! cargo. The example plug-in's program, built with the tests, stands in
-//! for it at `target/release/<crate>`: it serves TWICE as the starter's
-//! scalar does, under the name the manifest gives it. That the starter of
-//! every kind builds and passes its own tests is checked by building one.
+//! for it at `target/release/<crate>`. It serves TWICE as the starter's
+//! scalar does, under the name the manifest gives it. Each template's
+//! project is built and tested once as the templates change (D263).
 
 use std::sync::Arc;
 
@@ -17,13 +17,13 @@ use turborel::value::Value;
 use super::{Fixture, ext_in, source};
 use crate::common::plugin_example;
 
-/// Verifies: [EXTENSION] RULES.md D263, D264, D266, D267: `new HELLO`
+/// Verifies: [EXTENSION] RULES.md D263, D264, D266, D267. `new HELLO`
 /// writes a project of the scalar TWICE with a LICENSE and its file, a
-/// README of build, test and pack, and a Cargo.toml on the SDK; its
+/// README of build, test and pack, and a Cargo.toml on the SDK. Its
 /// program built, pack makes a package that holds the program, the
-/// manifest and the LICENSE file and not the sources; install tells the
-/// license; CREATE EXTENSION hello makes TWICE, which doubles 21;
-/// `license` writes the license's text, `info` and EXTENSION_PACKAGES
+/// manifest and the LICENSE file and not the sources. Install tells the
+/// license. CREATE EXTENSION hello makes TWICE, which doubles 21.
+/// `license` writes the license's text. `info` and EXTENSION_PACKAGES
 /// show the expression and its file, and the lock export carries both.
 #[test]
 fn a_starter_is_made_packed_installed_and_called() {
@@ -75,12 +75,12 @@ fn first(s: &Session, sql: &str) -> String {
     row.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
 }
 
-/// Verifies: [EXTENSION] RULES.md D263, D283: `new` refuses a directory that
+/// Verifies: [EXTENSION] RULES.md D263, D283. `new` refuses a directory that
 /// is there, a name that is not a plain identifier and a kind it does not
-/// know, naming those it does; `--kind` writes a project of each kind
-/// asked, once, in the order of their codes, at `--dir`; host kinds are
-/// asked alone, their README naming PLUGINS.HOST, an eviction policy
-/// with the setting it reads; a language is no host kind.
+/// know, naming those it does. `--kind` writes a project of each kind
+/// asked, once, in the order of their codes, at `--dir`. Host kinds are
+/// asked alone, their README naming PLUGINS.HOST. An eviction policy is
+/// asked with the setting it reads. A language is no host kind.
 #[test]
 fn new_refuses_what_it_cannot_make() {
     let f = Fixture::new("new");
@@ -116,10 +116,10 @@ fn new_refuses_what_it_cannot_make() {
     assert!(std::fs::read_to_string(root.join("words/src/main.rs")).unwrap().contains(".language(\"SPACED\", Spaced)"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D264, D265, D266: pack refuses a
+/// Verifies: [EXTENSION] RULES.md D264, D265, D266. Pack refuses a
 /// LICENSE FILE that is not in the project and a LICENSE that is not an
-/// SPDX expression (38T06); a package of no license packs, warned of;
-/// what pack takes is the manifest, its program, the files it names and
+/// SPDX expression (38T06). A package of no license packs, warned of.
+/// What pack takes is the manifest, its program, the files it names and
 /// those under doc/ and data/.
 #[test]
 fn pack_refuses_a_license_it_cannot_carry() {

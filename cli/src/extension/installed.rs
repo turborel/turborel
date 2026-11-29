@@ -1,6 +1,6 @@
-//! \[EXTENSION\] What the plug-in directories hold (design document
-//! §13.3): each package as `<directory>/<name>/<version>/`, and the lock
-//! of the first, `turborel-extensions.lock`.
+//! \[EXTENSION\] What the plug-in directories hold (RULES.md D171, D262).
+//! Each package is at `<directory>/<name>/<version>/`. The lock of the
+//! first is `turborel-extensions.lock`.
 
 use std::path::{Path, PathBuf};
 
@@ -30,8 +30,17 @@ pub(super) struct Present {
 
 impl Present {
     /// What it requires.
-    pub(super) fn requires(&self) -> Vec<(String, Range)> {
-        self.manifest.requires.iter().filter_map(|(n, r)| Some((n.clone(), Range::parse(r).ok()?))).collect()
+    ///
+    /// # Errors
+    ///
+    /// A requirement whose range does not parse. It is refused, not passed
+    /// over, so no package is taken for unneeded that this one requires.
+    pub(super) fn requires(&self) -> Result<Vec<(String, Range)>, String> {
+        let range = |(n, r): &(String, String)| {
+            let why = |e| format!("{} {} requires {n} {r}, which is no range: {e}", self.name, self.version);
+            Range::parse(r).map(|range| (n.clone(), range)).map_err(why)
+        };
+        self.manifest.requires.iter().map(range).collect()
     }
 }
 
@@ -86,11 +95,15 @@ fn present(name: &str, dir: &Path, written: &str) -> Result<Option<Present>, Str
     Ok(Some(Present { name: name.to_owned(), version, dir: dir.to_path_buf(), manifest, how: installed_how(dir) }))
 }
 
-/// What the package in `dir` declares of its license: none if its manifest
-/// cannot be read.
-pub(super) fn license_of(dir: &Path) -> License {
-    let text = std::fs::read_to_string(dir.join(MANIFEST_FILE)).unwrap_or_default();
-    Manifest::parse(&text).map(|m| License::of(&m)).unwrap_or_default()
+/// What the package in `dir` declares of its license.
+///
+/// # Errors
+///
+/// Its manifest cannot be read, or is malformed.
+pub(super) fn license_of(dir: &Path) -> Result<License, String> {
+    let file = dir.join(MANIFEST_FILE);
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    Manifest::parse(&text).map(|m| License::of(&m)).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 /// The package `name` of `version` installed, if it is.

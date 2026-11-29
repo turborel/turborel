@@ -1,7 +1,8 @@
 //! The native protocol's capabilities over a real connection (RULES.md
-//! D185 to D196): what is granted of what is asked, and each behaviour a
-//! capability adds to the session: status, notices, ping, reset, change
-//! of user, attributes, several statements in one request, compression.
+//! D185 to D196). The tests cover what is granted of what is asked, and
+//! each behaviour a capability adds to the session. Those are status,
+//! notices, ping, reset, change of user, attributes, several statements in
+//! one request, and compression.
 
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
@@ -30,12 +31,12 @@ pub fn offering(server: &Running, offer: Offer) -> Connection<TcpStream> {
     Connection::open_offering(stream, ("X", &mut Trust), offer).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D185: a server grants what it serves of
-/// what a client asks, and nothing it does not; every capability but
-/// compression by default, compression too if asked, and not if
-/// SERVER.COMPRESSION_MIN_BYTES is 0; a client that asks none is served
-/// the protocol's first form, and a request of a capability not granted
-/// is refused by the client before it is sent.
+/// Verifies: [DESIGN] RULES.md D185. A server grants what it serves of
+/// what a client asks, and nothing it does not. It grants every
+/// capability but compression by default, and compression too if asked,
+/// but not if SERVER.COMPRESSION_MIN_BYTES is 0. A client that asks none
+/// is served the protocol's first form. A request of a capability not
+/// granted is refused by the client before it is sent.
 #[test]
 fn a_server_grants_what_is_asked_of_what_it_serves() {
     let db = database();
@@ -56,9 +57,9 @@ fn a_server_grants_what_is_asked_of_what_it_serves() {
     assert_eq!(offering(&off, Offer::default().compressed()).granted(), Capabilities::all().without(COMPRESSION));
 }
 
-/// Verifies: [DESIGN] RULES.md D190: the session's settings are told as it
+/// Verifies: [DESIGN] RULES.md D190. The session's settings are told as it
 /// begins, and again as a statement changes one, so `setting` reads what
-/// the session runs with at no round trip; a client not granted `status`
+/// the session runs with at no round trip. A client not granted `status`
 /// is told none.
 #[test]
 fn the_sessions_settings_are_told_as_they_change() {
@@ -84,10 +85,11 @@ fn the_sessions_settings_are_told_as_they_change() {
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §22.1 Table 23] [ISO/IEC 9075-4:2006
-/// draft §17.2] RULES.md D187: each warning a statement raised comes as a
-/// notice before its reply, to the handler set, or kept with none: a
-/// SIGNAL's with its message, the completion's named as its subclass is; a
-/// client granted neither notices nor conditions hears none.
+/// draft §17.2] RULES.md D187. Each warning a statement raised comes as a
+/// notice before its reply, to the handler set, or kept with none. A
+/// SIGNAL's comes with its message, and the completion's is named as its
+/// subclass is. A client granted neither notices nor conditions hears
+/// none.
 #[test]
 fn a_statements_warnings_come_as_notices() {
     let db = database();
@@ -111,11 +113,11 @@ fn a_statements_warnings_come_as_notices() {
     assert_eq!(deaf.take_notices().len(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D189: Ping is answered; Reset puts the
+/// Verifies: [DESIGN] RULES.md D189. Ping is answered. Reset puts the
 /// session back as it was at login, its transaction rolled back with a
-/// notice that says so, its prepared statements and settings gone, its user
-/// kept; ChangeUser authenticates the connection again as another user,
-/// whose session it then is.
+/// notice that says so, its prepared statements and settings gone, its
+/// user kept. ChangeUser authenticates the connection again as another
+/// user, whose session it then is.
 #[test]
 fn a_session_is_pinged_reset_and_changed() {
     let db = database();
@@ -143,8 +145,8 @@ fn a_session_is_pinged_reset_and_changed() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D191: a request's attributes are read in SQL
-/// by QUERY_ATTRIBUTE, null for one not given; a connection's attributes
+/// Verifies: [DESIGN] RULES.md D191. A request's attributes are read in SQL
+/// by QUERY_ATTRIBUTE, null for one not given. A connection's attributes
 /// are shown to the database's owner in
 /// INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES, and its `application` in
 /// CONNECTIONS, a connection of settings naming its `application_name`
@@ -173,9 +175,9 @@ fn attributes_are_read_in_sql_and_shown() {
     assert_eq!(rows(&application), ["reports"], "the settings' application_name sent as the attribute");
 }
 
-/// Verifies: [DESIGN] RULES.md D192: a Query of several statements runs
-/// each in order, each reply its own, the last marked; the first that
-/// fails stops the rest; empty text completes.
+/// Verifies: [DESIGN] RULES.md D192. A Query of several statements runs
+/// each in order, each reply its own, the last marked. The first that
+/// fails stops the rest. Empty text completes.
 #[test]
 fn several_statements_run_in_one_request() {
     let db = database();
@@ -183,13 +185,16 @@ fn several_statements_run_in_one_request() {
     let mut c = server.connect("X");
     let ran = c.query_many("INSERT INTO T VALUES (1); SELECT K FROM T; INSERT INTO T VALUES ('x'); INSERT INTO T VALUES (3)").unwrap();
     assert_eq!(ran.outcomes.len(), 2, "{ran:?}");
-    assert!(matches!(&ran.outcomes[1], Outcome::Rows { rows, .. } if rows.len() == 1));
+    {
+        let Outcome::Rows { rows, .. } = &ran.outcomes[1] else { panic!("not the value expected") };
+        assert_eq!(rows.len(), 1);
+    }
     assert_eq!(state(ran.failure.as_ref().unwrap()).0, "42000", "the third stopped the rest");
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["1"]);
     assert_eq!(c.query_many("").unwrap().outcomes.len(), 1);
 }
 
-/// Verifies: [DESIGN] RULES.md D196: granted compression, long requests and
+/// Verifies: [DESIGN] RULES.md D196. Granted compression, long requests and
 /// replies travel compressed and read back whole.
 #[test]
 fn long_frames_travel_compressed() {

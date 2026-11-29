@@ -7,6 +7,10 @@ use turborel_client::tls;
 pub use turborel_test_support::Scratch;
 pub use turborel_test_support::client::{done, rows, state};
 pub use turborel_test_support::server::{Running, set, start, start_with};
+
+/// The fewest iterations SERVER.PASSWORD_ITERATIONS takes, so the tests'
+/// verifiers are quick to make.
+pub const FEW_ITERATIONS: std::num::NonZeroU32 = turborel_server::settings::MIN_PASSWORD_ITERATIONS;
 pub use turborel_test_support::tls::{Pki, client_certificate, ed25519_certificate, pki, secured};
 
 /// A connection over TLS to `server` as X, trusting `pki`'s authority.
@@ -17,7 +21,7 @@ pub fn over_tls(server: &Running, pki: &Pki, name: &str) -> connection::Result<C
 
 /// The workers a server of `db` shows busy, as its owner `owner` reads
 /// them in INFORMATION_SCHEMA.SERVER through a session of its own,
-/// embedded: no connection to the server, nor a worker of its, taken.
+/// embedded. No connection to the server, nor a worker of its, is taken.
 pub fn busy(db: &turborel::db::Database, owner: &str) -> String {
     let session = db.session(owner);
     let mut cursor = session.open_cursor("SELECT WORKERS_BUSY FROM INFORMATION_SCHEMA.SERVER").unwrap();

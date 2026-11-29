@@ -1,11 +1,11 @@
-//! \[DESIGN\] The attributes of the requests running (RULES.md D191): what
-//! a Query or an Execute gave, read in SQL by the function
-//! QUERY_ATTRIBUTE, which the server registers with the database it
-//! serves. A request runs on one worker's thread from its start to its
-//! reply, and a statement's expressions are evaluated on the thread that
-//! runs it, so the attributes are kept by the thread running each
-//! request, set as it begins and taken away as it ends; a cursor's
-//! fetches read those of the Execute that opened it.
+//! \[DESIGN\] The attributes of the requests running (RULES.md D191). They
+//! are what a Query or an Execute gave, read in SQL by the function
+//! QUERY_ATTRIBUTE, which the server registers with the database it serves.
+//! A request runs on one worker's thread from its start to its reply. A
+//! statement's expressions are evaluated on the thread that runs it. So the
+//! attributes are kept by the thread running each request, set as it
+//! begins and taken away as it ends. A cursor's fetches read those of the
+//! Execute that opened it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -36,8 +36,8 @@ pub struct Requests(Mutex<HashMap<ThreadId, Arc<Attributes>>>);
 pub struct Running<'a>(&'a Requests);
 
 impl Requests {
-    /// `attributes`, those of the request this thread runs until what is
-    /// returned is dropped; none set for a request of none.
+    /// Makes `attributes` those of the request this thread runs, until what
+    /// is returned is dropped. None are set for a request of none.
     pub fn running(&self, attributes: Option<&Arc<Attributes>>) -> Option<Running<'_>> {
         let attributes = attributes?;
         self.locked().insert(std::thread::current().id(), Arc::clone(attributes));
@@ -51,7 +51,8 @@ impl Requests {
     }
 
     fn locked(&self) -> MutexGuard<'_, HashMap<ThreadId, Arc<Attributes>>> {
-        // Each thread's attributes are put and taken whole.
+        // Each thread's attributes are put and taken whole, so a poisoned
+        // lock is whole.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -62,9 +63,9 @@ impl Drop for Running<'_> {
     }
 }
 
-/// \[DESIGN\] QUERY_ATTRIBUTE(name): the value of the attribute `name` of
-/// the request running the statement, a character string; null if it
-/// gave none of that name, or the name is null.
+/// \[DESIGN\] QUERY_ATTRIBUTE(name) is the value of the attribute `name` of
+/// the request running the statement, a character string. It is null if
+/// the request gave none of that name, or the name is null.
 pub struct QueryAttribute(pub Arc<Requests>);
 
 impl ScalarFunction for QueryAttribute {
@@ -96,8 +97,8 @@ impl ScalarFunction for QueryAttribute {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D191: a request's attributes are read on
-    /// the thread that runs it while it runs, and gone once it ends; a
+    /// Verifies: [DESIGN] RULES.md D191. A request's attributes are read on
+    /// the thread that runs it while it runs, and gone once it ends. A
     /// request of none sets none.
     #[test]
     fn attributes_are_the_running_requests() {
@@ -108,7 +109,10 @@ mod tests {
         let attributes = Arc::new(vec![("traceparent".to_owned(), "00-1-2-01".to_owned())]);
         assert_eq!(trace(Some(&attributes)).as_deref(), Some("00-1-2-01"));
         let running = requests.running(Some(&attributes));
-        assert!(matches!(function.call(&name).unwrap(), Value::Char(v) if v == "00-1-2-01"));
+        {
+            let Value::Char(v) = function.call(&name).unwrap() else { panic!("not the value expected") };
+            assert_eq!(v, "00-1-2-01");
+        }
         assert!(matches!(function.call(&[Value::Char("other".into())]).unwrap(), Value::Null));
         assert!(matches!(function.call(&[Value::Null]).unwrap(), Value::Null));
         drop(running);

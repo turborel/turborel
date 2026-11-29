@@ -1,6 +1,6 @@
-//! Unit tests of the client's SCRAM: exchanges checked by the protocol's
-//! own server side, and the key cache's hits, misses, bound and
-//! forgetting (RULES.md D205).
+//! Unit tests of the client's SCRAM (RULES.md D205). Exchanges are checked
+//! by the protocol's own server side, and so are the key cache's hits,
+//! misses, bound and forgetting.
 
 use std::num::NonZeroU32;
 
@@ -12,11 +12,11 @@ use super::*;
 /// The salt and iterations of the server's verifier in these tests.
 const SALT: &[u8] = b"a salt of the server's";
 const ITERATIONS: NonZeroU32 = NonZeroU32::new(4096).unwrap();
-/// A server's offer over plain TCP: no channel binding.
+/// A server's offer over plain TCP, with no channel binding.
 const PLAIN: Offer<'static> = Offer { plus: false, end_point: None, exporter: None };
 
 /// One login of `scram` against a server whose verifier is of `password`,
-/// salted by `salt`: whether it ended with the server proved.
+/// salted by `salt`. It says whether it ended with the server proved.
 fn login(scram: &mut Scram, password: &str, salt: &[u8]) -> Result<()> {
     let keys = Keys::of(&salted_password(password, salt, ITERATIONS));
     let read = First::read(&scram.initial(), PLAIN).map_err(|e| Failure::from(&e))?;
@@ -30,10 +30,10 @@ fn login(scram: &mut Scram, password: &str, salt: &[u8]) -> Result<()> {
     scram.ready()
 }
 
-/// Verifies: [DESIGN] RULES.md D43, D205: the client's exchange, proved
+/// Verifies: [DESIGN] RULES.md D43, D205. The client's exchange, proved
 /// from derived keys, is taken by the protocol's server side and proves
-/// the server in turn; a wrong password's proof is refused (SQLSTATE
-/// 28000); the keys show nothing of themselves.
+/// the server in turn. A wrong password's proof is refused (SQLSTATE
+/// 28000). The keys show nothing of themselves.
 #[test]
 fn an_exchange_of_derived_keys_is_taken_by_the_server() {
     login(&mut Scram::new("right"), "right", SALT).unwrap();
@@ -42,10 +42,10 @@ fn an_exchange_of_derived_keys_is_taken_by_the_server() {
     assert_eq!(format!("{:?}", Derived::of("right", SALT, ITERATIONS)), "Derived(..)");
 }
 
-/// Verifies: [DESIGN] RULES.md D205: a second login by the same password
+/// Verifies: [DESIGN] RULES.md D205. A second login by the same password
 /// to a server of the same salt and iterations takes its keys from the
-/// cache, a hit; another salt, or another password, misses; a wrong
-/// password finds nothing its right one left, and fails; the cache keeps
+/// cache, a hit. Another salt, or another password, misses. A wrong
+/// password finds nothing its right one left, and fails. The cache keeps
 /// no password, and its clones share it.
 #[test]
 fn the_key_cache_hits_the_same_salt_and_password_alone() {
@@ -64,9 +64,9 @@ fn the_key_cache_hits_the_same_salt_and_password_alone() {
     assert!(shared.is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D205: an exchange whose keys came from the
+/// Verifies: [DESIGN] RULES.md D205. An exchange whose keys came from the
 /// cache and failed, as against a verifier changed under the same salt,
-/// forgets them, so the next login derives them again; the cache holds
+/// forgets them, so the next login derives them again. The cache holds
 /// `KEY_CACHE_ENTRIES` at most, dropping its oldest.
 #[test]
 fn a_failed_exchange_forgets_its_keys_and_the_cache_is_bounded() {
@@ -82,10 +82,10 @@ fn a_failed_exchange_forgets_its_keys_and_the_cache_is_bounded() {
     assert_eq!(cache.lookups().0, 1, "the oldest was dropped, so salt 0 missed");
 }
 
-/// Verifies: [DESIGN] RULES.md D204: under `ChannelBinding::Require` an
+/// Verifies: [DESIGN] RULES.md D204. Under `ChannelBinding::Require` an
 /// exchange not bound to TLS is refused before its proof is sent (SQLSTATE
-/// 28000); under `Disable` a TLS channel is not bound, the mechanism
-/// staying `scram-sha-256`; under `Prefer` it is bound.
+/// 28000). Under `Disable` a TLS channel is not bound, the mechanism
+/// staying `scram-sha-256`. Under `Prefer` it is bound.
 #[test]
 fn channel_binding_is_disabled_preferred_or_required() {
     let mut required = Scram::new("right").channel_binding(ChannelBinding::Require);

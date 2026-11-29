@@ -1,8 +1,8 @@
 //! \[DESIGN\] What CONNECTIONS shows of what each connection's session does
-//! now (RULES.md D520), read from its activity (`turborel::txn::Activity`):
-//! the text of the statement it runs and when it began, when its open
-//! transaction began, and what it waits on. A lock is shown with the
-//! connection whose session's transaction holds it; a statement waiting for
+//! now (RULES.md D520), read from its activity (`turborel::txn::Activity`).
+//! It shows the text of the statement it runs and when it began, when its
+//! open transaction began, and what it waits on. A lock is shown with the
+//! connection whose session's transaction holds it. A statement waiting for
 //! a worker is the server's own to say.
 
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ use super::{count, counted_or_null, text};
 pub(crate) const TEXT_LENGTH: u32 = 4_096;
 /// The digits of the seconds' fraction of a time shown.
 const PRECISION: u8 = 6;
-/// The longest WAITING_ON, WORKER.
+/// The longest WAITING_ON, which is `WORKER`.
 const WAITING_LENGTH: u32 = 6;
 /// WAITING_ON of a lock.
 pub(crate) const LOCK: &str = "LOCK";

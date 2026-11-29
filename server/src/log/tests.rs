@@ -1,5 +1,5 @@
-//! Unit tests of the sink: its lines written by a thread of its own,
-//! never waited for, and its file opened again (RULES.md R-TEST-1).
+//! Unit tests of the sink (RULES.md R-TEST-1). Its lines are written by a
+//! thread of its own, never waited for, and its file is opened again.
 
 use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -9,8 +9,9 @@ use turborel::diagnostics::{CheckpointTook, Diagnostics, Event};
 
 use super::{Lines, Target};
 
-/// A stream whose writes are kept, each held until the test lets it go
-/// once `held` is set: the first write tells `entered`, then waits.
+/// A stream whose writes are kept. While `open` holds a receiver, the
+/// first write tells `entered` and then waits until the test sends to that
+/// receiver.
 #[derive(Clone)]
 struct Gate {
     kept: Arc<Mutex<Vec<u8>>>,
@@ -49,10 +50,10 @@ fn eventually(done: impl Fn() -> bool) -> bool {
     })
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D56: a sink writes each event as a
-/// line, and one appending to a file adds to what it holds, each line
-/// counted a write of the file it notes; every line queued written by the
-/// time it is dropped.
+/// Verifies: [DESIGN] RULES.md D40, D56. A sink writes each event as a
+/// line, and one appending to a file adds to what it holds. Each line is
+/// counted a write of the file it notes. Every line queued is written by
+/// the time it is dropped.
 #[test]
 fn a_sink_appends_its_lines() {
     let scratch = turborel_test_support::Scratch::new("server-log");
@@ -74,10 +75,11 @@ fn a_sink_appends_its_lines() {
     assert!(Lines::appending(&scratch.path("no/such/dir/log")).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D40: a sink returns soon, its stream
-/// blocked or not: while the writer waits on its stream, lines queue up to
-/// the bound, and those past it are dropped, not waited for; counted, and
-/// told once, a line of their own, after the next line written.
+/// Verifies: [DESIGN] RULES.md D40. A sink returns soon, its stream
+/// blocked or not. While the writer waits on its stream, lines queue up to
+/// the bound, and those past it are dropped, not waited for. They are
+/// counted and told once, as a line of their own, after the next line
+/// written.
 #[test]
 fn a_blocked_stream_holds_up_no_event() {
     let (entered, waiting) = channel();
@@ -103,12 +105,12 @@ fn a_blocked_stream_holds_up_no_event() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D40: a sink told to open its file again,
-/// as a rotation does once it has moved the file away, writes the lines
-/// told before to the file moved, and those after to a new one at its
-/// path; one that cannot be opened again, a directory in its path's
-/// place, keeps the file it has, moved away too, and says so in it. A
-/// sink to a stream has nothing to open again.
+/// Verifies: [DESIGN] RULES.md D40. A sink told to open its file again, as
+/// a rotation does once it has moved the file away, writes the lines told
+/// before to the file moved, and those after to a new one at its path. One
+/// that cannot be opened again, as a directory is in its path's place,
+/// keeps the file it has, moved away too, and says so in it. A sink to a
+/// stream has nothing to open again.
 #[test]
 fn a_log_rotated_is_opened_again() {
     let scratch = turborel_test_support::Scratch::new("server-log-reopen");
@@ -143,8 +145,8 @@ fn a_log_rotated_is_opened_again() {
     stream.event(&Event::Closed);
 }
 
-/// Verifies: [DESIGN] RULES.md D40: a reopening asked while the queue is
-/// full is not lost: it is done before the next line written.
+/// Verifies: [DESIGN] RULES.md D40. A reopening asked while the queue is
+/// full is not lost, as it is done before the next line written.
 #[test]
 fn a_reopening_asked_with_the_queue_full_is_done() {
     let (entered, waiting) = channel();
@@ -162,7 +164,7 @@ fn a_reopening_asked_with_the_queue_full_is_done() {
     assert!(!shared.reopen.load(std::sync::atomic::Ordering::Acquire), "done");
 }
 
-/// Verifies: [DESIGN] RULES.md D56: on Unix, a diagnostics log the sink
+/// Verifies: [DESIGN] RULES.md D56. On Unix, a diagnostics log the sink
 /// makes is its user's alone (0600), and so is one it opens again.
 #[cfg(unix)]
 #[test]

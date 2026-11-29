@@ -1,6 +1,6 @@
-//! \[DESIGN\] The command line of `turborel` (RULES.md D46): where the
-//! server is, who connects, the SQL to run, and the files to import
-//! (D59).
+//! \[DESIGN\] The command line of `turborel` (RULES.md D46). It names
+//! where the server is, who connects, the SQL to run, and the files to
+//! import (D59).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -12,10 +12,12 @@ use turborel_client::timeouts::Timeouts;
 mod output;
 pub use output::{Environment, Settings};
 
-/// The host connected to, unless one is named.
-pub const DEFAULT_HOST: &str = "127.0.0.1";
-/// The port connected to, unless one is named: the server's own default.
-pub const DEFAULT_PORT: u16 = 7422;
+/// The host connected to, unless one is named. It is the client's own
+/// default, the loopback by name.
+pub const DEFAULT_HOST: &str = turborel_client::settings::DEFAULT_HOST;
+/// The port connected to, unless one is named. It is the client's, the
+/// server's own default.
+pub use turborel_client::settings::DEFAULT_PORT;
 /// The environment variable a password may be given in.
 pub const PASSWORD_VARIABLE: &str = "TURBOREL_PASSWORD";
 
@@ -25,7 +27,7 @@ const ADMIN: &str = "admin";
 /// Where the server is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Server {
-    /// At a host's port, over TCP; over TLS if `tls` says how.
+    /// At a host's port, over TCP, or over TLS if `tls` says how.
     Tcp {
         /// The host's name or address.
         host: String,
@@ -34,7 +36,7 @@ pub enum Server {
         /// TLS, if the connection is secured.
         tls: Option<Tls>,
     },
-    /// At a Unix socket; on Windows, a named pipe.
+    /// At a Unix socket, or on Windows a named pipe.
     #[cfg(any(unix, windows))]
     Socket(PathBuf),
 }
@@ -45,11 +47,11 @@ pub struct Tls {
     /// The PEM file of the certificate authorities trusted, if one is
     /// named.
     pub roots: Option<PathBuf>,
-    /// Whether the platform's certificate authorities are trusted too:
-    /// only when asked (`--tls-system-roots`).
+    /// Whether the platform's certificate authorities are trusted too.
+    /// They are only when asked (`--tls-system-roots`).
     pub system: bool,
-    /// The name the server's certificate is checked against: the host's,
-    /// unless one is named.
+    /// The name the server's certificate is checked against. It is the
+    /// host's, unless one is named.
     pub name: Option<String>,
     /// The PEM files of the certificate chain the client presents and of
     /// its private key, if it presents one.
@@ -59,7 +61,7 @@ pub struct Tls {
 /// How the user proves who they are.
 #[derive(Debug, Clone)]
 pub enum Credentials {
-    /// By nothing: trusted, as a server trusts a client of its machine.
+    /// By nothing, trusted as a server trusts a client of its machine.
     Trust,
     /// By a password, typed at the terminal, proved by SCRAM-SHA-256.
     Ask,
@@ -91,11 +93,11 @@ pub struct Importing {
     /// How the files are written.
     pub dialect: Dialect,
     /// \[DESIGN\] How many connections import each file at once, each a
-    /// contiguous range of it (RULES.md D1148); 1 by default.
+    /// contiguous range of it (RULES.md D1148). It is 1 by default.
     pub jobs: usize,
 }
 
-/// The formats `--format` names.
+/// CSV, a format `--format` names, and the default.
 const CSV: &str = "csv";
 /// Tab-separated text.
 const TSV: &str = "tsv";
@@ -116,7 +118,7 @@ pub struct Options {
     /// What a null value is shown as, and what a field imported is
     /// written as to be null.
     pub null: String,
-    /// How long it waits on the server: to connect and log in, and for
+    /// How long it waits on the server, to connect and log in, and for
     /// each reply after.
     pub timeouts: Timeouts,
     /// How files are imported, if any are.
@@ -135,13 +137,13 @@ pub enum Command {
     Version,
     /// A session.
     Run(Box<Options>),
-    /// \[EXTENSION\] A command of the package manager (design document
-    /// §13.5): `turborel extension ...`.
+    /// \[EXTENSION\] A command of the package manager, `turborel extension
+    /// ...` (RULES.md D171, D260).
     Extension(Box<crate::extension::Invocation>),
     /// The usage text of `turborel extension`.
     ExtensionHelp,
-    /// \[DESIGN\] RULES.md D218: an administrative command, `turborel
-    /// admin ...`, and the session it runs in.
+    /// \[DESIGN\] An administrative command, `turborel admin ...`, and the
+    /// session it runs in (RULES.md D218).
     Admin(Box<crate::admin::Invocation>),
     /// The usage text of `turborel admin`.
     AdminHelp,
@@ -195,7 +197,7 @@ struct NamedImport {
     jobs: Option<usize>,
 }
 
-/// What the command line `args`, without the program's name, asks for;
+/// What the command line `args`, without the program's name, asks for.
 /// `env` gives the environment's variables.
 ///
 /// # Errors
@@ -282,7 +284,7 @@ fn port(text: &str) -> Result<u16, String> {
     text.parse().map_err(|_| format!("{text} is no port"))
 }
 
-/// The limit of time `text` names, in whole seconds: none for 0.
+/// The limit of time `text` names, in whole seconds, none for 0.
 fn seconds(text: &str) -> Result<Option<Duration>, String> {
     let n: u64 = text.parse().map_err(|_| format!("{text} is no number of seconds"))?;
     Ok((n > 0).then(|| Duration::from_secs(n)))
@@ -293,14 +295,14 @@ fn rows(text: &str) -> Result<u64, String> {
     text.parse().map_err(|_| format!("{text} is no number of rows"))
 }
 
-/// The number of jobs `text` names: 1 or more.
+/// The number of jobs `text` names, 1 or more.
 fn jobs(text: &str) -> Result<usize, String> {
     text.parse().ok().filter(|&n| n > 0).ok_or_else(|| format!("{text} is no number of jobs: 1 or more"))
 }
 
 /// How the files `inputs` names are imported, if it names any, as
-/// `named` says, null written `null`: an import's options only with one,
-/// and its table always.
+/// `named` says, null written `null`. An import's options are taken only
+/// with one, and its table always.
 fn importing(inputs: &[Input], named: &NamedImport, null: &str) -> Result<Option<Importing>, String> {
     if !inputs.iter().any(|i| matches!(i, Input::Import(_))) {
         let any = named.table.is_some() || named.format.is_some() || named.delimiter.is_some() || named.batch.is_some();
@@ -362,8 +364,9 @@ fn options(named: Named, env: &dyn Fn(&str) -> Option<String>) -> Result<Options
     Ok(Options { server, user, credentials, inputs, stop_on_error, null, timeouts, import, settings })
 }
 
-/// Where the server is: at the Unix socket or named pipe `socket`, if one
-/// is named, and nothing else of where; else at `host`'s `port`, over `tls` if given.
+/// Where the server is. It is at the Unix socket or named pipe `socket`,
+/// if one is named, and nothing else of where. Else it is at `host`'s
+/// `port`, over `tls` if given.
 fn server(socket: Option<PathBuf>, host: Option<String>, port: Option<u16>, tls: Option<Tls>) -> Result<Server, String> {
     let Some(path) = socket else {
         return Ok(Server::Tcp { host: host.unwrap_or_else(|| DEFAULT_HOST.to_owned()), port: port.unwrap_or(DEFAULT_PORT), tls });
@@ -374,7 +377,7 @@ fn server(socket: Option<PathBuf>, host: Option<String>, port: Option<u16>, tls:
     socket_server(path)
 }
 
-/// The server at the Unix socket `path`, on Unix; at the named pipe
+/// The server at the Unix socket `path`, on Unix. At the named pipe
 /// `path`, on Windows.
 #[cfg(any(unix, windows))]
 #[expect(clippy::unnecessary_wraps, reason = "elsewhere than Unix and Windows, it fails")]
@@ -382,7 +385,7 @@ pub(crate) fn socket_server(path: PathBuf) -> Result<Server, String> {
     Ok(Server::Socket(path))
 }
 
-/// None elsewhere than Unix and Windows: neither Unix sockets nor named
+/// None elsewhere than Unix and Windows, as neither Unix sockets nor named
 /// pipes are there.
 #[cfg(not(any(unix, windows)))]
 pub(crate) fn socket_server(_: PathBuf) -> Result<Server, String> {

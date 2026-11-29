@@ -1,16 +1,17 @@
-//! Reconfiguration (RULES.md D57, [VRR §7]): the group's members changed
-//! while it runs, in epochs: a member added, recovering into the new
-//! epoch; a member removed, leaving until the new members are normal,
-//! then retired; a replica behind an epoch brought into it; what a
-//! reconfiguration refuses; the marks a journal keeps; and the simulator
-//! reconfiguring groups through faults, spares joining as members leave.
+//! Reconfiguration (RULES.md D57, [VRR §7]). The group's members are
+//! changed while it runs, in epochs. A member added recovers into the new
+//! epoch. A member removed leaves until the new members are normal, and is
+//! then retired. A replica behind an epoch is brought into it. The tests
+//! also cover what a reconfiguration refuses and the marks a journal
+//! keeps. The simulator reconfigures groups through faults, spares joining
+//! as members leave.
 
 use std::sync::Arc;
 
 use turborel_replication::vr::Status;
 use turborel_replication::{Configuration, Consensus, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role, Vr};
 use turborel_test_support::replication::sim::{plans, simulate, simulate_databases};
-use turborel_test_support::replication::{Frame, Group, Make, configuration};
+use turborel_test_support::replication::{Frame, Group, Make};
 
 use crate::common::{committed, config, make_vr, options, record, served, serving, settle_without};
 
@@ -56,11 +57,11 @@ fn with_two_records() -> Group {
 }
 
 /// A group of three with two records, reconfigured to four members, the
-/// three in epoch 1: the primary, asked by its database to reconfigure,
+/// three in epoch 1. The primary, asked by its database to reconfigure,
 /// appends the record marked with the next epoch's members, its journal
-/// marking it, takes no record after, and serves on until the mark
-/// commits; then every member enters epoch 1, view 0, telling it, with
-/// the mark kept, and the first serves again.
+/// marking it. It takes no record after, and serves on until the mark
+/// commits. Then every member enters epoch 1, view 0, telling it, with the
+/// mark kept, and the first serves again.
 fn reconfigured_to_four() -> Group {
     let mut group = with_two_records();
     let asked = group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3, 4]) });
@@ -85,16 +86,15 @@ fn reconfigured_to_four() -> Group {
     group
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: the primary, asked by its
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. The primary, asked by its
 /// database to reconfigure, appends the record marked with the next
-/// epoch's members, its journal marking it, and takes no record after,
-/// serving on until the mark commits, told to its database; then every
-/// member enters epoch 1,
-/// view 0, telling it, the first member of the new configuration serving
-/// again once the log it took over is delivered; a fourth replica, new,
-/// recovers into the epoch from the members, adopting its configuration,
-/// and holds every record; records appended in the epoch commit with a
-/// quorum of four and reach it.
+/// epoch's members, its journal marking it. It takes no record after,
+/// serving on until the mark commits, told to its database. Then every
+/// member enters epoch 1, view 0, telling it. The first member of the new
+/// configuration serves again once the log it took over is delivered. A
+/// fourth replica, new, recovers into the epoch from the members, adopting
+/// its configuration, and holds every record. Records appended in the
+/// epoch commit with a quorum of four and reach it.
 #[test]
 fn a_member_added_joins_the_next_epoch() {
     let mut group = reconfigured_to_four();
@@ -119,17 +119,16 @@ fn a_member_added_joins_the_next_epoch() {
     assert_eq!(group.node(THREE).applied, [record("a"), record("b"), record("r"), record("c")]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: a member removed enters
-/// the epoch leaving: it answers the new members, and once a quorum of
-/// them are normal in the epoch, told by EPOCHSTARTED, not one, it is
-/// removed,
-/// its database retired, taking no frame after; the new epoch commits
-/// with its own quorum.
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. A member removed enters
+/// the epoch leaving, and answers the new members. Once a quorum of them,
+/// not one, are normal in the epoch, told by EPOCHSTARTED, it is removed.
+/// Its database is retired, and it takes no frame after. The new epoch
+/// commits with its own quorum.
 #[test]
 fn a_member_removed_leaves_and_is_retired() {
     let mut group = with_two_records();
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
-    // The second member cut off: the first alone is normal in the epoch,
+    // The second member is cut off. The first alone is normal in the epoch,
     // no quorum of the new members, so the third leaves and waits.
     settle_without(&mut group, &[TWO]);
     for _ in 0_u32..3_u32 {
@@ -148,13 +147,10 @@ fn a_member_removed_leaves_and_is_retired() {
     assert_eq!(epochs(&three.outputs), vec![(1, vec![1, 2])], "{:?}", three.outputs);
     assert!(three.outputs.contains(&Output::Retire), "{:?}", three.outputs);
     assert!(three.outputs.contains(&Output::Event(ReplicaEvent::Removed)), "{:?}", three.outputs);
-    assert!(
-        !three
-            .outputs
-            .iter()
-            .any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { view: 0, .. }) if epochs(&three.outputs).len() == 2)),
-        "no view of the epoch entered"
-    );
+    let entered = three.outputs.iter().position(|o| matches!(o, Output::Event(ReplicaEvent::Reconfigured { epoch: 1, .. })));
+    let in_epoch = entered.map_or(&[][..], |at| &three.outputs[at..]);
+    let viewed = in_epoch.iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { .. })));
+    assert!(!viewed, "no view of the epoch entered: {in_epoch:?}");
     assert_eq!(served(&group.node(ONE).outputs), vec![0, 0]);
     group.step(ONE, Input::Append(record("c")));
     group.settle();
@@ -165,7 +161,7 @@ fn a_member_removed_leaves_and_is_retired() {
     assert_eq!(group.node(THREE).outputs.len(), before, "removed, it does nothing");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: a member removed that
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. A member removed that
 /// missed everything, behind the epoch, is answered EPOCHSTARTED as it
 /// gives its view up, asks for the state, enters the epoch leaving, and
 /// is removed all the same.
@@ -193,18 +189,18 @@ fn a_member_removed_that_missed_the_epoch_learns_it_and_is_removed() {
     assert!(late.outputs.contains(&Output::Retire), "{:?}", late.outputs);
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: an epoch is entered only
-/// as its mark commits: the primary and a backup holding the mark, the
-/// record before it committed and the mark acknowledged by none, enter
-/// no epoch, through any number of heartbeats; the acknowledgements let
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. An epoch is entered only
+/// as its mark commits. The primary and a backup hold the mark, the record
+/// before it committed and the mark acknowledged by none. They enter no
+/// epoch, through any number of heartbeats. With the acknowledgements let
 /// through, every member enters it.
 #[test]
 fn an_epoch_is_entered_only_as_its_mark_commits() {
     let mut group = with_two_records();
     group.step(ONE, Input::Append(record("c")));
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3]) });
-    // A PREPAREOK: the tag, the epoch, the view, the op-number, the
-    // replica: those of the mark, at 4, dropped.
+    // A PREPAREOK holds the tag, the epoch, the view, the op-number and
+    // the replica. Those of the mark, at 4, are dropped.
     let of_mark = |f: &Frame| f.bytes[0] == 2_u8 && f.bytes[17..25] == 4_u64.to_le_bytes();
     for _ in 0_u32..4_u32 {
         loop {
@@ -229,16 +225,16 @@ fn an_epoch_is_entered_only_as_its_mark_commits() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: a replica behind its
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. A replica behind its
 /// epoch, its commit-number before the mark the epoch began at, takes
-/// part in no view change of the epoch: a STARTVIEWCHANGE of a later
+/// part in no view change of the epoch. A STARTVIEWCHANGE of a later
 /// view has it ask for the state of that view's primary, not start the
 /// view change nor send a DOVIEWCHANGE.
 #[test]
 fn a_replica_behind_its_epoch_votes_in_no_view_change() {
-    // The state: its format, epoch 1, begun at 10, view 0, normal view 0,
-    // commit-number 5, no configuration, no member number given, not
-    // removed.
+    // The state holds its format, epoch 1, begun at 10, view 0, normal
+    // view 0, commit-number 5, no configuration, no member number given,
+    // and not removed.
     let mut state = vec![1_u8];
     for number in [1_u64, 10_u64, 0_u64, 0_u64, 5_u64] {
         state.extend_from_slice(&number.to_le_bytes());
@@ -263,11 +259,11 @@ fn a_replica_behind_its_epoch_votes_in_no_view_change() {
     assert_eq!(behind.standing().view, 1, "the later view learned");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: a replica that missed the
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. A replica that missed the
 /// reconfiguration, told by a message of the later epoch, fetches the log
 /// from the sender, whose NEWSTATE carries the epoch's configuration, and
 /// enters the epoch as it learns the mark committed, holding every
-/// record; a message of an earlier epoch tells it nothing after.
+/// record. A message of an earlier epoch tells it nothing after.
 #[test]
 fn a_replica_behind_an_epoch_is_brought_into_it() {
     let mut group = with_two_records();
@@ -299,10 +295,10 @@ fn a_replica_behind_an_epoch_is_brought_into_it() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: the mark of a
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. The mark of a
 /// reconfiguration is written before the record it marks, by the primary
 /// and by a backup taking the PREPARE, so a crash keeping a prefix of the
-/// writes never keeps the record without its mark; a mark kept without
+/// writes never keeps the record without its mark. A mark kept without
 /// its record is void, and the backup, made again with neither, takes
 /// the PREPARE again and enters the epoch with the others.
 #[test]
@@ -339,9 +335,9 @@ fn a_mark_is_written_before_its_record_and_is_void_without_it() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: a reconfiguration asked of a backup,
+/// Verifies: [EXTENSION] RULES.md D57. A reconfiguration asked of a backup,
 /// of a primary reconfiguring already, or to no member at all, is refused
-/// as an append is; the state written names the epoch and its members and
+/// as an append is. The state written names the epoch and its members and
 /// the commit-number, and a replica made again from it stands in the
 /// epoch, knowing the log committed through it, delivering it as it
 /// opens, its marks kept until the log is let go through them.
@@ -376,21 +372,18 @@ fn reconfigurations_out_of_place_are_refused_and_marks_survive_restarts() {
     assert_eq!(group.node(THREE).journal.recovered().marks.len(), 0_usize, "let go with the record");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: `Vr::restart` from a state naming
+/// Verifies: [EXTENSION] RULES.md D57. `Vr::restart` from a state naming
 /// a configuration this replica is no member of stands leaving, and asks
-/// whether the epoch started; from one saying it was removed, it stands
+/// whether the epoch started. From one saying it was removed, it stands
 /// removed, its database retired again, and asks nothing.
 #[test]
 fn a_replica_restarted_out_of_its_epochs_configuration_is_leaving() {
-    let make: Make = Arc::new(make_vr);
-    let _ = (make, config(3), configuration(&[ONE]), options());
     let mut group = with_two_records();
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
     group.settle();
     assert!(group.node(THREE).journal.recovered().state.is_some());
     group.crash(THREE, usize::MAX);
     let before = group.node(THREE).outputs.len();
-    let _ = Recovered::default();
     group.step(THREE, Input::Tick);
     group.step(THREE, Input::Tick);
     let sent: Vec<&Output> = group.node(THREE).outputs[before..].iter().filter(|o| matches!(o, Output::Send { .. })).collect();
@@ -440,13 +433,13 @@ fn grown_and_shrunk() -> Group {
     group
 }
 
-/// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]: a member's number names
-/// it for the life of the group: a reconfiguration adding a member
+/// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]. A member's number names
+/// it for the life of the group. A reconfiguration adding a member
 /// numbered no higher than every number the group gave is refused, here
-/// number 4, given and removed; a replica whose journal was lost, its
+/// number 4, given and removed. A replica whose journal was lost, its
 /// node's setting naming the first three only, learns the number from the
-/// recovery and, made primary, refuses it too, then adds member 5. A
-/// regression test: number 4 was given again.
+/// recovery. Made primary, it refuses it too, then adds member 5.
+/// Regression test (R-TEST-7). Number 4 was given again.
 #[test]
 fn a_member_number_given_before_is_never_given_again() {
     let mut group = grown_and_shrunk();
@@ -483,12 +476,12 @@ fn settle_cut(group: &mut Group, cut: ReplicaId, from: &[ReplicaId]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]: a member removed that
+/// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]. A member removed that
 /// hears two of the four new members only, no quorum of them, enters the
-/// epoch leaving and stays so while no record of the epoch is committed;
-/// once one is, a member that heard it committed tells so in its
-/// EPOCHSTARTED, and the replica leaving is removed, its database
-/// retired. A regression test: a removed member cut off from most new
+/// epoch leaving and stays so while no record of the epoch is committed.
+/// Once one is, a member that heard it committed tells so in its
+/// EPOCHSTARTED, and the replica leaving is removed, its database retired.
+/// Regression test (R-TEST-7). A removed member cut off from most new
 /// members served on.
 #[test]
 fn a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits() {
@@ -515,17 +508,17 @@ fn a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits() 
     assert!(removed.contains(&Output::Retire) && removed.contains(&Output::Event(ReplicaEvent::Removed)), "{removed:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §7] [VRR §8.1] groups reconfigured
+/// Verifies: [DESIGN] RULES.md D57 [VRR §7] [VRR §8.1]. Groups reconfigured
 /// through faults at random, a spare joining as a member leaves at each,
 /// the group of three moving over seven nodes, with journals lost and
-/// little of the log kept: committed records survive into every epoch and
-/// view; at most one primary serves each view of each epoch, the one its
-/// members name; every epoch is told of the same members by all; new
-/// members recover from the group, fetching its state when behind what
-/// it keeps; and once the faults stop, every member's database converges
-/// on the committed log, and every replica that left is removed, its
-/// database retired: modelled databases, and real ones, whose retired
-/// databases refuse even a read.
+/// little of the log kept. Committed records survive into every epoch and
+/// view. At most one primary serves each view of each epoch, the one its
+/// members name. Every epoch is told of the same members by all. New
+/// members recover from the group, fetching its state when behind what it
+/// keeps. Once the faults stop, every member's database converges on the
+/// committed log, and every replica that left is removed, its database
+/// retired. This holds of modelled databases, and of real ones, whose
+/// retired databases refuse even a read.
 #[test]
 fn groups_reconfigure_through_faults_and_converge() {
     let make: Make = Arc::new(make_vr);

@@ -1,9 +1,10 @@
-//! \[EXTENSION\] `turboreld --dir PATH reseal AUTH.TABLE` (RULES.md D48): a
-//! table's rows sealed again, through the encodings its option ENCODINGS
-//! names now, on the database's directory while no server holds it
-//! (`Session::reseal_table`). Committed, then the database closed, which
-//! checkpoints it: nothing of the table is read through the keys it named
-//! before, so the operator may retire them.
+//! \[EXTENSION\] `turboreld --dir PATH reseal AUTH.TABLE` (RULES.md D48). A
+//! table's rows are sealed again, through the encodings its option
+//! ENCODINGS names now (`Session::reseal_table`). It works on the
+//! database's directory while no server holds it. The work is committed,
+//! then the database closed, which checkpoints it. So nothing of the table
+//! is read through the keys it named before, and the operator may retire
+//! them.
 
 use std::io::Write;
 
@@ -13,8 +14,8 @@ use crate::{Config, Store, within};
 ///
 /// # Errors
 ///
-/// What is wrong with them, for the operator: not one table, written
-/// AUTH.TABLE.
+/// What is wrong with them, for the operator, if they are not one table
+/// written AUTH.TABLE.
 pub fn parse_reseal(words: &[String]) -> Result<String, String> {
     let wrong = || format!("reseal takes one table, AUTH.TABLE, not {}", words.join(" "));
     let [table] = words else { return Err(wrong()) };
@@ -25,14 +26,14 @@ pub fn parse_reseal(words: &[String]) -> Result<String, String> {
 }
 
 /// Seals the rows of `table`, of the database `config` names, kept in a
-/// directory, again, as its schema's owner; what it did written to `out`;
-/// the database closed after.
+/// directory, again, as its schema's owner. What it did is written to
+/// `out`, and the database closed after.
 ///
 /// # Errors
 ///
-/// What failed, for the operator: the database not kept in a directory,
-/// or held by a server; the table not one; a key it names not in
-/// `--keys`.
+/// What failed, for the operator. The database may not be kept in a
+/// directory, or be held by a server. The table may not be one, or a key
+/// it names not be in `--keys`.
 pub fn run_reseal(config: &Config, table: &str, out: &mut dyn Write) -> Result<(), String> {
     if config.store == Store::Memory {
         return Err("reseal works on a database kept in a directory: name it with --dir".into());

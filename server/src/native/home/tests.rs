@@ -1,4 +1,4 @@
-//! The tests of a connection's home: where its jobs run, and when it retires.
+//! The tests of a connection's home, where its jobs run and when it retires.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::ThreadId;
@@ -49,13 +49,13 @@ fn place() -> (Arc<Limit>, Held) {
     (places, held)
 }
 
-/// \[DESIGN\] How many times `until` looks before it fails: half of
+/// \[DESIGN\] How many times `until` looks before it fails. It is half of
 /// `KEPT` in all, so a home that would retire only once idle that long is
 /// not taken for one that retired at once.
 const LOOKS: u32 = 5_000;
 
-/// Waits until `done` holds, looking every millisecond: the home's thread
-/// acts on its own. Fails if it never does.
+/// Waits until `done` holds, looking every millisecond, as the home's
+/// thread acts on its own. It fails if `done` never holds.
 fn until(done: impl Fn() -> bool) {
     let held = (0..LOOKS).any(|_| {
         std::thread::sleep(Duration::from_millis(1));
@@ -65,7 +65,7 @@ fn until(done: impl Fn() -> bool) {
 }
 
 /// Runs a job noting its thread on `home`, as the connection's task hands
-/// one at a time: the thread that ran it.
+/// one at a time, and gives the thread that ran it.
 fn ran_on<J: Job>(
     home: &Home<J>,
     job: impl FnOnce(Sender<ThreadId>) -> J,
@@ -75,9 +75,9 @@ fn ran_on<J: Job>(
     told.recv().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D767: every job handed to a connection's
-/// home runs on the one thread, not the thread that hands it, however
-/// many threads the pool has free; two homes run on two threads.
+/// Verifies: [DESIGN] RULES.md D767. Every job handed to a connection's
+/// home runs on the one thread, not the thread that hands it, however many
+/// threads the pool has free. Two homes run on two threads.
 #[test]
 fn a_homes_jobs_run_on_its_one_thread() {
     let runtime = runtime();
@@ -97,10 +97,10 @@ fn a_homes_jobs_run_on_its_one_thread() {
     assert_ne!(ran_on(&second, Noted, (&tell, &told)), home, "a home each");
 }
 
-/// Verifies: [DESIGN] RULES.md D768: a home with no job for its time
-/// retires, gives its place back and takes no more jobs, the job given
-/// back to whoever handed it; a home closed by its connection retires at
-/// once, its place given back.
+/// Verifies: [DESIGN] RULES.md D768. A home with no job for its time
+/// retires, gives its place back and takes no more jobs, the job given back
+/// to whoever handed it. A home closed by its connection retires at once,
+/// its place given back.
 #[test]
 fn a_home_retires_once_idle_or_closed() {
     let runtime = runtime();
@@ -120,9 +120,9 @@ fn a_home_retires_once_idle_or_closed() {
     until(|| kept.held() == 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D768: a home whose job panics retires, so
+/// Verifies: [DESIGN] RULES.md D768. A home whose job panics retires, so
 /// the connection's next job is given back to run elsewhere rather than
-/// handed to a thread that has gone; a job handed over that the thread
+/// handed to a thread that has gone. A job handed over that the thread
 /// never ran, as a runtime stopping leaves it, is dropped as the home
 /// retires, so what it holds is given back.
 #[test]

@@ -1,14 +1,15 @@
 //! \[EXTENSION\] State transfer by page differences (RULES.md D57), after
-//! [VRR §5.1]'s suggestion of Merkle trees to find what differs: a
-//! fetcher that holds a database already, behind, takes from the export
-//! only the blocks of each file that differ from its own. The manifest
-//! first, as with whole files; then, for each file, the export's summary,
-//! the hash of each block of `BLOCK` bytes, in chunks of `SUMMARY`
-//! hashes; a block of the fetcher's own file hashing the same is copied
-//! into the staged file, the rest are asked for, in runs of up to `PIECE`
-//! bytes; a file the fetcher lacks is fetched whole. Blocks, not the
-//! database's pages: a page's size is the database's to choose, and a
-//! block of several pages hashes as fast.
+//! [VRR §5.1]'s suggestion of Merkle trees to find what differs. A fetcher
+//! that holds a database already, behind, takes from the export only the
+//! blocks of each file that differ from its own.
+//!
+//! The manifest comes first, as with whole files. Then, for each file,
+//! comes the export's summary, the hash of each block of `BLOCK` bytes, in
+//! chunks of `SUMMARY` hashes. A block of the fetcher's own file hashing
+//! the same is copied into the staged file. The rest are asked for, in
+//! runs of up to `PIECE` bytes. A file the fetcher lacks is fetched whole.
+//! It hashes blocks, not the database's pages, because a page's size is
+//! the database's to choose, and a block of several pages hashes as fast.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,10 +18,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use turborel::bytes::{Put, Reader};
 use turborel::db::{ExportedFile, StateSource};
 use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::Result;
 
 use super::{
-    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, Staged, StateTransfer, manifest_read, put_manifest, stamp,
+    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, StateTransfer, clear, fetched_state, manifest_read, put_manifest,
+    stamp, unstage,
 };
 use crate::ReplicaId;
 
@@ -28,14 +30,14 @@ use crate::ReplicaId;
 pub const BLOCK: usize = 1 << 16;
 /// \[DESIGN\] The hashes a summary answer carries at most.
 const SUMMARY: usize = 1024;
-/// A request for a summary of a file's blocks from one; or for a run of
+/// A request for a summary of a file's blocks from one, or for a run of
 /// bytes of a file.
 const SUMMARY_OF: u8 = 3;
 const RUN_OF: u8 = 4;
 
-/// \[EXTENSION\] The built-in transfer by page differences: the fetcher's
-/// database in `dir` of `fs`, its files compared block by block with the
-/// export's, the result staged in `dir`'s `transfer/`.
+/// \[EXTENSION\] The built-in transfer by page differences. The fetcher's
+/// database is in `dir` of `fs`. Its files are compared block by block with
+/// the export's, and the result is staged in `dir`'s `transfer/`.
 pub struct PageDifferences {
     fs: Arc<dyn FileSystem>,
     dir: PathBuf,
@@ -50,15 +52,15 @@ impl PageDifferences {
     }
 }
 
-/// What a block hashes to: XXH3-64 of its bytes (RULES.md D460), so a
+/// What a block hashes to, XXH3-64 of its bytes (RULES.md D460), so a
 /// block kept here is taken for the primary's only when they agree on
 /// every bit the hash sees.
 fn hash(bytes: &[u8]) -> u64 {
     turborel::hash::xxhash::xxh3_64(bytes)
 }
 
-/// A request, as a frame: the tag, the fetch's number, what for, of which
-/// file, from where, how much.
+/// A request, as a frame of the tag, the fetch's number, what it is for,
+/// of which file, from where and how much.
 fn request(fetch: u64, what: u8, file: u32, (at, length): (u64, u32)) -> Vec<u8> {
     let mut out = vec![REQUEST];
     out.put_u64(fetch);
@@ -75,10 +77,7 @@ impl StateTransfer for PageDifferences {
     }
 
     fn begin(&self, _from: ReplicaId) -> Result<Box<dyn Fetching>> {
-        self.fs.create_dir_all(&self.staging)?;
-        for stale in self.fs.read_dir(&self.staging)? {
-            self.fs.remove(&stale)?;
-        }
+        clear(&*self.fs, &self.staging)?;
         let number = stamp().wrapping_add(self.begun.fetch_add(1, Ordering::Relaxed));
         Ok(Box::new(Fetch {
             fs: Arc::clone(&self.fs),
@@ -154,8 +153,8 @@ enum Phase {
     Manifest,
     /// The summary asked for, from a position.
     Summary(u64),
-    /// The runs the summary found differing fetched: the next from a
-    /// position.
+    /// The runs the summary found differing asked for, the first of
+    /// `Fetch::needed` next.
     Runs,
 }
 
@@ -175,8 +174,8 @@ struct Fetch {
     /// The file being fetched.
     file: usize,
     phase: Phase,
-    /// The runs of the file still to fetch: each from a position, its
-    /// length; the next first.
+    /// The runs of the file still to fetch, each from a position with its
+    /// length, the next first.
     needed: Vec<(u64, u32)>,
     /// The staged file being written, and the fetcher's own of the same
     /// name, if it has one.
@@ -233,17 +232,14 @@ impl Fetching for Fetch {
     }
 
     fn fetched(self: Box<Self>) -> Result<Box<dyn StateSource>> {
-        if !self.done {
-            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D57: the state transfer is not fetched yet"));
-        }
-        Ok(Box::new(Staged::new(self.fs, self.image.unwrap_or_default(), self.files)))
+        fetched_state(self.done, self.fs, self.image, self.files)
     }
 }
 
 impl Fetch {
-    /// A summary answered: each block hashing as the fetcher's own is
-    /// copied in, the rest asked for in runs; the next summary asked for,
-    /// or, the file summarized, its runs.
+    /// A summary answered. Each block hashing as the fetcher's own is
+    /// copied in, and the rest asked for in runs. Then the next summary is
+    /// asked for, or the file's runs once it is summarized.
     fn take_summary(&mut self, r: &mut Reader<'_>) -> Result<()> {
         let (file, at, count) = (usize::try_from(r.u32()?).unwrap_or(usize::MAX), r.u64()?, r.u32()?);
         let Phase::Summary(from) = self.phase else { return Ok(()) };
@@ -274,8 +270,8 @@ impl Fetch {
         Ok(())
     }
 
-    /// The block at `position`, `length` long, to fetch: joined to the run
-    /// before it if it follows it and the run is short of a piece.
+    /// The block at `position`, `length` long, to fetch. It is joined to
+    /// the run before it if it follows it and the run is short of a piece.
     fn need(&mut self, position: u64, length: u32) {
         if let Some((start, run)) = self.needed.last_mut()
             && start.saturating_add(u64::from(*run)) == position
@@ -300,7 +296,7 @@ impl Fetch {
         Ok(true)
     }
 
-    /// A run answered: written where it belongs, and the next asked for.
+    /// A run answered, written where it belongs, and the next asked for.
     fn take_run(&mut self, r: &mut Reader<'_>) -> Result<()> {
         let (file, at) = (usize::try_from(r.u32()?).unwrap_or(usize::MAX), r.u64()?);
         let run = r.bytes()?;
@@ -323,7 +319,8 @@ impl Fetch {
         self.advance_runs()
     }
 
-    /// The file's runs all fetched, it is synced and the next file begun.
+    /// Once the file's runs are all fetched, it is synced and the next file
+    /// begun.
     fn advance_runs(&mut self) -> Result<()> {
         if !self.needed.is_empty() {
             return Ok(());
@@ -335,7 +332,7 @@ impl Fetch {
     }
 
     /// Opens the staged file `index` for writing, and the fetcher's own of
-    /// that name for reading, if it has one; or ends the fetch once every
+    /// that name for reading, if it has one. It ends the fetch once every
     /// file is staged.
     fn open_next(&mut self, index: usize) -> Result<()> {
         self.file = index;
@@ -353,16 +350,11 @@ impl Fetch {
         Ok(())
     }
 
-    /// The fetch begun again, from the manifest: the export served changed
-    /// under it.
+    /// The fetch begun again, from the manifest, because the export served
+    /// changed under it.
     fn restart(&mut self) -> Result<()> {
         self.open = None;
-        // Those staged so far: a file the fetch had not begun has none.
-        for staged in self.files.drain(..) {
-            if self.fs.exists(&staged.path)? {
-                self.fs.remove(&staged.path)?;
-            }
-        }
+        unstage(&*self.fs, &mut self.files)?;
         self.export = None;
         self.image = None;
         self.needed.clear();

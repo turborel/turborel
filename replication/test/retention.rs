@@ -1,31 +1,32 @@
-//! Log retention (RULES.md D57): a replica's log as a window, the records
-//! its database holds in its files let go, in VR, in the journal and in
-//! the driver; a replica behind what another retains asking for a state
-//! transfer, and installing one.
+//! Log retention (RULES.md D57). A replica's log is a window. The records
+//! its database holds in its files are let go, in VR, in the journal and
+//! in the driver. A replica behind what another retains asks for a state
+//! transfer, and installs one.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use turborel::disk::io::Durability;
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn, MemoryLog};
+use turborel_replication::driver::Unwatched;
 use turborel_replication::vr::Status;
-use turborel_replication::{Consensus, Input, Journal, LogJournal, Output, Recovered, ReplicaId, Role, Vr};
+use turborel_replication::{Consensus, Driver, Input, Journal, LogJournal, Output, Recovered, ReplicaId, Role, Vr};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::{crc32c, os};
 
 use crate::common::{config, ids, options, record, serving};
+use crate::driver::{Stepping, parts};
 
 const PRIMARY: ReplicaId = ReplicaId(1);
 const BACKUP: ReplicaId = ReplicaId(2);
 
-/// Verifies: [EXTENSION] RULES.md D57 (log retention): a backup told
+/// Verifies: [EXTENSION] RULES.md D57 (log retention). A backup told
 /// `Retain` lets the records through the position go, as far as they are
-/// committed, its journal told, and no further than its window begins;
-/// its standing names the window; a GETSTATE for a position before the
-/// window is answered NEEDSTATE, by which the asker has its driver fetch a
-/// state transfer, once for the GETSTATE it answers, serving no more
-/// meanwhile; the transfer installed at a
-/// position, its journal begins after it, its state is written, and it
-/// fetches the log after.
+/// committed, its journal told, and no further than its window begins. Its
+/// standing names the window. A GETSTATE for a position before the window
+/// is answered NEEDSTATE. By it the asker has its driver fetch a state
+/// transfer, once for the GETSTATE it answers, serving no more meanwhile.
+/// Once the transfer is installed at a position, its journal begins after
+/// it, its state is written, and it fetches the log after.
 #[test]
 fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     let mut group = serving(3);
@@ -42,7 +43,7 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     group.tick();
     group.settle();
     assert_eq!(group.step(BACKUP, Input::Retain(Lsn(99))), [Output::Retain { through: Lsn(5) }], "told the commit");
-    // The primary retains too: a backup asking for the log before its
+    // The primary retains too. A backup asking for the log before its
     // window is told it needs the state.
     group.step(PRIMARY, Input::Retain(Lsn(4)));
     let mut third = Vr::new(&config(3), ReplicaId(3), options()).unwrap();
@@ -61,8 +62,8 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     third.step(Input::Received { from: PRIMARY, frame: need.clone() }, &mut out);
     assert!(out.contains(&Output::FetchState { from: PRIMARY }), "{out:?}");
     assert_eq!(third.standing().status, Status::Transfer);
-    // The same NEEDSTATE again, the GETSTATE it answers no longer waited
-    // on: it moves the replica no more.
+    // The same NEEDSTATE comes again, the GETSTATE it answers no longer
+    // waited on. It moves the replica no more.
     let mut again = Vec::new();
     third.step(Input::Received { from: PRIMARY, frame: need }, &mut again);
     assert!(!again.contains(&Output::FetchState { from: PRIMARY }), "a NEEDSTATE answering no GETSTATE waited on: {again:?}");
@@ -74,11 +75,10 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     assert_eq!((third.standing().first, third.standing().commit, third.standing().op), (Lsn(4), Lsn(4), Lsn(4)));
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 (log retention): a replica made
-/// again from a window stands at it, every record through it committed;
-/// one whose database, opened, holds less than its window begins at
-/// fetches the state of the primary of its view, or of another member if
-/// the primary is itself, delivering nothing meanwhile.
+/// Verifies: [EXTENSION] RULES.md D57 (log retention). A replica made
+/// again from a window stands at it, every record through it committed.
+/// One whose database holds less fetches the state instead, as
+/// `a_view_change_carries_windows` checks.
 #[test]
 fn a_replica_made_again_from_a_window_stands_at_it_or_fetches_state() {
     let again = Recovered {
@@ -110,13 +110,16 @@ fn commit_frame(commit: u64) -> Vec<u8> {
     bytes
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.2]: a view change with
-/// windows: the primary crashed and made again, its backups' DOVIEWCHANGE
-/// carry their windows, the new primary installs the chosen one after its
-/// own records before it, and its STARTVIEW carries its window, which a
-/// backup that let more go skips through its own; a backup whose
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.2]. A view change with
+/// windows. The primary crashes and is made again. Its backups'
+/// DOVIEWCHANGE carry their windows. The new primary installs the chosen
+/// one after its own records before it. Its STARTVIEW carries its window,
+/// which a backup that let more go skips through its own. A backup whose
 /// commit-number does not reach the primary's window asks for a state
-/// transfer instead of taking the view.
+/// transfer instead of taking the view. A replica whose database, opened,
+/// holds less than where its window begins fetches the state of the
+/// primary of its view, or of another member if the primary is itself,
+/// delivering nothing meanwhile.
 #[test]
 fn a_view_change_carries_windows() {
     let mut group = serving(3);
@@ -127,7 +130,7 @@ fn a_view_change_carries_windows() {
     for id in ids(3) {
         group.step(id, Input::Retain(Lsn(2)));
     }
-    // The third member let more go than the next primary's window: the
+    // The third member let more go than the next primary's window. The
     // window it is given begins before its own, and is skipped through it.
     group.step(ReplicaId(3), Input::Retain(Lsn(3)));
     group.crash(PRIMARY, usize::MAX);
@@ -144,7 +147,7 @@ fn a_view_change_carries_windows() {
     );
     // A replica of a window further back, made again, whose log reaches
     // the window but whose commit-number does not, cannot take the view
-    // from the STARTVIEW alone, the records between unverified: it asks
+    // from the STARTVIEW alone, the records between unverified. It asks
     // for the state.
     let behind = Recovered { state: Some(state0()), records: vec![record("r1"), record("x2"), record("x3")], ..Recovered::default() };
     let mut stale = Vr::restart(&config(3), PRIMARY, options(), behind, 1).unwrap();
@@ -157,9 +160,10 @@ fn a_view_change_carries_windows() {
     let mut out = Vec::new();
     stale.step(Input::Received { from: BACKUP, frame: start.expect("the STARTVIEW") }, &mut out);
     assert!(out.contains(&Output::FetchState { from: BACKUP }), "{out:?}");
-    // A replica whose database, opened, holds less than its window begins
-    // at fetches the state of the primary of its view first, or of another
-    // member if the primary is itself, delivering nothing meanwhile.
+    // A replica whose database, opened, holds less than where its window
+    // begins fetches the state of the primary of its view first. It fetches
+    // from another member if the primary is itself, and delivers nothing
+    // meanwhile.
     let window = || Recovered {
         state: Some(state0()),
         first: Lsn(5),
@@ -178,11 +182,11 @@ fn a_view_change_carries_windows() {
     assert!(of_primary.contains(&Output::FetchState { from: BACKUP }), "{of_primary:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: a journal kept in a log lets the
-/// records through a position go: opened again, it holds the window, its
-/// records from the position after; one kept in a file log drops the
-/// segments before the first record kept, once the retention is durable;
-/// a retention past every record held leaves the journal empty, beginning
+/// Verifies: [EXTENSION] RULES.md D57. A journal kept in a log lets the
+/// records through a position go. Opened again, it holds the window, its
+/// records from the position after. One kept in a file log drops the
+/// segments before the first record kept, once the retention is durable.
+/// A retention past every record held leaves the journal empty, beginning
 /// after it.
 #[test]
 fn a_journal_lets_records_go_with_its_segments() {
@@ -235,4 +239,38 @@ fn a_journal_lets_records_go_with_its_segments() {
     let (_, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
     assert_eq!((kept.first, kept.records.len()), (Lsn(30), 10_usize));
     assert_eq!(kept.records[0], vec![31_u8; 1000_usize]);
+}
+
+/// A consensus that keeps the positions each `Retain` names.
+#[derive(Default)]
+struct Retained(Arc<Mutex<Vec<Lsn>>>);
+
+impl Consensus for Retained {
+    fn name(&self) -> &'static str {
+        "retained"
+    }
+    fn step(&mut self, input: Input, _out: &mut Vec<Output>) {
+        if let Input::Retain(through) = input {
+            self.0.lock().unwrap().push(through);
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D57. A checkpoint lets the log go through
+/// the last position past which the records before the checkpoint hold at
+/// least the bytes retained, the record that crosses the bound kept. A
+/// retention of no bytes lets every record before it go, and one of more
+/// than they hold lets none go. Regression test (R-TEST-7). The record
+/// that crossed the bound was let go, so the log kept fewer bytes than
+/// its retention said.
+#[test]
+fn a_checkpoint_keeps_at_least_the_bytes_retained() {
+    for (retain_bytes, expected) in [(15_u64, vec![Lsn(2)]), (20, vec![Lsn(2)]), (0, vec![Lsn(4)]), (99, vec![])] {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let consensus = Box::new(Retained(Arc::clone(&kept)));
+        let mut held = parts(consensus, Arc::new(Stepping), Arc::new(Unwatched));
+        (held.records, held.retain_bytes) = (vec![vec![0_u8; 10]; 4], retain_bytes);
+        Driver::new(held).log().truncate_before(Lsn(5)).unwrap();
+        assert_eq!(*kept.lock().unwrap(), expected, "retaining {retain_bytes} bytes of four records of 10");
+    }
 }

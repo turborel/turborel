@@ -1,6 +1,6 @@
-//! VR in the deterministic simulator of `turborel-test-support`: many
-//! seeds, each a run of faults at random, checked throughout and then for
-//! convergence. A failure names its seed, which makes the run again.
+//! VR in the deterministic simulator of `turborel-test-support`. It runs
+//! many seeds, each a run of faults at random, checked throughout and then
+//! for convergence. A failure names its seed, which makes the run again.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -11,8 +11,8 @@ use turborel_test_support::replication::sim::{Plan, Report, simulate};
 
 use crate::common::make_vr;
 
-/// Seeds run of each plan: bounded, so `verify` stays quick; longer sweeps
-/// take more.
+/// The seeds run of each plan. They are bounded, so `verify` stays quick.
+/// Longer sweeps take more (`cargo xtask simulate`).
 const SEEDS_OF_THREE: Range<u64> = 0..300;
 const SEEDS_OF_FIVE: Range<u64> = 0..100;
 const SEEDS_OF_STORMS: Range<u64> = 1000..1100;
@@ -32,13 +32,13 @@ fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
     reports
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §8.1] in groups of three, through
-/// frames delayed, lost, duplicated and reordered, partitions, crashes and
-/// restarts, slow disks losing writes not yet durable and failing:
-/// committed records are never lost or reordered across view changes; at
-/// most one primary serves each view, the one it names; a record in doubt
-/// is resolved as the log decided; and once the faults stop, every
-/// replica's database converges on the committed log.
+/// Verifies: [DESIGN] RULES.md D57 [VRR §8.1]. Groups of three meet frames
+/// delayed, lost, duplicated and reordered, partitions, crashes and
+/// restarts, and slow disks losing writes not yet durable and failing.
+/// Committed records are never lost or reordered across view changes. At
+/// most one primary serves each view, the one it names. A record in doubt
+/// is resolved as the log decided. Once the faults stop, every replica's
+/// database converges on the committed log.
 #[test]
 fn groups_of_three_stay_safe_and_converge() {
     let reports = sweep(&plans::three(), SEEDS_OF_THREE);
@@ -49,14 +49,14 @@ fn groups_of_three_stay_safe_and_converge() {
     assert!(reports.iter().all(|r| r.committed > 0));
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §8.1] the same of groups of five,
+/// Verifies: [DESIGN] RULES.md D57 [VRR §8.1]. The same of groups of five,
 /// whose quorums are three.
 #[test]
 fn groups_of_five_stay_safe_and_converge() {
     sweep(&plans::five(), SEEDS_OF_FIVE);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §8.1] the same through storms: a
+/// Verifies: [DESIGN] RULES.md D57 [VRR §8.1]. The same through storms. A
 /// quarter of frames lost, a tenth twice, partitions and crashes several
 /// times as often, a disk failing on one write in a hundred.
 #[test]
@@ -64,7 +64,7 @@ fn groups_stay_safe_through_storms() {
     sweep(&plans::storm(), SEEDS_OF_STORMS);
 }
 
-/// Verifies: [DESIGN] RULES.md D57, R-TEST-5 a run is made again exactly
+/// Verifies: [DESIGN] RULES.md D57, R-TEST-5. A run is made again exactly
 /// from its seed.
 #[test]
 fn a_seed_makes_its_run_again() {

@@ -1,5 +1,5 @@
-//! Fixtures of replication's tests: groups of VR replicas, on the group of
-//! `turborel-test-support`.
+//! Fixtures of replication's tests. They are groups of VR replicas, on the
+//! group of `turborel-test-support`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,8 +18,8 @@ pub fn config(count: u32) -> Vec<Member> {
     configuration(&ids(count))
 }
 
-/// The options of the tests: a heartbeat every 2 ticks, a view change after
-/// 10, 8 records sent again, reads confirmed for 5.
+/// The options of the tests. A heartbeat goes every 2 ticks, a view change
+/// begins after 10, 8 records are sent again, and reads are confirmed for 5.
 pub fn options() -> VrOptions {
     VrOptions { heartbeat_ticks: 2, view_timeout_ticks: 10, resend_records: 8, lease_ticks: 5 }
 }

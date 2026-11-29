@@ -1,6 +1,6 @@
-//! Certificates: a client proving who it is by the certificate it
-//! presents over TLS; and the server's certificate, key and client
-//! authorities taken again without a restart.
+//! Certificates. A client proves who it is by the certificate it presents
+//! over TLS. The server's certificate, key and client authorities are
+//! taken again without a restart.
 
 use std::sync::Arc;
 
@@ -41,11 +41,11 @@ fn presenting(server: &Running, (pki, issuer): (&Pki, &Pki), (name, user): (&str
     Ok(tls::connect(server.address, ("localhost", &config), user, &mut Certificate)?.authorization().to_owned())
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D43: with SERVER.TLS_CLIENT_CA, a
+/// Verifies: [DESIGN] RULES.md D42, D43. With SERVER.TLS_CLIENT_CA, a
 /// client presenting a certificate its authorities issued logs in as the
 /// user the certificate's common name names, read as an identifier, so
-/// `ann` is ANN; as another user, or of a name no user's, it is refused
-/// (SQLSTATE 28000), and so is one presenting none; one of other
+/// `ann` is ANN. As another user, or of a name no user's, it is refused
+/// (SQLSTATE 28000), and so is one presenting none. One of other
 /// authorities fails its TLS (SQLSTATE 08006). A client presenting none is
 /// served by other mechanisms. With SERVER.TLS_CLIENT_CA emptied, no
 /// certificate is asked for, so none proves a user.
@@ -69,9 +69,9 @@ fn a_certificate_proves_its_user() {
     assert_eq!(MECHANISM, "certificate");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-1: a client is not made to
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-1. A client is not made to
 /// present a certificate whose chain or key cannot be read, or whose key
-/// is another's (SQLSTATE 08006, saying why); `certificate` answers no
+/// is another's (SQLSTATE 08006, saying why). `certificate` answers no
 /// challenge.
 #[test]
 fn a_client_presents_only_what_it_can() {
@@ -87,9 +87,9 @@ fn a_client_presents_only_what_it_can() {
     assert!(turborel_client::connection::Mechanism::answer(&mut Certificate, b"").is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42: a change of SERVER.TLS_CERTIFICATE
+/// Verifies: [DESIGN] RULES.md D40, D42. A change of SERVER.TLS_CERTIFICATE
 /// and SERVER.TLS_KEY is taken as the next connection is secured, which
-/// the new certificate secures, told once; a change naming files that
+/// the new certificate secures, told once. A change naming files that
 /// cannot be taken keeps the certificate there was, told once, however
 /// many connections come after.
 #[test]
@@ -113,9 +113,9 @@ fn tls_files_are_taken_again_as_their_settings_change() {
     assert!(failed.len() == 1 && failed[0].contains("none.pem"), "{failed:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-1: a server's TLS takes its
-/// files again when asked, as `turboreld` asks on SIGHUP: their contents
-/// changed in place are taken; files that cannot be read, or a key not of
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-1. A server's TLS takes its
+/// files again when asked, as `turboreld` asks on SIGHUP. Their contents
+/// changed in place are taken. Files that cannot be read, or a key not of
 /// the certificate, are refused, the TLS keeping what it had. A TLS not
 /// of a database's settings has nothing to take again.
 #[test]

@@ -1,8 +1,9 @@
-//! A client's next request, once it is authenticated: work for a worker,
-//! or what the connection's task does itself. Ping is answered here,
-//! with no worker (RULES.md D189); Reset and ChangeUser renew the session
-//! (`native/renew.rs`). A request of a capability the client was not
-//! granted is a connection failure (D185): a client never sends one.
+//! A client's next request, once it is authenticated. It is work for a
+//! worker, or what the connection's task does itself. Ping is answered
+//! here, with no worker (RULES.md D189). Reset and ChangeUser renew the
+//! session (`native/renew.rs`). A request of a capability the client was
+//! not granted is a connection failure (D185), as a client never sends
+//! one.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -28,17 +29,17 @@ pub(super) enum Next {
     Terminate,
     /// The session back to its state at login (RULES.md D189).
     Reset,
-    /// The connection authenticated again: as `user`, by `mechanism`, its
+    /// The connection authenticated again, as `user`, by `mechanism`, with
     /// first bytes `initial`.
     ChangeUser { user: String, mechanism: String, initial: Vec<u8> },
 }
 
-/// `attributes`, as a request carries them: none if empty.
+/// `attributes`, as a request carries them, none if empty.
 fn carried(attributes: Attributes) -> Option<Arc<Attributes>> {
     (!attributes.is_empty()).then(|| Arc::new(attributes))
 }
 
-/// The capabilities `request` needs: up to two, each if it uses it.
+/// The capabilities `request` needs, up to two, each if it uses it.
 fn needs(request: &Request) -> [Option<&'static str>; 2] {
     let one = |name| [Some(name), None];
     match request {
@@ -66,13 +67,13 @@ fn needs(request: &Request) -> [Option<&'static str>; 2] {
     }
 }
 
-/// What `request` asks, of a client granted `granted`; none for Ping,
-/// which the caller answers.
+/// What `request` asks, of a client granted `granted`. It is none for
+/// Ping, which the caller answers.
 ///
 /// # Errors
 ///
-/// A connection failure: a request of a capability not granted, or one
-/// that comes only before the client is authenticated.
+/// A connection failure, for a request of a capability not granted, or
+/// one that comes only before the client is authenticated.
 pub(super) fn next_of(request: Request, granted: Capabilities) -> Result<Option<Next>> {
     if let Some(name) = needs(&request).into_iter().flatten().find(|name| !granted.has(name)) {
         return Err(broken(format!("[DESIGN] a request of {name}, which the client was not granted")));
@@ -102,9 +103,9 @@ pub(super) fn next_of(request: Request, granted: Capabilities) -> Result<Option<
     })))
 }
 
-/// The work `request` asks of a worker, of a client granted `granted`:
-/// none for anything else, or a request in error, left for the
-/// connection's task (`Lent::next`).
+/// The work `request` asks of a worker, of a client granted `granted`. It
+/// is none for anything else, or for a request in error, which is left for
+/// the connection's task (`Lent::next`).
 pub(super) fn work_of(request: Request, granted: Capabilities) -> Option<Work> {
     match next_of(request, granted) {
         Ok(Some(Next::Work(work))) => Some(work),
@@ -121,7 +122,7 @@ pub(super) fn work_of(request: Request, granted: Capabilities) -> Option<Work> {
 ///
 /// # Errors
 ///
-/// The connection ended, or the server stopping; the read's.
+/// The connection ended, the server is stopping, or the read failed.
 pub(super) async fn received(wire: &mut Wire, present: &Present, stopping: impl Future<Output = ()>) -> Result<Request> {
     let request = tokio::select! {
         biased;
@@ -135,14 +136,17 @@ pub(super) async fn received(wire: &mut Wire, present: &Present, stopping: impl 
     request
 }
 
-/// What the client asks next, each Ping answered meanwhile: waited for
-/// SERVER.IDLE_TIMEOUT_MS, or SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS too
-/// while the session's transaction is active, from when the worker that
-/// gave it back began to wait on the client (`Lent::idle_since`); the client fast if it came
-/// within `lent::WAITED` (`Lent::fast`). Refused (SQLSTATE 08) if the
-/// session's database was opened again since it began; (SQLSTATE 28000)
-/// if the session is `user`'s, and the user has been dropped since it
-/// logged in.
+/// What the client asks next, each Ping answered meanwhile. It is waited
+/// for SERVER.IDLE_TIMEOUT_MS, and SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS
+/// too while the session's transaction is active. The wait counts from when
+/// the worker that gave the client back began to wait on it
+/// (`Lent::idle_since`). The client is fast if it came within
+/// `lent::WAITED` (`Lent::fast`).
+///
+/// It is refused with SQLSTATE 08006 if the session's database was opened
+/// again since the session began, and 08004 while it is being opened again
+/// (RULES.md D1413). It is refused with 28000 if the session is `user`'s
+/// and the user has been dropped since it logged in.
 pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, &Present), user: Option<&str>) -> Result<Next> {
     loop {
         let began = Instant::now();
@@ -156,9 +160,9 @@ pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, 
             continue;
         };
         lent.held.arrived();
-        // A database opened again under the session holds its user only
-        // as it holds it now, so the session is refused as a connection lost
-        // (SQLSTATE 08), not as of a user dropped (RULES.md D1413).
+        // A database opened again under the session holds its user only as
+        // it holds it now. The session is so refused as a connection lost
+        // (SQLSTATE class 08), not as of a user dropped (RULES.md D1413).
         lent.held.session.check_service()?;
         let Some(name) = user else { return Ok(next) };
         if services.database().is_user(name)? {
@@ -219,12 +223,12 @@ mod tests {
 
     impl Transport for EndedAsRead {}
 
-    /// Verifies: [DESIGN] RULES.md D42: a request read once its operator
+    /// Verifies: [DESIGN] RULES.md D42. A request read once its operator
     /// ended the connection is refused (SQLSTATE 08006), though the end
-    /// came only after its wait was polled, as the read began; one read
+    /// came only after its wait was polled, as the read began. One read
     /// before any end is taken.
     ///
-    /// Regression test (R-TEST-7): the end was heard only through its
+    /// Regression test (R-TEST-7). The end was heard only through its
     /// wait, polled before the read, so an end landing between the two let
     /// the request its client sent after it run.
     #[test]
@@ -252,8 +256,8 @@ mod tests {
         });
     }
 
-    /// Verifies: [DESIGN] RULES.md D185: a request of a capability not
-    /// granted fails the connection; granted, it is taken; Ping is the
+    /// Verifies: [DESIGN] RULES.md D185. A request of a capability not
+    /// granted fails the connection, and one granted is taken. Ping is the
     /// task's to answer, and Reset the task's to do, never a worker's.
     #[test]
     fn a_request_needs_what_it_uses_granted() {
@@ -269,9 +273,9 @@ mod tests {
         assert!(work_of(Request::Terminate, Capabilities::all()).is_none());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1148, D185: CopyColumns needs `columns`
-    /// granted as well as `copy`: with either alone it fails the
-    /// connection; with both it is a copy's work.
+    /// Verifies: [DESIGN] RULES.md D1148, D185. CopyColumns needs `columns`
+    /// granted as well as `copy`. With either alone it fails the
+    /// connection, and with both it is a copy's work.
     #[test]
     fn copy_columns_needs_columns_and_copy() {
         let lanes = || Request::CopyColumns(turborel::storage::lanes::Lanes::default());

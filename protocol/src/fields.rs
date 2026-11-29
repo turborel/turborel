@@ -1,6 +1,6 @@
-//! The fields messages are made of: values, data types, columns, rows,
-//! parameters and failures, each written and read as the module's format
-//! says.
+//! The fields messages are made of. They are values, data types, columns,
+//! rows, parameters and failures, each written and read as the crate's
+//! format says.
 
 use turborel::bytes::{Put, Reader};
 use turborel::error::Result;
@@ -20,67 +20,68 @@ pub(crate) const EXACT: u8 = 2;
 const APPROXIMATE: u8 = 3;
 /// A type or value beyond the standard, a plug-in's (RULES.md D53).
 const EXTENSION: u8 = 4;
-/// CHARACTER VARYING, as a type: its values are strings, as CHARACTER's.
+/// CHARACTER VARYING, as a type. Its values are strings, as CHARACTER's.
 const VARYING: u8 = 5;
-/// BINARY, as a type; a binary string, of either binary type, as a value.
+/// BINARY, as a type, and a binary string of either binary type, as a value.
 const BINARY: u8 = 6;
-/// BINARY VARYING, as a type: its values are binary strings, as BINARY's.
+/// BINARY VARYING, as a type. Its values are binary strings, as BINARY's.
 const BINARY_VARYING: u8 = 7;
 /// DATE, as a type and a value.
 const DATE: u8 = 8;
-/// TIME, as a type; a time, of either time type, as a value.
+/// TIME, as a type, and a time of either time type, as a value.
 const TIME: u8 = 9;
 /// TIME WITH TIME ZONE, as a type.
 const TIME_ZONED: u8 = 10;
-/// TIMESTAMP, as a type; a timestamp, of either type, as a value.
+/// TIMESTAMP, as a type, and a timestamp of either type, as a value.
 const TIMESTAMP: u8 = 11;
 /// TIMESTAMP WITH TIME ZONE, as a type.
 const TIMESTAMP_ZONED: u8 = 12;
-/// INTERVAL, as a type and a value: its qualifier says its class.
+/// INTERVAL, as a type and a value. Its qualifier says its class.
 const INTERVAL: u8 = 13;
 /// BOOLEAN, as a type and a value.
 const BOOLEAN: u8 = 14;
 /// DECFLOAT, as a type and a value.
 const DECFLOAT: u8 = 15;
-/// An array type, its maximum cardinality and then its element type; an
-/// array, its elements' count and then each element's value.
+/// An array type, its maximum cardinality and then its element type. An
+/// array value is its elements' count and then each element's value.
 const ARRAY: u8 = 16;
-/// A row type, its degree and then each field's name and type; a row, its
-/// fields' count and then each field's value.
+/// A row type, its degree and then each field's name and type. A row value
+/// is its fields' count and then each field's value.
 const ROW: u8 = 17;
 /// CHARACTER LARGE OBJECT, as a type.
 const CLOB: u8 = 18;
 /// BINARY LARGE OBJECT, as a type.
 const BLOB: u8 = 19;
-/// A large object's value held whole in the message: its kind (0 character,
-/// 1 binary), then its octets after their count (`SERVER.LOB_INLINE_BYTES`).
+/// A large object's value held whole in the message. It is its kind (0
+/// character, 1 binary), then its octets after their count
+/// (`SERVER.LOB_INLINE_BYTES`).
 const LOB_INLINE: u8 = 20;
-/// A large object's value by its locator [ISO/IEC 9075-2:2023 §4.37.5]:
-/// its kind, the locator u32, its octets u64 and its characters u64; the
-/// client reads it by Lob messages (`lobs.rs`).
+/// A large object's value by its locator [ISO/IEC 9075-2:2023 §4.37.5].
+/// It is its kind, the locator u32, its octets u64 and its characters u64.
+/// The client reads it by Lob messages (`lobs.rs`).
 const LOB_LOCATOR: u8 = 21;
-/// A multiset type, then its element type; a multiset, its elements'
-/// count and then each element's value, in an order implementation-
-/// dependent [ISO/IEC 9075-2:2023 §4.12.3] (RULES.md D80).
+/// A multiset type, then its element type. A multiset value is its
+/// elements' count and then each element's value, in an order
+/// implementation-dependent [ISO/IEC 9075-2:2023 §4.12.3] (RULES.md D80).
 const MULTISET: u8 = 22;
 /// [ISO/IEC 9075-2:2023 §4.9.3] A structured type, then its name and its
-/// proper supertypes' names, their count first; a value of one, its most
+/// proper supertypes' names, their count first. A value of one is its most
 /// specific type's schema and name, then its attributes as a row's values
 /// (RULES.md D81).
 const STRUCTURED: u8 = 23;
 /// [ISO/IEC 9075-2:2023 §4.11] A reference type, then its referenced type
-/// as a structured type's names and its scope; a reference, its octets.
+/// as a structured type's names and its scope. A reference is its octets.
 const REFERENCE: u8 = 24;
-/// [ISO/IEC 9075-2:2023 §4.8] The JSON type; a value of it, its stored
+/// [ISO/IEC 9075-2:2023 §4.8] The JSON type. A value of it is its stored
 /// form, its count first, which a client shows as its JSON text.
 const JSON: u8 = 25;
 /// [ISO/IEC 9075-14:2006 draft §4.2] An XML type, then its primary and
-/// secondary modifiers; an XML value, its serialization as CONTENT, a
+/// secondary modifiers. An XML value is its serialization as CONTENT, a
 /// string, which a client parses as CONTENT when it needs its nodes
 /// (RULES.md D106).
 const XML: u8 = 26;
-/// \[EXTENSION\] UUID, as a type, with no parameters; a UUID, its 16
-/// octets as its kind writes them, so a client reads it as a UUID with no
+/// \[EXTENSION\] UUID, as a type, with no parameters. A UUID value is its
+/// 16 octets as its kind writes them, so a client reads it as a UUID with no
 /// type registry (RULES.md D184).
 const UUID: u8 = 27;
 
@@ -91,8 +92,8 @@ pub(crate) fn put_count(b: &mut Vec<u8>, n: usize) {
 /// `count` items read by `item`, after their count.
 pub(crate) fn counted<T>(r: &mut Reader<'_>, item: fn(&mut Reader<'_>) -> Result<T>) -> Result<Vec<T>> {
     let count = r.u32()?;
-    // Not reserved for `count`: what is held grows only with items read,
-    // so a false count cannot make the reader hold more than it was sent.
+    // Nothing is reserved for `count`. What is held grows only with items
+    // read, so a false count cannot make the reader hold more than it was sent.
     let mut items = Vec::new();
     for _ in 0..count {
         items.push(item(r)?);
@@ -127,9 +128,9 @@ fn string(r: &mut Reader<'_>) -> Result<String> {
     r.str()
 }
 
-/// A type: its kind's tag, then its parameters, as its kind writes them;
-/// of a kind beyond the standard, its name and its parameters as written,
-/// which a client reads without the kind. A distinct type goes as its
+/// Writes a type, its kind's tag and then its parameters, as its kind
+/// writes them. Of a kind beyond the standard it writes its name and its
+/// parameters, which a client reads without the kind. A distinct type goes as its
 /// source type, as its from-sql transform gives its values to a host
 /// [ISO/IEC 9075-2:2023 §4.9.6, §11.51 GR2b] (RULES.md D69).
 fn put_type(b: &mut Vec<u8>, t: &DataType) {
@@ -172,8 +173,8 @@ fn put_type(b: &mut Vec<u8>, t: &DataType) {
     t.kind().put_params(t, b);
 }
 
-/// A row type: its tag, then its fields' count, and each field's name and
-/// type.
+/// Writes a row type, its tag, then its fields' count, and each field's
+/// name and type.
 fn put_row_type(b: &mut Vec<u8>, row: &types::RowType) {
     b.put_u8(ROW);
     put_count(b, row.fields.len());
@@ -183,7 +184,7 @@ fn put_row_type(b: &mut Vec<u8>, row: &types::RowType) {
     }
 }
 
-/// A type beyond the standard: its tag, its kind's name, then its
+/// Writes a type beyond the standard, its tag, its kind's name, then its
 /// parameters' count and each parameter.
 fn put_extension_type(b: &mut Vec<u8>, e: &ExtensionType) {
     if e.kind.name() == uuid::UUID_NAME {
@@ -242,8 +243,8 @@ fn data_type(r: &mut Reader<'_>) -> Result<DataType> {
         let name = r.str()?;
         let params = counted(r, param)?;
         let params = TypeParams::of(&params).ok_or_else(|| r.corrupt("a type has too many parameters"))?;
-        // A kind not registered where it is read, as a client's: its values
-        // are shown as their text (`types::Unregistered`).
+        // A kind not registered where it is read, as at a client, has its
+        // values shown as their text (`types::Unregistered`).
         let kind = r.types().and_then(|t| t.kind(&name)).unwrap_or(&types::UNREGISTERED_KIND);
         return Ok(DataType::Extension(ExtensionType { kind, params }));
     }
@@ -287,8 +288,8 @@ pub(crate) fn column(r: &mut Reader<'_>) -> Result<Column> {
     Ok(Column { name, data_type: data_type(r)?, not_null: flag(r)?, declared: None })
 }
 
-/// [ISO/IEC 9075:1992 §17.9 GR4] A dynamic parameter's type: CHARACTER
-/// VARYING, of the longest length, flagged.
+/// [ISO/IEC 9075:1992 §17.9 GR4] Writes a dynamic parameter's type.
+/// CHARACTER VARYING of the longest length is flagged.
 pub(crate) fn put_parameter(b: &mut Vec<u8>, p: &ParameterType) {
     put_flag(b, *p == ParameterType::Varying);
     put_type(b, &p.clone().data_type());
@@ -300,9 +301,10 @@ pub(crate) fn parameter(r: &mut Reader<'_>) -> Result<ParameterType> {
     Ok(if varying { ParameterType::Varying } else { ParameterType::Of(t) })
 }
 
-/// A value: its kind's tag, then its bytes, as its kind writes them; of a
-/// kind beyond the standard, its kind's name, the value as text and its
-/// kind's bytes, so a client without the kind still shows it.
+/// Writes a value, its kind's tag and then its bytes, as its kind writes
+/// them. Of a kind beyond the standard it writes its kind's name, the
+/// value as text and its kind's bytes, so a client without the kind still
+/// shows it.
 pub(crate) fn put_value(b: &mut Vec<u8>, v: &Value) {
     let tag = match v {
         Value::Null => NULL,
@@ -355,10 +357,10 @@ pub(crate) fn put_value(b: &mut Vec<u8>, v: &Value) {
     }
 }
 
-/// A value of a type beyond the standard, `v` of the extension value
-/// `e`: its tag, its kind's name, the value as text and its kind's bytes;
-/// one received unregistered goes back as it came. A UUID goes under its
-/// own tag.
+/// Writes a value of a type beyond the standard, `v` of the extension
+/// value `e`. It writes its tag, its kind's name, the value as text and its
+/// kind's bytes. One received unregistered goes back as it came. A UUID
+/// goes under its own tag.
 fn put_extension_value(b: &mut Vec<u8>, (v, e): (&Value, &types::ExtensionValue)) {
     if e.kind.name() == uuid::UUID_NAME {
         b.put_u8(UUID);
@@ -419,10 +421,11 @@ fn multiset(elements: Vec<Value>, r: &Reader<'_>) -> Result<Value> {
     Ok(Value::Multiset(elements.into()))
 }
 
-/// A large object: held whole if it is, as a server sends one short enough
-/// and a client one it made; else by its locator, as a server sends one it
-/// has registered (`server/native/lobs.rs`). One neither, which is never
-/// sent, goes as locator 0, which names none, so reading it fails.
+/// Writes a large object. It goes whole if it is held whole, as a server
+/// sends one short enough and a client one it made. Else it goes by its
+/// locator, as a server sends one it has registered (`server/native/lobs.rs`).
+/// One that is neither is never sent. It would go as locator 0, which names
+/// none, so reading it fails.
 fn put_lob(b: &mut Vec<u8>, l: &Lob) {
     let kind = match l.kind() {
         LobKind::Character => 0,
@@ -482,7 +485,7 @@ pub fn row_size(row: &Row) -> usize {
     values.fold(4, usize::saturating_add)
 }
 
-/// A row, or an Execute's values: their count, then each.
+/// Writes a row, or an Execute's values, their count and then each.
 pub(crate) fn put_row(b: &mut Vec<u8>, row: &[Value]) {
     put_count(b, row.len());
     for v in row {

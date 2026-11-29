@@ -6,10 +6,11 @@
 //! `\d` lists the tables, views and sequences, and `\d PATTERN` describes
 //! each table or view it matches, giving its columns, with their types,
 //! defaults and nullability, then its indexes, constraints, foreign keys, the
-//! tables whose foreign keys reference it, and its triggers, each section
-//! left out when it has no rows; a view's definition after its columns.
+//! tables whose foreign keys reference it, and its triggers. Each section
+//! is left out when it has no rows. A view's definition comes after its
+//! columns.
 //! The rest list one kind of object each, as `\?` names them. A pattern
-//! is `SCHEMA.NAME` or `NAME`, `*` any text and `?` one character; an
+//! is `SCHEMA.NAME` or `NAME`, `*` any text and `?` one character. An
 //! undelimited part is taken in upper case, as SQL takes a name, and a
 //! delimited one, in double quotes, as written. `+` after a command shows
 //! more columns, and `S` the system's own schemas too.
@@ -168,7 +169,7 @@ pub fn plan(name: &str, pattern: Option<&str>) -> Result<Plan, String> {
     }
 }
 
-/// `\d` lists every table, view and sequence; with a pattern, it
+/// `\d` lists every table, view and sequence. With a pattern, it
 /// describes each table or view it matches.
 fn relations(pattern: Option<&str>, show: Show) -> Plan {
     let Some(named) = pattern else {
@@ -332,7 +333,8 @@ fn schemas(pattern: Option<&str>, system: bool) -> String {
     )
 }
 
-/// The users, then the roles enabled and those the user may grant.
+/// The users, then the roles applicable to the session's user, and
+/// whether each may be granted on.
 fn users(pattern: Option<&str>) -> Plan {
     let (users, roles) = (named("USER_NAME", pattern), named("ROLE_NAME", pattern));
     Plan::Sections(vec![

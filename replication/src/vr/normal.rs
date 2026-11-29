@@ -1,4 +1,4 @@
-//! \[EXTENSION\] VR's normal operation [VRR §4.1]: the primary orders
+//! \[EXTENSION\] VR's normal operation [VRR §4.1]. The primary orders
 //! records, backups prepare them in order, and the primary commits a record
 //! once a quorum holds it durably. "Replicas participate in processing of
 //! client requests only when their status is normal."
@@ -10,10 +10,10 @@ use super::{Status, Vr};
 use crate::{Configuration, Lsn, Mark, Output, ReplicaEvent, Role};
 
 impl Vr {
-    /// [VRR §4.1 step 3]: "The primary advances op-number, adds the request
-    /// to the end of the log … Then it sends a ⟨PREPARE v, m, n, k⟩ message
-    /// to the other replicas". The record is also written to the primary's
-    /// journal; it counts toward a quorum once durable.
+    /// "The primary advances op-number, adds the request to the end of the
+    /// log … Then it sends a ⟨PREPARE v, m, n, k⟩ message to the other
+    /// replicas" [VRR §4.1 step 3]. The record is also written to the
+    /// primary's journal, and it counts toward a quorum once durable.
     pub(super) fn append(&mut self, record: Vec<u8>, out: &mut Vec<Output>) {
         if !self.lead.serving || self.reconfiguring() {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
@@ -23,18 +23,18 @@ impl Vr {
     }
 
     /// Appends `record`, marked a reconfiguration to `configuration`,
-    /// beginning the next epoch, if one is given (`vr/reconfigure.rs`):
-    /// the PREPARE carries the mark.
+    /// beginning the next epoch, if one is given (`vr/reconfigure.rs`). The
+    /// PREPARE carries the mark.
     pub(super) fn append_marked(&mut self, record: Vec<u8>, configuration: Option<Configuration>, out: &mut Vec<Output>) {
         self.log.push(record.clone());
         let op = self.op();
         out.push(Output::Assigned(Lsn(op)));
         let mark = configuration.map(|configuration| Mark { epoch: self.epoch.saturating_add(1), configuration });
-        // \[DESIGN\] The mark is written before its record: a journal keeps
+        // \[DESIGN\] The mark is written before its record. A journal keeps
         // a prefix of its writes through a crash, and the record is
-        // acknowledged once durable, so a mark written after it could be
+        // acknowledged once durable. So a mark written after it could be
         // lost with the record kept, and the record's reconfiguration
-        // forgotten; a mark kept without its record is void.
+        // forgotten. A mark kept without its record is void.
         if let Some(mark) = &mark {
             self.log.set_mark(op, mark.clone());
             out.push(Output::Mark { at: Lsn(op), mark: mark.clone() });
@@ -45,15 +45,15 @@ impl Vr {
         self.broadcast(&prepare, out);
     }
 
-    /// [VRR §4.1 step 4]: "Backups process PREPARE messages in order: a
+    /// [VRR §4.1 step 4] reads "Backups process PREPARE messages in order: a
     /// backup won't accept a prepare with op-number n until it has entries
     /// for all earlier requests in its log. When a backup i receives a
     /// PREPARE message, it waits until it has entries in its log for all
     /// earlier requests (doing state transfer if necessary to get the
     /// missing information). Then it increments its op-number, adds the
     /// request to the end of its log … and sends a ⟨PREPAREOK v, n, i⟩
-    /// message to the primary". \[DESIGN\] Departure: the PREPAREOK waits
-    /// for the record to be durable (`persisted`). A PREPARE already held
+    /// message to the primary". \[DESIGN\] As a departure, the PREPAREOK
+    /// waits for the record to be durable (`persisted`). A PREPARE already held
     /// is answered again, as its PREPAREOK may have been lost.
     pub(super) fn on_prepare(&mut self, m: Prepare, out: &mut Vec<Output>) {
         if !self.in_view(m.view, out) {
@@ -76,12 +76,12 @@ impl Vr {
     }
 
     /// Whether a backup takes a PREPARE or COMMIT of `view` from its
-    /// primary. [VRR §4.1]: "Replicas only process normal protocol messages
+    /// primary. "Replicas only process normal protocol messages
     /// containing a view-number that matches the view-number they know. If
     /// the sender is behind, the receiver drops the message. If the sender
-    /// is ahead, the replica performs a state transfer". So too a replica in
-    /// a view change for `view` whose primary is already normal in it: its
-    /// STARTVIEW was lost.
+    /// is ahead, the replica performs a state transfer" [VRR §4.1]. So too
+    /// does a replica in a view change for `view` whose primary is already
+    /// normal in it, as its STARTVIEW was lost.
     fn in_view(&mut self, view: u64, out: &mut Vec<Output>) -> bool {
         if view < self.view {
             return false;
@@ -114,9 +114,9 @@ impl Vr {
         self.send(self.primary_of(self.view), &ok, out);
     }
 
-    /// [VRR §4.1 step 5]: "The primary waits for f PREPAREOK messages from
-    /// different backups; at this point it considers the operation (and all
-    /// earlier ones) to be committed."
+    /// "The primary waits for f PREPAREOK messages from different backups;
+    /// at this point it considers the operation (and all earlier ones) to be
+    /// committed" [VRR §4.1 step 5].
     pub(super) fn on_prepare_ok(&mut self, m: PrepareOk, out: &mut Vec<Output>) {
         if m.view != self.view || self.status != Status::Normal || !self.is_primary() {
             return;
@@ -147,9 +147,9 @@ impl Vr {
         }
     }
 
-    /// [VRR §4.1 step 7]: "When a backup learns of a commit, it waits until
-    /// it has the request in its log (which may require state transfer) and
-    /// until it has executed all earlier operations." A backup's log agrees
+    /// "When a backup learns of a commit, it waits until it has the request
+    /// in its log (which may require state transfer) and until it has
+    /// executed all earlier operations" [VRR §4.1 step 7]. A backup's log agrees
     /// with its primary's through its op-number in a view, so what is
     /// committed of it is known at once.
     pub(super) fn learn_commit(&mut self, commit: u64, out: &mut Vec<Output>) {
@@ -163,10 +163,10 @@ impl Vr {
         }
     }
 
-    /// [VRR §4.1 step 6]: the primary's ⟨COMMIT v, k⟩. \[DESIGN\] A
-    /// backup normal in the view answers each with a PREPAREOK echoing its
-    /// beat, which confirms the primary's reads (RULES.md D1417); so too
-    /// it acknowledges again the records it holds durably past the
+    /// The primary's ⟨COMMIT v, k⟩ [VRR §4.1 step 6]. \[DESIGN\] A backup
+    /// normal in the view answers each with a PREPAREOK echoing its beat,
+    /// which confirms the primary's reads (RULES.md D1417). So it also
+    /// acknowledges again the records it holds durably past the
     /// commit-number, which the primary of a new view, or one whose window
     /// the backup's acknowledgement is before, waits on (`heartbeat`).
     pub(super) fn on_commit(&mut self, m: Commit, out: &mut Vec<Output>) {
@@ -178,8 +178,8 @@ impl Vr {
         }
     }
 
-    /// What follows a commit-number advanced: a serving primary's database
-    /// told, records in doubt resolved, and the records delivered.
+    /// What follows a commit-number advanced. A serving primary's database
+    /// is told, records in doubt are resolved, and the records delivered.
     pub(super) fn after_commit(&mut self, out: &mut Vec<Output>) {
         if self.lead.serving {
             out.push(Output::Committed(Lsn(self.commit)));
@@ -203,7 +203,7 @@ impl Vr {
     /// only through the log it took over.
     pub(super) fn deliver(&mut self, out: &mut Vec<Output>) {
         // A database behind the window cannot be given the records it
-        // lacks: it takes a state transfer first (`opened`).
+        // lacks, so it takes a state transfer first (`opened`).
         if self.lead.serving || self.applied < self.log.first() {
             return;
         }
@@ -217,10 +217,10 @@ impl Vr {
         }
     }
 
-    /// The journal made the record at `at` durable: one `Persisted` for
+    /// The journal made the record at `at` durable, one `Persisted` for
     /// each `Persist`, in order. One answering a write a `PersistState` has
-    /// made durable since tells nothing. A backup acknowledges; a primary
-    /// counts its own copy.
+    /// made durable since tells nothing. A backup acknowledges, and a
+    /// primary counts its own copy.
     pub(super) fn persisted(&mut self, at: u64, out: &mut Vec<Output>) {
         self.writes.taken = self.writes.taken.saturating_add(1);
         let stale = self.writes.taken <= self.writes.synced;
@@ -241,12 +241,12 @@ impl Vr {
 
     /// The timer. A primary sends its heartbeat. A backup counts how long
     /// it has not heard from its primary, and a replica how long its view
-    /// change or state transfer has lasted: past the timeout, it starts a
-    /// view change to the next view [VRR §4.2]: "A view change may not
-    /// succeed, e.g., because the new primary fails. In this case the
-    /// replicas will start a further view change". Meanwhile, at each
-    /// heartbeat, it sends again what it is waiting on an answer to; a
-    /// replica recovering its RECOVERY, and nothing else.
+    /// change or state transfer has lasted. Past the timeout, it starts a
+    /// view change to the next view. "A view change may not succeed, e.g.,
+    /// because the new primary fails. In this case the replicas will start
+    /// a further view change" [VRR §4.2]. Meanwhile, at each heartbeat, it
+    /// sends again what it is waiting on an answer to. A replica recovering
+    /// sends its RECOVERY, and nothing else.
     pub(super) fn tick(&mut self, out: &mut Vec<Output>) {
         self.timers.now = self.timers.now.saturating_add(1);
         self.timers.beat = self.timers.beat.saturating_add(1);
@@ -278,9 +278,9 @@ impl Vr {
         if self.timers.heard >= self.options.view_timeout_ticks {
             // \[DESIGN\] A replica behind its epoch, its log not reaching the
             // mark the epoch began at, starts no view change, nor takes
-            // part in one (`view_change.rs`, `notice`): it asks every other
-            // member for the state, as any normal in the view answers [VRR
-            // §5.2], and learns a later view from them.
+            // part in one (`vr/view_change.rs`, `notice`). It asks every
+            // other member for the state, as any normal in the view answers
+            // [VRR §5.2], and learns a later view from them.
             if self.behind_epoch() {
                 self.timers.heard = 0;
                 self.asked = None;
@@ -314,11 +314,11 @@ impl Vr {
         let commit = Message::Commit(Commit { view: self.view, number: self.commit, beat: self.beat_now() });
         for backup in self.others() {
             // A backup heard nothing from holds the log the view began
-            // with, as STARTVIEW gave it: the records after are sent
+            // with, as STARTVIEW gave it. The records after are sent
             // again, as a PREPARE lost is never sent otherwise.
             let acked = self.lead.acked.get(&backup).copied().unwrap_or(self.lead.inherited);
             // Behind what is retained, a backup learns the commit-number and
-            // asks for the state (`transfer.rs`).
+            // asks for the state (`vr/transfer.rs`).
             if acked < self.op() && acked >= self.log.first() {
                 self.resend(backup, acked, out);
             }
@@ -340,8 +340,8 @@ impl Vr {
     }
 
     /// The primary of a view begins to serve, its database to append, once
-    /// the log it took over is committed and delivered; not again in an
-    /// epoch it reconfigured out of (`vr/reconfigure.rs`).
+    /// the log it took over is committed and delivered. It does not serve
+    /// again in an epoch it reconfigured out of (`vr/reconfigure.rs`).
     pub(super) fn serve(&mut self, out: &mut Vec<Output>) {
         let inherited = self.lead.inherited;
         let ready = self.commit >= inherited && self.applied >= inherited && !self.reopening;
@@ -355,15 +355,14 @@ impl Vr {
         }
     }
 
-    /// A serving primary leaves its service: its records not committed are
-    /// in doubt, and its database, deposed, opens again from its last
-    /// checkpoint; its driver then tells where it holds the log
-    /// (`opened`).
+    /// A serving primary leaves its service. Its records not committed are
+    /// in doubt, and its database, deposed, opens again from its files. Its
+    /// driver then tells where it holds the log (`opened`).
     pub(super) fn depose(&mut self, out: &mut Vec<Output>) {
         if self.lead.serving {
             self.lead.serving = false;
             // Not served again until the database, opened again, tells
-            // where it holds the log: what it held before is forgotten.
+            // where it holds the log, as what it held before is forgotten.
             self.reopening = true;
             out.push(Output::Role(Role::Backup));
             self.in_doubt.append(&mut self.own);
@@ -371,15 +370,15 @@ impl Vr {
     }
 
     /// \[EXTENSION\] Its database, opened from its files, holds the log
-    /// through `at`, every record of it committed (RULES.md D57): delivery
-    /// resumes after it, of what is committed and durable here. [VRR §5.1]
-    /// has a recovering replica's application state tell the log prefix
-    /// "captured on disk", "so that we obtain all the requests after that
-    /// point, and so that we avoid rerunning operations that ran before the
-    /// node failed"; its journal intact, it tells only itself. The view it
-    /// is in is reported, for the operator, who learns of a view entered
-    /// by a change as it happens and of the first, or the one a restart
-    /// resumes, here.
+    /// through `at`, every record of it committed (RULES.md D57, D1413).
+    /// Delivery resumes after it, of what is committed and durable here.
+    /// [VRR §5.1] has a recovering replica's application state tell the log
+    /// prefix "captured on disk", "so that we obtain all the requests after
+    /// that point, and so that we avoid rerunning operations that ran
+    /// before the node failed". With its journal intact, it tells only
+    /// itself. The view it is in is reported for the operator, who learns
+    /// of a view entered by a change as it happens, and here of the first
+    /// or the one a restart resumes.
     pub(super) fn opened(&mut self, at: u64, out: &mut Vec<Output>) {
         self.delivered = at;
         self.applied = at;
@@ -388,7 +387,7 @@ impl Vr {
             return self.begin_recovery(out);
         }
         if at > self.op() {
-            // \[DESIGN\] The database holds more than the log: a state
+            // \[DESIGN\] The database holds more than the log, from a state
             // transfer it took whose journal writes a crash lost. What
             // it holds is committed, so the log is let go through it, and
             // the log after it fetched (RULES.md D57).
@@ -402,7 +401,7 @@ impl Vr {
                 self.source = None;
             }
         }
-        // What the database holds is committed: known so here, as the
+        // What the database holds is committed. It is known so here, as the
         // journal tells only what was let go.
         self.commit = self.commit.max(at.min(self.op()));
         if self.unwritten {
@@ -410,18 +409,18 @@ impl Vr {
         }
         out.push(Output::Epoch { epoch: self.epoch, configuration: self.configuration.clone() });
         if self.status == Status::Removed {
-            // Removed before, as its state says: its database, opened again,
-            // is retired again.
+            // Removed before, as its state says, so its database, opened
+            // again, is retired again.
             out.push(Output::Retire);
             out.push(Output::Event(ReplicaEvent::Removed));
             return;
         }
         out.push(Output::Event(ReplicaEvent::ViewChanged { view: self.view, primary: self.primary_of(self.view) }));
         if at < self.log.first() {
-            // \[DESIGN\] The database holds less than the window begins at:
-            // the journal was retained past it, by a state transfer whose
+            // \[DESIGN\] The database holds less than the window begins at.
+            // The journal was retained past it, by a state transfer whose
             // import a crash lost, or a checkpoint whose files it lost, so
-            // the records between are gone from here; it fetches the state
+            // the records between are gone from here. It fetches the state
             // of the primary of its view, or of another member if that is
             // this replica, before it takes part (RULES.md D57).
             let primary = self.primary_of(self.view);
@@ -435,9 +434,9 @@ impl Vr {
         }
         self.deliver(out);
         if self.status == Status::ViewChange && self.is_primary() && self.normal_view == self.view {
-            // The primary of its view, made again from its journal: it
-            // waits for the next view, which it starts at once, never
-            // completing its own again (RULES.md D57).
+            // The primary of its view, made again from its journal, waits
+            // for the next view. It starts that at once, never completing
+            // its own again (RULES.md D57).
             self.start_view_change(self.view.saturating_add(1), out);
         }
     }

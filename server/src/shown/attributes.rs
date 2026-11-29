@@ -1,8 +1,7 @@
-//! \[DESIGN\] INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES (RULES.md D191):
-//! each attribute each connection's client gave in Hello, by the
-//! connection's number, its rows the database's owner's alone, as
-//! CONNECTIONS' are. The attribute `application` is shown in CONNECTIONS
-//! too.
+//! \[DESIGN\] INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES (RULES.md D191). It
+//! has each attribute each connection's client gave in Hello, by the
+//! connection's number. Its rows are the database's owner's alone. The
+//! attribute `application` is shown in CONNECTIONS too.
 
 use std::sync::Arc;
 
@@ -15,11 +14,11 @@ use turborel_protocol::{Attributes, MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE};
 
 use super::{Shown, count, counted, text};
 
-/// \[DESIGN\] The attribute whose value CONNECTIONS shows as APPLICATION:
+/// \[DESIGN\] The attribute whose value CONNECTIONS shows as APPLICATION,
 /// the program its client names itself.
 pub(crate) const APPLICATION: &str = "application";
-/// The characters of a column of attribute values: as many as the bytes
-/// of the longest value taken, which no value's characters pass.
+/// The characters of a column of attribute values. They are as many as the
+/// bytes of the longest value taken, which no value's characters pass.
 pub(crate) fn value_length() -> u32 {
     u32::try_from(MAX_ATTRIBUTE_VALUE).unwrap_or(u32::MAX)
 }

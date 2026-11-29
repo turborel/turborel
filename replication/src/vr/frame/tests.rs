@@ -1,7 +1,6 @@
-//! Unit tests: each of VR's messages as a frame, and its state as a
-//! journal keeps it, read back as written; each cut short at any byte, of
-//! no tag, or of a log not its numbers', refused (RULES.md D57, R-TEST-1,
-//! R-TEST-2).
+//! Unit tests of VR's messages as frames, and its state as a journal keeps
+//! it, each read back as written. Each cut short at any byte, of no tag, or
+//! of a log not its numbers', is refused (RULES.md D57, R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::Member;
@@ -77,7 +76,7 @@ fn every_message() -> Vec<Message> {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4, §5.2, §7]: each message as
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4, §5.2, §7]. Each message as
 /// a frame is read back as written, with the epoch it was sent in, and
 /// named by [VRR]'s name.
 #[test]
@@ -91,7 +90,7 @@ fn each_message_is_read_as_written() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a frame of each message cut
+/// Verifies: [DESIGN] RULES.md D57 robustness. A frame of each message cut
 /// short at any byte, or followed by one more, is refused as a malformed
 /// frame received, never read as another.
 #[test]
@@ -107,7 +106,7 @@ fn each_frame_cut_short_is_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a frame of no tag, a flag
+/// Verifies: [DESIGN] RULES.md D57 robustness. A frame of no tag, a flag
 /// neither 0 nor 1, a log whose length is not its op-number's distance
 /// from the position before it, or a mark outside its log, is refused.
 #[test]
@@ -129,7 +128,7 @@ fn a_frame_of_wrong_numbers_is_refused() {
     assert!(Message::decode(&view(6, Marks::from([(7, mark())]))).is_err(), "a mark past the log");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: VR's state as a journal keeps it
+/// Verifies: [EXTENSION] RULES.md D57. VR's state as a journal keeps it
 /// is read back as written; one of another format, cut short, followed
 /// by more, or of a normal view after its view is refused as corrupt.
 #[test]

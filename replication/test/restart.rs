@@ -21,7 +21,7 @@ use turborel_test_support::replication::configuration;
 
 use crate::common::options;
 
-/// A transport of a group of one: it sends nothing.
+/// A transport of a group of one. It sends nothing.
 struct Alone;
 
 impl Transport for Alone {
@@ -86,7 +86,8 @@ fn alone(log: &Arc<Watched>) -> (Arc<Driver>, Database, turborel::threads::JobHa
     (driver, db, job)
 }
 
-/// Runs `db`'s jobs, `job` asked for, until `done` or two seconds pass.
+/// Runs `db`'s jobs, `job` asked for, until `done` or 2000 tries pass, a
+/// millisecond apart.
 fn run_until(db: &Database, job: turborel::threads::JobHandle, done: &dyn Fn() -> bool) -> bool {
     for _ in 0_u32..2000_u32 {
         if done() {
@@ -100,14 +101,15 @@ fn run_until(db: &Database, job: turborel::threads::JobHandle, done: &dyn Fn() -
     done()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D57, D1429 regression, issue 72: a
-/// replica whose journal could not be written, as a full disk refuses, was
-/// halted for good, its job failing each turn after the disk had room
-/// again, until its node was started again. Now its job starts it again
-/// in place from its files: its journal opened again, its consensus made
-/// from what that holds, its database opened again holding what was
-/// committed. It serves again, the commit that failed not kept, and takes
-/// commits again.
+/// Verifies: [DESIGN] RULES.md D25, D57, D1429. A replica whose journal
+/// could not be written is started again in place from its files by its
+/// job. Its journal is opened again, its consensus made from what that
+/// holds, and its database opened again holding what was committed. It
+/// serves again, the commit that failed not kept, and takes commits again.
+/// Regression test (R-TEST-7). A replica whose journal could not be
+/// written, as a full disk refuses, was halted for good. Its job failed
+/// each turn after the disk had room again, until its node was started
+/// again.
 #[test]
 fn a_replica_whose_journal_failed_serves_again_once_it_writes() {
     let log = Arc::new(Watched::default());

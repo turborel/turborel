@@ -1,9 +1,10 @@
-//! \[EXTENSION\] What a replica shows of its group (RULES.md D57):
-//! INFORMATION_SCHEMA.REPLICAS, a row a member, to the database's owner:
-//! its number and address, whether it is this node, its role in the view
-//! this node knows, the view's number, whether this node's link to it is up, and
-//! how long ago a frame from it arrived. The transport and the driver's
-//! watch keep what it shows (`Links`).
+//! \[EXTENSION\] What a replica shows of its group (RULES.md D57). It is
+//! INFORMATION_SCHEMA.REPLICAS, a row a member, shown to the database's
+//! owner. A row holds the member's number and address, whether it is this
+//! node, its role in the view this node knows, and the view's number. It
+//! holds whether this node's link to it is up, and how long ago a frame
+//! from it arrived. The transport and the driver's watch keep what it shows
+//! (`Links`).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -30,12 +31,14 @@ struct Link {
     heard: Option<Instant>,
 }
 
-/// What a replica knows of its group: its members and links, the epoch
+/// What a replica knows of its group, its members and links, the epoch
 /// and the view.
 pub struct Links {
+    /// This node's number.
     me: ReplicaId,
     /// The members of the epoch, each at its address.
     members: Mutex<Vec<(ReplicaId, String)>>,
+    /// Each member's link, as this node last saw it.
     known: Mutex<BTreeMap<ReplicaId, Link>>,
     /// The epoch this node is in.
     epoch: Mutex<u64>,
@@ -83,9 +86,9 @@ impl Links {
 }
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.REPLICAS, of the node's links and
-/// driver: this node shown PRIMARY only while it serves as the primary
-/// with its reads confirmed (RULES.md D1417), else UNKNOWN, whatever view
-/// it knows.
+/// driver. This node is shown PRIMARY only while it serves as the primary
+/// with its reads confirmed (RULES.md D1417), and otherwise UNKNOWN,
+/// whatever view it knows.
 pub struct Replicas(pub(super) Arc<Links>, pub(super) Arc<Driver>);
 
 impl SystemTable for Replicas {
@@ -135,9 +138,10 @@ impl SystemTable for Replicas {
     }
 }
 
-/// A member's role, as the view this node knows names it: none known,
-/// UNKNOWN; its primary or not; this node, the primary, UNKNOWN too unless
-/// it serves with its reads `confirmed` (RULES.md D1417).
+/// A member's role, as the view this node knows names it. It is UNKNOWN
+/// if no view is known, and otherwise PRIMARY or BACKUP. This node, as the
+/// primary, is UNKNOWN too unless it serves with its reads `confirmed`
+/// (RULES.md D1417).
 fn role_of(primary: Option<bool>, confirmed: bool) -> &'static str {
     match (primary, confirmed) {
         (Some(true), true) => "PRIMARY",

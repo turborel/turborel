@@ -1,9 +1,9 @@
-//! A replicated group's servers (RULES.md D201, D206, D57): a connection
+//! A replicated group's servers (RULES.md D201, D206, D57). A connection
 //! asking for a read-only server lands on a replica following the group,
-//! one asking for a read-write server on its primary, the role each
-//! session told by its session status, or read from
-//! INFORMATION_SCHEMA.REPLICAS without it, and a pool of read-only
-//! settings handing out the replica's connections.
+//! and one asking for a read-write server on its primary. Each session is
+//! told the role by its session status, or reads it from
+//! INFORMATION_SCHEMA.REPLICAS without it. A pool of read-only settings
+//! hands out the replica's connections.
 
 use std::net::TcpStream;
 use turborel::db::Database;
@@ -42,10 +42,11 @@ fn populate(db: &Database) -> Result<(), Code> {
 
 /// Whether a connection that reached `target` reached `server`.
 fn reached(target: Option<&Target>, server: &Running) -> bool {
-    matches!(target, Some(Target::Tcp(at)) if *at == server.address)
+    let Some(Target::Tcp(at)) = target else { return false };
+    *at == server.address
 }
 
-/// Asserts what the settings of `uri` reach, the primary at `primary` and
+/// Asserts where settings of a role reach, the primary at `primary` and
 /// the replica at `replica` each listed first once.
 fn targets_land(primary: &Running, replica: &Running) {
     let (p, r) = (primary.address, replica.address);
@@ -81,17 +82,17 @@ fn pool_reads_the_replica(primary: &Running, replica: &Running) {
     assert_eq!(pool.counts().unwrap(), (2, 2), "both given back, kept");
 }
 
-/// Verifies: [DESIGN] RULES.md D201, D206, D57: of a group of three over
-/// TCP, a server of its primary and one of a backup following it. Settings
-/// asking for a read-write server pass the replica listed first and
-/// connect to the primary, whose role the session is told is read-write;
-/// asking for a read-only server they pass the primary listed first and
-/// connect to the replica, read-only, which serves the rows committed and
-/// refuses a change (SQLCODE -917). A user not the owner is told the
-/// replica's role by its session status too, and kept; without status,
-/// it asks REPLICAS, whose row it cannot see, so the role is unknown.
-/// A pool of read-only settings hands out the replica's connections, and
-/// again as they come back reset.
+/// Verifies: [DESIGN] RULES.md D201, D206, D57. A group of three runs over
+/// TCP, with a server on its primary and one on a backup following it.
+/// Settings asking for a read-write server pass the replica listed first
+/// and connect to the primary, whose role the session is told is
+/// read-write. Settings asking for a read-only server pass the primary
+/// listed first and connect to the replica. It is read-only, serves the
+/// rows committed and refuses a change (SQLCODE -917). A user not the
+/// owner is told the replica's role by its session status too, and kept.
+/// Without status, it asks REPLICAS, whose row it cannot see, so the role
+/// is unknown. A pool of read-only settings hands out the replica's
+/// connections, and again as they come back reset.
 #[test]
 fn targets_find_the_primary_and_a_replica() {
     let scratch = Scratch::new("client-replicas");

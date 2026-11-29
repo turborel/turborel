@@ -13,8 +13,8 @@ use turborel::db::Database;
 use crate::client::{Connect, Failed};
 use crate::harness::{Bench, Case, note};
 use crate::measure::{Totals, on_threads, statement_rows, statements};
-use crate::sysbench::{Script, Terminal};
-use crate::sysbench_load;
+use crate::scripted::{Script, Terminal};
+use crate::scripted_load;
 
 /// The user, and schema, the workloads run as.
 pub const USER: &str = "SBTEST";
@@ -22,7 +22,7 @@ pub const USER: &str = "SBTEST";
 /// Creates the schema in `db` and loads its tables of `rows` rows.
 pub fn build(db: &Database, rows: i64) {
     db.schema(&format!("CREATE SCHEMA AUTHORIZATION {USER}")).unwrap();
-    sysbench_load::load(&db.session(USER), rows);
+    scripted_load::load(&db.session(USER), rows);
 }
 
 /// Measures `script` on `threads` terminals of `connect`, on tables of

@@ -1,5 +1,6 @@
 //! Users managed by `turboreld --dir PATH user ...`, on a database no
-//! server holds; then served, clients proving themselves by password.
+//! server holds. The database is then served, clients proving themselves
+//! by password.
 
 use std::io::Cursor;
 use std::path::Path;
@@ -26,8 +27,8 @@ fn config(line: &str) -> Config {
     }
 }
 
-/// Runs `command` on the database in `dir`, `input` its standard input:
-/// what it wrote, or why it failed.
+/// Runs `command` on the database in `dir`, `input` its standard input. It
+/// returns what it wrote, or why it failed.
 fn user(dir: &Path, command: &UserCommand, input: &str) -> Result<String, String> {
     let config = config(&format!("--dir {} --set SERVER.PASSWORD_ITERATIONS=10000", dir.display()));
     let mut out = Vec::new();
@@ -35,13 +36,13 @@ fn user(dir: &Path, command: &UserCommand, input: &str) -> Result<String, String
     Ok(String::from_utf8(out).unwrap())
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43:
-/// an operator adds users, each name an identifier, its password read from
-/// standard input, the first made the owner; lists them, the owner
-/// marked; gives one a new password, makes another the owner, and drops
-/// one; each kept with the database. Refused, saying why: a user twice, one
-/// not there, the owner dropped, a name not an identifier, no password,
-/// and a database kept nowhere.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4]; [DESIGN] RULES.md D43.
+/// An operator adds users, each name an identifier, its password read from
+/// standard input, the first made the owner. They list them, the owner
+/// marked. They give one a new password, make another the owner, and drop
+/// one, each change kept with the database. A user added twice, one not
+/// there, the owner dropped, a name not an identifier, no password, and a
+/// database kept nowhere are refused, saying why.
 #[test]
 fn an_operator_manages_users() {
     let scratch = Scratch::new("turboreld-users");
@@ -65,7 +66,7 @@ fn an_operator_manages_users() {
     assert!(refused.contains("--dir"), "{refused}");
 }
 
-/// Verifies: [DESIGN] RULES.md D43: the verifiers a server makes, of the
+/// Verifies: [DESIGN] RULES.md D43. The verifiers a server makes, of the
 /// users SQL creates, take the iterations SERVER.PASSWORD_ITERATIONS is
 /// set to on its command line, over what the database keeps, as an
 /// operator's do.
@@ -103,9 +104,9 @@ fn a_verifier_takes_the_iterations_set_as_it_starts() {
     db.close().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D43: `--memory --owner NAME` makes
+/// Verifies: [DESIGN] RULES.md D36, D43. `--memory --owner NAME` makes
 /// NAME, of the password read before the server starts, the first user
-/// and owner of a database kept nowhere, as it is served: it proves
+/// and owner of a database kept nowhere, as it is served. NAME proves
 /// itself by that password, sets the database's settings and manages
 /// users in SQL, who prove themselves by password or SCRAM-SHA-256.
 /// Without the password read, the server does not start.
@@ -142,11 +143,11 @@ fn a_database_kept_nowhere_is_given_its_owner() {
     thread.join().unwrap().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D43: a database whose users an operator
-/// added is served: with SERVER.TRUST_LOCAL OFF, its default, a client proves
-/// itself by its password over a Unix socket or named pipe, and trust is not served
-/// (SQLSTATE 28000).
-/// User commands are refused on a database a server holds.
+/// Verifies: [DESIGN] RULES.md D43. A database whose users an operator
+/// added is served. With SERVER.TRUST_LOCAL OFF, its default, a client
+/// proves itself by its password over a Unix socket or named pipe, and
+/// trust is not served (SQLSTATE 28000). User commands are refused on a
+/// database a server holds.
 #[cfg(any(unix, windows))]
 #[test]
 fn users_an_operator_added_connect_by_password() {

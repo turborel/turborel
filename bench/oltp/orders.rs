@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use turborel::value::Value;
 
 use crate::client::{Client, Failed};
+use crate::orders_load::{C_LAST, CUSTOMERS, DISTRICTS, ITEMS, int};
 use crate::random::{Random, last_name};
-use crate::tpcc_load::{C_LAST, CUSTOMERS, DISTRICTS, ITEMS, int};
 
 /// The transaction types, in the order they are reported.
 pub const TYPES: [&str; 5] = ["New Order", "Payment", "Delivery", "Stock Level", "Order Status"];

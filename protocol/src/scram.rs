@@ -1,9 +1,9 @@
 //! \[DESIGN\] SCRAM-SHA-256 and SCRAM-SHA-256-PLUS (RFC 5802, RFC 7677;
-//! RULES.md D43), with the feature `scram`: a challenge and response by
-//! which a client proves it knows a user's password, and the server that
-//! it knows the user's verifier, the password never sent. Both sides'
+//! RULES.md D43), with the feature `scram`. It is a challenge and response
+//! by which a client proves it knows a user's password, and the server
+//! that it knows the user's verifier, the password never sent. Both sides'
 //! messages and keys are here, so the client and the server share one
-//! implementation; the cryptography is aws-lc-rs's (D26).
+//! implementation. The cryptography is aws-lc-rs's (D26).
 //!
 //! ```text
 //! client-first:  <GS2 header>n=<user>,r=<client nonce>
@@ -23,20 +23,20 @@
 //! ```
 //!
 //! The server keeps StoredKey and ServerKey, never SaltedPassword, which
-//! would let whoever reads it log in. The channel is bound (`Channel`) by
-//! one of two types, which both sides of a TLS connection know:
-//! `tls-exporter` [RFC 9266 §2], keying material the connection exports
-//! (`EXPORTER_LABEL`), the GS2 header `p=tls-exporter`; or
-//! `tls-server-end-point` [RFC 5929 §4], the hash of the server's
-//! certificate (`end_point`), the header `p=tls-server-end-point`; each of
-//! SCRAM-SHA-256-PLUS. `n` is of a client binding none; `y` of one that
-//! could, but sees the server offer none. Another binding type, or another
-//! identity to act as, `a=`, is refused, as is a message with extensions.
-//! The protocol's Hello names the user authenticated; the `n=` of
-//! client-first is read and left aside, as it is part of AuthMessage. A
-//! password is taken as its UTF-8
-//! bytes, without SASLprep [RFC 5802 §2.2]: the same on both sides here,
-//! and the same of an ASCII password as SASLprep's.
+//! would let whoever reads it log in. Under SCRAM-SHA-256-PLUS the channel
+//! is bound (`Channel`) by one of two types, which both sides of a TLS
+//! connection know. One is `tls-exporter` [RFC 9266 §2], keying material
+//! the connection exports (`EXPORTER_LABEL`), with the GS2 header
+//! `p=tls-exporter`. The other is `tls-server-end-point` [RFC 5929 §4],
+//! the hash of the server's certificate (`end_point`), with the header
+//! `p=tls-server-end-point`. The header `n` is of a client binding none,
+//! and `y` of one that could but sees the server offer none. Another
+//! binding type, or another identity to act as, `a=`, is refused, as is a
+//! message with extensions. The protocol's Hello names the user
+//! authenticated. The `n=` of client-first is read and left aside, as it
+//! is part of AuthMessage. A password is taken as its UTF-8 bytes, without
+//! SASLprep [RFC 5802 §2.2]. That is the same on both sides here, and the
+//! same of an ASCII password as SASLprep's.
 
 mod base64;
 mod binding;
@@ -54,13 +54,13 @@ pub const MECHANISM: &str = "scram-sha-256";
 /// The name of the mechanism bound to its channel [RFC 5802 §4, RFC 7677
 /// §3], as a client asks for it.
 pub const MECHANISM_PLUS: &str = "scram-sha-256-plus";
-/// The bytes of a key, a proof or a signature: SHA-256's.
+/// The bytes of a key, a proof or a signature, as SHA-256 makes them.
 pub const KEY_BYTES: usize = 32;
-/// \[DESIGN\] The random bytes of a nonce: 144 bits, in 24 characters of
-/// base 64, too many to guess or meet again.
+/// \[DESIGN\] The random bytes of a nonce. Its 144 bits, in 24 characters
+/// of base 64, are too many to guess or meet again.
 pub const NONCE_BYTES: usize = 18;
 /// \[DESIGN\] The GS2 header of a client without channel binding [RFC
-/// 5802 §7]; its base 64 is the `c=` of client-final.
+/// 5802 §7]. Its base 64 is the `c=` of client-final.
 const GS2_NONE: &str = "n,,";
 /// \[DESIGN\] The GS2 header of a client that could bind the channel, but
 /// believes the server cannot [RFC 5802 §6].
@@ -71,28 +71,29 @@ const GS2_END_POINT: &str = "p=tls-server-end-point,,";
 /// \[DESIGN\] The GS2 header of a client binding the channel by
 /// `tls-exporter` [RFC 5802 §7, RFC 9266 §2].
 const GS2_EXPORTER: &str = "p=tls-exporter,,";
-/// The label of the keying material `tls-exporter` binds: "the ASCII
-/// string \"EXPORTER-Channel-Binding\" with no terminating NUL", its
-/// context the zero-length string [RFC 9266 §2].
+/// The label of the keying material `tls-exporter` binds, "the ASCII
+/// string \"EXPORTER-Channel-Binding\" with no terminating NUL". Its
+/// context is the zero-length string [RFC 9266 §2].
 pub const EXPORTER_LABEL: &[u8] = b"EXPORTER-Channel-Binding";
-/// The bytes of the keying material `tls-exporter` binds: "32 bytes"
+/// The bytes of the keying material `tls-exporter` binds, "32 bytes"
 /// [RFC 9266 §2].
 pub const EXPORTER_BYTES: usize = 32;
 
-/// \[DESIGN\] The channel binding of an exchange [RFC 5802 §6, §7]: the
-/// flag of its GS2 header, and the data it binds.
+/// \[DESIGN\] The channel binding of an exchange [RFC 5802 §6, §7]. It is
+/// the flag of its GS2 header, and the data it binds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Channel {
-    /// `n`: none, the client binding no channel, as over a Unix socket.
+    /// `n`, no binding, the client binding no channel, as over a Unix socket.
     Unbound,
-    /// `y`: none, the client able to bind one, but the server offering
+    /// `y`, no binding, the client able to bind one but the server offering
     /// none on this connection.
     Unoffered,
-    /// `p=tls-server-end-point`: bound to the server's certificate, of
-    /// this hash (`end_point`). Not a secret [RFC 5929 §4.2].
+    /// `p=tls-server-end-point`, bound to the server's certificate, of
+    /// this hash (`end_point`). The hash is not a secret [RFC 5929 §4.2].
     EndPoint(Vec<u8>),
-    /// `p=tls-exporter`: bound to the TLS connection itself, by the keying
-    /// material it exports of `EXPORTER_LABEL` [RFC 9266 §2]; TLS 1.3's.
+    /// `p=tls-exporter`, bound to the TLS connection itself, by the keying
+    /// material it exports of `EXPORTER_LABEL` [RFC 9266 §2]. Only TLS 1.3
+    /// has it.
     Exporter(Vec<u8>),
 }
 
@@ -107,8 +108,8 @@ impl Channel {
         }
     }
 
-    /// cbind-input: its GS2 header, then the data it binds [RFC 5802 §7],
-    /// whose base 64 is the `c=` of client-final.
+    /// Its cbind-input, its GS2 header and then the data it binds [RFC 5802
+    /// §7], whose base 64 is the `c=` of client-final.
     fn input(&self) -> Vec<u8> {
         let mut input = self.header().as_bytes().to_vec();
         match self {
@@ -126,7 +127,7 @@ const SERVER_KEY: &[u8] = b"Server Key";
 /// A key, a proof or a signature.
 pub type Key = [u8; KEY_BYTES];
 
-/// A refusal of the exchange: credentials refused (SQLSTATE 28000).
+/// A refusal of the exchange, its credentials refused (SQLSTATE 28000).
 fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Connection, format!("[DESIGN] SCRAM: {why}")).with_state(SqlState::INVALID_AUTHORIZATION)
 }
@@ -145,18 +146,18 @@ fn xor(a: &Key, b: &Key) -> Key {
     std::array::from_fn(|i| a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0))
 }
 
-/// SaltedPassword: `password` hashed with `salt`, `iterations` times, as
-/// Hi of RFC 5802 §2.2 is PBKDF2-HMAC-SHA-256 of one block.
+/// SaltedPassword, `password` hashed with `salt`, `iterations` times. Hi
+/// of RFC 5802 §2.2 is PBKDF2-HMAC-SHA-256 of one block.
 pub fn salted_password(password: &str, salt: &[u8], iterations: NonZeroU32) -> Key {
     let mut salted = [0_u8; KEY_BYTES];
     pbkdf2::derive(pbkdf2::PBKDF2_HMAC_SHA256, iterations, salt, password.as_bytes(), &mut salted);
     salted
 }
 
-/// What a server keeps of a password: StoredKey and ServerKey.
+/// What a server keeps of a password, StoredKey and ServerKey.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Keys {
-    /// StoredKey: SHA-256 of ClientKey.
+    /// StoredKey, SHA-256 of ClientKey.
     pub stored: Key,
     /// ServerKey.
     pub server: Key,
@@ -175,14 +176,14 @@ impl Keys {
         Keys { stored: sha256(&hmac(salted, CLIENT_KEY)), server: hmac(salted, SERVER_KEY) }
     }
 
-    /// Whether `salted` is the SaltedPassword these are of: compared in
+    /// Whether `salted` is the SaltedPassword these are of, compared in
     /// constant time.
     pub fn match_salted(&self, salted: &Key) -> bool {
         constant_time::verify_slices_are_equal(&Keys::of(salted).stored, &self.stored).is_ok()
     }
 }
 
-/// A new nonce, of the system's randomness: printable, without a comma.
+/// A new nonce, of the system's randomness, printable and without a comma.
 ///
 /// # Errors
 ///
@@ -201,12 +202,12 @@ fn attribute(field: Option<&str>, name: char) -> Result<&str> {
         .ok_or_else(|| refused(&format!("the attribute {name} was expected, not {text}")))
 }
 
-/// Whether `nonce` is one: printable ASCII but the comma [RFC 5802 §7].
+/// Whether `nonce` is one, printable ASCII but the comma [RFC 5802 §7].
 fn is_nonce(nonce: &str) -> bool {
     !nonce.is_empty() && nonce.bytes().all(|b| (0x21..=0x7e).contains(&b) && b != b',')
 }
 
-/// `user` as a saslname: `=` and `,` written `=3D` and `=2C` [RFC 5802 §5.1].
+/// `user` as a saslname, `=` and `,` written `=3D` and `=2C` [RFC 5802 §5.1].
 fn saslname(user: &str) -> String {
     user.replace('=', "=3D").replace(',', "=2C")
 }

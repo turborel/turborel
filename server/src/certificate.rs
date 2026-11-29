@@ -1,12 +1,12 @@
-//! \[DESIGN\] The mechanism `certificate` (RULES.md D42, D43): a client
+//! \[DESIGN\] The mechanism `certificate` (RULES.md D42, D43). A client
 //! proves who it is by the certificate it presented over TLS, which TLS
 //! verified against the authorities of SERVER.TLS_CLIENT_CA. The
 //! certificate is the user's if the common name of its subject, read as an
 //! `<identifier>` as a user's name is [ISO/IEC 9075:1992 §5.4], is the
-//! user named, and the user is one of the database's: so `CN=ann` logs in
+//! user named, and the user is one of the database's. So `CN=ann` logs in
 //! as ANN. One name, compared whole, is the simplest mapping that cannot
-//! be stretched: whoever the authorities certify as ANN may log in as ANN,
-//! and no one else by that certificate.
+//! be stretched. Whoever the authorities certify as ANN may log in as ANN,
+//! and no one else may by that certificate.
 
 use turborel::db::Database;
 
@@ -37,8 +37,8 @@ impl Authenticator for Certificate {
     }
 }
 
-/// An exchange of `Certificate`: the user named, and its certificate's
-/// common name, if one was presented and verified.
+/// An exchange of `Certificate`. It holds the user named, and its
+/// certificate's common name, if one was presented and verified.
 struct Presented {
     db: Database,
     user: String,
@@ -62,10 +62,10 @@ impl Exchange for Presented {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D43: a certificate's common name read as
-    /// an identifier names the user, who must be one: `ann` is ANN; another
-    /// name, a name no identifier, a user not there, or no certificate are
-    /// refused.
+    /// Verifies: [DESIGN] RULES.md D43. A certificate's common name read as
+    /// an identifier names the user, who must be one, so `ann` is ANN.
+    /// Another name, a name that is no identifier, a user not there, or no
+    /// certificate are refused.
     #[test]
     fn a_certificate_names_its_user() {
         let db = Database::new();

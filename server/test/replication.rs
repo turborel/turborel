@@ -1,9 +1,9 @@
-//! A replica group of nodes in one process (RULES.md D57): each a
+//! A replica group of nodes in one process (RULES.md D57). Each is a
 //! database kept in files, prepared as its settings say, opened to follow
 //! and started on the server's runtime, linked to the others over TCP
-//! with mutual TLS. The first member serves view 0; what it commits the
-//! backups hold; INFORMATION_SCHEMA.REPLICAS shows the group; its node
-//! stopped, another serves; opened again from its files, it rejoins.
+//! with mutual TLS. The first member serves view 0, and the backups hold
+//! what it commits. INFORMATION_SCHEMA.REPLICAS shows the group. Its node
+//! stopped, another serves. Opened again from its files, it rejoins.
 
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -53,7 +53,7 @@ static NEXT_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::n
 /// listener of the test's until its node starts (`start`).
 static HELD: std::sync::Mutex<Vec<TcpListener>> = std::sync::Mutex::new(Vec::new());
 
-/// Ports free now, one for each member: tried in turn from a place of
+/// Ports free now, one for each member. They are tried in turn from a place of
 /// this process's below the system's own range, each never given twice in
 /// the process, and held until its node starts, so no other test, nor
 /// another test process, takes a member's port before its node listens.
@@ -141,7 +141,7 @@ impl Node {
 }
 
 /// The node of `nodes` serving as primary, once one does and its writes
-/// commit: a schema of `name` and a number made there.
+/// commit, a schema of `name` and a number made there.
 fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
     let (mut found, mut tried) = (None, 0_u32);
     assert!(
@@ -158,7 +158,7 @@ fn primary<'a>(nodes: &'a [Node], name: &str) -> &'a Node {
 
 /// Does `work` on the node of `nodes` serving as primary, again on the
 /// one serving if a view change deposed it meanwhile (SQLCODE -917),
-/// until it is done: the node it was done on.
+/// until it is done. It returns the node it was done on.
 pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), Code>) -> &Node {
     let mut done = None;
     assert!(
@@ -179,15 +179,14 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
     done.unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: three nodes over TCP with mutual
-/// TLS: one serves, its view told `serving` and `view_changed`, its
-/// links to the others up, told `connected`; the rows it commits reach
-/// the backups, which serve reads and refuse writes (SQLCODE -917);
+/// Verifies: [EXTENSION] RULES.md D57. Three nodes over TCP with mutual
+/// TLS. One serves, its view told `serving` and `view_changed`, its links
+/// to the others up, told `connected`. The rows it commits reach the
+/// backups, which serve reads and refuse writes (SQLCODE -917).
 /// INFORMATION_SCHEMA.REPLICAS shows the owner each member, this node,
-/// the primary, the view and the links; the transport keeps its
-/// contract. The primary stopped, a backup serves the next view and
-/// commits; the one stopped, opened again from its files, follows and
-/// holds every row.
+/// the primary, the view and the links. The transport keeps its contract.
+/// The primary stopped, a backup serves the next view and commits. The one
+/// stopped, opened again from its files, follows and holds every row.
 #[test]
 fn nodes_replicate_over_tcp_with_mutual_tls() {
     let scratch = Scratch::new("replication-nodes");
@@ -248,10 +247,10 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: a member whose certificate another
+/// Verifies: [EXTENSION] RULES.md D57. A member whose certificate another
 /// authority signed is refused by the other's listener, told
 /// `connection_refused` for TLS, and its own listener refuses the other,
-/// whose link is told `disconnected` for TLS: no link comes up between
+/// whose link is told `disconnected` for TLS. No link comes up between
 /// them. The group in the clear (REPLICATION.TLS OFF) links all the same,
 /// one of its nodes serves, and REPLICAS shows both links up.
 #[test]
@@ -282,18 +281,18 @@ fn a_member_of_another_authority_is_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]: a group of three nodes in
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §7]. A group of three nodes in
 /// the clear reconfigured by the owner on the primary, ALTER DATABASE
-/// REPLICATION MEMBERS, to four: the statement returns once the group
-/// commits it, told `epoch_entered`; a fourth node started with settings
-/// naming the four joins by recovery, holds every row, and REPLICAS on
+/// REPLICATION MEMBERS, to four. The statement returns once the group
+/// commits it, told `epoch_entered`. A fourth node started with settings
+/// naming the four joins by recovery and holds every row. REPLICAS on
 /// every node shows the four members at one epoch, 1 or later as an
-/// election under load may raise it; reconfigured to three again without
+/// election under load may raise it. Reconfigured to three again without
 /// the second node, that node is told `removed`, its database serving
-/// nothing (SQLCODE -917, a read too), REPLICAS shows three members at
-/// one epoch past that, and a row committed after reaches the
-/// fourth node; a member list malformed is refused (-103), and a backup
-/// refuses the statement (-917).
+/// nothing (SQLCODE -917, a read too). REPLICAS shows three members at one
+/// epoch past that, and a row committed after reaches the fourth node. A
+/// member list malformed is refused (-103), and a backup refuses the
+/// statement (-917).
 #[test]
 fn nodes_are_added_and_removed_by_reconfiguration() {
     let scratch = Scratch::new("replication-reconfigure");
@@ -370,7 +369,7 @@ fn nodes_are_added_and_removed_by_reconfiguration() {
         fourth.kept.all()
     );
     // A backup refuses a change. A node found not serving may serve by the
-    // time it runs the change, which then takes the members it has: so
+    // time it runs the change, which then takes the members it has. So
     // nodes not serving are asked until one refuses.
     let backups = nodes.iter().filter(|n| n.replica.transport().me() != ReplicaId(2));
     let refusing = |n: &Node| !n.serves() && n.db.session("OWNER").run(&change).err().map(|e| e.code) == Some(Code::TransactionState);

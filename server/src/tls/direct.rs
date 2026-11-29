@@ -27,8 +27,8 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use super::Prefixed;
 use crate::transport::{Direct, Transport};
 
-/// \[DESIGN\] A stream TLS secures, its socket one a thread may read and
-/// write itself.
+/// \[DESIGN\] A stream TLS secures, whose socket is one a thread may read
+/// and write itself.
 pub(super) struct Encrypted(pub(super) tokio_rustls::server::TlsStream<Prefixed>);
 
 /// `e`, a failure of the session's, as an I/O error.
@@ -36,8 +36,8 @@ fn invalid(e: rustls::Error) -> io::Error {
     io::Error::new(ErrorKind::InvalidData, e)
 }
 
-/// The socket is not one a thread reads or writes itself now: nothing
-/// there, for the runtime to read.
+/// The socket is not one a thread reads or writes itself now. So nothing is
+/// there, and the runtime reads it.
 fn not_direct() -> io::Error {
     io::Error::from(ErrorKind::WouldBlock)
 }
@@ -65,8 +65,8 @@ impl Write for Below<'_> {
     }
 }
 
-/// Sends the records `session` holds to `below`: `WouldBlock` if the
-/// socket takes no more now, the rest kept in the session.
+/// Sends the records `session` holds to `below`. It fails `WouldBlock` if
+/// the socket takes no more now, and the rest is kept in the session.
 fn pushed(session: &mut ServerConnection, below: &mut dyn Direct) -> io::Result<()> {
     while session.wants_write() {
         if session.write_tls(&mut Below(&mut *below))? == 0 {
@@ -76,14 +76,14 @@ fn pushed(session: &mut ServerConnection, below: &mut dyn Direct) -> io::Result<
     Ok(())
 }
 
-/// `pushed`, a socket full now taken as no failure: the records wait in
+/// `pushed`, with a socket full now taken as no failure. The records wait in
 /// the session for the next flush.
 fn pushed_if_room(session: &mut ServerConnection, below: &mut dyn Direct) -> io::Result<()> {
     let Err(e) = pushed(session, below) else { return Ok(()) };
     if e.kind() == ErrorKind::WouldBlock { Ok(()) } else { Err(e) }
 }
 
-/// The plaintext `session` has for `buf`: `None` if it has none yet and
+/// The plaintext `session` has for `buf`, or `None` if it has none yet and
 /// the connection is open.
 fn decrypted(session: &mut ServerConnection, buf: &mut [u8]) -> io::Result<Option<usize>> {
     match session.reader().read(buf) {
@@ -111,8 +111,8 @@ impl Read for Encrypted {
             // the runtime's reads send it.
             pushed_if_room(session, below)?;
             if read == 0 {
-                // The socket closed: a close_notify read first ends the
-                // stream cleanly, none fails it.
+                // The socket closed. A close_notify read first ends the
+                // stream cleanly, and none fails it.
                 return session.reader().read(buf);
             }
         }
@@ -121,6 +121,10 @@ impl Read for Encrypted {
 
 impl Write for Encrypted {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        // Nothing written is no session's to take, and is no block.
+        if buf.is_empty() {
+            return Ok(0);
+        }
         let (io, session) = self.0.get_mut();
         let below = io.direct().ok_or_else(not_direct)?;
         pushed(session, below)?;
@@ -237,11 +241,11 @@ mod tests {
         got
     }
 
-    /// Verifies: [DESIGN] RULES.md D230: a stream TLS secures is read and
-    /// written by a thread itself: nothing there says so at once; what the
-    /// client sends is read, the records decrypted; what is written the
-    /// client reads, once flushed; a key update the client asks for is
-    /// answered and the stream goes on; a close_notify ends it as a read of
+    /// Verifies: [DESIGN] RULES.md D230. A stream TLS secures is read and
+    /// written by a thread itself. Nothing there says so at once. What the
+    /// client sends is read, the records decrypted. What is written the
+    /// client reads, once flushed. A key update the client asks for is
+    /// answered and the stream goes on. A close_notify ends it as a read of
     /// nothing.
     #[test]
     fn a_tls_stream_is_read_and_written_by_a_thread_itself() {
@@ -269,7 +273,7 @@ mod tests {
         assert_eq!(direct.read(&mut [0_u8; 4]).unwrap(), 0, "ended by close_notify");
     }
 
-    /// Verifies: [DESIGN] RULES.md D230: a TLS client whose socket closes
+    /// Verifies: [DESIGN] RULES.md D230. A TLS client whose socket closes
     /// without close_notify fails the read, never ends it as a client that
     /// ended its stream would (MC/DC pair with the close_notify above).
     #[test]
@@ -278,9 +282,19 @@ mod tests {
         client.sock.shutdown(Shutdown::Both).unwrap();
         let direct = server.direct().unwrap();
         direct.wait(BROUGHT).unwrap();
-        // The system says how the socket ended, cut short or reset; either
+        // The system says how the socket ended, cut short or reset. Either
         // way the read fails.
         let kind = direct.read(&mut [0_u8; 4]).unwrap_err().kind();
         assert!(matches!(kind, ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset), "{kind:?}");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D230. A write of nothing to a stream TLS
+    /// secures takes nothing, at once, as `Write` asks. Regression test
+    /// (R-TEST-7). It failed as a stream that would block.
+    #[test]
+    fn a_write_of_nothing_takes_nothing() {
+        let (_runtime, mut server, _client) = secured("tls-direct-empty");
+        let direct = server.direct().unwrap();
+        assert_eq!(direct.write(&[]).unwrap(), 0);
     }
 }

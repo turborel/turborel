@@ -1,11 +1,11 @@
-//! \[DESIGN\] The connections CONNECT makes (RULES.md D46): a `<SQL-server
-//! name>` [ISO/IEC 9075:1992 §15.1] is an address, 'host', 'host:port' or,
-//! on Unix, a socket's path beginning '/', on Windows a named pipe's name
-//! beginning '\\' (as '\\.\pipe\turborel'); DEFAULT is the server the
-//! command line names. A connection is proved as the command line says: a
-//! password typed is asked for again, for each. A job of an import over
-//! several connections (RULES.md D1148) is proved by the password typed
-//! for the first connection, not asked for again.
+//! \[DESIGN\] The connections CONNECT makes (RULES.md D46). A `<SQL-server
+//! name>` [ISO/IEC 9075:1992 §15.1] is an address, 'host' or 'host:port'.
+//! On Unix it may be a socket's path beginning '/', and on Windows a named
+//! pipe's name beginning '\\' (as '\\.\pipe\turborel'). DEFAULT is the
+//! server the command line names. A connection is proved as the command
+//! line says, so a password typed is asked for again, for each. A job of
+//! an import over several connections (RULES.md D1148) is proved by the
+//! password typed for the first connection, not asked for again.
 
 use std::path::PathBuf;
 
@@ -19,16 +19,16 @@ use crate::{Unreached, mechanism, reach};
 /// What reads a password typed.
 pub type Ask = Box<dyn FnMut() -> std::io::Result<String>>;
 
-/// \[DESIGN\] What begins the name of a server of this machine: a Unix
-/// socket's absolute path; on Windows, a named pipe's name.
+/// \[DESIGN\] What begins the name of a server of this machine, a Unix
+/// socket's absolute path.
 #[cfg(not(windows))]
 const LOCAL_PREFIX: &str = "/";
-/// \[DESIGN\] What begins the name of a server of this machine: a Unix
-/// socket's absolute path; on Windows, a named pipe's name.
+/// \[DESIGN\] What begins the name of a server of this machine, on
+/// Windows a named pipe's name.
 #[cfg(windows)]
 const LOCAL_PREFIX: &str = r"\\";
 
-/// The command line's connector: to the servers CONNECT names.
+/// The command line's connector, to the servers CONNECT names.
 pub struct Dialer {
     options: Options,
     ask: Ask,
@@ -43,15 +43,15 @@ impl Dialer {
     }
 
     /// The connector, `typed` the password typed for the first
-    /// connection: what proves each spare connection, the jobs of an
-    /// import over several connections, instead of asking again.
+    /// connection. It proves each spare connection, the jobs of an import
+    /// over several connections, instead of asking again.
     #[must_use]
     pub fn with_typed(self, typed: Option<String>) -> Dialer {
         Dialer { typed, ..self }
     }
 
-    /// The server `address` names: secured by TLS as the default server
-    /// is, its certificate checked against the host named.
+    /// The server `address` names. It is secured by TLS as the default
+    /// server is, its certificate checked against the host named.
     fn server(&self, address: &str) -> Result<Server, String> {
         if address.starts_with(LOCAL_PREFIX) {
             return socket_server(PathBuf::from(address));
@@ -66,7 +66,7 @@ impl Dialer {
     }
 }
 
-/// The host and port of `address`: 'host', 'host:port', or an IPv6
+/// The host and port of `address`. It is 'host', 'host:port', or an IPv6
 /// address, in brackets if a port follows.
 fn host_port(address: &str) -> Result<(String, u16), String> {
     let (host, port) = match address.strip_prefix('[') {
@@ -137,7 +137,7 @@ impl Connector for Dialer {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D46: a server's address is a host and
+    /// Verifies: [DESIGN] RULES.md D46. A server's address is a host and
     /// an optional port, an IPv6 one in brackets if a port follows.
     #[test]
     fn an_address_names_a_host_and_port() {

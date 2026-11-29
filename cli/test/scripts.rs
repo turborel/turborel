@@ -1,9 +1,9 @@
-//! Scripts run against a real server: backslash commands, variables,
-//! conditionals, output formats, describe commands, files and outcomes
-//! (RULES.md D210 to D219).
+//! Scripts run against a real server (RULES.md D210 to D219). They cover
+//! backslash commands, variables, conditionals, output formats, describe
+//! commands, files and outcomes.
 
 use turborel::db::Database;
-use turborel_cli::{Command, Dialer, Outcome};
+use turborel_cli::{Command, DEFAULT_HOST, Dialer, Outcome};
 use turborel_client::agent::Agent;
 
 use crate::common::{Running, Scratch, script, start};
@@ -25,9 +25,9 @@ fn served() -> (Database, Running) {
     (db, server)
 }
 
-/// Verifies: [DESIGN] RULES.md D212: variables set by `\set` and `-v` are
-/// read into statements as text, literals and identifiers; `\if` runs the
-/// first branch whose value is true, nested; ERROR, SQLSTATE and ROW_COUNT
+/// Verifies: [DESIGN] RULES.md D212. Variables set by `\set` and `-v` are
+/// read into statements as text, literals and identifiers. `\if` runs the
+/// first branch whose value is true, nested. ERROR, SQLSTATE and ROW_COUNT
 /// tell how the last statement went.
 #[test]
 fn variables_and_conditionals_steer_a_script() {
@@ -48,9 +48,9 @@ fn variables_and_conditionals_steer_a_script() {
     assert_eq!(ran.outcome, Outcome::Failed);
 }
 
-/// Verifies: [DESIGN] RULES.md D215: exit statuses: 0 when every statement
-/// succeeded, 1 when one failed and the run went on, 3 when STOP_ON_ERROR
-/// ended it there, its statements after not run.
+/// Verifies: [DESIGN] RULES.md D215. The exit status is 0 when every
+/// statement succeeded, 1 when one failed and the run went on, and 3 when
+/// STOP_ON_ERROR ended it there, its statements after not run.
 #[test]
 fn outcomes_give_exit_statuses() {
     let (_db, server) = served();
@@ -62,7 +62,7 @@ fn outcomes_give_exit_statuses() {
     assert_eq!((stopped.outcome, stopped.outcome.code(), stopped.out.as_str()), (Outcome::Stopped, 3, ""));
 }
 
-/// Verifies: [DESIGN] RULES.md D215, R-ERR-5: with `--single-transaction`
+/// Verifies: [DESIGN] RULES.md D215, R-ERR-5. With `--single-transaction`
 /// every statement is one transaction, rolled back when one fails.
 /// Without it a failed statement leaves no effect, so the transaction
 /// goes on and what it did before the failure is committed.
@@ -78,8 +78,8 @@ fn transactions_are_kept_whole_or_rolled_back_a_statement_at_a_time() {
     assert_eq!(script(&server, &["-t", "-A"], "SELECT COUNT(*) FROM T;").out, "3\n", "the good insert kept");
 }
 
-/// Verifies: [DESIGN] RULES.md D213, D219: unaligned, CSV, JSON, HTML,
-/// tab-separated and expanded rows; `\G` expands one statement's; `\x`
+/// Verifies: [DESIGN] RULES.md D213, D219. Unaligned, CSV, JSON, HTML,
+/// tab-separated and expanded rows. `\G` expands one statement's. `\x`
 /// and `\format` set the layout.
 #[test]
 fn rows_are_written_in_every_format() {
@@ -101,9 +101,9 @@ fn rows_are_written_in_every_format() {
     assert_eq!(set.out, "Rows alone are on.\n1;-\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D214: `\d` describes a table's columns,
+/// Verifies: [DESIGN] RULES.md D214. `\d` describes a table's columns,
 /// types, defaults and nullability, its constraints and foreign keys and
-/// the tables that reference it; `\dt` lists tables; `\dn` schemas; a
+/// the tables that reference it. `\dt` lists tables, and `\dn` schemas. A
 /// pattern that matches nothing is refused.
 #[test]
 fn describe_commands_read_the_information_schema() {
@@ -123,10 +123,10 @@ fn describe_commands_read_the_information_schema() {
     assert!(none.err.contains("no table or view matches nothing"), "{}", none.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D215, D216: `\i` and `\ir` run files, the
-/// latter named from the current file's directory; `\o` sends results to
-/// a file; `\export` writes rows that `\import` reads back, by the
-/// protocol's bulk copy; `\export ... native` writes the protocol's own
+/// Verifies: [DESIGN] RULES.md D215, D216. `\i` and `\ir` run files, the
+/// latter named from the current file's directory. `\o` sends results to
+/// a file. `\export` writes rows that `\import` reads back, by the
+/// protocol's bulk copy. `\export ... native` writes the protocol's own
 /// frames, which the client library reads back.
 #[test]
 fn files_are_included_written_and_read_back() {
@@ -153,8 +153,8 @@ fn files_are_included_written_and_read_back() {
     assert_eq!((columns.len(), rows.len()), (2, 4), "every row, in the protocol's own frames");
 }
 
-/// Verifies: [DESIGN] RULES.md D215: `\gset` stores a row's columns as
-/// variables; `\gexec` runs each value as a statement; `\watch` runs a
+/// Verifies: [DESIGN] RULES.md D215. `\gset` stores a row's columns as
+/// variables. `\gexec` runs each value as a statement. `\watch` runs a
 /// statement again, COUNT times.
 #[test]
 fn results_become_variables_and_statements() {
@@ -169,9 +169,9 @@ fn results_become_variables_and_statements() {
     assert_eq!(watched.out, "watch every 0 s, run 1\n5\nwatch every 0 s, run 2\n5\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D396: `\gdesc` describes the statement
+/// Verifies: [DESIGN] RULES.md D396. `\gdesc` describes the statement
 /// begun without running it, each column's name and declared type, the
-/// client asking for declared types; a statement that cannot be prepared
+/// client asking for declared types. A statement that cannot be prepared
 /// is told as a failure, of the SQLSTATE it has run, 42000 (D971).
 #[test]
 fn gdesc_shows_declared_types_without_running() {
@@ -186,8 +186,8 @@ fn gdesc_shows_declared_types_without_running() {
     assert!(run.err.contains("SQLCODE -103 (SQLSTATE 42000)"), "run as prepared (D971): {}", run.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D219: SAFE_UPDATES refuses an UPDATE
-/// without WHERE, before it is sent; `\delimiter` ends statements with
+/// Verifies: [DESIGN] RULES.md D219. SAFE_UPDATES refuses an UPDATE
+/// without WHERE, before it is sent. `\delimiter` ends statements with
 /// another text, so a semicolon may be within one.
 #[test]
 fn safe_updates_and_delimiters() {
@@ -199,8 +199,8 @@ fn safe_updates_and_delimiters() {
     assert_eq!(delimited.out, "between\n1\n2\n", "{}", delimited.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D217, D219: `\conninfo` names the server,
-/// user and address; `\c` connects anew and ends the connection before;
+/// Verifies: [DESIGN] RULES.md D217, D219. `\conninfo` names the server,
+/// user and address. `\c` connects anew and ends the connection before.
 /// `\h` writes a statement's syntax.
 #[test]
 fn the_session_is_shown_and_renewed() {
@@ -208,16 +208,20 @@ fn the_session_is_shown_and_renewed() {
     let port = server.address.port();
     let info = script(&server, &[], "\\conninfo\n\\c - X\n\\conninfo\n\\echo :USER\n");
     let lines: Vec<&str> = info.out.lines().collect();
-    assert!(lines[0].starts_with("Connected to turborel") && lines[0].ends_with(&format!("as X, at 127.0.0.1:{port}.")), "{}", info.out);
+    assert!(
+        lines[0].starts_with("Connected to turborel") && lines[0].ends_with(&format!("as X, at {DEFAULT_HOST}:{port}.")),
+        "{}",
+        info.out
+    );
     assert!(lines[1].ends_with("as X, by the connection TURBOREL_1."), "{}", info.out);
     assert!(lines[2].ends_with("by the connection TURBOREL_1."), "{}", info.out);
     assert_eq!(lines[3], "X");
     assert!(script(&server, &[], "\\h drop table\n").out.starts_with("DROP TABLE: "));
 }
 
-/// Runs `turborel admin` with `words` against `server`, a password
-/// typed `typed` and every question answered yes: what it wrote, or why it
-/// failed.
+/// Runs `turborel admin` with `words` against `server`, a password typed
+/// `typed` and every question answered yes. It gives what it wrote, or
+/// why it failed.
 fn admin(server: &Running, words: &str, typed: Option<&str>) -> Result<String, String> {
     let port = server.address.port().to_string();
     let mut line: Vec<String> = ["admin", "-U", "X", "-p", port.as_str()].iter().map(|a| (*a).to_owned()).collect();
@@ -238,9 +242,9 @@ fn admin(server: &Running, words: &str, typed: Option<&str>) -> Result<String, S
     done.map(|()| String::from_utf8(out).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D218: `turborel admin` shows the server's
-/// state, its connections and settings, and its version; creates and
-/// drops a schema, asking first; ends and cancels connections by ID; a
+/// Verifies: [DESIGN] RULES.md D218. `turborel admin` shows the server's
+/// state, its connections and settings, and its version. It creates and
+/// drops a schema, asking first. It ends and cancels connections by ID. A
 /// password is not sent over plain TCP when the server takes no verifier.
 #[test]
 fn admin_commands_run_as_statements() {
@@ -262,7 +266,7 @@ fn admin_commands_run_as_statements() {
     assert!(admin(&server, "password", None).unwrap_err().contains("typed at a terminal"));
 }
 
-/// Verifies: [DESIGN] RULES.md D214: the listings of routines, users,
+/// Verifies: [DESIGN] RULES.md D214. The listings of routines, users,
 /// types, domains, extensions, property graphs, privileges, indexes,
 /// sequences and the catalog each run against the Information Schema.
 #[test]

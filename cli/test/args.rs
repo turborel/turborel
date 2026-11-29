@@ -1,10 +1,11 @@
-//! The command line: where the server is, who connects, what is run.
+//! The command line, which says where the server is, who connects and what
+//! is run.
 
 use std::path::PathBuf;
 
 use std::time::Duration;
 
-use turborel_cli::{Command, Credentials, DEFAULT_PORT, Importing, Input, Options, PASSWORD_VARIABLE, Server, Tls, parse};
+use turborel_cli::{Command, Credentials, DEFAULT_HOST, DEFAULT_PORT, Importing, Input, Options, PASSWORD_VARIABLE, Server, Tls, parse};
 use turborel_client::import::{Dialect, Import};
 use turborel_client::timeouts::{CONNECT_WITHIN, Timeouts};
 
@@ -20,14 +21,14 @@ fn parsed(line: &[&str], vars: &[(&str, &str)]) -> Result<Options, String> {
     })
 }
 
-/// Verifies: [DESIGN] RULES.md D46: with nothing named, the client reaches
-/// 127.0.0.1 at port 7422 over TCP, as the user of the environment,
-/// trusted, and reads standard input; a null is shown as nothing; it
+/// Verifies: [DESIGN] RULES.md D46. With nothing named, the client reaches
+/// localhost at port 7422 over TCP, as the user of the environment,
+/// trusted, and reads standard input. A null is shown as nothing. It
 /// waits 30 seconds to connect and log in, and for replies without limit.
 #[test]
 fn defaults_reach_the_local_server() {
     let options = parsed(&[], &[("USER", "ann")]).unwrap();
-    assert_eq!(options.server, Server::Tcp { host: "127.0.0.1".into(), port: DEFAULT_PORT, tls: None });
+    assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls: None });
     assert_eq!(DEFAULT_PORT, 7422);
     assert_eq!((options.user.as_str(), options.inputs.as_slice(), options.null.as_str()), ("ann", [Input::Standard].as_slice(), ""));
     assert!(matches!(options.credentials, Credentials::Trust));
@@ -38,8 +39,8 @@ fn defaults_reach_the_local_server() {
     assert_eq!(parsed(&[], &[]).unwrap_err(), "name the user: --user NAME");
 }
 
-/// Verifies: [DESIGN] RULES.md D46: every option is taken, its short form
-/// too; statements run in the order named; a password is typed if asked
+/// Verifies: [DESIGN] RULES.md D46. Every option is taken, its short form
+/// too. Statements run in the order named. A password is typed if asked
 /// for, else taken from TURBOREL_PASSWORD if it is set.
 #[test]
 fn options_are_taken() {
@@ -84,9 +85,9 @@ fn options_are_taken() {
     assert_eq!(long.inputs, [Input::File(PathBuf::from("b.sql"))]);
 }
 
-/// Verifies: [DESIGN] RULES.md D43, D46: `--certificate` and `--key` name
-/// the certificate the client presents over TLS, and its key; without a
-/// password, the certificate proves the user; with one, the password does,
+/// Verifies: [DESIGN] RULES.md D43, D46. `--certificate` and `--key` name
+/// the certificate the client presents over TLS, and its key. Without a
+/// password, the certificate proves the user. With one, the password does,
 /// the certificate presented still.
 #[test]
 fn a_certificate_is_presented() {
@@ -94,13 +95,13 @@ fn a_certificate_is_presented() {
     let options = parsed(&line, &[("USER", "u")]).unwrap();
     let identity = Some((PathBuf::from("c.pem"), PathBuf::from("k.pem")));
     let tls = Some(Tls { roots: Some(PathBuf::from("ca.pem")), system: false, name: None, identity: identity.clone() });
-    assert_eq!(options.server, Server::Tcp { host: "127.0.0.1".into(), port: DEFAULT_PORT, tls });
+    assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls });
     assert!(matches!(options.credentials, Credentials::Certificate));
     let with_password = parsed(&line, &[("USER", "u"), (PASSWORD_VARIABLE, "x")]).unwrap();
     assert!(matches!(with_password.credentials, Credentials::Given(_)));
 }
 
-/// Verifies: [DESIGN] RULES.md D46: `--help` asks for the usage; a command
+/// Verifies: [DESIGN] RULES.md D46. `--help` asks for the usage. A command
 /// line that is wrong is refused, saying why.
 #[test]
 fn a_wrong_command_line_is_refused() {
@@ -130,9 +131,9 @@ fn a_wrong_command_line_is_refused() {
     assert!(said == elsewhere || said.ends_with("Unix only"), "{said}");
 }
 
-/// Verifies: [DESIGN] RULES.md D26, D46: `--tls-system-roots` asks for
-/// TLS trusting the platform's certificate authorities: beside the file
-/// `--tls` names, or alone; without it, only the file's are trusted.
+/// Verifies: [DESIGN] RULES.md D26, D46. `--tls-system-roots` asks for
+/// TLS trusting the platform's certificate authorities, beside the file
+/// `--tls` names, or alone. Without it, only the file's are trusted.
 #[test]
 fn the_platforms_authorities_are_trusted_when_asked() {
     let tls = |line: &[&str]| match parsed(line, &[("USER", "u")]).unwrap().server {
@@ -148,8 +149,8 @@ fn the_platforms_authorities_are_trusted_when_asked() {
     assert_eq!(tls(&[]), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D46: `--socket` reaches the server at a
-/// Unix socket, on Unix, and at a named pipe, on Windows; elsewhere it is
+/// Verifies: [DESIGN] RULES.md D42, D46. `--socket` reaches the server at a
+/// Unix socket, on Unix, and at a named pipe, on Windows. Elsewhere it is
 /// refused, saying why.
 #[test]
 fn a_socket_is_reached_on_unix_and_a_pipe_on_windows() {
@@ -161,12 +162,12 @@ fn a_socket_is_reached_on_unix_and_a_pipe_on_windows() {
     assert_eq!(reached.unwrap_err(), "--socket: a Unix socket is reached on Unix only, a named pipe on Windows only");
 }
 
-/// Verifies: [DESIGN] RULES.md D59: `--import` names a file whose rows are
+/// Verifies: [DESIGN] RULES.md D59. `--import` names a file whose rows are
 /// imported, in turn with the statements named, into the table `--table`
 /// names, as CSV unless `--format` says tab-separated, any case, with the
-/// header, delimiter, batch, skipping and jobs named (RULES.md D1148);
-/// null written as `--null` says. By default: CSV, no header, 1000 rows a
-/// batch, stopping at a bad row, one job.
+/// header, delimiter, batch, skipping and jobs named (RULES.md D1148). A
+/// null is written as `--null` says. By default it is CSV, no header, 1000
+/// rows a batch, stopping at a bad row, and one job.
 #[test]
 fn imports_are_named() {
     let line = ["-c", "SELECT 1", "--import", "a.tsv", "--table", "X.T", "--format", "TSV", "--header", "--delimiter", ";"];
@@ -183,10 +184,11 @@ fn imports_are_named() {
     assert_eq!(parsed(&[], &[("USER", "u")]).unwrap().import, None);
 }
 
-/// Verifies: [DESIGN] RULES.md D59: an import's command line that is wrong
-/// is refused, saying why: no table; an import's options without one; a
-/// format not known; a delimiter not one character, or a quote; a batch
-/// not a number; jobs not a number above 0 (RULES.md D1148).
+/// Verifies: [DESIGN] RULES.md D59. An import's command line that is wrong
+/// is refused, saying why. It may name no table, or an import's options
+/// without one. It may name a format not known, a delimiter not one
+/// character, or a quote. It may name a batch not a number, or jobs not a
+/// number above 0 (RULES.md D1148).
 #[test]
 fn a_wrong_import_is_refused() {
     let wrong = |line: &[&str]| parsed(line, &[("USER", "u")]).unwrap_err();

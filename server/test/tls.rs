@@ -1,6 +1,6 @@
-//! TLS: offered or required by the settings, with certificates made for
-//! each test by a certificate authority of its own; what a client trusts;
-//! and a peer known to be secure.
+//! TLS, offered or required by the settings, with certificates made for
+//! each test by a certificate authority of its own. The tests also cover
+//! what a client trusts, and a peer known to be secure.
 
 use std::sync::Arc;
 
@@ -15,9 +15,9 @@ use turborel_server::settings::{self, TLS, TLS_CERTIFICATE, TLS_KEY};
 
 use crate::common::{over_tls, pki, rows, secured, start, start_with, state};
 
-/// Verifies: [DESIGN] RULES.md D26, D42: with SERVER.TLS ON, a client may
+/// Verifies: [DESIGN] RULES.md D26, D42. With SERVER.TLS ON, a client may
 /// connect over TLS, checking the server's certificate against its
-/// authority and the name it connects to, and run statements; one in the
+/// authority and the name it connects to, and run statements. One in the
 /// clear is served too, on the same port.
 #[test]
 fn tls_offered_serves_clients_with_it_or_without() {
@@ -34,8 +34,8 @@ fn tls_offered_serves_clients_with_it_or_without() {
     assert_eq!(rows(&plain.query("SELECT K FROM T").unwrap()), ["1"], "committed as the TLS session ended");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: with SERVER.TLS REQUIRED, a TCP client
-/// in the clear is refused, and told why (SQLSTATE 08004); one over TLS is
+/// Verifies: [DESIGN] RULES.md D42. With SERVER.TLS REQUIRED, a TCP client
+/// in the clear is refused, and told why (SQLSTATE 08004). One over TLS is
 /// served. A Unix socket, or on Windows a named pipe, which only this
 /// machine reaches, is served in the clear.
 #[test]
@@ -59,9 +59,9 @@ fn tls_required_refuses_clients_in_the_clear() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D26, D42: a client does not connect to a
+/// Verifies: [DESIGN] RULES.md D26, D42. A client does not connect to a
 /// server whose certificate its authorities did not issue, nor one not of
-/// the name it connects to: the handshake fails (SQLSTATE 08006); the
+/// the name it connects to. The handshake fails (SQLSTATE 08006), and the
 /// server goes on serving others. With no server there, it cannot
 /// connect at all.
 #[test]
@@ -84,7 +84,7 @@ fn a_client_trusts_only_its_authorities() {
     assert!(nobody.message.contains("cannot connect"), "{nobody}");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client connecting over TLS opens one
+/// Verifies: [DESIGN] RULES.md D42. A client connecting over TLS opens one
 /// connection to its server, the one it secures, and no other.
 #[test]
 fn a_client_connects_once_to_secure_it() {
@@ -92,8 +92,8 @@ fn a_client_connects_once_to_secure_it() {
     let config = tls::trusting(&pki.authority).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    // Each connection taken in turn, and dropped at once: no handshake is
-    // answered, so the client's ends once its connections were taken.
+    // Each connection is taken in turn, and dropped at once. No handshake
+    // is answered, so the client's ends once its connections were taken.
     let taken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counting = Arc::clone(&taken);
     std::thread::spawn(move || {
@@ -108,7 +108,7 @@ fn a_client_connects_once_to_secure_it() {
 }
 
 /// An authenticator, `sealed`, that takes a user only over a secure
-/// connection: as one taking a password must. A test-local plug-in
+/// connection, as one taking a password must. A test-local plug-in
 /// (RULES.md D6).
 struct Sealed;
 
@@ -144,8 +144,8 @@ impl connection::Mechanism for Seal {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D42: an authenticator knows whether its
-/// peer is secure: over TLS it is; in the clear on the same port it is
+/// Verifies: [DESIGN] RULES.md D42. An authenticator knows whether its
+/// peer is secure. Over TLS it is. In the clear on the same port it is
 /// not, so a mechanism may refuse a secret sent in the clear (SQLSTATE
 /// 28000).
 #[test]
@@ -161,9 +161,9 @@ fn an_authenticator_knows_a_secure_peer() {
     assert_eq!(state(&clear).0, "28000");
 }
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-1: TLS is not taken, saying why
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-1. TLS is not taken, saying why
 /// (SQLCODE -915), with its files not named, not there, holding no
-/// certificate, or a key that does not fit the certificate; with SERVER.TLS
+/// certificate, or a key that does not fit the certificate. With SERVER.TLS
 /// OFF there is none to take. A client is not made to trust a file not
 /// there, one holding no certificate, or one holding a malformed one.
 #[test]
@@ -193,12 +193,12 @@ fn tls_says_why_it_cannot_be_taken() {
 /// Times a client over TLS ends its connection and connects again at once.
 const RECONNECTS_OVER_TLS: u32 = 50;
 
-/// Verifies: [DESIGN] RULES.md D42: over TLS, a connection's place under
-/// SERVER.MAX_CONNECTIONS is given back before close_notify is sent: at
+/// Verifies: [DESIGN] RULES.md D42. Over TLS, a connection's place under
+/// SERVER.MAX_CONNECTIONS is given back before close_notify is sent. At
 /// the limit, a client that ends its connection and connects again at
 /// once is never refused.
 ///
-/// Regression test (R-TEST-7): the place was given back only once the
+/// Regression test (R-TEST-7). The place was given back only once the
 /// connection's task ended, after it closed.
 #[test]
 fn a_client_over_tls_that_saw_its_connection_closed_is_not_counted() {

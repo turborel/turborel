@@ -1,34 +1,34 @@
 //! \[EXTENSION\] VR's recovery of a replica whose journal holds no state
-//! [VRR §4.3] (RULES.md D57): lost, or never written, as a member's that
-//! has not run. It cannot take part in a view or a view change until it
-//! has a state at least as recent as it had: it sends RECOVERY with a
-//! nonce to every other member, and waits for RECOVERYRESPONSE from f + 1
-//! of them, each echoing the nonce, among them one from the primary of
-//! the latest view they name, whose log it takes; then it is normal in
-//! that view. A member answers only while normal, and as primary with its
-//! log.
+//! [VRR §4.3] (RULES.md D57). The state was lost, or never written, as
+//! for a member that has not run. It cannot take part in a view or a view
+//! change until it has a state at least as recent as it had. It sends
+//! RECOVERY with a nonce to every other member, and waits for
+//! RECOVERYRESPONSE from f + 1 of them, each echoing the nonce. One of them
+//! is from the primary of the latest view they name, whose log it takes.
+//! Then it is normal in that view. A member answers only while normal, and
+//! as primary with its log.
 //!
-//! \[DESIGN\] Departures:
-//! * The log taken is a window (log retention): a database holding the
+//! \[DESIGN\] These are the departures.
+//! * The log taken is a window (log retention). A database holding the
 //!   log past the window's first position takes the window and follows
-//!   from where it holds, the journal written to hold the window; one
+//!   from where it holds, the journal written to hold the window. One
 //!   behind the window fetches a state transfer of the primary's database
-//!   first (`transfer.rs`), recovering still, so it takes part in no view
-//!   change with a log it has not got, and recovers again, from the
+//!   first (`vr/transfer.rs`), recovering still. So it takes part in no
+//!   view change with a log it has not got, and recovers again, from the
 //!   primary's log, once the state is installed.
 //! * A new group's replicas are made normal in view 0 ([`Vr::new`]), not
-//!   recovering: a replica with no journal and a database holding nothing
-//!   recovers like any other, waiting for a primary to answer, as it may
-//!   be a new member joined by a reconfiguration, or a member whose
-//!   journal and database were both lost, of a group that holds a log
-//!   elsewhere [VRR §7], which members as empty as it could not tell
-//!   from a new group. A group of one recovers at once, from its database
-//!   alone. One in a view change answers too, with the view it was last
-//!   normal in and, as its primary, its log, so the view change, which
-//!   waits on the members recovering, goes on.
+//!   recovering. A replica with no journal and a database holding nothing
+//!   recovers like any other, waiting for a primary to answer. It may be a
+//!   new member joined by a reconfiguration, or a member whose journal and
+//!   database were both lost, of a group that holds a log elsewhere [VRR
+//!   §7]. Members as empty as it could not tell that from a new group. A
+//!   group of one recovers at once, from its database alone.
+//! * One in a view change answers too, with the view it was last normal in
+//!   and, as its primary, its log. So the view change, which waits on the
+//!   members recovering, goes on.
 //! * A replica whose journal holds records but no state is treated as
-//!   having lost it: the state is written first, as the replica is opened
-//!   (`normal.rs`, `opened`).
+//!   having lost it. The state is written first, as the replica is opened
+//!   (`vr/normal.rs`, `opened`).
 
 use std::collections::BTreeMap;
 
@@ -47,9 +47,8 @@ pub(super) struct Recovering {
 }
 
 impl Vr {
-    /// `Input::Opened` of a replica recovering, its database holding the
-    /// log through `at`: its RECOVERY sent; a group of one recovers at
-    /// once.
+    /// `Input::Opened` of a replica recovering. Its RECOVERY is sent, and a
+    /// group of one recovers at once.
     pub(super) fn begin_recovery(&mut self, out: &mut Vec<Output>) {
         out.push(Output::Event(ReplicaEvent::Recovering));
         if self.members.len() == 1 {
@@ -58,8 +57,9 @@ impl Vr {
         self.send_recovery(out);
     }
 
-    /// Recovers again, the state fetched: the responses before forgotten,
-    /// a RECOVERY of a new nonce sent, whose responses the recovery takes.
+    /// Recovers again, the state fetched. The responses before are
+    /// forgotten, and a RECOVERY of a new nonce is sent, whose responses the
+    /// recovery takes.
     pub(super) fn recover_again(&mut self, out: &mut Vec<Output>) {
         self.recovering.responses.clear();
         self.recovering.nonce = self.recovering.nonce.wrapping_add(1);
@@ -72,13 +72,14 @@ impl Vr {
         self.broadcast(&recovery, out);
     }
 
-    /// A RECOVERY from `m.replica`: answered while normal, as primary with
-    /// the log; while in a view change, with the view this replica was
-    /// last normal in, and its log if it was that view's primary, which
-    /// it holds whole until the new view is installed, so that members
-    /// recovering take part in the view change, which waits on them;
-    /// while leaving, with the epoch and its members, which a member
-    /// recovering from behind the epoch adopts; in no other status.
+    /// A RECOVERY from `m.replica`. While normal, it is answered, as
+    /// primary with the log. While in a view change, it is answered with
+    /// the view this replica was last normal in, and its log if it was that
+    /// view's primary, which it holds whole until the new view is
+    /// installed. So members recovering take part in the view change, which
+    /// waits on them. While leaving, it is answered with the epoch and its
+    /// members, which a member recovering from behind the epoch adopts. It
+    /// is answered in no other status.
     pub(super) fn on_recovery(&mut self, m: Recovery, out: &mut Vec<Output>) {
         if !matches!(self.status, Status::Normal | Status::ViewChange | Status::Leaving) {
             return;
@@ -103,11 +104,11 @@ impl Vr {
         PrimaryLog { after, log: self.log.after(after), marks: self.log.marks_after(after), op: self.op(), commit: self.commit }
     }
 
-    /// A RECOVERYRESPONSE, sent in `epoch`: kept if it echoes the nonce of
-    /// this recovery; one of a later epoch than this replica knows has it
+    /// A RECOVERYRESPONSE, sent in `epoch`, kept if it echoes the nonce of
+    /// this recovery. One of a later epoch than this replica knows has it
     /// adopt the epoch and its configuration, the responses of earlier
-    /// epochs let go; the highest member number the group gave is learned
-    /// from each.
+    /// epochs let go. The highest member number the group gave is learned
+    /// from each (RULES.md D1421).
     pub(super) fn on_recovery_response(&mut self, m: RecoveryResponse, epoch: u64, out: &mut Vec<Output>) {
         if self.status != Status::Recovering || m.nonce != self.recovering.nonce || epoch < self.epoch {
             return;
@@ -122,16 +123,16 @@ impl Vr {
             out.push(Output::Epoch { epoch, configuration: m.configuration.clone() });
             out.push(Output::Event(ReplicaEvent::Reconfigured { epoch, configuration: m.configuration.clone() }));
             if !self.members.contains(&self.me) {
-                // No member of the epoch: leaving it, with nothing to
+                // No member of the epoch, it is leaving it, with nothing to
                 // recover, until the members are normal in it.
                 self.status = Status::Leaving;
                 self.persist_state(out);
                 return;
             }
         }
-        // Only a member's answer counts: an answerer outside the group,
-        // which this replica's setting may name, is no part of its
-        // quorums, and told only the epoch.
+        // Only a member's answer counts. An answerer outside the group,
+        // which this replica's setting may name, is no part of its quorums,
+        // and tells only the epoch.
         if !self.members.contains(&m.replica) {
             return;
         }
@@ -139,11 +140,11 @@ impl Vr {
         self.check_recovered(out);
     }
 
-    /// Whether the responses complete the recovery: f + 1 of them, the
-    /// primary of the latest view's among them, of that view, with its
-    /// log: an earlier answer of the same replica, of an earlier view it
-    /// was primary of, is no log of the latest view; the primary answers
-    /// again at this replica's next RECOVERY.
+    /// Whether the responses complete the recovery. They must be f + 1, the
+    /// primary of the latest view's among them, of that view, with its log.
+    /// An earlier answer of the same replica, of an earlier view it was
+    /// primary of, is no log of the latest view. The primary answers again
+    /// at this replica's next RECOVERY.
     fn check_recovered(&mut self, out: &mut Vec<Output>) {
         let f = self.members.len().saturating_sub(self.quorum());
         let responses = &self.recovering.responses;
@@ -156,9 +157,9 @@ impl Vr {
         }
     }
 
-    /// Recovers from the primary of `view`'s log: see the module's
-    /// documentation. A log ending before what the database holds is no
-    /// state to recover from: the recovery waits, for the operator.
+    /// Recovers from the primary of `view`'s log, as the module's
+    /// documentation says. A log ending before what the database holds is
+    /// no state to recover from, so the recovery waits, for the operator.
     fn recover_from(&mut self, view: u64, taken: PrimaryLog, out: &mut Vec<Output>) {
         let held = self.applied;
         if held > taken.op {
@@ -170,14 +171,14 @@ impl Vr {
         self.timers.heard = 0;
         self.asked = None;
         if held < taken.after {
-            // Recovering still, taking part in nothing: recovered again,
+            // Recovering still, it takes part in nothing. It recovers again,
             // from the primary's log, once the state is installed.
             self.fetch_state(out);
             self.status = Status::Recovering;
             return;
         }
         // The log is taken from where this replica's window begins at
-        // the earliest: the records before it were let go, which its
+        // the earliest. The records before it were let go, which its
         // journal cannot take back, and its database holds them.
         let first = self.log.first();
         let begin = taken.after.max(first);
@@ -206,9 +207,9 @@ impl Vr {
         self.after_commit(out);
     }
 
-    /// A replica alone, the group's one member: normal in view 0, its log
-    /// beginning where its database holds it, as no other holds more; it
-    /// serves once the records it holds are committed and delivered.
+    /// A replica alone, the group's one member. It is normal in view 0, its
+    /// log beginning where its database holds it, as no other holds more.
+    /// It serves once the records it holds are committed and delivered.
     fn recover_alone(&mut self, out: &mut Vec<Output>) {
         let held = self.applied;
         if held > self.log.first() {

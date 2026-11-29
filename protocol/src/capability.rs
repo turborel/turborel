@@ -1,11 +1,11 @@
-//! \[DESIGN\] Capabilities (RULES.md D185): what a client asks for in
-//! Hello, by name, and the server grants in Ready, a subset of those
+//! \[DESIGN\] Capabilities (RULES.md D185). A client asks for them in
+//! Hello, by name, and the server grants in Ready a subset of those
 //! asked. Each wire behaviour added to version 1 after its first form has
 //! a capability of its own, so a peer that does not ask never sees it,
 //! and the protocol's version stays 1. A name a server does not know is
 //! not granted, and a client never sends what was not granted.
 //!
-//! Connection attributes in Hello are the exception: they are sent
+//! Connection attributes in Hello are the exception. They are sent
 //! before anything is granted, so every server of version 1 reads them,
 //! and the client asks for `CONNECTION_ATTRIBUTES` only to say so.
 
@@ -16,8 +16,8 @@ pub const NOTICES: &str = "notices";
 /// The server sends a Status for each of the session's settings as the
 /// session begins, and again for each one a statement changes.
 pub const STATUS: &str = "status";
-/// An Error carries the failure's diagnostics: severity, detail, hint,
-/// context, and the names of what it is about.
+/// An Error carries the failure's diagnostics. They are its severity,
+/// detail, hint, context, and the names of what it is about.
 pub const DIAGNOSTICS: &str = "diagnostics";
 /// Describe, of a prepared statement or of an open cursor.
 pub const DESCRIBE: &str = "describe";
@@ -26,10 +26,10 @@ pub const DESCRIBE: &str = "describe";
 pub const CURSORS: &str = "cursors";
 /// Ping, answered by Pong without a worker.
 pub const PING: &str = "ping";
-/// Reset: the session back to its state at login, its authentication
-/// kept.
+/// Reset, which puts the session back to its state at login, its
+/// authentication kept.
 pub const RESET: &str = "reset";
-/// ChangeUser: the connection authenticated again, as another user.
+/// ChangeUser, which authenticates the connection again as another user.
 pub const CHANGE_USER: &str = "change-user";
 /// Attributes of a Query or an Execute, read in SQL by QUERY_ATTRIBUTE.
 pub const QUERY_ATTRIBUTES: &str = "query-attributes";
@@ -41,8 +41,8 @@ pub const MULTI_STATEMENT: &str = "multi-statement";
 pub const COMPRESSION: &str = "compression";
 /// A Complete that committed carries the log position of its commit.
 pub const COMMIT_POSITION: &str = "commit-position";
-/// CopyIn, CopyData and CopyEnd: rows into a table without a round trip
-/// per batch.
+/// CopyIn, CopyData and CopyEnd, which put rows into a table without a
+/// round trip per batch.
 pub const COPY: &str = "copy";
 
 /// A Complete carries the rows its statement inserted, updated, deleted
@@ -66,13 +66,13 @@ pub const DECLARED_TYPES: &str = "declared-types";
 /// parameter [ISO/IEC 9075-2:2023 §20.10 GR7e] (RULES.md D978).
 pub const PARAMETER_MODES: &str = "parameter-modes";
 
-/// \[EXTENSION\] Debug: one connection attaches to another's session and
+/// \[EXTENSION\] Debug. One connection attaches to another's session and
 /// drives the routines it runs, breakpoints, steps and the call stack, and
 /// is sent an Event, unasked, as that session pauses (RULES.md D1030).
 pub const DEBUGGER: &str = "debugger";
 
-/// \[DESIGN\] CopyColumns: a copy's rows by column, each cell its field's
-/// text, which the server parses straight into its column's type
+/// \[DESIGN\] CopyColumns, a copy's rows by column. Each cell is its
+/// field's text, which the server parses straight into its column's type
 /// (RULES.md D1148).
 pub const COLUMNS: &str = "columns";
 
@@ -120,7 +120,7 @@ impl Capabilities {
         Capabilities::of(&ALL)
     }
 
-    /// The capabilities among `names` this side knows: others are left
+    /// The capabilities among `names` this side knows. Others are left
     /// out, so a server grants none it does not know.
     pub fn of<S: AsRef<str>>(names: &[S]) -> Capabilities {
         let mut set = Capabilities::NONE;

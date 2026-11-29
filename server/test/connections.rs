@@ -1,6 +1,6 @@
-//! Connections: messages out of order or malformed, the limit of
-//! connections, the limits of a client's time, a client's view of a server
-//! that misbehaves, and the built-in transports.
+//! Connections. The tests cover messages out of order or malformed, the
+//! limit of connections, the limits of a client's time, a client's view of
+//! a server that misbehaves, and the built-in transports.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -12,10 +12,10 @@ use turborel_server::settings::{BATCH_BYTES, IDLE_TIMEOUT_MS, LOGIN_TIMEOUT_MS, 
 
 use crate::common::{set, start, state};
 
-/// Verifies: [DESIGN] RULES.md D42, R-ERR-1: a connection breaking the
-/// protocol is told so (SQLSTATE 08006) and closed: a statement before
-/// Hello, a kind of message of none, a body past the server's limit,
-/// Hello or Answer once authenticated.
+/// Verifies: [DESIGN] RULES.md D42, R-ERR-1. A connection breaking the
+/// protocol is told so (SQLSTATE 08006) and closed. That holds for a
+/// statement before Hello, a kind of message of none, a body past the
+/// server's limit, and Hello or Answer once authenticated.
 #[test]
 fn a_connection_breaking_the_protocol_is_closed() {
     let db = Database::new();
@@ -48,9 +48,9 @@ fn a_connection_breaking_the_protocol_is_closed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: past its limit of connections,
+/// Verifies: [DESIGN] RULES.md D36, D42. Past its limit of connections,
 /// SERVER.MAX_CONNECTIONS, a server refuses one (SQLSTATE 08004), and
-/// takes one again once another has ended; the limit raised, it takes
+/// takes one again once another has ended. The limit raised, it takes
 /// more at once, with no restart.
 #[test]
 fn connections_past_the_limit_are_refused() {
@@ -71,13 +71,13 @@ fn connections_past_the_limit_are_refused() {
 /// Times a client ends its connection and connects again at once.
 const RECONNECTS: u32 = 300;
 
-/// Verifies: [DESIGN] RULES.md D42: a connection's place under
-/// SERVER.MAX_CONNECTIONS is given back before its client sees it closed:
-/// at the limit, a client that ends its connection and connects again at
-/// once is never refused; nor one refused past the limit, once it has
+/// Verifies: [DESIGN] RULES.md D42. A connection's place under
+/// SERVER.MAX_CONNECTIONS is given back before its client sees it closed.
+/// At the limit, a client that ends its connection and connects again at
+/// once is never refused. Nor is one refused past the limit, once it has
 /// seen its refusal closed.
 ///
-/// Regression test (R-TEST-7): the place was given back only once the
+/// Regression test (R-TEST-7). The place was given back only once the
 /// connection's task ended, after the socket closed, so a client quick to
 /// connect again was refused now and then (SQLSTATE 08004).
 #[test]
@@ -88,8 +88,8 @@ fn a_client_that_saw_its_connection_closed_is_not_counted() {
         server.connect("X").terminate().unwrap();
     }
     let held = server.connect("X");
-    // Refused past the limit: its place among the refusals in flight,
-    // SERVER.MAX_REFUSALS of them, given back as its refusal closes.
+    // Refused past the limit, its place among the refusals in flight,
+    // SERVER.MAX_REFUSALS of them, is given back as its refusal closes.
     set(&db, MAX_REFUSALS, 1);
     for _ in 0..RECONNECTS {
         let mut raw = server.raw();
@@ -108,7 +108,7 @@ fn reconnected(server: &crate::common::Running) -> connection::Connection<std::n
     again.expect("the connection let go")
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client that does not authenticate
+/// Verifies: [DESIGN] RULES.md D42. A client that does not authenticate
 /// within SERVER.LOGIN_TIMEOUT_MS is told so (SQLSTATE 08006) and closed, and
 /// its place is free for another.
 #[test]
@@ -123,7 +123,7 @@ fn a_client_slow_to_authenticate_is_closed() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
-/// D42: a connection that sends nothing for SERVER.IDLE_TIMEOUT_MS is told so
+/// D42. A connection that sends nothing for SERVER.IDLE_TIMEOUT_MS is told so
 /// (SQLSTATE 08006) and closed, its open transaction rolled back.
 #[test]
 fn an_idle_connection_is_closed_and_rolled_back() {
@@ -141,8 +141,8 @@ fn an_idle_connection_is_closed_and_rolled_back() {
     assert_eq!(crate::common::rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["0"], "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client that stops taking its rows
-/// for SERVER.IDLE_TIMEOUT_MS is let go: the worker sending them is freed,
+/// Verifies: [DESIGN] RULES.md D42. A client that stops taking its rows
+/// for SERVER.IDLE_TIMEOUT_MS is let go. The worker sending them is freed,
 /// the session rolled back, and the connection's place freed.
 #[test]
 fn a_client_not_taking_its_rows_is_let_go() {
@@ -187,11 +187,12 @@ fn scripted(script: Vec<Vec<Reply>>) -> std::net::SocketAddr {
     address
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client loses its connection, and is
-/// told so (SQLSTATE 08006), to a server that sends what does not belong:
-/// rows for Hello, Ready for a statement, a challenge among rows, or
-/// anything after Terminate; or that sends nothing, gone; or that is not
-/// there. A failure that does not end a connection leaves it working.
+/// Verifies: [DESIGN] RULES.md D42. A client loses its connection, and is
+/// told so (SQLSTATE 08006), to a server that sends what does not belong.
+/// That is rows for Hello, Ready for a statement, a challenge among rows,
+/// or anything after Terminate. It is lost too to a server that sends
+/// nothing, gone, or that is not there. A failure that does not end a
+/// connection leaves it working.
 #[test]
 fn a_client_loses_a_connection_its_server_breaks() {
     let lost = |address| connection::connect(address, "X", &mut Trust).err().map(|f| state(&f).0.to_owned());
@@ -226,7 +227,7 @@ fn a_client_loses_a_connection_its_server_breaks() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a reply cut off within its body loses
+/// Verifies: [DESIGN] RULES.md D42. A reply cut off within its body loses
 /// the connection (SQLSTATE 08006).
 #[test]
 fn a_reply_cut_short_loses_the_connection() {
@@ -243,9 +244,9 @@ fn a_reply_cut_short_loses_the_connection() {
     server.join().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md D42: a
-/// client gone while its rows are sent: the server stops sending them and
-/// fetching them, rolls its session back, and frees its connection for
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md D42. A
+/// client is gone while its rows are sent. The server stops sending them
+/// and fetching them, rolls its session back, and frees its connection for
 /// another.
 #[test]
 fn a_client_gone_amid_its_rows_is_let_go() {
@@ -272,8 +273,8 @@ fn a_client_gone_amid_its_rows_is_let_go() {
     assert_eq!(crate::common::rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["2000"], "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a Unix socket's client is local, so
-/// trusted; the socket file is removed when its listener is dropped; one
+/// Verifies: [DESIGN] RULES.md D42. A Unix socket's client is local, so
+/// trusted. The socket file is removed when its listener is dropped. One
 /// left behind is replaced, but not one a listener listens at, nor a file
 /// that is not a socket.
 #[cfg(unix)]
@@ -307,11 +308,11 @@ fn a_unix_socket_serves_this_machine() {
     assert!(connection::connect_local(&scratch.path("none"), "X", &mut Trust).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D42: on Windows, a named pipe's client is
-/// local, so trusted; two are served at once, an instance waiting while
-/// another serves; a second listener at a name one holds is refused as in
-/// use; once the listener is dropped, the name may be listened at again;
-/// a pipe no server holds cannot be connected to.
+/// Verifies: [DESIGN] RULES.md D42. On Windows, a named pipe's client is
+/// local, so trusted. Two are served at once, an instance waiting while
+/// another serves. A second listener at a name one holds is refused as in
+/// use. Once the listener is dropped, the name may be listened at again.
+/// A pipe no server holds cannot be connected to.
 #[cfg(windows)]
 #[test]
 fn a_named_pipe_serves_this_machine() {

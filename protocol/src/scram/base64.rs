@@ -1,8 +1,8 @@
 //! \[DESIGN\] Base 64 [RFC 4648 §4], as SCRAM writes its salt, proofs and
-//! signatures [RFC 5802 §7]: the standard alphabet, padded with `=`; a
-//! text of any other character, or padded otherwise, is refused.
+//! signatures [RFC 5802 §7]. It uses the standard alphabet, padded with
+//! `=`. A text of any other character, or padded otherwise, is refused.
 
-/// \[DESIGN\] The alphabet of RFC 4648, Table 1: the value of each
+/// \[DESIGN\] The alphabet of RFC 4648, Table 1. The value of each
 /// character is its index.
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /// \[DESIGN\] The padding character [RFC 4648 §4].
@@ -37,7 +37,7 @@ fn value(c: u8) -> Option<u32> {
     ALPHABET.iter().position(|a| *a == c).and_then(|i| u32::try_from(i).ok())
 }
 
-/// The bytes `text` encodes; none if it is not of the encoding.
+/// The bytes `text` encodes, none if it is not of the encoding.
 pub fn decode(text: &str) -> Option<Vec<u8>> {
     let (quads, rest) = text.as_bytes().as_chunks::<4>();
     if !rest.is_empty() {
@@ -52,9 +52,9 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
         }
         let digits = quad.get(..4_usize.wrapping_sub(pads))?;
         let value = digits.iter().try_fold(0_u32, |v, c| Some(v.wrapping_shl(BITS) | value(*c)?))?;
-        // Each pad leaves two bits of the last character spare: zero in a
-        // canonical encoding [RFC 4648 §3.5], so one text alone is a
-        // signature's.
+        // Each pad leaves two bits of the last character spare. They are
+        // zero in a canonical encoding [RFC 4648 §3.5], so one text alone
+        // is a signature's.
         let spare = u32::try_from(pads).ok()?;
         if value & 1_u32.wrapping_shl(spare.wrapping_mul(2)).wrapping_sub(1) != 0 {
             return None;
@@ -70,8 +70,8 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RFC 4648 §10: the test vectors of base 64, each
-    /// encoded and decoded back.
+    /// Verifies: [DESIGN] RFC 4648 §10. The test vectors of base 64 are
+    /// each encoded and decoded back.
     #[test]
     fn the_rfc_vectors_encode_and_decode() {
         for (bytes, text) in
@@ -83,10 +83,10 @@ mod tests {
         assert_eq!(decode(&encode(&[0xff, 0xfe, 0x00, 0x3e, 0x3f])), Some(vec![0xff, 0xfe, 0x00, 0x3e, 0x3f]));
     }
 
-    /// Verifies: [DESIGN] RULES.md R-ERR-1: a text not of base 64 is
-    /// refused, never a panic: of a length not a multiple of four, a
-    /// character not of the alphabet, padding of three, or padding before
-    /// the end, or spare bits not zero [RFC 4648 §3.5].
+    /// Verifies: [DESIGN] RULES.md R-ERR-1. A text not of base 64 is
+    /// refused, never a panic. That holds of a length not a multiple of
+    /// four, a character not of the alphabet, padding of three, padding
+    /// before the end, and spare bits not zero [RFC 4648 §3.5].
     #[test]
     fn a_malformed_text_is_refused() {
         for text in ["Zg=", "Zm9", "Zm,v", "Z===", "Zg==Zm9v", "Zm9v Zg==", "Zh==", "Zm9="] {

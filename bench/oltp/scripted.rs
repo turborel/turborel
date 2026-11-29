@@ -12,8 +12,8 @@ use std::time::Instant;
 use turborel::value::Value;
 
 use crate::client::{Client, Failed};
+use crate::orders_load::int;
 use crate::random::Random;
-use crate::tpcc_load::int;
 
 /// The tables, `sbtest1` to `sbtest10`.
 pub const TABLES: i64 = 10;

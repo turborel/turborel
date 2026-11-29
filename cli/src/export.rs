@@ -3,15 +3,16 @@
 //! 4180) or as tab-separated text, so `\import` and `--import` read them
 //! back as they were. In CSV a null is written as the null text, unquoted,
 //! and a value that would read back as a null, the empty string among
-//! them, is quoted; in text a value cannot hold a tab or a line break.
+//! them, is quoted. In text a value cannot hold a tab, a line break or
+//! the null text.
 //! `native` writes the protocol's own frames instead, every value with
 //! its type, as `turborel_client::export::read_native` reads them back.
 //!
 //! The client library writes them (`Statements::export`), by its layouts
-//! (`turborel_client::export`): a large object is written as its value, a
-//! character one as its text and a binary one, as every binary string, in
-//! hexits, which `\import` reads back, read a chunk at a time as it is
-//! written.
+//! (`turborel_client::export`). A large object is written as its value,
+//! read a chunk at a time as it is written. A character one is written as
+//! its text. A binary one, as every binary string, is written in hexits,
+//! which `\import` reads back.
 
 use std::fs::File;
 use std::io::BufWriter;
@@ -121,13 +122,14 @@ pub fn export<S: Statements + ?Sized>(connection: &mut S, how: &Export) -> Resul
 mod tests {
     use super::*;
 
+    /// The words of `text`, split at each space.
     fn args(text: &str) -> Vec<String> {
         text.split(' ').map(str::to_owned).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D216: a table is exported by TABLE, a
-    /// query in parentheses as written; options set the form, header,
-    /// delimiter and null; wrong ones are refused.
+    /// Verifies: [DESIGN] RULES.md D216. A table is exported by TABLE, a
+    /// query in parentheses as written. Options set the form, header,
+    /// delimiter and null, and wrong ones are refused.
     #[test]
     fn exports_are_read_from_their_arguments() {
         let how = Export::parse(&args("STAFF out.csv header null - delimiter ;")).unwrap();
@@ -141,10 +143,10 @@ mod tests {
         assert!(Export::parse(&args("T f delimiter ab")).is_err());
     }
 
-    /// Verifies: [DESIGN] RULES.md D216, D975; [RFC 4180 §2] a CSV field
+    /// Verifies: [DESIGN] RULES.md D216, D975; [RFC 4180 §2]. A CSV field
     /// is quoted if it holds the delimiter, a quote or a line break, is
-    /// empty or is the null text, so it reads back as written; text refuses
-    /// a value it cannot hold; each line ends with LF.
+    /// empty or is the null text, so it reads back as written. Text refuses
+    /// a value it cannot hold. Each line ends with LF.
     #[test]
     fn fields_read_back_as_written() {
         let field = |how: &Export, v: &str| {

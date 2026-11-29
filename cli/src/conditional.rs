@@ -11,19 +11,21 @@ pub const MAX_DEPTH: usize = 64;
 enum Branch {
     /// Its branch under way is taken.
     Taken,
-    /// No branch is taken yet; a later `\elif` or `\else` may be.
+    /// No branch is taken yet. A later `\elif` or `\else` may be.
     Waiting,
-    /// A branch was taken; none after is.
+    /// A branch was taken. None after is.
     Done,
     /// The block is within a branch not taken, so none of it is.
     Skipped,
 }
 
-/// Whether the block's `\else` was read, so neither `\elif` nor `\else`
-/// may follow.
+/// One open block.
 #[derive(Debug, Clone, Copy)]
 struct Block {
+    /// Where it stands.
     branch: Branch,
+    /// Whether its `\else` was read, so neither `\elif` nor `\else` may
+    /// follow.
     in_else: bool,
 }
 
@@ -120,8 +122,8 @@ impl Conditions {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D212: of `\if`, `\elif` and `\else`,
-    /// the first branch true is taken and no other; a block in a branch
+    /// Verifies: [DESIGN] RULES.md D212. Of `\if`, `\elif` and `\else`,
+    /// the first branch true is taken and no other. A block in a branch
     /// not taken takes none of its own, its branches still paired.
     #[test]
     fn the_first_true_branch_is_taken() {
@@ -150,9 +152,9 @@ mod tests {
         assert!(c.active(), "\\else after none taken");
     }
 
-    /// Verifies: [DESIGN] RULES.md D212, R-CF-6: `\elif` and `\else`
-    /// after `\else`, and any of them with no block open, are refused;
-    /// so is a block past the most open at once.
+    /// Verifies: [DESIGN] RULES.md D212, R-CF-6. `\elif` and `\else`
+    /// after `\else`, and any of them with no block open, are refused.
+    /// So is a block past the most open at once.
     #[test]
     fn misplaced_branches_are_refused() {
         let mut c = Conditions::default();

@@ -1,10 +1,10 @@
 //! \[DESIGN\] The mechanisms `scram-sha-256` and `scram-sha-256-plus`
-//! (RULES.md D43; RFC 5802, RFC 7677; the messages in
-//! `turborel_protocol::scram`): a client proves it knows the user's
-//! password, and the server that it knows the user's verifier, the password
-//! never sent. The proof is checked against the StoredKey of the verifier
-//! `password.rs` makes, so one verifier serves these mechanisms and
-//! `password`.
+//! (RULES.md D43, RFC 5802, RFC 7677, with the messages in
+//! `turborel_protocol::scram`). A client proves it knows the user's
+//! password, and the server proves it knows the user's verifier. The
+//! password is never sent. The proof is checked against the StoredKey of
+//! the verifier `password.rs` makes, so one verifier serves these
+//! mechanisms and `password`.
 //!
 //! ```text
 //! client: Hello, mechanism scram-sha-256(-plus), client-first
@@ -19,15 +19,16 @@
 //! its eavesdropper try passwords against it at its own pace. So it is
 //! taken over TLS, a Unix socket or a named pipe, and over plain TCP only
 //! while SERVER.SCRAM_WITHOUT_TLS is ON. Over TLS, `scram-sha-256-plus`
-//! binds it to the connection by the type the client names: `tls-exporter`
-//! (RFC 9266), over TLS 1.3, the keying material the connection exports
-//! (`Peer::exporter`); or `tls-server-end-point` (RFC 5929 §4), the hash of
-//! the certificate this server presented (`Peer::end_point`). Either way a
-//! server in the middle, holding two connections, cannot relay it; a
-//! client of `scram-sha-256` that could bind but believes the server
-//! cannot is refused where it can [RFC 5802 §6]. A user not there is answered with a
-//! salt made of the user's name, the same each time, as a user's is, and
-//! refused as a wrong proof is, so a client cannot tell who exists.
+//! binds it to the connection by the type the client names. `tls-exporter`
+//! (RFC 9266), over TLS 1.3, binds the keying material the connection
+//! exports (`Peer::exporter`). `tls-server-end-point` (RFC 5929 §4) binds
+//! the hash of the certificate this server presented (`Peer::end_point`).
+//! Either way a server in the middle, holding two connections, cannot relay
+//! it. A client of `scram-sha-256` that could bind but believes the server
+//! cannot is refused where it can [RFC 5802 §6]. A user not there is
+//! answered with a salt made of the user's name, the same each time, as a
+//! user's is. It is refused as a wrong proof is, so a client cannot tell
+//! who exists.
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -66,8 +67,8 @@ struct Shared {
 }
 
 impl Scram {
-    /// The mechanism `scram-sha-256` over the users of `db`, a user not
-    /// there given the iterations `credentials` makes verifiers of.
+    /// The mechanism `scram-sha-256` over the users of `db`. A user not
+    /// there is given the iterations `credentials` makes verifiers of.
     ///
     /// # Errors
     ///
@@ -80,15 +81,15 @@ impl Scram {
     }
 
     /// The mechanism `scram-sha-256-plus`, bound to its TLS connection, of
-    /// the same users and secret: a server offering binding serves both
-    /// [RFC 5802 §6], as clients over TLS ask for this one.
+    /// the same users and secret. A server offering binding serves both
+    /// [RFC 5802 §6], and clients over TLS ask for this one.
     #[must_use]
     pub fn plus(&self) -> Scram {
         Scram { shared: Arc::clone(&self.shared), plus: true }
     }
 
-    /// The verifier of `user`, or, not there, one made of its name and
-    /// this server's secret; and whether it is there.
+    /// The verifier of `user`, and whether the user is there. For a user not
+    /// there it is one made of its name and this server's secret.
     fn verifier(&self, user: &str) -> (Verifier, bool) {
         if let Some(read) = self.shared.db.verifier(user).ok().flatten().as_deref().and_then(Verifier::read) {
             return (read, true);
@@ -115,12 +116,12 @@ impl Authenticator for Scram {
 
 /// How far an exchange has come.
 enum Stage {
-    /// Nothing taken yet: whether the connection may carry it, and the
-    /// user's verifier, or a decoy's.
+    /// Nothing taken yet. It holds whether the connection may carry the
+    /// exchange, and the user's verifier, or a decoy's.
     Begun { allowed: bool, verifier: Verifier, known: bool },
     /// server-first sent.
     Challenged { server: Server, known: bool },
-    /// server-final sent: the client checks the server's signature.
+    /// server-final sent, and the client checks the server's signature.
     Proved,
     /// Accepted or refused.
     Over,
@@ -143,7 +144,7 @@ struct Proving {
     stage: Stage,
 }
 
-/// The refusal of a wrong proof, or of a user not there: alike.
+/// The refusal of a wrong proof, or of a user not there, which are alike.
 fn wrong() -> Step {
     Step::Refuse("[DESIGN] the user or the password is wrong".into())
 }
@@ -183,9 +184,9 @@ impl Exchange for Proving {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D43: an exchange answered after it is
-    /// over is refused, never a panic; a user not there is given the same
-    /// salt each time, another's another, and the same by
+    /// Verifies: [DESIGN] RULES.md D43. An exchange answered after it is
+    /// over is refused, never a panic. A user not there is given the same
+    /// salt each time, another user another, and the same by
     /// `scram-sha-256-plus`, of the same secret.
     #[test]
     fn an_exchange_over_is_refused() {

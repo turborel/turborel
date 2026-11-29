@@ -1,7 +1,7 @@
-//! Pipelines (RULES.md D45, D200): requests written at once, answered in
-//! order, a failure its request's own; or, skipping after an error, the
-//! requests after it undone and those before kept; batches longer than a
-//! window written a window at a time.
+//! Pipelines (RULES.md D45, D200). Requests are written at once and
+//! answered in order, a failure its request's own. Skipping after an
+//! error, the requests after it are undone and those before kept. Batches
+//! longer than a window are written a window at a time.
 
 use turborel::db::Database;
 use turborel::value::{Decimal, Value};
@@ -22,10 +22,10 @@ fn keys(server: &Running) -> Vec<String> {
     rows(&server.connect("X").query("SELECT K FROM T ORDER BY K").unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D200: a pipeline's requests, queries
+/// Verifies: [DESIGN] RULES.md D45, D200. A pipeline's requests, queries
 /// and executions of a prepared statement, are answered one outcome each,
-/// in the order queued; a failure, a key met twice (class 23), is its
-/// request's alone, and the requests after it run; the connection goes on
+/// in the order queued. A failure, a key met twice (class 23), is its
+/// request's alone, and the requests after it run. The connection goes on
 /// after, its transaction active as the last request left it.
 #[test]
 fn a_pipeline_answers_each_request_in_order() {
@@ -40,9 +40,18 @@ fn a_pipeline_answers_each_request_in_order() {
         .query("SELECT K, V FROM T ORDER BY K");
     assert_eq!(pipeline.len(), 4);
     let outcomes = pipeline.run().unwrap();
-    assert!(matches!(&outcomes[0], Piped::Done(o) if done(o) == 0), "{outcomes:?}");
-    assert!(matches!(&outcomes[1], Piped::Failed(f) if f.sqlstate.starts_with("23")), "{outcomes:?}");
-    assert!(matches!(&outcomes[2], Piped::Done(o) if done(o) == 0), "{outcomes:?}");
+    {
+        let Piped::Done(o) = &outcomes[0] else { panic!("{outcomes:?}") };
+        assert_eq!(done(o), 0, "{outcomes:?}");
+    }
+    {
+        let Piped::Failed(f) = &outcomes[1] else { panic!("{outcomes:?}") };
+        assert!(f.sqlstate.starts_with("23"), "{outcomes:?}");
+    }
+    {
+        let Piped::Done(o) = &outcomes[2] else { panic!("{outcomes:?}") };
+        assert_eq!(done(o), 0, "{outcomes:?}");
+    }
     let Piped::Done(read) = &outcomes[3] else { panic!("{outcomes:?}") };
     assert_eq!(rows(read), ["1,a", "2,v"]);
     assert!(c.in_transaction());
@@ -51,11 +60,11 @@ fn a_pipeline_answers_each_request_in_order() {
     assert!(c.pipeline().run().unwrap().is_empty(), "an empty pipeline sends nothing");
 }
 
-/// Verifies: [DESIGN] RULES.md D200: under autocommit each request of a
-/// pipeline is its own transaction, so a failed one undoes none other;
-/// under `OnError::Skip` the requests after the first failure are undone
-/// and `Skipped`, those before it kept, and under autocommit the batch's
-/// work committed as it ends.
+/// Verifies: [DESIGN] RULES.md D200. Under autocommit each request of a
+/// pipeline is its own transaction, so a failed one undoes none other.
+/// Under `OnError::Skip` the requests after the first failure are undone
+/// and `Skipped`, and those before it kept. Under autocommit the batch's
+/// work is committed as it ends.
 #[test]
 fn a_pipeline_skips_after_an_error_when_asked() {
     let (_db, server) = served();
@@ -82,9 +91,9 @@ fn a_pipeline_skips_after_an_error_when_asked() {
     assert_eq!(keys(&server), ["1", "2", "3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D200: within a transaction a skipping
+/// Verifies: [DESIGN] RULES.md D200. Within a transaction a skipping
 /// pipeline undoes only what came after its failure, the transaction's
-/// earlier work kept and still active; its first request failing skips
+/// earlier work kept and still active. Its first request failing skips
 /// all the rest.
 #[test]
 fn a_skipping_pipeline_keeps_the_transaction_before_it() {
@@ -101,9 +110,9 @@ fn a_skipping_pipeline_keeps_the_transaction_before_it() {
     assert_eq!(keys(&server), ["1"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D200: a batch of many more bytes than a
+/// Verifies: [DESIGN] RULES.md D200. A batch of many more bytes than a
 /// window is written a window at a time, each reply read in order, and
-/// every request answered: none waits on a server waiting on it.
+/// every request answered. None waits on a server waiting on it.
 #[test]
 fn a_batch_longer_than_a_window_is_answered_whole() {
     let (_db, server) = served();

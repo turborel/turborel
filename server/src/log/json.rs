@@ -1,7 +1,7 @@
-//! \[DESIGN\] An event as a line of JSON (RULES.md D40, D42): its time, in
-//! UTC to the millisecond (RFC 3339), its level and its kind, then its
-//! fields; and the lines the sink writes of itself, of lines it dropped
-//! and of a log it could not open again.
+//! \[DESIGN\] An event as a line of JSON (RULES.md D40, D42). The line holds
+//! its time, in UTC to the millisecond (RFC 3339), its level and its kind,
+//! and then its fields. Here too are the lines the sink writes of itself,
+//! of lines it dropped and of a log it could not open again.
 
 use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,8 +18,8 @@ pub fn line(at: SystemTime, event: &Event) -> String {
     json.done()
 }
 
-/// \[DESIGN\] The sink's own line, at `at`: `lines` lines dropped, its
-/// queue full, since it last said so.
+/// \[DESIGN\] The sink's own line, at `at`, that `lines` lines were
+/// dropped, its queue full, since it last said so.
 pub(super) fn dropped(at: SystemTime, lines: u64) -> String {
     let mut json = Json::begun(at, Level::Warning);
     json.text("event", "lines_dropped");
@@ -27,8 +27,8 @@ pub(super) fn dropped(at: SystemTime, lines: u64) -> String {
     json.done()
 }
 
-/// \[DESIGN\] The sink's own line, at `at`: the log at `path` could not be
-/// opened again, for `why`, so lines go on to the file it had.
+/// \[DESIGN\] The sink's own line, at `at`, that the log at `path` could
+/// not be opened again, for `why`, so lines go on to the file it had.
 pub(super) fn not_reopened(at: SystemTime, path: &str, why: &str) -> String {
     let mut json = Json::begun(at, Level::Error);
     json.text("event", "log_not_reopened");
@@ -37,6 +37,7 @@ pub(super) fn not_reopened(at: SystemTime, path: &str, why: &str) -> String {
     json.done()
 }
 
+/// The word of `level`.
 fn level(level: Level) -> &'static str {
     match level {
         Level::Error => "error",
@@ -45,7 +46,7 @@ fn level(level: Level) -> &'static str {
     }
 }
 
-/// A checkpoint's fields: the checkpoints taken, and what this one took
+/// A checkpoint's fields, the checkpoints taken and what this one took
 /// (RULES.md D810).
 fn checkpoint_taken(json: &mut Json, taken: u64, took: &CheckpointTook) {
     json.text("event", "checkpoint_taken");
@@ -102,7 +103,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
         }
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
-        // An event of a later database than this sink knows: kept whole.
+        // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
     }
 }
@@ -115,7 +116,7 @@ fn counts(json: &mut Json, event: &str, named: &[(&str, u64)]) {
     }
 }
 
-/// A failure's fields: its SQLCODE, SQLSTATE and message.
+/// A failure's fields, its SQLCODE, SQLSTATE and message.
 fn failed(json: &mut Json, e: &SqlError) {
     json.text("event", "failed");
     json.raw("sqlcode", &e.sqlcode().to_string());
@@ -123,7 +124,7 @@ fn failed(json: &mut Json, e: &SqlError) {
     json.text("message", &e.to_string());
 }
 
-/// Where a server listens: its addresses, as an array.
+/// Where a server listens, its addresses as an array.
 fn listening(json: &mut Json, addresses: &[String]) {
     json.text("event", "listening");
     let mut array = String::from("[");
@@ -137,7 +138,7 @@ fn listening(json: &mut Json, addresses: &[String]) {
     json.raw("addresses", &array);
 }
 
-/// A thread's event (RULES.md D55): its label and what happened, written
+/// A thread's event (RULES.md D55), its label and what happened, written
 /// to `json`.
 fn thread(json: &mut Json, label: &str, change: &ThreadChange) {
     json.text("event", "thread");
@@ -154,7 +155,7 @@ fn thread(json: &mut Json, label: &str, change: &ThreadChange) {
     }
 }
 
-/// A replica's event (RULES.md D57): what changed, written to `json`.
+/// A replica's event (RULES.md D57), what changed, written to `json`.
 fn replica(json: &mut Json, change: &ReplicaChange) {
     json.text("event", "replica");
     match change {
@@ -235,7 +236,7 @@ fn slow(json: &mut Json, (user, millis): (&str, u64), statement: Option<&str>, t
         Some(text) => json.text("statement", text),
         None => json.raw("statement", "null"),
     }
-    // [DESIGN] RULES.md D191: the request's trace context, where given.
+    // [DESIGN] The request's trace context, where given (RULES.md D191).
     if let Some(trace) = trace {
         json.text("traceparent", trace);
     }
@@ -274,7 +275,7 @@ impl Json {
         json
     }
 
-    /// A field whose value is written as it is: a number or a literal.
+    /// A field whose value is written as it is, a number or a literal.
     fn raw(&mut self, name: &str, value: &str) {
         self.0.push(if self.0.is_empty() { '{' } else { ',' });
         quoted(&mut self.0, name);
@@ -282,6 +283,7 @@ impl Json {
         self.0.push_str(value);
     }
 
+    /// A field whose value is a string.
     fn text(&mut self, name: &str, value: &str) {
         let mut string = String::new();
         quoted(&mut string, value);
@@ -295,10 +297,12 @@ impl Json {
         }
     }
 
+    /// A field whose value is a number.
     fn number(&mut self, name: &str, value: u64) {
         self.raw(name, &value.to_string());
     }
 
+    /// The object, closed.
     fn done(mut self) -> String {
         self.0.push('}');
         self.0
@@ -330,15 +334,19 @@ fn timestamp(at: SystemTime) -> String {
     let seconds = since.as_secs();
     let (days, of_day) = (seconds.div_euclid(SECONDS_PER_DAY), seconds.rem_euclid(SECONDS_PER_DAY));
     let (year, month, day) = civil(days);
-    let (hour, minute, second) = (of_day.div_euclid(3600), of_day.rem_euclid(3600).div_euclid(60), of_day.rem_euclid(60));
+    let (hour, within) = (of_day.div_euclid(SECONDS_PER_HOUR), of_day.rem_euclid(SECONDS_PER_HOUR));
+    let (minute, second) = (within.div_euclid(SECONDS_PER_MINUTE), within.rem_euclid(SECONDS_PER_MINUTE));
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{:03}Z", since.subsec_millis())
 }
 
+/// The seconds of a day, an hour and a minute, UTC's without leap seconds.
 const SECONDS_PER_DAY: u64 = 86_400;
+const SECONDS_PER_HOUR: u64 = 3600;
+const SECONDS_PER_MINUTE: u64 = 60;
 
 /// The year, month and day of `days` since 1970-01-01, in the proleptic
-/// Gregorian calendar: Howard Hinnant's `civil_from_days`, for days on or
-/// after the epoch.
+/// Gregorian calendar. It is Howard Hinnant's `civil_from_days`, for days
+/// on or after the epoch.
 fn civil(days: u64) -> (u64, u64, u64) {
     // Days since 0000-03-01, in eras of 400 years of 146 097 days.
     let z = days.saturating_add(719_468);
@@ -352,7 +360,7 @@ fn civil(days: u64) -> (u64, u64, u64) {
     let day_of_year = day_of_era.saturating_sub(
         year_of_era.saturating_mul(365).saturating_add(year_of_era.div_euclid(4)).saturating_sub(year_of_era.div_euclid(100)),
     );
-    // Months from March: 0 is March, 11 February.
+    // Months from March, so 0 is March and 11 February.
     let from_march = day_of_year.saturating_mul(5).saturating_add(2).div_euclid(153);
     let day = day_of_year.saturating_sub(from_march.saturating_mul(153).saturating_add(2).div_euclid(5)).saturating_add(1);
     let month = if from_march < 10 { from_march.saturating_add(3) } else { from_march.saturating_sub(9) };
@@ -371,13 +379,14 @@ mod tests {
 
     use super::*;
 
+    /// The time `seconds` and `millis` after the epoch.
     fn at(seconds: u64, millis: u64) -> SystemTime {
         UNIX_EPOCH.checked_add(Duration::from_secs(seconds).saturating_add(Duration::from_millis(millis))).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D40: times are UTC to the millisecond,
-    /// as RFC 3339 writes them: the epoch, the leap day of 2000, the last
-    /// moment of 1999, and a day of 2026.
+    /// Verifies: [DESIGN] RULES.md D40. Times are UTC to the millisecond, as
+    /// RFC 3339 writes them. The cases are the epoch, the leap day of 2000,
+    /// the last moment of 1999, and a day of 2026.
     #[test]
     fn times_are_utc_as_rfc_3339_writes_them() {
         assert_eq!(timestamp(at(0, 0)), "1970-01-01T00:00:00.000Z");
@@ -386,9 +395,9 @@ mod tests {
         assert_eq!(timestamp(at(1_793_131_256, 701)), "2026-10-27T20:00:56.701Z");
     }
 
-    /// Verifies: [DESIGN] RULES.md D40, D191: a slow statement, told or not,
-    /// and the files reopened are lines of JSON, the statement's text
-    /// escaped, its request's trace context after it where given.
+    /// Verifies: [DESIGN] RULES.md D40, D191. A slow statement, told or not,
+    /// and the files reopened are lines of JSON. The statement's text is
+    /// escaped, and its request's trace context follows it where given.
     #[test]
     fn statements_and_files_are_lines_of_json() {
         let shown = |event: &Event| line(at(0, 0), event);
@@ -409,7 +418,7 @@ mod tests {
         assert_eq!(shown(&reopened), format!(r#"{head}"level":"warning","event":"files_reopened","reopened":3000,"limit":1024}}"#));
     }
 
-    /// Verifies: [DESIGN] RULES.md D40: each event is a line of JSON with
+    /// Verifies: [DESIGN] RULES.md D40. Each event is a line of JSON with
     /// its time, level, kind and fields, its strings escaped.
     #[test]
     fn events_are_lines_of_json() {
@@ -463,10 +472,10 @@ mod tests {
         assert!(failed.ends_with(r#"the disk is full\t"}"#), "{failed}");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D40, D57: a replica's events are
-    /// lines of JSON, each naming what changed and its fields: the view
-    /// and its primary, the view served, the member of a link, the sender
-    /// and reason of a frame refused.
+    /// Verifies: [EXTENSION] RULES.md D40, D57. A replica's events are lines
+    /// of JSON, each naming what changed and its fields. They include the
+    /// view and its primary, the view served, the member of a link, and the
+    /// sender and reason of a frame refused.
     #[test]
     fn a_replicas_events_are_lines_of_json() {
         let shown = |change: ReplicaChange| line(at(0, 0), &Event::Replica { change });
@@ -509,7 +518,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D40, D48: the files settled in their
+    /// Verifies: [DESIGN] RULES.md D40, D48. The files settled in their
     /// formats are a line of JSON, naming the encodings and the checksum's
     /// key.
     #[test]
@@ -521,10 +530,10 @@ mod tests {
         );
     }
 
-    /// Verifies: [DESIGN] RULES.md D25, D40: checkpoints overdue are a
-    /// warning, with the row changes the log keeps and the cause: refused
-    /// with an error, an open transaction and its age in seconds, or none
-    /// taken under the job policy named.
+    /// Verifies: [DESIGN] RULES.md D25, D40. Checkpoints overdue are a
+    /// warning, with the row changes the log keeps and the cause. The cause
+    /// is a refusal with an error, an open transaction and its age in
+    /// seconds, or none taken under the job policy named.
     #[test]
     fn checkpoints_overdue_are_lines_of_json() {
         use turborel::diagnostics::Overdue;
@@ -538,11 +547,12 @@ mod tests {
         assert_eq!(shown(Overdue::NotTaken(policy)), format!(r#"{head}"cause":"not_taken","policy":"PAUSED"}}"#));
     }
 
-    /// Verifies: [DESIGN] RULES.md D40, D42, D43: a server's own events are
-    /// lines of JSON with their fields: where it listens, as an array; its
-    /// stopping, and stopping hurried; accepts that failed, TLS and logins
-    /// that failed, with no password; connections refused; and the sink's
-    /// own lines, of lines dropped and of a log not opened again.
+    /// Verifies: [DESIGN] RULES.md D40, D42, D43. A server's own events are
+    /// lines of JSON with their fields. They tell where it listens, as an
+    /// array, its stopping, and stopping hurried. They tell accepts that
+    /// failed, TLS and logins that failed, with no password, and connections
+    /// refused. The sink's own lines tell of lines dropped and of a log not
+    /// opened again.
     #[test]
     fn a_servers_events_are_lines_of_json() {
         let shown = |event: &Event| line(at(0, 0), event);

@@ -1,7 +1,8 @@
-//! What the server tells of itself (RULES.md D40, D42): where it listens,
-//! that it stops, and hurries past SERVER.SHUTDOWN_TIMEOUT_MS or told again;
-//! accepts that failed, TLS and logins that failed, and connections
-//! refused, floods told once a minute.
+//! What the server tells of itself (RULES.md D40, D42). It tells where it
+//! listens, that it stops, and that it hurries past
+//! SERVER.SHUTDOWN_TIMEOUT_MS or once told again. It tells accepts that
+//! failed, TLS and logins that failed, and connections refused, floods
+//! told once a minute.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -19,8 +20,8 @@ use turborel_server::transport::{Accepting, Listener};
 
 use crate::common::{Kept, busy, pki, secured, start, start_with, state};
 
-/// A database of X's table T, of `ROWS` rows; its owner OWN; its events
-/// kept.
+/// A database of X's table T, of `ROWS` rows, whose owner is OWN, its
+/// events kept.
 fn database() -> (Database, Kept) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL)").unwrap();
@@ -36,13 +37,13 @@ fn database() -> (Database, Kept) {
     (db, kept)
 }
 
-/// The rows of T: its cross join of three, its rows cubed, runs long.
+/// The rows of T. Its cross join of three, its rows cubed, runs long.
 const ROWS: u32 = 400;
 
 /// A long statement of X, run over a connection to `address`, a server of
-/// `db`, once it has begun: what it gave, once it ends, its failure's
-/// SQLSTATE if it failed. The owner OWN waits for it embedded, so that
-/// connection is the server's only one: one the owner had closed could
+/// `db`, once it has begun. It gives its failure's SQLSTATE once it ends,
+/// if it failed. The owner OWN waits for it embedded, so that connection
+/// is the server's only one. A connection the owner had closed could
 /// still be counted a moment after its client saw it closed.
 fn waiting(db: &Database, address: std::net::SocketAddr) -> std::thread::JoinHandle<Option<String>> {
     let mut c = connection::connect(address, "X", &mut Trust).unwrap();
@@ -53,13 +54,13 @@ fn waiting(db: &Database, address: std::net::SocketAddr) -> std::thread::JoinHan
     running
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42, D44: a server tells where it
+/// Verifies: [DESIGN] RULES.md D40, D42, D44. A server tells where it
 /// listens as it starts, and that it stops; past SERVER.SHUTDOWN_TIMEOUT_MS
-/// it hurries, told: the statement a session runs is cancelled, and its
-/// connection closed, its session rolled back; so the server stops before
-/// a long statement ends.
+/// it hurries, and tells so. The statement a session runs is cancelled,
+/// and its connection closed, its session rolled back. So the server stops
+/// before a long statement ends.
 ///
-/// Regression test (R-TEST-7): a stop waited for every statement to end,
+/// Regression test (R-TEST-7). A stop waited for every statement to end,
 /// with no deadline.
 #[test]
 fn a_stop_past_its_deadline_cancels_statements() {
@@ -75,9 +76,9 @@ fn a_stop_past_its_deadline_cancels_statements() {
     assert_eq!(kept.of("StopHurried"), ["StopHurried { sessions: 1 }"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a server told to stop a second time
-/// hurries at once, SERVER.SHUTDOWN_TIMEOUT_MS 0, no limit, notwithstanding;
-/// one whose connections end in time is not hurried.
+/// Verifies: [DESIGN] RULES.md D42. A server told to stop a second time
+/// hurries at once, SERVER.SHUTDOWN_TIMEOUT_MS 0, no limit, notwithstanding.
+/// One whose connections end in time is not hurried.
 #[test]
 fn a_second_stop_hurries_the_server() {
     let (db, kept) = database();
@@ -103,10 +104,11 @@ fn a_second_stop_hurries_the_server() {
     assert_eq!(kept.of("StopHurried").len(), 1, "not hurried");
 }
 
-/// A listener that fails to accept `FAILURES` times, then waits for ever;
-/// counting its accepts.
+/// A listener that fails to accept `FAILURES` times, then waits for ever.
+/// It counts its accepts.
 struct Failing(Arc<AtomicUsize>);
 
+/// The accepts `Failing` fails.
 const FAILURES: usize = 3;
 
 impl Listener for Failing {
@@ -124,10 +126,10 @@ impl Listener for Failing {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42: accepts that fail are told, an
+/// Verifies: [DESIGN] RULES.md D40, D42. Accepts that fail are told, an
 /// error with what failed, at most once a minute, those after counted.
 ///
-/// Regression test (R-TEST-7): a failed accept was slept over, untold.
+/// Regression test (R-TEST-7). A failed accept was slept over, untold.
 #[test]
 fn failed_accepts_are_told_once_a_minute() {
     let (db, kept) = database();
@@ -147,7 +149,7 @@ fn failed_accepts_are_told_once_a_minute() {
     assert_eq!(kept.of("AcceptFailed"), [r#"AcceptFailed { failures: 1, message: "no file descriptor left" }"#]);
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42: connections refused past
+/// Verifies: [DESIGN] RULES.md D40, D42. Connections refused past
 /// SERVER.MAX_CONNECTIONS are told, a warning with the limit, at most once
 /// a minute.
 #[test]
@@ -163,7 +165,7 @@ fn connections_refused_are_told_once_a_minute() {
     drop(held);
 }
 
-/// An authenticator, `secret`, that refuses every proof: a test-local
+/// An authenticator, `secret`, that refuses every proof. A test-local
 /// plug-in (RULES.md D6).
 struct Refusing;
 
@@ -184,7 +186,7 @@ impl Exchange for Refusal {
     }
 }
 
-/// The client's side of `secret`: its proof sent with Hello.
+/// The client's side of `secret`, its proof sent with Hello.
 struct Proof;
 
 impl connection::Mechanism for Proof {
@@ -199,11 +201,11 @@ impl connection::Mechanism for Proof {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D42, D43: a login refused is told,
-/// for an audit of who tried to connect: the user it named, where from,
-/// and the mechanism and why; never what it proved by.
+/// Verifies: [EXTENSION] RULES.md D40, D42, D43. A login refused is told,
+/// for an audit of who tried to connect. It tells the user it named,
+/// where from, and the mechanism and why, but never what it proved by.
 ///
-/// Regression test (R-TEST-7): a failed login was told to its client
+/// Regression test (R-TEST-7). A failed login was told to its client
 /// alone.
 #[test]
 fn a_failed_login_is_told_without_its_proof() {
@@ -221,7 +223,7 @@ fn a_failed_login_is_told_without_its_proof() {
 
 /// A Hello of `version`, naming `user` and `mechanism`, its proof
 /// "hunter2", sent to `address` over a connection of its own, read to its
-/// end: the connection's own address.
+/// end. It returns the connection's own address.
 fn hello(address: std::net::SocketAddr, (version, user, mechanism): (u32, &str, &str)) -> std::net::SocketAddr {
     let mut stream = TcpStream::connect(address).unwrap();
     let peer = stream.local_addr().unwrap();
@@ -241,13 +243,14 @@ fn hello(address: std::net::SocketAddr, (version, user, mechanism): (u32, &str, 
     peer
 }
 
-/// Verifies: [EXTENSION] RULES.md D40, D42, D43: a login the native
+/// Verifies: [EXTENSION] RULES.md D40, D42, D43. A login the native
 /// protocol refuses before any authenticator runs is told as one an
-/// authenticator refuses: a Hello of a protocol version not served, the
-/// user read as an identifier; of a user name that is no identifier, as
-/// written; of a mechanism not served; never the proof.
+/// authenticator refuses. That holds for a Hello of a protocol version not
+/// served, the user read as an identifier, and of a user name that is no
+/// identifier, as written, and of a mechanism not served. It never tells
+/// the proof.
 ///
-/// Regression test (R-TEST-7): these were refused untold.
+/// Regression test (R-TEST-7). These were refused untold.
 #[test]
 fn a_hello_refused_before_authentication_is_told() {
     let (db, kept) = database();
@@ -272,7 +275,7 @@ fn a_hello_refused_before_authentication_is_told() {
     assert!(kept.all().iter().all(|e| !e.contains("hunter2")), "never the proof");
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D42: a TLS handshake that fails is
+/// Verifies: [DESIGN] RULES.md D40, D42. A TLS handshake that fails is
 /// told, a warning with the peer and why.
 #[test]
 fn a_failed_tls_handshake_is_told() {
@@ -286,7 +289,7 @@ fn a_failed_tls_handshake_is_told() {
     stream.write_all(&[22, 3, 1, 0, 4, 0xff, 0xff, 0xff, 0xff]).unwrap();
     let mut rest = Vec::new();
     let _ = stream.read_to_end(&mut rest);
-    // The stream may close before the failure is told: once the server has
+    // The stream may close before the failure is told. Once the server has
     // stopped, every connection's task has ended.
     server.stop();
     let told = kept.of("TlsFailed");

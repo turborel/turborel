@@ -1,21 +1,24 @@
 //! \[EXTENSION\] The transport between the replicas of a group (RULES.md
-//! D57): frames over TCP, each member's link to each other member a
-//! connection it makes and keeps, made again after a failure; secured by
-//! mutual TLS, each member presenting the server's certificate and key
-//! (SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY) and taking only a peer whose
-//! certificate the authorities of REPLICATION.CA verify; or in the clear
-//! on one machine (REPLICATION.TLS OFF). A connection begins with a hello
-//! naming the member that made it, then carries frames, each its length
-//! then its bytes; a listener takes the connections of the other members
-//! at REPLICATION.LISTEN, and puts each frame arrived in the driver's
-//! inbox, asking for its job (`JobAsker`). A frame is sent without
-//! waiting, and may be lost: one that cannot be sent, the link down or
-//! its queue full, is dropped, as the contract allows, the consensus
-//! sending again what it needs. A link down is made again every few
-//! ticks (`RETRY_TICKS`), each attempt given as long, so both stay well
-//! within a view timeout. An attempt must not run longer: Windows sends a
-//! connection to a port nothing listens at again before it fails, about 2
-//! seconds, however soon the port opens.
+//! D57). It carries frames over TCP. Each member's link to each other
+//! member is a connection it makes and keeps, made again after a failure.
+//! The links are secured by mutual TLS. Each member presents the server's
+//! certificate and key (SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY), and takes
+//! only a peer whose certificate the authorities of REPLICATION.CA verify.
+//! On one machine they may go in the clear (REPLICATION.TLS OFF).
+//!
+//! A connection begins with a hello naming the member that made it. It
+//! then carries frames, each its length and then its bytes. A listener
+//! takes the connections of the other members at REPLICATION.LISTEN. It
+//! puts each frame arrived in the driver's inbox and asks for its job
+//! (`JobAsker`).
+//!
+//! A frame is sent without waiting, and may be lost. One that cannot be
+//! sent, as the link is down or its queue full, is dropped, as the
+//! contract allows. The consensus sends again what it needs. A link down
+//! is made again every few ticks (`RETRY_TICKS`), and each attempt is given
+//! as long, so both stay well within a view timeout. An attempt must not
+//! run longer. Windows tries a connection to a port nothing listens at
+//! again before it fails, however soon the port opens.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
@@ -38,22 +41,27 @@ use turborel_replication::{Configuration, Member, ReplicaId, Transport};
 use super::shown::Links;
 use crate::listening::addresses;
 
-/// \[DESIGN\] What a connection between replicas begins with: this
-/// protocol, its version.
+/// \[DESIGN\] What a connection between replicas begins with, the name of
+/// this protocol and its version.
 const HELLO: &[u8; 8] = b"TBREPL\0\x01";
-/// \[DESIGN\] The longest frame taken: a view change may carry a log.
+/// \[DESIGN\] The longest frame taken. It is large, as a view change may
+/// carry a log.
 const MAX_FRAME: usize = 256 * 1024 * 1024;
-/// \[DESIGN\] Frames waiting for a link at most: past them, frames are
+/// \[DESIGN\] The most of a frame's bytes reserved before they arrive.
+/// Past it, the buffer grows as they do, so a header alone holds little,
+/// whatever length it says.
+const RESERVED: usize = 64 * 1024;
+/// \[DESIGN\] The most frames waiting for a link. Past them, frames are
 /// dropped, as a lost frame is sent again by the consensus.
 const QUEUE: usize = 4096;
 /// \[DESIGN\] The ticks a link down waits before it is made again, and
-/// the ticks one attempt to connect has: together well within a view
-/// timeout, so a link made again as the group starts is up before the
+/// the ticks one attempt to connect has. Together they are well within a
+/// view timeout, so a link made again as the group starts is up before the
 /// backups give the primary up.
 const RETRY_TICKS: u32 = 3;
 /// \[DESIGN\] How long the link to a member removed by a reconfiguration
-/// is kept: leaving, it is told the epoch started, and asks until it is;
-/// then it serves nothing, and its link is let go.
+/// is kept. As it leaves, it is told the epoch started, and asks until it
+/// is. It then serves nothing, and its link is let go.
 const LEAVING_GRACE: Duration = Duration::from_secs(60);
 
 /// The TLS of the links, if they are secured.
@@ -62,7 +70,8 @@ pub(super) struct Security {
     pub(super) connector: TlsConnector,
 }
 
-/// \[EXTENSION\] The transport of a replica: see the module's documentation.
+/// \[EXTENSION\] The transport of a replica, as the module's documentation
+/// tells.
 pub struct TcpTransport {
     me: ReplicaId,
     listen: String,
@@ -75,18 +84,18 @@ pub struct TcpTransport {
     links: Arc<Links>,
     /// What asks for the driver's job, once it serves.
     asker: OnceLock<JobAsker>,
-    /// Once serving: the runtime its tasks run on, and the database told.
+    /// Once serving, the runtime its tasks run on and the database told.
     serving: OnceLock<(Handle, Database)>,
-    /// The task taking connections.
+    /// The task taking connections, and those reading each.
     tasks: Mutex<Vec<JoinHandle<()>>>,
     /// Itself, weakly, to spawn the tasks keeping links made later
     /// (`remember`).
     myself: OnceLock<Weak<TcpTransport>>,
 }
 
-/// The members of the epoch, each at its address, the queue its frames
-/// wait in, and, once the transport serves, the task keeping its link;
-/// before, the queue's other end, waiting for the task.
+/// The members of the epoch, each at its address, and the queue its frames
+/// wait in. Once the transport serves, each has the task keeping its link.
+/// Before that, the queue's other end waits for the task.
 #[derive(Default)]
 struct Linked {
     members: Vec<ReplicaId>,
@@ -100,8 +109,8 @@ struct Linked {
 }
 
 impl Linked {
-    /// Member `member` at `address` added: its queue made, its other end
-    /// waiting for a task.
+    /// Adds member `member` at `address`. Its queue is made, and its other
+    /// end waits for a task.
     fn add(&mut self, member: ReplicaId, address: String) {
         let (tx, rx) = mpsc::channel(QUEUE);
         self.queues.insert(member, tx);
@@ -113,15 +122,15 @@ impl Linked {
         }
     }
 
-    /// Member `member` removed: no member from now on, but linked still,
-    /// leaving, for a while.
+    /// Removes member `member`. It is no member from now on, but is linked
+    /// still for a while as it leaves.
     fn remove(&mut self, member: ReplicaId) {
         self.members.retain(|&m| m != member);
         self.leaving.insert(member, Instant::now());
     }
 
-    /// The links to members leaving whose grace passed let go: their
-    /// queues dropped, their tasks ended.
+    /// Lets go the links to members leaving whose grace passed. Their
+    /// queues are dropped and their tasks ended.
     fn let_go(&mut self) {
         let gone: Vec<ReplicaId> = self.leaving.iter().filter(|(_, since)| since.elapsed() >= LEAVING_GRACE).map(|(id, _)| *id).collect();
         for member in gone {
@@ -135,7 +144,7 @@ impl Linked {
         }
     }
 
-    /// Whether `member` is linked: a member, or one leaving.
+    /// Whether `member` is linked, as a member or one leaving.
     fn linked(&self, member: ReplicaId) -> bool {
         self.members.contains(&member) || self.leaving.contains_key(&member)
     }
@@ -153,8 +162,8 @@ pub(super) fn host_and_port(address: &str) -> Result<(String, u16)> {
     Ok((host.trim().to_owned(), port))
 }
 
-/// \[EXTENSION\] The members REPLICATION.MEMBERS names: each its number,
-/// `=`, and `host:port`, by commas.
+/// \[EXTENSION\] The members REPLICATION.MEMBERS names, each its number,
+/// `=`, and `host:port`, separated by commas.
 ///
 /// # Errors
 ///
@@ -215,8 +224,8 @@ impl TcpTransport {
     }
 
     /// \[EXTENSION\] Listens, and makes the links to the other members, on
-    /// `runtime`: frames arrived go to the inbox, and `asker` asks for the
-    /// driver's job; what happens is told through `db`.
+    /// `runtime`. Frames arrived go to the inbox, and `asker` asks for the
+    /// driver's job. What happens is told through `db`.
     ///
     /// # Errors
     ///
@@ -238,8 +247,8 @@ impl TcpTransport {
         Ok(())
     }
 
-    /// Remembers itself, weakly: a reconfiguration spawns the tasks keeping
-    /// the links to the members it adds.
+    /// Remembers itself, weakly, so a reconfiguration spawns the tasks
+    /// keeping the links to the members it adds.
     pub(super) fn remember(self: &Arc<Self>) {
         drop(self.myself.set(Arc::downgrade(self)));
     }
@@ -262,8 +271,8 @@ impl TcpTransport {
         }
     }
 
-    /// \[EXTENSION\] Stops listening, reading and sending: every task
-    /// ended, its connections closed.
+    /// \[EXTENSION\] Stops listening, reading and sending. Every task is
+    /// ended and its connections closed.
     pub fn stop(&self) {
         for task in self.tasks.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
             task.abort();
@@ -284,9 +293,9 @@ impl TcpTransport {
     }
 
     /// Takes the other members' connections, each read on a task of its
-    /// own, kept to be ended with the transport, so a member connected to
-    /// a node stopped connects again to the node run again; one not taken
-    /// is told.
+    /// own. Each task is kept to be ended with the transport, so a member
+    /// connected to a node stopped connects again to the node run again. A
+    /// connection not taken is told.
     async fn accept_all(self: Arc<Self>, listener: TcpListener, db: Database, asker: JobAsker) {
         loop {
             let (stream, peer) = match listener.accept().await {
@@ -312,7 +321,7 @@ impl TcpTransport {
         }
     }
 
-    /// Reads a connection: its hello, then its frames into the inbox.
+    /// Reads a connection, its hello and then its frames into the inbox.
     async fn read_all(&self, stream: TcpStream, asker: &JobAsker) -> std::result::Result<(), String> {
         match &self.security {
             Some(security) => {
@@ -342,10 +351,10 @@ impl TcpTransport {
         }
     }
 
-    /// Keeps the link to `member`: a connection made, its frames from
-    /// `queue` written, made again after a failure, told as it goes up
-    /// and down; a failure to make it told once for each reason, not at
-    /// each try.
+    /// Keeps the link to `member`. A connection is made and the frames
+    /// from `queue` written to it, and it is made again after a failure. It
+    /// is told as it goes up and down. A failure to make it is told once for
+    /// each reason, not at each try.
     async fn link(self: Arc<Self>, member: ReplicaId, mut queue: mpsc::Receiver<Vec<u8>>, db: Database) {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned().unwrap_or_default();
         let mut told: Option<String> = None;
@@ -394,7 +403,7 @@ trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> Stream for S {}
 
-/// Writes the frames of `queue` to `stream` until one fails: why.
+/// Writes the frames of `queue` to `stream` until one fails, and says why.
 async fn write_all(stream: &mut Box<dyn Stream>, queue: &mut mpsc::Receiver<Vec<u8>>) -> String {
     while let Some(frame) = queue.recv().await {
         if let Err(e) = write_frame(stream, &frame).await {
@@ -404,7 +413,7 @@ async fn write_all(stream: &mut Box<dyn Stream>, queue: &mut mpsc::Receiver<Vec<
     "the transport stopped".to_owned()
 }
 
-/// Writes `frame`: its length, then its bytes.
+/// Writes `frame`, its length and then its bytes.
 async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std::io::Result<()> {
     let len = u32::try_from(frame.len()).map_err(|_| std::io::Error::other("a frame too long"))?;
     stream.write_all(&len.to_le_bytes()).await?;
@@ -412,7 +421,8 @@ async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std
     stream.flush().await
 }
 
-/// Reads a frame: its length, then its bytes.
+/// Reads a frame, its length and then its bytes. They are read as they
+/// arrive, `RESERVED` of them reserved at first.
 async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec<u8>> {
     let mut len = [0_u8; 4];
     stream.read_exact(&mut len).await?;
@@ -420,14 +430,18 @@ async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec
     if len > MAX_FRAME {
         return Err(std::io::Error::other(format!("a frame of {len} bytes, past {MAX_FRAME}")));
     }
-    let mut frame = vec![0; len];
-    stream.read_exact(&mut frame).await?;
+    let mut frame = Vec::with_capacity(len.min(RESERVED));
+    let wanted = u64::try_from(len).unwrap_or(u64::MAX);
+    (&mut *stream).take(wanted).read_to_end(&mut frame).await?;
+    if frame.len() < len {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
     Ok(frame)
 }
 
 impl Transport for TcpTransport {
-    /// Queued for the link to `to`; dropped if the queue is full. To this
-    /// replica itself, put in its inbox.
+    /// Queued for the link to `to`, and dropped if the queue is full. A
+    /// frame to this replica itself is put in its inbox.
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
         if to == self.me {
             self.inbox.push(to, frame.to_vec());
@@ -447,10 +461,10 @@ impl Transport for TcpTransport {
         self.linked.lock().unwrap_or_else(PoisonError::into_inner).members.clone()
     }
 
-    /// The members of `configuration` linked, each new one's link kept
-    /// from now on; those no longer named leaving, linked for a while yet
-    /// (`LEAVING_GRACE`), as they are told the epoch started and ask
-    /// until they are; one named again is a member again.
+    /// Links the members of `configuration`, each new one's link kept from
+    /// now on. Those no longer named leave, linked for a while yet
+    /// (`LEAVING_GRACE`), as they are told the epoch started and ask until
+    /// they are. One named again is a member again.
     fn reconfigure(&self, configuration: &Configuration) -> Result<()> {
         {
             let mut linked = self.linked.lock().unwrap_or_else(PoisonError::into_inner);
@@ -495,4 +509,35 @@ pub(super) async fn within<T>(
         .await
         .map_err(|_| format!("{address}: no answer within {attempt:?}"))?
         .map_err(|e| format!("{address}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D57. A frame is read whole, its bytes
+    /// as they arrive, the next frame after it untouched. A header that
+    /// says more than then comes fails the read as cut short. One past
+    /// `MAX_FRAME` is refused before any of its bytes is read.
+    #[test]
+    fn a_frame_is_read_as_its_bytes_arrive() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        runtime.block_on(async {
+            let (mut near, mut far) = tokio::io::duplex(16);
+            let sending = tokio::spawn(async move {
+                write_frame(&mut far, &[7_u8; 100]).await.unwrap();
+                write_frame(&mut far, b"next").await.unwrap();
+                let most = u32::try_from(MAX_FRAME).unwrap();
+                far.write_all(&most.to_le_bytes()).await.unwrap();
+                far.write_all(b"cut").await.unwrap();
+            });
+            assert_eq!(read_frame(&mut near).await.unwrap(), [7_u8; 100]);
+            assert_eq!(read_frame(&mut near).await.unwrap(), b"next");
+            sending.await.unwrap();
+            let cut = read_frame(&mut near).await.unwrap_err();
+            assert_eq!(cut.kind(), std::io::ErrorKind::UnexpectedEof, "{cut}");
+            let past = u32::try_from(MAX_FRAME.saturating_add(1)).unwrap().to_le_bytes();
+            assert!(read_frame(&mut past.as_slice()).await.is_err(), "past MAX_FRAME");
+        });
+    }
 }

@@ -14,12 +14,12 @@ fn read(line: &str) -> Result<Command, String> {
     parse(name, arguments(rest, &vars())?, rest)
 }
 
-/// Verifies: [DESIGN] RULES.md D210, D212: a command's arguments are
-/// words apart by spaces; a word in single quotes is taken as written, its
-/// doubled quotes one; one in double quotes keeps them; `:NAME`, `:'NAME'`
-/// and `:"NAME"` read a variable as text, a literal and an identifier,
-/// `:{?NAME}` whether it is set; a variable not set, or a colon that
-/// begins none, is kept as written.
+/// Verifies: [DESIGN] RULES.md D210, D212. A command's arguments are
+/// words apart by spaces. A word in single quotes is taken as written, its
+/// doubled quotes one, and one in double quotes keeps them. `:NAME`,
+/// `:'NAME'` and `:"NAME"` read a variable as text, a literal and an
+/// identifier, and `:{?NAME}` whether it is set. A variable not set, or a
+/// colon that begins none, is kept as written.
 #[test]
 fn arguments_read_quotes_and_variables() {
     let v = vars();
@@ -32,8 +32,8 @@ fn arguments_read_quotes_and_variables() {
     assert_eq!(arguments("", &v).unwrap(), Vec::<String>::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D210: each command is read by its name,
-/// short or long, with its arguments; a name no command has, or wrong
+/// Verifies: [DESIGN] RULES.md D210. Each command is read by its name,
+/// short or long, with its arguments. A name no command has, or wrong
 /// arguments, is refused.
 #[test]
 fn commands_are_read_by_name() {
@@ -50,8 +50,8 @@ fn commands_are_read_by_name() {
     assert_eq!(read("watch"), Ok(Command::Watch { every: Duration::from_secs(2), count: None }));
 }
 
-/// Verifies: [DESIGN] RULES.md D210, D213: the commands of the layout and
-/// of the session are read with their arguments; wrong ones are refused.
+/// Verifies: [DESIGN] RULES.md D210, D213. The commands of the layout and
+/// of the session are read with their arguments. Wrong ones are refused.
 #[test]
 fn layout_and_session_commands_are_read() {
     assert_eq!(read("x auto"), Ok(Command::Expanded(Expansion::Auto)));
@@ -68,7 +68,35 @@ fn layout_and_session_commands_are_read() {
     assert_eq!(read("h CREATE TABLE"), Ok(Command::Syntax(Some("CREATE TABLE".into()))));
 }
 
-/// Verifies: [DESIGN] RULES.md D210: a name no command has, or wrong
+/// Verifies: [DESIGN] RULES.md D210. A program `\o` or `\g` writes to
+/// takes each argument as one word, so a quoted one keeps its spaces.
+/// Regression test (R-TEST-7). The arguments were joined and split again
+/// at spaces, so quoting was lost.
+#[test]
+fn a_program_target_keeps_its_quoted_words() {
+    let program = |words: &[&str]| Ok(Command::Output(Target::Program(words.iter().map(|w| (*w).to_owned()).collect())));
+    assert_eq!(read("o | grep 'a b'"), program(&["grep", "a b"]));
+    assert_eq!(read("o |grep -v x"), program(&["grep", "-v", "x"]));
+    assert_eq!(read("o |"), program(&[]));
+}
+
+/// Verifies: [DESIGN] RULES.md D210, D216. `\export`'s query in parentheses is
+/// kept whole when a string or a delimited identifier in it holds a
+/// parenthesis. Regression test (R-TEST-7). A `)` within quotes ended the
+/// query there.
+#[test]
+fn an_export_query_keeps_quoted_parentheses() {
+    assert_eq!(
+        read("export (SELECT ')' AS \"(\" FROM T) out.csv"),
+        Ok(Command::Export(vec!["(SELECT ')' AS \"(\" FROM T)".into(), "out.csv".into()]))
+    );
+    assert_eq!(
+        read("export (SELECT 'it''s (' FROM T) out.csv"),
+        Ok(Command::Export(vec!["(SELECT 'it''s (' FROM T)".into(), "out.csv".into()]))
+    );
+}
+
+/// Verifies: [DESIGN] RULES.md D210. A name no command has, or wrong
 /// arguments, is refused.
 #[test]
 fn wrong_commands_are_refused() {
@@ -81,7 +109,7 @@ fn wrong_commands_are_refused() {
     assert!(read("watch x").is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D215: an interval is whole seconds and
+/// Verifies: [DESIGN] RULES.md D215. An interval is whole seconds and
 /// at most three digits of fraction.
 #[test]
 fn intervals_are_read_in_seconds() {
@@ -93,12 +121,12 @@ fn intervals_are_read_in_seconds() {
     assert!(seconds("1.x").is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D1036: `\debug` reads a word and its
-/// arguments, each call's: a breakpoint's kind, name and line, its
-/// condition the rest of the line as typed, quotes and all; a step into
-/// unless over or out is given; a wait's seconds; and refuses no word, a
-/// word it does not know, a line not above 0, a kind it does not know, and
-/// arguments where none are taken.
+/// Verifies: [EXTENSION] RULES.md D1036. `\debug` reads a word and its
+/// arguments, each call's. It reads a breakpoint's kind, name and line,
+/// its condition the rest of the line as typed, quotes and all. It reads a
+/// step into unless over or out is given, and a wait's seconds. It refuses
+/// no word, a word it does not know, a line not above 0, a kind it does not
+/// know, and arguments where none are taken.
 #[test]
 fn debug_reads_its_words() {
     let debug = |line: &str| match read(line) {

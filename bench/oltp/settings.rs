@@ -1,7 +1,7 @@
 //! What a run measures, from environment variables, so one case can run
 //! alone, under a profiler as well.
 //!
-//! - `TURBOREL_OLTP_WORKLOADS`, by commas, of `tpcc` and the scripted
+//! - `TURBOREL_OLTP_WORKLOADS`, by commas, of `orders` and the scripted
 //!   workloads' names; all if unset.
 //! - `TURBOREL_OLTP_THREADS`, by commas; 1, 8 and 32 if unset.
 //! - `TURBOREL_OLTP_SECS`, the seconds of each timed run, five of them after

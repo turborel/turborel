@@ -13,17 +13,17 @@ use turborel::db::Database;
 use crate::client::Connect;
 use crate::harness::{Bench, Case, note};
 use crate::measure::{Statements, Totals, index_rows, index_use, on_threads, statement_rows, statements};
-use crate::tpcc::{TYPES, Tally, Terminal, orders_taken};
-use crate::{tpcc_load, tpcc_procs, tpcc_procs_new};
+use crate::orders::{TYPES, Tally, Terminal, orders_taken};
+use crate::{orders_load, orders_procs, orders_procs_new};
 
 /// The user, and schema, the workload runs as.
-pub const USER: &str = "TPCC";
+pub const USER: &str = "ORDERS";
 
 /// The procedures of set `name`.
 pub fn procedures(name: &str) -> [&'static str; 5] {
     match name {
-        "old" => [tpcc_procs::NEWORD, tpcc_procs::PAYMENT, tpcc_procs::DELIVERY, tpcc_procs::OSTAT, tpcc_procs::SLEV],
-        "new" => [tpcc_procs_new::NEWORD, tpcc_procs::PAYMENT, tpcc_procs_new::DELIVERY, tpcc_procs::OSTAT, tpcc_procs_new::SLEV],
+        "old" => [orders_procs::NEWORD, orders_procs::PAYMENT, orders_procs::DELIVERY, orders_procs::OSTAT, orders_procs::SLEV],
+        "new" => [orders_procs_new::NEWORD, orders_procs::PAYMENT, orders_procs_new::DELIVERY, orders_procs::OSTAT, orders_procs_new::SLEV],
         other => panic!("TURBOREL_OLTP_PROCEDURES names old or new, not {other}"),
     }
 }
@@ -31,7 +31,7 @@ pub fn procedures(name: &str) -> [&'static str; 5] {
 /// Creates the schema in `db` and loads it, with procedure set `set`.
 pub fn build(db: &Database, set: &str) {
     db.schema(&format!("CREATE SCHEMA AUTHORIZATION {USER}")).unwrap();
-    tpcc_load::load(&db.session(USER), &procedures(set));
+    orders_load::load(&db.session(USER), &procedures(set));
 }
 
 /// What the timed runs did together.
@@ -52,7 +52,7 @@ struct Figures {
 pub fn measure<K: Connect>(bench: &Bench, connect: &K, (set, threads, store): (&str, usize, &str), secs: std::time::Duration) {
     let figures = RefCell::new(Figures::default());
     figures.borrow_mut().seen.push(statements(&mut connect.connect(USER), CALLS));
-    let label = format!("tpcc {set} {store} {}s", secs.as_secs_f64());
+    let label = format!("orders {set} {store} {}s", secs.as_secs_f64());
     bench.measure(Case::new(label, "transactions").threads(threads), || {
         let mut admin = connect.connect(USER);
         let before = orders_taken(&mut admin);

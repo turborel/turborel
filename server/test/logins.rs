@@ -1,9 +1,8 @@
-//! Logins: their checks run apart from the statements' workers, failures
-//! slow their address, messages before a login are small, and one limit
-//! of time bounds TLS and authentication together.
+//! Logins. Their checks run apart from the statements' workers. Failures
+//! slow their address. Messages before a login are small. One limit of
+//! time bounds TLS and authentication together.
 
 use std::net::TcpStream;
-use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,12 +15,12 @@ use turborel_server::native::LOGIN_MESSAGE_BYTES;
 use turborel_server::password::{self as pbkdf2, Pbkdf2};
 use turborel_server::settings::{BATCH_BYTES, LOGIN_DELAY_MS, LOGIN_TIMEOUT_MS, MAX_LOGINS, PASSWORD_ITERATIONS, WORKERS};
 
-use crate::common::{Pki, Running, busy, pki, secured, set, start, start_with, state};
+use crate::common::{FEW_ITERATIONS, Pki, Running, busy, pki, secured, set, start, start_with, state};
 
-/// Verifies: [DESIGN] RULES.md D42, D43: a login is checked on threads
-/// apart from the statements' workers, SERVER.MAX_LOGINS at once: with the
+/// Verifies: [DESIGN] RULES.md D42, D43. A login is checked on threads
+/// apart from the statements' workers, SERVER.MAX_LOGINS at once. With the
 /// one worker held by a statement whose client takes none of its rows, a
-/// client still logs in. Regression test (R-TEST-7): logins were checked
+/// client still logs in. Regression test (R-TEST-7). Logins were checked
 /// on the workers, so clients that never logged in kept statements
 /// waiting, and statements that ran long kept every client from logging
 /// in.
@@ -59,12 +58,12 @@ fn logins_never_wait_for_the_workers() {
 }
 
 /// A server of the user ANN, with the password "ann's", over TLS of
-/// `pki`; a login's wait after failed ones at most `delay` ms.
+/// `pki`. A login's wait after failed ones is at most `delay` ms.
 fn of_ann(pki: &Pki, delay: i128) -> Running {
     let db = Database::new();
     secured(&db, pki, "ON");
-    set(&db, PASSWORD_ITERATIONS, 10_000);
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    set(&db, PASSWORD_ITERATIONS, i128::from(FEW_ITERATIONS.get()));
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     let password = Arc::new(pbkdf2::Password::new(db.clone(), &made).unwrap());
     start_with(&db, &[(LOGIN_DELAY_MS, delay)], vec![password])
@@ -82,10 +81,10 @@ fn timed(server: &Running, pki: &Pki, password: &str) -> (connection::Result<Con
 /// The failed logins in a row `a_failed_login_slows_its_address` makes.
 const FAILURES: u32 = 3;
 
-/// Verifies: [DESIGN] RULES.md D43: after failed logins, the next from
-/// the same address is checked no sooner than 100 ms after the last
-/// failure, doubled with each failure after the first, a right
-/// password's too; accepted, it forgets the failures. The user is never
+/// Verifies: [DESIGN] RULES.md D43. After failed logins, the next from
+/// the same address is checked no sooner than `FIRST_DELAY` after the
+/// last failure, doubled with each failure after the first, a right
+/// password's too. Accepted, it forgets the failures. The user is never
 /// locked out. SERVER.LOGIN_DELAY_MS 0 slows none. The delay runs from
 /// the failure, which comes after its login began, so the right login
 /// ends at least the delay after the last wrong one began, however long
@@ -112,11 +111,11 @@ fn a_failed_login_slows_its_address() {
     assert_eq!(timed(&undelayed, &pki, "ann's").0.unwrap().authorization(), "ANN");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: before a client is authenticated, a
+/// Verifies: [DESIGN] RULES.md D42. Before a client is authenticated, a
 /// message longer than `LOGIN_MESSAGE_BYTES` is refused (SQLSTATE 08006),
-/// however long SERVER.MAX_MESSAGE_BYTES allows; once it is, a message as
+/// however long SERVER.MAX_MESSAGE_BYTES allows. Once it is, a message as
 /// long as that is taken. A body cut short as the connection closes is
-/// refused, saying so. Regression test (R-TEST-7): a client not yet
+/// refused, saying so. Regression test (R-TEST-7). A client not yet
 /// authenticated could make the server reserve SERVER.MAX_MESSAGE_BYTES
 /// at once, by a header alone.
 #[test]
@@ -157,11 +156,11 @@ fn messages_before_a_login_are_small() {
     assert!(refused.message.contains("within a message"), "{}", refused.message);
 }
 
-/// Verifies: [DESIGN] RULES.md D42: SERVER.LOGIN_TIMEOUT_MS bounds TLS's
+/// Verifies: [DESIGN] RULES.md D42. SERVER.LOGIN_TIMEOUT_MS bounds TLS's
 /// handshake and authentication together, from when the connection is
-/// taken: a client slow to begin TLS, then slow to say Hello, each within
+/// taken. A client slow to begin TLS, then slow to say Hello, each within
 /// the limit but not the two, is closed (SQLSTATE 08006). Regression test
-/// (R-TEST-7): each was given the whole limit, so a login took twice it.
+/// (R-TEST-7). Each was given the whole limit, so a login took twice it.
 #[test]
 fn one_limit_bounds_tls_and_authentication() {
     let pki = pki("logins-limit");
@@ -178,7 +177,7 @@ fn one_limit_bounds_tls_and_authentication() {
     }
     let stream = rustls::StreamOwned::new(session, tcp);
     std::thread::sleep(Duration::from_millis(600));
-    // Closed by then: told why, or gone as Hello is sent.
+    // Closed by then, so it is told why, or gone as Hello is sent.
     let refused = Connection::open(stream, "X", &mut Trust).err().unwrap();
     assert_eq!(state(&refused).0, "08006", "{refused}");
 }

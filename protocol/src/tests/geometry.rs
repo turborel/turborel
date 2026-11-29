@@ -5,7 +5,7 @@ use turborel::bytes::Reader;
 use turborel::geometry::{GEOMETRY, Geometry};
 use turborel::value::types::parts;
 
-/// Verifies: [DESIGN] D45, D53, D82: an unaware client preserves a
+/// Verifies: [DESIGN] RULES.md D45, D53, D85. An unaware client preserves a
 /// geometry's opaque bytes and SRID while displaying WKT; its re-encoded
 /// reply is identical and the geometry type can decode the payload.
 #[test]

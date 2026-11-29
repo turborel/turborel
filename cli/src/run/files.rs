@@ -1,7 +1,7 @@
-//! \[DESIGN\] Files a run reads and writes (RULES.md D59, D215, D216):
-//! `-f` and `\i` run a file's statements, `\ir` one named from the current
-//! file's directory; `--import` and `\import` insert a file's rows into a
-//! table; `\export` writes a table's or a query's rows to a file.
+//! \[DESIGN\] Files a run reads and writes (RULES.md D59, D215, D216).
+//! `-f` and `\i` run a file's statements, and `\ir` one named from the
+//! current file's directory. `--import` and `\import` insert a file's rows
+//! into a table. `\export` writes a table's or a query's rows to a file.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -56,7 +56,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     ///
     /// The rows go by the protocol's bulk copy, a batch to a copy that
     /// commits it, where the server grants `copy` and no bad row is to be
-    /// skipped, by column where it grants `columns` too; else through one
+    /// skipped, by column where it grants `columns` too. Else they go through one
     /// prepared INSERT, a batch to a transaction (`turborel_client::import`,
     /// RULES.md D195, D1148).
     fn import_rows(&mut self, path: &Path, into: &Import, dialect: Dialect) -> Next {
@@ -73,10 +73,10 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         self.imported(&shown.to_string(), done)
     }
 
-    /// Says what an import of the file `shown` did, `done`: the rows
-    /// imported and skipped, a row skipped a failure; or why it stopped,
-    /// the run then going on unless it was cancelled, the connection was
-    /// lost or STOP_ON_ERROR ends it.
+    /// Says what an import of the file `shown` did, `done`. That is the
+    /// rows imported and skipped, a row skipped being a failure. Or it is
+    /// why it stopped, the run then going on unless it was cancelled, the
+    /// connection was lost or STOP_ON_ERROR ends it.
     pub(super) fn imported(&mut self, shown: &str, done: Result<Imported, ImportError>) -> Next {
         match done {
             Ok(imported) => {

@@ -1,4 +1,4 @@
-//! \[DESIGN\] A connection URI (RULES.md D202), read into `Options`:
+//! \[DESIGN\] A connection URI (RULES.md D202), read into `Options`.
 //!
 //! ```text
 //! turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/][?<key>=<value>[&<key>=<value>]...]
@@ -52,8 +52,9 @@ impl Options {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 08001 if it is not one: another scheme, a path, a key that
-    /// names no setting, a value without `=`, or bad percent-encoding.
+    /// SQLSTATE 08001 if it is not one. It may have another scheme, a path,
+    /// a key that names no setting, a value without `=`, or bad
+    /// percent-encoding.
     pub fn from_uri(uri: &str) -> Result<Options> {
         let rest = uri.strip_prefix(SCHEME).ok_or_else(|| invalid(&format!("[DESIGN] a connection URI begins with {SCHEME}")))?;
         let (before, query) = rest.split_once('?').unwrap_or((rest, ""));

@@ -1,8 +1,8 @@
-//! Recovery (RULES.md D57, [VRR §4.3]): a replica whose journal holds no
-//! state, lost or never written, learning the group's state from the
-//! others before it takes part; a new group's members made normal at
-//! once, those with empty journals waiting otherwise; and the simulator's
-//! replicas losing their journals and converging all the same.
+//! Recovery (RULES.md D57, [VRR §4.3]). A replica whose journal holds no
+//! state, lost or never written, learns the group's state from the others
+//! before it takes part. A new group's members are made normal at once,
+//! and those with empty journals wait otherwise. The simulator's replicas
+//! lose their journals and converge all the same.
 
 use std::sync::Arc;
 
@@ -49,15 +49,14 @@ fn five_committed() -> Group {
     group
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]: a replica made again
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]. A replica made again
 /// over a journal lost tells it is recovering, sends RECOVERY to every
 /// other member and takes no other message meanwhile, a PREPARE among
-/// them; answered by the primary with its log, the record appended
-/// meanwhile in it, and by a backup without, it takes the primary's log,
-/// its journal written with the records and the state, enters the view,
+/// them. The primary answers with its log, the record appended meanwhile
+/// in it, and a backup answers without. It takes the primary's log, its
+/// journal written with the records and the state. It enters the view,
 /// acknowledges, and follows from what its database held, the records
-/// committed since delivered; a response of another nonce changes
-/// nothing.
+/// committed since delivered. A response of another nonce changes nothing.
 #[test]
 fn a_replica_losing_its_journal_recovers_from_the_primary() {
     let mut group = five_committed();
@@ -65,10 +64,10 @@ fn a_replica_losing_its_journal_recovers_from_the_primary() {
     let opened = group.step(THIRD, Input::Opened(Lsn(3)));
     assert!(opened.contains(&Output::Event(ReplicaEvent::Recovering)), "{opened:?}");
     assert_eq!(sent(&opened), vec![(PRIMARY, RECOVERY), (BACKUP, RECOVERY)]);
-    // A RECOVERY frame: the tag, the epoch, the nonce, the replica; a
-    // RECOVERYRESPONSE: the tag, the epoch, the view, the nonce, where the
-    // epoch began, the replica, the configuration, the highest member
-    // number the group gave, and the log if any.
+    // A RECOVERY frame holds the tag, the epoch, the nonce and the
+    // replica. A RECOVERYRESPONSE holds the tag, the epoch, the view, the
+    // nonce, where the epoch began, the replica, the configuration, the
+    // highest member number the group gave, and the log if any.
     let mut stale = group.frames.front().unwrap().bytes.clone();
     stale[9] ^= 1;
     let mut other = vec![RECOVERY_RESPONSE];
@@ -107,12 +106,12 @@ fn a_replica_losing_its_journal_recovers_from_the_primary() {
     assert_eq!(group.node(THIRD).applied, group.node(BACKUP).applied);
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]: a replica recovering
-/// whose database holds less than the primary's window begins with
-/// fetches a state transfer of the primary's database first, in the
-/// primary's view, its RECOVERY sent again at each heartbeat until
-/// answered; a member in a view change answers a RECOVERY with the view
-/// it was last normal in, and no log, not being that view's primary.
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]. A replica recovering
+/// whose database holds less than the primary's window first fetches a
+/// state transfer of the primary's database, in the primary's view. Its
+/// RECOVERY is sent again at each heartbeat until answered. A member in a
+/// view change answers a RECOVERY with the view it was last normal in, and
+/// no log, not being that view's primary.
 #[test]
 fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
     let mut group = five_committed();
@@ -152,9 +151,9 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
     recovery.extend_from_slice(&3_u32.to_le_bytes());
     let mut out = Vec::new();
     changing_backup.step(Input::Received { from: THIRD, frame: recovery }, &mut out);
-    // The response: the tag, the epoch, view 0, the nonce, where the
-    // epoch began, the replica, the configuration of three at no
-    // address, the highest member number, 3, and no log.
+    // The response holds the tag, the epoch, view 0, the nonce, where the
+    // epoch began, the replica, the configuration of three at no address,
+    // the highest member number, 3, and no log.
     let mut response = vec![RECOVERY_RESPONSE];
     response.extend_from_slice(&[0; 16]);
     response.extend_from_slice(&9_u64.to_le_bytes());
@@ -171,7 +170,7 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
 }
 
 /// Members made from empty journals over empty databases, told nothing of
-/// a new group: each sends RECOVERY to the others, none answers, and all
+/// a new group. Each sends RECOVERY to the others, and none answers. All
 /// wait through five heartbeats, entering no view and writing no state.
 fn members_from_empty_journals_wait() {
     let make: Make = Arc::new(make_from_journal);
@@ -191,14 +190,14 @@ fn members_from_empty_journals_wait() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: members made from empty journals
-/// over empty databases, told nothing of a new group, recover: each sends
-/// RECOVERY to the others, none answers, recovering itself, and all wait,
-/// through any number of heartbeats, as members as empty as they could
-/// be the new members of a group holding a log elsewhere; a new group's
-/// members are made normal in view 0 instead (`Vr::new`): the first
-/// serves and commits, and a member whose journal is then lost with its
-/// database empty recovers from the primary's answer, and holds the log.
+/// Verifies: [EXTENSION] RULES.md D57. Members made from empty journals
+/// over empty databases, told nothing of a new group, recover. Each sends
+/// RECOVERY to the others, and none answers, recovering itself. All wait,
+/// through any number of heartbeats, as members as empty as they could be
+/// the new members of a group holding a log elsewhere. A new group's
+/// members are made normal in view 0 instead (`Vr::new`). The first serves
+/// and commits. A member whose journal is then lost with its database
+/// empty recovers from the primary's answer, and holds the log.
 /// A group of one recovers at once, from its database alone, its log
 /// beginning where the database holds it.
 #[test]
@@ -232,9 +231,9 @@ fn members_made_from_empty_journals_wait_and_a_new_group_is_made_normal() {
     assert_eq!((alone.standing().status, alone.standing().first, alone.standing().commit), (Status::Normal, Lsn(7), Lsn(7)));
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]: a replica recovering
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]. A replica recovering
 /// takes the log of the primary of the latest view the responses name,
-/// from that replica's response of that view: an earlier response of the
+/// from that replica's response of that view. An earlier response of the
 /// same replica, primary of an earlier view, is no log of the latest, so
 /// the recovery waits for the primary's answer to its next RECOVERY.
 #[test]
@@ -253,15 +252,11 @@ fn a_recovery_takes_no_stale_answer_of_the_latest_views_primary() {
     let stale = answer(&mut group, PRIMARY);
     assert_eq!(stale[9..17], 0_u64.to_le_bytes(), "of view 0");
     let mut later = answer(&mut group, BACKUP);
-    // The view: after the tag and the epoch.
+    // The view comes after the tag and the epoch.
     later[9..17].copy_from_slice(&3_u64.to_le_bytes());
     assert_eq!(group.step(THIRD, Input::Received { from: PRIMARY, frame: stale.clone() }), [], "one answer");
     let waited = group.step(THIRD, Input::Received { from: BACKUP, frame: later });
-    assert!(
-        !waited.iter().any(|o| matches!(o, Output::Event(ReplicaEvent::Recovered { .. }))),
-        "the primary's answer is of view 0: {waited:?}"
-    );
-    assert!(waited.is_empty(), "{waited:?}");
+    assert!(waited.is_empty(), "the primary's answer is of view 0, so it does not recover: {waited:?}");
     let mut of_view_3 = stale;
     of_view_3[9..17].copy_from_slice(&3_u64.to_le_bytes());
     let recovered = group.step(THIRD, Input::Received { from: PRIMARY, frame: of_view_3 });
@@ -273,12 +268,12 @@ fn losing_journals(retain_bytes: u64) -> Plan {
     Plan { retain_bytes, ..plans::losing() }
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]: replicas crashing and
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.3]. Replicas crashing and
 /// losing their journals, one at a time, recover from the group and
 /// converge all the same, holding what the primary holds, with the log
 /// kept whole and with little of it kept, state transfers then among the
-/// recoveries: modelled databases, and real ones kept in files; every
-/// run begins by the group bootstrapping.
+/// recoveries. This holds of modelled databases, and of real ones kept in
+/// files. Every run begins by the group bootstrapping.
 #[test]
 fn replicas_losing_their_journals_recover_and_converge() {
     let make: Make = Arc::new(make_vr);

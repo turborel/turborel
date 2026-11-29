@@ -1,6 +1,6 @@
 //! \[DESIGN\] How far a server has come to stopping, told to its
 //! connections. Each connection's worker asks before each request whether
-//! the server still serves: that is read from one byte alone on its cache
+//! the server still serves. That is read from one byte alone on its cache
 //! lines, written only as the stage moves, so no request writes a line
 //! another reads (RULES.md D815). The watch beside it wakes what waits for
 //! a stage.
@@ -15,10 +15,10 @@ use tokio::sync::watch;
 pub(super) enum Stage {
     /// Taking connections.
     Serving,
-    /// Told to stop: each connection finishes its statement.
+    /// Told to stop, so each connection finishes its statement.
     Stopping,
-    /// Past SERVER.SHUTDOWN_TIMEOUT_MS, or told again: statements cancelled,
-    /// waits on clients ended.
+    /// Past SERVER.SHUTDOWN_TIMEOUT_MS, or told again, so statements are
+    /// cancelled and waits on clients ended.
     Hurried,
 }
 
@@ -38,9 +38,9 @@ impl Stage {
     }
 }
 
-/// The stage now, as a byte alone on its cache lines: 128 bytes, a pair of
-/// 64-byte lines, as a processor's adjacent-line prefetcher moves them
-/// (RULES.md D782).
+/// The stage now, as a byte alone on its cache lines. It takes 128 bytes, a
+/// pair of 64-byte lines, as a processor's adjacent-line prefetcher moves
+/// them (RULES.md D782).
 #[repr(align(128))]
 #[derive(Default)]
 struct Now(AtomicU8);
@@ -65,10 +65,10 @@ pub(super) fn channel() -> (Announce, Heard) {
 }
 
 impl Announce {
-    /// Moves the stage to `stage`: its byte first, then its watch.
+    /// Moves the stage to `stage`, its byte first and then its watch.
     pub(super) fn send(&self, stage: Stage) {
         self.now.0.store(stage.byte(), Ordering::SeqCst);
-        // Nothing can fail to hear it: every receiver is kept with it.
+        // Nothing can fail to hear it, as a receiver is kept with it.
         let _ = self.sender.send(stage);
     }
 }
@@ -89,7 +89,7 @@ impl Heard {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D815: the stage is read from its byte
+    /// Verifies: [DESIGN] RULES.md D815. The stage is read from its byte
     /// as it is told, and its watch hears it too.
     #[test]
     fn the_stage_is_read_as_told() {

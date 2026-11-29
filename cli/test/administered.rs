@@ -1,6 +1,6 @@
-//! `turborel admin`'s commands that the first admin test does not reach:
-//! the host plug-ins, TLS's files, a schema dropped only when the
-//! question is answered, and a password typed wrong (RULES.md D218).
+//! `turborel admin`'s commands that the first admin test does not reach
+//! (RULES.md D218). They are the host plug-ins, TLS's files, a schema
+//! dropped only when the question is answered, and a password typed wrong.
 
 use turborel::db::Database;
 use turborel_cli::Command;
@@ -28,7 +28,7 @@ struct Asked<'a> {
 }
 
 /// Runs `turborel admin` with `words` against `server`, as `asked`
-/// answers: what it wrote, or why it failed.
+/// answers. It gives what it wrote, or why it failed.
 fn admin(server: &Running, words: &[&str], mut asked: Asked<'_>) -> Result<String, String> {
     let port = server.address.port().to_string();
     let mut line: Vec<String> = ["admin", "-U", "X", "-p", port.as_str()].iter().map(|a| (*a).to_owned()).collect();
@@ -48,9 +48,9 @@ fn admin(server: &Running, words: &[&str], mut asked: Asked<'_>) -> Result<Strin
 /// Nothing to answer with.
 const UNASKED: Asked<'static> = Asked { confirm: None, secret: None };
 
-/// Verifies: [DESIGN] RULES.md D218: `host-plugins` lists the host
-/// plug-ins; `tls` sets the server's certificate chain and key files,
-/// saying they are taken for the connections after; `tls` without both
+/// Verifies: [DESIGN] RULES.md D218. `host-plugins` lists the host
+/// plug-ins. `tls` sets the server's certificate chain and key files,
+/// saying they are taken for the connections after. `tls` without both
 /// files is refused.
 #[test]
 fn host_plugins_are_listed_and_tls_files_set() {
@@ -67,9 +67,9 @@ fn host_plugins_are_listed_and_tls_files_set() {
     assert_eq!(turborel_cli::parse(&line, &|_| None).err().unwrap(), "tls needs the files of the certificate chain and of the key");
 }
 
-/// Verifies: [DESIGN] RULES.md D218: `drop-schema` asks first: with no
-/// terminal to ask at it is refused, saying to give --yes; answered no,
-/// the schema is not dropped; with --cascade the question says all it
+/// Verifies: [DESIGN] RULES.md D218. `drop-schema` asks first. With no
+/// terminal to ask at it is refused, saying to give --yes. Answered no,
+/// the schema is not dropped. With --cascade the question says all it
 /// holds goes too, and answered yes it is dropped, its tables with it.
 #[test]
 fn a_schema_is_dropped_only_when_asked_and_answered() {
@@ -89,8 +89,8 @@ fn a_schema_is_dropped_only_when_asked_and_answered() {
     assert_eq!(questions, ["Drop the schema S2 and all it holds? Type y to drop it: "]);
 }
 
-/// Verifies: [DESIGN] RULES.md D218: `password` typed twice differently
-/// is not changed, saying so; one that cannot be read says why.
+/// Verifies: [DESIGN] RULES.md D218. `password` typed twice differently
+/// is not changed, saying so. One that cannot be read says why.
 #[test]
 fn a_password_typed_wrong_is_not_changed() {
     let (_db, server) = served();

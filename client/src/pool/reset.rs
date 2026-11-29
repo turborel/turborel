@@ -3,14 +3,15 @@
 //! worker and no statement (D189). Granted `reset`, `reset` sends Reset,
 //! which ends all the session holds in one request, its transaction,
 //! prepared statements, cursors, temporary tables and settings, and keeps
-//! its user; then the program's own statements run.
+//! its user. Then the program's own statements run.
 //!
 //! A server that grants neither is checked and reset by statements.
 //! `answers` sends ROLLBACK, which a session outside a transaction
 //! completes doing nothing. `reset` gives the session back as it logged
-//! in, in one pipeline: its transaction rolled back, the statements it
-//! prepared closed and destroyed, its user, role, schema and zone those of
-//! its login, then the program's own statements. A setting a borrower SET
+//! in, in one pipeline. Its transaction is rolled back, the statements it
+//! prepared are closed and destroyed, its user, role, schema and zone are
+//! set to those of its login, and then the program's own statements run.
+//! A setting a borrower SET
 //! stays, as no statement sets every setting back. Either way autocommit
 //! is off after.
 
@@ -22,8 +23,8 @@ use crate::pipeline::Piped;
 use turborel_protocol::capability::{PING, RESET};
 
 /// \[DESIGN\] How long a pooled connection's check and reset wait on its
-/// server, at most: as long as a step of connecting, so a server that
-/// hangs holds the thread giving a connection back no longer.
+/// server, at most. It is as long as a step of connecting, so a server
+/// that hangs holds the thread giving a connection back no longer.
 pub const RESET_WITHIN: Duration = crate::timeouts::CONNECT_WITHIN;
 /// \[DESIGN\] What a pooled connection is checked by, as it is handed out.
 const CHECK: &str = "ROLLBACK";
@@ -48,7 +49,7 @@ pub(super) fn answers(connection: &mut Connected) -> Result<()> {
 ///
 /// # Errors
 ///
-/// A connection failure; any of `more`'s failures.
+/// A connection failure, or any of `more`'s failures.
 fn renewed(connection: &mut Connected, more: &[String]) -> Result<()> {
     connection.reset()?;
     // Every statement it prepared went with the session it had.
@@ -57,7 +58,7 @@ fn renewed(connection: &mut Connected, more: &[String]) -> Result<()> {
 }
 
 /// `run` of `connection`, each of its waits at most `RESET_WITHIN`, or
-/// the connection's own limit if shorter; the limit put back after. A
+/// the connection's own limit if shorter. The limit is put back after. A
 /// connection over a stream its maker bounds is run as it is bounded.
 fn bounded(connection: &mut Connected, run: impl FnOnce(&mut Connected) -> Result<()>) -> Result<()> {
     let before = connection.read_timeout();
@@ -81,8 +82,8 @@ fn delimited(name: &str) -> String {
 ///
 /// # Errors
 ///
-/// A connection failure; any statement's failure but those destroying
-/// statements already gone; too many statements left prepared.
+/// A connection failure, any statement's failure but those destroying
+/// statements already gone, or too many statements left prepared.
 pub(super) fn reset(connection: &mut Connected, more: &[String]) -> Result<()> {
     bounded(connection, |c| reset_now(c, more))
 }

@@ -1,9 +1,9 @@
 //! \[DESIGN\] What the server tells of itself (RULES.md D40, D42), through
-//! the database it serves (`Database::tell`): failed logins, each, as an
-//! audit of who tried to connect, those a Hello's refusal ends before any
-//! authenticator runs too, each slowed as the others by its address's
-//! failures (`logins.rs`); and what may come in floods, failed
-//! accepts and connections refused, counted and told at most once in
+//! the database it serves (`Database::tell`). Each failed login is told,
+//! as an audit of who tried to connect. So is each a Hello's refusal ends
+//! before any authenticator runs, and it is slowed as the others are by its
+//! address's failures (`logins.rs`). What may come in floods, failed
+//! accepts and connections refused, is counted and told at most once in
 //! `QUIET`, so a flood does not flood the log.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,13 +17,13 @@ use turborel::error::SqlError;
 use crate::auth::{Authenticator, Exchange, Peer, Step};
 
 /// \[DESIGN\] How long after telling of a flood the next is told, as the
-/// database's own `FilesReopened` and `CheckpointOverdue` are. Fixed, not
-/// a setting (RULES.md D36): how often the diagnostics hear of one
-/// trouble, not a pace of work.
+/// database's own `FilesReopened` and `CheckpointOverdue` are. It is fixed,
+/// not a setting (RULES.md D36), because it is how often the diagnostics
+/// hear of one trouble, not a pace of work.
 pub(crate) const QUIET: Duration = Duration::from_secs(60);
 
-/// \[DESIGN\] Occurrences counted, told at most once in `QUIET`: the first
-/// at once, the rest with the first after `QUIET` has passed.
+/// \[DESIGN\] Occurrences counted, told at most once in `QUIET`. The first is
+/// told at once, and the rest with the first after `QUIET` has passed.
 #[derive(Default)]
 pub(crate) struct Throttle {
     /// Occurrences not yet told.
@@ -33,8 +33,8 @@ pub(crate) struct Throttle {
 }
 
 impl Throttle {
-    /// One more, at `now`: the occurrences to tell of, this among them, if
-    /// it is time to.
+    /// One more, at `now`. It returns the occurrences to tell of, this among
+    /// them, if it is time to.
     pub(crate) fn one(&self, now: Instant) -> Option<u64> {
         self.count.fetch_add(1, Ordering::Relaxed);
         // Only an instant is kept, so a lock a panic poisoned is whole.
@@ -47,18 +47,18 @@ impl Throttle {
     }
 }
 
-/// Tells of a login `why` refused before any authenticator ran: a Hello
-/// of a protocol version not served, of a user name that is no
-/// identifier, or of a mechanism not served. The user as the Hello names
-/// it, read as an `<identifier>` if it is one, the peer, and the
+/// Tells of a login `why` refused before any authenticator ran. It was a
+/// Hello of a protocol version not served, of a user name that is no
+/// identifier, or of a mechanism not served. It tells the user as the Hello
+/// names it, read as an `<identifier>` if it is one, the peer, and the
 /// mechanism named.
 pub(crate) fn hello_refused(db: &Database, (user, peer, mechanism): (&str, &Peer, &str), why: &SqlError) {
     let user = turborel::lexer::authorization_identifier(user).unwrap_or_else(|_| user.to_owned());
     db.tell(&Event::LoginFailed { user, peer: peer.name(), mechanism: mechanism.to_owned(), message: why.msg.clone() });
 }
 
-/// \[DESIGN\] An authenticator whose refusals are told: the user named,
-/// the peer and the mechanism, and why, never what was proved by.
+/// \[DESIGN\] An authenticator whose refusals are told. It tells the user
+/// named, the peer, the mechanism and why, never what was proved by.
 pub(crate) struct Told {
     pub(crate) inner: std::sync::Arc<dyn Authenticator>,
     pub(crate) db: Database,
@@ -105,9 +105,9 @@ impl Exchange for Watched {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D40: the first occurrence is told at
-    /// once; those within `QUIET` after are counted, not told; the first
-    /// after it is told with them all; then quiet again.
+    /// Verifies: [DESIGN] RULES.md D40. The first occurrence is told at
+    /// once. Those within `QUIET` after are counted, not told. The first
+    /// after it is told with them all. Then it is quiet again.
     #[test]
     fn a_flood_is_told_once_a_minute() {
         let throttle = Throttle::default();
@@ -121,8 +121,9 @@ mod tests {
         assert_eq!(throttle.one(at(200)), Some(2_u64));
     }
 
-    /// Verifies: [DESIGN] RULES.md D40, D43: an authenticator told of is of
-    /// its mechanism still, and steps as it does: its acceptances untold.
+    /// Verifies: [DESIGN] RULES.md D40, D43. An authenticator told of is of
+    /// its mechanism still, and steps as it does, with its acceptances
+    /// untold.
     #[test]
     fn an_authenticator_told_of_is_itself() {
         let told = Told { inner: std::sync::Arc::new(crate::auth::Trust), db: Database::new() };

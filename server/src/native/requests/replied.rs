@@ -1,11 +1,12 @@
 //! \[DESIGN\] What a statement's last reply carries, and what is sent
-//! before it, as the client was granted (RULES.md D185): whether a
-//! transaction is active, the log position of a commit it made (D194),
-//! whether another statement's replies follow (D192), the rows it counted
-//! (D197) and the identity values it generated (D198); its conditions,
-//! in it or as notices before it (D187), and the settings it changed
-//! (D190). A Query of several statements runs
-//! them here, one by one, as a Query of each would.
+//! before it, as the client was granted (RULES.md D185). It says whether a
+//! transaction is active, and carries the log position of a commit the
+//! statement made (D194). It says whether another statement's replies
+//! follow (D192), and carries the rows the statement counted (D197) and the
+//! identity values it generated (D198). Its conditions go in it or as
+//! notices before it (D187), and so do the settings it changed (D190). A
+//! Query of several statements runs them here, one by one, as a Query of
+//! each would.
 
 use std::sync::Arc;
 
@@ -45,10 +46,11 @@ impl Counted {
 }
 
 impl Held {
-    /// `last`, a completion of work `counted` as it says, as the client was
-    /// granted: a statement's rows, as GET DIAGNOSTICS ROW_COUNT gives
-    /// them, a query's all it returned, and the identity values an INSERT
-    /// generated, as SQL writes them; a copy's rows whatever was granted.
+    /// `last`, a completion of work `counted`, with what it counts as the
+    /// client was granted. A statement carries its rows as GET DIAGNOSTICS
+    /// ROW_COUNT gives them, a query all it returned, and an INSERT the
+    /// identity values it generated, as SQL writes them. A copy carries its
+    /// rows whatever was granted.
     pub(super) fn counted(&self, last: Reply, counted: Counted) -> Reply {
         let Reply::Complete(c) = last else { return last };
         let statement = counted == Counted::Statement;
@@ -67,8 +69,8 @@ impl Held {
         Reply::Complete(Completed { rows, generated, ..c })
     }
 
-    /// `last`, the last reply of a statement: saying whether a transaction
-    /// is active, and, of a completion, the position of the commit the
+    /// `last`, the last reply of a statement, saying whether a transaction
+    /// is active. A completion also carries the position of the commit the
     /// statement made, if the client was granted it, and whether `more`
     /// replies follow.
     pub(super) fn finished(&self, last: Reply, more: bool) -> Reply {
@@ -86,10 +88,10 @@ impl Held {
     }
 
     /// `last`, carrying the statement's conditions if it is a completion
-    /// and the client was granted `conditions`; else each gathered in
-    /// `out` before it as a Notice, if granted `notices`; the settings it
-    /// changed gathered too, if granted `status`. The conditions are taken
-    /// anyway.
+    /// and the client was granted `conditions`. Otherwise each is gathered in
+    /// `out` before it as a Notice, if `notices` was granted. The settings
+    /// it changed are gathered too, if `status` was granted. The conditions
+    /// are taken either way.
     pub(super) fn told(&mut self, last: Reply, out: &mut Outgoing<'_>) -> Reply {
         let raised = notices::raised(&self.session, &last);
         let last = if let (Reply::Complete(c), true) = (&last, self.granted.has(CONDITIONS)) {
@@ -107,14 +109,14 @@ impl Held {
         last
     }
 
-    /// \[DESIGN\] RULES.md D192: runs each statement of `text` as a Query
-    /// of it, in order, the transaction ended with each if `ends`, every
-    /// completion but the last saying more follow; the first that fails
-    /// is the last run. Of no statement, one completion.
+    /// \[DESIGN\] Runs each statement of `text` as a Query of it, in order
+    /// (RULES.md D192). The transaction ends with each if `ends`. Every
+    /// completion but the last says more follow, and the first that fails
+    /// is the last run. A text of no statement gives one completion.
     ///
     /// # Errors
     ///
-    /// A write of replies failed: the connection is gone.
+    /// A write of replies failed, so the connection is gone.
     pub(super) fn several(
         &mut self,
         text: &str,
@@ -140,17 +142,17 @@ impl Held {
 }
 
 impl Outgoing<'_> {
-    /// Where a request's replies begin: how many times what was gathered
-    /// was sent ahead, and how many replies are gathered.
+    /// Where a request's replies begin. It is how many times what was
+    /// gathered was sent ahead, and how many replies are gathered.
     pub(super) fn mark(&self) -> (usize, usize) {
         (self.sends, self.gathered.len())
     }
 
-    /// \[DESIGN\] RULES.md D42: a statement that failed, none of its result
-    /// sent ahead since `mark`, sends none of it, its Description and
-    /// Rows gathered dropped, so its client is told only the failure, as a
-    /// statement cancelled before its first row is. Its notices and status
-    /// still go.
+    /// \[DESIGN\] A statement that failed with none of its result sent
+    /// ahead since `mark` sends none of it (RULES.md D42). Its Description
+    /// and Rows gathered are dropped, so its client is told only the
+    /// failure, as a statement cancelled before its first row is. Its
+    /// notices and status still go.
     pub(super) fn unanswered(&mut self, (sends, from): (usize, usize)) {
         if self.sends != sends {
             return;
@@ -167,10 +169,10 @@ impl Outgoing<'_> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D192: a Query of several statements is
-    /// split as the client splits a script: at each semicolon outside a
-    /// string, a comment or a compound statement; a last one unended taken
-    /// too.
+    /// Verifies: [DESIGN] RULES.md D192. A Query of several statements is
+    /// split as the client splits a script, at each semicolon outside a
+    /// string, a comment or a compound statement. A last one unended is
+    /// taken too.
     #[test]
     fn several_statements_are_split_as_a_script_is() {
         let all = statements("SELECT 1; SELECT ';' ; BEGIN ATOMIC SELECT 2; END; VALUES 3");

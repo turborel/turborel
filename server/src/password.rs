@@ -1,5 +1,6 @@
-//! \[DESIGN\] Passwords (RULES.md D26, D43): PBKDF2-HMAC-SHA256 from
-//! aws-lc-rs, the same library as TLS's, with a FIPS 140-3 validated build.
+//! \[DESIGN\] Passwords (RULES.md D26, D43). They are kept by
+//! PBKDF2-HMAC-SHA256 from aws-lc-rs, the same library as TLS's, which has
+//! a FIPS 140-3 validated build.
 //! A user's verifier is made of its password with a random salt and many
 //! iterations, so a verifier stolen is slow to guess from. It keeps what
 //! SCRAM-SHA-256 (RFC 5802, `scram.rs`) checks a proof against, StoredKey
@@ -36,21 +37,22 @@ use crate::settings::{self, PASSWORD_ITERATIONS};
 pub const MECHANISM: &str = "password";
 /// The scheme a verifier names.
 pub const SCHEME: &str = "scram-sha-256";
-/// \[DESIGN\] The bytes of a salt: 128 bits, as NIST SP 800-132 asks at
-/// least.
+/// \[DESIGN\] The bytes of a salt, 128 bits, the least NIST SP 800-132
+/// asks.
 pub const SALT_BYTES: usize = 16;
-/// The iterations if the setting cannot be read: its default.
-const DEFAULT: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
+/// The iterations if the setting cannot be read, which are its default.
+const DEFAULT: NonZeroU32 = settings::DEFAULT_PASSWORD_ITERATIONS;
 
-/// \[DESIGN\] What makes verifiers: PBKDF2-HMAC-SHA256, at `iterations`,
-/// and SCRAM's keys of it. Given to the database as its credentials, it
-/// is told SERVER.PASSWORD_ITERATIONS as any plug-in is told its settings
-/// (`Configurable`, RULES.md D36), and takes it as the setting's effect
-/// says, as the server starts: until the server has started, the value
-/// set; then the one it started with, until it starts again.
+/// \[DESIGN\] What makes verifiers, by PBKDF2-HMAC-SHA256 at `iterations`
+/// and SCRAM's keys of it. It is given to the database as its credentials.
+/// It is told SERVER.PASSWORD_ITERATIONS as any plug-in is told its
+/// settings (`Configurable`, RULES.md D36). It takes the setting as it
+/// takes effect, as the server starts. Until the server has started, it
+/// takes the value set. Then it takes the one the server started with,
+/// until it starts again.
 #[derive(Debug)]
 pub struct Pbkdf2 {
-    /// Never 0: set only from a `NonZeroU32`.
+    /// Never 0, because it is set only from a `NonZeroU32`.
     iterations: AtomicU32,
 }
 
@@ -77,7 +79,7 @@ fn key(text: &str) -> Option<Key> {
     unhex(text)?.try_into().ok()
 }
 
-/// A verifier, read: its iterations, salt and keys.
+/// A verifier as read, with its iterations, salt and keys.
 pub struct Verifier {
     /// The iterations of PBKDF2.
     pub iterations: NonZeroU32,
@@ -88,7 +90,7 @@ pub struct Verifier {
 }
 
 impl Verifier {
-    /// `verifier` read; none if it is not of this scheme, or malformed.
+    /// `verifier` read, or none if it is not of this scheme, or malformed.
     pub fn read(verifier: &[u8]) -> Option<Verifier> {
         let text = std::str::from_utf8(verifier).ok()?;
         let mut fields = text.strip_prefix('$')?.split('$');
@@ -103,8 +105,9 @@ impl Verifier {
     }
 }
 
-/// Whether `password` is the one `verifier` was made of; false for a
-/// verifier not of this scheme. Takes as long whichever.
+/// Whether `password` is the one `verifier` was made of. It is false for a
+/// verifier not of this scheme. It takes as long whichever password is
+/// given.
 pub fn check(verifier: &[u8], password: &str) -> bool {
     let Some(read) = Verifier::read(verifier) else { return false };
     read.keys.match_salted(&salted_password(password, &read.salt, read.iterations))
@@ -162,10 +165,11 @@ fn iterations_of(value: &Value) -> Option<NonZeroU32> {
 
 impl Configurable for Pbkdf2 {
     /// SERVER.PASSWORD_ITERATIONS, declared by the server
-    /// (`settings::declare`), which takes effect as the server starts
-    /// (RULES.md D36): the value it started with once it has
-    /// (`Settings::started_with`), else the value set. Not declared, as
-    /// on a database no server declared it on, the iterations stay.
+    /// (`settings::declare`), takes effect as the server starts (RULES.md
+    /// D36). It is the value the server started with once it has
+    /// (`Settings::started_with`), else the value set. Where it is not
+    /// declared, as on a database no server declared it on, the iterations
+    /// stay.
     fn configure(&self, settings: &Settings) {
         let Some(key) = settings.key(PASSWORD_ITERATIONS) else { return };
         let taken = settings.started_with(key).unwrap_or_else(|| settings.get(key).clone());
@@ -175,8 +179,8 @@ impl Configurable for Pbkdf2 {
     }
 }
 
-/// \[DESIGN\] The mechanism `password`: a client sends its password, which
-/// is checked against the user's verifier in the database; over a secure
+/// \[DESIGN\] The mechanism `password`. A client sends its password, which
+/// is checked against the user's verifier in the database, over a secure
 /// connection only. A user not there is refused as a wrong password is,
 /// after as long, so a client cannot tell which.
 pub struct Password {
@@ -237,11 +241,11 @@ mod tests {
 
     const FEW: NonZeroU32 = NonZeroU32::new(1000).unwrap();
 
-    /// Verifies: [DESIGN] RULES.md D26, D43: a verifier names its scheme
-    /// and iterations, a salt of 16 bytes and two keys of 32, in hex; the
-    /// same password makes another verifier each time, its salt new; each
-    /// checks its password and no other. Its keys are SCRAM's of the salted
-    /// password, which it does not keep.
+    /// Verifies: [DESIGN] RULES.md D26, D43. A verifier names its scheme
+    /// and iterations, a salt of 16 bytes and two keys of 32, in hex. The
+    /// same password makes another verifier each time, with a new salt.
+    /// Each checks its password and no other. Its keys are SCRAM's of the
+    /// salted password, which it does not keep.
     #[test]
     fn a_verifier_checks_its_password_only() {
         let made = Pbkdf2::new(FEW).make("secret").unwrap();
@@ -260,11 +264,11 @@ mod tests {
         assert!(!made.contains(&hex(&salted)), "the salted password is not kept");
     }
 
-    /// Verifies: [DESIGN] RULES.md D43, R-ERR-1: a verifier not of this
-    /// scheme, or malformed, checks no password, never panics: another
-    /// scheme, fields missing or extra, iterations not a number or zero, a
-    /// salt or key not hex or of odd length, a key not 32 bytes, bytes not
-    /// UTF-8.
+    /// Verifies: [DESIGN] RULES.md D43, R-ERR-1. A verifier not of this
+    /// scheme, or malformed, checks no password, and never panics. The
+    /// cases are another scheme, fields missing or extra, iterations not a
+    /// number or zero, a salt or key not hex or of odd length, a key not 32
+    /// bytes, and bytes not UTF-8.
     #[test]
     fn a_malformed_verifier_checks_nothing() {
         let made = Pbkdf2::new(FEW).make("x").unwrap();
@@ -290,9 +294,9 @@ mod tests {
         assert_eq!(unhex("0aFf"), Some(vec![0x0a, 0xff]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D36, R-ERR-1: a value of no whole
+    /// Verifies: [DESIGN] RULES.md D36, R-ERR-1. A value of no whole
     /// iterations (none, zero, past 32 bits) gives none, so the verifiers'
-    /// iterations stay as they were; so they do on a database no server
+    /// iterations stay as they were. So they do on a database no server
     /// declared SERVER.PASSWORD_ITERATIONS on.
     #[test]
     fn iterations_not_whole_are_not_taken() {

@@ -1,8 +1,8 @@
-//! Import over a connection (RULES.md D59): a source's records inserted
-//! into a table through a prepared INSERT, a batch to a transaction; a
-//! failure rolls its batch back and says the record, or a bad row is
-//! skipped and reported; any program's source as well as the built-in
-//! ones.
+//! Import over a connection (RULES.md D59). A source's records are
+//! inserted into a table through a prepared INSERT, a batch to a
+//! transaction. A failure rolls its batch back and says the record, or a
+//! bad row is skipped and reported. Any program's source imports as well
+//! as the built-in ones.
 
 use std::io::Read;
 use std::net::TcpStream;
@@ -28,7 +28,7 @@ fn staff() -> Database {
 }
 
 /// `text` imported as CSV, written as `dialect` says, over `c`, as `how`
-/// says: what it did, or why it stopped; and the rows skipped.
+/// says. It gives what it did, or why it stopped, and the rows skipped.
 fn csv(c: &mut Connection<TcpStream>, text: &str, dialect: Dialect, how: &Import) -> (Result<Imported, ImportError>, Vec<Rejected>) {
     let mut source = Delimited::new(text.as_bytes(), dialect);
     let mut skipped = Vec::new();
@@ -36,7 +36,7 @@ fn csv(c: &mut Connection<TcpStream>, text: &str, dialect: Dialect, how: &Import
     (done, skipped)
 }
 
-/// The rows of STAFF, as `c` sees them, in order of ID; the transaction
+/// The rows of STAFF, as `c` sees them, in order of ID, the transaction
 /// that read them ended.
 fn table(c: &mut Connection<TcpStream>) -> Vec<String> {
     let all = rows(&c.query("SELECT ID, NAME, HIRED, PAY FROM STAFF ORDER BY ID").unwrap());
@@ -51,13 +51,13 @@ fn into_staff(batch: u64, skip: bool) -> Import {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6 GR5, §17.9 GR3, GR5f,
-/// g]; [DESIGN] RULES.md D59: a source's records go into the table, each
-/// field into the column its heading names, read as an identifier, or
-/// without headings into the table's columns in order, as a prepared
-/// query describes them; each value cast to its column's type, a null to
-/// null, a column not named its default; the table named in any way a
-/// `<table name>` may be; committed a batch at a time, and nothing left
-/// active.
+/// g]; [DESIGN] RULES.md D59. A source's records go into the table, each
+/// field into the column its heading names, read as an identifier. Without
+/// headings they go into the table's columns in order, as a prepared
+/// query describes them. Each value is cast to its column's type, a null
+/// to null, and a column not named takes its default. The table is named
+/// in any way a `<table name>` may be. The rows are committed a batch at a
+/// time, and nothing is left active.
 #[test]
 fn an_import_inserts_a_sources_records() {
     let db = staff();
@@ -83,10 +83,10 @@ fn an_import_inserts_a_sources_records() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a row the server refuses stops the
+/// Verifies: [DESIGN] RULES.md D59. A row the server refuses stops the
 /// import, saying its record and line, the server's failure, the rows
-/// committed and the batch rolled back; so does a record of too many or
-/// too few fields, and one the source cannot read; the batches before it
+/// committed and the batch rolled back. So does a record of too many or
+/// too few fields, and one the source cannot read. The batches before it
 /// are kept.
 #[test]
 fn an_import_stops_at_a_bad_row_rolling_back_its_batch() {
@@ -119,7 +119,7 @@ fn an_import_stops_at_a_bad_row_rolling_back_its_batch() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D59: told to skip bad rows, an import
+/// Verifies: [DESIGN] RULES.md D59. Told to skip bad rows, an import
 /// reports each, its record, line and why, and inserts the rest.
 #[test]
 fn an_import_skips_bad_rows_when_asked() {
@@ -135,17 +135,18 @@ fn an_import_skips_bad_rows_when_asked() {
     assert_eq!(told[1], "record 3, line 4: [DESIGN] 1 fields, for 2 columns; skipped");
     assert_eq!(skipped[2].position, Position { record: 4, line: Some(5) });
     assert_eq!(table(&mut c), ["1,a,NULL,1.00", "5,e,NULL,1.00"]);
-    // Every row skipped: what they began is ended all the same.
+    // Every row is skipped, and what they began is ended all the same.
     let (done, skipped) = csv(&mut c, "ID\n1\n", Dialect::csv().with_header(), &into_staff(0, true));
     assert_eq!((done.unwrap(), skipped.len()), (Imported { rows: 0, rejected: 1 }, 1));
     assert!(!c.in_transaction());
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D59: an import is refused before any row
-/// in a transaction active, which it would commit; of a table not named
-/// as a `<table name>`, nor one that exists; of headings naming no column
-/// of it; and of a source whose headings cannot be read.
+/// Verifies: [DESIGN] RULES.md D59. An import is refused before any row
+/// in a transaction active, which it would commit. It is refused of a
+/// table not named as a `<table name>`, or not one that exists, of
+/// headings naming no column of it, and of a source whose headings cannot
+/// be read.
 #[test]
 fn an_import_is_refused_before_any_row() {
     let db = staff();
@@ -179,7 +180,7 @@ fn an_import_is_refused_before_any_row() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 GR5a]; [DESIGN] RULES.md
-/// D59: a commit of a batch that fails, a deferred constraint not
+/// D59. A commit of a batch that fails, a deferred constraint not
 /// satisfied, stops the import, the batch rolled back.
 #[test]
 fn a_batch_whose_commit_fails_is_rolled_back() {
@@ -197,10 +198,10 @@ fn a_batch_whose_commit_fails_is_rolled_back() {
     c.terminate().unwrap();
 }
 
-/// A program's own source: `count` records of an ID and a NAME, made as
-/// they are read, typed, with headings that say their types; the
-/// connection `ended` by the operator of `server` as record `end_at` is
-/// read, if one is given.
+/// A program's own source of `count` records of an ID and a NAME, made as
+/// they are read, typed, with headings that say their types. If `end_at`
+/// gives a record, the operator of its server ends the connection as that
+/// record is read.
 struct Made<'a> {
     count: u64,
     next: u64,
@@ -232,9 +233,9 @@ impl Source for Made<'_> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a program's source of typed values,
+/// Verifies: [DESIGN] RULES.md D59. A program's source of typed values,
 /// made as they are read, imports as the built-in ones do, many batches
-/// of it, none held but the record under way; a connection lost stops
+/// of it, none held but the record under way. A connection lost stops
 /// the import, even one that skips bad rows, saying the record, which
 /// has no line.
 #[test]
@@ -260,8 +261,8 @@ fn a_programs_own_source_imports() {
     check.terminate().unwrap();
 }
 
-/// CSV of `rows` records, made as it is read, never held whole: each an
-/// ID and a NAME of 20 characters.
+/// CSV of `rows` records, made as it is read, never held whole. Each is
+/// an ID and a NAME of 20 characters.
 struct Generated {
     rows: u64,
     made: u64,
@@ -284,9 +285,9 @@ impl Read for Generated {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a CSV source larger than any batch
+/// Verifies: [DESIGN] RULES.md D59. A CSV source larger than any batch
 /// streams from its reader, a record at a time, so its size bounds
-/// nothing held: here, many batches of it, its rows all committed.
+/// nothing held. Here it is many batches, its rows all committed.
 #[test]
 fn a_large_source_streams() {
     let db = staff();
@@ -301,11 +302,11 @@ fn a_large_source_streams() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.8 GR4b iii, §9.2 GR3b,
-/// GR3e]; [DESIGN] RULES.md D59: a string for a character string column
-/// is assigned to it as INSERT assigns: one too long is refused (SQLSTATE
+/// GR3e]; [DESIGN] RULES.md D59. A string for a character string column
+/// is assigned to it as INSERT assigns. One too long is refused (SQLSTATE
 /// 22001), not cut as the CAST of a parameter's value would cut it, with
-/// a warning [§6.10 GR5c ii, GR6c ii]; spaces beyond the length are cut.
-/// Regression test (R-TEST-7): a name too long was cut, and imported.
+/// a warning [§6.10 GR5c ii, GR6c ii]. Spaces beyond the length are cut.
+/// Regression test (R-TEST-7). A name too long was cut, and imported.
 #[test]
 fn a_string_too_long_for_its_column_is_refused() {
     let db = Database::new();
@@ -327,10 +328,10 @@ fn a_string_too_long_for_its_column_is_refused() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a field longer than a request may
+/// Verifies: [DESIGN] RULES.md D59. A field longer than a request may
 /// hold inline, for a large object column, is sent ahead a piece at a
 /// time and given by its locator, after it is assigned to the column's
-/// type. Regression test (R-TEST-7): assigned, it was a large object held
+/// type. Regression test (R-TEST-7). Assigned, it was a large object held
 /// inline and sent whole in the Execute, which a server taking smaller
 /// messages refused.
 #[test]

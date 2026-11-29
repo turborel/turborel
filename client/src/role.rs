@@ -26,8 +26,8 @@ const YES: &str = "YES";
 /// \[DESIGN\] The role REPLICAS shows of the group's primary.
 const PRIMARY: &str = "PRIMARY";
 /// \[DESIGN\] The SQLSTATE class of a table that does not exist, as a
-/// server alone answers `ROLE_QUERY`: of a syntax error or access rule
-/// violation [ISO/IEC 9075-2:2023 §24.1].
+/// server alone answers `ROLE_QUERY`. It is the class of a syntax error or
+/// access rule violation [ISO/IEC 9075-2:2023 §24.1].
 const NO_SUCH_TABLE_CLASS: &str = "42";
 
 /// What a server is, to a connection's session.
@@ -35,7 +35,7 @@ const NO_SUCH_TABLE_CLASS: &str = "42";
 pub enum Role {
     /// It takes changes.
     ReadWrite,
-    /// It takes none: a replica following its group.
+    /// It takes none, as a replica following its group.
     ReadOnly,
     /// A replica whose role the session cannot see.
     Unknown,
@@ -79,13 +79,13 @@ pub(crate) fn role_told(told: &str) -> Role {
     if told == YES { Role::ReadOnly } else { Role::ReadWrite }
 }
 
-/// The role of `connection`'s server, as its session sees it: as its
-/// session status last told it, if the server tells it; else asked as a
-/// statement that is its own transaction, so it leaves none open.
+/// The role of `connection`'s server, as its session sees it. It is as its
+/// session status last told it, if the server tells it. Else it is asked
+/// as a statement that is its own transaction, so it leaves none open.
 ///
 /// # Errors
 ///
-/// A connection failure; the query's, but of a server alone.
+/// A connection failure, or the query's failure but of a server alone.
 pub fn role<S: Read + Write>(connection: &mut Connection<S>) -> Result<Role> {
     if let Some(told) = connection.setting(SERVER_READ_ONLY) {
         return Ok(role_told(told));
@@ -111,10 +111,10 @@ mod tests {
         Outcome::Rows { columns: Vec::new(), rows: vec![vec![Value::Char(role.into())]] }
     }
 
-    /// Verifies: [DESIGN] RULES.md D201, D57: a server alone, which has
-    /// no REPLICAS (class 42), takes changes; of a replica, PRIMARY is
-    /// read-write, BACKUP or UNKNOWN read-only; no row, as a session not
-    /// the owner's sees, is unknown; another failure is the query's.
+    /// Verifies: [DESIGN] RULES.md D201, D57. A server alone, which has no
+    /// REPLICAS (class 42), takes changes. Of a replica, PRIMARY is
+    /// read-write, and BACKUP or UNKNOWN read-only. No row, as a session not
+    /// the owner's sees, is unknown. Another failure is the query's.
     #[test]
     fn a_servers_role_is_read_from_replicas() {
         let missing = Failure::from(&SqlError::new(Code::SyntaxRule, "no table"));

@@ -16,8 +16,8 @@ fn said(run: &Output) -> (String, String) {
     (String::from_utf8(run.stdout.clone()).unwrap(), String::from_utf8(run.stderr.clone()).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D46, D215: `turborel extension` alone
-/// prints its usage and succeeds; a command of it runs, its output
+/// Verifies: [DESIGN] RULES.md D46, D215. `turborel extension` alone
+/// prints its usage and succeeds. A command of it runs, its output
 /// written, and one that fails says why, prefixed by the program's
 /// command, and fails.
 #[test]
@@ -34,9 +34,9 @@ fn extension_commands_run_as_a_process() {
     assert!(said(&unknown).1.starts_with("turborel extension: "), "{:?}", said(&unknown));
 }
 
-/// Verifies: [DESIGN] RULES.md D215, D218: `turborel admin` alone prints
-/// its usage and succeeds; a command answered succeeds, its output
-/// written; one refused fails with status 1, saying why; a server not
+/// Verifies: [DESIGN] RULES.md D215, D218. `turborel admin` alone prints
+/// its usage and succeeds. A command answered succeeds, its output
+/// written. One refused fails with status 1, saying why. A server not
 /// reached fails, saying why.
 #[test]
 fn admin_commands_run_as_a_process() {

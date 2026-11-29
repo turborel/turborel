@@ -1,14 +1,16 @@
-//! What a session's worker does with a request (RULES.md D45): its
+//! What a session's worker does with a request (RULES.md D45). It runs
 //! statements, prepared ones among them [ISO/IEC 9075:1992 §17], and their
-//! cursors. Its replies are gathered, and written a batch's worth at a
-//! time, the rest with the last (`Outgoing`), so a small result takes one
-//! write, and the small results of pipelined requests one between them
-//! (`native/lent.rs`, RULES.md D231). A request that ends the transaction with its statement
-//! \[EXTENSION\] commits once the statement is done, or rolls back if it
-//! failed, its one reply saying no transaction is active, so a statement
-//! that is its own transaction is one request and one reply. Nothing else
-//! runs with a statement: its reply is never held back while another may
-//! wait on a client reading it.
+//! cursors. The replies are gathered and written a batch's worth at a time,
+//! the rest with the last (`Outgoing`). A small result so takes one write,
+//! and the small results of pipelined requests take one between them
+//! (`native/lent.rs`, RULES.md D231).
+//!
+//! \[EXTENSION\] A request that ends the transaction with its statement
+//! commits once the statement is done, or rolls back if it failed. Its one
+//! reply says no transaction is active, so a statement that is its own
+//! transaction is one request and one reply. Nothing else runs with a
+//! statement, so its reply is never held back while another may wait on a
+//! client reading it.
 
 use std::collections::HashMap;
 use std::mem;
@@ -40,20 +42,21 @@ mod replied;
 mod timed;
 
 /// The number of a prepared statement and of one of its cursors, the
-/// client's to choose (RULES.md D188); 0 for its one cursor.
+/// client's to choose (RULES.md D188). The cursor's is 0 for its one
+/// cursor.
 pub(super) type At = (u32, u32);
 
 /// What a worker is asked to do.
 pub(super) enum Work {
-    /// A `<direct SQL statement>`: all its rows; the transaction ended
-    /// with it if `ends`; several, run in order, if `multi` (RULES.md
-    /// D192); of the request's `attributes` (D191).
+    /// A `<direct SQL statement>` and all its rows, the transaction ended
+    /// with it if `ends`. It is several, run in order, if `multi` (RULES.md
+    /// D192). It runs with the request's `attributes` (D191).
     Query { sql: String, ends: bool, attributes: Option<Arc<Attributes>>, multi: bool },
     /// [§17.6] A statement to prepare as number `.0`.
     Prepare(u32, String),
-    /// [§17.10, §17.14] Statement `at.0` executed with `values`, its
-    /// cursor, of a query, numbered `at.1`; at most `rows` rows sent, all
-    /// if 0; the transaction ended with it if `ends`.
+    /// [§17.10, §17.14] Statement `at.0` executed with `values`. A query's
+    /// cursor is numbered `at.1`, and at most `rows` of its rows are sent,
+    /// all if 0. The transaction ends with it if `ends`.
     Execute { at: At, values: Vec<Value>, rows: u32, ends: bool, attributes: Option<Arc<Attributes>> },
     /// [§17.15] At most `.1` more rows of the cursor `.0`.
     Fetch(At, u32),
@@ -97,18 +100,20 @@ impl Work {
     }
 }
 
-/// A cursor of a prepared statement, open between requests, the row read
-/// past the last sent, which showed it had more, the warning its rows
-/// raised as it was opened, its completion's once all are sent, the
-/// attributes of the Execute that opened it, its fetches' too, the rows
-/// sent so far, and whether the transaction ends as it does (RULES.md
+/// A cursor of a prepared statement, open between requests (RULES.md
 /// D199).
 struct Open {
     cursor: Cursor,
+    /// The row read past the last sent, which showed it had more.
     next: Option<Row>,
+    /// The warning its rows raised as it was opened, its completion's once
+    /// all are sent.
     warning: Option<SqlState>,
+    /// The attributes of the Execute that opened it, its fetches' too.
     attributes: Option<Arc<Attributes>>,
+    /// The rows sent so far.
     sent: u64,
+    /// Whether the transaction ends as it does.
     ends: bool,
     /// The time of the requests that read it so far (RULES.md D240).
     spent: Timing,
@@ -124,21 +129,22 @@ impl Open {
 /// What a request's work is, as its completion counts it (RULES.md D197).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Counted {
-    /// A statement run: its rows, as ROW_COUNT gives them, or a query's.
+    /// A statement run, counting its rows as ROW_COUNT gives them, or a
+    /// query's.
     Statement,
-    /// A cursor's rows fetched: the query's, so far.
+    /// A cursor's rows fetched, counting the query's so far.
     Fetched,
-    /// A copy: its rows, whatever was granted.
+    /// A copy, counting its rows whatever was granted.
     Copy,
-    /// Anything else: none.
+    /// Anything else, counting none.
     Uncounted,
 }
 
-/// What a session's requests reach beyond it: the database it is of,
-/// which a statement waits on to have applied a commit (`native/position.rs`),
-/// the attributes of the requests running (`shown/requests.rs`), and its
-/// connection's row, by which a debugger finds the session it attaches to
-/// (RULES.md D1031); none of a session served by no connection.
+/// What a session's requests reach beyond it. The database it is of is
+/// what a statement waits on to have applied a commit (`native/position.rs`).
+/// The requests running show their attributes (`shown/requests.rs`). Its
+/// connection's row lets a debugger find the session it attaches to
+/// (RULES.md D1031), and a session served by no connection has none.
 #[derive(Clone)]
 pub(super) struct Serves {
     pub(super) db: Database,
@@ -146,8 +152,8 @@ pub(super) struct Serves {
     pub(super) present: Option<Present>,
 }
 
-/// A connection's session and what it holds between requests: moved to the
-/// worker that runs each, and back.
+/// A connection's session and what it holds between requests. It moves to
+/// the worker that runs each request, and back.
 pub(super) struct Held {
     pub(super) session: Session,
     statements: HashMap<u32, Prepared>,
@@ -171,8 +177,7 @@ pub(super) struct Held {
 
 /// Why rows stopped before their end.
 enum Cut {
-    /// The connection is gone, a write having failed so: nothing more is
-    /// sent.
+    /// The connection is gone, as a write failed, so nothing more is sent.
     Gone(SqlError),
     /// Fetching failed.
     Failed(SqlError),
@@ -184,7 +189,7 @@ fn no_statement(n: u32) -> SqlError {
         .with_state(SqlState::INVALID_STATEMENT_NAME)
 }
 
-/// An invalid cursor state (SQLSTATE 24000): `msg`.
+/// An invalid cursor state (SQLSTATE 24000), told as `msg`.
 fn cursor_state(msg: &str) -> SqlError {
     SqlError::new(Code::Cursor, msg)
 }
@@ -195,8 +200,8 @@ fn not_open() -> SqlError {
 }
 
 /// The reply that describes `prepared`, statement `n`, to a client
-/// granted `granted`: of a CALL, with `parameter-modes`, each `?` with its
-/// parameter's mode (RULES.md D978).
+/// granted `granted`. A CALL's carries each `?` with its parameter's mode
+/// if `parameter-modes` was granted (RULES.md D978).
 fn prepared_reply(n: u32, prepared: &Prepared, granted: Capabilities) -> Reply {
     let called = prepared
         .procedure()
@@ -205,9 +210,9 @@ fn prepared_reply(n: u32, prepared: &Prepared, granted: Capabilities) -> Reply {
     Reply::Prepared { statement: n, parameters: prepared.inputs().to_vec(), columns: described(prepared.columns(), granted), called }
 }
 
-/// \[DESIGN\] RULES.md D396: the columns `of`, each with its declared
-/// type only if the client was granted `declared-types`, so a client that
-/// was not reads them as ever.
+/// \[DESIGN\] The columns `of`, each with its declared type only if the
+/// client was granted `declared-types` (RULES.md D396). A client that was
+/// not so reads them as ever.
 fn described(of: &[OutColumn], granted: Capabilities) -> Vec<Column> {
     let declared = granted.has(DECLARED_TYPES);
     of.iter().map(Column::from).map(|c| if declared { c.with_declared() } else { c }).collect()
@@ -216,17 +221,17 @@ fn described(of: &[OutColumn], granted: Capabilities) -> Vec<Column> {
 impl Held {
     /// What `session` holds, as it begins, its client granted `granted`.
     pub(super) fn new(session: Session, serves: Serves, granted: Capabilities) -> Held {
-        // [DESIGN] RULES.md D450: its transactions' garbage collected once
-        // their reply is sent (`Lent::answer`).
+        // [DESIGN] Its transactions' garbage is collected once their reply
+        // is sent (`Lent::answer`, RULES.md D450).
         session.collect_after_reply(true);
         let (statements, cursors, status) = (HashMap::new(), HashMap::new(), Status::default());
         let carried = Timing::default();
         Held { session, statements, cursors, copy: None, granted, status, serves, arrived: None, clock: None, carried, debugging: None }
     }
 
-    /// Abandons the copy under way, if one is, everything it did undone:
-    /// as the client terminates the session, so a copy is never committed
-    /// in part.
+    /// Abandons the copy under way, if one is, with everything it did
+    /// undone. It is called as the client terminates the session, so a copy
+    /// is never committed in part.
     pub(super) fn abandon_copy(&mut self) {
         if let Some(copy) = self.copy.take() {
             // A failed undo has marked its tables damaged (RULES.md D19).
@@ -234,8 +239,9 @@ impl Held {
         }
     }
 
-    /// `session` in place of this one's session, holding nothing yet, the
-    /// client's grants kept (RULES.md D189): the old one.
+    /// Puts `session` in place of this one's session and gives back the old
+    /// one. The new one holds nothing yet, and the client's grants are kept
+    /// (RULES.md D189).
     pub(super) fn renew(&mut self, session: Session) -> Session {
         self.cursors.clear();
         self.statements.clear();
@@ -245,11 +251,12 @@ impl Held {
     }
 
     /// Does `work`, its replies gathered in `out`, within `max_statements`
-    /// prepared statements: one statement, or each of several in order.
+    /// prepared statements. It is one statement, or each of several in
+    /// order.
     ///
     /// # Errors
     ///
-    /// A write of replies failed: the connection is gone; or a copy's
+    /// A write of replies failed, so the connection is gone, or a copy's
     /// request came out of turn.
     pub(super) fn handle(&mut self, work: Work, out: &mut Outgoing<'_>, max_statements: usize) -> Result<()> {
         if self.copy.is_some() != work.copies() {
@@ -261,14 +268,14 @@ impl Held {
         self.one(work, out, (max_statements, false)).map(drop)
     }
 
-    /// Does `work`, one statement's: its last reply gathered, after its
-    /// notices and the settings it changed (`Held::told`); followed by
-    /// another statement's if `more`; whether it failed. The transaction
-    /// is ended after it if the request says so (`ended`).
+    /// Does `work`, one statement's, and says whether it failed. Its last
+    /// reply is gathered after its notices and the settings it changed
+    /// (`Held::told`). Another statement's follows it if `more`. The
+    /// transaction is ended after it if the request says so (`ended`).
     ///
     /// # Errors
     ///
-    /// A write of replies failed: the connection is gone.
+    /// A write of replies failed, so the connection is gone.
     pub(super) fn one(&mut self, work: Work, out: &mut Outgoing<'_>, (max_statements, more): (usize, bool)) -> Result<bool> {
         self.start();
         let ends = self.ends(&work);
@@ -279,9 +286,9 @@ impl Held {
         let served = Arc::clone(&self.session.canceller());
         served.served().set_trace(crate::shown::trace(attributes.as_deref()));
         let mark = out.mark();
-        // [DESIGN] RULES.md D850: a completion its request's commit tells,
-        // so the statement leaves its row locks with no wait for what it
-        // rests on, which the commit's reply waits for.
+        // [DESIGN] The request's commit tells the completion, so the
+        // statement leaves its row locks with no wait for what it rests on.
+        // The commit's reply waits for that (RULES.md D850).
         let at_end = ends && !more;
         self.session.tell_at_end(at_end);
         let done = self.done(work, out, max_statements);
@@ -302,8 +309,9 @@ impl Held {
         };
         // Counted before the transaction ends, as the statement left them.
         let last = self.counted(last, counted);
-        // A locator sent is valid until the transaction ends: it is kept,
-        // and the completion told now, once what it rests on is durable.
+        // A locator sent is valid until the transaction ends, so the
+        // transaction is kept. The completion is told now, once what it
+        // rests on is durable.
         let last = match (ends && !out.located, at_end) {
             (true, _) => self.ended(last),
             (false, true) => self.settled(last),
@@ -334,8 +342,8 @@ impl Held {
         }
     }
 
-    /// The attributes `work` runs with: its own, or those of the Execute
-    /// that opened the cursor it fetches from.
+    /// The attributes `work` runs with. They are its own, or those of the
+    /// Execute that opened the cursor it fetches from.
     fn attributes(&self, work: &Work) -> Option<Arc<Attributes>> {
         match work {
             Work::Query { attributes, .. } | Work::Execute { attributes, .. } => attributes.clone(),
@@ -353,7 +361,7 @@ impl Held {
         }
     }
 
-    /// Does `work`: the last reply, none if it has none.
+    /// Does `work` and gives its last reply, none if it has none.
     fn done(&mut self, work: Work, out: &mut Outgoing<'_>, max_statements: usize) -> std::result::Result<Option<Reply>, Cut> {
         let failed = Cut::Failed;
         match work {
@@ -400,8 +408,8 @@ impl Held {
         }
     }
 
-    /// Runs `sql` directly: its rows, after their Description, then its
-    /// completion.
+    /// Runs `sql` directly. Its rows follow their Description, and then
+    /// comes its completion.
     fn direct(&mut self, sql: &str, out: &mut Outgoing<'_>) -> std::result::Result<Reply, Cut> {
         match self.session.direct(sql).map_err(Cut::Failed)? {
             Direct::Done(completion) => Ok(Reply::Complete(completion.into())),
@@ -413,8 +421,8 @@ impl Held {
         }
     }
 
-    /// \[DESIGN\] RULES.md D188: describes a prepared statement, its
-    /// parameters and columns, or an open cursor, its columns.
+    /// \[DESIGN\] Describes a prepared statement's parameters and columns,
+    /// or an open cursor's columns (RULES.md D188).
     fn describe(&self, what: Described) -> Result<Reply> {
         match what {
             Described::Statement(n) => self.statements.get(&n).map(|p| prepared_reply(n, p, self.granted)).ok_or_else(|| no_statement(n)),
@@ -425,8 +433,8 @@ impl Held {
         }
     }
 
-    /// [§17.7] Destroys statement `n`: SQLSTATE 26000 if there is none
-    /// \[GR1\], 24000 if its cursor is open \[GR2\].
+    /// [§17.7] Destroys statement `n`. It fails with SQLSTATE 26000 if
+    /// there is none \[GR1\], and 24000 if its cursor is open \[GR2\].
     fn deallocate(&mut self, n: u32) -> Result<()> {
         if self.cursors.keys().any(|(statement, _)| *statement == n) {
             return Err(cursor_state("[ISO/IEC 9075:1992 §17.7 GR2] a cursor of the statement is open: close it first"));
@@ -435,7 +443,8 @@ impl Held {
     }
 
     /// [§17.6] Prepares `sql` as statement `n`, destroying any it had of
-    /// that number \[GR6\]; at most `max_statements` at once.
+    /// that number \[GR6\]. A connection holds at most `max_statements` at
+    /// once.
     fn prepare(&mut self, n: u32, sql: &str, max_statements: usize) -> Result<Reply> {
         if self.statements.contains_key(&n) {
             self.deallocate(n)?;
@@ -449,9 +458,9 @@ impl Held {
         Ok(reply)
     }
 
-    /// [§17.10, §17.14] Executes statement `at.0` with `values`; a
-    /// query's cursor opened as `at.1`, of `attributes`, the transaction
-    /// ending as it does if `ends`, at most `rows` of it sent, of the
+    /// [§17.10, §17.14] Executes statement `at.0` with `values`. A query's
+    /// cursor is opened as `at.1` with `attributes`, and the transaction
+    /// ends as it does if `ends`. At most `rows` of it are sent, of the
     /// columns Prepared gave, with no Description. A CALL's output dynamic
     /// parameters are sent as a row of those columns before its Complete.
     fn execute(
@@ -464,8 +473,8 @@ impl Held {
         let prepared = self.statements.get(&at.0).ok_or_else(|| Cut::Failed(no_statement(at.0)))?;
         if !prepared.is_query() {
             let (done, outputs) = self.session.execute_prepared_out(prepared, values).map_err(Cut::Failed)?;
-            // [ISO/IEC 9075-2:2023 §20.7 GR7a] a CALL's output dynamic
-            // parameters, a row of the columns Prepared gave.
+            // [ISO/IEC 9075-2:2023 §20.7 GR7a] A CALL's output dynamic
+            // parameters go as a row of the columns Prepared gave.
             if prepared.has_outputs() {
                 let row = super::lobs::placed_row(&self.session, outputs, out.inline, &mut out.located).map_err(Cut::Failed)?;
                 out.rows(&mut vec![row]);
@@ -481,15 +490,15 @@ impl Held {
         self.sent(at, Open { attributes, ends, ..Open::new(cursor, warning) }, (rows, out))
     }
 
-    /// [§17.15] At most `rows` more rows of the cursor `at`: SQLSTATE
-    /// 24000 if it is not open [§13.3 GR1].
+    /// [§17.15] At most `rows` more rows of the cursor `at`. It fails with
+    /// SQLSTATE 24000 if the cursor is not open [§13.3 GR1].
     fn fetch(&mut self, at: At, (rows, out): (u32, &mut Outgoing<'_>)) -> std::result::Result<Option<Reply>, Cut> {
         let open = self.cursors.remove(&at).ok_or_else(|| Cut::Failed(not_open()))?;
         self.sent(at, open, (rows, out))
     }
 
-    /// Sends at most `rows` rows of `open`, the cursor `at`: kept open if
-    /// it has more, closed once all are sent.
+    /// Sends at most `rows` rows of `open`, the cursor `at`. It is kept open
+    /// if it has more, and closed once all are sent.
     fn sent(&mut self, at: At, mut open: Open, (rows, out): (u32, &mut Outgoing<'_>)) -> std::result::Result<Option<Reply>, Cut> {
         let ended = send_rows(&self.session, &mut open, rows, out)?;
         if let Ended::More = ended {
@@ -506,15 +515,15 @@ impl Held {
 enum Ended {
     /// The cursor has more.
     More,
-    /// It has no more: how many were sent, so far [ISO/IEC 9075:1992 §20.2
-    /// GR3], whether any were by this request, and the warning its rows
-    /// raised, if any.
+    /// It has no more. This holds how many were sent so far [ISO/IEC
+    /// 9075:1992 §20.2 GR3], whether this request sent any, and the warning
+    /// its rows raised, if any.
     Done(u64, bool, Option<SqlState>),
 }
 
 impl Ended {
-    /// The reply that says so: a completion with the warning, if any
-    /// [ISO/IEC 9075:1992 §3.3.4.1], where rows were sent.
+    /// The reply that says so. Where rows were sent, it is a completion with
+    /// the warning, if any [ISO/IEC 9075:1992 §3.3.4.1].
     fn reply(&self) -> Reply {
         match self {
             Ended::More => Reply::Suspended,
@@ -534,7 +543,7 @@ fn describe(cursor: &Cursor, granted: Capabilities, out: &mut Outgoing<'_>) {
 
 /// Gathers at most `limit` rows of `open`, all if 0, sent ahead in batches
 /// of about `out`'s bytes, each large object placed for `session`
-/// (`native/lobs.rs`); reads one row past them, to tell if it has more.
+/// (`native/lobs.rs`). It reads one row past them, to tell if it has more.
 fn send_rows(session: &Session, open: &mut Open, limit: u32, out: &mut Outgoing<'_>) -> std::result::Result<Ended, Cut> {
     let limit = if limit == 0 { usize::MAX } else { usize::try_from(limit).unwrap_or(usize::MAX) };
     let (mut sent, mut rows, mut bytes): (usize, Vec<Row>, usize) = (0, Vec::new(), 0);

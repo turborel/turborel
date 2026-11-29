@@ -15,10 +15,10 @@ pub struct Standing {
     pub status: Status,
     /// The primary of the view.
     pub primary: ReplicaId,
-    /// The position before the first record its log holds: those through
-    /// it let go by retention.
+    /// The position before the first record its log holds. Those through
+    /// it were let go by retention.
     pub first: Lsn,
-    /// The op-number: the position of its log's last record.
+    /// The op-number, the position of its log's last record.
     pub op: Lsn,
     /// The commit-number, as far as it knows.
     pub commit: Lsn,

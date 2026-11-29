@@ -4,9 +4,9 @@
 //! has it alone, the runtime's interest in it given up, so a request that
 //! comes wakes no thread but the one waiting for it. The runtime has it
 //! again as it next reads or writes it (`native/wire.rs`). TCP and Unix
-//! sockets are handed so, as a socket of the standard library's registered
-//! with the runtime and taken back from it, whole, in the mode of whoever
-//! has it (`Socket`).
+//! sockets are handed so (`Socket`). Each is a socket of the standard
+//! library's, registered with the runtime and taken back from it whole, in
+//! the mode of whoever has it.
 
 use std::io::{self, Read, Write};
 use std::pin::Pin;
@@ -28,42 +28,42 @@ pub trait Socket: Read + Write + Send + Unpin + Sized + 'static {
     ///
     /// # Errors
     ///
-    /// The system's, if the socket cannot be told.
+    /// The system's error if the socket cannot be told.
     fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()>;
     /// How long a read or a write waits, when they do.
     ///
     /// # Errors
     ///
-    /// The system's, if the socket cannot be told.
+    /// The system's error if the socket cannot be told.
     fn set_timeouts(&self, within: Option<Duration>) -> io::Result<()>;
-    /// It, registered with the runtime of the task calling this; its
-    /// reads and writes must return at once first.
+    /// It, registered with the runtime of the task calling this. Its reads
+    /// and writes must return at once first.
     ///
     /// # Errors
     ///
-    /// The system's, if it cannot be registered.
+    /// The system's error if it cannot be registered.
     fn register(self) -> io::Result<Self::Registered>;
     /// `registered`, taken back from the runtime.
     ///
     /// # Errors
     ///
-    /// The system's, if it cannot be taken back.
+    /// The system's error if it cannot be taken back.
     fn deregister(registered: Self::Registered) -> io::Result<Self>;
-    /// What `registered` has to read now, into `buf`: `WouldBlock` for
+    /// What `registered` has to read now, into `buf`, or `WouldBlock` for
     /// nothing.
     ///
     /// # Errors
     ///
     /// The read's.
     fn read_now(registered: &Self::Registered, buf: &mut [u8]) -> io::Result<usize>;
-    /// How much of `buf` `registered` takes now: `WouldBlock` for nothing.
+    /// How much of `buf` `registered` takes now, or `WouldBlock` for nothing.
     ///
     /// # Errors
     ///
     /// The write's.
     fn write_now(registered: &Self::Registered, buf: &[u8]) -> io::Result<usize>;
-    /// How much of `bufs`, in order, `registered` takes now, in one
-    /// write: `WouldBlock` for nothing.
+    /// How much of `bufs`, in order, `registered` takes now in one write, or
+    /// `WouldBlock` for nothing.
     ///
     /// # Errors
     ///
@@ -73,7 +73,7 @@ pub trait Socket: Read + Write + Send + Unpin + Sized + 'static {
     ///
     /// # Errors
     ///
-    /// The system's, if it cannot be copied.
+    /// The system's error if it cannot be copied.
     fn copied(registered: &Self::Registered) -> io::Result<socket2::Socket>;
 }
 
@@ -154,18 +154,18 @@ impl Socket for std::os::unix::net::UnixStream {
 
 /// Who has the stream.
 enum Held<S: Socket> {
-    /// The runtime, it registered.
+    /// The runtime, with the stream registered.
     Runtime(S::Registered),
-    /// A thread, it waiting as long as `Handed::timeout` for what it lacks.
+    /// A thread, which waits as long as `Handed::timeout` for what it lacks.
     Thread(S),
-    /// No one: lost as it was handed over, so it is read and written no
-    /// more.
+    /// No one, because it was lost as it was handed over. So it is read and
+    /// written no more.
     Lost,
 }
 
 /// \[DESIGN\] A stream handed between the runtime and a thread. A wait is
 /// set in whole milliseconds, the finest a socket's is, and only as it
-/// changes: a worker asking for a fast client's next request asks for the
+/// changes. A worker asking for a fast client's next request asks for the
 /// same wait, less the microseconds gone, so it sets nothing
 /// (`native/lent.rs`).
 pub struct Handed<S: Socket> {
@@ -179,13 +179,13 @@ pub struct Handed<S: Socket> {
     watch: Option<Watch>,
 }
 
-/// One millisecond: the finest a socket's wait is set in.
+/// One millisecond, the finest a socket's wait is set in.
 const MILLI: Duration = Duration::from_millis(1);
 
-/// `within` rounded up to whole milliseconds.
+/// `within` rounded up to whole milliseconds, one at least, as the system refuses a socket's wait of none.
 fn whole_millis(within: Duration) -> Duration {
     let truncated = Duration::from_millis(u64::try_from(within.as_millis()).unwrap_or(u64::MAX));
-    if truncated < within { truncated.saturating_add(MILLI) } else { truncated }
+    if truncated < within || truncated.is_zero() { truncated.saturating_add(MILLI) } else { truncated }
 }
 
 /// The stream was lost as it was handed over.
@@ -194,23 +194,23 @@ fn lost() -> io::Error {
 }
 
 impl<S: Socket> Handed<S> {
-    /// `registered`, the runtime's: the runtime of the task calling this.
+    /// `registered`, of the runtime of the task calling this.
     ///
     /// # Errors
     ///
-    /// Called outside a runtime.
+    /// `Other` if it is called outside a runtime.
     pub fn new(registered: S::Registered) -> io::Result<Handed<S>> {
         let runtime = Handle::try_current().map_err(io::Error::other)?;
         let watch = S::copied(&registered).ok().map(Watch::of);
         Ok(Handed { held: Held::Runtime(registered), timeout: None, runtime, watch })
     }
 
-    /// Hands the stream to a thread, if the runtime has it: it waits from
+    /// Hands the stream to a thread, if the runtime has it. It waits from
     /// now, as long as `timeout` says.
     ///
     /// # Errors
     ///
-    /// The system's: the stream is lost.
+    /// The system's error, and then the stream is lost.
     fn hand_to_thread(&mut self) -> io::Result<()> {
         self.held = match std::mem::replace(&mut self.held, Held::Lost) {
             Held::Runtime(registered) => {
@@ -227,7 +227,7 @@ impl<S: Socket> Handed<S> {
     ///
     /// # Errors
     ///
-    /// The system's: the stream is lost.
+    /// The system's error, and then the stream is lost.
     fn hand_to_runtime(&mut self) -> io::Result<()> {
         self.held = match std::mem::replace(&mut self.held, Held::Lost) {
             Held::Thread(socket) => {
@@ -244,7 +244,7 @@ impl<S: Socket> Handed<S> {
     ///
     /// # Errors
     ///
-    /// The stream is lost.
+    /// `NotConnected` if the stream is lost.
     fn registered(&mut self) -> io::Result<&mut S::Registered> {
         self.hand_to_runtime()?;
         match &mut self.held {
@@ -357,8 +357,8 @@ mod tests {
     use super::*;
 
     /// A socket that notes what it is told, reads nothing and takes every
-    /// write, as a thread's and, registered, as the runtime's alike; lost
-    /// as it is taken back from the runtime, if told to be.
+    /// write, as a thread's and, registered, as the runtime's alike. It is
+    /// lost as it is taken back from the runtime, if told to be.
     #[derive(Default)]
     struct Told {
         noted: RefCell<Vec<String>>,
@@ -471,13 +471,13 @@ mod tests {
         (runtime, handed)
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a stream is read and written apart
-    /// from the runtime while the runtime has it; handed to the thread that
-    /// waits on it, taken back from the runtime and waiting from then; and
-    /// handed back as the runtime reads or writes it, waiting no more.
-    /// MC/DC pairs for who has it, from the runtime: a wait hands it over;
-    /// a read apart from the runtime does not. From the thread: a poll
-    /// hands it back; a wait does not.
+    /// Verifies: [DESIGN] RULES.md D42. A stream is read and written apart
+    /// from the runtime while the runtime has it. It is handed to the thread
+    /// that waits on it, taken back from the runtime, and waits from then.
+    /// It is handed back as the runtime reads or writes it, and waits no
+    /// more. MC/DC pairs for who has it, from the runtime, are a wait (it is
+    /// handed over) and a read apart from the runtime (it is not). From the
+    /// thread, they are a poll (it is handed back) and a wait (it is not).
     #[test]
     fn a_stream_is_handed_to_the_thread_that_waits_and_back_as_the_runtime_reads() {
         let (_runtime, mut handed) = handed(Told::default());
@@ -503,14 +503,14 @@ mod tests {
         assert_eq!(told(&handed), ["deregistered", "nonblocking false"], "the thread's again, waiting as long as last");
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a wait is set in whole
-    /// milliseconds, rounded up, and only as it changes. MC/DC pairs, from
-    /// a wait of a new length: the same length asked; a longer one.
+    /// Verifies: [DESIGN] RULES.md D42. A wait is set in whole milliseconds,
+    /// rounded up, one at least, and only as it changes. MC/DC pairs, from a wait of a new length,
+    /// are the same length asked and a longer one. Regression test (R-TEST-7). A wait of none was refused.
     #[test]
     fn a_wait_is_set_in_whole_milliseconds_only_as_it_changes() {
         assert_eq!(whole_millis(MILLI), MILLI);
         assert_eq!(whole_millis(MILLI + Duration::from_nanos(1)), Duration::from_millis(2));
-        assert_eq!(whole_millis(Duration::ZERO), Duration::ZERO);
+        assert_eq!(whole_millis(Duration::ZERO), MILLI, "one at least");
         let (_runtime, mut handed) = handed(Told::default());
         handed.wait(Duration::from_micros(999)).unwrap();
         assert_eq!(told(&handed), ["deregistered", "nonblocking false", "timeouts Some(1)"], "a first wait");
@@ -520,7 +520,7 @@ mod tests {
         assert_eq!(told(&handed), ["timeouts Some(2)"], "a longer wait");
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a stream lost as it is handed over
+    /// Verifies: [DESIGN] RULES.md D42. A stream lost as it is handed over
     /// fails the hand-over, and is read and written no more, by the thread
     /// or the runtime, each failing rather than reaching it.
     #[test]
@@ -538,7 +538,7 @@ mod tests {
         assert!(direct.wait(Duration::from_millis(1)).is_err(), "lost still");
         let mut cx = Context::from_waker(Waker::noop());
         let mut read = ReadBuf::new(&mut buf);
-        assert!(matches!(Pin::new(&mut handed).poll_read(&mut cx, &mut read), Poll::Ready(Err(e)) if e.kind() == ErrorKind::NotConnected));
+        assert_eq!(Pin::new(&mut handed).poll_read(&mut cx, &mut read).map_err(|e| e.kind()), Poll::Ready(Err(ErrorKind::NotConnected)));
         assert!(matches!(Pin::new(&mut handed).poll_write(&mut cx, b"cd"), Poll::Ready(Err(_))));
         assert!(matches!(Pin::new(&mut handed).poll_shutdown(&mut cx), Poll::Ready(Err(_))));
         assert!(!AsyncWrite::is_write_vectored(&handed));
@@ -557,13 +557,13 @@ mod tests {
         (runtime, Box::new(server), client)
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a TCP stream is handed to a thread
-    /// that reads and writes it itself: with nothing there, a read says so
-    /// at once, or once the wait it was told runs out; what the client
-    /// sends it reads, and what it writes the client reads; the runtime
-    /// reads and writes the same stream once it is handed back, and a
-    /// thread writes it apart from the runtime meanwhile, without taking
-    /// it. The wait is not set again when it is the same.
+    /// Verifies: [DESIGN] RULES.md D42. A TCP stream is handed to a thread
+    /// that reads and writes it itself. With nothing there, a read says so
+    /// at once, or once the wait it was told runs out. What the client sends
+    /// it reads, and what it writes the client reads. The runtime reads and
+    /// writes the same stream once it is handed back. A thread writes it
+    /// apart from the runtime meanwhile, without taking it. The wait is not
+    /// set again when it is the same.
     #[test]
     fn a_tcp_stream_is_read_and_written_by_a_thread_itself() {
         let (runtime, mut server, mut client) = connected();

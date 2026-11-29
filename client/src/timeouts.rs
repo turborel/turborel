@@ -1,19 +1,19 @@
-//! \[DESIGN\] How long a client waits on its server (RULES.md D42): to
-//! connect, secure the connection and log in, each wait at most
-//! `Timeouts::connect`; then each read or write of a request or reply at
-//! most `Timeouts::read`, none by default, as a statement may run as long
-//! as it must; and Terminate's answer at most `Timeouts::read`, else
-//! `TERMINATE_WITHIN`. A server gone without closing, or one that hangs,
-//! so never holds a client's thread longer than it says.
+//! \[DESIGN\] How long a client waits on its server (RULES.md D42). Each
+//! wait to connect, secure the connection and log in is at most
+//! `Timeouts::connect`. Then each read or write of a request or reply is
+//! at most `Timeouts::read`, none by default, as a statement may run as
+//! long as it must. Terminate's answer is awaited at most `Timeouts::read`,
+//! else `TERMINATE_WITHIN`. So a server gone without closing, or one that
+//! hangs, never holds a client's thread longer than it says.
 //!
 //! The limits are the stream's own (`Bound`), set on the stream itself, a
 //! stream TLS wraps through it, never through a second handle on its
 //! socket. A connection made over a stream given to `Connection::open` is
 //! bounded as its maker bounds it, and one given to
 //! `Connection::open_within` by its own `Bound`, a program's own stream
-//! too (RULES.md D394). A named pipe, on Windows, is bounded
-//! only as it is opened (`pipe.rs`): the standard library sets no limit on
-//! a pipe's reads and writes.
+//! too (RULES.md D394). A named pipe, on Windows, is bounded only as it is
+//! opened (`pipe.rs`), because the standard library sets no limit on a
+//! pipe's reads and writes.
 
 use std::io;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -22,38 +22,39 @@ use std::time::Duration;
 use crate::connection::{Result, failed};
 
 /// \[DESIGN\] How long a connection waits by default to connect, and for
-/// each step of its login: as long as a person waits for an answer.
+/// each step of its login. It is as long as a person waits for an answer.
 pub const CONNECT_WITHIN: Duration = Duration::from_secs(30);
 
 /// \[DESIGN\] How long `Connection::terminate` waits for the server to end
-/// the session and close, unless the connection's read timeout says: a
-/// commit at its end may take long, a server that hangs no longer than
-/// this.
+/// the session and close, unless the connection's read timeout says. A
+/// commit at its end may take long, but a server that hangs is awaited no
+/// longer than this.
 pub const TERMINATE_WITHIN: Duration = Duration::from_secs(60);
 
-/// How long a connection waits on its server; `None`, no limit.
+/// How long a connection waits on its server. `None` is no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timeouts {
     /// To connect, to begin TLS, and for each step of its login.
     pub connect: Option<Duration>,
-    /// For each read or write of the server once logged in: as a
-    /// statement's reply is awaited too, none by default.
+    /// For each read or write of the server once logged in. A statement's
+    /// reply is awaited too, so it is none by default.
     pub read: Option<Duration>,
 }
 
 impl Default for Timeouts {
-    /// `CONNECT_WITHIN` to connect and log in; no limit after.
+    /// `CONNECT_WITHIN` to connect and log in, and no limit after.
     fn default() -> Timeouts {
         Timeouts { connect: Some(CONNECT_WITHIN), read: None }
     }
 }
 
-/// \[DESIGN\] A stream that bounds its own waits: each read and write by
-/// a limit of time, set on the stream itself, never through a second
-/// handle on its socket: on Windows a socket's limits are the handle's,
-/// so one set through a duplicate bounds no read through the original.
+/// \[DESIGN\] A stream that bounds its own waits. Each read and write is
+/// bounded by a limit of time, set on the stream itself, never through a
+/// second handle on its socket. On Windows a socket's limits are the
+/// handle's, so one set through a duplicate bounds no read through the
+/// original.
 pub trait Bound {
-    /// Bounds each read and write by `within`; none, no limit.
+    /// Bounds each read and write by `within`. None is no limit.
     ///
     /// # Errors
     ///
@@ -82,7 +83,7 @@ impl Bound for std::os::unix::net::UnixStream {
     }
 }
 
-/// A named pipe, on Windows: not bounded. Once it is open, it waits on its
+/// A named pipe, on Windows, is not bounded. Once it is open, it waits on its
 /// server as long as it must, as the standard library sets no limit of
 /// time on a pipe's reads and writes.
 #[cfg(windows)]
@@ -95,12 +96,12 @@ impl Bound for std::fs::File {
     }
 }
 
-/// How a connection bounds its stream's waits: `limit`, of the stream's
-/// type; none of a stream given to `Connection::open`, bounded by its
-/// maker.
+/// How a connection bounds its stream's waits, by `limit` of the stream's
+/// type. A stream given to `Connection::open` has none, as its maker
+/// bounds it.
 pub(crate) type Limit<S> = fn(&S, Option<Duration>) -> Result<()>;
 
-/// Bounds each read and write of `stream` by `within`; none, no limit. A
+/// Bounds each read and write of `stream` by `within`. None is no limit. A
 /// stream its server has closed needs no bound, and is left as it is
 /// (`closed`).
 ///
@@ -115,17 +116,17 @@ pub(crate) fn limit<S: Bound + ?Sized>(stream: &S, within: Option<Duration>) -> 
 }
 
 /// Whether `e`, of bounding `stream`'s waits, is the system refusing to
-/// bound a socket that has no peer any more: as macOS refuses (EINVAL)
+/// bound a socket that has no peer any more. macOS refuses so (EINVAL)
 /// once a Unix socket's server has closed it, as it may as soon as it has
-/// the client's Terminate, or a TCP connection is reset. Nothing waits on
-/// such a socket: a read takes what the server sent, then its end or the
-/// reset; a write fails at once.
+/// the client's Terminate, or once a TCP connection is reset. Nothing waits
+/// on such a socket. A read takes what the server sent, then its end or
+/// the reset, and a write fails at once.
 fn closed<S: Bound + ?Sized>(stream: &S, e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::InvalidInput && stream.gone()
 }
 
-/// A connection failure of what the client could not do, `what`, for `e`:
-/// saying so if the server took longer than the connection waits.
+/// A connection failure of what the client could not do, `what`, for `e`.
+/// It says so if the server took longer than the connection waits.
 pub(crate) fn io_failed(what: &str, e: &io::Error) -> crate::Failure {
     if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
         return failed(&format!("[DESIGN] cannot {what}: the server did not answer in time ({e})"));
@@ -152,8 +153,8 @@ pub(crate) fn uninterrupted<T>(mut io: impl FnMut() -> io::Result<T>) -> io::Res
     }
 }
 
-/// A TCP connection to `address`, made within `within` if given: each of
-/// its addresses tried in turn, until one is connected to.
+/// A TCP connection to `address`, made within `within` if given. Each of
+/// its addresses is tried in turn, until one is connected to.
 ///
 /// # Errors
 ///
@@ -178,10 +179,10 @@ pub(crate) fn tcp_to(address: impl ToSocketAddrs, within: Option<Duration>) -> R
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42: a client waits by default
-    /// `CONNECT_WITHIN` to connect and log in, and without limit after; a
+    /// Verifies: [DESIGN] RULES.md D42. A client waits by default
+    /// `CONNECT_WITHIN` to connect and log in, and without limit after. A
     /// read that waits longer than its limit is told as the server not
-    /// answering in time; a name with no address connects to nothing.
+    /// answering in time. A name with no address connects to nothing.
     #[test]
     fn a_client_waits_as_its_timeouts_say() {
         assert_eq!(Timeouts::default(), Timeouts { connect: Some(CONNECT_WITHIN), read: None });
@@ -193,14 +194,14 @@ mod tests {
         assert!(tcp_to(none, None).is_err());
     }
 
-    /// Verifies: [DESIGN] RULES.md D42: a socket without a peer, a Unix
+    /// Verifies: [DESIGN] RULES.md D42. A socket without a peer, a Unix
     /// socket its server has closed or a TCP connection reset, is bounded
-    /// without failing, and nothing waits on it: what the server sent is
-    /// read, then its end or the reset. Regression test (R-TEST-7): macOS
+    /// without failing, and nothing waits on it. What the server sent is
+    /// read, then its end or the reset. Regression test (R-TEST-7). macOS
     /// refuses to set a timeout on such a socket (EINVAL), so a connection
     /// whose server closed it as soon as it had Terminate, before
     /// `Connection::terminate` bounded its wait for the close, failed to
-    /// terminate, "cannot set the connection up".
+    /// terminate with "cannot set the connection up".
     #[cfg(unix)]
     #[test]
     fn a_socket_without_a_peer_is_bounded() {
@@ -219,7 +220,7 @@ mod tests {
     }
 
     /// A TCP connection its server has reset, closing it with what the
-    /// client sent unread; the reset read.
+    /// client sent unread, and the reset read.
     #[cfg(unix)]
     fn reset() -> TcpStream {
         use std::io::{Read, Write};

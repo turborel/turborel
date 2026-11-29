@@ -163,8 +163,7 @@ fn group() -> Vec<turborel_replication::Member> {
 }
 
 /// A driver of `consensus`, its ticks `ticker`'s, sending by `transport`,
-/// its journal in memory, joined to a database holding nothing; and its
-/// inbox.
+/// its journal in memory, and its inbox.
 fn driven(consensus: Box<dyn Consensus>, ticker: Arc<dyn Ticker>, transport: Arc<Heard>) -> (Arc<Driver>, Arc<Inbox>) {
     let (journal, _) = LogJournal::open(Arc::new(MemoryLog::new())).unwrap();
     let inbox = Arc::new(Inbox::default());
@@ -198,7 +197,8 @@ fn heartbeats() -> Vec<Vec<u8>> {
 }
 
 /// A backup, replica 2, deposed first if `deposed`, whose driver did not
-/// run for a pause that began at `began`; its ticks, and its inbox.
+/// run for a pause that began at `began`, joined to a database holding
+/// nothing, and its inbox.
 fn paused(deposed: bool, began: Instant) -> (Arc<Driver>, Arc<Inbox>) {
     let vr = Vr::new(&group(), ReplicaId(2_u32), options()).unwrap();
     let consensus: Box<dyn Consensus> = if deposed { Box::new(Deposed(vr, false)) } else { Box::new(vr) };
@@ -221,15 +221,15 @@ fn in_view_0(driver: &Driver) -> bool {
     driver.describe().contains("view: 0, status: Normal")
 }
 
-/// Verifies: [DESIGN] RULES.md D1423 [VRR §4.2]: a backup whose driver did
+/// Verifies: [DESIGN] RULES.md D1423 [VRR §4.2]. A backup whose driver did
 /// not run for three view timeouts, its primary's heartbeats arriving
-/// meanwhile, steps each after the ticks due before it arrived, so it
-/// counts its primary's silence from the last and stays in its view; the
+/// meanwhile, steps each after the ticks due before it arrived. So it
+/// counts its primary's silence from the last and stays in its view. The
 /// same pause with no frame starts a view change. Ticks of a real interval
-/// take those due by a time, never past now. A regression test, as frames
-/// were stepped before every tick, so a pause longer than the view timeout
-/// started a view change, and a group under load changed views about once
-/// a second.
+/// take those due by a time, never past now. Regression test (R-TEST-7).
+/// Frames were stepped before every tick, so a pause longer than the view
+/// timeout started a view change, and a group under load changed views
+/// again and again.
 #[test]
 fn a_replica_paused_while_its_primary_is_heard_keeps_its_view() {
     let began = Instant::now();
@@ -254,15 +254,15 @@ fn a_replica_paused_while_its_primary_is_heard_keeps_its_view() {
     assert!((1_u64..1000_u64).contains(&ticks.take_before(hour)), "those due by now, never later");
 }
 
-/// Verifies: [DESIGN] RULES.md D1425: a backup deposed, its database
+/// Verifies: [DESIGN] RULES.md D1425. A backup deposed, its database
 /// opened again for longer than three view timeouts on a thread of its
 /// own (`Driver::carry_out`), moves its inputs on meanwhile
-/// (`Driver::move_on`), hears its primary and keeps its view; and a
-/// primary whose database is promoted as long sends its heartbeats
-/// meanwhile. A regression test, as one job did both, so the replica heard
-/// nothing while its database opened again and then started a view change
-/// as it came back, deposing the next primary, whose opening again did
-/// the same.
+/// (`Driver::move_on`), hears its primary and keeps its view. A primary
+/// whose database is promoted as long sends its heartbeats meanwhile.
+/// Regression test (R-TEST-7). One job did both, so the replica heard
+/// nothing while its database opened again. It then started a view change
+/// as it came back, deposing the next primary, whose opening again did the
+/// same.
 #[test]
 fn a_replica_hears_its_primary_while_its_database_opens_again() {
     let began = Instant::now();
@@ -299,10 +299,10 @@ fn a_replica_hears_its_primary_while_its_database_opens_again() {
     assert_eq!(primary.serving(), Some(0_u64));
 }
 
-/// Verifies: [DESIGN] RULES.md D1425, D55: a driver's jobs
+/// Verifies: [DESIGN] RULES.md D1425, D55. A driver's jobs
 /// (`DriverJob::add`). The one moving its inputs on carries out none of
 /// what its database is asked, and asks for `turborel-replica-apply`,
-/// which promotes it. A regression test, as one job did both.
+/// which promotes it. Regression test (R-TEST-7). One job did both.
 #[test]
 fn a_drivers_database_work_is_its_own_job() {
     let vr = Vr::new(&configuration(&[ReplicaId(1_u32)]), ReplicaId(1_u32), options()).unwrap();

@@ -4,15 +4,14 @@ use turborel::db::Database;
 
 use super::{Client, examples};
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D376: the examples of EXPLAIN and
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D376. The examples of EXPLAIN and
 /// EXPLAIN ANALYZE run as printed, as ANN, the client showing its plan's
 /// lines as rows, the database's clock standing still, so no time is
 /// shown (R-TEST-5). A plan's estimates read the statistics the
-/// database's maintenance gathers in the background once planning finds
-/// them due (RULES.md D31, D35), so each example's maintenance is done
-/// before the next runs, as an idle machine's job has done it: on a
-/// loaded one the job may still be waiting for a thread, and a plan be
-/// estimated without them.
+/// maintenance job gathers in the background once a plan has read them
+/// (RULES.md D473). So each example's maintenance is done before the next
+/// runs. Else the job may still wait for a thread, and a plan be estimated
+/// without them.
 #[test]
 fn the_explain_examples_run_as_printed() {
     let db = Database::new();

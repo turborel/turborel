@@ -1,6 +1,6 @@
-//! UUIDs over a connection (RULES.md D184): described and sent under
-//! their own tag, held by the client as UUIDs, and sent to a prepared
-//! statement.
+//! UUIDs over a connection (RULES.md D184). They are described and sent
+//! under their own tag, held by the client as UUIDs, and sent to a
+//! prepared statement.
 
 use turborel::db::Database;
 use turborel::value::types::uuid::{UuidType, octets_of, parse, uuid_value};
@@ -12,10 +12,10 @@ use crate::common::{done, rows, start};
 /// A UUID of version 4 [RFC 9562 Appendix B.2].
 const ONE: &str = "919108f7-52d1-4320-9bac-f847db4148a8";
 
-/// Verifies: [EXTENSION] RULES.md D42, D184: a UUID column is described
-/// as UUID; its values reach the client as UUIDs of their octets, shown
-/// as their text; a UUID sent as a prepared statement's parameter, which
-/// is described as UUID, is kept as sent; the null value is null.
+/// Verifies: [EXTENSION] RULES.md D42, D184. A UUID column is described
+/// as UUID. Its values reach the client as UUIDs of their octets, shown
+/// as their text. A UUID sent as a prepared statement's parameter, which
+/// is described as UUID, is kept as sent. The null value is null.
 #[test]
 fn uuids_go_both_ways() {
     let db = Database::new();

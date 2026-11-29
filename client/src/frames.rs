@@ -1,9 +1,9 @@
-//! A connection's frames: each request encoded and sent, compressed once
-//! compression is granted (RULES.md D196), and each reply read and
-//! decoded, inflated if it came compressed; a Notice or a Status before a
-//! statement's reply taken on the way (`told.rs`); a reply that holds a
-//! value the client cannot take read past with the rest of its request's,
-//! a malformed one losing the connection (RULES.md D393).
+//! A connection's frames. Each request is encoded and sent, compressed
+//! once compression is granted (RULES.md D196). Each reply is read and
+//! decoded, inflated if it came compressed. A Notice or a Status before a
+//! statement's reply is taken on the way (`told.rs`). A reply that holds a
+//! value the client cannot take is read past with the rest of its
+//! request's, and a malformed one loses the connection (RULES.md D393).
 
 use std::io::{Read, Write};
 
@@ -14,7 +14,7 @@ use crate::connection::{Connection, Result};
 use crate::timeouts::{io_failed, uninterrupted};
 
 /// \[DESIGN\] The most of a reply's body reserved before its bytes
-/// arrive; past it, the buffer grows as they do.
+/// arrive. Past it, the buffer grows as they do.
 const RESERVED: usize = 64 * 1024;
 
 impl<S: Read + Write> Connection<S> {
@@ -24,9 +24,9 @@ impl<S: Read + Write> Connection<S> {
         self.write_encoded(&bytes)
     }
 
-    /// Writes `bytes`, requests already encoded, at once: one request, or
-    /// a pipeline's batch (`pipeline.rs`); each frame past the threshold
-    /// compressed, once compression is granted.
+    /// Writes `bytes`, requests already encoded, at once. They are one
+    /// request, or a pipeline's batch (`pipeline.rs`). Each frame past the
+    /// threshold is compressed, once compression is granted.
     ///
     /// # Errors
     ///
@@ -55,8 +55,8 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// The server's next reply, each Notice and Status before it taken
-    /// (`told.rs`), a compressed one inflated; a reply with a value it
-    /// cannot take read past with the rest of its request's (`drained`).
+    /// (`told.rs`), a compressed one inflated. A reply with a value it
+    /// cannot take is read past with the rest of its request's (`drained`).
     pub(crate) fn receive(&mut self) -> Result<Reply> {
         self.receive_of(Answer::Replies)
     }
@@ -73,8 +73,8 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// `reply`, unless it is a Notice, a Status or a debugger's Event,
-    /// which is taken (`told.rs`, RULES.md D1032); a reply of a statement,
-    /// its end noted.
+    /// which is taken (`told.rs`, RULES.md D1032). Of a reply of a
+    /// statement, its end is noted.
     fn took(&mut self, reply: Reply) -> Option<Reply> {
         match reply {
             Reply::Notice(notice) => self.told.notice(notice),
@@ -95,8 +95,8 @@ impl<S: Read + Write> Connection<S> {
         None
     }
 
-    /// `reply`, of a statement, its end noted: a query's rows are read in a
-    /// transaction; a statement's end says whether it goes on, whether it
+    /// `reply`, of a statement, its end noted. A query's rows are read in a
+    /// transaction. A statement's end says whether it goes on, whether it
     /// warned, and where its commit is.
     fn noted(&mut self, reply: Reply) -> Reply {
         match &reply {
@@ -156,7 +156,7 @@ impl<S: Read + Write> Connection<S> {
             return Err(self.lost_by(io_failed("receive", &e)));
         }
         let (kind, length) = turborel_protocol::header(head, self.max_body).map_err(|e| self.lost_by(Failure::from(&e)))?;
-        // Read as its bytes arrive: a header alone reserves little.
+        // Read as its bytes arrive, so a header alone reserves little.
         let mut body = Vec::with_capacity(length.min(RESERVED));
         let wanted = u64::try_from(length).unwrap_or(u64::MAX);
         if let Err(e) = self.stream.by_ref().take(wanted).read_to_end(&mut body) {
@@ -173,7 +173,7 @@ impl<S: Read + Write> Connection<S> {
 
     /// Takes a frame of kind `kind` and body `body` that did not decode,
     /// for `failure`. The connection is lost if `failure` ends it, as a
-    /// malformed frame's does; else of a Complete, what its head says is
+    /// malformed frame's does. Else, of a Complete, what its head says is
     /// noted as its whole would be (`Reply::completed_head`).
     ///
     /// # Errors
@@ -189,9 +189,9 @@ impl<S: Read + Write> Connection<S> {
         Ok(())
     }
 
-    /// \[DESIGN\] RULES.md D393: reads past the rest of a request's
-    /// replies once one, of kind `kind` and body `body`, held a value the
-    /// client cannot take. It reads up to the one that ends them
+    /// \[DESIGN\] Reads past the rest of a request's replies once one, of
+    /// kind `kind` and body `body`, held a value the client cannot take
+    /// (RULES.md D393). It reads up to the one that ends them
     /// (`Reply::ends_request`), each taken as `receive` takes it, or
     /// skipped as that one was.
     ///

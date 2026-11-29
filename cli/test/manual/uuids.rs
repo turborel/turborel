@@ -5,7 +5,7 @@ use turborel::db::Database;
 use super::Client;
 use crate::common::Scratch;
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D180, D181: the Data Types
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D180, D181. The Data Types
 /// chapter's section of UUIDs runs as printed, as ANN.
 #[test]
 fn the_uuid_examples_run_as_printed() {

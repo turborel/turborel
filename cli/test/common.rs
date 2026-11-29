@@ -29,8 +29,8 @@ pub struct Ran {
     pub err: String,
 }
 
-/// Runs `options`, `standard` its standard input, typed if `typed`: by an
-/// SQL-agent, as the program does, connected as `options` say.
+/// Runs `options`, `standard` its standard input, typed if `typed`. It
+/// runs by an SQL-agent, as the program does, connected as `options` say.
 pub fn ran(options: &Options, standard: &str, typed: bool) -> Ran {
     let connection = turborel_cli::connect(options, || Ok(String::new())).unwrap();
     let mut agent = Agent::connected(Dialer::new(options.clone(), Box::new(|| Ok(String::new()))), connection);
@@ -78,8 +78,8 @@ pub struct Script {
 /// What reads a password typed.
 pub type Typed = dyn FnMut(&str) -> std::io::Result<String>;
 
-/// What a session's terminal has, owned by the test: its screen, a line
-/// editor, what reads a password, and the environment.
+/// What a session's terminal has, owned by the test. That is its screen, a
+/// line editor, what reads a password, and the environment.
 #[derive(Default)]
 pub struct Seat {
     pub screen: Option<turborel_cli::Screen>,

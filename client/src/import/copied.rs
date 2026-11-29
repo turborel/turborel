@@ -1,9 +1,9 @@
-//! \[DESIGN\] An import by bulk copy (RULES.md D59, D195): its rows checked
-//! as the INSERT's parameters take them, then sent a batch to a copy,
-//! each copy committing its batch as it ends, with no round trip but the
-//! copy's end. A row the server refuses fails its copy, every row of the
-//! batch undone, the failure's detail naming the row, so the import says
-//! its record as it would of a row inserted alone.
+//! \[DESIGN\] An import by bulk copy (RULES.md D59, D195). Its rows are
+//! checked as the INSERT's parameters take them, then sent a batch to a
+//! copy. Each copy commits its batch as it ends, with no round trip but the
+//! copy's end. A row the server refuses fails its copy, and every row of
+//! the batch is undone. The failure's detail names the row, so the import
+//! names its record as it would of a row inserted alone.
 
 use std::io::{Read, Write};
 
@@ -24,7 +24,8 @@ const ROW: &str = "row ";
 const OF_THE_COPY: &str = " of the copy";
 
 /// Whether an import into `insert`'s parameters, as `how` says, goes by
-/// copy: granted, no bad row skipped, no large object column.
+/// copy. It does if `copy` is granted, no bad row is skipped, and no
+/// column is of a large object.
 pub(super) fn copies<S: Read + Write>(connection: &Connection<S>, insert: &Statement, how: &Import) -> bool {
     let lob = |p: &ParameterType| matches!(p.clone().data_type(), DataType::Lob { .. });
     connection.granted().has(COPY) && !how.skip && !insert.inputs().iter().any(lob)
@@ -41,7 +42,7 @@ fn row_of(failure: &Failure) -> Option<usize> {
     detail.strip_prefix(ROW)?.strip_suffix(OF_THE_COPY)?.parse().ok()
 }
 
-/// What an import by copy has done: the rows committed, and where each
+/// What an import by copy has done, the rows committed, and where each
 /// record of the batch under way began.
 #[derive(Default)]
 pub(super) struct Kept {
@@ -68,8 +69,8 @@ impl Kept {
         u64::try_from(self.batch.len()).unwrap_or(u64::MAX) == how.batch
     }
 
-    /// Ends `copying`, the batch's copy: its rows committed, or why it
-    /// failed, at the row it names.
+    /// Ends `copying`, the batch's copy. Its rows are committed, or the
+    /// import stops for why it failed, at the row it names.
     pub(super) fn ended<S: Read + Write>(&mut self, copying: Copying<'_, S>) -> Result<(), ImportError> {
         match copying.finish() {
             Ok(rows) => {
@@ -114,7 +115,7 @@ pub(super) fn import<S: Read + Write, R: Source>(
 
 impl Run<'_> {
     /// The next of `source`'s records, checked as the INSERT's parameters
-    /// take it: where it began, and its values.
+    /// take it. It gives where it began, and its values.
     fn checked<R: Source>(&self, source: &mut R) -> Result<Option<(Position, Row)>, ImportError> {
         let record = source.record().map_err(|e| self.kept.stopped(Some(e.position), Cause::Input(e.message)))?;
         let Some(record) = record else { return Ok(None) };
@@ -128,7 +129,7 @@ impl Run<'_> {
 
     /// Copies a batch of `source`'s records into `table`'s `columns`, its
     /// copy begun at its first record and ended at its last, abandoned if
-    /// a record fails first: whether records may follow.
+    /// a record fails first. It returns whether records may follow.
     fn copied<S: Read + Write, R: Source>(
         &mut self,
         connection: &mut Connection<S>,

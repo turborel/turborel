@@ -1,19 +1,19 @@
-//! \[DESIGN\] The files connection settings come from (RULES.md D203): a
-//! service file of named sections of settings, and a password file of
+//! \[DESIGN\] The files connection settings come from (RULES.md D203). A
+//! service file holds named sections of settings, and a password file holds
 //! passwords by server and user.
 //!
 //! A service file holds sections, each `[<name>]` on a line of its own,
 //! then lines `<key> = <value>`, each key a setting's name but `service`
 //! and `service_file`. A line beginning with `#` is a comment; blank
 //! lines are skipped. A password file holds lines
-//! `<host>:<port>:<user>:<password>`, a field `*` matching anything, `\`
-//! taking the character after it as it is, so `\:` is a colon and `\\` a
-//! backslash; the first line that matches is taken, and a line of fewer
+//! `<host>:<port>:<user>:<password>`. A field `*` matches anything, and `\`
+//! takes the character after it as it is, so `\:` is a colon and `\\` a
+//! backslash. The first line that matches is taken, and a line of fewer
 //! fields is skipped.
 //!
 //! A password file should be readable by its owner alone. The standard
 //! library gives no portable way to read a file's owner or its
-//! permissions, so the client cannot check that it is: it checks only
+//! permissions, so the client cannot check that it is. It checks only
 //! that the file is a regular file, and its owner answers for the rest.
 
 use std::path::Path;
@@ -69,8 +69,8 @@ pub(super) fn service(text: &str, name: &str, file: &Path) -> Result<Options> {
     found.ok_or_else(|| invalid(&format!("[DESIGN] {} has no service {name}", file.display())))
 }
 
-/// The fields of the password file's line `line`, unescaped: the first
-/// three split at each colon not escaped, the fourth the rest.
+/// The fields of the password file's line `line`, unescaped. The first
+/// three are split at each colon not escaped, and the fourth is the rest.
 fn fields(line: &str) -> Vec<(String, bool)> {
     let mut fields = Vec::with_capacity(FIELDS);
     let (mut field, mut escaped, mut plain) = (String::new(), false, true);
@@ -91,7 +91,7 @@ fn fields(line: &str) -> Vec<(String, bool)> {
     fields
 }
 
-/// Whether the field `(value, plain)` matches `wanted`: a `*` written
+/// Whether the field `(value, plain)` matches `wanted`. A `*` written
 /// plain matches anything.
 fn matches(field: &(String, bool), wanted: &str) -> bool {
     let (value, plain) = field;
@@ -99,7 +99,7 @@ fn matches(field: &(String, bool), wanted: &str) -> bool {
 }
 
 /// The password the password file `text` gives `user` at `host` and
-/// `port`: that of its first line matching all three.
+/// `port`, that of its first line matching all three.
 pub(super) fn password(text: &str, (host, port, user): (&str, &str, &str)) -> Option<String> {
     text.lines().filter(|l| !l.trim_start().starts_with(COMMENT)).map(fields).find_map(|f| match f.as_slice() {
         [h, p, u, (password, _)] => (matches(h, host) && matches(p, port) && matches(u, user)).then(|| password.clone()),
@@ -108,7 +108,7 @@ pub(super) fn password(text: &str, (host, port, user): (&str, &str, &str)) -> Op
 }
 
 /// The text of the file at `path`, if it can be read and is a regular
-/// file (a link followed to one); none otherwise.
+/// file (a link followed to one), and none otherwise.
 pub(super) fn read_regular(path: &Path) -> Option<String> {
     let regular = std::fs::metadata(path).is_ok_and(|m| m.is_file());
     regular.then(|| std::fs::read_to_string(path).ok()).flatten()

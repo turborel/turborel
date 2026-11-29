@@ -16,12 +16,11 @@ fn settings(uri: &str) -> Settings {
     Settings::resolve_in(&Options::from_uri(uri).unwrap(), |_| None).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D204: settings naming a certificate and
+/// Verifies: [DESIGN] RULES.md D204. Settings naming a certificate and
 /// its key present them, and a server that takes certificates proves the
-/// user its common name names; a certificate named without its key, or
-/// a file that cannot be read, is a connection failure that says so;
-/// `verify-ca` refuses a server whose authority is not trusted, whatever
-/// its name.
+/// user its common name names. A certificate named without its key, or
+/// a file that cannot be read, is a connection failure. `verify-ca`
+/// refuses a server whose authority is not trusted, whatever its name.
 #[test]
 fn a_client_certificate_is_presented_by_settings() {
     let (pki, other) = (pki("client-tls-identity"), pki("client-tls-identity-other"));

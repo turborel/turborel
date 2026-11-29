@@ -1,10 +1,10 @@
 //! \[DESIGN\] A named pipe, the local transport on Windows (RULES.md D42),
-//! opened as a file: the standard library's own, so no crate is added
-//! (D3). Every instance of a pipe busy, as each serves a client until the
-//! server makes the next, the open is tried again, until the connection's
-//! limit to connect runs out, as the system's documentation of named pipes
-//! recommends. The server may learn who the client is, but never act as
-//! it.
+//! opened as a file by the standard library, so no crate is added (D3).
+//! While every instance of a pipe is busy, as each serves a client until
+//! the server makes the next, the open is tried again, until the
+//! connection's limit to connect runs out, as the system's documentation
+//! of named pipes recommends. The server may learn who the client is, but
+//! never act as it.
 //!
 //! The standard library offers no limit of time on a file's reads and
 //! writes, so a pipe's are not bounded once it is open (`timeouts::limit`).
@@ -20,11 +20,11 @@ use crate::timeouts::io_failed;
 /// instance of which serves a client (winerror.h).
 pub(crate) const ERROR_PIPE_BUSY: i32 = 231;
 
-/// \[DESIGN\] How long a client waits before it tries a busy pipe again:
+/// \[DESIGN\] How long a client waits before it tries a busy pipe again,
 /// about as long as a server takes to make its next instance.
 const BUSY_RETRY: Duration = Duration::from_millis(10);
 
-/// \[DESIGN\] SECURITY_IDENTIFICATION (winnt.h): the server may identify
+/// \[DESIGN\] SECURITY_IDENTIFICATION (winnt.h). The server may identify
 /// the client but not impersonate it, so a process holding a pipe's name
 /// cannot act as the client that opens it.
 #[cfg(windows)]
@@ -44,11 +44,11 @@ pub(crate) fn open(path: &std::path::Path, within: Option<Duration>) -> Result<s
 }
 
 /// What `open` opens, tried again while it fails as busy (ERROR_PIPE_BUSY),
-/// until `within`, if given, has passed: then failed as timed out.
+/// until `within`, if given, has passed. It then fails as timed out.
 ///
 /// # Errors
 ///
-/// `open`'s error if not busy; `TimedOut` if busy past `within`.
+/// `open`'s error if not busy, and `TimedOut` if busy past `within`.
 pub(crate) fn retried<T>(mut open: impl FnMut() -> io::Result<T>, within: Option<Duration>) -> io::Result<T> {
     let began = Instant::now();
     loop {
@@ -70,10 +70,10 @@ pub(crate) fn retried<T>(mut open: impl FnMut() -> io::Result<T>, within: Option
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42: a pipe busy is tried again until it
-    /// opens; one busy past the limit to connect fails as timed out, so is
-    /// told as the server not answering in time; any other error fails at
-    /// once, without a retry.
+    /// Verifies: [DESIGN] RULES.md D42. A pipe busy is tried again until it
+    /// opens. One busy past the limit to connect fails as timed out, so it
+    /// is told as the server not answering in time. Any other error fails
+    /// at once, without a retry.
     #[test]
     fn a_busy_pipe_is_tried_again_within_the_limit() {
         let mut tries = 0_u32;

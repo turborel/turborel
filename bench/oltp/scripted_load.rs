@@ -7,9 +7,9 @@
 use turborel::db::Session;
 use turborel::value::Value;
 
+use crate::orders_load::{Insert, int};
 use crate::random::Random;
-use crate::sysbench::{C_TEMPLATE, PAD_TEMPLATE, TABLES};
-use crate::tpcc_load::{Insert, int};
+use crate::scripted::{C_TEMPLATE, PAD_TEMPLATE, TABLES};
 
 /// The seed of the load's draws.
 const SEED: u64 = 1_140;

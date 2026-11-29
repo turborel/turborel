@@ -1,8 +1,8 @@
-//! The examples of extensions, run as printed: the example plug-in,
-//! `plugin/examples/plugin_example`, built with the tests, installed
-//! under PLUGINS.DIRECTORIES of a database of its own for each page; and
-//! the sessions of `turborel extension` of the pages of packages and of
-//! writing a plug-in, each in a directory of its own.
+//! The examples of extensions, run as printed. The example plug-in,
+//! `plugin/examples/plugin_example`, built with the tests, is installed
+//! under PLUGINS.DIRECTORIES of a database of its own for each page. The
+//! sessions of `turborel extension` of the pages of packages and of
+//! writing a plug-in run each in a directory of its own.
 
 use std::path::{Path, PathBuf};
 
@@ -52,7 +52,7 @@ fn install(root: &Path, version: &str, extra: &str) -> PathBuf {
     dir
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D168: the examples of CREATE,
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D168. The examples of CREATE,
 /// ALTER and DROP EXTENSION and of the chapter on plug-ins run as
 /// printed, as ANN, the example installed.
 #[test]
@@ -89,8 +89,8 @@ fn the_extension_examples_run_as_printed() {
 const AUTHOR_SEED: &str = "0707070707070707070707070707070707070707070707070707070707070707";
 
 /// What `turborel extension` shows run with `args`, in `scratch`, as a
-/// terminal shows it: its output, or its failure as the program writes
-/// it.
+/// terminal shows it. That is its output, or its failure as the program
+/// writes it.
 pub(super) fn ran(args: &str, scratch: &Scratch) -> String {
     let words: Vec<String> = args.split_whitespace().map(str::to_owned).collect();
     let mut inv = turborel_cli::extension::parse(&words, &|_| None).unwrap().unwrap();
@@ -113,9 +113,9 @@ fn packaged(scratch: &Scratch) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D263, D264, D267: the
-/// walkthrough of writing a plug-in runs as printed: the project made by
-/// `new`, packed signed, installed, and its function called by ANN. The
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D263, D264, D267. The
+/// walkthrough of writing a plug-in runs as printed. The project is made
+/// by `new`, packed signed, installed, and its function called by ANN. The
 /// example plug-in's program, built with the tests, stands in for the
 /// one `cargo build --release` builds, as a test runs no cargo.
 #[test]
@@ -132,11 +132,12 @@ fn the_sdk_walkthrough_runs_as_printed() {
     assert!(ann.section(page, "## Installing", &scratch) > 0);
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D260 to D262, D265 to D267: the
-/// examples of packages run as printed: the projects' manifests written,
-/// packed, one signed and licensed, one not; a requirement missing
-/// refused naming the file to add; both installed from their files; the
-/// lock exported and reproduced elsewhere; and the packages told.
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D260 to D262, D265 to D267. The
+/// examples of packages run as printed. The projects' manifests are
+/// written and packed, one signed and licensed, one not. A requirement
+/// missing is refused naming the file to add. Both are installed from
+/// their files. The lock is exported and reproduced elsewhere, and the
+/// packages are told.
 #[test]
 fn the_package_examples_run_as_printed() {
     let page = "client/04-plugins-packages.md";

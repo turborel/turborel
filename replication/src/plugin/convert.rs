@@ -1,8 +1,9 @@
 //! \[EXTENSION\] The crate's inputs, outputs, configurations and journals
 //! as the payloads of a host plug-in carry them
 //! (`turborel::plugin::payload::replication`), both ways (RULES.md
-//! D271, D273): the bridges send the crate's and read the program's, a
-//! stand-in program reads the crate's and answers its own.
+//! D271, D273). The bridges send the crate's and read the program's. A
+//! stand-in program (`turborel-test-support`) reads the crate's and answers
+//! its own.
 
 use std::collections::BTreeMap;
 
@@ -21,13 +22,15 @@ pub fn configuration_from(members: Vec<WireMember>) -> Configuration {
     members.into_iter().map(|(id, address)| Member { id: ReplicaId(id), address }).collect()
 }
 
-/// What a journal held, as OPEN answers it; `durable` of the journal.
+/// What a journal held, as OPEN answers it, `durable` of the journal. The
+/// delivered position is not carried (RULES.md D1413).
 pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
     let marks = recovered.marks.iter().map(|(at, m)| (at.0, m.epoch, configuration_to(&m.configuration))).collect();
     Held { durable, state: recovered.state.clone(), first: recovered.first.0, records: recovered.records.clone(), marks }
 }
 
-/// What a journal's OPEN answered, as the crate recovers from it.
+/// What a journal's OPEN answered, as the crate recovers from it. A host
+/// journal keeps no delivered position, so it is 0 (RULES.md D1413).
 pub fn recovered_from(held: Held) -> Recovered {
     let marks: BTreeMap<Lsn, Mark> =
         held.marks.into_iter().map(|(at, epoch, members)| (Lsn(at), Mark { epoch, configuration: configuration_from(members) })).collect();

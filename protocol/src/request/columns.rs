@@ -1,5 +1,5 @@
-//! \[DESIGN\] CopyColumns (RULES.md D1148): a batch of a copy's rows by
-//! column, each cell the text a field of the file holds, so a client
+//! \[DESIGN\] CopyColumns (RULES.md D1148). It is a batch of a copy's rows
+//! by column, each cell the text a field of the file holds, so a client
 //! makes no value of a cell and the server parses each column straight
 //! into its type.
 //!
@@ -11,11 +11,11 @@
 //!                   (bytes, every cell's end to end)
 //! ```
 //!
-//! A peer's frame is checked whole before anything takes it: each column
-//! has a bit and an end for each row, no bit past the last row, ends in
-//! order, a null's where the cell before it ends, and the last the
-//! text's length. A frame of rows has a column, so a false count of rows
-//! cannot make the server hold more than it was sent.
+//! A peer's frame is checked whole before anything takes it. Each column
+//! has a bit and an end for each row and no bit past the last row. Its
+//! ends are in order, a null's where the cell before it ends, and the last
+//! is the text's length. A frame of rows has a column, so a false count of
+//! rows cannot make the server hold more than it was sent.
 
 use turborel::bytes::{Put, Reader};
 use turborel::error::Result;
@@ -59,7 +59,8 @@ pub(super) fn read(r: &mut Reader<'_>) -> Result<Lanes> {
     if count == 0 && rows > 0 {
         return Err(r.corrupt("a CopyColumns of rows has no column"));
     }
-    // Not reserved for `count`: each column read takes bytes of the frame.
+    // Nothing is reserved for `count`, because each column read takes bytes
+    // of the frame and a false count must not.
     let mut columns = Vec::new();
     for _ in 0..count {
         columns.push(lane(r, rows)?);

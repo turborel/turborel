@@ -1,5 +1,5 @@
-//! Sessions: statements run over a connection to a server, their results
-//! shown, their failures told.
+//! Sessions. Statements run over a connection to a server, their results
+//! are shown, and their failures told.
 
 use std::io;
 use std::num::NonZeroU32;
@@ -25,12 +25,12 @@ fn served() -> (Database, Running) {
     (db, server)
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46: each
-/// statement given runs, in order: a query's rows shown as a table, its
-/// columns as wide as their types or names, a number's aligned right with
-/// its name; a null shown as asked; another statement's completion said:
-/// OK, OK with a warning's SQLSTATE [ISO/IEC 9075:1992 §11.37 GR8], or no
-/// data.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46. Each
+/// statement given runs, in order. A query's rows are shown as a table,
+/// its columns as wide as their types or names, a number's aligned right
+/// with its name. A null is shown as asked. Another statement's completion
+/// is said as OK, OK with a warning's SQLSTATE [ISO/IEC 9075:1992 §11.37
+/// GR8], or no data.
 #[test]
 fn statements_run_and_show_their_results() {
     let (_db, server) = served();
@@ -52,7 +52,7 @@ fn statements_run_and_show_their_results() {
     assert_eq!(run.err, "");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.49, §7.1]; [DESIGN] RULES.md D46: an
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.49, §7.1]; [DESIGN] RULES.md D46. An
 /// array and a row are shown as their text, a column of either as wide
 /// as its type's values, each element or field as its literal, a null
 /// array shown as asked, a null field as NULL.
@@ -77,9 +77,9 @@ fn arrays_and_rows_are_shown_as_their_text() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, §6.10 GR5c ii,
-/// §22.1]; [DESIGN] RULES.md D46: a warning an expression raises is shown
-/// as other warnings are: OK with a warning's SQLSTATE, or, of a query,
-/// after its count of rows.
+/// §22.1]; [DESIGN] RULES.md D46. A warning an expression raises is shown
+/// as other warnings are. It is OK with a warning's SQLSTATE, or, of a
+/// query, after its count of rows.
 #[test]
 fn the_warnings_of_expressions_are_shown() {
     let (_db, server) = served();
@@ -93,8 +93,8 @@ fn the_warnings_of_expressions_are_shown() {
     assert_eq!(shown, ["OK, with a warning: SQLSTATE 01004", "(1 row, with a warning: SQLSTATE 01003)", "(1 row)"]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46: a statement
-/// that fails is told, and the run goes on, then fails; with
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46. A statement
+/// that fails is told, and the run goes on, then fails. With
 /// `--stop-on-error`, it stops there.
 #[test]
 fn a_failure_is_told_and_the_run_goes_on() {
@@ -109,8 +109,8 @@ fn a_failure_is_told_and_the_run_goes_on() {
     assert_eq!((stopped.succeeded, stopped.out.as_str()), (false, ""), "stopped");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2]; [DESIGN] RULES.md D46: a file's
-/// statements run, its last needing no semicolon, a comment's ignored; a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2]; [DESIGN] RULES.md D46. A file's
+/// statements run, its last needing no semicolon, a comment's ignored. A
 /// file that cannot be read ends the run.
 #[test]
 fn a_file_is_run() {
@@ -131,8 +131,8 @@ fn a_file_is_run() {
     assert_eq!(missing.out, "", "ended the run");
 }
 
-/// Verifies: [DESIGN] RULES.md D46: typed statements are prompted for, a
-/// statement's rest by a prompt of its own; a failure does not end what is
+/// Verifies: [DESIGN] RULES.md D46. Typed statements are prompted for, a
+/// statement's rest by a prompt of its own. A failure does not end what is
 /// typed, nor does a statement cancelled. Standard input not typed is read
 /// without prompts.
 #[test]
@@ -147,8 +147,8 @@ fn typed_statements_are_prompted_for() {
     assert_eq!((piped.succeeded, piped.out.as_str()), (true, "OK\n"));
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D46: once the connection is lost, the
-/// run ends, saying why; results that cannot be written end it too.
+/// Verifies: [DESIGN] RULES.md D42, D46. Once the connection is lost, the
+/// run ends, saying why. Results that cannot be written end it too.
 #[test]
 fn a_run_ends_when_it_cannot_go_on() {
     let (_db, server) = served();
@@ -195,10 +195,10 @@ pub fn with_passwords(pki: &crate::common::Pki) -> (Database, Running) {
     (db, server)
 }
 
-/// Verifies: [DESIGN] RULES.md D26, D43, D46: a user proves who they are by
+/// Verifies: [DESIGN] RULES.md D26, D43, D46. A user proves who they are by
 /// a password, typed or from the environment, by SCRAM-SHA-256, over TLS,
 /// the server's certificate checked against its name, or over a Unix
-/// socket or named pipe; a wrong one is refused, saying why; over plain
+/// socket or named pipe. A wrong one is refused, saying why. Over plain
 /// TCP nothing is sent, the client refusing (SQLSTATE 28000) before it
 /// asks for the password, saying to use TLS, a Unix socket or a named
 /// pipe, and the options that do. Without a password, a certificate presented
@@ -246,33 +246,35 @@ fn a_password_is_sent_securely() {
     assert_eq!(turborel_cli::connect(&given, || panic!("not typed")).unwrap().authorization(), "ANN", "by its certificate");
 }
 
-/// Verifies: [DESIGN] RULES.md D46: a server that cannot be reached, a
+/// Verifies: [DESIGN] RULES.md D46. A server that cannot be reached, a
 /// host that cannot be found, certificates that cannot be read, and TLS
 /// trusting no authority are each told.
 #[test]
 fn a_server_not_reached_is_told() {
     let (_db, server) = served();
     let mut given = options(&server, vec![]);
-    // Port 1, where nothing listens: a stopped server's port may be taken
-    // by another test's.
-    given.server = Server::Tcp { host: "127.0.0.1".into(), port: 1, tls: None };
+    // A port the system gave a listener now closed, so nothing listens on
+    // it, whatever the host serves on its fixed ports.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: None };
     let unreached = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
     assert!(unreached.contains("cannot connect"), "{unreached}");
     given.server = Server::Tcp { host: "no-such-host.invalid".into(), port: 1, tls: None };
     assert!(turborel_cli::connect(&given, || Ok(String::new())).err().unwrap().starts_with("cannot find no-such-host.invalid"));
     let scratch = Scratch::new("cli-roots");
     let tls = Tls { roots: Some(scratch.path("none.pem")), system: false, name: None, identity: None };
-    given.server = Server::Tcp { host: "127.0.0.1".into(), port: 1, tls: Some(tls) };
+    given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: Some(tls) };
     assert!(turborel_cli::connect(&given, || Ok(String::new())).err().unwrap().contains("cannot read"));
     let tls = Tls { roots: None, system: false, name: None, identity: None };
-    given.server = Server::Tcp { host: "127.0.0.1".into(), port: 1, tls: Some(tls) };
+    given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: Some(tls) };
     let untrusting = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
     assert!(untrusting.contains("no certificate authority is trusted"), "{untrusting}");
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D46: a typed session begins with a
-/// banner: the client's version, its copyright and licence, the server's
-/// product and version, as Ready gives them, where it is, and as whom.
+/// Verifies: [DESIGN] RULES.md D45, D46. A typed session begins with a
+/// banner. It shows the client's version, its copyright and licence, the
+/// server's product and version, as Ready gives them, where it is, and as
+/// whom.
 #[test]
 fn a_typed_session_begins_with_a_banner() {
     let (_db, server) = served();
@@ -289,11 +291,11 @@ fn a_typed_session_begins_with_a_banner() {
     assert!(turborel_cli::banner(&given, &connection).starts_with(&expected));
 }
 
-/// Verifies: [DESIGN] RULES.md D187, D190, D215, D217, D240: typed at a
+/// Verifies: [DESIGN] RULES.md D187, D190, D215, D217, D240. Typed at a
 /// screen, the prompt shows the catalog, the owner and the schema the
-/// server's session status told, with no statement; each statement's
+/// server's session status told, with no statement. Each statement's
 /// line shows the server's time beside the round trip, its waits split
-/// out; a warning a statement raised is told as a notice, with its
+/// out. A warning a statement raised is told as a notice, with its
 /// SQLSTATE and message, but the one it completed with, which its result
 /// names.
 #[test]

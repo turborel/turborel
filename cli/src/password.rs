@@ -1,6 +1,6 @@
 //! \[DESIGN\] A password's SCRAM-SHA-256 verifier, made by the client
-//! (RULES.md D43, D217), so `\password` and `turborel admin password`
-//! send the server what it keeps, never the password:
+//! (RULES.md D43, D217). So `\password` and `turborel admin password`
+//! send the server what it keeps, never the password.
 //!
 //! ```text
 //! verifier: $scram-sha-256$i=<iterations>$<salt, hex>$<StoredKey, hex>$<ServerKey, hex>
@@ -9,7 +9,7 @@
 //!           ServerKey = HMAC(salted, "Server Key")
 //! ```
 //!
-//! the server's own layout (`turborel_server::password`). HMAC is RFC
+//! This is the server's own layout (`turborel_server::password`). HMAC is RFC
 //! 2104's, over the SHA-256 the client already links
 //! (`turborel_client::packages`). The salt is 16 bytes of the standard
 //! library's per-process random keys, through SipHash, as a salt need be
@@ -19,14 +19,15 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 
 use turborel::plugin::package::crypto::PackageCrypto;
+use turborel::plugin::package::hex;
 use turborel_client::packages::Crypto;
 
 /// The scheme a verifier names, as the server's.
 pub const SCHEME: &str = "scram-sha-256";
-/// \[DESIGN\] The iterations of PBKDF2: the server's default,
-/// SERVER.PASSWORD_ITERATIONS.
-pub const ITERATIONS: u32 = 600_000;
-/// The bytes of a salt: 128 bits, as NIST SP 800-132 asks at least.
+/// The iterations of PBKDF2, the protocol's default, which the server's
+/// SERVER.PASSWORD_ITERATIONS takes too.
+pub const ITERATIONS: u32 = turborel_client::DEFAULT_ITERATIONS.get();
+/// The bytes of a salt, 128 bits, as NIST SP 800-132 asks at least.
 pub const SALT_BYTES: usize = 16;
 /// The bytes of a SHA-256 digest.
 const DIGEST: usize = 32;
@@ -64,8 +65,8 @@ pub fn hmac(key: &[u8], message: &[u8]) -> Digest {
 }
 
 /// [RFC 8018 §5.2] PBKDF2-HMAC-SHA-256 of `password` and `salt`,
-/// `iterations` times, its first block: SaltedPassword, as Hi of RFC 5802
-/// §2.2.
+/// `iterations` times, its first block. It is SaltedPassword, as Hi of
+/// RFC 5802 §2.2.
 pub fn pbkdf2(password: &[u8], salt: &[u8], iterations: u32) -> Digest {
     let first: Vec<u8> = salt.iter().copied().chain(FIRST_BLOCK).collect();
     let mut u = hmac(password, &first);
@@ -77,11 +78,6 @@ pub fn pbkdf2(password: &[u8], salt: &[u8], iterations: u32) -> Digest {
         }
     }
     out
-}
-
-/// `bytes` in hex, two lower-case digits each.
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<String>>().concat()
 }
 
 /// A new salt, unique to this process and call.
@@ -113,7 +109,7 @@ mod tests {
         turborel::plugin::package::unhex(text).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D217: HMAC-SHA-256 gives RFC 4231's
+    /// Verifies: [DESIGN] RULES.md D217. HMAC-SHA-256 gives RFC 4231's
     /// test cases 1 and 2, and one of a key longer than a block, case 6.
     #[test]
     fn hmac_gives_the_rfc_4231_cases() {
@@ -125,7 +121,7 @@ mod tests {
         assert_eq!(hex(&six), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
     }
 
-    /// Verifies: [DESIGN] RULES.md D217: PBKDF2-HMAC-SHA-256 gives the
+    /// Verifies: [DESIGN] RULES.md D217. PBKDF2-HMAC-SHA-256 gives the
     /// published vectors of "password" and "salt" at 1, 2 and 4096
     /// iterations.
     #[test]
@@ -135,9 +131,9 @@ mod tests {
         assert_eq!(hex(&pbkdf2(b"password", b"salt", 4096)), "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
     }
 
-    /// Verifies: [DESIGN] RULES.md D43, D217: a verifier names its scheme
+    /// Verifies: [DESIGN] RULES.md D43, D217. A verifier names its scheme
     /// and iterations and holds the salt and both keys in hex, in the
-    /// server's layout; salts differ call to call.
+    /// server's layout. Salts differ call to call.
     #[test]
     fn verifiers_are_in_the_servers_layout() {
         let salt = unhex("000102030405060708090a0b0c0d0e0f");
@@ -145,10 +141,6 @@ mod tests {
         let parts: Vec<&str> = made.split('$').collect();
         assert_eq!(parts[..4], ["", SCHEME, "i=4096", "000102030405060708090a0b0c0d0e0f"]);
         assert_eq!((parts[4].len(), parts[5].len()), (64, 64));
-        assert_ne!(salt_bytes(), salt_bytes());
-    }
-
-    fn salt_bytes() -> [u8; SALT_BYTES] {
-        salt()
+        assert_ne!(super::salt(), super::salt());
     }
 }

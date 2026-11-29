@@ -1,7 +1,7 @@
 //! \[DESIGN\] The pager (RULES.md D213). Output to a screen taller than it
 //! goes through a program that shows it a screen at a time. The program
 //! is `TURBOREL_PAGER`'s, else `PAGER`'s, else `less -S` if a `less` is
-//! found in the directories of `PATH`, else none; an empty value names
+//! found in the directories of `PATH`, else none. An empty value names
 //! none. Output is held until it fills the screen, so a result shorter
 //! than the screen is written as it is, and a pager for a streamed result
 //! starts once the first screen is full. A pager that cannot be started
@@ -69,7 +69,7 @@ impl Paged {
         Ok(())
     }
 
-    /// Starts the pager, giving it what was held; or writes that to
+    /// Starts the pager, giving it what was held. Or writes that to
     /// `main` if it cannot start.
     fn start(&mut self, main: &mut dyn Write) -> io::Result<()> {
         let held = std::mem::take(&mut self.held);
@@ -108,8 +108,8 @@ impl Paged {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D213: output no taller than the screen
-    /// is written as it is, when it ends; a pager that cannot be started
+    /// Verifies: [DESIGN] RULES.md D213. Output no taller than the screen
+    /// is written as it is, when it ends. A pager that cannot be started
     /// leaves output written directly, once it is taller.
     #[test]
     fn short_output_is_written_and_a_missing_pager_is_passed_by() {
@@ -131,9 +131,9 @@ mod tests {
         assert_eq!(none_main, b"x\n");
     }
 
-    /// Verifies: [DESIGN] RULES.md D213: the pager is the one named, its
-    /// words split, an empty name naming none; else `less -S` if `PATH`
-    /// has it; else none.
+    /// Verifies: [DESIGN] RULES.md D213. The pager is the one named, its
+    /// words split, an empty name naming none. Else `less -S` if `PATH`
+    /// has it. Else none.
     #[test]
     fn the_pager_is_named_or_found() {
         let named = Environment { pager: Some("more -d".into()), ..Environment::default() };

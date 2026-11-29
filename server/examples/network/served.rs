@@ -1,7 +1,7 @@
-//! The servers the network benchmark measures, and connections to them:
-//! one in the clear, at TCP and its local transport (a Unix socket, or
-//! a named pipe on Windows); one with TLS required. Both
-//! hold the same tables and the user ANN, proved by SCRAM-SHA-256.
+//! The servers the network benchmark measures, and connections to them.
+//! One is in the clear, at TCP and its local transport (a Unix socket, or a
+//! named pipe on Windows). The other has TLS required. Both hold the same
+//! tables and the user ANN, proved by SCRAM-SHA-256.
 
 use std::net::{SocketAddr, TcpStream};
 use std::num::NonZeroU32;
@@ -25,11 +25,11 @@ use crate::local::Local;
 
 /// Rows of the large result.
 pub const BIG_ROWS: usize = 100_000;
-/// The text of each of its rows: 64 characters.
+/// The text of each of its rows, 64 characters.
 const BIG_TEXT: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
 /// SCRAM's iterations, the least SERVER.PASSWORD_ITERATIONS takes, so
 /// the client's key derivation does not hide the exchange.
-const ITERATIONS: u32 = 10_000;
+const ITERATIONS: u32 = settings::MIN_PASSWORD_ITERATIONS.get();
 /// The password of ANN.
 pub const PASSWORD: &str = "ann's";
 /// Connections each server takes, past those the benchmark opens at once.

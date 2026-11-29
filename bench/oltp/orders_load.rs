@@ -12,8 +12,8 @@ use turborel::params::Load;
 use turborel::storage::Row;
 use turborel::value::{DataType, Decimal, Value, cast};
 
+use crate::orders_schema::{INDEXES, TABLES};
 use crate::random::{Random, last_name};
-use crate::tpcc_schema::{INDEXES, TABLES};
 
 /// Items, and stock rows of a warehouse.
 pub const ITEMS: i64 = 100_000;

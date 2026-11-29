@@ -1,7 +1,7 @@
 //! \[DESIGN\] The client's variables (RULES.md D212), names set and unset
 //! by `\set` and `\unset` or `-v NAME=VALUE`, their values text, read back
 //! into statements by `:NAME`, `:'NAME'` and `:"NAME"` (`split.rs`)
-//! and into commands' arguments. Some names are the client's own; setting
+//! and into commands' arguments. Some names are the client's own. Setting
 //! them changes how it runs, and it sets others after each statement.
 
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ pub const ECHO: &str = "ECHO";
 /// The completions of statements other than queries, `OK` and the like,
 /// left unwritten, when on.
 pub const QUIET: &str = "QUIET";
-/// The rows the last query gave.
+/// The rows the last statement gave or counted, 0 if it failed.
 pub const ROW_COUNT: &str = "ROW_COUNT";
 /// Whether the last statement failed, `true` or `false`.
 pub const ERROR: &str = "ERROR";
@@ -50,8 +50,8 @@ const TRUE_WORDS: [&str; 4] = ["on", "true", "yes", "1"];
 /// The values a variable is false by, in any case.
 const FALSE_WORDS: [&str; 4] = ["off", "false", "no", "0"];
 
-/// \[DESIGN\] RULES.md D212: the truth `text` names, if it names one,
-/// which is on, true, yes or 1, or off, false, no or 0, in any case.
+/// \[DESIGN\] The truth `text` names, if it names one (RULES.md D212). It
+/// is on, true, yes or 1, or off, false, no or 0, in any case.
 pub fn truth(text: &str) -> Option<bool> {
     let word = text.trim();
     if TRUE_WORDS.iter().any(|w| w.eq_ignore_ascii_case(word)) {
@@ -95,19 +95,14 @@ const TRUE_TEXT: &str = "true";
 /// See [`TRUE_TEXT`].
 const FALSE_TEXT: &str = "false";
 
-/// \[DESIGN\] RULES.md D212: the text of the reference to a variable a
-/// `:` at `at` in `chars` begins, and where after it; `:NAME` its value,
-/// `:'NAME'` its value as a literal, `:"NAME"` as a delimited identifier,
-/// `:{?NAME}` `true` if it is set, else `false`. None if the colon begins
-/// no reference, or one to a variable not set.
+/// \[DESIGN\] The text of the reference to a variable a `:` at `at` in
+/// `chars` begins, and where after it (RULES.md D212). `:NAME` gives its
+/// value, `:'NAME'` its value as a literal, and `:"NAME"` as a delimited
+/// identifier. `:{?NAME}` gives `true` if it is set, else `false`. It is
+/// none if the colon begins no reference, or one to a variable not set.
 pub fn reference(chars: &[char], at: usize, vars: &Variables) -> Option<(String, usize)> {
-    let rest: String = chars.get(at..).unwrap_or_default().iter().collect();
-    if let Some(inner) = rest.strip_prefix(DEFINED_OPEN)
-        && let Some((name, _)) = inner.split_once(DEFINED_CLOSE)
-        && is_name(name)
-    {
-        let text = if vars.get(name).is_some() { TRUE_TEXT } else { FALSE_TEXT };
-        let used = DEFINED_OPEN.len().saturating_add(name.chars().count()).saturating_add(1);
+    if let Some((name, used)) = defined(chars, at) {
+        let text = if vars.get(&name).is_some() { TRUE_TEXT } else { FALSE_TEXT };
         return Some((text.to_owned(), at.saturating_add(used)));
     }
     let after = at.saturating_add(1);
@@ -123,6 +118,23 @@ pub fn reference(chars: &[char], at: usize, vars: &Variables) -> Option<(String,
         Some(_) => (identifier(value), end.saturating_add(1)),
         None => (value.to_owned(), end),
     })
+}
+
+/// The name of the `:{?NAME}` at `at` in `chars`, and how many characters
+/// it takes, if one is there. Only the name's own characters are read, so
+/// a line of many colons is read in time linear in its length.
+fn defined(chars: &[char], at: usize) -> Option<(String, usize)> {
+    let open = DEFINED_OPEN.chars().count();
+    if !DEFINED_OPEN.chars().enumerate().all(|(i, o)| chars.get(at.saturating_add(i)) == Some(&o)) {
+        return None;
+    }
+    let start = at.saturating_add(open);
+    let len = chars.get(start..).unwrap_or_default().iter().take_while(|c| is_name_char(**c)).count();
+    let end = start.saturating_add(len);
+    let name: String = chars.get(start..end).unwrap_or_default().iter().collect();
+    let closed = chars.get(end) == Some(&DEFINED_CLOSE);
+    let used = open.saturating_add(len).saturating_add(1);
+    (closed && is_name(&name)).then_some((name, used))
 }
 
 /// How much of a failure is told.
@@ -174,7 +186,7 @@ impl Variables {
         self.values.iter().map(|(n, v)| (n.as_str(), v.as_str()))
     }
 
-    /// Whether `name` is set and true; false if unset or not a truth.
+    /// Whether `name` is set and true. It is false if unset or not a truth.
     pub fn on(&self, name: &str) -> bool {
         self.get(name).and_then(truth).unwrap_or(false)
     }
@@ -209,9 +221,9 @@ impl Variables {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D212: a variable is set, read and
-    /// unset; a truth is on, true, yes or 1, or off, false, no or 0, in
-    /// any case; anything else is none, and an unset name is false.
+    /// Verifies: [DESIGN] RULES.md D212. A variable is set, read and
+    /// unset. A truth is on, true, yes or 1, or off, false, no or 0, in
+    /// any case. Anything else is none, and an unset name is false.
     #[test]
     fn variables_are_set_and_read_as_truths() {
         let mut vars = Variables::default();
@@ -232,7 +244,7 @@ mod tests {
         assert!(!is_name(""));
     }
 
-    /// Verifies: [DESIGN] RULES.md D212: VERBOSITY and ECHO are read in
+    /// Verifies: [DESIGN] RULES.md D212. VERBOSITY and ECHO are read in
     /// any case, an unknown value taken as the default.
     #[test]
     fn the_clients_own_variables_are_read() {
@@ -249,7 +261,7 @@ mod tests {
         assert_eq!(vars.echo(), Echo::Errors);
     }
 
-    /// Verifies: [DESIGN] RULES.md D212; [ISO/IEC 9075:1992 §5.2, §5.3] a
+    /// Verifies: [DESIGN] RULES.md D212; [ISO/IEC 9075:1992 §5.2, §5.3]. A
     /// value is quoted as a literal, its quotes doubled, or as a delimited
     /// identifier, its double quotes doubled.
     #[test]

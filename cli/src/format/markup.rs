@@ -1,10 +1,10 @@
 //! \[DESIGN\] HTML and JSON output (RULES.md D213). HTML is a table, a
 //! header row of the columns' names and a row for each row, `&`, `<`, `>`
-//! and `"` written as references; expanded, a pair of cells for each
+//! and `"` written as references. Expanded, it has a pair of cells for each
 //! column. JSON (RFC 8259) is an array of an object for each row, a
-//! column's name its member's; a number as a number, a truth value as
-//! `true` or `false`, a null as `null`, a JSON value as itself, anything
-//! else as a string; expanded or not alike.
+//! column's name its member's. A number is written as a number, a truth
+//! value as `true` or `false`, a null as `null`, a JSON value as itself,
+//! and anything else as a string. Expanded or not, it is alike.
 
 use turborel::storage::Row;
 use turborel::value::Value;
@@ -39,8 +39,9 @@ pub(crate) fn json_string(text: &str) -> String {
     out
 }
 
-/// Whether `text` is a JSON number [RFC 8259 §6]: an optional minus, an
-/// integer part without leading zeros, an optional fraction and exponent.
+/// Whether `text` is a JSON number [RFC 8259 §6]. That is an optional
+/// minus, an integer part without leading zeros, and an optional fraction
+/// and exponent.
 fn is_json_number(text: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
     let unsigned = text.strip_prefix('-').unwrap_or(text);

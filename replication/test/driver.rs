@@ -1,8 +1,9 @@
-//! The driver (RULES.md D55, D57) through its own seams: a replica alone
-//! driven as a job of its database's thread manager, whose database it
-//! promotes and which writes through its log; what the driver refuses; and
-//! the built-in seams. Groups of replicas run it in the simulator
-//! (`simulation.rs`, `databases.rs`).
+//! The driver (RULES.md D55, D57, D1425) through its own seams. A replica
+//! alone is driven by jobs of its database's thread manager. Its driver
+//! promotes the database, which then writes through the driver's log. The
+//! tests also cover what the driver refuses, and the built-in seams.
+//! Groups of replicas run it in the simulator (`simulation.rs`,
+//! `databases.rs`).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,7 +27,7 @@ use turborel_test_support::replication::configuration;
 
 use crate::common::options;
 
-/// A transport of a group of one: it sends nothing.
+/// A transport of a group of one. It sends nothing.
 struct Alone([ReplicaId; 1]);
 
 impl Transport for Alone {
@@ -48,7 +49,7 @@ impl Ticker for EveryTurn {
 }
 
 /// A sync's wait that moves the driver's inputs on itself.
-struct Stepping;
+pub(crate) struct Stepping;
 
 impl Wait for Stepping {
     fn wait(&self, driver: &Arc<Driver>) -> Result<()> {
@@ -84,7 +85,7 @@ fn watched(told: &Arc<Told>) -> Arc<dyn Watch> {
 }
 
 /// The parts of a driver of `consensus`, alone, its journal in memory.
-fn parts(consensus: Box<dyn Consensus>, wait: Arc<dyn Wait>, watch: Arc<dyn Watch>) -> Parts {
+pub(crate) fn parts(consensus: Box<dyn Consensus>, wait: Arc<dyn Wait>, watch: Arc<dyn Watch>) -> Parts {
     let (journal, _) = LogJournal::open(Arc::new(MemoryLog::new())).unwrap();
     let transport = Arc::new(Alone([ReplicaId(1_u32)]));
     Parts {
@@ -112,11 +113,11 @@ fn opened(fs: &Arc<dyn FileSystem>, driver: &Arc<Driver>) -> (Database, Lsn) {
     (db, holds)
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D57: a replica alone, its driver a job
-/// of its database (`turborel-replica`), shown among its jobs: run as the
-/// policy says, its turns promote the database, which then takes SQL
-/// through the driver's log, a commit waiting for the consensus to commit
-/// it; the watch is told of the service and of each commit.
+/// Verifies: [DESIGN] RULES.md D55, D57. A replica alone has its driver
+/// run as jobs of its database, `turborel-replica` shown among its jobs.
+/// Run as the policy says, the jobs promote the database. It then takes
+/// SQL through the driver's log, a commit waiting for the consensus to
+/// commit it. The watch is told of the service and of each commit.
 #[test]
 fn a_driver_job_serves_its_database() {
     let told = Arc::new(Told::default());
@@ -148,15 +149,16 @@ fn a_driver_job_serves_its_database() {
     assert!(words.contains(&"serving 0".to_owned()) && words.iter().any(|w| w.starts_with("committed")), "{words:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D57 [VRR §4.3]: a replica alone made
-/// again from a journal holding another primary's log and no state, a
-/// transaction of it left open: it recovers at once, alone, in view 0;
-/// its driver job delivers the log to its database, which follows, then
-/// promotes it; the promotion's abort record of the transaction left open,
-/// past the records a transaction holds (RULES.md D470) so they are in
-/// the log, is synced on the job's own thread, the built-in wait moving the driver
-/// on there; the database holds the row committed, not the one left
-/// open, and serves.
+/// Verifies: [DESIGN] RULES.md D55, D57 [VRR §4.3]. A replica alone made
+/// again from a journal holding another primary's log and no state, with
+/// a transaction of it left open. It recovers at once, alone, in view 0.
+/// Its jobs deliver the log to its database, which follows, then promote
+/// it. The transaction left open wrote past the records a transaction
+/// holds (RULES.md D470), so its records are in the log. The promotion's
+/// abort record of it is synced on the thread carrying out the database's
+/// work (D1425), where the built-in wait moves the driver's inputs on
+/// itself. The database holds the row committed, not the one left open,
+/// and serves.
 #[test]
 fn a_promotion_syncs_on_the_drivers_own_thread() {
     let source = Arc::new(MemoryLog::new());
@@ -266,14 +268,13 @@ fn scripted(outputs: Vec<Output>, told: &Arc<Told>) -> Arc<Driver> {
     Driver::new(parts(Box::new(Scripted(outputs)), Arc::new(Stepping), watched(told)))
 }
 
-/// Verifies: [DESIGN] RULES.md D57: the driver carries out its consensus's
-/// outputs as the crate's contract says: a role begun promotes its
+/// Verifies: [DESIGN] RULES.md D57. The driver carries out its consensus's
+/// outputs as the crate's contract says. A role begun promotes its
 /// database once it holds the log, and an end of it deposes and opens it
-/// again; events are told; an outcome of a record it did not append, a
-/// state transfer asked for, or a primary whose database lacks the log,
-/// fails it (SQLCODE -910), after which it takes nothing; a frame to a
-/// replica its transport does not link is dropped; an append while it
-/// serves no primary is refused.
+/// again. Events are told. An outcome of a record it did not append, or a
+/// primary whose database lacks the log, fails it (SQLCODE -910), and it
+/// takes nothing after. A frame to a replica its transport does not link
+/// is dropped. An append while it serves no primary is refused.
 #[test]
 fn a_driver_carries_out_its_consensus() {
     let told = Arc::new(Told::default());
@@ -290,13 +291,10 @@ fn a_driver_carries_out_its_consensus() {
     let dropped = scripted(vec![Output::Send { to: ReplicaId(2_u32), frame: Vec::new() }], &told);
     dropped.turn(&standby).unwrap();
     assert!(dropped.failed().is_none(), "a frame to a replica the transport does not link is dropped");
-    let failing = [Output::Outcome { at: Lsn(1_u64), kept: Some(true) }, Output::FetchState { from: ReplicaId(1_u32) }];
-    for output in failing {
-        let failed = scripted(vec![output.clone()], &told);
-        assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "{output:?}");
-        assert!(failed.failed().is_some());
-        assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "it takes nothing after");
-    }
+    let failed = scripted(vec![Output::Outcome { at: Lsn(1_u64), kept: Some(true) }], &told);
+    assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "an outcome of no record appended");
+    assert!(failed.failed().is_some());
+    assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "it takes nothing after");
     let behind =
         scripted(vec![Output::Persist { at: Lsn(1_u64), record: b"r".to_vec() }, Output::Role(Role::Primary { view: 0_u64 })], &told);
     behind.turn(&standby).unwrap();
@@ -306,23 +304,40 @@ fn a_driver_carries_out_its_consensus() {
     assert_eq!((halted.serving(), halted.log().sync(Lsn(1_u64)).err().map(|e| e.code)), (None, Some(Code::Io)));
 }
 
+/// Verifies: [DESIGN] RULES.md D57. A state transfer's request to a
+/// replica the transport does not link is dropped as a frame lost, as
+/// any other frame to it is. The fetch asks again at the next tick, and
+/// the driver goes on. Regression test (R-TEST-7). The fetch sent its
+/// requests past the drop of a frame to no member, so a fetch from a
+/// replica a reconfiguration had just let go halted the driver.
+#[test]
+fn a_state_transfer_request_to_no_member_is_a_frame_lost() {
+    let told = Arc::new(Told::default());
+    let standby = Counted::default();
+    let fetching = scripted(vec![Output::FetchState { from: ReplicaId(2_u32) }], &told);
+    for _ in 0_u32..3_u32 {
+        fetching.turn(&standby).unwrap();
+    }
+    assert!(fetching.failed().is_none(), "the fetch's requests are frames lost");
+}
+
 /// The failure a test stops a driver with.
 fn stopped() -> SqlError {
     SqlError::new(Code::Io, "[TOOL] stopped")
 }
 
-/// Verifies: [EXTENSION] RULES.md D1225, D57: a driver settled is halted,
+/// Verifies: [EXTENSION] RULES.md D1225, D57. A driver settled is halted,
 /// and its turn in flight on another thread has ended before `settle`
-/// returns: a promotion that began before, and lasts past the halt, is
+/// returns. A promotion that began before, and lasts past the halt, is
 /// done by then, and the turn then fails as the driver was halted. With
 /// no turn in flight, or called from within the turn itself, it returns
-/// at once (the pairs of R-TEST-8: a thread carrying out or none, another
-/// thread or this one). Regression (R-TEST-7): a node's stop halted its
-/// driver and deposed its database while the driver's job was still
-/// promoting or opening it again, which left it serving or following, so
-/// its close asked the halted log for a checkpoint and failed with "the
-/// node stopped" (the server's `targets_find_the_primary_and_a_replica`,
-/// on a slow runner). The test fails without the wait.
+/// at once. These are the pairs of R-TEST-8, a thread carrying out or
+/// none, and another thread or this one. Regression test (R-TEST-7). A
+/// node's stop halted its driver and deposed its database while the
+/// driver's job was still promoting or opening it again. That left it
+/// serving or following, so its close asked the halted log for a
+/// checkpoint and failed with "the node stopped". The test fails without
+/// the wait.
 #[test]
 fn a_driver_settled_waits_for_its_turn_in_flight() {
     let told = Arc::new(Told::default());
@@ -363,11 +378,12 @@ fn a_driver_settled_waits_for_its_turn_in_flight() {
     assert_eq!(own.turn(&settling).err().map(|e| e.code), Some(Code::Io), "from within its turn, it waits for none");
 }
 
-/// Verifies: [DESIGN] RULES.md D57: the built-in seams: an inbox gives its
-/// frames in order, once, and lets them go; ticks of an hour are none yet;
-/// the blocking wait, off the thread carrying out the driver's effects,
-/// waits for the driver to move on and returns; a watch that tells
-/// nothing; the group's log storage keeps no log in the directory.
+/// Verifies: [DESIGN] RULES.md D57. The built-in seams. An inbox gives its
+/// frames in order, once, and lets them go. Ticks of an hour are none yet,
+/// and ticks count from the first turn. The blocking wait, off the thread
+/// carrying out the driver's effects, waits for the driver to move on and
+/// returns. A watch tells nothing. The group's log storage keeps no log in
+/// the directory.
 #[test]
 fn the_built_in_seams() {
     let inbox = Inbox::default();
@@ -409,13 +425,13 @@ fn the_built_in_seams() {
     assert_eq!(storage.name(), "group");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57, D1413: a driver that delivered the
+/// Verifies: [EXTENSION] RULES.md D57, D1413. A driver that delivered the
 /// records committed to its database records so in its journal, and its
-/// log tells it (`Log::committed`); its replica made again from that
+/// log tells it (`Log::committed`). Its replica made again from that
 /// journal, after a crash, has its database open holding those records,
-/// before any turn gives them again. A regression test: the database
-/// opened again held nothing its last checkpoint did not, its users and
-/// rows gone until its group gave them again.
+/// before any turn gives them again. Regression test (R-TEST-7). The
+/// database opened again held nothing its last checkpoint did not, its
+/// users and rows gone until its group gave them again.
 #[test]
 fn a_database_opened_again_holds_what_its_driver_delivered() {
     let (records, through) = two_rows();
@@ -436,11 +452,11 @@ fn a_database_opened_again_holds_what_its_driver_delivered() {
     holds_again(&fs, kept, through);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1413: a primary's driver records in its
+/// Verifies: [EXTENSION] RULES.md D1413. A primary's driver records in its
 /// journal the records its own database wrote that the group committed,
 /// so its replica made again from that journal, after a crash, has its
-/// database open holding them. A regression test: a primary killed and
-/// started again served its last checkpoint, an empty database.
+/// database open holding them. Regression test (R-TEST-7). A primary
+/// killed and started again served its last checkpoint, an empty database.
 #[test]
 fn a_primary_opened_again_holds_what_its_group_committed() {
     let (records, through) = two_rows();
@@ -513,12 +529,12 @@ impl Ticker for Due {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1417 regression, issue 72: a node opened
-/// again in the view it persisted, which names it primary, showed itself
-/// PRIMARY and answered as one before it served; and a primary paused
-/// past its lease served a read at once on resuming. Now a replica shows
-/// itself primary, its reads confirmed, only while it serves within its
-/// lease, the ticks due while its driver had no turn counted.
+/// Verifies: [DESIGN] RULES.md D1417. A replica shows itself primary, its
+/// reads confirmed, only while it serves within its lease. The ticks due
+/// while its driver had no turn are counted. Regression test (R-TEST-7).
+/// A node opened again in the view it persisted, which names it primary,
+/// showed itself PRIMARY and answered as one before it served. A primary
+/// paused past its lease served a read at once on resuming.
 #[test]
 fn a_primary_shows_itself_only_while_it_serves_within_its_lease() {
     let told = Arc::new(Told::default());
@@ -538,10 +554,11 @@ fn a_primary_shows_itself_only_while_it_serves_within_its_lease() {
     assert_eq!(driver.confirmed_view(), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D1431 regression, issue 72: a replica
+/// Verifies: [DESIGN] RULES.md D1431. A replica's removal is told only
+/// once its database is retired. Regression test (R-TEST-7). A replica
 /// removed was told so, its server logging it removed, while its database
 /// still served reads, as the retirement waits for the database's job
-/// (D1425). Its removal is now told only once its database is retired.
+/// (D1425).
 #[test]
 fn a_replica_is_told_removed_only_once_its_database_is_retired() {
     let told = Arc::new(Told::default());
