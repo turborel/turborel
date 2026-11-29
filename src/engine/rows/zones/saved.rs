@@ -1,22 +1,23 @@
 //! \[DESIGN\] A row store table's zone maps kept with its pages (RULES.md
-//! D31): saved at each checkpoint, with writers held, so the pages a
-//! checkpoint captures hold zones no narrower than the rows they hold;
-//! read as the table is opened, so it needs no pass over its rows to know
-//! them. Recovery then widens them for every change it writes, as a write
-//! does (`TableStorage::apply`).
+//! D31). They are saved at each checkpoint, with writers held, so the
+//! pages a checkpoint captures hold zones no narrower than the rows they
+//! hold. They are read as the table is opened, so it needs no pass over
+//! its rows to know them. Recovery then widens them for every change it
+//! writes, as a write does (`TableStorage::apply`).
 //!
-//! Zones are saved by segments of `SEGMENT_ZONES`, each a page of any
-//! length (the pager's overflow), sealed as the table's rows are, its page
-//! number the context: a checkpoint writes again only the segments a
-//! change touched since the last. A segment that cannot be sealed, its
-//! encodings not registered, is saved empty, and one that cannot be
-//! opened is read as empty: its zones are then not known, and are summed
-//! up after the table opens, as are those of row ids no segment holds.
+//! Zones are saved by segments of `SEGMENT_ZONES`. Each is a page of any
+//! length (the pager's overflow), sealed as the table's rows are, with its
+//! page number as the context. A checkpoint writes again only the segments
+//! a change touched since the last. A segment that cannot be sealed,
+//! because its encodings are not registered, is saved empty, and one that
+//! cannot be opened is read as empty. Its zones are then not known, and
+//! are summed up after the table opens, as are those of row ids no segment
+//! holds.
 //!
 //! A zone settled visible to every reader is saved so (`VISIBLE`, RULES.md
-//! D1163), and opens settled visible: every row of it was committed at or
-//! before the horizon of the save, none a deletion, no version left to
-//! collect, and every reader after the table opens sees what was
+//! D1163), and opens settled visible. Every row of it was committed at or
+//! before the horizon of the save, none was a deletion, and no version was
+//! left to collect. Every reader after the table opens sees what was
 //! committed before. So a table opened, even one of a load, has nothing
 //! to settle again of a zone its last checkpoint saw settled, and its
 //! rows are not read again at each start. A zone saved otherwise opens
@@ -47,23 +48,23 @@ use crate::storage::RowId;
 use crate::sync::{lock, lock_builtin};
 use crate::value::Value;
 
-/// \[DESIGN\] Zones a segment saves: a page each, written again only as
-/// one of its zones changes.
+/// \[DESIGN\] Zones a segment saves. Each segment is a page, written again
+/// only as one of its zones changes.
 pub(super) const SEGMENT_ZONES: usize = 64;
 /// The bit of a segment's sealing context setting it apart from a row's
 /// and a frozen group's page's.
 const ZONED: u64 = 1 << 62;
-/// A zone's flag: it is known.
+/// A zone's flag that it is known.
 const KNOWN: u8 = 1;
-/// A zone's flag: it may be wider than its rows.
+/// A zone's flag that it may be wider than its rows.
 const STALE: u8 = 2;
-/// A zone's flag: it was settled visible to every reader.
+/// A zone's flag that it was settled visible to every reader.
 const VISIBLE: u8 = 4;
 /// Bytes of a page number in the directory.
 const WORD: usize = 8;
 
-/// \[DESIGN\] Where a table's zones are saved: its file, how its rows are
-/// sealed, the page listing the segments' pages, and those pages.
+/// \[DESIGN\] Where a table's zones are saved. It names its file, how its
+/// rows are sealed, the page listing the segments' pages, and those pages.
 pub(in crate::engine::rows) struct Place {
     pub(in crate::engine::rows) pool: Arc<BufferPool>,
     pub(in crate::engine::rows) file: FileId,
@@ -79,7 +80,7 @@ impl TableFiles {
     ///
     /// # Errors
     ///
-    /// The buffer pool's: the checkpoint fails, and every zone of the
+    /// The buffer pool's. The checkpoint then fails, and every zone of the
     /// table is saved again by the next.
     pub(in crate::engine::rows) fn save_zones(&self) -> Result<()> {
         let open: Vec<Arc<Zones>> = {
@@ -149,7 +150,8 @@ impl Zones {
     fn changed_segments(&self) -> Result<Vec<(usize, Vec<u8>)>> {
         let mut changed = Vec::new();
         for (segment, flag) in self.dirty.first(self.dirty.len()).enumerate() {
-            // Marked saved before it is read: a change meanwhile marks it again.
+            // Marked saved before it is read, so a change meanwhile marks it
+            // again.
             if !flag.swap(false, AtomicOrdering::AcqRel) {
                 continue;
             }
@@ -214,15 +216,17 @@ impl Zones {
     }
 
     /// Reads the zones saved, of a table opened whose rows' ids are below
-    /// `below`: those of ids no segment holds not known until summed up;
-    /// of a table that keeps no column, a zone of each block of them. Each
-    /// unsettled but one saved settled visible. A table cold whose
-    /// last checkpoint saved no zone stays cold, and none is made
-    /// (`zones/cold.rs`).
+    /// `below`. Zones of ids no segment holds are not known until summed
+    /// up, and a table that keeps no column gets a zone of each block of
+    /// them. Each opens unsettled but one saved settled visible. A cold
+    /// table whose last checkpoint saved no zone stays cold, and none is
+    /// made (`zones/cold.rs`).
     ///
     /// # Errors
     ///
-    /// The buffer pool's; SQLCODE -916 if a segment is malformed.
+    /// The buffer pool's, SQLCODE -916 if a segment is malformed, and an
+    /// error if the zones were read already or the table has more blocks
+    /// of row ids than its zones hold.
     pub(in crate::engine::rows) fn load(&self, below: RowId) -> Result<()> {
         let (mut loaded, mut saved) = (Vec::new(), false);
         if let Some(place) = lock(&self.place)?.as_mut().filter(|_| !self.kept.is_empty()) {
@@ -236,7 +240,7 @@ impl Zones {
             }
         }
         // A table whose last checkpoint saved no zone was cold then, or
-        // held no row: it opens cold, none read and none to sum up
+        // held no row. It opens cold, with none read and none to sum up
         // (`zones/cold.rs`).
         if !saved && self.cold() {
             return Ok(());
@@ -247,8 +251,8 @@ impl Zones {
         let stale = loaded.iter().filter(|z| z.stale()).count();
         let unsettled = loaded.iter().filter(|z| z.unsettled).count();
         let _growing = lock_builtin(&self.growing);
-        // The zones only grow (`zones/grown.rs`): read into a table's that
-        // holds none yet, as it opens.
+        // The zones only grow (`zones/grown.rs`), so they are read into a
+        // table's that holds none yet, as it opens.
         if self.slots.len() != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a table's zones are read once, as it opens"));
         }
@@ -267,13 +271,13 @@ impl Zones {
         }
         self.stale.store(stale, AtomicOrdering::Release);
         self.unsettled.store(unsettled, AtomicOrdering::Release);
-        // [DESIGN] RULES.md D1212: those due wait until one is asked for.
+        // Those due wait until one is asked for (RULES.md D1212).
         self.opened();
         Ok(())
     }
 
-    /// The zones segment page `page` holds: none if it is empty, or cannot
-    /// be opened as its encodings are not registered.
+    /// The zones segment page `page` holds. They are none if it is empty,
+    /// or if it cannot be opened as its encodings are not registered.
     fn segment(&self, place: &Place, page: PageId) -> Result<Vec<Zone>> {
         let stored = place.pool.read(place.file, page.0)?;
         if stored.is_empty() {
@@ -291,8 +295,8 @@ impl Zones {
         }
     }
 
-    /// Frees the pages its zones are saved in, of a table dropped; saved no
-    /// more.
+    /// Frees the pages its zones are saved in, of a table dropped. They are
+    /// saved no more.
     pub(in crate::engine::rows) fn free_pages(&self) -> Result<()> {
         let Some(place) = lock(&self.place)?.take() else { return Ok(()) };
         for page in place.segments.iter().chain([&place.directory]) {
