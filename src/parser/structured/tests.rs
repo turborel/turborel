@@ -342,7 +342,7 @@ fn transforms_are_defined_altered_and_dropped_11_67() {
 /// Verifies: [ISO/IEC 9075-2:2023 §19.9] SET DEFAULT TRANSFORM GROUP and
 /// SET TRANSFORM GROUP FOR TYPE, of a literal or a name.
 #[test]
-fn set_transform_group_19_13() {
+fn set_transform_group_19_9() {
     let SqlStatement::SetTransformGroup(TransformGroupSetting::Default(g)) = statement("SET DEFAULT TRANSFORM GROUP 'G1'") else {
         panic!("no setting")
     };

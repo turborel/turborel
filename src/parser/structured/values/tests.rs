@@ -78,7 +78,7 @@ fn static_methods_and_new_6_19() {
 /// Verifies: [ISO/IEC 9075-2:2023 §6.17, §6.24, §6.33] TREAT, DEREF, and
 /// SPECIFICTYPE with and without ( ), of a column chain and of a value.
 #[test]
-fn treat_deref_specifictype_6_24() {
+fn treat_deref_specifictype_6_17() {
     assert!(matches!(structured("TREAT(X AS EMP)"), StructuredExpression::Treat { target: TypeName::Domain(_), .. }));
     assert!(matches!(structured("TREAT(R AS REF(EMP))"), StructuredExpression::Treat { target: TypeName::Reference(..), .. }));
     assert!(matches!(structured("DEREF(R)"), StructuredExpression::Deref(_)));

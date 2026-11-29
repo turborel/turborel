@@ -109,7 +109,7 @@ fn an_offset_is_a_simple_value_specification_6_27() {
 /// their own readings, and columns named PREV, RUNNING, FINAL, CLASSIFIER
 /// and MATCH_NUMBER are columns.
 #[test]
-fn next_first_and_last_elsewhere_read_as_they_did_6_14() {
+fn next_first_and_last_elsewhere_keep_their_readings_6_14() {
     assert!(matches!(parsed("NEXT VALUE FOR S"), Ok(ValueExpression::NextValue { .. })));
     let c = cursor("SELECT A FROM T ORDER BY A NULLS FIRST, B NULLS LAST FETCH FIRST 2 ROWS ONLY");
     let o = c.query.ordered().unwrap();
