@@ -51,7 +51,10 @@ impl BlockFile {
     /// SQLCODE -915 if the block cannot be written, which leaves the file
     /// refusing appends, or an earlier write failed.
     pub fn overwrite(&self, id: BlockId, payload: &[u8], was: usize) -> Result<()> {
-        if !self.pipeline.is_empty() || payload.len() != was {
+        if !self.pipeline.is_empty() {
+            return Err(self.misused(id, "is in a file with a pipeline, so it is not overwritten"));
+        }
+        if payload.len() != was {
             return Err(self.misused(id, "is of another length"));
         }
         let frame = format::frame(&*self.hash, payload, self.options.max_block)?;
