@@ -475,10 +475,8 @@ impl State {
                 let ConstraintKind::ForeignKey(fk) = &c.kind else { return Ok(()) };
                 self.check_referenced(tx, (desc, &c.name, fk), old, *id)
             }
-            Check::Assertion { constraint } => self.check_assertion_whole(tx, constraint),
-            Check::AssertedRow { table, constraint, id, before } => {
-                self.check_asserted_row(tx, (table, constraint, *id, before.as_ref()), &mut checking.asserted)
-            }
+            // `check` makes an assertion's checks itself, before this.
+            Check::Assertion { .. } | Check::AssertedRow { .. } => fail(Code::Api, "[DESIGN] an assertion is checked as no table's"),
         }
     }
 
