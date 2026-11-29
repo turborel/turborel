@@ -11450,19 +11450,23 @@ matches (`value::key_bucket`). An exact number hashes by the bits of
 its nearest approximate number, so 2, 2.0 and 2.000 hash alike in a
 vector of integers of any scale, of approximate numbers or of values.
 A CHAR hashes less its trailing spaces. A null is a miss, and no row
-matches it, but of a key on which a null matches a null, where it
+matches it, except of a key on which a null matches a null, where it
 hashes as one value.
 
 The table has a power of two slots, at least two a row, a slot the high
 bits of a hash. Each slot's word in a directory holds where its rows end
 and, above that, 16 tag bits, one set by four low bits of each of its
 rows' hashes. A probe whose bit is not set is turned away by that word
-alone. A slot's rows and their hashes lie side by side in two vectors,
+alone.
+
+A slot's rows and their hashes lie side by side in two vectors,
 not chained one to the next, so a probe reads them in order. The rows
 of a slot are in the order they were built. A slot of more than eight
 rows is sorted by hash, stably, and searched, so a key of many rows
 costs a probe of another key in that slot no walk of them, and the rows
-of one key still come in build order. A probe compares a candidate's
+of one key still come in build order.
+
+A probe compares a candidate's
 keys in place of the vectors that hold them (`join/equal.rs`), integers
 of two scales rescaled, and of any other pair of vectors as values
 (`value::key_equal`).
@@ -11480,7 +11484,7 @@ at a time, a step of their batches like a filter or a projection
 (`batch/shaped.rs`), so a pipeline with a hash join is read by batch
 as one without. A pipeline read by rows probes it a row at a time.
 
-A right operand past its work area is partitioned as before (D38). Each
+A right operand past its work area is partitioned (D38). Each
 pair of partitions held in memory puts its right in a table and its
 left's rows probe it a batch at a time (`batch/joined/parted.rs`). A
 partition too large even partitioned again is built in a table of the
@@ -11525,19 +11529,22 @@ shares, which no probe may build again, hashes texts so from the first.
 
 The join enumeration, the greedy order, a hash join's build side, the
 index nested-loop choice and the rows a physical plan carries all ask one
-estimator (`physical/cardinality.rs`). Before it, four of them each
-estimated rows their own way, and an aggregate, an outer join or a set
-operation under a join had no estimate at all. Such a relation was then
-left out of the enumeration and joined where it was written, and two
-parts of the planner could cost one plan at two cardinalities.
+estimator (`physical/cardinality.rs`). So two parts of the planner never
+cost one plan at two cardinalities, and an aggregate, an outer join or a
+set operation under a join has an estimate and takes part in the
+enumeration.
 
 Every node has a rule. A filter keeps its input's rows by each conjunct's
 selectivity, computed from the statistics of the base table the
-conjunct's columns come from. Lineage follows a column down through
+conjunct's columns come from.
+
+Lineage follows a column down through
 filters, sorts, limits, DISTINCT, projections of a column, products and
 outer joins by their offsets, a window's input columns and a grouping's
 grouping columns (`cardinality/lineage.rs`). So a filter above a join or
-over a derived table is estimated by the table under it. A filter over a
+over a derived table is estimated by the table under it.
+
+A filter over a
 product is the join it is, by D302's classes, the same rows in every
 order. An operand moved over a guard of no columns is its own rows kept
 by its own conjuncts, as the guard's one row is kept whole or not at all.
@@ -11551,33 +11558,32 @@ asking takes the settings' and the engines' locks and a sketch's count is
 recomputed at each asking. Within one question it keeps each node's
 estimate by the node's address, since a node's rule asks its inputs more
 than once and a plan of nested groupings would otherwise be estimated a
-number of times exponential in its depth. The access-path model of each enumerated
-relation keeps the plans it built, so the plan realized is the one costed
+number of times exponential in its depth. The access-path model of each
+enumerated relation keeps the plans it built, so the plan realized is the one costed
 and is not built again. Statistics are asked for the columns of the
 equalities a chain joins by, not for every column. No node's estimate is
 kept from one question to the next. The planner builds and drops
 temporary plans whose addresses are reused, and a structural key costs
-more to hash than the estimate.
-EXPLAIN shows the estimates it showed before, on reads and the operators
-that already carried one.
+more to hash than the estimate. EXPLAIN shows the estimates on reads and
+on the operators that carry one.
 
 #### D371. The optimizer tries the rules again at a node a rule rewrote, within a budget of rewrites
 
 A pass of the rules walks the plan bottom-up. Once a rule rewrites a
-node, the rules are tried at the node again before the walk goes up. The
-driver it replaced ended the node's turn at the first rewrite and left
-the next rule to a pass restarted over the whole plan, so a node whose
-rewrites cascade, such as a filter merged and then pushed, took one full
-pass per step. The inputs a rewrite made still wait for the next pass.
-Walking them again at once costs a walk of the subtree for each rewrite,
-and nested so, it grows with the plan's depth past any bound, as plans of
-many subqueries showed. Every rewrite spends one of a budget, the passes'
-limit times the plan's nodes, its subqueries' among them, the most the
-replaced driver made. So rules that undo each other stop once it is
-spent, as the passes' limit stopped them before. Both drivers reach the
-same plan, since each rule is an equivalence applied until none fires.
-A test runs both over queries that fire every built-in rule
-(`optimizer/drivers.rs`).
+node, the rules are tried at the node again before the walk goes up. So
+a node whose rewrites cascade, such as a filter merged and then pushed,
+takes its steps in one pass, not one full pass per step. The inputs a
+rewrite made wait for the next pass. Walking them again at once would
+cost a walk of the subtree for each rewrite, and, nested so, would grow
+with the plan's depth past any bound.
+
+Every rewrite spends one of a budget, the passes' limit times the plan's
+nodes, its subqueries' among them. That is the most rewrites a driver
+that ends a node's turn at its first rewrite and restarts the pass over
+the whole plan would make. So rules that undo each other stop once the
+budget is spent. Both drivers reach the same plan, since each rule is an
+equivalence applied until none fires. A test runs both over queries that
+fire every built-in rule (`optimizer/drivers.rs`).
 
 #### D372. A grouping's rows are its groups, by Cardenas' formula over its columns' distinct values
 
@@ -11595,18 +11601,18 @@ adds one. DISTINCT is the grouping of all its columns. UNION estimates
 its distinct values with the formula over the sum of both sides'
 distinct values. INTERSECT is at most the smaller side's distinct values
 and EXCEPT at most the left's.
-#### D373. A part of a condition that can raise, or a sort key, of one operand of a join is computed as that operand's column, over a guard when it can raise; declared types tell what cannot
+
+#### D373. A part of a condition that can raise, or a sort key, of one operand of a join is computed as that operand's column, over a guard when it can raise, and declared types tell what cannot
 
 A conjunct over two operands of a product that can raise is evaluated
-on the rows of the product (D15), so it held the chain as written and
-the join order was not enumerated. The rule `hoist_raising_expressions`
+on the rows of the product (D15), so left alone it would hold the chain
+as written and keep the join order from being enumerated. The rule `hoist_raising_expressions`
 (`optimizer/hoisting.rs`) takes each maximal part of such a conjunct
 that reads one operand and can raise by its declared types, or is a sort
 key of a collation, and computes it as a column after that operand's
 own. A part that cannot raise by its types is left in place, as the
-enumeration judges its conjunct movable already, and an expression
-written to keep a join a nested loop keeps it so. The conjunct
-reads the column and, when nothing else in it can raise, may then be
+enumeration judges its conjunct movable, and an expression written to
+keep a join a nested loop keeps it so. The conjunct reads the column and, when nothing else in it can raise, may then be
 evaluated wherever the enumeration puts it.
 
 A part that can raise is computed over a guard of the other operands,
@@ -11622,8 +11628,9 @@ no routine, draw no sequence value and call no function that is not
 deterministic (`hoisting/plain.rs`). A table function, which may record
 its run or cost as much as the query, a system table, an unnested
 collection, a recursive query, a row pattern or a transition table is
-not, and a part needing a guard over one is left. A sort key cannot raise and needs no guard, as evaluating it of
-more rows or fewer changes nothing.
+not, and a part needing a guard over one is left. A sort key cannot
+raise and needs no guard, as evaluating it of more rows or fewer changes
+nothing.
 
 The search goes only into what is evaluated whenever the condition is,
 never into a CASE's results or later conditions [ISO/IEC 9075:1992 §6.9
@@ -11634,8 +11641,9 @@ LEFT, RIGHT or FULL join's ON, a raising part of the operand that
 supplies nulls is taken over a guard of the other, as of a product. A
 sort key of a preserved operand is taken with no guard, and a raising
 part of it never, as its rows are kept whatever the ON gives [§7.5 GR1c,
-GR5]. A LEFT join of a
-chain of products whose ON reads one operand of the chain alone, and
+GR5].
+
+A LEFT join of a chain of products whose ON reads one operand of the chain alone, and
 cannot raise, is moved onto that operand within the chain first, which
 gives the same rows, so the unnested `SINGLE` of a scalar subquery is
 hoisted onto the operand it reads.
@@ -11648,9 +11656,9 @@ digits in all [X3.135-1986 §5.9 SR4b, GR6a], nor a quotient by a
 constant of magnitude at least 1 whose digits and the dividend's scale
 are 38 or fewer, nor a CAST that widens. Anything else, an approximate
 number among it, a column of no known type, or more than 38 digits, can
-(D695).
-The enumeration's leaves (`physical/enumerate/extract.rs`) use the same
-judgement, so a conjunct of such arithmetic no longer holds a chain.
+(D695). The enumeration's leaves (`physical/enumerate/extract.rs`) use
+the same judgement, so a conjunct of such arithmetic does not hold a
+chain.
 
 #### D374. A filter goes into a set operation's operands and below a window's partitions, and FETCH FIRST into UNION ALL's operands, when the rows are the same
 
