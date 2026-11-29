@@ -70,7 +70,7 @@ fn is_empty(v: &Value) -> bool {
     match v {
         Value::Char(text) => text.is_empty(),
         Value::Lob(lob) => lob.octets() == 0,
-        Value::Json(_) | Value::Extension(_) => super::fulltext::parts(v).is_ok_and(|(_, text)| text.is_empty()),
+        Value::Extension(_) => super::fulltext::parts(v).is_ok_and(|(_, text)| text.is_empty()),
         Value::Null
         | Value::Exact(_)
         | Value::Approx(_)
@@ -84,6 +84,7 @@ fn is_empty(v: &Value) -> bool {
         | Value::Structured(_)
         | Value::Reference(_)
         | Value::Xml(_)
+        | Value::Json(_)
         | Value::Row(_) => false,
     }
 }
