@@ -296,7 +296,7 @@ impl Index for XmlIndex {
         None
     }
 
-    /// Of every entry, `Probe::All`, each (value, row) pair held, its key
+    /// Of every entry, `Probe::All`, each row holding a value once, its key
     /// null, as an index of keys derived holds no value to give; of
     /// lookups, `Probe::Xml`, each row they give, once, its key null; no
     /// other probe, as no comparison probes it.
@@ -317,11 +317,19 @@ impl Index for XmlIndex {
             std::ops::Bound::Excluded(&[keys::DOCUMENTS][..]),
             Direction::Forward,
         );
-        Box::new(marks.map(|found| {
+        let rows = marks.map(|found| {
             let key = found?.0;
-            let row = keys::Cursor { bytes: &key, at: key.len().saturating_sub(keys::ROW) }.row()?;
-            Ok((Key(vec![Value::Null]), row))
-        }))
+            keys::Cursor { bytes: &key, at: key.len().saturating_sub(keys::ROW) }.row()
+        });
+        // A row's marks of two values, as two of its versions hold, are one
+        // pair of the null key, given once (D85, D443); the marks are in
+        // order of value, not of row, so the rows given are kept.
+        let mut given = std::collections::HashSet::new();
+        let once = rows.filter(move |row| match row {
+            Ok(row) => given.insert(*row),
+            Err(_) => true,
+        });
+        Box::new(once.map(|row| Ok((Key(vec![Value::Null]), row?))))
     }
 
     fn locator(&self) -> Vec<u8> {
