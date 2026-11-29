@@ -59,7 +59,7 @@ pub struct TriggerDesc {
     /// [ISO/IEC 9075-2:2023 §11.31 SR7g, §11.33 SR4g].
     pub reads: Vec<QualifiedName>,
     /// The columns its triggered action sees of each base table it reads,
-    /// and of its subject table, as they were when it was defined [§11.21
+    /// and of its subject table, as they were when it was defined [§11.11
     /// GR2, Note 561].
     pub horizon: Horizon,
     /// The triggered action column set \[GR5i\], every column its triggered

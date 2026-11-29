@@ -50,7 +50,7 @@ fn brute(o: i128, (b1, b2): (i128, i128), wbc: i128) -> i128 {
     k.checked_add(1).unwrap()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17d, GR17e] each
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17d, GR17e] each
 /// operand from below bound 1 to past bound 2, by tenths, of bounds rising
 /// and falling and counts 1 to 7, gives the bucket a brute force of GR17
 /// gives. That holds of exact, approximate and decimal floating-point
@@ -79,7 +79,7 @@ fn buckets_are_general_rule_17_6_31() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17d iii] of exact
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17d iii]; [DESIGN] of exact
 /// operands the bucket is found exactly though WBC × distance is past 128
 /// bits. The test takes the greatest count and the widest range. Operands
 /// a unit and a least unit below bound 2 are in the last bucket, and one a
@@ -103,7 +103,7 @@ fn exact_buckets_need_no_wide_product_6_31() {
     assert_eq!(product_over(3, 5, 4), None, "a part less than the whole");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17a, GR17b, GR17c,
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR17a, GR17b, GR17c,
 /// GR17d ii] a null operand gives null whatever the others. A count of 0
 /// or below, or equal bounds, raise 2201G. WBC+1 past the count's type,
 /// INTEGER of 10 digits, raises 22003, though WBC itself fits.
@@ -131,9 +131,9 @@ fn failures_and_nulls_6_31() {
     assert_eq!(shown(bound(COUNTED).call(&[exact(5, 0), exact(0, 0), exact(2, 0), top])), "10000000000");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 SR21] the count is
-/// exact of scale 0, and each operand a number, SQLCODE -103 if not. The
-/// result is of the count's type. A `?` count is NUMERIC(18, 0), and a `?`
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR21] the count is exact of scale
+/// 0, and each operand a number, SQLCODE -103 if not. The result is of the
+/// count's type. \[EXTENSION\] A `?` count is NUMERIC(18, 0), and a `?`
 /// operand or bound of the first other operand or bound not one. None is
 /// given if each is one.
 #[test]
