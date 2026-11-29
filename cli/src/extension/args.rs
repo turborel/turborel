@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use turborel::plugin::limits::Directories;
 use turborel::plugin::package::Trust;
+use turborel::settings::{OFF, ON};
 
 use super::Context;
 
@@ -62,6 +63,11 @@ options:
 The environment variable TURBOREL_PLUGINS_DIRECTORIES gives PLUGINS.DIRECTORIES,
 and so on for each setting. pack finds the program cargo built under
 CARGO_TARGET_DIR if it is set.";
+
+/// \[DESIGN\] A truth an environment variable may give for ON.
+const TRUE: &str = "TRUE";
+/// \[DESIGN\] A truth an environment variable may give for OFF.
+const FALSE: &str = "FALSE";
 
 /// The settings `turborel extension` reads.
 const SETTINGS: [&str; 3] = ["PLUGINS.DIRECTORIES", "PLUGINS.TRUSTED_KEYS", "PLUGINS.REQUIRE_SIGNED"];
@@ -219,8 +225,8 @@ fn context(settings: &[(String, String)], env: &dyn Fn(&str) -> Option<String>, 
     };
     let [directories, keys, require] = SETTINGS;
     let required = match get(require).to_ascii_uppercase().as_str() {
-        "ON" | "TRUE" => true,
-        "" | "OFF" | "FALSE" => false,
+        ON | TRUE => true,
+        "" | OFF | FALSE => false,
         other => return Err(format!("PLUGINS.REQUIRE_SIGNED is ON or OFF, not {other}")),
     };
     let trust = Trust::parse(&get(keys), required).map_err(|e| e.to_string())?;
