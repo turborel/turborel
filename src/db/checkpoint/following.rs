@@ -70,7 +70,7 @@ impl Database {
         st.tx.checkpointed(counted);
         // The group's log before what the image holds may go, as the
         // replica's retention says (RULES.md D57).
-        let log = st.log.clone().ok_or_else(|| api("[DESIGN] a database opened from its files has a log"))?;
+        let log = st.file_log()?;
         log.truncate_before(image.start)
     }
 }
