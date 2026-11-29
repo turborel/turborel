@@ -129,6 +129,12 @@ pub const FILES_UNLOCK: u8 = 13;
 pub const FILES_RENAME: u8 = 14;
 /// Kind 26, file system. Remove a directory and all it holds.
 pub const FILES_REMOVE_TREE: u8 = 15;
+/// Kind 26, file system. The mode of an open that creates a new file.
+pub const FILES_MODE_NEW: u8 = 0;
+/// Kind 26, file system. The mode of an open for reading and writing.
+pub const FILES_MODE_WRITE: u8 = 1;
+/// Kind 26, file system. The mode of an open for reading only.
+pub const FILES_MODE_READ: u8 = 2;
 /// Kind 27, served connections. End one.
 pub const SERVED_END: u8 = 1;
 /// Kind 27, served connections. Cancel what one runs.

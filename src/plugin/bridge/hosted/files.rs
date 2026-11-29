@@ -15,8 +15,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::plugin::bridge::{answer, byte, number};
 use crate::plugin::hosted::HostLink;
 use crate::plugin::payload::hosted::{
-    FILES_CREATE_DIRS, FILES_EXISTS, FILES_LOCK, FILES_OPEN, FILES_READ, FILES_READ_DIR, FILES_REMOVE, FILES_REMOVE_TREE, FILES_RENAME,
-    FILES_SET_SIZE, FILES_SIZE, FILES_SYNC, FILES_SYNC_DIR, FILES_UNLOCK, FILES_WRITE,
+    FILES_CREATE_DIRS, FILES_EXISTS, FILES_LOCK, FILES_MODE_NEW, FILES_MODE_READ, FILES_MODE_WRITE, FILES_OPEN, FILES_READ, FILES_READ_DIR,
+    FILES_REMOVE, FILES_REMOVE_TREE, FILES_RENAME, FILES_SET_SIZE, FILES_SIZE, FILES_SYNC, FILES_SYNC_DIR, FILES_UNLOCK, FILES_WRITE,
 };
 
 /// A payload of `path`.
@@ -43,9 +43,9 @@ impl FileSystem for PluginFiles {
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
         let mut payload = of_path(path);
         payload.put_u8(match mode {
-            OpenMode::CreateNew => 0,
-            OpenMode::ReadWrite => 1,
-            OpenMode::ReadOnly => 2,
+            OpenMode::CreateNew => FILES_MODE_NEW,
+            OpenMode::ReadWrite => FILES_MODE_WRITE,
+            OpenMode::ReadOnly => FILES_MODE_READ,
         });
         // That a file is not there, or is there already, is an answer.
         self.link.ask(FILES_OPEN, payload).map_err(io)?;
