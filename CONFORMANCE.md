@@ -2615,11 +2615,11 @@ when declared, with SQLCODE -103.
 | Curves | §7 | The routines of the nine curve kinds (`src/geometry/observers.rs`, RULES.md D124), with the unit forms the clause gives, ST_DistanceToPoint's and ST_PointAtDistance's among them. ST_PerpPoints has none [§7.1.15]. ST_BulgeNormal and ST_Normal return ST_Vector values, ST_StartAngle and ST_EndAngle ST_Angle values, ST_RefLocation an ST_AffinePlacement whose reference directions are the axis vectors, and ST_ControlPoints and ST_Knots arrays of ST_NURBSPoint and ST_Knot (`src/geometry/observers/records.rs`). |
 | Surfaces and TINs | §8, §17.1 | The routines of the six surface kinds, ST_TIN of elements and of triangles, ST_TINElements as an observer and a mutator, and the ST_TINElement type with its empty constructor, observers, mutators and ST_IsEmpty (`src/geometry/tins.rs`, `src/geometry/tin_element.rs`). |
 | Constructors | §6.1.2, §7.2.2 to §7.10.2, §8.2.2 to §8.6.2, §10.1.2 to §10.6.2 | `NEW ST_X(...)` and the function ST_X of each instantiable type of §6 to §10, every form its clause defines: the text, binary and GML forms with an SRID, a point of x, y, z and m, a curve of its points or parameters, with measures, a unit and an SRID, a circular string of a center or of bulges, a circle of a center and a normal, a surface of its rings, a polyhedral surface of its patches and a collection of its elements (`src/geometry/mutators/constructors.rs`). |
-| Mutators and observers | §5.1, §6.1.3 to §6.1.7, §7.2 to §7.10, §8.1 to §8.6, §10.3 | Each attribute's mutator, checked as its clause checks it: ST_X, ST_Y, ST_Z and ST_M; ST_Points, ST_Curves, ST_ExteriorRing, ST_InteriorRings and ST_Patches; ST_RefLocation, the axis lengths, angles, measures, control points, knots, scale factor, distances, length, curvatures and spiral type, with the unit forms. Also ST_Dimension, ST_CoordDim, ST_Is3D, ST_IsMeasured, ST_Envelope, ST_EnvelopeAsPts, ST_MinZ to ST_MaxM, ST_ExplicitPoint, ST_IsWorld, ST_IsClosed and ST_PerpPoints of a multicurve, and the ToSQL methods (`src/geometry/mutators.rs`). Every routine of §5 to §10 binds and runs. |
+| Mutators and observers | §5.1, §6.1.3 to §6.1.7, §7.2 to §7.10, §8.1 to §8.6, §10.3 | Each attribute's mutator, checked as its clause checks it: ST_X, ST_Y, ST_Z and ST_M; ST_Points, ST_Curves, ST_ExteriorRing, ST_InteriorRings and ST_Patches; ST_RefLocation, the axis lengths, angles, measures, control points, knots, scale factor, distances, length, curvatures and spiral type, with the unit forms. Also ST_Dimension, ST_CoordDim, ST_Is3D, ST_IsMeasured, ST_Envelope, ST_EnvelopeAsPts, ST_MinZ to ST_MaxM, ST_ExplicitPoint, ST_IsWorld, ST_IsClosed and ST_PerpPoints of a multicurve, and the ToSQL methods (`src/geometry/mutators.rs`). Every routine of §5 to §10 binds and runs, but those the row Routines in space names. |
 | Locating by measure | §5.1.13 to §5.1.16 | ST_LocateAlong and ST_LocateBetween, and their 3D forms. |
 | Routines in space | §5.1, §8, §9 | The 3D relationships, set operations, distance, measures, boundary, simplicity and closure, the shells of a solid, ST_MaxSideLength, ST_Clip and ST_TINTable (`src/geometry/solids.rs`, RULES.md D127). ST_BRepSolid's constructors from surfaces [§9.2.2] and the routines of ST_CompoundSurface beyond measures over its patches are not built. |
 | Table functions | §8.6, §11, §12, §13 | The mechanism of RULES.md D125. ST_TINTable, the topology and network checks and the shortest paths use it. |
-| SQLSTATEs | §22 Table 16 | All 98 conditions are defined, and the model raises 2FF05, 2FF06, 2FF07, 2FF08, 2FF10, 2FF11, 2FF12, 2FF16, 2FF18, 2FF23, 2FF25, 2FF66, 2FF67, 2FF75, 2FF77, 2FF78, 2FF84, 2FF86, 2FF96 and 2FF98. Defect, 2FF01 to 2FF03 clash with 13249-2's. Each part raises its own (RULES.md D132). |
+| SQLSTATEs | §22 Table 16 | All 98 conditions are defined, and the model raises 2FF05, 2FF06, 2FF07, 2FF08, 2FF10, 2FF11, 2FF12, 2FF16, 2FF18, 2FF23, 2FF25, 2FF66, 2FF67, 2FF75, 2FF77, 2FF78, 2FF84, 2FF86, 2FF96 and 2FF98. The standard's codes 2FF01 to 2FF03 clash with those of ISO/IEC 13249-2. Each part raises its own (RULES.md D132). |
 
 #### Readings of the standard
 
@@ -2810,10 +2810,10 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 | Spatial reference systems | §20.3, §14.1.9 | 125 seeded, EPSG 3857, 4258, 4269, 4326, 4978 and 32601 to 32660, 32701 to 32760, as well-known text. Others are defined and dropped by ST_DEFINESRS and ST_DROPSRS [EXTENSION], keeping §20.3's constraints. |
 | Well-known text of a system | §14.1.9 | PROJCS, GEOGCS and GEOCCS are read and written. |
 | ST_Transform | §5.1.6 | Moves points and the points that define curves between any two systems the statement's catalog holds (`routines/transform.rs`). Elliptical curves, clothoids, spirals and rational NURBS curves fail with 2FF15, as Description 3c allows. |
-| Geodetic measures | §5.1.41 | Distance, length and area of a geographic system by Karney's geodesics. |
+| Geodetic measures | §5.1.41 | Distance, length and area of a geographic system by the geodesics of Karney, "Algorithms for geodesics" (J. Geodesy 87, 2013) (`src/spatial/srs/geodesic.rs`). |
 | Units | §19.4, §20.4 | 12 seeded units. A unit form converts through them. SRID 0 measures in metres. A geographic system has no linear unit and gives 2FF14. |
 | Registered columns | §4.11, §20.2 | A column registered with a system holds only values of that system, checked as each row is written and when it is registered, SQLSTATE 23000. |
-| The ST_SpatialRefSys type | §14.1 | Not built yet. ST_SpatialRefSys, ST_WKTSRSToSQL and the methods of §14.1 are not there. |
+| The ST_SpatialRefSys type | §14.1 | Built in (`src/geometry/support/systems.rs`), as the row ST_SpatialRefSys of [Formats, angles, directions and support types](#formats-angles-directions-and-support-types-16-18) says. |
 
 #### Readings of the standard
 
@@ -2857,20 +2857,17 @@ The reference systems are those of ST_SPATIAL_REFERENCE_SYSTEMS
 - The units are those of ST_UNITS_OF_MEASURE, and a metre is the base
   of the LINEAR ones.
 
-The accuracy of each projection against its published worked example
-is in RULES.md D122. The residuals are at most a few
-millimetres against EPSG Guidance Note 7-2, and tens of millimetres
-against Snyder's examples printed to 0.1 m.
+The accuracy of each projection against its published worked examples,
+those of EPSG Guidance Note 7-2 and of Snyder, is in RULES.md D122.
 
 ### Formats, angles, directions and support types [§16–§18]
 
 The well-known text, WKB and GML of the geometry types
 [§5.1.56 to §5.1.68] are read and written by `src/spatial/formats` and
-the model (`src/geometry/representations.rs`, RULES.md
-D124). The types of §14, §16 and §17.2 to §17.5 are SQL
-types with every routine the standard gives them, and the routines of
-§18 are built (`src/geometry/support`, RULES.md D123). The
-angle and direction engine of §16 computes them (`src/spatial/srs`).
+the model (`src/geometry/representations.rs`, RULES.md D124). The types
+of §14, §16 and §17.2 to §17.5 are SQL types with every routine the
+standard gives them, and the routines of §18 are built
+(`src/geometry/support`, RULES.md D123). The angle and direction engine of §16 computes them (`src/spatial/srs`).
 
 | Feature | Rules | What Turborel does |
 |---|---|---|
@@ -2878,13 +2875,13 @@ angle and direction engine of §16 computes them (`src/spatial/srs`).
 | WKB | §5.1.68 | Every type, both byte orders, the new Z/M/ZM codes and the deprecated codes on input. An empty value of each type is written in full. |
 | GML | §5.1.60 to §5.1.64, Table 14 | Every instantiable type, by every *FromGML routine, ST_GMLToSQL, ST_GeomFromGML and ST_AsGML. srsName is the organization and its identifier, read back through the Spatial Information Schema's systems as the statement is bound. GML carries no M. |
 | Large objects | §5.1.4, §5.1.5, §5.1.62, §5.1.63 | ST_GEOMFROMTEXT takes a CLOB and ST_GEOMFROMWKB a BLOB, each read whole up to 16 MiB. ST_AsText returns a CLOB and ST_AsBinary a BLOB, up to 16 MiB. |
-| ST_SpatialRefSys | §14.1 | Built, with its constructors of a definition and of an SRID, ST_WKTSRSToSQL, ST_SRID, ST_AsWKTSRS and ST_Equals. EQUALS ONLY by ST_OrderingEquals. A definition takes the SRID of a system supplied or defined with the same text. |
+| ST_SpatialRefSys | §14.1 | Built, with its constructors of a definition and of an SRID, ST_WKTSRSToSQL, ST_SRID, ST_AsWKTSRS and ST_Equals. EQUALS ONLY by ST_OrderingEquals [§14.1.7], the function the geometry types share. A definition takes the SRID its AUTHORITY gives, else that of a system supplied or defined with the same text, else none, and then ST_SRID is null [§14.1.5 Description 2]. SRID 0 is the unspecified plane, which has no text, so ST_AsWKTSRS of it is null. |
 | ST_Angle, ST_Direction | §16.1, §16.2 | Built, with every constructor, observer, mutator, method and function of both. ORDER FULL by ST_OrderingCompare, so `<`, ORDER BY, GROUP BY, MAX and an index work on them. |
 | ST_TINElement | §17.1 | Built, with its constructors, the empty one among them, its observers, mutators and ST_IsEmpty. |
 | ST_Vector | §17.2 | Built, with its constructors, observers, mutators and its text, WKB and GML routines. EQUALS ONLY by ST_OrderingEquals. |
 | ST_AffinePlacement, ST_NURBSPoint, ST_Knot | §17.3 to §17.5 | Built, with their constructors, observers, mutators and ST_IsEmpty, and ST_Transform of a placement. They declare no ordering, so nothing compares them. They are also read and written as parts of a curve's text and binary forms. |
-| Transform groups and casts | §14.1.8, §16.1.20, §16.2.22, §17.2.21 | Each group is a CAST: the well-known text to and from a character string, an angle's or a direction's radians to and from a number, a vector's WKB to and from a binary string. The GML groups are the types' GML routines. INFORMATION_SCHEMA.TRANSFORMS shows none, as a built-in type is no user-defined type. |
-| ST_Geometry ARRAY support routines | §18 | Built: ST_MaxDimension, ST_CheckSRID, ST_GetCoordDim, ST_GetIs3D and ST_GetIsMeasured, of geometry, vector and NURBS point arrays as each clause gives them; the procedures ST_CheckNulls and ST_CheckConsecDups; and the nineteen functions ST_ToPointAry to ST_ToBRepSolidAry. |
+| Transform groups and casts | §14.1.8, §16.1.20, §16.2.22, §17.2.21 | Each group is a CAST. They are the well-known text to and from a character string, an angle's or a direction's radians to and from a number, a vector's WKB to and from a binary string. The GML groups are the types' GML routines. INFORMATION_SCHEMA.TRANSFORMS shows none, as a built-in type is no user-defined type. |
+| ST_Geometry ARRAY support routines | §18 | Built. They are ST_MaxDimension, ST_CheckSRID, ST_GetCoordDim, ST_GetIs3D and ST_GetIsMeasured, of geometry, vector and NURBS point arrays as each clause gives them; the procedures ST_CheckNulls and ST_CheckConsecDups; and the nineteen functions ST_ToPointAry to ST_ToBRepSolidAry. |
 
 #### Readings of the standard
 
@@ -2920,7 +2917,7 @@ angle and direction engine of §16 computes them (`src/spatial/srs`).
   "D M S" as D + M/60 + S/3600, so it inverts ST_String.
   ST_MaxAngleString and ST_MaxDirectionString are both 64.
 - §17.2.5's Definition and Description give ST_Z(DOUBLE PRECISION)'s two
-  conditions the other way round. The Description is followed: 2FF03 of
+  conditions the other way round. The Description is followed, so it is 2FF03 of
   a value for an empty vector, 2FF16 of a null for one that is not.
 - ST_Vector's well-known text is `VECTOR (x y)` or `VECTOR Z (x y z)`,
   a third coordinate needing the Z (2FF25). Its WKB is code 101, or 1101
@@ -2949,8 +2946,7 @@ angle and direction engine of §16 computes them (`src/spatial/srs`).
 ### Topology [§11]
 
 Every routine of §11.3, the views of §11.1 and the topology exceptions
-of §22 Table 16 are built (`src/spatial/topology`, RULES.md
-D128).
+of §22 Table 16 are built (`src/spatial/topology`, RULES.md D128).
 
 | Feature | Rules | What Turborel does |
 |---|---|---|
@@ -2983,6 +2979,9 @@ D128).
 
 #### Readings of the standard
 
+- §11.3.17 Description 2c ii cites Subclauses 10.1.2 to 10.1.4 for the
+  ST_NODE, ST_EDGE and ST_FACE views. It is read as §11.1.2 to §11.1.4,
+  where those views are.
 - ST_Crosses(curve, point) is undefined (§5.1.51). "Edge crosses node"
   is read as the curve passing through the point off its ends.
 - A nonexistent node or edge in ST_MoveIsoNode, ST_RemIsoNode,
