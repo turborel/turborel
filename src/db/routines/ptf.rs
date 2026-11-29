@@ -154,9 +154,9 @@ impl State {
     fn component(&self, d: &RoutineDesignator, (schema, owner): (&str, &str)) -> Result<QualifiedName> {
         let object = if d.specific { PrivilegeObject::SpecificRoutine(d.routine_type) } else { PrivilegeObject::Routine(d.routine_type) };
         let found = self.sql_routine_named((owner, schema), (&d.name, object, d.parameters.as_deref(), None))?;
-        match found {
-            Some(r) if !r.function() && !r.polymorphic() => Ok(r.specific),
-            Some(_) | None => {
+        match found.filter(|r| !r.function() && !r.polymorphic()) {
+            Some(r) => Ok(r.specific),
+            None => {
                 let msg = format!("{} designates no SQL-invoked procedure", crate::binder::qualify(&d.name, schema));
                 Err(broken("SR10h", &msg).or_at(d.name.at))
             }

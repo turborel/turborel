@@ -294,5 +294,5 @@ pub(super) fn step_command(step: &Step) -> Command {
 
 /// Whether `step` is GET DIAGNOSTICS, which leaves the area as it was.
 pub(super) fn diagnostics(step: &Step) -> bool {
-    matches!(step, Step::Statement(c) if matches!(c.statement(), SqlStatement::GetDiagnostics(_)))
+    if let Step::Statement(c) = step { matches!(c.statement(), SqlStatement::GetDiagnostics(_)) } else { false }
 }
