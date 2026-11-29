@@ -2,7 +2,7 @@
 //! (RULES.md D48, R-TEST-2 robustness).
 
 use super::*;
-use crate::catalog::{ColumnDesc, MemoryCatalog};
+use crate::catalog::{Catalog, ColumnDesc, MemoryCatalog};
 use crate::engine::rows::ROW_STORE;
 use crate::value::{DataType, Spelled, Value};
 
