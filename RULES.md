@@ -13334,17 +13334,17 @@ among skewed ones.
 
 #### D512. A chunk's dictionary of texts keeps its entries in order, and a scan judges a condition of it by codes
 
-A dictionary's entries were kept as first seen, so a scan judged a
-condition of the column of each entry of each chunk a run read, entries
-copied out as text, before keeping a row by its code. A chunk of few
-rows to an entry paid nearly a comparison a row.
+A dictionary kept in first-seen order makes a scan judge a condition of
+the column of each entry of each chunk a run reads, entries copied out
+as text, before it keeps a row by its code. A chunk of few rows to an
+entry would pay nearly a comparison a row.
 
-A chunk of a character string type now writes its dictionary's entries
+So a chunk of a character string type writes its dictionary's entries
 in order as strings compare, padded with spaces, their bytes breaking
 ties, and sets the high bit of its bits byte to say so
 (`engine/columns/encoded/dictionary.rs`). A dictionary of another type,
-or of texts not UTF-8, keeps first-seen order and the bit clear. Reading
-a value is as before, as its code still names its entry.
+or of texts not UTF-8, keeps first-seen order and the bit clear. A
+value is read by its code, which names its entry either way.
 
 A scan judges a conjunct of such a chunk by codes
 (`engine/columns/judged/sorted.rs`). For each string constant of the
@@ -13358,134 +13358,145 @@ chunk, not each.
 
 The order is the one comparisons of the default collation take
 (`compare_strings`). A condition of a column of another collation
-reaches the scan as sort keys, never string constants, so it is judged
-as before, and the order of the entries is never read for it.
+reaches the scan as sort keys, never string constants. So it is judged
+entry by entry, and the order of the entries is never read for it.
 
 #### D520. CONNECTIONS shows what each session runs and waits on, and the role MONITOR sees every session
 
-An IDE watching a server needs to see what each connection runs, since
-when, and what holds it up. INFORMATION_SCHEMA.CONNECTIONS shows it in six
-columns more: STATEMENT_TEXT and STATEMENT_BEGAN while a statement runs,
-TRANSACTION_BEGAN while a transaction is open, and WAITING_ON, LOCK_NAME
-and LOCK_HOLDER.
+A tool watching a server needs to see what each connection runs, since
+when, and what holds it up. INFORMATION_SCHEMA.CONNECTIONS shows it in
+these columns:
+
+- STATEMENT_TEXT and STATEMENT_BEGAN while a statement runs;
+- TRANSACTION_BEGAN while a transaction is open;
+- WAITING_ON, LOCK_NAME and LOCK_HOLDER.
 
 What a session does is kept in its activity, held in its `Stop`
 (`txn/stop/activity.rs`), as the server reaches a session and the lock
-manager reaches a transaction's session through it. A statement notes its
-text and its start, the instant its call began, as it is timed
-(`db/slow.rs`). The text is shared, made once for a prepared statement and
-once for each text a session runs directly while it keeps it, so a
-statement copies nothing. A transaction notes its start as it begins, the
-start of the statement that began it, and clears it as it ends. A wait
-for a table's lock or a row sets what it waits for and the first holder
-as it begins, and clears it as it ends. A commit's sync of the log, and a
-reply waiting for a commit it read to be durable, show IO. A request
-waiting for a worker shows WORKER, which the server sets without a lock
-and clears as the request runs. LOCK_HOLDER is the connection whose
-session's open transaction holds the lock.
+manager reaches a transaction's session through it. A statement notes
+its text and its start, the instant its call began, as it is timed
+(`db/slow.rs`). The text is shared, made once for a prepared statement
+and once for each text a session runs directly while it keeps it, so a
+statement copies nothing. A transaction notes its start as it begins,
+the start of the statement that began it, and clears it as it ends.
+
+A wait for a table's lock or a row sets what it waits for and the first
+holder as it begins, and clears it as it ends. A commit's sync of the
+log, and a reply waiting for a commit it read to be durable, show IO. A
+request waiting for a worker shows WORKER, which the server sets
+without a lock and clears as the request runs. LOCK_HOLDER is the
+connection whose session's open transaction holds the lock.
 
 Statement texts carry values, so who sees them is narrowed. The
-database's owner sees every connection. So does a user for whom the role
-MONITOR is applicable, if the owner created that role. So the right is
-given and taken back by the standard's own statements, CREATE ROLE
+database's owner sees every connection. So does a user for whom the
+role MONITOR is applicable, if the owner created that role. So the right
+is given and taken back by the standard's own statements, CREATE ROLE
 MONITOR, GRANT MONITOR TO a user and REVOKE, and a role of that name
 another user created gives nothing. Any other user sees their own
-connections alone, where before they saw none.
+connections alone.
 
 #### D521. Statements are tallied by normalized text and user, each session in its own tallies
 
-INFORMATION_SCHEMA.STATEMENT_STATISTICS shows each statement run since the
-database was opened, by normalized text and user. Each row has its calls,
-their time, its mean and longest, the rows given or changed, the rows its
-scans read, the bytes its work areas spilled, and its last run. A
-normalized text is the statement's tokens one space apart, each literal a
-`?`, its key the XXH3-64 of it (D460, `system/statements/text.rs`).
+INFORMATION_SCHEMA.STATEMENT_STATISTICS shows each statement run since
+the database was opened, by normalized text and user. Each row has its
+calls, their time, its mean and longest, the rows given or changed, the
+rows its scans read, the bytes its work areas spilled, and its last run.
+A normalized text is the statement's tokens one space apart, each
+literal a `?`, and its key is the XXH3-64 of it (D460,
+`system/statements/text.rs`).
 
 The tally sits on every statement's path, so it costs a statement a few
 counts and no shared lock. A text is normalized once, for a prepared
 statement in what it keeps between executions and for a direct one in
 its session's activity. A direct one is lexed once, its normalized text
-made of the tokens its parser reads (`lexer::Lexed`). Each session tallies its own runs in a map only
-it writes, under a lock only a reader of the table takes besides. A
-statement takes that lock once, as it ends. The user its session runs as
-is kept with the map, so a statement by the same user as the last finds
-its user's key without it. A statement's timing is held in its call or
-its cursor, and what is told of a slow one apart, as that is seldom
-asked for. A
+made of the tokens its parser reads (`lexer::Lexed`).
+
+Each session tallies its own runs in a map only it writes, under a lock
+that only a reader of the table takes besides. A statement takes that
+lock once, as it ends. The user its session runs as is kept with the
+map, so a statement by the same user as the last finds its user's key
+without it. A statement's timing is held in its call or its cursor, and
+what is told of a slow one apart, as that is seldom asked for. A
 session's tallies are listed with the database's the first time it
 tallies, and kept once it ends, merged, until the table is next read.
+
 Rows read are counted by each scan as it reads, and given to its
 session's count once it is read through or dropped, so a row costs no
 atomic count. Bytes spilled are counted as a work area's run or table
-takes them. A statement's tally takes what those two counts grew by while
-it ran. They are one count each, which EXPLAIN ANALYZE can read the same
-way.
+takes them. A statement's tally takes what those two counts grew by
+while it ran. They are one count each, which EXPLAIN ANALYZE can read
+the same way.
 
 STATEMENTS.KEPT, declared by the tallies themselves, bounds each
 session's tallies and the merged ones. A new statement past it takes the
-place of the one called least. At 0 nothing is tallied, and setting it to
-0 forgets every tally, which is how they are reset, with no statement of
-its own. The database's owner and a user granted MONITOR (D520) see every
-text. Another user sees every row, the texts of other users' statements
-as the null value, as VIEWS hides the definitions of others' views.
+place of the one called least. At 0 nothing is tallied, and setting it
+to 0 forgets every tally, which is how they are reset, with no
+statement of its own. The database's owner and a user granted MONITOR
+(D520) see every text. Another user sees every row, with the texts of
+other users' statements as the null value, as VIEWS hides the
+definitions of others' views.
 
-#### D522. Tables show their rows, bytes, last change and compaction; indexes their searches, counted in stripes
+#### D522. Tables show their rows, bytes, last change and compaction, and indexes their searches, counted in stripes
 
-INFORMATION_SCHEMA.TABLE_STATISTICS has a row for each base table: its
-engine, its rows, the bytes it takes, whether some are estimated, when a
-transaction that wrote it last committed, and when its engine's
-maintenance last did some work on it. INDEX_STATISTICS has a row for each
-index: its method, the searches made of it and the entries they gave
-since the database was opened or the index made, and its entries, height
-and bytes as far as its method knows them cheaply.
+INFORMATION_SCHEMA.TABLE_STATISTICS has a row for each base table. It
+shows its engine, its rows, the bytes it takes, whether some are
+estimated, when a transaction that wrote it last committed, and when
+its engine's maintenance last did some work on it. INDEX_STATISTICS has
+a row for each index. It shows its method, the searches made of it and
+the entries they gave since the database was opened or the index made,
+and its entries, height and bytes as far as its method knows them
+cheaply.
 
-An engine tells its bytes through `TableStorage::sizes`, with no pass over
-its rows, none by default. The built-in engine counts the pages of a
-table's frozen groups, and estimates the rows of its tree as their number
-times the mean width its statistics last measured: the tree shares its
-pages with the store's other tables, so no count of its own is kept on
-the write path. An index method tells what it knows through
-`Index::sizes`. The B-link tree gives its entries, once counted (D35), and
-its height; its bytes would need a walk of every page, so they are left
-unknown.
+An engine tells its bytes through `TableStorage::sizes`, with no pass
+over its rows, and none by default. The built-in engine counts the pages
+of a table's frozen groups. It estimates the rows of its tree as their
+number times the mean width its statistics last measured, as the tree
+shares its pages with the store's other tables and no count of its own
+is kept on the write path. An index method tells what it knows through
+`Index::sizes`. The B-link tree gives its entries, once counted (D35),
+and its height. Its bytes would need a walk of every page, so they are
+left unknown.
 
 The two stamps sit with the table's lock, which every snapshot shares.
 A commit stores the instant it already reads for its commit record in
 each table it wrote, one relaxed store each, so a rolled-back write
-changes nothing. Maintenance stores its own instant when a table's engine
-reports work done.
+changes nothing. Maintenance stores its own instant when a table's
+engine reports work done.
 
 A search counts its entries in its own fields and adds them, with one
-search, to the index's counts once, as it is read through or dropped. An
-index join counts each probe a search. The counts are kept in
+search, to the index's counts once, as it is read through or dropped.
+An index join counts each probe a search. The counts are kept in
 stripes, a thread's own, each on a cache line of its own, so searches on
-many threads at once do not take turns at one line. A snapshot maps each
-index's name to its counts. The map is brought in step with the indexes
-as each snapshot is published, so a search takes no lock to find them,
-and an index dropped takes its counts with it.
+many threads at once do not take turns at one line. A snapshot maps
+each index's name to its counts. The map is brought in step with the
+indexes as each snapshot is published, so a search takes no lock to
+find them, and an index dropped takes its counts with it.
 
 The database's owner and a user granted MONITOR (D520) see every row.
-Another user sees the rows of the tables on which they hold a privilege,
-as the views of the Information Schema show what is accessible to them.
+Another user sees the rows of the tables on which they hold a
+privilege, as the views of the Information Schema show what is
+accessible to them.
+
 #### D530. The rows of an INSERT and of a bulk copy go in together, a batch at a time, one log record each
 
 The standard says what an INSERT does to its table, not how its rows
-reach the storage, and has no bulk load. Inserting row by row cost each
+reach the storage, and has no bulk load. Inserting row by row costs each
 row its own lock check, log record and append, and an index write at a
 random place. So the candidate rows of an INSERT, of a query or of many
 rows of values, and so of a bulk copy (D195), are inserted a batch of up
-to 4096 at a time (`db/write/bulk.rs`). The table's lock is taken once.
-Each batch's rows go to the storage, then to the log as one record of
-kind 26, insert rows, of up to about a mebibyte of rows, each with its
-row id (`log/record/batch.rs`), then to each index in the rows' order,
-so each index's pages, and the estimates read from them, are as row by
-row inserts leave them. Each
-row keeps its own undo entries, and recovery redoes the record as one
-insert record a row, so a statement's effect, its failure undoing all of
-it, and what a crash keeps are as if the rows went in one at a time. A
-statement of one row, a partition or a partitioned table, a table whose
-rows are sealed, and a row holding a large object go one row at a time.
-The record format stays version 1, the kind added in place.
+to 4096 at a time (`BATCH_ROWS`, `db/write/bulk.rs`).
+
+The table's lock is taken once. Each batch's rows go to the storage,
+then to the log as one record of kind 26, insert rows, of up to about a
+mebibyte of rows, each with its row id (`log/record/batch.rs`). They go
+then to each index in the rows' order, so each index's pages, and the
+estimates read from them, are as row by row inserts leave them. Each row
+keeps its own undo entries, and recovery redoes the record as one
+insert record a row. So a statement's effect, its failure undoing all
+of it, and what a crash keeps are as if the rows went in one at a time.
+A statement of one row, a partition or a partitioned table, a table
+whose rows are sealed, and a row holding a large object go one row at a
+time. The record format stays version 1.
 
 Each row's NOT NULL constraints and CHECKs without a subquery are
 checked as it goes in, and a UNIQUE key found alone in its unique index
@@ -13494,7 +13505,7 @@ for the statement's end only if its key was not alone. A row of an
 INSERT holds still once in when no trigger, delta table, referential
 action, deferred constraint, assertion or CHECK with a subquery can see
 or change it, so it is checked once that way. Any other statement has
-every row noted and checked at its end, as before.
+every row noted and checked at its end.
 
 A program gives a batch of rows to a prepared INSERT of one row of
 dynamic parameters by `Session::execute_prepared_rows`. One execution
@@ -13502,92 +13513,104 @@ then inserts them all, each row's values those of the parameters, so
 the statement is bound once a batch, not once a row. A bulk copy uses
 it. It is refused for any other statement and for a view with an
 INSTEAD OF trigger.
+
 #### D531. Rows inserted together are read where their statement holds them, and each batch takes one undo entry an index
 
-A load spent about a quarter of its time making and freeing copies of
-its rows and keys. So a batch is read where the statement holds its rows
-(`HeldRows::visit_slices`), and nothing copies a row for it. The
-storage encodes each row as it is held (`TableStorage::insert_from`), as
-the log record is made from it (D530), and a single row's insert record
-is made the same way. Each index's keys of a batch are made once,
-encoded where they are held as they go in (`Index::insert_from`), and
-kept for undo in one entry of the index and batch (`IndexInsertedRows`),
-not one each. It spills and is read back as the others do, and is undone
-newest entry first. The table's storage, indexes and checks are found
-once a statement, not once a batch. The rows given a prepared INSERT are
-taken by its execution, not copied, and a copy's column types are found
-once. Whether each row's key was alone in a unique index comes back
-with the batch, and is noted in the transaction only when every row is
-noted for the statement's end, which reads it.
+Copies of a load's rows and keys, made and freed, would take much of
+its time. So a batch is read where the statement holds its rows
+(`HeldRows::visit_slices`), and nothing copies a row for it. The storage
+encodes each row as it is held (`TableStorage::insert_from`), as the log
+record is made from it (D530), and a single row's insert record is made
+the same way.
+
+Each index's keys of a batch are made once, encoded where they are held
+as they go in (`Index::insert_from`), and kept for undo in one entry of
+the index and batch (`IndexInsertedRows`), not one each. It spills and
+is read back as the others do, and is undone newest entry first. The
+table's storage, indexes and checks are found once a statement, not
+once a batch. The rows given a prepared INSERT are taken by its
+execution, not copied, and a copy's column types are found once.
+Whether each row's key was alone in a unique index comes back with the
+batch. It is noted in the transaction only when every row is noted for
+the statement's end, which reads it.
+
 #### D532. A load into a table builds each empty index but a unique one whole from its sorted entries as it ends, under the table's lock held alone
 
 Inserting a load's entries row by row writes an index at random places,
 each entry a descent and some a split. An index built whole from its
 entries sorted is written once, left to right, its pages full. So a
-load, one INSERT of 4096 rows or more, or a bulk copy's executions
-(`Session::execute_prepared_rows` with `Load`), holds back the entries
-of each index of its table that is empty as it begins, but a unique one
-(`db/write/bulk/load.rs`). The load takes the table's lock alone first,
-so no other transaction writes the table until this one ends; its rows
-are not seen by others' readers, who miss no entry. The entries are kept
-only as the undo entries that would take them out, from the load's mark
-in the undo log (`txn/undo/loading.rs`), so a statement that fails takes
-its entries with its undo, and one undone back past the mark undoes the
-load. As the load ends each index held back is built from its entries,
-sorted in a work area that spills (`Index::load`), while checkpoints
-wait; if a row went in another way meanwhile, the entries go in in their
-rows' order instead. A statement of the transaction that is no part of
-the load, and its commit, end the load first, so the transaction reads
-through each index every row it wrote. An entry held back and undone was
-never inserted, so its removal finds none and counts none. A unique index takes its entries as each row goes
-in, so a UNIQUE constraint is checked as before. A table that a trigger,
-a foreign key, a deferred constraint or an assertion reads loads no
+load holds back the entries of each index of its table that is empty as
+it begins, but a unique one (`db/write/bulk/load.rs`). A load is one
+INSERT of 4096 rows or more, or a bulk copy's executions
+(`Session::execute_prepared_rows` with `Load`).
+
+The load takes the table's lock alone first, so no other transaction
+writes the table until this one ends. Its rows are not seen by others'
+readers, who so miss no entry. The entries are kept only as the undo
+entries that would take them out, from the load's mark in the undo log
+(`txn/undo/loading.rs`). So a statement that fails takes its entries
+with its undo, and one undone back past the mark undoes the load.
+
+As the load ends each index held back is built from its entries, sorted
+in a work area that spills (`Index::load`), while checkpoints wait. If
+a row went in another way meanwhile, the entries go in in their rows'
+order instead. A statement of the transaction that is no part of the
+load, and its commit, end the load first, so the transaction reads
+through each index every row it wrote. An entry held back and undone
+was never inserted, so its removal finds none and counts none.
+
+A unique index takes its entries as each row goes in, so a UNIQUE
+constraint is checked as any insert's is. A table that a trigger, a
+foreign key, a deferred constraint or an assertion reads loads no
 index, as D530 notes every row of such a statement, so nothing reads an
-index held back. Index entries are not logged; recovery mends the
-indexes as before (D25). An index built whole has the distinct keys one
-built row by row has, and its range estimates come within a tenth of
+index held back. Index entries are not logged, and recovery mends the
+indexes (D25). An index built whole has the distinct keys one built row
+by row has, and the tests hold its range estimates within a tenth of
 the other's, its pages being fuller.
+
 #### D533. A load into a column store table holding no row past its groups writes its batches straight as frozen groups, stamped with who made them
 
 A column store table's rows go to its tree and are frozen into groups
-once committed before every snapshot (D31). A load so wrote each row
-twice, and read it back between. So a load (D532) into a column store
-table that holds no row past its last group as it begins writes each
-batch straight as a group, sorted,
-with its filters and sketches, as a freeze writes one
-(`engine/rows/frozen/stamped.rs`). Its rows are logged as any others
-(D530). A batch is of COLUMNSTORE.GROUP_ROWS rows, of an INSERT, or a
-copy's execution. A copy takes its executions a group's rows at a time
-once its load writes groups, so each group is whole
-(`Session::load_rows`).
+once committed before every snapshot (D31). A load through the tree
+writes each row twice, and reads it back between. So a load (D532) into
+a column store table that holds no row past its last group as it begins
+may write each batch straight as a group, sorted, with its filters and
+sketches, as a freeze writes one (`engine/rows/frozen/stamped.rs`). Its
+rows are logged as any others (D530). A batch is of
+COLUMNSTORE.GROUP_ROWS rows, of an INSERT, or a copy's execution. A copy
+takes its executions a group's rows at a time once its load writes
+groups, so each group is whole (`Session::load_rows`).
 
-A table writes its loads so only if it sets COLUMNSTORE.LOAD to GROUPS;
-by default, TREE, a load goes through its tree. Its rows are then
+A table writes its loads so only if it sets COLUMNSTORE.LOAD to GROUPS.
+By default, TREE, a load goes through its tree. Its rows are then
 frozen on the maintenance thread beside the load, off the load's time,
 where a group the load writes is on its own time. GROUPS suits a table
 read right after the load commits, its rows already in groups.
 
 Such a group is stamped with who made it. While its transaction is
-open, only that transaction sees its rows; once it commits, each
-snapshot at or after its commit does; once that commit is before every
+open, only that transaction sees its rows. Once it commits, each
+snapshot at or after its commit does. Once that commit is before every
 snapshot, the stamp goes, and the group is as any other. A directory
 notes whether any group is stamped, so a reader of one holding none
-takes it whole by one comparison; else it takes a view of the groups
-it sees. A row of a stamped group changed is changed over a version
-made by its transaction, so an older snapshot still finds no row. A
-group's making is undone as its transaction's other changes are, by a
-statement's failure, a savepoint rolled back or a rollback, taking it
-out of the directory. A row the transaction inserts through the tree
-ends the load's groups, so no row of it lies between two groups where
-no freeze reaches. A rewrite waits for a group's stamp to go.
+takes it whole by one comparison. Else it takes a view of the groups it
+sees.
+
+A row of a stamped group changed is changed over a version made by its
+transaction, so an older snapshot still finds no row. A group's making
+is undone as its transaction's other changes are, by a statement's
+failure, a savepoint rolled back or a rollback, taking it out of the
+directory. A row the transaction inserts through the tree ends the
+load's groups, so no row of it lies between two groups where no freeze
+reaches. A rewrite waits for a group's stamp to go.
 
 A directory stored names the transaction of each group made by one open
-then. Opened after a crash, the table holds such groups apart, and
-recovery, once it has read which transactions committed, keeps each
+at the time. Opened after a crash, the table holds such groups apart.
+Recovery, once it has read which transactions committed, keeps each
 group whose transaction's rows it neither redoes nor undoes, as
-committed before it, and drops the others, the directory stored again
-before their pages are freed, so their rows come back only by redo, of
-a transaction that committed.
+committed before it, and drops the others. The directory is stored
+again before their pages are freed, so their rows come back only by
+redo, of a transaction that committed.
+
 #### D550. A grouping or DISTINCT is streamed over rows in its keys' order when its input gives that order, a sort of it costs less than hashing, or a table's kept order or an index gives it for less
 
 A grouping whose rows come in the order of its grouping columns makes
