@@ -17,14 +17,13 @@
 //! statement's transaction.
 
 use crate::ast::{IntoProperty, SqlStatement};
-use crate::catalog::{ElementKind, ElementTableDesc, GraphDesc, NODE_ID, QualifiedName, SYS_GRAPH, identifier};
+use crate::catalog::{ElementKind, ElementTableDesc, GraphDesc, NODE_ID, QualifiedName, identifier, qualified_identifier};
+use crate::db::graphs::native::is_sys_graph;
 use crate::db::ptf::identity_type;
 use crate::db::{Completion, Session, StatementContext, rule};
 use crate::error::Result;
 use crate::params::Params;
 use crate::parser::Parser;
-
-use super::written;
 
 /// The member of an identity naming its element table, as a JSON path.
 const TABLE_PATH: &str = "lax $.table";
@@ -56,7 +55,7 @@ impl Session {
         if let (Some(t), true) = (&only, vertices.is_empty()) {
             return Err(rule(format!("[EXTENSION] INTO PROPERTY: {t} is no vertex table of graph {}", g.name)));
         }
-        let native = g.name.ident == SYS_GRAPH;
+        let native = is_sys_graph(&g.name);
         // The algorithm runs once, its rows read by each table's MERGE.
         let _held = cx.st.ran.graph_runs.hold(cx.tx.id);
         let mut st = std::sync::Arc::clone(cx.st);
@@ -72,7 +71,7 @@ impl Session {
                     .map_or_else(|| identity_type().to_string(), |c| c.data_type.to_string()),
                 (None, false) => identity_type().to_string(),
             };
-            st = self.with_column(StatementContext { st: &st, tx: cx.tx }, (&written(&v.table), &desc), &p.column, &typed)?;
+            st = self.with_column(StatementContext { st: &st, tx: cx.tx }, (&qualified_identifier(&v.table), &desc), &p.column, &typed)?;
             let SqlStatement::Merge(merge) = Parser::new(&vertex_merge(p, v, &keys, native))?.sql_statement()? else {
                 return Err(rule("[DESIGN] INTO PROPERTY is a MERGE"));
             };
@@ -124,7 +123,7 @@ fn vertex_merge(p: &IntoProperty, v: &ElementTableDesc, keys: &[(String, String)
     format!(
         "MERGE INTO {} AS GRAPH_ALGO_TARGET USING (SELECT {}, GRAPH_ALGO_RESULT.{} AS GRAPH_ALGO_VALUE FROM {} AS GRAPH_ALGO_RESULT{only_its}) \
          AS GRAPH_ALGO_ROWS ON {} WHEN MATCHED THEN UPDATE SET {} = GRAPH_ALGO_ROWS.GRAPH_ALGO_VALUE",
-        written(&v.table),
+        qualified_identifier(&v.table),
         picked.join(", "),
         identifier(&p.value),
         p.invocation,
