@@ -131,7 +131,7 @@ impl ObjectKind {
     ];
 
     /// Its code in protocol 1.
-    pub fn code(self) -> u8 {
+    pub const fn code(self) -> u8 {
         match self {
             ObjectKind::Scalar => 1,
             ObjectKind::Aggregate => 2,

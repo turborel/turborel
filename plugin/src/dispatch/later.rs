@@ -3,6 +3,7 @@
 //! object's trait for each of its members.
 
 use turborel::bytes::{Put, Reader};
+use turborel::plugin::manifest::ObjectKind;
 use turborel::plugin::payload::{self as p, collation, language as lang, process, quantizer, ranking, system, types};
 use turborel::plugin::values::put_values;
 use turborel::plugin::wire::rows;
@@ -14,6 +15,18 @@ use super::super::serve::Cx;
 use super::super::{Answer, PluginError};
 use super::{f64s_written, no_operation, read, written};
 
+/// The codes of the kinds answered here, as the manifest gives them.
+const RANKING: u8 = ObjectKind::Ranking.code();
+const QUANTIZER: u8 = ObjectKind::Quantizer.code();
+const COLLATION: u8 = ObjectKind::Collation.code();
+const SYSTEM_TABLE: u8 = ObjectKind::SystemTable.code();
+const XQUERY: u8 = ObjectKind::XQuery.code();
+const TYPE: u8 = ObjectKind::Type.code();
+const ENGINE: u8 = ObjectKind::Engine.code();
+const INDEX_METHOD: u8 = ObjectKind::IndexMethod.code();
+const CREDENTIALS: u8 = ObjectKind::Credentials.code();
+const DIAGNOSTICS: u8 = ObjectKind::Diagnostics.code();
+
 /// The answer of a kind from 10 to 19.
 ///
 /// # Errors
@@ -21,15 +34,15 @@ use super::{f64s_written, no_operation, read, written};
 /// As `dispatch::answer`.
 pub(super) fn answer(plugin: &mut Plugin, cx: &mut Cx<'_>, (kind, op, object): (u8, u8, &str), r: &mut Reader<'_>) -> Answer<Vec<u8>> {
     match kind {
-        10 => rank(plugin, object, op, r),
-        11 => {
+        RANKING => rank(plugin, object, op, r),
+        QUANTIZER => {
             let t = read(r, quantizer::training)?;
             let trained = find(&mut plugin.quantizers, object)?.train(&t)?;
             let mut out = Vec::new();
             quantizer::put_trained(&mut out, &trained);
             Ok(out)
         }
-        12 => {
+        COLLATION => {
             let (pad, texts) = read(r, collation::keys)?;
             let c = find(&mut plugin.collations, object)?;
             let keys = texts.iter().map(|t| c.sort_key(t, matches!(pad, Pad::Space))).collect::<Answer<Vec<_>>>()?;
@@ -37,24 +50,24 @@ pub(super) fn answer(plugin: &mut Plugin, cx: &mut Cx<'_>, (kind, op, object): (
             collation::put_answered(&mut out, &keys);
             Ok(out)
         }
-        13 => system_rows(plugin, object, r),
-        14 => {
+        SYSTEM_TABLE => system_rows(plugin, object, r),
+        XQUERY => {
             let all = read(r, rows)?;
             let f = find(&mut plugin.xquery, object)?;
             let made = all.iter().map(|row| f.call(row)).collect::<Answer<Vec<Value>>>()?;
             written(|o| put_values(o, &made))
         }
-        15 => data_type(plugin, object, op, r),
-        16 => super::stores::engine(plugin, object, op, r),
-        17 => super::stores::index(plugin, cx, object, op, r),
-        18 => {
+        TYPE => data_type(plugin, object, op, r),
+        ENGINE => super::stores::engine(plugin, object, op, r),
+        INDEX_METHOD => super::stores::index(plugin, cx, object, op, r),
+        CREDENTIALS => {
             let (user, password) = read(r, process::verifier)?;
             let v = find(&mut plugin.credentials, object)?.verifier(&user, &password)?;
             let mut out = Vec::new();
             out.put_bytes(&v);
             Ok(out)
         }
-        19 => {
+        DIAGNOSTICS => {
             let (events, dropped) = read(r, process::events)?;
             find(&mut plugin.diagnostics, object)?.events(&events, dropped)?;
             Ok(Vec::new())

@@ -73,7 +73,7 @@ impl HostKind {
 
     /// The kind's code in protocol 1, after the extensions' 1 to 19. The
     /// optimizer rule's 37 and the language's 39 sit among them.
-    pub fn code(self) -> u8 {
+    pub const fn code(self) -> u8 {
         match self {
             HostKind::Encoding => 20,
             HostKind::HashFunction => 21,

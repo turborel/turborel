@@ -9,7 +9,7 @@ mod stores;
 
 use turborel::bytes::{Put, Reader};
 use turborel::plugin::bridge::partition::{bound, put_bound, restriction};
-use turborel::plugin::manifest::{LANGUAGE_CODE, RULE_CODE};
+use turborel::plugin::manifest::{HostKind, LANGUAGE_CODE, ObjectKind, RULE_CODE};
 use turborel::plugin::payload::{self as p, strings};
 use turborel::plugin::values::{put_value, put_values, value, values};
 use turborel::plugin::wire::{put_rows, rows};
@@ -20,6 +20,20 @@ use super::objects::{Held, numbered};
 use super::registry::{Plugin, find};
 use super::serve::Cx;
 use super::{Answer, PluginError, coordinates, dense_vector};
+
+/// The codes of the kinds answered here, as the manifest gives them.
+const SCALAR: u8 = ObjectKind::Scalar.code();
+const AGGREGATE: u8 = ObjectKind::Aggregate.code();
+const TABLE: u8 = ObjectKind::Table.code();
+const PROCEDURE: u8 = ObjectKind::Procedure.code();
+const METRIC: u8 = ObjectKind::Metric.code();
+const EMBEDDING: u8 = ObjectKind::Embedding.code();
+const AUTHENTICATOR: u8 = ObjectKind::Authenticator.code();
+const TARGET: u8 = ObjectKind::Target.code();
+const PARTITION: u8 = ObjectKind::Partition.code();
+/// The lowest code of a host kind. Every code from it up is a host kind's,
+/// but the rule's and the language's.
+const FIRST_HOST: u8 = HostKind::Encoding.code();
 
 /// What a call of an operation `op` its kind does not have fails with.
 /// `kind` names the kind, as in "an aggregate".
@@ -59,22 +73,22 @@ pub(super) fn f64s_written(xs: &[f64]) -> Vec<u8> {
 pub(super) fn answer(plugin: &mut Plugin, cx: &mut Cx<'_>, (kind, op, object): (u8, u8, &str), payload: &[u8]) -> Answer<Vec<u8>> {
     let mut r = p::reader(payload);
     match kind {
-        1 => scalar(plugin, cx, object, &mut r),
-        2 => aggregate(plugin, object, op, &mut r),
-        3 => table(plugin, cx, object, op, &mut r),
-        4 => {
+        SCALAR => scalar(plugin, cx, object, &mut r),
+        AGGREGATE => aggregate(plugin, object, op, &mut r),
+        TABLE => table(plugin, cx, object, op, &mut r),
+        PROCEDURE => {
             let args = read(&mut r, values)?;
             find(&mut plugin.procedures, object)?.call(cx, &args)?;
             Ok(Vec::new())
         }
-        5 => metric(plugin, object, &mut r),
-        6 => embed(plugin, object, &mut r),
-        7 => authenticate(plugin, object, op, &mut r),
-        8 => target(find(&mut plugin.targets, object)?.as_mut(), &mut plugin.held, op, &mut r),
-        9 => partition(plugin, object, op, &mut r),
+        METRIC => metric(plugin, object, &mut r),
+        EMBEDDING => embed(plugin, object, &mut r),
+        AUTHENTICATOR => authenticate(plugin, object, op, &mut r),
+        TARGET => target(find(&mut plugin.targets, object)?.as_mut(), &mut plugin.held, op, &mut r),
+        PARTITION => partition(plugin, object, op, &mut r),
         RULE_CODE => super::rule::rewrite(plugin, cx, (op, object), &mut r),
         LANGUAGE_CODE => later::language(plugin, object, op, &mut r),
-        20.. => super::host::answer(plugin, cx, (kind, op, object), payload),
+        FIRST_HOST.. => super::host::answer(plugin, cx, (kind, op, object), payload),
         _ => later::answer(plugin, cx, (kind, op, object), &mut r),
     }
 }
