@@ -1,10 +1,10 @@
 //! \[EXTENSION\] The views of the Information Schema of node and edge
-//! tables (§4.2, RULES.md D143), each over its table of the
-//! Definition Schema (`definition/native.rs`): GRAPH_TABLES, whether each
-//! table is a node or an edge table; and CONNECTION_CONSTRAINTS, the
-//! clauses of the CONNECTION constraints of edge tables. Each shows the
-//! tables the current user, PUBLIC or an enabled role holds a privilege
-//! on, as TABLES does.
+//! tables (the property graph implementation standard's §4.2, RULES.md
+//! D143). Each is over its table of the Definition Schema
+//! (`definition/native.rs`). GRAPH_TABLES tells whether each table is a
+//! node or an edge table. CONNECTION_CONSTRAINTS shows the clauses of the
+//! CONNECTION constraints of edge tables. Each shows the tables the current
+//! user, PUBLIC or an enabled role holds a privilege on, as TABLES does.
 
 use super::SystemView;
 

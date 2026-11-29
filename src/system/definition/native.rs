@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The Definition Schema's base tables of node and edge
-//! tables (§4.2, RULES.md D143): GRAPH_TABLES, of each node or
-//! edge table, which it is; and CONNECTION_CONSTRAINTS, of each clause of
-//! each CONNECTION constraint, the node tables it joins and what a
-//! node's deletion does to the edges. Their views read them
-//! (`system/information/native.rs`).
+//! tables (the property graph implementation standard's §4.2, RULES.md
+//! D143). GRAPH_TABLES tells of each node or edge table which it is.
+//! CONNECTION_CONSTRAINTS gives, of each clause of each CONNECTION
+//! constraint, the node tables it joins and what a node's deletion does to
+//! the edges. Their views read them (`system/information/native.rs`).
 
 use std::sync::Arc;
 
@@ -24,7 +24,7 @@ fn graph_tables_columns() -> Vec<ColumnDesc> {
     Columns::of().ids("TABLE", true).data("GRAPH_TABLE_TYPE", true).done()
 }
 
-/// Each node or edge table: NODE or EDGE.
+/// Each node or edge table, as NODE or EDGE.
 fn graph_tables(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let row = |(name, kind): (&crate::catalog::QualifiedName, NativeKind)| {
@@ -48,7 +48,7 @@ fn connections_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each clause of each CONNECTION constraint, at its position, from 1:
+/// Each clause of each CONNECTION constraint, at its position from 1, with
 /// the node tables it joins, and CASCADE or NO ACTION.
 fn connections(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);

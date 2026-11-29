@@ -1,16 +1,20 @@
 //! [ISO/IEC 9075:1992 §21.3.3, §21.3.20-§21.3.22] The Definition Schema's
-//! tables of users and privileges: USERS, TABLE_PRIVILEGES,
+//! tables of users and privileges. They are USERS, TABLE_PRIVILEGES,
 //! COLUMN_PRIVILEGES and USAGE_PRIVILEGES.
 //!
-//! The privilege descriptors are those of the owners, of the grantor
-//! "_SYSTEM" [§4.26]: every privilege on a base table and on each of its
-//! columns, grantable [§11.3 GR4]; on a view, those its owner holds
-//! [X3.135-1986 §6.6 SR3b i]; those of each `<grant statement>`; and on the
-//! Information Schema, SELECT to PUBLIC, WITH GRANT OPTION, of the grantor
-//! INFORMATION_SCHEMA \[§21.1\]. A table privilege but DELETE is also one on
-//! each column [§11.3 GR4, §11.36 GR3]; INSERT, UPDATE or REFERENCES on
-//! every column is the table privilege too, there being no other record of
-//! one.
+//! The privilege descriptors are these.
+//!
+//! * Those of the owners, of the grantor "_SYSTEM" [§4.26]. On a base
+//!   table that is every privilege on it and on each of its columns,
+//!   grantable [§11.3 GR4]. On a view it is those its owner holds
+//!   [X3.135-1986 §6.6 SR3b i].
+//! * Those of each `<grant statement>`.
+//! * On the Information Schema, SELECT to PUBLIC, WITH GRANT OPTION, of the
+//!   grantor INFORMATION_SCHEMA \[§21.1\].
+//!
+//! A table privilege other than DELETE is also one on each column [§11.3
+//! GR4, §11.36 GR3]. INSERT, UPDATE or REFERENCES on every column is the
+//! table privilege too, as there is no other record of one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -25,8 +29,8 @@ use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, catalog_name, text,
 pub(super) const PUBLIC: &str = "PUBLIC";
 
 /// [ISO/IEC 9075-2:2023 §12.2] The kind of a descriptor that tells a
-/// SELECT has WITH HIERARCHY OPTION: no row of its own, but the
-/// WITH_HIERARCHY of its SELECT's.
+/// SELECT has WITH HIERARCHY OPTION. It has no row of its own, and shows
+/// as the WITH_HIERARCHY of its SELECT's row.
 const HIERARCHY: &str = "SELECT WITH HIERARCHY OPTION";
 
 /// The tables.
@@ -39,15 +43,15 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     ]
 }
 
-/// A privilege descriptor: its grantor, grantee, table, privilege, and
-/// column if it is a column privilege's.
+/// A privilege descriptor. It holds the grantor, grantee, table,
+/// privilege, and the column if it is a column privilege.
 pub(super) type Descriptor = (String, String, QualifiedName, &'static str, Option<String>);
 
 /// Every privilege descriptor, each once, and whether it is grantable.
 ///
 /// # Errors
 ///
-/// A view of the Information Schema does not bind: a defect.
+/// A view of the Information Schema does not bind, which is a defect.
 pub(super) fn descriptors(seen: &Seen<'_>) -> Result<BTreeMap<Descriptor, bool>> {
     let catalog = &*seen.state.catalog;
     let mut all = BTreeMap::new();
@@ -62,8 +66,8 @@ pub(super) fn descriptors(seen: &Seen<'_>) -> Result<BTreeMap<Descriptor, bool>>
         let schema_owner = owner_of(catalog, &o.name.auth);
         let (held, grantable) = applicable(catalog, sole(catalog, schema_owner), &o.name);
         add(&mut all, (SYSTEM_GRANTOR, schema_owner, &o), (&held, &grantable));
-        // One grantor's privileges to one grantee taken together: UPDATE
-        // on every column, on some grantable, is UPDATE on the table.
+        // One grantor's privileges to one grantee are taken together. So
+        // UPDATE on every column, grantable on some, is UPDATE on the table.
         let mut pairs: BTreeMap<(&str, &str), (Actions, Actions)> = BTreeMap::new();
         for p in catalog.privileges(&o.name) {
             let (pair_held, pair_given) = pairs.entry((&p.grantor, p.grantee.as_deref().unwrap_or(PUBLIC))).or_default();
@@ -122,9 +126,9 @@ fn users_columns() -> Vec<ColumnDesc> {
     Columns::of().id("USER_NAME", true).done()
 }
 
-/// Every `<authorization identifier>` known: of each schema's owner, and
-/// each grantor and grantee, "_SYSTEM" and PUBLIC among them, and each
-/// role [ISO/IEC 9075-2:2023 §4.42.3], in order.
+/// Every `<authorization identifier>` known, in order. They are each
+/// schema's owner, each grantor and grantee, "_SYSTEM" and PUBLIC among
+/// them, and each role [ISO/IEC 9075-2:2023 §4.42.3].
 fn users(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let mut known: BTreeSet<String> = schemas(seen).into_iter().collect();
     known.extend([SYSTEM_GRANTOR.to_owned(), PUBLIC.to_owned()]);
@@ -148,7 +152,7 @@ fn table_privileges_columns() -> Vec<ColumnDesc> {
     columns.data("IS_GRANTABLE", true).data("WITH_HIERARCHY", true).done()
 }
 
-/// Each table privilege descriptor, a SELECT's WITH_HIERARCHY YES if it
+/// Each table privilege descriptor. A SELECT's WITH_HIERARCHY is YES if it
 /// has WITH HIERARCHY OPTION [ISO/IEC 9075-2:2023 §12.2].
 fn table_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
@@ -196,13 +200,18 @@ fn usage_privileges_columns() -> Vec<ColumnDesc> {
     Columns::of().id("GRANTOR", true).id("GRANTEE", true).ids("OBJECT", true).id("OBJECT_TYPE", true).data("IS_GRANTABLE", true).done()
 }
 
-/// USAGE on the character set and collation SQL_TEXT (`definition::usage`);
-/// on each domain, its owner's, grantable as [§11.21 GR4] says
-/// (`State::owner_grantable`), and each granted; on each collation, its
-/// owner's [ISO/IEC 9075-2:2023 §11.43 GR2], and each granted; and on each
-/// sequence generator, its owner's, grantable [§11.72 GR2], and each
-/// granted; and on each registered XML Schema
-/// (`definition/xml_schemas.rs`) and registered XQuery module.
+/// The USAGE privileges.
+///
+/// * USAGE on the character set and collation SQL_TEXT
+///   (`definition::usage`), and on each built-in collation, is PUBLIC's.
+/// * On each collation it is its owner's [ISO/IEC 9075-2:2023 §11.43 GR2],
+///   and each granted.
+/// * On each sequence generator it is its owner's, grantable [ISO/IEC
+///   9075-2:2023 §11.72 GR2], and each granted.
+/// * On each domain it is its owner's, grantable as [ISO/IEC 9075:1992
+///   §11.21 GR4] says (`State::owner_grantable`), and each granted.
+/// * It is also on each registered XML Schema (`definition/xml_schemas.rs`)
+///   and registered XQuery module.
 ///
 /// # Errors
 ///
@@ -220,7 +229,7 @@ fn usage_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     };
     let collation =
         |name: &QualifiedName, grantor: &str, grantee: &str, grantable: bool| object((name, "COLLATION"), grantor, grantee, grantable);
-    // The built-ins, as SQL_TEXT, PUBLIC's.
+    // USAGE on the built-in collations is PUBLIC's, as on SQL_TEXT.
     for name in seen.state.collations.keys().filter(|n| **n != sql_text().ident) {
         let built = QualifiedName { auth: sql_text().auth, ident: name.clone() };
         rows.push(collation(&built, SYSTEM_GRANTOR, PUBLIC, false));
@@ -250,9 +259,9 @@ fn usage_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
 /// (RULES.md D106), the words that name one in GRANT.
 const XQUERY_MODULE_OBJECT: &str = "XQUERY MODULE";
 
-/// \[EXTENSION\] The rows of USAGE_PRIVILEGES of registered XQuery
-/// modules: on each, its schema's owner's, of "_SYSTEM", grantable, and
-/// each granted, as of a registered XML Schema.
+/// \[EXTENSION\] The rows of USAGE_PRIVILEGES of registered XQuery modules.
+/// USAGE on each is its schema's owner's, of "_SYSTEM", grantable, and each
+/// granted, as on a registered XML Schema.
 fn xquery_module_usage(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let row = |name: &QualifiedName, (grantor, grantee): (&str, &str), grantable: bool| -> Row {

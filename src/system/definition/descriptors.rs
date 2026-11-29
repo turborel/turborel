@@ -2,7 +2,7 @@
 //! DATA_TYPE_DESCRIPTOR has one row for each domain and one for each
 //! column of each table that is of no domain. ELEMENT_TYPES and FIELDS,
 //! the tables ISO/IEC 9075-11 names so, have one row for each descriptor
-//! subordinate to one of those [ISO/IEC 9075-2:2023 §4.10.2, §4.12.1],
+//! subordinate to one of those [ISO/IEC 9075-2:2023 §4.10, §4.12.1],
 //! or to a user-defined type's source type, attribute or method's type or
 //! a routine's parameter or result type (`definition/user_types.rs`,
 //! `definition/structured.rs`, `definition/routines.rs`). ELEMENT_TYPES
@@ -13,12 +13,13 @@
 //! Each descriptor's DTD_IDENTIFIER is unique among those of its object,
 //! and implementation-dependent. A column's is its ordinal position and a
 //! domain's is 1. The one subordinate to the descriptor of identifier D
-//! is D, a full stop, then the field's ordinal position, or 1 of an
-//! element type or a referenced type. DATA_TYPE_DESCRIPTOR keys its rows by object and column,
-//! which a subordinate descriptor shares with the one it is subordinate
-//! to, so each row of ELEMENT_TYPES and FIELDS holds its descriptor's
-//! columns itself. A field or element type of a character string is of
-//! the collation of its character set, SQL_TEXT, as none is named for it.
+//! is D, a full stop, then the field's ordinal position, or 1 for an
+//! element type or a referenced type. DATA_TYPE_DESCRIPTOR keys its rows
+//! by object and column, which a subordinate descriptor shares with the one
+//! it is subordinate to. So each row of ELEMENT_TYPES and FIELDS holds its
+//! descriptor's columns itself. A field or element type of a character
+//! string is of the collation of its character set, SQL_TEXT, as none is
+//! named for it.
 //!
 //! Every descriptor ends with the columns ISO/IEC 9075-14:2006 draft §21.1
 //! adds, an XML type's modifiers and XML Schema (`xml`), the latter as
@@ -43,7 +44,8 @@ use crate::value::{DataType, Value};
 const DOMAIN_DTD: &str = "1";
 
 /// [ISO/IEC 9075-14:2006 draft §21.1] How many columns name an XML type's
-/// XML Schema: XML_SCHEMA_CATALOG, _SCHEMA, _NAME, _NAMESPACE and _ELEMENT.
+/// XML Schema. They are XML_SCHEMA_CATALOG, _SCHEMA, _NAME, _NAMESPACE and
+/// _ELEMENT.
 const XML_SCHEMA_COLUMNS: usize = 5;
 
 /// The tables.
@@ -60,18 +62,18 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
 /// (`described`).
 pub(super) const DESCRIBED: usize = 26;
 
-/// Then the columns of a descriptor, from DATA_TYPE on: an interval type's
-/// fields and leading precision, a user-defined type's name [ISO/IEC
-/// 9075-2:2023 §4.9.2] and a reference type's scope [§4.11], as ISO/IEC
-/// 9075-11:2006 draft §6.21 orders them, then an XML
-/// type's modifiers and XML Schema, which ISO/IEC 9075-14:2006 draft §21.1
-/// adds.
+/// Then the columns of a descriptor, from DATA_TYPE on. They include an
+/// interval type's fields and leading precision, a user-defined type's
+/// name [ISO/IEC 9075-2:2023 §4.9.7] and a reference type's scope [§4.11],
+/// as ISO/IEC 9075-11:2006 draft §6.21 orders them. Then come an XML type's
+/// modifiers and XML Schema, which ISO/IEC 9075-14:2006 draft §21.1 adds.
 pub(super) fn described(columns: Columns) -> Columns {
     described_as(columns, true)
 }
 
-/// Then the columns of a descriptor, as `described` gives them, DATA_TYPE
-/// NOT NULL if `not_null`: of a row that may describe no data type.
+/// Then the columns of a descriptor, as `described` gives them, with
+/// DATA_TYPE NOT NULL if `not_null`. A row that may describe no data type
+/// passes false.
 pub(super) fn described_as(columns: Columns, not_null: bool) -> Columns {
     columns
         .data("DATA_TYPE", not_null)
@@ -90,9 +92,10 @@ pub(super) fn described_as(columns: Columns, not_null: bool) -> Columns {
         .data("XML_PRIMARY_MODIFIER", false)
         .data("XML_SECONDARY_MODIFIER", false)
         .ids("XML_SCHEMA", false)
-        // [ISO/IEC 9075-14:2006 draft §20.2, §20.1] Of the domains URI and
-        // NCNAME, CHARACTER VARYING(L), L implementation-defined: here
-        // CHARACTER_DATA's, the longest character string.
+        // [ISO/IEC 9075-14:2006 draft §20.2, §20.1] These are of the
+        // domains URI and NCNAME, CHARACTER VARYING(L) with L
+        // implementation-defined. Here L is CHARACTER_DATA's, the length of
+        // the longest character string.
         .data("XML_SCHEMA_NAMESPACE", false)
         .data("XML_SCHEMA_ELEMENT", false)
 }
@@ -138,7 +141,7 @@ struct Top {
 ///
 /// # Errors
 ///
-/// A view of the Information Schema does not bind: a defect.
+/// A view of the Information Schema does not bind, which is a defect.
 fn tops(seen: &Seen<'_>) -> Result<Vec<Top>> {
     let domains = seen.state.catalog.domains().into_iter().map(|d| Top {
         object: d.name.clone(),
@@ -175,9 +178,9 @@ fn data_types(seen: &Seen<'_>) -> Result<Vec<Row>> {
     Ok(tops(seen)?.into_iter().map(row).collect())
 }
 
-/// What a descriptor subordinate to another describes: an array type's
-/// element type, a row type's field of a name and an ordinal position, or
-/// a reference type's referenced type.
+/// What a descriptor subordinate to another describes. That is an array
+/// type's element type, a row type's field of a name and an ordinal
+/// position, or a reference type's referenced type.
 #[derive(Clone, Copy)]
 enum Part<'a> {
     Element,
@@ -213,8 +216,8 @@ fn parts(t: &DataType) -> Vec<(Part<'_>, DataType)> {
 }
 
 /// The descriptors subordinate to that of `t`, of identifier `dtd`, each
-/// with its own identifier and then those subordinate to it: of `kind`'s
-/// table, its rows. Each row begins with `head`, the object's name and
+/// with its own identifier and then those subordinate to it, as the rows
+/// of `kind`'s table. Each row begins with `head`, the object's name and
 /// type. Types nest at most `MAX_TYPE_NESTING` deep, so `depth` does too
 /// (RULES.md R-CF-6).
 fn subordinates(t: &DataType, (dtd, depth): (&str, usize), head: &[Value], kind: Nested, out: &mut Vec<Row>) {
@@ -277,10 +280,10 @@ fn referenced(seen: &Seen<'_>) -> Result<Vec<Row>> {
 }
 
 /// [§21.3.5 Description 3] The data type `t`, from DATA_TYPE on, as its
-/// kind describes it (`SqlType::descriptor`): a character string's
-/// collation `named`, else the character set's, SQL_TEXT; a user-defined
-/// type's name; a reference type's scope, the table's name [ISO/IEC
-/// 9075-11:2006 draft §6.21].
+/// kind describes it (`SqlType::descriptor`). A character string has the
+/// collation `named`, or else the character set's, SQL_TEXT. A
+/// user-defined type has its name, and a reference type its scope, the
+/// table's name [ISO/IEC 9075-11:2006 draft §6.21].
 pub(super) fn data_type(catalog: &Value, t: &DataType, named: Option<&QualifiedName>) -> Vec<Value> {
     let d = t.kind().descriptor(t);
     let optional = |n: Option<u32>| n.map_or(Value::Null, |n| number(usize::try_from(n).unwrap_or(usize::MAX)));
@@ -300,11 +303,11 @@ pub(super) fn data_type(catalog: &Value, t: &DataType, named: Option<&QualifiedN
     [head, collation, tail, user_defined, scope, xml(catalog, d.xml, d.xml_schema.as_ref())].concat()
 }
 
-/// [ISO/IEC 9075-11:2006 draft §6.21 Description 8, 9] Of an interval
-/// type, INTERVAL_TYPE, its `<interval qualifier>`'s fields as the
-/// draft's check constraint names them, `YEAR TO MONTH` or `DAY`, and
-/// INTERVAL_PRECISION, its interval leading field precision; of another
-/// type, each null.
+/// [ISO/IEC 9075-11:2006 draft §6.21 Description 8, 9] INTERVAL_TYPE and
+/// INTERVAL_PRECISION. Of an interval type, INTERVAL_TYPE is its `<interval
+/// qualifier>`'s fields as the draft's check constraint names them, `YEAR
+/// TO MONTH` or `DAY`, and INTERVAL_PRECISION is its interval leading
+/// field precision. Of another type, each is null.
 fn interval(t: &DataType) -> [Value; 2] {
     let DataType::Interval(q) = t else { return [Value::Null, Value::Null] };
     let fields =
@@ -312,12 +315,12 @@ fn interval(t: &DataType) -> [Value; 2] {
     [text(&fields), number(usize::from(q.leading))]
 }
 
-/// [ISO/IEC 9075-14:2006 draft §21.1 Description 1] Of an XML type, its
-/// primary and secondary modifiers, the secondary null of SEQUENCE; then,
-/// of one of XMLSCHEMA, its registered XML Schema's catalog, `catalog`,
-/// schema and name, and its XML namespace and element if it has them,
-/// else null \[1a iii 1\]; of another, each null \[1a iii 2\]. Of another
-/// type, each null \[1b\].
+/// [ISO/IEC 9075-14:2006 draft §21.1 Description 1] The XML columns. An XML
+/// type has its primary and secondary modifiers, the secondary null of
+/// SEQUENCE. One of XMLSCHEMA then has its registered XML Schema's catalog,
+/// `catalog`, schema and name, and its XML namespace and element if it has
+/// them, or else null \[1a iii 1\]. Another XML type has each null \[1a iii
+/// 2\]. Any other type has each null \[1b\].
 fn xml(catalog: &Value, modifiers: Option<(&str, Option<&str>)>, schema: Option<&XmlSchemaNamed>) -> Vec<Value> {
     let (primary, secondary) = modifiers.map_or((Value::Null, Value::Null), |(p, s)| (text(p), s.map_or(Value::Null, text)));
     let optional = |v: Option<&String>| v.map_or(Value::Null, |v| text(v));
@@ -332,10 +335,10 @@ fn xml(catalog: &Value, modifiers: Option<(&str, Option<&str>)>, schema: Option<
 mod tests {
     use super::*;
 
-    /// Verifies: [ISO/IEC 9075-14:2006 draft §21.1 Description 1a iii]:
-    /// an XML type of XMLSCHEMA shows its registered XML Schema's catalog,
+    /// Verifies: [ISO/IEC 9075-14:2006 draft §21.1 Description 1a iii] An
+    /// XML type of XMLSCHEMA shows its registered XML Schema's catalog,
     /// schema and name, and its namespace and element, null if it names
-    /// neither; one of another secondary modifier, and a type not XML,
+    /// neither. One of another secondary modifier, and a type not XML, show
     /// none.
     #[test]
     fn an_xml_types_registered_xml_schema_is_shown() {

@@ -1,21 +1,21 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.STATEMENT_STATISTICS
-//! (RULES.md D521): the statements run since the database was opened, by
-//! normalized text (`statements/text.rs`) and user, each with its calls,
-//! their time, the most one took, its rows, the rows it read and the bytes
-//! it spilled, and its last run.
+//! (RULES.md D521) shows the statements run since the database was opened,
+//! by normalized text (`statements/text.rs`) and user. A row gives the
+//! calls, their time, the most one took, the rows, the rows read, the bytes
+//! spilled, and the last run.
 //!
 //! Each session tallies its own (`txn/stop/activity/tallies.rs`), so a
 //! statement's end takes no lock another session takes. The database
-//! lists each session's tallies once it first tallies, and keeps those of
+//! lists each session's tallies once it first tallies. It keeps those of
 //! sessions ended, merged, until the table is read. STATEMENTS.KEPT bounds
-//! each session's and the merged: a new one past them takes the place of
-//! the one called least. 0 keeps none, and setting it to 0 forgets every
-//! tally, which is how they are reset.
+//! each session's tallies and the merged ones. Past the bound a new
+//! statement takes the place of the one called least. 0 keeps none, and
+//! setting it to 0 forgets every tally, which is how they are reset.
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
-//! created (`Seen::may_monitor`, RULES.md D520), see every text; any other
-//! user sees each row, the texts of others' as the null value, as VIEWS
-//! hides the definitions of others' views.
+//! created (`Seen::may_monitor`, RULES.md D520), see every text. Any other
+//! user sees each row, but the texts of others' statements as the null
+//! value, as VIEWS hides the definitions of others' views.
 
 mod text;
 
@@ -64,7 +64,7 @@ impl Default for Statements {
 }
 
 impl Statements {
-    /// How many tallies each session and the merged keep; 0 for none.
+    /// How many tallies each session and the merged keep, 0 for none.
     pub fn kept(&self) -> usize {
         self.kept.load(Ordering::Relaxed)
     }
@@ -128,8 +128,8 @@ impl Configurable for Statements {
     fn configure(&self, settings: &Settings) {
         let Some(key) = settings.key(KEPT) else { return };
         let kept = settings.count(key);
-        // Told after every change of any setting: only a change of this
-        // one to 0 forgets them.
+        // This is told after every change of any setting. Only a change of
+        // this one to 0 forgets the tallies.
         let before = self.kept.swap(kept, Ordering::Relaxed);
         if kept == 0 && before != 0 {
             self.clear();

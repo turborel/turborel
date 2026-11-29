@@ -1,17 +1,18 @@
-//! [ISO/IEC 9075-11:2006 draft §5.77] The short name views: the
+//! [ISO/IEC 9075-11:2006 draft §5.77] The short name views. They are the
 //! Information Schema's views again, under names and with columns of
 //! identifiers short enough for an SQL-implementation without Feature F391,
 //! "Long identifiers" [§4.2]. Each reads its view of the Information Schema
-//! as the draft defines it, as a user's query would, so it shows the rows
-//! that view shows the user. With them what ISO/IEC 9075-4:2006 draft
-//! §18.8 and ISO/IEC 9075-14:2006 draft §20.15 add: MODULE_COL_USAGE and
-//! MODULES_S; the columns of an XML type in each view that describes a
-//! data type; and XML_SCHEMAS_S, XML_SCH_NSPACES_S and XML_SCH_ELEMENTS_S.
+//! as the draft defines it, as a user's query would. So it shows the rows
+//! that view shows the user. ISO/IEC 9075-4:2006 draft §18.8 and ISO/IEC
+//! 9075-14:2006 draft §20.15 add more, and they are here too. They are
+//! MODULE_COL_USAGE and MODULES_S, the columns of an XML type in each view
+//! that describes a data type, and XML_SCHEMAS_S, XML_SCH_NSPACES_S and
+//! XML_SCH_ELEMENTS_S.
 //!
-//! The draft gives each a `<view column list>`; here each column is named
-//! by an `<as clause>` instead, which names it as the list would
-//! [ISO/IEC 9075:1992 §7.9 SR9a, §11.19 GR1]. Each slip of the draft corrected is noted
-//! at its view.
+//! The draft gives each view a `<view column list>`. Here each column is
+//! named by an `<as clause>` instead, which names it as the list would
+//! [ISO/IEC 9075:1992 §7.9 SR9a, §11.19 GR1]. Each slip of the draft
+//! corrected is noted at its view.
 
 mod composites;
 mod conformance;
@@ -57,7 +58,7 @@ const VIEWS: &[SystemView] = &[
            SQL_PATH
     FROM INFORMATION_SCHEMA.SCHEMATA",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] DOMAINS_S; with the XML columns,
+    // [ISO/IEC 9075-11:2006 draft §5.77] DOMAINS_S, with the XML columns
     // of the view ISO/IEC 9075-14:2006 draft §20.15 calls DOMAIN_S.
     SystemView {
         name: "DOMAINS_S",
@@ -88,7 +89,7 @@ const VIEWS: &[SystemView] = &[
            IS_INSERTABLE_INTO, IS_TYPED, COMMIT_ACTION
     FROM INFORMATION_SCHEMA.TABLES",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] COLUMNS_S; with the XML columns,
+    // [ISO/IEC 9075-11:2006 draft §5.77] COLUMNS_S, with the XML columns
     // of the view ISO/IEC 9075-14:2006 draft §20.15 calls COLUMN_S.
     SystemView {
         name: "COLUMNS_S",
@@ -126,8 +127,8 @@ const VIEWS: &[SystemView] = &[
            MATCH_OPTION, UPDATE_RULE, DELETE_RULE
     FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] KEY_COLUMN_USAGE_S. Corrected: the
-    // space after the draft's "INFORMATION_SCHEMA." taken out.
+    // [ISO/IEC 9075-11:2006 draft §5.77] KEY_COLUMN_USAGE_S, corrected. The
+    // space after the draft's `INFORMATION_SCHEMA.` is taken out.
     SystemView {
         name: "KEY_COLUMN_USAGE_S",
         query: r"SELECT CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME,

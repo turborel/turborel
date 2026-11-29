@@ -53,7 +53,7 @@ fn sequences(seen: &Seen<'_>) -> Vec<Row> {
         .collect()
 }
 
-/// [EXTENSION] `columns` and the columns of a column's identity and
+/// \[EXTENSION\] `columns` and the columns of a column's identity and
 /// generation [ISO/IEC 9075-2:2023 §4.17.12, §4.17.13], as ISO/IEC
 /// 9075-11 names them.
 pub(super) fn generation_columns(columns: Columns) -> Columns {
@@ -69,10 +69,10 @@ pub(super) fn generation_columns(columns: Columns) -> Columns {
         .data("GENERATION_EXPRESSION", false)
 }
 
-/// The values of `generation_columns` of column `c`: of an identity
-/// column, ALWAYS or BY DEFAULT and its generator's options, each as text;
-/// of a generated column, ALWAYS and its generation expression as written;
-/// else NEVER.
+/// The values of `generation_columns` of column `c`. An identity column
+/// has ALWAYS or BY DEFAULT and its generator's options, each as text. A
+/// generated column has ALWAYS and its generation expression as written.
+/// Any other column has NEVER.
 pub(super) fn generation_values(c: &ColumnDesc) -> Vec<Value> {
     let identity = match c.identity() {
         Some(i) => {

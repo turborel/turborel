@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! roles: ADMIN_ROLE_AUTHS, ROLE_ROUT_GRANTS and ROL_TAB_METH_GRNTS,
+//! roles. They are ADMIN_ROLE_AUTHS, ROLE_ROUT_GRANTS and ROL_TAB_METH_GRNTS,
 //! which a Conformance Rule of the draft calls ROLE_TAB_METH_GRNTS.
 
 use super::SystemView;

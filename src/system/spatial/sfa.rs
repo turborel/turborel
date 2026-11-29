@@ -1,30 +1,31 @@
 //! [OGC 06-104r4 §7.1] The geometry columns and spatial reference systems
 //! tables of Simple feature access, SQL option, in its "SQL with Geometry
-//! Types" environment: GEOMETRY_COLUMNS and SPATIAL_REF_SYS, each a view
-//! of the schema SF_INFORMTN_SCHEMA, as §7.1.1 lets them be, of what
-//! SQL/MM's Spatial Definition Schema holds (RULES.md D136).
+//! Types" environment. They are GEOMETRY_COLUMNS and SPATIAL_REF_SYS. Each
+//! is a view of the schema SF_INFORMTN_SCHEMA, as §7.1.1 lets them be, of
+//! what SQL/MM's Spatial Definition Schema holds (RULES.md D136).
 //!
 //! * SPATIAL_REF_SYS [§7.1.2.2] is each system supplied or defined
 //!   (ST_DEFINESRS) under the columns §7.1.2.2 names.
 //! * GEOMETRY_COLUMNS [§7.1.3.2] lists each column of a geometry type
-//!   that INFORMATION_SCHEMA.COLUMNS shows its user, of a table or view,
-//!   from the base table SF_GEOMETRY_COLUMNS of ST_DEFINITION_SCHEMA. Its
-//!   feature table is its geometry table [§7.1.3.3 c]; its STORAGE_TYPE
-//!   and MAX_PPR are null, of no normalized storage [§7.1.3.3 d, h]. Its
-//!   SRID is that of the system the column is registered with
-//!   (ST_REGISTERGEOMETRYCOLUMN), else the one its type names,
-//!   `POINT(4326)` say, else 0, SQL/MM's unspecified system, which no
-//!   row of SPATIAL_REF_SYS describes. COORD_DIMENSION is 3 in a
-//!   geocentric system, else 2; GEOMETRY_TYPE the code of Table 4, or
-//!   of Part 1's Table 7 [OGC 06-103r4 §8.2.3] it is a subset of, of the
-//!   column's declared type, with 1000 of z in three coordinate
-//!   dimensions; null of a type neither table codes.
+//!   that INFORMATION_SCHEMA.COLUMNS shows its user, of a table or view.
+//!   It reads the base table SF_GEOMETRY_COLUMNS of ST_DEFINITION_SCHEMA.
+//!   Its feature table is its geometry table [§7.1.3.3 c]. Its STORAGE_TYPE
+//!   and MAX_PPR are null, because no storage is normalized [§7.1.3.3 d,
+//!   h]. Its SRID is that of the system the column is registered with
+//!   (ST_REGISTERGEOMETRYCOLUMN). Failing that it is the one its type
+//!   names, `POINT(4326)` say, and failing that 0. That is SQL/MM's
+//!   unspecified system, which no row of SPATIAL_REF_SYS describes.
+//!   COORD_DIMENSION is 3 in a geocentric system and 2 in any other.
+//!   GEOMETRY_TYPE is the code of the column's declared type in Table 4,
+//!   or in Part 1's Table 7 [OGC 06-103r4 §8.2.3] of which it is a subset.
+//!   It adds 1000 for z in three coordinate dimensions. It is null for a
+//!   type neither table codes.
 //!
 //! ANNOTATION_TEXT_METADATA [§6.2.9.2 Table 3] lists each column of type
 //! ANNOTATION_TEXT [§7.2.20] the same way, from the base table
-//! SF_ANNOTATION_TEXT_METADATA. Its defaults are null: no map base scale,
-//! expression or attributes is kept beside a column, each text value
-//! holding its own.
+//! SF_ANNOTATION_TEXT_METADATA. Its defaults are null. No map base scale,
+//! expression or attributes are kept beside a column, because each text
+//! value holds its own.
 //!
 //! An unqualified name of a view that no table of the default
 //! schema has names it (`binder/from.rs`), as a client of Simple feature
@@ -42,7 +43,7 @@ pub const SF_INFORMTN_SCHEMA: &str = "SF_INFORMTN_SCHEMA";
 /// The base table GEOMETRY_COLUMNS reads.
 const BASE: &str = "SF_GEOMETRY_COLUMNS";
 /// The key word a geocentric system's well-known text begins with, its
-/// `<geocentric cs>` [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.8].
+/// `<geocentric cs>` [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.9].
 const GEOCENTRIC: &str = "GEOCCS";
 /// COORD_DIMENSION of a geocentric system.
 const THREE_DIMENSIONS: i64 = 3;
@@ -132,7 +133,7 @@ fn row(seen: &Seen<'_>, (catalog, name): (&Value, &QualifiedName), c: &ColumnDes
 }
 
 /// Whether the system of identifier `srid`, supplied or defined, is
-/// geocentric: its text a `<geocentric cs>`.
+/// geocentric, its text a `<geocentric cs>`.
 fn geocentric(seen: &Seen<'_>, srid: i32) -> bool {
     let supplied = SRS_SEED.iter().find(|s| s.id == srid).map(|s| s.definition.as_str());
     let defined = || seen.state.catalog.spatial().systems().iter().find(|s| s.id == srid).map(|s| s.definition.as_str());

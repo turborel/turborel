@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! what this implementation supports: SQL_IMPL_INFO and SQL_SIZING_PROFS.
-//! The draft defines none of SQL_FEATURES, SQL_PACKAGES, SQL_PARTS or
-//! SQL_SIZING.
+//! what this implementation supports, SQL_IMPL_INFO and SQL_SIZING_PROFS.
+//! The draft defines no short name view of SQL_FEATURES, SQL_PACKAGES,
+//! SQL_PARTS or SQL_SIZING.
 
 use super::SystemView;
 

@@ -1,12 +1,17 @@
 //! The views of the Information Schema of SQL-server modules [ISO/IEC
-//! 9075-4:2006 draft §18.1 to §18.4, §18.6] (Feature P003): MODULES, each
-//! module the current user or an enabled role holds EXECUTE on, its
-//! definition shown to the owner of its schema alone; MODULE_PRIVILEGES and
-//! ROLE_MODULE_GRANTS, each privilege on one granted or granted by them, or
-//! an enabled role; and MODULE_TABLE_USAGE and MODULE_COLUMN_USAGE, the
-//! tables and columns of the schemas they own that modules reference. Each
-//! reads its table of the Definition Schema (`definition/modules.rs`), as
-//! the draft defines it.
+//! 9075-4:2006 draft §18.1 to §18.4, §18.6] (Feature P003). Each reads its
+//! table of the Definition Schema (`definition/modules.rs`), as the draft
+//! defines it.
+//!
+//! * MODULES shows each module on which the current user, PUBLIC or an
+//!   enabled role holds EXECUTE. Its definition is shown to the owner of
+//!   its schema alone.
+//! * MODULE_PRIVILEGES shows each privilege on a module granted to or by
+//!   the current user, PUBLIC or an enabled role. ROLE_MODULE_GRANTS shows
+//!   those granted to or by an enabled role.
+//! * MODULE_TABLE_USAGE and MODULE_COLUMN_USAGE show the tables and
+//!   columns that modules reference, of the schemas the user or an enabled
+//!   role owns.
 //!
 //! Two slips of the draft are corrected. MODULES shows CREATED and
 //! LAST_ALTERED as MODULE_CREATED and MODULE_LAST_ALTERED, the names its

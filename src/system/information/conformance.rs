@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-11:2006 draft §5.52 to §5.57] The views of what this
-//! implementation supports: SQL_FEATURES, SQL_IMPLEMENTATION_INFO,
+//! implementation supports. They are SQL_FEATURES, SQL_IMPLEMENTATION_INFO,
 //! SQL_PACKAGES, SQL_PARTS, SQL_SIZING and SQL_SIZING_PROFILES, as the
 //! draft defines them, over the Definition Schema's tables of them
 //! (`definition/conformance.rs`). Their short name views, SQL_IMPL_INFO

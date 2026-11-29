@@ -1,25 +1,26 @@
 //! \[EXTENSION\] INFORMATION_SCHEMA.GRAPH_ALGO_RUNS, of the graph
-//! standard's §20 (RULES.md D145): the latest runs of the
-//! functions of GRAPH_ALGO, each its number, algorithm, arguments, user,
+//! standard's §20 (RULES.md D145), shows the latest runs of the functions
+//! of GRAPH_ALGO. A row gives a run's number, algorithm, arguments, user,
 //! start and time taken, its graph's vertices and edges, its rows, its
 //! threads and how it ended. The log is the database's, in memory, of the
-//! latest `KEPT` runs: the database's owner sees them all, any other user
-//! their own.
+//! latest `KEPT` runs. The database's owner sees them all, and any other
+//! user sees their own.
 //!
-//! It holds too the result of a run a statement reads more than once: an
-//! INTO PROPERTY of a property graph, whose MERGE of each vertex table
-//! reads one invocation. While the statement holds its transaction's
-//! place (`GraphRuns::hold`), the first run's rows are kept and the others
-//! read them, so the algorithm runs once and is noted once.
+//! The log also holds the result of a run a statement reads more than
+//! once. An INTO PROPERTY of a property graph is one, because its MERGE of
+//! each vertex table reads one invocation. While the statement holds its
+//! transaction's place (`GraphRuns::hold`), the first run's rows are kept
+//! and the others read them. So the algorithm runs once and is noted once.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{Seen, SystemTable, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
+use crate::sync::lock_builtin;
 use crate::txn::TxId;
 use crate::value::datetime::Moment;
 use crate::value::datetime::utc_of_unix;
@@ -29,7 +30,7 @@ use crate::value::{BIGINT_PRECISION, DataType, Datetime, Decimal, Spelled, Value
 pub const KEPT: usize = 1_000;
 /// \[DESIGN\] The longest text of a run's arguments or message shown.
 const TEXT_LENGTH: u32 = 1024;
-/// The longest STATUS, FAILED.
+/// The longest STATUS, which is FAILED.
 const STATUS_LENGTH: u32 = 6;
 /// The digits of the seconds' fraction of STARTED.
 const PRECISION: u8 = 6;
@@ -103,7 +104,7 @@ pub struct GraphRuns {
 type HeldRows = (String, Arc<Vec<Row>>);
 
 /// \[EXTENSION\] A statement's hold of the results of transaction `tx`'s
-/// runs: given up as it drops.
+/// runs. It is given up as it drops.
 pub struct Held {
     runs: Arc<GraphRuns>,
     tx: TxId,
@@ -111,7 +112,7 @@ pub struct Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        self.runs.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.tx);
+        lock_builtin(&self.runs.held).remove(&self.tx);
     }
 }
 
@@ -119,7 +120,7 @@ impl GraphRuns {
     /// Notes `run`, numbered after the last, the oldest dropped past
     /// `KEPT`.
     pub fn note(&self, mut run: GraphRun) {
-        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = lock_builtin(&self.log);
         log.0 = log.0.saturating_add(1);
         run.id = log.0;
         if log.1.len() >= KEPT {
@@ -128,23 +129,24 @@ impl GraphRuns {
         log.1.push_back(run);
     }
 
-    /// A hold of the results of `tx`'s runs until it drops: the first
-    /// run's rows kept, each run after of the same invocation given them.
+    /// A hold of the results of `tx`'s runs until it drops. The first
+    /// run's rows are kept, and each later run of the same invocation is
+    /// given them.
     pub fn hold(self: &Arc<Self>, tx: TxId) -> Held {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner).insert(tx, None);
+        lock_builtin(&self.held).insert(tx, None);
         Held { runs: Arc::clone(self), tx }
     }
 
     /// The rows held of `tx`'s invocation `call`, if they are.
     pub fn held(&self, tx: TxId, call: &str) -> Option<Arc<Vec<Row>>> {
-        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = lock_builtin(&self.held);
         held.get(&tx).and_then(Option::as_ref).filter(|(c, _)| c == call).map(|(_, rows)| Arc::clone(rows))
     }
 
     /// Keeps `rows`, of `tx`'s invocation `call`, if a hold of `tx`'s has
     /// none yet.
     pub fn keep(&self, tx: TxId, call: &str, rows: &[Row]) {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock_builtin(&self.held);
         if let Some(slot @ None) = held.get_mut(&tx) {
             *slot = Some((call.to_owned(), Arc::new(rows.to_vec())));
         }
@@ -152,7 +154,7 @@ impl GraphRuns {
 
     /// The runs kept, oldest first.
     pub fn runs(&self) -> Vec<GraphRun> {
-        self.log.lock().unwrap_or_else(PoisonError::into_inner).1.iter().cloned().collect()
+        lock_builtin(&self.log).1.iter().cloned().collect()
     }
 }
 

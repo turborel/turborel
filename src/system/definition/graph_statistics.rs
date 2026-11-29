@@ -1,14 +1,19 @@
 //! \[EXTENSION\] The Definition Schema's table GRAPH_STATISTICS (RULES.md
-//! D151): of each property graph, the statistics its planner reads
-//! (`stats/graph.rs`), a row of each kind of them. VERTEX and EDGE, of an
-//! element table: its rows and, of an edge table, its out-degree and
-//! in-degree distributions, each vertex with an edge there counted once.
-//! PROPERTY, of a property of an element table: its distinct values and
-//! the share NULL, of a property that is a column alone. TRANSITION, of a
-//! source label, an edge label and a destination label: the edges that
-//! make it. A statistic not known yet, its tables' statistics not
-//! gathered, is NULL. The view GRAPH_STATISTICS reads it
-//! (`information/graphs.rs`).
+//! D151). It shows, for each property graph, the statistics its planner
+//! reads (`stats/graph.rs`), a row of each kind. The view GRAPH_STATISTICS
+//! reads it (`information/graphs.rs`).
+//!
+//! * VERTEX and EDGE rows are of an element table. They give its rows and,
+//!   for an edge table, its out-degree and in-degree distributions. Each
+//!   vertex with an edge there is counted once.
+//! * PROPERTY rows are of a property of an element table. They give its
+//!   distinct values and the share NULL, for a property that is a column
+//!   alone.
+//! * TRANSITION rows are of a source label, an edge label and a destination
+//!   label. They give the edges that make it.
+//!
+//! A statistic not known yet, as its tables' statistics are not gathered,
+//! is NULL.
 
 use std::sync::Arc;
 
@@ -22,7 +27,7 @@ use crate::value::{BIGINT_PRECISION, DataType, Spelled, Value};
 
 /// \[DESIGN\] The decimal places of an average or a share shown.
 const PLACES: u32 = 2;
-/// The degree columns of each end: AVERAGE, MEDIAN, P90, P99, MAXIMUM.
+/// The degree columns of each end, AVERAGE, MEDIAN, P90, P99 and MAXIMUM.
 const DEGREE_COLUMNS: [&str; 5] = ["AVERAGE", "MEDIAN", "P90", "P99", "MAXIMUM"];
 
 /// The table.
@@ -30,7 +35,7 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     vec![defined("GRAPH_STATISTICS", columns, Rows::Infallible(rows))]
 }
 
-/// A column `name` of an estimate: DECIMAL(18, 2), nullable.
+/// A nullable column `name` of an estimate, DECIMAL(18, 2).
 fn estimate(name: &str) -> ColumnDesc {
     ColumnDesc {
         name: name.to_owned(),
@@ -77,8 +82,8 @@ fn degrees(degree: Option<Degree>) -> [Value; 5] {
     ]
 }
 
-/// A row's columns after its graph's name: its kind, alias, property,
-/// labels, then the estimates.
+/// A row's columns after its graph's name. They are its kind, alias,
+/// property and labels, then the estimates.
 struct Tail<'a> {
     kind: &'a str,
     alias: Option<&'a str>,
@@ -99,7 +104,8 @@ impl Tail<'_> {
     }
 }
 
-/// The rows of element table `e`: its own, then one of each property.
+/// The rows of element table `e`. Its own comes first, then one of each
+/// property.
 fn element_rows(e: &ElementStatistics) -> Vec<Tail<'_>> {
     let kind = match e.kind {
         ElementKind::Vertex => "VERTEX",

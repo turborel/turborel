@@ -1,13 +1,17 @@
 //! \[EXTENSION\] The tables of partitioning (RULES.md D153, D158), which
 //! the views INFORMATION_SCHEMA.PARTITIONED_TABLES, PARTITIONS and
-//! PARTITION_INDEXES read. PARTITIONED_TABLES has a row of each
-//! partitioned table: its strategy, its key's parts as written, and how
-//! many partitions it has one level down. PARTITIONS has a row of each
-//! partition: its table, the table it is a partition of, its bound as
-//! written, its level, the root's level 0, and whether it holds rows.
-//! PARTITION_INDEXES has a row of each index a template made: the
-//! template, the partitioned table that keeps it, and the index and the
-//! partition it is on.
+//! PARTITION_INDEXES read.
+//!
+//! * PARTITIONED_TABLES has a row of each partitioned table. It gives the
+//!   strategy, the key's parts as written, and how many partitions the
+//!   table has one level down.
+//! * PARTITIONS has a row of each partition. It gives the table, the table
+//!   it is a partition of, its bound as written, and its level, the root's
+//!   being 0. IS_PARTITIONED tells whether it is partitioned again, so
+//!   holds no rows of its own.
+//! * PARTITION_INDEXES has a row of each index a template made. It gives
+//!   the template, the partitioned table that keeps it, and the index and
+//!   the partition it is on.
 
 use std::sync::Arc;
 

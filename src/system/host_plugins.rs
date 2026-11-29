@@ -1,13 +1,13 @@
-//! \[EXTENSION\] INFORMATION_SCHEMA.HOST_PLUGINS (RULES.md D229): each
-//! object of each host plug-in the node started, its plug-in's version,
-//! directory, whether PLUGINS.HOST pins its digest, and its license as
-//! its manifest declares it (RULES.md D267, `package_license`); its
-//! processes running, the calls made of its plug-in, and why the node
-//! stopped, if a host plug-in's failure stopped it. Each setting its
-//! manifest declares is a row of type SETTING (RULES.md D281). Host plug-ins are the
-//! node's, so the database's owner sees them; any other, none.
+//! \[EXTENSION\] INFORMATION_SCHEMA.HOST_PLUGINS (RULES.md D229) shows each
+//! object of each host plug-in the node started. A row gives its plug-in's
+//! version and directory, whether PLUGINS.HOST pins its digest, and its
+//! license as its manifest declares it (RULES.md D267, `License::of`).
+//! It also gives the plug-in's processes running, the calls made of it,
+//! and why the node stopped, if a host plug-in's failure stopped it. Each
+//! setting its manifest declares is a row of type SETTING (RULES.md D281).
+//! Host plug-ins are the node's, so only the database's owner sees them.
 
-use super::{INFORMATION_SCHEMA, Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
+use super::{Seen, SystemTable, cardinal, identifier, number, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::plugin::package::license::License;
@@ -33,10 +33,6 @@ fn count(n: u64) -> Value {
 }
 
 impl SystemTable for HostPlugins {
-    fn schema(&self) -> &'static str {
-        INFORMATION_SCHEMA
-    }
-
     fn name(&self) -> &'static str {
         "HOST_PLUGINS"
     }

@@ -1,9 +1,9 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.FILES: each
-//! file the database holds (RULES.md D56), an object "associated with
-//! INFORMATION_SCHEMA" this implementation adds: where it is, its kind,
-//! its class of durability, whether its descriptor is open now, and its
-//! reads, writes and syncs. The database's owner sees them; any other,
-//! none, as MEMORY_RESERVATIONS.
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.FILES shows
+//! each file the database holds (RULES.md D56). It is an object
+//! "associated with INFORMATION_SCHEMA" this implementation adds. A row
+//! gives where the file is, its kind, its class of durability, whether its
+//! descriptor is open, and its reads, writes and syncs. As with
+//! MEMORY_RESERVATIONS, only the database's owner sees the rows.
 
 use std::path::Path;
 

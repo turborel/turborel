@@ -1,25 +1,25 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.TABLE_STATISTICS
-//! and INDEX_STATISTICS (RULES.md D522): what each base table holds and
-//! takes, and how each index is used, as the database knows it now.
+//! and INDEX_STATISTICS (RULES.md D522) show what each base table holds
+//! and takes, and how each index is used, as the database knows it now.
 //!
-//! TABLE_STATISTICS has a row for each base table: its engine, its rows,
-//! the bytes it takes (`TableStorage::sizes`), whether some of them are
-//! estimated, when a transaction that wrote it last committed, and when its
-//! engine's maintenance last did some work on it, each kept by the table's
-//! lock (`txn/locks.rs`) since the database was opened. A partitioned
-//! table's are those of its partitions together.
+//! TABLE_STATISTICS has a row for each base table. It gives the engine, the
+//! rows, the bytes the table takes (`TableStorage::sizes`), and whether some
+//! of them are estimated. It also gives when a transaction that wrote the
+//! table last committed, and when its engine's maintenance last did some
+//! work on it. The table's lock (`txn/locks.rs`) keeps both times since
+//! the database was opened. A partitioned table's row sums its partitions.
 //!
-//! INDEX_STATISTICS has a row for each index: its method, the searches
-//! made of it and the entries they gave (`index/uses.rs`) since the
-//! database was opened or the index made, and what its method knows of
-//! its entries, height and bytes (`Index::sizes`), and the distinct keys
-//! it counts, as the planner reads them (`State::distinct_keys`, RULES.md
-//! D992).
+//! INDEX_STATISTICS has a row for each index. It gives the method, and the
+//! searches made of the index and the entries they gave (`index/uses.rs`)
+//! since the database was opened or the index made. It also gives what the
+//! method knows of the entries, height and bytes (`Index::sizes`), and the
+//! distinct keys the index counts, as the planner reads them
+//! (`State::distinct_keys`, RULES.md D992).
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
 //! created (`Seen::may_monitor`, RULES.md D520), see every table's and
-//! index's row; any other user those of the tables on which it holds a
-//! privilege, as the views of the Information Schema show what is
+//! index's row. Any other user sees those of the tables on which it holds
+//! a privilege, as the views of the Information Schema show what is
 //! "accessible to" it.
 
 use std::sync::Arc;
@@ -30,7 +30,7 @@ use super::{Seen, SystemTable, catalog_name, identifier, text, text_column, yes}
 use crate::catalog::{ColumnDesc, IndexDesc, QualifiedName, TableDesc, Who, applicable};
 use crate::error::Result;
 use crate::storage::{Row, TableSizes};
-use crate::value::Value;
+use crate::value::{BIGINT_PRECISION, Value, pow10};
 
 /// The longest YES or NO.
 const YES_LENGTH: u32 = 3;
@@ -66,32 +66,39 @@ pub(super) fn named(seen: &Seen<'_>, name: &QualifiedName) -> Row {
     vec![catalog_name(seen), text(&name.auth), text(&name.ident)]
 }
 
+/// Whether a column of counts (`counted`) holds `n`. Such a column is of
+/// `BIGINT_PRECISION` digits, fewer than an `i64` has.
+fn fits_count(n: u64) -> bool {
+    pow10(BIGINT_PRECISION).is_some_and(|limit| i128::from(n) < limit)
+}
+
 /// A count, or the null value of none or of one past what a column of
 /// counts (`BIGINT`) holds.
 pub(super) fn maybe(n: Option<u64>) -> Value {
-    n.filter(|n| i64::try_from(*n).is_ok()).map_or(Value::Null, count)
+    n.filter(|n| fits_count(*n)).map_or(Value::Null, count)
 }
 
 /// A time, an instant the clock read, or the null value.
-fn when(at: Option<i64>) -> Value {
+pub(super) fn when(at: Option<i64>) -> Value {
     at.map_or(Value::Null, |unix| time(crate::value::datetime::utc_of_unix(unix)))
 }
 
-/// The bytes of `leaves`, the partitions of a table or the table alone,
-/// none if one does not know its own or their sum passes a count's.
+/// The bytes of `leaves`, the partitions of a table or the table alone.
+/// They are none if one does not know its own, or if their sum passes
+/// what a count holds.
 pub(super) fn sizes_of(seen: &Seen<'_>, leaves: &[QualifiedName], columns: bool) -> Option<TableSizes> {
     let mut all = TableSizes::default();
     for leaf in leaves {
         let own = seen.state.storage_of(leaf).ok()?.sizes(columns)?;
-        all.bytes = all.bytes.checked_add(own.bytes).filter(|n| i64::try_from(*n).is_ok())?;
+        all.bytes = all.bytes.checked_add(own.bytes).filter(|n| fits_count(*n))?;
         all.estimated |= own.estimated;
         all.columns.extend(own.columns);
     }
     Some(all)
 }
 
-/// The latest of `leaves`' stamps: when each was last changed, and last
-/// compacted.
+/// The latest of `leaves`' stamps, of when each was last changed and when
+/// it was last compacted.
 fn stamps_of(seen: &Seen<'_>, leaves: &[QualifiedName]) -> (Option<i64>, Option<i64>) {
     let stamps = leaves.iter().filter_map(|leaf| seen.state.lock_of(leaf).ok().map(|lock| lock.stamps()));
     stamps.fold((None, None), |(c, m), (changed, compacted)| (c.max(changed), m.max(compacted)))

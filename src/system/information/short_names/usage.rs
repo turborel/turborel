@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! usage and of the collations' applicability: COLLATION_APPLIC_S,
+//! usage and of the collations' applicability. They are COLLATION_APPLIC_S,
 //! COL_COL_USAGE, CONSTR_ROUT_USE_S, ROUT_ROUT_USAGE_S, ROUT_SEQ_USAGE_S,
 //! ROUTINE_COL_USAGE and ROUT_TABLE_USAGE.
 

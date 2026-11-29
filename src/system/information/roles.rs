@@ -1,6 +1,6 @@
 //! The views of the Information Schema of roles [ISO/IEC 9075-11:2006
-//! draft §5.8, §5.9, §5.30, §5.38 to §5.43]: the roles
-//! enabled and applicable, the role authorizations administrable, and the
+//! draft §5.8, §5.9, §5.30, §5.38 to §5.43]. They show the roles enabled
+//! and applicable, the role authorizations administrable, and the
 //! privileges granted to or by an enabled role. Each reads
 //! DEFINITION_SCHEMA.ROLE_AUTHORIZATION_DESCRIPTORS
 //! (`definition/roles.rs`) or a privilege table, and the other views read
@@ -14,10 +14,10 @@ use super::SystemView;
 
 /// The views of roles, after those of user-defined types.
 pub(super) const VIEWS: &[SystemView] = &[
-    // [ISO/IEC 9075-11:2006 draft §5.30] ENABLED_ROLES; corrected to
-    // ISO/IEC 9075-2:2023 §4.42.4: no row of a null current role, which
-    // enables none, and the roles granted to PUBLIC, applicable for the
-    // current role.
+    // [ISO/IEC 9075-11:2006 draft §5.30] ENABLED_ROLES, corrected to
+    // ISO/IEC 9075-2:2023 §4.42.4. A null current role enables none, so it
+    // has no row. The roles granted to PUBLIC are applicable for the
+    // current role, so they are enabled with it.
     SystemView {
         name: "ENABLED_ROLES",
         query: r"WITH RECURSIVE ENABLED_ROLES ( ROLE_NAME ) AS
@@ -121,9 +121,9 @@ pub(super) const VIEWS: &[SystemView] = &[
            = ( SELECT CATALOG_NAME
                 FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.43] ROLE_UDT_GRANTS; corrected: the
-    // privileges read from DEFINITION_SCHEMA.UDT_PRIVILEGES, as
-    // UDT_PRIVILEGES reads them, whose columns already have the names the
+    // [ISO/IEC 9075-11:2006 draft §5.43] ROLE_UDT_GRANTS, corrected. The
+    // privileges are read from DEFINITION_SCHEMA.UDT_PRIVILEGES, as
+    // UDT_PRIVILEGES reads them. Its columns already have the names the
     // draft gives.
     SystemView {
         name: "ROLE_UDT_GRANTS",
@@ -142,11 +142,11 @@ pub(super) const VIEWS: &[SystemView] = &[
            = ( SELECT CATALOG_NAME
                 FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.39] ROLE_ROUTINE_GRANTS; corrected:
-    // the source's last subquery closed as "FROM
-    // INFORMATION_SCHEMA_CATALOG_NAME AS ISCN )", and the routine's name
-    // read from DEFINITION_SCHEMA.ROUTINE_PRIVILEGES, which holds it, as
-    // ROUTINE_PRIVILEGES reads it, not joined from ROUTINES.
+    // [ISO/IEC 9075-11:2006 draft §5.39] ROLE_ROUTINE_GRANTS, corrected.
+    // The source's last subquery is closed as
+    // `FROM INFORMATION_SCHEMA_CATALOG_NAME AS ISCN )`. The routine's name
+    // is read from DEFINITION_SCHEMA.ROUTINE_PRIVILEGES, which holds it, as
+    // ROUTINE_PRIVILEGES reads it, and is not joined from ROUTINES.
     SystemView {
         name: "ROLE_ROUTINE_GRANTS",
         query: r"SELECT RP.GRANTOR, RP.GRANTEE,
