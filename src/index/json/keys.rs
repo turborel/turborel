@@ -28,7 +28,7 @@ pub(super) const DOCUMENT: u8 = b'D';
 /// The tag of a hash's key.
 const HASHED: u8 = b'H';
 /// The tag of a posting's or a count's key.
-const POSTING: u8 = b'P';
+pub(super) const POSTING: u8 = b'P';
 /// What follows a term in its count's key. It is longer than a posting's
 /// tail, and above it, so it sorts after every posting of the term.
 const COUNT_TAIL: [u8; COUNT_TAIL_BYTES] = [0xFF; COUNT_TAIL_BYTES];

@@ -10,7 +10,7 @@ use std::iter::Peekable;
 
 use super::JsonIndex;
 use super::document::Document;
-use super::keys::{DOCUMENT, count_key, count_value, doc, document_key, hashed_key, posting_key, versions_value};
+use super::keys::{DOCUMENT, POSTING, count_key, count_value, doc, document_key, hashed_key, posting_key, versions_value};
 use super::terms::{TERM_BYTES, Term};
 use crate::error::Result;
 use crate::index::Key;
@@ -35,11 +35,8 @@ fn keys_of(entry: Result<(Key, RowId)>, index: &JsonIndex) -> Vec<Result<Vec<u8>
 
 /// The term a posting's key is of, if it is one.
 fn term_of(key: &[u8]) -> Option<Term> {
-    let (tag, rest) = key.split_first()?;
-    if *tag == DOCUMENT {
-        return None;
-    }
-    rest.get(..TERM_BYTES).and_then(|t| t.try_into().ok()).filter(|_| *tag == b'P')
+    let rest = key.strip_prefix(&[POSTING])?;
+    rest.get(..TERM_BYTES).and_then(|t| t.try_into().ok())
 }
 
 /// The tree's entries of sorted keys. Each key comes once, a document's
