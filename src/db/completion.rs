@@ -28,8 +28,14 @@ impl Completion {
     /// The SQLCODE value [X3.135-1986 §7.3 GR3a].
     pub fn sqlcode(self) -> i32 {
         match self {
-            Completion::Warning(state) if state.class() == SqlState::NO_DATA.class() => SQLCODE_NO_DATA,
-            Completion::Success | Completion::Warning(_) => 0,
+            Completion::Warning(state) => {
+                if state.class() == SqlState::NO_DATA.class() {
+                    SQLCODE_NO_DATA
+                } else {
+                    0
+                }
+            }
+            Completion::Success => 0,
             Completion::NoData => SQLCODE_NO_DATA,
         }
     }

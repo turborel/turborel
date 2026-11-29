@@ -50,12 +50,12 @@ impl State {
             )));
         };
         self.originally_defined(&desc, column, clause)?;
+        if matches!(action, AlterColumnAction::DropScope(_)) && r.scope.is_none() {
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.18 SR1] column {column} of {qn} has no scope to drop")));
+        }
         let scope = match action {
             AlterColumnAction::AddScope(table) => {
                 Some(self.added_scope(&qualify(table, names), r.scope.is_some(), &udt_qualified(&r.referenced.name))?)
-            }
-            AlterColumnAction::DropScope(_) if r.scope.is_none() => {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.18 SR1] column {column} of {qn} has no scope to drop")));
             }
             AlterColumnAction::DropScope(_)
             | AlterColumnAction::SetDefault(_)

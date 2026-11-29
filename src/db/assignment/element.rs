@@ -12,7 +12,7 @@ use crate::db::rule;
 use crate::error::{Code, Result, SqlError};
 use crate::params::Params;
 use crate::value::types::array::with_element;
-use crate::value::{DataType, Value};
+use crate::value::{DataType, Decimal, Value};
 
 /// The rules of an element of a null array assigned, case A of each.
 const NULL_ARRAY: &str = "§14.5 GR5b i 1 A, §14.7 GR4b ii 1 A, §10.4 GR10b ii 1 A";
@@ -74,9 +74,9 @@ pub(super) fn assigned(params: &Params, spec: &ParameterSpecification, fetched: 
         return Err(design(&format!("{} holds no array whose element a target may assign", spec.name)));
     };
     let i = match &**position {
-        ElementPosition::Literal(Literal::Exact(d)) if d.scale == 0 => Some(d.units),
+        ElementPosition::Literal(Literal::Exact(Decimal { scale: 0, units, .. })) => Some(*units),
         ElementPosition::Parameter(p) => match params.routine_value(None, p) {
-            Some(Value::Exact(d)) if d.scale == 0 => Some(d.units),
+            Some(Value::Exact(Decimal { scale: 0, units, .. })) => Some(units),
             Some(Value::Null) => None,
             Some(_) | None => return Err(design(&format!("SQL parameter {p} holds no position in an array"))),
         },
