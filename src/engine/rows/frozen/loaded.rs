@@ -157,12 +157,12 @@ impl RowTable {
     /// As `held_rows`, `extent` appended to `held`.
     fn rows_held_in(&self, held: &Held, extent: &[u8], header: PageId) -> Result<(Vec<RowId>, Vec<crate::storage::Row>)> {
         let base = held.blocks.append_frames(extent)?.0;
-        let held = Pages { file: held.file, base, ..self.group_pages()? };
+        let pages = Pages { file: held.file, base, ..self.group_pages()? };
         let types = self.format.types();
-        let group = group::read(&held, header, types, None)?;
-        let ids = group.row_ids(&held)?;
+        let group = group::read(&pages, header, types, None)?;
+        let ids = group.row_ids(&pages)?;
         let all: Vec<usize> = (0..types.len()).collect();
-        Ok((ids, rows(&group, &held, types, &all, (0, group.rows))?))
+        Ok((ids, rows(&group, &pages, types, &all, (0, group.rows))?))
     }
 
     /// \[DESIGN\] The rows of the group of `extent`, a load's log record's,
