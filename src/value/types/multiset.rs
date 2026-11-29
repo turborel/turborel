@@ -136,7 +136,7 @@ impl SqlType for MultisetKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.13 GR5d, GR6c] Element by element, of a
-    /// multiset or an array.
+    /// multiset or an array of no more elements than a multiset holds.
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         let given = match &v {
             Value::Multiset(e) | Value::Array(e) => e,
@@ -158,6 +158,11 @@ impl SqlType for MultisetKind {
             | Value::Xml(_) => return uncastable(&v, t),
         };
         let Some(m) = multiset_type(t) else { return uncastable(&v, t) };
+        // [§10.9 GR3b] A value read back, or of a plug-in, is not made by
+        // `made`, so its cardinality is checked here.
+        if given.len() > most() {
+            return overflow("§6.13 GR5d, GR6c", given.len());
+        }
         let cast = given.iter().map(|e| cast(e.clone(), &m.element)).collect::<Result<Vec<_>>>()?;
         Ok(Value::Multiset(cast.into()))
     }
