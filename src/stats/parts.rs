@@ -98,12 +98,6 @@ impl HyperLogLog {
         self.add_hash(Xxh3BuildHasher::default().hash_one(value.norm()));
     }
 
-    /// Adds a value given as `bytes`, the same bytes for the same value,
-    /// such as a key of several values taken as one.
-    pub fn add_bytes(&mut self, bytes: &[u8]) {
-        self.add_hash(hash_of(bytes));
-    }
-
     /// Adds the value whose hash is `hash`.
     fn add_hash(&mut self, hash: u64) {
         let (register, rank) = placed(hash);
