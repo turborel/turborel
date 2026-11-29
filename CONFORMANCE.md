@@ -4101,46 +4101,58 @@ keeps ([CREATE PROPERTY GRAPH](doc/sql/statements/create-property-graph.md)).
 GRAPH_TABLE (RULES.md D142) matches its pattern of the property graph
 standard's GPML [GS §6] and gives rows to the query around it, which it
 may read laterally ([Property graphs](doc/sql/20-property-graphs.md)).
-It takes the selectors ANY, ANY k, ANY SHORTEST, ALL SHORTEST,
-SHORTEST k [GROUPS] and ANY, ALL or k CHEAPEST [COST expression]; the
-restrictors WALK, TRAIL, ACYCLIC and SIMPLE; the match modes REPEATABLE
-ELEMENTS, DIFFERENT EDGES and DIFFERENT VERTICES; label expressions with
-`&`, `|`, `!` and `%`; quantifiers; unions and alternations; element
-and parenthesized WHERE clauses; and a postfilter. Its expressions take
-ELEMENT_ID, VERTEX_ID, EDGE_ID, LABELS, PROPERTY_EXISTS, SAME,
-ALL_DIFFERENT, IS [NOT] SOURCE OF, IS [NOT] DESTINATION OF, IS [NOT]
-DIRECTED, IS [NOT] LABELED, PATH_LENGTH, VERTICES, EDGES, IS_ACYCLIC,
-IS_TRAIL, IS_SIMPLE, PATH_TO_JSON and the set functions of a group
-variable's elements, COUNT(e.*) and the inverse distribution functions
-among them. A subpath variable `(q = ...)` names the part of the path
-its parenthesized pattern matches, of which the path functions are. A
-parenthesized WHERE takes set functions over the elements bound within
-it, each iteration's own, and PREV and FIRST of an element variable,
-its binding in the iteration before or the first [GS §11.1]. FOR EACH
-SEGMENT (e1, e2) IN p WHERE condition keeps the matches whose every two
-edges one after the other meet it. A prefilter may read the path so far
-through the path functions, a variable bound later in the pattern, and
-a variable of another path pattern [GS §6.8, §6.9]. [NOT] EXISTS IN
-PATH p (pattern) tests a pattern along the path p binds [GS §11.2].
-LINE_GRAPH (g, label) is the graph of g's edges of the label, joined by
-FOLLOWS where one leaves the vertex the other ends at, and an element
-table may hold a query's rows in place of a table's [GS §11.3].
-AS OF SCN n reads the element tables
-at SCN n, the microseconds of UTC from 0001-01-01 of a transaction
-timestamp, which TIMESTAMP_TO_SCN and SCN_TO_TIMESTAMP convert; an SCN
-no instant is 22008. EXPLAIN shows each path's
-automaton, the algorithm chosen and how each edge table is followed.
-A rigid pattern is planned as a join, its edges read by Expand,
-Expand (reverse) or ExpandInto (RULES.md D147), a cyclic one by a
-worst-case optimal join, and a small quantifier is unrolled (RULES.md
-D148). OPTIONS also take the hints GRAPH_START, GRAPH_DIRECTION,
-NO_WCOJ, USE_ADJACENCY and PATH_ALGO [GS §16 R16.8].
+Its patterns take these:
+
+- the selectors ANY, ANY k, ANY SHORTEST, ALL SHORTEST, SHORTEST k
+  [GROUPS] and ANY, ALL or k CHEAPEST [COST expression];
+- the restrictors WALK, TRAIL, ACYCLIC and SIMPLE;
+- the match modes REPEATABLE ELEMENTS, DIFFERENT EDGES and DIFFERENT
+  VERTICES;
+- label expressions with `&`, `|`, `!` and `%`;
+- quantifiers, unions and alternations;
+- element and parenthesized WHERE clauses, and a postfilter.
+
+Its expressions take ELEMENT_ID, VERTEX_ID, EDGE_ID, LABELS,
+PROPERTY_EXISTS, SAME, ALL_DIFFERENT, IS [NOT] SOURCE OF, IS [NOT]
+DESTINATION OF, IS [NOT] DIRECTED, IS [NOT] LABELED, PATH_LENGTH,
+VERTICES, EDGES, IS_ACYCLIC, IS_TRAIL, IS_SIMPLE, PATH_TO_JSON and the
+set functions of a group variable's elements, COUNT(e.*) and the
+inverse distribution functions among them.
+
+- A subpath variable `(q = ...)` names the part of the path its
+  parenthesized pattern matches, and the path functions take it.
+- A parenthesized WHERE takes set functions over the elements bound
+  within it, each iteration's own, and PREV and FIRST of an element
+  variable, its binding in the iteration before or the first [GS
+  §11.1].
+- FOR EACH SEGMENT (e1, e2) IN p WHERE condition keeps the matches in
+  which every two edges one after the other meet the condition.
+- A prefilter may read the path so far through the path functions, a
+  variable bound later in the pattern, and a variable of another path
+  pattern [GS §6.8, §6.9].
+- [NOT] EXISTS IN PATH p (pattern) tests a pattern along the path p
+  binds [GS §11.2].
+- LINE_GRAPH (g, label) is the graph of g's edges of the label, joined
+  by FOLLOWS where one leaves the vertex the other ends at. An element
+  table may hold a query's rows in place of a table's [GS §11.3].
+- AS OF SCN n reads the element tables at SCN n, the microseconds of
+  UTC from 0001-01-01 of a transaction timestamp, which TIMESTAMP_TO_SCN
+  and SCN_TO_TIMESTAMP convert. An SCN that is no instant is 22008.
+
+EXPLAIN shows each path's automaton, the algorithm chosen and how each
+edge table is followed. A rigid pattern is planned as a join, its edges
+read by Expand, Expand (reverse) or ExpandInto (RULES.md D147). A
+cyclic one is planned as a worst-case optimal join, and a small
+quantifier is unrolled (RULES.md D148). OPTIONS also take the hints
+GRAPH_START, GRAPH_DIRECTION, NO_WCOJ, USE_ADJACENCY and PATH_ALGO [GS
+§16 R16.8].
+
 An edge table is followed through its adjacency index (RULES.md D141)
 if it has one, and an ENFORCED graph's base edge tables are given one
 as it commits. A label index (RULES.md D149) gives a GRAPH_TABLE its
-label tests and starts as bitmaps, and a reachability index (RULES.md
-D150) drops the starts of a quantified search that reach no end, with
-the same rows. A search past a limit fails with SQLSTATE 54061, or ON
+label tests and starts as bitmaps. A reachability index (RULES.md D150)
+drops the starts of a quantified search that reach no end, with the
+same rows. A search past a limit fails with SQLSTATE 54061, or with ON
 LIMIT TRUNCATE ends with warning 01W61. A negative COST is 22W34.
 
 ### Property graphs (Mode B)
@@ -4160,7 +4172,7 @@ SYS_GRAPH, and DML on them [GS §12.2]
 | Rule | Behaviour |
 |---|---|
 | §4.2 AS NODE, AS EDGE | Make a node or edge table, with or without columns of its own. Not temporary, typed, from a query or system-versioned (-103). |
-| §4.2 Pseudo-columns | `$NODE_ID` of a node table; `$EDGE_ID`, `$FROM_ID`, `$TO_ID` of an edge table. Hidden from `*`, an INSERT of no column list and LIKE; named in any case; shown by COLUMNS with IS_HIDDEN YES. Never dropped or altered. |
+| §4.2 Pseudo-columns | `$NODE_ID` of a node table, and `$EDGE_ID`, `$FROM_ID` and `$TO_ID` of an edge table. Hidden from `*`, an INSERT of no column list and LIKE. Named in any case. Shown by COLUMNS with IS_HIDDEN YES. Never dropped or altered. |
 | R5.1 Identity | `{"type":"node","schema":"S","table":"T","id":N}`, `"edge"` of an edge, N from 0 per table, stable for the row's life. Given on INSERT, never written by a statement (-103). |
 | §4.2 CONNECTION | `CONSTRAINT c CONNECTION (A TO B [, ...]) [ON DELETE {CASCADE \| NO ACTION}]`, of an edge table, naming node tables of its schema (else GRF-0004). Added and dropped by ALTER TABLE. DROP TABLE of a node table it names needs CASCADE, which drops it. |
 | R12.2 Edge inserts | An endpoint is the identity of a node of a node table of the schema, else GRF-0053 when written. A CONNECTION constraint checks, on INSERT and UPDATE of an endpoint, that the pair of tables is one of its clauses and each node a row, else GRF-0053. Several constraints each hold. |
@@ -4251,8 +4263,8 @@ on any number of threads
 
 ### Users
 
-Neither standard has these (RULES.md D43). They run outside a transaction, by
-the database's owner.
+No standard defines these (RULES.md D43). They run outside a
+transaction, by the database's owner.
 
 ```
 CREATE USER name [WITH] PASSWORD 'literal'
@@ -4263,7 +4275,7 @@ ALTER DATABASE OWNER TO name
 ```
 
 ALTER USER ... CREATE ROLE allows the user to create roles, and NO CREATE
-ROLE allows it no more (IW141). Rust has `Database::create_user`,
+ROLE takes that away (IW141). Rust has `Database::create_user`,
 `set_verifier`, `allow_role_creator`, `drop_user` and `set_owner`, and
 `Session::set_owner`. The view is INFORMATION_SCHEMA.USERS. A `Credentials`
 plug-in makes a verifier of a password. The server's is PBKDF2-HMAC-SHA256,
@@ -4271,8 +4283,8 @@ keeping SCRAM-SHA-256's StoredKey and ServerKey.
 
 ### A server's connections
 
-Neither standard has these (RULES.md D42). They run by the database's owner,
-in a transaction or not. An ID of no connection served is SQLSTATE 08003.
+No standard defines these (RULES.md D42). They run by the database's
+owner, in a transaction or not. An ID of no connection served is SQLSTATE 08003.
 
 ```
 END CONNECTION id      -- ends it, cancels what it runs, rolls back its session
