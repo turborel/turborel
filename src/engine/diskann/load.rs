@@ -22,8 +22,11 @@ use super::meta::NO_NODE;
 use super::node::{LIVE, Node, corrupt};
 use super::prune::Vectors;
 use super::random::Random;
-use super::rowmap::{hash_of, key};
+use super::rowmap::{PROBES, hash_of, key};
 use super::vamana::{self, Build};
+
+#[cfg(test)]
+mod tests;
 
 /// What a build's memory is reserved as.
 const RESERVED_AS: &str = "the build of a DiskANN index";
@@ -52,10 +55,10 @@ impl DiskAnn {
     /// # Errors
     ///
     /// SQLCODE -910 if it is not empty, for a vector of other dimensions,
-    /// or for a metric that broke its contract. SQLCODE -900 if two vectors
-    /// of one row share a hash, or past 2^32 - 2 nodes. SQLCODE -918 if the
-    /// budget refuses the merged build's clusters. The entries' own errors,
-    /// and the buffer pool's.
+    /// or for a metric that broke its contract. SQLCODE -900 if too many
+    /// vectors of one row share a hash, or past 2^32 - 2 nodes. SQLCODE
+    /// -918 if the budget refuses the merged build's clusters. The entries'
+    /// own errors, and the buffer pool's.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         if lock_builtin(&self.inner.alloc).next != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
@@ -98,16 +101,7 @@ impl DiskAnn {
     fn take(&self, loaded: &mut Loaded, vector: &[f32], row: u64, (random, memory): (&mut Random, usize)) -> Result<()> {
         let mut stored = Vec::new();
         self.inner.shape.vector_bytes(vector, &mut stored);
-        let identity = (hash_of(&stored), row);
-        if let Some(&id) = loaded.keys.get(&identity) {
-            if !self.loaded_holds(loaded, id, &stored)? {
-                return Err(SqlError::new(Code::Unsupported, "[EXTENSION] two vectors of one row share a DiskANN hash"));
-            }
-            let count =
-                loaded.counts.get_mut(usize::try_from(id).unwrap_or(usize::MAX)).ok_or_else(|| corrupt("a loaded node is missing"))?;
-            *count = count.checked_add(1).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a DiskANN entry has too many references"))?;
-            return Ok(());
-        }
+        let Some(identity) = self.loaded_place(loaded, &stored, row)? else { return Ok(()) };
         let id = u32::try_from(loaded.rows.len())
             .ok()
             .filter(|&n| n != NO_NODE)
@@ -131,6 +125,26 @@ impl DiskAnn {
             return Ok(());
         }
         self.spill(loaded, id, vector)
+    }
+
+    /// Counts (`stored`, `row`) on its loaded node and gives none, or gives
+    /// the first free (hash, row) a new node takes. It probes as the row
+    /// map's `find` does, so a hash shared by two vectors of one row moves
+    /// the later to the next hash.
+    fn loaded_place(&self, loaded: &mut Loaded, stored: &[u8], row: u64) -> Result<Option<(u64, u64)>> {
+        let first = hash_of(stored);
+        for probe in 0..PROBES {
+            let identity = (first.wrapping_add(probe), row);
+            let Some(&id) = loaded.keys.get(&identity) else { return Ok(Some(identity)) };
+            if self.loaded_holds(loaded, id, stored)? {
+                let count =
+                    loaded.counts.get_mut(usize::try_from(id).unwrap_or(usize::MAX)).ok_or_else(|| corrupt("a loaded node is missing"))?;
+                *count =
+                    count.checked_add(1).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a DiskANN entry has too many references"))?;
+                return Ok(None);
+            }
+        }
+        Err(SqlError::new(Code::Unsupported, "[EXTENSION] too many vectors of one row share a DiskANN hash"))
     }
 
     /// Whether loaded node `id` stores `stored`.

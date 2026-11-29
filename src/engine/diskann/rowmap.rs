@@ -20,7 +20,7 @@ use super::DiskAnn;
 use super::node::{corrupt, u32_at};
 
 /// Hashes tried for one row's vectors before a collision is refused.
-const PROBES: u64 = 4;
+pub(super) const PROBES: u64 = 4;
 /// Bytes of a key, the hash and then the row id.
 const KEY: usize = 16;
 /// The bytes of the hash in a key.
