@@ -22785,10 +22785,19 @@ Engines other than the row store say none.
 #### D1235. A load by column into a table of keys and indexes adds each group's entries at once, a leaf's run at a time
 
 A load by column (D1148) goes into a table of keys and indexes as well
-as into one of none. It needs every UNIQUE constraint of the table to
-have no period. It needs each foreign key to reference another table, of
-no subtable, through an index of exactly its referenced columns, with no
-period. A table that fails either loads row by row.
+as into one of none (`keyed_qualifies` in `db/write/bulk/keyed.rs`,
+`rows_checked_by_column` in `db/integrity/inserted.rs`). Its table must
+meet these conditions, or the load goes row by row.
+
+- It has no column of a large object type.
+- Each constraint is NOT NULL, a CHECK that reads no table, a UNIQUE of
+  no period with a unique index of exactly its columns, or a foreign key.
+- Each foreign key references another table, of no subtable, through an
+  index of exactly its referenced columns, with no period.
+- No constraint of it is deferred, no assertion reads it, no table of
+  the database has a CHECK that reads tables, it is of no family of
+  subtables, and the statement fires no trigger, gives no
+  delta table and checks no restriction on it.
 
 Its group is written and logged as its extent, as a table of no index's
 is. Then each index takes the group's entries at once through
@@ -22953,7 +22962,7 @@ A sort over a column store table that FETCH FIRST asks for a count of
 rows, ONLY, is a part (`physical/parallel.rs`, `Asked::under`), as
 it is over the row store. The planner knows it by the limit above it,
 through what the limit tells a sort through, a projection that raises
-nothing. A whole sort of one, one under OFFSET alone, WITH TIES or of a
+nothing or an analyzed plan's count. A whole sort of one, one under OFFSET alone, WITH TIES or of a
 percentage stays on the statement's thread. A part's pipeline
 read by such a sort of few rows, whose batches hold every column, is
 told what the serial stream is told (`Pipeline::topped`,
