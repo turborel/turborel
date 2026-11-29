@@ -95,7 +95,7 @@ fn of_literal(lit: &NumericLiteral, precision: u32) -> Option<DecFloat> {
 /// SQLSTATE 22012 for a divisor of 0, and 22003 for a result, or an
 /// approximate operand, out of range.
 pub(crate) fn arith(op: ArithOp, left: &Value, right: &Value) -> Result<Value> {
-    let precision = crate::value::MAX_DECFLOAT_PRECISION;
+    let precision = MAX_DECFLOAT_PRECISION;
     let (Some(first), Some(second)) = (decfloat_of(left, precision), decfloat_of(right, precision)) else {
         let target = DataType::DecFloat { precision };
         return out_of_range(&format!("{left} {} {right}", op.symbol()), &target, "ISO/IEC 9075-2:2023 §6.13 GR10a ii");

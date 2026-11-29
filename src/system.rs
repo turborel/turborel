@@ -387,8 +387,8 @@ pub(crate) fn grantee(u: &UsageDesc) -> &str {
 /// whether grantably. First comes the owner's of "_SYSTEM", where there
 /// is one, as `owner` gives it. Then come those of `granted`, in order.
 pub(crate) fn holders<'a>(owner: Option<(&'a str, bool)>, granted: &'a [UsageDesc]) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
-    let owned = owner.map(|(owner, grantable)| (SYSTEM_GRANTOR, owner, grantable));
-    owned.into_iter().chain(granted.iter().map(|u| (u.grantor.as_str(), grantee(u), u.grantable)))
+    let first = owner.map(|(owner, grantable)| (SYSTEM_GRANTOR, owner, grantable));
+    first.into_iter().chain(granted.iter().map(|u| (u.grantor.as_str(), grantee(u), u.grantable)))
 }
 
 /// Who holds a privilege on an object of schema `schema` (`holders`). The
