@@ -166,21 +166,24 @@ impl Watch for SimWatch {
     }
 
     fn event(&self, event: &ReplicaEvent) {
-        self.world.lock().unwrap().note(self.id, &format!("{event:?}"));
+        let mut world = self.world.lock().unwrap();
+        world.note(self.id, &format!("{event:?}"));
         let found = match event {
             ReplicaEvent::ViewChanged { .. } => {
-                self.world.lock().unwrap().recovered(self.id);
+                world.recovered(self.id);
                 Ok(())
             }
             ReplicaEvent::Removed => {
-                self.world.lock().unwrap().removed(self.id);
+                world.removed(self.id);
                 Ok(())
             }
             ReplicaEvent::Recovering | ReplicaEvent::Recovered { .. } | ReplicaEvent::Reconfigured { .. } => Ok(()),
             ReplicaEvent::FrameRefused { from, why } => Err(format!("replica {} refused a frame from {}: {why}", self.id.0, from.0)),
             ReplicaEvent::AppendRefused => Err(format!("replica {} refused an append while serving", self.id.0)),
         };
-        self.noted(found);
+        if let Err(why) = found {
+            world.fail(&why);
+        }
     }
     fn installed(&self, at: Lsn) {
         let mut world = self.world.lock().unwrap();
@@ -198,9 +201,11 @@ impl Watch for SimWatch {
 
     fn epoch(&self, epoch: u64, configuration: &Configuration) {
         let members: Vec<u32> = configuration.iter().map(|m| m.id.0).collect();
-        self.world.lock().unwrap().note(self.id, &format!("in epoch {epoch} of {members:?}"));
-        let found = self.world.lock().unwrap().entered(self.id, epoch, configuration);
-        self.noted(found);
+        let mut world = self.world.lock().unwrap();
+        world.note(self.id, &format!("in epoch {epoch} of {members:?}"));
+        if let Err(why) = world.entered(self.id, epoch, configuration) {
+            world.fail(&why);
+        }
     }
 }
 
