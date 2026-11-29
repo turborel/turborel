@@ -188,8 +188,36 @@ impl SqlType for Approximate {
         Ok(Value::Approx(f64::from_bits(if ordered & SIGN == 0 { !ordered } else { ordered ^ SIGN })))
     }
 
-    /// Itself, since every approximate value is one of the column's.
+    /// Itself, since every approximate value is one of the column's. Of
+    /// an exact or DECFLOAT number, the greatest `f64` not above it, which
+    /// is its nearest or the one before that.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
-        if let Value::Approx(_) = v { Some((v.clone(), true)) } else { None }
+        let nearest = match v {
+            Value::Approx(_) => return Some((v.clone(), true)),
+            Value::Exact(d) => d.nearest(),
+            Value::DecFloat(d) => d.to_f64(),
+            Value::Null
+            | Value::Char(_)
+            | Value::Binary(_)
+            | Value::Lob(_)
+            | Value::Bool(_)
+            | Value::Datetime(_)
+            | Value::Interval(_)
+            | Value::Array(_)
+            | Value::Multiset(_)
+            | Value::Structured(_)
+            | Value::Reference(_)
+            | Value::Row(_)
+            | Value::Json(_)
+            | Value::Extension(_)
+            | Value::Xml(_) => return None,
+        };
+        // Past the range of f64 the nearest is infinite, and the value is
+        // below positive infinity, above negative.
+        Some(match compare_numbers(v, &Value::Approx(nearest))? {
+            Ordering::Equal => (Value::Approx(nearest), true),
+            Ordering::Less => (Value::Approx(nearest.next_down()), false),
+            Ordering::Greater => (Value::Approx(nearest), false),
+        })
     }
 }

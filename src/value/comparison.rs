@@ -13,7 +13,7 @@ use std::cmp::Ordering;
 
 use super::lob::Lob;
 use super::types::composite::{bucket_parts, compare_parts};
-use super::types::{BINARY_VARYING, MAX_TYPE_NESTING, SqlType};
+use super::types::{BINARY_VARYING, MAX_TYPE_NESTING, SqlType, compare_decfloat_exact};
 use super::{DecFloat, Decimal, Value};
 use crate::error::{Code, Result, SqlError};
 
@@ -339,8 +339,8 @@ pub(crate) fn compare_numbers(a: &Value, b: &Value) -> Option<Ordering> {
         (Value::Approx(x), Value::Exact(y)) => compare_exact_approximate(y, *x).map(Ordering::reverse),
         (Value::Approx(x), Value::Approx(y)) => x.partial_cmp(y),
         (Value::DecFloat(x), Value::DecFloat(y)) => Some(x.cmp(y)),
-        (Value::DecFloat(x), Value::Exact(y)) => Some(x.cmp(&DecFloat::of_decimal(y)?)),
-        (Value::Exact(x), Value::DecFloat(y)) => Some(DecFloat::of_decimal(x)?.cmp(y)),
+        (Value::DecFloat(x), Value::Exact(y)) => compare_decfloat_exact(x, y),
+        (Value::Exact(x), Value::DecFloat(y)) => compare_decfloat_exact(y, x).map(Ordering::reverse),
         (Value::DecFloat(x), Value::Approx(y)) => compare_decfloat_approximate(x, *y),
         (Value::Approx(x), Value::DecFloat(y)) => compare_decfloat_approximate(y, *x).map(Ordering::reverse),
         (
