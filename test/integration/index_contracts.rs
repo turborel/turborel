@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use turborel::disk::buffer::{BufferPool, Clock};
+use turborel::disk::buffer::{BufferPool, Clock, FileId};
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::OsFileSystem;
 use turborel::disk::pager::Pager;
@@ -222,6 +222,15 @@ fn nulls_contract(method: &dyn IndexMethod) {
     answered(method, (&[exact.clone(), exact], &twos), &probes);
 }
 
+/// A buffer pool of `frames` frames, and the file it reads of a new pager
+/// at `scratch`'s path "index", for a method kept in a pager file.
+fn paged(scratch: &Scratch, frames: usize) -> (Arc<BufferPool>, FileId) {
+    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
+    let pool = Arc::new(BufferPool::new(frames, Box::new(Clock::new(frames))).unwrap());
+    let file = pool.add_pager(Arc::new(pager));
+    (pool, file)
+}
+
 /// Verifies: [EXTENSION] `IndexMethod` and `Index` contracts, for the built-in
 /// btree (in memory and in a pager file) and hash methods. Every supported
 /// probe, of one column, a prefix of two, or a range (RULES.md D34), returns
@@ -235,9 +244,7 @@ fn nulls_contract(method: &dyn IndexMethod) {
 #[test]
 fn built_in_index_methods_keep_the_index_contract() {
     let scratch = Scratch::new("contract-btree");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 16);
     for method in [&BTreeMethod::in_memory() as &dyn IndexMethod, &BTreeMethod::new(pool, file), &HashMethod::in_memory()] {
         assert!(method.supports(CompOp::Eq), "{} answers equality", method.name());
         let exact = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
@@ -257,9 +264,7 @@ fn built_in_index_methods_keep_the_index_contract() {
 #[test]
 fn spatial_method_keeps_the_index_contract() {
     let scratch = Scratch::new("contract-rtree");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 16);
     let approximate = DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision };
     let value = |n| Value::Approx(f64::from(i32::try_from(n).unwrap()));
     let point = |n| Key(vec![Value::Approx(f64::from(i32::try_from(n).unwrap())), Value::Approx(0.0_f64)]);
@@ -279,9 +284,7 @@ fn spatial_method_keeps_the_index_contract() {
 #[test]
 fn adjacency_method_keeps_the_index_contract() {
     let scratch = Scratch::new("contract-adjacency");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 16);
     let exact = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
     let edge = |n| Key(vec![number(n), number(n)]);
     for method in [AdjacencyMethod::in_memory(), AdjacencyMethod::new(pool, file)] {
@@ -321,9 +324,7 @@ fn matched(index: &Arc<dyn Index>, words: &str) -> Vec<RowId> {
 #[test]
 fn full_text_method_keeps_the_index_contract() {
     let scratch = Scratch::new("contract-fulltext");
-    let pager = Pager::create(&OsFileSystem, &scratch.path("index"), crc32c(), Pipeline::none(), 4096).unwrap();
-    let pool = Arc::new(BufferPool::new(64, Box::new(Clock::new(64))).unwrap());
-    let file = pool.add_pager(Arc::new(pager));
+    let (pool, file) = paged(&scratch, 64);
     let text = DataType::varying(100);
     for method in [FullTextMethod::in_memory(), FullTextMethod::new(pool, file)] {
         assert!(OPERATORS.iter().all(|op| !method.supports(*op)) && !method.ordered(), "it compares nothing");
