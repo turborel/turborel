@@ -250,7 +250,7 @@ impl Source for InstalledSource<'_> {
 /// # Errors
 ///
 /// The manifest's errors.
-pub fn installed_candidate(dir: &Path, name: &str, version: &Version) -> Result<Option<Candidate>> {
+fn installed_candidate(dir: &Path, name: &str, version: &Version) -> Result<Option<Candidate>> {
     let Ok(text) = std::fs::read_to_string(dir.join(MANIFEST_FILE)) else { return Ok(None) };
     let manifest = Manifest::parse(&text)?;
     if manifest.name != name || Version::parse(&manifest.version).ok().as_ref() != Some(version) {
