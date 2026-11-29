@@ -38,7 +38,7 @@ const WIDE_RUNS: &str = "engine::columns::prepared::tests::wide::a_wide_column_r
 const WIDE_PLACES: &str = "engine::columns::prepared::tests::wide::a_wide_column_reads_as_integers_at_positions";
 
 /// Mechanisms of the decode kernels whose removal must fail their tests.
-pub const DECODE: [Mutation; 14] = [
+pub const DECODE: [Mutation; 16] = [
     Mutation {
         name: "decode-block-spill-shift",
         package: Package::Core,
@@ -178,5 +178,25 @@ pub const DECODE: [Mutation; 14] = [
         replacement: "        let read = pages.with_run(&zone.run, |again| read(&Chunk::parse(again)?, &made));",
         integration: &[],
         unit: &[READ_AS_OPENED],
+    },
+    Mutation {
+        name: "packed-window-read-past-its-place",
+        package: Package::Core,
+        breaks: "a value read alone by a window whole in the bytes is read from the byte after its own (RULES.md D1433)",
+        file: "src/engine/columns/packed.rs",
+        original: "    if let Some(whole) = bytes.get(at..at.saturating_add(WINDOW))",
+        replacement: "    if let Some(whole) = bytes.get(at.saturating_add(1)..at.saturating_add(WINDOW + 1))",
+        integration: &[],
+        unit: &["engine::columns::packed::tests::packed_values_read_back"],
+    },
+    Mutation {
+        name: "packed-window-at-the-end-left-empty",
+        package: Package::Core,
+        breaks: "a value read alone by a window at the end of the bytes reads none of them (RULES.md D1433)",
+        file: "src/engine/columns/packed.rs",
+        original: "    window.get_mut(..held.len())?.copy_from_slice(held);\n    Some(window)",
+        replacement: "    Some(window)",
+        integration: &[],
+        unit: &["engine::columns::packed::tests::packed_values_read_back"],
     },
 ];

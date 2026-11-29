@@ -892,6 +892,7 @@ verification approach DO-178C expects (§8).
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1430 | A comparison with the empty string of a whole run judges its lane's runs with no length written for a row |
+| D1433 | A value read alone of bit-packed bytes is read by one load of a fixed length where its window lies whole in them |
 | D1435 | The last wave's units are split to a part of a thread's share and taken largest first |
 | D1436 | The ends of the runs of rows alike are gathered with no branch on each row's mark |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
@@ -27266,6 +27267,31 @@ run cut inside runs and over a run of one run, for each operator. They
 also check a run with a null, a run before the null, a lane not kept as
 runs and a group with no lane. Mutations turn a run's comparison, and
 let a chunk with a null be judged of its runs.
+
+#### D1433. A value read alone of bit-packed bytes is read by one load of a fixed length where its window lies whole in them
+
+A value of bit-packed bytes read alone (`get` in
+`engine/columns/packed.rs`, D31) is read from a window of 16 bytes from
+the byte it begins in. The window was filled by a copy of as many of
+those bytes as there were, up to 16. As that length is known only as
+the program runs, each copy was a call of the library's copy. A
+dictionary's code is read so for each row a scan reads alone, as a
+LIKE does of the rows an earlier conjunct leaves (D1358). On the test
+box that call was 4% of a query's time.
+
+- Where the 16 bytes lie whole in the bytes, as they do of every value
+  but the last few, the window is read by one load of its fixed length
+  (`window`).
+- Only a window at the end of the bytes is copied by its length, the
+  places past them 0, as before.
+- The value is the same either way, as the bits past it are masked
+  off.
+
+The unit test reads every value of every width as packed. It also
+reads values whose window runs past the packed bytes into bytes of all
+ones, and values at the end of the bytes with nothing after them.
+Mutations read the window a byte late, and leave a window at the end
+empty.
 
 #### D1435. The last wave's units are split to a part of a thread's share and taken largest first
 

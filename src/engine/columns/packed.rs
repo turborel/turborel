@@ -57,11 +57,24 @@ pub(super) fn pack(values: impl Iterator<Item = u64>, bits: u32, out: &mut Vec<u
 pub(super) fn get(bytes: &[u8], bits: u32, n: usize) -> Option<u64> {
     let bit = n.checked_mul(usize::try_from(bits).ok()?)?;
     let (at, shift) = (bit.checked_div(8)?, u32::try_from(bit.checked_rem(8)?).ok()?);
-    let mut window = [0_u8; WINDOW];
-    let held = bytes.get(at..at.saturating_add(WINDOW).min(bytes.len()))?;
-    window.get_mut(..held.len())?.copy_from_slice(held);
-    let v = (u128::from_le_bytes(window) >> shift) & u128::from(mask(bits));
+    let v = (u128::from_le_bytes(window(bytes, at)?) >> shift) & u128::from(mask(bits));
     u64::try_from(v).ok()
+}
+
+/// \[DESIGN\] (RULES.md D1433) The `WINDOW` bytes of `bytes` from `at`,
+/// those past their end 0: none if `at` is past it. A window that lies
+/// whole in `bytes` is read by one load of its fixed length. Only one
+/// at their end is copied by its length, which is a call of the
+/// library's copy, as a value read alone of a dictionary's codes made it
+/// for every row.
+fn window(bytes: &[u8], at: usize) -> Option<[u8; WINDOW]> {
+    if let Some(whole) = bytes.get(at..at.saturating_add(WINDOW)).and_then(|w| <[u8; WINDOW]>::try_from(w).ok()) {
+        return Some(whole);
+    }
+    let mut window = [0_u8; WINDOW];
+    let held = bytes.get(at..)?;
+    window.get_mut(..held.len())?.copy_from_slice(held);
+    Some(window)
 }
 
 /// Each value from the `from`th to the `to`th of `bits` bits packed in
@@ -98,7 +111,9 @@ mod tests {
     /// Verifies: [DESIGN] RULES.md D31, bit-packing: values of every width
     /// from 0 to 64 bits read back as packed, the greatest of a width
     /// among them, in the bytes their count and width take, one at a time
-    /// and in order from any; past the values, none.
+    /// and in order from any; past the values, none. RULES.md D1433: a
+    /// value read by a window whole in the bytes or at their end is the
+    /// same, the bytes after the values never in it.
     #[test]
     fn packed_values_read_back() {
         for bits in 0_u32..=64_u32 {
@@ -120,6 +135,13 @@ mod tests {
         assert_eq!(bits_for(256), 9);
         assert_eq!(bits_for(u64::MAX), 64);
         assert_eq!(get(&[1, 2], 8, 5), None, "past the values");
+        let mut written = Vec::new();
+        pack((0_u64..40).map(|n| n * 3), 7, &mut written);
+        let ahead: Vec<u8> = written.iter().copied().chain([0xFF; WINDOW]).collect();
+        for (n, value) in (0_u64..40).map(|n| n * 3).enumerate() {
+            assert_eq!(get(&written, 7, n), Some(value), "{n}: as packed, those at the end read by a window copied");
+            assert_eq!(get(&ahead, 7, n), Some(value), "{n}: the bytes after the values in a window read whole, never kept");
+        }
         assert_eq!(unpack(&[1, 2], 8, (0, 3), |_| {}), None, "fewer than asked");
     }
 }
