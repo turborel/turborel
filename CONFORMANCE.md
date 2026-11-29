@@ -2330,7 +2330,7 @@ XMLSERIALIZE with the parameters of [XQuery Appendix C.3].
 | The time zone of §9.5's patterns | §9.5 GR8i ii, GR8k iii | TZ, printed `(+\|-)\p{Nd}{2}:\p{Nd}{2}`, is no regular expression, `+` being a metacharacter [Schema2 Appendix F]; it is read as `(\+\|-)`, the sign it names. |
 | XMLDOCUMENT's returning clause | §6.13 SR1 | RETURNING CONTENT. |
 | How far a URI is checked | XQueryFO §17.1.1 | Not at all: every string is a lexical form of `xs:anyURI`. |
-| The literals of `xs:base64Binary` | Schema2 §3.2.16 | Groups of four characters of RFC 2045's alphabet, spaces among them ignored, the last group alone padded with `=`, of no bits set past its last octet; another character is refused, not ignored. Its string has no spaces. |
+| The literals of `xs:base64Binary` | Schema2 §3.2.16 | Groups of four characters of RFC 2045's alphabet, spaces among them ignored, the last group alone padded with `=`; another character is refused, not ignored. Its string has no spaces. |
 | The names of `xs:Name`, `xs:NCName`, `xs:NMTOKEN` and their kin | Schema2 §3.3.4 to §3.3.11 | XML 1.1's, the names of XQuery's evaluations under XML 1.1's lexical rules [§6.6 GR3d vi, GR4j] and those `\i` and `\c` match in a pattern. |
 | `xs:gMonth` | Schema2 §3.2.14.1 | Written `--MM--`, as the edition SQL/XML names writes it. |
 | A restriction's bounds | Schema2 §4.3.7.2, §4.3.9.4 | A bound's value is of its base's value space, the base's bounds aside, so an exclusive bound may be restated; a bound a step specifies replaces its base's on that side; minInclusive and minExclusive, as maxInclusive and maxExclusive, are refused together in one step. |
