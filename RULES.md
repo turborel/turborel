@@ -39,7 +39,7 @@ verification approach DO-178C expects (§8).
 | D2 | DO-178C Level A objectives are the target |
 | D3 | No third-party dependencies |
 | D6 | Production code only |
-| D23 | A manual of what is settled, and no design documents yet |
+| D23 | A manual of what is settled, and no design documents |
 | **Tooling and process** | |
 | D4 | Tests in Rust's standard levels |
 | D5 | One integration test binary for each crate tested from outside |
@@ -993,7 +993,7 @@ Three crates have an `examples/` directory, and none holds a demonstration.
 `support/src/bin/`, which run the replica simulator and Unicode's
 conformance file.
 
-#### D23. A manual of what is settled, and no design documents yet
+#### D23. A manual of what is settled, and no design documents
 
 The README introduces the project. RULES.md, CONFORMANCE.md and TODO.md
 are the working documents. `doc/` is the manual. It covers settled
@@ -1003,6 +1003,12 @@ STANDARD and SEE ALSO.
 
 Internals are documented in doc comments beside their code. A document
 written before a design settles goes stale.
+
+The texts of the standards that Turborel follows are kept beside the
+tree, not in it (§9). Among them are the graph and vector implementation
+standards. These say what is built, as the parts of SQL do. They are not
+documents of Turborel's design, and a decision or comment cites them as
+it cites any standard.
 
 ### Tooling and process
 
@@ -4953,78 +4959,96 @@ while Turborel's version is 0.y.z it changes in place (VERSIONING.md).
 
 #### D90. JSON_TABLE is a collection derived table, its plan a cursor of one tree
 
-JSON_TABLE is planned as a collection derived table, the logical
-operator UNNEST's with a JSON table attached. Its context item, PASSING
-values and DEFAULT expressions are the operator's collections, so a
-lateral reference, a dynamic parameter, a subquery and a LEFT join's ON
-condition go through the paths UNNEST's take. The JSON table is the
-standard's transformation done once, at bind time, as one primitive per
-COLUMNS clause in pre-order and a plan tree of parents, siblings and
-primitives [§7.11 SR1k]. It runs as a cursor of that tree that makes a
-row at a time, null extended by OUTER and the UNION of siblings, never
-the derived tables the transformation writes.
+JSON_TABLE is planned as a collection derived table, the logical operator
+of UNNEST with a JSON table attached. Its context item, PASSING values
+and DEFAULT expressions are the operator's collections. So a lateral
+reference, a dynamic parameter, a subquery and a LEFT join's ON condition
+go through the paths that UNNEST's take.
+
+The JSON table is the standard's transformation done once, at bind time.
+It is one primitive for each COLUMNS clause in pre-order, and a plan tree
+of parents, siblings and primitives [ISO/IEC 9075-2:2023 §7.11 SR1k]. It
+runs as a cursor of that tree that makes a row at a time, null-extended
+by OUTER and by the UNION of siblings. It never makes the derived tables
+that the transformation writes.
 
 #### D91. An inverted index of JSON documents' paths and values, every row found rechecked
 
 The index method `json` (`index/json.rs`) finds rows by the JSON
-documents of one column, a character string's or the JSON type's, for
-JSON_EXISTS, JSON_VALUE compared equal and JSON_CONTAINS \[EXTENSION\].
-A document is parsed as the query operators parse it, WITHOUT UNIQUE
-KEYS. A value of the JSON type gives its item already parsed.
+documents of one column, of a character string type or of the JSON type.
+It serves JSON_EXISTS, JSON_VALUE compared equal, and JSON_CONTAINS
+\[EXTENSION\]. A document is parsed as the query operators parse it,
+WITHOUT UNIQUE KEYS. A value of the JSON type gives its item already
+parsed.
 
 A document posts terms (`index/json/terms.rs`). Each is 16 bytes, the
-hash of a path and the hash of a value, both XXH3-64. A path is the
-chain of member names from the root, array steps dropped, so `$.a[3].b`
-and `$.a.b` are one path. Every node posts its path with no value, and
-every scalar posts its path with its canonical value. Numbers are
-canonical as the `f64` nearest their exact value, so 1, 1.0 and 1E0 post
-alike. Strings are canonical by code point with trailing spaces taken
-off, so both comparisons a call may make find them. true, false and null
-post as themselves. A scalar that is not a string also posts the string
-JSON_VALUE's implicit RETURNING makes of it, and a string reading true
-or false posts that truth value too, so a JSON_VALUE result compared
-equal finds it. Each term a document posts counts once.
+hash of a path and the hash of a value, both XXH3-64. A path is the chain
+of member names from the root, with array steps dropped, so `$.a[3].b`
+and `$.a.b` are one path.
+
+- Every node posts its path with no value, and every scalar posts its
+  path with its canonical value.
+- Numbers are canonical as the `f64` nearest their exact value, so 1, 1.0
+  and 1E0 post alike.
+- Strings are canonical by code point with trailing spaces taken off, so
+  both comparisons a call may make find them.
+- true, false and null post as themselves.
+- A scalar that is not a string also posts the string that JSON_VALUE's
+  implicit RETURNING makes of it. A string that reads true or false posts
+  that truth value too. So a JSON_VALUE result compared equal finds it.
+- Each term that a document posts counts once.
 
 An index is one B-link tree (D31), its keys tagged by their first byte.
 `D` keys map a row and its document's hash to the versions holding it,
 and `H` keys find the rows of a hash. A posting is a `P` key of the term,
 the document's hash and its row, so a term's postings are in one order
 and merge. A term's count of documents is a `P` key after its postings.
-A document's postings are written as its first version is inserted and
-taken out at its last, under a stripe of row locks, so versions of a row
-with the same document (D29) cost a count. A null document posts
-nothing. The keys are projected by the document's hash (D85), its
-characters hashed with trailing spaces dropped, or a JSON value's
-comparison key, so a reader rechecks each visible row by its hash.
 
-A call is compiled to the terms a document it is true of must post
-(`index/json/need.rs`), an AND and OR of terms. A member chain needs each
-node on it. A filter `@.k == literal` or `== $var` needs that value at
-its path, and `&&` and `||` combine. A wildcard, a method, `!`, `like_regex`,
-a comparison other than equality, or a mode the walk cannot follow needs
-nothing more at that point, so strict mode, wildcards and methods ask a
-superset. JSON_VALUE compared equal also needs the value at its path,
-of RETURNING the implicit VARCHAR or BOOLEAN only, where no cast changes
-a value. JSON_CONTAINS needs each leaf of its candidate at its path. A
-search drives by the rarest part of an AND, by the counts, and tests the
-rest by one descent each, and merges an OR's parts in order.
+A document's postings are written as its first version is inserted, and
+taken out at its last, under a stripe of row locks. So versions of a row
+with the same document (D29) cost a count. A null document posts nothing.
+The keys are projected by the document's hash (D85), which is its
+characters hashed with trailing spaces dropped, or a JSON value's
+comparison key. So a reader checks each visible row again by its hash.
+
+A call is compiled to the terms that a document it is true of must post
+(`index/json/need.rs`), an AND and OR of terms.
+
+- A chain of members needs each node on it.
+- A filter `@.k == literal` or `== $var` needs that value at its path,
+  and `&&` and `||` combine.
+- A wildcard, a method, `!`, `like_regex`, a comparison other than
+  equality, or a mode the walk cannot follow needs nothing more at that
+  point. So strict mode, wildcards and methods ask for a superset.
+- JSON_VALUE compared equal also needs the value at its path, for
+  RETURNING the implicit VARCHAR or BOOLEAN only, where no cast changes a
+  value.
+- JSON_CONTAINS needs each leaf of its candidate at its path.
+
+A search is driven by the rarest part of an AND, by the counts. It tests
+the rest by one descent each, and merges an OR's parts in order.
 
 Every row found is checked by the whole WHERE condition (D34). The
-planner probes only for a call that reads the column whose other
-arguments are constants or parameters, of NULL ON ERROR (JSON_EXISTS's
-default FALSE ON ERROR included) and NULL ON EMPTY. Such a call raises
-of a document only when the index cannot read it. A document that is no
-JSON text, or past a limit of Turborel's, posts the term UNREAD, which
-every probe finds, so the WHERE check raises of it where a scan would
-(D15). A call of ERROR ON ERROR is never a lookup.
+planner probes only for a call that reads the column, whose other
+arguments are constants or parameters, and that is NULL ON ERROR
+(JSON_EXISTS's default FALSE ON ERROR among them) and NULL ON EMPTY. Such
+a call raises for a document only when the index cannot read it. A
+document that is not JSON text, or that is past a limit of Turborel's,
+posts the term `UNREAD`, which every probe finds. So the WHERE check
+raises for it where a scan would (D15). A call of ERROR ON ERROR is never
+a lookup.
 
-The options are JSON.PATHS_ONLY, ON or OFF, which posts paths alone, and
-JSON.MAX_DEPTH, 0 to 128, the most member names posted; a deeper path is
-found by its first names. Both are rebuilds (D41) and are kept in the
-locator, so an index opened reads as it was made. A bulk load sorts
-every entry's keys in a spill area (D38) and loads the tree in key
-order, writing each term's count as its postings pass. Recovery mends
-the index from the rows redone, as every method's (D25).
+The options are these:
+
+- JSON.PATHS_ONLY, ON or OFF, posts paths alone.
+- JSON.MAX_DEPTH, 0 to 128, is the most member names posted. A deeper
+  path is found by its first names.
+
+Both are rebuilds (D41), and are kept in the locator, so an index that is
+opened reads as it was made. A bulk load sorts every entry's keys in a
+spill area (D38), and loads the tree in key order, writing each term's
+count as its postings pass. Recovery mends the index from the rows
+redone, as it does every method's (D25).
 
 #### D92. An index's key part may be an expression that cannot raise, matched by its canonical form
 
@@ -5032,137 +5056,159 @@ A key part of CREATE INDEX may be `( <value expression> )` \[EXTENSION\],
 written among column names in any order. Only `btree` and `hash` take
 one. The expression is bound over its table's row as a generation
 expression is [ISO/IEC 9075-2:2023 §11.4 SR10] (`binder/key_expression.rs`,
-`Purpose::Key`). So it reads only the table's columns and has no
-subquery, set function, host or user value, or possibly
-non-deterministic function. The JSON operators are the exception: they
-are possibly non-deterministic [§9.16 SR1g, SR1h, SR1al] only through a
-datetime of the session's time zone and through errors, and both are
-excluded below.
+`Purpose::Key`). So it reads only the table's columns, and has no
+subquery, set function, host or user value, or possibly non-deterministic
+function. The JSON operators are the exception. They are possibly
+non-deterministic [§9.16 SR1g, SR1h, SR1al] only through a datetime of
+the session's time zone and through errors, and both are excluded below.
 
-An expression is admitted only if it raises no exception condition of
-any row (`index/expression.rs`). D15 then holds for a lookup by it: a
-probe that skips rows skips no error a scan would raise. The analysis
-admits a column, a constant, a negation of a number, and a sum,
-difference or product of exact numerics whose result precision, by
-X3.135-1986 §5.9 SR4, fits 38 digits (D695). It also admits a CASE whose
-conditions cannot raise and whose results are admitted. A call is
-admitted if it is deterministic, reads no session context and its
-function says so (`ScalarFunction::index_safe`, false by default). UPPER
-and LOWER of one non-LOB character string say so. JSON_VALUE, JSON_QUERY
-and JSON_EXISTS say so (`JsonCall::key_safe`) when all of these hold.
-The context item is JSON or a non-LOB character string. Every PASSING
-argument is a scalar of no time zone. The path calls no datetime(),
-time_tz() or timestamp_tz(). ON ERROR is not ERROR. A DEFAULT is a
-constant that casts to RETURNING, or a value of that type. RETURNING has
-no time zone, or for JSON_QUERY is JSON or the implicit type. Anything
-else, a quotient, a CAST, a domain, CURRENT_DATE, a sequence, a routine,
-is refused with SQLCODE -103, the message naming the part that can
-raise. An implementation limit, as SQLCODE -900 of JSON nested over 128
-deep, fails the write, so every stored row has its key.
+An expression is admitted only if it raises no exception condition for
+any row (`index/expression.rs`). D15 then holds for a lookup by it, since
+a probe that skips rows skips no error a scan would raise. The analysis
+admits these:
 
-The catalog keeps each expression as written, with its place in the
-key. `IndexDesc::columns` holds `EXPRESSION_PART` (`usize::MAX`) there,
-so a path that reads key columns alone passes the index by. The text is
-bound again whenever the index enters a catalog (`State::with_derived`):
-at creation, as the database opens, and as ALTER TABLE remakes the
-table's indexes, so a moved column is read where it is now. The format
-stays at version 1: the catalog codec and the CREATE INDEX log record
-carry the expressions after their other fields.
+- a column, a constant, and the negation of a number;
+- a sum, difference or product of exact numerics whose result precision,
+  by X3.135-1986 §5.9 SR4, fits 38 digits (D695);
+- a CASE whose conditions cannot raise and whose results are admitted;
+- a call that is deterministic, reads no session context, and whose
+  function says so (`ScalarFunction::index_safe`, false by default).
 
-A write computes the key of each row (`IndexDesc::computed_key`). An
-UPDATE leaves an entry alone when no column the key reads changed, on an
-engine that keeps one version of a row. An engine that keeps versions
-gives each version its own entries, as for any index. A scan through such
-an index records a read of the whole table for serializable conflict
-checks, since its probe's condition is no condition on columns. A
-temporary table's instances build and keep entries the same way.
-Renaming a column an expression names is refused, as for a generation
-expression (D31). Dropping one drops the index. If binding again fails
-after another change, the ALTER fails.
+UPPER and LOWER of one character string that is not a large object say
+so. JSON_VALUE, JSON_QUERY and JSON_EXISTS say so (`JsonCall::key_safe`)
+when all of these hold:
+
+- The context item is JSON, or a character string that is not a large
+  object.
+- Every PASSING argument is a scalar of no time zone.
+- The path calls no datetime(), time_tz() or timestamp_tz().
+- ON ERROR is not ERROR.
+- A DEFAULT is a constant that casts to RETURNING, or a value of that
+  type.
+- RETURNING has no time zone, or for JSON_QUERY it is JSON or the
+  implicit type.
+
+Anything else, such as a quotient, a CAST, a domain, CURRENT_DATE, a
+sequence or a routine, is refused with SQLCODE -103, the message naming
+the part that can raise. An implementation limit, such as SQLCODE -900
+for JSON nested deeper than 128, fails the write, so every stored row has
+its key.
+
+The catalog keeps each expression as written, with its place in the key.
+`IndexDesc::columns` holds `EXPRESSION_PART` (`usize::MAX`) in that
+place, so a path that reads key columns alone passes the index by. The
+text is bound again whenever the index enters a catalog
+(`State::with_derived`). That is at creation, as the database opens, and
+as ALTER TABLE makes the table's indexes again, so a moved column is read
+where it lies. The format is version 1. The catalog codec and the CREATE
+INDEX log record carry the expressions after their other fields.
+
+A write computes the key of each row (`IndexDesc::computed_key`).
+
+- An UPDATE leaves an entry alone when no column the key reads changed,
+  on an engine that keeps one version of a row. An engine that keeps
+  versions gives each version its own entries, as for any index.
+- A scan through such an index records a read of the whole table for the
+  checks of serializable conflicts, since its probe's condition is no
+  condition on columns.
+- A temporary table's instances build and keep entries the same way.
+- Renaming a column that an expression names is refused, as for a
+  generation expression (D31). Dropping one drops the index. If binding
+  again fails after another change, the ALTER fails.
 
 The planner (`physical/expression_index.rs`) gives each distinct
 expression of a table's indexes a planned column past the table's own,
 of its type. That column is NOT NULL only if the expression is never
-null: a NOT NULL column, a non-null constant, or a negation, sum,
-difference or product of such. A query's subexpression of the same
-canonical form is replaced by that column for choosing the path only.
-The canonical form is the bound tree written out, each function by its
-shown name, which for an SQL/JSON operator spells every clause. The
-filter a scan keeps, and the conjuncts an index scan answers, stay the
-query's own. So `=`, ranges, BETWEEN and IN of the expression probe it,
-and ORDER BY of it, through a projection, reads a btree index in order
-when the planned column is never null. EXPLAIN shows the probe as
-`(T.A + T.B) = 3`. INFORMATION_SCHEMA.INDEXES shows the key part as
-written, in parentheses. Expressions match by form only, so `B + A` is
-not `A + B`.
+null. That is a NOT NULL column, a constant that is not null, or a
+negation, sum, difference or product of such. A subexpression of a query
+of the same canonical form is replaced by that column, for choosing the
+path only. The canonical form is the bound tree written out, each
+function by its shown name, which for an SQL/JSON operator spells every
+clause. The filter that a scan keeps, and the conjuncts that an index
+scan answers, stay the query's own.
+
+So `=`, ranges, BETWEEN and IN of the expression probe it. ORDER BY of
+it, through a projection, reads a btree index in order when the planned
+column is never null. EXPLAIN shows the probe as `(T.A + T.B) = 3`.
+INFORMATION_SCHEMA.INDEXES shows the key part as written, in
+parentheses. Expressions match by form only, so `B + A` is not `A + B`.
 
 #### D93. VECTOR is built in, without order or equality, its metrics plug-ins
 
 VECTOR is a type beyond the standard (D53), built in as FULLTEXT is
 (D87). `TypeRegistry::builtin` holds it, and its scalar functions and
 aggregates are registered as the database starts. A type may read words
-and `*` as its parameters (`SqlType::param_word`) and fold the
-parameters written into those it stores (`SqlType::pack_params`), so
-`VECTOR(768, INT8, SPARSE)` stores two numbers, `MAX_PARAMS`. `*` is
-told apart from a written 0 until it is packed, and VECTOR(0) is
-refused.
+and `*` as its parameters (`SqlType::param_word`), and fold the
+parameters written into those it stores (`SqlType::pack_params`). So
+`VECTOR(768, INT8, SPARSE)` stores two numbers, `MAX_PARAMS`. `*` is told
+apart from a written 0 until it is packed, and VECTOR(0) is refused.
 
 A type says whether its values have an order (`SqlType::ordered`).
-VECTOR's have none, and no equality either (the vector design document
-R3.11, R3.12). The binder refuses one, with SQLCODE -103, as an operand
-of a comparison, `=` and `<>` among them, BETWEEN, IN, ORDER BY, GROUP
-BY, DISTINCT, a set operation, MAX and MIN, and as a column of a PRIMARY
-KEY, UNIQUE or FOREIGN KEY constraint. A UNIQUE constraint of a vector
-column is refused before any method is asked, whatever
-TABLES.UNIQUE_INDEX_METHOD names. An index method that keys by `=`
-refuses a vector column at CREATE INDEX (`db/vectors.rs`, `keyed_by`).
-A vector index method keys by its own search, `supports(CompOp::Eq)`
-false, and takes one. Recovery compares keys by their encoded bytes, not
-by `=`, so it is unaffected. VECTOR_EQUALS compares two vectors bit for
-bit.
+VECTOR's have none, and no equality either [vector implementation
+standard R3.11, R3.12]. The binder refuses a vector, with SQLCODE -103,
+as an operand of a comparison, `=` and `<>` among them, of BETWEEN, IN,
+ORDER BY, GROUP BY, DISTINCT, a set operation, MAX and MIN, and as a
+column of a PRIMARY KEY, UNIQUE or FOREIGN KEY constraint.
 
-The distance operators `<-> <=> <#> <+> <~> <%>` are delimiters, read
-between additive expressions and comparisons, and parsed as a call of
-VECTOR_DISTANCE with the metric as a string. `+ - * /` with a vector
-operand are bound as VECTOR_ADD, VECTOR_SUBTRACT, VECTOR_MULTIPLY,
-VECTOR_SCALE and VECTOR_DIVIDE. SUM and AVG of a vector are VECTOR_SUM
-and VECTOR_AVG. A registered function says which of its arguments it
-takes as key words (`ScalarFunction::word_argument`), and the binder
-writes an identifier alone there as a string, so `VECTOR_DISTANCE(a, b,
-COSINE)` and `VECTOR_NORM(v, NORM1)` read as written. The binder
-appends to VECTOR_DISTANCE written without a metric the metric of an
-index on its first argument's column, if one describes one
-(`IndexMethod::metric`, R6.3). Otherwise it is COSINE.
+- A UNIQUE constraint of a vector column is refused before any method is
+  asked, whatever TABLES.UNIQUE_INDEX_METHOD names.
+- An index method that keys by `=` refuses a vector column at CREATE
+  INDEX (`db/vectors.rs`, `keyed_by`). A vector index method keys by its
+  own search, with `supports(CompOp::Eq)` false, and takes one.
+- Recovery compares keys by their encoded bytes, not by `=`, so it is not
+  affected.
+- VECTOR_EQUALS compares two vectors bit for bit.
 
-A metric is a plug-in (`VectorMetric`), as is a quantizer (`Quantizer`).
+The distance operators `<-> <=> <#> <+> <~> <%>` are delimiters. They are
+read between additive expressions and comparisons, and parsed as a call
+of VECTOR_DISTANCE with the metric as a string.
+
+- `+ - * /` with a vector operand are bound as VECTOR_ADD,
+  VECTOR_SUBTRACT, VECTOR_MULTIPLY, VECTOR_SCALE and VECTOR_DIVIDE.
+- SUM and AVG of a vector are VECTOR_SUM and VECTOR_AVG.
+- A registered function says which of its arguments it takes as key
+  words (`ScalarFunction::word_argument`), and the binder writes an
+  identifier alone there as a string. So
+  `VECTOR_DISTANCE(a, b, COSINE)` and `VECTOR_NORM(v, NORM1)` read as
+  written.
+- To VECTOR_DISTANCE written without a metric, the binder appends the
+  metric of an index on its first argument's column, if one describes
+  one (`IndexMethod::metric`, R6.3). Otherwise the metric is COSINE.
+
+A metric is a plug-in (`VectorMetric`), as a quantizer is (`Quantizer`).
 They are kept in registries the database shares, not copied with each
-change of its state (`db/vectors.rs`), so VECTOR_DISTANCE and the vector
+change of its state (`db/vectors.rs`). So VECTOR_DISTANCE and the vector
 index methods, which read them at each call, see a metric registered
 later. `Database::register_metric` and `register_quantizer` add to them,
-each told to the diagnostics sink as `Extension::Metric` or
+and each is told to the diagnostics sink as `Extension::Metric` or
 `Extension::Quantizer`. A metric is named by a regular identifier in
 upper case, or by two joined by a period, a schema and a name, which an
 index names by `DISTANCE schema.udf_name`. A second VECTOR type, a
-second metric of a name, or a metric whose result breaks its declared
-contract, a negative distance of one NON_NEGATIVE, is SQLCODE -910
-(R-SAFE-3).
+second metric of one name, or a metric whose result breaks its declared
+contract, such as a negative distance from one NON_NEGATIVE, is SQLCODE
+-910 (R-SAFE-3).
 
-A distance function of SQL (CREATE VECTOR DISTANCE FUNCTION, §8) is an
-SQL-invoked function whose descriptor holds what it declares more
-(`DistanceDesc`), its properties, its formats and its body. It has
-EXECUTE, DROP, persistence and the Information Schema of any routine.
-VECTOR_DISTANCE naming it is bound to a `CallbackMetric` of its body,
-bound as a generation expression over a row of its two parameters, and
-checked for EXECUTE (R8.5). The call is noted as an invocation, so a
-view, constraint, trigger or routine naming it depends on it and DROP
-RESTRICT is refused. Its body binds at creation. Its name is no
-metric's, neither its own name nor `schema.name`. Only LANGUAGE SQL is
-built in, and another is SQLCODE -900. A vector index measures by a
-built-in or registered metric, never by a distance function of SQL, as
-an index's entries must not depend on a body a user may drop.
+A distance function of SQL (CREATE VECTOR DISTANCE FUNCTION, §8 of the
+vector implementation standard) is an SQL-invoked function whose
+descriptor holds what more it declares (`DistanceDesc`), which is its
+properties, its formats and its body. It has EXECUTE, DROP, persistence
+and the Information Schema of any routine.
+
+- VECTOR_DISTANCE naming it is bound to a `CallbackMetric` of its body.
+  The body is bound as a generation expression over a row of its two
+  parameters, and checked for EXECUTE (R8.5).
+- The call is noted as an invocation. So a view, constraint, trigger or
+  routine naming it depends on it, and DROP RESTRICT is refused.
+- Its body binds at creation. Its name is no metric's, neither its own
+  name nor `schema.name`.
+- Only LANGUAGE SQL is built in, and another is SQLCODE -900.
+- A vector index measures by a built-in or registered metric, never by a
+  distance function of SQL, since an index's entries must not depend on
+  a body that a user may drop.
 
 INFORMATION_SCHEMA.VECTOR_COLUMNS and VECTOR_DISTANCE_FUNCTIONS are its
-catalog (§16), shown by privilege as the other views are.
+catalog (§16 of the vector implementation standard), shown by privilege
+as the other views are.
 
 #### D94. An approximate search may miss rows, never return a wrong one, and raises what an exact one would
 
