@@ -19,7 +19,8 @@ use super::sequence::atomize;
 use super::{Evaluator, Focus, Frame, Seq};
 use crate::error::Result;
 use crate::xml::{
-    Annotation, Binding, Builder, Construction, Copying, ElementStart, Item, Kind, MAX_STORED, Node, QName, Specified, Tree, is_space, is_xml_id,
+    Annotation, Binding, Builder, Construction, Copying, ElementStart, Item, Kind, MAX_STORED, Node, QName, Specified, Tree, is_space,
+    is_xml_id,
 };
 
 /// The one separator of adjacent atomic values made a text node or an
