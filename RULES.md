@@ -16856,7 +16856,7 @@ opened as a stream, and its rows are held once before a candidate row
 is made of each.
 
 A projection of a collection derived table over nothing before it
-reads no table of its own. The lines of an order unnested from its
+reads no table of its own. The items of a list unnested from its
 arrays are such a query. Its rows are the elements of the collections
 its slots hold, each given to the projection's expressions. A kept
 INSERT reads such a plan where it is kept (`exec/lent.rs`,
@@ -17316,7 +17316,7 @@ The semantics hold for these reasons.
 
 A commit stamps each row it wrote first, from the leaf its write left
 the entry in (D440, D843). A transaction that inserts a run of rows, as
-an order's lines, leaves them in one leaf.
+the items of one list, leaves them in one leaf.
 
 So the rows of a commit are sorted by the leaf their writes named, and
 those of one leaf are stamped under one hold of it
@@ -19017,7 +19017,7 @@ condition's value and its error are those of the OR.
 
 The planner builds the left operand of a semi join or an antijoin when
 it has fewer rows than the right (D540). Built on its right instead,
-EXISTS of an order's line items would hold every line item, on the
+EXISTS of an account's payments would hold every payment, on the
 statement's thread, and past the work area as rows in a table of the
 spill area.
 
@@ -19140,7 +19140,7 @@ is no step, and its right is the part (D1070).
 
 A LEFT outer join that ended every pipeline (D292) would run, with the
 grouping over it, on the statement's thread, as a count of each
-customer's orders does. So a LEFT join that matches on its keys alone,
+account's payments does. So a LEFT join that matches on its keys alone,
 with no condition beyond them and none of an operand's own (D15), is a
 step of its left operand's pipeline (`exec/parallel/pipeline.rs`). Its
 right operand is built once for every morsel. Each left row is joined
@@ -19312,7 +19312,7 @@ are the same either way.
 
 A column store's scan and a filter judge a conjunct of integers known
 as runs once a run (D31, D360). A key of a fact table read in its
-order, as an order's number in its lines, is runs of a few rows each.
+order, as an account's number in its payments, is runs of a few rows each.
 A join's runtime filter tells its scan the key's least and greatest
 built values (D600), so every row of such a key is judged that way.
 Making the list of every row asked of first, then finding each run's
@@ -19683,7 +19683,7 @@ A grouping run in parallel groups each morsel in a table of its own and
 merges the morsels' groups by partition (D293, D356). Merged group by
 group, each key would be read as a cell and compared and appended by
 its kind, and each set function's state merged by its kind. Of a
-grouping of many groups, as one by an order's key over its line items,
+grouping of many groups, as one by an account's key over its payments,
 the merge and the allocator would take more time than grouping the rows
 does.
 
@@ -19717,7 +19717,7 @@ order are those of finishing every group into a row first.
 #### D1112. A grouping over a LEFT outer join groups the join's right operand first by its keys
 
 A grouping by the left operand's columns over a LEFT outer join, as the
-count of each customer's orders, would read every pair the join made,
+count of each account's payments, would read every pair the join made,
 and the join would hold every row of its right operand. So the rule
 `group_before_outer_join` (`optimizer/pregrouped.rs`) groups the right
 operand first, by its columns of the join's equalities, and computes
@@ -19859,8 +19859,8 @@ These are held by the statement's thread:
 #### D1116. An analyzed grouping over another that crosses its partitions passes the counts of the projections between them
 
 EXPLAIN ANALYZE wraps each operator in a count (D378). Of a grouping
-crossing another's partitions (D1133), as a query groups customers by
-their count of orders, a projection between the two is wrapped too.
+crossing another's partitions (D1133), as a query groups accounts by
+their count of payments, a projection between the two is wrapped too.
 The pair is found by the projections down from the second grouping,
 and a count is no projection. So the projections between the two are
 found under their counts (`physical::between`), and an analyzed plan
@@ -19878,7 +19878,7 @@ no time of its own, as a step of a pipeline is.
 D1112 groups the right operand of a LEFT join first, by its columns of
 the join's equalities, and merges what those groups computed in the
 grouping above, by the left operand's columns. Of a query that groups
-its customers by their key, each group above holds one joined row.
+its accounts by their key, each group above holds one joined row.
 Hashing and merging every row into a group of its own would give them
 back as they were.
 
@@ -20370,8 +20370,8 @@ kept by column is read in parallel there too.
 A grouping over another runs as one part when it groups by some of the
 first's grouping columns (D1113). A grouping that groups by a set
 function's result of the first, or by an expression a projection
-between the two computes, as a query groups customers by their count of
-orders, does not fit that rule. Above the part, each of the first's
+between the two computes, as a query groups accounts by their count of
+payments, does not fit that rule. Above the part, each of the first's
 groups would come to the statement's thread as a row, go through the
 projections and be grouped again there, a row at a time.
 
@@ -20904,10 +20904,10 @@ before a thread starts on one.
 A column whose table has no statistics is taken as a key, of its rows'
 distinct values (D302). A class of equalities keeps one row in as many
 as each of its columns but the least distinct has values. So a large
-column equated with a key of 25 values would be counted as many values
-as it has rows. Customers and suppliers of one nation, joined through
-the nations, would be estimated at the suppliers' rows where each
-customer meets thousands of them. A plan made before the first
+column equated with a key of 30 values would be counted as many values
+as it has rows. Authors and readers of one country, joined through
+the countries, would be estimated at the readers' rows where each
+author meets thousands of them. A plan made before the first
 statistics would then join them first.
 
 A bound by the least counted or keyed column of the class would move as
@@ -21086,10 +21086,10 @@ out the mark of the state it replaces (`standby/import.rs`).
 #### D1165. What each column takes, by the encoding of its chunks, is shown, and a tree's bytes are counted
 
 TABLE_STATISTICS shows a table's bytes, and
-INFORMATION_SCHEMA.COLUMN_STORAGE (`system/column_storage.rs`) shows what each column takes and how its
-chunks are encoded. So a table taking ten times the bytes it might can
-be told apart by column, and a table never analyzed, of either store,
-shows its bytes.
+INFORMATION_SCHEMA.COLUMN_STORAGE (`system/column_storage.rs`) shows
+what each column takes and how its chunks are encoded. So a table
+taking ten times the bytes it might can be told apart by column, and a
+table never analyzed, of either store, shows its bytes.
 
 A tree's bytes are its pages, counted (`BLinkTree::pages`). Its nodes
 above the leaves are read, each level by its right links, and its
@@ -21914,7 +21914,7 @@ stays within one group and n.
 #### D1201. A grouping column functionally dependent on the others is carried, not grouped by
 
 A grouping by a table's key and other columns of that table, as a
-report by customer that shows the customer's name and address, would
+report by account that shows the account's name and address, would
 hash and compare every column written, the wide ones too, though the
 key alone tells the groups apart. So the rule `reduce_grouping_keys`
 (`optimizer/dependent_keys.rs`) leaves out of the grouping columns each
@@ -21995,8 +21995,8 @@ in place turns into accumulators.
 
 #### D1202. Columns a grouping carries of a table joined on its key are fetched after FETCH FIRST
 
-A report of the twenty customers of the greatest revenue, showing each
-one's name, address and comment, would carry those wide columns through
+A report of the twenty accounts of the greatest sum paid, showing each
+one's name, address and note, would carry those wide columns through
 every row of its joins and every group, and keep twenty of them. So the
 rule `fetch_dependents_late` (`optimizer/late_fetch.rs`) reads them
 after the FETCH FIRST.
@@ -22117,11 +22117,11 @@ by default (`DEFAULT_ESTIMATE_MARGIN`), weighed eight.
 #### D1204. A relation whose column of a class of equalities is a key of it is joined to the class's other relations by the implied key, within the enumeration's budget
 
 The enumeration joins two sets only where an edge of the graph joins
-them. With an edge only for a conjunct or an operator, of `p.k = l.k
-AND ps.k = l.k` it would never join `p` to `ps` alone. Yet the class of
-the three columns (D302) makes `p.k = ps.k` true of every row the query
-keeps, and D387 joins two such sets by that key. Where `p` is filtered
-and `l` is the largest table, joining `p` to `ps` first and `l` to
+them. With an edge only for a conjunct or an operator, of `t.k = v.k
+AND u.k = v.k` it would never join `t` to `u` alone. Yet the class of
+the three columns (D302) makes `t.k = u.k` true of every row the query
+keeps, and D387 joins two such sets by that key. Where `t` is filtered
+and `v` is the largest table, joining `t` to `u` first and `v` to
 their few rows is the cheaper plan, and no order of the stated
 conjuncts gives it.
 
@@ -22152,7 +22152,7 @@ of bare columns under one comparison, which is transitive. Numbers of
 exact and approximate types compare by algebraic value [§5.11 GR4]. An
 equality by a collation is no bare column's and enters no class. Each
 stated conjunct is judged where its relations first meet, so the join
-of `p` and `ps` to `l` judges both stated equalities. The rows do not
+of `t` and `u` to `v` judges both stated equalities. The rows do not
 rest on the key. Were it broken, the join would only give more rows
 than estimated, the same ones any other order gives. A chain with an
 outer join, a semi join or an antijoin has no class (D387), so no such
@@ -22178,7 +22178,7 @@ with stars does at most the budget's work, and the adaptive switch
 star fits is planned with no implied edge. A star taken only from a
 filtered relation would bound nothing, as twelve filtered relations are
 a clique still. And a relation with no filter of its own may be reduced
-by a join below, as a nation is by its region.
+by a join below, of a filtered table it is joined to.
 
 #### D1205. The unique index of a deferrable constraint is no key to the estimates
 
@@ -22203,10 +22203,10 @@ D1202).
 
 #### D1206. An inner hash join hashes one equality a column, the others of that column judged of the matched rows or, where the operand's joins imply them, not at all
 
-Of `l.a = s.x AND l.a = ps.y`, as a join over an implied edge judges
-(D1204), both equalities are of one column of `l`. Taken both for keys,
+Of `v.a = w.x AND v.a = u.y`, as a join over an implied edge judges
+(D1204), both equalities are of one column of `v`. Taken both for keys,
 each row of either operand would hash and compare `a` twice, and the
-scan of `l` would be told two runtime filters of the one column (D369).
+scan of `v` would be told two runtime filters of the one column (D369).
 
 So an inner hash join hashes at most one key of each left column and
 one of each right column (`physical/join/single.rs`). The equalities
@@ -22229,9 +22229,9 @@ A key on which a null matches a null is judged as NOT (a IS DISTINCT
 FROM b) [ISO/IEC 9075-2:2023 §8.15 SR6].
 
 Such an equality is not judged at all where it is implied. Take the key
-`l.a = s.x` and the equality `l.a = ps.y`, the right operand a join that
-judged `ps.y = s.x`. That equality is true of every row of the right
-operand, and the key is true of every matched pair. So `l.a = ps.y` is
+`v.a = w.x` and the equality `v.a = u.y`, the right operand a join that
+judged `u.y = w.x`. That equality is true of every row of the right
+operand, and the key is true of every matched pair. So `v.a = u.y` is
 true of every matched pair too. Both are true, so no value of the three
 is null, and equality of bare columns is transitive, as D1204 relies
 on. The mirror holds of two left columns and one right.
