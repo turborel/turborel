@@ -31,10 +31,6 @@ fn the_connection_examples_run_as_printed() {
         for (n, example) in all.iter().enumerate() {
             let Example::Sql { sql, shown: printed } = example else { continue };
             let shown = ann.shown(&sql.replace(OTHER, &address)).replace(&address, OTHER);
-            if std::env::var_os("MANUAL_SHOW").is_some() {
-                eprintln!("@@@ {page}, example {n}\n{shown}@@@");
-                continue;
-            }
             assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
         }
         assert!(!all.is_empty(), "{page} shows its examples' output");

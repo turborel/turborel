@@ -142,15 +142,16 @@ SELECT KIND, IS_SETTLED, BEHIND FROM INFORMATION_SCHEMA.FILE_FORMATS;
 ```
 
 ```
- KIND    | IS_SETTLED | BEHIND
----------+------------+--------
- DATA    | NO         |  41822
- LOG     | NO         |      2
- CATALOG | YES        |      0
+ KIND    | IS_SETTLED |               BEHIND
+---------+------------+----------------------
+ DATA    | YES        |                    0
+ LOG     | YES        |                    0
+ CATALOG | YES        |                    0
 (3 rows)
 ```
 
-BEHIND counts the pages of the data file not yet looked at, the log's
+Here every file is settled. While the job is at work, the data file
+shows NO, and the pages still behind. BEHIND counts the pages of the data file not yet looked at, the log's
 segments in other formats, and the catalog's file if it is behind. A
 crash, or the database closed, leaves the pages written again as they
 are. The job goes on from the first page as the database opens, looking
