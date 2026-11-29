@@ -254,7 +254,7 @@ impl Grouper {
             let (n, row) = match r? {
                 Seeded::Seed(n, values) => {
                     let key = group_key(&self.spec, &values)?;
-                    bytes = bytes.saturating_add(key.len()).saturating_add(row_bytes(&values));
+                    bytes = bytes.saturating_add(group_bytes(&key, &values));
                     if let Entry::Vacant(vacant) = found.entry(key) {
                         let kept = vacant.key().clone();
                         vacant.insert(self.group(n, (values, kept), None)?);
@@ -272,7 +272,7 @@ impl Grouper {
                         overflow.push(vacant.key(), &numbered(n, &row, self.work.lobs()), &mut self.work)?;
                         continue;
                     }
-                    bytes = bytes.saturating_add(vacant.key().len()).saturating_add(row_bytes(&values));
+                    bytes = bytes.saturating_add(group_bytes(vacant.key(), &values));
                     bytes = bytes.saturating_add(self.spec.aggs.len().saturating_mul(STATE_BYTES));
                     let kept = vacant.key().clone();
                     vacant.insert(self.group(n, (values, kept), Some(&row))?)
@@ -294,6 +294,13 @@ impl Grouper {
         }
         run.into_records()
     }
+}
+
+/// The bytes a group of key `key` and values `values` holds of the work
+/// area beside its set functions. Its key is held twice, as the key it is
+/// found by and in the group, for its DISTINCT set functions.
+fn group_bytes(key: &[u8], values: &Row) -> usize {
+    key.len().saturating_mul(2).saturating_add(row_bytes(values))
 }
 
 /// The set functions of a new group, fed nothing.
@@ -443,6 +450,16 @@ mod tests {
         assert_eq!(grouped(Vec::new()), [format!("{nine},{:?}", int(0))]);
         assert_eq!(grouped(vec![vec![int(9)]]), [format!("{nine},{:?}", int(1))]);
         assert_eq!(grouped(vec![vec![int(5)]]), [format!("{nine},{:?}", int(0)), format!("{five},{:?}", int(1))]);
+    }
+
+    /// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D38) a
+    /// group's key counts against the work area once for each copy held,
+    /// the map's and the group's.
+    #[test]
+    fn both_copies_of_a_key_are_counted() {
+        let values: Row = vec![Value::Null];
+        assert_eq!(group_bytes(&[], &values), row_bytes(&values));
+        assert_eq!(group_bytes(&[1, 2, 3], &values), row_bytes(&values).saturating_add(6));
     }
 
     /// Verifies: [X3.135-1986 §5.23 GR1, §5.25 GR1] RULES.md D785 a
