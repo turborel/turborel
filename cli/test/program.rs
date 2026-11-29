@@ -125,12 +125,19 @@ fn ctrl_c_cancels_the_statement_running() {
     use std::time::{Duration, Instant};
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    // A procedure that never ends, so no machine is fast enough to finish
+    // it before Ctrl-C. Each turn reads a row of T, where a cancel is seen.
+    let spin = "CREATE PROCEDURE SPIN () READS SQL DATA
+         BEGIN
+           DECLARE N INTEGER;
+           WHILE 1 = 1 DO
+             SELECT K INTO N FROM T;
+           END WHILE;
+         END";
+    db.session("X").run(spin).unwrap();
     let server = start(&db, &[]);
     let port = server.address.port().to_string();
-    let mut args = vec!["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (1)"];
-    // 1024 rows, whose cube is too many to count before Ctrl-C.
-    args.extend(std::iter::repeat_n(["-c", "INSERT INTO T SELECT K FROM T"], 10).flatten());
-    args.extend(["-c", "SELECT COUNT(*) FROM T A, T B, T C", "-c", "SELECT 1 FROM T"]);
+    let args = ["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (1)", "-c", "CALL SPIN()", "-c", "SELECT 1 FROM T"];
     let mut child = Command::new(env!("CARGO_BIN_EXE_turborel"))
         .args(&args)
         .stdout(std::process::Stdio::piped())
@@ -138,12 +145,10 @@ fn ctrl_c_cancels_the_statement_running() {
         .spawn()
         .unwrap();
     let mut out = BufReader::new(child.stdout.take().unwrap());
-    for _ in 0..11 {
-        let mut line = String::new();
-        out.read_line(&mut line).unwrap();
-        assert_eq!(line, "OK\n");
-    }
-    // Ctrl-C until the count is cancelled, as one sent before it begins
+    let mut line = String::new();
+    out.read_line(&mut line).unwrap();
+    assert_eq!(line, "OK\n");
+    // Ctrl-C until the call is cancelled, as one sent before it begins
     // cancels nothing.
     let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
