@@ -15,9 +15,9 @@ pub use output::{Environment, Settings};
 /// The host connected to, unless one is named. It is the client's own
 /// default, the loopback by name.
 pub const DEFAULT_HOST: &str = turborel_client::settings::DEFAULT_HOST;
-/// The port connected to, unless one is named. It is the server's own
-/// default.
-pub const DEFAULT_PORT: u16 = 7422;
+/// The port connected to, unless one is named. It is the client's, the
+/// server's own default.
+pub use turborel_client::settings::DEFAULT_PORT;
 /// The environment variable a password may be given in.
 pub const PASSWORD_VARIABLE: &str = "TURBOREL_PASSWORD";
 
