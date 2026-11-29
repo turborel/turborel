@@ -106,11 +106,8 @@ pub(super) fn comparisons_of(
 /// if it compares the sort key of a column with a constant's.
 fn collated_bound(c: &Cond) -> Option<(usize, CompOp, Value, CollationRef)> {
     let Cond::Compare(left, op, right) = c else { return None };
-    let (key, constant, op) = match (left, right) {
-        (Expr::SortKey(..), Expr::Const(_)) => (left, right, *op),
-        (Expr::Const(_), Expr::SortKey(..)) => (right, left, op.flip()),
-        _ => return None,
-    };
+    let (key, constant, op) =
+        if let (Expr::SortKey(..), Expr::Const(_)) = (left, right) { (left, right, *op) } else { (right, left, op.flip()) };
     let (Expr::SortKey(column, collation), Expr::Const(value)) = (key, constant) else { return None };
     let Expr::Column(column) = **column else { return None };
     Some((column, op, value.clone(), collation.clone()))
@@ -129,7 +126,24 @@ fn slot_bound(c: &Cond, (values, raising): (&[Value], bool)) -> Option<SlotBound
     let (column, op, other) = match (left, right) {
         (Expr::Column(column), other) => (*column, *op, other),
         (other, Expr::Column(column)) => (*column, op.flip(), other),
-        _ => return None,
+        (
+            Expr::Const(..)
+            | Expr::Neg(..)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Dynamic(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(..)
+            | Expr::NextValue(..)
+            | Expr::Invoked(..)
+            | Expr::Warned(..),
+            _,
+        ) => return None,
     };
     let (slot, expr) = if let Expr::Dynamic(slot) = other {
         (slot.clone(), None)
@@ -170,17 +184,32 @@ pub(super) fn element_compared(c: &Cond) -> bool {
     let Cond::Compare(left, _, right) = c else { return false };
     match (left, right) {
         (Expr::Column(_), other) | (other, Expr::Column(_)) => slot_element(other).is_some(),
-        _ => false,
+        (
+            Expr::Const(..)
+            | Expr::Neg(..)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Dynamic(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(..)
+            | Expr::NextValue(..)
+            | Expr::Invoked(..)
+            | Expr::Warned(..),
+            _,
+        ) => false,
     }
 }
 
 /// The slot of `a op b`, a sum or difference, if one is a slot and the
 /// other a constant.
 fn shifted_slot(a: &Expr, b: &Expr) -> Option<Slot> {
-    match (a, b) {
-        (Expr::Dynamic(slot), Expr::Const(_)) | (Expr::Const(_), Expr::Dynamic(slot)) => Some(slot.clone()),
-        _ => None,
-    }
+    let ((Expr::Dynamic(slot), Expr::Const(_)) | (Expr::Const(_), Expr::Dynamic(slot))) = (a, b) else { return None };
+    Some(slot.clone())
 }
 
 /// Of the comparisons `all`, those an index `ix` serves. They are of a
@@ -412,7 +441,21 @@ enum Placed {
 /// column's values on either side of it, the operator turned to keep the
 /// same values. None if there are none such.
 pub(super) fn coerce(op: CompOp, value: &Value, column: &DataType) -> Option<Vec<(CompOp, Value)>> {
-    let placed = match (column, value) {
+    match (placed(value, column)?, op) {
+        (Placed::At(at), _) => Some(vec![(op, at)]),
+        // No value of the column equals one between two of them.
+        (Placed::Between(below, above), CompOp::Eq) => Some(vec![(CompOp::Gt, below), (CompOp::Lt, above)]),
+        (Placed::Between(below, _), CompOp::Lt | CompOp::Le) => Some(vec![(CompOp::Le, below)]),
+        (Placed::Between(_, above), CompOp::Gt | CompOp::Ge) => Some(vec![(CompOp::Ge, above)]),
+        (Placed::Between(..), CompOp::Ne) => None,
+    }
+}
+
+/// Where `value` is among the values of a column of type `column`. It is
+/// itself of a value of the column's kind, and the place of a number of the
+/// other kind. It is none if it has none.
+fn placed(value: &Value, column: &DataType) -> Option<Placed> {
+    Some(match (column, value) {
         (DataType::Character { .. } | DataType::Varying { .. }, Value::Char(_))
         | (DataType::Exact { .. }, Value::Exact(_))
         | (DataType::Approximate { .. }, Value::Approx(_))
@@ -426,16 +469,32 @@ pub(super) fn coerce(op: CompOp, value: &Value, column: &DataType) -> Option<Vec
         (DataType::DecFloat { .. }, Value::Exact(d)) => Placed::At(Value::DecFloat(DecFloat::of_decimal(d)?)),
         (DataType::Approximate { .. }, Value::Exact(d)) => approximate_place(d)?,
         (DataType::Exact { scale, .. }, Value::Approx(f)) => exact_place(*f, *scale)?,
-        _ => return None,
-    };
-    match (placed, op) {
-        (Placed::At(at), _) => Some(vec![(op, at)]),
-        // No value of the column equals one between two of them.
-        (Placed::Between(below, above), CompOp::Eq) => Some(vec![(CompOp::Gt, below), (CompOp::Lt, above)]),
-        (Placed::Between(below, _), CompOp::Lt | CompOp::Le) => Some(vec![(CompOp::Le, below)]),
-        (Placed::Between(_, above), CompOp::Gt | CompOp::Ge) => Some(vec![(CompOp::Ge, above)]),
-        (Placed::Between(..), CompOp::Ne) => None,
-    }
+        (
+            DataType::Character { .. }
+            | DataType::Varying { .. }
+            | DataType::Exact { .. }
+            | DataType::Approximate { .. }
+            | DataType::DecFloat { .. }
+            | DataType::Binary { .. }
+            | DataType::VarBinary { .. }
+            | DataType::Lob { .. }
+            | DataType::Boolean
+            | DataType::Date
+            | DataType::Time { .. }
+            | DataType::Timestamp { .. }
+            | DataType::Interval(..)
+            | DataType::Array(..)
+            | DataType::Multiset(..)
+            | DataType::Row(..)
+            | DataType::Distinct(..)
+            | DataType::Structured(..)
+            | DataType::Reference(..)
+            | DataType::Json
+            | DataType::Xml(..)
+            | DataType::Extension(..),
+            _,
+        ) => return None,
+    })
 }
 
 /// Whether a value of type `given` is placed among the values of a column

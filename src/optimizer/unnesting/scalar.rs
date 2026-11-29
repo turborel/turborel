@@ -115,7 +115,24 @@ fn compared_subquery(c: &Cond) -> Option<&Subquery> {
     let Cond::Compare(a, _, b) = c else { return None };
     match (a, b) {
         (Expr::Subquery(s, _), _) | (_, Expr::Subquery(s, _)) => Some(s),
-        _ => None,
+        (
+            Expr::Column(..)
+            | Expr::Const(..)
+            | Expr::Neg(..)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Dynamic(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Truth(..)
+            | Expr::NextValue(..)
+            | Expr::Invoked(..)
+            | Expr::Warned(..),
+            _,
+        ) => None,
     }
 }
 
@@ -127,7 +144,24 @@ fn comparison_with(cond: &Cond, id: u64) -> Option<(Expr, CompOp, usize)> {
     let (value, op, sub, column) = match (first, second) {
         (value, Expr::Subquery(sub, column)) => (value, *op, sub, *column),
         (Expr::Subquery(sub, column), value) => (value, op.flip(), sub, *column),
-        _ => return None,
+        (
+            Expr::Column(..)
+            | Expr::Const(..)
+            | Expr::Neg(..)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Dynamic(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Truth(..)
+            | Expr::NextValue(..)
+            | Expr::Invoked(..)
+            | Expr::Warned(..),
+            _,
+        ) => return None,
     };
     let plain = !value.can_raise() && value.all_subqueries().is_empty();
     (sub.id() == id && plain).then(|| (value.clone(), op, column))

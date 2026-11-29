@@ -190,7 +190,24 @@ fn bound_of(cond: &Cond, width: usize, keyed: &dyn Fn(usize) -> bool) -> Option<
     let (op, e) = match (first, second) {
         (Expr::Column(key), value) => (keyed(*key).then_some(*op)?, value),
         (value, Expr::Column(key)) => (keyed(*key).then(|| op.flip())?, value),
-        _ => return None,
+        (
+            Expr::Const(..)
+            | Expr::Neg(..)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Dynamic(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(..)
+            | Expr::NextValue(..)
+            | Expr::Invoked(..)
+            | Expr::Warned(..),
+            _,
+        ) => return None,
     };
     if op == CompOp::Eq || op == CompOp::Ne {
         return None;
@@ -208,10 +225,8 @@ fn outer_value(e: &Expr, width: usize) -> Option<(usize, Option<Box<Expr>>)> {
         return Some((outer(*c)?, None));
     }
     let Expr::Arith(x, ArithOp::Add | ArithOp::Sub, y) = e else { return None };
-    let column = match (&**x, &**y) {
-        (Expr::Column(c), Expr::Const(_)) | (Expr::Const(_), Expr::Column(c)) => outer(*c)?,
-        _ => return None,
-    };
+    let ((Expr::Column(c), Expr::Const(_)) | (Expr::Const(_), Expr::Column(c))) = (&**x, &**y) else { return None };
+    let column = outer(*c)?;
     Some((column, Some(Box::new(map_expr_columns(e.clone(), &|_| 0)))))
 }
 
@@ -221,10 +236,16 @@ fn outer_value(e: &Expr, width: usize) -> Option<(usize, Option<Box<Expr>>)> {
 fn offset(b: &OuterBound) -> Option<f64> {
     let Some(shift) = &b.shift else { return Some(0.0_f64) };
     let Expr::Arith(x, op, y) = &**shift else { return None };
-    let (constant, sign) = match (&**x, op, &**y) {
-        (Expr::Column(_), ArithOp::Add, Expr::Const(c)) | (Expr::Const(c), ArithOp::Add, Expr::Column(_)) => (c, 1.0_f64),
-        (Expr::Column(_), ArithOp::Sub, Expr::Const(c)) => (c, -1.0_f64),
-        _ => return None,
+    let (constant, sign) = match op {
+        ArithOp::Add => {
+            let ((Expr::Column(_), Expr::Const(c)) | (Expr::Const(c), Expr::Column(_))) = (&**x, &**y) else { return None };
+            (c, 1.0_f64)
+        }
+        ArithOp::Sub => {
+            let (Expr::Column(_), Expr::Const(c)) = (&**x, &**y) else { return None };
+            (c, -1.0_f64)
+        }
+        ArithOp::Mul | ArithOp::Div => return None,
     };
     let Value::Exact(d) = constant else { return None };
     Some(sign * d.to_f64())

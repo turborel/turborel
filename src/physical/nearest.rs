@@ -113,7 +113,24 @@ fn operands(args: &[Expr], at: usize) -> Option<(usize, usize, &Expr)> {
     match (args.get(at)?, args.get(at.checked_add(1)?)?) {
         (Expr::Column(column), other) => Some((*column, at, other)),
         (other, Expr::Column(column)) => Some((*column, at.checked_add(1)?, other)),
-        (_, _) => None,
+        (
+            Expr::Const(..)
+            | Expr::Neg(..)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Outer(..)
+            | Expr::Dynamic(..)
+            | Expr::Case(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::SortKey(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(..)
+            | Expr::NextValue(..)
+            | Expr::Invoked(..)
+            | Expr::Warned(..),
+            _,
+        ) => None,
     }
 }
 
