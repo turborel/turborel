@@ -31,3 +31,26 @@ fn a_frozen_row_changed_is_held_by_its_zone_in_the_columns_it_keeps() {
     let read: Vec<String> = Arc::clone(&table).scan_where(NO_TRANSACTION, &[0, 1], &one).map(|r| r.unwrap().1[1].to_string()).collect();
     assert!(read.contains(&"changed".to_owned()), "{read:?}");
 }
+
+/// Verifies: [DESIGN] RULES.md D31, D25, R-TEST-7, frozen rows redone. A
+/// frozen row whose newest version recovery writes is given an entry, and
+/// counted as one a rewrite waits for, as an update counts it. So once a
+/// fifth of a group's rows are redone so, the group is written again with
+/// them and their entries are folded in. Before the fix recovery counted
+/// none, and the group was never written again.
+#[test]
+fn frozen_rows_redone_are_written_again_into_their_group() {
+    let (_, files) = files();
+    let (table, ids) = table(&files, 0, 5000);
+    ended(&table, 1);
+    let tree = entries(&table);
+    for (n, &id) in ids[..500].iter().enumerate() {
+        table.apply(id, Some(row(i128::try_from(n).unwrap().checked_neg().unwrap()))).unwrap();
+    }
+    assert_eq!(entries(&table), tree.checked_add(500).unwrap(), "each given an entry");
+    ended(&table, 2);
+    table.retire_unread().unwrap();
+    assert_eq!(entries(&table), tree, "the entries folded in");
+    assert_eq!(table.get(NO_TRANSACTION, ids[3]).unwrap().map(|r| r[0].to_string()), Some("-3".to_owned()));
+    assert_eq!(scanned(&table, NO_TRANSACTION).len(), 5000);
+}
