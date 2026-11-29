@@ -24842,78 +24842,71 @@ filters off (`test/integration/scan_keys.rs`).
 
 A column of exact numbers reaches a filter and a column store's scan as
 a vector of integers of one scale (D31, D360). A comparison with a
-constant was folded to that scale once and judged as integers (D354).
-An IN list was not. The scan made a value of every integer and compared
-it with each constant in turn (`Conjunct::matches_key`). The filter
-compared a list of under eight constants in 128 bits, a constant at a
-time, and looked a longer one up in a set of buckets, which made a value
-and hashed it for every row (`logical/sets.rs`). A profile of a filter
-of eight sizes on a table of parts showed both: the scan's judging and
-the filter's second judging of the same rows were together a sixth of
-the statement.
+constant is folded to that scale once and judged as integers (D354). A
+list of exact constants is folded once for a vector too
+(`storage/batch/listed.rs`). Unfolded, the scan would make a value of
+every integer and compare it with each constant in turn
+(`Conjunct::matches_key`), and the filter would make a value of every
+row and hash it to look it up in a set (`logical/sets.rs`).
 
-A list of exact constants is now folded once for a vector
-(`storage/batch/listed.rs`). Each constant folds as an equality with it
-does (`rescaled_bound`, D354). One of fewer fractional digits is scaled
-up, one of more is divided where the scale divides it, and one the
-scale cannot hold, or past 64 bits, equals no integer and is left out.
-The units are kept in order, each once. Where the greatest lies fewer
-than 64 above the least, they are the bits of one word counted from the
-least, and a row is found by one subtraction and one bit. Otherwise it
-is found by halving the list. Neither form has a length to tune. The
-width of a word is the only bound, and it is the machine's.
+Each constant folds as an equality with it does (`rescaled_bound`,
+D354). One of fewer fractional digits is scaled up, and one of more is
+divided where the scale divides it. One the scale cannot hold, or past
+64 bits, equals no integer and is left out. The units are kept in order,
+each once. Where the greatest lies fewer than 64 above the least, they
+are the bits of one word counted from the least, and a row is found by
+one subtraction and one bit. Otherwise it is found by halving the list.
+Neither form has a length to tune. The width of a word is the only
+bound, and it is the machine's.
 
 NOT IN keeps the rows found in none, and no row at all if a constant is
 null, as it is then unknown of every row not found [X3.135-1986 §5.13
 GR2, §5.18]. A null row is kept by neither. A list with a constant that
-is not an exact number, or too large to scale, is judged as before, by
-the set if it is long and of the values if it is short. The filter's
-list of pairs in 128 bits is gone, as every list it took is now folded.
+is not an exact number, or too large to scale, is judged by the set if
+it is long and of the values if it is short.
 
 Both readers use the one type, so a scan keeps what the filter keeps.
 The tests compare each list, IN and NOT IN, with each value judged
-against each constant: constants out of order and repeated, a null
-among them, one the scale cannot hold, one past 64 bits, spans of 63, 64
-and 65 units, the ends of an integer, and integers kept as runs
-(`storage/batch/listed/tests.rs`, `columns/judged/tests.rs`,
+against each constant. The lists hold constants out of order and
+repeated, a null among them, one the scale cannot hold, one past 64
+bits, spans of 63, 64 and 65 units, the ends of an integer, and integers
+kept as runs (`storage/batch/listed/tests.rs`, `columns/judged/tests.rs`,
 `batch/judge/tests.rs`).
 
 #### D1297. An index join is priced as a probe of as much of an index's key as its equalities and the relation's constants cover
 
-The enumeration (D300) and the greedy order (D35) priced an index
-nested-loop join by a probe of one of its key columns, the cheapest of
-each priced alone. A key of several columns was so priced as a probe of
-one of them. A stock level query joins its order lines to their stock by
-the warehouse and the item, the stock's whole primary key, and the
-warehouse holds one value. A probe by the warehouse alone was priced at
-every row of the stock, no probe of one column was priced at less, and
-the join cost more than a hash join's scan of the stock. Planned with its values the procedure's query
-hashed the stock, and planned with slots it probed it, as the realized
-join probes by every equality (`enumerate/realize.rs`). The two plans
-never agreed, so learning (D414) planned it at every call.
+The enumeration (D300) and the greedy order (D35) price an index
+nested-loop join by a probe of as much of an index's key as the join's
+equalities and the relation's constants cover. Priced by the cheapest
+probe of one key column alone, a key of several columns whose first
+column holds one value would be priced at every row of the table, and
+the join would cost more than a hash join's scan of it. A query planned
+with its values would then hash the table, and planned with slots it
+would probe it, as the realized join probes by every equality
+(`enumerate/realize.rs`). The two plans would never agree, so learning
+(D414) would plan it at every call.
 
-A relation's probes are now taken from its table's indexes
+A relation's probes are taken from its table's indexes
 (`indexed/keyed.rs`). Of each index, the columns the joins equate are
-taken in the order of its key, and each first run of two or more of them
-is one probe, priced as the realized join prices a probe of those
-columns, with the constants of the relation's filter beside them as a
-point path takes them (`indexed/expand.rs`). Each column alone is a
-probe too. A join is priced by the cheapest of those whose columns are
-all among the columns it equates (`Model::probe`, `order.rs`). They are
-at most the columns the joins equate and the length of each index's key,
-so none is enumerated beyond the indexes' keys.
+taken in the order of its key. Each first run of two or more of them is
+one probe, priced as the realized join prices a probe of those columns,
+with the constants of the relation's filter beside them as a point path
+takes them (`indexed/expand.rs`). Each column alone is a probe too. A
+join is priced by the cheapest of those whose columns are all among the
+columns it equates (`Model::probe`, `order.rs`). They are at most the
+columns the joins equate and the length of each index's key, so none is
+enumerated beyond the indexes' keys.
 
-A probe finds the rows of its key. A key wholly covered is counted by the
-index's distinct keys (D383), one row a probe of a unique key. A prefix
-is counted by the statistics' joint distinct values of its columns where
-they hold them, and else by the product of each column's distinct values.
-A product of two or more columns' guesses is at most the table's rows, so
-a probe of several finds at least a row. Before, that product could pass
-the rows and price a probe at less than a row. One column's guess stands
-as it was, since a probe of one value may find none. Capped too, it
-priced a small table's probe at a whole row, and the Expand of a graph
-pattern from a bound vertex (D147) lost to a hash join. No constant is
-added.
+A probe finds the rows of its key. A key wholly covered is counted by
+the index's distinct keys (D383), one row a probe of a unique key. A
+prefix is counted by the statistics' joint distinct values of its
+columns where they hold them, and else by the product of each column's
+distinct values. A product of two or more columns' guesses is capped at
+the table's rows, so a probe of several finds at least a row and is
+never priced at less. One column's guess is not capped, since a probe of
+one value may find none. Capped, it would price a small table's probe at
+a whole row, and the Expand of a graph pattern from a bound vertex
+(D147) would lose to a hash join. No constant is added.
 
 A unit test takes the probes of a table keyed by two columns, the first
 of one value, and finds one of both that costs less than a probe of the
@@ -24921,87 +24914,69 @@ first alone (`indexed/keyed/tests.rs`). The tests plan a join to a key
 of two columns given by two join columns, by one join column and a
 constant, a prefix of a key of three, and a table of no index, each
 enumerated and agreeing with the greedy order
-(`test/integration/join_enumeration.rs`). The stock level query, written
-with the district in its join, probes the stock by its key and learns one
-plan whatever its threshold (`test/integration/tpcc_plans.rs`), with the
-comparisons a `?` passes on (D1344).
+(`test/integration/join_enumeration.rs`). An integration test of a
+procedure's query that joins a table by its whole key of two columns,
+the first of one value, shows it probes by that key and learns one plan
+whatever its threshold, with the comparisons a `?` passes on (D1344).
 
 #### D1298. A dictionary chunk's entries are made text the first time a run asks for its rows as text, not when the chunk is opened
 
 A scan opens each chunk it reads once for all the runs that read it
-(D352). Opening a dictionary chunk of a character string column made
-its entries text at once. The octets of every entry were judged UTF-8
-and copied, and the text was kept for the runs that give the chunk's
-rows as codes of those entries. Many readers of such a chunk ask for no
-text. A conjunct
-judged of the chunk where its octets lie (D360, D512, D1251, D1253), a
-value read alone, and a row group passed over after its first chunks
-all open the chunk and read its codes or its octets as written. Each
-still paid for the check and the copy of entries nobody read.
+(D352). Opening a dictionary chunk of a character string column makes
+nothing of its entries, and nothing of them is kept for the chunk's
+runs (`engine/columns/prepared.rs`). A run that asks for the chunk's
+rows as text copies the entries it reads from the chunk into the run's
+own vector and judges them there with the rest of the run (D1252).
 
-The entries are now made text the first time a run asks for the chunk's
-rows as text (`engine/columns/prepared.rs`, `Made::texts_of`), and kept
-from then for the chunk's other runs as before. A chunk never asked for
-text makes none.
+Many readers of such a chunk ask for no text. A conjunct judged of the
+chunk where its octets lie (D360, D512, D1251, D1253), a value read
+alone, a length taken of its ends, and a row group passed over after its
+first chunks all open the chunk and read its codes or its octets as
+written. Making the entries text as the chunk opens would make each of
+them pay for the check and the copy of entries nobody read. A reader
+that asks for no text pays for none.
 
-Nothing a reader of the text is given changes. The text is made of the
-same octets by the same function, and those octets are judged UTF-8 as
-the text is made, before any of it is given, so a chunk with an entry
-that is no text still gives none and its rows are read the way that
-raises what is malformed. The text is held in a cell that is set once.
-Two runs that ask for the text of one opened chunk make it once, and a
-chunk whose entries were judged not to be text is not judged again. The
-chunks opened belong to the one scan that reads them, or to one decoding
-of a late column at a time (D361), so no two threads ask one cell at
-once, and the cell would still make the text once if they did.
-
-D1252 withdrew the cell. A run that asks for text copies the entries it
-reads from the chunk into the run's own vector and judges them there,
-so nothing is made of a dictionary of texts and nothing of it is kept.
-A reader that asks for no text pays for none, as this decision meant.
+A chunk with an entry that is no text gives no text to a run that asks,
+and its rows are read the way that raises what is malformed (D1252).
 
 #### D1299. A table's sample remembers a function by its handle, not by its name alone
 
 A table's sample remembers what was asked of it under a fingerprint of
-the question (D382). The fingerprint wrote a function by its name and
-its arguments. A name does not tell a function. EXTRACT holds its
-field, a CAST by a template holds the template, a field of a row its
-number, a difference of two datetimes its interval qualifier, a query
-of XML its expression, TRIM and the greatest and least of strings
-their collation, and a type test its types. Each is one name whatever
-it holds, about thirty kinds of function in all. So two conditions
-that differed only in what such a function held were one question.
-The second asked was given the answer of the first, and a condition on
-the day of a date was estimated at the rows of a condition on its
-month. The estimate was wrong, and it was whichever was asked first.
+the question (D382). A function is written there by its name and the
+address of its handle (`estimate/fingerprint.rs`), and by its arguments.
+A name does not tell a function. EXTRACT holds its field, a CAST by a
+template holds the template, a field of a row its number, a difference
+of two datetimes its interval qualifier, a query of XML its expression,
+TRIM and the greatest and least of strings their collation, and a type
+test its types. Each is one name whatever it holds, about thirty kinds
+of function in all. By name alone, two conditions that differ only in
+what such a function holds would be one question. The second asked
+would be given the answer of the first, and a condition on the day of a
+date would be estimated at the rows of a condition on its month.
 
-What does tell one function from another is its handle, as the rule
-that makes a list of ORs one set already takes it (`logical/sets.rs`).
-A function now writes its name and the address of its handle
-(`estimate/fingerprint.rs`). An address is one function's only while
-the function lives, and a sample outlives the statements that ask it.
-So a key comes with the handles it wrote (`stats::sample::Asked`), and
-the sample keeps them beside the answer. No function of a remembered
-answer is freed, and its address taken by another, while the answer
-may be given. The handles go when the sample forgets its answers, at
-1,024 of them, or is dropped with its statistics.
+What does tell one function from another is its handle, as the rule that
+makes a list of ORs one set already takes it (`logical/sets.rs`). An
+address is one function's only while the function lives, and a sample
+outlives the statements that ask it. So a key comes with the handles it
+wrote (`stats::sample::Asked`), and the sample keeps them beside the
+answer. No function of a remembered answer is freed, and its address
+taken by another, while the answer may be given. The handles go when the
+sample forgets its answers, at 1,024 of them, or is dropped with its
+statistics.
 
-What this costs is stated here so that it is not read later as a
-loss. A function registered once, as the string and numeric functions
-are, is one handle for the database's life, and its answers are shared
-by every statement as before. A function the binder makes for a call,
-as it makes EXTRACT for its field, is its statement's own. Its answers
-are shared within the statement and by each planning of a plan that is
-kept, and not by two statements written apart, each of which evaluates
-the sample once. Before, two such statements shared an answer, and it
-was the wrong one for one of them wherever they differed.
+What this costs is stated here so that it is not read as a loss. A
+function registered once, as the string and numeric functions are, is
+one handle for the database's life, and its answers are shared by every
+statement. A function the binder makes for a call, as it makes EXTRACT
+for its field, is its statement's own. Its answers are shared within the
+statement and by each planning of a plan that is kept. They are not
+shared by two statements written apart, each of which evaluates the
+sample once. Shared by name, such an answer would be the wrong one for
+one of them wherever they differed.
 
 Told apart without the handle, a function would have to give what it
-holds as part of its contract, a method of the function trait for
-every function and plug-in to write. The handle needs none.
-
-The count a grouping makes of an expression (D1279) writes its key the
-same way and keeps the expression for its statement.
+holds as part of its contract, a method of the function trait for every
+function and plug-in to write. The handle needs none.
 
 #### D1300. A partition of a grouping that holds many groups adopts them where its morsels put them
 
