@@ -1,6 +1,6 @@
 # Volume III: Operator's Guide
 
-For whoever installs, runs and looks after a turborel server and its databases.
+For whoever installs, runs and looks after a Turborel server and its databases.
 
 [Turborel Documentation](../README.md)
 
