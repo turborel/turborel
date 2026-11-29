@@ -1,7 +1,8 @@
 //! The mutations of the runs of rows of one key a grouping finds before
 //! it looks any up (RULES.md R-TEST-9, D1323): what makes two rows
 //! alike, which row of a run is hashed, which rows its group takes, and
-//! the hash of an integer lane's value by its word.
+//! the hash of an integer lane's value by its word, and where the runs
+//! end of the rows marked (D1436).
 
 use super::super::{Mutation, Package};
 
@@ -23,12 +24,15 @@ const TEXTS: &str = "exec::batch::groups::alike::tests::texts_codes_and_datetime
 /// A column that tells no run tells none.
 const NONE: &str = "exec::batch::groups::alike::tests::a_column_that_tells_no_run_tells_none";
 
+/// The ends of runs are the places marked begun, then the count.
+const ENDS: &str = "exec::batch::groups::alike::tests::the_ends_of_runs_are_the_places_marked_begun_then_the_count";
+
 /// Groups of rows in runs are the plan's.
 const PLANS: &str = "alike_runs::groups_of_rows_in_runs_are_the_plans";
 
 /// Mechanisms whose removal must fail the requirements of the runs of
 /// rows of one key.
-pub const ALIKE_RUNS: [Mutation; 12] = [
+pub const ALIKE_RUNS: [Mutation; 13] = [
     Mutation {
         name: "run-of-the-last-column-of-words-alone",
         package: Package::Core,
@@ -148,5 +152,15 @@ pub const ALIKE_RUNS: [Mutation; 12] = [
         replacement: "let r = n;\n        let from = r.checked_sub(1)",
         integration: &[],
         unit: &[SELECTED],
+    },
+    Mutation {
+        name: "every-row-ends-a-run",
+        package: Package::Core,
+        breaks: "every row is taken to end a run, so each is looked up alone and the runs found are lost (RULES.md D1436)",
+        file: ALIKE,
+        original: "found = found.saturating_add(usize::from(begun));",
+        replacement: "found = found.saturating_add(usize::from(begun || n > 0));",
+        integration: &[],
+        unit: &[ENDS],
     },
 ];

@@ -893,6 +893,7 @@ verification approach DO-178C expects (§8).
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1430 | A comparison with the empty string of a whole run judges its lane's runs with no length written for a row |
 | D1435 | The last wave's units are split to a part of a thread's share and taken largest first |
+| D1436 | The ends of the runs of rows alike are gathered with no branch on each row's mark |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 
@@ -27367,6 +27368,52 @@ function. The integration tests compare the groups kept run in parallel
 with those run alone, of conditions on the first of two set functions
 and on the second of three. A mutation judges the condition of the value alone
 only of a grouping of one set function.
+
+#### D1436. The ends of the runs of rows alike are gathered with no branch on each row's mark
+
+A grouping by batch finds the runs of rows of one key before it looks
+any up (D1323): each grouping column marks the rows unlike the row
+before them, and the places marked are gathered as the runs' ends
+(`exec/batch/groups/alike.rs`, `ends_of`). The gathering kept a place
+on a branch taken where the row was marked. A count of distinct users
+by region on a hundred million rows finds runs of about four and a half
+rows of its two keys, so that branch went one way and the other about
+as often, and the gathering's own loop took 4 per cent of the query's
+samples, more than the marking of both columns (2.3).
+
+Each place is now written where the next end goes, and that place
+moves on by the mark alone, as a number, so no branch follows the
+marks. The ends are those gathered before, in their order, and then
+the count of the rows. This is the branch-free selection of Ross,
+"Selection Conditions in Main Memory" (ACM TODS 29(1), 2004, section
+3), which writes each candidate and advances the output by the
+outcome of its test.
+
+Written so for every batch, the ends took a word a row, zeroed, where
+sorted data of long runs needs a few, and the branch it removed was
+predicted there. So the runs are counted first, a sum of the marks,
+and the ends take room for them alone. A batch whose runs hold
+`BRANCHED_RUN` rows or more on average keeps the places marked on a
+branch, as before, and one of shorter runs gathers them with none. A
+predicted branch costs about the store and add the branch-free loop
+makes, a cycle a row, and a mispredicted one some 15 to 20 cycles,
+about once a run, at its end, so from 16 rows a run the branch costs
+no more than the store. Swept at 1 (the branch always), 4, 8, 16 and
+never, two rounds on a hundred million web-log rows and four on ten
+gigabytes of sorted decision-support data, least of three runs: a
+count of orders by customer took 2.97 to 3.01 CPU seconds at every
+setting, the branch always as well; a count of rows by user 1.82 CPU
+seconds on the branch always, 1.75 at 4 and 1.70 to 1.72 at 8, 16 and
+never; a count by user, minute and search phrase 11.16, then
+10.94, 10.95, 10.95 and 10.88. 16 is as fast as never and keeps the
+branch where the runs are long. A run-to-run gap of that count of
+orders between two builds of this code, 2.92 against 3.25 CPU seconds,
+was not of this loop, as no setting of it moved the count.
+
+The runs found, and the groups and results of every grouping, are
+unchanged. The tests gather the ends of runs of one row, of one run of
+all, of one row, of none, and of runs of many rows on the branch. A
+mutation takes every row to end a run.
 
 #### D1444. An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets
 
