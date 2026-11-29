@@ -482,3 +482,20 @@ fn a_dropped_procedures_body_is_forgotten() {
     assert_eq!(kept.len(), 1, "{kept:?}");
     assert!(!kept.iter().any(|name| name.starts_with("ONE")), "{kept:?}");
 }
+
+/// Verifies: [DESIGN] RULES.md D940. An execution whose argument is not
+/// given its parameter's type cleanly runs as any CALL does, and the frame
+/// kept for the binding stays for the next. Regression test. That frame
+/// was dropped, so the next execution made a new one.
+#[test]
+fn a_frame_stays_kept_past_an_argument_not_given_cleanly() {
+    let values: Vec<Vec<Value>> = vec![
+        vec![int(1), int(2), int(1), text("a"), int(100)],
+        vec![int(2), int(3), int(2), text("b"), int(200)],
+        vec![int(3), int(1), int(3), text("c"), int(300)],
+        // Too long for VARCHAR(5), so a warning and not given cleanly.
+        vec![int(1), int(2), int(1), text("toolong"), int(400)],
+    ];
+    let (_, straight) = same(&[MOVE], "CALL MOVE(?, ?, ?, ?, ?, ?)", &values);
+    assert_eq!(straight, (1, 1, 1), "kept, run straight, and its frame still kept");
+}
