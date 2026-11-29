@@ -41,7 +41,7 @@ fn text(v: Result<Value>) -> String {
     s.to_string()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11a, GR11g iii];
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11a, GR11g iii];
 /// [DESIGN] the values let go past MLRT change nothing. Of values of
 /// lengths about MLRT's thirds, given in an order apart from their keys,
 /// LR is that of all of them sorted whole, by either direction, WITH and
@@ -75,7 +75,7 @@ fn what_it_lets_go_changes_nothing() {
     );
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11g i, ii] of ON
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11g i, ii] of ON
 /// OVERFLOW ERROR, values joined of exactly MLRT characters are LIR. One
 /// character more is SQLSTATE 22001, raised as the value that passes it is
 /// given, of no order but its length. Of TRUNCATE, values joined of
@@ -95,7 +95,7 @@ fn error_is_raised_once_past_mlrt() {
     assert_eq!(raised.sqlstate().as_str(), "22001");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11g iii 2)] each
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11g iii 2)] each
 /// case of LR. WITH COUNT there is some LIRPi (A II), or none (A I) with
 /// LIR2 or, past MLRT, periods. WITHOUT COUNT there is some (B II), or none
 /// (B I) with LTFP1 or, past MLRT, periods. The count's digits narrow the
@@ -124,7 +124,7 @@ fn each_case_of_truncation() {
     assert_eq!(truncated(&["x"], 1, ",", &Truncation { filler: "...".into(), count: false }), ",...");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR11c] under DISTINCT
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR11c] under DISTINCT
 /// a value given again is counted once, and its copy first in order is
 /// kept, a later one taking an earlier one's place if before it. Without
 /// DISTINCT each is kept.

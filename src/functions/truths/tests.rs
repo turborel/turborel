@@ -12,7 +12,7 @@ fn of(f: &Truths, values: &[bool]) -> String {
     acc.finish().unwrap().to_string()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR7d ii, vii, viii] EVERY is
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ii, vii, viii] EVERY is
 /// False once a value is False, ANY True once a value is True, each null
 /// of no values.
 #[test]
@@ -25,7 +25,7 @@ fn every_and_any_10_9() {
     assert_eq!(of(&Truths::SOME, &[false, true, false]), "TRUE");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 SR7e] the argument is a BOOLEAN,
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 SR7e] the argument is a BOOLEAN,
 /// and so is the result; any other is SQLCODE -103.
 #[test]
 fn the_argument_is_boolean_10_9() {

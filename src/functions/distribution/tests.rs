@@ -38,7 +38,7 @@ fn disc(values: &[i128], num: i128) -> i128 {
     *values.iter().filter(|v| cume_at_least(v)).min().unwrap()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10h iii] of every
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR10h iii] of every
 /// count to twelve and every twentieth, PERCENTILE_DISC picks the least
 /// value whose CUME_DIST is at least the fraction, found by brute force,
 /// a share equal to the fraction at least it, of values with ties.
@@ -59,7 +59,7 @@ fn disc_picks_the_first_value_of_a_cume_dist_at_least_10_9() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10h ii] of every
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR10h ii] of every
 /// count to twelve and every twentieth, PERCENTILE_CONT takes ROW0 =
 /// ⌊NVE·(N−1)⌋ and ROW1 = ⌈NVE·(N−1)⌉, FACTOR what is between, by brute
 /// force in exact arithmetic, and interpolates T0.Y + FACTOR·(T1.Y −
@@ -86,7 +86,7 @@ fn cont_interpolates_between_its_rows_10_9() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10b, GR10c, GR10h i]
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR10b, GR10c, GR10h i]
 /// a null fraction picks nothing, so null. One below 0 or above 1 is
 /// SQLSTATE 22003, even of no values. No values pick nothing. Approximate
 /// and DECFLOAT fractions pick as exact ones do. PERCENTILE_DISC's value

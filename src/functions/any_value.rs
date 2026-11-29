@@ -167,7 +167,7 @@ mod tests {
         Value::Exact(Decimal::new(n, 0))
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR7d ii, v] ANY_VALUE
+    /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ii, v] ANY_VALUE
     /// is null of no values and else the first given, one at a time, of a
     /// vector, nulls passed over, or of rows chosen. A state merged gives
     /// its value only to an accumulator of none.
@@ -200,7 +200,7 @@ mod tests {
         Value::Row(vec![v].into())
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.7 GR1e] the value of
+    /// Verifies: [ISO/IEC 9075-2:2023 §6.7 GR1e] the value of
     /// a group-invariant column is its first row's, a null too, null of no
     /// rows, by one row at a time, by vectors and by states merged, a state
     /// kept only by an accumulator of none. Its type is the field's.

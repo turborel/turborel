@@ -60,7 +60,7 @@ fn windowed(hypothesis: Hypothesis, order: SortOrder, (h, rows): (Option<i128>, 
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, §9.23 SR5e to
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR9, §9.23 SR5e to
 /// SR5h] each hypothetical set function is its window function's value
 /// for the hypothetical row among its group's rows. That holds of a value
 /// among them or between, before or after all, null or not, among ties and
@@ -93,7 +93,7 @@ fn each_function_is_its_window_functions_value_10_9() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9] of a group of no
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR9] of a group of no
 /// rows the hypothetical row is alone in its partition. So RANK and
 /// DENSE_RANK are 1, PERCENT_RANK 0 and CUME_DIST 1. A row not of the
 /// values and keys it was bound with is a failure, not a panic.
@@ -110,7 +110,7 @@ fn no_rows_rank_first_10_9() {
     assert_eq!(acc.update(&Value::Row(Arc::from([key(Some(1))]))).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, §10.10 GR2] of
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR9, §10.10 GR2] of
 /// several keys a row is placed by the first it differs in, each in its
 /// own direction. So (1, 9) is before (2, 0) ascending, (2, 5) before
 /// (2, 3) descending in the second, and rows are peers only if alike in
