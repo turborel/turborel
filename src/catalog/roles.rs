@@ -4,19 +4,19 @@
 //! check reads.
 //!
 //! One cell serves every check the standard draws. A statement is checked
-//! with the session's cell, a user and perhaps a role: its current
-//! privileges, those applicable for each enabled identifier \[§4.42.4\]. A
-//! definition, an abandonment and a grantor are checked with a cell of
-//! their one identifier alone (`Who::sole`): its applicable privileges,
-//! which take in its roles' only if it is a role itself \[§4.42.4\], as
-//! "applicable for" says.
+//! with the session's cell, a user and perhaps a role. Its privileges are
+//! the current ones, those applicable for each enabled identifier
+//! \[§4.42.4\]. A definition, an abandonment and a grantor are checked with
+//! a cell of their one identifier alone (`Who::sole`). Its privileges are
+//! those applicable for it, which take in its roles' only if it is a role
+//! itself \[§4.42.4\].
 
 use std::collections::BTreeSet;
 
 use crate::ast::UserFunction;
 
-/// [ISO/IEC 9075-2:2023 §4.42.3] A role authorization descriptor: `role`
-/// granted to `grantee` by `grantor`, grantable WITH ADMIN OPTION.
+/// [ISO/IEC 9075-2:2023 §4.42.3] A role authorization descriptor. It is
+/// `role` granted to `grantee` by `grantor`, perhaps WITH ADMIN OPTION.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleAuthorization {
     /// The role's name.
@@ -24,7 +24,7 @@ pub struct RoleAuthorization {
     /// The authorization identifier that granted it, "_SYSTEM" of the one
     /// a `<role definition>` creates [§12.4 GR2].
     pub grantor: String,
-    /// The grantee: an authorization identifier, or none for PUBLIC.
+    /// The grantee, an authorization identifier, or none for PUBLIC.
     pub grantee: Option<String>,
     /// Whether the grantee may grant it, revoke it and drop it \[§4.42.3\].
     pub grantable: bool,
@@ -47,8 +47,8 @@ impl Roles {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] The roles applicable for each of
-    /// `of`: each granted to PUBLIC, to one of `of`, or to a role
-    /// applicable for one, found to a fixed point. Cycles are prohibited
+    /// `of`. These are each role granted to PUBLIC, to one of `of`, or to a
+    /// role applicable for one, found to a fixed point. Cycles are prohibited
     /// [§4.42.3, §12.5 SR1], and a set that only grows ends anyway.
     pub fn applicable(&self, of: &[&str]) -> BTreeSet<&str> {
         let mut found: BTreeSet<&str> = BTreeSet::new();
@@ -67,9 +67,9 @@ impl Roles {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.1 GR2] Whether `who` has the WITH ADMIN
-    /// OPTION on `role`: some grantable authorization of it whose grantee
-    /// is `who`, or a role applicable for `who`. Of an authorization
-    /// granted to PUBLIC, too, as PUBLIC denotes every authorization
+    /// OPTION on `role`. It has it by a grantable authorization of the role
+    /// whose grantee is `who` or a role applicable for `who`. It has it too
+    /// by one granted to PUBLIC, as PUBLIC denotes every authorization
     /// identifier \[GR1\].
     pub fn administers(&self, who: &str, role: &str) -> bool {
         let applicable = self.applicable(&[who]);
@@ -79,8 +79,8 @@ impl Roles {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.42.1.2] The top cell of an authorization stack:
-/// a user identifier, a role name, or both, and the roles of the
+/// [ISO/IEC 9075-2:2023 §4.42.1.2] The top cell of an authorization stack.
+/// It holds a user identifier, a role name, or both, and the roles of the
 /// SQL-environment it is read against.
 #[derive(Debug, Clone, Copy)]
 pub struct Who<'a> {
@@ -94,15 +94,15 @@ pub struct Who<'a> {
 }
 
 impl<'a> Who<'a> {
-    /// The cell holding only `auth`: a role name if `roles` has the role,
-    /// else a user identifier.
+    /// The cell holding only `auth`. It is a role name if `roles` has the
+    /// role, else a user identifier.
     pub const fn sole(roles: &'a Roles, auth: &'a str) -> Who<'a> {
         Who { auth, role: None, roles }
     }
 
     /// The current user identifier [ISO/IEC 9075-2:2023 §4.42.1.2], the
-    /// value of CURRENT_USER \[§6.4 GR6\]: none of a cell holding only a
-    /// role.
+    /// value of CURRENT_USER \[§6.4 GR6\]. A cell holding only a role has
+    /// none.
     pub fn user(self) -> Option<&'a str> {
         (self.role.is_some() || !self.roles.is_role(self.auth)).then_some(self.auth)
     }
@@ -114,10 +114,10 @@ impl<'a> Who<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] Whether `id` is an enabled
-    /// authorization identifier: the current user identifier, the current
-    /// role name, or a role applicable for that role. With no role
-    /// authorization at all, only the cell's own are, found without
-    /// building the closure.
+    /// authorization identifier. These are the current user identifier,
+    /// the current role name, and each role applicable for that role. With
+    /// no role authorization at all, only the cell's own are, and the
+    /// closure is not built.
     pub fn includes(self, id: &str) -> bool {
         if id == self.auth || self.role == Some(id) {
             return true;
@@ -130,16 +130,17 @@ impl<'a> Who<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] Whether a privilege or role granted to
-    /// `grantee`, none for PUBLIC, is current: PUBLIC's is, and an enabled
-    /// identifier's.
+    /// `grantee`, none for PUBLIC, is current. One granted to PUBLIC or to
+    /// an enabled identifier is.
     pub fn holds(self, grantee: Option<&str>) -> bool {
         grantee.is_none_or(|g| self.includes(g))
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.4 GR6 to GR9] Whose a statement is: the top
-/// cell of its authorization stack and its SQL-session user identifier,
-/// what CURRENT_USER, CURRENT_ROLE, SESSION_USER and SYSTEM_USER give.
+/// [ISO/IEC 9075-2:2023 §6.4 GR6 to GR9] Whose a statement is. It holds
+/// the top cell of its authorization stack and its SQL-session user
+/// identifier, which CURRENT_USER, CURRENT_ROLE, SESSION_USER and
+/// SYSTEM_USER give.
 #[derive(Debug, Clone, Copy)]
 pub struct Principal<'a> {
     /// The top cell, whose privileges it runs with.
@@ -150,15 +151,15 @@ pub struct Principal<'a> {
 
 impl<'a> Principal<'a> {
     /// The identity of a session whose cell and session user identifier are
-    /// both `auth` alone: a definition's owner's, as its body is bound.
+    /// both `auth` alone. A definition's body is bound with its owner's.
     pub const fn sole(roles: &'a Roles, auth: &'a str) -> Principal<'a> {
         Principal { cell: Who::sole(roles, auth), session: auth }
     }
 
     /// [ISO/IEC 9075-2:2023 §6.4 GR6 to GR9] The value of `f`, none for the
     /// null value. SYSTEM_USER's implementation-defined string (IV079) is
-    /// the SQL-session user identifier: a library runs under no operating
-    /// system user of its own.
+    /// the SQL-session user identifier, because a library runs under no
+    /// operating system user of its own.
     pub fn value(self, f: UserFunction) -> Option<&'a str> {
         match f {
             UserFunction::Current => self.cell.user(),
@@ -168,7 +169,7 @@ impl<'a> Principal<'a> {
     }
 }
 
-/// A `Principal` owned: what a session keeps between statements.
+/// A `Principal` owned, as a session keeps it between statements.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authorization {
     /// The top cell's identifier (`Who::auth`).

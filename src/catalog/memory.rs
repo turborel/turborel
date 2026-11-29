@@ -17,13 +17,14 @@ pub struct MemoryCatalog {
     /// Each schema's name, and its owner, in the order created.
     schemas: Vec<(String, String)>,
     tables: Xxh3Map<QualifiedName, TableDesc>,
-    /// Its tables' names in the order `tables` lists them: sorted once, as
-    /// first asked, and again after a table is added or removed
+    /// Its tables' names in the order `tables` lists them. They are sorted
+    /// once, as first asked, and again after a table is added or removed
     /// (RULES.md D405).
     table_order: OnceLock<Vec<QualifiedName>>,
-    /// Whether its tables have a foreign key, or a CHECK constraint that
-    /// reads tables: found once, as first asked, and again after a table
-    /// is added, changed or removed (RULES.md D415).
+    /// Whether its tables have a foreign key, a CHECK constraint that reads
+    /// tables, or a node table (`Constrained`). It is found once, as first
+    /// asked, and again after a table is added, changed or removed
+    /// (RULES.md D415).
     constrained: OnceLock<Constrained>,
     indexes: Vec<IndexDesc>,
     views: HashMap<QualifiedName, ViewDesc>,
@@ -68,8 +69,8 @@ pub struct MemoryCatalog {
 }
 
 impl MemoryCatalog {
-    /// What is kept of its tables made again, after a table is added or
-    /// removed.
+    /// Forgets what it found of its tables, after a table is added, changed
+    /// or removed, so it is found again as next asked.
     fn tables_changed(&mut self) {
         self.table_order = OnceLock::new();
         self.constrained = OnceLock::new();

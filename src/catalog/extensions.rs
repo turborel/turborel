@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The extensions a database has created (RULES.md D168,
-//! D171): each with its version, its directory, its manifest as it was
+//! D171). Each has its version, its directory, its manifest as it was
 //! read, and what was checked of its package. Together they are the
 //! database's lock of packages (design document §13.6), so an
 //! installation elsewhere reproduces the same versions and digests.

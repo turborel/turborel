@@ -1,12 +1,11 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3] The spatial
 //! reference systems defined in a database, beyond those it supplies
 //! (`system/spatial/systems.rs`), and the geometry columns registered
-//! with a system: the rows of ST_SPATIAL_REFERENCE_SYSTEMS and
+//! with a system. These are the rows of ST_SPATIAL_REFERENCE_SYSTEMS and
 //! ST_GEOMETRY_COLUMNS made by the procedures that define them
 //! (`geometry/procedures.rs`), each checked against those tables'
-//! constraints (RULES.md D121). And of §21, the linear
-//! referencing methods defined and the columns registered with one
-//! (`spatial/lr.rs`).
+//! constraints (RULES.md D121). Of §21 there are the linear referencing
+//! methods defined and the columns registered with one (`spatial/lr.rs`).
 
 mod lr;
 
@@ -16,7 +15,7 @@ use super::QualifiedName;
 use crate::error::{Code, Result, SqlError};
 use crate::system::{SRS_SEED, SpatialRefSys};
 
-/// A spatial reference system defined: a row of
+/// A spatial reference system defined, a row of
 /// ST_SPATIAL_REFERENCE_SYSTEMS [§20.3].
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpatialRefSysDesc {
@@ -32,7 +31,7 @@ pub struct SpatialRefSysDesc {
     pub description: Option<String>,
 }
 
-/// A geometry column registered: a row of ST_GEOMETRY_COLUMNS [§20.2].
+/// A geometry column registered, a row of ST_GEOMETRY_COLUMNS [§20.2].
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeometryColumnDesc {
     /// The table.
@@ -206,9 +205,8 @@ impl SpatialCatalog {
         Ok(())
     }
 
-    /// It without the registrations of `table`'s columns not among
-    /// `kept`: those of a table dropped, or of columns dropped [§20.2
-    /// COLUMN_EXISTS].
+    /// It without the registrations of `table`'s columns not among `kept`,
+    /// as of a table dropped or of columns dropped [§20.2 COLUMN_EXISTS].
     pub fn forget_columns(&mut self, table: &QualifiedName, kept: &[&str]) {
         self.columns.retain(|c| &c.table != table || kept.contains(&c.column.as_str()));
         self.lr_columns.retain(|c| &c.table != table || kept.contains(&c.column.as_str()));

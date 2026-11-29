@@ -1,7 +1,7 @@
-//! User-defined types, as the catalog describes them [ISO/IEC 9075-2:2023
-//! §4.9]: distinct types alone, each with the two functions, casts and
+//! Distinct types, as the catalog describes them [ISO/IEC 9075-2:2023
+//! §4.9.2] (RULES.md D69). Each comes with the two functions, casts and
 //! transform its definition implies [§11.51 GR2] and the method
-//! specifications it has (RULES.md D69).
+//! specifications it has. Structured types are in `structured.rs`.
 
 use super::domains::{UsageDesc, usage_held};
 use super::{QualifiedName, Who};
@@ -13,14 +13,14 @@ pub const TO_DISTINCT_SUFFIX: &str = "_TO_DISTINCT";
 /// The suffix of the specific name of its function to its source type.
 pub const TO_SOURCE_SUFFIX: &str = "_TO_SOURCE";
 
-/// [ISO/IEC 9075-2:2023 §4.9.2] A distinct type's descriptor: the user-
-/// defined type descriptor §11.51 GR1 makes, with the descriptors of the
-/// routines GR2 makes, its casts and its transform.
+/// [ISO/IEC 9075-2:2023 §4.9.2] A distinct type's descriptor. It is the
+/// user-defined type descriptor §11.51 GR1 makes, with the descriptors of
+/// the routines GR2 makes, its casts and its transform.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UserTypeDesc {
     /// The `<user-defined type name>`.
     pub name: QualifiedName,
-    /// Its source type \[SR7a\]: a predefined type or an array type.
+    /// Its source type \[SR7a\], a predefined type or an array type.
     pub source: DataType,
     /// The function from its source type, FNUDT \[SR7d\], which is its cast
     /// to it and its to-sql transform function.
@@ -29,10 +29,10 @@ pub struct UserTypeDesc {
     /// its source, its from-sql transform function and its ordering
     /// function.
     pub to_source: RoutineDesc,
-    /// USAGE on it [§12.3, §11.51 GR1]: each grant.
+    /// Each grant of USAGE on it [§12.3, §11.51 GR1].
     pub usage: Vec<UsageDesc>,
-    /// Its method specifications [§11.51 SR9, GR1g], in order: a
-    /// distinct type is FINAL, so each is original.
+    /// Its method specifications [§11.51 SR9, GR1g], in order. A distinct
+    /// type is FINAL, so each is original.
     pub methods: Vec<super::MethodSpecDesc>,
 }
 
@@ -45,9 +45,9 @@ pub struct RoutineDesc {
     /// Its `<specific name>`'s identifier, in the type's schema
     /// (`TO_DISTINCT_SUFFIX`, `TO_SOURCE_SUFFIX`).
     pub specific: String,
-    /// EXECUTE on it [§12.3, §11.60 GR]: each grant, as USAGE's are kept.
+    /// Each grant of EXECUTE on it [§12.3, §11.60 GR1], kept as USAGE's are.
     pub execute: Vec<UsageDesc>,
-    /// Its creation and last-altered timestamps [§4.35.5]: those of the
+    /// Its creation and last-altered timestamps [§4.35.5], those of the
     /// statement whose definition made it [§11.60 GR5].
     pub stamps: super::Stamps,
 }
@@ -62,8 +62,8 @@ pub enum Routine {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.2] Whether `t` is based on the user-defined
-/// type `name`: is it, or a collection or row type, or a distinct type's
-/// source, based on it. Each recursion is into a type `t` holds, so it
+/// type `name`. It is if it is that type, or a collection type, row type
+/// or distinct type whose element, field or source is based on it. Each recursion is into a type `t` holds, so it
 /// is bounded by how deep types nest (`types::MAX_TYPE_NESTING`).
 pub fn based_on(t: &DataType, name: &QualifiedName) -> bool {
     match t {
@@ -105,8 +105,8 @@ pub fn types_in(t: &DataType, into: &mut Vec<QualifiedName>) {
             }
             types_in(&d.source, into);
         }
-        // [ISO/IEC 9075-2:2023 §4.2] Those it is usage-dependent on: a
-        // structured type, the referenced type of a reference type.
+        // [ISO/IEC 9075-2:2023 §4.2] Those it is usage-dependent on. These
+        // are a structured type and the referenced type of a reference type.
         DataType::Structured(s) => add_named(&s.name, into),
         DataType::Reference(r) => add_named(&r.referenced.name, into),
         DataType::Array(a) => types_in(&a.element, into),
@@ -168,7 +168,7 @@ impl UserTypeDesc {
     }
 
     /// Whether `who` holds EXECUTE on routine `which`, and whether
-    /// grantably: its schema's owner `owner` grantably [§11.60 GR].
+    /// grantably. Its schema's owner `owner` holds it grantably [§11.60 GR1].
     pub fn execute_of(&self, which: Routine, who: Who<'_>, owner: &str) -> (bool, bool) {
         usage_held(&self.routine(which).execute, who, owner)
     }
