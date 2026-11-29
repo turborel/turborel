@@ -98,8 +98,13 @@ pub(super) async fn change_user(
     let exchanging = super::exchanged(&mut lent.wire, (peer, present), services, (exchange, initial, opened));
     let authorization = services.login(Instant::now(), exchanging).await?;
     super::not_a_role(services, &authorization)?;
-    let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let session = db.session(&authorization);
+    // As for a Hello, a database being opened again does not hold its
+    // users yet, so the session is refused before its user is looked up
+    // (RULES.md D1413).
+    session.check_service()?;
+    // A user's session lasts while the user does (RULES.md D43).
+    let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let key = services.register_cancel(session.canceller())?;
     present.stoppable(session.canceller());
     present.authenticated(&authorization);

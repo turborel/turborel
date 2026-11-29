@@ -9,7 +9,8 @@
 
 use std::num::NonZeroU32;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, Standby, StorePlace};
@@ -21,6 +22,7 @@ use turborel::value::Value;
 use turborel_protocol::capability::CHANGE_USER;
 use turborel_protocol::scram::Client;
 use turborel_protocol::{Reply, Request, VERSION};
+use turborel_server::auth::{Authenticator, Exchange, Peer, Step};
 use turborel_server::logins::FIRST_DELAY;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::{MECHANISM, Scram};
@@ -36,6 +38,10 @@ const DIR: &str = "/db";
 /// one it takes. Were they counted as failures, that one would wait
 /// `FIRST_DELAY` doubled `ACROSS - 1` times for its turn.
 const ACROSS: u32 = 5;
+
+/// How long a test waits for a reopen to reach its log, for the reply
+/// while it is held there, and to be let go.
+const HELD: Duration = Duration::from_secs(30);
 
 /// A log storage giving the primary's log, as a replica's driver gives
 /// its own. The database's directory holds no log of its own.
@@ -56,11 +62,86 @@ impl LogStorage for Given {
     }
 }
 
+/// A log storage as `Given`, whose next open once `armed` says it has
+/// begun and waits to be let go. A reopen in place is so held while it
+/// runs, and the test sends what it will meanwhile.
+struct Holding {
+    log: Arc<MemoryLog>,
+    armed: Arc<AtomicBool>,
+    begun: Mutex<mpsc::Sender<()>>,
+    let_go: Mutex<mpsc::Receiver<()>>,
+}
+
+impl Holding {
+    /// The log, once let go if this open is the one armed.
+    fn held(&self) -> Arc<dyn Log> {
+        if self.armed.swap(false, Ordering::AcqRel) {
+            self.begun.lock().unwrap().send(()).unwrap();
+            self.let_go.lock().unwrap().recv_timeout(HELD).unwrap();
+        }
+        Arc::clone(&self.log) as Arc<dyn Log>
+    }
+}
+
+impl LogStorage for Holding {
+    fn name(&self) -> &'static str {
+        "holding"
+    }
+    fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
+        Ok(Some(OpenedLog { log: self.held(), cut: 0_u64 }))
+    }
+    fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
+        Ok(false)
+    }
+    fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
+        Ok(self.held())
+    }
+}
+
+/// The mechanism of `Twice`.
+const TWICE: &str = "twice";
+
+/// The mechanism `twice`, a test's own (RULES.md D6). It sends a challenge,
+/// then takes the user named whatever the answer. So the step that accepts
+/// falls where the test puts it.
+struct Twice;
+
+/// An exchange of `Twice`.
+struct Twiced {
+    user: String,
+    challenged: bool,
+}
+
+impl Authenticator for Twice {
+    fn mechanism(&self) -> &'static str {
+        TWICE
+    }
+    fn begin(&self, user: &str, _: &Peer) -> Box<dyn Exchange> {
+        Box::new(Twiced { user: user.to_owned(), challenged: false })
+    }
+}
+
+impl Exchange for Twiced {
+    fn step(&mut self, _: &[u8]) -> Step {
+        if self.challenged {
+            return Step::Accept(self.user.clone());
+        }
+        self.challenged = true;
+        Step::Challenge(b"again".to_vec())
+    }
+}
+
 /// A server of a database following a primary's log, given its records,
 /// which make the user ANN, password "ann's", proved by SCRAM-SHA-256
 /// over plain TCP. It is checkpointed, so opened again in place it holds
 /// ANN still.
 fn following() -> (Database, Running) {
+    following_by(|log| Box::new(Given(log)), vec![])
+}
+
+/// As `following`, its log storage made by `storage` of the primary's log,
+/// and `more` authenticators served beside SCRAM.
+fn following_by(storage: impl FnOnce(Arc<MemoryLog>) -> Box<dyn LogStorage>, more: Vec<Arc<dyn Authenticator>>) -> (Database, Running) {
     let log = Arc::new(MemoryLog::new());
     let primary = Database::new();
     primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
@@ -71,14 +152,16 @@ fn following() -> (Database, Running) {
     // Set before it follows, as it then takes no change (RULES.md D57).
     settings::declare(&db).unwrap();
     db.set_setting(SCRAM_WITHOUT_TLS, &Value::Char("ON".into())).unwrap();
-    db.set_log_storage(Box::new(Given(Arc::clone(&log)))).unwrap();
+    db.set_log_storage(storage(Arc::clone(&log))).unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let holds = db.open_following(&fs, Path::new(DIR), &OpenOptions::default()).unwrap();
     let records: Vec<_> = log.read_from(Lsn(holds.0 + 1_u64)).collect();
     Standby::replay(&db, &mut records.into_iter()).unwrap();
     db.checkpoint().unwrap();
     let scram = Scram::new(db.clone(), &made).unwrap();
-    let server = start_with(&db, &[], vec![Arc::new(scram)]);
+    let mut authenticators: Vec<Arc<dyn Authenticator>> = vec![Arc::new(scram)];
+    authenticators.extend(more);
+    let server = start_with(&db, &[], authenticators);
     (db, server)
 }
 
@@ -193,4 +276,44 @@ fn rejected_across_reopens_by_hello() {
 #[test]
 fn rejected_across_reopens_by_change_user() {
     rejected_across_reopens(Way::ChangeUser);
+}
+
+/// Verifies: [DESIGN] RULES.md D1413, D189, D43. A ChangeUser whose proof
+/// is accepted while its database, following, is being opened again in
+/// place is rejected as a connection to make again (SQLSTATE 08004), the
+/// connection closed after. Its user is not looked up in a database that
+/// does not hold its users yet. Regression test (R-TEST-7). The ChangeUser
+/// looked its user up first, found none, and was taken, so its session
+/// was never ended as its user was dropped.
+#[test]
+fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
+    let armed = Arc::new(AtomicBool::new(false));
+    let ((begun, opening), (let_go, held)) = (mpsc::channel(), mpsc::channel());
+    let holding = {
+        let armed = Arc::clone(&armed);
+        move |log| Box::new(Holding { log, armed, begun: Mutex::new(begun), let_go: Mutex::new(held) }) as Box<dyn LogStorage>
+    };
+    let (db, server) = following_by(holding, vec![Arc::new(Twice)]);
+    let mut raw = server.raw();
+    raw.0.set_read_timeout(Some(HELD)).unwrap();
+    let capabilities = vec![CHANGE_USER.to_owned()];
+    let hello =
+        Request::Hello { version: VERSION, user: "X".into(), mechanism: "trust".into(), initial: vec![], capabilities, attributes: vec![] };
+    raw.send(&hello);
+    assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
+    raw.send(&Request::ChangeUser { user: "ann".into(), mechanism: TWICE.into(), initial: vec![] });
+    assert!(matches!(raw.receive(), Some(Reply::Challenge(_))), "challenged");
+    armed.store(true, Ordering::Release);
+    let reopening = std::thread::spawn({
+        let db = db.clone();
+        move || reopened(&db)
+    });
+    opening.recv_timeout(HELD).unwrap();
+    raw.send(&Request::Answer(vec![]));
+    let reply = raw.receive();
+    let_go.send(()).unwrap();
+    reopening.join().unwrap();
+    let Some(Reply::Error(rejected)) = reply else { panic!("taken while opened again: {reply:?}") };
+    assert_eq!(state(&rejected), ("08004", -919), "{}", rejected.message);
+    assert!(raw.receive().is_none(), "closed after");
 }
