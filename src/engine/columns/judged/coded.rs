@@ -44,7 +44,7 @@ use std::cell::Cell;
 use super::super::encoded::Body;
 use super::super::fsst::Stepped;
 use super::super::group::{Group, Seal, Zone};
-use super::super::scan::Reading;
+use super::super::scan::{Reading, touches};
 use super::super::sketch::{Verdict, Verdicts};
 use super::super::{Chunk, padding};
 use super::{Against, KEPT_SHARE, Pred, Reach, entries, lengths, sketched, sorted, text_keeps};
@@ -110,7 +110,7 @@ pub(super) fn kept<S: Seal>(
 fn parted<'z, 'r>(zones: &'z [Zone], all: &'r [u32], (from, to): (u32, u32)) -> Vec<(&'z Zone, &'r [u32])> {
     let mut rest = all;
     let mut out = Vec::new();
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let end = zone.run.first.saturating_add(zone.run.rows).saturating_sub(from);
         let (these, after) = rest.split_at(rest.partition_point(|&r| r < end));
         rest = after;

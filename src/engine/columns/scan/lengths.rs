@@ -7,7 +7,7 @@
 use super::super::group::{Group, LENGTH, Seal, Zone};
 use super::super::padding;
 use super::positions::{asked_of, words_of};
-use super::{Reading, nulls_of, zone_words};
+use super::{Reading, nulls_of, touches, zone_words};
 use crate::error::Result;
 use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Ints, Mask};
@@ -122,7 +122,7 @@ pub fn lane_kept<S: Seal>(
     let (mut kept, mut covered) = (Vec::new(), from);
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
     let mut read = Ok(Some(()));
-    for zone in lane.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in lane.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
         // A chunk that does not go on from the rows judged so far leaves

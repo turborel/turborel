@@ -109,6 +109,11 @@ fn rows_of(runs: &[(u32, u32)]) -> u64 {
     runs.iter().map(|(from, to)| u64::from(to.saturating_sub(*from))).sum()
 }
 
+/// Whether `zone`'s rows meet the run of rows from `from` to `to`.
+pub(super) fn touches(zone: &Zone, (from, to): (u32, u32)) -> bool {
+    zone.run.first < to && zone.run.first.saturating_add(zone.run.rows) > from
+}
+
 /// The runs in both `a` and `b`, each in order and apart.
 pub(super) fn both(a: &[(u32, u32)], b: &[(u32, u32)]) -> Vec<(u32, u32)> {
     let mut out = Vec::new();
@@ -238,7 +243,7 @@ pub fn rows<S: Seal>(
     let mut out: Vec<Row> = (0..count).map(|_| vec![Value::Null; types.len()]).collect();
     for &column in columns {
         let (Some(zones), Some(t)) = (group.zones(column)?, types.get(column)) else { continue };
-        for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+        for zone in zones.iter().filter(|z| touches(z, (from, to))) {
             pages.with_zone(zone, |bytes| fill(&Chunk::parse_of(bytes, zone)?, (column, t), (zone.run.first, from, to), &mut out))?;
         }
     }
@@ -275,7 +280,7 @@ pub fn values<S: Seal>(
     let count = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
     let mut out = Vec::with_capacity(count);
     let Some(zones) = group.zones(column)? else { return Ok(vec![Value::Null; count]) };
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         prepared.with(pages, (column, zone, t), |chunk, _| {
             for position in first..end {
@@ -344,7 +349,7 @@ pub fn ints<S: Seal>(
     (column, t): (usize, &DataType),
     (from, to): (u32, u32),
 ) -> Result<Option<Ints>> {
-    let touched = |z: &Zone| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from;
+    let touched = |z: &Zone| touches(z, (from, to));
     let Some(scale) = ints_scale(group, (column, t), touched)? else { return Ok(None) };
     Ok(words(group, (pages, prepared), (column, t), (from, to))?.map(|((units, nulls), runs)| {
         let ints = Ints::new(units, scale, nulls_of(nulls));
@@ -453,7 +458,7 @@ fn zone_words<S: Seal>(
     // run, given back before anything is answered.
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
     let mut read = Ok(Some(()));
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
         let base = units.len();
