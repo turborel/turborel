@@ -31,8 +31,6 @@ use crate::value::{CharUnits, DataType, Value};
 
 /// The most arguments of a representation's form, which are it and an SRID.
 const REPRESENTATION_FORM: usize = 2;
-/// ST_MaxUnitNameLength [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 /// The length of a spiral type's name [§7.9.2].
 const SPIRAL_TYPE_LENGTH: u32 = 64;
 /// The forms of ST_Point that are D85's.
@@ -85,6 +83,7 @@ pub(super) enum Param {
     Records(Support),
 }
 
+use crate::system::UNIT_NAME_LENGTH;
 use Param::{Double as D, Integer as I, Many, One, Record, Records, Unit as U};
 
 /// The suffixes of a curve given by parameters, of measures, a unit and an

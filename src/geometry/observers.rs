@@ -26,6 +26,7 @@ use crate::geometry::Systems;
 use crate::spatial::curves::observe::Position;
 use crate::spatial::formats::model::{from_geom, to_geom};
 use crate::spatial::formats::tree::{Body, Geometry};
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 
 /// INTEGER.
@@ -34,8 +35,6 @@ pub(crate) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, 
 pub(crate) const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
 /// The length of ST_SpiralType's CHARACTER VARYING result.
 const SPIRAL_TYPE_LENGTH: u32 = 128;
-/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 
 /// The most coordinates of a point, which are x, y, z and m.
 const COORDINATES: u32 = 4;

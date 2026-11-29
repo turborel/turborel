@@ -36,6 +36,7 @@ use crate::functions::{CallContext, ScalarFunction};
 use crate::value::{CharUnits, DataType, Value};
 
 pub(crate) use crate::geometry::Systems;
+use crate::system::UNIT_NAME_LENGTH;
 pub use constructors::{CONSTRUCTED, Constructor};
 pub use either::{Either, WithoutSelf};
 use parameters::Attribute;
@@ -43,8 +44,6 @@ use points::Axis;
 pub use properties::Property;
 pub(crate) use properties::envelope;
 
-/// ST_MaxUnitNameLength [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 /// The length of a spiral type's name [§7.9.7].
 const SPIRAL_TYPE_LENGTH: u32 = 64;
 /// The arguments of a unit form, which are SELF, the length and the unit.

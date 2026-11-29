@@ -26,12 +26,13 @@ use super::{data_type, data_type_of};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
 use crate::spatial::solids::ops::SetOp;
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
-const UNIT_NAME: DataType = DataType::Varying { length: 128, units: CharUnits::Characters };
+/// A unit's name, of ST_MaxUnitNameLength characters [§5.1.30 DR 1].
+const UNIT_NAME: DataType = DataType::Varying { length: UNIT_NAME_LENGTH, units: CharUnits::Characters };
 
 /// A routine in space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -117,3 +117,15 @@ fn sql_observer_limits_do_not_truncate_geometries() {
     assert_eq!(lengths, [text.len(), geometry.to_wkb().len()].map(|n| u64::try_from(n).unwrap()));
     assert_eq!(Geometry::from_wkb(&geometry.to_wkb(), 0).unwrap().to_wkt(), text);
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.30 DR 1, §20.4
+/// DR 1] a unit form's unit is of the one ST_MaxUnitNameLength, the
+/// length the catalog's UNIT_NAME column and ST_SIZINGS give. Regression
+/// test. The routines in space declared a unit of 128 characters, where
+/// the catalog holds 64.
+#[test]
+fn a_unit_is_of_the_one_maximum_length() {
+    let unit = DataType::Varying { length: crate::system::UNIT_NAME_LENGTH, units: crate::value::CharUnits::Characters };
+    let known = [Some(data_type()), None];
+    assert_eq!(SolidFunction::Length.argument_type(1, &known), Some(unit));
+}
