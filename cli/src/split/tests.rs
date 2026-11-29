@@ -26,6 +26,25 @@ fn statements_split_at_their_ends() {
     assert_eq!(split("-- one\n-- two\n;"), Vec::<String>::new());
 }
 
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §5.2 SR11, SR12]; [DESIGN]
+/// RULES.md D46. A `;` in a bracketed comment, nested or not, ends no
+/// statement, and a statement of a comment alone is none. A `/` or a `*`
+/// alone opens and closes no comment. Text in parts splits as if whole.
+/// Regression test (R-TEST-7). A bracketed comment was read as code, so a
+/// `;` in one ended its statement there.
+#[test]
+fn a_bracketed_comment_ends_no_statement() {
+    assert_eq!(split("SELECT /* a; b */ 1; SELECT 2"), ["SELECT /* a; b */ 1", "SELECT 2"]);
+    assert_eq!(split("SELECT 1 /* x /* y; */ z; */ + 2;"), ["SELECT 1 /* x /* y; */ z; */ + 2"]);
+    assert_eq!(split("/* only a note; */ ;"), Vec::<String>::new());
+    assert_eq!(split("SELECT 4 / 2 * 1; SELECT 3"), ["SELECT 4 / 2 * 1", "SELECT 3"]);
+    let mut splitter = Splitter::default();
+    assert_eq!(splitter.feed("SELECT 1 /"), Vec::<String>::new());
+    assert_eq!(splitter.feed("* ; *"), Vec::<String>::new());
+    assert!(splitter.pending(), "in a comment");
+    assert_eq!(splitter.feed("/;"), ["SELECT 1 /* ; */"]);
+}
+
 /// Verifies: [DESIGN] RULES.md D46. Text given in parts splits as if
 /// whole. A statement begun, or a string or a comment open, is pending.
 #[test]

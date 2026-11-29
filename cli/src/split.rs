@@ -2,7 +2,9 @@
 //! not at one in a `<character string literal>` or a
 //! `<delimited identifier>`, where a quote is written twice, nor in a
 //! `<comment>`, which runs from two minus signs or more to the end of the
-//! line [ISO/IEC 9075:1992 §5.2, §5.3]. A statement of nothing but
+//! line [ISO/IEC 9075:1992 §5.2, §5.3], nor in a `<bracketed comment>`,
+//! from /* to its */, each /* in it opening one nested [ISO/IEC
+//! 9075-2:2023 §5.2 SR11]. A statement of nothing but
 //! separators is none. A statement is sent without the separators around
 //! it, but for the `<newline>` that ends a comment last in it, which a
 //! comment needs [X3.135-1986 §5.3]. The end of the text ends a comment
@@ -59,6 +61,8 @@ enum State {
     Ident,
     /// In a `<comment>`.
     Comment,
+    /// In a `<bracketed comment>`, of this many levels nested.
+    Block(usize),
 }
 
 /// What came last in code, for END IF and the like.
@@ -109,6 +113,12 @@ pub struct Splitter {
     state: State,
     /// Whether the last character, in code, was a minus sign.
     dash: bool,
+    /// The last character, if it is a `/` in code or a bracketed comment,
+    /// or a `*` in one, which the next may pair with.
+    pair: Option<char>,
+    /// Whether the statement had a character outside separators before
+    /// that `/`, as if a `*` after makes the two a comment, it was none.
+    before_slash: bool,
     /// Whether the statement has a character outside separators.
     significant: bool,
     /// Whether it had one before that minus sign, as if a second makes the
@@ -196,13 +206,60 @@ impl Splitter {
             self.read_word(c);
         }
         let was_dash = std::mem::take(&mut self.dash);
-        let in_comment = self.state == State::Comment;
-        match (self.state, c) {
-            (State::Code, ';') => {
-                if self.depth == 0 && self.delimiter.is_none() {
-                    return self.ended();
-                }
+        let in_comment = matches!(self.state, State::Comment | State::Block(_));
+        let taken = self.bracketed(c);
+        if !taken {
+            let ends = self.code(c, was_dash);
+            if ends {
+                return self.ended();
             }
+        }
+        if !in_comment && !matches!(self.state, State::Comment | State::Block(_)) && !c.is_whitespace() {
+            self.significant = true;
+        }
+        self.text.push(c);
+        // The <newline> that ends a comment, or the / that ends a bracketed one.
+        if in_comment && self.state == State::Code {
+            self.comment_end = self.text.len();
+        }
+        self.code_run = if self.state == State::Code && !in_comment { self.code_run.saturating_add(1) } else { 0 };
+        self.delimited()
+    }
+
+    /// Takes `c` as it begins, nests or ends a `<bracketed comment>`, or
+    /// is within one, and says whether it did.
+    fn bracketed(&mut self, c: char) -> bool {
+        match (self.state, self.pair.take(), c) {
+            (State::Code, Some('/'), '*') => {
+                (self.state, self.significant) = (State::Block(1), self.before_slash);
+                true
+            }
+            (State::Block(depth), Some('/'), '*') => {
+                self.state = State::Block(depth.saturating_add(1));
+                true
+            }
+            (State::Block(depth), Some('*'), '/') => {
+                self.state = if depth > 1 { State::Block(depth.saturating_sub(1)) } else { State::Code };
+                true
+            }
+            (State::Code, _, '/') => {
+                (self.pair, self.before_slash) = (Some(c), self.significant);
+                false
+            }
+            (State::Block(_), _, '/' | '*') => {
+                self.pair = Some(c);
+                true
+            }
+            (State::Block(_), _, _) => true,
+            (State::Code | State::Quote | State::Ident | State::Comment, _, _) => false,
+        }
+    }
+
+    /// Takes `c`, of code, a string, an identifier or a simple comment,
+    /// and says whether it is a `;` that ends a statement.
+    fn code(&mut self, c: char, was_dash: bool) -> bool {
+        match (self.state, c) {
+            (State::Code, ';') => return self.depth == 0 && self.delimiter.is_none(),
             (State::Code, '\'') => self.state = State::Quote,
             (State::Code, '"') => self.state = State::Ident,
             (State::Code, '-') => {
@@ -214,18 +271,10 @@ impl Splitter {
                 }
             }
             (State::Quote, '\'') | (State::Ident, '"') | (State::Comment, '\n') => self.state = State::Code,
-            (State::Code | State::Quote | State::Ident | State::Comment, _) => {}
+            // A bracketed comment is taken by `bracketed`.
+            (State::Code | State::Quote | State::Ident | State::Comment | State::Block(_), _) => {}
         }
-        if self.state != State::Comment && !c.is_whitespace() {
-            self.significant = true;
-        }
-        self.text.push(c);
-        // The <newline> that ends a comment.
-        if in_comment && self.state == State::Code {
-            self.comment_end = self.text.len();
-        }
-        self.code_run = if self.state == State::Code && !in_comment { self.code_run.saturating_add(1) } else { 0 };
-        self.delimited()
+        false
     }
 
     /// The statement a delimiter `\delimiter` named ends, if the text read
@@ -242,8 +291,8 @@ impl Splitter {
     }
 
     /// Reads `c`, of code, into the word being read, or ends that word.
-    /// A character neither a separator nor a minus sign, which may begin a
-    /// comment, parts END from the word after it.
+    /// A character neither a separator nor a minus sign, a slash or a star,
+    /// which may begin or end a comment, parts END from the word after it.
     fn read_word(&mut self, c: char) {
         if c.is_alphanumeric() || c == '_' {
             self.word.push(c);
@@ -256,7 +305,7 @@ impl Splitter {
         if c == ':' && self.lead == Lead::One {
             self.lead = Lead::Start;
         }
-        if !c.is_whitespace() && c != '-' {
+        if !c.is_whitespace() && !['-', '/', '*'].contains(&c) {
             self.last = Last::Other;
         }
     }
@@ -319,7 +368,7 @@ impl Splitter {
             self.take('\n');
         }
         self.state = State::Code;
-        self.dash = false;
+        (self.dash, self.pair) = (false, None);
         self.ended()
     }
 }
