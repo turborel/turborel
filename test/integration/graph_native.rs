@@ -9,6 +9,9 @@
 
 use turborel::db::{Database, Session};
 
+// The rows of a query, each value cut of its spaces, for this file and its modules.
+use crate::common::stripped as rows;
+
 mod catalog;
 mod recovery;
 mod statements;
@@ -27,16 +30,6 @@ fn social() -> Database {
     let db = Database::new();
     db.schema(SOCIAL).unwrap();
     db
-}
-
-/// The values of `query` in `s`, each row its values joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// That `sql` is refused in `s` with SQLCODE `code` and a message that
