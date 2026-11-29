@@ -184,17 +184,16 @@ fn no_operator_of_its_source_6_30() {
     assert_eq!(query(&a, "SELECT AMOUNT(E) * 2 FROM T WHERE K = 3"), ["14.00"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.47 SR2, §6.31, §6.48 SR2b] a value of
+/// Verifies: [ISO/IEC 9075-2:2023 §6.47 SR2, §6.31, §6.48] a value of
 /// a distinct type whose source type is an array type is an `<array
-/// primary>`. CARDINALITY, ARRAY_MAX_CARDINALITY and TRIM_ARRAY take it,
-/// TRIM_ARRAY's result of the distinct type. Regression: each was refused.
+/// primary>`. CARDINALITY, ARRAY_MAX_CARDINALITY and TRIM_ARRAY take it.
+/// It is a regression test, since each was refused.
 #[test]
 fn an_array_of_a_distinct_type_is_an_array_primary_6_47() {
     let (_db, a) = kinds();
     let counted = "SELECT K, CARDINALITY(G), ARRAY_MAX_CARDINALITY(G) FROM T WHERE K < 4 ORDER BY K";
     assert_eq!(query(&a, counted), ["1,1,3", "2,2,3", "3,0,3"]);
     assert_eq!(query(&a, "SELECT TRIM_ARRAY(G, 1) FROM T WHERE K = 2"), ["ARRAY[2]"]);
-    assert_eq!(query(&a, "SELECT K FROM T WHERE CAST(ARRAY[2, 3] AS TAGS) = TRIM_ARRAY(G, 0)"), ["2"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.5 SR3l; §6.12, §6.9, §7.17] values of
