@@ -32,11 +32,9 @@ impl Parser {
             return self.gql_remove_items().map(|items| Some(GqlClause::Remove(items)));
         }
         let detach = self.accept_gql(DETACH);
-        if !detach {
-            self.accept_gql(NODETACH);
-        }
+        let written = detach || self.accept_gql(NODETACH);
         if !self.accept_kw(kw::DELETE) {
-            if detach {
+            if written {
                 return Err(self.syntax("[EXTENSION] expected DELETE"));
             }
             return Ok(None);
