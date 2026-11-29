@@ -351,15 +351,32 @@ fn indicator(value: &str, first: &str, second: &str) -> Option<bool> {
     }
 }
 
+/// [§16.2.8 Description 2] ST_RadianBearing's fixed characters.
+const RADIAN_BEARING_OVERHEAD: usize = 6;
+/// [§16.2.9 Description 2] ST_DegreesBearing's fixed characters.
+const DEGREES_BEARING_OVERHEAD: usize = 7;
+/// [§16.2.10 Description 2] ST_DMSBearing's fixed characters.
+const DMS_BEARING_OVERHEAD: usize = 13;
+/// [§16.2.11, §16.2.14 Description 2] ST_RadianNAzimuth's and
+/// ST_RadianSAzimuth's fixed characters.
+const RADIAN_AZIMUTH_OVERHEAD: usize = 4;
+/// [§16.2.12, §16.2.15 Description 2] ST_DegreesNAzimuth's and
+/// ST_DegreesSAzimuth's fixed characters.
+const DEGREES_AZIMUTH_OVERHEAD: usize = 6;
+/// [§16.2.13, §16.2.16 Description 2] ST_DMSNAzimuth's and ST_DMSSAzimuth's
+/// fixed characters.
+const DMS_AZIMUTH_OVERHEAD: usize = 12;
+
 /// The fixed characters of each string method besides its decimals, the
 /// number ST_MaxDirectionString is lessened by in Description 2 of each of
 /// §16.2.8 to §16.2.16.
 fn overhead(reference: Reference, measure: Measure) -> usize {
     match (reference, measure) {
-        (Reference::Bearing, Measure::Radians) | (Reference::North | Reference::South, Measure::Degrees) => 6,
-        (Reference::Bearing, Measure::Degrees) => 7,
-        (Reference::Bearing, Measure::Dms) => 13,
-        (Reference::North | Reference::South, Measure::Radians) => 4,
-        (Reference::North | Reference::South, Measure::Dms) => 12,
+        (Reference::Bearing, Measure::Radians) => RADIAN_BEARING_OVERHEAD,
+        (Reference::Bearing, Measure::Degrees) => DEGREES_BEARING_OVERHEAD,
+        (Reference::Bearing, Measure::Dms) => DMS_BEARING_OVERHEAD,
+        (Reference::North | Reference::South, Measure::Radians) => RADIAN_AZIMUTH_OVERHEAD,
+        (Reference::North | Reference::South, Measure::Degrees) => DEGREES_AZIMUTH_OVERHEAD,
+        (Reference::North | Reference::South, Measure::Dms) => DMS_AZIMUTH_OVERHEAD,
     }
 }
