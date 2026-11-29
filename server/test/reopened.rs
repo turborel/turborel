@@ -7,10 +7,10 @@
 //! alike, each driven message by message, so the reopen falls where the
 //! test puts it.
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, Standby, StorePlace};
 use turborel::disk::io::FileSystem;
@@ -21,7 +21,6 @@ use turborel::value::Value;
 use turborel_protocol::capability::CHANGE_USER;
 use turborel_protocol::scram::Client;
 use turborel_protocol::{Reply, Request, VERSION};
-use turborel_server::logins::FIRST_DELAY;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::{MECHANISM, Scram};
 use turborel_server::settings::{self, SCRAM_WITHOUT_TLS};
@@ -33,9 +32,12 @@ use crate::common::{Running, start_with, state};
 const DIR: &str = "/db";
 
 /// The logins in a row `rejected_across_reopens` has rejected before the
-/// one it takes: were they counted as failures, that one would wait 1.6 s
-/// for its turn.
+/// one it takes.
 const ACROSS: u32 = 5;
+
+/// Where the tests' clients connect from, as the server counts failed
+/// logins.
+const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// A log storage giving the primary's log, as a replica's driver gives
 /// its own: the database's directory holds no log of its own.
@@ -98,11 +100,9 @@ enum Way {
 }
 
 /// A login to `server` as ANN by SCRAM-SHA-256, begun the `way` given,
-/// `client` making its first message: the connection, the server-first,
-/// and how long the server took to send it, an address's wait for its
-/// turn after failed logins among it.
-fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>, Duration) {
-    let began = Instant::now();
+/// `client` making its first message: the connection and the
+/// server-first.
+fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>) {
     let mut raw = server.raw();
     let initial = client.first("abcdefgh");
     let (user, mechanism) = ("ann".to_owned(), MECHANISM.to_owned());
@@ -129,7 +129,7 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>, Dura
         Some(Reply::Challenge(server_first)) => server_first,
         other => panic!("{way:?}: no server-first, but {other:?}"),
     };
-    (raw, server_first, began.elapsed())
+    (raw, server_first)
 }
 
 /// The reply to `client`'s proof, sent on `raw` in answer to
@@ -145,7 +145,7 @@ fn rejected_across_reopens(way: Way) {
     let (db, server) = following();
     for n in 0..ACROSS {
         let mut wrong = Client::new("", "bob's");
-        let (mut raw, server_first, _) = begun(&server, way, &mut wrong);
+        let (mut raw, server_first) = begun(&server, way, &mut wrong);
         reopened(&db);
         let Some(Reply::Error(rejected)) = answered(&mut raw, &mut wrong, &server_first) else { panic!("{n}: not rejected") };
         assert_eq!(state(&rejected), ("08004", -919), "{way:?} {n}: {}", rejected.message);
@@ -153,28 +153,28 @@ fn rejected_across_reopens(way: Way) {
         assert!(raw.receive().is_none(), "closed after");
     }
     let mut right = Client::new("", "ann's");
-    let (mut raw, server_first, took) = begun(&server, way, &mut right);
-    let counted = FIRST_DELAY.saturating_mul(1 << (ACROSS - 1));
-    assert!(took < counted, "{way:?}: waited {took:?}, as after failures counted");
+    assert_eq!(server.logins.failures_from(LOOPBACK), 0, "{way:?}: no failure counted");
+    let (mut raw, server_first) = begun(&server, way, &mut right);
     let Some(Reply::Challenge(server_final)) = answered(&mut raw, &mut right, &server_first) else { panic!("no server-final") };
     right.verify(&server_final).unwrap();
     raw.send(&Request::Answer(vec![]));
     let Some(Reply::Ready { authorization, .. }) = raw.receive() else { panic!("{way:?}: not taken after the reopen") };
     assert_eq!(authorization, "ANN");
     let mut wrong = Client::new("", "bob's");
-    let (mut raw, server_first, _) = begun(&server, way, &mut wrong);
+    let (mut raw, server_first) = begun(&server, way, &mut wrong);
     let Some(Reply::Error(refused)) = answered(&mut raw, &mut wrong, &server_first) else { panic!("not refused") };
     assert_eq!(state(&refused), ("28000", -919), "{way:?}: with no reopen, a wrong password: {}", refused.message);
+    assert_eq!(server.logins.failures_from(LOOPBACK), 1, "{way:?}: a wrong password counted");
 }
 
 /// Verifies: [DESIGN] RULES.md D1427, D1413, D43: a Hello's login by
 /// SCRAM-SHA-256 whose database, following, is deposed and opened again
 /// in place between the server-first and the client's proof, a wrong
 /// one, is rejected as a connection (SQLSTATE 08004, SQLCODE -919), the
-/// connection closed after; five in a row count no failure against the
-/// address, so the login after them waits for no turn, and, begun after
-/// the reopen, it is taken as ANN. With no reopen, the same wrong proof
-/// is refused as a wrong password (28000). Regression test (R-TEST-7): a
+/// connection closed after; five in a row leave no failure counted
+/// against the address, and the login after them, begun after the
+/// reopen, is taken as ANN. With no reopen, the same wrong proof is
+/// refused as a wrong password (28000), one failure counted. Regression test (R-TEST-7): a
 /// login checked against the users of a database opened again meanwhile
 /// was refused as a wrong password, and counted as a failure of its
 /// address.
@@ -189,7 +189,7 @@ fn rejected_across_reopens_by_hello() {
 /// between its server-first and the proof is rejected (SQLSTATE 08004),
 /// the connection closed after, no failure counted; one begun after the
 /// reopen is taken, Ready as ANN; with no reopen, a wrong proof is refused
-/// as a wrong password (28000). Regression test (R-TEST-7), as that one.
+/// as a wrong password (28000), one failure counted. Regression test (R-TEST-7), as that one.
 #[test]
 fn rejected_across_reopens_by_change_user() {
     rejected_across_reopens(Way::ChangeUser);

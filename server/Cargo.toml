@@ -30,6 +30,11 @@ aws-lc-rs = { version = "=1.18.2", default-features = false, features = ["aws-lc
 # with the feature `all` tokio takes too.
 socket2 = { version = "=0.6.5", features = ["all"] }
 
+[features]
+# What a test of the server reads of its state beside what it serves: the
+# failed logins of an address. Enabled by turborel-test-support alone.
+test-support = []
+
 [dev-dependencies]
 turborel-client = { version = "0.0.0", path = "../client", features = ["tls", "scram"] }
 turborel-test-support = { path = "../support", features = ["tls", "replication"] }

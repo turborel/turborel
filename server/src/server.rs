@@ -152,7 +152,7 @@ struct Shared {
     /// Failed accepts, and connections refused, told at most once a minute.
     throttles: (Throttle, Throttle),
     /// What checks logins, apart from the workers (`logins.rs`).
-    logins: Logins,
+    logins: Arc<Logins>,
 }
 
 impl Services {
@@ -344,6 +344,8 @@ pub struct Server {
     db: Database,
     authenticators: Vec<Arc<dyn Authenticator>>,
     shown: Arc<Shown>,
+    /// What checks logins once it serves, made with it, so a test may read it.
+    pub(crate) logins: Arc<Logins>,
 }
 
 impl Server {
@@ -371,7 +373,7 @@ impl Server {
         db.register_system_table(Box::new(shown::ConnectionAttributes(Arc::clone(&shown))))?;
         db.replace_scalar_function(Box::new(shown::QueryAttribute(Arc::clone(&shown.requests))))?;
         db.set_served_connections(Box::new(Operator::of(&shown)))?;
-        Ok(Server { db, authenticators: Vec::new(), shown })
+        Ok(Server { db, authenticators: Vec::new(), shown, logins: Arc::default() })
     }
 
     /// The database served.
@@ -417,7 +419,7 @@ impl Server {
         let (announce, heard) = stage::channel();
         let limits = (Arc::new(Limit::default()), Arc::new(Limit::default()));
         let (cancels, throttles) = (Arc::default(), (Throttle::default(), Throttle::default()));
-        let (db, authenticators, shown, logins) = (self.db, self.authenticators, self.shown, Logins::default());
+        let (db, authenticators, shown, logins) = (self.db, self.authenticators, self.shown, self.logins);
         let (workers, hot) = (Arc::default(), Arc::default());
         let services = Services(Arc::new(Shared { db, authenticators, workers, hot, stop: heard, cancels, shown, throttles, logins }));
         let addresses = endpoints.iter().map(|e| e.listener.address()).collect();
