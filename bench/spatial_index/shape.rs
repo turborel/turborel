@@ -10,6 +10,7 @@ use std::sync::Arc;
 use super::harness::{self, Bench, Case};
 use super::{FRAMES, coordinate, fresh_named};
 use turborel::engine::rtree::RTree;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::memory::MemoryBudget;
 use turborel::spill::{Area, WorkAreas};
 
@@ -65,7 +66,7 @@ fn age(tree: &RTree, distribution: &str, rows: u64) {
     let mut next = rows;
     let mut deleted = Vec::new();
     for step in 0..rows * AGE {
-        let row = usize::try_from(step.wrapping_mul(0x9e37_79b9) % rows).unwrap();
+        let row = usize::try_from(xxh3_64_words(&[step], 0) % rows).unwrap();
         match step % 5 {
             0 => {
                 if let Some(at) = place[row].take() {

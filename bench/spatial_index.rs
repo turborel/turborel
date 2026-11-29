@@ -28,6 +28,7 @@ use std::hint::black_box;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use turborel::engine::rtree::RTree;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::memory::MemoryBudget;
 use turborel::spatial::Bounds;
 
@@ -184,12 +185,10 @@ fn window(n: u64, width: f64) -> Bounds {
     Bounds::new(lower, lower.map(|x| x + width)).unwrap()
 }
 
-/// SplitMix64's fixed finalizer mixes each axis independently. Repeated
-/// benchmark runs get identical datasets and query positions, no RNG.
-fn unit(mut n: u64) -> f64 {
-    n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    n ^= n >> 31_u32;
+/// XXH3-64 of `n` mixes each axis independently, as a fraction of 1.
+/// Repeated benchmark runs get identical datasets and query positions.
+fn unit(n: u64) -> f64 {
+    let n = xxh3_64_words(&[n], 0);
     (n >> 11) as f64 / (1_u64 << 53) as f64
 }
 

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use super::harness::{self, Bench, Case, on_threads, scatter};
 use turborel::fulltext::matches::TextMatches;
 use turborel::functions::ScalarRef;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::index::{FullTextMethod, Index, IndexMethod, Key, KeyOrder, Predicate, Probe};
 use turborel::value::{DataType, Value};
 
@@ -91,7 +92,7 @@ fn insert(index: &dyn Index, threads: usize, total: u64) -> u64 {
 fn document(row: u64) -> String {
     let words: Vec<String> = (0..WORDS)
         .map(|w| {
-            let drawn = ((row * WORDS + w).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32_u32) % VOCABULARY;
+            let drawn = (xxh3_64_words(&[row * WORDS + w], 0) >> 32_u32) % VOCABULARY;
             format!("w{}", drawn * drawn / VOCABULARY)
         })
         .collect();

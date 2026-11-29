@@ -15,6 +15,7 @@ use std::time::Instant;
 
 use super::harness::{self, Bench, Case};
 use turborel::functions::ScalarFunction;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::index::{Approximation, DiskAnnMethod, FilterHint, HnswMethod, Index, IndexMethod, IvfMethod, Key, NearestQuery};
 use turborel::memory::MemoryBudget;
 use turborel::value::{DataType, Decimal, Value};
@@ -153,11 +154,9 @@ fn cosine_distance(a: &[f32], b: &[f32]) -> f32 {
     if norms > 0.0 { 1.0 - dot / norms } else { 1.0 }
 }
 
-/// SplitMix64's finalizer, the same numbers each run, no RNG.
-fn unit(mut n: u64) -> f32 {
-    n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    n ^= n >> 31_u32;
+/// XXH3-64 of `n` as a fraction of 1, the same numbers each run.
+fn unit(n: u64) -> f32 {
+    let n = xxh3_64_words(&[n], 0);
     ((n >> 11) as f64 / (1_u64 << 53) as f64) as f32
 }
 
