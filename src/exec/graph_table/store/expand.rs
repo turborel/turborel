@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use super::{Store, key_text, table_id, values_of};
+use super::{Store, key_of, table_id, values_of};
 use crate::error::Result;
 use crate::graph::adjacency::{Direction, Step};
 use crate::graph::view::{ElementId, Hop, Orientation, Way};
@@ -127,7 +127,7 @@ impl Store {
                 // An entry may be of a version the reader does not see, or
                 // whose ends have changed since (RULES.md D34).
                 let Some(Some(edge_row)) = edges.get(&(side.table, step.edge)) else { continue };
-                if key_text(&values_of(edge_row, &side.at.columns)) != key_text(&key.0) {
+                if key_of(&values_of(edge_row, &side.at.columns)) != key_of(&key.0) {
                     continue;
                 }
                 of.extend(self.ends_of(side.other, edge_row)?.into_iter().map(|o| (step.edge, o)));

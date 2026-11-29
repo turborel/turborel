@@ -154,3 +154,23 @@ fn read_as_of_an_scn_8() {
         assert_eq!(e.sqlstate().as_str(), "22008", "{out}: {}", e.msg);
     }
 }
+
+/// Regression test (R-TEST-7). Verifies: [GS §4.1 R4.3] an edge's end is
+/// the vertex whose key its values equal, of exact numbers of two scales.
+/// A vertex keyed 1.0 is the end of an edge whose source is 1.00, and an
+/// edge whose end no key equals is no edge.
+#[test]
+fn ends_match_keys_of_another_scale_4_1() {
+    let (_db, s) = bank();
+    s.run("CREATE TABLE V (K DECIMAL(3, 1) PRIMARY KEY, NAME VARCHAR(4))").unwrap();
+    s.run("CREATE TABLE E (ID INTEGER PRIMARY KEY, SRC DECIMAL(4, 2), DST DECIMAL(4, 2))").unwrap();
+    s.run("INSERT INTO V VALUES (1.0, 'one'), (2.0, 'two')").unwrap();
+    s.run("INSERT INTO E VALUES (1, 1.00, 2.00), (2, 1.00, 3.00)").unwrap();
+    s.run(
+        "CREATE PROPERTY GRAPH SCALED VERTEX TABLES (V KEY (K) PROPERTIES (K, NAME)) EDGE TABLES (E KEY (ID) \
+         SOURCE KEY (SRC) REFERENCES V (K) DESTINATION KEY (DST) REFERENCES V (K) PROPERTIES (ID)) OPTIONS (TRUSTED MODE)",
+    )
+    .unwrap();
+    let q = "SELECT A, B FROM GRAPH_TABLE (SCALED MATCH (a)-[e]->(b) COLUMNS (a.name AS A, b.name AS B))";
+    assert_eq!(rows(&s, q), ["one,two"]);
+}

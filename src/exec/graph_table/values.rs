@@ -83,7 +83,7 @@ impl Shared {
     /// bound to, each in the columns of `row`.
     pub(super) fn aggregate(&self, call: &AggCall, (var, elements): (usize, &[ElementId]), row: &Row, runner: &Runner) -> Result<Value> {
         let mut acc = call.func.0.accumulator(call.result.clone());
-        let mut seen: Vec<String> = Vec::new();
+        let mut seen: Vec<Vec<u8>> = Vec::new();
         let mut sorted: Vec<Value> = Vec::new();
         for &element in elements {
             let mut each = row.clone();
@@ -103,7 +103,7 @@ impl Shared {
                 continue;
             }
             if call.distinct {
-                let text = super::store::key_text(std::slice::from_ref(&v)).unwrap_or_default();
+                let text = super::store::key_of(std::slice::from_ref(&v)).unwrap_or_default();
                 if seen.contains(&text) {
                     continue;
                 }
