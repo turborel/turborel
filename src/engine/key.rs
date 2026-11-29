@@ -45,13 +45,14 @@ use crate::value::{DataType, Value};
 /// An exact number at its column's scale is restored. So are a character
 /// string padded to its column's length, a binary string, a DECFLOAT number
 /// of one form, a truth value, a date, a time or timestamp of no time zone,
-/// and an interval. No key holds a large object, so its answer is never
-/// asked.
+/// and an interval.
 ///
 /// A varying string is not restored, as its key leaves out its trailing
 /// spaces. Nor is an approximate number, as -0.0 has 0.0's key. Nor is a
 /// time or timestamp of a time zone, whose key is the instant in UTC alone.
 /// The constructed types and a plug-in's types are not restored either.
+/// Nor is a large object, which no key holds, so an index-only scan never
+/// gives one from a key.
 pub fn restores(t: &DataType) -> bool {
     match t {
         DataType::Character { .. }
@@ -59,7 +60,6 @@ pub fn restores(t: &DataType) -> bool {
         | DataType::DecFloat { .. }
         | DataType::Binary { .. }
         | DataType::VarBinary { .. }
-        | DataType::Lob { .. }
         | DataType::Boolean
         | DataType::Date
         | DataType::Interval(_) => true,
@@ -67,6 +67,7 @@ pub fn restores(t: &DataType) -> bool {
         DataType::Distinct(d) => restores(&d.source),
         DataType::Varying { .. }
         | DataType::Approximate { .. }
+        | DataType::Lob { .. }
         | DataType::Array(_)
         | DataType::Multiset(_)
         | DataType::Structured(_)
@@ -347,7 +348,7 @@ mod tests {
     /// type `restores` says is restored, as a row holds it, decodes from its
     /// key to the same value. For each type it says is not, some value does
     /// not. Those are a varying string's trailing spaces, -0.0 and a time
-    /// zone.
+    /// zone. A large object, which no key holds, is not restored either.
     #[test]
     fn restored_types_decode_to_their_values() {
         let day = |micros: i64, moment, zoned| Value::Datetime(Datetime { moment, utc: micros, zone: 0, zoned, precision: 2 });
@@ -382,6 +383,7 @@ mod tests {
                 format!("{:?}", [value])
             );
         }
+        assert!(!restores(&crate::vector::functions::CLOB_TYPE), "a large object");
     }
 
     /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, anchors. Every
