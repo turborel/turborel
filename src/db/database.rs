@@ -55,7 +55,8 @@ use crate::value::Value;
 #[derive(Clone)]
 pub struct Database(
     Arc<Shared>,
-    #[expect(dead_code, reason = "held for its count: the program's last, dropped, joins the jobs (RULES.md D55)")] Option<Arc<Program>>,
+    // Held for its count. The program's last, dropped, joins the jobs (RULES.md D55).
+    Option<Arc<Program>>,
 );
 
 /// What every handle to one database shares.

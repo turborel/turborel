@@ -6,6 +6,7 @@
 //! goes as the program's drop returns, which closes its files and gives up
 //! its directory's lock.
 
+use std::fmt;
 use std::sync::{Arc, Weak};
 
 use super::{Database, Shared};
@@ -67,6 +68,14 @@ impl Diagnostics for Forward {
         if let Some(shared) = self.0.0.upgrade() {
             Database(shared, None).emit(event);
         }
+    }
+}
+
+/// A handle shows whether it is one of the program's, which keep the
+/// database open, or the database's own.
+impl fmt::Debug for Database {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Database").field("program", &self.1.is_some()).finish_non_exhaustive()
     }
 }
 
