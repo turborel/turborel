@@ -2730,83 +2730,89 @@ new row in the view.
 Each database has one logical log, in a versioned, engine-neutral format.
 It holds row changes (table, row id, before-image and after-image) and
 changes of definitions. A large object's chunks are records of their own,
-each logged before the row change that names them (D79). A transaction commits when its commit record is
-durable, so commit order is log order.
+each logged before the row change that names them (D79). A transaction
+commits when its commit record is durable, so the order of commits is
+the order of the log.
 
 The `Log` is a plug-in. Turborel ships a memory log and a segmented file
 log with group commit. A database in a directory opens its log through a
-`LogStorage` and its catalog through a `CatalogStorage` (`db/stores.rs`).
+`LogStorage` and its catalog through a `CatalogStorage`
+(`db/stores.rs`).
 
-With LOG.COMMIT_SYNC OFF (D36) the session is answered once its commit
+With LOG.COMMIT_SYNC OFF (D36), the session is answered once its commit
 record is in the log's buffer (D921), before it is written and synced. A
 crash before the next sync loses that commit and every commit after it,
 so recovery still finds a prefix of the commits. The job
-`turborel-log-sync` (D55) limits how long this lasts to
+`turborel-log-sync` (D55) bounds how long this lasts by
 LOG.SYNC_AFTER_MS.
 
-LOG.DURABILITY (D36) sets what a sync does, and a change applies from the
-next sync. Only a sync that reaches the disk claims records durable. A
-replicated database's journal ignores this setting, because VR needs a
-record durable before it is acknowledged (D57).
+LOG.DURABILITY (D36) sets what a sync does, and a change of it applies
+from the next sync. Only a sync that reaches the disk claims records
+durable. A replicated database's journal ignores this setting, since
+Viewstamped Replication needs a record durable before it is acknowledged
+(D57).
 
-Each engine declares how it persists, as `Logged`, `Forced`, `External` or
-`None`. Catalog images hold the definitions, the settings and where each
-table and index is. Opening loads the image and replays definitions logged
-since.
+Each engine declares how it persists, as `Logged`, `Forced`, `External`
+or `None`. Catalog images hold the definitions, the settings and where
+each table and index is. Opening loads the image and replays the
+definitions logged since.
 
-A checkpoint writes every engine's state as of a log position, so the log
-can be truncated behind it. The row store's file is shadowed, so a crash
-leaves it as the last checkpoint did. Writers wait only while a
+A checkpoint writes every engine's state as of a log position, so the
+log can be truncated behind it. The row store's file is shadowed, so a
+crash leaves it as the last checkpoint did. Writers wait only while a
 checkpoint notes the pages changed, which it captures copy on write as
-they go on (D590). Recovery reopens the tables, then
-redoes and undoes from the log by the database's one replay (D57).
-Checkpoints fall due after CHECKPOINT.AFTER_CHANGES row changes. The log
-is kept from the last checkpoint or the oldest open transaction's first
-record, and `Event::CheckpointOverdue` (D40) warns when it grows too far.
+the writers go on (D590). Recovery opens the tables again, then redoes
+and undoes from the log by the database's one replay (D57).
 
-The segment appended to keeps zeros written past its records, so a
-commit's sync carries no growth of the file, which costs a journaling file
-system a second flush. Zeros after the last record are this fill, kept on
-open and cut off as the segment is sealed.
+A checkpoint falls due after CHECKPOINT.AFTER_CHANGES row changes, or
+once the data file's side file passes CHECKPOINT.AFTER_BYTES. The log is
+kept from the last checkpoint, or from the first record of the oldest
+open transaction. `Event::CheckpointOverdue` (D40) warns when it grows
+too far.
+
+The segment being appended to keeps zeros written past its records. So a
+commit's sync carries no growth of the file, which would cost a
+journaling file system a second flush. Zeros after the last record are
+this fill. They are kept on open and cut off as the segment is sealed.
 
 A segment cut short by a crash ends the log. Valid records after invalid
-bytes are damage, unless the invalid bytes show an interrupted write. That
-means an unwritten sector of zeros, a zero length ending them, or a record
-past the file's end. Damage refuses the log (SQLCODE -916) and cuts
-nothing, so later commits aren't lost.
+bytes are damage, unless the invalid bytes show an interrupted write.
+That is an unwritten sector of zeros, a zero length that ends them, or a
+record past the file's end. Damage refuses the log (SQLCODE -916) and
+cuts nothing, so later commits are not lost.
 
-Opening takes an exclusive lock on the directory's `lock` file before
-clearing or reading anything, so a database is open in one place at a
-time.
+Opening takes an exclusive lock on the directory's `lock` file before it
+clears or reads anything, so a database is open in one place at a time.
 
-A failed sync stops changes, because it may have lost logged data and a
+A failed sync stops changes, since it may have lost logged data and a
 later sync could succeed without it. The file log never retries. An abort
-record that cannot be appended after its transaction's records stops them
-too (D1258). Row
-changes, writing commits, definitions and checkpoints are refused
-(SQLCODE -915), reads and rollbacks go on, and reopening recovers from the
-log.
+record that cannot be appended after its transaction's records stops
+changes too (D1258). Then row changes, writing commits, definitions and
+checkpoints are refused (SQLCODE -915), reads and rollbacks go on, and
+opening again recovers from the log.
 
-A commit whose record is written but whose sync fails is in doubt. It gets
-SQLCODE -922 (SQLSTATE 08007), no session sees it, and it keeps its locks
-and versions until the database is dropped. On reopening it commits if its
-record reached disk and rolls back otherwise.
+A commit whose record is written but whose sync fails is in doubt. It
+gets SQLCODE -922 (SQLSTATE 08007), and no session sees it. It keeps its
+locks and versions until the database is dropped. When the database
+opens again, the commit stands if its record reached the disk, and rolls
+back otherwise.
 
 One commit point makes transactions atomic across engines without
-two-phase commit. Logical records keep engines independent, and a pluggable
-log allows replicated or remote ones.
+two-phase commit. Logical records keep engines independent, and a
+pluggable log allows replicated or remote ones.
 
 #### D26. Cryptography only from vetted crates, in plug-ins
 
-Password hashing, TLS, encryption at rest and cryptographic hashes may use
-vetted crates, in their plug-ins only. The core stays dependency-free (D3).
-Cryptography written here would be unreviewed and likely wrong, and a
-server needs it.
+Password hashing, TLS, encryption at rest and cryptographic hashes may
+use vetted crates. They do so only in plug-ins and in the crates beside
+the core that D3 lists, the server, the client, the protocol and the test
+support crate. The core stays free of dependencies (D3). Cryptography
+written here would be unreviewed and likely wrong, and a server needs it.
 
 All cryptography comes from aws-lc-rs. It is maintained by AWS, it is
-rustls's default provider, and it has a FIPS 140-3 build. We don't use
-`ring`, whose README calls it an experiment that third parties shouldn't
-depend on.
+rustls's default provider, and it has a FIPS 140-3 build. `ring` is not
+used, since its README calls it an experiment that third parties should
+not depend on.
 
 R-SAFE-4 requires this record of each dependency.
 
@@ -2826,33 +2832,36 @@ R-SAFE-4 requires this record of each dependency.
 | openssl-probe | 0.2.1 | MIT or Apache-2.0 | finding the system bundle elsewhere |
 
 rustls-native-certs has no `unsafe` of its own. The macOS crates' `unsafe`
-is their calls into system frameworks. openssl-probe's one `unsafe` is in a
-function we never call, and it stays at 0.2.1 in Cargo.lock because 0.2.2
-was under two weeks old. None has an open advisory, and
-security-framework's RUSTSEC-2017-0003 was fixed in 0.1.12. We rejected
-rustls-platform-verifier as a larger change of trust, and webpki-roots
-because a list fixed at build time goes stale.
+is their calls into system frameworks. openssl-probe's one `unsafe` is in
+a function that is never called. Cargo.lock pins each version. None has
+an open advisory, and security-framework's RUSTSEC-2017-0003 was fixed in
+0.1.12.
 
-Passwords use PBKDF2-HMAC-SHA256 at SERVER.PASSWORD_ITERATIONS, default
-600,000, which is OWASP's FIPS 140 choice (D43). Argon2id is OWASP's first
-choice, but its one Rust implementation claims no audit or production
-readiness and has no FIPS path. A verifier names its scheme, so Argon2id
-can be added later.
+rustls-platform-verifier is not used, since it would change trust more
+widely. webpki-roots is not used either, since a list fixed at build
+time goes stale.
+
+Passwords use PBKDF2-HMAC-SHA256 at SERVER.PASSWORD_ITERATIONS, by
+default 600,000, which is OWASP's choice under FIPS 140 (D43). Argon2id
+is OWASP's first choice. But its one Rust implementation claims no audit
+or readiness for production, and has no FIPS path. A verifier names its
+scheme, so another scheme can be added beside it.
 
 SCRAM-SHA-256 (D43) is one implementation in `turborel-protocol`, under
-feature `scram`, checked against RFC 7677's example. The client trusts
-authorities in the files it is given, and the platform's only on request,
-because a platform trusts many authorities and your own server usually has
-your own. No vetted crate in the tree reads a certificate's subject, so
-the protocol walks the DER itself (`turborel_protocol::der`).
+the feature `scram`, checked against RFC 7677's example. The client
+trusts the authorities in the files it is given, and the platform's only
+on request. A platform trusts many authorities, and an operator's own
+server usually has the operator's own authority. No vetted crate in the
+tree reads a certificate's subject, so the protocol walks the DER itself
+(`turborel_protocol::der`).
 
 `turborel-aes` provides AES-256-GCM and ChaCha20-Poly1305 as encodings
 (D48), and SHA-256 (id 11), HMAC-SHA-256 (id 12) and SHA-512 (id 13) as
 hash functions. A file records the function's id and the name of the key
-behind each digest, never the key, and is refused (SQLCODE -910) if the
-keyring lacks it. Keyed checksums don't stop a block or page the database
-once wrote being put back in place. Digests are at most 512 bits
-(`hash::MAX_DIGEST_BYTES`).
+behind each digest, never the key. It is refused (SQLCODE -910) if the
+keyring lacks that key. Keyed checksums do not stop a block or a page
+that the database once wrote from being put back in its place. Digests
+are at most 512 bits (`hash::MAX_DIGEST_BYTES`).
 
 #### D48. Compression and encryption as encodings, per file or per table
 
