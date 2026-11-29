@@ -416,7 +416,7 @@ impl Index for BLinkIndex {
     }
 
     fn estimate(&self, probe: &Probe) -> Option<usize> {
-        if matches!(probe, Probe::All | Probe::Predicate { .. }) {
+        if matches!(probe, Probe::All | Probe::Predicate { .. } | Probe::Xml(_)) {
             return None;
         }
         let range = self.range(probe);
@@ -465,7 +465,7 @@ impl Index for BLinkIndex {
 
     /// A descent, its levels the tree's.
     fn probe_pages(&self, probe: &Probe) -> Option<f64> {
-        if matches!(probe, Probe::Predicate { .. }) {
+        if matches!(probe, Probe::Predicate { .. } | Probe::Xml(_)) {
             return None;
         }
         self.tree.height().ok().map(f64::from)
@@ -490,8 +490,9 @@ impl Index for BLinkIndex {
     /// Read a leaf at a time (`engine/tree/scan.rs`), backward for
     /// descending keys.
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
-        if matches!(probe, Probe::Predicate { .. }) {
-            return Box::new(std::iter::once(Err(SqlError::new(Code::Unsupported, "[EXTENSION] btree does not support function lookups"))));
+        if matches!(probe, Probe::Predicate { .. } | Probe::Xml(_)) {
+            let refused = SqlError::new(Code::Unsupported, "[EXTENSION] btree does not support function or XML lookups");
+            return Box::new(std::iter::once(Err(refused)));
         }
         let direction = match order {
             KeyOrder::Ascending => Direction::Forward,

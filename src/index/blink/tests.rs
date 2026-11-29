@@ -595,3 +595,6 @@ fn a_whole_key_finds_its_entries_and_no_others() {
     assert_eq!(lent(&key(300, 3).0, 99), Some((10..30).collect()), "past those taken at once");
     assert_eq!(lent(&key(300, 3).0, 12), Some((10..22).collect()), "no further than asked, past them");
 }
+
+// Unit tests of the probes a btree refuses (RULES.md R-TEST-1).
+mod refused;
