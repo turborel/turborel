@@ -30,6 +30,7 @@ impl Masks {
 
     /// The masks of `rectangles`, row `at` its bit `at`. A row of no bounds
     /// has no bit set. It is `None` of more than [`ROWS`] rectangles.
+    #[cfg(test)]
     pub(crate) fn new(rectangles: &[Option<Bounds>]) -> Option<Self> {
         Self::of(rectangles.iter().map(Option::as_ref))
     }
