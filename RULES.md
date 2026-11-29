@@ -25856,12 +25856,11 @@ DISTINCT set function.
   there gives its later rows to the group of the run before, and the
   grouping counts wrong. Runs are told of codes too, for a key of codes
   and other columns, so where rows are taken by their codes no run is
-  asked. A morsel's rows of such a key never
-  reach the lookup that follows runs (`coded.rs`).
+  asked. A morsel's rows of such a key never reach the lookup that
+  follows runs (`coded.rs`).
 - Where no row of a batch repeats the one before it, the batch is
-  hashed a vector at a time and every row looked up. The
-  compare that found none is one pass over each grouping column's
-  vector. No count of groups, no estimate and no constant chooses
+  hashed a vector at a time and every row looked up. The compare that
+  found none is one pass over each grouping column's vector. No count of groups, no estimate and no constant chooses
   between the two.
 - The hash a pair's groups are split among the partitions by
   (`Keys::hash_of`, D1113) reads an integer of no fraction as its word
