@@ -79,15 +79,15 @@ fn depth_is_bounded() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.5.1 DR1, Annex
-/// A.1] ST_MaxTopologyOrNetworkName is no longer than ST_MaxTopologyName
-/// or ST_MaxNetworkName, so a directed edge names no topology or network
-/// that cannot exist.
+/// A.1] ST_MaxTopologyOrNetworkName is the longer of ST_MaxTopologyName
+/// and ST_MaxNetworkName, so a directed edge names any topology or
+/// network there is.
 #[test]
 fn topology_or_network_name_fits_both() {
     let topology = crate::spatial::topology::sql::MAX_TOPOLOGY_NAME;
     let network = crate::spatial::network::sql::MAX_NETWORK_NAME;
-    let lesser = u32::try_from(topology.min(network)).unwrap();
-    assert_eq!(sql::TOPO_OR_NET_NAME_LENGTH, lesser);
+    let longer = u32::try_from(topology.max(network)).unwrap();
+    assert_eq!(sql::TOPO_OR_NET_NAME_LENGTH, longer);
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, RULES.md D34,
