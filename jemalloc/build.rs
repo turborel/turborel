@@ -24,10 +24,14 @@ const PREFIX: &str = "_tr_je_";
 /// The namespace of jemalloc's internal symbols.
 const PRIVATE: &str = "_tr_je_private_";
 /// jemalloc's options built into the library, as `--with-malloc-conf`
-/// takes them (`name:value,...`). Empty keeps jemalloc's own defaults. An
-/// operator's `_TR_JE_MALLOC_CONF` in the environment still overrides
-/// them, as jemalloc reads its environment after its built-in options.
-const MALLOC_CONF: &str = "";
+/// takes them (`name:value,...`). An operator's `_TR_JE_MALLOC_CONF` in
+/// the environment still overrides them, as jemalloc reads its
+/// environment after its built-in options. `oversize_threshold:0` keeps
+/// allocations of 8 MiB and more out of jemalloc's arena for huge ones,
+/// which hands their pages back to the system at each free, so a
+/// statement's large tables reuse the pages the one before freed
+/// (RULES.md D765).
+const MALLOC_CONF: &str = "oversize_threshold:0";
 /// Options of configure: the static library alone, without C++ or the
 /// manual.
 const OPTIONS: [&str; 4] = ["--disable-cxx", "--disable-shared", "--enable-static", "--disable-doc"];
