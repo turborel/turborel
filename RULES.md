@@ -5440,107 +5440,126 @@ build and FreshDiskANN's prunes measure vectors held in arrays, by
 
 #### D97. An HNSW index is held in budgeted memory, kept as an image and a log in pages
 
-The graph is held in memory reserved of the budget (R10.7, D38,
+The graph is held in memory reserved from the budget (R10.7, D38,
 `engine/hnsw.rs`). Each change is appended to a log in pages as it is
-made, and a checkpoint folds the log into a new image, so reopening
-needs no rebuild (R14.6). The metric, codec and filter run outside the
-graph's locks (R-ERR-4).
+made, and a checkpoint folds the log into a new image, so opening the
+index again needs no rebuild (R14.6). The metric, the codec and the
+filter run outside the graph's locks (R-ERR-4).
 
-Maintenance repairs a copy of the graph with no lock held and swaps it
+Maintenance repairs a copy of the graph with no lock held, and swaps it
 in only if the graph had no change meanwhile. A swap lost to writers is
-counted, and after `MOST_LOST` (2) in a row maintenance raises a fence
-(`engine/hnsw/fence.rs`). Writers arriving wait at it, and it waits for
-those already writing, then copies, repairs and swaps with no writer
-between, so it makes progress under constant writes. A swap also waits
-for no writer past the fence, so an insert links its back edges in the
-epoch it published its node in. A back edge whose list another writer
-keeps changing is chosen again until it is written, never dropped, as
-it is the way searches reach the new node. Each try lost is another
-writer's change made, so the writers as a whole make progress.
+counted. After `MOST_LOST` (2) in a row, maintenance raises a fence
+(`engine/hnsw/fence.rs`).
+
+- Writers that arrive wait at the fence, and it waits for those already
+  writing. It then copies, repairs and swaps with no writer between, so
+  it makes progress under constant writes.
+- A swap also waits for no writer past the fence, so an insert links its
+  back edges in the epoch that it published its node in.
+- A back edge whose list another writer keeps changing is chosen again
+  until it is written, never dropped, since it is the way searches reach
+  the new node. Each try lost is another writer's change made, so the
+  writers as a whole make progress.
 
 A back edge's reselection never removes a node's last incoming edge on
 layer 0, the layer that holds every node (`Graph::shelter`). The graph
-counts how many of layer 0's lists hold each node, derived from the
-lists as they change and counted again when an image is read, never
-stored. An edge from one of the node's own neighbours does not count,
-so a pair holding only each other is not cut off. A candidate the
-heuristic lets go of with no other edge stays, in place of the farthest
-candidate chosen that has one, and if none has, the new node links to
-it instead. Maintenance's repair keeps them the same way, and its
-compacted graph links each node no path from the entry reaches from one
-of its reached neighbours, or the entry (`Graph::reattach`).
+counts how many of layer 0's lists hold each node. The count is derived
+from the lists as they change, and counted again when an image is read,
+never stored. An edge from one of the node's own neighbours does not
+count, so a pair that holds only each other is not cut off.
 
-Beside each node's vector or code the graph keeps the squared norm of
-the vector a search reads, worked out as a node is added and again when
-maintenance codes the store (`Graph::recode`). The image keeps no norms,
-as a load adds its nodes one by one. A hop gives its callback each
-neighbour's vector with its norm, and a search or an insert's search
-measures by those and a norm of its query worked out once.
+- A candidate that the heuristic lets go of, and that has no other edge,
+  stays. It takes the place of the farthest candidate chosen that has
+  one. If none has, the new node links to it instead.
+- Maintenance's repair keeps such nodes the same way. Its compacted graph
+  links each node that no path from the entry reaches from one of its
+  reached neighbours, or from the entry (`Graph::reattach`).
+
+Beside each node's vector or code, the graph keeps the squared norm of
+the vector that a search reads. It is worked out as a node is added, and
+again when maintenance codes the store (`Graph::recode`). The image keeps
+no norms, since a load adds its nodes one by one. A hop gives its
+callback each neighbour's vector with its norm. A search, or an insert's
+search, measures by those and by a norm of its query worked out once.
 
 #### D98. An IVF index writes its lists through, its centroids and directory held in budgeted memory
 
 Lists are pages written through as each change is made
-(`engine/ivf.rs`). Only centroids, the lists' directory and an entry map
-are in memory reserved of the budget (D38). A checkpoint writes the
-directory records, then syncs. IVF.LISTS 0 is the square root of the
-rows, at least 16 (§10.4), and IVF.PROBES 0 scans one list in eight.
-IVF takes DOT, since it is no graph, and no metric property is checked
-for it.
+(`engine/ivf.rs`). Only the centroids, the lists' directory and a map of
+entries are in memory reserved from the budget (D38). A checkpoint writes
+the directory's records, then syncs.
 
-An entry keeps, after its row, count and hash, the squared norm of the
-vector a scan reads, its code's decoded if it is coded, so a scan
-measures each entry by it and the query's, worked out once a search.
-Retraining, which stores each entry again, works it out again.
+- IVF.LISTS 0 is the square root of the rows, and at least `MIN_LISTS`
+  (16) [vector implementation standard §10.4].
+- IVF.PROBES 0 scans one list in `AUTO_PROBE_SHARE` (8)
+  (`engine/ivf/query.rs`).
+- IVF takes DOT, since it is not a graph, and no property of a metric is
+  checked for it.
+
+After its row, count and hash, an entry keeps the squared norm of the
+vector that a scan reads, its code's decoded values if it is coded. So a
+scan measures each entry by it and by the query's norm, worked out once
+for each search. Retraining, which stores each entry again, works it out
+again.
 
 #### D99. The inverted index answers a sparse DOT approximately
 
-`index/sparse/nearest.rs` serves `NearestSupport::Approximate` for a
-call of DOT, asked approximately and ascending, of one column of SPARSE
-layout whose type fixes its dimension count and format (R10.3). The
-distance of a candidate is its dot product negated, as the built-in DOT
-measures a sparse vector. A radius r keeps the rows of a dot product at
-least −r. The query's filter is the engine's filter, asked of a row's
-projected key. A query vector of other dimensions or format, a null, or
-another metric is declined, and the executor reads the table, so a call
-that would raise still raises. A -918 from the engine declines too.
+`index/sparse/nearest.rs` serves `NearestSupport::Approximate` for a call
+of DOT, asked for approximately and ascending, of one column of SPARSE
+layout whose type fixes its count of dimensions and its format (R10.3).
+
+- The distance of a candidate is its dot product negated, as the built-in
+  DOT measures a sparse vector.
+- A radius r keeps the rows of a dot product at least −r.
+- The query's filter is the engine's filter, asked of a row's projected
+  key.
+- A query vector of other dimensions or format, a null, or another metric
+  is declined, and the executor reads the table, so a call that would
+  raise still raises. A -918 from the engine declines too.
 
 Keys are projected to one constant key, as the dense indexes' are (D85,
-D95). The engine's hits carry no hash of their vector, so a hash
-projection could not be checked against them. The method's `metric` is
-DOT. It is among `vector_methods`, so it is registered on files too.
+D95). The engine's hits carry no hash of their vector, so a projection by
+hash could not be checked against them. The method's `metric` is DOT. It
+is among `vector_methods`, so it is registered on files too.
 
 #### D100. A hybrid index is a full-text part and a vector part, and HYBRID_SEARCH the query of their two lists fused
 
 The method `hybrid` (`index/vector/hybrid.rs`) indexes two columns, a
 text and a vector. It holds a full-text method and the four vector
-methods, and makes each index of two parts, a full-text index of the
-first column and an index of the second of the method
-HYBRID.VECTOR_METHOD names, HNSW by default (R10.2). Each part's
-descriptor is the index's, of its one column and of the options of its
-method's group alone (FULLTEXT., HNSW., IVF., DISKANN., INVERTED.). The
-method declares the union of the options. The locator is a version
-byte, the text part's locator's length as a u32, then the two locators.
-Another version or a cut locator is -916.
+methods. It makes each index of two parts, a full-text index of the
+first column, and an index of the second column of the method that
+HYBRID.VECTOR_METHOD names, HNSW by default (R10.2).
+
+- Each part's descriptor is the index's, of its one column and of the
+  options of its method's group alone (FULLTEXT., HNSW., IVF., DISKANN.,
+  INVERTED.). The method declares the union of the options.
+- The locator is a version byte, the length of the text part's locator
+  as a u32, and then the two locators. Another version, or a cut locator,
+  is -916.
 
 The index holds keys with a null. `IndexSpec.nulls` is true for it, and
-`with_derived` sets it on reopen. Each part holds its own column's value
-and neither a null, so a document with no embedding is found by its
-words and one with no text by its vector. A change goes to the text
-part, then the vector part. If the vector part fails, the text part's
-change is taken back, so a failure leaves neither (D19). `load` streams
-the text part's bulk load and inserts each vector as it passes. Keys
-project to one constant key (D85), since a search of one part cannot
-know the other part's key of a row. `rows` of the projected key and
-`search(Probe::All)` give each row once, the text part's first.
+`with_derived` sets it when the database opens. Each part holds its own
+column's value and neither holds a null. So a document with no embedding
+is found by its words, and one with no text by its vector.
 
-The planner (`physical/nearest.rs`) asks an index of several columns of
-the column's position in its key, carried in `NearestRead::position`.
-The hybrid method answers a query of position 0 as the full-text method
-does, a certified top-k of RANK (D87), and of position 1 as its vector
-method does, approximately (D94). RANK of the first column of a hybrid
-index is given the index's name, as of a full-text index
-(`binder/appended.rs`), so its statistics are the text part's. CREATE
-HYBRID VECTOR INDEX (`parser/ddl/hybrid_index.rs`) desugars to CREATE
+- A change goes to the text part, then to the vector part. If the vector
+  part fails, the text part's change is taken back, so a failure leaves
+  neither (D19).
+- `load` streams the text part's bulk load, and inserts each vector as it
+  passes.
+- Keys project to one constant key (D85), since a search of one part
+  cannot know the other part's key of a row. `rows` of the projected key,
+  and `search(Probe::All)`, give each row once, the text part's first.
+
+The planner (`physical/nearest.rs`) asks an index of several columns for
+the column's place in its key, carried in `NearestRead::position`. The
+hybrid method answers a query of place 0 as the full-text method does,
+with a certified top k of RANK (D87). It answers one of place 1 as its
+vector method does, approximately (D94). RANK of the first column of a
+hybrid index is given the index's name, as for a full-text index
+(`binder/appended.rs`), so its statistics are the text part's.
+
+CREATE HYBRID VECTOR INDEX (`parser/ddl/hybrid_index.rs`) becomes CREATE
 INDEX ... USING hybrid. Temporary tables refuse the method, as they
 refuse `inverted`. The text part serves CONTAINS of the text column,
 asked of the full-text method of that column alone, each row found under
@@ -5549,67 +5568,84 @@ the projected key.
 An index of one text column and a MODEL embeds its text
 (`db/index_statements/hybrid_embedded.rs`). The parser keeps MODEL,
 CHUNKER and MODE as the options HYBRID.MODEL, HYBRID.CHUNKER and
-HYBRID.MODE. §11.1 says the index stores "a full-text index on body,
-the chunks, their embeddings and an ANN index over the embeddings", so
-it is four objects. The hybrid index `i` is of the text column alone,
-its full-text part and nothing else, so CONTAINS and RANK of the text
-read it a document a row. A table i_CHUNKS (DOC_ID, CHUNK_ID,
-CHUNK_TEXT, EMBEDDING) holds the chunks. An index i_VECTORS of the
-vector part's method and options orders the embeddings. A vector
-pipeline i_PIPELINE (D102) keeps the table in step with the text.
+HYBRID.MODE. The vector implementation standard's §11.1 says the index
+stores "a full-text index on body, the chunks, their embeddings and an
+ANN index over the embeddings", so it is four objects.
 
-An index statement runs outside a transaction and its steps cannot
-share one, so they are ordered. `i` is made first with HYBRID.STATE
-BUILDING, then the table, the vector index, and the pipeline, which
-fills the table, each committed, then `i` is set READY. DROP INDEX sets
-DROPPING, then drops the pipeline, the vector index, the table and `i`.
-A failed step drops what was made. A database that opens to serve drops
-every such index not READY and what it keeps, before it serves
-(`hybrid_settled.rs`). HYBRID.STATE is the index's own, and a statement
-that gives it is -103. The helper statements run in a session of the
-same user, as a busy session refuses another statement.
+- The hybrid index `i` is of the text column alone, its full-text part
+  and nothing else. So CONTAINS and RANK of the text read it a document a
+  row.
+- A table i_CHUNKS (DOC_ID, CHUNK_ID, CHUNK_TEXT, EMBEDDING) holds the
+  chunks.
+- An index i_VECTORS, of the vector part's method and options, orders the
+  embeddings.
+- A vector pipeline i_PIPELINE (D102) keeps the table in step with the
+  text.
 
-ALTER INDEX of MODEL, CHUNKER, MODE or VECTOR_METHOD is a rebuild, as
-§10.6's REBUILD PARAMETERS is (`hybrid_altered.rs`). The model is
-checked to be there and the chunking to parse before anything changes.
-Then `i` is set BUILDING with the new options, what it keeps is dropped
-and made again, the text embedded again, and `i` set READY. A vector
-part's other option goes to i_VECTORS too, and REBUILD rebuilds it.
-Two columns and a MODEL, a CHUNKER or MODE of no MODEL, a MODEL taken
-away, a table whose primary key is not one column, and a name of a
-helper already taken are -103. One column and no MODEL is -900.
+An index statement runs outside a transaction, and its steps cannot
+share one, so they are ordered.
+
+- `i` is made first with HYBRID.STATE BUILDING. Then come the table, the
+  vector index, and the pipeline, which fills the table, each committed.
+  Then `i` is set READY.
+- DROP INDEX sets DROPPING, then drops the pipeline, the vector index,
+  the table and `i`.
+- A failed step drops what was made.
+- A database that opens to serve drops every such index that is not
+  READY, and what it keeps, before it serves (`hybrid_settled.rs`).
+- HYBRID.STATE is the index's own, and a statement that gives it is -103.
+- The helper statements run in a session of the same user, since a busy
+  session refuses another statement.
+
+ALTER INDEX of MODEL, CHUNKER, MODE or VECTOR_METHOD is a rebuild, as the
+standard's REBUILD PARAMETERS is [§10.6] (`hybrid_altered.rs`). The model
+is checked to be there, and the chunking to parse, before anything
+changes. Then `i` is set BUILDING with the new options. What it keeps is
+dropped and made again, the text is embedded again, and `i` is set
+READY. Another option of a vector part goes to i_VECTORS too, and REBUILD
+rebuilds it.
+
+These are -103: two columns and a MODEL, a CHUNKER or MODE with no MODEL,
+a MODEL taken away, a table whose primary key is not one column, and the
+name of a helper already taken. One column and no MODEL is -900.
 
 HYBRID_SEARCH (`parser/query/hybrid_search.rs`) is a table reference of
 its own. The binder (`binder/hybrid_search.rs`) writes the query it
-stands for from the catalog and reads it as a derived table. The vector list is
-FETCH APPROX FIRST CANDIDATES of VECTOR_DISTANCE of the index's metric,
-hinted to the index. The text list is FETCH FIRST CANDIDATES of RANK,
-DESC NULLS LAST, with a rank above 0. Each list numbers its rows by
-ROW_NUMBER and has MIN and MAX OVER () of its scores. A FULL JOIN on the
-primary key fuses them, ordered by SCORE DESC then DOC_ID. RRF is the
-sum over the lists holding a row of weight / (RRF_K + rank). WEIGHTED
-is the sum of weight × the score normalized min-max over the list's
-candidates, 1 if they all score alike, a vector score being 1 −
-distance. CANDIDATES defaults to TOP_N × 4 (R11.1), RRF_K to 60, each
-weight to 1. The query is read again with the statement's dynamic
-parameters before the first value argument counted, so each `?` keeps
-its number.
+stands for from the catalog, and reads it as a derived table.
 
-Of an index that embeds its text, the text list ranks the documents
+- The vector list is FETCH APPROX FIRST CANDIDATES of VECTOR_DISTANCE of
+  the index's metric, hinted to the index.
+- The text list is FETCH FIRST CANDIDATES of RANK, DESC NULLS LAST, with
+  a rank above 0.
+- Each list numbers its rows by ROW_NUMBER, and has MIN and MAX OVER ()
+  of its scores.
+- A FULL JOIN on the primary key fuses them, ordered by SCORE DESC and
+  then DOC_ID.
+- RRF is the sum, over the lists that hold a row, of
+  weight / (RRF_K + rank).
+- WEIGHTED is the sum of weight × the score normalized min-max over the
+  list's candidates, 1 if they all score alike, a vector score being
+  1 − distance.
+- CANDIDATES defaults to TOP_N × `CANDIDATES_PER_ROW` (4) (R11.1), RRF_K
+  to 60, and each weight to 1.
+- The query is read again with the statement's dynamic parameters before
+  the first value argument counted, so each `?` keeps its number.
+
+For an index that embeds its text, the text list ranks the documents
 through `i`, DOC_ID being the table's key, and the vector list reads
 i_CHUNKS through i_VECTORS. Each list keeps a document once, the vector
-list at its nearest chunk, by ROW_NUMBER over the document. A document
-of the text list alone is given its chunk ranked highest for the words
-(R11.2). QUERY_VECTOR may then be left out, and the vector searched for
-is EMBED of the pipeline's model, QUERY_TEXT cast to CHARACTER VARYING
-and 'query' (§11.2). Of an index of no MODEL, a missing QUERY_VECTOR is
+list at its nearest chunk, by ROW_NUMBER over the document. A document of
+the text list alone is given its chunk ranked highest for the words
+(R11.2). QUERY_VECTOR may then be left out, and the vector searched for is
+EMBED of the pipeline's model, QUERY_TEXT cast to CHARACTER VARYING and
+'query' [§11.2]. For an index with no MODEL, a missing QUERY_VECTOR is
 -103.
 
 The binder notes which argument each copy of a value argument in the
-query is, as QUERY_TEXT may be written three times. The parser numbers
-the k-th dynamic parameter of the query by a table of numbers built
-from those copies, each copy's taking its argument's numbers in the
-statement, so a parameter read twice is one parameter.
+query is, since QUERY_TEXT may be written three times. The parser numbers
+the kth dynamic parameter of the query by a table of numbers built from
+those copies. Each copy takes its argument's numbers in the statement, so
+a parameter read twice is one parameter.
 
 #### D101. Embedding models are schema objects bound to registered plug-ins
 
