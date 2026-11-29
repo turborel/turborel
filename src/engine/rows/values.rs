@@ -1,7 +1,7 @@
-//! Values of a row-store table's records (RULES.md D31): a row encoded,
-//! its long values kept out of line on pages of their own, each page
-//! checked against its row and column as it is read, and freed with its
-//! row; and a record decoded, all its columns or those asked for.
+//! Values of a row-store table's records (RULES.md D31). A row is encoded
+//! with its long values kept out of line on pages of their own. Each page
+//! is checked against its row and column as it is read, and freed with its
+//! row. A record is decoded, all its columns or those asked for.
 
 use super::framed::Framed;
 use super::gathered::Gathering;
@@ -16,15 +16,15 @@ use crate::value::lob::Part;
 
 impl RowTable {
     /// The record of row `id`, holding `row`, and the pages of its values
-    /// out of line; on failure, none is left allocated.
+    /// out of line. On failure, none is left allocated.
     pub(in crate::engine::rows) fn encode(&self, id: RowId, row: &Row) -> Result<(Vec<u8>, Vec<PageId>)> {
         self.encode_after(id, row, (0, Vec::new()))
     }
 
     /// As `encode`, the record behind `FRAMED` bytes kept for its version's
     /// header, so the version is written in the same buffer (RULES.md
-    /// D846): in the buffer its thread keeps, which goes back to it as the
-    /// record is let go (`rows/framed.rs`, D875).
+    /// D846). The buffer is the one its thread keeps, which goes back to it
+    /// as the record is let go (`rows/framed.rs`, D875).
     pub(in crate::engine::rows) fn encode_framed(&self, id: RowId, row: &Row) -> Result<(Framed, Vec<PageId>)> {
         let (record, pages) = self.encode_after(id, row, (FRAMED, Framed::buffer()))?;
         Ok((Framed::of(record), pages))
@@ -54,7 +54,7 @@ impl RowTable {
         }
     }
 
-    /// Refuses a large object of `row` the table does not keep: one held
+    /// Refuses a large object of `row` the table does not keep. One held
     /// in memory, one it keeps, and one named by reference, as the log
     /// names one, are written (`rows/lobs/owned.rs`).
     fn check_lobs(&self, row: &Row) -> Result<()> {
@@ -85,8 +85,8 @@ impl RowTable {
         Ok(page)
     }
 
-    /// The value `reference` names, of row `id`: refused if its page is not
-    /// that row's column's.
+    /// The value `reference` names, of row `id`. It is refused if its page
+    /// is not that row's column's.
     pub(in crate::engine::rows) fn get_value(&self, id: RowId, reference: Reference) -> Result<Vec<u8>> {
         let page = self.pool.read(self.file, reference.at)?;
         let owner = u64::try_from(reference.column).ok().map(|c| (id, c));
@@ -101,7 +101,7 @@ impl RowTable {
         Ok(self.sealing.plain_value(id, page.get(OWNER..).unwrap_or_default())?.into_owned())
     }
 
-    /// Frees `pages`. One that cannot be freed is left: a change already
+    /// Frees `pages`. One that cannot be freed is left, so a change already
     /// made never fails for it.
     pub(in crate::engine::rows) fn free(&self, pages: &[PageId]) {
         for &page in pages {
@@ -114,8 +114,8 @@ impl RowTable {
         self.free(&self.values_out_of_line(id, record));
     }
 
-    /// The pages of the values `record`, row `id`'s, keeps out of line;
-    /// none of one that cannot be read.
+    /// The pages of the values `record`, row `id`'s, keeps out of line.
+    /// None of one that cannot be read.
     pub(in crate::engine::rows) fn values_out_of_line(&self, id: RowId, record: &[u8]) -> Vec<PageId> {
         let references = self.sealing.plain_record(id, record).and_then(|plain| self.format.outside(&plain));
         references.map(|references| references.iter().map(|r| PageId(r.at)).collect()).unwrap_or_default()
@@ -136,9 +136,9 @@ impl RowTable {
     }
 
     /// The row a record not sealed holds, read where it lies in its leaf
-    /// (RULES.md D869), `columns` decoded, or all: `outside` is set, and
-    /// the read refused, if a value asked for is kept out of line, as its
-    /// page is not read under the leaf's latch.
+    /// (RULES.md D869), `columns` decoded, or all. If a value asked for is
+    /// kept out of line, `outside` is set and the read refused, as its page
+    /// is not read under the leaf's latch.
     pub(in crate::engine::rows) fn decode_standing(&self, record: &[u8], columns: Option<&[usize]>, outside: &mut bool) -> Result<Row> {
         let mut fetch = |reference: Reference| {
             *outside = true;
@@ -199,9 +199,9 @@ impl RowTable {
 
     /// Each of `columns`, given with a place of the caller's, of the row
     /// `record` holds, row `id`'s, decoded alone and handed to `each` with
-    /// its place: no row is made, as a zone's sum up reads a few columns of
+    /// its place. No row is made, as a zone's sum up reads a few columns of
     /// every version of its rows (`rows/zones/loose.rs`). Not for a column
-    /// whose long objects `decode` resolves.
+    /// whose large objects `decode` resolves.
     pub(in crate::engine::rows) fn each_column(
         &self,
         (id, record): (RowId, &[u8]),

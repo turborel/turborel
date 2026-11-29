@@ -1,9 +1,9 @@
-//! \[DESIGN\] What finds a table of the row store (RULES.md D31): its meta
-//! page, which names its tree, the row ids reserved, its frozen row
-//! groups and its zone maps, and keeps its count of rows; and its
-//! locator, which the catalog keeps (`StorageEngine::open_table`). A meta
-//! page written before tables kept their statistics ends at the large
-//! objects' tree, and is read as naming no statistics page.
+//! \[DESIGN\] What finds a table of the row store (RULES.md D31). Its meta
+//! page names its tree, the row ids reserved, its frozen row groups and its
+//! zone maps, and keeps its count of rows. Its locator, which the catalog
+//! keeps (`StorageEngine::open_table`), names the meta page. A meta page
+//! that ends at the large objects' tree is read as naming no statistics
+//! page.
 //!
 //! ```text
 //! meta page:  format u8 (TABLE_FORMAT) | tree's meta page u64 |
@@ -24,14 +24,14 @@ use crate::disk::pager::PageId;
 /// The format of a table's meta page.
 pub const TABLE_FORMAT: u8 = 1;
 const META_LEN: usize = 57;
-/// The bytes of a meta page that names no statistics page, as one written
-/// before tables kept their statistics is.
+/// The bytes of a meta page that ends at the large objects' tree, and so
+/// names no statistics page.
 const META_LEN_BEFORE: usize = 49;
 /// Bytes of a page number or a position.
 const WORD: usize = 8;
 
-/// A table's locator: its meta page, and the log position its pages hold
-/// every change through, both little-endian.
+/// A table's locator. It is its meta page, and the log position its pages
+/// hold every change through, both little-endian.
 pub(super) fn locator_of(meta: PageId, durable: u64) -> Vec<u8> {
     [meta.0.to_le_bytes(), durable.to_le_bytes()].concat()
 }

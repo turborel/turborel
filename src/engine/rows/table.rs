@@ -46,8 +46,8 @@ impl RowTable {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the file is not a registered pager file; the buffer
-    /// pool's errors.
+    /// SQLCODE -910 if the file is not a registered pager file, and the
+    /// buffer pool's errors.
     pub fn create(files: &TableFiles, types: &[DataType], options: TableOptions) -> Result<RowTable> {
         let tree = BLinkTree::create(Arc::clone(&files.pool), files.file)?;
         // Its zone maps' directory, if it keeps any, listing no page yet.
@@ -60,18 +60,18 @@ impl RowTable {
         RowTable::with(files, Found { meta, tree, reserved: RESERVE, zones, rows: 0, lobs: 0 }, types, options)
     }
 
-    /// Opens the table whose meta page is `meta`, of columns of `types`:
-    /// row ids go on past those it reserved, its count of rows and its
-    /// zone maps read as its last checkpoint saved them
-    /// (`rows/counted.rs`, `rows/zones/saved.rs`), its rows counted by
-    /// their newest versions instead if its file is not shadowed, and its
-    /// statistics as a checkpoint saved them (`rows/stats/saved.rs`), or,
-    /// none saved, gathered when first asked for (`rows/recovery.rs`).
+    /// Opens the table whose meta page is `meta`, of columns of `types`.
+    /// Row ids go on past those it reserved. Its count of rows and its zone
+    /// maps are read as its last checkpoint saved them (`rows/counted.rs`,
+    /// `rows/zones/saved.rs`). If its file is not shadowed, its rows are
+    /// counted by their newest versions instead. Its statistics
+    /// are those a checkpoint saved (`rows/stats/saved.rs`). If none were
+    /// saved, they are gathered when first asked for (`rows/recovery.rs`).
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if `meta` is not a table's meta page, or a row cannot
-    /// be read; as `create`.
+    /// be read. Otherwise as `create`.
     pub fn open(files: &TableFiles, meta: PageId, types: &[DataType], options: TableOptions) -> Result<RowTable> {
         RowTable::open_with(files, (meta, types), options, Sealing::plain())
     }
@@ -120,12 +120,12 @@ impl RowTable {
             directory: PageId(directory),
             segments: Vec::new(),
         });
-        // A column store table's zones are of its tree's rows alone, so a scan
-        // skips the tree's blocks as it does frozen chunks; kept in memory
-        // only, as its rows are soon frozen (`rows/frozen/batches.rs`).
+        // A column store table's zones are of its tree's rows alone, so a
+        // scan skips the tree's blocks as it does frozen chunks. They are kept
+        // in memory only, as its rows are soon frozen (`rows/frozen/batches.rs`).
         let next = Arc::new(AtomicU64::new(reserved));
         let zones = Arc::new(Zones::new(types, true, place).over(Arc::clone(&next)).telling(Arc::clone(&files.work)));
-        // A table of the column store reads by zone from the first; any
+        // A table of the column store reads by zone from the first. Any
         // other keeps none until one is asked for (`zones/cold.rs`).
         if options.columns.is_some() {
             zones.begin_warm();
@@ -170,7 +170,7 @@ impl RowTable {
         self.sealing = Arc::new(sealing);
         self.zones.seal_with(&self.sealing);
         self.gathered.seal_with(&self.sealing);
-        // No value reads its objects yet: the space is the table's alone.
+        // No value reads its objects yet, so the space is the table's alone.
         if let Some(lobs) = Arc::get_mut(&mut self.lobs) {
             lobs.seal_with(Arc::clone(&self.sealing));
         }

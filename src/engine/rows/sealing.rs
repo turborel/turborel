@@ -1,6 +1,7 @@
 //! \[EXTENSION\] A table's rows sealed through the encodings its option
-//! ENCODINGS names (RULES.md D30, D41, D48), such as a compression: its records
-//! and its values out of line, each with the row's id as the context.
+//! ENCODINGS names (RULES.md D30, D41, D48), such as a compression. Its
+//! records and its values out of line are sealed, each with the row's id as
+//! the context.
 //!
 //! ```text
 //! record stored:  the record (`record.rs`), its header 0; or SEALED, then
@@ -9,7 +10,7 @@
 //! ```
 //!
 //! What is sealed names the encodings it went through, so a change of the
-//! option is made in place: rows written after it pass through the new
+//! option is made in place. Rows written after it pass through the new
 //! ones, and those written before are read through their own. A record
 //! sealed through none is stored as it is, so a table that names none pays
 //! nothing for its records. Encodings the option names that are not
@@ -25,7 +26,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
 use crate::sync::{read, write};
 
-/// The first byte of a record stored sealed: one its header never is.
+/// The first byte of a record stored sealed, one its header never is.
 const SEALED: u8 = 1;
 /// Bytes of an encoding's id in sealed data.
 const ID_BYTES: usize = 4;
@@ -39,13 +40,13 @@ pub(super) fn sealed(stored: &[u8]) -> bool {
 /// \[EXTENSION\] How a table's rows are sealed.
 pub(super) struct Sealing {
     encodings: Arc<Encodings>,
-    /// The pipeline new rows pass through; or, if the encodings named are
-    /// not all registered, why new rows are refused.
+    /// The pipeline new rows pass through. If the encodings named are not
+    /// all registered, it is why new rows are refused.
     current: RwLock<std::result::Result<Arc<Pipeline>, String>>,
-    /// Whether `current` is a pipeline of no encoding, set under its lock:
-    /// a record written then is stored as it is, so a write of a table
-    /// that names none reads this alone, taking no lock and no count of
-    /// the pipeline, words every writer of the table would share.
+    /// Whether `current` is a pipeline of no encoding, set under its lock.
+    /// A record written then is stored as it is. A write of a table that
+    /// names none reads this alone, and takes no lock and no count of the
+    /// pipeline, which are words every writer of the table would share.
     unsealed: AtomicBool,
 }
 
@@ -92,8 +93,8 @@ impl Sealing {
         read(&self.current)?.clone().map_err(|why| SqlError::new(Code::Api, why))
     }
 
-    /// The most bytes a record takes more once stored: its mark, the
-    /// pipeline's ids, and what its encodings add (`Pipeline::overhead`).
+    /// The most bytes a record takes more once stored. That is its mark,
+    /// the pipeline's ids, and what its encodings add (`Pipeline::overhead`).
     pub(super) fn overhead(&self) -> usize {
         if self.unsealed.load(Ordering::Acquire) {
             return 0;
@@ -114,7 +115,7 @@ impl Sealing {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the encodings named are not registered; an
+    /// SQLCODE -910 if the encodings named are not registered, and an
     /// encoding's errors.
     pub(super) fn record_after(&self, id: RowId, record: Vec<u8>, room: usize) -> Result<Vec<u8>> {
         if self.unsealed.load(Ordering::Acquire) {

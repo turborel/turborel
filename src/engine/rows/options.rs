@@ -1,10 +1,11 @@
-//! \[EXTENSION\] The row store's table options (RULES.md D41): how long a
-//! value of varying width may be before it goes out of line, which needs a
-//! rebuild; and, changed in place, how its statistics are sampled and
-//! refreshed, what it keeps of its transactions in memory, and, of the
-//! column store, how its rows are frozen. A table's options are those its
-//! descriptor sets (`TableDesc::options`), else those `RowStore::configure`
-//! gave it, else the store's defaults.
+//! \[EXTENSION\] The row store's table options (RULES.md D41). One says how
+//! long a value of varying width may be before it goes out of line, and a
+//! change of it needs a rebuild. The others change in place. They say how
+//! its statistics are sampled and refreshed, what it keeps of its
+//! transactions in memory, and, of the column store, how its rows are
+//! frozen. A table's options are those its descriptor sets
+//! (`TableDesc::options`), else those `RowStore::configure` gave it, else
+//! the store's defaults.
 
 use crate::catalog::TableDesc;
 use crate::settings::{Kind, column_names};
@@ -13,19 +14,19 @@ use crate::storage::{Rebuild, TableOption};
 use crate::value::{Decimal, Value};
 
 /// \[DESIGN\] The default share of a table's rows changed after which its
-/// statistics are gathered again: a tenth.
+/// statistics are gathered again, a tenth.
 pub const DEFAULT_REFRESH_FRACTION: f64 = 0.1;
 /// \[DESIGN\] The default changes past that share, so a small table's are
 /// not gathered on every change.
 pub const DEFAULT_REFRESH_ROWS: u64 = 50;
 
-/// \[DESIGN\] The default of TRANSACTIONS.TRACKED_ROWS: the rows of a
-/// transaction's reads, or writes, of a table tracked one by one, about
-/// a megabyte of them.
+/// \[DESIGN\] The default of TRANSACTIONS.TRACKED_ROWS, the rows of a
+/// transaction's reads, or writes, of a table tracked one by one. It is
+/// about a megabyte of them.
 pub const DEFAULT_TRACKED_ROWS: usize = 65_536;
 
-/// \[DESIGN\] The default of TRANSACTIONS.HELD_BYTES: the bytes of a
-/// transaction's changes to a table held in memory, a megabyte.
+/// \[DESIGN\] The default of TRANSACTIONS.HELD_BYTES, the bytes of a
+/// transaction's changes to a table held in memory. It is a megabyte.
 pub const DEFAULT_HELD_BYTES: usize = 1 << 20;
 
 /// The names of the row store's table options.
@@ -55,21 +56,21 @@ const COMPRESSIONS: &[&str] = &["AUTO", "NONE"];
 const LAYOUTS: &[&str] = &["COLUMNS", "PAX"];
 /// What COLUMNSTORE.IMPRINTS takes.
 const SWITCH: &[&str] = &["ON", "OFF"];
-/// \[DESIGN\] The default of COLUMNSTORE.REWRITE_FRACTION: a fifth of a group's
-/// rows changed, deleted or added to before it is written again.
+/// \[DESIGN\] The default of COLUMNSTORE.REWRITE_FRACTION. A fifth of a
+/// group's rows are changed, deleted or added to before it is written again.
 pub const DEFAULT_REWRITE_FRACTION: f64 = 0.2;
 
-/// \[DESIGN\] The default of COLUMNSTORE.GROUP_ROWS: the rows of a frozen row
-/// group, 2^16, 32 vectors of 2048 (RULES.md D31).
+/// \[DESIGN\] The default of COLUMNSTORE.GROUP_ROWS, the rows of a frozen row
+/// group. It is 2^16, 32 vectors of 2048 (RULES.md D31).
 pub const DEFAULT_GROUP_ROWS: u32 = 1 << 16;
-/// \[DESIGN\] The fewest rows of a frozen row group: one vector.
+/// \[DESIGN\] The fewest rows of a frozen row group, one vector.
 pub const MIN_GROUP_ROWS: u32 = 2048;
-/// \[DESIGN\] The most columns COLUMNSTORE.ORDER names: the first one or
-/// two order a group's rows into runs a condition skips, the rest only
+/// \[DESIGN\] The most columns COLUMNSTORE.ORDER names. The first one or
+/// two order a group's rows into runs a condition skips, and the rest only
 /// break their ties. COLUMNSTORE.BLOOM and COLUMNSTORE.SKETCH name as
 /// many at most.
 pub const MOST_ORDER: usize = 8;
-/// \[DESIGN\] The longest COLUMNSTORE.FREEZE_DELAY, in seconds: a year.
+/// \[DESIGN\] The longest COLUMNSTORE.FREEZE_DELAY, in seconds, a leap year.
 const MAX_FREEZE_DELAY: u32 = 366 * 24 * 60 * 60;
 
 /// \[DESIGN\] How a table of the row store keeps its rows (RULES.md D31), and
@@ -145,11 +146,12 @@ pub enum LoadTo {
 }
 
 /// \[DESIGN\] Columns of a table by their places in the row, at most
-/// `MOST_ORDER`: those a group's rows are sorted by, ascending, none in
-/// row id order; or those it keeps Bloom filters or sketches of.
+/// `MOST_ORDER`. They are those a group's rows are sorted by, ascending,
+/// with none meaning row id order. Or they are those it keeps Bloom filters
+/// or sketches of.
 ///
 /// Each is held in 16 bits, so a table's options stay small enough to be
-/// copied; a place past them is left out, as no table has so many columns.
+/// copied. A place past them is left out, as no table has so many columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Places {
     places: [u16; MOST_ORDER],
@@ -157,7 +159,7 @@ pub struct Places {
 }
 
 impl Places {
-    /// Of the columns at `places`, the first `MOST_ORDER` of them.
+    /// Of the columns at `places`, the first `MOST_ORDER` that 16 bits hold.
     pub fn of(places: &[usize]) -> Places {
         let mut order = Places::default();
         let held = places.iter().filter_map(|&p| u16::try_from(p).ok());
@@ -199,8 +201,8 @@ impl Columns {
     }
 }
 
-/// What a table keeps of its transactions in memory: the rows of their
-/// reads or writes tracked one by one, and the bytes of their changes
+/// What a table keeps of its transactions in memory. It is the rows of
+/// their reads or writes tracked one by one, and the bytes of their changes
 /// held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Bounds {
@@ -215,9 +217,9 @@ impl TableOptions {
     }
 }
 
-/// How a table's statistics are sampled, and when they are gathered again:
-/// once the changes since the last pass are more than `fraction` of the
-/// rows it found, and `rows` more.
+/// How a table's statistics are sampled, and when they are gathered again.
+/// That is once the changes since the last pass are more than `fraction` of
+/// the rows it found, and `rows` more.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Refresh {
     /// How each column's values are sampled.
@@ -385,8 +387,9 @@ pub(super) fn columns_of(desc: &TableDesc, base: Option<Columns>) -> Option<Colu
     resolved(desc, TableOptions { columns: base, ..TableOptions::default() }).columns
 }
 
-/// The order COLUMNSTORE.ORDER, `value`, names, of `desc`'s columns: those
-/// it names that are the table's (the database checks each is).
+/// The order COLUMNSTORE.ORDER, `value`, names, of `desc`'s columns. It
+/// holds those it names that are the table's, and the database checks each
+/// is.
 fn order_of(desc: &TableDesc, value: &Value) -> Places {
     let Value::Char(names) = value else { return Places::default() };
     let places: Vec<usize> = column_names(names).unwrap_or_default().iter().filter_map(|n| desc.column(n)).collect();
