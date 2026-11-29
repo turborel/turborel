@@ -34,8 +34,14 @@ impl Binder<'_> {
         scope: Scope<'_>,
         make: impl FnOnce(Vec<SortOrder>, Vec<Option<CollationRef>>) -> AggregateRef,
     ) -> Result<(Expr, DataType)> {
-        let (SetArg::All(value) | SetArg::Distinct(value)) = &sf.arg else {
-            return Err(SqlError::new(Code::Api, format!("[DESIGN] {} is read with an argument", sf.name)));
+        // The parser reads ARRAY_AGG and XMLAGG without DISTINCT, so a
+        // DISTINCT here is a fault of the parser, refused and never dropped.
+        let value = match &sf.arg {
+            SetArg::All(value) => value,
+            SetArg::Distinct(_) => return Err(SqlError::new(Code::Api, format!("[DESIGN] {} is read without DISTINCT", sf.name))),
+            SetArg::CountStar | SetArg::Variable(..) | SetArg::Grouping(_) | SetArg::Hypothetical(_) | SetArg::Fraction(_) => {
+                return Err(SqlError::new(Code::Api, format!("[DESIGN] {} is read with an argument", sf.name)));
+            }
         };
         let mut parts = vec![(**value).clone()];
         let mut collations = Vec::new();
