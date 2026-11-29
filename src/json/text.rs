@@ -42,6 +42,8 @@ const TRUE: &str = "true";
 const LAST_CONTROL: char = '\u{1F}';
 /// The base of the "four hexadecimal digits" of a `\u` escape.
 pub(super) const HEX: u32 = 16;
+/// What begins a `\u` escape.
+const UNICODE_ESCAPE: &str = "\\u";
 /// How many hexadecimal digits a `\u` escape has.
 const HEX_DIGITS: u32 = 4;
 /// The first code units of "the UTF-16 surrogate pair" of a character
@@ -394,13 +396,13 @@ impl Reader<'_> {
     }
 
     /// The value of the `\u` escape next, taken; 0, no surrogate, if none
-    /// is next.
+    /// is next, of which nothing is taken, so the error is where it is.
     fn second_escape(&mut self) -> Result<u32> {
-        if !self.accept('\\') {
+        if !self.text.get(self.at..).is_some_and(|rest| rest.starts_with(UNICODE_ESCAPE)) {
             return Ok(0);
         }
-        if !self.accept('u') {
-            return Ok(0);
+        for _ in UNICODE_ESCAPE.chars() {
+            self.bump();
         }
         self.hex()
     }
