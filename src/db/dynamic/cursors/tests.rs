@@ -49,7 +49,7 @@ fn first(s: &Session, p: &mut Params, v: i128) -> String {
     p.value("FK").to_string()
 }
 
-/// Verifies: \[EXTENSION\] [ISO/IEC 9075:1992 §17.14 GR5, GR6, §17.6 GR10];
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.14 GR5, GR6, §17.6 GR10];
 /// \[DESIGN\] RULES.md D45, D58. A read-only dynamic cursor's query, opened
 /// again with other values, is bound once while what it was bound with
 /// holds. Its rows are those of its values. It is bound again once an index
@@ -71,7 +71,7 @@ fn a_dynamic_cursors_query_keeps_its_plan_between_opens() {
     assert_eq!(s.execute("OPEN C USING V", &mut p).err().map(|e| e.code), Some(Code::SyntaxRule), "T is no more");
 }
 
-/// Verifies: \[EXTENSION\] [ISO/IEC 9075:1992 §13.1 SR6, §17.14, §17.20];
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.1 SR6, §17.14, §17.20];
 /// \[DESIGN\] RULES.md D45, D58. An updatable dynamic cursor's query keeps
 /// its plan between OPENs. So does a positioned UPDATE prepared through
 /// it, each run changing the row the cursor is on.

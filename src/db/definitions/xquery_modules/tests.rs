@@ -25,7 +25,7 @@ fn stamps(db: &Database) -> Stamps {
     db.snapshot().unwrap().catalog.xquery_module(&qn).unwrap().stamps
 }
 
-/// Verifies: \[EXTENSION\] RULES.md D106, D37 (Feature T011). A registered
+/// Verifies: [EXTENSION] RULES.md D106, D37 (Feature T011). A registered
 /// XQuery module keeps CREATE XQUERY MODULE's CURRENT_TIMESTAMP as both its
 /// timestamps. ALTER XQUERY MODULE moves the last-altered one to its own
 /// and keeps the creation one [ISO/IEC 9075-2:2023 §11.60 GR5, §11.61
