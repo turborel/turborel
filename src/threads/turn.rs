@@ -7,10 +7,11 @@
 //! shared hold waits for the thread taking the turn, and the turn is taken
 //! once every shared hold has left.
 
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
 
 use crate::error::{Code, Result, SqlError};
+use crate::sync::{lock, lock_builtin};
 
 /// A turn. It knows the thread holding it, if one does, and the threads
 /// holding it shared, each hold once.
@@ -42,12 +43,11 @@ impl Turn {
     /// # Errors
     ///
     /// SQLCODE -910 if the calling thread holds it already, as it was
-    /// called back from within its own work.
+    /// called back from within its own work, or if a thread panicked while
+    /// it held the turn's slots (RULES.md R-ERR-4).
     pub(crate) fn take(&self, what: &str) -> Result<Turned<'_>> {
         let me = thread::current().id();
-        // The slots are only ever set and cleared, so a lock poisoned by a
-        // panicking thread still guards valid slots.
-        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut holder = lock(&self.holder)?;
         loop {
             if holder.taken == Some(me) || holder.shared.contains(&me) {
                 return Err(within(what));
@@ -55,10 +55,25 @@ impl Turn {
             if holder.taken.is_none() && holder.shared.is_empty() {
                 break;
             }
-            holder = self.ended.wait(holder).unwrap_or_else(PoisonError::into_inner);
+            holder = self.waited(holder)?;
         }
         holder.taken = Some(me);
         Ok(Turned { turn: self })
+    }
+
+    /// Waits until the turn changes, with `holder` given up meanwhile and
+    /// held again after.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while it held the turn's slots. A
+    /// wait woken so leaves the mutex poisoned for good, so `lock` reports
+    /// it as any take of it would.
+    fn waited<'a>(&'a self, holder: MutexGuard<'a, Holding>) -> Result<MutexGuard<'a, Holding>> {
+        self.ended.wait(holder).or_else(|woken| {
+            drop(woken);
+            lock(&self.holder)
+        })
     }
 }
 
@@ -76,10 +91,11 @@ impl Turn {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the calling thread has taken the turn.
+    /// SQLCODE -910 if the calling thread has taken the turn, or if a
+    /// thread panicked while it held the turn's slots (RULES.md R-ERR-4).
     pub(crate) fn hold(&self, what: &str) -> Result<Hold> {
         let me = thread::current().id();
-        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut holder = lock(&self.holder)?;
         loop {
             match holder.taken {
                 None => break,
@@ -87,7 +103,7 @@ impl Turn {
                     if other == me {
                         return Err(within(what));
                     }
-                    holder = self.ended.wait(holder).unwrap_or_else(PoisonError::into_inner);
+                    holder = self.waited(holder)?;
                 }
             }
         }
@@ -95,9 +111,11 @@ impl Turn {
         Ok(Hold(me))
     }
 
-    /// Ends the hold `hold` took, from any thread.
+    /// Ends the hold `hold` took, from any thread. It cannot report a
+    /// poisoned lock, so it clears the slot as it is. No code but this
+    /// file's runs under that lock, and it only sets and clears slots.
     pub(crate) fn leave(&self, Hold(left): Hold) {
-        let mut holder = self.holder.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut holder = lock_builtin(&self.holder);
         if let Some(index) = holder.shared.iter().position(|&held| held == left) {
             holder.shared.swap_remove(index);
         }
@@ -107,7 +125,8 @@ impl Turn {
 
 impl Drop for Turned<'_> {
     fn drop(&mut self) {
-        self.turn.holder.lock().unwrap_or_else(PoisonError::into_inner).taken = None;
+        // As `leave`, it cannot report a poisoned lock.
+        lock_builtin(&self.turn.holder).taken = None;
         self.turn.ended.notify_all();
     }
 }
@@ -158,5 +177,22 @@ mod tests {
         let holding = thread::spawn(move || another.hold("an export").map(|hold| another.leave(hold)).map_err(|e| e.code));
         drop(taken);
         assert_eq!(holding.join().unwrap(), Ok(()));
+    }
+
+    /// Verifies: [DESIGN] RULES.md R-ERR-4, R-TEST-7. A turn whose slots a
+    /// panicking thread held is reported, SQLCODE -910, by taking it and by
+    /// holding it shared. Regression test. The slots were used as they were.
+    #[test]
+    fn a_poisoned_turn_is_reported() {
+        let turn = Arc::new(Turn::default());
+        let poisoning = Arc::clone(&turn);
+        let panicked = thread::spawn(move || {
+            let _slots = poisoning.holder.lock();
+            panic!("a panic poisons the slots");
+        })
+        .join();
+        assert!(panicked.is_err(), "it panicked");
+        assert_eq!(turn.take("the work").err().map(|e| e.code), Some(Code::Api));
+        assert_eq!(turn.hold("an export").err().map(|e| e.code), Some(Code::Api));
     }
 }
