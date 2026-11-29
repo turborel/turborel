@@ -351,13 +351,17 @@ impl Binder<'_> {
     /// [X3.135-1986 §5.8] A `<set function specification>`.
     pub(super) fn set_function(&self, sf: &SetFunctionSpecification, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let scope = self.pattern_set_function(sf, scope)?;
-        match &sf.arg {
+        // The argument of a general set function and whether it is DISTINCT.
+        // Each other form is bound here, so none is matched again below.
+        let argued = match &sf.arg {
             SetArg::Grouping(columns) => return self.grouping_operation(columns, scope),
             SetArg::Hypothetical(values) => return self.hypothetical(sf, values, scope),
             SetArg::Fraction(fraction) => return self.inverse_distribution(sf, fraction, scope),
             SetArg::Variable(name, at) => return self.pattern_count(sf, name, scope).or_at(*at),
-            SetArg::CountStar | SetArg::Distinct(_) | SetArg::All(_) => {}
-        }
+            SetArg::CountStar => (None, false),
+            SetArg::Distinct(argument) => (Some(&**argument), true),
+            SetArg::All(argument) => (Some(&**argument), false),
+        };
         if let Some(json) = self.json_aggregate(sf, scope) {
             return json;
         }
@@ -378,15 +382,7 @@ impl Binder<'_> {
             .functions
             .aggregate(sf.name)
             .ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] the set function {} is not registered", sf.name)))?;
-        match &sf.arg {
-            SetArg::CountStar => self.aggregate(func, (None, false), sf.filter.as_deref(), scope),
-            SetArg::Distinct(argument) => self.aggregate(func, (Some(argument), true), sf.filter.as_deref(), scope),
-            SetArg::All(argument) => self.aggregate(func, (Some(argument), false), sf.filter.as_deref(), scope),
-            SetArg::Grouping(columns) => self.grouping_operation(columns, scope),
-            SetArg::Hypothetical(values) => self.hypothetical(sf, values, scope),
-            SetArg::Fraction(fraction) => self.inverse_distribution(sf, fraction, scope),
-            SetArg::Variable(name, at) => self.pattern_count(sf, name, scope).or_at(*at),
-        }
+        self.aggregate(func, argued, sf.filter.as_deref(), scope)
     }
 
     /// \[EXTENSION\] A call by name of a registered scalar or aggregate
