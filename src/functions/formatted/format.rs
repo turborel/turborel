@@ -92,7 +92,10 @@ fn twelve(h: i64) -> i64 {
 /// [GR4, GR5k] The first `width` digits of the fraction of a second that
 /// `micros` microseconds are, the rest dropped; zeros past the sixth.
 fn fraction(micros: i64, width: usize) -> String {
-    let six = digits(micros, usize::try_from(MAX_TIME_PRECISION).unwrap_or(MOST_FRACTION_DIGITS));
+    // MAX_TIME_PRECISION is 6, which a usize of any target holds, so the
+    // conversion never fails. Were it ever to, the six digits would be
+    // none and each digit written a zero, never a wrong digit.
+    let six = digits(micros, usize::try_from(MAX_TIME_PRECISION).unwrap_or(0));
     format!("{six:0<MOST_FRACTION_DIGITS$}").chars().take(width).collect()
 }
 
