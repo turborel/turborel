@@ -21,6 +21,7 @@ use super::super::cardinality::cardenas;
 use crate::db::State;
 use crate::logical::Expr;
 use crate::physical::Seen;
+use crate::stats::parts::count;
 
 /// \[DESIGN\] What a piece costs its thread, in rows grouped. Its group is
 /// made in its morsel's table, found again by the hash it came with in its
@@ -39,10 +40,9 @@ const PIECE_MOVED: f64 = 0.1_f64;
 /// rows, and given, each partition having ordered its own.
 const GROUP_ORDERED: f64 = 0.4_f64;
 
-/// A count as a float, exact up to `u32::MAX`, which stands for any count
-/// past it.
+/// A count as a float, never a bound it stops at (RULES.md D1166).
 fn real(n: usize) -> f64 {
-    f64::from(u32::try_from(n).unwrap_or(u32::MAX))
+    count(u64::try_from(n).unwrap_or(u64::MAX))
 }
 
 /// \[DESIGN\] Whether the exchange of `plan`, a grouping or DISTINCT whose
@@ -87,4 +87,19 @@ fn counted(db: (&State, &Seen), plan: &Plan, c: usize) -> bool {
     let Plan::Project { exprs, input, .. } = plan else { return false };
     let Some(Expr::Column(at)) = exprs.get(c) else { return false };
     counted(db, input, *at)
+}
+
+// Unit tests of the counts the exchange weighs (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::real;
+
+    /// Verifies: [DESIGN] RULES.md D1166. A count past 2^32 stays itself,
+    /// not `u32::MAX`, and a small one is exact.
+    #[test]
+    fn a_count_past_two_to_the_thirty_two_stays_itself() {
+        assert!((real(1_000) - 1_000.0_f64).abs() < f64::EPSILON);
+        let Ok(past) = usize::try_from(5_000_000_000_u64) else { return };
+        assert!((real(past) - 5_000_000_000.0_f64).abs() < 0.5_f64, "{}", real(past));
+    }
 }
