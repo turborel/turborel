@@ -3,6 +3,8 @@
 //! 13.0's `UnicodeData.txt`, `CompositionExclusions.txt` and
 //! `SpecialCasing.txt`. That is the version the collations and regular
 //! expressions read (D60, D61). Its notice is `LICENSE-UNICODE`, beside it.
+//! SQL's UPPER and LOWER read its full case mappings too
+//! (`functions/strings/fold.rs`, D1445).
 //!
 //! The file is a magic, the count of each section's records, and then the
 //! sections. Each section is of little-endian numbers sorted by code point.

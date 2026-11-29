@@ -187,7 +187,7 @@ fn string_functions_give_the_same_text_in_either_form() {
         assert_eq!(value(&format!("'{l}' || '{r}'")), joined, "{left} || {right}");
         assert_eq!(value(&format!("CHAR_LENGTH('{l}' || '{r}')")), joined.chars().count().to_string());
         assert_eq!(value(&format!("OCTET_LENGTH('{l}' || '{r}')")), joined.len().to_string());
-        assert_eq!(value(&format!("UPPER('{l}' || '{r}')")), joined.to_ascii_uppercase());
+        assert_eq!(value(&format!("UPPER('{l}' || '{r}')")), joined.to_uppercase());
         assert_eq!(value(&format!("TRIM(TRAILING FROM '{l}' || '{r}')")), joined.trim_end_matches(' '));
         assert_eq!(value(&format!("'{l}' || '{r}' || '{l}'")), format!("{joined}{l}"));
         let kept: String = joined.chars().skip(1).take(INLINE).collect();

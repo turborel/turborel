@@ -34,11 +34,11 @@ fn arg_of<'v>(v: &'v Vector<'_>) -> Arg<'v> {
 /// row's call would raise an error or a warning.
 pub(super) fn called(function: &ScalarRef, args: &[Vector<'_>], (count, statement): (usize, &dyn Subqueries)) -> Option<Vector<'static>> {
     let f = &function.0;
-    if !f.warns() {
-        let given: Vec<Arg<'_>> = args.iter().map(arg_of).collect();
-        if let Some(made) = f.eval_batch(&given, count) {
-            return made.ok().map(Vector::Owned);
-        }
+    // A function that warns gives a vector only if no row warns
+    // (`ScalarFunction::eval_batch`).
+    let given: Vec<Arg<'_>> = args.iter().map(arg_of).collect();
+    if let Some(made) = f.eval_batch(&given, count) {
+        return made.ok().map(Vector::Owned);
     }
     let seqs: Vec<_> = args.iter().map(Vector::seq).collect();
     let temp = statement.temp_lobs();

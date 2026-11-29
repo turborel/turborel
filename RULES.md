@@ -918,6 +918,7 @@ as the core of its verification approach (§8).
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
+| D1445 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
 
 ### The project
 
@@ -12125,8 +12126,9 @@ values, borrowed from the vectors. ABS of integers and approximate
 numbers, CHAR_LENGTH, OCTET_LENGTH, UPPER, LOWER and EXTRACT have one
 (`functions/over_vectors.rs`), as has CAST of a datetime to a datetime
 type (D1320). Strings of a dictionary are folded or
-counted once an entry. A function that may warn has its body skipped
-and is called as a row's evaluation calls it.
+counted once an entry. A function that may warn gives a vector only
+if no row warns, and is else called as a row's evaluation calls it
+(D1445).
 
 #### D364. A sort orders rows by one string of bytes made of their keys, by radix sort if it is short, and merges its runs by a tree of losers
 
@@ -30038,6 +30040,68 @@ the matcher of threads over links with a host and without, `www.` as a
 host and before none, groups that overlap a loop and characters past
 ASCII, from the text's start and past it. A mutation lets a loop stand
 before a literal it does not stop at.
+
+#### D1445. UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string
+
+SQL-92 folded the simple Latin letters alone [ISO/IEC 9075:1992 §6.7
+GR2c], and so did UPPER and LOWER, a byte at a time. SQL:2023 replaces
+every lower case or title case character that has an upper case in the
+character set by it, or every upper case or title case one by its lower
+case [ISO/IEC 9075-2:2023 §6.33 GR7d], and the newer edition prevails.
+So `é` is `É`, `ß` is `SS` and `ǅ` is `Ǆ` or `ǆ`.
+
+A character's case is its full mapping of Unicode 13.0, the simple
+mapping of `UnicodeData.txt`, or the unconditional one of
+`SpecialCasing.txt` where it has one. The mappings a context or a
+language governs are left out, as nothing in the call names a language,
+so a final sigma is `σ` and `I` is `i` in every text. The table is the
+one the XQuery functions read (`xquery/library/unicode.rs`, D106),
+which `cargo xtask unicode` makes from those files, their versions
+checked, and a test holds to its digest. No case comes from the
+toolchain, whose Unicode moves with its version. The version the
+collations and regular expressions read is the same (D60, D61).
+
+A string of ASCII alone folds a byte at a time as before, as no
+character of ASCII maps out of it. Another folds a character at a time
+(`functions/strings/fold.rs`), a character large object a chunk at a
+time, each chunk cut between characters, and a vector a string at a
+time, a dictionary's entries once (D363).
+
+The fold is of its string's type [§6.33 SR9], and may hold more
+characters than that type does. GR7g then cuts it to the type's length,
+with the warning string data, right truncation (01004) if what is cut
+is not all spaces, and pads a fixed length with spaces. The registered
+function knows no declared type, so the binder asks it for one bound to
+its string's type (`ScalarFunction::typed`), which cuts as CAST does.
+Each type binds one, kept by the function registered, so two calls of
+one type are one function, as a select list and its ORDER BY match. A
+literal is of its own length, so `UPPER('ß')` is `S`, with the warning.
+A fold stored in a column it does not fit is refused, 22001 [§9.2
+GR3b], as any string is. GR7e normalizes the fold of a normalized
+string of UTF8, UTF16 or UTF32, and SQL_TEXT is none of them (D32).
+
+A bound fold may warn, so its body over vectors gives a vector only if
+no string's length changed, and otherwise each row is called and cut.
+A function that may warn is asked for a body over vectors now too,
+which gives one only if no row would warn.
+
+The fold raises no exception condition, so an index of UPPER or LOWER
+of a character string is still admitted (D92), and keyed by the full
+fold. An index made before holds the old fold of a string with a
+cased character past ASCII, so a probe by the new fold misses its row.
+No format changes, as a key is a string either way, and dropping and
+creating the index again keys it anew. CASE_INSENSITIVE compares by
+simple case folding (D60), and full-text words fold by it too (D325),
+neither through this code, so neither changes.
+
+The unit tests fold each kind of mapping, the title case, the
+conditional ones left out, a cut with and without its warning, the one
+binding of a type, and vectors of ASCII, of longer folds and of a
+dictionary. The integration tests read the folds row by row and by
+batches, cut and warned of, stored too long, and an index and DISTINCT
+values keyed by the full fold. Mutations fold ASCII alone, cut
+nothing, bind no type, bind each call anew and keep a vector's longer
+fold.
 
 ## 2. Project layout
 
