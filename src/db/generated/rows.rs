@@ -11,7 +11,8 @@ use crate::ast::{InsertSource, Overriding, QueryExpression, RowElement, ValuesRo
 use crate::binder::written_generations;
 use crate::catalog::{Generated, SequenceDesc, TableDesc};
 use crate::db::State;
-use crate::error::{Code, Result, SqlError, SqlState};
+use crate::db::rule;
+use crate::error::{Result, SqlError, SqlState};
 use crate::exec::{Subqueries, eval};
 use crate::logical::Expr;
 use crate::storage::Row;
@@ -443,9 +444,4 @@ fn override_refused(
         | (Some((_, true, Given::Defaulted)), None)
         | (Some((_, false, _)), None | Some(Overriding::User)) => None,
     }
-}
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
 }

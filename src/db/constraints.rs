@@ -18,6 +18,7 @@ use crate::catalog::{
     Connection, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, Horizon, QualifiedName, TableDesc, applicable, owner_of,
     sole,
 };
+use crate::db::rule;
 use crate::error::{At, Code, Result, SqlError, Subject};
 use crate::lexer::kw;
 use crate::logical::{Cond, LogicalPlan};
@@ -41,11 +42,6 @@ pub(in crate::db) struct Pending {
     references: References,
     at: usize,
     attributes: ConstraintAttributes,
-}
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
 }
 
 /// Where a table's constraints are defined, which decides the schema of a

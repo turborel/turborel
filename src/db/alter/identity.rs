@@ -6,13 +6,9 @@
 use crate::ast::AlterColumnAction;
 use crate::catalog::{ColumnDesc, Generated, QualifiedName};
 use crate::db::State;
+use crate::db::rule;
 use crate::db::sequences::Epochs;
-use crate::error::{Code, Result, SqlError};
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
+use crate::error::Result;
 
 impl State {
     /// Column `c` of table `qn` altered as `action` says, an action of

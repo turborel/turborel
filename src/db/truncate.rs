@@ -39,15 +39,11 @@ use super::{Completion, Session, State, StatementContext};
 use crate::ast::{AlterAction, TableName};
 use crate::binder::{Context, WriteKind, bind_write, qualify};
 use crate::catalog::{QualifiedName, TableDesc, TemporaryKind};
+use crate::db::rule;
 use crate::error::{At, Code, Result, SqlError, SqlState, fail};
 use crate::params::Params;
 use crate::parser::TRUNCATE;
 use crate::txn::Txn;
-
-/// A Syntax Rule of §14.10 broken (SQLCODE -103).
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §14.10 SR2 to SR4] The descriptor of table `qn`,

@@ -29,6 +29,7 @@ use crate::catalog::{
     ColumnDefault, ColumnDesc, Generated, Generation, Horizon, Identity, Principal, QualifiedName, SequenceDesc, TableDesc, TemporaryKind,
     applicable, sole,
 };
+use crate::db::rule;
 use crate::error::{At, Code, Result, SqlError};
 use crate::lexer::{Tok, delim, lex};
 use crate::params::Params;
@@ -459,9 +460,4 @@ impl Session {
         let st = self.with_temporaries(Arc::clone(next));
         self.insert_statement(StatementContext { st: &st, tx }, &insert, &Params::new(), None).map(Some).or_at(s.at)
     }
-}
-
-/// A Syntax Rule broken (SQLCODE -103).
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
 }

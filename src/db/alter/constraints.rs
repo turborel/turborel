@@ -11,15 +11,11 @@ use crate::catalog::{Catalog, ConstraintKind, IndexDesc, QualifiedName};
 use crate::db::State;
 use crate::db::constraints::{Described, Within};
 use crate::db::ddl::Dropped;
+use crate::db::rule;
 use crate::db::schema::constraint_index_name;
 use crate::error::{Code, Result, SqlError};
 use crate::index::Index;
 use crate::txn::{Concurrency, Timestamp, Txn};
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.16] Adds the constraint `c`, its names of

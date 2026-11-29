@@ -24,7 +24,8 @@ use super::sequences::{Epochs, generator};
 use crate::ast::{ColumnDefinition, ColumnGeneration, References, ReferentialAction};
 use crate::binder::{Invoked, assignable, bind_generation, noting_generation};
 use crate::catalog::{ColumnDesc, Generated, Generation, GraphColumn, Horizon, Identity, QualifiedName, TableDesc};
-use crate::error::{At, Code, Result, SqlError};
+use crate::db::rule;
+use crate::error::{At, Result, SqlError};
 use crate::logical::expr_columns;
 use crate::value::DataType;
 
@@ -32,11 +33,6 @@ use crate::value::DataType;
 /// generation expression is bound [ISO/IEC 9075-2:2023 §11.4 SR13c]. No
 /// generation expression references it \[SR10c\], so none reads it.
 const UNTYPED: DataType = DataType::Boolean;
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.4; ISO/IEC 9075-2:2023 §11.4] The description

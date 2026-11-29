@@ -8,6 +8,7 @@
 //! value too.
 
 use crate::ast::{ElementPosition, Literal, ParameterSpecification, TargetKind};
+use crate::db::rule;
 use crate::error::{Code, Result, SqlError};
 use crate::params::Params;
 use crate::value::types::array::with_element;
@@ -82,11 +83,6 @@ pub(super) fn assigned(params: &Params, spec: &ParameterSpecification, fetched: 
         ElementPosition::Literal(_) => return Err(design("a position in an array is not an integer literal")),
     };
     with_element(&array, i, (a.max, fetched), (NULL_ARRAY, NO_ELEMENT))
-}
-
-/// A Syntax Rule violation, SQLCODE -103.
-fn rule(msg: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, msg)
 }
 
 /// A target the checks of its statement should have refused.

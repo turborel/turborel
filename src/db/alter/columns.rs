@@ -8,14 +8,10 @@ use crate::ast::{ColumnDefinition, DropBehavior};
 use crate::catalog::{ConstraintDesc, ConstraintKind, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::db::constraints::{Described, Within};
-use crate::error::{Code, Result, SqlError};
+use crate::db::rule;
+use crate::error::Result;
 use crate::logical::cond_columns;
 use crate::settings::Kind;
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.11] `desc` with the column `def` added last,
