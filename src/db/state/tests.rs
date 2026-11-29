@@ -148,7 +148,7 @@ fn the_built_in_index_methods_are_those_the_contract_suite_runs() {
     ];
     expected.sort_unstable();
     assert_eq!(names, expected);
-    let of = |test: &dyn Fn(&dyn crate::index::IndexMethod) -> bool| {
+    let of = |test: &dyn Fn(&dyn IndexMethod) -> bool| {
         let mut found: Vec<&str> = st.methods.iter().filter(|(_, m)| test(m.as_ref())).map(|(n, _)| n.as_str()).collect();
         found.sort_unstable();
         found
