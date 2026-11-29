@@ -1,6 +1,8 @@
+//! Tests of the describe commands' plans (RULES.md D214).
+
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D214: the describe commands are known with
+/// Verifies: [DESIGN] RULES.md D214. The describe commands are known with
 /// their `+` and `S`, and nothing else is.
 #[test]
 fn describe_commands_are_known() {
@@ -16,10 +18,10 @@ fn describe_commands_are_known() {
     assert!(plan("x", None).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D214: a pattern's undelimited part is
-/// upper case, a delimited one as written; `*` and `?` are the wild cards
-/// and `%`, `_` themselves; a period outside quotes splits the schema
-/// from the name.
+/// Verifies: [DESIGN] RULES.md D214. A pattern's undelimited part is
+/// upper case, and a delimited one as written. `*` and `?` are the wild
+/// cards, and `%` and `_` themselves. A period outside quotes splits the
+/// schema from the name.
 #[test]
 fn patterns_become_like_patterns() {
     assert_eq!(like_part("st*f?"), "ST%F_");
@@ -33,9 +35,9 @@ fn patterns_become_like_patterns() {
     assert!(matching(None, ("S", "N"), false).contains("NOT IN"));
 }
 
-/// Verifies: [DESIGN] RULES.md D214: `\d` with a pattern looks its tables
-/// up first, then describes each in sections; none found is refused;
-/// without one, it lists tables and views, then sequences if any.
+/// Verifies: [DESIGN] RULES.md D214. `\d` with a pattern looks its tables
+/// up first, then describes each in sections. None found is refused.
+/// Without one, it lists tables and views, then sequences if any.
 #[test]
 fn relations_are_looked_up_then_described() {
     let Ok(Plan::Relation(lookup)) = plan("d", Some("staff")) else { panic!("a lookup") };
@@ -56,7 +58,7 @@ fn relations_are_looked_up_then_described() {
     assert!(listed[1].skip_empty);
 }
 
-/// Verifies: [DESIGN] RULES.md D214: each listing reads its own view of
+/// Verifies: [DESIGN] RULES.md D214. Each listing reads its own view of
 /// the Information Schema, `+` adding columns and `S` the system's
 /// schemas.
 #[test]

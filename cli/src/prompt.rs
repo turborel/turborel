@@ -1,5 +1,5 @@
-//! \[DESIGN\] The prompt (RULES.md D217): PROMPT before a statement,
-//! PROMPT_MORE before the rest of one begun, each with escapes read as it
+//! \[DESIGN\] The prompt (RULES.md D217). PROMPT comes before a statement,
+//! and PROMPT_MORE before the rest of one begun, each with escapes read as it
 //! is written. `%n` writes the session's user, `%c` the catalog, `%s` the
 //! default schema, `%#` `#` for the database's owner and `>` for anyone
 //! else, `%x` `*` while a transaction is active, `%R` `>` before a
@@ -78,10 +78,11 @@ pub fn expand(template: &str, context: &Context<'_>) -> String {
     out
 }
 
-/// \[DESIGN\] RULES.md D217: the default schema SET SCHEMA `value` sets,
-/// `value` its literal's text, of a session of `user`. The text is
+/// \[DESIGN\] The default schema SET SCHEMA `value` sets, `value` its
+/// literal's text, of a session of `user` (RULES.md D217). The text is
 /// trimmed, then taken as the part after a catalog's name and period, a
-/// delimited identifier's body, or a regular identifier in upper case.
+/// delimited identifier's body, or a regular identifier in upper case. An
+/// empty one is the user's own schema.
 pub fn schema_of(value: &str, user: &str) -> String {
     let trimmed = value.trim();
     let named = trimmed.rsplit_once('.').filter(|(_, s)| !s.ends_with('"') || s.starts_with('"')).map_or(trimmed, |(_, s)| s);
@@ -98,10 +99,10 @@ pub fn schema_of(value: &str, user: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D217: each escape is read, the user,
+    /// Verifies: [DESIGN] RULES.md D217. Each escape is read, the user,
     /// catalog, schema, owner marker, transaction, continuation, server
-    /// and percent; an unknown escape and a last `%` are written as they
-    /// are; the status is needed only by `%c` and `%#`.
+    /// and percent. An unknown escape and a last `%` are written as they
+    /// are. The status is needed only by `%c` and `%#`.
     #[test]
     fn escapes_are_read() {
         let status = Status { catalog: "TURBOREL".into(), owner: true };
@@ -116,7 +117,7 @@ mod tests {
         assert!(!needs_status("%n%s%x"));
     }
 
-    /// Verifies: [DESIGN] RULES.md D217: the schema SET SCHEMA sets is its
+    /// Verifies: [DESIGN] RULES.md D217. The schema SET SCHEMA sets is its
     /// value trimmed, after a catalog's name, a delimited identifier's
     /// body, or a regular one in upper case.
     #[test]

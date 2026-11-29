@@ -1,4 +1,4 @@
-//! The pages of `doc/sql/statements`, each by its file's name; a test
+//! The pages of `doc/sql/statements`, each by its file's name. A test
 //! holds this list to the directory's.
 
 /// Each page's file name and text.

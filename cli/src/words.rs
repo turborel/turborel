@@ -64,8 +64,8 @@ pub fn first(sql: &str) -> Option<String> {
     words(sql).into_iter().next().map(|(_, w)| w)
 }
 
-/// \[DESIGN\] RULES.md D219: whether `sql` is an UPDATE or DELETE without
-/// WHERE, which changes every row of its table.
+/// \[DESIGN\] Whether `sql` is an UPDATE or DELETE without WHERE, which
+/// changes every row of its table (RULES.md D219).
 pub fn unbounded_change(sql: &str) -> bool {
     let all = words(sql);
     let changes = all.first().is_some_and(|(_, w)| w == UPDATE || w == DELETE);
@@ -76,7 +76,7 @@ pub fn unbounded_change(sql: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D219; [ISO/IEC 9075:1992 §5.2, §5.3] a
+    /// Verifies: [DESIGN] RULES.md D219; [ISO/IEC 9075:1992 §5.2, §5.3]. A
     /// statement's words are read in upper case outside literals,
     /// delimited identifiers and comments.
     #[test]
@@ -89,10 +89,10 @@ mod tests {
         assert_eq!(first("a-b"), Some("A".to_owned()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D219: UPDATE and DELETE without WHERE
-    /// change every row; with WHERE, or another statement, do not; a WHERE
-    /// in a literal is none. MC/DC of `changes && !where`: UPDATE without
-    /// WHERE, UPDATE with it, a SELECT without it.
+    /// Verifies: [DESIGN] RULES.md D219. UPDATE and DELETE without WHERE
+    /// change every row. With WHERE, or another statement, they do not. A
+    /// WHERE in a literal is none. MC/DC of `changes && !where` takes
+    /// UPDATE without WHERE, UPDATE with it, and a SELECT without it.
     #[test]
     fn changes_of_every_row_are_found() {
         assert!(unbounded_change("UPDATE T SET A = 1"));

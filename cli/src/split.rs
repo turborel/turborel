@@ -5,7 +5,7 @@
 //! line [ISO/IEC 9075:1992 §5.2, §5.3]. A statement of nothing but
 //! separators is none. A statement is sent without the separators around
 //! it, but for the `<newline>` that ends a comment last in it, which a
-//! comment needs [X3.135-1986 §5.3]; the end of the text ends a comment
+//! comment needs [X3.135-1986 §5.3]. The end of the text ends a comment
 //! as a newline would.
 //!
 //! A `;` in a `<compound triggered SQL statement>` [ISO/IEC 9075-2:2023
@@ -23,11 +23,12 @@
 //! one statement with its routines. Words are matched in any case, never
 //! in a string, an identifier or a comment.
 //!
-//! RULES.md D210, D212, D219: a `\` in code begins a backslash command,
-//! which runs to the end of its line (`command.rs`); a `:` in code may
-//! begin a reference to a variable, its value read in its place and split
-//! as if typed; and `\delimiter` may name another text to end a statement
-//! with, which ends one wherever it stands in code, as in a routine's body.
+//! A `\` in code begins a backslash command, which runs to the end of its
+//! line (`command.rs`, RULES.md D210). A `:` in code may begin a reference
+//! to a variable, its value read in its place and split as if typed
+//! (D212). `\delimiter` may name another text to end a statement with,
+//! which ends one wherever it stands in code, as in a routine's body
+//! (D219).
 
 use crate::vars::{Variables, reference};
 
@@ -289,7 +290,7 @@ impl Splitter {
         };
     }
 
-    /// The statement read so far, if it is one; the text begun anew.
+    /// The statement read so far, if it is one, the text begun anew.
     fn ended(&mut self) -> Option<String> {
         self.word.clear();
         (self.last, self.depth, self.lead, self.code_run) = (Last::Other, 0, Lead::Start, 0);

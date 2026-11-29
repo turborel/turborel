@@ -1,10 +1,11 @@
 //! \[DESIGN\] Tab completion (RULES.md D211). The word before the cursor
-//! is completed by what its context allows. After `\`, a backslash
-//! command; after FROM, JOIN, INTO, UPDATE, TABLE, a describe command and
-//! the like, a table or view; after SCHEMA, a schema; after USER, ROLE,
-//! AUTHORIZATION and TO, a user or role; after SELECT, WHERE, BY, SET, ON,
-//! a comparison or a comma, a column or key word; else a key word of the
-//! lexer's. A word typed in lower case is completed in lower case.
+//! is completed by what its context allows. After `\` it is a backslash
+//! command. After FROM, JOIN, INTO, UPDATE, TABLE, ON, a describe command
+//! and the like, it is a table or view. After SCHEMA it is a schema. After
+//! USER, ROLE, AUTHORIZATION and TO, it is a user or role. After SELECT,
+//! WHERE, BY, SET, AND, a comparison, a comma or a parenthesis, it is a
+//! column or key word. Else it is a key word of the lexer's. A word typed
+//! in lower case is completed in lower case.
 //!
 //! The names are read from the Information Schema once, the first time a
 //! context needs them, and kept until a statement that may change them
@@ -122,7 +123,7 @@ fn texts(rows: &[Row]) -> Vec<String> {
 }
 
 impl Names {
-    /// Reads the names over `connection`; a query that fails reads none.
+    /// Reads the names over `connection`. A query that fails reads none.
     pub fn read<S: Statements + ?Sized>(connection: &mut S) -> Names {
         let mut query = |sql: &str| {
             let mut kept = crate::run::Kept::default();
@@ -216,11 +217,12 @@ pub fn complete<S: Statements + ?Sized>(before: &str, names: &mut Option<Names>,
 mod tests {
     use super::*;
 
+    /// The context of the word that ends `before`.
     fn at(before: &str) -> Context {
         context(before, word_start(before))
     }
 
-    /// Verifies: [DESIGN] RULES.md D211: the context of a word is read
+    /// Verifies: [DESIGN] RULES.md D211. The context of a word is read
     /// from what comes before it, which is a backslash, a table word,
     /// SCHEMA, a user word, a column word or comparison, a describe
     /// command, else a key word.
@@ -240,9 +242,9 @@ mod tests {
         assert_eq!(at("SELECT 'FROM x"), Context::Column);
     }
 
-    /// Verifies: [DESIGN] RULES.md D211: candidates are those of the
-    /// context that begin the word, in its case; names not read offer
-    /// none; columns come with key words.
+    /// Verifies: [DESIGN] RULES.md D211. Candidates are those of the
+    /// context that begin the word, in its case. Names not read offer
+    /// none. Columns come with key words.
     #[test]
     fn candidates_begin_the_word_in_its_case() {
         let names = Names {

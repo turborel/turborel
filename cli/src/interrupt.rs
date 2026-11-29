@@ -1,10 +1,10 @@
 //! \[DESIGN\] What Ctrl-C does (RULES.md D46). Once connected, it cancels
-//! the statement the session runs (RULES.md D44), and the program goes on;
-//! while an import runs over several connections, each job's statement
-//! (RULES.md D1148);
-//! before, it ends the program, as it would have. Taken by tokio's signals,
-//! on a thread of their own, so it is portable, SIGINT on Unix and the
-//! console's Ctrl-C on Windows.
+//! the statement the session runs (RULES.md D44), and the program goes on.
+//! While an import runs over several connections, it cancels each job's
+//! statement (RULES.md D1148). Before a connection, it ends the program,
+//! as it would have. It is taken by tokio's signals, on a thread of their
+//! own, so it is portable, SIGINT on Unix and the console's Ctrl-C on
+//! Windows.
 
 use std::future::Future;
 use std::io;
@@ -24,8 +24,8 @@ pub struct Interrupts {
     presses: Arc<AtomicU64>,
 }
 
-/// What to do when Ctrl-C is pressed and no statement can be cancelled;
-/// and with a failure to cancel one.
+/// What to do when Ctrl-C is pressed and no statement can be cancelled,
+/// and what to do with a failure to cancel one.
 pub type Handlers = (fn(), fn(&Failure));
 
 impl Interrupts {
@@ -68,16 +68,18 @@ impl Interrupts {
         self.cancel_each(canceller.into_iter().collect());
     }
 
-    /// Cancels by each of `cancellers` from now on: the statements of an
-    /// import's jobs, besides the current connection's (RULES.md D1148).
+    /// Cancels by each of `cancellers` from now on. They cancel the
+    /// statements of an import's jobs, besides the current connection's
+    /// (RULES.md D1148).
     pub fn cancel_each(&self, cancellers: Vec<Canceller>) {
         *self.cancellers.lock().unwrap_or_else(PoisonError::into_inner) = cancellers;
     }
 }
 
 /// Answers each signal `signal` gives until it fails, by each of
-/// `cancellers` once there is one, else `handlers.0`. Tells `ready` once the first is awaited,
-/// so a signal sent after that is answered; or why it cannot be.
+/// `cancellers` once there is one, else by `handlers.0`. It tells `ready`
+/// once the first is awaited, so a signal sent after that is answered, or
+/// it tells why it cannot be.
 pub(crate) async fn answer<F: Future<Output = io::Result<()>>>(
     mut signal: impl FnMut() -> F,
     (cancellers, presses): (&Mutex<Vec<Canceller>>, &AtomicU64),
@@ -136,8 +138,8 @@ mod tests {
         FAILED.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// Answers `signals` signals, then the signal fails; why it was told
-    /// it cannot be ready, if it was.
+    /// Answers `signals` signals, then the signal fails. It gives why it
+    /// was told it cannot be ready, if it was.
     fn answered(signals: usize, cancellers: &Mutex<Vec<Canceller>>) -> Option<String> {
         let (tell, told) = std::sync::mpsc::channel();
         let mut left = signals;
@@ -151,10 +153,10 @@ mod tests {
         told.recv().unwrap().err()
     }
 
-    /// Verifies: [DESIGN] RULES.md D44, D46, D1148: each Ctrl-C cancels by
+    /// Verifies: [DESIGN] RULES.md D44, D46, D1148. Each Ctrl-C cancels by
     /// the session's canceller once it has one, or by each job's of an
-    /// import, a failure to cancel told of each; before, it is answered
-    /// otherwise; Ctrl-C that cannot be taken is told.
+    /// import, a failure to cancel told of each. Before, it is answered
+    /// otherwise. Ctrl-C that cannot be taken is told.
     #[test]
     fn ctrl_c_cancels_once_connected() {
         let none = Mutex::new(Vec::new());

@@ -44,7 +44,7 @@ pub struct History {
 }
 
 impl History {
-    /// The history of the file at `path`; empty if it cannot be read.
+    /// The history of the file at `path`. Empty if it cannot be read.
     pub fn load(path: &Path) -> History {
         let entries = fs::read_to_string(path).map(|text| text.lines().map(unescape).collect()).unwrap_or_default();
         History { entries }
@@ -61,7 +61,7 @@ impl History {
     }
 
     /// Keeps `entry`, unless it begins with a space, is empty, or is the
-    /// entry before; at most `size` kept.
+    /// entry before. At most `size` kept.
     pub fn add(&mut self, entry: &str, size: usize) {
         let kept = !entry.starts_with(' ') && !entry.trim().is_empty() && self.entries.last().is_none_or(|last| last != entry);
         if kept {
@@ -86,8 +86,8 @@ impl History {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D211: entries that begin with a space,
-    /// empty ones and repeats are not kept; at most `size` are, the oldest
+    /// Verifies: [DESIGN] RULES.md D211. Entries that begin with a space,
+    /// empty ones and repeats are not kept. At most `size` are, the oldest
     /// dropped.
     #[test]
     fn entries_are_kept_bounded() {
@@ -102,8 +102,8 @@ mod tests {
         assert_eq!(history.entries(), Vec::<String>::new());
     }
 
-    /// Verifies: [DESIGN] RULES.md D211: the file holds an entry a line,
-    /// backslashes and line breaks escaped, and reads back as written; a
+    /// Verifies: [DESIGN] RULES.md D211. The file holds an entry a line,
+    /// backslashes and line breaks escaped, and reads back as written. A
     /// file that cannot be read is an empty history.
     #[test]
     fn the_file_reads_back_as_written() {
@@ -119,7 +119,7 @@ mod tests {
         assert_eq!(unescape("x\\"), "x\\");
     }
 
-    /// Verifies: [DESIGN] RULES.md D211: a search finds the newest entry
+    /// Verifies: [DESIGN] RULES.md D211. A search finds the newest entry
     /// before the one given that holds the query.
     #[test]
     fn searches_go_backwards() {

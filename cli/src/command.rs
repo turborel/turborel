@@ -1,7 +1,7 @@
 //! \[DESIGN\] The client's backslash commands (RULES.md D210). A `\` in
 //! code, outside a literal, an identifier or a comment, begins one, which
 //! runs to the end of its line (`split.rs`). Its name is the word after
-//! the `\`; its arguments are words apart by spaces, a word in single
+//! the `\`. Its arguments are words apart by spaces, a word in single
 //! quotes taken as written but for its doubled quotes, one in double
 //! quotes kept with them, as an identifier is, and a variable's
 //! reference read as in a statement (`vars.rs`).
