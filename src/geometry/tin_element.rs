@@ -13,7 +13,7 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
-use super::model::{Body as ModelBody, Geom, Kind, TinElement};
+use super::model::{Body as ModelBody, Curve, Geom, Kind, TinElement};
 use super::representations::spatial;
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -108,7 +108,19 @@ fn check(kind: ElementKind, g: &Geom) -> Result<()> {
         let msg = format!("a {} element is of an {}{}", kind.name(), wanted.sql_name(), if z { " with z" } else { "" });
         return Err(spatial(SqlState::SPATIAL_INVALID_GEOMETRY, "§17.1.2 Description 2a", &msg));
     }
+    if kind == ElementKind::ControlContour && !level(g) {
+        return Err(spatial(SqlState::SPATIAL_INVALID_GEOMETRY, "§17.1.2 Description 2a vi", "a control contour has one z at every point"));
+    }
     Ok(())
+}
+
+/// [§17.1.2 Description 2a vi] Whether every point of the linestring `g`
+/// has the same z. Stored coordinates are canonical, so the bits compare.
+fn level(g: &Geom) -> bool {
+    let (ModelBody::Curve(Curve::LineString(coords)), Some(at)) = (&g.body, g.dims.z_at()) else { return true };
+    let mut zs = coords.chunks(g.dims.stride()).filter_map(|p| p.get(at));
+    let Some(first) = zs.next() else { return true };
+    zs.all(|z| z.total_cmp(first).is_eq())
 }
 
 /// An element's parts, as its payload holds them. A part not given is

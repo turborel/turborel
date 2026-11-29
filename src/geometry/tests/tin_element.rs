@@ -102,3 +102,19 @@ fn tin_element_parts_are_checked_17_1_2() {
     assert!(!parts.is_empty());
     assert_eq!(parts.tag.unwrap().len(), tin_element::TAG_LENGTH);
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.2 Description
+/// 2a vi] a control contour whose points do not all have the same z is
+/// refused as an invalid geometry, and a level one is taken. Regression
+/// test. The rule was not checked, so any 3D linestring was taken.
+#[test]
+fn a_control_contour_is_level_17_1_2() {
+    let line = |zs: [f64; 2]| {
+        let [a, b] = zs;
+        Geom::new(0, Dims::Xyz, Body::Curve(Curve::LineString(vec![0.0_f64, 0.0_f64, a, 1.0_f64, 1.0_f64, b]))).unwrap()
+    };
+    let sloped = tin_element::element("control contour", 1, "c", &line([1.0_f64, 2.0_f64])).unwrap_err();
+    assert_eq!(sloped.state, Some(SqlState::SPATIAL_INVALID_GEOMETRY));
+    assert!(tin_element::element("control contour", 1, "c", &line([5.0_f64, 5.0_f64])).is_ok());
+    assert!(tin_element::element("breakline", 1, "b", &line([1.0_f64, 2.0_f64])).is_ok());
+}
