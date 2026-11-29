@@ -1,9 +1,9 @@
 //! \[DESIGN\] What a table holds in memory of each of its frozen row
-//! groups (RULES.md D31): its range of row ids, its rows, the columns its
-//! rows are sorted by, it keeps Bloom filters of and were named for
-//! sketches, and of each column
-//! its nulls and its least and greatest values, so a scan passes over a
-//! group no condition may match without its header, which is read only as
+//! groups (RULES.md D31). It holds the group's range of row ids, its rows,
+//! the columns its rows are sorted by, the columns it keeps Bloom filters
+//! of, the columns named for sketches, and of each column its nulls and
+//! its least and greatest values. So a scan passes over a group no
+//! condition may match without reading its header, which is read only as
 //! it is needed (`columns/cache.rs`).
 
 use std::mem::size_of;
@@ -38,7 +38,7 @@ pub struct Summary {
     /// Of each column, its nulls and its least and greatest values.
     pub columns: Vec<Overall>,
     /// The extent of a segment it is, if a load wrote it so (RULES.md
-    /// D1146); else it is on pages of its table's file.
+    /// D1146). If not, it is on pages of its table's file.
     pub extent: Option<Placed>,
 }
 
@@ -92,7 +92,7 @@ impl Summary {
     }
 
     /// Whether a row of it may match every one of `conditions`, each of one
-    /// column judged by that column's nulls and bounds; every row may if
+    /// column judged by that column's nulls and bounds. Every row may if
     /// there are none.
     pub fn may_match(&self, conditions: Option<&Conjunction>) -> bool {
         conditions.is_none_or(|c| c.conjuncts().iter().all(|condition| self.may_match_one(condition)))
@@ -154,9 +154,9 @@ fn bounds_bytes(bounds: Option<&(Value, Value)>) -> usize {
 }
 
 impl Group {
-    /// \[DESIGN\] About the bytes it takes in memory: its structures, its
-    /// bounds' texts and its tables of symbols, of the columns its header
-    /// was read for.
+    /// \[DESIGN\] About the bytes it takes in memory. They are its
+    /// structures, its bounds' texts and its tables of symbols, of the
+    /// columns its header was read for.
     pub fn bytes(&self) -> usize {
         let zones: usize =
             self.columns.iter().flatten().flatten().map(|z| size_of::<Zone>().saturating_add(bounds_bytes(z.bounds.as_ref()))).sum();
@@ -170,7 +170,7 @@ impl Group {
             .sum();
         let runs = self.ids.len().saturating_add(self.by_id.len()).saturating_mul(size_of::<Run>());
         let sketches: usize = self.sketches.iter().map(super::super::sketch::Edges::bytes).sum();
-        // [DESIGN] RULES.md D1342: a column's table of symbols once, though each of its chunks points at it.
+        // [DESIGN] RULES.md D1342. A column's table of symbols is counted once, though each of its chunks points at it.
         let tables = (0..self.columns.len()).filter(|&c| self.table(c).is_some()).count().saturating_mul(size_of::<Symbols>());
         let held = zones.saturating_add(parts).saturating_add(runs).saturating_add(sketches).saturating_add(tables);
         size_of::<Group>().saturating_add(held)

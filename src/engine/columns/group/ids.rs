@@ -1,7 +1,7 @@
-//! \[DESIGN\] A frozen row group's row ids written (`group.rs`): kept only
-//! if they are not every id from the first to the last, in order, a page
-//! of them at a time, and their rows' positions by id too if they are not
-//! in increasing order.
+//! \[DESIGN\] A frozen row group's row ids written (`group.rs`). They are
+//! kept only if they are not every id from the first to the last, in
+//! order, a page of them at a time. Their rows' positions by id are kept
+//! too if they are not in increasing order.
 
 use super::{BY_ID, ID, Pages, Run, Seal, count32};
 use crate::disk::pager::PageId;

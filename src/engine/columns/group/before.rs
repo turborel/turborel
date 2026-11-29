@@ -1,11 +1,9 @@
-//! \[DESIGN\] (RULES.md D1342) For tests alone: chunks of a group written
-//! again as a build before D1342 wrote them, each holding a table of
-//! symbols of its own, of 64 symbols at most, so a group written before,
-//! and one that mixes such chunks with chunks coded by its table, are
-//! read by the code that reads groups now. No build writes a chunk so
-//! any more, and a database kept from an older build cannot be kept as a
-//! fixture: formats change in place while their versions stay 1, so a
-//! stored copy would stop opening with the next change of any of them.
+//! \[DESIGN\] (RULES.md D1342) For tests alone. It writes chunks of a
+//! group again in the form used before D1342, each holding a table of
+//! symbols of its own of at most 64 symbols. So the tests show that such a
+//! group, and one that mixes such chunks with chunks coded by its table,
+//! are still read. A stored database cannot serve as the fixture, because
+//! formats change in place while their versions stay 1.
 
 use super::{Group, Pages, Seal, corrupt};
 use crate::engine::columns::Fields;
@@ -15,14 +13,14 @@ use crate::value::{DataType, Value};
 impl Group {
     /// Writes again, on the pages they are on, the chunks of column
     /// `column`, of type `t`, that `which` picks by their place among the
-    /// column's, each as a chunk was written before RULES.md D1342: of
-    /// texts coded by symbols, a table of its own in the chunk. `values`
-    /// are the column's, every row's. The group's header, and the table
-    /// it holds of the column, stay as they were.
+    /// column's, each in the form used before RULES.md D1342, where a
+    /// chunk of texts coded by symbols holds a table of its own. `values`
+    /// are the column's, every row's. The group's header, and the table it
+    /// holds of the column, stay as they were.
     ///
     /// # Errors
     ///
-    /// The pages'; SQLCODE -916 if the group is of the hybrid layout,
+    /// The pages', and SQLCODE -916 if the group is of the hybrid layout,
     /// whose chunks share pages.
     pub(in crate::engine::columns) fn write_before<S: Seal>(
         &self,

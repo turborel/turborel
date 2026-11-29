@@ -1,5 +1,5 @@
-//! Unit tests: an extent's head names it whole, and a torn or altered
-//! extent is refused (RULES.md D1146, R-TEST-1).
+//! Unit tests of an extent's head naming it whole, and of a torn or
+//! altered extent refused (RULES.md D1146, R-TEST-1).
 
 use std::sync::Arc;
 
@@ -12,8 +12,8 @@ fn hash() -> Arc<dyn HashFunction> {
     Arc::new(Crc::new(CRC32_ISCSI).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D1146: the head of an extent finished
-/// names its rows, pages, header and length; no page is numbered 0; an
+/// Verifies: [DESIGN] RULES.md D1146. The head of an extent finished
+/// names its rows, pages, header and length. No page is numbered 0. An
 /// extent cut short, or with a byte changed past its head, fails.
 #[test]
 fn an_extent_head_names_it_and_refuses_a_torn_one() {

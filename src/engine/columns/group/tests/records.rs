@@ -13,10 +13,11 @@ const WIDE: DataType = DataType::Exact { precision: 30, scale: 2, spelled: Spell
 const DATE: DataType = DataType::Date;
 const ALL: [DataType; 8] = [INTEGER, TEXT, INTEGER, DOUBLE, STAMP, WIDE, DATE, TEXT];
 
-/// Row `n` of a column of each of `ALL`: `row`'s, then a number, a
+/// Row `n` of a column of each of `ALL`. It is `row`'s, then a number, a
 /// timestamp with time zone, a wide number, a date and a text of many
-/// alike in part, so its chunks are coded by symbols, nulls among them;
-/// the timestamps of a row of ten alike in their instants, of other zones.
+/// alike in part, so its chunks are coded by symbols, nulls among them.
+/// Each ten rows have timestamps alike in their instants but of other
+/// zones.
 fn wide_row(n: i128) -> Row {
     let small = i64::try_from(n).unwrap();
     let null_or = |every: i128, v: Value| if n.checked_rem(every) == Some(5) { Value::Null } else { v };
@@ -51,7 +52,8 @@ type Image = (Vec<u8>, Vec<(u64, Vec<u8>)>, String);
 
 /// Writes `rows` as a group to a file of its own, of rows if `by_rows`
 /// else of their records, in the layout `pax` says, with Bloom filters
-/// and sketches as `places` says: its image and its zones as shown.
+/// and sketches as `places` says. It gives its image and its zones as
+/// shown.
 fn write_one(rows: &[Row], (by_rows, pax): (bool, bool), places: (&[usize], &[usize], &[usize])) -> Image {
     let (pool, file) = file();
     let pages = Pages {
@@ -79,13 +81,14 @@ fn write_one(rows: &[Row], (by_rows, pax): (bool, bool), places: (&[usize], &[us
     (header, content, zones)
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, D31: a group written of the records
-/// of each column is the group written of the same rows, its header and
-/// every page byte for byte, its zones, imprints and sketch alike: of the
-/// column layout and the hybrid one, with Bloom filters and sketches and
-/// without, its rows in order of a column or not; of integers narrow and
-/// wide, texts, approximate numbers, timestamps with time zone and dates,
-/// nulls among them, the least and greatest found of ties as of rows.
+/// Verifies: [DESIGN] RULES.md D1148, D31. A group written of the records
+/// of each column is the group written of the same rows. Its header and
+/// every page are alike byte for byte, and so are its zones, imprints and
+/// sketch. This holds of the column layout and the hybrid one, with Bloom
+/// filters and sketches and without, its rows in order of a column or
+/// not. It holds of integers narrow and wide, texts, approximate numbers,
+/// timestamps with time zone and dates, nulls among them, with the least
+/// and greatest of ties found as of rows.
 #[test]
 fn a_group_of_records_is_the_group_of_its_rows() {
     let rows: Vec<Row> = (0..3000).map(wide_row).collect();
@@ -102,9 +105,9 @@ fn a_group_of_records_is_the_group_of_its_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1148, R-ERR-2: columns given as records
+/// Verifies: [DESIGN] RULES.md D1148, R-ERR-2. Columns given as records
 /// that are not one of each type, or not a value of each row, are refused
-/// with SQLCODE -910, nothing written.
+/// with SQLCODE -910, and nothing is written.
 #[test]
 fn records_not_of_the_group_are_refused() {
     let (pool, file) = file();

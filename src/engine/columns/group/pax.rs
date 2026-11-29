@@ -1,12 +1,13 @@
-//! \[DESIGN\] The hybrid layout of a frozen row group (PAX: Ailamaki,
-//! DeWitt, Hill and Skounakis, VLDB 2001; RULES.md D31): each page holds a
-//! range of the group's rows, as many as fit, a chunk of each column of
-//! them one after another, each chunk encoded as the column layout's are
-//! (`columns/encoded.rs`) and found by where it lies on the page
-//! (`Run::at`). A row read whole reads one page, not a page a column; a
-//! scan of a few columns reads every column's bytes. Rows whose chunks fit
-//! no page together, of values too long, are each written as the column
-//! layout writes them, a chunk of each column on a page of its own.
+//! \[DESIGN\] The hybrid layout of a frozen row group (PAX, after Ailamaki,
+//! DeWitt, Hill and Skounakis, VLDB 2001, and RULES.md D31). Each page
+//! holds a range of the group's rows, as many as fit, as a chunk of each
+//! column one after another. Each chunk is encoded as the column layout's
+//! are (`columns/encoded.rs`) and found by where it lies on the page
+//! (`Run::at`). A row read whole reads one page, not a page a column. A
+//! scan of a few columns reads every column's bytes. A row whose chunks
+//! fit no page together, because its values are too long, is written as
+//! the column layout writes it, a chunk of each column on a page of its
+//! own.
 
 use super::column::Column;
 use super::{Pages, Run, Seal, Zone, count32, put_filters, zone_of};
@@ -15,9 +16,10 @@ use crate::engine::columns::Fields;
 use crate::error::Result;
 use crate::value::DataType;
 
-/// Writes rows, a column of each of `types`, `fields` their values written
-/// and `values` them read, in the hybrid layout, a Bloom filter of
-/// each part of the columns at `bloom`: each column's zones, in order.
+/// Writes rows in the hybrid layout, with a column of each of `types`,
+/// `fields` their values written and `values` them read. A Bloom filter is
+/// written of each part of the columns at `bloom`. It gives each column's
+/// zones, in order.
 pub(super) fn write_pax<S: Seal, C: Column>(
     pages: &Pages<'_, S>,
     types: &[DataType],
@@ -49,8 +51,9 @@ pub(super) fn write_pax<S: Seal, C: Column>(
 }
 
 /// Writes the rows from `from`, `count` of them, as one page holding a
-/// chunk of each of `columns`: each chunk's run; none if there are none,
-/// or their chunks are too long for a page together after all.
+/// chunk of each of `columns`, and gives each chunk's run. None if there
+/// are no rows, or their chunks are too long for a page together after
+/// all.
 fn page_of<S: Seal>(
     pages: &Pages<'_, S>,
     columns: &[(&Fields<'_>, &DataType)],
@@ -76,7 +79,7 @@ fn page_of<S: Seal>(
 }
 
 /// Writes the row at `from` as the column layout does, a chunk of each of
-/// `columns` on a page of its own: each chunk's run.
+/// `columns` on a page of its own, and gives each chunk's run.
 fn apart<S: Seal>(pages: &Pages<'_, S>, columns: &[(&Fields<'_>, &DataType)], from: usize, written: &mut Vec<PageId>) -> Result<Vec<Run>> {
     let first = count32(from)?;
     columns.iter().map(|&(f, t)| Ok(Run::whole(first, 1, pages.put(&f.chunk(t, from, (1, pages.compress))?, written)?))).collect()

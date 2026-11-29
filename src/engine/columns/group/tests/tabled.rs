@@ -1,6 +1,6 @@
 //! Unit tests of the tables of symbols a group holds, one a column, in
 //! its header (RULES.md D1342), and of groups whose chunks hold their
-//! own, as they were written before.
+//! own, in the form used before D1342.
 
 use std::mem::size_of;
 
@@ -16,13 +16,13 @@ const URL: DataType = DataType::varying(200);
 /// A key, texts alike in their parts, and texts of three values.
 const KINDS: [DataType; 3] = [INTEGER, URL, TEXT];
 const ROWS: u32 = 1500;
-/// Where a header's layout byte lies: after its format, its first and
-/// last ids, its rows and the count of the columns it is ordered by,
+/// Where a header's layout byte lies. It comes after its format, its first
+/// and last ids, its rows and the count of the columns it is ordered by,
 /// none here.
 const LAYOUT: usize = 1 + 8 + 8 + 4 + 4;
 
-/// Row `n`: its number, a web address of its number with every eleventh
-/// null, and one of three colours.
+/// Row `n`. It holds its number, a web address of its number with every
+/// eleventh null, and one of three colours.
 fn line(n: u32) -> Row {
     let address =
         if n % 11 == 3 { Value::Null } else { Value::Char(format!("https://www.example{}.org/catalog/item-{n}.html", n % 40).into()) };
@@ -100,14 +100,14 @@ fn addresses(group: &Group, pages: &Pages<'_, Plain>) -> Result<String> {
     Ok(shown(&out))
 }
 
-/// Verifies: [DESIGN] RULES.md D1342, a group's tables of symbols: a
-/// group whose texts are coded by symbols holds their table once, of the
-/// column, each chunk of the column coded by it and holding none of it;
-/// its header's layout says tables end it, and the table ends the
-/// header, written once. A column of numbers, and a column of texts
-/// whose chunks all ended a dictionary though a table was chosen to size
-/// them, hold none: the writer says which columns hold one after their
-/// chunks are sized.
+/// Verifies: [DESIGN] RULES.md D1342, a group's tables of symbols. A
+/// group whose texts are coded by symbols holds their table once for the
+/// column, and each chunk of the column is coded by it and holds none of
+/// it. Its header's layout says tables end it, and the table ends the
+/// header, written once. A column of numbers holds none. Nor does a
+/// column of texts whose chunks all ended as dictionaries, though a table
+/// was chosen to size them, because the writer says which columns hold
+/// one after their chunks are sized.
 #[test]
 fn a_group_holds_a_columns_table_of_symbols_once() {
     let (pool, file) = file();
@@ -127,10 +127,10 @@ fn a_group_holds_a_columns_table_of_symbols_once() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1342, D1173, a group's tables of symbols
-/// read back: the header read gives the symbols written, one table
-/// shared by the column's chunks, none of the other columns, and the
-/// rows as written, a chunk read alone, as a scan's runs and a value at
-/// its place. The table is counted once in what the group takes in
+/// read back. The header read gives the symbols written, one table shared
+/// by the column's chunks and none of the other columns. It gives the
+/// rows as written, read a chunk alone, as a scan's runs, and as a value
+/// at its place. The table is counted once in what the group takes in
 /// memory. A header read without the column passes over its table and
 /// holds none of it, and one read for the column alone holds it.
 #[test]
@@ -154,13 +154,12 @@ fn a_header_read_back_shares_a_columns_table_among_its_chunks() {
     assert!(wanted.table(1).is_some_and(|t| **t == *table) && wanted.bytes() > size_of::<Symbols>());
 }
 
-/// Verifies: [DESIGN] RULES.md D1342, a group with no table: a group
-/// none of whose chunks is coded by symbols holds no table, and its
-/// header's layout says none follows, in the column layout and in the
-/// hybrid, so it ends with its sketches as a header did before tables
-/// were; a group of the hybrid layout whose texts are coded by symbols
-/// holds their table as the column layout does, its layout saying both,
-/// and reads back as written.
+/// Verifies: [DESIGN] RULES.md D1342, a group with no table. A group none
+/// of whose chunks is coded by symbols holds no table, and its header's
+/// layout says none follows, in the column layout and in the hybrid, so
+/// it ends with its sketches or its lanes. A group of the hybrid layout
+/// whose texts are coded by symbols holds their table as the column
+/// layout does, its layout saying both, and reads back as written.
 #[test]
 fn a_group_with_no_coded_chunk_holds_no_table_and_the_hybrid_layout_holds_them_too() {
     let (pool, file) = file();
@@ -182,15 +181,15 @@ fn a_group_with_no_coded_chunk_holds_no_table_and_the_hybrid_layout_holds_them_t
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1342, groups written before: a group
-/// that mixes chunks coded by its table with chunks that each hold a
-/// table of 64 symbols at most, as they were written before, reads every
-/// row as written, a chunk alone and as a scan's runs; so does a group
-/// whose header names a table that none of its chunks is coded by; and
-/// so does a group written before, every chunk holding its own table and
-/// its header holding none, its layout byte as it was then. A chunk
-/// coded by its group's table whose group holds none is refused with
-/// SQLCODE -916 however it is read, never decoded by another table.
+/// Verifies: [DESIGN] RULES.md D1342, groups in the form used before it. A
+/// group that mixes chunks coded by its table with chunks that each hold
+/// a table of at most 64 symbols reads every row as written, a chunk
+/// alone and as a scan's runs. So does a group whose header names a table
+/// that none of its chunks is coded by. So does a group whose every chunk
+/// holds its own table and whose header holds none, its layout byte
+/// without `TABLED`. A chunk coded by its group's table whose group holds
+/// none is refused with SQLCODE -916 however it is read, and never
+/// decoded by another table.
 #[test]
 fn chunks_written_before_read_by_their_own_tables_beside_the_groups() {
     let (pool, file) = file();
@@ -222,8 +221,8 @@ fn chunks_written_before_read_by_their_own_tables_beside_the_groups() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1342, R-ERR-2, a header's tables of
-/// symbols: a header that ends with tables, cut at any byte, is refused
-/// with SQLCODE -916, as is one with a byte after it; so is one whose
+/// symbols. A header that ends with tables, cut at any byte, is refused
+/// with SQLCODE -916, as is one with a byte after it. So is one whose
 /// layout says tables follow where none do, whose layout holds a bit of
 /// no section, whose table is of a column the group has not, or whose
 /// table is not the bytes it says.
