@@ -85,7 +85,7 @@ pub(super) use key::KeyRef;
 use key::head_of;
 pub(super) use lean::{Held, child as child_in, held};
 pub(super) use parsed::Parsed;
-pub(super) use split::{shortest_between, split};
+pub(super) use split::{Halves, shortest_between, split};
 
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};

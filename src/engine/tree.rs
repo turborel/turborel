@@ -511,16 +511,7 @@ impl BLinkTree {
                 None
             }
         };
-        let (new, mut page) = self.pool.new_page(self.file)?;
-        let halves = match node::split(&node.shape(), &entries, run, (new, self.capacity)) {
-            Ok(halves) => halves,
-            Err(e) => {
-                drop(page);
-                // Never linked in, so nothing refers to it.
-                let _ = self.pool.free(self.file, new);
-                return Err(e);
-            }
-        };
+        let (new, mut page, halves) = self.split_to_new(&node, &entries, run)?;
         let mut splits = vec![Split { separator: halves.separator, right: new, level: node.level }];
         let right = self.fitted(halves.right, &mut splits).map(|right| *page = right);
         drop(page);

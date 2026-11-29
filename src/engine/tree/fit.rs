@@ -18,8 +18,10 @@
 //! gives back every page it took (RULES.md D1271). The old node is not yet
 //! written over, so the tree is as it was.
 
-use super::node::{self, Node};
+use super::node::{self, Halves, KeyRef, Node};
 use super::{BLinkTree, Split, count};
+use crate::disk::buffer::PageMut;
+use crate::disk::pager::PageId;
 use crate::error::Result;
 
 impl BLinkTree {
@@ -32,21 +34,37 @@ impl BLinkTree {
         }
         let node = Node::parse(&content)?;
         let entries = node.entries()?;
-        let (new, mut page) = self.pool.new_page(self.file)?;
-        let halves = match node::split(&node.shape(), &entries, None, (new, self.capacity)) {
-            Ok(halves) => halves,
-            Err(e) => {
-                drop(page);
-                // Never linked in, so nothing refers to it.
-                let _ = self.pool.free(self.file, new);
-                return Err(e);
-            }
-        };
+        let (new, mut page, halves) = self.split_to_new(&node, &entries, None)?;
         splits.push(Split { separator: halves.separator, right: new, level: node.level });
         *page = self.fitted(halves.right, splits)?;
         drop(page);
         count(&self.counters.splits);
         self.fitted(halves.left, splits)
+    }
+
+    /// The halves of `node` holding `entries`, split as `node::split` does
+    /// with `run`, and the new page the right half goes to, held for
+    /// writing. A split that fails gives the page back.
+    ///
+    /// # Errors
+    ///
+    /// As `BufferPool::new_page` and `node::split`.
+    pub(super) fn split_to_new(
+        &self,
+        node: &Node<'_>,
+        entries: &[(KeyRef<'_>, &[u8])],
+        run: Option<usize>,
+    ) -> Result<(PageId, PageMut<'_>, Halves)> {
+        let (new, page) = self.pool.new_page(self.file)?;
+        match node::split(&node.shape(), entries, run, (new, self.capacity)) {
+            Ok(halves) => Ok((new, page, halves)),
+            Err(e) => {
+                drop(page);
+                // Never linked in, so nothing refers to it.
+                let _ = self.pool.free(self.file, new);
+                Err(e)
+            }
+        }
     }
 
     /// \[DESIGN\] Gives back the pages of `splits`, those a split took before
