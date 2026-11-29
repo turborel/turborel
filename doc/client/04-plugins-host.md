@@ -240,7 +240,7 @@ of a sample of frames.
 
 | Field | Meaning |
 |---|---|
-| HISTORY | 1 counts a page's age from its last use, least recently used; 2 from the use before, LRU-2 |
+| HISTORY | 1 counts a page's age from its last use, least recently used, and 2 from the use before, LRU-2 |
 | RECENCY | the weight of age |
 | FREQUENCY | the weight taken off for each use, which keeps pages used often |
 | ONCE | added for a page used once, so a scan's pages go first |
@@ -254,13 +254,13 @@ added by `Plugin::host_eviction`, and `policies` builds the common ones
 range).
 
 The policy costs one call when the plug-in is started, before any pool
-is made, and one call each EVERY milliseconds after (1000 if it is not
-written), none on any read. That call carries the pool's report: the
-pages evicted since the last, at most 256, and SAMPLE frames (256 if it
-is not written), a window that moves on each time, with each frame's
-page, uses and last interval. The answer is a new policy, or none to
-keep the last. A process that dies stops the node, and until it stops
-the pool chooses by the last policy it was given.
+is made, and one call each EVERY milliseconds after, 1000 if it is not
+written. It costs none on any read. That call carries the pool's report.
+It holds the pages evicted since the last, at most 256, and SAMPLE
+frames, 256 if it is not written, in a window that moves on each time,
+with each frame's page, uses and last interval. The answer is a new
+policy, or none to keep the last. A process that dies stops the node,
+and until it stops the pool chooses by the last policy it was given.
 
 ## Connections
 
