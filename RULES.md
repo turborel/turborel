@@ -893,6 +893,7 @@ verification approach DO-178C expects (§8).
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1430 | A comparison with the empty string of a whole run judges its lane's runs with no length written for a row |
 | D1433 | A value read alone of bit-packed bytes is read by one load of a fixed length where its window lies whole in them |
+| D1434 | A chunk's page is read first in the frame its zone notes, checked as the pool's hint is |
 | D1435 | The last wave's units are split to a part of a thread's share and taken largest first |
 | D1436 | The ends of the runs of rows alike are gathered with no branch on each row's mark |
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
@@ -27293,6 +27294,40 @@ reads values whose window runs past the packed bytes into bytes of all
 ones, and values at the end of the bytes with nothing after them.
 Mutations read the window a byte late, and leave a window at the end
 empty.
+
+#### D1434. A chunk's page is read first in the frame its zone notes, checked as the pool's hint is
+
+A scan reads the page of each chunk it decodes through the pool
+(`Pages::with_run` in `engine/columns/group.rs`). The pool found its
+frame by its hint (D30), a slot of a table placed by the page's hash.
+The table has two slots a frame, far more than a cache holds, and a
+scan's pages lie at slots apart, so each read waited on memory for its
+slot. Most of a page's read was that one load. On the test box the
+reads were 7% of a query that searches a column of many small chunks.
+Its pages are seldom read twice in a row by one thread, so a page held
+across chunks would save few reads.
+
+- Each zone keeps a note of the frame its page was last found in
+  (`Zone::found`, a `FrameNote` of `disk/buffer/noted.rs`). The zone is
+  read with the chunk anyway, and a group's zones stay with its cached
+  header.
+- A read of a zone's page (`Pages::with_zone`, `BufferPool::read_noted`)
+  tries that frame first, exactly as a hint's frame is tried
+  (`read_in_frame`). The frame is latched shared without waiting, then
+  checked to hold the page and not be filling. The latch keeps it from
+  eviction, and no pin is taken.
+- A note gone stale, or a frame busy, reads the page as before, by the
+  pool's hint and then the locked way. The note then names the frame the
+  page was found in, written only if it named another.
+- Eviction and pins are as they were. A frame is taken from its page the
+  same way, and a read through a note holds it as a read through a hint
+  does.
+
+The unit test reads through a note, then finds the page in the frame
+noted. It reads through a note gone stale and gets the page asked for.
+It holds a page read through its note and sees its frame latched, no
+pin taken, then let go. Mutations leave the note unwritten, and note a
+frame one past the one found.
 
 #### D1435. The last wave's units are split to a part of a thread's share and taken largest first
 

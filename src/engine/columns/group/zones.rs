@@ -5,7 +5,7 @@
 
 use super::super::{Fields, bloom};
 use super::column::Column;
-use super::{PART_ROWS, Pages, Part, Run, Seal, Zone, count32};
+use super::{FrameNote, PART_ROWS, Pages, Part, Run, Seal, Zone, count32};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::value::{DataType, Value};
@@ -59,7 +59,7 @@ pub(super) fn zone_of<C: Column + ?Sized>(column: &C, run: Run) -> Zone {
             Part { nulls: part_nulls, bounds: part_bounds, filter: None, imprint: None, sketch: None }
         })
         .collect();
-    Zone { run, nulls, bounds, parts, table: None }
+    Zone { run, nulls, bounds, parts, table: None, found: FrameNote::default() }
 }
 
 /// Writes a Bloom filter of each part of `zones`, of its column `column`,

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::super::fsst::Symbols;
 use super::super::sketch::Edges;
 use super::summary::{Overall, Placed, Summary};
-use super::{Filter, GROUP_FORMAT, Group, LENGTH, Pages, Part, Run, Seal, Zone, corrupt, count32, read_chain};
+use super::{Filter, FrameNote, GROUP_FORMAT, Group, LENGTH, Pages, Part, Run, Seal, Zone, corrupt, count32, read_chain};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::value::{DataType, Value};
@@ -349,7 +349,7 @@ impl<'a> Reader<'a> {
         let nulls = self.u32()?;
         let bounds = self.bounds(t)?;
         let parts = (0..self.count()?).map(|_| self.part(t)).collect::<Result<Vec<_>>>()?;
-        Ok(Zone { run, nulls, bounds, parts, table: None })
+        Ok(Zone { run, nulls, bounds, parts, table: None, found: FrameNote::default() })
     }
 
     /// Passes over a bound, its value not decoded.

@@ -72,7 +72,7 @@ use zones::{bounds_of, put_filters, zone_of};
 
 use super::fsst::Symbols;
 use super::{Chunk, sketch};
-use crate::disk::buffer::{BufferPool, FileId};
+use crate::disk::buffer::{BufferPool, FileId, FrameNote};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -180,7 +180,17 @@ impl<S: Seal> Pages<'_, S> {
     /// the page having passed through no encoding: it is then read again
     /// as cheaply, with no copy to keep.
     fn with_told<T>(&self, page: PageId, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
-        let stored = self.pool.read(self.file, self.base.saturating_add(page.0))?;
+        self.with_found(page, None, read)
+    }
+
+    /// As `with_told`, the page found first in the frame `found` names,
+    /// if one is given (`BufferPool::read_noted`).
+    fn with_found<T>(&self, page: PageId, found: Option<&FrameNote>, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
+        let id = self.base.saturating_add(page.0);
+        let stored = match found {
+            Some(note) => self.pool.read_noted(self.file, id, note)?,
+            None => self.pool.read(self.file, id)?,
+        };
         let opened = self.sealing.open(page.0, &stored)?;
         let in_place = matches!(opened, Cow::Borrowed(_));
         read(&opened, in_place)
@@ -202,11 +212,29 @@ impl<S: Seal> Pages<'_, S> {
     ///
     /// As `with_run`.
     pub fn with_run_told<T>(&self, run: &Run, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
+        self.with_run_found(run, None, read)
+    }
+
+    /// What `read` makes of the bytes of `zone`'s run, as `with_run`, its
+    /// page found first in the frame the zone notes (RULES.md D1434).
+    pub(super) fn with_zone<T>(&self, zone: &Zone, read: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
+        self.with_run_found(&zone.run, Some(&zone.found), |bytes, _| read(bytes))
+    }
+
+    /// As `with_zone`, `read` told whether the bytes are read in the pool
+    /// (`with_told`).
+    pub(super) fn with_zone_told<T>(&self, zone: &Zone, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
+        self.with_run_found(&zone.run, Some(&zone.found), read)
+    }
+
+    /// As `with_run_told`, its page found first in the frame `found`
+    /// names, if one is given.
+    fn with_run_found<T>(&self, run: &Run, found: Option<&FrameNote>, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
         if run.len == 0 {
-            return self.with_told(run.page, read);
+            return self.with_found(run.page, found, read);
         }
         let (at, len) = (usize::try_from(run.at).unwrap_or(usize::MAX), usize::try_from(run.len).unwrap_or(usize::MAX));
-        self.with_told(run.page, |bytes, in_place| {
+        self.with_found(run.page, found, |bytes, in_place| {
             read(bytes.get(at..at.saturating_add(len)).ok_or_else(|| corrupt("a chunk is past its page's end"))?, in_place)
         })
     }
@@ -265,6 +293,9 @@ pub struct Zone {
     /// chunk coded by it are read by (`fsst.rs`); none of a column whose
     /// group holds none.
     pub(in crate::engine::columns) table: Option<Arc<Symbols>>,
+    /// \[DESIGN\] (RULES.md D1434) The frame of the pool its page was last
+    /// found in, read with the zone as the page is (`Pages::with_zone`).
+    pub(in crate::engine::columns) found: FrameNote,
 }
 
 /// \[DESIGN\] The rows of a chunk a scan skips at once at most: 1024, as a
@@ -471,7 +502,7 @@ impl Group {
             .filter(|z| position >= z.run.first)
             .ok_or_else(|| corrupt("a row is in no chunk"))?;
         let at = usize::try_from(position.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
-        pages.with_run(&zone.run, |bytes| Chunk::parse_of(bytes, zone)?.value(at, t))
+        pages.with_zone(zone, |bytes| Chunk::parse_of(bytes, zone)?.value(at, t))
     }
 
     /// \[DESIGN\] (RULES.md D1342) The table of symbols it holds of

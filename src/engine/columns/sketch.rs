@@ -284,7 +284,7 @@ pub(super) fn put_all<S: Seal, C: Column>(
 /// Whether one of the chunks `zones` is coded by symbols.
 fn coded<S: Seal>(pages: &Pages<'_, S>, zones: &[Zone]) -> Result<bool> {
     for zone in zones {
-        if pages.with_run(&zone.run, |bytes| Ok(bytes.first() == Some(&FSST)))? {
+        if pages.with_zone(zone, |bytes| Ok(bytes.first() == Some(&FSST)))? {
             return Ok(true);
         }
     }
