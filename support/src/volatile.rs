@@ -24,6 +24,12 @@ struct Durable {
     dirs: BTreeSet<PathBuf>,
 }
 
+/// `mutex`, locked. A poisoned lock is a fixture's panic, so it fails the
+/// test (RULES.md R-TEST-4).
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap()
+}
+
 /// \[TOOL\] A file system in memory that loses unsynced writes at a
 /// crash, as the module's documentation says.
 #[derive(Default)]
@@ -47,12 +53,12 @@ impl VolatileFileSystem {
 
     /// The live system.
     fn live(&self) -> Arc<MemoryFileSystem> {
-        Arc::clone(&self.live.lock().unwrap())
+        Arc::clone(&locked(&self.live))
     }
 
     /// What the syncs captured, locked.
     fn durable(&self) -> MutexGuard<'_, Durable> {
-        self.durable.lock().unwrap()
+        locked(&self.durable)
     }
 
     /// A crash. What was not synced is lost, and the live system is made
@@ -75,7 +81,7 @@ impl VolatileFileSystem {
             file.write_all_at(bytes, 0)?;
         }
         drop(durable);
-        *self.live.lock().unwrap() = Arc::new(made);
+        *locked(&self.live) = Arc::new(made);
         Ok(())
     }
 
@@ -158,7 +164,7 @@ impl DiskFile for VolatileFile {
         let size = usize::try_from(self.inner.size()?).unwrap_or(usize::MAX);
         let mut bytes = vec![0; size];
         self.inner.read_exact_at(&mut bytes, 0)?;
-        self.durable.lock().unwrap().files.insert(self.path.clone(), bytes);
+        locked(&self.durable).files.insert(self.path.clone(), bytes);
         Ok(())
     }
 

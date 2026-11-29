@@ -205,7 +205,7 @@ mod tests {
         assert_eq!(parse(written), Some([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]));
         assert_eq!(parse(&format!("{written}  ")), parse(written), "trailing spaces are padding");
         assert_eq!(parse("+00102030405060708090A0B0C0D0E0F"), None, "a sign is no digit");
-        assert_eq!(parse(&written[1..]), None, "31 digits");
+        assert_eq!(parse(written.get(1..).unwrap()), None, "31 digits");
         assert_eq!(parse(&format!("{written}00")), None, "34 digits");
     }
 }

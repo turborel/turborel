@@ -281,8 +281,8 @@ fn blooms(kernels: &dyn Kernels) {
     use turborel::kernels::portable::bloom::{BLOCK_WORDS, bits_of, block_of, bloom_probe};
     for blocks in [1_usize, 3, 8] {
         let mut words = vec![0_u64; blocks * BLOCK_WORDS];
-        let hasher = turborel::hash::xxhash::Words::new(blocks as u64);
-        let hash = |n: u64| hasher.hash(n);
+        let seeded = turborel::hash::xxhash::Words::new(blocks as u64);
+        let hash = |n: u64| seeded.hash(n);
         for n in 0..40 {
             let h = hash(n);
             for (w, bit) in bits_of(h) {
