@@ -39,7 +39,7 @@ mod tests {
         assert_eq!(1.0_f64.to_bits() >> FRACTION_BITS, u64::from(EXPONENT_BIAS.unsigned_abs()));
         assert_eq!(f64::INFINITY.to_bits() >> FRACTION_BITS, EXPONENT_MASK);
         assert_eq!((-0.0_f64).to_bits() >> SIGN_SHIFT, 1);
-        assert_eq!((MIN_NORMAL_EXPONENT, MAX_NORMAL_EXPONENT), (f64::MIN_EXP - 1, f64::MAX_EXP - 1));
+        assert_eq!((MIN_NORMAL_EXPONENT, MAX_NORMAL_EXPONENT), (f64::MIN_EXP - 1_i32, f64::MAX_EXP - 1_i32));
         assert_eq!(LEAST_EXPONENT, MIN_NORMAL_EXPONENT - i32::try_from(FRACTION_BITS).unwrap());
     }
 }
