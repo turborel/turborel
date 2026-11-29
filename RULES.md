@@ -24982,11 +24982,12 @@ function and plug-in to write. The handle needs none.
 
 A grouping run in parallel merges each partition's groups into a table
 of the partition's own (D356, D1110). Every new group is copied there
-out of the groups its morsel handed over (`exec/table/made.rs`), key,
-first row's number and states, and found again through the table's
-slots. For a partition of many groups, most of them new, that copy and
-those slots are most of what a group costs to merge, and while a wave is
-merged its groups are held twice, in the Mades and in the tables.
+out of the groups its morsel handed over (`exec/table/made.rs`), its
+key, its first row's number and its states, and found again through the
+table's slots. For a partition of many groups, most of them new, that
+copy and those slots are most of what a group costs to merge. While a
+wave is merged its groups are held twice, in the Mades and in the
+tables.
 
 A partition whose table holds more groups than a cache keeps close goes
 wide (`exec/table/made/wide.rs`, `exec/parallel/grouped/waves/wide.rs`).
@@ -25009,18 +25010,18 @@ morsels' order and a Made holds a partition's rows in the morsel's, so
 the first row of a group to be looked up is its first row, and the
 groups listed are in the order of their first rows. A group taken up is
 given the states of its first row and then those of its later rows in
-the order they come, which is the order a table merges them in, so a
-state that depends on that order is the same: the least of strings
-equal as padded, the value of a group's first row. A sum of approximate
+the order they come, which is the order a table merges them in. So a state
+that depends on that order, as the least of strings equal as padded or
+the value of a group's first row, is the same. A sum of approximate
 numbers writes no state and is not merged at all (D53).
 
 A partition goes wide by its table's own count of groups after a Made
 is merged, and by what it has counted of the wave it is merging
 (D1302), never by an estimate, and stays wide for the rest of the
-statement. A grouping whose partitions hold few groups,
-though many are handed them, is merged as before. Which morsels a wave
-holds may differ from one run to the next, as before, and nothing a
-statement returns depends on it.
+statement. A grouping whose partitions hold few groups, though many are
+handed them, is merged into tables. Which morsels a wave holds may
+differ from one run to the next, and nothing a statement returns
+depends on it.
 
 Between waves a wide partition is kept as it is and charged its share
 of each Made it adopted, the hashes and places of its groups and its own
@@ -25035,15 +25036,15 @@ of a table, and only the groups picked are made rows, no key copied.
 Every other reader reads a table, so a wide partition is gathered into
 one for it, each group taken up from where it lies in the order of the
 first rows, as it is before it is written to the spill, whose form is
-unchanged. A wide partition whose probe grows long places its groups by
+that of a table's. A wide partition whose probe grows long places its groups by
 keyed hashes, each key read where its group lies (D357).
 
 Unit tests merge the same Mades into a table and into a partition that
 goes wide before its first Made, after its first and after its second,
 frozen between two Mades or not, and compare every group, first row and
-state, and run groupings with their partitions forced wide against the
+state. They run groupings with their partitions forced wide against the
 same not wide, held by the grant, through several waves and through the
-spill, and compare the first rows a sort by a count, a sum and a
+spill. They compare the first rows a sort by a count, a sum and a
 greatest value keeps of wide partitions with those it keeps of tables,
 the batches filled to a few groups so a partition is read in several.
 
@@ -25051,62 +25052,62 @@ A partition goes wide only of a grouping whose reader reads the groups
 where they lie. That reader is the first rows of a sort whose every key
 names a set function, with no second grouping over it. Whatever else
 reads a partition reads a table, a sort by a grouping column among
-them, and a wide partition gathered into one for it writes every group
-a second time, which costs what the merge into a table would have and
-the adoption besides, as a grouping under a HAVING condition showed
-when its partitions went wide.
-So the rule is the reader's, not a count of groups
-(`lies`, `exec/parallel/grouped/waves/wide.rs`), and `Widen::past`,
-which goes wide whatever reads, is what the tests of the gathered table
-ask.
+them. A wide partition gathered into one for it writes every group a
+second time, which costs what the merge into a table would and the
+adoption besides, as of a grouping under a HAVING condition. So the rule
+is the reader's, not a count of groups (`lies`,
+`exec/parallel/grouped/waves/wide.rs`). `Widen::past`, which goes wide
+whatever reads, is what the tests of the gathered table ask.
 
 #### D1301. A wide partition looks a wave's rows up a sub-part at a time, in slots a cache holds
 
-A wide partition (D1300) found its groups through one set of slots, as
-a table does. Of a partition of millions of groups those slots are far
-larger than a cache, so nearly every row looked up read memory the
-processor did not hold, and they were made anew each time the partition
-was taken up for a wave.
+A wide partition (D1300) lists its groups by sub-part
+(`exec/table/made/wide/part.rs`). Found through one set of slots, as a
+table finds them, a partition of millions of groups would have slots far
+larger than a cache. Nearly every row looked up would read memory the
+processor did not hold, and the slots would be made anew each time the
+partition was taken up for a wave.
 
-A wide partition now lists its groups by sub-part
-(`exec/table/made/wide/part.rs`). A sub-part is named by bits of a
-group's hash below the six the first level of partitions takes, which
-are not the bits a probe starts by. A partition has as many sub-parts
-as make one's groups, with the rows the wave hands it, about `SUB`,
-counted of the groups it lists and the rows handed and never of an
-estimate. More bits are taken as waves bring more groups, and each
-sub-part is then split, in its order, among those the further bits
-name. A wave's rows are first put in the order of their sub-parts, each
-with its hash and where it lies, counted and then placed, in passes
+A sub-part is named by bits of a group's hash below the seven the first
+level of partitions takes (D1407), which are not the bits a probe starts
+by. A partition has as many sub-parts as make one's groups, with the
+rows the wave hands it, about `SUB`. They are counted of the groups it
+lists and the rows handed, never of an estimate. More bits are taken as
+waves bring more groups, up to 16 (`MOST_BITS`), and each sub-part is
+then split, in its order, among those the further bits name.
+
+A wave's rows are first put in the order of their sub-parts, each with
+its hash and where it lies. They are counted and then placed, in passes
 that read the Mades' hashes in the order the wave holds them. Then each
-sub-part in turn is given slots for its groups and its rows, its groups
-are placed with no key compared, as no two of them hold one key, and
-its rows are looked up in the order they came. The slots are let go
-with the sub-part. None are kept between waves, and none grow.
+sub-part in turn is given slots for its groups and its rows. Its groups
+are placed with no key compared, as no two of them hold one key, and its
+rows are looked up in the order they came. The slots are let go with the
+sub-part. None are kept between waves, and none grow.
 
-Each sub-part holds a table of its own for its groups that took a
-second row, and a held row merges into it as it is found, one row's
-states at a time. The table a partition had merged when it went wide
-becomes that table of its one sub-part, and is split with the sub-part,
-so its groups, the first a partition met and those most rows meet
-again, are never copied a second time and are compared and merged in a
-table a cache holds. A sub-part's rows keep the wave's order, so each
-group's states are merged in the order a table merges them and are the
-states a table holds. A probe that grows long in one sub-part turns the
-whole partition to keyed hashes (D357), and each sub-part hashes its
-keys where they lie when it is next looked up.
+Each sub-part holds a table of its own for its groups that took a second
+row, and a held row merges into it as it is found, one row's states at a
+time. The table a partition had merged when it went wide becomes that
+table of its one sub-part, and is split with the sub-part. Its groups,
+the first a partition met and those most rows meet again, are thus never
+copied a second time, and are compared and merged in a table a cache
+holds. A sub-part's rows keep the wave's order, so each group's states
+are merged in the order a table merges them and are the states a table
+holds. A probe that grows long in one sub-part turns the whole partition
+to keyed hashes (D357), and each sub-part hashes its keys where they lie
+when it is next looked up.
 
-`SUB` is 16,384. Slots for that many are a quarter of a mebibyte and
-the rows looked up beside them as much, within a second-level cache of
-a mebibyte. Of sub-parts of 4,096, 16,384, 65,536 and 262,144, merges
-of integer keys all new cost the same at each size, and merges of keys
-of texts a third of them held already cost least at 16,384.
+`SUB` is 16,384. Slots for that many are a quarter of a mebibyte, and
+the rows looked up beside them as much, within a second-level cache of a
+mebibyte. Sub-parts of four times fewer or more groups were measured
+against it. Merges of integer keys all new cost the same at each size,
+and merges of text keys a third of them held already cost least at
+16,384.
 
 A wide partition gathered into a table puts its sub-parts' lists in the
-order of the first rows by the numbers read where the groups lie, so
-the table is in the order every reader of a table expects. A sort's
-first rows by set functions read a batch of each sub-part's own table
-and the batches of the groups of one row as before.
+order of the first rows by the numbers read where the groups lie, so the
+table is in the order every reader of a table expects. A sort's first
+rows by set functions read a batch of each sub-part's own table and the
+batches of the groups of one row.
 
 Unit tests merge the same Mades into a table and into a wide partition
 of one sub-part and of sub-parts of eight, as one wave and as several
@@ -25116,85 +25117,69 @@ state. The groupings forced wide run with sub-parts of eight as well.
 
 #### D1302. A partition goes wide only of entries mostly new, or on course to hold many groups
 
-A partition went wide once its table held more groups than `WIDE`
-(D1300), whatever it was handed. A wide partition saves a new group's
-copy and looks entries up in slots a cache holds (D1301), and pays for
-an entry that meets a group held already. That entry's key and states
-are read in its Made, at a place far from the one read before it, where
-a table reads a Made's entries one after another, and its group is
-taken up the first time. So groupings whose partitions end not far past
-`WIDE`, a good share of their entries meeting a held group, ran slower
-with their partitions wide than as tables.
+A wide partition saves a new group's copy and looks entries up in slots
+a cache holds (D1301). It pays for an entry that meets a group held
+already. That entry's key and states are read in its Made, at a place
+far from the one read before it, where a table reads a Made's entries
+one after another, and its group is taken up the first time. So a
+partition does not go wide only because its table holds more groups
+than `WIDE` (D1300). A grouping whose partitions end not far past
+`WIDE`, a good share of their entries meeting a held group, runs slower
+with its partitions wide than as tables.
 
 An entry is what a Made holds for a partition to look up once. It is a
 group of a morsel's table, a row handed on ungrouped (D1260), or a run
-of rows of one key (D1323). A partition now counts the wave's entries
-while it merges it as a table
-(`exec/parallel/grouped/waves/wide.rs`, `merged_while_a_table`). It
-counts the entries the Mades merged so far handed it, the groups they
-made, which are those its table holds more than when the wave began,
-and it knows the entries the wave hands it in all. Once its table has
-passed `WIDE`, a Made merged, it goes wide for either of two reasons
-(`Widen::goes_wide`).
+of rows of one key (D1323). A partition counts the wave's entries while
+it merges it as a table (`exec/parallel/grouped/waves/wide.rs`,
+`merged_while_a_table`). It counts the entries the Mades merged so far
+handed it and the groups they made, which are those its table holds
+more than when the wave began. It knows the entries the wave hands it in
+all. Once its table has passed `WIDE`, a Made merged, it goes wide for
+either of two reasons (`Widen::goes_wide`).
 
 - At most `MET` in a thousand of the entries handed so far met a group
   it held. Nearly every entry is then a group whose copy a wide
   partition saves, whatever the partition's size.
 - The groups it held when the wave began, with those the wave is on
   course to make of all its entries at the rate of those handed so far,
-  are `COURSE` or more. A table that far past a cache costs more to
-  look up than a wide partition does, even where many entries meet a
-  held group.
+  are `COURSE` or more. A table that far past a cache costs more to look
+  up than a wide partition does, even where many entries meet a held
+  group.
 
 A table that goes wide for neither stays a table and is judged again
 after each Made, of this wave and of every later one, each wave counted
 anew. A partition that keeps growing therefore goes wide when what it
-holds and what the wave is on course to add reach `COURSE`. Such a
-table is given room once for the rest of the wave's entries, as a table
-was before D1300. Every count is the partition's own, of the Mades a
-wave holds in their order, and none is an estimate. The groups, their
-order and each result are those of D1300 either way, and which
-partitions are wide shows in nothing a statement returns.
+holds and what the wave is on course to add reach `COURSE`. Such a table
+is given room once for the rest of the wave's entries. Every count is
+the partition's own, of the Mades a wave holds in their order, and none
+is an estimate. The groups, their order and each result are those of
+D1300 either way, and which partitions are wide shows in nothing a
+statement returns.
 
-Both constants come from counts taken at the moment a partition's table
-passed `WIDE`, of eight groupings of a hundred million rows, each
-merged in one wave, set against which way each ran faster. The counts
-are a partition's, the middle one of the sixty four, with the least and
-the greatest partition's share.
-
-| Grouped by | Entries handed | Groups | Met a held group, in a thousand | On course for | Faster |
-|---|---|---|---|---|---|
-| two integers, every row a group | 1,562,000 | 1,562,000 | 0 | 1,562,000 | wide |
-| an integer and a text | 424,000 | 376,000 | 23 (21 to 25) | 414,000 | wide |
-| an integer | 342,000 | 275,000 | 37 (34 to 39) | 329,000 | wide |
-| an integer, a minute and a text | 994,000 | 881,000 | 51 (45 to 57) | 944,000 | wide |
-| a long text | 470,000 | 287,000 | 201 (192 to 211) | 375,000 | wide |
-| a text | 143,000 | 94,000 | 253 (231 to 301) | 107,000 | a table |
-| a small integer and a text | 155,000 | 101,000 | 254 (234 to 297) | 115,000 | a table |
-| a small integer and an integer | 165,000 | 90,000 | 370 (355 to 390) | 104,000 | a table |
-
-The share of entries that met a held group puts the eight in the order
-of the last column, but the grouping by a long text lies close under
-those faster as tables, and over the whole wave its share is above two
-of theirs. So the share alone bounds only the partitions of entries
-mostly new. `MET` is 125, the middle of 57, the greatest share among
-the four groupings of entries mostly new, and 192, the least among the
-rest. The groups a partition is on course for part the eight by a
-factor of three. `COURSE` is 196,608, three times 65,536, the middle in
-the logarithm of 115,000 and 329,000, so the nearest grouping on each
-side is a factor of 1.7 away.
+Both constants come from the counts of a middle partition at the moment
+its table passed `WIDE`, over groupings of many shapes, each merged in
+one wave, set against which way each ran faster. The share of entries
+that met a held group orders the groupings nearly as the faster way
+does, but not exactly. A grouping by a long text lies close under those
+faster as tables. So the share alone bounds only the partitions of
+entries mostly new. `MET` is 125, the middle of the greatest share among
+the groupings of entries mostly new and the least among the rest. The
+groups a partition is on course for part the two kinds by a factor of
+three. `COURSE` is 196,608, three times 65,536, the middle in the
+logarithm of the nearest grouping on each side, so each is a factor of
+1.7 away.
 
 A unit test runs a grouping each of whose rows is a group, which goes
-wide, and one each of whose groups is two rows of a morsel, every row
-handed on ungrouped, so half of every partition's entries meet a held
-group whatever the seed the keys hash by. Its partitions pass the same
-count and stay tables, go wide where whatever share may meet one, and
-go wide where a partition on course for twenty two groups does. The
-first rows of each are compared with those of no partition wide. Keys
-shared among morsels would not do under 128 partitions (D1407). A
-partition holds about seven of a morsel's thousand, and as the seed
-falls some partition holds none, its entries all new, about one run in
-nine.
+wide. It runs another each of whose groups is two rows of a morsel,
+every row handed on ungrouped, so half of every partition's entries
+meet a held group whatever the seed the keys hash by. Its partitions
+pass the same count and stay tables, go wide where whatever share may
+meet one, and go wide where a partition on course for twenty two groups
+does. The first rows of each are compared with those of no partition
+wide. Keys shared among morsels would not do under 128 partitions
+(D1407). A partition holds about seven of a morsel's thousand, and as
+the seed falls some partition holds none, its entries all new, about
+one run in nine.
 
 #### D1305. A grouping column that is an expression of other grouping columns is computed after the grouping
 
