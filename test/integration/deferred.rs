@@ -126,3 +126,23 @@ fn constraints_added_deferred_10_6() {
     assert_eq!(state(&s, "COMMIT"), "40002", "N's 5 is in no P");
     assert_eq!(sorted(&s, "SELECT K FROM P"), vec!["5"]);
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.15] a column whose NOT NULL or
+/// PRIMARY KEY is deferrable is possibly nullable, so a plan never takes it
+/// as holding no null. Before COMMIT, COUNT of it skips the null the
+/// transaction wrote, and NOT IN a subquery of it is unknown, so it keeps
+/// no row.
+#[test]
+fn deferred_not_null_is_possibly_nullable_4_15() {
+    let db = deferring();
+    let s = db.session("D");
+    s.run("INSERT INTO P VALUES (1)").unwrap();
+    s.run("INSERT INTO N VALUES (NULL)").unwrap();
+    s.run("INSERT INTO N VALUES (1)").unwrap();
+    s.run("INSERT INTO Q VALUES (NULL)").unwrap();
+    assert_eq!(sorted(&s, "SELECT COUNT(K) FROM N"), vec!["1"], "the null is not counted");
+    assert_eq!(sorted(&s, "SELECT COUNT(K) FROM Q"), vec!["0"], "nor is a null key");
+    assert_eq!(sorted(&s, "SELECT P.K FROM P WHERE 5 NOT IN (SELECT K FROM N)"), Vec::<String>::new(), "unknown of the null");
+    assert_eq!(sorted(&s, "SELECT P.K FROM P WHERE 5 NOT IN (SELECT K FROM Q)"), Vec::<String>::new(), "unknown of the null key");
+    s.run("ROLLBACK").unwrap();
+}

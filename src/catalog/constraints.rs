@@ -201,15 +201,27 @@ impl TableDesc {
         })
     }
 
-    /// Sets each column's `not_null` from the constraints: NOT NULL, or
-    /// part of the PRIMARY KEY [ISO/IEC 9075:1992 §11.7 SR3a].
+    /// Sets each column's `not_null` from the constraints, true if it is
+    /// known not nullable. It is so if a NOT NULL of it, or the PRIMARY KEY
+    /// it is part of, is not deferrable [ISO/IEC 9075-2:2023 §4.15]. A
+    /// deferrable one may be broken until COMMIT, so a plan may not trust it.
     pub fn refresh_not_null(&mut self) {
-        let primary: Vec<usize> = self.primary_key().map(<[usize]>::to_vec).unwrap_or_default();
         let not_null: Vec<usize> = self
             .constraints
             .iter()
-            .filter_map(|c| if let ConstraintKind::NotNull(at) = c.kind { Some(at) } else { None })
-            .chain(primary)
+            .filter(|c| !c.attributes.deferrable)
+            .flat_map(|c| {
+                let held: &[usize] = match &c.kind {
+                    ConstraintKind::NotNull(at) => std::slice::from_ref(at),
+                    ConstraintKind::Unique { columns, primary: true, .. } => columns,
+                    ConstraintKind::Unique { primary: false, .. }
+                    | ConstraintKind::ForeignKey(_)
+                    | ConstraintKind::Check { .. }
+                    | ConstraintKind::Connection(_) => &[],
+                };
+                held
+            })
+            .copied()
             .collect();
         for (at, column) in self.columns.iter_mut().enumerate() {
             column.not_null = not_null.contains(&at);
