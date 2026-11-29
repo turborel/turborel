@@ -69,8 +69,8 @@ mod tests {
         assert_eq!(difference_sign((big, 1), (big, 0), 10), Ordering::Equal);
         assert_eq!(difference_sign((big, 1), (big.saturating_sub(1), 0), 10), Ordering::Greater);
         assert_eq!(difference_sign((big.saturating_sub(1), 1), (big, 0), 10), Ordering::Less);
-        assert_eq!(difference_sign((-big, 1), (big, 0), -10), Ordering::Equal);
-        assert_eq!(difference_sign((-big, 1), (big.saturating_sub(1), 0), -10), Ordering::Less);
+        assert_eq!(difference_sign((big.checked_neg().unwrap(), 1), (big, 0), -10), Ordering::Equal);
+        assert_eq!(difference_sign((big.checked_neg().unwrap(), 1), (big.saturating_sub(1), 0), -10), Ordering::Less);
         assert_eq!(difference_sign((5, 0), (big, 0), -1), Ordering::Greater);
         assert_eq!(difference_sign((0, 0), (big, 0), 0), Ordering::Equal);
     }
