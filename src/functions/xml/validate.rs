@@ -159,7 +159,7 @@ impl ScalarFunction for XmlValidate {
     /// [§6.20 GR2] The null value of the null value. Else, of the shape DCS
     /// asks \[GR3\], each item validated or copied \[GR4 to GR8\].
     fn call(&self, args: &[Value]) -> Result<Value> {
-        let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
+        let Some(x) = xml_argument(self.name(), args)? else { return Ok(Value::Null) };
         let v = x.sequence()?;
         shaped(self.dcs, &v)?;
         let items = v.items().iter().map(|item| self.validated(item)).collect::<Result<Vec<_>>>()?;
@@ -324,7 +324,7 @@ impl ScalarFunction for XmlValid {
     /// shape DCS asks \[GR3 to GR5\]. Else True AND the truth of each item
     /// \[GR6 to GR8\], so False as soon as one is.
     fn call(&self, args: &[Value]) -> Result<Value> {
-        let Some(Value::Xml(x)) = args.first() else { return Ok(Value::Null) };
+        let Some(x) = xml_argument(self.name(), args)? else { return Ok(Value::Null) };
         let v = x.sequence()?;
         let fits = match self.dcs {
             Dcs::Document => v.is_document(),
@@ -335,6 +335,20 @@ impl ScalarFunction for XmlValid {
             return Ok(Value::Bool(false));
         }
         Ok(conjunction(v.items().iter().map(|item| self.truth(item)))?.map_or(Value::Null, Value::Bool))
+    }
+}
+
+/// The XML value the function `name` validates, its first argument. None
+/// of the null value.
+///
+/// # Errors
+///
+/// SQLCODE -910 if it is neither, which the binder never gives.
+fn xml_argument<'a>(name: &str, args: &'a [Value]) -> Result<Option<&'a XmlValue>> {
+    match args.first() {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Xml(x)) => Ok(Some(x)),
+        Some(other) => Err(SqlError::new(Code::Api, format!("[DESIGN] {name} was given {other}, not an XML value"))),
     }
 }
 

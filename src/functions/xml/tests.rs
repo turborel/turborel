@@ -94,3 +94,20 @@ fn a_character_large_object_not_utf8_is_broken() {
     assert!(e.to_string().contains("a large object is broken"), "{e}");
     assert_eq!(xml_text(&Value::Lob(lob)).unwrap_err().sqlcode(), -910_i32);
 }
+
+/// Verifies: [DESIGN] RULES.md R-ERR-2 XMLVALIDATE and IS VALID given a
+/// value not XML, which the binder never gives them, refuse it as a misuse
+/// of the interface, SQLCODE -910, as XMLSERIALIZE does. A null argument is
+/// the null value. Regression (R-TEST-7) for both giving the null value of
+/// any argument not XML.
+#[test]
+fn validations_refuse_arguments_not_xml() {
+    use crate::ast::Dcs;
+    let validate = XmlValidate { dcs: Dcs::Content, by: ValidBy::Namespaces(Vec::new()), declared: DataType::Xml(XmlType::Sequence) };
+    let valid = XmlValid { dcs: Dcs::Content, by: ValidBy::Namespaces(Vec::new()) };
+    let number = Value::Bool(true);
+    assert_eq!(validate.call(std::slice::from_ref(&number)).unwrap_err().sqlcode(), -910_i32);
+    assert_eq!(valid.call(std::slice::from_ref(&number)).unwrap_err().sqlcode(), -910_i32);
+    assert!(matches!(validate.call(&[Value::Null]).unwrap(), Value::Null));
+    assert!(matches!(valid.call(&[Value::Null]).unwrap(), Value::Null));
+}
