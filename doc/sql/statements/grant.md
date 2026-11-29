@@ -137,7 +137,7 @@ the role, revoke it and drop it in turn. A role granted to a user brings
 its privileges once the user's session sets it; a role granted to a role
 is applicable for that role, so its privileges are the role's too.
 
-GRANT runs within the session's transaction: ROLLBACK undoes it.
+GRANT runs within the session's transaction, so ROLLBACK undoes it.
 INFORMATION_SCHEMA.TABLE_PRIVILEGES, COLUMN_PRIVILEGES,
 USAGE_PRIVILEGES, UDT_PRIVILEGES, ROUTINE_PRIVILEGES and
 MODULE_PRIVILEGES show the privileges.

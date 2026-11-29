@@ -47,7 +47,7 @@ privilege its owner needs for its body. Without CASCADE such a drop or
 revoke is refused. A routine of a module that invokes it goes with its
 whole module ([DROP MODULE](drop-module.md)).
 
-DROP ROUTINE runs within the session's transaction: ROLLBACK undoes it.
+DROP ROUTINE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

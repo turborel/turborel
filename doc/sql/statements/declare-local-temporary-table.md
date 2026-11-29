@@ -30,8 +30,8 @@ user holds every privilege on it.
 ON COMMIT DELETE ROWS, the default, empties it as each transaction
 ends; PRESERVE ROWS keeps its rows.
 
-The declaration is made at once, apart from the session's transaction:
-no ROLLBACK undoes it. The table goes when the session ends; nothing
+The declaration is made at once, apart from the session's transaction,
+so no ROLLBACK undoes it. The table goes when the session ends; nothing
 else drops it.
 
 ## RULES

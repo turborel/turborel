@@ -77,7 +77,7 @@ OK
 
 ## STANDARD
 
-An extension: no part of SQL loads programs of other parties.
+An extension. No part of SQL loads programs of other parties.
 
 ## SEE ALSO
 

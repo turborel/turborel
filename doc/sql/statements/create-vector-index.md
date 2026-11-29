@@ -114,7 +114,7 @@ transaction.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The table is a base table, and its user owns the table's schema.
 3. The column is the table's, of a type the method indexes.
 4. No index has the name.
@@ -259,7 +259,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the index is of one type: ivf or hnsw (
 
 ## STANDARD
 
-An extension: neither SQL-86 nor SQL-92 has indexes.
+An extension. Neither SQL-86 nor SQL-92 has indexes.
 
 ## SEE ALSO
 

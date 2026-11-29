@@ -23,7 +23,7 @@ the views that read them, however far, and the constraints and
 assertions. A function or procedure whose body reads the view is
 refused the same way, and dropped by CASCADE with what invokes it.
 
-DROP VIEW runs within the session's transaction: ROLLBACK undoes it.
+DROP VIEW runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

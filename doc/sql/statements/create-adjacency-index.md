@@ -37,7 +37,7 @@ of DIRECTION BOTH, named so.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The graph exists, and the alias is that of one of its edge tables
    (GRF-0012).
 3. The edge table is a base table, and its user owns the table's schema.

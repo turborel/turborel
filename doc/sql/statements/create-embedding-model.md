@@ -71,7 +71,7 @@ MODEL](drop-embedding-model.md)).
 
 INFORMATION_SCHEMA.EMBEDDING_MODELS lists the models of the schemas the
 user owns and those it may call. CREATE EMBEDDING MODEL runs within the
-session's transaction: ROLLBACK undoes it.
+session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -147,7 +147,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the model plug-in HASH_DENSE reads no m
 
 ## STANDARD
 
-An extension: no part of SQL has embedding models. CREATE EXTERNAL
+An extension. No part of SQL has embedding models. CREATE EXTERNAL
 MODEL's form is another product's, kept for compatibility.
 
 ## SEE ALSO

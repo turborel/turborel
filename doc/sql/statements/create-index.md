@@ -249,7 +249,7 @@ keeps one table of chunks of the rows of every partition
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The table is a base table, not a view, and its user owns the table's
    schema.
 3. Each column is the table's, and each expression reads the table's
@@ -660,7 +660,7 @@ turborel: SQLCODE -917 (SQLSTATE 25000): an index statement runs outside a trans
 
 ## STANDARD
 
-An extension: neither SQL-86 nor SQL-92 has indexes.
+An extension. Neither SQL-86 nor SQL-92 has indexes.
 
 ## SEE ALSO
 

@@ -35,7 +35,7 @@ structured type's subtypes go with it, with their typed tables and
 views, and the casts, orderings and transform groups of each. A drop
 that would drop every column of a table is refused before it drops any.
 
-DROP TYPE runs within the session's transaction: ROLLBACK undoes it.
+DROP TYPE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

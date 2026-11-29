@@ -40,7 +40,7 @@ table's key columns.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The graph exists, and an alias written is that of one of its element
    tables of the kind written (GRF-0012).
 3. Each table indexed is a base table, and its user owns the table's

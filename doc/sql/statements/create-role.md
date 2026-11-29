@@ -29,7 +29,7 @@ set. Its holder may grant the role to others (see
 [GRANT](grant.md)), revoke it (see [REVOKE](revoke.md)) and drop it
 (see [DROP ROLE](drop-role.md)).
 
-CREATE ROLE runs within the session's transaction: ROLLBACK undoes it.
+CREATE ROLE runs within the session's transaction, so ROLLBACK undoes it.
 A role is an authorization identifier, so DEFINITION_SCHEMA.USERS lists
 it, but no client signs in as a role.
 

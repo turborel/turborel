@@ -60,7 +60,7 @@ INDEX of HYBRID.MODEL, CHUNKER, MODE or VECTOR_METHOD makes them again
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The table is a base table, not a temporary one, and its user owns
    the table's schema.
 3. The first column is a character string, the second a VECTOR column
@@ -123,7 +123,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): a hybrid index of a MODEL indexes its t
 
 ## STANDARD
 
-An extension: neither SQL-86 nor SQL-92 has indexes. The statement is
+An extension. Neither SQL-86 nor SQL-92 has indexes. The statement is
 the form of §11.1 of Turborel's vector design document, with MODE added.
 
 ## SEE ALSO

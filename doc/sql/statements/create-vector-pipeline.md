@@ -61,7 +61,7 @@ the user owns, and INFORMATION_SCHEMA.EMBEDDING_QUEUE each column the
 queue fills. It shows the distinct texts the column's last round found
 waiting, the rows the queue has embedded, its failed rounds and its last
 error. CREATE VECTOR PIPELINE runs
-within the session's transaction: ROLLBACK undoes it.
+within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -156,7 +156,7 @@ OK
 
 ## STANDARD
 
-An extension: no part of SQL has vector pipelines.
+An extension. No part of SQL has vector pipelines.
 
 ## SEE ALSO
 

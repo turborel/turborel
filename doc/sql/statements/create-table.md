@@ -359,7 +359,7 @@ added. It drops and alters no pseudo-column, and adds no system
 versioning. DROP TABLE of a node table that a CONNECTION constraint
 names needs CASCADE, which drops the constraint.
 
-CREATE TABLE runs within the session's transaction: ROLLBACK undoes it.
+CREATE TABLE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

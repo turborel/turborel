@@ -63,7 +63,7 @@ item names, and those the FROM, WHERE, GROUP BY and HAVING clauses name,
 a join condition's and a derived table's query's among them; a column a
 NATURAL or USING join has in common is drawn from both its tables'.
 
-CREATE VIEW runs within the session's transaction: ROLLBACK undoes it.
+CREATE VIEW runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

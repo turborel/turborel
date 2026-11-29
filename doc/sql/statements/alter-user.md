@@ -26,11 +26,11 @@ The database's owner may always. INFORMATION_SCHEMA.USERS shows who may,
 in CREATE_ROLE. The roles a user created stay when it is allowed no
 more, and when it is dropped.
 
-It is made at once, apart from any transaction: no ROLLBACK undoes it.
+It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. Its user is the database's owner.
 3. The user exists.
 4. Of a password, the database has a credentials plug-in to make a

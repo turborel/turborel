@@ -30,7 +30,7 @@ drop that would leave a table no column is refused before it drops any.
 If the drop fails after one is dropped, the transaction can only roll
 back.
 
-DROP DOMAIN runs within the session's transaction: ROLLBACK undoes it.
+DROP DOMAIN runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

@@ -73,7 +73,7 @@ OK
 
 ## STANDARD
 
-An extension: no part of SQL has vector pipelines.
+An extension. No part of SQL has vector pipelines.
 
 ## SEE ALSO
 

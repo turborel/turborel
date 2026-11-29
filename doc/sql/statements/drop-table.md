@@ -25,7 +25,7 @@ to it, a foreign key that references it among them, leaving the table.
 A function or procedure whose body reads the table is refused the same
 way, and dropped by CASCADE with what invokes it.
 
-DROP TABLE runs within the session's transaction: ROLLBACK undoes it.
+DROP TABLE runs within the session's transaction, so ROLLBACK undoes it.
 Until the transaction ends, others read the table as it was; one that
 writes it is refused (SQLSTATE TB911), or waits after `SET LOCKS.WAIT =
 'ON'`.

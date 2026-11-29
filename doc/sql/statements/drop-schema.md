@@ -43,7 +43,7 @@ Before all that, CASCADE drops each generated column of another schema's
 table whose generation expression names one of the schema's domains or
 collations, as ALTER TABLE DROP COLUMN with CASCADE drops it.
 
-DROP SCHEMA runs within the session's transaction: ROLLBACK undoes it,
+DROP SCHEMA runs within the session's transaction, so ROLLBACK undoes it,
 as it does not undo a [CREATE SCHEMA](create-schema.md).
 
 ## RULES

@@ -25,7 +25,7 @@ CASCADE drops the schema's generators too, as CASCADE does.
 
 A generator made again with the same name starts afresh.
 
-DROP SEQUENCE runs within the session's transaction: ROLLBACK undoes it.
+DROP SEQUENCE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

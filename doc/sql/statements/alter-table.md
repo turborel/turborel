@@ -207,7 +207,7 @@ a non-reserved word: elsewhere, an identifier.
 A view sees the columns its tables had when it was defined: a column
 added is not one of its.
 
-ALTER TABLE runs within the session's transaction: ROLLBACK undoes it.
+ALTER TABLE runs within the session's transaction, so ROLLBACK undoes it.
 Until the transaction ends, others read the table as it was; one that
 writes it is refused (SQLSTATE TB911), or, after `SET LOCKS.WAIT =
 'ON'` ([SET](set-setting.md)), waits for it.

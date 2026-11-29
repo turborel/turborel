@@ -25,7 +25,7 @@ CASCADE, with a table, view, column or constraint its action depends
 on, or a privilege its owner needs for it. Without CASCADE such a drop
 or revoke is refused.
 
-DROP TRIGGER runs within the session's transaction: ROLLBACK undoes it.
+DROP TRIGGER runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

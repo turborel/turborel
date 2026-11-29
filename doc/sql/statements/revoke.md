@@ -107,7 +107,7 @@ revoke (SQLSTATE 2B000) if a privilege or an object would be abandoned,
 and leaves an abandoned grant of a role as it is; CASCADE destroys what
 is abandoned, grants of roles among them.
 
-REVOKE runs within the session's transaction: ROLLBACK undoes it.
+REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

@@ -21,11 +21,11 @@ user of the identifier made again has them. Each session signed in as
 it ends at its next statement, refused (SQLSTATE 28000), its transaction
 rolled back and its connection closed.
 
-It is made at once, apart from any transaction: no ROLLBACK undoes it.
+It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. Its user is the database's owner.
 3. The user exists, and is not the database's owner. The owner is
    changed by the operator, with `turboreld user owner`

@@ -38,7 +38,7 @@ undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. Its user is the database's owner.
 3. No user has the identifier, and no role (see [CREATE ROLE](create-role.md)).
 4. The database has a credentials plug-in to make a verifier: a server

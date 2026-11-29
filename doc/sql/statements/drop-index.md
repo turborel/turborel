@@ -16,11 +16,11 @@ DROP INDEX: drop an index *(extension)*
 
 DROP INDEX drops an index made by [CREATE INDEX](create-index.md). No
 row changes, nor any result; queries find their rows by other means.
-It is made at once, apart from any transaction: no ROLLBACK undoes it.
+It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The index exists, and its user owns the schema of its table.
 3. The index is not a UNIQUE or PRIMARY KEY constraint's: that index goes
    when the constraint is dropped, by [ALTER TABLE](alter-table.md).
@@ -55,7 +55,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): index ANN.STAFF.UNIQUE1 is a UNIQUE con
 
 ## STANDARD
 
-An extension: neither SQL-86 nor SQL-92 has indexes.
+An extension. Neither SQL-86 nor SQL-92 has indexes.
 
 ## SEE ALSO
 

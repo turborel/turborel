@@ -30,7 +30,7 @@ a revoke of a privilege its owner needs. Its other routines go with it.
 DROP SCHEMA drops the modules of the schema, and those of other schemas
 whose SCHEMA or PATH names it.
 
-DROP MODULE runs within the session's transaction: ROLLBACK undoes it.
+DROP MODULE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
