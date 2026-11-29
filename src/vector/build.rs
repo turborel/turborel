@@ -121,7 +121,14 @@ impl Vector {
     pub fn laid(self, layout: Layout) -> Result<Vector> {
         match (self.layout(), layout) {
             (Layout::Dense, Layout::Dense) | (Layout::Sparse, Layout::Sparse) => Ok(self),
-            (Layout::Sparse, Layout::Dense) => Vector::dense(self.element, self.values()),
+            (Layout::Sparse, Layout::Dense) => {
+                // The count is checked before a value of each dimension is
+                // made, since a sparse vector may have 2^31 - 1 of them.
+                if let Some(fault) = dims_fault(self.dims, self.element, Layout::Dense) {
+                    return Err(out_of_range(&fault));
+                }
+                Vector::dense(self.element, self.values())
+            }
             (Layout::Dense, Layout::Sparse) => {
                 let pairs = (0..self.dims).zip(self.values()).filter(|(_, v)| *v != 0.0_f64).collect();
                 Vector::sparse(self.element, self.dims, pairs)
