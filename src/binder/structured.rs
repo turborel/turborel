@@ -26,11 +26,11 @@ pub(crate) use casts::assignment_cast;
 use std::sync::Arc;
 
 use super::{Binder, Scope, rule};
-use crate::ast::{ColumnSpecification, RowValue, StructuredExpression, TypeList, TypeName, ValueExpression};
+use crate::ast::{ColumnSpecification, StructuredExpression, TypeName, ValueExpression};
 use crate::catalog::{QualifiedName, StructuredDesc};
 use crate::error::{At, Result};
 use crate::functions::{Constructed, ScalarFunction, ScalarRef};
-use crate::logical::{Cond, Expr};
+use crate::logical::Expr;
 use crate::params::ParameterType;
 use crate::parser::Parser;
 use crate::value::DataType;
@@ -194,15 +194,6 @@ impl Binder<'_> {
             )));
         };
         self.method_of(((e, t), &of), (name, args), (false, scope))
-    }
-
-    /// [ISO/IEC 9075-2:2023 §8.19] `<type predicate>`.
-    ///
-    /// # Errors
-    ///
-    /// As `type_predicate_of`'s.
-    pub(super) fn type_predicate(&self, value: &RowValue, types: &TypeList, not: bool, scope: Scope<'_>) -> Result<Cond> {
-        self.type_predicate_of(value, types, not, scope)
     }
 }
 

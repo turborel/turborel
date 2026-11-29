@@ -188,7 +188,7 @@ impl Binder<'_> {
             Predicate::Member { value, multiset, not } => self.member(value, multiset, *not, scope)?,
             Predicate::Submultiset { value, multiset, not } => self.submultiset(value, multiset, *not, scope)?,
             Predicate::Set { value, not } => self.set_predicate(value, *not, scope)?,
-            Predicate::Type { value, types, not } => self.type_predicate(value, types, *not, scope)?,
+            Predicate::Type { value, types, not } => self.type_predicate_of(value, types, *not, scope)?,
             Predicate::Graph(p) => self.graph_predicate(p)?,
             Predicate::GraphMatch(m) => return Err(super::query::graph_match_misplaced(m)),
             Predicate::Xml { value, syntax, not } => self.xml_predicate(value, *syntax, *not, scope)?,
