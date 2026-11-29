@@ -31,8 +31,6 @@ use crate::value::{CharUnits, DataType, Value};
 
 /// The most arguments of a representation's form, which are it and an SRID.
 const REPRESENTATION_FORM: usize = 2;
-/// The length of a spiral type's name [§7.9.2].
-const SPIRAL_TYPE_LENGTH: u32 = 64;
 /// The forms of ST_Point that are D85's.
 const POINT_FORMS: usize = 3;
 
@@ -175,7 +173,7 @@ impl Param {
             Self::Double => Some(DOUBLE),
             Self::Integer => Some(INTEGER),
             Self::Unit => Some(DataType::Varying { length: UNIT_NAME_LENGTH, units: CharUnits::Characters }),
-            Self::Name => Some(DataType::Varying { length: SPIRAL_TYPE_LENGTH, units: CharUnits::Characters }),
+            Self::Name => Some(DataType::Varying { length: crate::geometry::model::SPIRAL_TYPE_LENGTH, units: CharUnits::Characters }),
             Self::One(k) => Some(given.filter(|t| of_data_type(t).is_some()).cloned().unwrap_or_else(|| data_type_of(k))),
             Self::Record(s) => Some(support::data_type(s)),
             Self::Many(_) | Self::Doubles | Self::Records(_) => None,

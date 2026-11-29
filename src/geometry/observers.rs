@@ -33,8 +33,6 @@ use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 pub(crate) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 /// DOUBLE PRECISION.
 pub(crate) const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// The length of ST_SpiralType's CHARACTER VARYING result.
-const SPIRAL_TYPE_LENGTH: u32 = 128;
 
 /// The most coordinates of a point, which are x, y, z and m.
 const COORDINATES: u32 = 4;
@@ -89,7 +87,7 @@ impl Returns {
         match self {
             Self::Integer => INTEGER,
             Self::Double => DOUBLE,
-            Self::Text => DataType::Varying { length: SPIRAL_TYPE_LENGTH, units: crate::value::CharUnits::Characters },
+            Self::Text => DataType::Varying { length: super::model::SPIRAL_TYPE_LENGTH, units: crate::value::CharUnits::Characters },
             Self::Of(k) => data_type_of(k),
             Self::Array(k) => DataType::array(data_type_of(k), super::MAX_GEOMETRY_ARRAY_ELEMENTS),
             Self::Support(s) => super::support::data_type(s),

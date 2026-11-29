@@ -44,8 +44,6 @@ use points::Axis;
 pub use properties::Property;
 pub(crate) use properties::envelope;
 
-/// The length of a spiral type's name [§7.9.7].
-const SPIRAL_TYPE_LENGTH: u32 = 64;
 /// The arguments of a unit form, which are SELF, the length and the unit.
 const UNIT_FORM: usize = 3;
 
@@ -269,7 +267,7 @@ impl ScalarFunction for Mutator {
                 Takes::Geometry => Some(given.filter(|t| of_data_type(t).is_some()).unwrap_or_else(|| super::data_type_of(Kind::Curve))),
                 Takes::Array => None,
                 Takes::Support(s) => Some(super::support::data_type(s)),
-                Takes::Name => Some(varying(SPIRAL_TYPE_LENGTH)),
+                Takes::Name => Some(varying(super::model::SPIRAL_TYPE_LENGTH)),
             },
             2 => Some(varying(UNIT_NAME_LENGTH)),
             _ => None,
