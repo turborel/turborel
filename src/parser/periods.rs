@@ -218,7 +218,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.3] `<application time period name>`, an
-    /// `<identifier>`: SYSTEM_TIME, a reserved word of SQL:2023, names no
+    /// `<identifier>`. SYSTEM_TIME, a reserved word of SQL:2023, names no
     /// application-time period.
     ///
     /// # Errors

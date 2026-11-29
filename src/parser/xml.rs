@@ -7,8 +7,8 @@
 //! of names (`names`).
 //!
 //! [§5.1] XML and the names of the operators are reserved words of
-//! SQL/XML, and its other words non-reserved; as SQL-92's are the key
-//! words this lexer reads (CONFORMANCE.md), each is read as an identifier
+//! SQL/XML, and its other words non-reserved. The key words this lexer
+//! reads are SQL-92's (CONFORMANCE.md), so each is read as an identifier
 //! where the grammar takes it, as BOOLEAN and CLOB are.
 
 mod map;

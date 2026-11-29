@@ -283,7 +283,7 @@ impl Parser {
         }
         // [ISO/IEC 9075-2:2023 §10.4] a <routine invocation>: its name,
         // perhaps of a schema, then "(".
-        // [ISO/IEC 9075-2:2023 §6.40] SPECIFICTYPE, no routine's name.
+        // [ISO/IEC 9075-2:2023 §6.33] SPECIFICTYPE, no routine's name.
         let qualified = matches!(self.peek_at(1), Tok::Delimiter(delim::PERIOD))
             && matches!(self.peek_at(2), Tok::Identifier(w) if w != super::structured::SPECIFICTYPE)
             && matches!(self.peek_at(3), Tok::Delimiter(delim::LEFT_PAREN));
@@ -298,7 +298,7 @@ impl Parser {
 
     /// A `<primary>` that starts with an `<identifier>` and is an array or
     /// row expression [ISO/IEC 9075-2:2023 §6.47, §7.1], one of
-    /// user-defined types [§6.19, §6.20, §6.23, §6.24], an expression of
+    /// user-defined types [§6.17, §6.19, §6.20, §6.23, §6.24], an expression of
     /// row pattern matching [§6.9, §6.10, §6.27, §6.31, §6.33], or an
     /// aggregate of a name no key word of SQL-92 [§10.9], or an SQL/JSON
     /// function [§6.28, §6.34, §6.35, §10.11], if one is next.
@@ -323,7 +323,7 @@ impl Parser {
         if let Some(pattern) = self.row_pattern_primary_expression()? {
             return Ok(Some(pattern));
         }
-        // [ISO/IEC 9075-2:2023 §6.4, §6.19, §6.20, §6.23, §6.24] NEW, TREAT,
+        // [ISO/IEC 9075-2:2023 §6.4, §6.17, §6.19, §6.20, §6.23, §6.24] NEW, TREAT,
         // DEREF, T::M and the transform groups, no key words of SQL-92.
         if let Some(structured) = self.structured_primary()? {
             return Ok(Some(structured));
@@ -476,7 +476,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.33] `<multi-character trim function>` ::=
     /// { BTRIM | LTRIM | RTRIM } ( `<trim source>` \[ , `<trim character>`
-    /// \] ), the character ' ' if none is written \[SR15b.ii\]; or `<pad
+    /// \] ), the character ' ' if none is written \[SR15b ii\]; or `<pad
     /// function>` ::= { LPAD | RPAD } ( `<pad source>` , `<total pad
     /// length>` \[ , `<padding character value expression>` \] ), the
     /// padding ' ' if none is written \[SR16a\]: `name` the function.

@@ -323,7 +323,6 @@ impl Parser {
             self.accept_kw(kw::ALL);
             false
         };
-        // <select list> ::= <value expression> [{, <value expression>}...] | *
         let select_list = self.select_list()?;
         let table_expression = self.table_expression()?;
         Ok(QuerySpecification { distinct, select_list, table_expression })
@@ -380,10 +379,10 @@ impl Parser {
     /// it, each joining what is before it.
     ///
     /// [ISO/IEC 9075:1992 §7.5 F] A join's second operand is a `<table
-    /// reference>`, so a joined table itself: one that needs a `<join
-    /// specification>` and is followed by another join before it has
-    /// taken the join that follows as its second operand's, as in "A JOIN B
-    /// LEFT JOIN C ON c1 ON c2".
+    /// reference>`, so it may be a joined table itself. A join that needs a
+    /// `<join specification>` and meets another join before it takes the
+    /// join that follows into its second operand, as in "A JOIN B LEFT JOIN
+    /// C ON c1 ON c2".
     ///
     /// [ISO/IEC 9075-2:2023 §7.10 F] A `<partitioned join table>` is an
     /// operand of a qualified or natural join alone, a `<table factor>`

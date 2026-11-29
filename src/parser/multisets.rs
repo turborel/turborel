@@ -83,7 +83,7 @@ impl Parser {
         let arg = if self.accept_kw(kw::DISTINCT) {
             SetArg::Distinct(Box::new(self.value_expression()?))
         } else {
-            // [§10.9 SR1] ALL, written or implicit.
+            // [§10.9 SR3] ALL, written or implicit.
             self.accept_kw(kw::ALL);
             let first = self.value_expression()?;
             if name == INTERSECTION && self.is_delim(delim::COMMA) {

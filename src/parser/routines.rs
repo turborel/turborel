@@ -77,7 +77,7 @@ pub(super) struct RoutineScope {
     /// [§16.2 SR1].
     pub(super) kind: RoutineKind,
     /// The `<qualified identifier>` of its `<schema qualified routine
-    /// name>`, which qualifies a reference to a parameter [§6.6 SR9a].
+    /// name>`, which qualifies a reference to a parameter [§6.6 SR9b ii].
     pub(super) name: String,
     /// The names of its SQL parameters, in order.
     pub(super) parameters: Vec<String>,
@@ -401,9 +401,9 @@ impl Parser {
         Ok(value)
     }
 
-    /// `<returns clause>` ::= RETURNS `<returns data type>`, of those
-    /// implemented: no `<returns table type>`, and of an SQL routine no
-    /// `<result cast>` \[SR9m i\].
+    /// `<returns clause>` ::= RETURNS `<returns data type>` | RETURNS
+    /// `<returns table type>`: the type or the table. An SQL routine has
+    /// no `<result cast>` \[SR9m i\].
     fn returns_clause(&mut self, sql_only: &mut Option<SqlError>) -> Result<(Option<TypeName>, Option<ReturnsTable>)> {
         self.expect_word(RETURNS)?;
         if self.at_returns_table() {
@@ -498,7 +498,7 @@ impl Parser {
         if self.is_kw(kw::OPEN) {
             return Some(cursor_refused("§14.4 SR1", "an <open statement>", at));
         }
-        // [ISO/IEC 9075-2:2023 §20.12] a <dynamic fetch statement> of a
+        // [ISO/IEC 9075-2:2023 §20.20] a <dynamic fetch statement> of a
         // <PTF cursor name> is of a PTF component procedure's body.
         if self.is_kw(kw::FETCH) && !self.at_ptf_fetch() {
             return Some(cursor_refused("§14.5 SR3", "a <fetch statement>", at));

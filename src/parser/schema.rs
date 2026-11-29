@@ -300,7 +300,7 @@ impl Parser {
             let (typed, elements) = self.typed_table_clause(kind.is_some())?;
             (elements, None, Some(typed))
         } else if self.at_native_kind() {
-            // [EXTENSION] (§4.2) an edge table of no column of its own.
+            // [EXTENSION] A node or edge table of no column of its own (RULES.md D143).
             (Vec::new(), None, None)
         } else {
             let (elements, subquery) = self.table_contents()?;
@@ -317,8 +317,8 @@ impl Parser {
         }
         let on_commit = self.on_commit()?;
         let partitioning = self.table_partitioning(of, by)?;
-        // [§11.3 SR3] ON COMMIT only of a temporary table; [SR4] DELETE
-        // ROWS if not written.
+        // [ISO/IEC 9075:1992 §11.3 SR3] ON COMMIT only of a temporary
+        // table, and [SR4] DELETE ROWS if not written.
         let temporary = match (kind, on_commit) {
             (Some(kind), delete_rows) => Some(Temporary { kind, delete_rows: delete_rows.unwrap_or(true) }),
             (None, Some(_)) => return Err(self.rule("[ISO/IEC 9075:1992 §11.3 SR3] ON COMMIT is of a TEMPORARY table")),

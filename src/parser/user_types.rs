@@ -9,8 +9,9 @@ use crate::ast::{RefRepresentation, TypeDefinition, TypeName, TypeOption};
 use crate::error::Result;
 use crate::lexer::{Tok, delim, kw};
 
-/// [ISO/IEC 9075-2:2023 §11.51] The words of a `<user-defined type
-/// definition>`, no key words of SQL-92.
+// [ISO/IEC 9075-2:2023 §11.51] The words of a `<user-defined type
+// definition>`, no key words of SQL-92.
+/// TYPE, after CREATE or DROP.
 pub(super) const TYPE: &str = "TYPE";
 /// UNDER, of a `<subtype clause>`, a `<subtable clause>` and a `<subview clause>`.
 pub(super) const UNDER: &str = "UNDER";

@@ -25,7 +25,7 @@ use crate::ast::{AlterAction, BoundDatum, BoundSpec, PartitionBy, PartitionKeyPa
 use crate::error::Result;
 use crate::lexer::{delim, kw};
 
-/// The words of partitioning's syntax.
+/// PARTITION, of PARTITION BY, PARTITION OF, and ATTACH and DETACH PARTITION.
 pub(super) const PARTITION: &str = "PARTITION";
 /// ATTACH PARTITION.
 const ATTACH: &str = "ATTACH";

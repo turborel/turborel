@@ -15,9 +15,9 @@
 //!
 //! `<equals operator>` is [§5.1]'s, `<value specification>` [§6.2]'s.
 //! DATABASE is neither a `<reserved word>` nor a `<non-reserved word>`
-//! [§5.2], so an `<identifier>` to the lexer: SET DATABASE is the second
-//! form when a `<setting name>` follows it, and otherwise the first, of a
-//! setting named DATABASE.
+//! [§5.2], so it is an `<identifier>` to the lexer. SET DATABASE is the
+//! second form when a `<setting name>` follows it, and otherwise the
+//! first, of a setting named DATABASE.
 
 use super::Parser;
 use crate::ast::{AccessMode, IsolationLevel, SqlStatement, TransactionModes, ValueSpecification};

@@ -82,7 +82,7 @@ fn alter_and_drop_property_graph_cut_short() {
     assert_eq!(got, texts);
 }
 
-/// Verifies: [EXTENSION] RULES.md D144 [graph standard §4.3, §9] CREATE
+/// Verifies: [EXTENSION] RULES.md D144 [GS §4.3, §9] CREATE
 /// GRAPH TYPE, CREATE GRAPH, DROP GRAPH and EXECUTE GQL cut short are
 /// refused (SQLCODE -102) but where what is read is a statement.
 #[test]
@@ -118,7 +118,7 @@ fn ptf_arguments_cut_short() {
     assert_eq!(complete.len(), 2, "{complete:#?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D149, D150 [GS §13.2] CREATE ADJACENCY,
+/// Verifies: [EXTENSION] RULES.md D141, D149, D150 [GS §13.2] CREATE ADJACENCY,
 /// LABEL and REACHABILITY INDEX cut short are refused (SQLCODE -102) but
 /// where what is read is a statement.
 #[test]

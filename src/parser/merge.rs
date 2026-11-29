@@ -20,9 +20,9 @@ const MATCHED: &str = "MATCHED";
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §14.12] `<merge statement>` ::= MERGE
     /// \[WITH `<XML lexically scoped options>`\] [ISO/IEC 9075-14:2006
-    /// draft §14.5] INTO
-    /// `<target table>`, a `<table name>` or ONLY ( `<table name>` ), \[\[AS\] `<merge correlation name>`\] USING `<table
-    /// reference>` ON `<search condition>` `<merge operation
+    /// draft §14.5] INTO `<target table>`, a `<table name>` or ONLY (
+    /// `<table name>` ), \[\[AS\] `<merge correlation name>`\] USING
+    /// `<table reference>` ON `<search condition>` `<merge operation
     /// specification>`, from MERGE, which begins here, to the end of its
     /// last `<merge when clause>`.
     pub(super) fn merge_statement(&mut self) -> Result<SqlStatement> {

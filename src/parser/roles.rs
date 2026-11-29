@@ -1,9 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §12.4 to §12.8, §19.3] The statements of roles:
+//! [ISO/IEC 9075-2:2023 §12.3 to §12.8, §19.3] The statements of roles:
 //! CREATE ROLE, GRANT and REVOKE of roles, DROP ROLE and SET ROLE; and
 //! GRANTED BY, which GRANT and REVOKE of privileges take too.
 //!
-//! ROLE, ADMIN, GRANTED and NONE are read as words, not key words, so the
-//! names that spell them before roles keep their meaning. A GRANT or
+//! ROLE, ADMIN, GRANTED and NONE are read as words, not key words, so a
+//! column or other object may still have any of those names. A GRANT or
 //! REVOKE is of roles if TO or FROM, not ON, ends its list, or if ADMIN
 //! OPTION FOR begins it.
 
@@ -147,7 +147,7 @@ impl Parser {
         self.grantor().map(Some)
     }
 
-    /// [§12.8] `<grantor>` ::= CURRENT_USER | CURRENT_ROLE.
+    /// [§12.3] `<grantor>` ::= CURRENT_USER | CURRENT_ROLE, as §12.8 determines it.
     fn grantor(&mut self) -> Result<Grantor> {
         if self.accept_kw(kw::CURRENT_USER) {
             return Ok(Grantor::CurrentUser);

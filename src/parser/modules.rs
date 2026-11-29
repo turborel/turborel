@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-4:2006 draft §9.21, §9.24, §12.8] `<SQL-server module
 //! definition>` (Feature P001).
 //!
-//! Its routines and temporary table declarations are read in the module:
-//! MODULE.T names one of its declared local temporary tables, in the
-//! module's own schema [§12.8 GR3b] (`catalog::module_schema`). A
+//! Its routines and temporary table declarations are read in the module.
+//! There MODULE.T names one of its declared local temporary tables, in the
+//! module's own schema [§12.8 GR2b] (`catalog::module_schema`). A
 //! routine's text is kept as the `<schema routine>` it would be, CREATE
 //! then the routine, so its body is read again as any routine's is.
 
@@ -24,7 +24,7 @@ type ModulePath = (Option<Vec<(Option<String>, String)>>, Option<String>);
 impl Parser {
     /// This parser, of the text of a routine of the module `module`, where
     /// MODULE.T names a declared table in the schema `module` [§12.8
-    /// GR3b].
+    /// GR2b].
     #[must_use]
     pub fn in_module(mut self, module: Option<String>) -> Parser {
         self.module = module;

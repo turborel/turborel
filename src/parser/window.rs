@@ -24,7 +24,7 @@ use crate::lexer::{Tok, delim, kw};
 pub(super) const OVER: &str = "OVER";
 /// WINDOW, a key word only before a name and AS.
 pub(super) const WINDOW: &str = "WINDOW";
-/// The words of a `<window frame clause>` that SQL-92 does not reserve.
+// The words of a `<window frame clause>` that SQL-92 does not reserve.
 const RANGE: &str = "RANGE";
 pub(super) const GROUPS: &str = "GROUPS";
 const PRECEDING: &str = "PRECEDING";
@@ -218,9 +218,9 @@ impl Parser {
     }
 
     /// `<window frame units>` `<window frame extent>` \[`<window frame
-    /// exclusion>`\], where `<window frame
-    /// extent>` ::= `<window frame start>` | BETWEEN `<window frame bound
-    /// 1>` AND `<window frame bound 2>`.
+    /// exclusion>`\], where `<window frame extent>` ::= `<window frame
+    /// start>` | BETWEEN `<window frame bound 1>` AND `<window frame bound
+    /// 2>`.
     fn frame(&mut self) -> Result<Frame> {
         let at = self.here();
         let units = self.at_frame_units().ok_or_else(|| self.syntax("expected ROWS, RANGE or GROUPS"))?;

@@ -3,7 +3,6 @@
 //! §12.2, §12.3, §12.7] the `<grant privilege statement>` and the
 //! `<revoke statement>` of privileges, with WITH HIERARCHY OPTION and
 //! SELECT of a `<privilege method list>` of a table of a structured type.
-//! Split from `parser/schema.rs` (RULES.md R-SIZE-2).
 
 use super::Parser;
 use crate::ast::{Action, PrivilegeDefinition, PrivilegeObject, RevokeStatement, RoutineDesignator, TableName, TypeName};
@@ -170,8 +169,8 @@ impl Parser {
     /// designator>` [ISO/IEC 9075-2:2023 §12.3] | \[EXTENSION\] XML SCHEMA
     /// `<registered XML Schema name>` [ISO/IEC 9075-14:2006 draft §4.7.1,
     /// §5.2] | \[EXTENSION\] XQUERY MODULE `<XQuery module name>`, of
-    /// those implemented. A
-    /// character set or translation is read, its name left empty.
+    /// those implemented. A character set or translation is read, its name
+    /// left empty.
     fn object_name(&mut self) -> Result<ObjectName> {
         self.expect_kw(kw::ON)?;
         let at = self.here();

@@ -11,10 +11,9 @@ use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, delim, kw};
 use crate::value::{Decimal, MAX_EXACT_PRECISION};
 
-/// [ISO/IEC 9075-2:2023 §6.4] CURRENT_ROLE, a `<reserved word>` there:
-/// \[DESIGN\] here a `<regular identifier>` that stands alone, so the
-/// columns and names that spell it before roles keep their meaning (RULES.md
-/// D75).
+/// [ISO/IEC 9075-2:2023 §6.4] CURRENT_ROLE, a `<reserved word>` there.
+/// \[DESIGN\] Here it is a `<regular identifier>` that stands alone, so a
+/// column or routine of that name keeps its meaning (RULES.md D330).
 pub(crate) const CURRENT_ROLE: &str = "CURRENT_ROLE";
 
 impl Parser {
@@ -155,7 +154,7 @@ impl Parser {
                 Literal::Approximate(if negative { -f } else { f })
             }
             // [ISO/IEC 9075-2:2023 §5.3] <boolean literal> ::= TRUE | FALSE
-            // | UNKNOWN, UNKNOWN the null value [GR14].
+            // | UNKNOWN, UNKNOWN the null value [GR14, NOTE 132].
             Tok::KeyWord(kw::TRUE) => Literal::Boolean(Some(true)),
             Tok::KeyWord(kw::FALSE) => Literal::Boolean(Some(false)),
             Tok::KeyWord(kw::UNKNOWN) => Literal::Boolean(None),

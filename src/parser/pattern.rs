@@ -86,7 +86,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §7.6] A `<derived table>` written with no
     /// `<row pattern input name>` before MATCH_RECOGNIZE. Its range
-    /// variable is implementation-dependent \[SR6b i 4 D\], here the empty
+    /// variable is implementation-dependent \[SR12b i 4 D\], here the empty
     /// name. No `<identifier>` is empty [ISO/IEC 9075:1992 §5.2], so the
     /// name is distinct from every other.
     pub(super) fn unnamed_input(&mut self, query: DerivedTable) -> Result<TableReference> {

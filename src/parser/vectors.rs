@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The definition and drop of a distance function of VECTOR
-//! (design document §8, RULES.md D93): an SQL-invoked function of two
+//! (the vector design document §8, RULES.md D93): an SQL-invoked function of two
 //! vectors whose body is a `<value expression>` of them, which
 //! VECTOR_DISTANCE and a vector index then name as a metric.
 //!
@@ -47,7 +47,7 @@ use crate::vector::{Element, Layout};
 pub(super) const VECTOR: &str = "VECTOR";
 /// DISTANCE.
 const DISTANCE: &str = "DISTANCE";
-/// FLOAT64, the result type the design document writes.
+/// FLOAT64, the result type the vector design document writes.
 const FLOAT64: &str = "FLOAT64";
 /// DETERMINISTIC.
 const DETERMINISTIC: &str = "DETERMINISTIC";
@@ -57,11 +57,11 @@ const PROPERTIES: &str = "PROPERTIES";
 const VALID: &str = "VALID";
 /// FORMATS.
 const FORMATS: &str = "FORMATS";
-/// The distance properties.
+/// SYMMETRIC, a `<distance property>`.
 const SYMMETRIC: &str = "SYMMETRIC";
-/// NON_NEGATIVE.
+/// NON_NEGATIVE, a `<distance property>`.
 const NON_NEGATIVE: &str = "NON_NEGATIVE";
-/// TRIANGLE_INEQUALITY.
+/// TRIANGLE_INEQUALITY, a `<distance property>`.
 const TRIANGLE_INEQUALITY: &str = "TRIANGLE_INEQUALITY";
 /// FROM_VECTOR, whose argument RETURNING and FORMAT may follow.
 pub(super) const FROM_VECTOR: &str = "FROM_VECTOR";
@@ -223,8 +223,8 @@ impl Parser {
         }
     }
 
-    /// LANGUAGE SQL: another language is valid in the design document,
-    /// and no other is built in.
+    /// LANGUAGE SQL. Another language is valid in the vector design
+    /// document, and no other is built in.
     fn distance_language(&mut self) -> Result<()> {
         self.expect_kw(kw::LANGUAGE)?;
         let at = self.here();

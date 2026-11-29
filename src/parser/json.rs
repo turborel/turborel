@@ -340,15 +340,16 @@ impl Parser {
     }
 }
 
-/// [§4.48.4] Whether `value` is a JSON-returning function: an SQL/JSON
-/// constructor function, a JSON_OBJECTAGG or JSON_ARRAYAGG among them, or
-/// JSON_QUERY. \[DESIGN\] turborel has no JSON type, so no other value
-/// expression is one.
+/// [§4.48.4] Whether `value` is a JSON-returning function whose FORMAT JSON
+/// the parser marks: an SQL/JSON constructor function, a JSON_OBJECTAGG or
+/// JSON_ARRAYAGG among them, or JSON_QUERY. A value of the JSON type has
+/// FORMAT JSON implicit by its declared type [§10.12 SR5], which the parser
+/// does not know.
 fn json_returning(value: &ValueExpression) -> bool {
     match value {
         ValueExpression::Json(j, _) => match &**j {
             JsonExpression::Constructor(_) => true,
-            // [§4.48.4] Of the JSON type, FORMAT JSON implicit [§10.12 SR5].
+            // [§10.12 SR5] Of the JSON type, its FORMAT JSON implicit by that type.
             JsonExpression::Typed(_) => false,
             JsonExpression::Query(operator) => matches!(operator.clauses, JsonClauses::Query { .. }),
         },

@@ -44,13 +44,13 @@ const DO: &str = "DO";
 const LEAVE: &str = "LEAVE";
 /// ITERATE, of an `<iterate statement>` [§14.8].
 const ITERATE: &str = "ITERATE";
-/// SIGNAL, of a `<signal statement>` [§17.2].
-/// Why a DECLARE is out of place: none is a statement, and a compound
-/// statement's come first, in order.
+/// Why a DECLARE is out of place. A declaration is no statement, and a
+/// compound statement's declarations come first, in order.
 pub(super) const DECLARED_FIRST: &str = "[ISO/IEC 9075-4:2006 draft §14.1] a compound statement declares its variables and conditions, then its \
                                          cursors, then its handlers, before its statements";
 /// The tokens of a qualified SQL variable reference, `L`.`V`.
 const QUALIFIED_TOKENS: usize = 3;
+/// SIGNAL, of a `<signal statement>` [§17.2].
 pub(crate) const SIGNAL: &str = "SIGNAL";
 /// RESIGNAL, of a `<resignal statement>` [§17.3].
 pub(crate) const RESIGNAL: &str = "RESIGNAL";
@@ -58,7 +58,7 @@ pub(crate) const RESIGNAL: &str = "RESIGNAL";
 const ATOMIC: &str = "ATOMIC";
 
 /// [ISO/IEC 9075-4:2006 draft §5.2] The `<reserved word>`s Part 4 adds,
-/// which no `<correlation name>` written without AS is: so `FROM T DO`
+/// which no `<correlation name>` written without AS is, so `FROM T DO`
 /// ends a FOR statement's query.
 const RESERVED: [&str; 12] = [DO, ELSEIF, "HANDLER", IF, ITERATE, LEAVE, LOOP, REPEAT, RESIGNAL, SIGNAL, UNTIL, WHILE];
 
@@ -97,7 +97,7 @@ pub(super) enum BlockKind {
     /// A compound statement NOT ATOMIC.
     #[default]
     Compound,
-    /// A compound statement ATOMIC, where no COMMIT or ROLLBACK is \[SR6\].
+    /// A compound statement ATOMIC, where no COMMIT or ROLLBACK is [§14.1 SR6].
     Atomic,
     /// An iterated statement, which ITERATE may name.
     Iterated,
@@ -122,6 +122,7 @@ impl Block {
     fn open(&self) -> bool {
         self.kind == BlockKind::ForVariable
     }
+
     /// A block labelled `label`, which LEAVE may name.
     fn labelled(label: Option<&crate::ast::Label>) -> Block {
         Block { label: label.map(|l| l.name.clone()), ..Block::default() }
@@ -325,7 +326,7 @@ impl Parser {
         if self.begins_control() {
             return self.nested(Parser::control);
         }
-        // A triggered action's refuses them by its own rule [ISO/IEC
+        // A triggered action refuses them by its own rule [ISO/IEC
         // 9075-2:2023 §11.49 SR13].
         if (self.is_kw(kw::COMMIT) || self.is_kw(kw::ROLLBACK)) && self.trigger.is_none() {
             let (at, refused) = (self.here(), self.transaction_end_refused());
@@ -363,7 +364,7 @@ impl Parser {
         Ok(statement)
     }
 
-    /// Why the COMMIT or ROLLBACK next is refused, if it is: none is in an
+    /// Why the COMMIT or ROLLBACK next is refused, if it is. None is in an
     /// ATOMIC compound statement [§14.1 SR6] or a FOR [§14.13 SR9], and a
     /// routine's body holds none (IA078) [ISO/IEC 9075-2:2023 §11.60
     /// SR23f]. An SQL control statement NOT ATOMIC run directly may hold
