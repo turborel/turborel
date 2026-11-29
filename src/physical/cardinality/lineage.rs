@@ -22,7 +22,7 @@
 
 use super::MAX_ESTIMATE_DEPTH;
 use crate::catalog::QualifiedName;
-use crate::logical::{Expr, LogicalPlan, expr_columns};
+use crate::logical::{Cond, Expr, LogicalPlan, expr_columns, map_cond_columns};
 use crate::optimizer::unnesting::expr_pure;
 
 /// A column's table, with the scan reading it, its table, and the column's
@@ -144,6 +144,12 @@ impl<'p> Over<'p> {
 /// relations. It gives its table, and each column's place among the
 /// table's.
 pub(super) fn one_table<'p>(over: Over<'p>, columns: &[usize]) -> Option<(&'p QualifiedName, Vec<(usize, usize)>)> {
+    one_scan(over, columns).map(|(found, places)| (found.table, places))
+}
+
+/// `one_table`, with the scan too. The origin given is that of the last
+/// of `columns`, its scan and table those of every one.
+pub(super) fn one_scan<'p>(over: Over<'p>, columns: &[usize]) -> Option<(Origin<'p>, Vec<(usize, usize)>)> {
     let mut first: Option<Origin<'p>> = None;
     let mut places = Vec::with_capacity(columns.len());
     for &c in columns {
@@ -154,5 +160,11 @@ pub(super) fn one_table<'p>(over: Over<'p>, columns: &[usize]) -> Option<(&'p Qu
         first = Some(found);
         places.push((c, found.column));
     }
-    Some((first?.table, places))
+    Some((first?, places))
+}
+
+/// `c` over the columns of the table `places` maps its columns to, as
+/// `one_table` gives them. A column not among them is kept.
+pub(super) fn on_table(c: &Cond, places: &[(usize, usize)]) -> Cond {
+    map_cond_columns(c.clone(), &|col| places.iter().find(|&&(at, _)| at == col).map_or(col, |&(_, place)| place))
 }

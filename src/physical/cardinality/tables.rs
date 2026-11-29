@@ -8,9 +8,9 @@
 
 use super::Estimates;
 use super::joins::columns_of;
-use super::lineage::Over;
+use super::lineage::{Over, on_table, one_scan};
 use crate::catalog::QualifiedName;
-use crate::logical::{Cond, LogicalPlan, map_cond_columns};
+use crate::logical::{Cond, LogicalPlan};
 use crate::physical::estimate::{Known, conjunction};
 
 /// The conjuncts of one scan, of its table's columns.
@@ -49,18 +49,6 @@ impl Estimates<'_> {
 /// its table, and `c` of that table's columns, if `c` reads columns of
 /// one scan alone.
 fn local<'p>(c: &Cond, over: Over<'p>) -> Option<(&'p LogicalPlan, &'p QualifiedName, Cond)> {
-    let columns = columns_of(c);
-    let mut places = Vec::with_capacity(columns.len());
-    let mut first: Option<(&'p LogicalPlan, &'p QualifiedName)> = None;
-    for &column in &columns {
-        let found = over.origin(column)?;
-        if first.is_some_and(|(scan, _)| !std::ptr::eq(scan, found.scan)) {
-            return None;
-        }
-        first = Some((found.scan, found.table));
-        places.push((column, found.column));
-    }
-    let (scan, table) = first?;
-    let mapped = map_cond_columns(c.clone(), &|col| places.iter().find(|&&(at, _)| at == col).map_or(col, |&(_, place)| place));
-    Some((scan, table, mapped))
+    let (found, places) = one_scan(over, &columns_of(c))?;
+    Some((found.scan, found.table, on_table(c, &places)))
 }

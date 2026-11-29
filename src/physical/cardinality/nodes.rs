@@ -28,10 +28,10 @@
 //! * What has no count takes the defaults of `cardinality.rs`.
 
 use super::joins::{columns_of, is_chain};
-use super::lineage::{Computed, Over, computed_of, one_table, origin};
+use super::lineage::{Computed, Over, computed_of, on_table, one_table, origin};
 use super::{Card, Estimates, FUNCTION_ROWS, MAX_ESTIMATE_DEPTH, RECURSIVE_ROWS, UNKNOWN_ROWS, UNNEST_FANOUT, at_least_one};
 use crate::functions::{ARRAY, MULTISET};
-use crate::logical::{Cond, Expr, Limit, LogicalPlan, OuterJoin, SetOp, map_cond_columns, split_and};
+use crate::logical::{Cond, Expr, Limit, LogicalPlan, OuterJoin, SetOp, split_and};
 use crate::physical::estimate::{Known, selectivity};
 use crate::storage::cost_of;
 use crate::value::Value;
@@ -122,8 +122,7 @@ impl Estimates<'_> {
             && let Some((table, places)) = one_table(over, &columns)
         {
             let stats = self.statistics(table);
-            let local = map_cond_columns(c.clone(), &|col| places.iter().find(|&&(at, _)| at == col).map_or(col, |&(_, place)| place));
-            return selectivity(&local, Known { stats: stats.as_deref(), cost: self.cost() });
+            return selectivity(&on_table(c, &places), Known { stats: stats.as_deref(), cost: self.cost() });
         }
         let default = || selectivity(c, Known { stats: None, cost: self.cost() });
         self.equality_share(over, c).or_else(|| self.set_function_share(c, over)).unwrap_or_else(default)
