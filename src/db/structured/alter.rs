@@ -198,10 +198,10 @@ impl State {
     /// dropped. An attribute added or dropped, or an overriding method
     /// specification added, is of a structured type alone \[SR4\].
     fn alter_distinct_type(&mut self, mut d: crate::catalog::UserTypeDesc, action: &AlterTypeAction) -> Result<()> {
-        let refused = |d: &crate::catalog::UserTypeDesc| {
+        let refused = |desc: &crate::catalog::UserTypeDesc| {
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §11.53 SR4] {} is a distinct type, so it is given or loses no attribute nor overriding method",
-                d.name
+                desc.name
             );
             Err(rule(msg))
         };
