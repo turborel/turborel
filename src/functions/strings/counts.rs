@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075:1992 §6.6; ISO/IEC 9075-2:2023 §6.31] The string
-//! functions giving a number: POSITION, and the lengths CHAR_LENGTH,
-//! OCTET_LENGTH and BIT_LENGTH. Of a large object, POSITION reads both
+//! functions giving a number. They are POSITION, and the lengths
+//! CHAR_LENGTH, OCTET_LENGTH and BIT_LENGTH. Of a large object, POSITION reads both
 //! strings by position (`functions/lobs/search.rs`), and a length is its
 //! counts, read from no chunk.
 
@@ -16,16 +16,16 @@ use crate::params::ParameterType;
 use crate::storage::Column;
 use crate::value::{BYTE_BITS, CharUnits, DataType, Value};
 
-/// [§6.6] `<position expression>`: POSITION(A IN B), called with A and B:
-/// 1 if A is empty, else where A first starts in B, from 1, or 0 \[GR1\];
-/// of binary strings, the same in octets [ISO/IEC 9075-2:2023 §6.31
-/// GR3]; [Feature T062] where in the units written after USING,
+/// [§6.6] `<position expression>`, POSITION(A IN B), called with A and B.
+/// It is 1 if A is empty, else where A first starts in B, from 1, or 0
+/// \[GR1\]. Of binary strings it is the same in octets [ISO/IEC 9075-2:2023
+/// §6.31 GR3]. [Feature T062] It counts in the units written after USING,
 /// characters if none.
 pub(super) struct Position {
     pub(super) units: Option<CharUnits>,
 }
 
-/// The octets of `v`, a string, read by position; none if it is null.
+/// The octets of `v`, a string, read by position. None if it is null.
 fn octets_of(v: &Value) -> Result<Option<Octets<'_>>> {
     match v {
         Value::Null => Ok(None),
@@ -58,7 +58,7 @@ impl Position {
         if needle.len() == 0 {
             return Ok(counted(1));
         }
-        // [GR2b, GR3b] a match of UTF-8 octets begins at a character, so
+        // [GR2b, GR3b] A match of UTF-8 octets begins at a character, so
         // the first in octets is the first in characters.
         let Some(at) = find(&mut needle, &mut hay)? else { return Ok(counted(0)) };
         let before = match (b, self.units) {
@@ -97,7 +97,7 @@ impl ScalarFunction for Position {
     }
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         let [a, b] = args else { return fail(Code::Api, "[DESIGN] POSITION takes two strings") };
-        // [ISO/IEC 9075-2:2023 §6.31 SR2] binary strings both, or
+        // [ISO/IEC 9075-2:2023 §6.31 SR2] Both are binary strings, or both
         // character strings, a large object among them or not.
         if let (Some(x), Some(y)) = (shape(a), shape(b)) {
             if x.kind != y.kind {
@@ -144,17 +144,17 @@ pub(super) enum Unit {
     /// Characters [§6.6 GR4].
     Characters,
     /// Octets of the string as UTF-8, its implementation-defined form of use
-    /// \[GR5\]; of a binary string, its octets [ISO/IEC 9075-2:2023 §6.31
-    /// GR6].
+    /// \[GR5\]. Of a binary string they are its octets [ISO/IEC
+    /// 9075-2:2023 §6.31 GR6].
     Octets,
-    /// \[EXTENSION\] Bits of those octets, as SQL-92 counts them \[GR6\];
+    /// \[EXTENSION\] Bits of those octets, as SQL-92 counts them \[GR6\].
     /// SQL:2023 has no BIT_LENGTH.
     Bits,
 }
 
-/// [§6.6] `<length expression>`: CHAR_LENGTH (or CHARACTER_LENGTH),
-/// OCTET_LENGTH or BIT_LENGTH; [Feature T062] CHAR_LENGTH USING
-/// CHARACTERS or OCTETS, which count as CHAR_LENGTH and OCTET_LENGTH
+/// [§6.6] `<length expression>`, CHAR_LENGTH (or CHARACTER_LENGTH),
+/// OCTET_LENGTH or BIT_LENGTH. [Feature T062] CHAR_LENGTH USING
+/// CHARACTERS or OCTETS which count as CHAR_LENGTH and OCTET_LENGTH
 /// [ISO/IEC 9075-2:2023 §6.31 GR5b].
 pub(super) struct Length {
     pub(super) name: &'static str,
@@ -169,10 +169,9 @@ impl ScalarFunction for Length {
     }
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         let [s] = args else { return fail(Code::Api, "[DESIGN] a length takes one string") };
-        // [ISO/IEC 9075-2:2023 §6.31] CHAR_LENGTH of a character string
-        // alone; OCTET_LENGTH of any string.
-        // [ISO/IEC 9075-2:2023 §6.31 SR1, SR2] of a large object too, which
-        // its counts give.
+        // [ISO/IEC 9075-2:2023 §6.31] CHAR_LENGTH takes a character string
+        // alone, and OCTET_LENGTH any string. [SR1, SR2] Each takes a large
+        // object too, which its counts give.
         let large = if self.binary { s.is_lob() } else { s.is_lob() && s.is_character() };
         let binary = self.binary && binary_string(s).is_some();
         if !(binary || large) {
@@ -223,8 +222,8 @@ impl ScalarFunction for Length {
     /// \[DESIGN\] (RULES.md D363) Of a vector of character strings, each
     /// counted in characters or octets, as `call` counts it. Of a column
     /// its scan gave measured, the octet lengths the scan took, no text
-    /// made (RULES.md D1267); characters and bits are not counted so,
-    /// as no store keeps them.
+    /// made (RULES.md D1267). Characters and bits are not counted so, as no
+    /// store keeps them.
     fn eval_batch(&self, args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
         if let ([Arg::Column(Column::Late(late))], Unit::Octets) = (args, self.unit) {
             return late.lengths().map(|octets| Ok(Column::Ints(octets)));
