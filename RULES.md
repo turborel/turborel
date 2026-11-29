@@ -6171,18 +6171,19 @@ little-endian, and the value's well-known binary representation
 [§5.1.68] in its canonical form. The canonical form is little-endian
 throughout, has no negative zero, uses the new codes (1000-based Z,
 2000 M, 3000 ZM, never the deprecated 1000001 to 1000005) and writes
-every empty part in full. The payloads of the seven XY kinds of D85 are
-byte for byte what they were, so no stored data changes.
+every empty part in full. The payloads of the seven XY kinds of D85 keep
+the bytes D85 gives them.
 
 A reader of given input accepts either byte order and the deprecated
 codes. A reader of stored bytes accepts only the canonical form and
 calls anything else damage (-916).
 
-The model is frozen. Workers that add routines read and build `Geom`
-and do not change its shape. Two hooks are constants filled by later
-decisions. `geometry::EQUALITY` is ST_Equals for ST_OrderingEquals,
-filled by D126. `model::linear::CURVE_LINEARIZER` takes
-arcs and other curves into line strings, filled by D124.
+The model is frozen. Code that adds routines reads and builds `Geom`
+and does not change its shape. Two hooks are constants that other
+decisions fill. `geometry::EQUALITY` is the ST_Equals of D126, which
+ST_OrderingEquals calls. `model::linear::CURVE_LINEARIZER` is the
+linearizer of D124, which takes arcs and other curves into line
+strings.
 
 #### D120. The geometry types are a built-in type family, with subtyping, TREAT, IS OF, CAST and an ordering of EQUALS ONLY BY RELATIVE
 
@@ -6194,7 +6195,7 @@ Each of the 27 types is a built-in `SqlType` (`geometry::TYPES`) of one
 subtype of which, which types are instantiable, and the most specific
 type of a value. The most specific type is read from the payload's WKB
 code. ST_GEOMETRY is the root, and GEOMETRY is a second name of it in
-the type registry, so stored descriptors of GEOMETRY still resolve.
+the type registry, so a descriptor that names GEOMETRY resolves.
 Every type takes the SRID parameter of D85.
 
 The binder treats a family type as ISO/IEC 9075-2:2023 treats a
@@ -6208,7 +6209,7 @@ structured type.
   N2593) §4.2.1.5], refused with 2FF08.
 - NEW of a type that is not instantiable is refused [§6.20 SR2].
 - A CASE, UNION or array constructor of several family types takes their
-  least common supertype [§9.3 SR3g].
+  minimal common supertype [§9.5 SR3l].
 - Assignment checks the SRID and the most specific type, else 2FF08.
 
 Each type has a method table (`geometry/methods.rs`), a row per method
@@ -6218,7 +6219,7 @@ declared type's type precedence list [9075-2 §9.18 SR10b], else -103.
 If a subtype overrides it, the invocation runs the method the value's
 most specific type finds first [GR3b]. `(v AS T).m(args)` runs T's,
 and T must be a supertype of the declared type [§6.18]. The functions
-of D87 stay, so `ST_X(g)` is still a call.
+of D87 remain, so `ST_X(g)` is a call as well.
 
 `v.SPECIFICTYPE` is the value's most specific type, as
 `"TURBOREL"."INFORMATION_SCHEMA"."ST_POINT"`. The built-in types are
@@ -6226,9 +6227,9 @@ read as named in INFORMATION_SCHEMA, the schema of the built-in
 routines. The function form SPECIFICTYPE(v) is not there.
 
 ST_AsText returns a CHARACTER LARGE OBJECT and ST_AsBinary a BINARY
-LARGE OBJECT [§5.1.4 ST_AsText, §5.1.5 ST_AsBinary], each limited to
-16 MiB. The standard declares CLOB(ST_MaxGeometryAsText) and
-BLOB(ST_MaxGeometryAsBinary), which ST_SIZINGS gives as 16 MiB.
+LARGE OBJECT [§5.1.57, §5.1.59]. The standard declares
+CLOB(ST_MaxGeometryAsText) and BLOB(ST_MaxGeometryAsBinary), and both
+are 16 MiB (`functions::MAX_REPRESENTATION`), as ST_SIZINGS shows.
 
 The ordering of the family is EQUALS ONLY BY RELATIVE WITH FUNCTION
 ST_OrderingEquals [§5.1.65]. `=` and `<>` bind to
@@ -6236,7 +6237,7 @@ ST_OrderingEquals [§5.1.65]. `=` and `<>` bind to
 the other orderings are refused with -103 [ISO/IEC 9075-2:2023 §9.10 to
 §9.14].
 
-A family value has no key (D81). `encode_key` refuses with -900, and a
+A family value has no key (D81). `encode_key` refuses it with -900, and a
 PRIMARY KEY, UNIQUE or FOREIGN KEY naming a geometry column is refused
 when it is declared, with -103. §11.7 SR1 and §11.8 make the key's
 columns grouping operands, and §9.12 SR3 forbids a type of an
@@ -6307,8 +6308,8 @@ form, needs the system.
 
 `src/spatial/srs` is one engine on plain `[f64; 2]` and `[f64; 3]`
 coordinates with no SQL dependency. The SQL catalogs, types and
-routines wrap it and add nothing numeric. It reads its systems and units
-from the catalog tables of D121. Every failure is a
+routines wrap it and add nothing numeric. They hand it the systems and
+units of the catalog tables of D121. Every failure is a
 `Fault` whose `Condition` maps to a 2FF subclass of
 [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §22 Table 16].
 
@@ -6316,12 +6317,17 @@ Each projection and conversion is tested against its published worked
 example (EPSG Guidance Note 7-2, Snyder 1987, Karney 2013) to the
 printed precision. Round trips hold to 10⁻⁹ degree.
 
-Every projection stays, though the seeded systems use few of them.
+Every projection is kept, though the seeded systems use few of them.
 ST_DEFINESRS defines any system, and ST_Transform must work between the
 systems a user defines.
 
-Geodetic distance, length and area use Karney's geodesic algorithms, so
-no result depends on a spherical approximation.
+The engine solves geodesics on the ellipsoid by Karney's algorithms
+(`srs::geodesic`, after Karney, "Algorithms for geodesics", J. Geodesy
+87, 2013), so none of its results rests on a spherical approximation.
+The geometry routines measure in the plane alone. A unit form of
+ST_Distance, ST_Length, ST_Area or ST_Perimeter on a geographic system,
+which has no linear unit, raises unsupported unit specified [§5.1.41
+Description 4c].
 
 #### D123. SQL/MM Spatial's types beside the geometry types are built-in kinds, ordered as their clauses declare
 
@@ -6329,9 +6335,12 @@ This extends D53, D120 and D122.
 
 ST_SpatialRefSys, ST_Angle, ST_Direction, ST_Vector,
 ST_AffinePlacement, ST_NURBSPoint and ST_Knot are each a `SqlType`
-registered beside the geometry types (`src/geometry/support`).
-ST_TINElement is D124's. The SQL layer wraps the engine of
-D122 and adds nothing numeric. Each type's routines are rows of
+registered beside the geometry types (`geometry::support::SUPPORTS`).
+So are the three annotation types of simple feature access [OGC 06-104r4
+§7.2.20], ANNOTATION_TEXT_ELEMENT, ANNOTATION_TEXT_ELEMENT_ARRAY and
+ANNOTATION_TEXT (D136). ST_TINElement is no type of its own. It is a part
+of the TIN of D124 (`geometry::model::TinElement`). The SQL layer wraps
+the engine of D122 and adds nothing numeric. Each type's routines are rows of
 one table. A constructor or function is a registered scalar function,
 one per signature, and a call picks among the signatures of a name by
 type precedence [ISO/IEC 9075-2:2023 §9.6]. A method binds by its
@@ -6348,7 +6357,8 @@ Each type is ordered as its clause declares.
   ST_OrderingCompare [§16.1.19, §16.2.21], which compares radians. Their
   values compare, sort and group by radians natively, and an index keys
   them as DOUBLE PRECISION.
-- The other three declare no ordering, so no comparison takes them.
+- ST_AffinePlacement, ST_NURBSPoint, ST_Knot and the annotation types
+  declare no ordering, so no comparison takes them.
 
 A transform group is a CAST. `SqlType::lowered` gives the value of a
 group's SQL type that a CAST to a predefined type then casts: the
@@ -6427,9 +6437,9 @@ CALL of one can be prepared.
 A Rust procedure may also be a function (`Procedure::returns`,
 `Procedure::evaluate`). Such a function possibly modifies SQL-data, so
 the binder allows it only where a function that does may be invoked
-(`binder/builtin_function.rs`). It runs in the session as an
-SQL-invoked function with a program does (`Invocation::rust`,
-`Session::rust_function`). A CALL of it is -103.
+(`binder/builtin_function.rs`). It runs in the session and transaction
+of its statement, invoked as an SQL function that modifies SQL-data is
+(`Invocation::rust`, `Session::rust_function`). A CALL of it is -103.
 
 Both are registered by `Database::register_table_function` and
 `register_procedure`. The spatial catalog procedures, the topology and
@@ -6554,8 +6564,8 @@ Each routine loads the whole topology into
 `spatial::topology::Topology`. It edits it with the exact predicates of
 D126 and writes the rows that differ. Faces made come
 first and faces deleted last, for the foreign keys. A topology is held
-in memory whole while a routine runs. That cost, O(rows) a routine, is
-accepted for the alpha.
+in memory whole while a routine runs, so a routine costs time and space
+in proportion to the topology's rows. That cost is accepted.
 
 #### D129. A network is a schema of its own, as a topology is
 
@@ -6575,8 +6585,8 @@ Each routine loads the whole network into `spatial::network::Network`,
 edits it in memory and writes the rows that differ. Link deletions come
 first, then inserts and updates with nodes before links, then node
 deletions, for the foreign keys. A network is held in memory whole
-while a routine runs, O(rows), accepted as for topologies
-(D128).
+while a routine runs, a cost in proportion to its rows, accepted as it is
+for a topology (D128).
 
 The seven routines that return INTEGER are functions that modify
 SQL-data, and the rest procedures (D125).
@@ -6594,13 +6604,14 @@ pushing a node only on a strict decrease. An iterative walk back over
 the edges on a shortest path then lists each simple path of the least
 weight (`enumerate.rs`).
 
-The walk is bounded by MAX_PATHS paths (65535, the array's cardinality)
-and MAX_STEPS steps (2^26). Past either the query fails with -900
-rather than return some of the paths.
+The walk is bounded by `MAX_PATHS` paths (65535, the most elements of an
+array) and `MAX_STEPS` steps (2^26). Past either the query fails with
+-900 rather than return some of the paths.
 
-Each search ends because it pushes only on a strict decrease and lists
-only simple paths. No mutation of `spatial_network.rs` touches either,
-so no mutation can make a search loop forever.
+Each search ends, because it pushes only on a strict decrease and lists
+only simple paths. No mutation of the list
+`xtask/src/mutate/list/spatial_network.rs` breaks either property, so no
+mutation can make a search run without end.
 
 #### D131. Linear referencing types are built-in kinds, their routines one dispatcher per name over the §21 catalog
 
@@ -6648,11 +6659,11 @@ subclasses 2FF01 to 2FF03 with different meanings. A routine of a part
 raises only that part's conditions. The text of the message says which
 part the error comes from.
 
-`error/spatial.rs` lists all 98 Spatial conditions of
-[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §22 Table 16]
-(`SqlState::SPATIAL_*`), and the warnings 01F01, 01F26 and 01F82. The
-routines ported from D85 keep their SQLSTATE 22000, so their behaviour
-is unchanged.
+`error/spatial.rs` lists all 98 conditions of [ISO/IEC 13249-3:2016
+(DIS, SC32 N2593) §22 Table 16] in `SPATIAL_STATES`, each a
+`SqlState::SPATIAL_*`. They are 95 exceptions of class 2F and the
+warnings 01F01, 01F26 and 01F82. The routines of D85 raise SQLSTATE
+22000, as D85 says.
 
 #### D133. A registered function's own word decides whether it is deterministic, and constraints call only deterministic ones
 
@@ -6669,9 +6680,9 @@ as a call of such an SQL-invoked function is. A query still calls it.
 Feature F672 is not claimed, so nothing lets a retrospective CHECK call
 one. Trusting the function's word costs no check per row, and a wrong
 word is the program's to fix, as with `uses_context` or
-`index_predicate`. A function that later says false makes a stored
-definition calling it fail as it is bound again. That is the same
-failure as a function no longer registered.
+`index_predicate`. If a function's word turns to false, a stored
+definition that calls it fails when it is bound again, as one fails that
+calls a function not registered.
 
 The setting SQL.FUNCTION_CALLS is checked when a definition is written
 (D74). ALTER TABLE reads its own CHECKs and generation expressions as
@@ -6682,17 +6693,17 @@ constraints made before are bound again with their calls taken.
 #### D134. A spatial read records the envelopes it read, merged into their hull past a bound
 
 Under SERIALIZABLE, a read is checked at commit against what transactions
-committed meanwhile changed (D29). A probe of a geometry `rtree` index
-read the whole table there before, since storage cannot call a spatial
-function under its locks (D34). Now the index says which envelopes its
-search reads (`Index::read_region`), and the executor records them as a
-region of the key's column (`TableStorage::read_by_region`,
-`storage/region.rs`). A filter's window, and each probe of an inner join,
+committed meanwhile changed (D29). Storage cannot call a spatial
+function under its locks (D34), so a probe of a geometry `rtree` index
+cannot be checked by its condition. Instead the index says which
+envelopes its search reads (`Index::read_region`), and the executor
+records them as a region of the key's column
+(`TableStorage::read_by_region`, `storage/region.rs`). A filter's window, and each probe of an inner join,
 is one envelope.
 
 A change conflicts with a region when the envelope of its old or new
 geometry meets one of the region's, edges included. So a move into the
-window or out of it conflicts, and a write elsewhere no longer does. The
+window or out of it conflicts, and a write elsewhere does not. The
 envelope matched is the one the index keys the value by. A NULL is in no
 region, as no index holds it and no relationship holds of it. An empty
 geometry is keyed at the origin, so it conflicts with a window holding
@@ -6792,9 +6803,9 @@ The nearest read takes the rest of the orderings an incremental search
 can serve. FETCH FIRST WITH TIES gives it its count, as ONLY does,
 since its strict cutoff already keeps every row whose distance equals
 the last kept, among them the peers WITH TIES adds. A path read in
-order is still priced whole below WITH TIES. OFFSET, further sort keys
-and a filter were served before, the search going on until enough
-rows pass. `ORDER BY ST_DISTANCE(...) DESC NULLS LAST` reads the tree
+order is priced whole below WITH TIES. OFFSET, further sort keys and a
+filter are served too, the search going on until enough rows pass.
+`ORDER BY ST_DISTANCE(...) DESC NULLS LAST` reads the tree
 farthest first. Its priority is the negated upper bound of the
 distance between the rectangles (`Bounds::distance_upper_bound`), which
 shrinks with a child's rectangle, so the queue stays ordered. The
@@ -6802,7 +6813,7 @@ stream's bounds are the lower bounds of the negated call, as a score's
 are (D87), and the same negated threshold cuts it off. PERCENT is
 refused, as its count is a share of every qualifying row, which only
 reading them all gives. NULLS FIRST is refused unless the filter
-excludes nulls, as before. A LATERAL derived table of a query is not in
+excludes nulls. A LATERAL derived table of a query is not in
 the grammar. A correlated subquery is bound to each outer row's values
 before it is planned (`Subquery::bound`), so a subquery ordered by the
 distance to its outer row's geometry gets a nearest read for each row,
