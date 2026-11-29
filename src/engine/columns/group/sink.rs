@@ -28,7 +28,7 @@ use crate::error::Result;
 use crate::hash::HashFunction;
 use crate::hash::xxhash::xxh3_64;
 use crate::storage::RowId;
-use crate::sync::lock_builtin;
+use crate::sync::{lock, poisoned};
 
 /// Bytes of a head block's payload.
 const HEAD: usize = 48;
@@ -71,8 +71,13 @@ impl Sink {
     }
 
     /// The number the next page put takes, its place in the extent.
-    pub fn next(&self) -> u64 {
-        u64::try_from(lock_builtin(&self.frames).0.len()).unwrap_or(u64::MAX)
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while putting a page, as the hash
+    /// plug-in may have.
+    pub fn next(&self) -> Result<u64> {
+        Ok(u64::try_from(lock(&self.frames)?.0.len()).unwrap_or(u64::MAX))
     }
 
     /// Adds `sealed`, a page's bytes as stored, and gives its number, as
@@ -80,9 +85,10 @@ impl Sink {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the page is longer than a block.
+    /// SQLCODE -910 if the page is longer than a block, or if a thread
+    /// panicked while putting one.
     pub fn put(&self, sealed: &[u8]) -> Result<PageId> {
-        let mut held = lock_builtin(&self.frames);
+        let mut held = lock(&self.frames)?;
         let (frames, pages) = &mut *held;
         let at = u64::try_from(frames.len()).unwrap_or(u64::MAX);
         frame_onto(&*self.hash, sealed, frames)?;
@@ -95,9 +101,10 @@ impl Sink {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the head cannot be framed.
+    /// SQLCODE -910 if the head cannot be framed, or if a thread panicked
+    /// while putting a page, so the extent may be half written.
     pub fn finish(self, (first, last, rows): (RowId, RowId, u32), header: PageId) -> Result<Vec<u8>> {
-        let (mut frames, pages) = self.frames.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (mut frames, pages) = self.frames.into_inner().map_err(poisoned)?;
         let head_len = framed_len(&*self.hash, HEAD);
         let digest = xxh3_64(frames.get(head_len..).unwrap_or_default());
         let mut payload = Vec::with_capacity(HEAD);

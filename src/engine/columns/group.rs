@@ -150,7 +150,7 @@ impl<S: Seal> Pages<'_, S> {
     pub(super) fn put(&self, content: &[u8], written: &mut Vec<PageId>) -> Result<PageId> {
         if let Some(sink) = self.sink {
             // [DESIGN] RULES.md D1146. It is sealed by its number within the extent.
-            let at = sink.put(&self.sealing.seal(sink.next(), content)?)?;
+            let at = sink.put(&self.sealing.seal(sink.next()?, content)?)?;
             written.push(at);
             return Ok(at);
         }
