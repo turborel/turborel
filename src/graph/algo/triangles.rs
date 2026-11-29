@@ -71,7 +71,7 @@ pub fn triangle_count<C: Cancel>(u: &Undirected<'_>, control: &Control<'_, C>) -
 }
 
 /// The vertices of both sorted lists `first` and `second`, in order.
-pub(crate) fn common<'a>(first: &'a [Vertex], second: &'a [Vertex]) -> impl Iterator<Item = Vertex> + 'a {
+fn common<'a>(first: &'a [Vertex], second: &'a [Vertex]) -> impl Iterator<Item = Vertex> + 'a {
     let (mut left, mut right) = (first.iter().peekable(), second.iter().peekable());
     std::iter::from_fn(move || {
         loop {

@@ -56,6 +56,12 @@ pub fn same(a: P3, b: P3) -> bool {
     a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
+/// The segment of a window of two points, if it has positive length.
+fn edge(w: &[P3]) -> Option<[P3; 2]> {
+    let [a, b] = w else { return None };
+    (!same(*a, *b)).then_some([*a, *b])
+}
+
 impl Cells {
     /// The parts of `g`, its curves linearized.
     ///
@@ -125,10 +131,7 @@ impl Cells {
     fn line(&mut self, coords: &Coords, dims: Dims) {
         let points = points_of(coords, dims);
         let before = self.segments.len();
-        self.segments.extend(points.windows(2).filter_map(|w| match w {
-            [a, b] if !same(*a, *b) => Some([*a, *b]),
-            _ => None,
-        }));
+        self.segments.extend(points.windows(2).filter_map(edge));
         if self.segments.len() == before {
             self.points.extend(points.first());
         }
@@ -146,10 +149,7 @@ impl Cells {
         let triangles = polygon(rings)?;
         if triangles.is_empty() {
             for ring in rings {
-                self.segments.extend(ring.windows(2).filter_map(|w| match w {
-                    [a, b] if !same(*a, *b) => Some([*a, *b]),
-                    _ => None,
-                }));
+                self.segments.extend(ring.windows(2).filter_map(edge));
             }
         }
         self.triangles.extend(triangles);

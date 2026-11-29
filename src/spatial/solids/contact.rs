@@ -130,8 +130,15 @@ fn clip<T: Piece>(piece: T, bounds: &[Rc<Plane>], closed: bool) -> (Vec<T>, Vec<
                 outside.push(back);
                 front
             }
-            Side::On(on, _) if closed => on,
-            Side::Back(part) | Side::On(part, _) => {
+            Side::On(on, _) => {
+                if closed {
+                    on
+                } else {
+                    outside.push(on);
+                    return (Vec::new(), outside);
+                }
+            }
+            Side::Back(part) => {
                 outside.push(part);
                 return (Vec::new(), outside);
             }

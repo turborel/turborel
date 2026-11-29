@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use super::Point;
-use super::predicates::{on_segment, same};
+use super::predicates::{boxes_meet, crossing, on_segment, proper, same};
 use crate::error::{Code, Result, SqlError};
 use crate::spatial::planar::orient2d as orient;
 
@@ -35,27 +35,12 @@ fn by_position(a: &Point, b: &Point) -> Ordering {
     ax.total_cmp(bx).then(ay.total_cmp(by))
 }
 
-/// Whether two orientations are strictly opposite.
-fn opposite(x: Ordering, y: Ordering) -> bool {
-    matches!((x, y), (Ordering::Less, Ordering::Greater) | (Ordering::Greater, Ordering::Less))
-}
-
-/// The crossing of segments `first` and `second`, which cross inside
-/// both, rounded.
-fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
-    let [[ax, ay], [bx, by]] = first;
-    let [[cx, cy], [dx, dy]] = second;
-    let denominator = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
-    let along = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / denominator;
-    [ax + along * (bx - ax), ay + along * (by - ay)]
-}
-
 /// The cuts each of segments `first` and `second` takes from the other.
 /// They are the crossing if the two cross inside both, else each end of
 /// one inside the other.
 fn cuts(first: [Point; 2], second: [Point; 2]) -> (Vec<Point>, Vec<Point>) {
     let ([a0, a1], [b0, b1]) = (first, second);
-    if opposite(orient(a0, a1, b0), orient(a0, a1, b1)) && opposite(orient(b0, b1, a0), orient(b0, b1, a1)) {
+    if proper(orient(a0, a1, b0), orient(a0, a1, b1)) && proper(orient(b0, b1, a0), orient(b0, b1, a1)) {
         let at = crossing(first, second);
         return (vec![at], vec![at]);
     }
@@ -63,12 +48,6 @@ fn cuts(first: [Point; 2], second: [Point; 2]) -> (Vec<Point>, Vec<Point>) {
     let on_first = [b0, b1].into_iter().filter(|p| inside(*p, first)).collect();
     let on_second = [a0, a1].into_iter().filter(|p| inside(*p, second)).collect();
     (on_first, on_second)
-}
-
-/// Whether the boxes of two segments meet.
-fn boxes([a, b]: [Point; 2], [c, d]: [Point; 2]) -> bool {
-    let ([ax, ay], [bx, by], [cx, cy], [dx, dy]) = (a, b, c, d);
-    ax.max(bx) >= cx.min(dx) && cx.max(dx) >= ax.min(bx) && ay.max(by) >= cy.min(dy) && cy.max(dy) >= ay.min(by)
 }
 
 /// Segment `s` cut at `at`, in order along it, into pieces of positive
@@ -95,7 +74,7 @@ fn round(segments: &[[Point; 2]], points: &[Point]) -> (Vec<[Point; 2]>, bool) {
     let mut at: Vec<Vec<Point>> = vec![Vec::new(); segments.len()];
     for (i, s) in segments.iter().enumerate() {
         for (j, t) in segments.iter().enumerate().skip(i.saturating_add(1)) {
-            if !boxes(*s, *t) {
+            if !boxes_meet(*s, *t) {
                 continue;
             }
             let (on_s, on_t) = cuts(*s, *t);

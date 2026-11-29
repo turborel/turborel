@@ -138,9 +138,9 @@ impl<'a> Rigid<'a> {
             Restrictor::Acyclic => binding.is_acyclic(),
             Restrictor::Simple => binding.is_simple(),
         };
-        match &pattern.postfilter {
-            Some(hook) if restricted => (hook.0)(binding),
-            Some(_) | None => Ok(restricted),
+        match (&pattern.postfilter, restricted) {
+            (Some(hook), true) => (hook.0)(binding),
+            (Some(_), false) | (None, _) => Ok(restricted),
         }
     }
 }

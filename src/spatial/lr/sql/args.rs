@@ -398,7 +398,7 @@ impl Args<'_> {
     ///
     /// SQLCODE -301 if it, or an element, is of another type.
     pub fn vectors(&self, at: usize) -> Result<Option<Vec<super::super::Vector>>> {
-        let Some(v) = self.values.get(at).filter(|v| !v.is_null()) else { return Ok(None) };
+        let Some(v) = self.at(at) else { return Ok(None) };
         let Value::Array(all) = v else { return Err(not_of(at, "an ARRAY of ST_Vector values")) };
         let one = |each: &Value| {
             let (x, y, z) = crate::geometry::support::vector_coordinates(each)?;

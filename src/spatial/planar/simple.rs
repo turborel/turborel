@@ -11,7 +11,6 @@
 //! Repeated consecutive positions add no point to a curve and are not
 //! an anomaly.
 
-use std::cmp::Ordering;
 
 use super::Point;
 use super::chain::Piece;
@@ -114,7 +113,7 @@ fn collection(items: &[Geometry]) -> Result<bool> {
     for (index, first) in items.iter().enumerate() {
         for second in items.iter().skip(index.saturating_add(1)) {
             let Some(matrix) = relate(first, second)? else { continue };
-            if matrix.get(Location::Interior, Location::Interior).cmp(&Dimension::Empty) != Ordering::Equal {
+            if matrix.get(Location::Interior, Location::Interior) != Dimension::Empty {
                 return Ok(false);
             }
         }

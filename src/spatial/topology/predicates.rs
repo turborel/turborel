@@ -72,13 +72,14 @@ fn meeting(a: Point, b: Point, c: Point, d: Point) -> Vec<Point> {
 }
 
 /// Whether two orientations are strictly opposite.
-fn proper(x: Ordering, y: Ordering) -> bool {
+pub(super) fn proper(x: Ordering, y: Ordering) -> bool {
     matches!((x, y), (Ordering::Less, Ordering::Greater) | (Ordering::Greater, Ordering::Less))
 }
 
-/// The point where the segments `first` and `second` cross, rounded. It
-/// is only a witness for a message and is never decided on.
-fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
+/// The point where the segments `first` and `second` cross, rounded. A
+/// witness in a message is never decided on. The noding takes it as a
+/// new vertex.
+pub(super) fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
     let [[ax, ay], [bx, by]] = first;
     let [[cx, cy], [dx, dy]] = second;
     let denominator = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
@@ -88,7 +89,7 @@ fn crossing(first: [Point; 2], second: [Point; 2]) -> Point {
 
 /// Whether the closed boxes of two segments overlap. It is a cheap test
 /// made first.
-fn boxes_meet([a, b]: [Point; 2], [c, d]: [Point; 2]) -> bool {
+pub(super) fn boxes_meet([a, b]: [Point; 2], [c, d]: [Point; 2]) -> bool {
     let ([ax, ay], [bx, by], [cx, cy], [dx, dy]) = (a, b, c, d);
     ax.max(bx) >= cx.min(dx) && cx.max(dx) >= ax.min(bx) && ay.max(by) >= cy.min(dy) && cy.max(dy) >= ay.min(by)
 }
@@ -121,7 +122,7 @@ pub(super) fn is_simple(points: &[Point]) -> bool {
     if segments.iter().all(|[a, b]| same(*a, *b)) {
         return false;
     }
-    let closed = matches!((points.first(), points.last()), (Some(f), Some(l)) if same(*f, *l));
+    let closed = points.first().zip(points.last()).is_some_and(|(f, l)| same(*f, *l));
     let count = segments.len();
     segments
         .iter()

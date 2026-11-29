@@ -209,8 +209,9 @@ impl Embedders {
             )));
         }
         let bound = Arc::new(BoundModel::new(desc.name.clone(), embedder, settings));
+        let prefix = format!("{:?}|", desc.name);
         let mut all = lock(&self.bound)?;
-        all.retain(|(k, b)| !k.starts_with(&format!("{:?}|", desc.name)) || Arc::strong_count(b) > 1);
+        all.retain(|(k, b)| !k.starts_with(&prefix) || Arc::strong_count(b) > 1);
         if all.len() >= MOST_BOUND {
             all.remove(0);
         }

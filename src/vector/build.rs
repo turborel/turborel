@@ -33,14 +33,14 @@ pub struct Vector {
 /// Why `dims` dimensions do not fit `element` and `layout` (R3.4, R3.8).
 pub(crate) fn dims_fault(dims: u32, element: Element, layout: Layout) -> Option<String> {
     let binary = matches!(element, Element::Binary);
-    match layout {
-        Layout::Sparse if binary => Some("BINARY vectors are dense only".to_owned()),
-        Layout::Sparse => {
+    match (layout, binary) {
+        (Layout::Sparse, true) => Some("BINARY vectors are dense only".to_owned()),
+        (Layout::Sparse, false) => {
             (dims == 0 || dims > MAX_SPARSE_DIMS).then(|| format!("a sparse vector has 1 to {MAX_SPARSE_DIMS} dimensions, not {dims}"))
         }
-        Layout::Dense if binary => (dims == 0 || dims > MAX_BINARY_DIMS || !dims.is_multiple_of(BITS_PER_BYTE))
+        (Layout::Dense, true) => (dims == 0 || dims > MAX_BINARY_DIMS || !dims.is_multiple_of(BITS_PER_BYTE))
             .then(|| format!("a BINARY vector has 8 to {MAX_BINARY_DIMS} dimensions, a multiple of 8, not {dims}")),
-        Layout::Dense => (dims == 0 || dims > MAX_DIMS).then(|| format!("a vector has 1 to {MAX_DIMS} dimensions, not {dims}")),
+        (Layout::Dense, false) => (dims == 0 || dims > MAX_DIMS).then(|| format!("a vector has 1 to {MAX_DIMS} dimensions, not {dims}")),
     }
 }
 

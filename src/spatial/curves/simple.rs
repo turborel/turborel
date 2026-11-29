@@ -1,13 +1,12 @@
 //! Self-intersection of polylines, for ST_IsSimple, ST_IsRing and
 //! ST_3DIsRing of curves, ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.8,
-//! §7.1.9. A curve is tested on its linearization; segments meet when
+//! §7.1.9. A curve is tested on its linearization. Segments meet when
 //! they come within the point tolerance of each other. Neighbours may
 //! share their common vertex and nothing more, and a closed polyline's
 //! last segment neighbours its first.
 
 use super::numeric::{POINT_TOLERANCE, V3, axpy, dot, norm, sub};
 use super::piece::Metric;
-use std::cmp::Ordering;
 
 /// Whether the polyline through `points` neither crosses nor touches
 /// itself. A closed one (first point equal to last) may meet only there.
@@ -21,12 +20,12 @@ pub fn is_simple(points: &[V3], metric: Metric) -> bool {
     let tolerance = POINT_TOLERANCE * scale(&points);
     let segments: Vec<(V3, V3)> = points.windows(2).filter_map(|w| if let [a, b] = w { Some((*a, *b)) } else { None }).collect();
     let mut order: Vec<usize> = (0..count).collect();
-    order.sort_by(|i, j| low_x(&segments, *i).total_cmp(&low_x(&segments, *j)).then(Ordering::Equal));
+    order.sort_by(|i, j| low_x(&segments, *i).total_cmp(&low_x(&segments, *j)));
     let mut active: Vec<usize> = Vec::new();
+    let pair = Pair { segments: &segments, count, closed, tolerance };
     for i in order {
         let start = low_x(&segments, i);
         active.retain(|j| high_x(&segments, *j) + tolerance >= start);
-        let pair = Pair { segments: &segments, count, closed, tolerance };
         if active.iter().any(|j| pair.conflict(i, *j)) {
             return false;
         }

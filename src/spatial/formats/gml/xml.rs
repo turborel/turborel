@@ -47,7 +47,7 @@ pub fn invalid(detail: &str) -> SqlError {
 }
 
 /// The deepest nesting read, against runaway documents (RULES.md R-CF-6).
-const MAX_DEPTH: usize = 256;
+pub(crate) const MAX_DEPTH: usize = 256;
 
 /// The document element of `text`.
 ///

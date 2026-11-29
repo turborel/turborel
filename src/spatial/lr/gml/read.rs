@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 
 /// \[DESIGN\] How deep the markup of a geometry is rewritten for the GML
 /// reader. It is as deep as the crate's XML reader reads (RULES.md R-CF-6).
-const MARKUP_DEPTH: usize = 256;
+const MARKUP_DEPTH: usize = crate::spatial::formats::gml::xml::MAX_DEPTH;
 
 /// The value of the document `text`.
 ///
