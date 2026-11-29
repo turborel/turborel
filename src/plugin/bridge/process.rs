@@ -65,7 +65,6 @@ struct Queue {
     held: Mutex<VecDeque<Told>>,
     told: Condvar,
     dropped: AtomicU64,
-    sent: AtomicU64,
     gone: AtomicBool,
 }
 
@@ -104,11 +103,6 @@ impl PluginDiagnostics {
         crate::threads::plugin_sender(&link.named(), move || send(&shared, &link, batch))?;
         Ok(PluginDiagnostics { name, queue })
     }
-
-    /// The events sent and dropped so far.
-    pub fn counts(&self) -> (u64, u64) {
-        (self.queue.sent.load(Ordering::Relaxed), self.queue.dropped.load(Ordering::Relaxed))
-    }
 }
 
 /// The thread's work. It hands the program each batch held, until the
@@ -130,10 +124,10 @@ fn send(queue: &Queue, link: &Link, batch: usize) {
         let dropped = queue.dropped.swap(0, Ordering::Relaxed);
         let mut payload = Vec::new();
         put_events(&mut payload, &taken, dropped);
-        let n = u64::try_from(taken.len()).unwrap_or(u64::MAX);
-        match link.plain(DIAGNOSTICS_EVENTS, payload) {
-            Ok(_) => drop(queue.sent.fetch_add(n, Ordering::Relaxed)),
-            Err(_) => drop(queue.dropped.fetch_add(n.saturating_add(dropped), Ordering::Relaxed)),
+        let told = link.plain(DIAGNOSTICS_EVENTS, payload);
+        if told.is_err() {
+            let n = u64::try_from(taken.len()).unwrap_or(u64::MAX);
+            queue.dropped.fetch_add(n.saturating_add(dropped), Ordering::Relaxed);
         }
     }
 }

@@ -68,11 +68,6 @@ impl PluginEviction {
         self.every
     }
 
-    /// The table its evictors read.
-    pub fn table(&self) -> &Arc<Table> {
-        &self.table
-    }
-
     /// Sends the program the report of every evictor alive, the first's
     /// if several, and pushes the policy it answers, if it changed one.
     ///

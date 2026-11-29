@@ -60,11 +60,6 @@ impl PluginScalar {
         }
         Ok(all)
     }
-
-    /// Its call's name, in EXPLAIN.
-    pub fn named(&self) -> String {
-        self.link.named()
-    }
 }
 
 impl ScalarFunction for PluginScalar {
