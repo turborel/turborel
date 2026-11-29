@@ -30,7 +30,7 @@ use crate::value::types::Field;
 
 /// [ISO/IEC 9075-2:2023 §6.9 SR7] Why a set function of a lateral
 /// derived table's query over an outer reference to the FROM row is
-/// refused: there are no groups there to aggregate.
+/// refused, as there are no groups there to aggregate.
 const NO_SET_FUNCTION: &str = "[ISO/IEC 9075-2:2023 §6.9 SR7] a set function in a <lateral derived table> is over an outer reference";
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR5, SR10, SR20a] The lateral derived table

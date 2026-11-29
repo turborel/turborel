@@ -6,7 +6,7 @@
 use crate::error::{Code, SqlError};
 
 /// The error of a graph predicate or graph function written outside a
-/// GRAPH_TABLE: its variables are a graph pattern's, which no other
+/// GRAPH_TABLE, as its variables are a graph pattern's, which no other
 /// query declares.
 pub(super) fn outside_graph_table() -> SqlError {
     SqlError::new(

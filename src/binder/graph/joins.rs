@@ -379,8 +379,9 @@ fn reads_subquery(e: &Expr) -> bool {
 
 /// \[GS §4.1 R4.2\] The conditions joining each edge to its ends: its
 /// source's columns equal to those its source vertex's key references,
-/// and its destination's; an undirected edge walked from its destination
-/// is no self-loop, which its source gives once.
+/// and its destination's. An edge walked back from its destination, that
+/// may also be walked from its source, is no self-loop, which the walk
+/// from its source gives once.
 fn ends(row: &Row<'_>) -> Option<Vec<Cond>> {
     let mut conds = Vec::new();
     // The edges' columns equal to each vertex column, which equal each other.
@@ -401,7 +402,7 @@ fn ends(row: &Row<'_>) -> Option<Vec<Cond>> {
                 }
             }
         }
-        // A self-loop walked both ways is one edge: the way back skips it.
+        // A self-loop walked both ways is one edge, so the way back skips it.
         let both_ways = !shape.directed || hop.orientation.allows(Way::Right);
         if both_ways && !forward && shape.source.table == shape.destination.table {
             let pairs = shape.source.columns.iter().zip(&shape.destination.columns);

@@ -24,12 +24,12 @@ pub(in crate::binder) type MakeBranch<'m> = dyn FnMut(usize, &[OutColumn]) -> Re
 
 impl Binder<'_> {
     /// \[EXTENSION\] The rows of `queries`, each bound for `purpose` as a
-    /// subquery of this query in `scope`, and kept, projected by the expressions `make`
-    /// gives of its columns, if it gives any; then the rows of all those
-    /// kept, one query's after another's, UNION ALL, aggregated by the set
-    /// function `aggregate` makes: a subquery of one row and one column,
-    /// its outer references made as they are bound (XMLMAP, RULES.md D106);
-    /// none if no query is kept.
+    /// subquery of this query in `scope`, and kept, projected by the
+    /// expressions `make` gives of its columns, if it gives any. Then the
+    /// rows of all those kept, one query's after another's, UNION ALL,
+    /// aggregated by the set function `aggregate` makes: a subquery of one
+    /// row and one column, its outer references made as they are bound
+    /// (XMLMAP, RULES.md D106). None if no query is kept.
     pub(in crate::binder) fn aggregated_union(
         &self,
         (queries, purpose): (&[ast::Subquery], Purpose),

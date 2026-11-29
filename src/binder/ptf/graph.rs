@@ -1,6 +1,6 @@
 //! \[EXTENSION\] An invocation of a function of GRAPH_ALGO, the graph
-//! standard's §18 (RULES.md D145), bound as a `<PTF derived
-//! table>`: its arguments put at their parameters' places, positionally
+//! standard's §18 (RULES.md D145), bound as a `<PTF derived table>`: its
+//! arguments put at their parameters' places, positionally
 //! and then by name, as the standard writes `PAGERANK(g, damping =>
 //! 0.85)`; its table arguments, the edges and the vertices, bound as a
 //! polymorphic table function's are, so their rows are read with the

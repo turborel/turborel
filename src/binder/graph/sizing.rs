@@ -45,7 +45,7 @@ fn step(statistics: &GraphStatistics, labels: &[String], shape: &PatternShape) -
         edges.is_some()
     })
     .then_some(())?;
-    // A sum of row counts, rounded: no float converts to an integer without a cast (R-NUM-2).
+    // Rounded through its text, as no float converts to an integer without a cast (R-NUM-2).
     most.and_then(|m| format!("{:.0}", m.max(0.0_f64)).parse().ok())
 }
 

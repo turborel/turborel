@@ -1,6 +1,6 @@
-// Unit tests: the closure, each rule over plans of each node, and the
-// conditions they take, pairs of which show MC/DC (RULES.md R-TEST-1,
-// R-TEST-8).
+//! Unit tests of the closure, of each rule over plans of each node, and of
+//! the conditions they take, pairs of which show MC/DC (RULES.md R-TEST-1,
+//! R-TEST-8).
 
 use std::sync::Arc;
 

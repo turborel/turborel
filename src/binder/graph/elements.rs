@@ -51,8 +51,8 @@ pub(super) fn owner_context<'a>(cx: Context<'a>, desc: &'a GraphDesc) -> Context
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if an element table or a property expression no longer
-/// binds; -104 if a privilege it needs is not held.
+/// SQLCODE -103 if an element table or a property expression does not
+/// bind; -104 if a privilege it needs is not held.
 pub(super) fn element_tables(
     b: Bounds<'_>,
     desc: &GraphDesc,

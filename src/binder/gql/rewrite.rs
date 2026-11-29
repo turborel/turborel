@@ -81,7 +81,7 @@ const LABELED: &str = "LABELED";
 ///
 /// # Errors
 ///
-/// SQLCODE -206 of a property no element table of the variable has
+/// SQLCODE -103 of a property no element table of the variable has
 /// (GRF-0012); -103 of a path function of no path variable, or of a
 /// group variable read as one element (GRF-0022).
 pub(crate) fn rewrite(text: Text<'_>, (from, to): (usize, usize), scope: &Scope<'_>) -> Result<String> {
@@ -338,7 +338,7 @@ fn function_call(text: Text<'_>, i: usize, scope: &Scope<'_>) -> Result<Option<(
 ///
 /// # Errors
 ///
-/// SQLCODE -101 if the argument does not end at ")"; -103 of a property
+/// SQLCODE -102 if the argument does not end at ")"; -103 of a property
 /// it has not (GRF-0012).
 fn across(text: Text<'_>, (name, quantifier): (&str, Option<String>), arg: usize, (var, q): (&Var, &str)) -> Result<(String, usize)> {
     let element = "\"$u\".\"V\"".to_owned();

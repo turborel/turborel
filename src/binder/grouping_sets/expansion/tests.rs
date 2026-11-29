@@ -1,3 +1,6 @@
+//! Unit tests of the transformations of the Syntax Rules (RULES.md
+//! R-TEST-1, R-TEST-8).
+
 use super::*;
 use crate::ast::ColumnSpecification;
 

@@ -268,8 +268,7 @@ impl Binder<'_> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 outside a GRAPH_TABLE or of an operand of no variable;
-    /// -900 of EXISTS IN PATH.
+    /// SQLCODE -103 outside a GRAPH_TABLE or of an operand of no variable.
     pub(in crate::binder) fn graph_predicate(&self, p: &GraphPredicate) -> Result<Cond> {
         let Some(g) = self.graphing.as_deref() else { return Err(super::seam::outside_graph_table()) };
         let id = |name: &str| -> Result<Expr> {

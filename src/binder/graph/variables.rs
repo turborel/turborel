@@ -2,8 +2,8 @@
 //! [GS §6.6], in the order they are first declared, each with the
 //! element tables it may bind: those of its kind whose labels satisfy the
 //! label expression of any element pattern it is declared in [GS §6.2],
-//! each of which still tests its own. A variable of
-//! the rows clause, ONE ROW PER VERTEX or STEP, is one more [GS §8 R8.3].
+//! each of which still tests its own. A variable of the rows clause, ONE
+//! ROW PER VERTEX or STEP, is one more [GS §8 R8.3].
 //!
 //! Each is a FROM item of its own in the scope its expressions are bound
 //! in: its properties, each of the union of the types its element tables
@@ -91,7 +91,7 @@ fn expression(expr: &PathExpression, out: &mut Vec<Declared>) -> Result<()> {
 
 /// The element tables variable `d` may bind, of `tables`.
 pub(super) fn candidates(d: &Declared, tables: &[TableInfo]) -> Vec<usize> {
-    // Of any of its element patterns: they are joined on it, or are
+    // Of any of its element patterns, as they are joined on it or are
     // alternatives, and each tests its own label expression.
     let any = |t: &TableInfo| d.labels.is_empty() || d.labels.iter().any(|l| l.as_ref().is_none_or(|l| label_holds(l, &t.labels)));
     let held = |t: &TableInfo| t.edge == d.edge && any(t);

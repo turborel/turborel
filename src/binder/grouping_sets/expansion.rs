@@ -120,7 +120,5 @@ fn too_many() -> SqlError {
     )
 }
 
-// Unit tests: the transformations of the Syntax Rules (RULES.md R-TEST-1,
-// R-TEST-8).
 #[cfg(test)]
 mod tests;

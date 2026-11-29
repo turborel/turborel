@@ -284,7 +284,7 @@ impl ProgramBinder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §16.2] RETURN `r`, of a function [SR1]: its
-    /// value assignable to the result type [SR3].
+    /// value assignable to the result type [SR4].
     pub(super) fn returned(&self, r: &ReturnStatement) -> Result<Step> {
         let Some(result) = &self.frame.returns else {
             return Err(

@@ -21,8 +21,8 @@ pub(in crate::binder) fn deterministic(e: &Expr) -> bool {
         Expr::Case(arms, other) => arms.iter().all(|(c, v)| deterministic_cond(c) && deterministic(v)) && deterministic(other),
         Expr::Truth(c) => deterministic_cond(c),
         Expr::Subquery(..) | Expr::NextValue(_) => false,
-        // [ISO/IEC 9075-2:2023 §9.16 SR1] a deterministic routine's value
-        // is the one of the same arguments.
+        // [ISO/IEC 9075-2:2023 §9.16 SR1am] An invocation of a deterministic
+        // routine is no source of non-determinism.
         Expr::Invoked(i) => i.deterministic && i.args.iter().all(deterministic),
     }
 }
@@ -152,19 +152,20 @@ impl Known {
         self
     }
 
-    /// That the column `e` is, if it is one, is not null: a comparison
-    /// true of it is of a value.
+    /// Records that the column `e` is, if it is one, is not null, as a
+    /// comparison true of it is of a value.
     fn compared(&mut self, e: &Expr) {
         if let Some(a) = bare_column(e).and_then(|c| self.attribute_of(c)) {
             self.not_null.insert(a);
         }
     }
 
-    /// [§4.26.12] An equality AND-component of `l` and `r`: of two column
-    /// references, each determines the other; of a column reference and a
-    /// `<literal>`, or another deterministic expression of no column [note
-    /// 68], none determines the column; of a column reference and a
-    /// deterministic expression of columns, they determine it [note 69].
+    /// [§4.26.12] An equality AND-component of `left` and `right`. Of two
+    /// column references, each determines the other. Of a column reference
+    /// and a `<literal>`, or another deterministic expression of no column
+    /// [note 68], the empty set determines the column. Of a column reference
+    /// and a deterministic expression of columns, those columns determine it
+    /// [note 69].
     fn equal(&mut self, left: &Expr, right: &Expr) {
         let attribute = |e: &Expr| self.compared_column(e).and_then(|column| self.attribute_of(column));
         match (attribute(left), attribute(right)) {

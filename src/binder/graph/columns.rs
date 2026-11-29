@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What a GRAPH_TABLE gives of each match [GS §8]: its rows
-//! clause, its COLUMNS, each named [R8.4], `v.*` every property of `v`;
+//! clause, its COLUMNS, each named [R8.2], `v.*` every property of `v`;
 //! its element patterns' conditions, the WHERE and the property
 //! specifications; COST of a CHEAPEST selector [GS §7.2]; and how each
 //! element variable's columns are made of a row of each element table it
@@ -49,7 +49,7 @@ pub(super) fn rows(rows: &GraphRows, names: &[String]) -> Result<RowsShape> {
     })
 }
 
-/// \[GS §6.8 R6.2\] The condition of element pattern `p` of variable
+/// \[GS §6.1, §6.8\] The condition of element pattern `p` of variable
 /// `own`: its WHERE, and each property specification an equality.
 pub(super) fn element_condition(binder: &Binder<'_>, p: &ElementPattern, (own, g): (usize, &Graphing), scope: Scope<'_>) -> Result<Cond> {
     let mut conds = Vec::new();
@@ -116,7 +116,7 @@ fn result_column(name: String, data_type: DataType) -> ColumnDesc {
     ColumnDesc { name, data_type, not_null: false, default: None, domain: None, collation: None, generated: None }
 }
 
-/// \[GS §8 R8.4\] COLUMNS of `g`, bound in `scope`, and the result's
+/// \[GS §8 R8.2\] COLUMNS of `g`, bound in `scope`, and the result's
 /// columns: one of each item, of each property of `v` of `v.*`.
 ///
 /// # Errors
