@@ -1,14 +1,17 @@
 //! Unit tests of the operations each kind answers. An operation a kind
-//! does not have is refused by name, never answered as another one
-//! (RULES.md R-TEST-1, R-TEST-7).
+//! does not have is refused by name, never answered as another one. They
+//! also cover what a call asks of an index's statistics (RULES.md
+//! R-TEST-1, R-TEST-7).
 
 use turborel::bytes::Put;
 use turborel::catalog::PartitionBound;
 use turborel::fulltext::rank::{Corpus, InDocument, TermStats};
 use turborel::plugin::bridge::partition::put_bound;
 use turborel::plugin::manifest::{LANGUAGE_CODE, ObjectKind};
+use turborel::plugin::payload::statistics::{Asked, put_index};
 use turborel::plugin::payload::{self as p, language, ranking, types};
 use turborel::plugin::values::put_values;
+use turborel::plugin::wire::{Call, Hello, Message, read_frame, write_message};
 use turborel::value::Value;
 
 use super::super::*;
@@ -159,4 +162,45 @@ fn an_operation_a_kind_has_not_is_refused() {
     let mut inputs = Vec::new();
     types::put_texts(&mut inputs, &["x"]);
     refused(h.call(ObjectKind::Type.code(), UNKNOWN, "O", inputs));
+}
+
+/// A scalar of the tests that gives the entries the database keeps of the
+/// index "S.I".
+struct Entries;
+
+impl Scalar for Entries {
+    fn call(&mut self, cx: &mut Cx<'_>, _args: &[Value]) -> Answer<Value> {
+        Ok(cx.index_statistics("S.I")?.map_or(Value::Null, |i| Value::Approx(i.entries)))
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D279. `Cx::index_statistics` asks
+/// STATISTICS of the index by name, and reads the STATISTICSDONE that
+/// answers it.
+#[test]
+fn a_call_reads_an_index_statistics() {
+    let hello =
+        Hello { protocol: 1, extension: "T".into(), capabilities: vec![], max_message_bytes: 0, max_call_bytes: 0, memory_bytes: 0 };
+    let mut row = Vec::new();
+    turborel::plugin::wire::put_rows(&mut row, &[vec![]]).unwrap();
+    let call = Message::Call(Call { call: 1, kind: ObjectKind::Scalar.code(), op: p::SCALAR_CALL, object: "E".into(), payload: row });
+    let answer = IndexAnswer { entries: 40.0, distinct: 10.0, pages: 2.0, refresh: 0 };
+    let mut kept = Vec::new();
+    put_index(&mut kept, Some(&answer));
+    let mut input = Vec::new();
+    for m in [Message::Hello(hello), call, Message::StatisticsDone { call: 1, payload: kept }, Message::Shutdown] {
+        write_message(&mut input, &m).unwrap();
+    }
+    let mut output = Vec::new();
+    serve_on(Plugin::new("1.0.0").scalar("E", Entries), std::io::Cursor::new(input), &mut output).unwrap();
+    let mut from = output.as_slice();
+    let mut all = Vec::new();
+    while let Some(body) = read_frame(&mut from, u64::from(u32::MAX)).unwrap() {
+        all.push(Message::decode(&body).unwrap());
+    }
+    let Message::Statistics { call: 1, asked: Asked::Index(name) } = &all[1] else { panic!("{all:?}") };
+    assert_eq!(name, "S.I");
+    let Message::Result { payload, .. } = &all[2] else { panic!("{all:?}") };
+    let given = turborel::plugin::values::values(&mut p::reader(payload)).unwrap();
+    assert_eq!(given, [Value::Approx(40.0)]);
 }
