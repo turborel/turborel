@@ -1,5 +1,5 @@
-//! The contract of the skip of codes (RULES.md D1359): the place a skip
-//! stops at, and whether it is quoted, those of a reading a code at a
+//! The contract of the skip of codes (RULES.md D1359). The place a skip
+//! stops at, and whether it is quoted, are those of a reading a code at a
 //! time of sets held as plain functions.
 
 use turborel::kernels::Kernels;
@@ -39,12 +39,12 @@ fn plainly(codes: &[u8], len: usize, escape: u8) -> (usize, bool) {
 /// steps of 32 and 64.
 const PLACES: [usize; 13] = [0, 1, 30, 31, 32, 33, 62, 63, 64, 65, 126, 127, 128];
 
-/// The lengths tried: either side of one, two and four steps of 32.
+/// The lengths tried, short and either side of one, two and four steps of 32.
 const LENGTHS: [usize; 13] = [0, 1, 2, 31, 32, 33, 63, 64, 65, 66, 127, 128, 129];
 
 /// Checks `codes`, to `len`, of `kernels` against the skip a code at a
-/// time: with codes after `len` that would stop it, with none, and with
-/// `len` past the codes. `what` names the case, made only of a failure.
+/// time. It tries them with codes after `len` that would stop it, with
+/// none, and with `len` past the codes. `what` names the case, made only of a failure.
 fn same(kernels: &dyn Kernels, (codes, len): (&[u8], usize), stops: &Stops, what: &dyn Fn() -> String) {
     let mut ahead = codes.to_vec();
     ahead.resize(codes.len() + 70, AHEAD);

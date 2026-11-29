@@ -1,5 +1,5 @@
 //! A data type beyond the standard for the tests of plug-in types (RULES.md
-//! D53): IDENT, a 16-byte identifier written as 32 hexadecimal digits, as
+//! D53). IDENT is a 16-byte identifier written as 32 hexadecimal digits, as
 //! a UUID is without its dashes. The core's integration tests include this
 //! file too (`#[path]`), so it is written once (RULES.md R-TEST-10), and
 //! uses nothing but turborel's public API.
@@ -38,7 +38,7 @@ pub static IDENT: Ident = Ident;
 /// It, as a type of it holds it.
 pub static IDENT_KIND: &dyn SqlType = &IDENT;
 
-/// The identifier `text` writes: 32 hexadecimal digits.
+/// The identifier `text` writes in 32 hexadecimal digits.
 fn parse(text: &str) -> Option<[u8; IDENT_BYTES]> {
     let chars: Vec<char> = text.trim_end_matches(' ').chars().collect();
     let pairs = chars.chunks(2).map(|p| u8::from_str_radix(&p.iter().collect::<String>(), 16).ok()).collect::<Option<Vec<u8>>>()?;
@@ -114,6 +114,7 @@ impl SqlType for Ident {
     fn text(&self, v: &Value) -> String {
         bytes(v).map_or_else(String::new, |b| {
             b.iter().fold(String::new(), |mut out, x| {
+                // Writing to a `String` cannot fail.
                 let _ = write!(out, "{x:02X}");
                 out
             })
@@ -172,7 +173,7 @@ impl SqlType for Ident {
     }
 }
 
-/// The type IDENT, of the kind registered with a database: the one
+/// The type IDENT, of the kind registered with a database. It is the one
 /// `Database::register_type(Box::new(Ident))` gives, as its tests write it.
 pub fn ident_type() -> DataType {
     DataType::Extension(turborel::value::types::ExtensionType { kind: &IDENT_KIND, params: TypeParams::default() })

@@ -1,7 +1,7 @@
-//! `cargo xtask unicode-check --from DIR`: checks the collation UNICODE
+//! `cargo xtask unicode-check --from DIR` checks the collation UNICODE
 //! against `CollationTest_SHIFTED.txt` in DIR (RULES.md D60). The file's
 //! lines are in order, so each must not sort before the last. The file is
-//! not in the repository (D6), so this runs outside `verify`.
+//! not in the repository, so this runs outside `verify`.
 
 #![expect(clippy::print_stdout, clippy::print_stderr, reason = "a command-line tool reports by printing (RULES.md R-DEV-3)")]
 

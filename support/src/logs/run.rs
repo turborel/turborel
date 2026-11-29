@@ -6,9 +6,9 @@ use turborel::log::{Log, Lsn};
 
 use super::{all, record};
 
-/// The contract of `Log::append_run` (RULES.md D882): the records laid
+/// The contract of `Log::append_run` (RULES.md D882). The records laid
 /// end to end are appended in order, each at a position of its own past
-/// the one before, and read back as `append` of each would be; an empty
+/// the one before, and read back as `append` of each would be. An empty
 /// run appends none.
 pub(super) fn run_contract(log: &dyn Log) {
     let run: Vec<Vec<u8>> = (100..112).map(record).chain([record(3)]).collect();
@@ -22,12 +22,12 @@ pub(super) fn run_contract(log: &dyn Log) {
     bytes_contract(log, &at, &lens);
 }
 
-/// \[DESIGN\] RULES.md D1231: the bytes `log` tells between `positions`,
-/// of records of `lens` bytes appended in order and nothing else since:
-/// none backwards or from a position to itself; growing with the later
-/// position; and from the first to the end, the records' bytes, give or
-/// take what a log adds to each and the segments it counts as their size,
-/// never their number.
+/// \[DESIGN\] The bytes `log` tells between `positions` (RULES.md D1231),
+/// of records of `lens` bytes appended in order and nothing else since.
+/// It tells none backwards or from a position to itself, and more with the
+/// later position. From the first to the end it tells the records' bytes,
+/// give or take what a log adds to each and the segments it counts as
+/// their size, never their number.
 fn bytes_contract(log: &dyn Log, positions: &[Lsn], lens: &[usize]) {
     let (first, end) = (positions[0], log.end());
     assert_eq!((log.bytes_between(end, first), log.bytes_between(first, first)), (0, 0), "none backwards");

@@ -1,9 +1,10 @@
-//! The suites every log passes (RULES.md D25, D57, R-SAFE-3, R-TEST-10):
-//! the `Log` contract, and what a database writes to its log and gets back
-//! from it, through each kind of log a test names (`LogKind`). The core's
-//! integration tests run them for its built-in logs, including this file
-//! (`#[path]`) with `database.rs`; replication's for its replicated log, through
-//! this crate. Each suite is a function a test of each binary calls and states.
+//! The suites every log passes (RULES.md D25, D57, R-SAFE-3, R-TEST-10).
+//! They are the `Log` contract, and what a database writes to its log and
+//! gets back from it, through each kind of log a test names (`LogKind`).
+//! The core's integration tests run them for its built-in logs, including
+//! this file (`#[path]`) with `database.rs`. Replication's tests run them
+//! for its replicated log, through this crate. Each suite is a function a
+//! test of each binary calls and states.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -46,8 +47,9 @@ use turborel::value::{Decimal, Value};
 
 use crate::database::{LOCKING, LockingEngine, after_crash, count, crc32c, os, rows, setup, small_pool, sorted};
 
-/// A kind of log the suites run on: how a test makes one in a directory,
-/// opens it again as after a restart, and keeps a database's log with it.
+/// A kind of log the suites run on. It says how a test makes one in a
+/// directory, opens it again as after a restart, and keeps a database's
+/// log with it.
 pub trait LogKind {
     /// A new log in `dir`.
     fn create(&self, dir: &Path) -> Arc<dyn Log>;
@@ -59,7 +61,7 @@ pub trait LogKind {
 }
 
 /// The built-in file log, of the options it is made with, its checksum
-/// CRC-32C; a database's own, of the directory's `log/`.
+/// CRC-32C. It is a database's own log, of the directory's `log/`.
 pub struct BuiltIn(pub FileLogOptions);
 
 impl LogKind for BuiltIn {
@@ -74,7 +76,8 @@ impl LogKind for BuiltIn {
     }
 }
 
-/// Record `n`: different lengths, some longer than a segment's share.
+/// Record `n`. Records are of different lengths, some longer than a
+/// segment's share.
 pub fn record(n: usize) -> Vec<u8> {
     format!("record {n}: {}", "x".repeat(n * 37 % 700)).into_bytes()
 }
@@ -84,13 +87,14 @@ pub fn all(log: &dyn Log, from: Lsn) -> Vec<(Lsn, Vec<u8>)> {
     log.read_from(from).collect::<Result<Vec<_>>>().unwrap()
 }
 
-/// The contract every log keeps: positions increase with appends that do
-/// not overlap; `read_from` yields exactly what was appended, in order,
-/// from any position given, or one record at a position; `sync` accepts
-/// the positions given and refuses others; `truncate_before` never removes
-/// a record at or after its position, and a position it removed reads as
-/// no record, never a later one; records appended by threads at once are
-/// each read once, each thread's in the order it appended them.
+/// The contract every log keeps. Positions increase with appends that do
+/// not overlap. `read_from` yields exactly what was appended, in order,
+/// from any position given, and `read_at` one record at a position. `sync`
+/// accepts the positions given and refuses others. `truncate_before` never
+/// removes a record at or after its position, and a position it removed
+/// reads as no record, never a later one. Records appended by threads at
+/// once are each read once, each thread's in the order it appended them.
+/// The contract of runs of records follows (`run.rs`).
 pub fn contract(log: &dyn Log) {
     let start = log.end();
     assert!(all(log, Lsn(0)).is_empty() && all(log, start).is_empty(), "a new log is empty");
@@ -164,9 +168,9 @@ pub fn records_go_through(kind: &dyn LogKind, dir: &Path) {
     assert_eq!(read, records.iter().map(Record::encode).collect::<Vec<_>>());
 }
 
-/// A log over another, `inner`, that records which positions were synced,
+/// A log over another, `inner`, that records which positions were synced
 /// and the durabilities it is told (`Log::set_durability`), passed on to
-/// `inner`; and fails its appends or syncs while told to.
+/// `inner`. It fails its appends or syncs while told to.
 pub struct Watched {
     /// The log it watches.
     pub inner: Arc<dyn Log>,
@@ -234,7 +238,7 @@ impl Log for Watched {
     }
     fn append_all(&self, records: &[Vec<u8>]) -> Result<Vec<Lsn>> {
         if self.fail_appends.load(Ordering::SeqCst) || self.appends_left.lock().unwrap().is_some() {
-            // Failing part way, as `append` of each fails.
+            // The run fails part way, as `append` of each fails.
             return records.iter().map(|record| self.append(record)).collect();
         }
         self.runs.lock().unwrap().push(records.len());
@@ -275,7 +279,7 @@ pub fn logged(log: Arc<dyn Log>) -> (Database, Arc<Watched>) {
 /// A transaction's inserts, updates and deletes, logged to `log` with
 /// their row ids and images, then its commit record with its commit
 /// timestamp, all under its transaction id, in one run of records
-/// (RULES.md D470); COMMIT returns once the commit record is synced.
+/// (RULES.md D470). COMMIT returns once the commit record is synced.
 pub fn a_commit_is_its_record_made_durable(log: Arc<dyn Log>) {
     let (db, log) = logged(log);
     let s = db.session("APP");
@@ -298,9 +302,9 @@ pub fn a_commit_is_its_record_made_durable(log: Arc<dyn Log>) {
 }
 
 /// A session whose LOG.COMMIT_SYNC is OFF commits once its commit record is
-/// written to `log`, unsynced, its rows seen by others at once; the next
+/// written to `log`, unsynced, and others see its rows at once. The next
 /// commit of a session of ON syncs through its own record, and so the
-/// first's; the database's value is every session's that sets none; a
+/// first's. The database's value is every session's that sets none. A
 /// value not ON or OFF is refused. The log's own sync job
 /// (LOG.SYNC_AFTER_MS) is left to the program here.
 pub fn a_commit_need_not_wait_for_the_log(log: Arc<dyn Log>) {
@@ -330,8 +334,8 @@ pub fn a_commit_need_not_wait_for_the_log(log: Arc<dyn Log>) {
 }
 
 /// A rolled-back transaction whose changes were all held logs nothing to
-/// `log` (RULES.md D470); one whose changes a checkpoint wrote logs them,
-/// then an abort record; neither syncs; a transaction that changed nothing
+/// `log` (RULES.md D470). One whose changes a checkpoint wrote logs them,
+/// then an abort record. Neither syncs. A transaction that changed nothing
 /// logs nothing, and its commit syncs nothing.
 pub fn rollbacks_and_reads_are_logged_as_needed(log: Arc<dyn Log>) {
     let (db, log) = logged(log);
@@ -349,16 +353,16 @@ pub fn rollbacks_and_reads_are_logged_as_needed(log: Arc<dyn Log>) {
     assert!(log.synced.lock().unwrap().is_empty());
 }
 
-/// A statement that fails after changing rows is undone: its records,
-/// held, are dropped (RULES.md D470); changes rolled back to a savepoint
+/// A statement that fails after changing rows is undone, and its records,
+/// held, are dropped (RULES.md D470). Changes rolled back to a savepoint
 /// whose records were written, as a checkpoint writes them, are logged to
 /// `log` as undone from the first, so recovery does not replay what was
-/// cancelled; the transaction goes on and commits.
+/// cancelled. The transaction goes on and commits.
 pub fn a_failed_statement_is_logged_undone(log: Arc<dyn Log>) {
     let (db, log) = logged(log);
     let s = db.session("APP");
     s.run("INSERT INTO T (ID) VALUES (10)").unwrap();
-    // T.ID is UNIQUE: the row is inserted, found a duplicate, and undone.
+    // T.ID is UNIQUE, so the row is inserted, found a duplicate, and undone.
     assert_eq!(s.run("INSERT INTO T (ID) VALUES (10)").err().map(|e| e.code), Some(Code::Constraint));
     s.commit().unwrap();
     assert_eq!(kinds(&*log), ["Insert", "Commit"], "the undone statement's records dropped");
@@ -373,7 +377,7 @@ pub fn a_failed_statement_is_logged_undone(log: Arc<dyn Log>) {
 }
 
 /// A `<schema>` and an index are logged to `log`, and synced, before they
-/// are published; if the log cannot take them, they are refused and the
+/// are published. If the log cannot take them, they are refused and the
 /// definitions stay as they were.
 pub fn definitions_are_logged_before_they_are_published(log: Arc<dyn Log>) {
     let (db, log) = logged(log);
@@ -392,7 +396,7 @@ pub fn definitions_are_logged_before_they_are_published(log: Arc<dyn Log>) {
 }
 
 /// A committed transaction's records are in a log of `kind` in `dir` once
-/// COMMIT returns: the log opened anew holds its changes and its commit.
+/// COMMIT returns. The log opened anew holds its changes and its commit.
 pub fn a_log_holds_what_was_committed(kind: &dyn LogKind, dir: &Path) {
     let db = setup();
     db.set_log(kind.create(dir)).unwrap();
@@ -410,12 +414,12 @@ pub fn recovered(log: Arc<dyn Log>) -> (Database, RecoveryReport) {
 }
 
 /// After a crash, a database rebuilt from its log, of `kind` in `dir`,
-/// holds the committed transactions' rows and only those: not a
-/// rolled-back one's, not a failed statement's, not those of a transaction
-/// still open at the crash; its `<schema>`, index and UNIQUE constraint are
-/// back, the index rebuilt from the rows; new transactions take ids past
-/// the log's; and recovering again, from the log grown since, gives the
-/// same rows and the new ones.
+/// holds the committed transactions' rows and only those. It holds no
+/// rolled-back one's, no failed statement's, and none of a transaction
+/// still open at the crash. Its `<schema>`, index and UNIQUE constraint are
+/// back, the index rebuilt from the rows. New transactions take ids past
+/// the log's. Recovering again, from the log grown since, gives the same
+/// rows and the new ones.
 pub fn a_crashed_database_recovers_what_was_committed(kind: &dyn LogKind, dir: &Path) {
     let db = Database::new();
     db.set_log(kind.create(dir)).unwrap();
@@ -442,8 +446,8 @@ pub fn a_crashed_database_recovers_what_was_committed(kind: &dyn LogKind, dir: &
     let (back, report) = recovered(kind.open(dir));
     assert_eq!(sorted(&back.session("A"), "SELECT K, V FROM T"), expected);
     assert_eq!(expected, ["1,v1  ", "2,new ", "4,v4  ", "5,v5  "]);
-    // RULES.md D470: the rollback and the open transaction held their
-    // records, so neither reached the log.
+    // The rollback and the open transaction held their records, so neither
+    // reached the log (RULES.md D470).
     assert_eq!((report.definitions, report.committed, report.not_committed), (2, 3, 0));
     assert_eq!(rows(&back.session("A"), "SELECT K FROM T WHERE V = 'new'"), Ok(vec!["2".into()]), "the index works");
     let b = back.session("A");
@@ -457,8 +461,8 @@ pub fn a_crashed_database_recovers_what_was_committed(kind: &dyn LogKind, dir: &
 }
 
 /// The database in `dir`, its log kept as `kind` keeps it, opened with a
-/// small buffer pool, so pages are written back while it runs;
-/// `LockingEngine` registered first.
+/// small buffer pool, so pages are written back while it runs.
+/// `LockingEngine` is registered first.
 pub fn open_kept(kind: &dyn LogKind, dir: &Path) -> (Database, Opened) {
     let db = Database::new();
     db.register_engine(Box::new(LockingEngine)).unwrap();
@@ -470,8 +474,8 @@ pub fn open_kept(kind: &dyn LogKind, dir: &Path) -> (Database, Opened) {
     (db, opened)
 }
 
-/// Schema APP: T in the row store, with a UNIQUE key, a B-link index and a
-/// hash index; L in `LockingEngine`, whose tables keep nothing.
+/// Schema APP. T is in the row store, with a UNIQUE key, a B-link index and
+/// a hash index. L is in `LockingEngine`, whose tables keep nothing on disk.
 pub fn define_kept(db: &Database) {
     db.place_table("APP.L", LOCKING).unwrap();
     db.schema(
@@ -484,8 +488,8 @@ pub fn define_kept(db: &Database) {
     db.create_index("T_AMT", "APP.T", &["AMT"], "hash").unwrap();
 }
 
-/// 3,000 rows of T and 10 of L, committed; some updated and deleted; a
-/// transaction rolled back, and a later one changing the same row.
+/// 3,000 rows of T and 10 of L, committed, some then updated and deleted.
+/// A transaction is rolled back, and a later one changes the same row.
 pub fn fill_kept(db: &Database) {
     let s = db.session("APP");
     for k in 0..3_000 {
@@ -521,10 +525,11 @@ pub fn answers(db: &Database) -> Vec<std::result::Result<Vec<String>, Code>> {
 }
 
 /// A database in `dir`, its log of `kind`, closed cleanly and opened again
-/// is reopened in place: its rows, its B-link index (used by the planner),
-/// its hash index, its UNIQUE constraint, and a table of an engine that
-/// keeps nothing, replayed from the log; new rows go on with new ids, and
-/// it closes and reopens again; a closed database refuses every call.
+/// is reopened in place. Its rows, its B-link index (used by the planner),
+/// its hash index and its UNIQUE constraint are back, and a table of an
+/// engine that keeps nothing on disk is replayed from the log. New rows go
+/// on with new ids, and it closes and reopens again. A closed database
+/// refuses every call.
 pub fn a_closed_database_reopens_in_place(kind: &dyn LogKind, dir: &Path) {
     let (db, opened) = open_kept(kind, dir);
     assert_eq!(opened, Opened::Created);
@@ -562,10 +567,10 @@ pub fn a_closed_database_reopens_in_place(kind: &dyn LogKind, dir: &Path) {
 }
 
 /// A database in `dir`, its log of `kind`, that stops without closing is
-/// recovered from its log: what was committed, a row a rolled-back
-/// transaction changed and a later one committed holding the later value,
-/// and nothing of a transaction open when it stopped; then it closes and
-/// reopens in place.
+/// recovered from its log. It holds what was committed, and a row a
+/// rolled-back transaction changed and a later one committed holds the
+/// later value. It holds nothing of a transaction open when it stopped.
+/// Then it closes and reopens in place.
 pub fn a_database_not_closed_is_recovered(kind: &dyn LogKind, dir: &Path) {
     let (crashed, _) = open_kept(kind, dir);
     define_kept(&crashed);
