@@ -1,10 +1,10 @@
-//! \[EXTENSION\] `turboreld --dir PATH [--keys DIR] rekey` (RULES.md D48):
-//! the database's files written again in the formats STORAGE.ENCODINGS
-//! and STORAGE.CHECKSUM_KEY name now, on the database's directory while
-//! no server holds it (`Database::rekey`), at once rather than at the
-//! pace of its job `turborel-rekey`; then the database closed, which
-//! checkpoints it. Every file is then in those formats, so the operator
-//! may retire the keys and encodings named before.
+//! \[EXTENSION\] `turboreld --dir PATH [--keys DIR] rekey` (RULES.md D48).
+//! The database's files are written again in the formats
+//! STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name now (`Database::rekey`).
+//! It works on the database's directory while no server holds it, at once
+//! rather than at the pace of its job `turborel-rekey`. Then the database
+//! is closed, which checkpoints it. Every file is then in those formats,
+//! so the operator may retire the keys and encodings named before.
 
 use std::io::Write;
 
@@ -14,8 +14,9 @@ use crate::{Config, Store, within};
 ///
 /// # Errors
 ///
-/// What failed, for the operator: the database not kept in a directory,
-/// or held by a server; a key or encoding its files name not given.
+/// What failed, for the operator. The database may not be kept in a
+/// directory, or be held by a server, or a key or encoding its files name
+/// may not be given.
 pub fn run_rekey(config: &Config, out: &mut dyn Write) -> Result<(), String> {
     if config.store == Store::Memory {
         return Err("rekey works on a database kept in a directory: name it with --dir".into());

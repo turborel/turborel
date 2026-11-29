@@ -1,7 +1,8 @@
-//! State transfer (RULES.md D57) robustness: each request a fetch makes
-//! and each answer served, of the whole-files and the page-difference
-//! transfers, cut short at any byte, is refused as a malformed frame, and
-//! one of a part no transfer has is not answered or is refused.
+//! The robustness of state transfer (RULES.md D57). Each request a fetch
+//! makes and each answer served, of the whole-files and the
+//! page-difference transfers, cut short at any byte, is refused as a
+//! malformed frame. One of a part no transfer has is not answered or is
+//! refused.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,9 +15,9 @@ use turborel_replication::{Fetching, PageDifferences, ReplicaId, StateTransfer, 
 
 use crate::transfer::filled;
 
-/// The replica fetching.
+/// The replica serving, which a fetch begins from.
 const PRIMARY: ReplicaId = ReplicaId(1);
-/// The replica serving.
+/// The replica fetching, which the serving replica answers.
 const BACKUP: ReplicaId = ReplicaId(2);
 /// The place of a request's part, after its tag and its fetch's number.
 const ASKED_AT: usize = 9;
@@ -34,9 +35,9 @@ fn cut_short<T: std::fmt::Debug>(frame: &[u8], mut read: impl FnMut(&[u8]) -> tu
     }
 }
 
-/// `STEPS` steps of `fetch` from `serving`, out of `export`: each request
-/// and answer refused cut short, a request of no part not answered, and
-/// an answer of no part refused.
+/// `STEPS` steps of `fetch` from `serving`, out of `export`. Each request
+/// and answer is refused cut short. A request of no part is not answered,
+/// and an answer of no part is refused.
 fn each_step_refused_cut_short(fetch: &mut dyn Fetching, serving: &dyn StateTransfer, export: &mut dyn StateSource) {
     for _ in 0..STEPS {
         let Some(request) = fetch.request() else {
@@ -58,7 +59,7 @@ fn each_step_refused_cut_short(fetch: &mut dyn Fetching, serving: &dyn StateTran
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: the whole-files transfer
+/// Verifies: [DESIGN] RULES.md D57. Robustness. The whole-files transfer
 /// refuses a request or an answer cut short at any byte, of the manifest
 /// and of pieces alike, answers no request of a part it has not, and
 /// refuses an answer of one.
@@ -72,7 +73,7 @@ fn whole_files_frames_cut_short_are_refused() {
     each_step_refused_cut_short(&mut *fetch, &serving, &mut *export);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: the page-difference
+/// Verifies: [DESIGN] RULES.md D57. Robustness. The page-difference
 /// transfer refuses a request or an answer cut short at any byte, of the
 /// manifest, of summaries and of runs alike, answers no request of a part
 /// it has not, and refuses an answer of one.

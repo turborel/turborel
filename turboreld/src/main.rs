@@ -1,4 +1,4 @@
-//! `turboreld`, the turborel server's program: `turboreld --help`. All it
+//! `turboreld`, the turborel server's program (`turboreld --help`). All it
 //! does is in its library, where tests reach it.
 
 #![expect(clippy::print_stdout, clippy::print_stderr, reason = "a program tells its operator by printing (RULES.md R-DEV-3)")]
@@ -81,9 +81,10 @@ fn main() -> ExitCode {
     }
 }
 
-/// Where a password is read from: typed without its echo at a terminal,
-/// if one is taken (`takes_one`) and standard input is one (RULES.md D43);
-/// else standard input, as a program gives it.
+/// Where a password is read from. It is typed without its echo at a
+/// terminal, if one is taken (`takes_one`) and standard input is one
+/// (RULES.md D43).
+/// Else it is standard input, as a program gives it.
 fn password_input(takes_one: bool) -> Result<Box<dyn BufRead>, String> {
     if !(takes_one && std::io::stdin().is_terminal()) {
         return Ok(Box::new(std::io::stdin().lock()));

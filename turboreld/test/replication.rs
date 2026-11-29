@@ -1,11 +1,10 @@
-//! The program as a node of a replica group (RULES.md D57): three
-//! `turboreld`s on one machine, each its database's replica, linked over
-//! TCP with mutual TLS, each told the group is new by `--owner`; the
-//! first serves, the others hold what it commits; `--owner` makes the
-//! owner once a node serves; stopped, a
-//! backup takes over; run again, the first follows; its diagnostics tell
-//! its replica's life; a command on a replicated database's directory is
-//! refused.
+//! The program as a node of a replica group (RULES.md D57). Three
+//! `turboreld`s on one machine, each its database's replica, link over TCP
+//! with mutual TLS, each told the group is new by `--owner`. The first
+//! serves, and the others hold what it commits. `--owner` makes the owner
+//! once a node serves. With the first stopped, a backup takes over. Run
+//! again, the first follows. Its diagnostics tell its replica's life. A
+//! command on a replicated database's directory is refused.
 
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
@@ -51,8 +50,8 @@ fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_sup
     line.extend(set("REPLICATION.CA", pki.authority.display().to_string()));
     // Ticks slow enough that a backup under a test runner's load, three
     // programs on one machine, does not give its primary up for want of a
-    // heartbeat: a view change would move the service, and the owner,
-    // off the first node.
+    // heartbeat. A view change would move the service, and the owner, off
+    // the first node.
     line.extend(set("REPLICATION.TICK_MS", "50".into()));
     line.extend(["--log".to_owned(), scratch.path(&format!("node{me}.log")).display().to_string()]);
     line
@@ -74,8 +73,9 @@ fn connect(running: &Running, user: &str) -> connection::Connection<std::net::Tc
     connection::connect(at, user, &mut Trust).unwrap()
 }
 
-/// Runs `sql` at `running` as X until it is done: whether it was within
-/// `PATIENCE`; a node not serving refuses it meanwhile (SQLCODE -917).
+/// Runs `sql` at `running` as X until it is done, and says whether it was
+/// within `PATIENCE`. A node not serving refuses it meanwhile (SQLCODE
+/// -917).
 fn done_at(running: &Running, sql: &str) -> bool {
     eventually(|| {
         let mut c = connect(running, "X");
@@ -104,13 +104,13 @@ fn rows_at(running: &Running, user: &str, sql: &str) -> Vec<String> {
     found
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: three programs, each a member,
-/// each given `--owner` as the group is new, link over mutual TLS; the
-/// first serves, and `--owner` makes the owner once it does, once only;
-/// the rows it commits are read at the backups, which
-/// refuse writes; the owner sees INFORMATION_SCHEMA.REPLICAS; stopped, a
-/// backup serves the next view; run again, the first holds every row;
-/// the diagnostics log tells the replica's life; `user list` on a
+/// Verifies: [EXTENSION] RULES.md D57. Three programs, each a member, each
+/// given `--owner` as the group is new, link over mutual TLS. The first
+/// serves, and `--owner` makes the owner once it does. The rows it commits
+/// are read at the backups, which refuse writes. The owner sees
+/// INFORMATION_SCHEMA.REPLICAS. With the first stopped, a backup serves
+/// the next view. Run again, the first holds every row and is a backup.
+/// The diagnostics log tells the replica's life. `user list` on a
 /// replicated database's directory is refused.
 #[test]
 fn programs_replicate_a_database() {
@@ -120,7 +120,7 @@ fn programs_replicate_a_database() {
     let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
     drop(held);
     let lines: Vec<Vec<String>> = (1..=3).map(|me| line(&scratch, (me, &ports), &pki)).collect();
-    // A new group: each node is told so by `--owner`.
+    // A new group, each node told so by `--owner`.
     let with_owner = |l: &Vec<String>| {
         let mut config = served(l);
         config.owner = Some(turboreld::Owner { name: "OWNER".into(), password: Some("secret".into()) });
@@ -177,7 +177,7 @@ fn programs_replicate_a_database() {
 }
 
 /// Whether `sql` is done at `running` now, as X, in a transaction of its
-/// own connection kept open: a node serving takes it.
+/// own connection kept open. A node serving takes it.
 fn done_at_once(running: &Running, sql: &str) -> bool {
     let mut c = connect(running, "X");
     let outcome = c.query(sql);

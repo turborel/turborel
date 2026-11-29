@@ -1,7 +1,7 @@
-//! Log retention (RULES.md D57): a replica's log as a window, the records
-//! its database holds in its files let go, in VR, in the journal and in
-//! the driver; a replica behind what another retains asking for a state
-//! transfer, and installing one.
+//! Log retention (RULES.md D57). A replica's log is a window. The records
+//! its database holds in its files are let go, in VR, in the journal and
+//! in the driver. A replica behind what another retains asks for a state
+//! transfer, and installs one.
 
 use std::sync::Arc;
 
@@ -17,15 +17,14 @@ use crate::common::{config, ids, options, record, serving};
 const PRIMARY: ReplicaId = ReplicaId(1);
 const BACKUP: ReplicaId = ReplicaId(2);
 
-/// Verifies: [EXTENSION] RULES.md D57 (log retention): a backup told
+/// Verifies: [EXTENSION] RULES.md D57 (log retention). A backup told
 /// `Retain` lets the records through the position go, as far as they are
-/// committed, its journal told, and no further than its window begins;
-/// its standing names the window; a GETSTATE for a position before the
-/// window is answered NEEDSTATE, by which the asker has its driver fetch a
-/// state transfer, once for the GETSTATE it answers, serving no more
-/// meanwhile; the transfer installed at a
-/// position, its journal begins after it, its state is written, and it
-/// fetches the log after.
+/// committed, its journal told, and no further than its window begins. Its
+/// standing names the window. A GETSTATE for a position before the window
+/// is answered NEEDSTATE. By it the asker has its driver fetch a state
+/// transfer, once for the GETSTATE it answers, serving no more meanwhile.
+/// Once the transfer is installed at a position, its journal begins after
+/// it, its state is written, and it fetches the log after.
 #[test]
 fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     let mut group = serving(3);
@@ -42,7 +41,7 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     group.tick();
     group.settle();
     assert_eq!(group.step(BACKUP, Input::Retain(Lsn(99))), [Output::Retain { through: Lsn(5) }], "told the commit");
-    // The primary retains too: a backup asking for the log before its
+    // The primary retains too. A backup asking for the log before its
     // window is told it needs the state.
     group.step(PRIMARY, Input::Retain(Lsn(4)));
     let mut third = Vr::new(&config(3), ReplicaId(3), options()).unwrap();
@@ -61,8 +60,8 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     third.step(Input::Received { from: PRIMARY, frame: need.clone() }, &mut out);
     assert!(out.contains(&Output::FetchState { from: PRIMARY }), "{out:?}");
     assert_eq!(third.standing().status, Status::Transfer);
-    // The same NEEDSTATE again, the GETSTATE it answers no longer waited
-    // on: it moves the replica no more.
+    // The same NEEDSTATE comes again, the GETSTATE it answers no longer
+    // waited on. It moves the replica no more.
     let mut again = Vec::new();
     third.step(Input::Received { from: PRIMARY, frame: need }, &mut again);
     assert!(!again.contains(&Output::FetchState { from: PRIMARY }), "a NEEDSTATE answering no GETSTATE waited on: {again:?}");
@@ -74,11 +73,10 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
     assert_eq!((third.standing().first, third.standing().commit, third.standing().op), (Lsn(4), Lsn(4), Lsn(4)));
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 (log retention): a replica made
-/// again from a window stands at it, every record through it committed;
-/// one whose database, opened, holds less than its window begins at
-/// fetches the state of the primary of its view, or of another member if
-/// the primary is itself, delivering nothing meanwhile.
+/// Verifies: [EXTENSION] RULES.md D57 (log retention). A replica made
+/// again from a window stands at it, every record through it committed.
+/// One whose database holds less fetches the state instead, as
+/// `a_view_change_carries_windows` checks.
 #[test]
 fn a_replica_made_again_from_a_window_stands_at_it_or_fetches_state() {
     let again = Recovered {
@@ -110,13 +108,16 @@ fn commit_frame(commit: u64) -> Vec<u8> {
     bytes
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.2]: a view change with
-/// windows: the primary crashed and made again, its backups' DOVIEWCHANGE
-/// carry their windows, the new primary installs the chosen one after its
-/// own records before it, and its STARTVIEW carries its window, which a
-/// backup that let more go skips through its own; a backup whose
+/// Verifies: [EXTENSION] RULES.md D57 [VRR §4.2]. A view change with
+/// windows. The primary crashes and is made again. Its backups'
+/// DOVIEWCHANGE carry their windows. The new primary installs the chosen
+/// one after its own records before it. Its STARTVIEW carries its window,
+/// which a backup that let more go skips through its own. A backup whose
 /// commit-number does not reach the primary's window asks for a state
-/// transfer instead of taking the view.
+/// transfer instead of taking the view. A replica whose database, opened,
+/// holds less than where its window begins fetches the state of the
+/// primary of its view, or of another member if the primary is itself,
+/// delivering nothing meanwhile.
 #[test]
 fn a_view_change_carries_windows() {
     let mut group = serving(3);
@@ -127,7 +128,7 @@ fn a_view_change_carries_windows() {
     for id in ids(3) {
         group.step(id, Input::Retain(Lsn(2)));
     }
-    // The third member let more go than the next primary's window: the
+    // The third member let more go than the next primary's window. The
     // window it is given begins before its own, and is skipped through it.
     group.step(ReplicaId(3), Input::Retain(Lsn(3)));
     group.crash(PRIMARY, usize::MAX);
@@ -144,7 +145,7 @@ fn a_view_change_carries_windows() {
     );
     // A replica of a window further back, made again, whose log reaches
     // the window but whose commit-number does not, cannot take the view
-    // from the STARTVIEW alone, the records between unverified: it asks
+    // from the STARTVIEW alone, the records between unverified. It asks
     // for the state.
     let behind = Recovered { state: Some(state0()), records: vec![record("r1"), record("x2"), record("x3")], ..Recovered::default() };
     let mut stale = Vr::restart(&config(3), PRIMARY, options(), behind, 1).unwrap();
@@ -157,9 +158,10 @@ fn a_view_change_carries_windows() {
     let mut out = Vec::new();
     stale.step(Input::Received { from: BACKUP, frame: start.expect("the STARTVIEW") }, &mut out);
     assert!(out.contains(&Output::FetchState { from: BACKUP }), "{out:?}");
-    // A replica whose database, opened, holds less than its window begins
-    // at fetches the state of the primary of its view first, or of another
-    // member if the primary is itself, delivering nothing meanwhile.
+    // A replica whose database, opened, holds less than where its window
+    // begins fetches the state of the primary of its view first. It fetches
+    // from another member if the primary is itself, and delivers nothing
+    // meanwhile.
     let window = || Recovered {
         state: Some(state0()),
         first: Lsn(5),
@@ -178,11 +180,11 @@ fn a_view_change_carries_windows() {
     assert!(of_primary.contains(&Output::FetchState { from: BACKUP }), "{of_primary:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: a journal kept in a log lets the
-/// records through a position go: opened again, it holds the window, its
-/// records from the position after; one kept in a file log drops the
-/// segments before the first record kept, once the retention is durable;
-/// a retention past every record held leaves the journal empty, beginning
+/// Verifies: [EXTENSION] RULES.md D57. A journal kept in a log lets the
+/// records through a position go. Opened again, it holds the window, its
+/// records from the position after. One kept in a file log drops the
+/// segments before the first record kept, once the retention is durable.
+/// A retention past every record held leaves the journal empty, beginning
 /// after it.
 #[test]
 fn a_journal_lets_records_go_with_its_segments() {

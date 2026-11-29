@@ -1,8 +1,9 @@
 //! Replication served by host plug-ins (RULES.md D270 to D274) in the
-//! deterministic simulator: each replica's transport, journal, state
-//! transfer and consensus the crate's bridge over a stand-in program,
-//! killed at moments each seed chooses. A death fails its replica stop;
-//! the group must stay safe and converge as through any crash.
+//! deterministic simulator. Each replica's transport, journal, state
+//! transfer and consensus is the crate's bridge over a stand-in program,
+//! killed at moments each seed chooses. A death stops its replica, as a
+//! plug-in fails stop. The group must stay safe and converge as through any
+//! crash.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use turborel_test_support::replication::sim::{Part, Plan, Plugging, Report, simu
 
 use crate::common::make_vr;
 
-/// Seeds run of each plan, bounded so `verify` stays quick.
+/// The seeds run of each plan, bounded so `verify` stays quick.
 const SEEDS: Range<u64> = 0..40;
 const SEEDS_OF_TRANSFERS: Range<u64> = 0..20;
 
@@ -32,7 +33,7 @@ fn sweep(plan: &Plan, seeds: Range<u64>, plugging: Plugging) -> Vec<Report> {
     reports
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D271, D272, D273: a group whose
+/// Verifies: [EXTENSION] RULES.md D270, D271, D272, D273. A group whose
 /// every part a plug-in serves, no program dying, stays safe and
 /// converges as the built-in parts do, each call crossing the bridge.
 #[test]
@@ -41,18 +42,18 @@ fn a_group_served_by_plugins_converges() {
     assert!(reports.iter().all(|r| r.committed > 0 && r.plugin_kills == 0));
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D271, D272: programs of every part
-/// killed mid-call, before or after acting: each death fails its replica
-/// stop, and the group never diverges nor commits what a journal did not
-/// make durable, and converges once the deaths stop.
+/// Verifies: [EXTENSION] RULES.md D270, D271, D272. Programs of every part
+/// are killed mid-call, before or after acting. Each death stops its
+/// replica. The group never diverges nor commits what a journal did not
+/// make durable, and it converges once the deaths stop.
 #[test]
 fn plugins_killed_mid_call_fail_stop_and_the_group_converges() {
     let reports = sweep(&plans::three(), SEEDS, Plugging::all(1, 0));
     assert!(reports.iter().map(|r| r.plugin_kills).sum::<u64>() > 0, "no stand-in was killed");
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: a plug-in consensus killed while
-/// it changes views, and made again from its journal: the replicas agree
+/// Verifies: [EXTENSION] RULES.md D273. A plug-in consensus killed while
+/// it changes views is made again from its journal. The replicas agree
 /// on every committed record and converge.
 #[test]
 fn a_plugin_consensus_killed_mid_view_change_is_remade_and_agrees() {
@@ -62,8 +63,8 @@ fn a_plugin_consensus_killed_mid_view_change_is_remade_and_agrees() {
     assert!(reports.iter().any(|r| r.view > 0));
 }
 
-/// Verifies: [EXTENSION] RULES.md D272: state transfers through a plug-in
-/// killed mid-transfer: the fetch is begun again by the replica made
+/// Verifies: [EXTENSION] RULES.md D272. State transfers through a plug-in
+/// killed mid-transfer. The fetch is begun again by the replica made
 /// again, and nothing half fetched is installed.
 #[test]
 fn a_plugin_transfer_killed_mid_fetch_begins_again() {
@@ -73,10 +74,10 @@ fn a_plugin_transfer_killed_mid_fetch_begins_again() {
     assert!(reports.iter().map(|r| r.plugin_kills).sum::<u64>() > 0, "no transfer was killed");
 }
 
-/// Verifies: [EXTENSION] RULES.md D270: real databases whose replicas'
-/// parts plug-ins serve: each death halts the driver, which stops its node
+/// Verifies: [EXTENSION] RULES.md D270. Real databases whose replicas'
+/// parts plug-ins serve. Each death halts the driver, which stops its node
 /// (`Database::stop_node`), the replica crashing and made again from its
-/// files and journal; every backup ends holding what the primary holds.
+/// files and journal. Every backup ends holding what the primary holds.
 #[test]
 fn real_databases_stop_their_node_as_a_plugin_dies() {
     let make: Make = Arc::new(make_vr);

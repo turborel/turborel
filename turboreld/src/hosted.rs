@@ -1,7 +1,7 @@
 //! The keyrings and host plug-ins of `turboreld` (RULES.md D26, D229,
-//! D252): the keys of `--keys`, or a host plug-in's keyring once PLUGINS.HOST
-//! starts one; the host plug-ins started before the database opens; and
-//! the server stopped when one fails.
+//! D252). The keys are those of `--keys`, or a host plug-in's keyring once
+//! PLUGINS.HOST starts one. The host plug-ins are started before the
+//! database opens, and the server is stopped when one fails.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -17,8 +17,9 @@ use crate::{Config, config_file};
 /// The host plug-ins' keyrings, once they are started.
 pub(crate) type HostKeys = Arc<OnceLock<Vec<PluginKeys>>>;
 
-/// The keyring of `config`: a host plug-in's, once one is started, else
-/// the keys of `--keys`, else none; and where the host plug-ins' go.
+/// The keyring of `config`, and where the host plug-ins' keyrings go. It
+/// is a host plug-in's, once one is started, else the keys of `--keys`,
+/// else none.
 ///
 /// # Errors
 ///
@@ -48,7 +49,7 @@ pub(crate) fn start(db: &Database, config: &Config, keys: &HostKeys, config_give
     db.start_host_plugins().map_err(|e| format!("cannot start the host plug-ins: {e}"))?;
     let rings = db.host_keyrings().map_err(|e| e.to_string())?;
     if !rings.is_empty() {
-        // Set once: the program starts its host plug-ins once.
+        // Set once, as the program starts its host plug-ins once.
         drop(keys.set(rings));
     }
     Ok(())
@@ -77,8 +78,8 @@ pub(crate) fn noted(db: &Database, path: &Path, open: bool) -> Result<Noted, Str
     db.note_file(path, open).map_err(|e| format!("cannot note {}: {e}", path.display()))
 }
 
-/// The keyring encryption reads: the first host plug-in's, if one was
-/// started, else the server's own.
+/// The keyring encryption reads. It is the first host plug-in's, if one
+/// was started, else the server's own.
 struct Keys {
     hosted: HostKeys,
     own: Arc<dyn Keyring>,
@@ -113,8 +114,8 @@ impl Keyring for NotedKeys {
     }
 }
 
-/// The keyring of a server given no `--keys`: it has none, and says how
-/// to give them.
+/// The keyring of a server given no `--keys`. It has none, and says how to
+/// give them.
 struct NoKeys;
 
 impl Keyring for NoKeys {

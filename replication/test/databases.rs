@@ -1,10 +1,10 @@
-//! Real databases in the deterministic simulator (RULES.md D57): each VR
-//! replica has the crate's driver over a turborel database kept in files,
-//! which follows its replica's log through the core's `Standby` seam,
-//! serves SQL while its replica is primary, is opened again in place once
-//! deposed, and from its last checkpoint once crashed. After runs of
-//! faults at random, every backup must hold what the primary holds; and a
-//! backup promoted by a view change serves.
+//! Real databases in the deterministic simulator (RULES.md D57). Each VR
+//! replica has the crate's driver over a turborel database kept in files.
+//! The database follows its replica's log through the core's `Standby`
+//! seam, and serves SQL while its replica is primary. It is opened again in
+//! place once deposed, and from its last checkpoint once crashed. After
+//! runs of faults at random, every backup must hold what the primary holds.
+//! A backup promoted by a view change serves.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use turborel_test_support::replication::sim::{DatabaseReport, Faults, Plan, Repl
 
 use crate::common::make_vr;
 
-/// Seeds run: bounded, as each replica's database is a real one.
+/// The seeds run. They are bounded, as each replica's database is a real one.
 const SEEDS: Range<u64> = 0..40;
 
 /// A run with no fault at all, long enough never to end in a test.
@@ -38,18 +38,19 @@ fn calm_plan() -> Plan {
     Plan { replicas: 3, spares: 0, faulty: 0, calm: 1_u64 << 40, append: 0, tick_moments: 5, retain_bytes: u64::MAX, faults }
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] [VRR §4.2] in groups of three
-/// replicas each keeping a real database driven by the crate's driver,
-/// through frames delayed, lost, duplicated and reordered, partitions,
-/// crashes and failing disks, while the primary's database runs
-/// transactions spanning moments and the databases take checkpoints:
-/// after the calm, every backup holds the committed log and what the
-/// primary holds, the same rows, index entries and Information Schema;
-/// and the faults were met: commits in doubt, transactions left open by a
-/// primary stopped, backups promoted, checkpoints of following databases,
-/// databases opened again from their files after a crash, which lost the
-/// writes not synced, journals lost and recovered, state transfers, and
-/// reads served by backups, each holding its snapshot a while.
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] [VRR §4.2]. Groups of three
+/// replicas each keep a real database driven by the crate's driver. They
+/// meet frames delayed, lost, duplicated and reordered, partitions,
+/// crashes and failing disks. Meanwhile the primary's database runs
+/// transactions spanning moments, and the databases take checkpoints.
+/// After the calm, every backup holds the committed log and what the
+/// primary holds, the same rows, index entries and Information Schema.
+/// The faults were met. They are commits in doubt, transactions left open
+/// by a primary stopped, backups promoted, and checkpoints of following
+/// databases. They are databases opened again from their files after a
+/// crash, which lost the writes not synced, and journals lost and
+/// recovered. They are state transfers, and reads served by backups, each
+/// holding its snapshot a while.
 #[test]
 fn backups_hold_what_the_primary_holds() {
     let make: Make = Arc::new(make_vr);
@@ -73,7 +74,7 @@ fn backups_hold_what_the_primary_holds() {
     assert!(lost > 0 && transferred > 0 && read > 0, "journals lost, transfers and backup reads hardly met: {lost} {transferred} {read}");
 }
 
-/// Verifies: [DESIGN] RULES.md D57, R-TEST-5 a run of real databases is
+/// Verifies: [DESIGN] RULES.md D57, R-TEST-5. A run of real databases is
 /// made again exactly from its seed.
 #[test]
 fn a_seed_makes_its_run_of_databases_again() {
@@ -82,11 +83,11 @@ fn a_seed_makes_its_run_of_databases_again() {
     assert_eq!(simulate_databases(3, &plans::databases(), &make).unwrap(), first);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2] a view change promoting a
-/// backup: the primary's database commits rows and leaves a transaction
-/// open, whose records its backups are given; the primary crashes; a
-/// backup's replica is the next view's primary, and its database, promoted,
-/// has ended the transaction left open and serves: it commits a row, which
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2]. A view change promoting a
+/// backup. The primary's database commits rows and leaves a transaction
+/// open, whose records its backups are given. The primary crashes. A
+/// backup's replica is the next view's primary. Its database, promoted,
+/// has ended the transaction left open and serves. It commits a row, which
 /// the other replicas' databases, the crashed one made again among them,
 /// then hold, as they hold all it holds.
 #[test]
@@ -121,10 +122,10 @@ fn a_promoted_backup_serves() {
     assert_eq!(rows(&group.database(0).unwrap().session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2", "4"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D74, D57: a CHECK calling a geometry
+/// Verifies: [EXTENSION] RULES.md D74, D57. A CHECK calling a geometry
 /// routine, made on the primary by a session whose SQL.FUNCTION_CALLS is
 /// ON while the database's is OFF, is replayed by each backup and bound
-/// again there as made; promoted by a view change, a backup checks it in
+/// again there as made. Promoted by a view change, a backup checks it in
 /// sessions that take no such call themselves.
 #[test]
 fn a_promoted_backup_checks_a_geometry_check() {
