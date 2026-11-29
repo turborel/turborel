@@ -46,8 +46,8 @@ pub use chain::{
 };
 use graph::{Graph, Store};
 pub use keep::{SAMPLE_MOST, sample};
-pub use log::{MEMORY_STEP, grow};
-pub use measure::{Codec, DistanceFn, Metric, NormedFn, Probe, Quantizer, SQ8, Sq8};
+pub use log::grow;
+pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
 pub use query::{Exact, Filter, RERANK_FACTOR, Search, finish};
 pub use view::TRIES;
 
