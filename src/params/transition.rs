@@ -197,11 +197,8 @@ impl Params {
     /// or it is a generated column.
     pub(crate) fn check_transition(&self, name: &str) -> Result<()> {
         let Some(transitions) = self.transitions.as_ref().filter(|t| t.assigns) else { return Err(no_column(name)) };
-        match transitions.columns.iter().find(|c| c.name == name) {
-            None => Err(no_column(name)),
-            Some(c) if c.generation().is_some() => Err(generated_column(name)),
-            Some(_) => Ok(()),
-        }
+        let Some(column) = transitions.columns.iter().find(|c| c.name == name) else { return Err(no_column(name)) };
+        if column.generation().is_some() { Err(generated_column(name)) } else { Ok(()) }
     }
 
     /// [ISO/IEC 9075-2:2023 §9.2] Stores `value` in column `name` of the

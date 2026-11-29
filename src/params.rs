@@ -164,7 +164,8 @@ impl Params {
     pub(crate) fn validate(&self) -> Result<()> {
         for (i, p) in self.list.iter().enumerate() {
             let toks = lex(&p.name).map_err(|_| api(format!("[X3.135-1986 §5.4] parameter name {:?} is not an <identifier>", p.name)))?;
-            if !matches!(&toks[..], [t, _] if matches!(t.tok, Tok::Identifier(_))) {
+            let identifier = toks.len() == 2 && toks.first().is_some_and(|t| matches!(t.tok, Tok::Identifier(_)));
+            if !identifier {
                 return Err(api(format!("[X3.135-1986 §5.4] parameter name {:?} is not an <identifier>", p.name)));
             }
             if self.list.iter().take(i).any(|q| q.name == p.name) {
@@ -185,13 +186,13 @@ impl Params {
     /// [X3.135-1986 §5.6 SR2] An indicator parameter is exact numeric with
     /// scale 0.
     pub(crate) fn check_indicator(&self, name: &str) -> Result<()> {
-        match self.get(name).map(|p| p.data_type.clone()) {
-            Some(DataType::Exact { scale: 0, .. }) => Ok(()),
-            _ => Err(SqlError::new(
-                Code::SyntaxRule,
-                format!("[X3.135-1986 §5.6 SR2] indicator parameter {name} must be exact numeric with scale 0"),
-            )),
+        if matches!(self.get(name).map(|p| &p.data_type), Some(DataType::Exact { scale: 0, .. })) {
+            return Ok(());
         }
+        Err(SqlError::new(
+            Code::SyntaxRule,
+            format!("[X3.135-1986 §5.6 SR2] indicator parameter {name} must be exact numeric with scale 0"),
+        ))
     }
 
     /// [X3.135-1986 §5.6 GR1] The value specified by a `<parameter
