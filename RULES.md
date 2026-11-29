@@ -20506,224 +20506,241 @@ as it goes.
 #### D1140. A value out of line of an entry a freeze takes out is freed only once no read may still fetch it
 
 A freeze takes the tree's entries of the rows it froze out once no
-reader holds a directory from before their group (D31), and it freed
-each entry's values kept out of line at once. A read does not fetch
-such a value under the leaf's latch (D869). It copies the entry out and
-fetches the value after. A scan that took the new directory before the
-group's shadow bits were settled reads the tree over the group's range
-whole (D1100), and a read by row id reads the tree before any group,
-holding no directory at all. Either could copy an entry, the freeze
-then take it out and free its value's page, and the read fetch a page
-freed, or one a later row had taken. A scan by batch after a large load
-then failed with a page not allocated.
+reader holds a directory from before their group (D31). A read does not
+fetch a value kept out of line under the leaf's latch (D869). It copies
+the entry out and fetches the value after. Two reads hold no such
+directory. A scan that took the new directory before the group's
+shadow bits were settled reads the tree over the group's range whole
+(D1100). A read by row id reads the tree before any group, holding no
+directory at all. Either could copy an entry, the freeze then take it
+out and free its value's page, and the read fetch a page freed, or one
+a later row had taken.
 
-The pages of the values of the entries taken out are now held, with the
+So the pages of the values of the entries taken out are held, with the
 directory that stood as they were taken out, and freed once no reader
 holds it (`free_unread`, `rows/frozen/freeze.rs`), in the order they
 were held. The directory is then put again as another of the same
-groups (`Directory::again`), so a read that begins after, which cannot
+groups (`Directory::again`). So a read that begins after, which cannot
 find the entries, holds up no free. A scan holds its directory as it is
 made. A read by row id, and the newest version UNIQUE reads, take the
 directory first and hold it until the values are fetched
 (`Frozen::pinned`). A table that has never frozen rows takes nothing,
-so its reads still share no word.
+so its reads share no word.
 
 #### D1141. A log record as long as the buffer reaches its segment after the bytes the buffer holds
 
-A segment's file is written through a buffer (D921), and a write as long
-as the buffer went to the file at once, leaving what the buffer held.
-That suits the zeros written ahead (D796), but a record so long went to
-the file past bytes the buffer still held. Under LOG.DURABILITY NONE
-nothing syncs the buffer, so a new segment's header could stay held while
-megabytes of long records reached the file behind it. A server killed for
-memory in a load into a column store left such a segment, its header
+A segment's file is written through a buffer (D921). A write as long as
+the buffer may go to the file at once, leaving what the buffer holds.
+That suits the zeros written ahead (D796). A record so long, though,
+would reach the file past bytes the buffer still held. Under
+LOG.DURABILITY NONE nothing syncs the buffer, so a new segment's header
+could stay held while long records reached the file behind it. A
+failure of the process would then leave a segment whose header is
 zeros, and the database could not be opened again.
 
-A write as long as the buffer now has what is held written first, unless
-it is all zeros, which may still go to the file alone
+So a write as long as the buffer has what is held written first,
+unless it is all zeros, which may go to the file alone
 (`log/file/buffered.rs`). The file then never holds a record past bytes
-held, so a failure of the process loses only the log's tail, which
+held. So a failure of the process loses only the log's tail, which
 recovery cuts as it cuts a torn end.
 
 #### D1142. Loads into a column store table at once each write their own groups, no lock taken alone
 
-A load into groups (D533) took the table's lock alone, and the table
-noted one transaction as its loader. A second load at once waited for
-the lock, or, if it began while the first was noted, wrote its rows
-through the tree. The first load's next batch then found rows past the
-last group and went to the tree as well. A client importing with six
-streams so wrote nearly every row through the tree, and the freeze then
-had them all to do.
+A load into groups (D533) by one transaction at a time would make a
+second load wait for the table's lock, or write its rows through the
+tree. The first load's next batch would then find rows past the last
+group and go to the tree as well. A client importing over several
+streams would so write nearly every row through the tree, and the
+freeze would then have them all to do.
 
-The table now notes every transaction loading it, and each writes its
+So the table notes every transaction loading it, and each writes its
 own groups (`frozen/stamped.rs`). A group takes its row ids as one run
 (`RowTable::next_ids`), so the groups of loads at once never share a
 range. A load that holds back no index takes no lock beyond its
-insert's (`db/write/bulk/load.rs`). A load that holds back an index still
+insert's (`db/write/bulk/load.rs`). A load that holds back an index
 takes the lock alone, since others' readers would miss its entries
 (D532). Each group is stamped with its transaction, undone with it and
-recovered as before. A row another transaction writes through the tree
+recovered with it. A row another transaction writes through the tree
 meanwhile lies between groups and is read as any row of the tree. The
 freeze takes rows past the last group only, so it stays in the tree.
+
 #### D1143. A clean close keeps the groups of every load committed, settled or not
 
-A group a load writes (D533) is stamped with its transaction, and keeps
+A group a load writes (D533) is stamped with its transaction. It keeps
 that stamp after the commit until the maintenance thread finds the
 commit before every snapshot. A directory stored meanwhile names the
 transaction as open, and opened again the table holds such a group
 apart for recovery to keep or drop. A database closed cleanly is
-reopened with no recovery, so nothing kept those groups, and a load's
-rows since its groups last settled were lost. A load whose groups had
-settled lost only its last batch, the group written after the last
-commit the maintenance thread saw.
+reopened with no recovery, so without more nothing would keep those
+groups.
 
-Reopened after a clean close to serve, each table now keeps every group
-held apart as committed (`db/recovery.rs`, `settle_closed_loads`). A
-clean close is taken with no transaction open, and a load rolled back
-takes its groups out of the directory, so each group stored is of a load
-that committed. A crash still leaves recovery to judge each group by
-the transactions it redoes, as before. A replica opened to follow keeps
-its groups apart, its loads being the primary's.
+So, reopened after a clean close to serve, each table keeps every
+group held apart as committed (`db/recovery/groups.rs`,
+`settle_closed_loads`). A clean close is taken with no transaction
+open, and a load rolled back takes its groups out of the directory. So
+each group stored is of a load that committed. After a crash recovery
+judges each group by the transactions it redoes. A replica opened to
+follow keeps its groups apart, its loads being the primary's.
 
 #### D1144. A chunk of a column is sized once, in the plan found as its values were fitted
 
-A group's column was cut into chunks one at a time (D31). Each chunk's
-values were added to a sizer until the next passed the page, the sizer
-asked after every value which encoding took fewest bytes. A new sizer
-then took the same values again to choose that encoding for the chunk.
-The width the column's values share was found again over the whole
-column for each chunk, and each value was copied twice before it was
-written. A load of wide rows spent most of its time there.
+A group's column is cut into chunks one at a time (D31). Each chunk's
+values are added to a sizer until the next passes the page, the sizer
+asked after every value which encoding takes fewest bytes. The plan
+found as the last value that fits was added is the plan a sizer of
+those values chooses. So it is kept and the chunk is written in it
+(`Fields::chunks`), with no second sizer taking the same values again.
 
-The plan found as the last value that fits was added is the plan a
-sizer of those values chooses, so it is kept and the chunk is written
-in it (`Fields::chunks`). The width is found once, as the fields are
-made. The sizer weighs each encoding as it finds it, keeping the first
-of the fewest bytes as before, with no list made, and keeps its
-dictionary's entries by XXH3. The fields are made of the values as they
-are, not of copies. Each chunk is the same, byte for byte.
+The width the column's values share is found once, as the fields are
+made, not again for each chunk. The sizer weighs each encoding as it
+finds it, keeping the first of the fewest bytes, with no list made, and
+keeps its dictionary's entries by XXH3. The fields are made of the
+values as they are, not of copies. Each chunk is the same, byte for
+byte, as a chunk sized afresh.
 
 #### D1145. A load sorts its group's rows by reference, none copied
 
 A load written straight to groups (D533) sorts each group's rows by
-COLUMNSTORE.ORDER before it writes them. It sorted copies of them, every
-value of every row copied, since the rows given are still logged and
-indexed after. Writing a group reads each row's values only, so the
-group is now written of the rows where they are, sorted by reference
-(`frozen/stamped.rs`); the freeze, which owns the rows it freezes,
-sorts them as before. The group written is the same.
+COLUMNSTORE.ORDER before it writes them. The rows given are still
+logged and indexed after, so they cannot be moved. Writing a group
+reads each row's values only. So the group is written of the rows where
+they are, sorted by reference (`frozen/stamped.rs`), with no value
+copied. The freeze, which owns the rows it freezes, sorts the rows
+themselves. The group written is the same either way.
 
 #### D1146. A load writes its groups to segments of its own, never through the buffer pool
 
-A load straight to groups (D533) wrote each group's pages through the
-buffer pool as dirty frames of the data file, and each checkpoint wrote
-them again by way of its shadow file. Several loads at once held most
-of the pool as dirty frames, the server's memory grew with them, and
-every byte was written three times. A load into a table of the column
-store of no index now writes each group it makes as an extent of a
-segment (`rows/frozen/extents.rs`). A segment is a block file of the
-database's `groups` directory, `g<table>-<n>`, and each loading stream
-takes one no other stream appends to, so its groups follow one another.
-The group is framed in memory as it is written, each page a block
-numbered by its offset within the extent, after a head block that names
-its rows, its length and a digest of the rest (`group/sink.rs`). The
-directory names a group by its segment, its offset and its length.
-The pool reads an extent's blocks as it reads any block file's, clean,
-and a scan reads ahead of it a megabyte at a time.
+A load straight to groups (D533) through the buffer pool would hold
+each group's pages as dirty frames of the data file, and each
+checkpoint would write them again by way of its shadow file. Several
+loads at once would hold most of the pool as dirty frames, and every
+byte would be written three times.
 
-A segment takes no more extents past 1 GiB. Below, it should hold some
-fifty of the largest groups, some 20 MB each; above, a segment is given
-back only whole, once no group stored names it, so its size bounds the
-space a table's dropped groups can hold.
+So a load into a table of the column store of no index writes each
+group it makes as an extent of a segment (`rows/frozen/extents.rs`). A
+segment is a block file of the database's `groups` directory,
+`g<table>-<n>`. Each loading stream takes one no other stream appends
+to, so its groups follow one another. The group is framed in memory as
+it is written, each page a block numbered by its offset within the
+extent, after a head block that names its rows, its length and a digest
+of the rest (`group/sink.rs`). The directory names a group by its
+segment, its offset and its length. The pool reads an extent's blocks
+as it reads any block file's, clean, and a scan reads ahead of it a
+megabyte at a time.
+
+A segment takes no more extents past 1 GiB (`SEGMENT_BYTES`). Below
+that it holds some fifty of the largest groups, some 20 MB each. A
+segment is given back only whole, once no group stored names it, so its
+size bounds the space a table's dropped groups can hold.
 
 The group is logged as one record, its extent the record's last field
 (GROUP_LOADED), in place of a record of its rows. So its bytes are
 written twice, to its segment and to the log. The log must carry them,
 since a standby and a recovery to a point in time from the archive have
 only the log to make the group from. The record is written from the
-extent's own buffer, which went to the segment, its head apart, so the
-group is copied for neither (`Txn::log_parts`). Recovery redoes a
-committed load's group by appending its extent to a segment of the
-table again, wherever it lands, as its pages are numbered within it; a
-table of no segments, of a database in memory following one on disk,
-writes the group again on pages. A group too large for one block of
-the log, past half its longest, goes to pages and is logged as rows.
+extent's own buffer, which went to the segment, its head apart. So the
+group is copied for neither (`Txn::log_parts`).
+
+Recovery redoes a committed load's group by appending its extent to a
+segment of the table again, wherever it lands, as its pages are
+numbered within it. A table of no segments, of a database in memory
+following one on disk, writes the group again on pages. A group too
+large for one block of the log, past half its longest, goes to pages
+and is logged as rows.
 
 A checkpoint syncs each segment appended to since the last before its
-batch is committed, then removes each segment no stored directory
+batch is committed. It then removes each segment no stored directory
 names, no stream holds and no reader still reads. Opened, a table cuts
 each segment it names to the end of the last group named in it, so a
-crash's torn extent and the groups no checkpoint named are gone, and
-removes its other segments; recovery appends the committed ones again
-from the log. A dropped table's segments go once a checkpoint after the
-drop is committed. An export and a backup carry the segments as files
-of the database.
+crash's torn extent and the groups no checkpoint named are gone. It
+removes its other segments, and recovery appends the committed ones
+again from the log. A dropped table's segments go once a checkpoint
+after the drop is committed. An export and a backup carry the segments
+as files of the database.
 
 A table with an index keeps its groups on pages and logs its rows, so
-recovery takes back its index entries from the rows' images as before.
-The row store and a write of a single row are untouched. The store's
-format is new and its versions stay 1, so data loaded before must be
-loaded again.
+recovery takes back its index entries from the rows' images. The row
+store and a write of a single row are not touched. Formats stay 1.
 
 #### D1147. A load into a table that qualifies for extents goes to groups unless told otherwise
 
-COLUMNSTORE.LOAD was TREE unless set, so a load into the column store
-went through the table's tree and was written again as it froze, and
-then by the checkpoints, unless the table asked for GROUPS. It is now
-DEFAULT unless set. A load (D532) under DEFAULT goes straight to groups
-(D533), as extents of segments (D1146), if its table qualifies for
-them: no index, no constraint but NOT NULL (and, since D1148, CHECKs
-that read no other table), and no column of a large object; a table a trigger, a foreign key or an assertion reads loads
-none at all, as before. Any other table, and every write that is no
-load, a single row's INSERT or a few rows', goes to the tree. TREE and
-GROUPS set stay what they were, either way. Where a load's rows land
-changes no result of any statement, only how often they are written.
+COLUMNSTORE.LOAD takes DEFAULT, TREE or GROUPS, and is DEFAULT unless
+set. A load (D532) under DEFAULT goes straight to groups (D533), as
+extents of segments (D1146), if its table qualifies for them. A table
+qualifies if all of these hold:
+
+- it has no index;
+- it has no constraint but NOT NULL and CHECKs that read no other table
+  (D1148);
+- it has no column of a large object.
+
+A table a trigger, a foreign key or an assertion reads takes no load
+at all (D532). Any other table, and every write that is no load, a
+single row's INSERT or a few rows', goes to the tree. TREE sends every
+load through the table's tree, to be written again as it freezes and
+then by the checkpoints. GROUPS sends a
+load to groups whether or not the table qualifies for extents. Where a load's rows land changes no result of any statement,
+only how often they are written.
 
 #### D1148. A load given by column is parsed into each column's type and written as a group with no row of values
 
-A bulk copy sent each row as values of text, which the server cast one
-cell at a time, gathered as rows, and then took apart again by column
-to write the group. Most of a load's time went to making, casting,
-copying and freeing values that the group never keeps. A copy may now
-send its rows by column as text (the `columns` capability). The server
-parses each column straight into its type, writing each value as its
-type writes it in a record, end to end, and the group is written from
-those columns, its chunks from their records as they are, its zones,
-filters and sketches read from them, and its rows sorted by position.
-No row of values is made.
+A bulk copy of rows of values of text would have the server cast them
+one cell at a time, gather them as rows, and then take them apart again
+by column to write the group. Most of a load's time would go to making,
+casting, copying and freeing values that the group never keeps.
+
+So a copy may send its rows by column as text (the `columns`
+capability). The server parses each column straight into its type,
+writing each value as its type writes it in a record, end to end. The
+group is written from those columns. Its chunks are made from their
+records as they are, its zones, filters and sketches read from them,
+and its rows sorted by position. No row of values is made.
 
 The rows go so only where nothing they need is given a row alone. That
-is an INSERT into a base table, through no view WITH CHECK OPTION, of no
-identity, generated or self-referencing column; rows checked as they go
-in, so no trigger, deferred constraint or assertion reads the table; a
-table that qualifies for extents (D1147), or since D1235 one of keys and
-indexes, whose load writes groups; and columns of numbers, character strings, datetimes and truth values. A
-column the copy does not name takes its default, the same for each
+is, all of these hold:
+
+- the statement is an INSERT into a base table, through no view WITH
+  CHECK OPTION;
+- the table has no identity, generated or self-referencing column;
+- the rows are checked as they go in, so no trigger, deferred
+  constraint or assertion reads the table;
+- the table qualifies for extents (D1147), or is one of keys and
+  indexes whose load writes groups (D1235);
+- the columns are of numbers, character strings, datetimes and truth
+  values.
+
+A column the copy does not name takes its default, the same for each
 row. A NOT NULL constraint is checked by its column's nulls, and a
-CHECK by the columns it reads alone. A CHECK that reads no other table
-no longer keeps a table from qualifying for extents, since it is
+CHECK by the columns it reads alone. So a CHECK that reads no other
+table does not keep a table from qualifying for extents, since it is
 checked as the rows go in either way.
 
 A cell is parsed straight to its record only where the result is sure
-to be the record of the value the cast of its text gives; any other
-cell (one with spaces, an exponent, more digits than the scale or a
-form not plainly its type's) is cast as a value given is. A cast that
-warns, a cell that is no value of its type, or a row that breaks a
-constraint fails the execution, and the copy then inserts those rows
-as rows, one at a time, which names the row and the rule as before.
-Where a load's rows go by column changes no result of any statement.
+to be the record of the value the cast of its text gives. Any other
+cell is cast as a value given is. That is one with spaces, an exponent,
+more digits than the scale, or a form not plainly its type's. A cast
+that warns, a cell that is no value of its type, or a row that breaks a
+constraint fails the execution. The copy then inserts those rows as
+rows, one at a time, which names the row and the rule. Whether a load's
+rows go by column changes no result of any statement.
 
 With `columns`, granted with `copy`, CopyColumns sends a batch of a
 copy's rows by column as text. It holds the count of rows, then of each
 column a bit for each row set where its cell is null, where each cell's
 text ends, and the cells' UTF-8 end to end. A cell is a field's text as
-the file holds it, its quotes taken off, so it is what CopyData would
+the file holds it, its quotes taken off. So it is what CopyData would
 carry as a character string, and a null what it would carry as null. A
-frame is checked whole before anything takes it, with a byte of null
-bits for each eight rows and no bit past the last, an end for each row,
-ends that never fall, a null's end where the cell before it ends, the
-last end the text's length, and a column for a frame of rows, so a
-false count cannot make the server hold more than it was sent.
+frame is checked whole before anything takes it. It must have the
+following:
+
+- a byte of null bits for each eight rows and no bit past the last;
+- an end for each row;
+- ends that never fall;
+- a null's end where the cell before it ends;
+- the last end the text's length;
+- a column for a frame of rows.
+
+So a false count cannot make the server hold more than it was sent.
 
 The client library's import goes by column where `columns` is granted,
 no bad row is to be skipped, no column is a large object's or a binary
@@ -20736,26 +20753,29 @@ into octets before it sends them (D976).
 
 `--jobs N` imports one file over N connections at once. The file is
 split into N contiguous ranges of bytes of about equal size, each
-beginning just after a line break, the first after the header, and each
+beginning just after a line break, the first after the header. Each
 job imports its range on a connection of its own. Contiguous ranges
 keep each job's records a run of the file's, so its groups hold
 neighbouring rows, as rows striped across jobs would not. Splitting
 reads only the header and, from each range's share of the bytes, up to
-the next line break, so the jobs begin at once: a pass over the file
-before them, even on a thread a range, made the built-in import slower
-than as many split streams. Of CSV, each range's quotes are counted
-side by side, on a thread a range, beside the jobs; a range begins
-within a quoted field just when the quotes before it are odd in number
-[RFC 4180 §2 rules 5-7]. A batch commits as its last record is read, so
-each job reads that record of its first batch, or the end of a batch of
-all, only once the count is told: a range found to begin within a
-quoted field is found before any row is committed, and the import is
-refused saying to use one job, its jobs' failures not told. The lines
-and records before a range are counted only when a job tells a record,
-so it is told by its place in the whole file. Standard input and any
-file that is not a regular one cannot be read in ranges, and are
-refused. The rows said are every job's, and a job that fails stops the
-others at their next record. Each job's connection is proved by the
+the next line break. So the jobs begin at once. A pass over the file
+before them, even on a thread a range, would delay every job by a read
+of the whole file.
+
+Of CSV, each range's quotes are counted side by side, on a thread a
+range, beside the jobs. A range begins within a quoted field just when
+the quotes before it are odd in number [RFC 4180 §2 rules 5-7]. A batch
+commits as its last record is read. So each job reads that record of
+its first batch, or the end of a batch of all, only once the count is
+told. A range found to begin within a quoted field is then found before
+any row is committed, and the import is refused saying to use one job,
+its jobs' failures not told.
+
+The lines and records before a range are counted only when a job tells
+a record, so it is told by its place in the whole file. Standard input
+and any file that is not a regular one cannot be read in ranges, and
+are refused. The rows said are every job's, and a job that fails stops
+the others at their next record. Each job's connection is proved by the
 password typed for the first, not asked for again. Ctrl-C cancels each
 job's statement and stops each at its next record, and the import is
 told once.
@@ -20763,60 +20783,67 @@ told once.
 #### D1149. A load's group held in memory is charged to the budget until it is logged
 
 A group a load writes to a segment (D1146) is framed whole in memory,
-some 20 MB of a wide table's 65,536 rows, and held until its record is
-in the log. Its bytes are charged to the budget of the work areas from
-when it is framed until its record is written, and the load fails with
-SQLCODE -918 if the budget cannot hold them, as a work area's grant
-does (D38). So the memory of loads at once is bounded by one group in
-flight a stream, and is seen by the budget. The rows of the batch each
-group is made of are held as the statement's held rows, which spill
-within their own grant as before.
+some 20 MB of a wide table's 65,536 rows (`DEFAULT_GROUP_ROWS`), and
+held until its record is in the log. Its bytes are charged to the
+budget of the work areas from when it is framed until its record is
+written. The load fails with SQLCODE -918 if the budget cannot hold
+them, as a work area's grant does (D38). So the memory of loads at once
+is bounded by one group in flight a stream, and is seen by the budget.
+The rows of the batch each group is made of are held as the statement's
+held rows, which spill within their own grant.
 
 #### D1150. A morsel's rows are made as they are read and charged to the part's grant as they are gathered
 
-A morsel's rows were taken through its pipeline's steps and gathered
-whole before the first was read, by every thread and for every morsel
-running ahead of the reader, three times the degree, and none of it was
-charged to the part's work grant (D38, D298). A join whose keys each
-match thousands of rows makes millions of rows of one morsel of 16,384,
-so a plan that joined two tables on a key of few values, as a plan made
-before any statistics may, grew the server past its memory budget until
-the kernel killed it. A morsel read row by row is now made a row at a
-time as it is asked for (`exec/parallel/rows.rs`). A probe's matches of
-a row are held as their built rows' numbers, each joined as it is read.
+A morsel's rows taken through its pipeline's steps and gathered whole
+before the first was read, by every thread and for every morsel running
+ahead of the reader, would be held outside the part's work grant (D38,
+D298). A join whose keys each match thousands of rows makes millions of
+rows of one morsel of 16,384 (`DEFAULT_MORSEL_ROWS`). So a plan that
+joined two tables on a key of few values, as a plan made before any
+statistics may, would grow the server past its memory budget.
+
+So a morsel read row by row is made a row at a time as it is asked for
+(`exec/parallel/rows.rs`). A probe's matches of a row are held as their
+built rows' numbers, each joined as it is read.
 
 What a thread gathers of a morsel is charged to the grant a batch's
-worth at a time, and stays charged until the reader has taken it, so the
+worth at a time. It stays charged until the reader has taken it, so the
 morsels running ahead are held within the grant too
 (`exec/parallel/charged.rs`). A morsel that outgrows the grant is given
 up and its charge given back. A stream's reader then reads the rest of
 that morsel's read as its thread left it, after the rows the thread
-gathered, a row or a batch at a time, holding none, while the threads go
-on with those after it. It never reads the morsel again, since a split's
+gathered, a row or a batch at a time, holding none. The threads go on
+with those after it. It never reads the morsel again, since a split's
 part is read once.
 
-An index scan's entries are taken by the morsel that reads them. A sort
-writes the rows its thread gathered and then the rest of that read to
-its runs, or the morsel's run if it outgrew the grant only once sorted;
-a window's or a set operation's partitions put its rows in their lists,
-which spill; a join's build gives way to the serial join, which
-partitions. A grouping's morsel is fed its rows as they are made and
-holds its groups alone. Every answer, and its order, is the one the plan
-gives alone.
+An index scan's entries are taken by the morsel that reads them. Each
+reader of a morsel that outgrew the grant holds it as follows:
+
+- a sort writes the rows its thread gathered and then the rest of that
+  read to its runs, or to the morsel's run if it outgrew the grant only
+  once sorted;
+- a window's or a set operation's partitions put its rows in their
+  lists, which spill;
+- a join's build gives way to the serial join, which partitions;
+- a grouping's morsel is fed its rows as they are made and holds its
+  groups alone.
+
+Every answer, and its order, is the one the plan gives alone.
 
 #### D1151. A probe of a table built for a pipeline's morsels makes its pairs a batch at a time
 
-A probe by batch of a table a pipeline's morsels share (D368) gave every
-pair of a left batch at once, its rows times their keys' rows, a list
-of batches held before the first was read. It now makes them as they
-are asked for (`exec/batch/joined/shared/probing.rs`), a batch of at
-most `BATCH_ROWS` pairs at a time, and keeps where it stopped, the left
-row and how many of its key's built rows it looked at, a run of a key's
-rows taken up again in one step. The pairs come in the order they did,
-those before an error first, then the error. A LEFT join's probe (D1076)
-is made so too, a row no built row matches paired with nulls, and a key
-of one column of integers is paired in its units (D1083), of a direct
-table taken up at its place among its key's rows.
+A probe by batch of a table a pipeline's morsels share (D368) makes its
+pairs as they are asked for (`exec/batch/joined/shared/probing.rs`), a
+batch of at most `BATCH_ROWS` pairs at a time. All the pairs of a left
+batch at once would be its rows times their keys' rows, a list of
+batches held before the first was read. The probe keeps where it
+stopped, the left row and how many of its key's built rows it looked
+at, and takes up a run of a key's rows again in one step. The pairs
+come in the order all at once would give them, those before an error
+first, then the error. A LEFT join's probe (D1076) is made so too, a row
+no built row matches paired with nulls. A key of one column of integers
+is paired in its units (D1083), and of a direct table it is taken up at
+its place among its key's rows.
 
 #### D1153. A stream's morsels ahead of its reader hold no more rows than they scan
 
