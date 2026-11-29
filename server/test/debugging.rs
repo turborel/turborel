@@ -195,9 +195,14 @@ fn a_debugger_drives_another_connections_procedure() {
     debugger.debug_break((Kind::Procedure, &p), 4, Some("X > 5")).unwrap();
     let call = running(target, "CALL P (4)");
     assert!(debugger.debug_wait(Some(NONE_COMES)).unwrap().is_none(), "its condition is false");
-    assert_eq!(call.join().unwrap().1, 0);
+    let (target, code) = call.join().unwrap();
+    assert_eq!(code, 0);
     assert_eq!(debugger.debug_breakpoints().unwrap().len(), 1);
     debugger.debug_detach().unwrap();
+    // The target lives until the debugger is done, since a target that
+    // ends detaches its debugger (D1030) and an earlier drop raced the
+    // debugger's last requests.
+    drop(target);
 }
 
 /// Verifies: [EXTENSION] RULES.md D1011, D1030: a target paused past
