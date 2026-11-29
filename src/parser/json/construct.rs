@@ -59,8 +59,8 @@ impl Parser {
     }
 
     /// Whether a constructor's ")" or `<JSON output clause>` is next, so it
-    /// has no member or element: RETURNING not followed as a name or a
-    /// value is, by VALUE, ":" or ",".
+    /// has no member or element. RETURNING begins the output clause unless
+    /// VALUE, ":", "," or ")" follows it, as they follow a name or a value.
     fn at_constructor_end(&self) -> bool {
         if self.is_delim(delim::RIGHT_PAREN) {
             return true;

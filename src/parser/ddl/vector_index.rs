@@ -30,18 +30,18 @@
 //! ```
 //!
 //! The organizations are the methods `hnsw`, `ivf`, `diskann` and
-//! `inverted`, DISK NEIGHBOR GRAPH the default. Each clause becomes an
-//! option of the method's group, its name the method's in upper case:
-//! DISTANCE its METRIC, TARGET ACCURACY its TARGET_ACCURACY, QUANTIZATION
-//! its QUANTIZER (INVERTED's QUANTIZATION), PQ(m) a QUANTIZER of PQ and a
-//! PQ_BYTES of m, RERANK its RERANK, and each parameter its own name, the
-//! PARAMETERS names for HNSW and IVF taken as theirs. In WITH, METRIC, TYPE,
-//! TARGET_ACCURACY, QUANTIZATION, RERANK, MAXDOP and ONLINE are the
-//! options' words, a name with a period an option as it is. LOCAL and
-//! GLOBAL choose nothing of a table that is not partitioned, as no table
-//! is; ONLINE nothing, as every build lets writers go on (RULES.md D34);
-//! PARALLEL and MAXDOP allow a build that many threads, and a build takes
-//! one.
+//! `inverted`. DISK NEIGHBOR GRAPH is the default. Each clause becomes an
+//! option of the method's group, named by the method in upper case.
+//! DISTANCE sets its METRIC, TARGET ACCURACY its TARGET_ACCURACY,
+//! QUANTIZATION its QUANTIZER (INVERTED's QUANTIZATION), and RERANK its
+//! RERANK. PQ(m) sets a QUANTIZER of PQ and a PQ_BYTES of m. Each parameter
+//! sets the option of its own name, and the PARAMETERS names of HNSW and
+//! IVF become those methods' own names (`option_of`). In WITH, METRIC,
+//! TYPE, TARGET_ACCURACY, QUANTIZATION, RERANK, MAXDOP and ONLINE are the
+//! options' words, and a name with a period is an option as written. LOCAL
+//! and GLOBAL choose nothing, because no table is partitioned. ONLINE
+//! changes nothing, because every build lets writers go on (RULES.md D34).
+//! PARALLEL and MAXDOP change nothing, because a build runs on one thread.
 
 use crate::ast::{IndexMaintenance, IndexStatement, Literal, OptionValue, SqlStatement, TableName, TableOptionValue, TableStorage};
 use crate::error::Result;
@@ -56,7 +56,7 @@ use crate::parser::Parser;
 pub const HNSW: &str = "hnsw";
 /// IVF, lists of vectors by their nearest centroid.
 pub const IVF: &str = "ivf";
-/// DiskANN, a graph on disk: the default organization.
+/// DiskANN, a graph on disk. It is the default organization.
 pub const DISKANN: &str = "diskann";
 /// The inverted index of sparse vectors.
 pub const INVERTED: &str = "inverted";
@@ -97,7 +97,8 @@ mod words {
     pub const ON: &str = "ON";
 }
 
-/// [§7] The only code width of PQ: a byte of each subspace.
+/// The only code width of PQ, a byte of each subspace (the vector design
+/// document §7.2).
 const PQ_BITS: u32 = 8;
 
 /// \[EXTENSION\] The method of the index type `word` names, in any case:
@@ -109,9 +110,10 @@ pub fn method_of_type(word: &str) -> Option<&'static str> {
         .or_else(|| word.eq_ignore_ascii_case(SPARSE).then_some(INVERTED))
 }
 
-/// \[EXTENSION\] The option of `method` a parameter `word` names (§10.2):
-/// the PARAMETERS names of HNSW and IVF as the methods name them, every other
-/// under the method's group; a name with a period as it is.
+/// \[EXTENSION\] The option of `method` that a parameter `word` names
+/// (§10.2). The PARAMETERS names of HNSW and IVF become the methods' own
+/// names, and every other word goes under the method's group. A name with
+/// a period stays as written.
 pub fn option_of(method: &str, word: &str) -> String {
     if word.contains('.') {
         return word.to_ascii_uppercase();
@@ -160,7 +162,7 @@ impl Read {
         self.given.push(Given { word: word.to_owned(), at, value });
     }
 
-    /// The statement: its method's options of what was given.
+    /// The statement, with its method's options made of what was given.
     fn statement(self, name: (String, usize), table: TableName, columns: Vec<(String, usize)>) -> SqlStatement {
         let (method, at) = self.method.unwrap_or((DISKANN, name.1));
         let options =
@@ -235,7 +237,7 @@ impl Parser {
             let on = if self.accept_kw(kw::ON) { words::ON } else { self.expect_word(words::OFF).map(|()| words::OFF)? };
             read.give(words::RERANK, at, word(on));
         } else if self.accept_kw(kw::LOCAL) || self.accept_kw(kw::GLOBAL) || self.accept_word(words::ONLINE) {
-            // Of no partitioned table, and of every build online: nothing.
+            // No table is partitioned and every build is online, so these change nothing.
         } else if self.accept_word(words::PARALLEL) {
             self.unsigned_integer()?;
         } else {

@@ -474,7 +474,7 @@ fn privileges_of_structured_types_12_3() {
     broken("GRANT DELETE ON PEOPLE TO U WITH HIERARCHY OPTION", "§12.2 SR3a");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.1 SR] a cast and an ordering in a
+/// Verifies: [ISO/IEC 9075-2:2023 §11.1] a cast and an ordering in a
 /// `<schema definition>` are kept with the count of the routines before
 /// them, so each is defined after the routines written before it.
 #[test]

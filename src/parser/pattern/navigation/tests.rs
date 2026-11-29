@@ -1,6 +1,6 @@
 //! Unit tests of the expressions only row pattern matching reads
 //! [ISO/IEC 9075-2:2023 §6.9, §6.10, §6.27, §6.31, §6.33, §10.9], and of
-//! the syntax of their words elsewhere, which they leave as it was.
+//! the other readings of their words, which they leave alone.
 
 use super::*;
 use crate::ast::{CursorSpecification, Literal, QueryExpression, SelectList, SelectSublist, ValueSpecification, WindowOver};
@@ -105,8 +105,9 @@ fn an_offset_is_a_simple_value_specification_6_27() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.14, §7.17, §10.10] NEXT
-/// VALUE FOR, NULLS FIRST, NULLS LAST, FETCH FIRST and FETCH NEXT read as
-/// they did, and columns named PREV, RUNNING and FINAL are columns.
+/// VALUE FOR, NULLS FIRST, NULLS LAST, FETCH FIRST and FETCH NEXT keep
+/// their own readings, and columns named PREV, RUNNING, FINAL, CLASSIFIER
+/// and MATCH_NUMBER are columns.
 #[test]
 fn next_first_and_last_elsewhere_read_as_they_did_6_14() {
     assert!(matches!(parsed("NEXT VALUE FOR S"), Ok(ValueExpression::NextValue { .. })));
@@ -137,8 +138,8 @@ fn classifier_and_match_number_6_33() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9] COUNT of a variable's
 /// `.*` is the `<row pattern count function>`, where the name is. COUNT(*)
-/// and COUNT of a column read as they did, and SUM of `A.*` as of a JSON
-/// accessor [§6.36].
+/// and COUNT of a column stay set functions of their own arguments, and SUM
+/// of `A.*` is read as of a JSON accessor [§6.36].
 ///
 /// MC/DC of `"." && "*" && ")"` after the name. The "." is shown by
 /// `COUNT(A.*)` against `COUNT(A)`, and the "*" by `COUNT(A.*)` against
@@ -157,7 +158,7 @@ fn count_of_a_variables_rows_10_9() {
     assert!(matches!(star.arg, SetArg::CountStar));
     let Ok(ValueExpression::SetFunction(col)) = parsed("COUNT(A.X)") else { panic!("not a set function") };
     assert!(matches!(col.arg, SetArg::All(_)));
-    // SUM of A.* is no count function: of a JSON value, its wildcard
+    // SUM of A.* is no count function. Of a JSON value it is the wildcard
     // member accessor [§6.36], which the binder refuses of another type.
     let Ok(ValueExpression::SetFunction(sum)) = parsed("SUM(A.*)") else { panic!("not a set function") };
     assert!(matches!(sum.arg, SetArg::All(_)) && parsed("COUNT(A.*, 1)").is_err());
@@ -185,7 +186,7 @@ fn running_or_final_before_an_aggregate_6_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.10] a name before OVER and
 /// "(" or a window name is a `<window row pattern measure>`. OVER as a
-/// select item's name reads as it did.
+/// select item's name stays a name.
 ///
 /// MC/DC of `is_named(OVER) && ("(" | name)` after the name. The first
 /// condition is shown by `M OVER (W)` against `M + (1)`, a sum, its third
@@ -260,9 +261,8 @@ fn running_or_final_is_a_column_unless_a_name_and_parenthesis_follow_6_9() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9; ISO/IEC 9075:1992
 /// §5.4] a variable's name written after an `<introducer>` names the `<row
 /// pattern count function>`'s variable too, and an introducer before a
-/// string is a literal's. A regression test, failing before the fix, when
-/// the introducer hid the "." and "*" after the name and COUNT read them as
-/// a value expression and failed.
+/// string is a literal's. The count function looks past the introducer for
+/// the "." and "*" after the name.
 #[test]
 fn count_of_an_introduced_variables_rows_10_9() {
     let Ok(ValueExpression::SetFunction(f)) = parsed("COUNT(_LATIN1 A.*)") else { panic!("not a set function") };

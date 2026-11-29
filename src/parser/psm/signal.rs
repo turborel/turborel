@@ -48,8 +48,8 @@ impl Parser {
         Ok(SignalStatement { resignal, value, items, at })
     }
 
-    /// A `<condition name>` of a `<signal value>`: of a condition a
-    /// statement it is in declares [§17.2 SR1a ii, §17.3 SR2a ii].
+    /// A `<condition name>` of a `<signal value>`, which a compound
+    /// statement the signal is in declares [§17.2 SR1a ii, §17.3 SR2a ii].
     fn signalled_condition(&mut self) -> Result<crate::ast::Label> {
         let name = self.label()?;
         if self.blocks.iter().any(|b| b.conditions.contains(&name.name)) {

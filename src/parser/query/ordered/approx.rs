@@ -21,8 +21,8 @@
 //! NO_VECTOR_INDEX ( `<identifier>` ) | VECTOR_PREFILTER |
 //! VECTOR_INFILTER | VECTOR_POSTFILTER | VECTOR_WAIT_FRESH
 //!
-//! None of these words is reserved, and each is read as one only here:
-//! the standard has FIRST or NEXT after FETCH, and WITH after ONLY only
+//! None of these words is reserved, and each is read as one only here.
+//! The standard has FIRST or NEXT after FETCH, and WITH after ONLY only
 //! as a view's WITH CHECK OPTION, which TARGET never begins.
 
 use crate::error::Result;

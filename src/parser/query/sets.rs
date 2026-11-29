@@ -3,8 +3,8 @@
 //! operand, and a `<query expression>` in parentheses.
 //!
 //! \[DESIGN\] Each is read apart from the production that reads the first
-//! operand, which is where a nesting of queries recurs: so the frames each
-//! level adds to the stack hold none of their locals, and a statement
+//! operand, which is where a nesting of queries recurs. So the frames each
+//! level adds to the stack hold none of these functions' locals, and a statement
 //! nested to `MAX_NESTING_DEPTH` is read within half the default stack
 //! (RULES.md R-CF-6).
 

@@ -3,9 +3,9 @@
 //! `<XQuery module definition>`, the `<alter XQuery module statement>` and
 //! the `<drop XQuery module statement>` (`parser/ddl.rs`).
 //!
-//! XQUERY is no key word, so a table may be named XQUERY; MODULE follows
-//! no table name where these read XQUERY MODULE, so the two words are read
-//! together.
+//! XQUERY is no key word, so a table may be named XQUERY. MODULE follows
+//! no table name where these statements read XQUERY MODULE, so the two
+//! words are read together.
 
 use super::super::Parser;
 use super::valid::LOCATION;
@@ -23,7 +23,7 @@ impl Parser {
         word == XQUERY && matches!(self.peek_at(k.saturating_add(1)), Tok::KeyWord(kw::MODULE))
     }
 
-    /// XQUERY MODULE, read if next: whether it was.
+    /// XQUERY MODULE, read if next, and whether it was.
     pub(in crate::parser) fn accept_xquery_module(&mut self) -> bool {
         let at = self.at_xquery_module(0);
         if at {

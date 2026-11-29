@@ -143,8 +143,8 @@ impl Parser {
     /// `<view element>` ::= `<self-referencing column specification>` |
     /// `<view column option>`, `<view column option>` ::= `<column name>`
     /// WITH OPTIONS `<scope clause>`. A self-referencing column of no
-    /// generation written is USER GENERATED, of the two it may be
-    /// [SR23h iv].
+    /// generation written is USER GENERATED, one of the two that SR23h iv
+    /// allows.
     fn view_element(&mut self) -> Result<TableElement> {
         if self.is_word(REF) && self.next_is_kw(kw::IS) {
             return self.self_referencing(RefGeneration::User);

@@ -180,7 +180,7 @@ impl Parser {
     }
 
     /// `<window function null treatment>` ::= RESPECT NULLS | IGNORE
-    /// NULLS, if written: whether IGNORE NULLS.
+    /// NULLS, if written, and whether it is IGNORE NULLS.
     fn null_treatment(&mut self) -> Result<bool> {
         let ignore = if self.accept_word(IGNORE) {
             true

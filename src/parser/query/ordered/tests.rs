@@ -1,3 +1,7 @@
+//! Unit tests of the clauses after a `<query expression body>` [ISO/IEC
+//! 9075-2:2023 §7.17]: ORDER BY, OFFSET and FETCH FIRST, and each form of
+//! their counts.
+
 use super::*;
 use crate::ast::{CursorSpecification, Literal, ValueExpression, ValueSpecification};
 use crate::error::Code;

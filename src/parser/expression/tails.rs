@@ -7,8 +7,8 @@
 //! VECTOR (RULES.md D93).
 //!
 //! \[DESIGN\] Each is read apart from the production that reads its first
-//! operand, which is where a nesting of expressions recurs: so the frames
-//! each level adds to the stack hold none of their locals, and a statement
+//! operand, which is where a nesting of expressions recurs. So the frames
+//! each level adds to the stack hold none of the tails' locals, and a statement
 //! nested to `MAX_NESTING_DEPTH` is read within half the default stack
 //! (RULES.md R-CF-6).
 
@@ -116,7 +116,7 @@ impl Parser {
 
     /// The rest of a (`<row value constructor list>`) whose first element
     /// is `first`, if a comma follows it: the other elements and ")".
-    /// Else none, the position left anywhere.
+    /// Else none, and the position is left where it was.
     pub(super) fn row_list_rest(&mut self, first: ValueExpression) -> Result<Option<RowValue>> {
         if !self.accept_delim(delim::COMMA) {
             return Ok(None);
@@ -203,8 +203,6 @@ impl Parser {
     pub(super) fn signed_factor(&mut self) -> Result<ValueExpression> {
         let sign = if self.is_delim(delim::MINUS) { Sign::Minus } else { Sign::Plus };
         self.advance();
-        // [X3.135-1986 §5.9 SR2] the first character of the token after a monadic
-        // operator shall not be a plus or minus sign.
         if self.is_delim(delim::PLUS) || self.is_delim(delim::MINUS) {
             return Err(self.rule("[X3.135-1986 §5.9 SR2] the token after a monadic operator shall not begin with + or -"));
         }

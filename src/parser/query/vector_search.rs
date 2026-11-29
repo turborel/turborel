@@ -2,7 +2,7 @@
 //! document §9.3), in the standard's notation:
 //!
 //! `<vector search>` ::= VECTOR_SEARCH ( `<search argument>` \[{,
-//! `<search argument>`}...\] ) \[AS\] `<correlation name>`
+//! `<search argument>`}...\] ) \[\[AS\] `<correlation name>`\]
 //!
 //! `<search argument>` ::= TABLE = `<table name>` \[AS `<correlation
 //! name>`\] | COLUMN = `<column name>` | SIMILAR_TO = `<value expression>`
@@ -97,9 +97,9 @@ impl Parser {
         Ok(())
     }
 
-    /// = and the text of an argument's value, refused if `written` before:
-    /// its tokens up to the comma, right parenthesis or AS that ends it,
-    /// outside any parentheses.
+    /// = and the text of an argument's value, refused if `written` before.
+    /// The value is its tokens up to the comma, right parenthesis or AS that
+    /// ends it, outside any parentheses.
     fn argument_value(&mut self, written: bool) -> Result<String> {
         if written {
             return Err(self.rule("[EXTENSION] an argument of VECTOR_SEARCH is written once"));

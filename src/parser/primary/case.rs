@@ -74,9 +74,9 @@ impl Parser {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.12 SR2c] Of a simple CASE's `whens`, each
-/// `<when operand>` an `<overlaps predicate part 2>` or none is: an
-/// `<overlaps predicate part 1>` is compared by OVERLAPS alone, and a
+/// [ISO/IEC 9075-2:2023 §6.12 SR2c] Of a simple CASE's `whens`, either
+/// each `<when operand>` is an `<overlaps predicate part 2>` or none is.
+/// An `<overlaps predicate part 1>` is compared by OVERLAPS alone, and a
 /// `<row value predicand>` never by it.
 fn overlapping_alike(whens: &[(Vec<WhenOperand>, Option<ValueExpression>)]) -> std::result::Result<(), &'static str> {
     let overlaps = |w: &WhenOperand| match w {

@@ -8,8 +8,8 @@
 //! CLASSIFIER and MATCH_NUMBER not. Each is read as this syntax only
 //! before "(", or before FIRST or LAST and "(", or before an aggregate's
 //! name and "(", so NEXT VALUE FOR, NULLS FIRST, FETCH FIRST and a column
-//! of any of those names read as they did. A name before OVER and "(" or a
-//! window name is a `<window row pattern measure>`.
+//! of any of those names keep their other readings. A name before OVER and
+//! "(" or a window name is a `<window row pattern measure>`.
 
 use crate::ast::{Logical, Navigation, Physical, Semantics, SetArg, SetFunctionSpecification, ValueExpression, WindowFunction, WindowKind};
 use crate::error::{Code, Result, SqlError};
@@ -87,9 +87,10 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.27] `<row pattern navigation operation>`:
     /// logical, physical, or compound, a physical one's argument logical.
-    /// A logical step of no `<running or final>` is RUNNING \[SR5a\]; one
-    /// alone has no physical step \[SR8\], and a physical one alone no
-    /// logical step \[SR7\].
+    /// A logical step of no `<running or final>` is RUNNING \[SR5a\]. A
+    /// logical step alone is kept with no physical step, which SR8 makes a
+    /// PREV of 0, and a physical step alone with no logical step, which SR7
+    /// makes a RUNNING LAST of 0.
     fn row_pattern_navigation(&mut self) -> Result<ValueExpression> {
         let at = self.here();
         let next = if self.accept_word(PREV) {
@@ -261,7 +262,7 @@ fn not_aggregate(at: usize) -> SqlError {
     SqlError::at(Code::Syntax, at, "[ISO/IEC 9075-2:2023 §6.9] RUNNING or FINAL is followed by an <aggregate function>")
 }
 
-// Unit tests: each expression, and the syntax of those words it leaves as
-// it was (RULES.md R-TEST-1).
+// Unit tests of each expression, and of the other readings of its words
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

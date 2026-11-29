@@ -83,7 +83,8 @@ impl Parser {
             self.expect_kw(kw::FROM)?;
             return Ok(vec![self.common_value_expression()?, literal(w), c]);
         }
-        // [ISO/IEC 9075:1992 §6.7 SR6b, SR6c] FROM with neither.
+        // [EXTENSION] FROM with neither, which ISO/IEC 9075:1992 §6.7 SR6a
+        // forbids. BOTH and a space are implied, as SR6b and SR6c imply them.
         if self.accept_kw(kw::FROM) {
             return Ok(vec![self.common_value_expression()?, literal(kw::BOTH)]);
         }

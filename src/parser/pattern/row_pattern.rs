@@ -29,8 +29,9 @@ struct Bounds {
 }
 
 impl Parser {
-    /// `<row pattern>` ::= `<row pattern term>` | `<row pattern>` |
-    /// `<row pattern term>`, so concatenation binds tighter than alternation.
+    /// `<row pattern>` ::= `<row pattern term>` | `<row pattern>`
+    /// `<vertical bar>` `<row pattern term>`, so concatenation binds tighter
+    /// than alternation.
     /// Each nested pattern counts one level toward `MAX_NESTING_DEPTH`.
     pub(in crate::parser) fn row_pattern(&mut self) -> Result<RowPattern> {
         self.nested(|p| {
@@ -177,7 +178,7 @@ fn one_or(list: Vec<RowPattern>, many: fn(Vec<RowPattern>) -> RowPattern) -> Row
     }
 }
 
-// Unit tests: each primary and quantifier, and how they combine (RULES.md
-// R-TEST-1).
+// Unit tests of each primary and quantifier, and of how they combine
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

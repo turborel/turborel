@@ -126,6 +126,6 @@ impl Parser {
     }
 }
 
-// Unit tests: each clause and each form of its count (RULES.md R-TEST-1).
+// Unit tests of each clause and each form of its count (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -53,7 +53,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if it does not conform to the Format; -900 of a
+    /// SQLCODE -102 if it does not conform to the Format; -900 of a
     /// `<row pattern recognition clause and name>`, which a JSON table
     /// does not take here.
     pub(in crate::parser) fn json_table(&mut self) -> Result<TableReference> {
@@ -202,7 +202,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 of DEFAULT, which only a regular column has.
+    /// SQLCODE -102 of DEFAULT, which only a regular column has.
     fn formatted_behavior(&self, behavior: Option<&ColumnBehavior>) -> Result<Option<QueryBehavior>> {
         match behavior {
             None => Ok(None),

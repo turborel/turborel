@@ -18,12 +18,13 @@
 //! ```
 //!
 //! VECTOR_IDX's string is a list of `<vector index parameter>`s by commas,
-//! as CREATE VECTOR INDEX's PARAMETERS takes (`vector_index.rs`): TYPE
-//! names the vector part's method, HYBRID.VECTOR_METHOD; DISTANCE its
-//! METRIC; WITH TARGET ACCURACY, TARGET ACCURACY and QUANTIZATION their
-//! options; each other its own, of the method's group. TEXT_IDX's is a
-//! list of words and values, each an option of the group FULLTEXT, as
-//! `LANGUAGE english` sets FULLTEXT.LANGUAGE.
+//! as CREATE VECTOR INDEX's PARAMETERS takes (`vector_index.rs`). TYPE
+//! names the vector part's method, HYBRID.VECTOR_METHOD. DISTANCE sets its
+//! METRIC, and WITH TARGET ACCURACY, TARGET ACCURACY and QUANTIZATION set
+//! their options. Each other parameter sets its own option of the method's
+//! group. TEXT_IDX's string is a list of words and values. Each sets an
+//! option of the group FULLTEXT, as `LANGUAGE english` sets
+//! FULLTEXT.LANGUAGE.
 //!
 //! MODEL names the embedding model of an index that embeds its one text
 //! column itself, HYBRID.MODEL (`db/index_statements/hybrid_embedded.rs`).
@@ -179,8 +180,8 @@ impl Parser {
         Spec::parse(&self.text_from(start)).map(|spec| spec.written()).map_err(|e| SqlError { pos: Some(at), ..e })
     }
 
-    /// The parameters of a VECTOR_IDX or TEXT_IDX string, read whole: each
-    /// its words and value.
+    /// The parameters of a VECTOR_IDX or TEXT_IDX string, read whole, each
+    /// as its words and value.
     fn parameter_list(&mut self) -> Result<Vec<(String, OptionValue)>> {
         let mut given = Vec::new();
         while !matches!(self.peek(), Tok::End) {

@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §6.11] `<nested window function>` ::= `<nested row
 //! number function>` | `<value_of expression at row>`. VALUE_OF and the
 //! row markers, which SQL:2023 reserves and SQL-92 does not, are key words
-//! only here: ROW_NUMBER is the nested function only of one marker between
-//! its parentheses, VALUE_OF only where AT and a marker are among its
+//! only here. ROW_NUMBER is the nested function only of one marker between
+//! its parentheses, and VALUE_OF only where AT and a marker are among its
 //! arguments, so a column or a function may have any of those names.
 
 use crate::ast::{NestedWindow, RowMarker, ValueExpression};

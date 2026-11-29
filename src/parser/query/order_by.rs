@@ -146,7 +146,7 @@ fn written_position(key: &ValueExpression, digits: bool) -> Option<i128> {
     }
 }
 
-// Unit tests: each form of a sort key (RULES.md R-TEST-1).
+// Unit tests of each form of a sort key (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

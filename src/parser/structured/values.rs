@@ -1,5 +1,5 @@
 //! The expressions of user-defined types and references [ISO/IEC
-//! 9075-2:2023 §6.18 to §6.24, §6.40]: method invocations, direct and
+//! 9075-2:2023 §6.17 to §6.24, §6.33]: method invocations, direct and
 //! generalized, static method invocations, NEW, TREAT, DEREF,
 //! SPECIFICTYPE, dereference operations and method references; the
 //! transform groups of [§6.4]; and the `<type list>` of a `<type
@@ -13,11 +13,11 @@ use crate::parser::Parser;
 
 /// NEW, of a `<new specification>` [ISO/IEC 9075-2:2023 §6.20].
 const NEW: &str = "NEW";
-/// TREAT, of a `<subtype treatment>` [§6.24].
+/// TREAT, of a `<subtype treatment>` [§6.17].
 const TREAT: &str = "TREAT";
-/// DEREF, of a `<reference resolution>` [§6.23].
+/// DEREF, of a `<reference resolution>` [§6.24].
 const DEREF: &str = "DEREF";
-/// SPECIFICTYPE, of a `<specific type method>` [§6.40].
+/// SPECIFICTYPE, of a `<specific type method>` [§6.33].
 pub(in crate::parser) const SPECIFICTYPE: &str = "SPECIFICTYPE";
 /// CURRENT_DEFAULT_TRANSFORM_GROUP [§6.4].
 const CURRENT_DEFAULT_TRANSFORM_GROUP: &str = "CURRENT_DEFAULT_TRANSFORM_GROUP";
@@ -136,7 +136,7 @@ impl Parser {
 
     /// What follows `primary` of a user-defined type or a reference, if
     /// something does: [§6.18] . `<method name>` `<SQL argument list>`,
-    /// [§6.40] . SPECIFICTYPE \[( )\], or [§6.21] -> `<qualified identifier>`
+    /// [§6.33] . SPECIFICTYPE \[( )\], or [§6.21] -> `<qualified identifier>`
     /// \[`<SQL argument list>`\], a dereference operation without the list
     /// and a method reference with it. Else `primary` back.
     pub(in crate::parser) fn structured_postfix(
@@ -204,7 +204,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each expression of user-defined types and references read
+// Unit tests of each expression of user-defined types and references
 // (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;
