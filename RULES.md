@@ -18168,49 +18168,56 @@ its prepared or procedure's form gains.
 
 #### D990. COLUMN_STATISTICS shows what the planner's statistics hold of each column, its values as text, to those holding a privilege on the column
 
-The standard has no view of the statistics a planner keeps, and it lets an
-implementation add objects to INFORMATION_SCHEMA [ISO/IEC 9075:1992 §21.1].
-A tool tuning queries needs them, so INFORMATION_SCHEMA.COLUMN_STATISTICS
-has a row of each column of each base table (`system/column_stats.rs`).
-The row shows the rows the last pass found and when it was made (D991),
-the share NULL, the distinct values, the average width of a row read for
-the column, the least and greatest values, the most common values with
-the share of the rows each holds, and the histogram's bounds. Each figure
-is read through `State::statistics`, so it is what the planner reads. The
-distinct values of a column an index keys alone are the index's count
-(D383), and the width is what the engine answers for the column, of a row
-store the whole row's. A table's engine knowing none shows NULL in each.
-No correlation of a column with its rows' order is kept, so none is shown.
+The standard has no view of the statistics a planner keeps, and it lets
+an implementation add objects to INFORMATION_SCHEMA [ISO/IEC 9075:1992
+§21.1]. A tool tuning queries needs them. So
+INFORMATION_SCHEMA.COLUMN_STATISTICS has a row of each column of each
+base table (`system/column_stats.rs`). The row shows the following:
 
-A view's column has one declared type in every row, and a table's columns
-have many. So a value is shown as a character string, its text as the
-client shows it, from which a CAST to the column's own type reads it back
-[ISO/IEC 9075-2:2023 §6.13]. Its `<literal>` was tried first, but an
-array of literals quotes each string twice over, which no reader wants.
-The most common values and the bounds are arrays of these texts, and the
-shares an array of DECIMAL(18, 4). A text is cut at 4,096 characters, as
-a statement's text in STATEMENT_STATISTICS is.
+- the rows the last pass found, and when it was made (D991);
+- the share NULL;
+- the distinct values;
+- the average width of a row read for the column;
+- the least and greatest values;
+- the most common values, with the share of the rows each holds;
+- the histogram's bounds.
 
-Reading the view reads the statistics as a plan does. Ones not gathered
-become due, and the database's maintenance gathers them, so a tool that
-opens the view sees them soon after (D473).
+Each figure is read through `State::statistics`, so it is what the
+planner reads. The distinct values of a column an index keys alone are
+the index's count (D383). The width is what the engine answers for the
+column, of a row store the whole row's. A table's engine knowing none
+shows NULL in each. No correlation of a column with its rows' order is
+kept, so none is shown.
+
+A view's column has one declared type in every row, and a table's
+columns have many. So a value is shown as a character string, its text
+as the client shows it, from which a CAST to the column's own type
+reads it back [ISO/IEC 9075-2:2023 §6.13]. Its `<literal>` would not
+do, as an array of literals quotes each string twice over. The most
+common values and the bounds are arrays of these texts, and the shares
+an array of DECIMAL(18, 4). A text is cut at 4,096 characters
+(`TEXT_LENGTH`), as a statement's text in STATEMENT_STATISTICS is.
+
+Reading the view reads the statistics as a plan does. Ones not
+gathered become due, and the database's maintenance gathers them, so a
+tool that opens the view sees them soon after (D473).
 
 The owner and a user granted MONITOR (D520) see every column, as in
-TABLE_STATISTICS (D522). Any other user sees the columns on which it
-holds a column privilege, SELECT, INSERT, UPDATE or REFERENCES [ISO/IEC
-9075-2:2023 §4.42.2], SELECT on the table counting for each column. That
-is how COLUMNS shows the columns accessible to a user [ISO/IEC 9075:1992
-§21.2.9]. DELETE alone is on no column and shows none. A table none of
-whose columns is shown is not asked for its statistics.
+TABLE_STATISTICS (D522). Any other user sees the columns on which they
+hold a column privilege, SELECT, INSERT, UPDATE or REFERENCES [ISO/IEC
+9075-2:2023 §4.42.2], SELECT on the table counting for each column.
+That is how COLUMNS shows the columns accessible to a user [ISO/IEC
+9075:1992 §21.2.9]. DELETE alone is on no column and shows none. A
+table none of whose columns is shown is not asked for its statistics.
 
 #### D991. A table's lock stamps when its statistics were last gathered, as a pass the engine counts is seen
 
 An engine has no clock of the database's, so it cannot stamp its own
 passes with the instant CURRENT_TIMESTAMP would read. It counts them
 instead (`TableStorage::statistics_passes`, none by default). The row
-store adds one as each pass stores its statistics. The database reads the
-count before and after it has the engine gather, by ANALYZE
-(`Database::analyze`) or by its maintenance, and stores its clock's
+store adds one as each pass stores its statistics. The database reads
+the count before and after it has the engine gather, by ANALYZE
+(`Database::analyze`) or by its maintenance. It stores its clock's
 instant in the table's lock if the count moved. The stamp sits beside
 the commit and compaction stamps of D522, which every snapshot shares.
 TRUNCATE TABLE gives a table a new storage and a new lock, so its
@@ -18221,191 +18228,218 @@ statistics and their stamp both begin again from none.
 The planner estimates an equality on all of an index's columns by the
 distinct keys the index counts (D35, D383). INDEX_STATISTICS shows them
 in DISTINCT_KEYS, through `State::distinct_keys`, rounded to a whole
-number, NULL while the index has not counted them. Asking makes a count
-due as a plan's asking does.
+number. It is NULL while the index has not counted them. Asking makes a
+count due as a plan's asking does.
 
 ### The routine debugger
 
 #### D1000. DEBUG is a routine's privilege of its own, granted and revoked as EXECUTE is
 
 The routine debugger lets one session stop another's routine and read
-its parameters and variables. That reads the data the routine was given,
-so it needs a privilege, and none of the standard's says it. EXECUTE
-lets its holder run a routine, not watch another's run of it.
+its parameters and variables. That reads the data the routine was
+given, so it needs a privilege, and none of the standard's says it.
+EXECUTE lets its holder run a routine, not watch another's run of it.
 
-DEBUG is an `<action>` of GRANT and REVOKE *(extension)*, written beside
-EXECUTE or alone, on a routine named as ROUTINE, FUNCTION or PROCEDURE,
-by its name, its parameters' types or its specific name. It is read as
-a word, not a reserved key word, so no name written before it is lost.
-A routine's descriptor keeps it in a list of its own beside EXECUTE's
-(`SqlRoutineDesc.debug`), written in the catalog's bytes after EXECUTE's
-and so in a checkpoint's snapshot; the log holds the statement's text,
-as of any GRANT. Granting needs it held with grant option, else the
-warning 01007; a revoke takes the grants named and, by the rule of
-§12.7 GR9, those made by a grant option it takes, refused with RESTRICT
-(2B000). It abandons no definition, as none needs DEBUG to bind.
-ROUTINE_PRIVILEGES shows each grant with PRIVILEGE_TYPE DEBUG, and
-dropping a role or a user takes its grants as it takes EXECUTE's. Of a
-table, a module or another object it is refused (SQLCODE -103).
+DEBUG is an `<action>` of GRANT and REVOKE *(extension)*. It is written
+beside EXECUTE or alone, on a routine named as ROUTINE, FUNCTION or
+PROCEDURE, by its name, its parameters' types or its specific name. It
+is read as a word, not a reserved key word, so no name written before
+it is lost. A routine's descriptor keeps it in a list of its own beside
+EXECUTE's (`SqlRoutineDesc.debug`). The list is written in the
+catalog's bytes after EXECUTE's, and so in a checkpoint's snapshot. The
+log holds the statement's text, as of any GRANT.
+
+Granting needs DEBUG held with grant option, else the warning 01007. A
+revoke takes the grants named and, by the rule of [ISO/IEC 9075-2:2023
+§12.7 GR9], those made by a grant option it takes. With RESTRICT that
+is refused (2B000). It abandons no definition, as none needs DEBUG to
+bind. ROUTINE_PRIVILEGES shows each grant with PRIVILEGE_TYPE DEBUG.
+Dropping a role or a user takes its grants as it takes EXECUTE's. DEBUG
+of a table, a module or another object is refused (SQLCODE -103).
 
 #### D1001. The owner of a routine holds DEBUG on it by owning it, as the owner of a domain holds USAGE
 
 The owner's EXECUTE is a grant from `_SYSTEM`, made as the routine is
-defined, grantable only if its body needs nothing it holds without
-grant option [ISO/IEC 9075-2:2023 §11.60 GR1]. DEBUG needs no such rule.
-A grant from `_SYSTEM` would also put a row in ROUTINE_PRIVILEGES for
-every routine, changing what the view shows of every database. So the
-owner holds DEBUG with grant option by owning the routine's schema
-(`catalog::usage_held`), the list keeps only grants, and the view shows
-only what was granted.
+defined. It is grantable only if its body needs nothing the owner holds
+without grant option [ISO/IEC 9075-2:2023 §11.60 GR1]. DEBUG needs no
+such rule. A grant from `_SYSTEM` would also put a row in
+ROUTINE_PRIVILEGES for every routine, changing what the view shows of
+every database. So the owner holds DEBUG with grant option by owning
+the routine's schema (`catalog::usage_held`). The list keeps only
+grants, and the view shows only what was granted.
 
 #### D1002. ALL PRIVILEGES on a routine stays EXECUTE alone
 
 ALL PRIVILEGES is every privilege its grantor may grant on the object
-[§12.3]. Were DEBUG among them, a statement of the standard would grant
-and revoke what the standard does not define, and ROUTINE_PRIVILEGES
-would show rows a database of the standard's privileges never had. So
-ALL PRIVILEGES on a routine grants and revokes EXECUTE, and DEBUG is
-granted and revoked only by name.
+[ISO/IEC 9075-2:2023 §12.3]. Were DEBUG among them, a statement of the
+standard would grant and revoke what the standard does not define.
+ROUTINE_PRIVILEGES would then show rows a database of the standard's
+privileges never had. So ALL PRIVILEGES on a routine grants and revokes
+EXECUTE, and DEBUG is granted and revoked only by name.
 
 #### D1003. A program notes where each of its statements begins, in the order its steps are walked
 
 A debugger names a place by a character of the routine's text, as an
-error does (`SqlError::at`). The parser keeps, beside each statement of
-an `<SQL statement list>` and each handler's action, where it begins
-(`ast::StatementList`), and the binder pushes each place as it binds the
+error does (`SqlError::at`). The parser keeps where each statement of
+an `<SQL statement list>` and each handler's action begins
+(`ast::StatementList`). The binder pushes each place as it binds the
 statement, in the very order `Step::steps` walks a program's steps, the
 body first (`Program::places`). A frame pushed while a debugger is
 attached walks the steps once and gives each step's address its place,
 as a program kept finds its statements' plans by address. No program
-with no debugger attached reads the list, and binding pays a push per
+with no debugger attached reads the list, and binding pays one push per
 statement.
 
 #### D1004. A program knows the routine or trigger it is the body of
 
 A frame shows what routine it runs, and a breakpoint names one, so a
-program carries its origin (`debugger::Origin`): of a procedure, from
-the routine kept (`KeptRoutine::origin`); of a function or a procedure a
-function invokes, from its descriptor as its body is bound inline; of a
-triggered action, the trigger the session pushed last. A control
-statement run directly has none, and no debugger sees into it.
+program carries its origin (`debugger::Origin`). It is found as
+follows:
+
+- of a procedure, from the routine kept (`KeptRoutine::origin`);
+- of a function, or of a procedure a function invokes, from its
+  descriptor as its body is bound inline;
+- of a triggered action, the trigger the session pushed last.
+
+A control statement run directly has none, and no debugger sees into
+it.
 
 #### D1005. A debugger's link hangs on its target's Stop, looked at by one flag
 
-A `Session` is of one thread; another may hold only its `Stop`, as a
-server does to cancel its statements. So a debugger and its target share
-a link (`debugger::Link`) hung on the target's Stop (`stop/debugged.rs`):
-an atomic flag, and behind a lock the link itself. Each statement a
-program runs looks at the flag first (`Run::debugged`). With none
-attached that is one relaxed load and one branch, and nothing else is
-made. Attached, the run pushes a frame on the link's stack as its first
-statement is looked at, and pops it as it ends.
+A `Session` is of one thread. Another thread may hold only its `Stop`,
+as a server does to cancel its statements. So a debugger and its target
+share a link (`debugger::Link`) hung on the target's Stop
+(`stop/debugged.rs`). It is an atomic flag and, behind a lock, the link
+itself. Each statement a program runs looks at the flag first
+(`Run::debugged`). With none attached that is one relaxed load and one
+branch, and nothing else is made. Attached, the run pushes a frame on
+the link's stack as its first statement is looked at, and pops it as it
+ends.
 
 #### D1006. A debugged session runs its procedures interpreted
 
-Compiled procedures (D841) and the straight CALL of a prepared one run
-their bodies with no step to pause at. A session with a debugger
-attached runs them interpreted. `compiled_procedures` and `call_direct`
-each look at the same flag first, and the interpreted path gives the
-same results (D841), so only the time differs. Detached, the next call
-runs compiled again.
+Compiled procedures (D841) and the straight CALL of a prepared one
+(D940) run their bodies with no step to pause at. So a session with a
+debugger attached runs them interpreted. `compiled_procedures` and
+`call_direct` each look at the same flag first. The interpreted path
+gives the same results (D841), so only the time differs. Detached, the
+next call runs compiled again.
 
-#### D1007. Breakpoints are by line of a routine's text; steps by the depth of the frame
+#### D1007. Breakpoints are by line of a routine's text, and steps by the depth of the frame
 
 A debugger sets a breakpoint where a user reads one, a line of the
-routine's text as its definition holds it; the line is kept as the span
+routine's text as its definition holds it. The line is kept as the span
 of characters it holds, and a statement that begins in it pauses there.
-A compound statement does not, as its first statement does. A step is
-kept as the depth it pauses at: into, at the next statement of any
-frame; over, of a frame no deeper; out, of a frame shallower; continue,
-at a breakpoint. The interrupt asks for a pause at the next statement,
-as into does.
+A compound statement does not pause, as its first statement does.
+
+A step is kept as the depth it pauses at:
+
+- into pauses at the next statement of any frame;
+- over pauses at the next statement of a frame no deeper;
+- out pauses at the next statement of a frame shallower;
+- continue pauses at a breakpoint.
+
+The interrupt asks for a pause at the next statement, as into does.
 
 #### D1008. A debugger sees into, and pauses in, only what its user may debug
 
 DEBUG shows the values of a routine's variables, which its owner may
 not want shown (D1000). The debugger runs as the user its session was
-when it attached; of a routine its frames are seen into only if that
-user holds DEBUG on it, owner included (D1001); of a trigger only if it
-owns the trigger's schema, as no privilege is granted on a trigger. A
-frame not seen into shows its name alone and never pauses, and a step
-into it pauses at the next statement that may.
+when it attached. A routine's frames are seen into only if that user
+holds DEBUG on it, the owner included (D1001). A trigger's frames are
+seen into only if the user owns the trigger's schema, as no privilege
+is granted on a trigger. A frame not seen into shows its name alone and
+never pauses. A step into it pauses at the next statement that may.
 
 #### D1009. A breakpoint's condition is evaluated by the debugger's session over the paused frame's values
 
 The target, paused, should run nothing for the debugger, as it may be
 inside a statement. So the debugger's own session evaluates a
-breakpoint's condition, as the search condition of a query of one row
-whose columns are the paused frame's parameters and variables, named as
-they are and cast to their types, given their values as dynamic
-parameters. Where it is not true the debugger tells the target to go on
-and the wait goes on, so the pause is never an event.
+breakpoint's condition. It is the search condition of a query of one
+row whose columns are the paused frame's parameters and variables,
+named as they are and cast to their types, given their values as
+dynamic parameters. Where it is not true the debugger tells the target
+to go on and the wait goes on, so the pause is never an event.
 
-#### D1010. Detaching, dropping the debugger and the target's end let the target go on; a cancel ends the pause
+#### D1010. Detaching, dropping the debugger and the target's end let the target go on, and a cancel ends the pause
 
-Nothing a debugger does may leave its target stuck. Detaching, which
-dropping the debugger does, as a server does when its connection drops,
-clears its breakpoints and lets a pause go on as if nothing had paused
-it; the target's next debugger may attach. The target session's end
-tells its debugger (`Event::Ended`), whose waits then return at once. A
-paused statement cancelled fails as cancelled (SQLCODE -920), as a lock
-wait does, the pause looking at its Stop as a lock wait does, every 20
-ms, and the debugger is told (`Event::Cancelled`).
+Nothing a debugger does may leave its target stuck.
+
+- Detaching clears the debugger's breakpoints and lets a pause go on as
+  if nothing had paused it. Dropping the debugger detaches, as a server
+  does when its connection drops. The target's next debugger may
+  attach.
+- The target session's end tells its debugger (`Event::Ended`), whose
+  waits then return at once.
+- A paused statement cancelled fails as cancelled (SQLCODE -920), as a
+  lock wait does. The pause looks at its Stop as a lock wait does,
+  every 20 ms (`PAUSE_POLL`), and the debugger is told
+  (`Event::Cancelled`).
 
 #### D1011. A pause ends by itself after DEBUGGER.PAUSE_TIMEOUT_MS, a database setting
 
-A paused session holds its locks, and a debugger may go quiet. The
-pause waits at most DEBUGGER.PAUSE_TIMEOUT_MS, then goes on to its next
-breakpoint and tells the debugger (`Event::TimedOut`). Its default, five
-minutes, is long enough to read a frame and short enough that no lock is
-held for long. It is the database's setting, not a session's, so the
-session paused cannot lengthen it; 0 goes on at once.
+A paused session holds its locks, and a debugger may go quiet. So the
+pause waits at most DEBUGGER.PAUSE_TIMEOUT_MS. It then goes on to its
+next breakpoint and tells the debugger (`Event::TimedOut`). Its
+default, five minutes, is long enough to read a frame and short enough
+that no lock is held for long. It is the database's setting, not a
+session's, so the session paused cannot lengthen it. A value of 0 goes
+on at once.
 
 #### D1012. The stack is one thread's, and a function run on another thread is not debugged
 
 A function a parallel query evaluates may run on a worker thread of its
-own, with no frame beneath it and no way to stop its siblings. The link
-holds the thread whose frames its stack holds, while it holds any; a
-frame of another thread is not pushed, and its run is not debugged. So
-the stack is always one thread's calls, from the outermost down.
+own, with no frame beneath it and no way to stop its siblings. So the
+link holds the thread whose frames its stack holds, while it holds any.
+A frame of another thread is not pushed, and its run is not debugged.
+The stack is always one thread's calls, from the outermost down.
 
 #### D1013. A debugger's request its target's state refuses fails with SQLSTATE TBD01
 
-Attaching to oneself, to a session with a debugger attached, resuming
-what is not paused, and clearing a breakpoint there is none of are
-misuses of the interface, not errors of an SQL statement. Each fails
-with SQLCODE -910 and SQLSTATE TBD01 of class TB, the implementation's
-own; a breakpoint in no routine, or past its last line, is -103, as a
-name of no object is, and in one its user may not debug, -104.
+These are misuses of the interface, not errors of an SQL statement:
+
+- attaching to oneself;
+- attaching to a session with a debugger attached;
+- resuming what is not paused;
+- clearing a breakpoint where there is none.
+
+Each fails with SQLCODE -910 and SQLSTATE TBD01, of class TB, the
+implementation's own. A breakpoint in no routine, or past its last
+line, is -103, as a name of no object is. One in a routine its user
+may not debug is -104.
 
 #### D1014. Each statement of a plain triggered action pauses as a frame of its trigger of its own
 
 A triggered action of statements alone, BEGIN ATOMIC with no
 declaration, runs its statements one by one, each as a statement runs
-directly [ISO/IEC 9075-2:2023 §11.49], not as a program, so no step of a
-program begins them. Compiling it as one program instead would change
-how it runs with no debugger attached. So the parser keeps where each
-statement begins (`TriggerDefinition::action`, a `StatementList`), and
-as each begins with a debugger attached the trigger's run pushes a frame
-of the trigger for it alone (`Tracked::alone`), showing that place, its
-line and the transition variables, and pausing there as a program's
-statement would; the frame is popped as the statement ends, so a routine
-it invokes is a frame above it. A control statement among them is a
-program, whose own frame does that. With none attached each statement
-costs the one look at the flag (D1005).
+directly [ISO/IEC 9075-2:2023 §11.49]. It is not a program, so no step
+of a program begins them. Compiling it as one program would change how
+it runs with no debugger attached.
+
+So the parser keeps where each statement begins
+(`TriggerDefinition::action`, a `StatementList`). As each begins with
+a debugger attached, the trigger's run pushes a frame of the trigger
+for it alone (`Tracked::alone`). The frame shows that place, its line
+and the transition variables, and pauses there as a program's
+statement would. It is popped as the statement ends, so a routine the
+statement invokes is a frame above it. A control statement among them
+is a program, whose own frame does that. With none attached each
+statement costs the one look at the flag (D1005).
 
 #### D1015. A statement first looks at how many debuggers the process has attached, a static
 
-The session's flag (D1005) is reached through its host: of a function a
-query evaluates, through the query's runner, whose `Stop` it finds by
-its transaction, under a lock, the first time it is asked. Asked as each
-statement of a function begins, that lookup would cost a function's
-invocation what it never paid before. So the process counts the
-debuggers attached (`stop/debugged.rs`, `ATTACHED`), raised as one
-attaches and lowered as it detaches or its target ends, and a statement,
-a CALL and a triggered action's statement look at that static first, one
-relaxed load. With none attached, no host is asked, no session's state
-is reached and nothing is made. Only while one is anywhere does a
+The session's flag (D1005) is reached through its host. Of a function
+a query evaluates, it is reached through the query's runner, whose
+`Stop` it finds by its transaction, under a lock, the first time it is
+asked. Asked as each statement of a function begins, that lookup would
+add to every invocation of a function.
+
+So the process counts the debuggers attached (`stop/debugged.rs`,
+`ATTACHED`). The count is raised as one attaches and lowered as it
+detaches or its target ends. A statement, a CALL and a triggered
+action's statement look at that static first, one relaxed load. With
+none attached, no host is asked, no session's state is reached and
+nothing is made. Only while a debugger is attached anywhere does a
 statement look at its own session's flag.
 
 #### D1030. The routine debugger's messages are one request and one reply behind the capability `debugger`, and an Event sent unasked
