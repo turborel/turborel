@@ -19,7 +19,7 @@
 //! element's content is converted alike, as the evaluation converts it
 //! [XQuery §3.7.1.3].
 
-use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiOp};
+use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiContent, PiOp, PiTarget};
 use super::super::types::SchemaType;
 use super::sequence::any_element;
 use super::subtype::subtype;
@@ -66,11 +66,11 @@ impl Statics<'_> {
     /// [XQueryFS §4.7.3.5] A processing instruction constructor. A computed
     /// target is one `xs:NCName`, `xs:string` or `xdt:untypedAtomic`.
     pub(super) fn pi(&mut self, pi: &PiOp, frame: &mut Frame) -> Result<Type> {
-        if let Err(target) = &pi.target {
+        if let PiTarget::Computed(target) = &pi.target {
             let t = data(&self.expr(target, frame)?)?;
             one_name(&t, AtomicType::NcName)?;
         }
-        if let Err(Some(content)) = &pi.content {
+        if let PiContent::Computed(Some(content)) = &pi.content {
             self.expr(content, frame)?;
         }
         Ok(Type::Item(Item::Pi))

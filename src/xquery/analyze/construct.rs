@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use super::super::ast::{AttributeValuePart, ComputedName, Constructor, DirAttribute, DirContent, DirElement, PiName, boundary_whitespace};
 use super::super::error::{ErrorCode, error};
-use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiOp, StaticNames};
+use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiContent, PiOp, PiTarget, StaticNames};
 use super::Analysis;
 use super::scope::{Unprefixed, display};
 use crate::error::Result;
@@ -31,7 +31,8 @@ impl Analysis<'_> {
             Constructor::Element(e) => Op::Element(Box::new(self.direct_element(e)?)),
             Constructor::Comment(text) => Op::DirectComment(text.as_str().into()),
             Constructor::Pi(pi) => {
-                Op::Pi(Box::new(PiOp { target: Ok(pi.target.as_str().into()), content: Ok(pi.contents.as_str().into()) }))
+                let target = PiTarget::Name(pi.target.as_str().into());
+                Op::Pi(Box::new(PiOp { target, content: PiContent::Direct(pi.contents.as_str().into()) }))
             }
             Constructor::Document(content) => Op::Document(Box::new(self.expr(content)?)),
             Constructor::ComputedElement(name, content) => {
@@ -47,10 +48,10 @@ impl Analysis<'_> {
             Constructor::ComputedComment(content) => Op::Comment(Box::new(self.expr(content)?)),
             Constructor::ComputedPi(target, content) => {
                 let target = match target {
-                    PiName::Name(name) => Ok(name.as_str().into()),
-                    PiName::Expr(e) => Err(self.expr(e)?),
+                    PiName::Name(name) => PiTarget::Name(name.as_str().into()),
+                    PiName::Expr(e) => PiTarget::Computed(self.expr(e)?),
                 };
-                let content = Err(content.as_ref().map(|e| self.expr(e)).transpose()?);
+                let content = PiContent::Computed(content.as_ref().map(|e| self.expr(e)).transpose()?);
                 Op::Pi(Box::new(PiOp { target, content }))
             }
         })

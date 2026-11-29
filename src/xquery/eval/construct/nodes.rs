@@ -3,7 +3,7 @@
 //! §3.7.3.6]. Each node made stands alone, the root of a tree of its own.
 
 use super::super::super::error::{ErrorCode, error};
-use super::super::super::plan::{NameOp, Op, PiOp};
+use super::super::super::plan::{NameOp, Op, PiContent, PiOp, PiTarget};
 use super::super::sequence::atomize;
 use super::super::{Evaluator, Focus, Frame, Seq};
 use super::{id_value, joined, names};
@@ -91,15 +91,15 @@ impl Evaluator<'_> {
     /// its leading white space removed.
     pub(in super::super) fn pi(&self, pi: &PiOp, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let target = match &pi.target {
-            Ok(target) => target.to_string(),
-            Err(op) => computed_target(&self.eval(op, frame, focus)?)?,
+            PiTarget::Name(target) => target.to_string(),
+            PiTarget::Computed(op) => computed_target(&self.eval(op, frame, focus)?)?,
         };
         if target.eq_ignore_ascii_case(XML) {
             return Err(error(ErrorCode::XQDY0064, "a processing instruction is named XML, in some case [XQuery §3.7.3.5]"));
         }
         let content = match &pi.content {
-            Ok(content) => content.to_string(),
-            Err(op) => {
+            PiContent::Direct(content) => content.to_string(),
+            PiContent::Computed(op) => {
                 let value = match op {
                     Some(op) => joined(&self.eval(op, frame, focus)?)?,
                     None => String::new(),
