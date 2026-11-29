@@ -47,7 +47,7 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.52 GR4] The descriptor of the attribute
     /// `def` of the type `owning`.
     fn attribute_described(&self, owning: Owning<'_>, def: &AttributeDefinition) -> Result<AttributeDesc> {
-        let (qn, supertypes) = owning;
+        let (qn, _) = owning;
         let data_type = self.attribute_type(owning, &def.data_type)?;
         if self.based_deep(&data_type, owning, 0) {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.52 SR5] attribute {} is of a type based on type {qn}", def.name)));
@@ -72,7 +72,6 @@ impl State {
             Ok(RoutineDesc { name: def.name.clone(), specific, execute: Vec::new(), stamps: Stamps::at(self.stamp) })
         };
         let (observer, mutator) = (routine(OBSERVER_SUFFIX)?, routine(MUTATOR_SUFFIX)?);
-        let _ = supertypes;
         Ok(AttributeDesc {
             name: def.name.clone(),
             data_type,
