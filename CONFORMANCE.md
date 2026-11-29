@@ -494,14 +494,14 @@ collations). Citations here are of that edition unless marked.
 |---|---|---|---|
 | UCS_BASIC | Unicode scalar value [§4.3.6] | PAD SPACE | `value/collation/folded.rs` |
 | SQL_TEXT | As UCS_BASIC (IA003) | PAD SPACE | `value/collation/folded.rs` |
-| UNICODE | ISO/IEC 14651:2020 without delta: UCA 13.0.0, Shifted, four levels | NO PAD | `value/collation/unicode.rs` |
+| UNICODE | ISO/IEC 14651:2020 without delta, which is UCA 13.0.0, Shifted, to four levels | NO PAD | `value/collation/unicode.rs` |
 | CASE_INSENSITIVE | \[EXTENSION\] Each character's simple case folding, Unicode 13.0 | PAD SPACE | `value/collation/folded.rs` |
 | UNICODE_<LOCALE> | \[EXTENSION\] UNICODE tailored by CLDR 38's rules, one for every collation type of every locale but those for search. A locale's default type is UNICODE_<LOCALE>, such as UNICODE_SV, UNICODE_ZH and UNICODE_ZH_HANT. Another is UNICODE_<LOCALE>_<TYPE>, such as UNICODE_DE_PHONEBOOK and UNICODE_ZH_STROKE. The root's are UNICODE_EMOJI and UNICODE_EOR | NO PAD | `value/collation/tailored.rs`, `value/collation/reorder.rs` |
 
 | Feature | Rules | What turborel does |
 |---|---|---|
 | `<collate clause>` | §10.7, §6.1 SR3, 92 §10.5 | In a column or domain definition, after its type or its constraints, in a value expression, ORDER BY and GROUP BY. It needs USAGE on a collation a definition made [AR1]. Built-ins are of INFORMATION_SCHEMA, and an unqualified name is of them [§5.4 SR13a]. |
-| NO PAD from UCS_BASIC or SQL_TEXT | §4.3.2, §8.2 GR3b | The strings' octets compared, a prefix the less, with no sort key made (RULES.md D1183): `'a'` is less than `'a '`, and below `'a'` followed by a tab, which is above it padded. `value/collation.rs`, `logical/pushed.rs`. |
+| NO PAD from UCS_BASIC or SQL_TEXT | §4.3.2, §8.2 GR3b | The strings' octets compared, a prefix the less, with no sort key made (RULES.md D1183). So `'a'` is less than `'a '`, and below `'a'` followed by a tab, which is above it padded. `value/collation.rs`, `logical/pushed.rs`. |
 | Which collation applies | §9.15 | Explicit, then the session's, then implicit. Two explicit, or two implicit that differ, are refused (SQLCODE -103). |
 | A literal, parameter, CAST or USER | \[EXTENSION\] 92 §4.2.3 | Yields to a column's collation, as SQL-92's Coercible did. §9.15 SR4e alone would refuse `C = 'x'` of a collated column. A subquery's column of no collation of its own yields too. |
 | Comparisons | §9.15 | =, <>, <, >, BETWEEN, IN, CASE, NULLIF, quantified comparisons, MATCH, UNIQUE and join conditions. |
@@ -512,7 +512,7 @@ collations). Citations here are of that edition unless marked.
 | DROP COLLATION | §11.44 | RESTRICT or CASCADE. Columns and domains revert to the default [GR2], each table's rows copied, and a constraint that no longer holds fails the statement. RESTRICT is refused while a view or constraint names it [SR4], and CASCADE takes them. A table of another owner is reverted too [GR2]. A table referencing one reverted after it is checked again. |
 | DROP SCHEMA | 92 §11.2, §11.2 | Takes its collations as DROP COLLATION CASCADE does [92 GR5; GR5], the columns of other schemas' tables reverted first. RESTRICT is refused while it holds one [92 SR3]. |
 | USAGE | 92 §10.3, §11.36, §11.37, §12.7 | Granted and revoked. A column or domain of a schema whose owner is left without USAGE is impacted [GR12n]. RESTRICT refuses it (SQLCODE -103, SQLSTATE 2B000) [GR12q], and CASCADE reverts it to the default [GR12ad], each table's rows copied as DROP COLLATION copies them. That schema's views, constraints and assertions naming the collation are abandoned [GR12a, c, d, f] and go with CASCADE. A grant whose grantor loses the grant option falls [92 §11.37 SR7]. |
-| SET COLLATION, SET NO COLLATION | §19.10, §9.15 SR4c | The session's collation (ID236: SQL_TEXT's). A bad name is 2H000. It applies to direct statements and to statements as they are prepared, never to views, constraints or defaults. |
+| SET COLLATION, SET NO COLLATION | §19.10, §9.15 SR4c | The session's collation of SQL_TEXT, the character set it is set for when none is named (ID236). A bad name is 2H000. It applies to direct statements and to statements as they are prepared, never to views, constraints or defaults. |
 | COLLATION FOR | §6.4 GR13 | The name of a value's own collation, which COLLATE takes. Null if its operands' conflict. |
 | Information Schema | 92 §21 | COLLATIONS, USAGE_PRIVILEGES and each column's and domain's collation. A column of a domain with a COLLATE of its own shows the domain's. |
 
@@ -560,11 +560,11 @@ Feature T031 (BOOLEAN data type).
 | Descriptor areas | §20.1 Table 30, SR6j | TYPE 16, with no other field. |
 | Information Schema | 92 §21 | A BOOLEAN column's DATA_TYPE is 'BOOLEAN'. |
 
-SQL:2023 wins over SQL-92 here (RULES.md D32). A value alone as a
-condition, `WHERE C`, was a syntax error (SQLCODE -104) and is now refused
-only if C is not a BOOLEAN (SQLCODE -103). A condition's IS NULL,
-`(C > 0) IS NULL`, was a syntax error and is now true where the condition
-is unknown. ANY and SOME were quantifiers alone.
+SQL:2023 wins over SQL-92 here (RULES.md D32). In SQL-92 a value alone
+as a condition, `WHERE C`, is a syntax error. Here it is refused only if C
+is not a BOOLEAN (SQLCODE -103). In SQL-92 a condition's IS NULL,
+`(C > 0) IS NULL`, is a syntax error. Here it is true where the condition
+is unknown. In SQL-92 ANY and SOME are quantifiers alone.
 
 SQL:2023 reserves BOOLEAN and EVERY [§5.2], and SQL-92 does not, so both
 stay identifiers, key words only where they are read: BOOLEAN as a data
@@ -606,9 +606,9 @@ binary literals) and T024 (spaces in binary literals).
 | Descriptor areas | §20.1 Table 30, §20.5 GR4c iii 3, §20.10 GR7d ii | TYPE 60 of BINARY, 61 of BINARY VARYING. LENGTH and OCTET_LENGTH the length in octets. TYPE set sets LENGTH 1. |
 | Information Schema | 92 §21 | DATA_TYPE 'BINARY' or 'BINARY VARYING', CHARACTER_MAXIMUM_LENGTH and CHARACTER_OCTET_LENGTH the length in octets. |
 
-SQL:2023 wins over SQL-92 here (RULES.md D32). `X'...'` was a bit string
-of four bits a hexit, and is now a binary string, so an odd number of
-hexits is refused. CAST no longer takes a string's UTF-8 to bits and
+SQL:2023 wins over SQL-92 here (RULES.md D32). In SQL-92 `X'...'` is a
+bit string of four bits a hexit. Here it is a binary string, so an odd
+number of hexits is refused, and CAST takes no string's UTF-8 to bits and
 back. BINARY and VARBINARY are no key words of SQL-92, so both stay
 identifiers, read as data types where a data type is. A domain cannot be
 named BINARY or VARBINARY. Binary large objects are
@@ -642,7 +642,7 @@ in memory, in the log or on the wire. RULES.md D79 says how.
 | Regular expressions | §6.31 GR18, GR19, §6.33 GR4b, GR9b, §8.7 | LIKE_REGEX, OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and TRANSLATE_REGEX read a CLOB subject a chunk at a time, and SUBSTRING_REGEX and TRANSLATE_REGEX of one are CLOBs. A pattern, flag or replacement longer than a chunk is SQLCODE -900. |
 | LISTAGG | §10.9 SR11d, GR11g | Of CLOBs, CHARACTER VARYING of 32,767 characters (IA044), a longer value 22001 or left out under TRUNCATE. |
 | Locators | §4.37.5, §14.17, §14.18 | A session's four-octet integer (UV065) of a value sent to a client or made by one a piece at a time. Valid until its transaction ends, FREE LOCATOR ending it sooner and HOLD LOCATOR keeping it past a commit. A rollback ends every one. FREE and HOLD take dynamic parameters [SR1]. One not valid is 0F001. A character one a client makes is checked as UTF-8 as each Append comes, across Appends, else 22021 (RULES.md D392). |
-| Exported | §4.37.5, §5.3 SR4 | *(extension)* A client's export writes each large object as its value, read by its locator a chunk at a time, a CLOB's text, a BLOB's octets in hexits, which an import reads back (RULES.md D975, D976). |
+| Exported | §4.37.5, §5.3 SR4 | \[EXTENSION\] A client's export writes each large object as its value, read by its locator a chunk at a time, a CLOB's text, a BLOB's octets in hexits, which an import reads back (RULES.md D975, D976). |
 | Descriptor areas | §20.1 Table 30 | TYPE 30 of BINARY LARGE OBJECT, 40 of CHARACTER LARGE OBJECT, LENGTH its length and OCTET_LENGTH its length in octets. The locator types 31 and 41 are not used, as no host language is. |
 | Information Schema | 92 §21 | DATA_TYPE 'CHARACTER LARGE OBJECT' or 'BINARY LARGE OBJECT'. |
 | Stored | RULES.md D79 | In chunks of 256 KiB, logged and checkpointed by chunk, collected with the versions that name them; a distinct type's as its source's. One inside an array, a multiset, a row or a structured value is held whole in that value's row, at most a chunk, a longer one SQLCODE -900. The column store refuses a large object column, and one of a type holding a large object. |
@@ -667,10 +667,10 @@ and is true if any is, as `WHEN (CO EWO1) OR ... OR (CO EWOm)` [SR2i].
 | OVERLAPS | SR2c | Every `<when operand>` of a CASE is OVERLAPS or none is, else SQLCODE -103. |
 
 The case operand is evaluated once for each operand it is compared with,
-as the equivalent searched CASE does. LIKE_REGEX is a `<when operand>`
-too, with NOT or without. The predicates turborel has not, SIMILAR, IS
-NORMALIZED, MEMBER, SUBMULTISET, IS A SET and IS OF, are no `<when
-operand>`s either.
+as the equivalent searched CASE does. LIKE_REGEX, MEMBER, SUBMULTISET, IS A SET, IS OF and the XML predicates
+IS DOCUMENT, IS CONTENT and IS VALID are `<when operand>`s too, with NOT
+or without. SIMILAR and IS NORMALIZED are not implemented, so they are no
+`<when operand>`s.
 
 ### DISTINCT predicate
 
@@ -698,8 +698,8 @@ is null if any value is [GR1], else the first value that is greater or
 less than or equal to every other [GR3], so of two a collation holds
 equal the first. Strings are ordered under the collation of all of
 them [§9.14 SR1h, §9.15]. A dynamic parameter among the values takes the
-first value's type, as one among COALESCE's does [92 §17.6 GR5j], which
-§20 leaves unsaid; this is marked [EXTENSION]. GREATEST and LEAST are no
+first value's type, as one among COALESCE's does [92 §17.6 GR5j]. §20
+leaves this unsaid, so it is marked \[EXTENSION\]. GREATEST and LEAST are no
 key words of SQL-92, so both stay identifiers, functions before a
 parenthesis.
 
@@ -718,7 +718,7 @@ characters under the collation of its string, TRIM of one character too,
 and a trim or pad is of that collation [SR14d, SR15c, SR16e], whatever
 that of its other strings. A dynamic parameter as a total length is
 NUMERIC(P, 0), P the greatest precision, as SUBSTRING's length is [92
-§17.6 GR5c], which §20 leaves unsaid; this is marked [EXTENSION]. The
+§17.6 GR5c]. §20 leaves this unsaid, so it is marked \[EXTENSION\]. The
 five names are no key words of SQL-92, so each stays an identifier, a
 function before a parenthesis.
 
