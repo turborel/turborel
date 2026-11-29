@@ -15,6 +15,8 @@ use turborel_client::agent::Agent;
 
 /// The status of a program Ctrl-C ended, as shells give it, 128 plus SIGINT.
 const INTERRUPTED: i32 = 130;
+/// What a password is asked for by.
+const PROMPT: &str = "password: ";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -90,9 +92,9 @@ fn confirm(question: &str) -> std::io::Result<bool> {
 /// Runs the administrative command `invocation` names (RULES.md D218).
 fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
     let options = &invocation.options;
-    let password = matches!(options.credentials, Credentials::Ask).then(|| secret("password: "));
+    let password = matches!(options.credentials, Credentials::Ask).then(|| secret(PROMPT));
     let connection = turborel_cli::connect(options, || password.unwrap_or_else(|| Err(std::io::Error::other("none was typed"))))?;
-    let dialer = Dialer::new(options.clone(), Box::new(|| secret("password: ")));
+    let dialer = Dialer::new(options.clone(), Box::new(|| secret(PROMPT)));
     let mut agent = Agent::connected(dialer, connection);
     let terminal = std::io::stdin().is_terminal();
     let (mut asking, mut typing) = (confirm, secret);
@@ -116,7 +118,7 @@ fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
 /// status (RULES.md D215).
 fn session(options: &Options) -> Result<ExitCode, String> {
     // Typed before Ctrl-C is taken, so it ends the program as it would.
-    let password = matches!(options.credentials, Credentials::Ask).then(|| rpassword::prompt_password("password: "));
+    let password = matches!(options.credentials, Credentials::Ask).then(|| secret(PROMPT));
     let interrupts = Interrupts::listen((interrupted, not_cancelled))?;
     // An import's jobs are proved by it too, not asked for it again.
     let typed_once = password.as_ref().and_then(|typed| typed.as_ref().ok()).cloned();
@@ -129,7 +131,7 @@ fn session(options: &Options) -> Result<ExitCode, String> {
     }
     // Each connection CONNECT makes asks for its own password. An
     // import's jobs take the one typed.
-    let dialer = Dialer::new(options.clone(), Box::new(|| rpassword::prompt_password("password: "))).with_typed(typed_once);
+    let dialer = Dialer::new(options.clone(), Box::new(|| secret(PROMPT))).with_typed(typed_once);
     let mut agent = Agent::connected(dialer, connection);
     let mut editor =
         typed.then(|| turborel_cli::line::terminal::LineEditor::open(options.settings.environment.history.as_deref())).flatten();
