@@ -126,3 +126,16 @@ fn damaged_blocks_are_refused() {
     last[18] = 11;
     corrupt(last);
 }
+
+/// Verifies: [DESIGN] A double narrowed to a subnormal single rounds to the
+/// nearest multiple of 2^-149, ties to even, as `narrow` says. A regression
+/// test. Ties rounded away from zero, so 2.5 steps gave 3 and half a step
+/// gave the least subnormal.
+#[test]
+fn narrowing_to_a_subnormal_rounds_ties_to_even() {
+    let step = f64::from(f32::from_bits(1));
+    assert_eq!(vector::narrow(2.5 * step).to_bits(), 2);
+    assert_eq!(vector::narrow(3.5 * step).to_bits(), 4);
+    assert_eq!(vector::narrow(2.4 * step).to_bits(), 2);
+    assert_eq!(vector::narrow(-0.5 * step).to_bits(), (-0.0_f32).to_bits());
+}

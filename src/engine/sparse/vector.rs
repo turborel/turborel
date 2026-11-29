@@ -234,7 +234,7 @@ pub fn narrow(wide: f64) -> f32 {
 /// `x`, below 2^-126, as the nearest single, a multiple of 2^-149.
 fn subnormal(x: f64) -> f32 {
     const LEAST: f64 = 1.401_298_464_324_817e-45_f64;
-    let steps = (x / LEAST).round();
+    let steps = (x / LEAST).round_ties_even();
     // There are at most 2^23 steps, so the low bits of a double offset by
     // 2^52 are the count exactly. 2^23 steps make the least normal single.
     let offset = (steps + 4_503_599_627_370_496.0_f64).to_bits() & 0x000f_ffff_ffff_ffff;
