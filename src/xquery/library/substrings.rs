@@ -87,9 +87,21 @@ impl Operands {
     }
 
     /// The first and last units of the first minimal match, the one
-    /// beginning first.
-    fn first(&self) -> Option<(usize, usize)> {
-        self.weighed().find_map(|f| self.match_from(f).map(|last| (f, last)))
+    /// beginning first. Each unit a match may begin at is matched anew, so
+    /// the statement's cancellation is looked at before each (RULES.md
+    /// D44).
+    ///
+    /// # Errors
+    ///
+    /// The statement's cancellation.
+    fn first(&self, focus: &Context<'_>) -> Result<Option<(usize, usize)>> {
+        for f in self.weighed() {
+            focus.check()?;
+            if let Some(last) = self.match_from(f) {
+                return Ok(Some((f, last)));
+            }
+        }
+        Ok(None)
     }
 
     /// The text's characters from `from` to `to`.
@@ -106,10 +118,13 @@ impl Operands {
 /// # Errors
 ///
 /// err:FOCH0002 of a collation not supported; err:FOCH0004 of one with no
-/// collation units.
+/// collation units; the statement's cancellation.
 fn contains(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let o = Operands::of(focus, args)?;
-    Ok(boolean(o.nothing_sought() || o.first().is_some()))
+    if o.nothing_sought() {
+        return Ok(boolean(true));
+    }
+    Ok(boolean(o.first(focus)?.is_some()))
 }
 
 /// [XQueryFO §7.5.2] `fn:starts-with($arg1 as xs:string?, $arg2 as
@@ -133,8 +148,19 @@ fn starts_with(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// As `contains`.
 fn ends_with(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let o = Operands::of(focus, args)?;
+    if o.nothing_sought() {
+        return Ok(boolean(true));
+    }
     let last = o.weighed().next_back();
-    Ok(boolean(o.nothing_sought() || o.weighed().any(|f| o.match_from(f) == last)))
+    for f in o.weighed() {
+        // [DESIGN] RULES.md D44. Each unit is matched anew, so the
+        // statement's cancellation is looked at before each.
+        focus.check()?;
+        if o.match_from(f) == last {
+            return Ok(boolean(true));
+        }
+    }
+    Ok(boolean(false))
 }
 
 /// [XQueryFO §7.5.4] `fn:substring-before($arg1 as xs:string?, $arg2 as
@@ -147,7 +173,7 @@ fn ends_with(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// As `contains`.
 fn substring_before(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let o = Operands::of(focus, args)?;
-    let before = o.first().filter(|_| !o.nothing_sought()).map(|(f, _)| o.units.characters(f).0);
+    let before = if o.nothing_sought() { None } else { o.first(focus)?.map(|(f, _)| o.units.characters(f).0) };
     string_value(before.map_or_else(String::new, |at| o.characters(0, at)))
 }
 
@@ -162,7 +188,8 @@ fn substring_before(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> 
 /// As `contains`.
 fn substring_after(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let o = Operands::of(focus, args)?;
-    let after = if o.nothing_sought() { o.weighed().next().map(|_| 0) } else { o.first().map(|(_, last)| o.units.characters(last).1) };
+    let after =
+        if o.nothing_sought() { o.weighed().next().map(|_| 0) } else { o.first(focus)?.map(|(_, last)| o.units.characters(last).1) };
     string_value(after.map_or_else(String::new, |at| o.characters(at, o.text.len())))
 }
 
