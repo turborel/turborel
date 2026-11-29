@@ -20847,303 +20847,289 @@ its place among its key's rows.
 
 #### D1153. A stream's morsels ahead of its reader hold no more rows than they scan
 
-The morsels a stream's threads gathered and its reader had not taken
-were charged to the part's work grant (D1150), so a result read at a
-client's pace held up to MEMORY.WORK_BYTES of rows it had not sent, 32
-GiB where the grant is set so, and each statement so read took as much
-of the budget. A grant is for what must hold its input, a build, a sort
-or a grouping, and a stream holds its rows only to keep its threads
-busy while its reader takes them.
+A grant is for what must hold its input, a build, a sort or a grouping.
+A stream holds its rows only to keep its threads busy while its reader
+takes them. Charged to the part's work grant alone (D1150), a result
+read at a client's pace could hold up to MEMORY.WORK_BYTES of rows it
+had not sent, and each statement so read would take as much of the
+budget.
 
-The rows a stream's morsels hold ahead of its reader are now counted
-too, shared by its threads (`exec/parallel/charged.rs`): at most the
-rows the morsels a run takes past the one its reader waits for scan,
-two a thread (D290), each of EXECUTOR.MORSEL_ROWS. A morsel that gives
-no more rows than it scans is gathered whole, as before. One whose
-joins multiply its rows past what is left is given up and read by the
-reader as it is given, as a morsel past the grant is (D1150), so a
-result of billions of rows holds a few morsels' rows whatever the
+So the rows a stream's morsels hold ahead of its reader are counted
+too, shared by its threads (`exec/parallel/charged.rs`). They are at
+most the rows scanned by the morsels a run takes past the one its
+reader waits for, two a thread (D290), each of EXECUTOR.MORSEL_ROWS. A
+morsel that gives no more rows than it scans is gathered whole. One
+whose joins multiply its rows past what is left is given up and read
+by the reader as it is given, as a morsel past the grant is (D1150). So
+a result of billions of rows holds a few morsels' rows whatever the
 grant. A thread never waits for the reader. A worker so held would hold
 its thread from every other statement while a client is slow.
 
 #### D1154. A hash join of streams probed by batch stops at each batch of pairs it makes
 
-A hash join of streams run by batch (D31) probed its right operand with
-every row of a left batch before it gave a pair, its pairs made into
-batches held until read. A left batch of 2,048 rows whose keys each
-match thousands of right rows so held millions of pairs at once, and
-one whose keys each match a million held billions, past any grant.
+A hash join of streams run by batch (D31) that probed its right operand
+with every row of a left batch before it gave a pair would hold its
+pairs until read. A left batch of 2,048 rows whose keys each match many
+right rows would hold their product at once, past any grant.
 
-The probe now stops at the left row after which a batch of pairs is
+So the probe stops at the left row after which a batch of pairs is
 made, and takes the batch up there again once that batch is read
-(`exec/batch/joined/probe.rs`); its keys are hashed once, as its first
+(`exec/batch/joined/probe.rs`). Its keys are hashed once, as its first
 row is probed. A batch so holds the pairs of one left row at most past
 the batch made, and those of a row are no more than the right rows,
 held within the work area. A FULL or RIGHT join's probe, and a LEFT
 join's the simple probe does not take, stop so too
-(`exec/batch/joined/outer.rs`). The pairs come in the order they did,
-those before an error first, then the error, as before. A probe of a
-table its morsels share stops so already (D1151).
+(`exec/batch/joined/outer.rs`). The pairs come in the order a probe of
+the whole batch gives them, those before an error first, then the
+error. A probe of a table its morsels share stops so as well (D1151).
 
 #### D1155. Whether a part run in parallel will pass its grant is told by the morsels its reader has taken
 
 A join's build, a sort, a grouping and a held join operand each look,
 as a morsel is taken, at whether the morsels left would pass the work
-grant if each held as much as those so far, so a part that will give way
-does so after its first morsels. What the part holds was divided by the
-morsels taken, which was right while only the reader charged them. Since
-D1150 a build's and a sort's threads charge a morsel as they gather it,
-so the part holds the morsels gathered ahead of the reader too, up to two
-a thread, and a first morsel taken while sixteen more were gathered was
-counted as seventeen. A part that fit its grant then gave way or not by
-how fast each thread was, and the plan ran again alone. Each caller now
-gives the bytes of the morsels taken (`Limit::on_course`), and what the
-part held before its morsels is read before a thread starts on one.
+grant if each held as much as those so far. So a part that will give
+way does so after its first morsels. A build's and a sort's threads
+charge a morsel as they gather it (D1150), so the part holds the
+morsels gathered ahead of the reader too, up to two a thread. Divided
+by the morsels taken, what the part holds would count a first morsel
+taken while sixteen more were gathered as seventeen. A part that fits
+its grant would then give way or not by how fast each thread was.
+
+So each caller gives the bytes of the morsels taken
+(`Limit::on_course`), and what the part held before its morsels is read
+before a thread starts on one.
 
 #### D1157. A column no statistics count is of no more values than a key NOT NULL its class equates, declared alone
 
 A column whose table has no statistics is taken as a key, of its rows'
 distinct values (D302). A class of equalities keeps one row in as many
-as each of its columns but the least distinct has values, so a column
-of 1.5 million rows equated with a key of 25 was counted as 1.5 million
-values. Customers and suppliers of one nation, joined through the
-nations, were estimated at the suppliers' rows where each customer
-meets 4,000 of them, and a plan made before the first statistics joined
-them first, 6 billion rows. D1152 bounded such a column by the least
-counted or keyed column of its class. A count of statistics then moved
-the bound, a sketch a little under a key's rows lowered the other
-column to it, and a join order followed which tables the background job
-had reached. It was taken back.
+as each of its columns but the least distinct has values. So a large
+column equated with a key of 25 values would be counted as many values
+as it has rows. Customers and suppliers of one nation, joined through
+the nations, would be estimated at the suppliers' rows where each
+customer meets thousands of them. A plan made before the first
+statistics would then join them first.
 
-Each column of a class whose distinct values neither statistics count
-nor a key of its relation proves is now counted of no more values than
-the least key the class equates that is declared alone on a column NOT
-NULL, by a PRIMARY KEY, a UNIQUE constraint or a unique index
-(`physical/cardinality/composite.rs`), for the estimates and the
-enumeration alike. Such a key's values are its table's rows, whatever
-filters read it, known of the catalog and the engine's count before any
-statistics. So the bound is the same whichever tables statistics have
-counted. The bound rests on containment, the assumption the module
-already makes of a guess joined with a key. The columns a class equates
-are taken to hold values of one domain, the key's. A referential constraint makes
-it exact. A UNIQUE of a column that may be null bounds nothing, nor does
-a statistics count, and a class of no such key is left as it was.
+A bound by the least counted or keyed column of the class would move as
+statistics were counted, and a join order would follow which tables the
+background job had reached. So each column of a class whose distinct
+values neither statistics count nor a key of its relation proves is
+counted of no more values than the least key the class equates that is
+declared alone on a column NOT NULL. The key is a PRIMARY KEY, a UNIQUE
+constraint or a unique index (`physical/cardinality/composite.rs`). The
+bound serves the estimates and the enumeration alike.
+
+Such a key's values are its table's rows, whatever filters read it,
+known of the catalog and the engine's count before any statistics. So
+the bound is the same whichever tables statistics have counted. The
+bound rests on containment, the assumption the module makes of a guess
+joined with a key. The columns a class equates are taken to hold values
+of one domain, the key's. A referential constraint makes it exact. A
+UNIQUE of a column that may be null bounds nothing, nor does a
+statistics count, and a class of no such key is not bounded.
 
 #### D1158. A plan asking for a table's first statistics while the maintenance thread gathers them waits for that pass
 
 D1092 has the plan that first asks for the statistics of a table opened
 gather them, and plans asking meanwhile wait on the lock that pass
-holds. The maintenance thread's pass of the same table did not take
-that lock. A plan asking while it ran saw the pass under way, noted its
-own as tried and was made without statistics, on the fixed
-selectivities, so the first plans after a start could differ by
-whether the maintenance thread happened to be gathering.
-
-A pass of a table opened, by the maintenance thread too, now holds the
-lock the asking plan's holds, taken before the flag that says a pass
-runs. A plan asking for the first statistics during it waits for the
-pass and is given what it gathered. Plans that find statistics never
-take the lock, so later passes do not hold them up
-(`engine/rows/stats.rs`).
+holds. A pass of a table opened by the maintenance thread holds the
+same lock, taken before the flag that says a pass runs
+(`engine/rows/stats.rs`). So a plan asking for the first statistics
+during it waits for the pass and is given what it gathered. Without the
+lock such a plan would see the pass under way, note its own as tried
+and be made on the fixed selectivities. The first plans after a start
+would then differ by whether the maintenance thread happened to be
+gathering. Plans that find statistics never take the lock, so later
+passes do not hold them up.
 
 #### D1159. A plan costs its spills at the grant of a statement running alone
 
-The planner costs what an operator spills past its grant (D651), and took
-the grant as the executor would give it at that moment (D683). That is
-half of what the grants' share has free, after the grants other
-statements hold and after the standing reservations. Two things moved it
-that have nothing to do with the statement. Every grant held beside it
-halved it, so a grouping of sixty thousand rows was hashed over a scan
-when planned alone and streamed over its key's index in order when
-planned beside two others. The kept undo is a standing reservation that
-grows and shrinks with the writes (D746), so the same statement on an
-idle database was costed at a grant that depended on what had run
-before. One query was planned two ways, and a benchmark run and its
-rerun could time different plans.
+The planner costs what an operator spills past its grant (D651). The
+grant the executor gives at a moment (D683) is half of what the
+grants' share has free, after the grants other statements hold and
+after the standing reservations. Two things move it that have nothing
+to do with the statement. Every grant held beside it halves it, so a
+grouping could be hashed over a scan when planned alone and streamed
+over its key's index in order when planned beside two others. The kept
+undo is a standing reservation that grows and shrinks with the writes
+(D746), so the same statement on an idle database would be costed at a
+grant that depends on what had run before.
 
-The planner now costs at the grant a statement running alone would be
-given. No grant is taken as held, and each standing reservation is taken
-at the bound it may grow to, a buffer pool at its bytes and the kept
-undo at its share of the budget (`Reservation::stand_up_to`,
+So the planner costs at the grant a statement running alone would be
+given. No grant is taken as held, and each standing reservation is
+taken at the bound it may grow to, a buffer pool at its bytes and the
+kept undo at its share of the budget (`Reservation::stand_up_to`,
 `MemoryBudget::planned`). The plan then depends on the settings alone,
-and EXPLAIN shows the plan the statement runs. The executor still takes
-what is free when an operator starts (`spill/grant.rs`), and spills or
-gives way as it must. So beside other statements an operator may spill
-more than it was costed for. That was chosen over a plan that changes
-with its neighbours.
+and EXPLAIN shows the plan the statement runs. The executor takes what
+is free when an operator starts (`spill/grant.rs`), and spills or gives
+way as it must. So beside other statements an operator may spill more
+than it was costed for. That is chosen over a plan that changes with
+its neighbours.
 
 #### D1160. A prepared cursor's values are cast to their types as it opens, whether its plan is kept or made with them
 
 A value given for a `?` is cast to the parameter's type [ISO/IEC
 9075:1992 §17.9 GR5f]. A plan made with the values casts each as it is
-made, so a value that does not cast raised at OPEN. A plan kept reads
-its values where they are and casts one as it reads it (D610). That is
-at OPEN for a plan that can raise, which is read whole then (D931), and
-at the first FETCH for another. So the moment a cursor raised followed
-whether its plan was kept yet, and a plan learned before its table had
-statistics is learned again once they are known (D839), which the
-maintenance thread decides as it runs. The same cursor raised at OPEN
-in one run and at FETCH in another.
+made. A plan kept reads its values where they are and casts one as it
+reads it (D610). That is at OPEN for a plan that can raise, which is
+read whole then (D931), and at the first FETCH for another. Whether a
+plan is kept yet depends on when it is learned (D839), which the
+maintenance thread decides as it runs. So a cast failing at the plan
+would raise at OPEN in one run and at FETCH in another.
 
-Each value is now cast as the cursor opens (`db/prepared.rs`), and the
+So each value is cast as the cursor opens (`db/prepared.rs`), and the
 first that does not cast raises CAST's error there, before any plan is
 looked for. A value already of its type is not cast again. The plans
-still cast each value as they read it, which then raises nothing.
+cast each value as they read it, which then raises nothing.
 
 #### D1161. Rows whose grouping columns are all codes of dictionaries are grouped by their codes
 
 The column store gives a character string column's rows as codes of a
-dictionary its batches share (`storage::Coded`). A grouping of a morsel
-read each row's text of its code to hash it, read it again for each
-group it was compared with, and compared the texts. A grouping by two
-such columns of a few values each spent most of its time there.
+dictionary its batches share (`storage::Coded`). A grouping that read
+each row's text of its code to hash it, and read it again for each
+group it was compared with, would spend most of its time on texts.
 
-A morsel's rows whose grouping columns are all coded are now grouped by
-their codes (`exec/batch/groups/coded.rs`). Each row's codes, a null's a
-place after its dictionary's codes, are its place in a memo of the
-groups its codes have gone to. A row whose place has a group goes to it,
-no key hashed, read or compared. The first row of a place is hashed and
-its group found or made by its key as before. So two codes whose texts
-are equal as keys, a text and the same with trailing spaces, find one
+So a morsel's rows whose grouping columns are all coded are grouped by
+their codes (`exec/batch/groups/coded.rs`). Each row's codes, a null's
+a place after its dictionary's codes, are its place in a memo of the
+groups its codes have gone to. A row whose place has a group goes to
+it, no key hashed, read or compared. The first row of a place is hashed
+and its group found or made by its key. So two codes whose texts are
+equal as keys, a text and the same with trailing spaces, find one
 group, and a group's text is copied once, as it is made. The memo holds
 while the batches come of the same dictionaries and is made anew when
 one differs.
 
 A grouping by a column that is not coded, as a mix of a coded column
-and one of integers, is grouped as before, and so is one whose places
-pass 65,536. That memo is 256 KiB of group numbers, an eighth of the
-2 MiB a performance core of the benchmark machine caches next to it, and the
-groupings it is for, by a column or two of few values, take a small
-part of it.
+and one of integers, is grouped by its keys. So is one whose places
+pass 65,536 (`MOST_PLACES`). That memo is 256 KiB of group numbers, a
+small part of the cache a core holds next to it, and the groupings it
+is for, by a column or two of few values, take a small part of it.
 
 A grouping on one thread groups so too (`exec/batch/groups.rs`). Its
 memo holds only groups it holds, as a row of a group written past the
-work area is found by its key, and it forgets them as the work area is
+work area is found by its key. It forgets them as the work area is
 split and the groups held after the split are moved.
 
 #### D1162. A late column of rows kept in order is decoded of their places, none searched for
 
-A late column (D361) resolved of the rows a filter kept listed their
-places, sorted them if they were not in order, took out those given
-twice, and then searched the places decoded for each row's, to gather
-the values to the rows. Of a column no join gathered, the rows a filter
-keeps are ascending, each once, and so are their places, so the search
-found the `k`th row's value at the `k`th place every time. Of a scan of
-a large table filtered by a comparison of two of its columns, that
-search was the most of the samples outside the join.
+A late column (D361) is resolved of the rows a filter kept. Of a column
+no join gathered, the rows a filter keeps are ascending, each once, and
+so are their places. Listing the places, sorting them, taking out those
+given twice and searching the places decoded for each row's would find
+the `k`th row's value at the `k`th place every time.
 
-Such a column is now resolved of its rows' places as they come, and the
+So such a column is resolved of its rows' places as they come, and the
 `k`th row kept takes the `k`th value decoded (`storage/batch/late.rs`).
 Rows given out of order or more than once, and a column a join
-gathered, are resolved as before.
+gathered, are resolved by listing, sorting and searching the places.
 
 #### D1163. A zone settled visible to every reader is saved so, and opens settled
 
 A row store table's zones are saved at each checkpoint with its pages
-(D31), but whether a zone's rows were visible to every reader (D34) was
-kept in memory alone. A table opened had every zone unsettled, and the
-maintenance thread read each zone's rows again to settle it, at every
-start. Of a large table that is a pass over all its rows, which the
-read-ahead thread fed from disk while queries ran, pushing their pages
-out of the cache.
+(D31). If whether a zone's rows were visible to every reader (D34) were
+kept in memory alone, a table opened would have every zone unsettled.
+The maintenance thread would read each zone's rows again to settle it,
+at every start. Of a large table that is a pass over all its rows,
+which would push the pages of queries out of the cache.
 
-A zone settled visible is now saved with a flag of its own
+So a zone settled visible is saved with a flag of its own
 (`zones/saved.rs`), and the table opened has it settled visible. Its
 rows were committed at or before the horizon when it was settled, none
-a deletion, no version left to collect, and every reader after the
-table opens sees what was committed before it closed. A write after
-the save clears the flag before its index entries are written and
-marks the zone's segment to be saved again, and a row recovery writes
-does so too. A zone saved unsettled, or not visible, opens unsettled
-as before, and is summed up or settled once a zone of its table is
-asked for (D1212). So a table reaches its steady state once, after the
-first checkpoint that follows its zones' settling, and keeps it from
-start to start.
+a deletion, no version left to collect. Every reader after the table
+opens sees what was committed before it closed. A write after the save
+clears the flag before its index entries are written, and marks the
+zone's segment to be saved again. A row recovery writes does so too. A
+zone saved unsettled, or not visible, opens unsettled, and is summed up
+or settled once a zone of its table is asked for (D1212). So a table
+reaches its steady state once, after the first checkpoint that follows
+its zones' settling, and keeps it from start to start.
 
 #### D1164. A start that changes nothing records no catalog image
 
-Each start recorded two catalog images: one, not clean, as the
-database opened, so a crash from then on was recovered, and one, clean,
-as it closed, after logging a checkpoint record. With nothing changed
-the catalog file grew by two images a start until it compacted.
+A start that recorded a catalog image as the database opened, not
+clean, so a crash from then on is recovered, and another, clean, as it
+closed, would grow the catalog file by two images a start with nothing
+changed.
 
-A database reopened clean now records nothing as it opens. It makes the
+So a database reopened clean records nothing as it opens. It makes the
 file `opened` in its directory, durably, before anything else runs, and
 its clean close takes it out once its image is durable
 (`db/files/running.rs`). Opened while the file is there, its last image
-is taken as not clean, and it is recovered from it as from the image
-the open recorded before. The log alone cannot tell a crash. A
-transaction open at the crash may have logged nothing yet. A database
-recovered, or made, records its image again, not clean, as before.
+is taken as not clean, and it is recovered from it. The log alone
+cannot tell a crash, as a transaction open at the crash may have logged
+nothing yet. A database recovered, or made, records its image, not
+clean.
 
 A close that finds the log where the last clean image left it logs no
-checkpoint record, and a checkpoint or close whose image is the one
+checkpoint record. A checkpoint or close whose image is the one
 recorded last, but for a higher id given, records none
 (`db/checkpoint.rs`, `db/image.rs`). The ids given since are held by
-nothing kept, as no record was logged. An image now lists its tables
-and indexes by name, not in the order a map held them, so the same
+nothing kept, as no record was logged. An image lists its tables and
+indexes by name, not in the order a map holds them, so the same
 database is the same bytes. A catalog in other formats than its
 settings say is recorded again, so it moves on to them.
 
 The settings a database is started with, as a server's configuration
-gives them, are set again at each start, and each was logged, so the log
-moved on and the close recorded an image. A setting set to the value it
-already has is no longer logged (`db/settings.rs`).
+gives them, are set again at each start. A setting set to the value it
+already has is not logged (`db/settings.rs`). So a start that changes
+no setting moves the log on by nothing, and its close records no image.
 
 The mark is a kind of file the database knows (`FileKind::Opened`,
 `files/classes.rs`), so an export of a running database is not refused.
 No copy carries it. An export, and the backup and the state transfer
-taken from it, records its image not clean, so the database restored or
+taken from it, records its image not clean. So the database restored or
 installed from it recovers as from any copy of one running
 (`db/export.rs`). A database following that installs an export takes
 out the mark of the state it replaces (`standby/import.rs`).
 
 #### D1165. What each column takes, by the encoding of its chunks, is shown, and a tree's bytes are counted
 
-TABLE_STATISTICS showed a table's bytes as its frozen groups' pages plus
-its tree's rows times their mean width, so a table never analyzed, of
-either store, showed none. Nothing showed what a column takes, or how
-its chunks were encoded, so a table taking ten times the bytes it might
-could not be told apart by column.
+TABLE_STATISTICS shows a table's bytes, and INFORMATION_SCHEMA.COLUMN_STORAGE
+(`system/column_storage.rs`) shows what each column takes and how its
+chunks are encoded. So a table taking ten times the bytes it might can
+be told apart by column, and a table never analyzed, of either store,
+shows its bytes.
 
-A tree's bytes are now its pages, counted (`BLinkTree::pages`). Its
-nodes above the leaves are read, each level by its right links, and its
-leaves counted as the level above names them, none read. The view
-INFORMATION_SCHEMA.COLUMN_STORAGE (`system/column_storage.rs`) has a row
-of each column and each way its values are kept. Of a column store's
-groups, it is the chunks of one encoding, with their count, rows, bytes
-encoded and the bytes of the pages they take. Each chunk's kind and
-length are read from the chunk itself (`rows/sizes.rs`), so groups any
-build wrote show them, and no group's format changes; reading the view
-reads every group's pages. Of a tree's rows, of either store, it is ROW.
-A VARCHAR column's lengths lane (D1319) is listed as rows of the column
-with the encoding LENGTHS, whatever encodes its chunks. Those rows count
-the column's rows again, so a sum of ROW_COUNT by column leaves LENGTHS
-out, and a sum of bytes that takes them in is what the column takes with
-its lane.
-TABLE_STATISTICS reads no chunk
-(`TableStorage::sizes`, asked without the columns).
+A tree's bytes are its pages, counted (`BLinkTree::pages`). Its nodes
+above the leaves are read, each level by its right links, and its
+leaves are counted as the level above names them, none read.
 
-A tree keeps each row whole, so of its rows COLUMN_STORAGE shows their
-number and no bytes; the tree's bytes are the table's. Every sum of
-bytes is checked. A size past what a column of counts holds (`BIGINT`)
-is the null value, never a bound reached and shown.
+COLUMN_STORAGE has a row of each column and each way its values are
+kept.
+
+- Of a column store's groups, a row is the chunks of one encoding, with
+  their count, rows, bytes encoded and the bytes of the pages they
+  take. Each chunk's kind and length are read from the chunk itself
+  (`rows/sizes.rs`), so groups any build wrote show them, and no
+  group's format changes. Reading the view reads every group's pages.
+- Of a tree's rows, of either store, the encoding is ROW. A tree keeps
+  each row whole, so of its rows the view shows their number and no
+  bytes. The tree's bytes are the table's.
+- A VARCHAR column's lengths lane (D1319) is listed as rows of the
+  column with the encoding LENGTHS, whatever encodes its chunks. Those
+  rows count the column's rows again. So a sum of ROW_COUNT by column
+  leaves LENGTHS out, and a sum of bytes that takes them in is what the
+  column takes with its lane.
+
+TABLE_STATISTICS reads no chunk (`TableStorage::sizes`, asked without
+the columns). Every sum of bytes is checked. A size past what a column
+of counts holds (`BIGINT`) is the null value, never a bound reached and
+shown.
 
 #### D1166. A count past 2^32 is itself, as an estimate and as a sum of bytes
 
-A count of things as an `f64` (`stats::parts::count`) stopped at the most
-a `u32` holds, and the ceiling of an estimate as a count
-(`linearize::count`, `parallel::rows_of`) took that same bound as its
-cap. A table's bytes past 4 GB were then 4 GB, so its mean width, its
-bytes over its rows, was short by as many times, and the planner priced
-its sorts and hashes (`cost/spill.rs`) as if far smaller. An estimate of
-more than 2^32 rows or bytes was counted as the most a count holds, and
-a table's bytes so estimated were shown as that bound plus its frozen
-pages.
+A count of things as an `f64` (`stats::parts::count`) is exact to 2^53
+and the nearest `f64` past it, its high and low words each converted.
+The ceiling of an estimate as a count (`linearize::count`,
+`parallel::rows_of`) is the most a count holds only of one reaching it.
 
-A count is now exact to 2^53 and the nearest `f64` past it, its high and
-low words each converted. The ceiling of an estimate is the most a
-count holds only of one reaching it.
+A count capped at the most a `u32` holds would cut a table's bytes past
+4 GB to 4 GB. Its mean width, its bytes over its rows, would then be
+short by as many times, and the planner would price its sorts and
+hashes (`cost/spill.rs`) as if the table were far smaller. An estimate
+of more than 2^32 rows or bytes would likewise be counted as that
+bound.
 
 #### D1167. Each operator carries only the columns read above it
 
