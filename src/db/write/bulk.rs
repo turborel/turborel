@@ -114,7 +114,7 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -910 if one of its indexes does not exist; else as
-    /// `storage_of` and `capabilities` fail.
+    /// `storage_of`, `capabilities` and `inserts_together` fail.
     pub(in crate::db) fn together<'s>(&self, table: &'s QualifiedName) -> Result<Together<'s>> {
         let caps = self.capabilities(table)?;
         let mut indexes = Vec::new();
