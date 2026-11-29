@@ -71,22 +71,45 @@ pub(in crate::db) fn in_round() -> bool {
     IN_ROUND.with(Cell::get)
 }
 
+/// The mark of a round on this thread. It is set as the mark is made and
+/// cleared as it drops, so a round that ends early by an error leaves the
+/// thread free to mark tables again.
+struct InRound;
+
+impl InRound {
+    /// Marks this thread as running a round.
+    fn enter() -> InRound {
+        IN_ROUND.with(|r| r.set(true));
+        InRound
+    }
+}
+
+impl Drop for InRound {
+    fn drop(&mut self) {
+        IN_ROUND.with(|r| r.set(false));
+    }
+}
+
 /// The job's work, a round of the queue.
 ///
 /// # Errors
 ///
-/// The first column's error; the others are shown by EMBEDDING_QUEUE.
+/// The first column's error. The others are shown by EMBEDDING_QUEUE.
 pub(in crate::db) fn embedded(db: &Database) -> Result<Option<Duration>> {
     let st = db.snapshot()?;
     let _turn = st.embedders.round()?;
     let dirty = st.embedders.take_dirty()?;
-    IN_ROUND.with(|r| r.set(true));
+    let _round = InRound::enter();
     let mut first = None;
     for work in st.queue_work().into_iter().filter(|w| dirty.holds(&w.table)) {
         let model = work.model.as_ref().map_or_else(String::new, |m| m.tag());
-        let (schema, table, column) = (work.table.auth.clone(), work.table.ident.clone(), work.column.clone());
-        let mut state = st.embedders.queue()?.into_iter().find(|s| (&s.schema, &s.table, &s.column) == (&schema, &table, &column));
-        let state = state.get_or_insert_with(|| QueueState { schema, table, column, ..QueueState::default() });
+        let mut state = st.embedders.queue()?.into_iter().find(|s| of_work(s, &work));
+        let state = state.get_or_insert_with(|| QueueState {
+            schema: work.table.auth.clone(),
+            table: work.table.ident.clone(),
+            column: work.column.clone(),
+            ..QueueState::default()
+        });
         state.model = model;
         state.pending = 0;
         match round(db, &st, &work, state) {
@@ -100,8 +123,12 @@ pub(in crate::db) fn embedded(db: &Database) -> Result<Option<Duration>> {
         }
         st.embedders.record(state.clone())?;
     }
-    IN_ROUND.with(|r| r.set(false));
     first.map_or(Ok(None), Err)
+}
+
+/// Whether `state` is the queue's state of the column of `work`.
+fn of_work(state: &QueueState, work: &Work) -> bool {
+    state.schema == work.table.auth && state.table == work.table.ident && state.column == work.column
 }
 
 /// The round of `work` run on the database `db`, whose definitions are
@@ -290,5 +317,30 @@ impl Database {
     /// SQLCODE -910 if the database is closed; the first column's error.
     pub fn wait_for_embeddings(&self) -> Result<()> {
         embedded(self).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::{Code, SqlError};
+
+    /// A round's work that fails after the mark is made.
+    fn failing_round() -> Result<()> {
+        let _round = InRound::enter();
+        assert!(in_round());
+        let failed: Result<()> = Err(SqlError::new(Code::Api, "[DESIGN] the round failed"));
+        failed?;
+        Ok(())
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D103. A regression test. A round
+    /// that ends early by an error clears the thread's mark, so later
+    /// commits on the thread mark their tables for the next round. The
+    /// mark stayed set before the fix.
+    #[test]
+    fn a_round_ended_by_an_error_leaves_the_thread_unmarked() {
+        assert!(failing_round().is_err());
+        assert!(!in_round());
     }
 }
