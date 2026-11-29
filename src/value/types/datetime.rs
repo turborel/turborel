@@ -174,8 +174,8 @@ fn of_text(s: &str, (moment, precision, zoned): (Moment, u32, bool), now: Now) -
 /// a string type [GR5e iv, GR6e iii], and 22005 if `v` is no value CAST
 /// takes to `t` [SR4].
 pub fn cast_at(v: Value, t: &DataType, now: Now) -> Result<Value> {
-    if let (Value::Datetime(d), Some(length), Some(fixed)) = (&v, string_length(t), Some(matches!(t, DataType::Character { .. }))) {
-        return as_string(&shown(d, now), length, fixed);
+    if let (Value::Datetime(d), Some(length)) = (&v, string_length(t)) {
+        return as_string(&shown(d, now), length, matches!(t, DataType::Character { .. }));
     }
     let Some(shape) = shape(t) else { return t.kind().cast(v, t) };
     match &v {
