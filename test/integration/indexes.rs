@@ -89,8 +89,9 @@ fn an_index_is_built_while_its_table_is_written() {
                     } else {
                         format!("UPDATE T SET F = {} WHERE ID = {}", (n + t) % 9, 1 + (n * 7 + t) % 60)
                     };
-                    while s.run(&sql).and_then(|_| s.commit()).is_err() {
-                        let _ = s.rollback();
+                    while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+                        assert_eq!(e.code, Code::Conflict, "{sql}");
+                        s.rollback().unwrap();
                     }
                 }
             })
