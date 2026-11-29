@@ -34,8 +34,11 @@ impl State {
     pub(in crate::db) fn drop_user_type(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         match self.catalog.structured_type(qn).cloned() {
             // [SR4c to SR4e, SR4f iv] What a structured type has more.
-            Some(d) if !cascade => self.structured_unreferenced(&d)?,
-            Some(_) => {}
+            Some(d) => {
+                if !cascade {
+                    self.structured_unreferenced(&d)?;
+                }
+            }
             None => {
                 self.user_type_named(qn, "§11.59 SR3")?;
                 // [SR4e, SR4f iv] Its transform groups and casts.

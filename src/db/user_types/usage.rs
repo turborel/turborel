@@ -173,8 +173,13 @@ impl State {
             let what = match (revoked.types.first(), lost.first()) {
                 (Some(t), _) => format!("type {t}"),
                 (None, Some((t, c))) => format!("column {t}.{c}"),
-                (None, None) if revoked.abandoned.is_empty() => "a grant of it".to_owned(),
-                (None, None) => revoked.abandoned.first(),
+                (None, None) => {
+                    if revoked.abandoned.is_empty() {
+                        "a grant of it".to_owned()
+                    } else {
+                        revoked.abandoned.first()
+                    }
+                }
             };
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §12.7 GR12q] revoking {} abandons {what}: revoke it with CASCADE",
