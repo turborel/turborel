@@ -1,9 +1,9 @@
 //! \[DESIGN\] XXH64 (`xxhash.h`'s `XXH64`, `XXH64_update`,
-//! `XXH64_digest`; the specification's "XXH64 Algorithm Description"):
-//! stripes of 32 bytes into four accumulators, merged, then the input's
-//! last bytes, at once or streamed.
+//! `XXH64_digest`, the specification's "XXH64 Algorithm Description").
+//! Stripes of 32 bytes go into four accumulators, which are merged, then
+//! the input's last bytes are mixed in. It hashes at once or streamed.
 //!
-//! Ported from xxHash, whose notice it keeps, as its license asks:
+//! Ported from xxHash, whose notice it keeps, as its license asks.
 //!
 //! ```text
 //! xxHash - Extremely Fast Hash algorithm
@@ -46,7 +46,7 @@ const STRIPE: usize = 32;
 /// The turns of the convergence of the four accumulators.
 const MERGE_TURNS: [u32; 4] = [1, 7, 12, 18];
 
-/// `XXH64_round`: one lane into its accumulator.
+/// `XXH64_round`, one lane into its accumulator.
 #[inline]
 fn round(acc: u64, lane: u64) -> u64 {
     acc.wrapping_add(lane.wrapping_mul(PRIME64_2)).rotate_left(31).wrapping_mul(PRIME64_1)
@@ -80,8 +80,8 @@ fn converged(acc: &[u64; 4]) -> u64 {
     acc.iter().fold(turned, |h, &a| merge_round(h, a))
 }
 
-/// `XXH64_finalize`: the last `tail` bytes, fewer than a stripe, into `h`,
-/// then the avalanche.
+/// `XXH64_finalize`. The last `tail` bytes, fewer than a stripe, go into
+/// `h`, then the avalanche.
 fn finish(mut h: u64, tail: &[u8]) -> u64 {
     let (words, rest) = tail.as_chunks::<8>();
     for word in words {
@@ -102,7 +102,7 @@ fn finish(mut h: u64, tail: &[u8]) -> u64 {
     avalanche_xxh64(h)
 }
 
-/// XXH64 of `input` and `seed`: `XXH64`.
+/// XXH64 of `input` and `seed` (`XXH64`).
 pub fn xxh64(input: &[u8], seed: u64) -> u64 {
     let (whole, tail) = input.as_chunks::<STRIPE>();
     let h = if whole.is_empty() {
@@ -115,8 +115,8 @@ pub fn xxh64(input: &[u8], seed: u64) -> u64 {
     finish(h.wrapping_add(len64(input.len())), tail)
 }
 
-/// \[DESIGN\] XXH64 streamed: `update` with the input's pieces in order,
-/// then `digest`, which leaves the state as it was.
+/// \[DESIGN\] XXH64 streamed. Call `update` with the input's pieces in
+/// order, then `digest`, which leaves the state as it was.
 #[derive(Debug, Clone)]
 pub struct Xxh64 {
     acc: [u64; 4],
@@ -128,12 +128,12 @@ pub struct Xxh64 {
 }
 
 impl Xxh64 {
-    /// The state of no input and `seed`: `XXH64_reset`.
+    /// The state of no input and `seed` (`XXH64_reset`).
     pub fn new(seed: u64) -> Xxh64 {
         Xxh64 { acc: start(seed), seed, pending: [0; STRIPE], filled: 0, total: 0 }
     }
 
-    /// Adds `input`, the next piece: `XXH64_update`.
+    /// Adds `input`, the next piece (`XXH64_update`).
     pub fn update(&mut self, input: &[u8]) {
         self.total = self.total.wrapping_add(len64(input.len()));
         let mut rest = input;
@@ -159,7 +159,7 @@ impl Xxh64 {
         self.filled = tail.len();
     }
 
-    /// XXH64 of the input so far: `XXH64_digest`.
+    /// XXH64 of the input so far (`XXH64_digest`).
     pub fn digest(&self) -> u64 {
         let h = if self.total >= len64(STRIPE) { converged(&self.acc) } else { self.seed.wrapping_add(PRIME64_5) };
         finish(h.wrapping_add(self.total), self.pending.get(..self.filled).unwrap_or_default())

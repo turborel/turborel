@@ -1,14 +1,14 @@
 //! \[DESIGN\] XXH3 of inputs longer than 240 bytes (`xxhash.h`'s
-//! `XXH3_hashLong_*`; the specification's "large inputs"): stripes of 64
-//! bytes accumulated in eight lanes, the accumulators scrambled after each
-//! block, then merged. The stripes' two loops are `Stripes`, so wider
-//! instructions can run them; `Scalar` is the reference's scalar loop,
-//! written so the compiler sees no bound to check within a stripe.
+//! `XXH3_hashLong_*`, the specification's "large inputs"). Stripes of 64
+//! bytes are accumulated in eight lanes. The accumulators are scrambled
+//! after each block, then merged. The stripes' two loops are `Stripes`, so
+//! wider instructions can run them. `Scalar` is the reference's scalar
+//! loop, written so the compiler sees no bound to check within a stripe.
 //!
 //! Every length dispatches here (`hash64`, `hash128`), as the reference's
 //! `XXH3_64bits_internal` does, so one function holds the choice by length.
 //!
-//! Ported from xxHash, whose notice it keeps, as its license asks:
+//! Ported from xxHash, whose notice it keeps, as its license asks.
 //!
 //! ```text
 //! xxHash - Extremely Fast Hash algorithm
@@ -54,29 +54,29 @@ use super::{
 /// A stripe's bytes.
 pub type Stripe = [u8; STRIPE_LEN];
 
-/// `XXH_SECRET_LASTACC_START`: how far before the secret's last stripe
+/// `XXH_SECRET_LASTACC_START`, how far before the secret's last stripe
 /// the last stripe of the input is keyed.
 const SECRET_LASTACC_START: usize = 7;
-/// `XXH_SECRET_MERGEACCS_START`: where the 64-bit merge's key starts.
+/// `XXH_SECRET_MERGEACCS_START`, where the 64-bit merge's key starts.
 const SECRET_MERGEACCS_START: usize = 11;
-/// Shortest inputs the up to 16 bytes' path reads.
+/// The longest input the path of up to 16 bytes reads.
 const SHORT_MAX: usize = 16;
-/// Shortest inputs the 17 to 128 bytes' path reads.
+/// The longest input the path of 17 to 128 bytes reads.
 const MID_SHORT_MAX: usize = 128;
 /// The shift of `XXH3_scalarScrambleRound`.
 const SCRAMBLE_SHIFT: u32 = 47;
 
-/// `XXH3_INIT_ACC`: the accumulators before the first stripe.
+/// `XXH3_INIT_ACC`, the accumulators before the first stripe.
 pub(super) const INIT_ACC: [u64; ACC_NB] = [PRIME32_3, PRIME64_1, PRIME64_2, PRIME64_3, PRIME64_4, PRIME32_2, PRIME64_5, PRIME32_1];
 
 /// \[DESIGN\] XXH3's two loops over long inputs, which wider instructions
-/// may run: each implementation gives exactly what `Scalar` gives.
+/// may run. Each implementation gives exactly what `Scalar` gives.
 pub trait Stripes {
-    /// `XXH3_accumulate`: accumulates each of `stripes` into `acc`, the
+    /// `XXH3_accumulate`. It accumulates each of `stripes` into `acc`, the
     /// `n`th keyed by the 64 bytes of `secret` at `n` times
     /// `SECRET_CONSUME_RATE`. `secret` holds them all.
     fn accumulate(&self, acc: &mut [u64; ACC_NB], stripes: &[Stripe], secret: &[u8]);
-    /// `XXH3_scrambleAcc`: scrambles `acc` by `key`, the secret's last
+    /// `XXH3_scrambleAcc`. It scrambles `acc` by `key`, the secret's last
     /// 64 bytes.
     fn scramble(&self, acc: &mut [u64; ACC_NB], key: &Stripe);
 }
@@ -105,16 +105,17 @@ impl Stripes for Scalar {
     }
 }
 
-/// The stripes of `stripes` whose keys `secret` holds: every one, of a
-/// caller keeping `Stripes::accumulate`'s contract.
+/// The stripes of `stripes` whose keys `secret` holds. A caller keeping
+/// `Stripes::accumulate`'s contract gets every one.
 pub fn keyed<'a>(stripes: &'a [Stripe], secret: &[u8]) -> &'a [Stripe] {
     let keys = secret.len().checked_sub(STRIPE_LEN).and_then(|n| n.checked_div(SECRET_CONSUME_RATE)).map_or(0, |n| n.saturating_add(1));
     stripes.get(..keys.min(stripes.len())).unwrap_or_default()
 }
 
-/// `XXH3_accumulate_512`, scalar: each lane's input and key multiplied by
-/// halves into its accumulator, its input added to its neighbour's. Lanes
-/// go by pairs, so each pair's swap is two names, not an index.
+/// `XXH3_accumulate_512`, scalar. Each lane's input and key are multiplied
+/// by halves into its accumulator, and its input is added to its
+/// neighbour's. Lanes go by pairs, so each pair's swap is two names, not an
+/// index.
 #[inline]
 pub fn accumulate_512(acc: &mut [u64; ACC_NB], stripe: &Stripe, key: &Stripe) {
     let (pairs, _) = acc.as_chunks_mut::<2>();
@@ -139,9 +140,9 @@ fn split16(bytes: &[u8; 16]) -> (u64, u64) {
     (low, high)
 }
 
-/// `XXH3_initCustomSecret`: the default secret with `seed` added to each
-/// even word and taken from each odd one, the secret of long inputs of a
-/// seed.
+/// `XXH3_initCustomSecret`, the secret of long inputs of a seed. It is the
+/// default secret with `seed` added to each even word and taken from each
+/// odd one.
 pub fn derive_secret(seed: u64) -> [u8; SECRET_DEFAULT_SIZE] {
     let mut secret = DEFAULT_SECRET;
     let (pairs, _) = secret.as_chunks_mut::<16>();
@@ -154,8 +155,8 @@ pub fn derive_secret(seed: u64) -> [u8; SECRET_DEFAULT_SIZE] {
     secret
 }
 
-/// The secret's first stripe from its end, the key of `scramble`; `None`
-/// of a secret shorter than `SECRET_SIZE_MIN`.
+/// The secret's last 64 bytes, the key of `scramble`, or `None` of a secret
+/// shorter than a stripe.
 #[inline]
 pub(super) fn scramble_key(secret: &[u8]) -> Option<&Stripe> {
     secret.last_chunk::<STRIPE_LEN>()
@@ -174,9 +175,10 @@ pub(super) fn stripes_per_block(len: usize) -> usize {
     len.saturating_sub(STRIPE_LEN).checked_div(SECRET_CONSUME_RATE).unwrap_or(0)
 }
 
-/// `XXH3_hashLong_internal_loop`: the accumulators of the long `input`,
-/// every block but the last accumulated and scrambled, then the last
-/// block's stripes but its last, then the input's last 64 bytes.
+/// `XXH3_hashLong_internal_loop`, the accumulators of the long `input`.
+/// Every block but the last is accumulated and scrambled. Then the last
+/// block's stripes but its last are accumulated, then the input's last 64
+/// bytes.
 #[inline]
 fn long_loop<S: Stripes + ?Sized>(stripes: &S, input: &[u8], secret: &[u8]) -> [u64; ACC_NB] {
     let mut acc = INIT_ACC;
@@ -197,8 +199,8 @@ fn long_loop<S: Stripes + ?Sized>(stripes: &S, input: &[u8], secret: &[u8]) -> [
     acc
 }
 
-/// `XXH3_mergeAccs`: the accumulators merged from `start`, by the 64
-/// bytes of `secret` at `at`.
+/// `XXH3_mergeAccs`, the accumulators merged from `start` by the 64 bytes
+/// of `secret` at `at`.
 #[inline]
 pub(super) fn merge(acc: &[u64; ACC_NB], secret: &[u8], at: usize, start: u64) -> u64 {
     let (pairs, _) = acc.as_chunks::<2>();
@@ -223,8 +225,9 @@ pub(super) fn finish128(acc: &[u64; ACC_NB], secret: &[u8], len: u64) -> u128 {
     joined(finish64(acc, secret, len), merge(acc, secret, at, !len.wrapping_mul(PRIME64_2)))
 }
 
-/// `XXH3_hashLong_64b_internal`: kept out of the short inputs' function,
-/// as the reference keeps it, so their calls pay for none of its registers.
+/// `XXH3_hashLong_64b_internal`. It is kept out of the short inputs'
+/// function, as the reference keeps it, so their calls pay for none of its
+/// registers.
 #[inline(never)]
 fn hash64_long<S: Stripes + ?Sized>(stripes: &S, input: &[u8], secret: &[u8]) -> u64 {
     finish64(&long_loop(stripes, input, secret), secret, len64(input.len()))
@@ -242,9 +245,9 @@ const DEFAULT_HEAD: &Head = match DEFAULT_SECRET.first_chunk::<SECRET_SIZE_MIN>(
     None => &[0; SECRET_SIZE_MIN],
 };
 
-/// The secret's first `SECRET_SIZE_MIN` bytes, those short inputs read: the
-/// default's of a shorter secret, which no caller gives (`Secret` refuses
-/// one), so no input is hashed past its secret.
+/// The secret's first `SECRET_SIZE_MIN` bytes, those short inputs read. A
+/// shorter secret gives the default's. No caller gives one, because
+/// `Secret` refuses it, so no input is hashed past its secret.
 #[inline]
 fn head(secret: &[u8]) -> &Head {
     secret.first_chunk::<SECRET_SIZE_MIN>().unwrap_or(DEFAULT_HEAD)
@@ -257,10 +260,10 @@ pub(super) fn hash64_head(input: &[u8], seed: u64) -> u64 {
     short::hash64_0to16(input, DEFAULT_HEAD, seed)
 }
 
-/// XXH3-64 of at most 128 bytes, seed `seed` and the default secret: the
-/// short and mid inputs' paths called straight, with no secret to choose
-/// and no long input to rule out, as a hash map's key wants. Past 128
-/// bytes, the general path.
+/// XXH3-64 of at most 128 bytes, seed `seed` and the default secret. The
+/// short and mid inputs' paths are called straight, with no secret to
+/// choose and no long input to rule out, as a hash map's key wants. Past
+/// 128 bytes it takes the general path.
 #[inline]
 pub(super) fn hash64_short_key(input: &[u8], seed: u64) -> u64 {
     match input.len() {
@@ -270,9 +273,9 @@ pub(super) fn hash64_short_key(input: &[u8], seed: u64) -> u64 {
     }
 }
 
-/// `XXH3_64bits_internal`: XXH3-64 of `input`, `seed` and `secret`. The
-/// seed changes only inputs of up to 240 bytes, as the reference's: a long
-/// one's seed is in its secret.
+/// `XXH3_64bits_internal`, XXH3-64 of `input`, `seed` and `secret`. The
+/// seed changes only inputs of up to 240 bytes, as in the reference. A
+/// long one's seed is in its secret.
 pub(super) fn hash64<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64, secret: &[u8]) -> u64 {
     let head = head(secret);
     match input.len() {
@@ -283,8 +286,8 @@ pub(super) fn hash64<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64, 
     }
 }
 
-/// `XXH3_128bits_internal`: XXH3-128 of `input`, `seed` and `secret`, as
-/// `hash64`.
+/// `XXH3_128bits_internal`, XXH3-128 of `input`, `seed` and `secret`, as
+/// `hash64` chooses.
 pub(super) fn hash128<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64, secret: &[u8]) -> u128 {
     let head = head(secret);
     match input.len() {
