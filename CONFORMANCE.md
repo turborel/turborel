@@ -5391,7 +5391,7 @@ Where the standards are unclear, Turborel reads them as follows.
 | §7.3 SR4 | An unqualified name that is both a column and a declared parameter means the parameter. |
 | A grant option given to PUBLIC [§6.6 SR3b ii] | Anyone may pass on a privilege through it, as SQL-92 has it [ISO/IEC 9075:1992 §10.3 GR2, §11.37 SR7a ii], where SQL-86 took only a grant naming the grantor itself. This holds for GRANT and REVOKE alike (RULES.md D47). |
 
-### SQL-92
+### SQL-92 and SQL:2023
 
 | Text | Reading |
 |---|---|
@@ -5418,7 +5418,7 @@ Where the standards are unclear, Turborel reads them as follows.
 | The rows FOR PORTION OF keeps [2023 §15.8 GR9c ii, §15.14 GR12c ii] | "The following `<insert statement>` is effectively executed without further Access Rule and constraint checking." An INSERT executed has its triggers executed [§15.11], so the rows kept execute the table's INSERT triggers, in the state changes of the DELETE or UPDATE. Constraints judge them as the statement ends, as NOTE 707 and NOTE 714 say. |
 | A generation expression referencing a period dropped with CASCADE [2023 §11.28 SR3d vii, GR2f] | SR3d vii forbids the reference under RESTRICT, but GR2f names nothing to drop for it under CASCADE, and dropping the period would leave the column's expression unbound. The drop is refused under CASCADE too, until the column is dropped. |
 | TRANSACTION_ACTIVE [2023 §23.1 GR2j] | "Currently active" is read as GET DIAGNOSTICS runs, which begins no transaction, so it tells whether the statement before left one active. |
-| The routine a condition is raised in [2023 §23.1 GR4l, GR4q] | The only SQL-invoked routines are the functions a distinct type's definition makes, which take a value of their parameter's type and give it back as their result's [§11.51 GR2b]. A condition raised as one is invoked is read as one of the CAST it stands for, so no condition names a routine, and ROUTINE_CATALOG, ROUTINE_SCHEMA, ROUTINE_NAME, SPECIFIC_NAME, PARAMETER_MODE and PARAMETER_NAME are zero-length strings, PARAMETER_ORDINAL_POSITION 0. |
+| The routine a condition is raised in [2023 §23.1 GR4l, GR4q] | A condition of an SQL-invoked routine names it in ROUTINE_CATALOG, ROUTINE_SCHEMA, ROUTINE_NAME and SPECIFIC_NAME, and of an argument's store assignment its parameter in PARAMETER_ORDINAL_POSITION, PARAMETER_MODE and PARAMETER_NAME [GR5]. A condition raised as one of the functions a distinct type's definition makes is invoked is read as one of the CAST it stands for [§11.51 GR2b], so it names no routine. Without a routine the items are zero-length strings and PARAMETER_ORDINAL_POSITION is 0 (`db/area.rs`). |
 | Subscripts tested before they are defined [2023 §9.46 GR11g ii 3 E III] | The rule tests TJSFROMi and TJSTOi, which F II 1 defines after it. RJSFROMi and RJSTOi, the results of E II, are meant. An exception of a subscript's own evaluation, of which the rule says nothing, is the path's, as a base's is [GR11g i]. |
 | The elements of a range in lax mode [2023 §9.46 GR11g ii 3 F II 2 b] | The rule takes the subscripts "between 0 (zero) and Nj, inclusive", and Nj is the subscript of no element. The elements there are are taken. |
 | size() of "any Vj" [2023 §9.46 GR11g ii 6 C II 1] | Vj is what the rule then defines. The item Ij is meant, so in strict mode an item that is no array is 22039. |
@@ -5440,7 +5440,7 @@ Where the standards are unclear, Turborel reads them as follows.
 | EMPTY BEHAVIOR of §9.48 [2023 §9.48 Subclause Signature] | The signature says it is ERROR, EMPTY ARRAY or EMPTY OBJECT, which are JSON_QUERY's. Its General Rules read JSON_VALUE's ERROR, NULL and DEFAULT, and they are followed. |
 | A string input of IS JSON [2023 §8.22 CR2] | CR2 forbids a `<string value expression>` as the input without Feature T801, the JSON type, which a string is not. T803, String-based JSON, is meant, as of every string input. |
 | JVNi of JSON_OBJECT [2023 §6.34 GR2d ii 1 G] | The rule makes JVNi a member's key. VJNi, the value of its name, is meant. |
-| VBVi, CJOA and NJVE of the aggregates [2023 §10.11 GR4b ii 2 D II, GR4c, GR5g] | GR4b ii 2 D II lets VBVi be the value, where the other cases let JBVi be; GR4c lets JACF be CJOA, where GR4b made CJO; GR5g counts NJVE, which only §6.34 defines. JBVi, CJO and NTXA are meant. |
+| VBVi, CJOA and NJVE of the aggregates [2023 §10.11 GR4b ii 2 D II, GR4c, GR5g] | GR4b ii 2 D II lets VBVi be the value, where the other cases let JBVi be. GR4c lets JACF be CJOA, where GR4b made CJO. GR5g counts NJVE, which only §6.34 defines. JBVi, CJO and NTXA are meant. |
 | FORMAT after a query of JSON_ARRAY [2023 §6.34 F, §7.6] | In JSON_ARRAY of a query whose FROM clause ends in a table of no correlation name, FORMAT is read as that table's correlation name, as the grammar lets it be, FORMAT being no reserved word. AS before a name, or the query in parentheses, keeps it the `<JSON input clause>`. |
 | MOD of a DECFLOAT that is no whole number [2023 §6.31 SR12, GR9c] | SR12 lets an operand of MOD be any DECFLOAT, and GR9c defines the remainder only of a whole quotient of scale 0. The remainder is then found as of whole numbers, of the operands' digits at the lesser exponent, so MOD(7.5, 2) is 1.5, of the dividend's sign (RULES.md D332). |
 
