@@ -41,7 +41,7 @@ pub use number::{double, real_text};
 pub use types::{Ordered, Primitive, Production, WhiteSpace};
 pub use value::{EqualityKey, canonical, compare, digits, equal, equality_key, length};
 
-use super::chars::is_space;
+use super::chars::{Version, is_space, qname_parts};
 use super::sequence::{Atomic, AtomicType};
 use crate::error::{Code, Result, SqlError, SqlState};
 
@@ -181,7 +181,7 @@ fn lexical(c: &str, p: Primitive) -> Result<Option<String>> {
         Primitive::DayTimeDuration => duration::day_time(c)?.map(day_time_text),
         Primitive::HexBinary => hex(c).map(|octets| hex_text(&octets)),
         Primitive::Base64Binary => base64(c).map(|octets| base64_text(&octets)),
-        Primitive::QName | Primitive::Notation => text::is_qname(c).then(|| c.to_owned()),
+        Primitive::QName | Primitive::Notation => qname_parts(Version::V11, c).map(|_| c.to_owned()),
         Primitive::DateTime
         | Primitive::Time
         | Primitive::Date

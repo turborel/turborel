@@ -1,6 +1,7 @@
 //! The literals of the types derived from `xs:token` and of the names
-//! [Schema2 §3.3.3 to §3.3.11, §3.2.18, §3.2.19]. These are a language
-//! identifier, an Nmtoken, a Name, an NCName and a QName.
+//! [Schema2 §3.3.3 to §3.3.11]. These are a language identifier, an
+//! Nmtoken, a Name and an NCName. A QName's, `xs:QName`'s and
+//! `xs:NOTATION`'s [Schema2 §3.2.18, §3.2.19], is `chars::qname_parts`.
 //!
 //! \[DESIGN\] Names are XML 1.1's [XML 1.1 §2.3] (RULES.md D106). They are
 //! the names of XQuery's evaluations under the lexical rules of XML 1.1
@@ -9,7 +10,7 @@
 //! as written, not by compiling the pattern [Schema2 Appendix A] that
 //! names it, since it is matched for each value cast.
 
-use super::super::chars::{COLON, Version, is_name, is_ncname, is_nmtoken};
+use super::super::chars::{Version, is_name, is_ncname, is_nmtoken};
 use super::types::Production;
 
 /// [Schema2 Appendix A] The most letters of a subtag of a language
@@ -49,12 +50,4 @@ pub fn matches(text: &str, production: Production) -> bool {
         Production::Name => is_name(Version::V11, text),
         Production::NcName => is_ncname(Version::V11, text),
     }
-}
-
-/// [Schema2 §3.2.18] [Namespaces 1.1 §3 \[7\]] Whether `text` is a QName,
-/// an NCName or two joined by a colon.
-#[must_use]
-pub fn is_qname(text: &str) -> bool {
-    let (prefix, local) = text.split_once(COLON).map_or((None, text), |(p, l)| (Some(p), l));
-    prefix.is_none_or(|p| is_ncname(Version::V11, p)) && is_ncname(Version::V11, local)
 }
