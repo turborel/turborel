@@ -5,7 +5,8 @@
 //! position the checkpoint holds every change before (`through`); the
 //! position of the first record of the oldest transaction open then
 //! (`start`), from which recovery reads the log; and the highest
-//! transaction id or timestamp given. `clean` says the database was closed
+//! transaction id or timestamp given, and the wall time of the last
+//! commit (RULES.md D164). `clean` says the database was closed
 //! there: nothing has changed since, so, the log ending there, it is
 //! reopened with nothing replayed (`db/files.rs`). A
 //! database opened records its image again, not clean, before anything
@@ -13,7 +14,7 @@
 //!
 //! ```text
 //! image:  format u8 (IMAGE_FORMAT), clean u8 (0 or 1), through u64,
-//!         start u64, highest u64, snapshot (`db/snapshot.rs`),
+//!         start u64, highest u64, wall i64, snapshot (`db/snapshot.rs`),
 //!         tables u32, each auth (str), ident (str), generation u32,
 //!           locator (bytes),
 //!         indexes u32, each name (str), its table's generation u32,
@@ -50,6 +51,8 @@ pub(super) struct Image {
     pub(super) start: Lsn,
     /// The highest transaction id or timestamp it had given.
     pub(super) highest: u64,
+    /// The wall time of its last commit, in microseconds from 1970.
+    pub(super) wall: i64,
     /// Its definitions, as they were (`db/snapshot.rs`).
     pub(super) snapshot: Snapshot,
     /// Each table's locator.
@@ -67,6 +70,7 @@ impl Image {
         out.put_u64(self.through.0);
         out.put_u64(self.start.0);
         out.put_u64(self.highest);
+        out.put_u64(self.wall.cast_unsigned());
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         self.snapshot.put(&mut out);
         out.put_u32(count(self.tables.len()));
@@ -123,14 +127,14 @@ impl Image {
             1 => true,
             _ => return Err(r.corrupt("its clean flag is neither 0 nor 1")),
         };
-        let (through, start, highest) = (Lsn(r.u64()?), Lsn(r.u64()?), r.u64()?);
+        let (through, start, highest, wall) = (Lsn(r.u64()?), Lsn(r.u64()?), r.u64()?, r.u64()?.cast_signed());
         let snapshot = Snapshot::get(&mut r)?;
         let tables = (0..r.u32()?)
             .map(|_| Ok((QualifiedName { auth: r.str()?, ident: r.str()? }, r.u32()?, r.bytes()?.to_vec())))
             .collect::<Result<_>>()?;
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         r.finish()?;
-        Ok(Image { clean, through, start, highest, snapshot, tables, indexes })
+        Ok(Image { clean, through, start, highest, wall, snapshot, tables, indexes })
     }
 }
 
@@ -147,6 +151,7 @@ mod tests {
             through: Lsn(77),
             start: Lsn(40),
             highest: 9,
+            wall: -3,
             snapshot: Snapshot::default(),
             tables: vec![(QualifiedName { auth: "A".into(), ident: "T".into() }, 2, vec![1, 2, 3])],
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
@@ -154,11 +159,12 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] RULES.md D25, an image: its flag, positions,
-    /// highest id, definitions and locators read back as written.
+    /// highest id, last commit's wall time, definitions and locators read
+    /// back as written.
     #[test]
     fn an_image_reads_back_as_written() {
         let read = Image::decode(&image(true).encode(), &TypeRegistry::default()).unwrap();
-        assert_eq!((read.clean, read.through, read.start, read.highest), (true, Lsn(77), Lsn(40), 9));
+        assert_eq!((read.clean, read.through, read.start, read.highest, read.wall), (true, Lsn(77), Lsn(40), 9, -3));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
     }

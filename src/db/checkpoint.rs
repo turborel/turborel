@@ -386,6 +386,7 @@ impl State {
             through,
             start,
             highest: self.tx.highest(),
+            wall: self.tx.last_wall(),
             snapshot: Snapshot::of(self)?,
             tables: Vec::new(),
             // Those of the catalog: not one whose build failed (`Database::create_index`).

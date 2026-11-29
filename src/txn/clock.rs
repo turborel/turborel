@@ -135,6 +135,18 @@ impl Clock {
         }
     }
 
+    /// Moves the last commit's wall time up to `wall`, one found in the
+    /// log or a checkpoint, so a commit after a restart is dated after it
+    /// though the clock stepped back (RULES.md D164).
+    pub(super) fn wall_past(&self, wall: i64) {
+        self.wall.0.fetch_max(wall, Ordering::Relaxed);
+    }
+
+    /// The wall time of the last commit, `i64::MIN` for none.
+    pub(super) fn last_wall(&self) -> i64 {
+        self.wall.0.load(Ordering::Relaxed)
+    }
+
     fn stripe(&self, id: TxId) -> Option<&Stripe> {
         usize::try_from(id % STRIPES).ok().and_then(|i| self.stripes.get(i))
     }

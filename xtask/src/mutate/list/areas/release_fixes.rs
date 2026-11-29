@@ -8,7 +8,7 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 6] = [
+pub const RELEASE_FIXES: [Mutation; 8] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -60,6 +60,26 @@ pub const RELEASE_FIXES: [Mutation; 6] = [
         original: "        let after = |last: i64| now.max(last.saturating_add(1));",
         replacement: "        let after = |last: i64| now.max(last.saturating_add(1)).min(now);",
         integration: &["backups::a_commit_is_never_dated_before_the_one_ahead_of_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-wall-forgotten-in-recovery",
+        package: Package::Core,
+        breaks: "recovery reads the commit records' wall times but keeps none, so a commit after a crash with the clock stepped back is dated before the last one",
+        file: "src/db/recovery/analysis.rs",
+        original: "                self.wall = self.wall.max(*wall);",
+        replacement: "                self.wall = self.wall.min(*wall);",
+        integration: &["backups::a_commit_after_a_restart_is_never_dated_before_the_last_before_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "commit-wall-forgotten-in-checkpoint",
+        package: Package::Core,
+        breaks: "a checkpoint keeps no wall time of the last commit, so a commit after a clean reopen with the clock stepped back is dated before it",
+        file: "src/db/files.rs",
+        original: "st.tx.advance_past(image.highest, image.wall);",
+        replacement: "st.tx.advance_past(image.highest, i64::MIN);",
+        integration: &["backups::a_commit_after_a_restart_is_never_dated_before_the_last_before_it"],
         unit: &[],
     },
     Mutation {

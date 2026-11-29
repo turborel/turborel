@@ -255,7 +255,7 @@ impl Database {
         report.committed = committed;
         report.not_committed = u64::try_from(analysis.transactions.len()).unwrap_or(u64::MAX).saturating_sub(committed);
         let st = self.snapshot()?;
-        st.tx.advance_past(analysis.highest);
+        st.tx.advance_past(analysis.highest, analysis.wall);
         // [DESIGN] RULES.md D920: the garbage it left, for the pass.
         st.note_replayed();
         Ok((report, changes))

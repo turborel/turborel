@@ -22,6 +22,8 @@ pub(super) struct Analysis {
     pub(super) transactions: HashSet<TxId>,
     /// The highest transaction id or timestamp read.
     pub(super) highest: u64,
+    /// The latest wall time of a commit read (RULES.md D164).
+    pub(super) wall: i64,
 }
 
 impl Analysis {
@@ -37,8 +39,9 @@ impl Analysis {
     pub(super) fn note(&mut self, lsn: Lsn, record: &Record) {
         self.highest = self.highest.max(record.tx);
         match &record.change {
-            Change::Commit { at, .. } => {
+            Change::Commit { at, wall } => {
                 self.highest = self.highest.max(*at);
+                self.wall = self.wall.max(*wall);
                 self.committed.insert(record.tx, lsn);
                 self.transactions.insert(record.tx);
             }

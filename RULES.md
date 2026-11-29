@@ -8805,7 +8805,11 @@ the archive's segments along the timeline's ancestry, cut at the
 target (`backup/seed.rs`). A time stops before the first commit after
 it. A commit's wall time is the greater of the clock's and the last
 commit's plus one microsecond, so the times rise in the order of the
-commits though the system's clock steps back. A position stops after
+commits though the system's clock steps back. The last commit's wall
+time is kept in each checkpoint's image. Opening a database takes the
+image's, and recovery and a replica's replay take the latest of the
+commit records they replay, so the times rise across a restart, a
+crash, a replica following and its promotion. A position stops after
 the record at or before it, a restore point after its record, and the
 end after the last record there is. CREATE RESTORE
 POINT writes a record naming the point and syncs it, and recovery after
