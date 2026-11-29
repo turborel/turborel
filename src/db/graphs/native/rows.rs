@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use crate::catalog::{EDGE_ID, ElementId, FROM_ID, NODE_ID, NativeKind, QualifiedName, SequenceDesc, TO_ID, TableDesc};
+use crate::db::generated::put;
 use crate::db::{State, api};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
@@ -89,11 +90,4 @@ impl Native {
             )
         })
     }
-}
-
-/// `value` in the column at `at` of `row`.
-fn put(row: &mut Row, at: usize, value: Value) -> Result<()> {
-    let slot = row.get_mut(at).ok_or_else(|| api(format!("[DESIGN] a row has no column {at}")))?;
-    *slot = value;
-    Ok(())
 }

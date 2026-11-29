@@ -17,7 +17,7 @@ pub(in crate::db) mod named;
 mod rows;
 
 pub(super) use named::{Column, Named};
-pub(super) use rows::{Generating, Inserted, check_override};
+pub(super) use rows::{Generating, Inserted, check_override, put};
 
 use super::State;
 use super::sequences::{Epochs, generator};

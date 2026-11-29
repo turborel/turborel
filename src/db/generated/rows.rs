@@ -203,7 +203,11 @@ fn referencing(desc: &TableDesc) -> Result<Option<(usize, Referencing)>> {
 }
 
 /// `value` in the column at `at` of `row`.
-fn put(row: &mut Row, at: usize, value: crate::value::Value) -> Result<()> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if `row` has no column `at`.
+pub(in crate::db) fn put(row: &mut Row, at: usize, value: crate::value::Value) -> Result<()> {
     let slot = row.get_mut(at).ok_or_else(|| crate::db::api(format!("[DESIGN] a row has no column {at}")))?;
     *slot = value;
     Ok(())
