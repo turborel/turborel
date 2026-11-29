@@ -1,4 +1,4 @@
-//! Unit tests of the LZ4 encoding: its contract (RULES.md R-SAFE-3), what
+//! Unit tests of the LZ4 encoding. They cover its contract (RULES.md R-SAFE-3), what
 //! it shrinks and what it keeps, damaged input refused (R-TEST-2), and a
 //! table's rows through it end to end (RULES.md R-TEST-1).
 
@@ -32,7 +32,7 @@ fn varied(n: usize) -> Vec<u8> {
         .collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D30, D48, encoding contract: what is
+/// Verifies: [EXTENSION] RULES.md D30, D48, encoding contract. What is
 /// encoded decodes to itself, empty, short, repeating or varied; repeating
 /// input shrinks, and input that would not is kept as it is, behind one
 /// byte; its id and name are fixed.
@@ -48,7 +48,7 @@ fn what_is_encoded_decodes_to_itself() {
     assert_eq!((Lz4.id(), Lz4.name()), (LZ4_ID, "LZ4"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D48, robustness: input empty, of no tag,
+/// Verifies: [EXTENSION] RULES.md D48, robustness. Input empty, of no tag,
 /// too short for its length, recording a length more than its block can
 /// give or other than it gives, or a block damaged, is refused (SQLCODE
 /// -916), and nothing is appended.
@@ -69,7 +69,7 @@ fn damaged_input_is_refused() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D48: registered, LZ4 is named by a
+/// Verifies: [EXTENSION] RULES.md D41, D48. Registered, LZ4 is named by a
 /// table's option ENCODINGS, in any case, and the table's rows, short and
 /// long, read back through it.
 #[test]

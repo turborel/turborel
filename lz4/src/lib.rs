@@ -1,7 +1,8 @@
 //! \[EXTENSION\] LZ4 compression for turborel, as an encoding (RULES.md
-//! D30, D48), on lz4_flex's safe block format: registered with a database
-//! (`Database::register_encoding`), it is named by STORAGE.ENCODINGS for
-//! the database's files, or by a table's option ENCODINGS for its rows.
+//! D30, D48), on lz4_flex's safe block format. Once registered with a
+//! database (`Database::register_encoding`), it is named by
+//! STORAGE.ENCODINGS for the database's files, or by a table's option
+//! ENCODINGS for its rows.
 //!
 //! ```text
 //! encoded:  STORED | the input as it is, if compressing would not shrink it
@@ -15,7 +16,7 @@
 use turborel::disk::encoding::{Encoding, EncodingId};
 use turborel::error::{Code, Result, SqlError};
 
-/// \[EXTENSION\] Its id in file formats: never changed or reused (RULES.md
+/// \[EXTENSION\] Its id in file formats, never changed or reused (RULES.md
 /// D48).
 pub const LZ4_ID: EncodingId = EncodingId(1);
 
@@ -25,8 +26,8 @@ const STORED: u8 = 0;
 const COMPRESSED: u8 = 1;
 /// Bytes of the length before a block.
 const LENGTH: usize = 4;
-/// \[DESIGN\] The most an LZ4 block expands: 255 bytes for each of its own,
-/// which the format cannot pass.
+/// \[DESIGN\] The most an LZ4 block expands, 255 bytes for each of its own.
+/// The format cannot pass it.
 const MAX_RATIO: usize = 255;
 
 /// \[EXTENSION\] LZ4 compression, named "LZ4".
@@ -46,8 +47,8 @@ impl Encoding for Lz4 {
         "LZ4"
     }
 
-    /// Input kept as it is, behind its tag: a block is kept only if it is
-    /// shorter than the input.
+    /// One byte, the tag before input kept as it is. A block is kept only
+    /// if it is shorter than the input.
     fn overhead(&self, _: &str) -> usize {
         1
     }

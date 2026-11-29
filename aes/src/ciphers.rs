@@ -1,9 +1,8 @@
 //! \[EXTENSION\] The ciphers an encryption (`sealer.rs`) seals with, from
-//! aws-lc-rs (RULES.md D26, D48): AES-256-GCM, fast where the processor
-//! has AES instructions; and ChaCha20-Poly1305 [RFC 8439], fast in
-//! software, for processors without them. Each has a key of 256 bits, a
-//! nonce of 96 and a tag of 128, and an encoding id never changed or
-//! reused.
+//! aws-lc-rs (RULES.md D26, D48). AES-256-GCM is fast where the processor
+//! has AES instructions. ChaCha20-Poly1305 [RFC 8439] is fast in software,
+//! for processors without them. Each has a key of 256 bits, a nonce of 96
+//! and a tag of 128, and an encoding id never changed or reused.
 
 use aws_lc_rs::aead::{AES_256_GCM, Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, RandomizedNonceKey, UnboundKey};
 use aws_lc_rs::error::Unspecified;
@@ -14,15 +13,15 @@ use crate::keyring::KEY_BYTES;
 /// A nonce's bytes.
 pub type NonceBytes = [u8; NONCE_LEN];
 
-/// \[EXTENSION\] A cipher: an authenticated encryption of aws-lc-rs, its
+/// \[EXTENSION\] A cipher, an authenticated encryption of aws-lc-rs, its
 /// nonces drawn at random as it seals.
 pub trait Cipher: Send + Sync + 'static {
-    /// Its encoding's id in file formats: never changed or reused.
+    /// Its encoding's id in file formats, never changed or reused.
     const ID: EncodingId;
     /// Its encoding's name.
     const NAME: &'static str;
-    /// What HKDF derives its subkeys for: its own, so one key named by two
-    /// ciphers gives each other subkeys.
+    /// What HKDF derives its subkeys for. It is the cipher's own, so one
+    /// key named by two ciphers gives each its own subkeys.
     const INFO: &'static [u8];
     /// A key made ready to seal and open.
     type Key: Send + Sync;
@@ -33,14 +32,14 @@ pub trait Cipher: Send + Sync + 'static {
     /// The key cannot be made.
     fn key(bytes: &[u8; KEY_BYTES]) -> Result<Self::Key, Unspecified>;
     /// Encrypts `data` in place with `key`, authenticating it and `aad`,
-    /// and appends the tag: the nonce drawn for it.
+    /// and appends the tag. It returns the nonce drawn for it.
     ///
     /// # Errors
     ///
     /// No nonce could be drawn, or the encryption failed.
     fn seal(key: &Self::Key, aad: &[u8], data: &mut Vec<u8>) -> Result<NonceBytes, Unspecified>;
-    /// Decrypts `data`, sealed with `key` and `nonce`, in place: the
-    /// plaintext, without the tag.
+    /// Decrypts `data`, sealed with `key` and `nonce`, in place. It returns
+    /// the plaintext, without the tag.
     ///
     /// # Errors
     ///
@@ -48,15 +47,15 @@ pub trait Cipher: Send + Sync + 'static {
     fn open<'a>(key: &Self::Key, nonce: NonceBytes, aad: &[u8], data: &'a mut [u8]) -> Result<&'a mut [u8], Unspecified>;
 }
 
-/// \[EXTENSION\] Its id in file formats: never changed or reused (RULES.md
-/// D48).
+/// \[EXTENSION\] AES-256-GCM's id in file formats, never changed or reused
+/// (RULES.md D48).
 pub const AES_ID: EncodingId = EncodingId(2);
-/// Its name.
+/// AES-256-GCM's name.
 pub const AES_NAME: &str = "AES-256-GCM";
-/// \[EXTENSION\] Its id in file formats: never changed or reused (RULES.md
-/// D48).
+/// \[EXTENSION\] ChaCha20-Poly1305's id in file formats, never changed or
+/// reused (RULES.md D48).
 pub const CHACHA_ID: EncodingId = EncodingId(3);
-/// Its name, as RFC 8439 writes it.
+/// ChaCha20-Poly1305's name, as RFC 8439 writes it.
 pub const CHACHA_NAME: &str = "ChaCha20-Poly1305";
 
 /// \[EXTENSION\] AES-256-GCM, its nonces drawn by aws-lc-rs, as its FIPS
@@ -87,9 +86,9 @@ impl Cipher for Aes256Gcm {
 pub struct ChaCha;
 
 impl ChaCha {
-    /// `data` encrypted in place with `key` and `nonce`, the tag appended:
-    /// a nonce given, for known answers [RFC 8439 §2.8.2]; `seal` draws
-    /// one.
+    /// `data` encrypted in place with `key` and `nonce`, the tag appended.
+    /// The nonce is given, for known answers [RFC 8439 §2.8.2], where
+    /// `seal` draws one.
     pub(crate) fn seal_with(key: &LessSafeKey, nonce: NonceBytes, aad: &[u8], data: &mut Vec<u8>) -> Result<(), Unspecified> {
         key.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(aad), data)
     }
