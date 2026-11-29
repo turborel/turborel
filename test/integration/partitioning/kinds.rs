@@ -129,7 +129,7 @@ fn views_privileges_and_parameters_reach_the_partitions() {
     assert!(shown.contains("S2026") && !shown.contains("S2025"), "{shown}");
     let u = db.session("U");
     assert_eq!(sorted(&u, "SELECT ID FROM S.SALES"), ["1", "2"]);
-    assert_eq!(exec(&u, "SELECT ID FROM S.S2025").err(), Some(Code::Syntax), "a partition U holds no privilege on is no table to U");
+    assert_eq!(crate::common::rows(&u, "SELECT ID FROM S.S2025"), Err(Code::Privilege), "U holds no privilege on the partition");
     let p = s.prepare("SELECT ID FROM SALES WHERE SOLD = CAST(? AS DATE)").unwrap();
     for (day, want) in [("2025-03-01", "1"), ("2026-03-01", "2"), ("2025-03-01", "1"), ("2026-03-01", "2"), ("2024-01-01", "")] {
         let mut c = s.open_prepared(&p, &[Value::Char(day.into())]).unwrap();

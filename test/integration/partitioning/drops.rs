@@ -26,7 +26,7 @@ fn partitions_and_trees_are_dropped() {
     exec(&s, "DROP TABLE NOTE CASCADE").unwrap();
     exec(&s, "DROP TABLE SALES CASCADE").unwrap();
     exec(&s, "COMMIT").unwrap();
-    assert_eq!(exec(&s, "SELECT ID FROM S2026"), Err(Code::Syntax));
+    assert_eq!(crate::common::rows(&s, "SELECT ID FROM S2026"), Err(Code::SyntaxRule), "gone with its tree");
     assert_eq!(sorted(&s, "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.PARTITIONS"), Vec::<String>::new());
 }
 

@@ -43,7 +43,7 @@ fn a_hybrid_index_of_a_model_serves_a_partitioned_table() {
     assert_eq!(sorted(&s, search), ["2", "3"]);
     exec(&s, "COMMIT").unwrap();
     exec(&s, "DROP INDEX DOCS_H").unwrap();
-    assert_eq!(exec(&s, "SELECT COUNT(*) FROM DOCS_H_CHUNKS").err(), Some(turborel::error::Code::Syntax));
+    assert_eq!(crate::common::rows(&s, "SELECT COUNT(*) FROM DOCS_H_CHUNKS"), Err(turborel::error::Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] RULES.md D158. HYBRID_SEARCH of a hybrid index of

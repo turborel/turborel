@@ -100,7 +100,7 @@ fn create_table_refuses_a_period_against_its_rules_11_3() {
     // [SR2b] A typed table's elements are of a `<typed table element
     // list>`, which has no period.
     assert_eq!(refused(&s, "CREATE TABLE T OF PT (PERIOD FOR P (S, E))").code, Code::Syntax);
-    assert_eq!(s.run("SELECT * FROM T").err().map(|e| e.code), Some(Code::Syntax), "no table T is made");
+    assert_eq!(crate::common::rows(&s, "SELECT * FROM T"), Err(Code::SyntaxRule), "no table T is made");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR2e v 1, §11.27 SR4c, §11.28 SR2b]
