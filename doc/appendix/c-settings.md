@@ -2,30 +2,44 @@
 
 [Contents](README.md)
 
-Each setting, as INFORMATION_SCHEMA.SETTINGS lists it. A setting marked
-*session* may be set by a session for itself, by [SET](../sql/statements/set-setting.md);
-one marked *node* is the node's alone, given as its server starts and
-kept nowhere ([Replication](../operator/09-replication.md));
-every setting is the database's to set, by
-[SET DATABASE](../sql/statements/set-database.md), by its owner, or as
-`turboreld` starts, `--set NAME=VALUE` or a
-[configuration file](../operator/02-turboreld.md#configuration-files); one that takes effect only when
-the database is made is set only then, and never of a database kept in
-memory. *Takes effect* says when a change does: at once, for the
-statements that begin after it; from the next transaction; from the
-next connection the server takes; at the next start, as the server next
-starts listening, or, of STORAGE.POOL_BYTES, as the database is next
-opened; or only when the database is made. A setting taken at the next
-start shows the value it started with in INFORMATION_SCHEMA.SETTINGS's
-STARTED_VALUE, and IS_PENDING YES while the value set differs from it
-([Settings](../operator/04-settings.md)).
+This appendix lists each setting as INFORMATION_SCHEMA.SETTINGS lists
+it ([Settings](../operator/04-settings.md)).
 
-A plug-in may declare a setting a node's: its value is never logged nor
-kept with the database, which other nodes may share, but given as the
-node starts (`--set`, a configuration file, or before the program opens
-the database) and lasting while it runs. SET DATABASE changes it for the
-running database alone. INFORMATION_SCHEMA.SETTINGS shows such a value
-with VALUE_SOURCE NODE. The settings marked *node* here are the database's own of the kind: PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS, PLUGINS.REQUIRE_SIGNED and PLUGINS.HOST, which bound what the node runs, so only its operator sets them, never SQL.
+Every setting is the database's to set. Its owner sets it by
+[SET DATABASE](../sql/statements/set-database.md), or as `turboreld`
+starts, by `--set NAME=VALUE` or a
+[configuration file](../operator/02-turboreld.md#configuration-files). A
+setting marked *session* may also be set by a session for itself, by
+[SET](../sql/statements/set-setting.md). A setting that takes effect only
+when the database is made is set only then, and never of a database kept
+in memory.
+
+The column *Takes effect* says when a change takes effect.
+
+- At once, for the statements that begin after it.
+- From the next transaction.
+- From the next connection the server takes.
+- At the next start, as the server next starts listening, or, for
+  STORAGE.POOL_BYTES, as the database is next opened.
+- Only when the database is made.
+
+A setting taken at the next start shows the value it started with in the
+column STARTED_VALUE of INFORMATION_SCHEMA.SETTINGS. Its IS_PENDING is
+YES while the value set differs from it.
+
+A setting marked *node* is the node's alone
+([Replication](../operator/09-replication.md)). Its value is never logged
+or kept with the database, which other nodes may share. It is given as
+the node starts, by `--set`, a configuration file, or the program before
+it opens the database, and it lasts while the node runs. SET DATABASE
+changes such a setting for the running database alone, and
+INFORMATION_SCHEMA.SETTINGS shows its value with VALUE_SOURCE NODE. A
+plug-in may declare a setting of its own to be a node's.
+
+Of the database's settings, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS,
+PLUGINS.REQUIRE_SIGNED and PLUGINS.HOST are the node's. They bound what
+the node runs, so only its operator sets them, and SQL never does. Of the
+server's settings, those of REPLICATION marked *node* are the node's.
 
 ## The database's settings
 
@@ -375,7 +389,7 @@ Each in a sentence:
 - **SERVER.TRUST_LOCAL**: Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).
 - **SERVER.WORKERS**: Statements the server runs at once, at most; a worker waiting on its client for the next request runs none.
 
-Plug-ins may declare settings of their own, listed alike: a plug-in of
-any kind its own, under its name, as the column store declares
-COLUMNSTORE.HEADER_CACHE_BYTES; a rule added to the optimizer, OPTIMIZER
-and its name, as the built-in rules have.
+Plug-ins may declare settings of their own, and they are listed alike. A
+plug-in of any kind declares its own under its name, as the column store
+declares COLUMNSTORE.HEADER_CACHE_BYTES. A rule added to the optimizer
+declares OPTIMIZER and its name, as the built-in rules do.

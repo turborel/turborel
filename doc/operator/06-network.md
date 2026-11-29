@@ -5,15 +5,16 @@
 ## TCP
 
 The server takes TCP connections at the hosts or addresses of
-SERVER.HOST, by commas, 127.0.0.1 by default, on SERVER.PORT, 7422; port
-0 lets the system choose one, which the server says as it starts.
+SERVER.HOST, by commas, 127.0.0.1 by default, on SERVER.PORT, 7422 by
+default. Port 0 lets the system choose one, which the server says as it
+starts.
 SERVER.HOST empty takes no TCP connection. Over TCP, a password is proved
 only once TLS secures the connection ([Passwords](05-users.md#passwords)).
 
 ## Unix sockets and named pipes
 
 SERVER.SOCKET names a Unix socket the server takes connections at too,
-on Linux and macOS; on Windows, a named pipe. Only this machine reaches
+on Linux and macOS, or a named pipe on Windows. Only this machine reaches
 either, so a connection over one needs no TLS, and a password may be
 proved over it.
 
@@ -22,38 +23,40 @@ $ turboreld --dir db --set SERVER.SOCKET=/run/turborel/socket
 $ turborel --socket /run/turborel/socket -U ann -W
 ```
 
-On Windows, a pipe's name begins `\\.\pipe\`:
+On Windows, a pipe's name begins `\\.\pipe\`.
 
 ```
 > turboreld --dir db --set SERVER.SOCKET=\\.\pipe\turborel
 > turborel --socket \\.\pipe\turborel -U ann -W
 ```
 
-The server makes the pipe as the first of its name, so it does not
-start if another process holds the name (`cannot listen at
+The server makes the pipe as the first of its name. So it does not start
+if another process holds the name (`cannot listen at
 \\.\pipe\turborel`), and while it listens no other process can take
-the name. It refuses clients of other machines. Who of this machine may
-connect is as Windows secures a pipe by default: the server's own user,
-the administrators and the system fully; any other user may open the
-pipe to read only, so can send nothing, and is closed once
-SERVER.LOGIN_TIMEOUT_MS runs out. Each such client holds a connection
-until then, under SERVER.MAX_CONNECTIONS; where other users of the
-machine are not trusted, keep SERVER.TRUST_LOCAL OFF, as it is by default,
-so every client proves who it is.
+the name. It refuses clients of other machines.
 
-A client waits for a pipe busy as long as its connect timeout; once the
-pipe is open, its reads and writes are not bounded: `--read-timeout`
+Who of this machine may connect is as Windows secures a pipe by default.
+The server's own user, the administrators and the system may connect
+fully. Any other user may open the pipe to read only, so can send
+nothing, and is closed once SERVER.LOGIN_TIMEOUT_MS runs out. Each such
+client holds a connection until then, under SERVER.MAX_CONNECTIONS.
+Where other users of the machine are not trusted, keep SERVER.TRUST_LOCAL
+OFF, as it is by default, so every client proves who it is.
+
+A client waits for a busy pipe as long as its connect timeout. Once the
+pipe is open, its reads and writes are not bounded, as `--read-timeout`
 does not apply to a named pipe.
 
 ## TLS
 
-SERVER.TLS ON offers TLS on the TCP port; REQUIRED takes TCP connections
-over TLS alone. SERVER.TLS_CERTIFICATE names the PEM file of the
-server's certificate chain, SERVER.TLS_KEY that of its private key. A
-client trusts the certificates of the PEM file it is given, `--tls`,
-and the platform's authorities only if asked, `--tls-system-roots`
-([The Command-Line Client](../client/01-turborel.md)); it checks the
-server's certificate against the host it names, or `--server-name`.
+SERVER.TLS ON offers TLS on the TCP port, and REQUIRED takes TCP
+connections over TLS alone. SERVER.TLS_CERTIFICATE names the PEM file of
+the server's certificate chain, and SERVER.TLS_KEY that of its private
+key. A client trusts the certificates of the PEM file it is given by
+`--tls`, and the platform's authorities only if asked by
+`--tls-system-roots` ([The Command-Line Client](../client/01-turborel.md)).
+It checks the server's certificate against the host it names, or against
+`--server-name`.
 
 ```
 $ turboreld --dir db --set SERVER.TLS=REQUIRED \
@@ -62,16 +65,16 @@ $ turborel -h localhost -U ann -W --tls /etc/turborel/ca.pem
 ```
 
 A client that does not use TLS is refused, and so is one that does not
-trust the certificate:
+trust the certificate.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08004): this server takes TCP connections over TLS only
 turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: invalid peer certificate: UnknownIssuer
 ```
 
-The server's certificate is one a certificate authority issued, as the
-client trusts: a self-signed certificate used as its own authority is
-refused. The client trusts the authorities of its file alone, not the
+The server's certificate must be one a certificate authority issued,
+since the client trusts authorities. A self-signed certificate used as
+its own authority is refused. The client trusts the authorities of its file alone, not the
 platform's.
 
 Over TLS, a password proved by SCRAM is bound to the server's
@@ -80,25 +83,26 @@ certificate, so a server in the middle cannot relay it
 
 SERVER.TLS_CLIENT_CA names the PEM file of the authorities whose
 certificates clients may present, each then logging in as the user its
-common name names ([Certificates](05-users.md#certificates)); empty, its
-default, no client is asked for one.
+common name names ([Certificates](05-users.md#certificates)). When it is
+empty, its default, no client is asked for one.
 
 ### Certificates renewed
 
 The server takes its certificate, key and client authorities again
-without a restart, for the connections secured after; those secured go
-on as they are, SCRAM's binding of each by `tls-server-end-point` to the
-certificate its handshake presented:
+without a restart, for the connections secured after. Those secured
+already go on as they are, SCRAM's binding of each by
+`tls-server-end-point` to the certificate its handshake presented. The
+server takes them again at these times.
 
-- when SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY or SERVER.TLS_CLIENT_CA is
+- When SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY or SERVER.TLS_CLIENT_CA is
   changed, as by the owner's SET DATABASE, as the next connection begins
-  TLS;
-- on SIGHUP, on Unix, from the same files, for a certificate renewed in
+  TLS.
+- On SIGHUP, on Unix, from the same files, for a certificate renewed in
   place ([Signals](02-turboreld.md#signals)).
 
 Files that cannot be taken, as a key that does not fit its certificate,
-leave the server with those it had; it tells the diagnostics,
-`tls_reload_failed`, once for each change, and `tls_reloaded` once it
+leave the server with those it had. It tells the diagnostics
+`tls_reload_failed` once for each change, and `tls_reloaded` once it
 takes new ones ([Diagnostics](08-diagnostics.md)). So a certificate and
 its key changed by two statements, one after the other, may be refused
 between them, and taken after the second. SERVER.TLS itself, and so
@@ -116,9 +120,10 @@ whether TLS is offered at all, takes effect as the server starts.
 | SERVER.LOB_INLINE_BYTES | the longest large object a result sends whole, a longer one sent by its locator, 64 KiB |
 | SERVER.LOGIN_TIMEOUT_MS | the milliseconds a client has to begin TLS and authenticate, the two together, from when the connection is taken, 60,000 |
 | SERVER.MAX_LOGINS | logins checked at once, apart from SERVER.WORKERS, 4 |
-| SERVER.LOGIN_DELAY_MS | the longest a login waits after failed ones from its address, 10,000; 0, no wait |
-| SERVER.IDLE_TIMEOUT_MS | the milliseconds the server waits on a client before closing it, its transaction rolled back; 0, no limit |
-| SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS | the milliseconds the server waits for the next request of a client whose transaction is active, before closing it, its transaction rolled back; 0, no limit |
+| SERVER.LOGIN_DELAY_MS | the longest a login waits after failed ones from its address, 10,000, or 0 for no wait |
+| SERVER.IDLE_TIMEOUT_MS | the milliseconds the server waits on a client before closing it, its transaction rolled back, or 0 for no limit |
+| SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS | the milliseconds the server waits for the next request of a client whose transaction is active, before closing it, its transaction rolled back, or 0 for no limit |
+| SERVER.MAX_REFUSALS | refusals of connections past SERVER.MAX_CONNECTIONS made at once, 16 |
 
 Each connection's statements run on one thread of the server's, the
 connection's own while its requests keep coming, so what a statement
@@ -126,46 +131,45 @@ allocates is freed on the thread that took it. That thread reads the
 client's next request itself while it comes within a second, so a client
 that thinks between its requests is answered with no move between
 threads. A connection idle for ten seconds gives its thread back and
-takes another at its next request.
-SERVER.WORKERS still bounds how many statements run at once, and an idle
+takes another at its next request. SERVER.WORKERS still bounds how many statements run at once, and an idle
 connection's thread runs none.
 
-A connection past SERVER.MAX_CONNECTIONS is refused, told why once its
-TLS, if any, is begun:
+A connection past SERVER.MAX_CONNECTIONS is refused, and told why once
+its TLS, if any, is begun.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as it takes
 ```
 
-At most SERVER.MAX_REFUSALS (16) such refusals are made at once; a
-connection past them too is closed at once, told nothing, so clients that flood the server hold
-no more of it than that. Either way the diagnostics are told, as
+At most SERVER.MAX_REFUSALS (16) such refusals are made at once. A
+connection past them too is closed at once and told nothing, so clients
+that flood the server hold no more of it than that. Either way the diagnostics are told, as
 `connections_refused`, at most once a minute
 ([Diagnostics](08-diagnostics.md)).
 
 A connection, served or refused, gives back its place as the server
-closes it, before its client can see it closed: a client that ends its
-connection with the server at its limit may connect again at once. Over
-TLS the place is given back before the server's closing message
-(close_notify) is sent; a client that does not take that message keeps
+closes it, before its client can see it closed. So a client that ends
+its connection with the server at its limit may connect again at once.
+Over TLS the place is given back before the server's closing message
+(close_notify) is sent. A client that does not take that message keeps
 its socket open, outside the limit, for SERVER.IDLE_TIMEOUT_MS at most,
 or until the server hurries to stop if that is 0.
 
 ## What a connection holds
 
 A connection holds little memory of the server's, and none grows with
-what its client sends or fails to read:
+what its client sends or fails to read.
 
 | What | Bytes |
 |---|---|
-| what the client has sent and the server has not taken | 8 KiB; a longer request grows it by at most 64 KiB at a time as its bytes arrive, to SERVER.MAX_MESSAGE_BYTES, and it shrinks back once the request is taken |
+| what the client has sent and the server has not taken | 8 KiB. A longer request grows it by at most 64 KiB at a time as its bytes arrive, to SERVER.MAX_MESSAGE_BYTES, and it shrinks back once the request is taken |
 | replies not yet sent | about SERVER.BATCH_BYTES of rows, with the replies of the requests it answered before them while they wait for one write |
 | over TLS | the session's records besides, at most 64 KiB to send and one record, 16 KiB, read |
 
-A client that sends requests faster than it reads their replies is
-read no further once its replies cannot be sent: the server waits on
-it, within SERVER.IDLE_TIMEOUT_MS, and reads its next request only
-once those are taken. A client that stops reading rows, or sends
+A client that sends requests faster than it reads their replies is read
+no further once its replies cannot be sent. The server waits on it,
+within SERVER.IDLE_TIMEOUT_MS, and reads its next request only once those
+replies are taken. A client that stops reading rows, or sends
 nothing, is closed once SERVER.IDLE_TIMEOUT_MS runs out, its
 transaction rolled back.
 
@@ -176,15 +180,16 @@ server runs them one at a time, in order, and sends the replies of
 those that came together in one write, up to SERVER.BATCH_BYTES at a
 time, so a client that pipelines a hundred small statements reads their
 replies in a few writes, not a hundred. A reply is held only while the
-next request has come whole: a request sent alone is answered at once.
+next request has come whole, so a request sent alone is answered at
+once.
 
 A client that closes its side of the connection after its requests,
-without Terminate, still hears every reply to them; the connection is
-then closed, its transaction rolled back, as a connection lost. Over
-TLS, a client ends its stream with TLS's closing message, close_notify;
-one whose socket closes without it is a connection lost too, never
-taken to have ended cleanly. The server never renegotiates TLS; a TLS
-1.3 client may update its keys at any time.
+without Terminate, still hears every reply to them. The connection is
+then closed, its transaction rolled back, as a connection lost. Over TLS,
+a client ends its stream with TLS's closing message, close_notify. One
+whose socket closes without it is a connection lost too, never taken to
+have ended cleanly. The server never renegotiates TLS, and a TLS 1.3
+client may update its keys at any time.
 
 ## Logins
 
@@ -193,18 +198,18 @@ authenticated, it may send no message longer than 16 KiB, or
 SERVER.MAX_MESSAGE_BYTES if that is less, and a message's memory is
 taken as its bytes arrive, not as its length says. Its password is
 checked, a slow hash on purpose, on threads of the server's apart from
-those statements run on, at most SERVER.MAX_LOGINS at once: clients
+those statements run on, at most SERVER.MAX_LOGINS at once. So clients
 that log in, or try to, never keep the statements of those logged in
 waiting.
 
 After a login fails, the next from the same address waits before it is
-checked: 100 ms, doubled with each failure after, up to
+checked. The wait is 100 ms, doubled with each failure after, up to
 SERVER.LOGIN_DELAY_MS. Logins of one address waiting take turns, one a
 delay, so connections in parallel guess no faster. A login accepted
 forgets the address's failures, and so do ten minutes without one. An
-IPv6 address counts by its /64; the clients of a Unix socket or named
-pipe count as one address. A user is never locked out: that would let anyone lock out
-anyone.
+IPv6 address counts by its /64, and the clients of a Unix socket or named
+pipe count as one address. A user is never locked out, since that would
+let anyone lock out anyone.
 
 ## Clients gone
 
@@ -212,9 +217,10 @@ A client whose machine or network fails never closes its connection,
 and its session would hold its transaction's locks while the server
 waited. The server turns TCP keepalive on for each connection it takes,
 so the system finds such a client out, and the server rolls its
-session back. The system's own times apply, on Linux two hours idle,
+session back. The system's own times apply, on Linux two hours idle and
 then nine probes 75 seconds apart, unless the server's settings say
-otherwise, each read as a connection is taken, 0 for the system's own:
+otherwise. Each is read as a connection is taken, and 0 means the
+system's own.
 
 | Setting | What |
 |---|---|
@@ -224,18 +230,21 @@ otherwise, each read as a connection is taken, 0 for the system's own:
 
 A client gone is found out after about the idle time, then the interval
 times the probes. The systems count these times in whole seconds, so a
-time is rounded up to one; a time is at most 32767 seconds and the
-probes at most 127, Linux's limits. Linux, macOS and Windows set all
-three, as do the BSDs and illumos. Windows sets the idle time and the
-interval together: given one, the other is Windows' own default (two
-hours idle, a second between probes), whatever its registry says; its
-probes are set from Windows 10 version 1703 only, before which it
-always sends ten. On a system that cannot set a time given, every TCP
-connection fails as it is taken, and the failure is told as the event
-`accept_failed` ([Diagnostics](08-diagnostics.md)). SERVER.IDLE_TIMEOUT_MS
-closes any client that keeps the server waiting longer;
-SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS closes, sooner, one that sends
-nothing while its transaction is active, its locks held:
+time is rounded up to one. A time is at most 32767 seconds and the probes
+at most 127, Linux's limits. Linux, macOS and Windows set all three, as
+do the BSDs and illumos.
+
+Windows sets the idle time and the interval together. Given one, the
+other is Windows' own default, two hours idle and a second between
+probes, whatever its registry says. Its probes are set from Windows 10
+version 1703 only, and before that it always sends ten. On a system that
+cannot set a time given, every TCP connection fails as it is taken, and
+the failure is told as the event `accept_failed`
+([Diagnostics](08-diagnostics.md)).
+
+SERVER.IDLE_TIMEOUT_MS closes any client that keeps the server waiting
+longer. SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS closes, sooner, one that
+sends nothing while its transaction is active and its locks held.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): the connection went past SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS, 60000 ms, with its transaction active and nothing from the client: closed
@@ -244,13 +253,14 @@ turborel: SQLCODE -919 (SQLSTATE 08006): the connection went past SERVER.IDLE_IN
 ## Ending a connection
 
 The database's owner ends a connection by its ID in
-INFORMATION_SCHEMA.CONNECTIONS, [END CONNECTION](../sql/statements/end-connection.md),
-or cancels the statement it runs, [CANCEL
-CONNECTION](../sql/statements/cancel-connection.md); a program that serves
-a database does so through `Server::operator`, taken before it serves,
-`Operator::end(ID)` and `Operator::cancel(ID)`. Ending one cancels the
-statement it runs, as a client's cancel does, then closes it, its
-session rolled back; the client is told:
+INFORMATION_SCHEMA.CONNECTIONS, with
+[END CONNECTION](../sql/statements/end-connection.md), or cancels the
+statement it runs, with
+[CANCEL CONNECTION](../sql/statements/cancel-connection.md). A program
+that serves a database does so through `Server::operator`, taken before
+it serves, with `Operator::end(ID)` and `Operator::cancel(ID)`. Ending a
+connection cancels the statement it runs, as a client's cancel does, then
+closes it, its session rolled back. The client is told so.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): the server's operator ended the connection
@@ -263,15 +273,15 @@ A client that closes its connection, or whose connection fails, while
 its statement runs does not leave the statement running. The server
 looks at the socket of a connection whose request is still running,
 finds the client gone, and cancels the statement as ending the
-connection does; its session is rolled back and its locks let go. A
+connection does. Its session is rolled back and its locks let go. A
 client that sent its next request ahead, or closed a TLS connection
 with its closing alert, is found as the statement ends instead.
 
 The database's owner sees the connections served, and the server's
 counts, in INFORMATION_SCHEMA.CONNECTIONS and INFORMATION_SCHEMA.SERVER
-([Information Schema](../sql/07-information-schema.md)). Of a server whose
-one connection is the owner's own, over TCP without TLS, its statement
-the one running:
+([Information Schema](../sql/07-information-schema.md)). Here the
+server's one connection is the owner's own, over TCP without TLS, and
+its statement is the one running.
 
 ```sql
 SELECT ID, USER_NAME, SECURE, STATE FROM INFORMATION_SCHEMA.CONNECTIONS ORDER BY ID;
@@ -290,9 +300,9 @@ SELECT WORKERS_BUSY, STATEMENTS_WAITING, CONNECTIONS, REFUSED, CLOSED_UNTOLD FRO
 ```
 
 SERVER counts the database's transactions too, committed and rolled
-back, since it was opened, of every session, served or embedded, each
-counted as GET DIAGNOSTICS counts its session's. Of the server above,
-the owner's two earlier statements committed, after a rollback:
+back, since it was opened, of every session, served or embedded. Each is
+counted as GET DIAGNOSTICS counts its session's. Of the server above, the
+owner's two earlier statements committed, after a rollback.
 
 ```sql
 ROLLBACK;

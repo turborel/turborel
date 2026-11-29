@@ -191,19 +191,21 @@ index:   u8 0 (none) | u8 1 | entries f64 | distinct keys f64 | pages f64 | refr
 
 A histogram's values are its bounds, ascending, each bucket between two
 of them holding as many values. The frequencies are how many times the
-most repeated value appears, and the median, 90th and 99th percentile
-of the repetitions. The common values are the values many rows hold,
-each with the share of the table's rows it holds, and the histogram
-then describes the other values; a program that keeps none sends a
-count of 0. The first time the planner asks, the program is
-asked, and its answer is kept, so later questions cost no call. It is
-asked again at the planner's next question once the rows or entries
-written since reach `refresh`, and when the table is analyzed
-(`Database::analyze`). An answer of none, or a call that fails, is kept
-as none until then, and the planner takes its defaults, as of a program
-that answers no statistics. The example's FILES counts each column's
-distinct values, so the planner estimates an equality on a column of
-four values over 64 rows at 16.
+most repeated value appears, and the median, 90th and 99th percentile of
+the repetitions. The common values are the values many rows hold, each
+with the share of the table's rows it holds, and the histogram then
+describes the other values. A program that keeps none sends a count of
+0.
+
+The first time the planner asks, the program is asked, and its answer is
+kept, so later questions cost no call. It is asked again at the
+planner's next question once the rows or entries written since reach
+`refresh`, and when the table is analyzed (`Database::analyze`). An
+answer of none, or a call that fails, is kept as none until then, and
+the planner takes its defaults, as of a program that answers no
+statistics. The example's FILES counts each column's distinct values, so
+the planner estimates an equality on a column of four values over 64
+rows at 16.
 
 ```sql
 CREATE TABLE F (K INTEGER, V INTEGER) USING FILES;
@@ -240,13 +242,13 @@ columns, and its pages a probe's descent.
 ## Statistics a plug-in asks
 
 While a call runs, its program may send STATISTICS, type 11, and the
-database answers STATISTICSDONE, type 12, or ERROR.
+database answers STATISTICS_DONE, type 12, or ERROR.
 
 ```text
 STATISTICS      call u64 | u8 1 table | name str
                          | u8 2 column | table name str | column name str
                          | u8 3 index | name str
-STATISTICSDONE  call u64 | table statistics, of a table or a column, or index statistics
+STATISTICS_DONE  call u64 | table statistics, of a table or a column, or index statistics
 ```
 
 A table is written SCHEMA.TABLE. A column's answer is its table's, with

@@ -342,7 +342,7 @@ SERVER.LOGIN_TIMEOUT_MS to authenticate.
 | Mechanism | First bytes | Exchange |
 |---|---|---|
 | `trust` | anything | accepted at once, from a client on the server's own machine, where SERVER.TRUST_LOCAL is ON |
-| `password` | the password's UTF-8 | accepted or refused at once; only over TLS, a Unix socket or a named pipe |
+| `password` | the password's UTF-8 | accepted or refused at once, and only over TLS, a Unix socket or a named pipe |
 | `certificate` | anything | accepted if the TLS client certificate's common name is the user |
 | `scram-sha-256` | client-first | two Challenges, as below |
 | `scram-sha-256-plus` | client-first | the same, bound to the TLS channel |
@@ -377,7 +377,7 @@ mechanism of its own ([Plug-ins](04-plugins.md)).
 | `reset` | the request Reset |
 | `change-user` | the request ChangeUser |
 | `query-attributes` | attributes, tag 1, on Query and Execute |
-| `connection-attributes` | says Hello carries attributes; every server reads them, granted or not |
+| `connection-attributes` | says Hello carries attributes, which every server reads, granted or not |
 | `multi-statement` | a Query of several statements, tag 2, and tag 5 on its Completes |
 | `compression` | compressed frames, both ways |
 | `commit-position` | a Complete that committed carries the commit's log position, tag 4 |
@@ -475,7 +475,7 @@ is open cannot be replaced (SQLSTATE 24000).
 Execute 'E'
   statement      u32
   values         row, one value for each input parameter
-  rows           u32, the most rows sent now; 0 for all
+  rows           u32, the most rows sent in this reply; 0 for all
   ends           flag
   tail           1 attributes, 3 cursor
 ```
@@ -628,7 +628,7 @@ With `change-user`. Authenticates the connection again, as Hello does,
 with the same Challenge and Answer steps. Accepted, it renews the
 session as Reset does, under the new user and a new cancel key, and is
 answered with the Notice and Statuses as Reset is, then Ready with the
-same capabilities as before. Refused, it fails the connection.
+same capabilities the connection had. Refused, it fails the connection.
 
 ### CopyIn 'I'
 
@@ -643,7 +643,7 @@ With `copy`. Begins a copy of rows into a table. It has no reply. From
 here until CopyEnd the client sends only CopyData, CopyColumns and
 CopyEnd. Another request that a worker would run, or CopyData,
 CopyColumns or CopyEnd with no copy under way, fails the connection.
-Ping is answered as ever.
+Ping is answered as at any other time.
 
 ### CopyData 'J'
 
@@ -668,14 +668,14 @@ CopyColumns 'O'
     text         bytes, the cells' UTF-8 one after another
 ```
 
-With `copy` and `columns`. Rows of the copy by column, as text, in
-place of CopyData. A cell begins where the one before it ends, the
-first at 0, and holds what a field of a file holds. A null cell ends
-where the one before it ends. It has no reply. The server parses each
-column's cells straight into the column's type, so a cell is taken as
-the character string of its text would be in CopyData: cast to the
-column's type, and assigned as INSERT assigns it, so one too long fails
-rather than being cut. A copy may mix CopyData and CopyColumns.
+With `copy` and `columns`. Rows of the copy by column, as text, in place
+of CopyData. A cell begins where the one before it ends, the first at 0,
+and holds what a field of a file holds. A null cell ends where the one
+before it ends. It has no reply. The server parses each column's cells
+straight into the column's type. So a cell is taken as the character
+string of its text would be in CopyData, cast to the column's type and
+assigned as INSERT assigns it, and one too long fails rather than being
+cut. A copy may mix CopyData and CopyColumns.
 
 Each column has exactly `(rows + 7) / 8` bytes of null bits, with every
 bit past the last row clear, and an end for each row. The ends never
@@ -710,16 +710,18 @@ succeeds and rolled back otherwise. A Terminate during a copy undoes the
 copy before the session ends.
 
 A copy into a table with an empty index, other than a unique one, takes
-the table's lock alone, so other transactions wait to write the table
-until the copy's transaction ends; reading it, they do not wait. Each
+the table's lock alone. So other transactions wait to write the table
+until the copy's transaction ends, but they do not wait to read it. Each
 such index is built whole from the copy's rows as CopyEnd ends it, which
-is faster than adding its entries one row at a time. A copy into a
-table of the column store that holds no row yet to be frozen, and sets
+is faster than adding its entries one row at a time.
+
+A copy into a table of the column store that holds no row yet to be
+frozen writes the rows it inserts straight into frozen groups, which
+other transactions see once it commits. It does so if it sets
 COLUMNSTORE.LOAD to GROUPS, or leaves it as DEFAULT and has no index, no
-constraint but NOT NULL and no large object column, writes the rows it
-inserts straight into frozen groups, which other
-transactions see once it commits. It takes the lock alone only if it builds an index, so several copies
-at once each write their own groups.
+constraint but NOT NULL and no large object column. It takes the lock
+alone only if it builds an index, so several copies at once each write
+their own groups.
 
 ### Debug 'V'
 
@@ -764,12 +766,16 @@ answered with Debugged of the breakpoint set. Clear clears the
 breakpoint of that number. Breakpoints is answered with Debugged of
 every breakpoint set, in the order they were set.
 
-Resume tells the paused target how to go on: 0 into, to its next
-statement in whatever frame; 1 over, to the next of this frame or one it
-returns to; 2 out, to the next of the frame this one returns to; 3
-continue, to a breakpoint. Interrupt tells the running target to pause at
-its next statement. Stack is answered with Debugged of the target's
-pause, if it is paused.
+Resume tells the paused target how to go on. Its codes are these.
+
+- 0, into, goes to its next statement in whatever frame.
+- 1, over, goes to the next statement of this frame or one it returns
+  to.
+- 2, out, goes to the next statement of the frame this one returns to.
+- 3, continue, goes to a breakpoint.
+
+Interrupt tells the running target to pause at its next statement. Stack
+is answered with Debugged of the target's pause, if it is paused.
 
 The debugger sees into, and pauses in, only the routines its user owns
 or holds DEBUG on ([GRANT DEBUG](../sql/statements/grant-debug.md)). A
@@ -815,12 +821,12 @@ Prepared 'P'
 ```
 
 A statement prepared, or described. The parameters are its inputs, in
-the order of their `?` marks. The columns are a query's, or of a CALL
-one for each `?` that is the argument of an OUT or INOUT parameter, in
-the order of the procedure's parameters, named and typed as each; a
-statement of neither has none. A `?` of an OUT parameter is no input, so
-it has no parameter; one of an INOUT parameter is both, so it has one,
-and a column.
+the order of their `?` marks. The columns are a query's. For a CALL
+there is one column for each `?` that is the argument of an OUT or INOUT
+parameter, in the order of the procedure's parameters, named and typed
+as each. A statement of neither kind has none. A `?` of an OUT parameter
+is no input, so it has no parameter. One of an INOUT parameter is both,
+so it has a parameter and a column.
 
 #### Parameter modes
 
@@ -889,11 +895,11 @@ declared
 | INTEGER ARRAY[3] | 16 | ARRAY | INTEGER ARRAY[3] |
 | any other | its own | its name, as DATE | as SQL writes it, as TIME(3) |
 
-FLOAT(20) holds the values of FLOAT(24), so that is its type. The
-values are written as ever, by their own tags, whether or not the
-capability was granted. A client not granted it is sent the columns
-alone, byte for byte as before. The tag tells a client how to read a
-column's values, and the declared type is what it shows of the column.
+FLOAT(20) holds the values of FLOAT(24), so that is its type. The values
+are written by their own tags, whether or not the capability was
+granted. A client not granted it is sent the columns alone, byte for
+byte the same. The tag tells a client how to read a column's values, and
+the declared type is what it shows of the column.
 
 ### Rows 'B'
 
@@ -1013,7 +1019,7 @@ TRANSACTION.ISOLATION among them.
 | SCHEMA | the session's default schema | if the statement changed it, as SET SCHEMA does |
 | READ_ONLY | YES if the session's transaction is READ ONLY, else NO | if the statement changed it, as SET TRANSACTION or the end of a transaction does |
 | SERVER_READ_ONLY | YES if the server takes no changes, as a replica following its group does, else NO | if it changed by the time the statement completed, as a promotion changes it |
-| CATALOG | the name of the database's catalog, the setting CATALOG.NAME, an identifier of 1 to 128 characters; never empty, as the setting takes no null | never |
+| CATALOG | the name of the database's catalog, the setting CATALOG.NAME, an identifier of 1 to 128 characters, never empty, as the setting takes no null | never |
 | OWNER | YES if the session's current authorization identifier is the database's owner, else NO | if the statement changed AUTHORIZATION and this changed with it |
 
 After a statement the server sends a Status only of what the statement
@@ -1221,8 +1227,8 @@ The server defines two SQLSTATEs of its own here.
 
 | SQLSTATE | Means |
 |---|---|
-| 01T01 | Reset or ChangeUser rolled back the transaction that was active; a Notice, of severity NOTICE |
-| TBR01 | the replica had not applied the position of REPLICATION.READ_AFTER in time; SQLCODE -920 |
+| 01T01 | Reset or ChangeUser rolled back the transaction that was active, told as a Notice of severity NOTICE |
+| TBR01 | the replica had not applied the position of REPLICATION.READ_AFTER in time, with SQLCODE -920 |
 
 A malformed message, a request not granted, a frame too long, or a
 request out of turn fails the connection with SQLCODE -919 and SQLSTATE

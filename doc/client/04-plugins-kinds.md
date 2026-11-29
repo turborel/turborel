@@ -11,13 +11,13 @@ database's credentials, a sink of its events and a language of
 full-text search. Each is the in-process
 extension point of its kind, served by the program over protocol 1.
 
-Every call crosses a pipe and costs a round trip, so the database asks
-a batch at a time and never asks inside a comparison, a page read or a
+Every call crosses a pipe and costs a round trip, so the database asks a
+batch at a time and never asks inside a comparison, a page read or a
 commit's critical section. What it needs there it works out alone, from
-what one call gave it before: a codebook, a sort key, a type's key. Each
-section below gives a kind's declaration, its operations' payloads, what
-it costs, and an example run with the example plug-in, whose manifest
-declares every object shown.
+what one call gave it before, such as a codebook, a sort key or a type's
+key. Each section below gives a kind's declaration, its operations'
+payloads, what it costs, and an example run with the example plug-in,
+whose manifest declares every object shown.
 
 ```sql
 CREATE EXTENSION EXAMPLE;
@@ -218,15 +218,16 @@ made:    key bytes | binary bytes | text str
 ```
 
 INPUT makes values of their text forms, a cast from a character string,
-and RECEIVE of their binary forms, a cast from a binary string, a batch
-at a time. Each value is the three byte strings the program made, which
-the database stores: a key compared as bytes, the binary form and the
-text form. It compares, groups, hashes and indexes by the key, and casts
-to character by the text form and to binary by the binary form, so
-nothing after a value is made calls the program. A type declared ORDERED
-may be ordered and range-indexed, one not only compared for equality.
-It has no arithmetic, no cast to or from another type, no type modifier
-and no collation.
+and RECEIVE makes them of their binary forms, a cast from a binary
+string, a batch at a time. Each value is the three byte strings the
+program made, which the database stores. They are a key compared as
+bytes, the binary form and the text form. The database compares, groups,
+hashes and indexes by the key, and casts to character by the text form
+and to binary by the binary form, so nothing after a value is made calls
+the program. A type declared ORDERED may be ordered and range-indexed,
+and one not declared so may only be compared for equality. It has no
+arithmetic, no cast to or from another type, no type modifier and no
+collation.
 
 ```sql
 CREATE TABLE P (K INTEGER, X PAIR);
@@ -251,8 +252,10 @@ OK
 STORAGE ENGINE <identifier> [ BATCH <unsigned integer> ]
 ```
 
-A storage engine keeps the rows of each table made USING it. Kind 16
-has seven operations, each of a table's locator, which CREATE gives.
+A storage engine keeps the rows of each table made USING it. Kind 16 has
+seven operations, each of a table's locator, which CREATE gives. Its
+eighth, STATISTICS, is in [Optimizer Rules and
+Statistics](04-plugins-planner.md).
 
 ```text
 CREATE      table str | columns: count u32 | name str...      -> locator bytes
@@ -312,9 +315,11 @@ INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST, ... ) [ BATCH <
 ```
 
 An index method keeps each index made USING it, and serves the searches
-its SUPPORTS names: EQUALITY keys equal to one given, RANGE comparisons,
-prefixes, ranges and order, NEAREST the nearest entries by a vector
-query's metric, an approximate search. Kind 17 has eight operations.
+its SUPPORTS names. EQUALITY serves keys equal to one given. RANGE
+serves comparisons, prefixes, ranges and order. NEAREST serves the
+nearest entries by a vector query's metric, an approximate search. Kind
+17 has eight operations here, and a ninth, STATISTICS, in [Optimizer
+Rules and Statistics](04-plugins-planner.md).
 
 ```text
 CREATE      columns: count u32 | type str...                  -> locator bytes
@@ -389,12 +394,12 @@ LANGUAGE <identifier> SERVES ( SEGMENT | STEM | STOP, ... ) [ LIKE <identifier> 
 ```
 
 A language serves full-text search under its own name, wherever a
-built-in language is named: an index's FULLTEXT.LANGUAGE,
+built-in language is named. That is an index's FULLTEXT.LANGUAGE,
 `FULLTEXT(text, language)` and a pattern's language specification.
 SERVES says what the program does. SEGMENT cuts text into words, STEM
 stems a word and STOP gives the stop words. A part it does not serve is
-that of the built-in language written after LIKE, NONE if none is. So a
-program may cut Chinese or Japanese into dictionary words and keep no
+that of the built-in language written after LIKE, or NONE if none is. So
+a program may cut Chinese or Japanese into dictionary words and keep no
 stemmer. Its name may not be a built-in language's, as the built-in
 languages win. Kind 39 has three operations.
 

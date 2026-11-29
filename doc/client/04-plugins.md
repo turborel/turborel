@@ -2,19 +2,24 @@
 
 [Contents](README.md)
 
-An external plug-in is a program of another party that the database
-runs as processes of its own and speaks to over their standard input and
+An external plug-in is a program of another party that the database runs
+as processes of its own and speaks to over their standard input and
 output, in plug-in protocol 1. Its manifest declares the objects it
-brings, and `CREATE EXTENSION` makes them the database's, of nineteen
-kinds: functions, aggregates, table functions, procedures, vector
-metrics, embedding models, authentication mechanisms, backup targets,
-partitioning strategies, full-text rankings, vector quantizers,
-collations, system tables, XQuery functions, data types, storage
-engines, index methods, credentials and sinks of events
-([Kinds of Plug-in](04-plugins-kinds.md)). A plug-in may be written in
-any language. One that crashes,
-hangs or misbehaves fails its call and nothing else, as it shares no
-memory with the database.
+brings, and `CREATE EXTENSION` makes them the database's ([Kinds of
+Plug-in](04-plugins-kinds.md)). They are of twenty-one kinds.
+
+- Functions, aggregates, table functions and procedures.
+- Vector metrics, vector quantizers and embedding models.
+- Authentication mechanisms, credentials and sinks of events.
+- Backup targets and partitioning strategies.
+- Full-text rankings and languages of full-text search.
+- Collations, system tables, XQuery functions and data types.
+- Storage engines and index methods.
+- Optimizer rules.
+
+A plug-in may be written in any language. One that crashes, hangs or
+misbehaves fails its call and nothing else, as it shares no memory with
+the database.
 
 A program that embeds the database may instead register plug-ins of
 Rust in its own process ([The Embedded Library](03-embedding.md)).
@@ -45,9 +50,9 @@ OK
 ```
 
 Only the database's owner loads an extension, as its program runs with
-the server's rights; any user calls its objects. `CREATE EXTENSION`,
+the server's rights, but any user calls its objects. `CREATE EXTENSION`,
 `ALTER EXTENSION ... UPDATE` and `DROP EXTENSION` run within a
-transaction, so ROLLBACK undoes them, and are logged with the manifest
+transaction, so ROLLBACK undoes them. They are logged with the manifest
 read, so recovery and replicas make the extension again.
 
 ## The manifest
@@ -88,6 +93,7 @@ folded to upper case as an identifier is.
     | DIAGNOSTICS <identifier> [ BATCH <unsigned integer> ]
     | LANGUAGE <identifier> SERVES ( SEGMENT | STEM | STOP, ... ) [ LIKE <identifier> ]
           [ BATCH <unsigned integer> ]
+    | OPTIMIZER RULE <identifier> [ PHASE BOUND | REWRITTEN ] [ PASSES <unsigned integer> ]
     | SETTING <identifier> TYPE <setting type>
           [ MIN <literal> ] [ MAX <literal> ] [ CHOICES ( <identifier>, ... ) ]
           [ DEFAULT <literal> ] [ SCOPE SESSION | DATABASE | NODE ]
@@ -96,24 +102,26 @@ folded to upper case as an identifier is.
 <setting type> ::= INTEGER | NUMBER | CHOICE | SWITCH | TEXT | IDENTIFIER
 ```
 
-NAME, VERSION, PROTOCOL and an EXECUTABLE are required. EXECUTABLE
-names the program, a path inside the directory; one written FOR a
-platform (`linux`, `macos`, `windows`) is taken there before one written
-for any. VERSION is a semantic version. REQUIRES, TURBOREL, UPGRADE and
-LICENSE are a package's ([Packages](04-plugins-packages.md)).
+NAME, VERSION, PROTOCOL and an EXECUTABLE are required. EXECUTABLE names
+the program, a path inside the directory. One written FOR a platform
+(`linux`, `macos`, `windows`) is taken there before one written for any.
+VERSION is a semantic version. REQUIRES, TURBOREL, UPGRADE and LICENSE
+are a package's ([Packages](04-plugins-packages.md)).
 
-BATCH is how many rows, candidates or texts one call carries: 1,024 for
-a function or aggregate, 4,096 for a metric and 64 for a model if it is
-not written. A function DETERMINISTIC may generate a column and be
-folded; one NOT DETERMINISTIC, the default, may not. A table function
-that READS SQL DATA names the queries it reads, which the statement runs
-with its user's privileges and sends it the rows of. A procedure that
-MODIFIES SQL DATA may run statements in its caller's transaction; one
-that does not may only query. An XQuery function is named by one
-literal, its namespace's URI in braces before its local name, as
-`'{http://example.com/fn}twice'`. [Kinds of Plug-in](04-plugins-kinds.md)
-tells what each of the later kinds declares. SETTING and READS SETTINGS
-are the program's settings, the next section's.
+BATCH is how many rows, candidates or texts one call carries. If it is
+not written, it is 1,024 for a function or aggregate, 4,096 for a metric
+and 64 for a model. A function DETERMINISTIC may generate a column and
+be folded, and one NOT DETERMINISTIC, the default, may not. A table
+function that READS SQL DATA names the queries it reads, which the
+statement runs with its user's privileges and sends it the rows of. A
+procedure that MODIFIES SQL DATA may run statements in its caller's
+transaction, and one that does not may only query. An XQuery function is
+named by one literal, its namespace's URI in braces before its local
+name, as `'{http://example.com/fn}twice'`. [Kinds of
+Plug-in](04-plugins-kinds.md) tells what each of the later kinds
+declares, and [Optimizer Rules and Statistics](04-plugins-planner.md)
+what an optimizer rule declares. SETTING and READS SETTINGS are the program's settings, which
+the next section describes.
 
 ## Settings
 
@@ -215,23 +223,35 @@ then them.
 | 11 | STATISTICS | plug-in | call u64, what is asked ([Optimizer Rules and Statistics](04-plugins-planner.md)) |
 | 12 | STATISTICS_DONE | database | call u64, the statistics asked |
 
-The database begins with HELLO; the program answers WELCOME, naming the
-extension HELLO named and every kind its manifest declares. Then the
+The database begins with HELLO, and the program answers WELCOME, naming
+the extension HELLO named and every kind its manifest declares. Then the
 database sends a CALL at a time and waits for its RESULT or ERROR. While
 a procedure's call runs, its program may send SQL, a query if rows is 1,
 and is answered SQL_DONE or ERROR. CANCEL asks the program to end a call
-early; SHUTDOWN, or the end of its input, to exit. A program whose
-WELCOME takes the capability `settings` is sent SETTINGS before a CALL
-whose values differ from the last it was sent, and keeps them for the
-calls after.
+early, and SHUTDOWN, or the end of its input, asks it to exit. A program
+whose WELCOME takes the capability `settings` is sent SETTINGS before a
+CALL whose values differ from the last it was sent, and keeps them for
+the calls after.
 
-A value is a tag and its body: 0 null; 1 truth value, a byte; 2 exact
-number, units i128 and scale u32; 3 approximate number, the bits of a
-DOUBLE in u64; 4 character string, str; 5 binary string, bytes; 6 the
-text form of a value of another type, as a datetime or JSON; 7 array and
-8 row, values; 9 dense vector, dims u32 and as many DOUBLEs; 10 sparse
-vector, dims u32, then count u32 pairs of index u32 and DOUBLE. Values
-are counted, a count u32 before them.
+A value is a tag and its body. Values are counted, with a count u32
+before them. The tags are these.
+
+| Tag | Value | Body |
+|---|---|---|
+| 0 | null | none |
+| 1 | truth value | a byte |
+| 2 | exact number | units i128 and scale u32 |
+| 3 | approximate number | the bits of a DOUBLE in u64 |
+| 4 | character string | str |
+| 5 | binary string | bytes |
+| 6 | a value of another type, as a datetime or JSON | its text form |
+| 7 | array | values |
+| 8 | row | values |
+| 9 | dense vector | dims u32 and as many DOUBLEs |
+| 10 | sparse vector | dims u32, then count u32 pairs of index u32 and DOUBLE |
+
+Each kind's operations are these, each written as its CALL payload and
+its RESULT payload.
 
 | Kind | Operations: CALL payload → RESULT payload |
 |---|---|
@@ -258,17 +278,17 @@ are counted, a count u32 before them.
 | 39 language | 1 segment; 2 stem; 3 stop words |
 
 An aggregate's state is the program's own bytes, which the database
-keeps, so a program holds nothing between calls; it starts empty. An
-exchange, a target and an upload are the program's, so the database
-keeps one process for each until it ends. The payloads of kinds 10 to
-19 and 39 are in [Kinds of Plug-in](04-plugins-kinds.md), a section each, and
-statistics and kind 37 in [Optimizer Rules and
+keeps, so a program holds nothing between calls. The state starts empty.
+An exchange, a target and an upload are the program's, so the database
+keeps one process for each until it ends. The payloads of kinds 10 to 19
+and 39 are in [Kinds of Plug-in](04-plugins-kinds.md), a section each,
+and statistics and kind 37 are in [Optimizer Rules and
 Statistics](04-plugins-planner.md).
 
 ## The plug-in SDK
 
 A program written in Rust serves its objects through the plug-in SDK,
-the module `plugin` of the crate `turborel-protocol`. It builds a
+the crate `turborel-plugin`. It builds a
 `Plugin` of its objects, each an implementation of its kind's trait
 under the name its manifest declares, and hands it to `serve`, which
 reads its standard input and writes its standard output until the
@@ -345,15 +365,15 @@ Each kind's trait follows, with the `Plugin` method that adds it.
 `Scalar::call(cx, args)` gives the value of one row's arguments
 (`Plugin::scalar`). `Aggregate` steps a state the database keeps, the
 program's own bytes, empty at first, merges two and finishes one
-(`step`, `merge`, `finish`; `Plugin::aggregate`). `TableFunction` gives
-its rows of its arguments and the rows of the queries `reads` named
-(`Plugin::table_function`). `Procedure::call` runs its statements by
-`cx.run` (`Plugin::procedure`).
+(`step`, `merge` and `finish`, by `Plugin::aggregate`). `TableFunction`
+gives its rows of its arguments and the rows of the queries `reads`
+named (`Plugin::table_function`). `Procedure::call` runs its statements
+by `cx.run` (`Plugin::procedure`).
 
 ### Metrics and embedding models
 
 `Metric::distance(query, candidate)` gives one distance, or none where
-it has none; a CALL of many candidates is answered by a call each
+it has none. A CALL of many candidates is answered by a call each
 (`Plugin::metric`). `Embedder::embed(text)` gives a text's vector
 (`Plugin::embedder`).
 
@@ -374,8 +394,9 @@ each store and upload by its number.
 ### Partitioning strategies
 
 `PartitionStrategy` checks a key's types and each bound, and says
-whether two bounds overlap and whether a bound contains a key; `route`
-and `admits` have defaults built of those (`Plugin::partition_strategy`).
+whether two bounds overlap and whether a bound contains a key. `route`
+and `admits` have defaults built of those
+(`Plugin::partition_strategy`).
 
 ### Rankings
 
@@ -556,30 +577,31 @@ the same through the SDK, with functions that fail as a program may.
 
 ## When a plug-in fails
 
-A call fails, and the statement with it, as its program does; the
+A call fails, and the statement with it, as its program does, and the
 database goes on.
 
 | SQLSTATE | When |
 |---|---|
-| the program's | It answered ERROR of a class a routine may raise: 22, 23, 38, 39, 42 or 2F |
+| the program's | It answered ERROR of a class a routine may raise, which are 22, 23, 38, 39, 42 and 2F |
 | 38000 | It answered ERROR of another class |
-| 38T01 | Its process ended, crashed or closed a pipe; the next call starts another |
-| 38T02 | The call ran past PLUGINS.CALL_TIMEOUT_MS, or a starting program gave no WELCOME in time; its process is stopped |
-| 38T03 | It broke protocol 1; its process is stopped |
+| 38T01 | Its process ended, crashed or closed a pipe. The next call starts another |
+| 38T02 | The call ran past PLUGINS.CALL_TIMEOUT_MS, or a starting program gave no WELCOME in time. Its process is stopped |
+| 38T03 | It broke protocol 1. Its process is stopped |
 | 38T04 | It sent more than PLUGINS.MAX_MESSAGE_BYTES in a message, or PLUGINS.MAX_CALL_BYTES in a call |
-| 38T05 | It cannot be started: its directory is under none of PLUGINS.DIRECTORIES, or its program is missing |
+| 38T05 | It cannot be started, as its directory is under none of PLUGINS.DIRECTORIES, or its program is missing |
 | 38T06 | Its manifest breaks a rule of format 1 |
-| 38T10 | A table or index of it could not be told a change made or undone; it is damaged until the database opens again |
+| 38T10 | A table or index of it could not be told a change made or undone. It is damaged until the database opens again |
 | 38T11 | A host plug-in failed, so the node stopped until it starts again ([Host Plug-ins](04-plugins-host.md)) |
-| 40001 | A process of it stopped while the transaction wrote a table of its engine; the transaction is rolled back, to run again |
+| 40001 | A process of it stopped while the transaction wrote a table of its engine. The transaction is rolled back, to run again |
 
 A statement cancelled cancels its plug-in's call. The database sends
 CANCEL and waits PLUGINS.CANCEL_GRACE_MS for an answer before it stops
 the process. At most PLUGINS.PROCESSES processes of an extension run at
-once. HELLO tells a program PLUGINS.MEMORY_BYTES, the memory it may use;
-what it sends is reserved of the database's memory budget as it is read.
-A program starts in its directory with no environment but PATH and the
-temporary directory's variables.
+once. HELLO tells a program PLUGINS.MEMORY_BYTES, the memory it may use,
+and what it sends is reserved of the database's memory budget as it is
+read. A program starts in its directory with no environment but PATH,
+SYSTEMROOT on Windows, the temporary directory's variables TMPDIR, TEMP
+and TMP, and LLVM_PROFILE_FILE, which a coverage run sets.
 
 ```sql
 VALUES (FAIL('no such thing'));
@@ -593,7 +615,7 @@ turborel: SQLCODE -301 (SQLSTATE 22012): FAIL failed: no such thing
 
 INFORMATION_SCHEMA.EXTENSIONS shows each extension, its version, the key
 that signed its package, and its processes and calls since the database
-opened; EXTENSION_OBJECTS each object it declares; and
+opened. EXTENSION_OBJECTS shows each object it declares, and
 EXTENSION_PACKAGES the database's lock of packages. EXPLAIN ends with a
 line naming the plug-in calls a plan makes.
 
@@ -615,14 +637,15 @@ SELECT OBJECT_TYPE, OBJECT_NAME, IS_DETERMINISTIC FROM INFORMATION_SCHEMA.EXTENS
 A metric is named as a built-in one is, by VECTOR_DISTANCE and by a
 vector index, whose search sends a call of many candidates at once. An
 embedding model is the TYPE of `CREATE EMBEDDING MODEL`. An
-authenticator's name is a mechanism clients of the server may ask for;
-the user it accepts is the user the client named. A backup target's
-scheme names its targets in BACKUP DATABASE, ARCHIVE.TARGET and the
-other places a location is given, when no provider the program
-registered has that scheme. Its provider (`Database::extension_target`)
-may also be registered with another database, as one that restores a
-backup before any extension is created in it. A partitioning strategy
-is found by name by the program hosting the database
-(`Database::extension_strategy`), as the partitioning that takes it is
-built on the same interface. The later kinds, and the points no plug-in
-may serve, are in [Kinds of Plug-in](04-plugins-kinds.md).
+authenticator's name is a mechanism clients of the server may ask for,
+and the user it accepts is the user the client named.
+
+A backup target's scheme names its targets in BACKUP DATABASE,
+ARCHIVE.TARGET and the other places a location is given, when no
+provider the program registered has that scheme. Its provider
+(`Database::extension_target`) may also be registered with another
+database, as one that restores a backup before any extension is created
+in it. A partitioning strategy is found by name by the program hosting
+the database (`Database::extension_strategy`), as the partitioning that
+takes it is built on the same interface. The later kinds, and the points
+no plug-in may serve, are in [Kinds of Plug-in](04-plugins-kinds.md).

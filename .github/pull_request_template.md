@@ -8,11 +8,11 @@ changed in a comment, not here.
 ## What and why
 
 <!-- The problem and its impact, then the approach and the choices made.
-Link the issue: "Closes #N". -->
+Link the issue with "Closes #N". -->
 
 ## The series
 
-<!-- One line per commit, in order: what it does. Each passes
+<!-- One line per commit, in order, saying what it does. Each passes
 `cargo xtask verify` on its own. -->
 
 1.
@@ -27,12 +27,12 @@ the crash and recovery, isolation, or result checks done. -->
 ## Compatibility
 
 <!-- What happens to existing files, the log, clients of the protocol,
-settings and SQL behaviour; "none" if nothing changes. -->
+settings and SQL behaviour. Write "none" if nothing changes. -->
 
 ## Performance
 
-<!-- If the change claims any: `cargo xtask bench NAME --compare before`,
-with the numbers. Otherwise "none claimed". -->
+<!-- If the change claims any, the numbers measured against the code
+before it (R-BENCH-2). Otherwise "none claimed". -->
 
 ## Checklist (RULES.md §7)
 

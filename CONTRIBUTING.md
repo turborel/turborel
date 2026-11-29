@@ -70,9 +70,8 @@ Some rules deserve a reminder.
 
 - No `unsafe` (R-SAFE-1), no panics in production code (R-ERR), and no
   dependency without a decision in RULES.md (R-SAFE-4).
-- Performance claims cite measurements. Run `cargo xtask bench NAME --save
-  before` on the old code and `--compare before` on yours (R-BENCH-2). Give
-  the numbers and the costs in memory, latency and code size.
+- A performance claim is measured against the code before the change
+  (R-BENCH-2), and gives its costs in memory, latency and code size.
 - Coverage floors only rise (R-COV-2).
 - A change to a mechanism that `xtask/src/mutate/list.rs` breaks, such as
   MVCC visibility, a checksum, the log's sync, a constraint or a lock, runs
@@ -85,8 +84,8 @@ for each that applies.
 
 File formats include the data file, log, catalog file, blocks, pages,
 records and sealed data. Say what happens to files written before the
-change. A file is never silently misread. It is either read as before or
-refused with a clear error.
+change. A file is never silently misread. It is either read as it was written
+or refused with a clear error.
 
 For the log, checkpoints and recovery (D25), add a test that crashes at the
 point the change concerns and recovers. Fault injection and damaged files
@@ -142,17 +141,19 @@ Pick the area where most of the change is.
 | `optimizer` | `logical/`, `optimizer/` |
 | `planner` | `physical/`, `stats/` |
 | `exec` | `exec/`, `spill/` |
-| `db` | `db/`: sessions, statements, definitions, checkpoints |
+| `db` | `db/`, which holds sessions, statements, definitions and checkpoints |
 | `recovery` | `db/recovery/`, `db/files.rs`, `db/catalog_file/` |
 | `txn` | `txn/` |
 | `log` | `log/` |
 | `catalog` | `catalog/`, `system/` |
 | `rowstore` | `engine/rows/`, `engine/record/` |
-| `index` | `index/`, `engine/tree/`, `engine/hash/` |
-| `disk` | `disk/`: I/O, blocks, pages, the buffer pool, encodings |
+| `columns` | `engine/columns/` |
+| `index` | `index/`, `engine/tree/`, `engine/hash/`, `engine/rtree/`, the vector index engines |
+| `disk` | `disk/`, which holds I/O, blocks, pages, the buffer pool and encodings |
 | `value` | `value/`, `functions/`, `hash/` |
 | `settings` | `settings/`, `memory.rs`, `diagnostics.rs` |
-| `protocol`, `client`, `server`, `turboreld`, `cli`, `lz4`, `replication` | their crates |
+| `regex`, `json`, `xml`, `fulltext`, `spatial`, `vector`, `graph`, `backup`, `plugin` | the module of that name and its folder |
+| `protocol`, `client`, `server`, `turboreld`, `cli`, `lz4`, `aes`, `simd`, `jemalloc`, `replication` | their crates |
 | `xtask`, `bench`, `test`, `support` | the tools, benchmarks and shared test fixtures |
 | `doc` | `doc/`, README.md, RULES.md, CONFORMANCE.md, TODO.md, AGENTS.md, CLAUDE.md, this file |
 | `treewide` | a mechanical change across many areas |
@@ -204,8 +205,7 @@ are about the change, never the person. A reviewer who is satisfied gives
 
 ## Reporting issues
 
-Use the issue forms, **Bug**, **Conformance**, **Performance** or
-**Feature**. Try the latest `main` first, and add to an existing issue that
+Use the issue forms, Bug, Conformance, Performance or Feature. Try the latest `main` first, and add to an existing issue that
 matches rather than opening another.
 
 Reproduce from an empty database, with the smallest script of statements

@@ -5,11 +5,17 @@
 The client library connects a program as [The Client
 Library](02-library.md) describes, one server and one request at a time.
 This chapter describes what it adds for programs that run in more than
-one place or under load: connection settings read from outside the
-program, several servers to choose among, TLS by mode, pipelines of
-requests, pools of connections, and the SCRAM key cache. Each is in the
-crate `turborel-client`, on the standard library alone; TLS needs its
-feature `tls`, and SCRAM its feature `scram`.
+one place or under load.
+
+- Connection settings read from outside the program.
+- Several servers to choose among.
+- TLS by mode.
+- Pipelines of requests.
+- Pools of connections.
+- The SCRAM key cache.
+
+Each is in the crate `turborel-client`, on the standard library alone.
+TLS needs its feature `tls`, and SCRAM its feature `scram`.
 
 ## Connecting by settings
 
@@ -27,10 +33,11 @@ println!("{}, as {}", conn.server(), conn.authorization());
 ```
 
 A password the settings give is proved by SCRAM-SHA-256 with the feature
-`scram`, else sent whole by the mechanism `password`; with no password,
-the user is proved by the client's certificate if one is named, else
-trusted as a local client. A secret mechanism is refused over plain TCP
-before anything is sent, as by `connect` (SQLSTATE 28000).
+`scram`, or else sent whole by the mechanism `password`. With no
+password, the user is proved by the client's certificate if one is
+named, or else trusted as a local client. A secret mechanism is refused
+over plain TCP before anything is sent, as by `connect` (SQLSTATE
+28000).
 
 ### Where settings come from
 
@@ -38,14 +45,14 @@ Each setting has a name, the same everywhere it is written:
 
 | Setting | What it says | Default |
 |---|---|---|
-| `host` | The servers, by name or address, comma-separated; each may carry its port as `name:port`, an IPv6 address as `[address]:port`, and a path names a Unix socket (on Windows, a named pipe) | `localhost` |
-| `port` | The port of each host that carries none: one for all, or one each, comma-separated | 7422 |
-| `user` | The user to connect as | none: it must be given |
+| `host` | The servers, by name or address, comma-separated. Each may carry its port as `name:port`, an IPv6 address as `[address]:port`, and a path names a Unix socket (on Windows, a named pipe) | `localhost` |
+| `port` | The port of each host that carries none, one for all or one each, comma-separated | 7422 |
+| `user` | The user to connect as | none, so it must be given |
 | `password` | The user's password | the password file's |
 | `tls_mode` | `disable`, `prefer`, `require`, `verify-ca` or `verify-full` | `prefer` |
 | `channel_binding` | `disable`, `prefer` or `require` | `prefer` |
 | `application_name` | The program's name | none |
-| `connect_timeout` | Whole seconds each step of connecting waits; 0 for no limit | 30 |
+| `connect_timeout` | Whole seconds each step of connecting waits, or 0 for no limit | 30 |
 | `service` | The section of the service file to read | none |
 | `service_file` | The service file | `~/.turborel_service.conf` |
 | `passfile` | The password file | `~/.turborel_pass` |
@@ -59,9 +66,9 @@ Each setting has a name, the same everywhere it is written:
 Settings come in layers, and each setting is taken from the first layer
 that has it:
 
-1. the program's own, an `Options` it fills or a connection URI;
-2. the section of the service file the program or the environment names;
-3. the environment's variables;
+1. the program's own, an `Options` it fills or a connection URI,
+2. the section of the service file the program or the environment names,
+3. the environment's variables,
 4. the defaults.
 
 ```rust
@@ -93,7 +100,7 @@ turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/][?<set
 ```
 
 Its parts are percent-encoded, so `p%40ss` is the password `p@ss` and
-`%2Frun%2Fturborel.sock` a Unix socket; an IPv6 address is written in
+`%2Frun%2Fturborel.sock` a Unix socket. An IPv6 address is written in
 brackets. A server serves one database, so the URI names none, and has
 no path. A URI of another scheme, of a path, of a setting not in the
 table above or of a pair without `=` is refused (SQLSTATE 08001).
@@ -139,12 +146,17 @@ let conn = Settings::resolve(&options)?.connect()?;
 ### The password file
 
 A password the settings do not give is looked up in the password file,
-by the server and the user each connection is made to. Each line is
-`host:port:user:password`; a field `*` matches anything; `\` takes the
-character after it as it is, so `\:` is a colon in a field and `\*` a
-star; a line beginning with `#` is a comment. The first line that
-matches is taken. A host that is a Unix socket is matched by its path,
-and the default port.
+by the server and the user each connection is made to. Its lines follow
+these rules.
+
+- Each line is `host:port:user:password`, and a field `*` matches
+  anything.
+- `\` takes the character after it as it is, so `\:` is a colon in a
+  field and `\*` a star.
+- A line beginning with `#` is a comment.
+
+The first line that matches is taken. A host that is a Unix socket is
+matched by its path, and the default port.
 
 ```text
 # ~/.turborel_pass
@@ -162,23 +174,25 @@ one), and its owner answers for keeping it private.
 
 `host` may name several servers. They are tried in the order given, or,
 with `load_balance=random`, in an order drawn at random for each
-connection, so a program's connections spread over them. A name is
-tried at each address it resolves to, each step within the connect
-timeout. A server that cannot be reached, refuses the user, or is not of
-the role asked is passed for the next. With none kept, the failure
-names each address and why (SQLSTATE 08001; 28000 if the last refused
-the user).
+connection, so a program's connections spread over them. A name is tried
+at each address it resolves to, each step within the connect timeout. A
+server that cannot be reached, refuses the user, or is not of the role
+asked is passed for the next. With none kept, the failure names each
+address and why. Its SQLSTATE is 08001, or 28000 if the last server
+refused the user.
 
-`target` asks for a role. `read-write` keeps a server that takes changes:
-a server alone, or its replicated group's primary. `read-only` keeps a
-replica that follows its group, which refuses every change. The server
-tells each session whether it takes changes, as its session status
-SERVER_READ_ONLY, so any user's connection finds its role with no
-query. Of a server that does not tell it, the role is read from
-INFORMATION_SCHEMA.REPLICAS, which shows it to the database's owner
+`target` asks for a role. `read-write` keeps a server that takes
+changes, which is a server alone, or its replicated group's primary.
+`read-only` keeps a replica that follows its group, which refuses every
+change. The server tells each session whether it takes changes, as its
+session status SERVER_READ_ONLY, so any user's connection finds its role
+with no query.
+
+For a server that does not tell it, the role is read from
+INFORMATION_SCHEMA.REPLICAS. That view shows it to the database's owner
 alone, so another user's session cannot see a replica's role, and a
-connection of its asking for either is passed. `role::role` gives the
-role a connection's session sees.
+connection of that user asking for either role is passed. `role::role`
+gives the role a connection's session sees.
 
 ```rust
 use turborel_client::settings::Settings;
@@ -199,32 +213,31 @@ named pipe, which only its machine reaches, uses none.
 | `verify-ca` | Always | Signed by an authority trusted |
 | `verify-full` | Always | Signed by an authority trusted, and of the server's name |
 
-`prefer` and `require` keep a connection from being overheard, not from
-a server in the middle, and `verify-full` keeps both. `verify-ca` and
-`verify-full` need the authorities trusted: `tls_roots`, or
+`prefer` and `require` keep a connection from being overheard, but not
+from a server in the middle, and `verify-full` keeps both. `verify-ca`
+and `verify-full` need the authorities trusted, by `tls_roots`, or by
 `tls_system_roots` with the feature `system-roots`. The name checked is
-`server_name`, else the host's. Under `prefer`, a server reached whose
-TLS handshake fails is connected to again over plain TCP; one that
-cannot be reached is not tried twice. Without the feature `tls`, only
-`disable` and `prefer` connect, `prefer` always over plain TCP.
+`server_name`, or else the host's. Under `prefer`, a server reached
+whose TLS handshake fails is connected to again over plain TCP, and one
+that cannot be reached is not tried twice. Without the feature `tls`,
+only `disable` and `prefer` connect, and `prefer` always over plain TCP.
 
 `channel_binding` says whether SCRAM binds its exchange to the TLS
-connection carrying it, so a server in the middle cannot relay it
-([The Client Library](02-library.md)). `prefer` binds where the
-connection has a binding; `disable` binds nothing; `require` refuses,
-before any connection, settings whose mechanism binds nothing, a
-connection not over TLS, or a password not proved by SCRAM (SQLSTATE
-28000). `Scram::channel_binding` sets the same of a mechanism the
-program makes.
+connection carrying it, so a server in the middle cannot relay it ([The
+Client Library](02-library.md)). `prefer` binds where the connection has
+a binding, and `disable` binds nothing. `require` refuses, before any
+connection, settings whose mechanism binds nothing, a connection not
+over TLS, or a password not proved by SCRAM (SQLSTATE 28000).
+`Scram::channel_binding` sets the same of a mechanism the program makes.
 
 ## Pipelines
 
-A pipeline sends a connection's requests without waiting for each
-reply, so a batch costs one round trip, not one a request. `pipeline`
-borrows a connection; `query` and `execute` queue requests; `run` writes
-them and gives one outcome each, in order. The server answers each
-request alone and in turn, so a failure is its request's own, and the
-requests after it run.
+A pipeline sends a connection's requests without waiting for each reply,
+so a batch costs one round trip, not one a request. `pipeline` borrows a
+connection, `query` and `execute` queue requests, and `run` writes them
+and gives one outcome each, in order. The server answers each request
+alone and in turn, so a failure is its request's own, and the requests
+after it run.
 
 ```rust
 use turborel_client::pipeline::Piped;
@@ -251,13 +264,14 @@ transaction, as `query` makes it.
 
 `on_error(OnError::Skip)` makes a batch stop at its first failure, the
 requests before it kept. The client sets a savepoint before each request
-but the first; the requests after a failure are rolled back to the
+but the first. The requests after a failure are rolled back to the
 savepoint set after it, and those of a window not yet written are never
-sent. Each is `Piped::Skipped`. Such a batch is one transaction. Under
-autocommit, of a batch that began none, it is committed as the batch
-ends, and otherwise it stays as a statement would leave it. What a rollback
-undoes is undone; a session's settings, which no rollback undoes, are
-not.
+sent. Each is `Piped::Skipped`.
+
+Such a batch is one transaction. Under autocommit, if the batch began
+none, it is committed as the batch ends. Otherwise it stays as a
+statement would leave it. What a rollback undoes is undone, but a
+session's settings, which no rollback undoes, are not.
 
 `run` fails, giving no outcome, if the connection is lost (SQLSTATE
 08006), or if a skipping batch cannot be undone.
@@ -294,18 +308,21 @@ std::thread::spawn(move || {
 | `reset` | Statements run as each comes back, after the pool's own | none |
 
 A connection comes back reset to the session it logged in with, by the
-protocol's Reset, one request that ends its transaction, prepared
-statements, cursors, temporary tables and settings and keeps its user;
-autocommit is off, then `reset`'s statements run. Its check is a Ping,
-which the server answers without a worker. Of a server that takes
-neither, the check is ROLLBACK and the reset one pipeline: its
-transaction rolled back, the statements it prepared closed and
-destroyed, its user, role and schema those of its login and its time
-zone local, and a setting a borrower changed by SET stays as it set it,
-unless `reset` sets it back. A connection lost, whose reset fails, that has lived its time, or
-beyond `max_idle` is closed, never handed out again. One idle past
-`idle_timeout`, or that does not answer its check, is closed as `get`
-meets it, and another taken or made.
+protocol's Reset. That is one request that ends its transaction,
+prepared statements, cursors, temporary tables and settings and keeps
+its user. Autocommit is then off, and `reset`'s statements run. Its
+check is a Ping, which the server answers without a worker.
+
+For a server that takes neither, the check is ROLLBACK and the reset is
+one pipeline. Its transaction is rolled back, and the statements it
+prepared are closed and destroyed. Its user, role and schema are those
+of its login and its time zone is local. A setting a borrower changed by
+SET stays as it set it, unless `reset` sets it back.
+
+A connection lost, whose reset fails, that has lived its time, or that
+is beyond `max_idle` is closed, and never handed out again. One idle
+past `idle_timeout`, or that does not answer its check, is closed as
+`get` meets it, and another is taken or made.
 
 `get` fails with SQLSTATE 08001 if no connection comes back within
 `wait`, or with the failure of making one. A pool is made of `Settings`

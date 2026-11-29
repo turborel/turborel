@@ -8,7 +8,7 @@ With a server running ([Running the Server](../operator/02-turboreld.md)),
 connect to it with `turborel`, as a user of the database. A password is
 proved only over a Unix socket, a named pipe or TLS, never over plain
 TCP, so a server of this machine is best reached at its socket. Start it
-with one, here a database kept in memory and owned by ANN:
+with one. Here the database is kept in memory and owned by ANN.
 
 ```
 $ turboreld --memory --owner ann --set SERVER.SOCKET=/run/turborel/socket
@@ -16,7 +16,7 @@ password:
 turboreld: listening at 127.0.0.1:7422, /run/turborel/socket
 ```
 
-Then connect at that socket:
+Then connect at that socket.
 
 ```
 $ turborel --socket /run/turborel/socket -U ann -W
@@ -38,13 +38,13 @@ Connecting with a password over plain TCP is refused before the password
 is asked for.
 
 `-W` asks for the password. Each statement runs once a semicolon ends
-it; it may go over many lines. The examples of this guide show a null
-value as NULL, as the client shows it run with `--null NULL`; by
-default it shows nothing there.
+it, and it may go over many lines. The examples of this guide show a
+null value as NULL, as the client shows it when run with `--null NULL`.
+By default it shows nothing there.
 
 ## A first schema
 
-A user's tables are kept in a schema, named as the user:
+A user's tables are kept in a schema, named as the user.
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN;
@@ -68,7 +68,7 @@ OK
 OK
 ```
 
-The tables say what they hold, and what they refuse: each employee has
+The tables say what they hold, and what they refuse. Each employee has
 an ID of its own, a name, a department that exists, and a salary above
 0. COMMIT makes the changes lasting.
 
@@ -102,7 +102,7 @@ four, and a digit past them is dropped, not rounded. An approximate
 number, REAL or DOUBLE PRECISION, is shown in E notation, 11 as 1.1E1
 ([Data Types](../sql/02-data-types.md)).
 
-And what the tables refuse:
+Here is what the tables refuse.
 
 ```sql
 INSERT INTO EMPLOYEES VALUES (4, 'Barbara', 'XYZ', 6000);
@@ -119,6 +119,6 @@ what is wrong, and the rule of the standard that says so
 ## Ending a session
 
 The end of input, Ctrl-D, ends the session. A transaction left open is
-committed as the session ends, unless the setting SESSION.COMMIT_AT_END is
-OFF; end it with COMMIT or ROLLBACK to be sure. A commit that fails
+committed as the session ends, unless the setting SESSION.COMMIT_AT_END
+is OFF. End it with COMMIT or ROLLBACK to be sure. A commit that fails
 as the session ends is told, as any statement's failure is.

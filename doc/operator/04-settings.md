@@ -4,18 +4,18 @@
 
 ## Scopes
 
-A setting has the database's value, kept with the database, and may
-have a session's own: a session's value of a setting a session may set
-stays above the database's for that session alone. The server's settings,
-SERVER.*, are the database's too, kept with it. [Settings](../appendix/c-settings.md)
-lists every setting, its default, what values it takes, and when a
-change takes effect.
+A setting has the database's value, kept with the database, and may have
+a session's own. A session's value of a setting a session may set stays
+above the database's for that session alone. The server's settings,
+SERVER.*, are the database's too, and are kept with it.
+[Settings](../appendix/c-settings.md) lists every setting, its default,
+what values it takes, and when a change takes effect.
 
 ## SET DATABASE
 
 The database's value is set as the server starts, by `--set NAME=VALUE`
-or a [configuration file](02-turboreld.md#configuration-files), or on a
-running server by its owner, in SQL:
+or a [configuration file](02-turboreld.md#configuration-files). On a
+running server its owner sets it in SQL.
 
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
@@ -30,14 +30,14 @@ OK
 ```
 
 DEFAULT gives a setting its default again. A session sets its own value
-with [SET](../sql/statements/set-setting.md); only the owner sets the
+with [SET](../sql/statements/set-setting.md). Only the owner sets the
 database's ([SET DATABASE](../sql/statements/set-database.md)).
 
 ## When a change takes effect
 
 INFORMATION_SCHEMA.SETTINGS tells when a change of each setting takes
-effect, in its column TAKES_EFFECT, by one of five values; Appendix C
-says the same in words:
+effect, in its column TAKES_EFFECT, by one of five values. Appendix C
+says the same in words.
 
 | TAKES_EFFECT | Appendix C | When | Of |
 |---|---|---|---|
@@ -88,22 +88,22 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
 (30 rows)
 ```
 
-A setting fixed when the database is made is refused after:
+A setting fixed when the database is made is refused after.
 
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): STORAGE.PAGE_BYTES is fixed when the database is created
 ```
 
-A database kept in memory, as `turboreld --memory` serves, is created
-in no directory, so it takes none of them: `--set` of one is refused as
-the server starts, and SET DATABASE of one once the database holds a
-schema.
+A database kept in memory, as `turboreld --memory` serves, is created in
+no directory, so it takes none of them. `--set` of one is refused as the
+server starts, and SET DATABASE of one is refused once the database holds
+a schema.
 
-A change of a setting taken at the next start waits for it: STARTED_VALUE
-shows the value the server, or the database as it opened, started with,
-and IS_PENDING is YES while the value set differs from it. Of a setting
-not taken so, or not started yet, STARTED_VALUE is null and IS_PENDING
-NO.
+A change of a setting taken at the next start waits for that start.
+STARTED_VALUE shows the value the server, or the database as it opened,
+started with, and IS_PENDING is YES while the value set differs from it.
+Of a setting not taken so, or not started yet, STARTED_VALUE is null and
+IS_PENDING is NO.
 
 ```sql
 COMMIT;
@@ -128,7 +128,7 @@ OK
 ## Reading settings
 
 INFORMATION_SCHEMA.SETTINGS shows each setting's value for the session
-reading it, and where it comes from:
+reading it, and where it comes from.
 
 ```sql
 SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
@@ -152,18 +152,25 @@ A change of the database's value is told to the diagnostics,
 ## A session's own
 
 A session may turn some things on or off for itself, over the
-database's value, with [SET](../sql/statements/set-setting.md):
-whether its commits wait for the log, LOG.COMMIT_SYNC; whether it takes
-calls of registered functions, SQL.FUNCTION_CALLS; whether the XQuery
-expressions of the statements it prepares are statically typed,
-XQUERY.STATIC_TYPING ([Static typing](../sql/19-xml.md#static-typing));
-each of the optimizer's rules, OPTIMIZER and the rule's name, as to
-see a plan made without it; and how the planner orders joins,
-PLANNER.JOIN_ENUMERATION, as to compare the enumerated plan with the
-greedy one ([EXPLAIN](../sql/statements/explain.md)). A rule a program adds to the optimizer has
-its setting too. A definition, such as a view, is typed as it is made by
-the XQUERY.STATIC_TYPING of the session making it, and read as it was
-made by every session.
+database's value, with [SET](../sql/statements/set-setting.md). These are
+among them.
+
+- LOG.COMMIT_SYNC says whether its commits wait for the log.
+- SQL.FUNCTION_CALLS says whether it takes calls of registered
+  functions.
+- XQUERY.STATIC_TYPING says whether the XQuery expressions of the
+  statements it prepares are statically typed
+  ([Static typing](../sql/19-xml.md#static-typing)).
+- OPTIMIZER and a rule's name turn each of the optimizer's rules on or
+  off, as to see a plan made without it. A rule a program adds to the
+  optimizer has its setting too.
+- PLANNER.JOIN_ENUMERATION says how the planner orders joins, as to
+  compare the enumerated plan with the greedy one
+  ([EXPLAIN](../sql/statements/explain.md)).
+
+A definition, such as a view, is typed as it is made by the
+XQUERY.STATIC_TYPING of the session making it, and every session reads it
+as it was made.
 
 ```sql
 SET LOG.COMMIT_SYNC = 'OFF';
@@ -193,89 +200,106 @@ OK
 OK
 ```
 
-A commit of LOG.COMMIT_SYNC OFF returns once its commit record is in
-the log's buffer, before it is written and before the log is synced:
-its changes are seen by others at once, and a crash before the log is
-next synced, by a commit that waits, a definition, a checkpoint or the
-database closing, loses it, as it loses every commit after it. The
-buffer is written to the log's file when it fills, at each sync, and
-within a second of a commit while others come, so a failure of the
-database's process alone, the system going on, loses at most the
-commits of that second. The database stays whole either way.
+A commit of LOG.COMMIT_SYNC OFF returns once its commit record is in the
+log's buffer, before it is written and before the log is synced. Its
+changes are seen by others at once. The log is next synced by a commit
+that waits, a definition, a checkpoint or the database closing. A crash
+before then loses the commit, as it loses every commit after it.
+
+The buffer is written to the log's file when it fills, at each sync, and
+within a second of a commit while others come. So a failure of the
+database's process alone, the system going on, loses at most the commits
+of that second. The database stays whole either way.
+
 So that such a commit is not left unsynced while the database is at
 rest, a job of the database's own, `turborel-log-sync`, syncs the log
-within LOG.SYNC_AFTER_MS of it, a second by default, if nothing else has;
-0 leaves it to those other syncs alone, the job then only writing the
-log's buffer, a second after the commit. The job runs as JOBS.POLICY says
-([Background work](03-databases.md#background-work)); a sync of it that
-fails stops the database taking changes, as any failed sync of the log
-does.
+within LOG.SYNC_AFTER_MS of it, a second by default, if nothing else has.
+A value of 0 leaves it to those other syncs alone, and the job then only
+writes the log's buffer, a second after the commit. The job runs as
+JOBS.POLICY says ([Background work](03-databases.md#background-work)). A
+sync of it that fails stops the database taking changes, as any failed
+sync of the log does.
 
 ## Parallel queries
 
-A query reading many rows runs on several threads at once: its tables
-are read in morsels, parts of about EXECUTOR.MORSEL_ROWS rows, each
-taken by whichever thread is free, and the operators over them, a
-grouping, DISTINCT, a sort, a hash join, window functions, EXCEPT and
-INTERSECT, are made of each morsel's part. The threads are the
-database's workers, `turborel-exec-0` and on, EXECUTOR.WORKERS of
-them, 0 for as many as the machine runs at once, shared by every
-statement; the statement's own thread works beside them. A statement
-takes at most EXECUTOR.DEGREE threads, its own among them, 0 for as
-many as the workers, 1 for its own thread alone. Its own thread is
-always one of them, so it takes one worker fewer than its degree, the
-lowest-numbered while no other statement runs in parallel, and the same
-ones from one statement to the next. The planner runs a
-part on several only if its tables hold at least
-EXECUTOR.PARALLEL_MIN_ROWS rows, so a query of a few rows, as one by a
-key, stays on its own thread. A grouping or DISTINCT of so many
-groups, as the optimizer estimates them, that each morsel holds
-nearly as many groups as rows runs on several only when enough threads
-share its work. Its morsels' groups are merged a few morsels at a time,
-so it holds about what its groups hold, and a morsel of few groups is
-merged on the statement's thread at once, while the groups merged there
-are no more than a morsel has rows. A query of DISTINCT set
-functions, computed by two groupings, runs both in one part: the first
-grouping's groups are split among the threads by the query's grouping
-columns alone, so each thread makes the second grouping's groups of its
-own, and EXPLAIN shows both groupings under one `Parallel`. COUNT(DISTINCT)
-with no GROUP BY runs so too, each thread counting the distinct values
-of its own share and the statement's thread adding the counts. An index
-nested-loop join over a part, as of a correlated EXISTS, probes its
-index on the part's threads, each taking a sixteenth of a morsel's rows
-of its left operand at a time. A semi join or an antijoin that holds
-its left operand, shown as `HashRightSemiJoin` or `HashRightAntiJoin`,
-holds a left run in parallel by the part's threads, each gathering the
-rows it read and putting them in the join's table. A scan or a whole sort of a column
-store table stays on it too while EXECUTOR.BATCHES is on, since its
-scan by batch is faster alone; a join, window functions, a grouping or
-DISTINCT over one still run in parallel, a grouping a batch at a time
-on each thread, and so does a sort under FETCH FIRST of a count of rows,
-ONLY, whose threads share the greatest key any of them still keeps, so
-each reads past rows no thread would keep, and so does the scan of the operand a hash join run in
-parallel builds, shown as a `Parallel` part of its own under the join.
-Such an operand of more rows than a morsel is put together by those
-threads as well, its rows, its hash table and its filters. A bare
-COUNT(*) of a row store table stays on it as well, since its storage
-counts it faster than any split.
-[EXPLAIN](../sql/statements/explain.md)
-shows the part and its degree. The rows, and their order, are the same
-on any number of threads.
+A query reading many rows runs on several threads at once. Its tables
+are read in morsels, parts of about EXECUTOR.MORSEL_ROWS rows, each taken
+by whichever thread is free. The operators over them are made of each
+morsel's part. These are a grouping, DISTINCT, a sort, a hash join,
+window functions, EXCEPT and INTERSECT.
 
-An operator holds its rows in memory up to a grant of the memory
-budget, half of MEMORY.BUDGET_BYTES left free as it starts, at most
-MEMORY.WORK_BYTES, then spills. Grants shrink as more statements run at
-once, and never together pass the budget. A part run in parallel holds
-one grant for all its threads, and the rows a thread gathers of a
-morsel count against it until they are read. A morsel a join makes too
-many rows of, as one whose keys each match thousands of rows, is read
-again by the operator above the part as its rows are made, a sort or a
-window's partitions spilling them, a hash join's build giving way to
-the join run alone, so the part keeps to its grant however many rows
-its joins make. The rows of a part that streams its result, waiting for
-a client to take them, are held to those of two morsels a thread, of
-EXECUTOR.MORSEL_ROWS each, whatever the grant. One of 4 MiB or less is held unreserved,
-as a session that sets MEMORY.WORK_BYTES below 4 MiB asks.
+The threads are the database's workers, `turborel-exec-0` and on, shared
+by every statement. There are EXECUTOR.WORKERS of them, or 0 for as many
+as the machine runs at once. The statement's own thread works beside
+them. A statement takes at most EXECUTOR.DEGREE threads, its own among
+them, 0 for as many as the workers, or 1 for its own thread alone. Its
+own thread is always one of them, so it takes one worker fewer than its
+degree. It takes the lowest-numbered while no other statement runs in
+parallel, and the same ones from one statement to the next.
+
+The planner runs a part on several threads only if its tables hold at
+least EXECUTOR.PARALLEL_MIN_ROWS rows. So a query of a few rows, as one
+by a key, stays on its own thread.
+
+A grouping or DISTINCT may make so many groups, as the optimizer
+estimates them, that each morsel holds nearly as many groups as rows.
+Such a grouping runs on several threads only when enough threads share
+its work. Its morsels' groups are merged a few morsels at a time, so it
+holds about what its groups hold. A morsel of few groups is merged on the
+statement's thread at once, while the groups merged there are no more
+than a morsel has rows.
+
+A query of DISTINCT set functions, computed by two groupings, runs both
+in one part. The first grouping's groups are split among the threads by
+the query's grouping columns alone, so each thread makes the second
+grouping's groups of its own. EXPLAIN shows both groupings under one
+`Parallel`. COUNT(DISTINCT) with no GROUP BY runs so too, each thread
+counting the distinct values of its own share and the statement's thread
+adding the counts.
+
+An index nested-loop join over a part, as of a correlated EXISTS, probes
+its index on the part's threads. Each takes a sixteenth of a morsel's
+rows of its left operand at a time. A semi join or an antijoin that holds
+its left operand, shown as `HashRightSemiJoin` or `HashRightAntiJoin`,
+holds a left run in parallel by the part's threads. Each gathers the rows
+it read and puts them in the join's table.
+
+A scan or a whole sort of a column store table stays on the statement's
+thread while EXECUTOR.BATCHES is on, since its scan by batch is faster
+alone. These still run in parallel over such a table.
+
+- A join, window functions, a grouping or DISTINCT, a grouping taken a
+  batch at a time on each thread.
+- A sort under FETCH FIRST of a count of rows, ONLY. Its threads share
+  the greatest key any of them still keeps, so each reads past rows no
+  thread would keep.
+- The scan of the operand a hash join run in parallel builds, shown as a
+  `Parallel` part of its own under the join. Such an operand of more rows
+  than a morsel is put together by those threads as well, its rows, its
+  hash table and its filters.
+
+A bare COUNT(*) of a row store table stays on the statement's thread as
+well, since its storage counts it faster than any split.
+[EXPLAIN](../sql/statements/explain.md) shows the part and its degree. The
+rows, and their order, are the same on any number of threads.
+
+An operator holds its rows in memory up to a grant of the memory budget,
+then spills. The grant is half of what MEMORY.BUDGET_BYTES leaves free as
+the operator starts, and at most MEMORY.WORK_BYTES. Grants shrink as more
+statements run at once, and never together pass the budget. A grant of
+4 MiB or less is held unreserved, as a session that sets
+MEMORY.WORK_BYTES below 4 MiB asks.
+
+A part run in parallel holds one grant for all its threads, and the rows
+a thread gathers of a morsel count against it until they are read. A
+join may make too many rows of a morsel, as of one whose keys each match
+thousands of rows. The operator above the part then reads that morsel
+again as its rows are made. A sort or a window's partitions spill them,
+and a hash join's build gives way to the join run alone. So the part
+keeps to its grant however many rows its joins make. The rows of a part
+that streams its result, waiting for a client to take them, are held to
+those of two morsels a thread, of EXECUTOR.MORSEL_ROWS each, whatever the
+grant.
 
 ```sql
 SET EXECUTOR.DEGREE = 4;
@@ -305,34 +329,40 @@ parallel, as any query does.
 ### Batches and morsels
 
 While EXECUTOR.BATCHES is on, a query reads its tables a batch of up to
-2,048 rows at a time, each column a vector: integers, approximate
-numbers, strings, dates and timestamps, and truth values each kept as
-their own kind, their nulls as bits. A filter comparing such a column
-with a constant, testing it for null, or an OR of such tests, judges a
-whole vector at once. Any other expression of a batch's columns, in a
-filter, a select list or a set function's argument, is compiled once and
-evaluated a vector at a time: arithmetic, comparisons, AND, OR and NOT,
-CASE, COALESCE, NULLIF, CAST, and ABS, CHAR_LENGTH, OCTET_LENGTH, UPPER,
-LOWER and EXTRACT. A batch in which some row would raise an error or a
-warning is evaluated again a row at a time, so the error, the warnings
-and the rows before them are those a row at a time gives. A part run in parallel reads each morsel the same
-way, its filters, projections and grouping done a batch at a time, so a
-thread of a parallel query costs a row what the statement's own thread
-alone does. A part whose morsels pass through a hash join's probe reads
-them a row at a time.
+2,048 rows at a time, each column a vector. Integers, approximate
+numbers, strings, dates and timestamps, and truth values are each kept as
+their own kind, with their nulls as bits. A filter comparing such a
+column with a constant, testing it for null, or an OR of such tests,
+judges a whole vector at once.
+
+Any other expression of a batch's columns, in a filter, a select list or
+a set function's argument, is compiled once and evaluated a vector at a
+time. This covers arithmetic, comparisons, AND, OR and NOT, CASE,
+COALESCE, NULLIF, CAST, and ABS, CHAR_LENGTH, OCTET_LENGTH, UPPER, LOWER
+and EXTRACT. A batch in which some row would raise an error or a warning
+is evaluated again a row at a time. So the error, the warnings and the
+rows before them are those a row at a time gives.
+
+A part run in parallel reads each morsel the same way, its filters,
+projections and grouping done a batch at a time. So a thread of a
+parallel query costs a row what the statement's own thread alone does. A
+part whose morsels pass through a hash join's probe reads them a row at a
+time.
 
 An ORDER BY of a batch's rows makes each row's sort keys one string of
-bytes, numbers in as few bytes as their range needs and strings up to
-their first 32 bytes, and sorts the strings, by radix sort when they are
-16 bytes or fewer, its rows made only as they are given. A sort past
-MEMORY.WORK_BYTES writes the keys beside its rows and merges its runs by
-them. A sort under FETCH FIRST keeps a batch's rows only if their keys
-are below the greatest of those it holds, so of a long input it makes
-only the rows it gives. It tells the scan under it that greatest key,
-and a column store's scan leaves out the rows past it before it decodes
-the other columns a filter reads, so a filter of a long string under
-such a sort reads the string of few rows. Rows of equal keys keep the order they came in,
-whatever the degree.
+bytes, with numbers in as few bytes as their range needs and strings up
+to their first 32 bytes. It sorts the strings, by radix sort when they
+are 16 bytes or fewer, and makes its rows only as they are given. A sort
+past MEMORY.WORK_BYTES writes the keys beside its rows and merges its
+runs by them. Rows of equal keys keep the order they came in, whatever
+the degree.
+
+A sort under FETCH FIRST keeps a batch's rows only if their keys are
+below the greatest of those it holds, so of a long input it makes only
+the rows it gives. It tells the scan under it that greatest key. A column
+store's scan then leaves out the rows past it before it decodes the other
+columns a filter reads, so a filter of a long string under such a sort
+reads the string of few rows.
 
 A grouping or DISTINCT run in parallel groups each morsel apart, then
 merges the groups each morsel made. Of very many groups, each morsel's
@@ -367,19 +397,19 @@ OK
 
 ## Settings of plug-ins
 
-An extension's manifest may declare settings of its own, and a host
-plug-in's too ([Plug-ins](../client/04-plugins.md#settings)). Each is
-named after its plug-in, as EXAMPLE.DEPTH, and from the time it is
-declared it is set and shown as a built-in setting is, with the same
-scopes, privileges, checks, keeping and reload. An extension's settings
+An extension's manifest may declare settings of its own, and so may a
+host plug-in's ([Plug-ins](../client/04-plugins.md#settings)). Each is
+named after its plug-in, as EXAMPLE.DEPTH. From the time it is declared
+it is set and shown as a built-in setting is, with the same scopes,
+privileges, checks, keeping and reload. An extension's settings
 are declared by CREATE EXTENSION, changed by ALTER EXTENSION ... UPDATE
 and retired by DROP EXTENSION, and INFORMATION_SCHEMA.EXTENSION_OBJECTS
 lists them with their extension. A host plug-in's are NODE settings,
 given as PLUGINS.HOST is and listed in INFORMATION_SCHEMA.HOST_PLUGINS.
 A configuration file may name a plug-in's setting before the plug-in is
-loaded. A name in a group no built-in setting has is taken this way, and
-its value waits for the setting, refused when the setting is declared if
-it does not fit. A name in a built-in group must still be a setting of
+loaded. A name in a group no built-in setting has is taken this way. Its
+value waits for the setting, and is refused when the setting is declared
+if it does not fit. A name in a built-in group must still be a setting of
 it, so a misspelt built-in setting is refused as the file is read.
 
 ```toml

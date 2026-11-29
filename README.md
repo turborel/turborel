@@ -31,8 +31,9 @@ command-line client.
   execution within one memory budget, spilling to disk past it, with
   [EXPLAIN ANALYZE](doc/sql/statements/explain.md#explain-analyze) showing
   what each operator did.
-- Indexes by B-link trees and hash tables, over expressions too, and
-  R-trees over coordinates and geometries.
+- Indexes by B-link trees and hash tables, over expressions too,
+  R-trees over coordinates and geometries, and indexes of words, JSON
+  and XML documents, vectors and graphs.
 - Analytic SQL with window functions, grouping sets, recursive queries and
   row pattern recognition.
 - Exact numbers of up to 38 digits, DECFLOAT, arrays, multisets, row,

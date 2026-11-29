@@ -5,7 +5,7 @@
 An extension is distributed as a package, one file that holds its
 manifest, its executable for each platform, its documents and any data
 files. Each file in it carries its SHA-256 digest, and the package may be
-signed with Ed25519. turborel has no registry and fetches nothing. A
+signed with Ed25519. Turborel has no registry and fetches nothing. A
 package is a file, and its author hands it to operators by whatever means
 they share files. `turborel extension` installs package files into a
 server's plug-in directory, resolving what they require among the files
@@ -30,8 +30,8 @@ A range says which versions a requirement accepts.
 |---|---|
 | `1.2.3` or `=1.2.3` | exactly 1.2.3 |
 | `>1.2.3`, `>=1.2.3`, `<2.0.0`, `<=1.4` | the versions above, from, below or up to the one written |
-| `^1.2.3` | 1.2.3 up to but not including 2.0.0; `^0.2.3` stops before 0.3.0 and `^0.0.3` before 0.0.4 |
-| `~1.2.3` | 1.2.3 up to but not including 1.3.0; `~1` is any 1.x |
+| `^1.2.3` | 1.2.3 up to but not including 2.0.0. `^0.2.3` stops before 0.3.0 and `^0.0.3` before 0.0.4 |
+| `~1.2.3` | 1.2.3 up to but not including 1.3.0. `~1` is any 1.x |
 | `1.x`, `1.2.x`, `1`, `1.2` | any version of the parts written |
 | `*`, `x` or nothing | any version |
 | `1.2.3 - 2.0.0` | from the first to the second, both included |
@@ -54,7 +54,7 @@ semicolon.
 | Item | Says |
 |---|---|
 | `REQUIRES name 'range'` | the package needs another package, of a version in the range |
-| `TURBOREL 'range'` | the releases of turborel it runs on |
+| `TURBOREL 'range'` | the releases of Turborel it runs on |
 | `UPGRADE FROM 'range' SCRIPT 'path'` | the SQL script `ALTER EXTENSION ... UPDATE` runs when it upgrades from a version in the range |
 | `LICENSE 'expression'` | the license the package is offered under, an SPDX license expression |
 | `LICENSE FILE 'path'` | the file in the package that holds the license's text |
@@ -104,7 +104,7 @@ license is told, never enforced. Install tells it, and `turborel
 extension license NAME`, `\dx+`, the lock and the column LICENSE of
 INFORMATION_SCHEMA.EXTENSION_PACKAGES show it. A plug-in of the host's
 own reads an installed package's license with the function
-`turborel::plugin::package::package_license`.
+`turborel::plugin::package::license::package_license`.
 
 ### Signing and packing
 
@@ -150,7 +150,7 @@ written `_`.
 
 | Setting | Meaning |
 |---|---|
-| `PLUGINS.DIRECTORIES` | the plug-in directories; packages are installed into the first, as `<name>/<version>/` |
+| `PLUGINS.DIRECTORIES` | the plug-in directories. Packages are installed into the first, as `<name>/<version>/` |
 | `PLUGINS.TRUSTED_KEYS` | the Ed25519 public keys trusted, in hexadecimal, separated by `;`, or `@` and a file of them, one a line |
 | `PLUGINS.REQUIRE_SIGNED` | `ON` refuses a package no trusted key signed, and a plug-in directory no package installed |
 
@@ -226,7 +226,7 @@ while a database runs it.
 | `license NAME` | writes the text of a package's license, or its expression if it holds no text |
 | `why NAME` | tells which packages required NAME, back to one asked for by name |
 | `remove NAME` | removes a package no installed package requires |
-| `autoremove` | removes packages installed only as dependencies that nothing requires now, and versions the lock no longer names |
+| `autoremove` | removes packages installed only as dependencies that nothing requires, and versions the lock does not name |
 | `verify` | checks every installed file against its digest and the package's signature |
 
 ```

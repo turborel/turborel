@@ -221,18 +221,18 @@ OK
 (1 row)
 ```
 
-The planner looks a call up when its cost says so, of a call of the
-indexed column whose other arguments are constants or parameters and
-that gives null or false on an error, as JSON_EXISTS does by default;
-never of ERROR ON ERROR. A filter of `==` with a literal or a PASSING
-variable, joined by `&&` and `||`, asks for its values; a wildcard, a
-method or another comparison asks for its path alone. The index may so
-find more documents than the call holds of, and each row it finds is
-checked by the whole WHERE clause, so it changes no result. A document
-that is no JSON text is found by every lookup, so the WHERE clause
-raises its error as a scan would. EXPLAIN shows the call looked up, as
-the condition of an index scan of ORDERS_DOC. Of three orders, a scan
-costs less, and the plan reads the table:
+The planner looks a call up when its cost says so. It does so for a call
+of the indexed column whose other arguments are constants or parameters
+and that gives null or false on an error, as JSON_EXISTS does by
+default, and never for ERROR ON ERROR. A filter of `==` with a literal
+or a PASSING variable, joined by `&&` and `||`, asks for its values. A
+wildcard, a method or another comparison asks for its path alone. The
+index may so find more documents than the call holds of, and each row it
+finds is checked by the whole WHERE clause, so it changes no result. A
+document that is no JSON text is found by every lookup, so the WHERE
+clause raises its error as a scan would. EXPLAIN shows the call looked
+up, as the condition of an index scan of ORDERS_DOC. Of three orders, a
+scan costs less, and the plan reads the table.
 
 ```sql
 EXPLAIN SELECT ID FROM ORDERS WHERE JSON_EXISTS(DOC, 'lax $.items[*] ? (@.sku == $SKU)' PASSING 'PAD' AS SKU);
@@ -258,9 +258,9 @@ EXPLAIN SELECT ID FROM ORDERS WHERE JSON_EXISTS(DOC, 'lax $.items[*] ? (@.sku ==
 ```
 
 JSON_CONTAINS(document, candidate) is true of a document containing the
-candidate: each member of an object in the member of the same key, each
-element of an array in some element, a scalar equal to it. The index
-answers it too:
+candidate. Each member of an object must be contained in the member of
+the same key, each element of an array in some element, and a scalar
+must equal the candidate. The index answers it too.
 
 ```sql
 SELECT ID FROM ORDERS WHERE JSON_CONTAINS(DOC, '{"items":[{"sku":"INK"}]}');
@@ -274,11 +274,11 @@ SELECT ID FROM ORDERS WHERE JSON_CONTAINS(DOC, '{"items":[{"sku":"INK"}]}');
 ```
 
 An index statement runs outside a transaction, so COMMIT ends the one
-the queries began. JSON.PATHS_ONLY = 'ON' keeps each document's paths and no values, a
-smaller index whose lookups of a value find every document holding its
-path. JSON.MAX_DEPTH, 0 to 128, is how many member names of a path it
-keeps; a deeper path is found by its first names. A change of either
-makes the index anew:
+the queries began. JSON.PATHS_ONLY = 'ON' keeps each document's paths
+and no values, a smaller index whose lookups of a value find every
+document holding its path. JSON.MAX_DEPTH, 0 to 128, is how many member
+names of a path it keeps, and a deeper path is found by its first names.
+A change of either makes the index anew.
 
 ```sql
 COMMIT;
