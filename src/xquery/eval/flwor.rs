@@ -54,8 +54,7 @@ impl Evaluator<'_> {
             Ok(())
         })?;
         if !f.order.is_empty() {
-            self.comparable(&f.order, &results)?;
-            results.sort_by(|a, b| self.tuple_order(&f.order, &a.0, &b.0));
+            self.sort(&f.order, &mut results)?;
         }
         let mut out = Vec::new();
         for (_, result) in results {
@@ -132,10 +131,31 @@ impl Evaluator<'_> {
         Ok(())
     }
 
+    /// `results` sorted by `specs`, stably [XQuery §3.8.3]. Their keys are
+    /// of types that compare \[err:XPTY0004\].
+    fn sort(&self, specs: &[OrderKey], results: &mut [Ordered]) -> Result<()> {
+        self.comparable(specs, results)?;
+        let mut failed = None;
+        results.sort_by(|a, b| {
+            self.tuple_order(specs, &a.0, &b.0).unwrap_or_else(|e| {
+                failed.get_or_insert(e);
+                Ordering::Equal
+            })
+        });
+        match failed {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
     /// How the tuples of keys `a` and `b` order [XQuery §3.8.3]. They order
     /// by the first spec whose values are unequal, the empty sequence and
     /// NaN least or greatest as the spec says, descending reversing it.
-    fn tuple_order(&self, specs: &[OrderKey], a: &[Key], b: &[Key]) -> Ordering {
+    ///
+    /// # Errors
+    ///
+    /// As `order`, of values that do not compare.
+    fn tuple_order(&self, specs: &[OrderKey], a: &[Key], b: &[Key]) -> Result<Ordering> {
         for (spec, (x, y)) in specs.iter().zip(a.iter().zip(b)) {
             let rank = |k: &Key| match (k, spec.empty_greatest) {
                 (Key::Empty, false) | (Key::Value(_), true) => 0_u8,
@@ -143,15 +163,15 @@ impl Evaluator<'_> {
                 (Key::Value(_), false) | (Key::Empty, true) => 2,
             };
             let order = match (x, y) {
-                (Key::Value(v), Key::Value(w)) => self.order(v, w, &spec.collation.0, false).ok().flatten().unwrap_or(Ordering::Equal),
+                (Key::Value(v), Key::Value(w)) => self.order(v, w, &spec.collation.0, false)?.unwrap_or(Ordering::Equal),
                 (Key::Empty | Key::NaN | Key::Value(_), Key::Empty | Key::NaN | Key::Value(_)) => rank(x).cmp(&rank(y)),
             };
             let order = if spec.descending { order.reverse() } else { order };
             if order != Ordering::Equal {
-                return order;
+                return Ok(order);
             }
         }
-        Ordering::Equal
+        Ok(Ordering::Equal)
     }
 
     /// A quantified expression [XQuery §3.11]. `some` is true if the test
