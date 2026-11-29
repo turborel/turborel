@@ -137,8 +137,8 @@ impl State {
         for m in self.catalog.modules() {
             let Some(system) = m.execute.iter().position(|u| u.grantor == SYSTEM_GRANTOR && !u.grantable) else { continue };
             let owner = owner_of(&*self.catalog, &m.name.auth);
-            let routines = self.catalog.routines().into_iter().filter(|r| r.module_name().as_ref() == Some(&m.name));
-            if routines.into_iter().all(|r| self.execute_grantable((owner, Some(m.name.clone())), &r.reads, r.invokes())) {
+            let mut routines = self.catalog.routines().into_iter().filter(|r| r.module_name().as_ref() == Some(&m.name));
+            if routines.all(|r| self.execute_grantable((owner, Some(m.name.clone())), &r.reads, r.invokes())) {
                 let mut desc = m.clone();
                 if let Some(u) = desc.execute.get_mut(system) {
                     u.grantable = true;
