@@ -31,7 +31,10 @@ struct Found {
 /// SQLSTATE 2FF02 when `end` is less than `start` or either is not a
 /// number; as the linearization's.
 pub fn locate_between<G: Geodesy>(value: &Geometry, (start, end): (f64, f64), geo: &G) -> Result<Geometry> {
-    if start.is_nan() || end.is_nan() || end < start {
+    if start.is_nan() || end.is_nan() {
+        return Err(fault(Fault::InvalidArgument, "§5.1.15", "a measure is not a number"));
+    }
+    if end < start {
         return Err(fault(Fault::InvalidArgument, "§5.1.15", "the end measure is less than the start measure"));
     }
     if !value.dims.has_m() {
@@ -292,5 +295,19 @@ mod tests {
         let at_peak = locate_between(&Geometry { dims: Dims::Xym, body: Body::Collection(both) }, (1.0_f64, 3.0_f64), &Planar).unwrap();
         let Body::Collection(Collection::MultiCurve(runs)) = at_peak.body else { panic!("a multicurve") };
         assert_eq!(runs.len(), 1);
+    }
+
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15] a measure
+    /// that is not a number raises 2FF02 with its own message, and an end
+    /// below the start with the order's. Regression test: a NaN measure was
+    /// reported as an end below the start.
+    #[test]
+    fn a_nan_measure_is_told_from_a_reversed_range() {
+        let value = Geometry { dims: Dims::Xym, body: Body::Point(Some(Coord::xyzm(0.0, 0.0, 0.0, 1.0))) };
+        let nan = locate_between(&value, (f64::NAN, 1.0), &Planar).unwrap_err();
+        assert_eq!(nan.sqlstate().as_str(), "2FF02");
+        assert!(nan.msg.contains("not a number"), "{}", nan.msg);
+        let reversed = locate_between(&value, (2.0, 1.0), &Planar).unwrap_err();
+        assert!(reversed.msg.contains("less than the start"), "{}", reversed.msg);
     }
 }
