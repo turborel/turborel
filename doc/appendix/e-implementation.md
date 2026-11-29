@@ -91,7 +91,7 @@ CONFORMANCE.md.
 | The precision of `xs:decimal` and `xs:integer` | any digits up to 1,024, past which an operation overflows with err:FOAR0002. No integer wraps | [The precision of operations](../../CONFORMANCE.md#sqlxml) |
 | A quotient of `xs:decimal` values | exact if it ends within 18 digits after the period, or the scale of either operand, and truncated there otherwise | [The precision of operations](../../CONFORMANCE.md#sqlxml) |
 | An `xs:decimal` cast to an SQL exact number | its fraction cut to 38 digits | [Limits of XQuery's atomic values](../../CONFORMANCE.md#sqlxml) |
-| An identifier's character no XML name holds | written `_xHHHH_`, or `_xHHHHHH_` beyond the Basic Multilingual Plane. Fully escaped, a colon and a leading `xml` are escaped too | [Collections and rows mapped](../../CONFORMANCE.md#sqlxml) |
+| An identifier's character no XML name holds | written `_xHHHH_`, or `_xHHHHHH_` beyond the Basic Multilingual Plane. Fully escaped, a colon and a leading `xml` are escaped too | [How an application invokes the mappings of names](../../CONFORMANCE.md#sqlxml) |
 | An escape `_xHHHH_` of a code point that is no assigned character | kept as it is written, not read as a character | [An escape of no character](../../CONFORMANCE.md#sqlxml) |
 
 ## SQL/MM Full-Text
