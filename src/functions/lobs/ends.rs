@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §6.33 GR12, GR13, GR18] The ends a trim removes
-//! from a large object, found without holding it whole (RULES.md D79): the
-//! characters or octets to remove counted from its start a chunk at a
-//! time, and from its end a window at a time, read backwards, so the trim
-//! is then a slice.
+//! from a large object, found without holding it whole (RULES.md D79). The
+//! characters or octets to remove are counted from its start a chunk at a
+//! time, and from its end a window at a time, read backwards. The trim is
+//! then a slice.
 
 use crate::error::Result;
 use crate::value::lob::{Lob, LobChars, broken};
@@ -20,7 +20,7 @@ fn continues(b: u8) -> bool {
 ///
 /// # Errors
 ///
-/// As reading a chunk fails; SQLCODE -910 if its octets are not UTF-8.
+/// As reading a chunk fails. SQLCODE -910 if its octets are not UTF-8.
 pub(crate) fn leading_chars(lob: &Lob, trimmed: &dyn Fn(char) -> bool) -> Result<u64> {
     let mut chars = LobChars::new(lob, 0)?;
     let mut count = 0_u64;
