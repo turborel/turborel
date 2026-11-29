@@ -312,6 +312,15 @@ fn a_lock_round_trips() {
     assert!(Lock::parse("turborel-lock 1\nlicense MIT\n").is_err());
 }
 
+/// Verifies: [EXTENSION] RULES.md D262, R-TEST-7. A line of a package
+/// installed by name always holds its range. One without it is malformed
+/// (38T07). Before, it was read as `*`.
+#[test]
+fn an_explicit_line_without_a_range_is_refused() {
+    let bare = format!("turborel-lock 1\nTOP 1.2.0 {} explicit\n", hex(&toy(b"a")));
+    assert_eq!(Lock::parse(&bare).unwrap_err().sqlstate(), errors::CHANGED);
+}
+
 /// Verifies: [EXTENSION] RULES.md D265, D266, D268. A manifest's LICENSE
 /// and LICENSE FILE are read. The file is packed, and `package_license`
 /// reads its text back from the package installed. A LICENSE FILE not in

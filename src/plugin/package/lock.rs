@@ -126,7 +126,7 @@ fn locked(line: &str) -> Result<Locked> {
     let mut next = || words.next().ok_or_else(bad);
     let (name, version, digest, how) = (next()?, next()?, next()?, next()?);
     let wanted = match how {
-        EXPLICIT => Some(Range::parse(next().unwrap_or("*"))?),
+        EXPLICIT => Some(Range::parse(next()?)?),
         DEPENDENCY => None,
         _ => return Err(bad()),
     };
