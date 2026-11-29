@@ -19,11 +19,6 @@
 //!       its bits u64 | bits u8 | least i64 | count × bits, bit-packed,
 //!       each n less the least, an exception's and a null's 0
 //! ```
-//!
-//! A chunk whose first byte has no `FACTORED` bit was written by the
-//! encoder before D353 and has no byte of f. It is `e u8` and the rest as
-//! above, each value n / 10^e, and it is read by division
-//! (`Scale::Divided`), so an older file needs no migration.
 
 mod decode;
 
@@ -49,8 +44,8 @@ const SAMPLE: usize = 64;
 const EXACT: i64 = 1 << 53;
 /// \[DESIGN\] (RULES.md D353) The bit of a chunk's first byte saying its
 /// values are read by multiplication with the factors e and f, and that
-/// the byte of f follows. It is above every exponent, so a chunk without
-/// it is read by division.
+/// the byte of f follows. It is above every exponent. A chunk without it
+/// is refused.
 const FACTORED: u8 = 0x80;
 
 /// 10^e for each e tried, each exact.
@@ -245,14 +240,13 @@ pub(super) fn encode(fields: Cells<'_>, (factors, least, bits): (Factors, i64, u
 }
 
 /// The scale a chunk's first bytes give, and where its count of
-/// exceptions is. The scale is of factors if its first byte has
-/// `FACTORED`, and of division if not.
+/// exceptions is.
 fn scale_of(rest: &[u8]) -> Result<(Scale, usize)> {
     let short = || corrupt("it is too short");
     let large = || corrupt("its exponent is too large");
     let first = *rest.first().ok_or_else(short)?;
     if first & FACTORED == 0 {
-        return Ok((Scale::Divided(*POWERS.get(usize::from(first)).ok_or_else(large)?), 1));
+        return Err(corrupt("its first byte does not say it is read by factors"));
     }
     let factors = Factors { e: first & !FACTORED, f: *rest.get(1).ok_or_else(short)? };
     if factors.f > factors.e {

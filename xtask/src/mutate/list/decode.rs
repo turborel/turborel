@@ -53,7 +53,7 @@ pub const DECODE: [Mutation; 18] = [
     Mutation {
         name: "decode-alp-header-bit",
         package: Package::Core,
-        breaks: "an ALP chunk is written without its factors' bit, so it is read by division and its f taken for a count",
+        breaks: "an ALP chunk is written without its factors' bit, so it is refused when it is read",
         file: ALP_FILE,
         original: "    out.push(factors.e | FACTORED);",
         replacement: "    out.push(factors.e);",

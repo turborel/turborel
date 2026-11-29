@@ -147,27 +147,13 @@ fn decimals_sweep_of_fixed_seeds() {
 }
 
 /// Verifies: [DESIGN] RULES.md D353, ALP's header bit. A chunk whose first
-/// byte is an exponent alone is read by division, each value n / 10^e as
-/// it was written, one at a time and at once. First bytes of an exponent
-/// above 18, of f above e, or too short are refused with SQLCODE -916.
+/// byte has no `FACTORED` bit, an exponent alone, is refused with SQLCODE
+/// -916, as are first bytes of f above e, of an exponent above 18, or too
+/// short. A chunk of f above e is not written.
 #[test]
-fn chunks_before_the_factors_read_by_division() {
-    let mut old = vec![1_u8];
-    old.extend_from_slice(&0_u32.to_le_bytes());
-    old.push(4);
-    old.extend_from_slice(&(-3_i64).to_le_bytes());
-    // The n of 3 values are -3 + 0, -3 + 6 and -3 + 15, so -0.3, 0.3, 1.2.
-    old.extend_from_slice(&[0x60_u8, 0x0f_u8]);
-    let alp = Alp::parse(&old, 3).unwrap();
-    let values: Vec<f64> = (0_usize..3_usize).map(|n| f64::from_bits(u64::from_le_bytes(alp.field(n).unwrap()))).collect();
-    assert_eq!(values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), [-0.3_f64, 0.3_f64, 1.2_f64].map(f64::to_bits));
-    let mut words = Vec::new();
-    alp.words((0, 3), &mut words, &crate::kernels::Portable).unwrap();
-    assert_eq!(
-        words.iter().map(|&w| u64::from_le_bytes(w.to_le_bytes())).collect::<Vec<_>>(),
-        [-0.3_f64, 0.3_f64, 1.2_f64].map(f64::to_bits)
-    );
+fn chunks_without_their_factors_are_refused() {
     let refused = |bytes: &[u8]| Alp::parse(bytes, 0).err().map(|e| e.code);
+    assert_eq!(refused(&[1, 0, 0, 0, 0, 4]), Some(crate::error::Code::Corrupt), "an exponent alone");
     assert_eq!(refused(&[19, 0, 0, 0, 0, 0]), Some(crate::error::Code::Corrupt), "an exponent of 19");
     assert_eq!(refused(&[FACTORED | 0x02, 3, 0, 0, 0, 0]), Some(crate::error::Code::Corrupt), "f above e");
     assert_eq!(refused(&[FACTORED | 0x13, 0, 0, 0, 0, 0]), Some(crate::error::Code::Corrupt), "e of 19");

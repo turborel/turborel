@@ -282,10 +282,8 @@ fn decoded(words: &mut [i64], scale: AlpScale) {
         // SAFETY: `pair` is 16 bytes, and the load reads exactly them.
         let v = unsafe { vld1q_s64(pair.as_ptr()) };
         let n = vsubq_f64(vreinterpretq_f64_s64(vaddq_s64(v, bits)), magic);
-        let value = match scale {
-            AlpScale::Factored(power, fraction) => vmulq_f64(vmulq_f64(n, vdupq_n_f64(power)), vdupq_n_f64(fraction)),
-            AlpScale::Divided(power) => vdivq_f64(n, vdupq_n_f64(power)),
-        };
+        let AlpScale::Factored(power, fraction) = scale;
+        let value = vmulq_f64(vmulq_f64(n, vdupq_n_f64(power)), vdupq_n_f64(fraction));
         let stored = vreinterpretq_s64_f64(value);
         // SAFETY: `pair` is 16 bytes, and the store writes exactly them.
         unsafe { vst1q_s64(pair.as_mut_ptr(), stored) };
