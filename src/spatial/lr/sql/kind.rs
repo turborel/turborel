@@ -201,8 +201,11 @@ impl SqlType for LrType {
         format!("CAST('{}' AS {})", text.replace('\'', "''"), self.kind.type_name())
     }
 
+    /// Its well-known text, of any length: a CAST cuts it to its target.
+    /// A value whose text cannot be written, which no stored value is,
+    /// shows why.
     fn text(&self, v: &Value) -> String {
-        of_value(v).and_then(|lr| super::super::as_text(&lr)).unwrap_or_default()
+        of_value(v).and_then(|lr| super::super::wkt::shown(&lr)).unwrap_or_else(|e| e.described())
     }
 
     fn position(&self, _: &Value) -> Option<f64> {
@@ -280,6 +283,16 @@ mod tests {
         assert_eq!(wrong.state, Some(SqlState::SPATIAL_ELEMENT_IS_NOT_A_VALID_TYPE));
         assert_eq!(m.cast(Value::Approx(1.0_f64), &t).unwrap_err().code, Code::Data);
         assert!(m.encode_record(&Value::Approx(1.0_f64), &t).is_err());
+    }
+
+    /// Verifies: [DESIGN] a value whose text is longer than ST_MaxLRAsText
+    /// shows its whole text. Regression test: it showed as the empty
+    /// string.
+    #[test]
+    fn a_long_text_is_shown() {
+        let units = "u".repeat(crate::spatial::lr::MAX_TEXT);
+        let long = to_value(&LrValue::LrMeasure(LrMeasure { measure: 1.0_f64, units: Some(units.clone()) })).unwrap();
+        assert_eq!(TYPES[6].text(&long), format!("MEASURE 1 {units}"));
     }
 
     /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] the types
