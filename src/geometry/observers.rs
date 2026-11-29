@@ -22,6 +22,7 @@ use super::model::{Dims, Geom, Kind};
 use super::{data_type, data_type_of, kind};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
+use crate::geometry::Systems;
 use crate::spatial::curves::observe::Position;
 use crate::spatial::formats::model::{from_geom, to_geom};
 use crate::spatial::formats::tree::{Body, Geometry};
@@ -109,9 +110,6 @@ pub enum Unit {
     /// Its DOUBLE PRECISION argument after SELF is a length in the unit.
     Argument,
 }
-
-/// The reference systems a unit form reads, from the statement's catalog.
-type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
 
 /// A method of a curve or a surface.
 pub trait Observer: Copy + std::fmt::Debug + Send + Sync + 'static {

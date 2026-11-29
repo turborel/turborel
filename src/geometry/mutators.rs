@@ -35,6 +35,7 @@ use crate::error::{Result, SqlError, SqlState};
 use crate::functions::{CallContext, ScalarFunction};
 use crate::value::{CharUnits, DataType, Value};
 
+pub(crate) use crate::geometry::Systems;
 pub use constructors::{CONSTRUCTED, Constructor};
 pub use either::{Either, WithoutSelf};
 use parameters::Attribute;
@@ -225,9 +226,6 @@ impl Mutator {
         Ok(self.apply(&Geom::from_value(first)?, arg, unit)?.to_value())
     }
 }
-
-/// The reference systems a unit form reads.
-pub(crate) type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
 
 /// 2FF03 null argument of the routine `name`.
 pub(crate) fn null_argument(name: &str) -> SqlError {
