@@ -90,17 +90,12 @@ fn stored_form_round_trips() {
     }
 }
 
-/// Verifies: [DESIGN] bytes the encoder did not write are corruption
-/// (SQLCODE -916), never a panic.
+/// Verifies: [DESIGN] bytes of another version or of a type that is not
+/// instantiable are corruption (SQLCODE -916), never a panic. Bytes cut
+/// short or followed by more are tested of every sample in `truncated`.
 #[test]
 fn bad_bytes_are_corrupt() {
     let good = LrValue::PositionExp(PositionExp::of_ids(1, 2, full_distance())).encode().unwrap();
-    for cut in 0..good.len() {
-        assert_eq!(LrValue::decode(&good[..cut]).unwrap_err().code, Code::Corrupt);
-    }
-    let mut trailing = good.clone();
-    trailing.push(0);
-    assert_eq!(LrValue::decode(&trailing).unwrap_err().code, Code::Corrupt);
     let mut version = good.clone();
     version[0] = 2;
     assert_eq!(LrValue::decode(&version).unwrap_err().code, Code::Corrupt);
