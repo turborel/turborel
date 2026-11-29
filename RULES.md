@@ -26995,6 +26995,13 @@ needs n squared over `WIDE` of at least 16 x 0.057 / 0.068 squared, or
 held side. The held side binds, so n is the square root of 684 x 32,768,
 4,735, and `SAMPLE` is 4,736.
 
+Of the grouping by two integer keys, every partition now goes wide at
+about 4,800 entries, none met, over some ninety Mades, where it went at
+32,800, and the grouping runs about 18% faster. A grouping by a small
+integer counting the distinct values of an integer, whose partitions are
+handed more than `WIDE` entries but never hold that many groups, has no
+partition wide either way, and runs as before.
+
 A partition not judged wide ahead of `WIDE` is judged as D1302 says once
 it passes them. The groups, their order and each result are the same
 either way. A unit test runs a grouping each of whose rows is a group,
