@@ -210,9 +210,7 @@ impl<T: SpillStore> Spilled<T> {
                 out.put_u8(u8::from(more));
             }
             h::SPILL_INSERT => {
-                let flat = h::parts(r)?;
-                let pairs = flat.chunks(2).filter_map(|c| Some((c.first()?.clone(), c.get(1)?.clone()))).collect();
-                self.0.insert(id, pairs)?;
+                self.0.insert(id, pairs_of(h::parts(r)?)?)?;
             }
             h::SPILL_GET => {
                 let got = self.0.get(id, r.bytes()?)?;
@@ -263,3 +261,19 @@ impl Plugin {
         self.host(HostKind::Spill.code(), name, Spilled(store))
     }
 }
+
+/// The keys and values of a SPILL_INSERT, which holds them in turn.
+///
+/// # Errors
+///
+/// SQLSTATE 38000 if the last key has no value.
+fn pairs_of(flat: Vec<Vec<u8>>) -> Answer<Vec<(Vec<u8>, Vec<u8>)>> {
+    if !flat.len().is_multiple_of(2) {
+        return Err(PluginError::external("a spill insert holds a key without its value"));
+    }
+    let mut parts = flat.into_iter();
+    Ok(std::iter::from_fn(|| Some((parts.next()?, parts.next()?))).collect())
+}
+
+#[cfg(test)]
+mod tests;
