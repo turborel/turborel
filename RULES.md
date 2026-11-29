@@ -3162,92 +3162,111 @@ cannot read.
 #### D31. The built-in engines are a row store and a column store
 
 Whole engines are the extension point. Two are built in, on one code base
-over one data file, sharing one value codec, record format, statistics
-module, buffer pool, MVCC and row ids. A table chooses by USING, else
-TABLES.ENGINE, and moves by ALTER TABLE ... USING.
+over one data file. They share one value codec, record format,
+statistics module, buffer pool, MVCC and kind of row id. A table chooses
+its engine by USING, else by TABLES.ENGINE, and moves by ALTER TABLE ...
+USING.
 
-The row store suits SQL's point reads, updates and cursors, and is the base
-other layouts build on. Each table is a B-link tree (Lehman and Yao, 1981)
-keyed by a logical 64-bit row id. Row ids are stable, so indexes never need
-rewriting. An index entry carries a hint to its row's table leaf, so a
-lookup by key descends one tree (D500). The newest version of a row is in
-the tree and older ones are in an undo store, which is on disk for a
-database in a directory, so a long reader holds disk and not memory. A table's large objects are a space of
+The row store suits SQL's point reads, updates and cursors, and is the
+base that other layouts build on. Each table is a B-link tree (Lehman and
+Yao, 1981) keyed by a logical 64-bit row id. Row ids are stable, so
+indexes never need rewriting. An index entry carries a hint to its row's
+table leaf, so a lookup by key descends one tree (D500). The newest
+version of a row is in the tree, and older ones are in an undo store. The
+undo store is on disk for a database in a directory, so a long reader
+holds disk and not memory. A table's large objects are a space of
 immutable objects beside it, each owned by one row (D79).
 
 The column store suits scans of a few columns of many rows. New rows stay
 in the tree as a delta, which keeps writes and key lookups as fast as in
-the row store. The maintenance thread freezes them into immutable groups of
-compressed column chunks (`engine/columns`) once COLUMNSTORE.FREEZE_ROWS
-rows are committed before every snapshot. The tradeoff is that a row
-fetched by key reads a page per column (`bench/analytics.rs` compares them).
-COLUMNSTORE.LAYOUT chooses COLUMNS or PAX (Ailamaki et al., VLDB 2001),
-which keeps a whole row on one page.
+the row store. The maintenance thread freezes them into immutable groups
+of compressed column chunks (`engine/columns`), once COLUMNSTORE.FREEZE_ROWS
+rows are committed before every snapshot. The cost is that a row fetched
+by key reads a page for each column. COLUMNSTORE.LAYOUT chooses COLUMNS
+or PAX (Ailamaki et al., VLDB 2001), which keeps a whole row on one page.
 
-Frozen rows change like any row. A row's newest state is its tree entry if
-it has one, else its group's values. COLUMNSTORE.REWRITE_FRACTION triggers a
-group's rewrite. COLUMNSTORE.ORDER and COLUMNSTORE.BLOOM trigger rewrites to
-match when they change. Chunks use plain, constant, frame-of-reference, run,
-dictionary, ALP (Afroozeh et al., SIGMOD 2023) and FSST (Boncz, Neumann and
-Leis, VLDB 2020) encodings, whichever is smallest.
+Frozen rows change like any row. A row's newest state is its tree entry
+if it has one, else its group's values. COLUMNSTORE.REWRITE_FRACTION
+triggers a group's rewrite. A change of COLUMNSTORE.ORDER or
+COLUMNSTORE.BLOOM triggers rewrites to match. Each chunk takes whichever
+of these encodings is smallest:
 
-A scan is given the columns needed and the conjuncts of a filter that can't
-raise an error (`TableStorage::scan_where`). Each conjunct holds for every
-row the filter keeps, so an engine may skip rows they don't match, and the
-filter still judges every row given. The row store skips by zone maps per
-1024 row ids (`rows/zones.rs`), and the column store by frozen chunk.
-A zone is never narrower than what a snapshot may read, and it narrows with
-a bounded lag. A write stales its zone only if the replaced value may have
-been all that reached a bound. After a pass over every zone due, the zones
-rest for a second, so steady writes cost maintenance one pass a second.
-Row counts and zones are saved with the pages at each checkpoint, so
-opening needs no pass over the rows.
+- plain, constant, frame of reference, run and dictionary;
+- ALP (Afroozeh et al., SIGMOD 2023);
+- FSST (Boncz, Neumann and Leis, VLDB 2020).
+
+A scan is given the columns needed, and the conjuncts of a filter that
+cannot raise an error (`TableStorage::scan_where`). Each conjunct holds
+for every row the filter keeps. So an engine may skip rows that they do
+not match, and the filter still judges every row it is given. The row
+store skips by zone maps of `ZONE_ROWS` (1024) row ids (`rows/zones.rs`),
+and the column store by frozen chunk.
+
+- A zone is never narrower than what a snapshot may read, and it narrows
+  with a bounded lag.
+- A write makes its zone stale only if the value it replaced may have
+  been all that reached a bound.
+- After a pass over every zone due, the zones rest for a second. So
+  steady writes cost maintenance one pass a second.
+- Row counts and zones are saved with the pages at each checkpoint, so
+  opening needs no pass over the rows.
 
 Maintenance (`db/maintenance.rs`) is work an engine leaves for later, such
-as statistics, freezes and rewrites. No transaction waits for it, and no
-plan waits for or makes a pass. The row store reads every row of a table of
-up to 60,000 rows for its statistics, and a fixed sample of about 30,000 of
-a larger one's, scaling its distinct values by Haas and Stokes's estimator
-(`rows/stats.rs`). So a pass costs the same however large the table grows.
+as statistics, freezes and rewrites. No transaction waits for it. A plan
+waits only for the first pass of statistics of a table opened with none
+saved (D1092, D1093). The row store reads every row of a table of up to
+twice `SAMPLED_ROWS` (30,000) rows for its statistics, and a fixed sample
+of about `SAMPLED_ROWS` of a larger one's (`rows/stats.rs`). It scales the
+distinct values by Haas and Stokes's estimator Duj1 (`stats.rs`). So a
+pass costs the same however large the table grows.
 
-Execution runs by batch where it can (`exec/batch.rs`), with vectors of up
-to 2048 values per column. EXECUTOR.BATCHES is ON by default, and OFF reads a
-row at a time so the two can be compared. The batch tests read each answer
-both ways. A batch that raises gives its earlier rows first, then the
-error, so results and errors match the row path (D15).
+Execution runs by batch where it can (`exec/batch.rs`), with vectors of
+up to `BATCH_ROWS` (2048) values for each column. EXECUTOR.BATCHES is ON
+by default. OFF reads a row at a time, so the two can be compared, and
+the batch tests read each answer both ways. A batch that raises an error
+gives its earlier rows first, then the error, so results and errors match
+the row path (D15).
 
-A filter comparing a scalar call with a constant can read its column
-arguments directly from the batch (`exec/batch/judge/calls.rs`). Constant
-arguments and batch values are passed by reference through
-`ScalarFunction::call_borrowed`, with the temporary large-object store
-(D79). Its default copies the arguments and calls `call_with` exactly
-once; an override must preserve all results, errors and side effects.
-Direct unary and binary row expressions can use the
-same hook. Prepared geometry relationships borrow both operands, avoiding
-reference-count changes to their shared type and payload. Calls still run once per selected row,
-in row order, and stop at the first error with the earlier matches retained.
-Comparisons retain operand order and propagate large-object read errors.
-Arguments that need expression evaluation use the general row evaluator.
+A filter that compares a scalar call with a constant can read its column
+arguments straight from the batch (`exec/batch/judge/calls.rs`).
 
-Column-only row projections consume each input value at its last output
-position and copy it only for earlier duplicates (`exec/project.rs`). An
-identity projection returns its input allocation. An index join likewise
-moves the fetched inner row into its pair; it copies only the outer row,
-which later matches still need. These changes avoid retaining extra
-references to large values while preserving output order and multiplicity.
-An index join can also retain a column-only output projection. When its
-only conjunct is a spatial intersection, it refines borrowed source rows
-and builds only the selected values, rather than copying both geometries
-into a pair that the projection immediately discards. Adaptive scans use
-the same binding (`exec/join/indexed/refined.rs`). Additional ON conjuncts
-retain the full pair for evaluation before projection; a fallback to
-ordinary probes retains the requested output columns.
-Adjacent column-only projections are composed during physical planning
-(`physical/project.rs`). This includes the projection that restores a
-reversed join's column order, so the join receives the final selection.
-Repeated columns and output order are preserved. A computed expression
-on either side prevents composition; even an unused expression must still
-be evaluated for its errors (D15).
+- Constant arguments and batch values are passed by reference through
+  `ScalarFunction::call_borrowed`, with the temporary store of large
+  objects (D79). Its default copies the arguments and calls `call_with`
+  exactly once. An override must keep every result, error and side
+  effect.
+- Unary and binary row expressions over columns can use the same hook.
+  Prepared geometry relationships borrow both operands, so the counts of
+  their shared type and payload do not change.
+- Calls still run once for each selected row, in row order. They stop at
+  the first error, and keep the earlier matches.
+- Comparisons keep the order of their operands, and pass on errors in
+  reading large objects.
+- Arguments that need an expression evaluated use the general row
+  evaluator.
+
+A projection of columns alone moves each input value to its last place
+in the output, and copies it only for earlier duplicates
+(`exec/project.rs`). An identity projection returns its input's
+allocation. An index join moves the fetched inner row into its pair, and
+copies only the outer row, which later matches still need. So no extra
+reference to a large value is kept, and the output's order and
+multiplicity are kept.
+
+An index join can also keep a projection of columns alone as its output.
+When its only conjunct is a spatial intersection, it refines borrowed
+source rows and builds only the values selected, rather than copying both
+geometries into a pair that the projection drops at once. Adaptive scans
+use the same binding (`exec/join/indexed/refined.rs`). Other ON
+conjuncts keep the whole pair for evaluation before the projection, and a
+fallback to ordinary probes keeps the output columns asked for.
+
+Adjacent projections of columns alone are composed in physical planning
+(`physical/project.rs`). That includes the projection that restores a
+reversed join's order of columns, so the join gives the final selection.
+Repeated columns and the order of the output are kept. A computed
+expression on either side prevents composing, since even an unused
+expression must still be evaluated for its errors (D15).
 
 #### D34. Index methods support comparisons and function predicates
 
