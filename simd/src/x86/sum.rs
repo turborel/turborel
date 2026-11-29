@@ -21,6 +21,8 @@ use std::arch::x86_64::{
 use turborel::kernels::portable;
 use turborel::storage::Mask;
 
+use super::LOW;
+
 /// \[DESIGN\] Values summed in lanes before they are joined. They are
 /// fewer than 2^32, so no lane of lows or highs, each below 2^32, passes
 /// 64 bits.
@@ -176,9 +178,6 @@ struct Held<'a> {
     /// The block of all rows the rows looped start at.
     base: usize,
 }
-
-/// The low half of a word.
-const LOW: u64 = 0xFFFF_FFFF;
 
 /// The sum of the bits, unsigned, of the lows, the highs and the count
 /// of negatives, joined.

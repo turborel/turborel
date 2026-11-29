@@ -8,7 +8,7 @@
 //! and AVX2's `utf8.rs`), XXH3's loops theirs at each set (`xxh3.rs`), and
 //! CRC-32C runs on SSE4.2's `crc32`, which both levels have (`crate::crc`).
 
-use std::arch::x86_64::_mm_crc32_u64;
+use std::arch::x86_64::{__m256i, __m512i, _mm_crc32_u64, _mm256_set1_epi64x, _mm512_set1_epi64};
 use turborel::hash::xxhash::{ACC_NB, Scalar, Stripe, Stripes as _, keyed};
 
 use turborel::kernels::portable::distance::{self as distances, HALF_STEP, LANES, SINGLE_STEP};
@@ -46,6 +46,26 @@ pub(crate) enum Isa {
 
 /// The portable set, which needs no instruction detected.
 pub(crate) const PORTABLE: Isa = Isa::Portable;
+
+/// The low half of a word.
+const LOW: u64 = 0xFFFF_FFFF;
+
+/// The `N` bytes of `bytes` from `at`, if it has them.
+fn block<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
+    bytes.get(at..at.checked_add(N)?)?.try_into().ok()
+}
+
+/// Each 64-bit lane `w`, on AVX2.
+#[target_feature(enable = "avx2")]
+fn splat256(w: u64) -> __m256i {
+    _mm256_set1_epi64x(w.cast_signed())
+}
+
+/// Each 64-bit lane `w`, on AVX-512.
+#[target_feature(enable = "avx512f")]
+fn splat512(w: u64) -> __m512i {
+    _mm512_set1_epi64(w.cast_signed())
+}
 
 /// Whether the processor has every instruction of AVX2's level.
 fn has_avx2() -> bool {
@@ -313,13 +333,11 @@ pub(crate) fn crc32c(isa: Isa, register: u32, data: &[u8]) -> u32 {
     }
 }
 
-/// The low 32 bits of a register, where `crc32` leaves it.
-const REGISTER: u64 = 0xFFFF_FFFF;
-
-/// CRC-32C's register after `data`, a word an instruction.
+/// CRC-32C's register after `data`, a word an instruction. `crc32` leaves
+/// the register in the low half of its word.
 #[target_feature(enable = "sse4.2")]
 fn crc32c_sse42(register: u32, data: &[u8]) -> u32 {
-    let word = |r: u32, w: u64| u32::try_from(_mm_crc32_u64(u64::from(r), w) & REGISTER).unwrap_or_default();
+    let word = |r: u32, w: u64| u32::try_from(_mm_crc32_u64(u64::from(r), w) & LOW).unwrap_or_default();
     crate::crc::crc32c_by(word, register, data)
 }
 

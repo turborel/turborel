@@ -12,17 +12,15 @@
 
 use std::arch::x86_64::{
     __m256i, __m512i, _mm_setr_epi8, _mm256_add_epi64, _mm256_and_si256, _mm256_loadu_si256, _mm256_mul_epu32, _mm256_or_si256,
-    _mm256_set1_epi64x, _mm256_setr_epi8, _mm256_shuffle_epi8, _mm256_shuffle_epi32, _mm256_slli_epi64, _mm256_srli_epi64,
-    _mm256_storeu_si256, _mm256_xor_si256, _mm512_add_epi64, _mm512_and_si512, _mm512_broadcast_i32x4, _mm512_loadu_si512,
-    _mm512_mul_epu32, _mm512_mullo_epi64, _mm512_or_si512, _mm512_rol_epi64, _mm512_set1_epi64, _mm512_shuffle_epi8, _mm512_slli_epi64,
-    _mm512_srli_epi64, _mm512_storeu_si512, _mm512_xor_si512,
+    _mm256_setr_epi8, _mm256_shuffle_epi8, _mm256_shuffle_epi32, _mm256_slli_epi64, _mm256_srli_epi64, _mm256_storeu_si256,
+    _mm256_xor_si256, _mm512_add_epi64, _mm512_and_si512, _mm512_broadcast_i32x4, _mm512_loadu_si512, _mm512_mul_epu32, _mm512_mullo_epi64,
+    _mm512_or_si512, _mm512_rol_epi64, _mm512_shuffle_epi8, _mm512_slli_epi64, _mm512_srli_epi64, _mm512_storeu_si512, _mm512_xor_si512,
 };
 
 use turborel::hash::xxhash::{PRIME_MX1, PRIME_MX2, Words};
 use turborel::storage::mask::index;
 
-/// The low half of a word.
-const LOW: u64 = 0xFFFF_FFFF;
+use super::{LOW, splat256, splat512};
 
 /// Bytes of a word hashed.
 const WORD_LEN: u64 = 8;
@@ -91,18 +89,6 @@ pub(super) fn combine_i64_avx512(hashes: &mut [u64], next: &[u64], seed: u64) {
     let (hashes, next) = (hashes.get_mut(..both).unwrap_or_default(), next.get(..both).unwrap_or_default());
     // SAFETY: as `hash_i64_avx512`'s.
     unsafe { pairs_avx512(hashes, next, &words) };
-}
-
-/// Each 64-bit lane `w`, on AVX2.
-#[target_feature(enable = "avx2")]
-fn splat256(w: u64) -> __m256i {
-    _mm256_set1_epi64x(w.cast_signed())
-}
-
-/// Each 64-bit lane `w`, on AVX-512.
-#[target_feature(enable = "avx512f")]
-fn splat512(w: u64) -> __m512i {
-    _mm512_set1_epi64(w.cast_signed())
 }
 
 /// The low 64 bits of each lane of `a` times `(m, m_high)`, `m`'s word and

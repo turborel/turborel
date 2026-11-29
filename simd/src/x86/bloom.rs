@@ -14,12 +14,14 @@
 //! it, made only where the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
-    __m256i, __m512i, _mm256_add_epi64, _mm256_and_si256, _mm256_loadu_si256, _mm256_mul_epu32, _mm256_set1_epi64x, _mm256_slli_epi64,
-    _mm256_sllv_epi64, _mm256_srli_epi64, _mm256_srlv_epi64, _mm256_storeu_si256, _mm512_add_epi64, _mm512_and_si512, _mm512_loadu_si512,
-    _mm512_mul_epu32, _mm512_set1_epi64, _mm512_slli_epi64, _mm512_sllv_epi64, _mm512_srli_epi64, _mm512_srlv_epi64, _mm512_storeu_si512,
+    __m256i, __m512i, _mm256_add_epi64, _mm256_and_si256, _mm256_loadu_si256, _mm256_mul_epu32, _mm256_slli_epi64, _mm256_sllv_epi64,
+    _mm256_srli_epi64, _mm256_srlv_epi64, _mm256_storeu_si256, _mm512_add_epi64, _mm512_and_si512, _mm512_loadu_si512, _mm512_mul_epu32,
+    _mm512_slli_epi64, _mm512_sllv_epi64, _mm512_srli_epi64, _mm512_srlv_epi64, _mm512_storeu_si512,
 };
 
 use turborel::kernels::portable::bloom::{self, BLOCK_WORDS};
+
+use super::{splat256, splat512};
 
 /// Bits of a hash that pick a bit of a block of 512, as the portable
 /// filter's fields are.
@@ -95,12 +97,6 @@ pub(super) fn probe_avx512(words: &[u64], hashes: &[u64], out: &mut Vec<u32>) {
     tail(words, hashes, hashes.len().saturating_sub(rest.len()), out);
 }
 
-/// Each 64-bit lane `w`, on AVX2.
-#[target_feature(enable = "avx2")]
-fn splat256(w: u64) -> __m256i {
-    _mm256_set1_epi64x(w.cast_signed())
-}
-
 /// Of each hash of `h`, the place among the words of its block's first
 /// word, of `count` blocks, on AVX2. This is `block_of`'s scaling, times 8.
 #[target_feature(enable = "avx2")]
@@ -134,12 +130,6 @@ fn quads_avx2(words: &[u64], blocks: u64, quads: &[[u64; 4]], out: &mut Vec<u32>
             kept(out, q.saturating_mul(4).saturating_add(lane), held(words, pick(&at), pick(&bits)));
         }
     }
-}
-
-/// Each 64-bit lane `w`, on AVX-512.
-#[target_feature(enable = "avx512f")]
-fn splat512(w: u64) -> __m512i {
-    _mm512_set1_epi64(w.cast_signed())
 }
 
 /// Of each hash of `h`, the place among the words of its block's first

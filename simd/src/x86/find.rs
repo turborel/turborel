@@ -19,10 +19,7 @@ use std::arch::x86_64::{
 
 use turborel::kernels::portable::find::{find_bytes, holds};
 
-/// The `N` bytes of `bytes` from `at`, if it has them.
-fn block<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
-    bytes.get(at..at.checked_add(N)?)?.try_into().ok()
-}
+use super::block;
 
 /// The first place from `at` on of `haystack` that holds `needle`, by the
 /// portable body.

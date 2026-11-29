@@ -23,6 +23,8 @@ use std::arch::x86_64::{
 
 use turborel::kernels::portable::skip::{ByteSet, Stops, skip_codes};
 
+use super::block;
+
 /// The codes a step judges.
 pub(crate) const BLOCK: usize = 64;
 
@@ -35,11 +37,6 @@ const ODD: u64 = 0xAAAA_AAAA_AAAA_AAAA;
 /// The bit of each value of four bits in its table's octet, of its
 /// three low ones, in each lane of 16.
 const BITS: [u8; 16] = [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128];
-
-/// The `N` bytes of `bytes` from `at`, if it has them.
-fn block<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
-    bytes.get(at..at.checked_add(N)?)?.try_into().ok()
-}
 
 /// Of a block's escapes, and 1 if its first code is quoted, the codes
 /// they quote, and 1 if the next block's first is, as simdjson finds
