@@ -142,18 +142,21 @@ impl Item {
     /// as a `<JSON argument>` without FORMAT JSON. The null value is the
     /// SQL/JSON null. A character string, a number, a truth value or a
     /// datetime is the scalar it is, a character large object's read
-    /// whole. A value of another type is cast to a character string
-    /// (IV165, `ARGUMENT_STRING`). \[§10.12 SR3\] Its type is to be one a
+    /// whole. \[§9.46 GR11b i 1\] A value of the JSON type is its item.
+    /// A value of another type is cast to a character string (IV165,
+    /// `ARGUMENT_STRING`). \[§10.12 SR3\] Its type is to be one a
     /// character string type can be cast from, which the SQL layer checks.
     ///
     /// # Errors
     ///
     /// SQLCODE -900 if it is a character large object longer than one
-    /// chunk; that of the cast, as SQLSTATE 22005 of a value CAST does not
-    /// take to a character string.
+    /// chunk; -916 if a value of the JSON type is damaged; that of the
+    /// cast, as SQLSTATE 22005 of a value CAST does not take to a
+    /// character string.
     pub fn of_value(value: &Value) -> Result<Item> {
         let scalar = match value {
             Value::Null => return Ok(Item::Null),
+            Value::Json(j) => return j.item(),
             Value::Lob(lob) => match lob.kind() {
                 LobKind::Character => Value::Char(held_text(lob, ARGUMENT_TEXT)?.into()),
                 LobKind::Binary => cast(value.clone(), &ARGUMENT_STRING)?,
@@ -166,7 +169,6 @@ impl Item {
             | Value::Row(_)
             | Value::Structured(_)
             | Value::Reference(_)
-            | Value::Json(_)
             | Value::Xml(_)
             | Value::Extension(_) => cast(value.clone(), &ARGUMENT_STRING)?,
         };

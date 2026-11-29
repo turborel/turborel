@@ -169,6 +169,15 @@ fn an_argument_is_the_scalar_its_value_is() {
     gives(&text("0"), "lax $n.type()", &[("n", Value::Null, false)], r#"["null"]"#);
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11b i 1] a value of the
+/// JSON type is its item as an argument, not its text as a string. A
+/// regression test: it was once cast to a character string.
+#[test]
+fn an_argument_of_the_json_type_is_its_item() {
+    let json = Value::Json(Json::parse(r#"{"a": [1]}"#, Keys::Any).unwrap());
+    assert!(item(&json).equivalent(&parse(r#"{"a": [1]}"#, Keys::Any).unwrap()).unwrap());
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11b i 2 B] an
 /// argument of another type is cast to a character string (IV165): an
 /// interval its literal's string; a value CAST takes to none is the cast's
