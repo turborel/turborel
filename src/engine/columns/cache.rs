@@ -228,20 +228,16 @@ impl Headers {
                 self.queue.push_back((tick, key));
                 continue;
             }
-            self.drop_held(key);
+            self.forget(key);
             return true;
         }
         false
     }
 
-    fn forget(&mut self, key: (FileId, PageId)) {
-        self.drop_held(key);
-    }
-
     /// Takes out the header of `key`, and gives back what the budget no
     /// longer needs. Its place in the queue is passed by when it is come
     /// to.
-    fn drop_held(&mut self, key: (FileId, PageId)) {
+    fn forget(&mut self, key: (FileId, PageId)) {
         if let Some(held) = self.by_page.remove(&key) {
             held.slot.set(None);
             self.bytes = self.bytes.saturating_sub(held.bytes);
