@@ -139,7 +139,7 @@ fn ctrl_c_cancels_the_statement_running() {
     let port = server.address.port().to_string();
     let args = ["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (1)", "-c", "CALL SPIN()", "-c", "SELECT 1 FROM T"];
     let mut child = Command::new(env!("CARGO_BIN_EXE_turborel"))
-        .args(&args)
+        .args(args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
