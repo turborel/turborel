@@ -36,7 +36,7 @@ const HYPHEN: char = '-';
 /// The node of `args`'s argument `n`, or the context node if it is not
 /// given; none of the empty sequence.
 fn target(focus: &Context<'_>, args: &[Sequence], n: usize) -> Result<Option<Node>> {
-    optional_node(&or_context_node(args, n, focus)?)
+    optional_node(&*or_context_node(args, n, focus)?)
 }
 
 /// [XQueryFO §14.1] `fn:name($arg as node()?) as xs:string`: its name as

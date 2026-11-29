@@ -39,7 +39,7 @@ pub(super) const FUNCTIONS: [Builtin; 5] = [
 /// since its type is `node()`; err:FODC0001 if the tree's root is no
 /// document node.
 fn target(focus: &Context<'_>, args: &[Sequence]) -> Result<Node> {
-    let root = node(&or_context_node(args, 1, focus)?)?.at(NodeId::ROOT);
+    let root = node(&*or_context_node(args, 1, focus)?)?.at(NodeId::ROOT);
     if root.kind() == Some(Kind::Document) {
         return Ok(root);
     }

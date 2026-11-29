@@ -122,7 +122,7 @@ pub(super) fn base_of(node: &Node) -> Option<String> {
 /// err:FONC0001 if no argument is given and there is no context item;
 /// err:FOTY0011 if it is not a node.
 fn base_uri(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    let Some(node) = optional_node(&or_context_node(args, 0, focus)?)? else { return Ok(Sequence::empty()) };
+    let Some(node) = optional_node(&*or_context_node(args, 0, focus)?)? else { return Ok(Sequence::empty()) };
     Ok(optional(base_of(&node).map(|uri| Atomic::new(AtomicType::AnyUri, uri))))
 }
 
