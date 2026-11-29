@@ -233,6 +233,10 @@ impl Parts {
 
     /// The element as the well-known text of a TIN writes it, of an
     /// element with a type and a geometry.
+    ///
+    /// The writer refuses only a TIN element of an unknown type. An
+    /// element's geometry is a multipoint, linestring or polygon, so its
+    /// text is always written, and the empty fallback is never taken.
     fn text(&self) -> String {
         let keyword = self.element_type.as_deref().and_then(ElementKind::from_name).map_or("", ElementKind::keyword);
         let geometry = self.geometry.as_ref().map(|g| wkt::write_geom(g).unwrap_or_default()).unwrap_or_default();
