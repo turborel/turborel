@@ -64,9 +64,9 @@ impl Session {
         // statement is one too. \[EXTENSION\] A Cypher query begins with
         // MATCH [GS §10.3].
         let named_cancel = if let Some(Tok::Identifier(w)) = first { w == CANCEL } else { false };
-        let cancel = (named_cancel && matches!(second, Some(Tok::KeyWord("CONNECTION")))) || begins_word_statement(first, second);
+        let word_statement = (named_cancel && matches!(second, Some(Tok::KeyWord("CONNECTION")))) || begins_word_statement(first, second);
         let property = crate::parser::graph_algo::begins_property_statement(tokens.iter().map(|t| &t.tok));
-        let joined = (matches!(first, Some(Tok::Identifier(_) | Tok::Introducer(_))) && !cancel && !property)
+        let joined = (matches!(first, Some(Tok::Identifier(_) | Tok::Introducer(_))) && !word_statement && !property)
             || matches!((first, second), (Some(Tok::KeyWord("MODULE")), Some(Tok::Delimiter("."))));
         if joined || matches!(first, Some(Tok::KeyWord("SELECT" | "VALUES" | "TABLE" | "WITH" | "MATCH") | Tok::Delimiter("("))) {
             return self.open_cursor(sql).map(Direct::Rows);
