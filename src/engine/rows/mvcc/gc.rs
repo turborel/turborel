@@ -8,7 +8,7 @@ use std::mem;
 use std::sync::atomic::Ordering;
 
 use super::lists::{decode_dead, encode_dead};
-use super::{Dead, Maker, Version};
+use super::{Dead, Maker, Version, Versions};
 use crate::engine::rows::undo::Held;
 use crate::engine::rows::{RowTable, key};
 use crate::error::{Result, SqlError};
@@ -26,6 +26,14 @@ const COLLECT_AFTER: u64 = 64;
 /// (RULES.md D451).
 const COLLECT_ITEMS: u64 = 4_096;
 
+impl Versions {
+    /// The earliest timestamp of the garbage and of the validated
+    /// (`Versions::garbage_due`), `u64::MAX` if neither holds any.
+    fn earliest_due(&self) -> Timestamp {
+        self.garbage_due.load(Ordering::SeqCst).min(self.validated_due.load(Ordering::SeqCst))
+    }
+}
+
 impl RowTable {
     /// Removes the garbage of commits at or before `horizon`, each removed
     /// version's row given to `removed` as it goes, a segment of garbage
@@ -35,8 +43,7 @@ impl RowTable {
         self.collected_at(horizon);
         self.collect_undone();
         let late = self.stamps_left();
-        let due = self.versions.garbage_due.load(Ordering::SeqCst).min(self.versions.validated_due.load(Ordering::SeqCst));
-        if !late && horizon < due {
+        if !late && horizon < self.versions.earliest_due() {
             return self.undo.truncate();
         }
         self.stamp_late();
@@ -150,8 +157,7 @@ impl RowTable {
     /// end (RULES.md D29). Stamps left wait with the garbage, because a
     /// reader resolves an unstamped version by its transaction's status.
     pub(in crate::engine::rows) fn due_at(&self, horizon: Timestamp) -> bool {
-        let due = self.versions.garbage_due.load(Ordering::SeqCst).min(self.versions.validated_due.load(Ordering::SeqCst));
-        horizon.checked_sub(due).is_some_and(|past| past >= COLLECT_AFTER)
+        horizon.checked_sub(self.versions.earliest_due()).is_some_and(|past| past >= COLLECT_AFTER)
             || self.versions.garbage_items.load(Ordering::Relaxed) >= COLLECT_ITEMS
             || self.versions.undone_waiting.load(Ordering::Relaxed)
     }
@@ -164,7 +170,7 @@ impl RowTable {
         // without a lock where there is nothing (RULES.md D920). Each word is
         // stored under its list's lock as the list is added to.
         let versions = &self.versions;
-        let listed = versions.garbage_due.load(Ordering::SeqCst).min(versions.validated_due.load(Ordering::SeqCst)) != u64::MAX;
+        let listed = versions.earliest_due() != u64::MAX;
         if !listed && !versions.undone_waiting.load(Ordering::Relaxed) && versions.queued.load(Ordering::SeqCst) == 0 {
             return false;
         }
