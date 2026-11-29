@@ -26,7 +26,7 @@ use crate::value::{DataType, SortOrder};
 
 /// The rule an input of IS JSON of another type than a string's breaks.
 /// It is the Format of §8.22, which takes a `<string value expression>`.
-const IS_JSON_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is a <string value expression>";
+const IS_JSON_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 Format] the input of IS JSON is a <string value expression>";
 
 impl Binder<'_> {
     /// [§6.34] JSON_OBJECT or JSON_ARRAY `c`, and its declared type, the

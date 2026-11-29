@@ -16,7 +16,7 @@ use crate::value::DataType;
 
 /// The rule the operand of JSON ( ) breaks if of no string type. It is the
 /// Format of §6.40, which takes a `<string value expression>`.
-const PARSE_RULE: &str = "[ISO/IEC 9075-2:2023 §6.40 F] the operand of JSON ( ) is a <string value expression>";
+const PARSE_RULE: &str = "[ISO/IEC 9075-2:2023 §6.40 Format] the operand of JSON ( ) is a <string value expression>";
 
 impl Binder<'_> {
     /// The function of the JSON type `typed`, or the accessor.
