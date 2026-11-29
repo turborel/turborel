@@ -64,10 +64,14 @@ impl State {
         {
             let of = |t: &&StructuredDesc| {
                 let own = t.attributes.iter().enumerate().filter(|(_, a)| a.defined_by == t.name);
-                own.into_iter().find_map(|(at, a)| match qn.ident.as_str() {
-                    s if s == a.observer.specific => Some((at, Which::Observer)),
-                    s if s == a.mutator.specific => Some((at, Which::Mutator)),
-                    _ => None,
+                own.into_iter().find_map(|(at, a)| {
+                    if qn.ident == a.observer.specific {
+                        Some((at, Which::Observer))
+                    } else if qn.ident == a.mutator.specific {
+                        Some((at, Which::Mutator))
+                    } else {
+                        None
+                    }
                 })
             };
             let types = self.catalog.structured_types();
@@ -87,7 +91,7 @@ impl State {
         let types = list.iter().map(|x| self.data_type_of(x, (&t.name.auth, sole(&*self.catalog, auth)))).collect::<Result<Vec<_>>>();
         Ok(match types.or_at(name.at)?.as_slice() {
             [] => Some((t.clone(), at, Which::Observer)),
-            [one] if *one == a.data_type => Some((t.clone(), at, Which::Mutator)),
+            [one] => (*one == a.data_type).then(|| (t.clone(), at, Which::Mutator)),
             _ => None,
         })
     }
@@ -107,12 +111,8 @@ impl State {
         p: &PrivilegeDefinition,
     ) -> Option<Result<Defined>> {
         let named = (&p.table, p.object, p.parameters.as_deref());
-        let (mut desc, at, which) = match self.attribute_routine_designated((auth, schema), named, p.udt.as_ref()) {
-            Ok(Some(d)) => d,
-            Ok(None) => return None,
-            Err(e) => return Some(Err(e)),
-        };
-        Some(self.attribute_routine_granted(auth, p, (&mut desc, at, which)))
+        let designated = self.attribute_routine_designated((auth, schema), named, p.udt.as_ref()).transpose()?;
+        Some(designated.and_then(|(mut desc, at, which)| self.attribute_routine_granted(auth, p, (&mut desc, at, which))))
     }
 
     /// GRANT `p` by `auth` of EXECUTE on the routine `which` of the
@@ -162,12 +162,8 @@ impl State {
         r: &RevokeStatement,
     ) -> Option<Result<Defined>> {
         let named = (&r.table, r.object, r.parameters.as_deref());
-        let designated = match self.attribute_routine_designated((auth, schema), named, r.udt.as_ref()) {
-            Ok(Some(d)) => d,
-            Ok(None) => return None,
-            Err(e) => return Some(Err(e)),
-        };
-        Some(self.attribute_routine_revoked(auth, r, designated))
+        let designated = self.attribute_routine_designated((auth, schema), named, r.udt.as_ref()).transpose()?;
+        Some(designated.and_then(|d| self.attribute_routine_revoked(auth, r, d)))
     }
 
     /// REVOKE `r` by `auth` of EXECUTE on the routine `which` of the
@@ -203,12 +199,8 @@ impl State {
         r: &RevokeStatement,
     ) -> Option<Result<Vec<Column>>> {
         let named = (&r.table, r.object, r.parameters.as_deref());
-        let designated = match self.attribute_routine_designated((auth, schema), named, r.udt.as_ref()) {
-            Ok(Some(d)) => d,
-            Ok(None) => return None,
-            Err(e) => return Some(Err(e)),
-        };
-        Some(self.attribute_revoked(auth, r, designated).map(|revoked| revoked.abandoned.columns))
+        let designated = self.attribute_routine_designated((auth, schema), named, r.udt.as_ref()).transpose()?;
+        Some(designated.and_then(|d| self.attribute_revoked(auth, r, d)).map(|revoked| revoked.abandoned.columns))
     }
 
     /// The type's descriptor as REVOKE `r` by `auth` of EXECUTE on the
