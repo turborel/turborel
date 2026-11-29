@@ -290,8 +290,8 @@ impl SqlType for Character {
             let s = std::str::from_utf8(super::take(rest, length)?).map_err(|_| super::malformed())?;
             return Ok(Value::Char(s.into()));
         }
-        let starts = rest.iter().enumerate().filter(|&(_, b)| b & 0xC0 != 0x80).map(|(i, _)| i);
-        let end = starts.clone().nth(length).unwrap_or(rest.len());
+        let mut starts = rest.iter().enumerate().filter(|&(_, b)| b & 0xC0 != 0x80).map(|(i, _)| i);
+        let end = starts.nth(length).unwrap_or(rest.len());
         let s = std::str::from_utf8(super::take(rest, end)?).map_err(|_| super::malformed())?;
         if s.chars().count() != length {
             return Err(super::malformed());
