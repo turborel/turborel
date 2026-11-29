@@ -118,19 +118,14 @@ pub(super) fn corrupt(what: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] {what} index's entry is not of its layout"))
 }
 
-/// The versions a value counts.
-fn versions_of(value: &[u8]) -> Result<u32> {
-    let bytes: [u8; VERSIONS_BYTES] = value.try_into().map_err(|_| corrupt("a graph"))?;
-    Ok(u32::from_be_bytes(bytes))
-}
-
 /// The versions of the entry `value` holds, of the tree's scan.
 ///
 /// # Errors
 ///
 /// SQLCODE -916 if it is not a count.
 pub(super) fn counted(value: &[u8]) -> Result<u32> {
-    versions_of(value)
+    let bytes: [u8; VERSIONS_BYTES] = value.try_into().map_err(|_| corrupt("a graph"))?;
+    Ok(u32::from_be_bytes(bytes))
 }
 
 /// Adds a version of entry `key` to `tree`, and says whether it is its first.
@@ -151,7 +146,7 @@ pub(super) fn add(tree: &BLinkTree, key: &[u8]) -> Result<bool> {
     }
     let mut first = false;
     tree.update(key, |old| {
-        let n = old.map(versions_of).transpose()?.unwrap_or(0);
+        let n = old.map(counted).transpose()?.unwrap_or(0);
         first = n == 0;
         Ok(Update::Put(n.saturating_add(1).to_be_bytes().to_vec()))
     })?;
@@ -167,7 +162,7 @@ pub(super) fn add(tree: &BLinkTree, key: &[u8]) -> Result<bool> {
 pub(super) fn take(tree: &BLinkTree, key: &[u8]) -> Result<(bool, bool)> {
     let (mut taken, mut last) = (false, false);
     tree.update(key, |old| {
-        let Some(n) = old.map(versions_of).transpose()? else { return Ok(Update::Keep) };
+        let Some(n) = old.map(counted).transpose()? else { return Ok(Update::Keep) };
         (taken, last) = (true, n <= 1);
         Ok(if last { Update::Remove } else { Update::Put(n.saturating_sub(1).to_be_bytes().to_vec()) })
     })?;
