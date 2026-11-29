@@ -6,7 +6,7 @@
 //! (`xquery/library/normalize.rs`), so the two agree (RULES.md D1446).
 //!
 //! A character large object is read whole, as normalization is of a
-//! whole string, so one longer than a chunk is beyond turborel's limits
+//! whole string, so one longer than a chunk is beyond Turborel's limits
 //! (RULES.md D18, D79).
 
 use super::super::ScalarFunction;

@@ -61,7 +61,7 @@ fn invalid(why: &str) -> SqlError {
         .with_state(SqlState::INVALID_REGULAR_EXPRESSION)
 }
 
-/// The error of a pattern beyond turborel's limits, `why` (RULES.md D18).
+/// The error of a pattern beyond Turborel's limits, `why` (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the pattern of SIMILAR is beyond turborel's limits: {why}"))
 }

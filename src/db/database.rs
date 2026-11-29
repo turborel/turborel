@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
 use std::thread::{self, ThreadId};
 
 pub(super) mod ended;
+mod events;
 mod handles;
 mod published;
 mod service;
@@ -25,7 +26,7 @@ use super::stores::Storages;
 use super::users::Credentials;
 use super::{Session, State, qualified_name};
 use crate::catalog::{Catalog, MemoryCatalog, QualifiedName};
-use crate::diagnostics::{Diagnostics, Event, Extension, Level, NoDiagnostics};
+use crate::diagnostics::{Diagnostics, Extension, NoDiagnostics};
 use crate::error::{Code, Result, SqlError, fail};
 use crate::index::IndexMethod;
 use crate::log::Log;
@@ -35,7 +36,7 @@ use crate::physical::CostModel;
 use crate::settings;
 use crate::spill::Spill;
 use crate::storage::StorageEngine;
-use crate::sync::{lock, read};
+use crate::sync::lock;
 use crate::txn::{Damage, LockMode, Policy, SessionEnd, Txn};
 use crate::value::Value;
 
@@ -293,57 +294,9 @@ impl Database {
         &self.0.credentials
     }
 
-    /// \[DESIGN\] Gives `event` to its sink, as a program serving it tells
-    /// what it does itself (RULES.md D40, D42), as `emit` does.
-    pub fn tell(&self, event: &Event) {
-        self.emit(event);
-    }
-
     /// Where what ends a serving server's connections is kept (`served.rs`).
     pub(super) fn served_slot(&self) -> &RwLock<Option<Arc<dyn ServedConnections>>> {
         &self.0.served
-    }
-
-    /// Gives `event` to its sink unless it is below DIAGNOSTICS.LEVEL,
-    /// holding no lock while the sink runs.
-    pub(crate) fn emit(&self, event: &Event) {
-        let (least, theirs) = read(&self.0.current)
-            .map_or((Level::Info, Vec::new()), |st| (Level::of(st.settings.word(settings::DIAGNOSTICS_LEVEL)), st.extension_sinks()));
-        if event.level() <= least {
-            self.diagnostics().event(event);
-            // [EXTENSION] Each extension's sink only queues it (RULES.md D222).
-            for sink in theirs {
-                sink.event(event);
-            }
-        }
-    }
-
-    /// \[DESIGN\] Returns once each extension's sink has handed its program
-    /// every event queued, or `within` has passed for one: whether all
-    /// did. For a test of a sink (RULES.md D222), whose thread would
-    /// otherwise be waited on by what its program writes.
-    #[cfg(feature = "test-hooks")]
-    pub fn flush_events(&self, within: std::time::Duration) -> bool {
-        let sinks = read(&self.0.current).map_or(Vec::new(), |st| st.extension_sinks());
-        sinks.iter().all(|sink| sink.flush(within))
-    }
-
-    /// `result`, its failure given to the sink first if an operator must
-    /// know of it (`Event::of`).
-    pub(crate) fn noted<T>(&self, result: Result<T>) -> Result<T> {
-        if let Some(event) = result.as_ref().err().and_then(Event::of) {
-            self.emit(&event);
-        }
-        result
-    }
-
-    /// `result` of registering the plug-in `name` of `kind`, the event of
-    /// it given to the sink if it was registered.
-    pub(crate) fn registered(&self, (kind, name): (Extension, &str), result: Result<()>) -> Result<()> {
-        if result.is_ok() {
-            self.emit(&Event::Registered { kind, name: name.to_owned() });
-        }
-        result
     }
 
     /// What it provides the plug-ins registered with it.

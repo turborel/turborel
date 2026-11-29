@@ -879,7 +879,7 @@ string, CM a value and not a row [SR1], else SQLCODE -103, and a `?` is
 CHARACTER VARYING [§20.7 GR5a xxv]. A pattern and escape may be any
 character expressions, a column's or a parameter's included.
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | The pattern | §8.6 Format, SR5 to SR8, GR2, GR7 | The Format's `<regular expression>` as written: choices, `*`, `+`, `?`, `{m}`, `{m,}` and `{m,n}`, groups, `%`, `_`, brackets of enumerations and ranges, of `^` and of an include and an exclude, and the seven character set identifiers, an identifier upper or lower case. A term of no factor, `a|` or `()`, a second quantifier, a bracket of no enumeration, a character SR5 names where no production takes it, a low value of 0, a high value below the low, and digits with an underscore [SR7] are no regular expression, SQLSTATE 2201B. The zero-length pattern is of the zero-length string [GR7u]. |
 | The escape | §8.6 SR6, GR3 | Before a character SR5 names or itself, that character. Not of one character 22019 [GR3a], checked first, as the pattern's form depends on it. One SR5 names written alone in the pattern 2200C [GR3b]; another before a character it does not escape 2201B. `:` in a pattern of a character set identifier 2200B [GR3c]. |
@@ -912,9 +912,9 @@ identifier.
 
 Neither of its features is claimed. T061 (UCS support) asks for the
 character sets UTF8, UTF16 and UTF32 and for UNICODE as their default
-collation [§25.2], and turborel names none of them and keeps UCS_BASIC
+collation [§25.2], and Turborel names none of them and keeps UCS_BASIC
 the default. F394 (optional normal form specification) is of the
-`<normalize function>` too [§6.33], which turborel has not.
+`<normalize function>` too [§6.33], which Turborel has not.
 
 ### Character length units
 
@@ -1003,7 +1003,7 @@ SQL:2023 reserves.
 GRANT and REVOKE of USAGE ON CHARACTER SET [§12.2, §12.3, §12.7], of
 SQL_TEXT, the one character set (RULES.md D32, D1445).
 
-| Feature | Rules | What turborel does |
+| Feature | Rules | What Turborel does |
 |---|---|---|
 | PUBLIC's USAGE | §10.5 SR2 | PUBLIC holds USAGE on SQL_TEXT of the grantor _SYSTEM, not grantable. SQL-92 granted it WITH GRANT OPTION [92 §10.4 SR2], and the newer text prevails (RULES.md D32, D1445). |
 | Its name | §12.3, §5.4 | `CHARACTER SET SQL_TEXT`, alone or of INFORMATION_SCHEMA, of any catalog. Another character set or a translation is SQLCODE -900. |

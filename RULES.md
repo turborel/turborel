@@ -30104,7 +30104,7 @@ look up every GRANT as a table's while a declared table is held.
 #### D1446. SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE
 
 The `<similar predicate>` [ISO/IEC 9075-2:2023 §8.6] matches a regular
-expression of its own syntax, which no other part of turborel reads. A
+expression of its own syntax, which no other part of Turborel reads. A
 matcher of its own would have needed the bounds D61 gives LIKE_REGEX's
 again, a time linear in the value, a limit on the program's size and a
 large object read a chunk at a time, and would have been slower than
