@@ -5,12 +5,15 @@
 //! ```text
 //! <create property graph statement> ::=
 //!     CREATE [ OR REPLACE ] PROPERTY GRAPH [ IF NOT EXISTS ] <property graph name>
-//!       VERTEX TABLES ( <element table definition> [ { , <element table definition> }... ] )
-//!       [ EDGE TABLES ( <element table definition> [ { , <element table definition> }... ] ) ]
+//!       VERTEX TABLES ( <vertex table definition> [ { , <vertex table definition> }... ] )
+//!       [ EDGE TABLES ( <edge table definition> [ { , <edge table definition> }... ] ) ]
 //!       [ OPTIONS ( { ENFORCED | TRUSTED } MODE ) ] [ WITH INVOKER RIGHTS ]
-//! <element table definition> ::= <table name> [ AS <element table alias> ]
+//! <vertex table definition> ::= <table name> [ AS <element table alias> ]
 //!     [ KEY ( <column name list> ) ]
-//!     [ UNDIRECTED ] [ SOURCE <endpoint> DESTINATION <endpoint> ]   -- of an edge
+//!     [ <label and properties>... | <element table properties> ]
+//! <edge table definition> ::= <table name> [ AS <element table alias> ]
+//!     [ KEY ( <column name list> ) ]
+//!     [ UNDIRECTED ] SOURCE <endpoint> DESTINATION <endpoint>
 //!     [ <label and properties>... | <element table properties> ]
 //! <endpoint> ::= KEY ( <column name list> ) REFERENCES <element table alias> [ ( <column name list> ) ]
 //!     | <element table alias>
@@ -19,7 +22,8 @@
 //!     | PROPERTIES ARE ALL COLUMNS [ EXCEPT ( <column name list> ) ]
 //!     | PROPERTIES ( <value expression> [ AS <property name> ] [ { , ... }... ] )
 //! <alter property graph statement> ::= ALTER PROPERTY GRAPH <property graph name>
-//!     { ADD { VERTEX | EDGE } TABLES ( <element table definition> [ { , ... }... ] )
+//!     { ADD VERTEX TABLES ( <vertex table definition> [ { , ... }... ] )
+//!     | ADD EDGE TABLES ( <edge table definition> [ { , ... }... ] )
 //!     | DROP { VERTEX | EDGE } TABLES ( <element table alias> [ { , ... }... ] ) [ <drop behavior> ]
 //!     | ALTER { VERTEX | EDGE } TABLE <element table alias> <alter element table action>
 //!     | COMPILE }
@@ -226,7 +230,8 @@ impl Parser {
         Ok(Some(mode))
     }
 
-    /// ( `<element table definition>` \[{, ...}...\] ), of edges if `edges`.
+    /// ( `<vertex table definition>` \[{, ...}...\] ), or of `<edge table
+    /// definition>`s if `edges`.
     fn element_list(&mut self, edges: bool) -> Result<Vec<ElementDefinition>> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut all = vec![self.element_definition(edges)?];
@@ -237,7 +242,7 @@ impl Parser {
         Ok(all)
     }
 
-    /// `<element table definition>`, of an edge if `edge`.
+    /// `<vertex table definition>`, or `<edge table definition>` if `edge`.
     fn element_definition(&mut self, edge: bool) -> Result<ElementDefinition> {
         let at = self.here();
         let query = self.element_query()?;
