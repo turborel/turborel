@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15] The thirteen linear
 //! referencing types as kinds of type built in (RULES.md D53), as VECTOR
-//! and FULLTEXT are, of no family: a value's bytes are its stored form
-//! (`LrValue::encode`), its most specific type in them.
+//! and FULLTEXT are, of no family (D131). A value's bytes are its stored
+//! form (`LrValue::encode`), its most specific type in them.
 //!
 //! [§15.3.1, §15.4.1, §15.5.1] ST_LRFeature, ST_LRCurve and
 //! ST_LRDirectedEdge are UNDER ST_LinearElement, so a value of each is
@@ -110,14 +110,14 @@ pub fn of_value(v: &Value) -> Result<LrValue> {
     LrValue::decode(bytes)
 }
 
-/// SQLCODE -900: no key is of `t`.
+/// SQLCODE -900, as no key is of `t`.
 fn unkeyed(t: &DataType) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] no key is of {t}: the linear referencing types declare no ordering"))
 }
 
 impl LrType {
-    /// That `v` is a value of this type or of a subtype of it [ISO/IEC
-    /// 9075-2:2023 §9.2 SR2].
+    /// Checks that `v` is a value of this type or of a subtype of it
+    /// [ISO/IEC 9075-2:2023 §9.2 SR2].
     fn fits(&self, v: &Value) -> Result<()> {
         let kind = kind_of_value(v)
             .ok_or_else(|| SqlError::new(Code::Data, format!("[DESIGN] {v} is not a value of {}", self.kind.sql_name())))?;

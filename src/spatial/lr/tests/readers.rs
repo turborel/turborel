@@ -1,5 +1,5 @@
 //! The GML reader's own checks [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §15.1.12 and its peers]: documents the writer would not write, made by
+//! §15.1.12 and its peers]. Documents the writer would not write, made by
 //! changing one it wrote, raise 2FF24 or the constructor's exception.
 
 use super::*;

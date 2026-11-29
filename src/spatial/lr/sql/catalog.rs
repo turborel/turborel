@@ -15,12 +15,13 @@
 //!
 //! A routine that finds an LRM by its ST_PrivateLRMID, or a linear
 //! element by its ST_PrivateLinearElementID or feature ID, reads them as
-//! its statement is bound: it is given, after its arguments, the ARRAY of
-//! a query of the LRMs of ST_LRMS and of the linear elements of each
-//! column ST_LR_COLUMNS registers whose declared type is ST_LinearElement
-//! or a subtype (`query`). Implementation-defined reading: those are the
-//! linear elements the identifiers name [§15.6.1 Description 13, §15.9.1
-//! Description 23], read with the privileges of the statement's user.
+//! its statement is bound (RULES.md D131). It is given, after its
+//! arguments, the ARRAY of a query of the LRMs of ST_LRMS and of the
+//! linear elements of each column ST_LR_COLUMNS registers whose declared
+//! type is ST_LinearElement or a subtype (`query`). The reading is
+//! implementation-defined. Those are the linear elements the identifiers
+//! name [§15.9.1 Description 13, 23], read with the privileges of the
+//! statement's user.
 
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -41,7 +42,7 @@ fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-/// The query of the LRMs and linear elements a routine reads: rows of
+/// The query of the LRMs and linear elements a routine reads, as rows of
 /// ROW(ST_LRM, ST_LINEARELEMENT), one of the two null.
 pub fn query(catalog: &dyn crate::catalog::Catalog) -> AppendedQuery {
     let mut query = String::from("SELECT ROW(LRM, CAST(NULL AS ST_LINEARELEMENT)) FROM ST_INFORMTN_SCHEMA.ST_LRMS");
@@ -144,7 +145,7 @@ fn identifier() -> DataType {
 }
 
 impl LrProcedure {
-    /// [§21.2.3] The method `args` define: its LRM the value of its
+    /// [§21.2.3] The method `args` define. Its LRM is the value of its
     /// definition, whose ST_LRMID is its identifier [Description 8, 9].
     fn method(args: &[Value]) -> Result<LrmDesc> {
         let table = "ST_LRMS";

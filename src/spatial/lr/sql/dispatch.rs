@@ -1,8 +1,9 @@
-//! The routines of §15 of one name as one function: as it is bound, the
-//! routine whose parameters the declared types of its arguments fit; as
-//! it runs, the routine whose parameters its values fit, the null value
-//! fitting any. A function of the name already there, a geometry
-//! routine, is invoked of arguments no routine of §15 takes.
+//! The routines of §15 of one name as one function (RULES.md D131). As it
+//! is bound, it takes the routine whose parameters the declared types of
+//! its arguments fit. As it runs, it takes the routine whose parameters
+//! its values fit, the null value fitting any. A function of the name
+//! already there, a geometry routine, is invoked of arguments no routine
+//! of §15 takes.
 
 use std::borrow::Borrow;
 use std::cell::Cell;
@@ -23,7 +24,7 @@ use crate::settings::Configurable;
 use crate::value::lob::TempLobs;
 use crate::value::{DataType, Value};
 
-/// [§15.1.1 Description 16] The supported units: the LINEAR rows of
+/// [§15.1.1 Description 16] The supported units, the LINEAR rows of
 /// ST_UNITS_OF_MEASURE, which are those supplied.
 static UNITS: LazyLock<Vec<Unit<'static>>> = LazyLock::new(linear_units);
 
@@ -67,7 +68,7 @@ impl LrFunction {
     }
 
     /// The routine the values `values` choose. Null values alone choose
-    /// none of a name the function there was before shares: a null fits
+    /// none of a name the function there was before shares. A null fits
     /// any parameter, so it cannot tell the routines apart, and the call of
     /// that function is null, as an index finding its rows assumes (D135).
     fn by_values<V: Borrow<Value>>(&self, values: &[V]) -> Option<Chosen> {
@@ -123,7 +124,7 @@ impl LrFunction {
         self.routines.iter().find(fits).copied()
     }
 
-    /// SQLCODE -103: no routine takes the arguments.
+    /// SQLCODE -103, as no routine takes the arguments.
     fn refused(&self) -> SqlError {
         SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §9.18 SR10b] no routine {} takes the arguments given", self.name))
     }
@@ -230,7 +231,7 @@ impl ScalarFunction for LrFunction {
         }
     }
 
-    /// Of a call of a routine of §15, none: a call is of one if an
+    /// Of a call of a routine of §15, none. A call is of one if an
     /// argument's type is one of §15's.
     fn index_safe(&self, args: &[KeyArgument<'_>]) -> bool {
         let lr = args.iter().filter_map(|a| a.data_type).any(|t| super::of_data_type(t).is_some());
@@ -249,8 +250,8 @@ impl ScalarFunction for LrFunction {
         Some(ScalarRef(Arc::new(self.over(prepared.0))))
     }
 
-    /// None: it is alone of its name, the overloads its routines and the
-    /// function there was before (`argument_type`).
+    /// None, as it is alone of its name. Its routines and the function
+    /// there was before are the overloads (`argument_type`).
     fn parameter_types(&self) -> Option<Vec<DataType>> {
         None
     }
@@ -321,7 +322,7 @@ impl ScalarFunction for LrFunction {
 mod tests {
     use super::*;
 
-    /// The function there was before of a name: its calls give 7, and it
+    /// The function there was before of a name. Its calls give 7, and it
     /// is index safe and of a vector metric.
     struct Before;
 

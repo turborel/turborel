@@ -1,12 +1,12 @@
 //! Tests of the stored form, the well-known text [ISO/IEC 13249-3:2016
 //! (DIS, SC32 N2593) §15.14] and the GML representation [§15.1.12 and its
-//! peers] of every type: each value reads back to itself, and what is not
+//! peers] of every type. Each value reads back to itself, and what is not
 //! the representation is refused.
 
 use super::*;
 
-/// A distance expression with every attribute: referents with feature
-/// ids, a lateral offset from a geometry and a vertical one of no
+/// A distance expression with every attribute. It has referents with
+/// feature ids, a lateral offset from a geometry, and a vertical one of no
 /// distance from a description.
 fn full_distance() -> DistanceExp {
     let names = ReferentNames {
@@ -20,7 +20,8 @@ fn full_distance() -> DistanceExp {
     DistanceExp::new(Some(m(5.0_f64)), names, Some(lateral), Some(vertical)).unwrap()
 }
 
-/// A distance expression of vector offsets: a 2D, a 3D and an empty one.
+/// A distance expression of three vector offsets, a 2D, a 3D and an empty
+/// one.
 fn vector_distance() -> DistanceExp {
     let vectors = VectorOffsetExp::new(vec![
         Vector::xy(1.0_f64, -2.0_f64),
@@ -31,8 +32,8 @@ fn vector_distance() -> DistanceExp {
     DistanceExp::new_vector(Some(LrMeasure::new(-7.25_f64)), ReferentNames::default(), Some(vectors)).unwrap()
 }
 
-/// A feature with start values, no type, and two referents: one at a
-/// position, one at a location.
+/// A feature with start values, no type, and two referents. One is at a
+/// position and one at a location.
 fn full_feature() -> LinearElement {
     let all = units();
     let cat = Catalog::of_units(&all);
@@ -142,8 +143,8 @@ fn standard_text_reads() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.6.9 Description
-/// 2a] text not producible in the BNF, or of another type, raises 2FF22;
-/// a constructor's exception is the text's.
+/// 2a] text not producible in the BNF, or of another type, raises 2FF22.
+/// A constructor's exception is the text's.
 #[test]
 fn bad_text_is_refused() {
     let all = units();
@@ -191,7 +192,7 @@ fn gml_round_trips() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.12 and its
 /// peers] a document that is not the representation, or of another type,
-/// raises 2FF24; a constructor's exception is the document's.
+/// raises 2FF24. A constructor's exception is the document's.
 #[test]
 fn bad_gml_is_refused() {
     let all = units();
@@ -224,10 +225,10 @@ fn text_is_bounded() {
     assert_eq!(from_gml(&long, LrKind::Lrm, &cat, &NoSrs).unwrap_err().code, Code::Unsupported);
 }
 
-/// Verifies: [DESIGN] the stored form's own checks: a presence octet
-/// other than 0 or 1, an element inside a position expression whose type
-/// code names a type that is no linear element, and more than three
-/// vectors are corruption (SQLCODE -916).
+/// Verifies: [DESIGN] the stored form's own checks. A presence octet other
+/// than 0 or 1, an element inside a position expression whose type code
+/// names a type that is no linear element, and more than three vectors
+/// are corruption (SQLCODE -916).
 #[test]
 fn stored_form_checks_its_codes() {
     let position = LrValue::PositionExp(PositionExp::of_element_and_id(full_feature(), 3, DistanceExp::along(m(3.0_f64))));

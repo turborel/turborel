@@ -1,8 +1,8 @@
 //! Tests of the paths along a curve and of the places they give
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.4, §15.4.5, §15.9.1,
-//! §15.10.1]: ST_LRPosition in each type of LRM and with vertical
-//! offsets, the exceptions of locating a position, and the paths of a
-//! geometry an offset is measured from.
+//! §15.10.1]. They test ST_LRPosition in each type of LRM and with
+//! vertical offsets, the exceptions of locating a position, and the paths
+//! of a geometry an offset is measured from.
 
 use super::measure::{Path, Vertex, paths_of, point_geom, point_vertex};
 use super::*;
@@ -23,9 +23,9 @@ fn vertical_lrm(id: i32, lrm_type: &str, down: bool) -> Lrm {
     Lrm::new_with_offsets(parts, offsets, &units()).unwrap()
 }
 
-/// The LRMs of the samples: 1 absolute, 2 interpolative, 3 relative, 4
-/// local interpolative, 5 of an unknown type, 6 absolute of offsets up,
-/// 7 the same down.
+/// The LRMs of the samples. They are 1 absolute, 2 interpolative, 3
+/// relative, 4 local interpolative, 5 of an unknown type, 6 absolute of
+/// offsets up, and 7 the same down.
 fn lrms() -> Vec<Lrm> {
     vec![
         lrm(1, ABSOLUTE),
@@ -49,10 +49,10 @@ fn along(p: &PositionExp) -> f64 {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.5 Description
-/// 3] ST_LRPosition of (30 4) along the road, in each LRM type: 30 m
-/// absolute and relative, 30 of the default measure 100 interpolative,
-/// the m there local interpolative; an LRM of an unknown type raises
-/// 2FF81.
+/// 3] ST_LRPosition of (30 4) along the road, in each LRM type. It is
+/// 30 m absolute and relative, 30 of the default measure 100
+/// interpolative, and the m there local interpolative. An LRM of an
+/// unknown type raises 2FF81.
 #[test]
 fn lr_position_in_each_lrm_type() {
     let all = units();
@@ -150,7 +150,7 @@ fn paths_of_one_vertex_and_flat_measures() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.11.1, §15.12.1]
-/// the paths an offset's feature geometry gives: one of each point,
+/// the paths an offset's feature geometry gives, one of each point,
 /// linestring and ring of a collection, of each kind of collection.
 #[test]
 fn paths_of_collections() {
@@ -164,8 +164,8 @@ fn paths_of_collections() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.5 Description
-/// 1a, 2b] the place of a point value: a geometry no point raises 2FF02,
-/// an empty point 2FF17; a place of z and m makes a point of both.
+/// 1a, 2b] the place of a point value. A geometry no point raises 2FF02
+/// and an empty point 2FF17. A place of z and m makes a point of both.
 #[test]
 fn point_places() {
     assert_eq!(state(point_vertex(&road().curve)), SqlState::SPATIAL_INVALID_ARGUMENT);

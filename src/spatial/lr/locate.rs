@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.4, §15.4.5, §15.6.8,
 //! §15.9.1 Description 15 to 24] Locating a position expression along an
-//! ST_LRCurve: ST_Point, ST_LRPosition, ST_Equals, and whether a
-//! referent's position and location agree.
+//! ST_LRCurve. This holds ST_Point, ST_LRPosition, ST_Equals, and the
+//! check that a referent's position and location agree.
 //!
 //! The text says what each LRM type measures and leaves the arithmetic to
 //! the implementation. Implementation-defined choices:
@@ -11,17 +11,17 @@
 //!   distance from the start, converted from its unit to the curve's.
 //! - An "interpolative" distance along is that part of the curve's length
 //!   the distance bears to the element's default measure [Description 17].
-//! - A "local interpolative" distance along is an m value: the place is
+//! - A "local interpolative" distance along is an m value. The place is
 //!   the first where the m coordinates interpolate to it [Description 18].
 //! - A "relative" distance along is measured from the place on the curve
 //!   nearest the "from" referent, towards the "towards" referent if one
 //!   is given, else in the curve's direction; with no referent, from the
 //!   start [Description 19 to 21]. A referent is found among the
-//!   catalog's features: the one its feature id names, or, that being the
-//!   null value, the first feature that has a referent of its name
+//!   catalog's features. It is the one its feature id names or, if that
+//!   is the null value, the first feature that has a referent of its name
 //!   [Description 23, 24].
-//! - Only an ST_LRCurve has a geometry to locate along: a position along an
-//!   ST_LRFeature or ST_LRDirectedEdge is not located.
+//! - Only an ST_LRCurve has a geometry to locate along, so a position along
+//!   an ST_LRFeature or ST_LRDirectedEdge is not located.
 
 use super::lrm::{ABSOLUTE, INTERPOLATIVE, LOCAL_INTERPOLATIVE, RELATIVE};
 use super::measure::{Path, RELATIVE_TOLERANCE, Station, Vertex, point_geom, point_vertex};
@@ -31,7 +31,7 @@ use super::{Catalog, deeper, failed, required};
 use crate::error::{Result, SqlError, SqlState};
 use crate::geometry::model::Geom;
 
-/// A position expression located: its place, the SRID of its curve and
+/// A position expression located, as its place, the SRID of its curve and
 /// the tolerance of places on that curve.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Located {
@@ -57,10 +57,11 @@ struct Along<'a> {
 }
 
 impl LrCurve {
-    /// [§15.4.4 Description 2] ST_Point(ST_PositionExp): the point the
-    /// position expression locates, along this curve. Implementation-
-    /// defined: a position expression naming another linear element is
-    /// refused, and the point has the z and m the curve has there.
+    /// [§15.4.4 Description 2] ST_Point(ST_PositionExp). It returns the
+    /// point the position expression locates along this curve. Two choices
+    /// are implementation-defined. A position expression naming another
+    /// linear element is refused, and the point has the z and m the curve
+    /// has there.
     ///
     /// # Errors
     ///
@@ -79,11 +80,11 @@ impl LrCurve {
         point_geom(located.at, self.curve.srid)
     }
 
-    /// [§15.4.5 Description 2 to 5] ST_LRPosition(ST_Point): the position
-    /// along this curve, in its default LRM, nearest `apoint`. Offsets
-    /// [Description 4] are given only by an LRM that allows them, of a
-    /// point off the curve: a lateral offset, and a vertical one if both
-    /// have z and they differ.
+    /// [§15.4.5 Description 2 to 5] ST_LRPosition(ST_Point). It returns the
+    /// position along this curve, in its default LRM, nearest `apoint`.
+    /// Offsets [Description 4] are given only by an LRM that allows them,
+    /// of a point off the curve. They are a lateral offset, and a vertical
+    /// one if both have z and they differ.
     ///
     /// # Errors
     ///
@@ -135,14 +136,14 @@ pub(crate) fn distance_to(curve: &LrCurve, lrm: &Lrm, at: &Vertex, cat: &Catalog
 }
 
 impl PositionExp {
-    /// [§15.6.8 Description 2] ST_Equals(ST_PositionExp): 1 if SELF and
-    /// `apositionexpression` are the same linearly referenced location, 0
-    /// if not, the null value of SELF the null value. Implementation-
-    /// defined: equal values are the same location; two that locate along
-    /// curves are the same if their places are within the tolerance; two
-    /// along the same element in the same LRM, of no referent and no
-    /// offset, are the same if their distances along are; of any others it
-    /// is not possible to determine.
+    /// [§15.6.8 Description 2] ST_Equals(ST_PositionExp). It returns 1 if
+    /// SELF and `apositionexpression` are the same linearly referenced
+    /// location, 0 if not, and the null value if SELF is the null value.
+    /// When they are the same is implementation-defined. Equal values are
+    /// the same location. Two that locate along curves are the same if
+    /// their places are within the tolerance. Two along the same element
+    /// in the same LRM, of no referent and no offset, are the same if their
+    /// distances along are. Of any others it is not possible to determine.
     ///
     /// # Errors
     ///
@@ -166,7 +167,7 @@ impl PositionExp {
 
 /// [§15.6.8 Description 2c] Whether two positions along the same element
 /// in the same LRM, of no referent and no offset, have the same distance
-/// along; none of others.
+/// along. It is `None` of any others.
 fn same_measure(a: &PositionExp, b: &PositionExp, cat: &Catalog<'_>) -> Option<bool> {
     let comparable = a.element_id == b.element_id && a.lrm_id == b.lrm_id;
     let plain = |p: &PositionExp| !p.distance.has_referent() && !p.distance.has_offset();
@@ -186,9 +187,9 @@ fn close(a: &Vertex, b: &Vertex, tolerance: f64) -> bool {
     (a.x - b.x).hypot(a.y - b.y).hypot(dz) <= tolerance
 }
 
-/// [§15.10.2 Description 8b and its peers] Whether the point `position`
-/// and the place `location` locates are known to be the same place: an
-/// error saying why not, if not.
+/// [§15.10.2 Description 8b and its peers] Checks that the point
+/// `position` and the place `location` locates are known to be the same
+/// place.
 ///
 /// # Errors
 ///
@@ -366,12 +367,12 @@ fn referent_place(r: &Referent, cat: &Catalog<'_>, depth: usize) -> Result<Verte
     }
 }
 
-/// SQLSTATE 2FF81: no LRM of the catalog has the id `id`.
+/// SQLSTATE 2FF81, as no LRM of the catalog has the id `id`.
 fn no_lrm(id: i32, rule: &str) -> SqlError {
     failed(SqlState::SPATIAL_INVALID_LRM, rule, &format!("invalid LRM: no LRM has the lrmid {id}"))
 }
 
-/// SQLSTATE 2FF81: an LRM of a type §15.1.1 Description 13 does not name.
+/// SQLSTATE 2FF81, of an LRM of a type §15.1.1 Description 13 does not name.
 fn unknown_type(lrm: &Lrm) -> SqlError {
     failed(
         SqlState::SPATIAL_INVALID_LRM,
@@ -380,7 +381,7 @@ fn unknown_type(lrm: &Lrm) -> SqlError {
     )
 }
 
-/// SQLSTATE 2FF84: a local interpolative LRM along a curve without m.
+/// SQLSTATE 2FF84, of a local interpolative LRM along a curve without m.
 fn missing_m() -> SqlError {
     failed(SqlState::SPATIAL_MISSING_MEASURE_VALUES, "§15.9.1 Description 18", "missing measure values")
 }

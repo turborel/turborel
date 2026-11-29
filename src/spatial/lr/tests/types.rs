@@ -79,8 +79,9 @@ fn depth_is_bounded() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.5.1 DR1, Annex
-/// A.1] ST_MaxTopologyOrNetworkName is the lesser of ST_MaxTopologyName
-/// and ST_MaxNetworkName, so a directed edge names any topology or network.
+/// A.1] ST_MaxTopologyOrNetworkName is no longer than ST_MaxTopologyName
+/// or ST_MaxNetworkName, so a directed edge names no topology or network
+/// that cannot exist.
 #[test]
 fn topology_or_network_name_fits_both() {
     let topology = crate::spatial::topology::sql::MAX_TOPOLOGY_NAME;
@@ -90,7 +91,7 @@ fn topology_or_network_name_fits_both() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, RULES.md D34,
-/// D85] a geometry function sharing a name with a routine of §15 keeps,
+/// D131] a geometry function sharing a name with a routine of §15 keeps,
 /// wrapped with them, what an index, a plan and a batch read of it: each
 /// is the only function of its name, declaring no parameter types, so
 /// the wrapper stands for it alone.

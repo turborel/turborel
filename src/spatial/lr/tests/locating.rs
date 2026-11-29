@@ -5,9 +5,9 @@
 
 use super::*;
 
-/// The LRMs of the samples: 1 absolute, 2 interpolative, 3 relative, 4
-/// local interpolative, 5 absolute allowing offsets to the right, 6 the
-/// same to the left.
+/// The LRMs of the samples. They are 1 absolute, 2 interpolative, 3
+/// relative, 4 local interpolative, 5 absolute allowing offsets to the
+/// right, and 6 the same to the left.
 fn lrms() -> Vec<Lrm> {
     vec![
         lrm(1, ABSOLUTE),
@@ -31,8 +31,8 @@ fn at(lrm_id: i32, d: DistanceExp, elements: &[LinearElement]) -> Result<Vec<f64
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.1 Description
 /// 15, 16] an absolute distance is measured from the start, in its unit,
-/// less the start value: 25 m is (25 0), 0.05 km is (50 0), 25 m from a
-/// start value of 10 m is (15 0).
+/// less the start value. So 25 m is (25 0), 0.05 km is (50 0), 40 of no
+/// unit is (40 0), and 25 m from a start value of 10 m is (15 0).
 #[test]
 fn absolute_measures() {
     assert!(near(&at(1, DistanceExp::along(m(25.0_f64)), &[]).unwrap(), &[25.0_f64, 0.0_f64]));
@@ -50,8 +50,9 @@ fn absolute_measures() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.1 Description
-/// 17] an interpolative distance is pro-rated by the default measure: 25
-/// of 100 along a curve of 200 is 50 along it.
+/// 17] an interpolative distance is pro-rated by the default measure. So
+/// 25 of 100 along a curve of 200 is 50 along it. A default measure of 0
+/// raises 2FF13.
 #[test]
 fn interpolative_measures() {
     let all = units();
@@ -66,9 +67,9 @@ fn interpolative_measures() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.1 Description
-/// 18] a local interpolative distance is an m value: 15 between m 10 and
-/// m 20 is half way, and 30 between m 20 and m 40 is half way along the
-/// second segment; a curve without m raises 2FF84.
+/// 18] a local interpolative distance is an m value. So 15 between m 10
+/// and m 20 is half way, and 30 between m 20 and m 40 is half way along
+/// the second segment. A curve without m raises 2FF84.
 #[test]
 fn local_interpolative_measures() {
     let all = units();
@@ -97,8 +98,8 @@ fn feature() -> LinearElement {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.1 Description
 /// 19 to 21, 23] a relative distance is measured from its "from"
-/// referent, towards its "towards" referent: 10 from km0 is (30 0), 10
-/// from km0 towards w is (10 0); a referent under another LRM type, or
+/// referent, towards its "towards" referent. So 10 from km0 is (30 0), and
+/// 10 from km0 towards w is (10 0). A referent under another LRM type, or
 /// unknown, is refused.
 #[test]
 fn relative_measures() {
@@ -115,8 +116,8 @@ fn relative_measures() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.4 Description
-/// 2, §15.9.1 Description 31] ST_Point's exceptions: null argument,
-/// another element, an unknown LRM, a distance past the curve.
+/// 2, §15.9.1 Description 31] ST_Point's exceptions. They are a null
+/// argument, another element, an unknown LRM and a distance past the curve.
 #[test]
 fn point_exceptions() {
     let all = units();
@@ -131,9 +132,10 @@ fn point_exceptions() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.1 Description
-/// 25 to 30] offsets: 3 m lateral at 50 m is (50 -3) to the right, (50 3)
-/// to the left; 2 m vertical gives z 2; the vector (1 2) gives (51 2); an
-/// LRM of no offsets refuses them.
+/// 25 to 30] offsets. 3 m lateral at 50 m is (50 -3) to the right and
+/// (50 3) to the left. 2 m vertical gives z 2. The vector (1 2) gives
+/// (51 2). An LRM of no offsets refuses them. 1 m left of a kerb 5 m left
+/// of the road is (50 6).
 #[test]
 fn offsets_move_the_place() {
     let lateral = DistanceExp::new(Some(m(50.0_f64)), ReferentNames::default(), Some(LatOffsetExp::new(m(3.0_f64))), None).unwrap();
@@ -151,10 +153,10 @@ fn offsets_move_the_place() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.5 Description
-/// 2 to 4] ST_LRPosition: (30 4) is 30 m along, and 4 m left, a lateral
-/// offset of -4 under an LRM positive to the right; under an LRM of no
+/// 2 to 4] ST_LRPosition. (30 4) is 30 m along and 4 m left, a lateral
+/// offset of -4 under an LRM positive to the right. Under an LRM of no
 /// offsets it has none. Of a curve turning a corner, the nearest segment
-/// gives the distance: (100 40) is 140 along.
+/// gives the distance, so (100 40) is 140 along.
 #[test]
 fn lr_position_inverts_point() {
     let all = units();
@@ -180,9 +182,9 @@ fn lr_position_inverts_point() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.6.8 Description
-/// 2] ST_Equals: 25 m and 0.025 km along the road are the same place; 30 m
-/// is not; positions along an element not in the catalog compare by
-/// distance if they are plain, else are indeterminate.
+/// 2] ST_Equals. 25 m and 0.025 km along the road are the same place, and
+/// 30 m is not. Positions along one element not in the catalog compare by
+/// distance. Positions along two such elements are indeterminate.
 #[test]
 fn equality() {
     let all = units();

@@ -1,9 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1] Shortest paths over a
-//! table of paths: a graph whose nodes are the end points of the paths'
-//! curves and whose edges are the paths, each of a weight, searched by
-//! Dijkstra's algorithm with a binary heap (`dijkstra.rs`). Every shortest
-//! path from the start to the end is then found among the edges that lie
-//! on one (`enumerate.rs`), as Description 11 returns each of them.
+//! table of paths (RULES.md D130). The graph's nodes are the end points of
+//! the paths' curves, and its edges are the paths, each of a weight.
+//! Dijkstra's algorithm with a binary heap searches it (`dijkstra.rs`).
+//! Every shortest path from the start to the end is then found among the
+//! edges that lie on one (`enumerate.rs`), as Description 11 returns each
+//! of them.
 //!
 //! Readings. A path passes no node twice, so a cycle of weight zero adds
 //! no path. Two paths are of the same total length when their totals,
@@ -16,8 +17,8 @@ pub mod sql;
 
 use crate::error::Result;
 
-/// An edge of the graph: a path of the table, walked from one node to
-/// another.
+/// An edge of the graph. It is a path of the table, walked from one node
+/// to another.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Edge {
     /// The node it leaves.
@@ -40,8 +41,8 @@ pub struct Graph {
 }
 
 impl Graph {
-    /// The edges of each node, by their position in `edges`: those that
-    /// leave it if `leaving`, else those that reach it.
+    /// The edges of each node, by their position in `edges`. They are those
+    /// that leave it if `leaving`, else those that reach it.
     fn edges_of(&self, leaving: bool) -> Vec<Vec<usize>> {
         let mut out = vec![Vec::new(); self.nodes];
         for (k, e) in self.edges.iter().enumerate() {
@@ -54,9 +55,9 @@ impl Graph {
     }
 }
 
-/// The shortest paths from one node to another: their total weight and
-/// each one's edges' identifiers, in order, the paths in ascending order
-/// of those.
+/// The shortest paths from one node to another. It holds their total
+/// weight and each one's edges' identifiers in order. The paths are in
+/// ascending order of those identifiers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     /// The total weight of each.
@@ -66,7 +67,7 @@ pub struct Found {
 }
 
 /// [§13.1.1 Description 4, 5, 10, 11] Every shortest path of `graph`
-/// from node `start` to node `end`; none if no path leads there.
+/// from node `start` to node `end`, or none if no path leads there.
 ///
 /// # Errors
 ///

@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, §21] Linear referencing
-//! in SQL: the thirteen types as kinds of type built in (`sql/kind.rs`),
-//! each routine of §15 as a function of its name (`sql/routines.rs`), a
-//! method `v.m(args)` and a constructor `NEW T(args)` invoking the
-//! function of its name with SELF first (RULES.md D87), and the
-//! procedures and queries of the §21 catalog (`sql/catalog.rs`).
+//! in SQL (RULES.md D131). The thirteen types are kinds of type built in
+//! (`sql/kind.rs`). Each routine of §15 is a function of its name
+//! (`sql/routines.rs`). A method `v.m(args)` and a constructor `NEW
+//! T(args)` invoke the function of their name with SELF first (D87). The
+//! procedures and queries of the §21 catalog are in `sql/catalog.rs`.
 //!
 //! The routines of a name are one function (`sql/dispatch.rs`), which
 //! takes the routine whose parameters its arguments' declared types fit,
@@ -45,17 +45,19 @@ pub const CONSTRAINT_LENGTH: u32 = 256;
 pub const TYPE_LENGTH: u32 = 128;
 /// ST_MaxFeatureIDLength [§15.3.1 DR4].
 pub const FEATURE_ID_LENGTH: u32 = 128;
-/// The length of a referent's name.
+/// ST_MaxReferentNameLength [§15.10.1 DR1], the length of a referent's
+/// name.
 pub const NAME_LENGTH: u32 = 128;
-/// ST_MaxTopologyOrNetworkName [§15.5.1 DR1], the lesser of
-/// ST_MaxTopologyName and ST_MaxNetworkName, so either name fits.
+/// ST_MaxTopologyOrNetworkName [§15.5.1 DR1]. It equals ST_MaxTopologyName
+/// and ST_MaxNetworkName, which are both the most an identifier has, so
+/// either name fits.
 pub const TOPO_OR_NET_NAME_LENGTH: u32 = 128;
 /// ST_MaxDescriptionLength, as §20.3's.
 pub const DESCRIPTION_LENGTH: u32 = crate::system::SRS_DESCRIPTION_LENGTH;
 
-/// The functions `existing` with the routines of §15, one function of
-/// each name, which takes a function of `existing` of its name, a
-/// geometry routine, as its own of other arguments.
+/// The functions `existing` with the routines of §15 added, one function
+/// of each name. A function of `existing` of the same name, a geometry
+/// routine, runs of the arguments no routine of §15 takes.
 pub fn with_functions(mut existing: Vec<Arc<dyn ScalarFunction>>) -> Vec<Arc<dyn ScalarFunction>> {
     let mut names: Vec<&'static str> = routines::all().map(|r| r.name).collect();
     names.sort_unstable();
@@ -67,7 +69,7 @@ pub fn with_functions(mut existing: Vec<Arc<dyn ScalarFunction>>) -> Vec<Arc<dyn
     existing
 }
 
-/// The names of the routines of §15, one a routine.
+/// The names of the routines of §15, one for each routine.
 #[cfg(test)]
 pub fn routines_names() -> Vec<&'static str> {
     routines::all().map(|r| r.name).collect()
@@ -79,7 +81,7 @@ pub fn stored_value(bytes: &[u8]) -> Option<Value> {
 }
 
 /// [§20.3] The reference systems supplied, as a geometry of GML names one
-/// in its srsName: by SRTEXT, by `AUTHORITY:CODE`.
+/// in its srsName, by SRTEXT or by `AUTHORITY:CODE`.
 struct SeededSrs;
 
 impl Srs for SeededSrs {
@@ -97,8 +99,8 @@ impl Srs for SeededSrs {
 }
 
 /// The value of `text`, a well-known text or GML representation of a
-/// value of `kind`, as a cast or a store assignment reads it: of the
-/// units supplied and no catalog.
+/// value of `kind`, as a cast or a store assignment reads it. It is read
+/// with the units supplied and no catalog.
 ///
 /// # Errors
 ///
@@ -115,7 +117,8 @@ fn text_arg(a: &Args<'_>) -> Result<String> {
 }
 
 /// [§15.1.2 Description 2 and its peers] The constructor of one CHARACTER
-/// LARGE OBJECT: the value of its well-known text or GML representation.
+/// LARGE OBJECT, which gives the value of its well-known text or GML
+/// representation.
 ///
 /// # Errors
 ///

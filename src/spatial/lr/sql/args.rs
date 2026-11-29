@@ -39,8 +39,8 @@ pub enum P {
     SelfType,
 }
 
-/// \[DESIGN\] The cardinality of the arrays the routines return and take:
-/// ST_MaxConstraintArrayElements, ST_MaxStartValueArrayElements,
+/// \[DESIGN\] The cardinality of the arrays the routines return and take.
+/// It is ST_MaxConstraintArrayElements, ST_MaxStartValueArrayElements,
 /// ST_MaxReferentArrayElements and ST_MaxPositionExpArrayElements.
 pub const MAX_ARRAY: u32 = 1024;
 
@@ -116,7 +116,7 @@ pub struct Args<'a> {
     pub warning: Cell<Option<SqlState>>,
 }
 
-/// A data exception: argument `at` is not of its parameter's type.
+/// A data exception, as argument `at` is not of its parameter's type.
 fn not_of(at: usize, what: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §9.2 SR2] argument {} is not {what}", at.saturating_add(1)))
 }

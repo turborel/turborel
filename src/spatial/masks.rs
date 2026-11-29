@@ -1,6 +1,6 @@
 //! Immutable closed-bound searches over at most one machine word of
 //! rectangles. Four inclusive prefix masks identify exactly the overlapping
-//! bounds; callers still refine geometry candidates (D85).
+//! bounds. Callers still refine geometry candidates (RULES.md D85).
 
 use super::Bounds;
 
@@ -9,12 +9,17 @@ pub(crate) const ROWS: usize = 64;
 /// Two lower and two upper coordinate comparisons define overlap.
 pub(crate) const AXES: usize = 4;
 
+/// One rectangle's edge on one axis, and after sorting, the rows of every
+/// edge at or below it.
 #[derive(Clone, Copy)]
 struct Boundary {
     coordinate: f64,
     rows: u64,
 }
 
+/// The sorted boundaries of up to [`ROWS`] rectangles. The axes hold the
+/// lower x and y and the negated upper x and y, so each one asks the same
+/// question of a query, how many edges lie at or below it.
 pub(crate) struct Masks {
     axes: [Vec<Boundary>; AXES],
 }
@@ -22,6 +27,9 @@ pub(crate) struct Masks {
 impl Masks {
     /// Four sorted boundaries retained for each rectangle.
     pub(crate) const ENTRY_BYTES: usize = AXES.saturating_mul(size_of::<Boundary>());
+
+    /// The masks of `rectangles`, row `at` its bit `at`. A row of no bounds
+    /// has no bit set. It is `None` of more than [`ROWS`] rectangles.
     pub(crate) fn new(rectangles: &[Option<Bounds>]) -> Option<Self> {
         if rectangles.len() > ROWS {
             return None;
@@ -47,6 +55,7 @@ impl Masks {
         Some(Self { axes })
     }
 
+    /// The rows whose closed bounds meet `bounds`, one bit each.
     pub(crate) fn overlapping(&self, bounds: Bounds) -> u64 {
         let [lx, ly] = bounds.lower();
         let [ux, uy] = bounds.upper();

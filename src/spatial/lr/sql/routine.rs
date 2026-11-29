@@ -54,11 +54,11 @@ impl Routine {
         self.params.len() == values.len() && self.params.iter().zip(values).all(|(p, v)| v.borrow().is_null() || p.holds(v.borrow()))
     }
 
-    /// The arguments `values` as its parameters take them: a character
-    /// string of more characters than its parameter's length, past trailing
-    /// spaces, raises 22001, and an array of more elements than its
-    /// parameter's cardinality raises 2202F, as storing it would
-    /// [ISO/IEC 9075-2:2023 §9.2 GR3b ii, GR3b xxii 2B].
+    /// Checks the arguments `values` as its parameters take them. A
+    /// character string of more characters than its parameter's length,
+    /// past trailing spaces, raises 22001. An array of more elements than
+    /// its parameter's cardinality raises 2202F. Each is as storing it
+    /// would raise [ISO/IEC 9075-2:2023 §9.2 GR3b v, GR3b xxii 2B].
     ///
     /// # Errors
     ///

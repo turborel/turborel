@@ -1,8 +1,9 @@
 //! \[DESIGN\] R* subtree selection and split distributions (Beckmann et al.,
 //! SIGMOD 1990, sections 4.1 and 4.2). All costs use one coordinate scale
-//! per decision: finite input near f64's extremes must not make infinity
-//! minus infinity choose a branch. Scaling affects quality at underflow,
-//! never the bounds retained in the tree or the rows a search finds.
+//! per decision, so finite input near f64's extremes cannot make infinity
+//! minus infinity choose a branch. Scaling affects quality at underflow. It
+//! never changes the bounds retained in the tree or the rows a search
+//! finds.
 
 use std::cmp::Ordering;
 
@@ -16,8 +17,8 @@ const OVERLAP_CANDIDATES: usize = 32;
 const FILL_NUMERATOR: usize = 2;
 const FILL_DENOMINATOR: usize = 5;
 
-/// The entry to descend into, minimizing overlap enlargement just above
-/// leaves and area enlargement at higher levels; area breaks ties.
+/// The entry to descend into. Just above the leaves it minimizes overlap
+/// enlargement, and higher up area enlargement. Area breaks ties.
 pub(crate) fn choose(bounds: &[Bounds], added: Bounds, above_leaves: bool) -> Result<usize> {
     let scaled = Scale::of(bounds.iter().copied().chain([added]));
     let added = scaled.bounds(added);
@@ -55,19 +56,26 @@ pub(crate) fn split(bounds: &[Bounds]) -> Result<Split> {
     Ok(if x.margin <= y.margin { x.split } else { y.split })
 }
 
+/// An axis a split sorts along.
 #[derive(Clone, Copy)]
 enum Axis {
     X,
     Y,
 }
 
+/// The best distribution along one axis.
 struct Distribution {
     split: Split,
+    /// The sum of both groups' margins over every legal distribution of
+    /// the axis, not of this one alone.
     margin: f64,
     overlap: f64,
     area: f64,
 }
 
+/// The distribution of least overlap, then least area, of the entries
+/// sorted along `axis` by lower and by upper coordinate, its left group of
+/// a size in `range`.
 fn axis(bounds: &[Bounds], axis: Axis, range: std::ops::RangeInclusive<usize>) -> Result<Distribution> {
     let mut best: Option<Distribution> = None;
     let mut margin = 0.0_f64;
@@ -98,6 +106,7 @@ fn axis(bounds: &[Bounds], axis: Axis, range: std::ops::RangeInclusive<usize>) -
     Ok(best)
 }
 
+/// The union of each suffix of `order`, element `i` the union from `i` on.
 fn suffixes(bounds: &[Bounds], order: &[usize]) -> Result<Vec<Bounds>> {
     let mut suffix = Vec::with_capacity(order.len());
     let mut accumulated = None;
@@ -121,6 +130,7 @@ fn coordinate(bounds: Option<&Bounds>, axis: Axis, upper: bool) -> f64 {
     }
 }
 
+/// How much entry `index` grown by `added` overlaps its siblings more.
 fn overlap_growth(bounds: &[Bounds], index: usize, added: Bounds) -> f64 {
     let Some(&before) = bounds.get(index) else { return f64::INFINITY };
     let after = before.union(added);
@@ -139,6 +149,8 @@ fn edge_sum(b: Bounds) -> f64 {
     b.max_x - b.min_x + b.max_y - b.min_y
 }
 
+/// The greatest magnitude of a decision's coordinates, which each is
+/// divided by.
 struct Scale(f64);
 
 impl Scale {

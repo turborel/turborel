@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14.1 to §15.14.4]
-//! Reading linear referencing well-known text: each production produces
-//! its value through the constructor its Description names, so the
+//! Reading linear referencing well-known text. Each production makes its
+//! value through the constructor its Description names, so the
 //! constructor's exceptions are the text's.
 
 use super::lex::Lexer;
@@ -345,7 +345,7 @@ impl Read<'_, '_> {
     }
 
     /// [§15.14.4] `[<fid representation>] <referent name>`, after FROM or
-    /// TOWARDS: of two texts, the first is the feature id.
+    /// TOWARDS. Of two texts, the first is the feature id.
     fn referent_names(&mut self) -> Result<(Option<String>, Option<String>)> {
         let first = self.lx.text()?;
         if self.lx.peek() == Some('"') {

@@ -61,6 +61,9 @@ pub static ROUTINES: &[Routine] = &[
     null_call("ST_REFERENT", &[NAME, KIND], REFERENT, |a| referent(a, (None, None))),
     null_call("ST_REFERENT", &[NAME, KIND, POINT], REFERENT, |a| referent(a, (Some(2), None))),
     null_call("ST_REFERENT", &[NAME, KIND, POSITION], REFERENT, |a| referent(a, (None, Some(2)))),
+    // [§15.10.2 Description 8] calls this constructor null-call, but
+    // Descriptions 2, 4 and 6 pass it NULL and 8a tests for a null name, so
+    // it is read as called on null input.
     called("ST_REFERENT", &[NAME, KIND, POINT, POSITION], REFERENT, |a| referent(a, (Some(2), Some(3)))).reading(),
     // [§15.10.3 to §15.10.7] Its observers and mutators.
     null_call("ST_REFERENTNAME", &[REFERENT], NAME, |a| Ok(or_null(this(a)?.as_ref().map(Referent::referent_name), text))),

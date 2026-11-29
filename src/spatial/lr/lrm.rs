@@ -3,10 +3,10 @@
 //!
 //! Two defects of the text are read as their neighbours show they are
 //! meant. §15.1.2 Description 6g viii 2A tests apositivelateraloffsetdirection
-//! where it sets the vertical direction: it is read as testing
+//! where it sets the vertical direction. It is read as testing
 //! apositiveverticaloffsetdirection, as vii tests the lateral one for the
 //! lateral direction. §15.1.10 Description 4c sets
-//! ST_PrivatePositiveLateralOffsetDirection to 'up': it is read as setting
+//! ST_PrivatePositiveLateralOffsetDirection to 'up'. It is read as setting
 //! ST_PrivatePositiveVerticalOffsetDirection, the attribute §15.1.10
 //! mutates.
 
@@ -99,7 +99,7 @@ impl Lrm {
         parts.checked(units, "4")
     }
 
-    /// [§15.1.2 Description 6] ST_LRM of eight arguments: with the offset
+    /// [§15.1.2 Description 6] ST_LRM of eight arguments, with the offset
     /// unit and the positive lateral and vertical offset directions,
     /// 'right' and 'up' by default of an LRM allowing offsets [6g vii,
     /// viii, read as the module doc says].
@@ -197,8 +197,8 @@ impl Lrm {
     }
 
     /// [§15.1.8 Description 4] ST_OffsetMeasUnit(CHARACTER VARYING).
-    /// Reading: 4b i to iii check a unit that is not the null value, as
-    /// 4b v gives the null value its own meaning.
+    /// 4b i to iii are read as checking a unit that is not the null value,
+    /// as 4b v gives the null value its own meaning.
     ///
     /// # Errors
     ///
@@ -251,16 +251,16 @@ impl Lrm {
         Ok(Some(Lrm { vertical_direction: direction, ..lrm.clone() }))
     }
 
-    /// [§15.1.1 Description 10] Whether it allows offsets: it has an
-    /// offset unit.
+    /// [§15.1.1 Description 10] Whether it allows offsets, which it does if
+    /// it has an offset unit.
     pub fn allows_offsets(&self) -> bool {
         self.offset_units.is_some()
     }
 }
 
 /// [§15.1.9 Description 4b to d, §15.1.10 Description 4b to d] The
-/// direction a mutator sets: an error if one is given to an LRM of no
-/// offset unit, `default` if none is given to one of an offset unit.
+/// direction a mutator sets. It is an error if one is given to an LRM of
+/// no offset unit, and `default` if none is given to one of an offset unit.
 fn offset_direction(lrm: &Lrm, given: Option<String>, default: &str, rule: &str) -> Result<Option<String>> {
     match (given, lrm.allows_offsets()) {
         (Some(_), false) => Err(failed(SqlState::SPATIAL_OFFSET_UNIT_MUST_BE_SPECIFIED, rule, "offset unit must be specified")),

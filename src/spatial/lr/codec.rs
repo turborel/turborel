@@ -1,11 +1,11 @@
 //! \[DESIGN\] The stored form of a linear referencing value (RULES.md
-//! D30): the version octet 1, the code of its most specific type
+//! D131). It is the version octet 1, the code of its most specific type
 //! (`LrKind::code`), then its attributes [ISO/IEC 13249-3:2016 (DIS, SC32
 //! N2593) §15.1.1 to §15.13.1] in the order the struct of `lr/model.rs`
 //! declares them.
 //!
 //! An integer is four octets little-endian, a DOUBLE PRECISION the eight
-//! of its bits, a string its length then its UTF-8 (`crate::bytes`), an
+//! octets of its bits, a string its length then its UTF-8 (`crate::bytes`), an
 //! attribute that may be the null value an octet 0 (null) or 1 then the
 //! value, an ARRAY its cardinality then its elements, and a geometry its
 //! payload (`Geom::encode`). A linear element is its own type's code then
@@ -169,8 +169,9 @@ fn put_count(out: &mut Vec<u8>, n: usize) {
     out.put_u32(u32::try_from(n).unwrap_or(u32::MAX));
 }
 
-/// The cardinality `put_count` wrote, bounded by the bytes left, as each
-/// element takes at least one.
+/// The cardinality `put_count` wrote. A count larger than the bytes left
+/// allocates nothing, as its elements are read one by one and the first
+/// the bytes do not hold fails.
 fn get_count(r: &mut Reader<'_>) -> Result<usize> {
     usize::try_from(r.u32()?).map_err(|_| r.corrupt("a cardinality is too large"))
 }
@@ -246,8 +247,8 @@ fn get_start(r: &mut Reader<'_>) -> Result<StartValue> {
     Ok(StartValue { lrm: get_i32(r)?, measure: get_measure(r)? })
 }
 
-/// [§15.2.1 to §15.5.1] A linear element: its type's code, then its
-/// attributes.
+/// [§15.2.1 to §15.5.1] The attributes of a linear element. The caller
+/// writes its type's code first.
 fn put_element_body(out: &mut Vec<u8>, e: &LinearElement, depth: usize) -> Result<()> {
     let next = deeper(depth)?;
     let b = e.base();

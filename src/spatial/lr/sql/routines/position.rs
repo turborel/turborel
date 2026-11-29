@@ -3,7 +3,7 @@
 //!
 //! [§15.8.1] ST_StartValue's type definition names its observer of
 //! ST_PrivateMeasure ST_LRMeasure(), where §15.8.4, the subclause that
-//! defines it, names it ST_Measure(): the subclause's name is taken.
+//! defines it, names it ST_Measure(). The subclause's name is taken.
 
 use super::super::args::{Args, P, element_out, int, lr_out, or_null, text};
 use super::super::routine::{Routine, called, null_call};

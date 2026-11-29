@@ -1,7 +1,7 @@
 //! A temporary hierarchy of closed bounds with word-sized mask leaves.
 //! Balanced spatial partitions prune groups before their four boundary
-//! searches. Skip links stream candidates without a per-query allocation;
-//! callers still check every geometry candidate exactly (D85).
+//! searches. Skip links stream candidates without a per-query allocation.
+//! Callers still check every geometry candidate exactly (RULES.md D85).
 
 use super::{
     Bounds,
@@ -20,22 +20,31 @@ struct Item {
     bounds: Bounds,
 }
 
+/// A group of items, in pre-order. A leaf holds the masks of its items.
 struct Node {
+    /// The union of its items' bounds.
     bounds: Bounds,
+    /// The node past its subtree, where a search goes when it misses.
     after: usize,
+    /// Its first item.
     start: usize,
     masks: Option<Masks>,
 }
 
+/// The hierarchy over a table's rows, those of no bounds left out.
 pub(crate) struct Packed {
     items: Vec<Item>,
     nodes: Vec<Node>,
 }
 
+/// Where one search stands.
 #[derive(Default)]
 pub(crate) struct Cursor {
+    /// The next node to visit.
     next: usize,
+    /// The first item of the leaf `pending` was taken from.
     start: usize,
+    /// The leaf's matches not yet given.
     pending: u64,
 }
 
@@ -51,6 +60,7 @@ impl Packed {
             .saturating_add(ROWS.saturating_mul(size_of::<Option<Bounds>>()))
     }
 
+    /// The hierarchy over `rectangles`, each row its position there.
     pub(crate) fn new(rectangles: &[Option<Bounds>]) -> Result<Self> {
         let mut items = Vec::with_capacity(rectangles.len());
         for (row, bounds) in rectangles.iter().enumerate() {
@@ -65,6 +75,8 @@ impl Packed {
         Ok(Self { items, nodes })
     }
 
+    /// The next row whose bounds meet `bounds`, or `None` once all are
+    /// given. A fresh cursor starts a search.
     pub(crate) fn next(&self, bounds: Bounds, cursor: &mut Cursor) -> Result<Option<usize>> {
         loop {
             if cursor.pending != 0 {
@@ -85,6 +97,7 @@ impl Packed {
     }
 }
 
+/// The most nodes the hierarchy of `rows` rows can hold.
 fn slots(rows: usize) -> usize {
     if rows == 0 {
         return 0;
@@ -93,6 +106,9 @@ fn slots(rows: usize) -> usize {
     leaves.saturating_mul(CHILDREN).saturating_sub(1)
 }
 
+/// Adds the subtree of `items`, whose first is item `start`, at `depth`.
+/// A group of more than [`ROWS`] is split at its median centre, on x at
+/// even depths and on y at odd ones.
 fn build(items: &mut [Item], nodes: &mut Vec<Node>, start: usize, depth: u32) -> Result<()> {
     if depth >= MAX_DEPTH {
         return Err(broken());
