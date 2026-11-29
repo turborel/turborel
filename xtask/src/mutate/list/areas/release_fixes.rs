@@ -1,12 +1,13 @@
 //! The mutations of the defects the release review found (R-TEST-9). The
 //! owner `--owner` makes is told once, and Mercator variant B without its
 //! standard parallel is refused. An error keeps the rule of SQL/MM and
-//! the other standards it cites apart.
+//! the other standards it cites apart. The graph algorithms' threads are
+//! named `turborel-graph-algo-<n>`.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 3] = [
+pub const RELEASE_FIXES: [Mutation; 4] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -39,5 +40,15 @@ pub const RELEASE_FIXES: [Mutation; 3] = [
             "error::tests::errors_keep_the_rule_of_every_standard_cited",
             "spatial::curves::fault::tests::faults_carry_their_table_16_states",
         ],
+    },
+    Mutation {
+        name: "scoped-threads-unprefixed",
+        package: Package::Core,
+        breaks: "a statement's scoped threads are named `<kind>-<n>`, without the `turborel-` every thread's name begins with",
+        file: "src/threads/scoped.rs",
+        original: "Builder::new().name(format!(\"{PREFIX}{kind}-{k}\"))",
+        replacement: "Builder::new().name(format!(\"{kind}-{k}\"))",
+        integration: &[],
+        unit: &["graph::algo::tests::runs::a_runs_threads_are_named_as_the_thread_manager_names_them"],
     },
 ];

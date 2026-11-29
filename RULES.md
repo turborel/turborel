@@ -8279,9 +8279,9 @@ in morsel order. Sums are made in the same order on any width, so floats
 agree to the bit, counts and labels exactly. Randomized algorithms
 (BETWEENNESS's sample, LOUVAIN's visiting order) draw from SplitMix64 of
 their SEED. Label propagation is synchronous and takes the least label
-of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default.
-`graph/algo/parallel.rs` is one of the files the xtask thread check lets
-start a thread (`xtask/src/threads.rs`, `MAKERS`).
+of a tie. The threads are EXECUTOR.GRAPH_THREADS, 1 by default, the
+thread manager's scoped threads (`threads/scoped.rs`, D55), named
+`turborel-graph-algo-<n>`.
 
 Every array is charged to a `Memory` of MEMORY.WORK_BYTES before it is
 made and given back as it drops. Past it the run fails with -918. A run
