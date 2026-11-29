@@ -32,6 +32,7 @@ use crate::fulltext::text::{StopWords, tokenize_with};
 use crate::fulltext::value::{self, Document};
 use crate::fulltext::{Language, Languages};
 use crate::memory::Reservation;
+use crate::stats::parts::count;
 use crate::sync::lock_builtin;
 use crate::value::Value;
 
@@ -229,11 +230,4 @@ impl FullTextIndex {
         crate::fulltext::rank::named(&self.rankings, statistics.ranking())
             .ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] no ranking {}", statistics.ranking())))
     }
-}
-
-/// A count as a float, rounded past 2^53.
-fn count(value: u64) -> f64 {
-    let high = u32::try_from(value >> 32_u32).unwrap_or(u32::MAX);
-    let low = u32::try_from(value & u64::from(u32::MAX)).unwrap_or(u32::MAX);
-    f64::from(high) * 4_294_967_296.0_f64 + f64::from(low)
 }
