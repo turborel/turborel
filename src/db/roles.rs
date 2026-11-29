@@ -154,14 +154,14 @@ impl Session {
         let named = if let Value::Char(s) = &value { crate::lexer::authorization_identifier(s.trim_matches(' ')).ok() } else { None };
         let roles = st.catalog.roles();
         let granted = |name: &str| roles.authorizations.iter().any(|a| a.role == name && a.grantee.as_deref().is_none_or(|g| g == user));
-        match named {
-            Some(name) if roles.is_role(&name) && granted(&name) => {
-                self.role.replace(Some(name));
-                Ok(())
-            }
-            Some(name) => invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3, GR4] no role {name} is granted to {user} or to PUBLIC")),
-            None => invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3] {} names no role", value.to_literal())),
+        let Some(name) = named else {
+            return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3] {} names no role", value.to_literal()));
+        };
+        if !(roles.is_role(&name) && granted(&name)) {
+            return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3, GR4] no role {name} is granted to {user} or to PUBLIC"));
         }
+        self.role.replace(Some(name));
+        Ok(())
     }
 }
 
