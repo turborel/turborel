@@ -26763,12 +26763,12 @@ depends on this.
 #### D1358. A LIKE judged of a text kept as written searches its pieces by the scan's kernels
 
 D1251 judges a LIKE of a chunk of texts not coded by symbols a row at
-a time, each text's pieces between two `%`s searched for by the
-portable body of the substring search (`like/finder.rs`, D1118), eight
-places a step. The kernels the scan was given (D1119) search 32 or 64
-places a step, and the entries of a dictionary judged at once (D1253)
-are searched by them. A LIKE after a selective conjunct judges a
-dictionary's rows a row at a time, as they are fewer than its entries.
+a time, each text's pieces between two `%`s searched for. The portable
+body of the substring search (`like/finder.rs`, D1118) compares eight
+places a step. The kernels the scan was given (D1119) compare 32 or 64,
+and the entries of a dictionary judged at once (D1253) are searched by
+them. A LIKE after a selective conjunct judges a dictionary's rows a row
+at a time, as they are fewer than its entries.
 
 So the row at a time is searched by the scan's kernels too
 (`Liked::keeps_by`, `Pieces::matches_by`), the portable body still the
