@@ -95,14 +95,25 @@ pub struct Manifest {
     pub files: Vec<ManifestFile>,
 }
 
-/// A count as a manifest writes it.
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
+/// A count of `what` as a manifest or history writes it, in a u32.
+///
+/// # Errors
+///
+/// SQLCODE -900 if it has more than a u32 holds.
+pub(crate) fn count(n: usize, what: &str) -> Result<u32> {
+    u32::try_from(n).map_err(|_| {
+        SqlError::new(Code::Unsupported, format!("[EXTENSION] RULES.md D161: {n} {what} are more than a backup's format can count"))
+    })
 }
 
 impl Manifest {
     /// It encoded.
-    pub fn encode(&self) -> Vec<u8> {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900 if it has more files, or a file more chunks, than a
+    /// u32 counts.
+    pub fn encode(&self) -> Result<Vec<u8>> {
         let mut out = vec![MANIFEST_FORMAT];
         out.put_str(&self.id);
         out.put_u8(self.kind.code());
@@ -116,18 +127,18 @@ impl Manifest {
         out.put_str(&self.label);
         out.put_u64(self.records);
         out.put_u64(self.bytes);
-        out.put_u32(count(self.files.len()));
+        out.put_u32(count(self.files.len(), "files")?);
         for file in &self.files {
             out.put_str(&file.within);
             out.put_str(&file.owner);
             out.put_u64(file.length);
-            out.put_u32(count(file.chunks.len()));
+            out.put_u32(count(file.chunks.len(), "chunks")?);
             for chunk in &file.chunks {
                 out.extend_from_slice(&chunk.digest);
                 out.put_u8(u8::from(chunk.present));
             }
         }
-        out
+        Ok(out)
     }
 
     /// The manifest `bytes` encode.
@@ -201,7 +212,7 @@ mod tests {
             bytes: 100,
             files: vec![file],
         };
-        let bytes = m.encode();
+        let bytes = m.encode().unwrap();
         assert_eq!(Manifest::decode(&bytes).unwrap(), m);
         let mut other = bytes.clone();
         other[0] = 2;

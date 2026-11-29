@@ -139,11 +139,12 @@ fn decode(bytes: &[u8], timeline: u32) -> Result<Ancestry> {
 /// # Errors
 ///
 /// SQLCODE -910 if the target holds one already (objects are never
-/// replaced), or the target's.
+/// replaced). -900 if there are more ancestors than a u32 counts. Else
+/// the target's.
 pub fn write_history(target: &dyn BackupTarget, (timeline, ancestors): (u32, &Ancestry), writing: &Writing) -> Result<()> {
     let mut out = vec![ARCHIVE_FORMAT];
     out.put_u32(timeline);
-    out.put_u32(u32::try_from(ancestors.len()).unwrap_or(u32::MAX));
+    out.put_u32(super::manifest::count(ancestors.len(), "ancestors")?);
     for (ancestor, branch) in ancestors {
         out.put_u32(*ancestor);
         out.put_u64(branch.0);
