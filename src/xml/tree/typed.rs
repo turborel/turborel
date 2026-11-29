@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use super::{Kind, NodeId, QName, Tree};
-use crate::error::{Code, Result, SqlError, SqlState};
-use crate::xml::{Atomic, AtomicType, Primitive, XS_NAMESPACE, from_lexical, is_space};
+use crate::error::Result;
+use crate::xml::{Atomic, AtomicType, Primitive, XS_NAMESPACE, from_lexical, is_space, xquery_error};
 
 /// How the typed value of a node of a type is determined [XQueryDM
 /// §3.3.1.2, §6.2.4], by the variety of its simple type or by its content.
@@ -151,12 +151,6 @@ impl Tree {
         value.namespace = element.and_then(|e| self.in_scope(e).into_iter().find(|(p, _)| *p == prefix).map(|(_, uri)| uri.into()));
         value
     }
-}
-
-/// The error of XQuery code `code`, `why`, which is SQLSTATE 10000, XQuery
-/// error.
-fn xquery_error(why: &str, code: &str) -> SqlError {
-    SqlError::new(Code::Data, format!("{code} XQuery error: {why}")).with_state(SqlState::XQUERY_ERROR)
 }
 
 /// The items of the list `text`, split at white space [Schema2 §2.5.1.2],
