@@ -122,8 +122,11 @@ impl State {
         }
         match tx {
             Some(tx) => self.fill_for(tx, qn, (&*structure, &ix))?,
-            None if !built => self.fill_index(&*structure, &ix, Timestamp::MAX)?,
-            None => {}
+            None => {
+                if !built {
+                    self.fill_index(&*structure, &ix, Timestamp::MAX)?;
+                }
+            }
         }
         Ok(structure)
     }
