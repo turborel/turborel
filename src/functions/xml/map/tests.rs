@@ -70,8 +70,14 @@ fn data(shape: DataShape, rows: &[(i128, &str)]) -> Result<String> {
     }
     let finished = acc.finish().map(|v| text_of(&v));
     let moved = acc.into_value().map(|v| text_of(&v));
-    assert_eq!(format!("{finished:?}"), format!("{moved:?}"), "into_value gives what finish gives");
+    agree(&finished, &moved);
     finished
+}
+
+/// Asserts that `finished` and `moved` say the same, as the text of an
+/// accumulator's `finish` and its `into_value`.
+fn agree(finished: &Result<String>, moved: &Result<String>) {
+    assert_eq!(format!("{finished:?}"), format!("{moved:?}"), "into_value gives what finish gives");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.11 GR12c, §9.13
