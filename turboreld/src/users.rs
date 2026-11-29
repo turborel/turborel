@@ -86,9 +86,14 @@ fn add(db: &Database, name: &str, typed: &str, owner: bool) -> Result<(), String
     Ok(())
 }
 
+/// \[DESIGN\] How often `once_serving` looks whether its replica serves.
+/// A view change takes many ticks, so a look each tenth of a second adds
+/// little to the wait, and each look is cheap.
+const SERVING_POLL: Duration = Duration::from_millis(100);
+
 /// \[EXTENSION\] Does `work` on the database once `node`, its replica,
-/// serves as primary (RULES.md D57), on `runtime`. It looks every tenth
-/// of a second until it does, or the replica fails. A failure of the work
+/// serves as primary (RULES.md D57), on `runtime`. It looks every
+/// `SERVING_POLL` until it does, or the replica fails. A failure of the work
 /// is told as an event, named `what`. This is for what a node starting
 /// cannot do itself, as it is logged and the group commits it. That is the
 /// settings given as it starts, and the owner `--owner` names.
@@ -101,7 +106,7 @@ pub(crate) fn once_serving(
     let (db, driver) = (db.clone(), Arc::clone(node.driver()));
     runtime.spawn(async move {
         while driver.serving().is_none() && driver.failed().is_none() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(SERVING_POLL).await;
         }
         if driver.serving().is_none() {
             return;
