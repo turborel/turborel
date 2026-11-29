@@ -20,8 +20,9 @@ mod sliding;
 use std::slice;
 
 use self::sliding::Sliding;
-use super::frame::{Bounds, EMPTY, Partition, Ranges};
+use super::frame::{Bounds, Partition, Ranges};
 use super::reader::Reader;
+use super::states::{self, Tree};
 use crate::error::Result;
 use crate::exec::broken;
 use crate::exec::work::{Bag, Work};
@@ -30,22 +31,6 @@ use crate::lexer::kw;
 use crate::logical::AggCall;
 use crate::spill::norm_row;
 use crate::value::Value;
-
-/// The bytes a node of a tree of states takes in memory beyond its state,
-/// near enough.
-const NODE_BYTES: usize = size_of::<Option<Node>>();
-
-/// The most levels a tree of states over a partition has, one more than
-/// the bits of a place.
-const MOST_LEVELS: usize = 65;
-
-/// A node of a tree of states, the state of the rows below it, and
-/// whether any of their arguments was null, left out.
-#[derive(Clone)]
-struct Node {
-    state: Vec<u8>,
-    nulls: bool,
-}
 
 /// A set function over each row's frame in a partition.
 pub(in crate::exec) struct Framed<'a> {
@@ -62,8 +47,8 @@ enum Way {
     /// One accumulator fed the rows up to the frame's end, and how many it
     /// was fed, the nulls it left out, and the values it took if DISTINCT.
     Growing { acc: Box<dyn Accumulator>, fed: usize, nulls: bool, seen: Option<Box<Bag>>, reader: Reader },
-    /// A tree of states, its leaves from `size` on.
-    Tree { nodes: Vec<Option<Node>>, size: usize },
+    /// A tree of states.
+    Tree(Tree),
     /// Each frame fed to a new accumulator.
     Each(Reader),
     /// COUNT(DISTINCT ...) of the values of the last frame's rows counted.
@@ -97,7 +82,7 @@ impl<'a> Framed<'a> {
             Way::Sliding(Box::new(Sliding::new(work)))
         } else {
             match tree(call, slot, part, bytes)? {
-                Some((nodes, size)) => Way::Tree { nodes, size },
+                Some(tree) => Way::Tree(tree),
                 None => Way::Each(Reader::default()),
             }
         };
@@ -130,7 +115,7 @@ impl<'a> Framed<'a> {
                 }
                 (acc.finish()?, *nulls)
             }
-            Way::Tree { nodes, size } => merged(call, (nodes, *size), &frame)?,
+            Way::Tree(tree) => tree.merged(call, &frame)?,
             Way::Each(reader) => each(call, slot, (reader, part), &frame)?,
             Way::Sliding(sliding) => sliding.value((call, slot), &frame, part)?,
         };
@@ -199,100 +184,19 @@ fn each(call: &AggCall, slot: usize, (reader, part): (&mut Reader, &mut Partitio
     Ok((acc.finish()?, nulls))
 }
 
-/// A tree of the states of `call` over `part`, its argument at `slot`, its
-/// leaves from the returned size on, a power of two, each of one row, and
-/// each node before them the merge of its two children, none of no rows.
-/// None if its state cannot be written, or the tree passes `bytes`.
-fn tree(call: &AggCall, slot: usize, part: &mut Partition, bytes: usize) -> Result<Option<(Vec<Option<Node>>, usize)>> {
-    if !fresh(call).write_state(&mut Vec::new()) {
-        return Ok(None);
-    }
-    let size = part.len.checked_next_power_of_two().ok_or_else(|| broken("a partition too large for a tree of states"))?;
-    let Some(mut held) = NODE_BYTES.checked_mul(size.saturating_mul(2)).filter(|&b| b <= bytes) else { return Ok(None) };
-    let mut nodes: Vec<Option<Node>> = vec![None; size.saturating_mul(2)];
-    let mut reader = Reader::default();
-    for place in 0..part.len {
-        let (mut acc, mut nulls) = (fresh(call), false);
+/// A tree of the states of `call` over `part`, its argument at `slot`,
+/// each leaf's of one row (`states.rs`). None if its state cannot be
+/// written, or the tree passes `bytes`.
+fn tree(call: &AggCall, slot: usize, part: &mut Partition, bytes: usize) -> Result<Option<Tree>> {
+    let (len, mut reader) = (part.len, Reader::default());
+    states::tree(call, len, bytes, &mut |acc, place| {
         let row = reader.get(&mut part.keys, place)?;
+        let mut nulls = false;
         if admitted(call, slot, &row.values)? {
-            take(acc.as_mut(), argument(call, slot, &row.values)?, (&mut nulls, None))?;
+            take(acc, argument(call, slot, &row.values)?, (&mut nulls, None))?;
         }
-        let node = written(acc.as_ref(), nulls)?;
-        held = held.saturating_add(node.state.len());
-        if held > bytes {
-            return Ok(None);
-        }
-        let leaf = nodes.get_mut(size.saturating_add(place)).ok_or_else(|| broken("a tree of states has no leaf of a row"))?;
-        *leaf = Some(node);
-    }
-    for at in (1..size).rev() {
-        let children =
-            (nodes.get(at.saturating_mul(2)).cloned().flatten(), nodes.get(at.saturating_mul(2).saturating_add(1)).cloned().flatten());
-        let node = joined(call, children)?;
-        held = held.saturating_add(node.as_ref().map_or(0, |n| n.state.len()));
-        if held > bytes {
-            return Ok(None);
-        }
-        let parent = nodes.get_mut(at).ok_or_else(|| broken("a tree of states has no node of its place"))?;
-        *parent = node;
-    }
-    Ok(Some((nodes, size)))
-}
-
-/// The state of `acc`, which left out a null if `nulls`.
-fn written(acc: &dyn Accumulator, nulls: bool) -> Result<Node> {
-    let mut state = Vec::new();
-    if !acc.write_state(&mut state) {
-        return Err(broken("a set function's state was written once and not again"));
-    }
-    Ok(Node { state, nulls })
-}
-
-/// The node of two children, first then second, of `call`, the merge of
-/// their states.
-fn joined(call: &AggCall, children: (Option<Node>, Option<Node>)) -> Result<Option<Node>> {
-    match children {
-        (None, None) => Ok(None),
-        (Some(one), None) | (None, Some(one)) => Ok(Some(one)),
-        (Some(first), Some(second)) => {
-            let mut acc = fresh(call);
-            acc.merge(&first.state)?;
-            acc.merge(&second.state)?;
-            written(acc.as_ref(), first.nulls || second.nulls).map(Some)
-        }
-    }
-}
-
-/// The value of `call` over the ranges of `frame`, of the tree `nodes`
-/// whose leaves are from `size` on, the states covering each range merged
-/// first to last into a new accumulator, and whether it left out a null.
-fn merged(call: &AggCall, (nodes, size): (&[Option<Node>], usize), frame: &Ranges) -> Result<(Value, bool)> {
-    let (mut acc, mut nulls) = (fresh(call), false);
-    for &(from, to) in frame.iter().filter(|r| **r != EMPTY) {
-        let mut take = |at: usize| -> Result<()> {
-            if let Some(node) = nodes.get(at).ok_or_else(|| broken("a tree of states has no node of its place"))? {
-                acc.merge(&node.state)?;
-                nulls |= node.nulls;
-            }
-            Ok(())
-        };
-        let (mut low, mut high) = (from.saturating_add(size), to.saturating_add(size));
-        let (mut later, mut count) = ([0_usize; MOST_LEVELS], 0_usize);
-        while low < high {
-            if low & 1 == 1 {
-                take(low)?;
-                low = low.saturating_add(1);
-            }
-            if high & 1 == 1 {
-                high = high.saturating_sub(1);
-                *later.get_mut(count).ok_or_else(|| broken("a tree of states deeper than a place has bits"))? = high;
-                count = count.saturating_add(1);
-            }
-            (low, high) = (low >> 1_u32, high >> 1_u32);
-        }
-        later.get(..count).unwrap_or_default().iter().rev().try_for_each(|&at| take(at))?;
-    }
-    Ok((acc.finish()?, nulls))
+        Ok(nulls)
+    })
 }
 
 // Unit tests of each way a set function's frames are computed against a new
