@@ -425,6 +425,33 @@ impl Body<'_> {
         }
     }
 
+    /// \[DESIGN\] (RULES.md D1430) Of runs, or one value, the rows at
+    /// positions `from` to `to` whose value `keeps` pushed to `kept`, their
+    /// places among them past `base`, a run's value or the one value tested
+    /// once (`Runs::kept_of`): whether it keeps its values so, none if they
+    /// are not there. Of another encoding, nothing is pushed.
+    pub(super) fn kept_ending(
+        &self,
+        (from, to): (usize, usize),
+        keeps: &dyn Fn(i64) -> bool,
+        (kept, base): (&mut Vec<u32>, u32),
+        unpacked: &mut Unpacked,
+    ) -> Option<bool> {
+        match self {
+            Body::Runs(runs) => runs.kept_of((from, to), keeps, (kept, base), unpacked).map(|()| true),
+            Body::Constant { field } => {
+                let rows = u32::try_from(to.checked_sub(from)?).ok()?;
+                if keeps(words::constant(field)?) {
+                    kept.extend(base..base.checked_add(rows)?);
+                }
+                Some(true)
+            }
+            Body::Frame { .. } | Body::Alp(_) | Body::Dictionary { .. } | Body::Fixed { .. } | Body::Varying { .. } | Body::Fsst(_) => {
+                Some(false)
+            }
+        }
+    }
+
     /// The entry of the `n`th value of a dictionary.
     fn code(&self, n: usize) -> Option<u16> {
         let Body::Dictionary { bits, codes, .. } = self else { return None };

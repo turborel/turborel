@@ -19,7 +19,7 @@ mod lengths;
 mod positions;
 mod truths;
 
-pub use lengths::{lane_of_run, octets_at};
+pub use lengths::{lane_kept, lane_of_run, octets_at};
 pub use positions::{column_at, datetimes_at, floats_at, ints_at, texts_at, values_at};
 pub use truths::{bools, bools_at};
 
