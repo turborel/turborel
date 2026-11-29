@@ -1,13 +1,11 @@
 //! \[DESIGN\] The current snapshot of a database's definitions, as a
 //! statement takes it (RULES.md D780). The snapshot is published under a
-//! lock and counted; each session keeps a copy of its own of the last one
-//! it took, with that count, and takes it again only once the count has
-//! moved. A statement of a session then reads one shared word, written
-//! only as the definitions change, and writes to no line another session's
-//! statement writes: neither the lock's count of readers nor the shared
-//! snapshot's count of references, which every statement of every session
-//! changed twice, so that at eight threads each statement waited on lines
-//! moving between cores.
+//! lock and counted. Each session keeps its own copy of the last one it
+//! took, with that count, and takes it again only once the count has
+//! moved. A statement then reads one shared word, written only as the
+//! definitions change. It writes no cache line another session's statement
+//! writes, neither the lock's count of readers nor the shared snapshot's
+//! count of references.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -22,8 +20,12 @@ pub(in crate::db) type Own = Option<(u64, Arc<State>)>;
 
 impl Database {
     /// The current snapshot of the definitions, for one statement or
-    /// cursor: SQLCODE -910 if the database is closed or a thread panicked
-    /// publishing one, SQLSTATE 38T11 if a host plug-in stopped the node.
+    /// cursor.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed or a thread panicked
+    /// publishing one. SQLSTATE 38T11 if a host plug-in stopped the node.
     pub(crate) fn snapshot(&self) -> Result<Arc<State>> {
         crate::db::hosted::running(self.snapshot_unstopped()?)
     }
@@ -34,8 +36,8 @@ impl Database {
         Ok(Arc::clone(&*read(&self.0.current)?))
     }
 
-    /// `snapshot`, of a session whose own copy is `own`: that copy if no
-    /// snapshot was published since it was taken, else a copy of the
+    /// `snapshot`, of a session whose own copy is `own`. It is that copy if
+    /// no snapshot was published since it was taken, or else a copy of the
     /// current one, kept in its place. The count is read before the
     /// snapshot, and moved after one is published, so a copy is never
     /// counted newer than it is.
@@ -52,9 +54,9 @@ impl Database {
         crate::db::hosted::running(copy)
     }
 
-    /// \[DESIGN\] How many snapshots have been published: moved by every
-    /// change of the definitions, of its users too, so what was read of a
-    /// snapshot taken after the count was this still holds while it is.
+    /// \[DESIGN\] How many snapshots have been published. Every change of
+    /// the definitions moves it, and so does every change of the users. So
+    /// what was read of a snapshot taken at this count holds while it stays.
     pub fn publications(&self) -> u64 {
         self.0.publications.load(Ordering::Acquire)
     }

@@ -5,9 +5,9 @@ use std::thread;
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D27: if a thread panicked while publishing
-/// a snapshot, every call reports SQLCODE -910 (the definitions cannot be
-/// trusted), and a failed call does not leave its session marked busy.
+/// Verifies: [DESIGN] RULES.md D27. If a thread panicked while publishing
+/// a snapshot, every call reports SQLCODE -910, as the definitions cannot
+/// be trusted, and a failed call does not leave its session marked busy.
 #[test]
 fn a_poisoned_snapshot_is_reported() {
     let db = Database::new();
@@ -24,7 +24,7 @@ fn a_poisoned_snapshot_is_reported() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D780: a session's statements take its own
+/// Verifies: [DESIGN] RULES.md D780. A session's statements take its own
 /// copy of the snapshot, taking no count of the one published, until a
 /// change of definitions is published, which its next statement sees.
 /// MC/DC of keeping its copy, none taken against one taken at this count

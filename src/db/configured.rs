@@ -1,9 +1,9 @@
-//! \[DESIGN\] RULES.md D36: the plug-ins of every kind as they declare the
-//! database's settings and are told their values, through one hook
-//! (`Configurable`): each declares its own under its name as it is
-//! registered, and is told the values then, after each change, and once
-//! the database is opened, its values replayed. Told from a snapshot, no
-//! lock held, so none calls back to read them (RULES.md R-ERR-4).
+//! \[DESIGN\] RULES.md D36. Plug-ins of every kind declare the database's
+//! settings and are told their values through one hook (`Configurable`).
+//! Each declares its own under its name as it is registered. It is told
+//! the values then, after each change, and once the database is opened
+//! and its values replayed. The values are told from a snapshot, so no
+//! lock is held while a plug-in is called (RULES.md R-ERR-4).
 
 use super::{Database, State};
 use crate::error::Result;
@@ -57,8 +57,8 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if a setting is not under its name, or its default is
-    /// not of its kind; if called back from a plug-in.
+    /// SQLCODE -910 if a setting is not under its name, if its default is
+    /// not of its kind, or if called back from a plug-in.
     pub(super) fn declare_plugin(&self, name: &str, hook: Option<&dyn Configurable>) -> Result<()> {
         match hook {
             Some(hook) => self.change(|st| st.declare_plugin(name, Some(hook))),

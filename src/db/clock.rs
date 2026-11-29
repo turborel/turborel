@@ -1,6 +1,7 @@
 //! \[DESIGN\] The clock and time zone of a statement's datetimes [ISO/IEC
-//! 9075:1992 §4.5.1, §6.8]: the clock the database reads (`clock.rs`), and
-//! the instant and displacement a statement is bound with.
+//! 9075:1992 §4.5.1, §6.8]. It holds the clock the database reads
+//! (`clock.rs`), and the instant and displacement a statement is bound
+//! with.
 
 use std::sync::Arc;
 
@@ -13,8 +14,9 @@ use crate::value::datetime::{Now, parse_displacement, utc_of_unix};
 
 impl Database {
     /// \[DESIGN\] Sets the clock CURRENT_DATE, CURRENT_TIME and
-    /// CURRENT_TIMESTAMP read, for the statements that begin after it; its
-    /// settings declared and told it (`Configurable`, RULES.md D36).
+    /// CURRENT_TIMESTAMP read, for the statements that begin after it. The
+    /// clock's settings are declared, and their values told to it
+    /// (`Configurable`, RULES.md D36).
     ///
     /// # Errors
     ///
@@ -33,8 +35,8 @@ impl Database {
 
 impl State {
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1] What a statement begun now,
-    /// under the settings `own` sets, is bound with: the clock's instant,
-    /// and the time zone displacement SESSION.TIME_ZONE gives.
+    /// under the settings `own` sets, is bound with. That is the clock's
+    /// instant, and the time zone displacement SESSION.TIME_ZONE gives.
     pub(crate) fn now(&self, own: &Own) -> Now {
         let zone =
             if let Value::Char(s) = self.settings.effective(SESSION_TIME_ZONE, own).0 { parse_displacement(s).unwrap_or(0) } else { 0 };

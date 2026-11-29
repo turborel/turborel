@@ -1,6 +1,7 @@
-//! \[DESIGN\] A cursor's specification compiled: bound, optimized and
-//! planned, to run or to be shown, as EXPLAIN shows it; and, of one its
-//! text makes updatable, the one table it reads [X3.135-1986 §8.3 SR4b].
+//! \[DESIGN\] A cursor's specification compiled. It is bound, optimized and
+//! planned, to run or to be shown as EXPLAIN shows it. For a cursor its
+//! text makes updatable, the one table it reads is found too
+//! [X3.135-1986 §8.3 SR4b].
 
 mod located;
 
@@ -17,12 +18,14 @@ use crate::params::Params;
 use crate::physical::{PhysicalPlanner, Plan, Seen};
 use crate::value::Value;
 
-/// A cursor's specification bound and planned: its columns, its bound plan
-/// shown, if compiled to be shown, the optimizer's trace, and its plans.
+/// A cursor's specification bound and planned. It holds its columns, its
+/// bound plan as text if compiled to be shown, the optimizer's trace, and
+/// its plans.
 pub(super) struct Compiled {
     pub(super) columns: Vec<OutColumn>,
-    /// [ISO/IEC 9075-2:2023 §4.27] Of a statement compiled to be shown or
-    /// described, the key of its rows; none of one compiled to run.
+    /// [ISO/IEC 9075-2:2023 §4.27] The key of its rows, for a statement
+    /// compiled to be shown or described. It is `None` for one compiled to
+    /// run.
     pub(super) key: Option<DescribedKey>,
     pub(super) bound: String,
     pub(super) trace: Vec<&'static str>,
@@ -42,8 +45,8 @@ pub(super) fn plan_seen((st, seen): (&State, &Seen), logical: LogicalPlan) -> (L
 }
 
 /// As `plan`, of a plan whose rows are a table's, read with their ids to
-/// change them: its subqueries left nested and its functions invoked, so
-/// the plan stays an access to that table (RULES.md D318).
+/// change them. Its subqueries are left nested and its functions invoked,
+/// not inlined, so the plan stays an access to that table (RULES.md D318).
 pub(super) fn plan_rows(st: &State, logical: LogicalPlan) -> (LogicalPlan, Vec<&'static str>, Plan) {
     rows_seen((st, &Seen::default()), logical)
 }
@@ -56,14 +59,14 @@ fn rows_seen((st, seen): (&State, &Seen), logical: LogicalPlan) -> (LogicalPlan,
     (optimized, trace, physical)
 }
 
-/// As `plan_rows`, of the object rows of a searched UPDATE or DELETE:
-/// a subquery of existence, or a compared one of one row at most, may
-/// be a semi join, whose rows are the table's alone, each once, so the
-/// table's index is probed from a few values (RULES.md D775). A plan that
-/// is no table access is planned again of the table's scan located, so
-/// each row is followed by its id (`compiled/located.rs`); one that cannot
-/// be, as `plan_rows` plans it. A subquery's outer references to a
-/// routine's variables are replaced by their slots first (`fixed_outer`).
+/// As `plan_rows`, of the object rows of a searched UPDATE or DELETE. Here
+/// a subquery may become a semi join, which keeps the table's rows alone,
+/// so the table's index can be probed from a few values (RULES.md D775).
+/// A plan that is no table access is planned again with the table's scan
+/// located, so each row is followed by its id (`compiled/located.rs`). If
+/// it cannot be located, it is planned as `plan_rows` plans it. A
+/// subquery's outer references to a routine's variables are replaced by
+/// their slots first (`fixed_outer`).
 pub(super) fn plan_written(st: &State, logical: LogicalPlan) -> (LogicalPlan, Vec<&'static str>, Plan) {
     written_seen((st, &Seen::default()), logical)
 }
@@ -87,8 +90,8 @@ pub(super) fn written_seen((st, seen): (&State, &Seen), logical: LogicalPlan) ->
 }
 
 /// As `plan_written`, its paths chosen by `values` and its `?`s left
-/// slots, as `plan_slotted` plans a query (RULES.md D422), a probe taking
-/// an expression of them that can raise too (D793).
+/// slots, as `plan_slotted` plans a query (RULES.md D422). A probe may take
+/// an expression of the slots that can raise (RULES.md D793).
 pub(super) fn plan_written_slotted((st, seen): (&State, &Seen), logical: LogicalPlan, values: &[Value]) -> Plan {
     let logical = fixed_outer(logical);
     let (optimized, _) = plugged::optimize((st, seen), logical.clone(), (None, WRITTEN_ACCESS_OFF));
@@ -105,8 +108,8 @@ pub(super) fn plan_written_slotted((st, seen): (&State, &Seen), logical: Logical
 const ROW_ACCESS_OFF: &[&str] = &[SEMI_JOINS, MARK_JOINS, UNNEST_SUBQUERIES, INLINE_FUNCTIONS];
 
 /// The rules the object rows of a searched UPDATE or DELETE are planned
-/// without: those of `ROW_ACCESS_OFF` but the semi joins, which keep the
-/// table's rows alone.
+/// without. They are those of `ROW_ACCESS_OFF` but the semi joins, which
+/// keep the table's rows alone.
 const WRITTEN_ACCESS_OFF: &[&str] = &[MARK_JOINS, UNNEST_SUBQUERIES, INLINE_FUNCTIONS];
 
 /// As `plan`, an extension's optimizer rule skipped raising its warning
@@ -115,8 +118,8 @@ pub(super) fn plan_heard(st: &State, logical: LogicalPlan, heard: Option<&Warnin
     planned((st, &Seen::default()), logical, PhysicalPlanner::new(st), heard)
 }
 
-/// As `plan`, of a prepared statement's plan with its slots: its paths
-/// chosen by `values`, one execution's, its probes holding the slots, so
+/// As `plan`, of a prepared statement's plan with its slots. Its paths are
+/// chosen by `values`, one execution's, and its probes hold the slots, so
 /// that another execution may fill them (`physical/kept.rs`). The
 /// statement sees its tables' statistics as `seen`, as it saw them
 /// planning with its values (RULES.md D1089).
@@ -124,7 +127,7 @@ pub(super) fn plan_slotted((st, seen): (&State, &Seen), logical: LogicalPlan, va
     planned((st, seen), logical, PhysicalPlanner::slotted(st, values), None).2
 }
 
-/// As `plan`, to show: each operator of the physical plan described, as
+/// As `plan`, to show. Each operator of the physical plan is described, as
 /// EXPLAIN shows it (`physical/shown.rs`).
 fn described(st: &State, logical: LogicalPlan) -> (LogicalPlan, Vec<&'static str>, Plan) {
     planned((st, &Seen::default()), logical, PhysicalPlanner::describing(st), None)
@@ -140,16 +143,17 @@ fn planned(
     heard: Option<&Warnings>,
 ) -> (LogicalPlan, Vec<&'static str>, Plan) {
     let (optimized, trace) = plugged::optimize((st, seen), logical, (heard, &[]));
-    // [DESIGN] the parts worth running in parallel marked (RULES.md D291),
-    // then predicate transfer over the chains outside them (RULES.md D665).
+    // [DESIGN] The parts worth running in parallel are marked (RULES.md
+    // D291), then predicate transfer is planned over the chains outside
+    // them (RULES.md D665).
     let physical = planner.plan_seeing(&optimized, Some(seen));
     let physical = crate::physical::transferred(st, seen, crate::physical::parallel(st, seen, physical));
     (optimized, trace, physical)
 }
 
 impl Session {
-    /// `spec` compiled to be shown, as EXPLAIN shows it: its plan as bound
-    /// as text, and each operator of its physical plan described.
+    /// `spec` compiled to be shown, as EXPLAIN shows it. It holds its plan
+    /// as bound, as text, and each operator of its physical plan described.
     pub(super) fn compile(&self, st: &State, spec: &CursorSpecification, params: &Params) -> Result<Compiled> {
         let (columns, logical) = self.cursor_bound(st, spec, params, None)?;
         let bound = logical.explain();
@@ -160,9 +164,10 @@ impl Session {
 
     /// [X3.135-1986 §8.3 SR4b; ISO/IEC 9075:1992 §13.1 SR5, §7.9 SR12] The
     /// compiled specification of a cursor its text makes updatable, and
-    /// the one table it reads, unless a subquery of its WHERE clause reads
-    /// that table too \[SR12d\], or a column of it has no counterpart in
-    /// that table [ISO/IEC 9075-2:2023 §7.16 SR25c]: then it is read-only.
+    /// the one table it reads. It is `None`, and the cursor read-only, if a
+    /// subquery of its WHERE clause reads that table too \[SR12d\], or a
+    /// column of it has no counterpart in that table [ISO/IEC 9075-2:2023
+    /// §7.16 SR25c].
     pub(super) fn updatable_plan(
         &self,
         st: &State,
@@ -171,14 +176,15 @@ impl Session {
         keeping: Option<&Keeping<'_>>,
     ) -> Result<Option<Updating>> {
         let (columns, logical) = self.cursor_bound(st, spec, params, keeping)?;
-        // [ISO/IEC 9075-2:2023 §4.17.9] a typed table read with its proper
-        // subtables: each member's rows read by a plan of its own, the
-        // table's own first, as the cursor's.
+        // [ISO/IEC 9075-2:2023 §4.17.9] A typed table is read with its
+        // proper subtables. Each member's rows are read by a plan of its
+        // own, the table's own first, as the cursor's.
         let members = family_in(st, &logical).unwrap_or_default();
         let mut others: Vec<LogicalPlan> = (1..members.len()).map(|k| member_plan(logical.clone(), &members, k)).collect();
         let logical = if members.is_empty() { logical } else { member_plan(logical, &members, 0) };
-        // [EXTENSION] a partitioned table read with its partitions, each by
-        // a plan of its own, its own holding no row (RULES.md D156).
+        // [EXTENSION] A partitioned table is read with its partitions, each
+        // by a plan of its own. The table itself holds no row (RULES.md
+        // D156).
         let tree = super::partitions::partition_members(st, &logical).filter(|_| members.is_empty());
         let members = match tree.as_ref().and_then(|t| t.split_first()) {
             Some((table, leaves)) => {
@@ -190,9 +196,9 @@ impl Session {
         let (optimized, trace, physical) = plan_rows(st, logical);
         let c = Compiled { columns, key: None, bound: String::new(), trace, optimized, physical };
         let Some(table) = only_table(&c.optimized) else { return Ok(None) };
-        // [ISO/IEC 9075-2:2023 §7.16 SR25c] every result column has a
-        // counterpart in the table: not an outer reference, nor an SQL
-        // parameter's or variable's column [SR17c].
+        // [ISO/IEC 9075-2:2023 §7.16 SR25c] Every result column has a
+        // counterpart in the table. None is an outer reference, nor an SQL
+        // parameter's or variable's column \[SR17c\].
         if c.columns.iter().any(|col| col.origin.is_none()) {
             return Ok(None);
         }
@@ -216,9 +222,9 @@ fn only_table(optimized: &LogicalPlan) -> Option<QualifiedName> {
     Some(table.clone())
 }
 
-/// The compiled specification of an updatable cursor, and what it reads:
-/// its one table, by `compiled`'s plan; and of a typed table read with its
-/// proper subtables, each subtable, by a plan of its own.
+/// The compiled specification of an updatable cursor, and what it reads.
+/// That is its one table, by `compiled`'s plan, and, for a typed or
+/// partitioned table, each subtable or partition by a plan of its own.
 pub(super) struct Updating {
     pub(super) compiled: Compiled,
     pub(super) table: QualifiedName,

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075:1992 §17.6 GR2, §17.19, §17.20] A positioned DELETE or
-//! UPDATE prepared: the cursor its `<cursor name>` names, a dynamic
-//! cursor's or an extended one's, found as it is prepared; and, if it
-//! names no table, the table of that cursor's specification.
+//! UPDATE prepared. The cursor its `<cursor name>` names, a dynamic
+//! cursor's or an extended one's, is found as it is prepared. If it names
+//! no table, the table of that cursor's specification is found too.
 
 use super::statements::not_prepared;
 use super::{Name, dynamic_error};
@@ -17,10 +17,10 @@ use crate::settings::FUNCTION_CALLS;
 
 /// Where the table of a cursor's specification is found.
 enum Specification {
-    /// Of an updatable cursor open: the table it changes.
+    /// The table an open updatable cursor changes.
     Open(QualifiedName),
-    /// Else its `<cursor specification>`'s text: the statement prepared for
-    /// it, or as it was declared.
+    /// Otherwise its `<cursor specification>`'s text. That is the statement
+    /// prepared for it, or the text it was declared with.
     Text(String),
 }
 
@@ -31,20 +31,21 @@ fn written(named: QualifiedName) -> TableName {
 
 impl Session {
     /// [ISO/IEC 9075:1992 §17.6 GR2, §17.11 GR2, §17.19 SR1, §17.20 SR1]
-    /// Of a statement being prepared, made of `tokens`, a positioned DELETE
-    /// or UPDATE: the cursor its `<cursor name>` names; and, if it names no
-    /// table, the table of that cursor's specification.
+    /// For a statement being prepared, made of `tokens`, that is a
+    /// positioned DELETE or UPDATE, the cursor its `<cursor name>` names.
+    /// If it names no table, also the table of that cursor's specification.
+    ///
+    /// \[DESIGN\] Prepared by the API (`by`), one that names its table and
+    /// names no cursor there is is taken. Its cursor is found as it runs, as
+    /// it was before SQL text prepared statements (RULES.md D58).
     ///
     /// # Errors
     ///
     /// SQLSTATE 34000 if no cursor of the name is declared or allocated
-    /// \[GR2b\]; 3C000 if more than one is \[GR2a\]; of one that names no
-    /// table, 26000 if the cursor's statement is not prepared, SQLCODE -103
-    /// if its specification reads no updatable table [§17.19 SR2, §13.6
-    /// SR3]. \[DESIGN\] Prepared by the API, `by`, one that names its table
-    /// and no cursor of whose name is there is taken, its cursor found as
-    /// it runs, as it was before SQL text prepared statements (RULES.md
-    /// D58).
+    /// \[GR2b\]. SQLSTATE 3C000 if more than one is \[GR2a\]. For one that
+    /// names no table, SQLSTATE 26000 if the cursor's statement is not
+    /// prepared, and SQLCODE -103 if its specification reads no updatable
+    /// table \[§17.19 SR2, §13.6 SR3\].
     pub(in crate::db) fn positioned_reference(
         &self,
         st: &State,
@@ -83,9 +84,13 @@ impl Session {
         Ok((Some(key), Some(written(named))))
     }
 
-    /// [ISO/IEC 9075:1992 §17.6 GR2] The one cursor of the name `name`, one
-    /// declared or allocated of either scope, and where its specification's
-    /// table is found, if its statement is prepared.
+    /// [ISO/IEC 9075:1992 §17.6 GR2] The one cursor of the name `name`,
+    /// declared or allocated, of no scope or of either. Also where its
+    /// specification's table is found, if its statement is prepared.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 34000 if there is none, and 3C000 if there is more than one.
     fn dynamic_cursor_named(&self, name: &str) -> Result<(Name, Result<Specification>)> {
         let inner = self.inner.borrow();
         let found: Vec<(Name, Result<Specification>)> = [None, Some(Scope::Local), Some(Scope::Global)]
