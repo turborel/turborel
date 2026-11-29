@@ -121,6 +121,10 @@ impl Read for Encrypted {
 
 impl Write for Encrypted {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        // Nothing written is no session's to take, and is no block.
+        if buf.is_empty() {
+            return Ok(0);
+        }
         let (io, session) = self.0.get_mut();
         let below = io.direct().ok_or_else(not_direct)?;
         pushed(session, below)?;
@@ -282,5 +286,15 @@ mod tests {
         // way the read fails.
         let kind = direct.read(&mut [0_u8; 4]).unwrap_err().kind();
         assert!(matches!(kind, ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset), "{kind:?}");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D230. A write of nothing to a stream TLS
+    /// secures takes nothing, at once, as `Write` asks. Regression test
+    /// (R-TEST-7). It failed as a stream that would block.
+    #[test]
+    fn a_write_of_nothing_takes_nothing() {
+        let (_runtime, mut server, _client) = secured("tls-direct-empty");
+        let direct = server.direct().unwrap();
+        assert_eq!(direct.write(&[]).unwrap(), 0);
     }
 }
