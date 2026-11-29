@@ -29,13 +29,12 @@
 use std::sync::Arc;
 
 use super::encoded::{Body, between};
+use super::fsst::PAD;
 use super::packed::{dense, get, unpack_words};
 use super::{BITS, Chunk, WORD, bit_of, read_word};
 use crate::kernels::Kernels;
 use crate::storage::{Coded, Mask, Texts};
 
-/// The octet a CHARACTER string is padded with as it is read, a space.
-const PAD: u8 = b' ';
 /// The bits of an octet that tell whether it goes on with a character of
 /// UTF-8, and what they are of one that does (RFC 3629 §3).
 const CONTINUES: (u8, u8) = (0xC0, 0x80);

@@ -24,6 +24,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::encoded::FSST;
+use super::fsst::PAD;
 use super::group::{Column, Filter, Group, Pages, Seal, Zone};
 use super::imprints::{held_in, parts_of};
 use super::padding;
@@ -42,8 +43,6 @@ const SAMPLE: usize = 4096;
 /// frequent. Each takes two codes, its own and the one below it, so the
 /// rest keep at least half of them.
 const MOST_POINTS: usize = 64;
-/// The byte a string is padded with as it is compared, a space.
-const PAD: u8 = b' ';
 
 /// \[DESIGN\] The order of the texts `a` and `b`, each padded with spaces
 /// to the other's length, as `compare_strings` orders them. UTF-8 orders

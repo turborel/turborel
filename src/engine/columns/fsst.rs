@@ -411,8 +411,9 @@ impl Symbols {
     }
 }
 
-/// The byte a string is padded with as it is compared, a space.
-const PAD: u8 = b' ';
+/// The byte a string is padded with as it is compared, and a CHARACTER
+/// string as it is read, a space.
+pub(super) const PAD: u8 = b' ';
 
 /// A table of symbols as a chunk holds it. It is its group's, which the
 /// chunk's zone gives (RULES.md D1342). Or it is its own, read of its
