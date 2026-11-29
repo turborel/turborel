@@ -4,7 +4,13 @@
 //! ISO/IEC 9075-2:2023 §9.28 GR9a's newlines.
 
 /// The last code point.
-const LAST: u32 = 0x10_FFFF;
+pub(super) const LAST: u32 = 0x10_FFFF;
+
+/// The last character before the surrogates, which are no characters.
+pub(super) const BEFORE_SURROGATES: u32 = 0xD7FF;
+
+/// The first character after them.
+pub(super) const AFTER_SURROGATES: u32 = 0xE000;
 
 /// [UTS #18 RL1.6] The characters a newline sequence is made of, alone
 /// each one: LF, VT, FF, CR, NEL, LINE SEPARATOR and PARAGRAPH SEPARATOR.

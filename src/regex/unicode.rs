@@ -9,7 +9,7 @@
 //! normalized name lies in the names; the names, ASCII; and pairs of case
 //! variants [F&O 3.1 §5.6.2], sorted.
 
-use super::class::CharSet;
+use super::class::{CharSet, LAST};
 use crate::error::{Code, Result, SqlError};
 
 /// The table, generated, and no source to review (RULES.md D3).
@@ -28,8 +28,6 @@ const NAME_BYTES: usize = 1;
 const PAIR_BYTES: usize = 8;
 /// The bytes of each number in a record or the header.
 const PART_BYTES: usize = 4;
-/// The last code point.
-const LAST: u32 = 0x10_FFFF;
 
 /// The General Categories [Unicode 13.0 §4.5], in the order the table
 /// numbers them (`xtask/src/unicode/regex.rs`).

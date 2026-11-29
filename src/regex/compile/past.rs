@@ -16,16 +16,10 @@
 //! step.
 
 use super::Inst;
-use crate::regex::class::CharSet;
+use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 
 /// The first character past ASCII.
 const FIRST_PAST: u32 = 0x80;
-
-/// The last character before the surrogates, which are no characters.
-const BEFORE_SURROGATES: u32 = 0xD7FF;
-
-/// The first character after them.
-const AFTER_SURROGATES: u32 = 0xE000;
 
 /// Of each instruction of `insts`, whether it matches every character
 /// past ASCII, if each that matches a character by what it is matches
@@ -59,7 +53,7 @@ fn every(inst: &Inst) -> Option<bool> {
 /// Whether `set` holds every character past ASCII, false if it holds
 /// none of them, and none if it holds some alone.
 fn of_set(set: &CharSet) -> Option<bool> {
-    let past = CharSet::of(vec![(FIRST_PAST, BEFORE_SURROGATES), (AFTER_SURROGATES, u32::from(char::MAX))]);
+    let past = CharSet::of(vec![(FIRST_PAST, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]);
     if past.apart(set) {
         return Some(false);
     }

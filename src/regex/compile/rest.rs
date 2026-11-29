@@ -7,11 +7,8 @@
 //! matcher that goes back need not walk them (`regex/bounded.rs`).
 
 use super::Inst;
-use crate::regex::class::CharSet;
+use crate::regex::class::{CharSet, LAST};
 use crate::regex::text::Lines;
-
-/// The last code point.
-const LAST: u32 = 0x10_FFFF;
 
 /// The loop of `insts` that takes the rest of any text, if they have one.
 /// It is given as its first instruction and the one after it, which the
