@@ -38,7 +38,7 @@ impl Focus {
 }
 
 /// The collations of a database, made once.
-pub fn known() -> &'static Collations {
+fn known() -> &'static Collations {
     static KNOWN: OnceLock<Collations> = OnceLock::new();
     KNOWN.get_or_init(collations)
 }
