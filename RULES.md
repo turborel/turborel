@@ -12459,69 +12459,76 @@ enough for its statistics to be gathered again (`db/prepared/plans.rs`).
 
 #### D440. A commit is one store in a status table, and its versions are stamped after its locks are released
 
-The row store stamped each changed row with its commit timestamp, a tree
-read and a tree write per row, after the sync of the commit record and
-before the transaction's locks were released. A hot row, such as an order
-entry's warehouse, stayed owned through all of it.
+Stamping each changed row with its commit timestamp costs a tree read
+and a tree write per row. Done after the sync of the commit record and
+before the transaction's locks are released, it would keep a hot row,
+such as a warehouse's, owned through all of it.
 
-Each store now keeps the statuses of its writing transactions
+So each store keeps the statuses of its writing transactions
 (`engine/rows/mvcc/status.rs`), a fixed array of slots read without a
-lock. A transaction claims its slot before its first version is written.
-Commit stores the commit timestamp there. That one store makes every
-version it wrote committed for every reader and writer of the store, and
-the garbage is filed without touching the tree. The versions are stamped
-once the locks are released, still inside the checkpoint gate
-(`TableStorage::settle`). A writer that replaces a version not yet stamped
-appends it to the undo store stamped, so only a row's newest version is
-ever unstamped. A stamp replaces an entry only as it read it, and starts
-at the leaf the row's write left it in (D843).
+lock. A transaction claims its slot before its first version is
+written. Commit stores the commit timestamp there. That one store makes
+every version it wrote committed for every reader and writer of the
+store, and the garbage is filed without touching the tree.
+
+The versions are stamped once the locks are released, still inside the
+checkpoint gate (`TableStorage::settle`). A writer that replaces a
+version not yet stamped appends it to the undo store stamped, so only a
+row's newest version is ever unstamped. A stamp replaces an entry only
+as it read it, and starts at the leaf the row's write left it in (D843).
 
 The semantics hold for these reasons.
 
-- Before the store every version of the transaction reads as open, which
-  only the transaction sees. After it, all read as committed at its
-  timestamp. The stable timestamp passes the commit only after the store,
-  as before, so no snapshot sees part of a commit.
-- A reader at a snapshot gets the same answer from a slot as from a stamp.
-- A rollback forgets the slot. Its versions read as open either way, and
-  are taken out as before. Savepoints are unchanged.
-- A slot is claimed again only once no transaction can hold a version it
-  read before the stamping. Its mark is the latest snapshot any
-  transaction joined a table of the store at once the stamping ended, and
-  never before the commit timestamp. A horizon past the mark finds every
-  such transaction ended, and the commit's phase 2 done in every table.
-  Only a read outside any transaction can meet a forgotten transaction. It
-  reads the version as open, as it did when a stamp was written after its
-  read.
-- The stamping ends before the gate opens, so a checkpoint's image holds
-  stamps, or the versions of open transactions, which recovery resolves
-  by the log as before. A version that cannot be stamped is stamped by a
+- Before the store every version of the transaction reads as open,
+  which only the transaction sees. After it, all read as committed at
+  its timestamp. The stable timestamp passes the commit only after the
+  store, so no snapshot sees part of a commit.
+- A reader at a snapshot gets the same answer from a slot as from a
+  stamp.
+- A rollback forgets the slot. Its versions read as open either way,
+  and are taken out as any rolled back version is. Savepoints are
+  untouched by the slots.
+- A slot is claimed again only once no transaction can hold a version
+  it read before the stamping. Its mark is the latest snapshot any
+  transaction joined a table of the store at once the stamping ended,
+  and never before the commit timestamp. A horizon past the mark finds
+  every such transaction ended, and the commit's phase 2 done in every
+  table. Only a read outside any transaction can meet a forgotten
+  transaction. It reads the version as open, as it would if a stamp
+  were written after its read.
+- The stamping ends before the gate opens. So a checkpoint's image
+  holds stamps, or the versions of open transactions, which recovery
+  resolves by the log. A version that cannot be stamped is stamped by a
   later collection, and its slot is kept until then.
 - Constraints, triggers, history tables, replication, DDL and recovery
-  read versions only through who made them, so they are unchanged.
+  read versions only through who made them, so the slots do not touch
+  them.
 
-#### D441. A commit releases its locks before its sync; snapshots read at the durable timestamp, and replies wait for what they rest on
+#### D441. A commit releases its locks before its sync, snapshots read at the durable timestamp, and replies wait for what they rest on
 
-A commit held its locks through the sync of its commit record. The next
-writer of a hot row waited for the whole sync, so a row took one commit
-per sync.
+A commit that held its locks through the sync of its commit record
+would make the next writer of a hot row wait for the whole sync, so a
+row would take one commit per sync.
 
-A commit now writes its commit record, makes its changes committed in
+So a commit writes its commit record, makes its changes committed in
 every engine, releases its locks and stamps its versions, and only then
 syncs the record (`txn/end.rs`). The clock keeps a second watermark
 beside the stable timestamp, the durable timestamp, below which every
 commit has ended and has its record synced or needs no sync
-(`txn/clock.rs`). Snapshots are taken at it, and the horizon is
-bounded by it. A commit returns once the durable timestamp reaches it.
+(`txn/clock.rs`). Snapshots are taken at it, and the horizon is bounded
+by it. A commit returns once the durable timestamp reaches it.
 
-A transaction can learn of a commit past its snapshot in a few places.
-These are a READ COMMITTED write over a newer committed version, a
-uniqueness or referential check of the newest state, and a refusal
-(SQLCODE -911) that a newer commit caused, at a write or at commit.
-Each marks the commit it met (`Txn::depend`). No statement result, cursor
-or commit outcome reaches the session until the durable timestamp covers
-that mark (`txn/durable.rs`). A failed sync halts the durable timestamp,
-so every such wait ends with SQLCODE -922.
+A transaction can learn of a commit past its snapshot in these places:
+
+- a READ COMMITTED write over a newer committed version;
+- a uniqueness or referential check of the newest state;
+- a refusal (SQLCODE -911) that a newer commit caused, at a write or at
+  commit.
+
+Each marks the commit it met (`Txn::depend`, `txn/durable.rs`). No
+statement result, cursor or commit outcome reaches the session until the
+durable timestamp covers that mark. A failed sync halts the durable
+timestamp, so every such wait ends with SQLCODE -922.
 
 The semantics hold for these reasons.
 
@@ -12531,100 +12538,106 @@ The semantics hold for these reasons.
   snapshot holds is a prefix recovery keeps.
 - What a transaction reads past its snapshot is never told before it is
   durable. A write over such a version, or a check against it, puts the
-  transaction's own commit record after that commit's in the log, so a
+  transaction's own commit record after that commit's in the log. So a
   crash that loses that commit loses this one too, and recovery undoes
   both. Until the commit is durable nothing of the dependent reaches its
   client.
 - Locks guard writers against writers. A writer released early writes
-  over committed versions, as it did after the sync before. Every
-  isolation level's rules on what a transaction reads are those of its
-  snapshot, so they are unchanged (anomaly matrix in
+  over committed versions, as it would after the sync. Every isolation
+  level's rules on what a transaction reads are those of its snapshot,
+  so they hold as they would with the locks held (anomaly matrix in
   `test/integration/isolation_anomalies.rs`).
-- A failed sync leaves the commit in doubt as before. It never becomes
-  durable, so no snapshot counts it. A transaction that read past its
-  snapshot into it is told -922, and the database takes no change after
-  the failure, so none of them commits.
+- A failed sync leaves the commit in doubt. It never becomes durable,
+  so no snapshot counts it. A transaction that read past its snapshot
+  into it is told -922, and the database takes no change after the
+  failure, so none of them commits.
 - Its own session's next snapshot counts the commit, since the commit
   returns only once the durable timestamp reaches it.
 - A checkpoint's image holds the commits the gate let finish, stamped.
-  The checkpoint syncs its own record, and every commit record before it
-  with it, so its image claims nothing the log could lose.
-- A statement whose completion its caller tells only as the
-  transaction ends does not wait for what it rests on, as its
-  transaction's end waits for it, after its locks are released (D850).
+  The checkpoint syncs its own record, and every commit record before
+  it with it, so its image claims nothing the log could lose.
+- A statement whose completion its caller tells only as the transaction
+  ends does not wait for what it rests on, as its transaction's end
+  waits for it, after its locks are released (D850).
 - A commit with LOG.COMMIT_SYNC OFF, a commit that logged nothing and a
-  refused commit count as durable as they end, as they did when they
-  returned.
+  refused commit count as durable as they end.
 
 #### D442. Row waits queue on the writer's own end in order, and shared table locks are held in stripes
 
-A row's second writer waited on its table's lock, which the first held
-shared to its end. Every release of the lock woke every waiter of the
-table, and they raced for the row. Every writer of a hot table also took
-the lock's one list of holders twice.
+A row's second writer that waited on its table's lock, held shared by
+the first to its end, would be woken by every release of the lock with
+every other waiter of the table, and they would race for the row. Every
+writer of a hot table would also take the lock's one list of holders
+twice.
 
-Each open transaction now has an end of its own (`txn/row_waits.rs`).
-A writer that meets a row another open transaction changed takes a
-ticket on that transaction's end and waits. When it ends, the waiters go
-on one at a time in ticket order, each once the one before has tried its
-write again. A shared hold of a table's lock is taken in one of sixteen
-stripes, chosen by the transaction's id, while no exclusive request
+So each open transaction has an end of its own (`txn/row_waits.rs`). A
+writer that meets a row another open transaction changed takes a ticket
+on that transaction's end and waits. When it ends, the waiters go on one
+at a time in ticket order, each once the one before has tried its write
+again.
+
+A shared hold of a table's lock is taken in one of sixteen stripes
+(`STRIPES`), chosen by the transaction's id, while no exclusive request
 blocks them (`txn/locks/fast.rs`). An exclusive request marks the lock
 blocked under its holders' lock, then waits for the stripes to hold no
 one else.
 
 The semantics hold for these reasons.
 
-- A waiter goes on only once the writer it waited for has ended, as
-  before, and then writes as D28 and D29 say. The order among waiters
-  changes only which of them writes first, which no isolation level
-  fixes.
+- A waiter goes on only once the writer it waited for has ended, and
+  then writes as D28 and D29 say. The order among waiters decides only
+  which of them writes first, which no isolation level fixes.
 - Every row wait is in the graph of who waits for whom, as a lock wait
-  is, so a cycle through row waits and lock waits is refused at once. An
-  exclusive request names the stripes' holders in the graph too.
+  is, so a cycle through row waits and lock waits is refused at once.
+  An exclusive request names the stripes' holders in the graph too.
 - A shared request reads the blocked mark under its stripe's lock, and
   the exclusive request reads the stripes after setting the mark. So
-  either the shared request takes the slow path, or the exclusive request
-  sees its hold and waits for it. No shared and exclusive hold are ever
-  granted together.
-- A waiter that gives up, cancelled or timed out, gives up its ticket, so
-  the waiters behind it are not held.
+  either the shared request takes the slow path, or the exclusive
+  request sees its hold and waits for it. No shared and exclusive hold
+  are ever granted together.
+- A waiter that gives up, cancelled or timed out, gives up its ticket,
+  so the waiters behind it are not held.
+
 #### D590. A checkpoint captures its pages copy on write, writers held only while it notes them
 
-A checkpoint shut the gate, so no writer ran, while the row store copied,
-encoded and checksummed every dirty page into memory, then sealed it as
-the batch to commit: a pause of every writer as long as that work, which
-grew with the pool and came more often as throughput rose. The shut
-keeps its meaning, a point with no change half done, but now does only
-work in proportion to the frames. It marks each dirty page owed to the
-checkpoint and clean, writes the few that cannot be captured later and
-the pager's free list into the batch held, and seals it
-(`BufferPool::capture`, `ShadowFileSystem::seal_capturing`).
+A checkpoint shuts the gate, a point with no change half done. Copying,
+encoding and checksumming every dirty page into memory while it is shut
+would pause every writer as long as that work, which grows with the
+pool. So the shut does only work in proportion to the frames. It marks
+each dirty page owed to the checkpoint and clean, writes the few that
+cannot be captured later and the pager's free list into the batch held,
+and seals it (`BufferPool::capture`, `ShadowFileSystem::seal_capturing`).
 
 Writers then go on, and each page owed is taken once, as it was at the
-shut, by whoever reaches it first. A writer latching it for writing
-copies it first, under the latch it takes anyway; a free copies it too;
-an eviction captures it, the page kept mapped meanwhile as a dirty one
-is while written back, which a reader's miss may do during the shut,
-so the capture is set up before the first page is owed; and the
-checkpoint walks the pages owed and
-captures each still owed under its read latch, then each copy
-(`disk/buffer/pool/capture.rs`). A capture is written into the sealed
-batch, appended to its side file (D1139), newer than its blocks and older than anything
-written since, so a read finds it only where nothing newer was written
+shut, by whoever reaches it first (`disk/buffer/pool/capture.rs`):
+
+- A writer latching it for writing copies it first, under the latch it
+  takes anyway.
+- A free copies it too.
+- An eviction captures it, the page kept mapped meanwhile as a dirty
+  one is while written back. A reader's miss may evict during the shut,
+  so the capture is set up before the first page is owed.
+- The checkpoint walks the pages owed and captures each still owed
+  under its read latch, then each copy.
+
+A capture is written into the sealed batch, appended to its side file
+(D1139), newer than its blocks and older than anything written since.
+So a read finds it only where nothing newer was written
 (`DiskFile::write_captured_at`). A capture changes nothing a write in
 flight writes over or a read waits for (D472), so it waits for none, and
-holds the file's lock while it appends its block.
-The walk waits for evictions capturing
-before the batch is committed. This is the two versions of Ren et al.
-2016's CALC at the grain of a page, where the frame's latch gives the
-exclusion. The copies writers and frees make are bounded by the pages
-written during one walk; the captures themselves are on disk.
+holds the file's lock while it appends its block. The walk waits for
+evictions capturing before the batch is committed.
 
-A page is owed only if capturing it needs no other page: its content
+This is the two versions of CALC (Ren et al., "Low-Overhead
+Asynchronous Checkpointing in Main-Memory Database Systems", SIGMOD
+2016) at the grain of a page, where the frame's latch gives the
+exclusion. The copies writers and frees make are bounded by the pages
+written during one walk, and the captures themselves are on disk.
+
+A page is owed only if capturing it needs no other page. Its content
 fits in it, and it is known to have no overflow pages, as every page
 allocated is (`disk/pager/captured.rs`). A capture then allocates and
-frees nothing, so the free list recorded at the shut stays true of the
+frees nothing. So the free list recorded at the shut stays true of the
 image whatever writers allocate and free meanwhile, and the pager's
 knowledge of a page's overflow, which is of the page as written since,
 is left alone. It encodes through the pipeline of the shut, so a page
@@ -12636,36 +12649,38 @@ committed, and no checkpoint is taken until the database is opened
 again and recovered from its last checkpoint and its log. Meanwhile the
 pool loses nothing, as a page whose capture failed is dirty again and
 the batch is still read. A capture given up before its seal leaves
-every page owed dirty again. A
-checkpoint that fails after its seal and before its walk, as when its
-log cannot be synced, has its walk ended and its batch committed by the
-next, before that one holds anything, so at most one batch is sealed.
+every page owed dirty again. A checkpoint may fail after its seal and
+before its walk, as when its log cannot be synced. The next checkpoint
+then ends its walk and commits its batch before it holds anything, so
+at most one batch is sealed.
 
 #### D591. A page read or written shares no lock or counter with every other I/O of its file
 
-Two things every page read did wrote a cache line every other thread's
-reads wrote too. The pager checked that the page was allocated under the
-free list's lock, and the file manager stamped the file's last use from
-one counter shared by every file. Under many threads these lines moved
-from core to core on each read.
+A page read must know the page is allocated, and the file manager
+stamps the file's last use. Done under the free list's lock and from one
+counter shared by every file, each read would write a cache line every
+other thread's reads write too, and under many threads the line would
+move from core to core on each read.
 
-The pager now keeps a bit for each page in use, set as pages are
+So the pager keeps a bit for each page in use, set as pages are
 allocated and cleared as they are freed, under the free list's lock so
-it says what the list says, and a read or write checks the bit with no
-lock (`disk/pager/in_use.rs`). The bits are in chunks that double in
-size, made as their first page is allocated, so a file of any size has a
-few. A page the list takes for its own record is in use; a free run set
-aside while the file is cut stays free, as it is. The file manager
-stamps a use by the monotonic clock, each thread's stamps rising, with
-no write any other file shares; the least recently used file is still
-the one closed first, a tie going to the file opened first. The count was
-not split into stripes by thread, summed when read, as the hits of the
-pool are (`disk/buffer/hits.rs`): a sum orders nothing, and a stripe's
-count says only how often its threads used files, not which file one
-used last, so eviction would lose its order. The pager also cuts the
-page it read to its body in place instead of copying it, so a miss,
-reading into the buffer of the page it evicts (D474), copies the page
-once.
+it says what the list says. A read or write checks the bit with no lock
+(`disk/pager/in_use.rs`). The bits are in chunks that double in size,
+made as their first page is allocated, so a file of any size has a
+few. A page the list takes for its own record is in use. A free run set
+aside while the file is cut stays free, as it is.
+
+The file manager stamps a use by the monotonic clock, each thread's
+stamps rising, with no write any other file shares. The least recently
+used file is still the one closed first, a tie going to the file opened
+first. The count is not split into stripes by thread and summed when
+read, as the hits of the pool are (`disk/buffer/hits.rs`). A sum orders
+nothing, and a stripe's count says only how often its threads used
+files, not which file one used last, so eviction would lose its order.
+
+The pager also cuts the page it read to its body in place instead of
+copying it. So a miss, reading into the buffer of the page it evicts
+(D474), copies the page once.
 
 #### D473. The maintenance job gathers a table's statistics only once a plan has read them since its last pass
 
