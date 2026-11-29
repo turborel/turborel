@@ -259,9 +259,9 @@ fn a_period_keeps_its_columns_11_23_11_26() {
 /// SYSTEM_TIME, so no constraint of such a table could be dropped.
 #[test]
 fn a_constraint_of_a_versioned_table_is_dropped_11_26() {
-    let db = database();
+    let db = schema_a();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE LEDGER (ID INTEGER, AMOUNT INTEGER CONSTRAINT POSITIVE CHECK (AMOUNT > 0), \
