@@ -31,9 +31,8 @@ mod not_null;
 pub(in crate::db) mod periods;
 mod referenced;
 
-/// A FOREIGN KEY of a table, described but not yet resolved. It holds its
-/// name, the positions of its referencing columns, what it references, and
-/// where it is written.
+/// A FOREIGN KEY of a table, described but not yet resolved, and where it
+/// is written.
 pub(in crate::db) struct Pending {
     pub(super) name: QualifiedName,
     columns: Vec<usize>,
@@ -62,9 +61,8 @@ pub(in crate::db) enum Within {
     Declared,
 }
 
-/// The constraints of a table being described. It holds the table's name
-/// and columns, the constraint names taken, and what has been described so
-/// far.
+/// The constraints of a table being described, with the names they have
+/// taken.
 pub(in crate::db) struct Described<'a> {
     pub(super) table: &'a QualifiedName,
     pub(super) columns: &'a [crate::catalog::ColumnDesc],

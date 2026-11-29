@@ -107,9 +107,8 @@ pub(super) struct Effects<'a> {
     /// statement in a catalog with triggers, and the session that executes
     /// the triggers they activate (`db/triggers/fire.rs`).
     pub(super) triggered: Option<super::triggers::Triggered<'a>>,
-    /// The session of a session's statement. It runs a function that
-    /// possibly modifies SQL-data that the statement's values invoke
-    /// (`routines::Hosted`).
+    /// The statement's session, which runs a function that possibly
+    /// modifies SQL-data its values invoke (`routines::Hosted`).
     pub(super) host: Option<&'a super::Session>,
     /// [ISO/IEC 9075-2:2023 §7.6 GR5] Where a delta table's statement records
     /// its rows (`db/delta.rs`).
@@ -200,9 +199,8 @@ pub(super) enum Check {
     /// NOT NULL, a CHECK without a subquery, or a FOREIGN KEY, of row `id`
     /// of `table`.
     Row { table: QualifiedName, constraint: QualifiedName, id: RowId },
-    /// UNIQUE or PRIMARY KEY, of row `id` of `table`. The rows of one
-    /// constraint come one after another and are checked together
-    /// (`KeyCheck`).
+    /// UNIQUE or PRIMARY KEY, of row `id` of `table`. One constraint's
+    /// rows come in a run and are checked together (`KeyCheck`).
     Unique { table: QualifiedName, constraint: QualifiedName, id: RowId },
     /// A CHECK with a subquery, over all of `table`.
     Table { table: QualifiedName, constraint: QualifiedName },

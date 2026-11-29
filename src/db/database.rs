@@ -489,9 +489,8 @@ impl Database {
     /// commit point (RULES.md D25). The log is told LOG.DURABILITY
     /// (`Log::set_durability`) now and at each change, and its settings are
     /// declared and told it (`Configurable`). By default there is no log
-    /// and nothing is logged, as engines keeping nothing between runs need
-    /// none. A `MemoryLog` keeps every record until truncated. Open
-    /// transactions keep their log.
+    /// and nothing is logged. A `MemoryLog` keeps every record until
+    /// truncated. Open transactions keep their log.
     ///
     /// # Errors
     ///
@@ -529,10 +528,8 @@ impl Database {
 
     /// \[DESIGN\] Repairs `table`, "AUTH.TABLE", damaged by a failed undo
     /// (RULES.md D19). If only its index entries could not be put back, its
-    /// rows are as they should be. Its indexes are then built from them
-    /// again under its exclusive lock, so no transaction writes it
-    /// meanwhile, and it takes statements again. A table not damaged needs
-    /// nothing.
+    /// rows are sound. Its indexes are built again from them under its
+    /// exclusive lock, and it then takes statements again.
     ///
     /// # Errors
     ///
