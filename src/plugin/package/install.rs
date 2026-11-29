@@ -76,6 +76,7 @@ pub fn install_file(file: &Path, dirs: &Directories, crypto: &dyn PackageCrypto,
 /// SQLSTATE 38T08 if its signature does not verify or one required is
 /// not there; 38T07 if the version is installed already with other
 /// files; 38T05 if `dirs` names none; the manifest's errors; of writing.
+/// SQLCODE -915 if the digests of a version installed cannot be read.
 pub fn install_package(
     package: &Package,
     dirs: &Directories,
@@ -92,8 +93,7 @@ pub fn install_package(
     let target = root.join(&manifest.name).join(version.to_string());
     let digests = digests_text(package);
     if target.exists() {
-        let theirs = std::fs::read_to_string(target.join(DIGESTS_FILE)).unwrap_or_default();
-        if theirs != digests {
+        if installed_digests(&target)? != digests {
             return Err(changed(&format!("{} is installed already, with other files", target.display())));
         }
         if how == Installed::Explicit {
@@ -109,6 +109,18 @@ pub fn install_package(
         let _ = std::fs::remove_dir_all(&staging);
     }
     written.map(|()| target)
+}
+
+/// The digests file of the version installed in `target`, empty if it
+/// has none, as a directory no package made.
+///
+/// # Errors
+///
+/// SQLCODE -915 if it is there but cannot be read.
+fn installed_digests(target: &Path) -> Result<String> {
+    let file = target.join(DIGESTS_FILE);
+    std::fs::read_to_string(&file)
+        .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(String::new()) } else { Err(read_error(&file, &e)) })
 }
 
 /// Writes `package`'s entries, its digests and its state into `into`.

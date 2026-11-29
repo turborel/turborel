@@ -81,3 +81,20 @@ fn a_changed_digests_file_is_refused() {
     assert_eq!(verify_installed(&dir, &Toy, &open).unwrap(), None);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// Verifies: [EXTENSION] RULES.md D173, R-TEST-7. Installing a version
+/// installed already whose digests file cannot be read is an I/O error
+/// (SQLCODE -915). Before, the error was dropped and it was refused as
+/// installed with other files (38T07).
+#[test]
+fn an_unreadable_digests_file_is_an_io_error() {
+    let (root, package) = project("install-unreadable");
+    let dirs = Directories::parse(&root.join("plugins").display().to_string());
+    let open = trust(&[], false);
+    let dir = install_package(&package, &dirs, (&Toy, &open), Installed::Explicit).unwrap();
+    std::fs::remove_file(dir.join(DIGESTS_FILE)).unwrap();
+    std::fs::create_dir(dir.join(DIGESTS_FILE)).unwrap();
+    let again = install_package(&package, &dirs, (&Toy, &open), Installed::Explicit).unwrap_err();
+    assert_eq!(again.code, Code::Io, "{}", again.msg);
+    std::fs::remove_dir_all(&root).unwrap();
+}
