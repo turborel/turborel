@@ -1098,240 +1098,292 @@ anyway.
 
 A WHERE or HAVING conjunct that can raise an error is evaluated on every
 row or group the clause covers, whatever the access path or rewrite. When
-several rows or conjuncts would raise, the statement raises the first the
-plan meets, which may differ by plan. One of them is raised under every
-plan.
+several rows or conjuncts would raise, the statement raises the first one
+the plan meets, and that may differ by plan. One of them is raised under
+every plan.
 
-The standard leaves no room to skip an operand. §5.18 GR2 defines AND only
-by its truth table, and §5.21 GR2 and §5.23 GR2 apply the condition to
-each row and group. The order isn't fixed, because §3.3.4.4 makes it
-implementation-dependent (Annex C item 5).
+The standard leaves no room to skip an operand. X3.135-1986 defines AND
+only by its truth table (§5.18 GR2), and applies the condition to each row
+(§5.21 GR2) and each group (§5.23 GR2). The order is not fixed, because
+ISO/IEC 9075:1992 §3.3.4.4 makes it implementation-dependent (Annex C
+item 5).
 
-The same holds for ON, which applies to every row of the operands' product
-[ISO/IEC 9075:1992 §7.5 GR1c]. Raising conjuncts over products and outer
-joins move onto their operand over a guard (`optimizer/raising.rs`,
-`optimizer/outer.rs`). The planner reads an operand's table below its
-guard (`physical/access/guarded.rs`): its conjuncts choose an index of
-any method as the table's own filter's would, which leaves out only rows
-of which no conjunct is true or raises, and stay over the product of the
-index's rows and the guard, so each is evaluated on the rows the index
-gives while the guard has a row, and on none while it has none. SUM and AVG judge only their final result, never a
-running sum, so row order can't decide an overflow [ISO/IEC 9075:1992 §6.5
-GR2b iv] (`functions/sum.rs`). The running sum is kept in 128 bits, and
-one past them is the limit -900 (D18).
+The same holds for ON, which applies to every row of the operands'
+product [ISO/IEC 9075:1992 §7.5 GR1c]. Raising conjuncts over products
+and outer joins move onto their operand over a guard
+(`optimizer/raising.rs`, `optimizer/outer.rs`). The planner reads such an
+operand's table below its guard (`physical/access/guarded.rs`).
 
-There are two exceptions. EXISTS stops at the first row its subquery's
-condition keeps, which §8.8 GR1 allows because that row decides the
-cardinality, and Annex C item 6 leaves an inessential part's exception
-implementation-dependent. Scalar and row subqueries stop at their second
-row, which makes them fail [§7.11 GR1]. IN, ANY, SOME and ALL read every
-subquery row, so they raise any of their errors.
+- The conjuncts choose an index of any method as the table's own filter's
+  would. That leaves out only rows of which no conjunct is true or raises.
+- The conjuncts stay over the product of the index's rows and the guard.
+  So each is evaluated on the rows the index gives while the guard has a
+  row, and on none while it has none.
+
+SUM and AVG judge only their final result, never a running sum, so the
+order of rows cannot decide an overflow [ISO/IEC 9075:1992 §6.5 GR2b iv]
+(`functions/sum.rs`). The running sum is kept in 128 bits, and a sum
+beyond them meets the limit -900 (D18).
+
+There are two exceptions, both from ISO/IEC 9075:1992.
+
+- EXISTS stops at the first row its subquery's condition keeps. §8.8 GR1
+  allows it, because that row decides the cardinality, and Annex C item 6
+  leaves the exception of an inessential part implementation-dependent.
+- Scalar and row subqueries stop at their second row, which makes them
+  fail [§7.11 GR1].
+
+IN, ANY, SOME and ALL read every subquery row, so they raise any error of
+theirs.
 
 #### D18. A limit the standard does not set is not a syntax error
 
-Valid SQL beyond an implementation limit (CONFORMANCE.md), or never (D32)
-or not yet implemented, gets SQLCODE -900 ("valid, but not processed"),
-not -103. -103 would falsely claim a broken Syntax Rule, and §3.4 requires
-conforming SQL to be processed.
+Valid SQL that is beyond an implementation limit (CONFORMANCE.md), will
+never be implemented (D32) or is not yet implemented gets SQLCODE -900
+("valid, but not processed"), not -103. -103 would falsely claim a broken
+Syntax Rule, and X3.135-1986 §3.4 requires conforming SQL to be
+processed.
 
-The parser reads the whole Format before refusing
-(`Parser::refuse_later`), so SQL breaking a Format still gets -102.
+The parser reads the whole Format before it refuses
+(`Parser::refuse_later`), so SQL that breaks a Format still gets -102.
 
 A numeric literal that no number type of turborel's holds is no such
 limit, since SQL:2023 makes a type that holds it a Syntax Rule (D970).
 
 #### D19. A failed undo damages its table
 
-The statement or ROLLBACK gets SQLCODE -914 naming each table and failure,
-and later statements on the table get -914, except DROP TABLE. With a
-statement that could not be undone, the transaction can only roll back
-(-913). `Database::damaged_tables` lists damaged tables.
+The statement or ROLLBACK gets SQLCODE -914, naming each table and
+failure. Later statements on the table get -914 too, except DROP TABLE.
+After a statement that could not be undone, the transaction can only roll
+back (-913). `Database::damaged_tables` lists the damaged tables.
 
 No checkpoint or clean close runs while a table is damaged, so the last
-checkpoint and the log keep what it should be. `Database::repair_table`
-rebuilds damaged indexes from the rows. Reopening recovers damaged rows,
-and a table kept nowhere can only be dropped. The memory budget never
-refuses an undo (D38).
+checkpoint and the log keep what the table should hold.
+`Database::repair_table` rebuilds damaged indexes from the rows. Reopening
+recovers damaged rows, and a table kept nowhere can only be dropped. The
+memory budget never refuses an undo (D38).
 
-A silently half-undone table would break §7.3 GR3b i and §8.9 GR1.
-Refusing the table instead hides a state no transaction produced, and the
-log can put it right.
+A table left half undone in silence would break X3.135-1986 §7.3 GR3b i
+and §8.9 GR1. Refusing the table instead hides a state that no
+transaction produced, and the log can put it right.
 
 #### D32. SQL-86, SQL-92 and SQL:2023 are one language
 
-ISO/IEC 9075:1992 extends X3.135-1986. The newer wins where they differ,
-and restrictions SQL-92 keeps only for Entry or Intermediate SQL are
-lifted. One consistent language serves programs better than a choice of
-dialects.
+ISO/IEC 9075:1992 extends X3.135-1986, and SQL:2023 extends both. Where
+they differ the newer wins, and the restrictions SQL-92 keeps only for
+Entry or Intermediate SQL are lifted. One consistent language serves
+programs better than a choice of dialects.
 
-SQL-92 and SQL:2023 are implemented side by side, each from its own text
-and never from memory or other products. Where SQL:2023 differs from
-SQL-92, it wins, as SQL-92 does over SQL-86. The texts are
-local and untracked, and cited as `[X3.135-1986 §…]`,
+Each edition is implemented from its own text, never from memory or from
+other products. They are cited as `[X3.135-1986 §…]`,
 `[ISO/IEC 9075:1992 §…]` and `[ISO/IEC 9075-2:2023 §…]`.
 
-The module language and embedded SQL are not claimed. Character sets other
-than the one there is, translations and leap seconds will never be
-implemented (CONFORMANCE.md). One character set keeps comparison, keys and
-storage simple. Collations don't need a second one (D60).
+The module language and embedded SQL are not claimed. Character sets
+other than the one there is, translations and leap seconds will never be
+implemented (CONFORMANCE.md). One character set keeps comparison, keys
+and storage simple, and collations do not need a second one (D60).
 
 #### D60. Collations are sort keys, and a collation never changes
 
-People sort and search text in their language, and expect `Bob` and `bob` to
-be one name, so scalar order alone isn't enough. A collation
-[ISO/IEC 9075-2:2023 §4.3.6] turns a string into a sort key, bytes that
-compare as the strings do. UCS_BASIC and SQL_TEXT are the order comparison
-always had. UNICODE is UCA 13.0, which UTS #10 maps to ISO/IEC 14651:2020, at
-the Shifted option and four levels. CASE_INSENSITIVE [EXTENSION] compares each
-character's simple case folding. CREATE COLLATION gives one of them another
-name or pad characteristic.
+People sort and search text in their language, and expect `Bob` and `bob`
+to be one name, so the order of code points alone is not enough. A
+collation [ISO/IEC 9075-2:2023 §4.3.6] turns a string into a sort key,
+bytes that compare as the strings do.
 
-The default stays as it was. A comparison by it is bare, so the optimizer,
-zones, Bloom filters and batches see nothing new. A comparison by another
-compares `Expr::SortKey`s, which are `Value::Binary`, so sorting, hashing and
-spilling need no change either. An index on a collated column holds sort keys
-as BINARY VARYING, its key from `IndexDesc::key_of` wherever a row or values
-become a key. Such an index covers no query, gives no order, and is told to an
-engine as reading every row, so MVCC may refuse more commits and never fewer.
-Storage stays in scalar order, and only bare comparisons reach it. GROUP BY,
-DISTINCT and UNION group by keys and show each group's first row. A hash join
-makes its keys columns of its operands (`physical/collated.rs`).
+- UCS_BASIC and SQL_TEXT compare code points.
+- UNICODE is UCA 13.0, which UTS #10 maps to ISO/IEC 14651:2020, at the
+  Shifted option and four levels.
+- CASE_INSENSITIVE [EXTENSION] compares each character's simple case
+  folding.
+- CREATE COLLATION gives one of them another name or pad characteristic.
 
-§9.15 decides the collation, from the statement's text (`binder/collation.rs`).
-It would refuse `C = 'x'` of any collated column, so a literal, parameter,
-CAST or USER yields to a column's, as SQL-92's Coercible did. A session
-collation applies to direct and prepared statements, as they are prepared, and
-never to views or constraints, which keep what they were defined with.
+A comparison by the default collation is bare, so the optimizer, zones,
+Bloom filters and batches see nothing of collations. A comparison by
+another collation compares `Expr::SortKey`s, which are `Value::Binary`, so
+sorting, hashing and spilling need nothing of their own either.
 
-A collation also gives a string's weights one level at a time
-(`level_weights`) and where a string may be cut so that no contraction
-or reordering spans the cut (`safe_cut`). Equality of character large
-objects under a collation compares them so, a chunk at a time, never
-making a sort key of a whole value (`value/collation/streaming.rs`, D79).
-A collation splits a string into collation units too (`units`), each
-weighed at each level as the whole string weighs it, for XQuery's
-substring matching (D106).
+An index on a collated column holds sort keys as BINARY VARYING. Its key
+comes from `IndexDesc::key_of` wherever a row or values become a key. Such
+an index covers no query and gives no order, and it is told to an engine
+as reading every row. So MVCC may refuse more commits, and never fewer.
+Storage stays in the order of code points, and only bare comparisons
+reach it. GROUP BY, DISTINCT and UNION group by the keys and show each
+group's first row. A hash join makes its keys columns of its operands
+(`physical/collated.rs`).
 
-UNICODE_<LOCALE> [EXTENSION] is UNICODE tailored by CLDR 38's rules, one for
-each collation type of each locale but those for search. UNICODE_SV puts `å`,
-`ä` and `ö` after `z`, UNICODE_EL puts Greek before Latin, and UNICODE_ZH
-orders ideographs by pinyin. A tailored letter has to fit between UNICODE's
-weights, so a tailoring's weights are 64 bits, UNICODE's in the upper half
-(`value/collation/tailored`). The Han orders tail tens of thousands of
-ideographs after one weight, which 16 bits could not count.
+§9.15 decides the collation from the statement's text
+(`binder/collation.rs`). Read strictly, it would refuse `C = 'x'` for any
+collated column C. So a literal, a parameter, a CAST or USER yields to a
+column's collation, as a Coercible operand does in SQL-92. A session
+collation applies to direct and prepared statements as they are prepared.
+It never applies to views or constraints, which keep the collation they
+were defined with.
 
-The rules tailor UNICODE itself rather than CLDR's root collation, which orders
-105 of its 24,412 characters otherwise, currency symbols, length marks and a
-few Cyrillic letters among them. `[reorder]` moves CLDR's script groups, laid
-over UNICODE's primaries as UTS #35 describes for allkeys.txt
-(`value/collation/reorder.rs`).
+A collation also gives these:
+
+- a string's weights one level at a time (`level_weights`);
+- where a string may be cut, so that no contraction or reordering spans
+  the cut (`safe_cut`);
+- a string's collation units, each weighed at each level as the whole
+  string weighs it, for XQuery's substring matching (`units`, D106).
+
+Equality of character large objects under a collation compares them a
+chunk at a time, and never makes a sort key of a whole value
+(`value/collation/streaming.rs`, D79).
+
+UNICODE_<LOCALE> [EXTENSION] is UNICODE tailored by CLDR 38's rules. There
+is one for each collation type of each locale, but for those for search.
+UNICODE_SV puts `å`, `ä` and `ö` after `z`, UNICODE_EL puts Greek before
+Latin, and UNICODE_ZH orders ideographs by pinyin. A tailored letter has
+to fit between UNICODE's weights, so a tailoring's weights are 64 bits,
+with UNICODE's in the upper half (`value/collation/tailored`). The Han
+orders put tens of thousands of ideographs after one weight, which 16
+bits could not count.
+
+The rules tailor UNICODE itself rather than CLDR's root collation. The
+root orders 105 of its 24,412 characters otherwise, among them currency
+symbols, length marks and a few Cyrillic letters. `[reorder]` moves CLDR's
+script groups, laid over UNICODE's primaries as UTS #35 describes for
+allkeys.txt (`value/collation/reorder.rs`).
 
 A collation's name fixes its behaviour. An index goes wrong when a library
-changes its order underneath it, so the table is in the tree, a new
-Unicode version is a new collation, and a database whose collation has another
-version does not open. Case folds come from that table, not the toolchain's.
+changes its order underneath it. So the table is in the tree, a new
+Unicode version is a new collation, and a database whose collation has
+another version does not open. Case folds come from that table, not from
+the toolchain's.
 
-DROP COLLATION reverts its columns to the default [§11.44 GR2], which reorders
-their indexes, so each table's rows are copied as ALTER TABLE copies them.
-REVOKE USAGE on it with CASCADE reverts the same way the columns and domains of
-the schemas it leaves without USAGE [ISO/IEC 9075-2:2023 §12.7 GR12n, GR12ad],
-and DROP SCHEMA with CASCADE those of other schemas of the collations it takes
-[§11.2 GR5]. A table whose foreign key references one reverted after it, or not
-reverted, is checked again, so a key holds by the collation its referenced
-columns end with. The reverts need no Access Rule, as the statements the
-standard effectively executes run without one, so a table of another owner is
-reverted too. A definition of a column or domain of a collation made holds the
-collation's name shared to its end, which a revert holds exclusive.
+DROP COLLATION reverts its columns to the default [§11.44 GR2]. That
+reorders their indexes, so each table's rows are copied as ALTER TABLE
+copies them. Other statements revert the same way.
+
+- REVOKE USAGE on a collation with CASCADE reverts the columns and domains
+  of the schemas it leaves without USAGE [§12.7 GR12n, GR12ad].
+- DROP SCHEMA with CASCADE reverts those of other schemas that use the
+  collations it drops [§11.2 GR5].
+
+A table whose foreign key references a column reverted after it, or not
+reverted, is checked again. So a key holds by the collation its
+referenced columns end with. The reverts need no Access Rule, since the
+statements the standard effectively executes run without one, so a table
+of another owner is reverted too. A definition of a column or domain of
+a collation holds the collation's name shared until it ends, and a
+revert holds it exclusive.
 
 #### D61. Regular expressions are XQuery's, by a matcher of our own
 
 LIKE_REGEX, OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and
 TRANSLATE_REGEX read a pattern as XQuery reads it
-[ISO/IEC 9075-2:2023 §9.28], so F&O 3.1 §5.6 and the grammar of XSD 1.1 Part
-2 Appendix G define what it matches, with the standard's changes for UTS #18's
-newlines [GR9a]. No library reads that dialect without changes, and D3 keeps
-one out anyway, so `src/regex.rs` reads, compiles and matches it.
+[ISO/IEC 9075-2:2023 §9.28]. So F&O 3.1 §5.6 and the grammar of XSD 1.1
+Part 2 Appendix G define what it matches, with the standard's changes for
+UTS #18's newlines [GR9a]. No library reads that dialect without changes,
+and D3 keeps one out anyway, so `src/regex.rs` reads, compiles and matches
+it.
 
-A pattern compiles to a program for a Pike VM, which runs every way at once
-and takes time linear in the string. A back-reference matches no automaton,
-so a program with one runs on a backtracker, which counts its steps and gives
-SQLCODE -900 past `MAX_STEPS` (D18) rather than run for ever. A program past
-`MAX_INSTRUCTIONS`, or groups nested past `MAX_NESTING`, is refused the same
-way. Categories, blocks and case variants come from Unicode 13.0, the version
-the collations have, in a table made by `cargo xtask unicode` (D3). Matching
-takes no account of a collation [F&O 3.1 §5.6.3], so a CASE_INSENSITIVE column
-needs the flag `i`.
+A pattern compiles to a program. A program with no back-reference runs in
+time linear in the string. It runs on `regex/bounded.rs` when the string
+is short enough, and on a Pike VM (`regex/pike.rs`), which runs every way
+at once, otherwise. A back-reference matches no automaton, so a program
+with one runs on a backtracker. The backtracker counts its steps and gives
+SQLCODE -900 past `MAX_STEPS` (D18) rather than run for ever. A program
+past `MAX_INSTRUCTIONS`, or groups nested past `MAX_NESTING`, is refused
+the same way.
 
-A constant pattern is compiled once for a statement. A pattern from a column
-or a parameter is compiled again each time it changes, which is Feature F847.
-So the binder makes each call its own function, keeping its last pattern, and
-none is registered. TRANSLATE_REGEX replaces as fn:replace does, matching the
-pattern again within each match [§9.29 GR9a].
+A search of one expression over text after text goes through a searcher,
+which keeps what each search uses again and an automaton of where matches
+end (D1188). Every matcher reads a text by position, and a character large
+object a chunk at a time, so what a search holds is bounded whatever the
+text's length.
+
+Categories, blocks and case variants come from Unicode 13.0, the version
+the collations have, in a table made by `cargo xtask unicode` (D3).
+Matching takes no account of a collation [F&O 3.1 §5.6.3], so a
+CASE_INSENSITIVE column needs the flag `i`.
+
+A constant pattern is compiled once for a statement. A pattern from a
+column or a parameter is compiled again each time it changes, which is
+Feature F847. So the binder makes each call its own function that keeps
+its last pattern, and none is registered. TRANSLATE_REGEX replaces as
+fn:replace does, matching the pattern again within each match
+[§9.29 GR9a].
 
 XQuery 1.0's fn:matches, fn:replace and fn:tokenize read a pattern in the
-dialect of XQuery 1.0 Functions and Operators §7.6.1 (`Regex::xquery`):
-a newline is a line feed alone, `\s` is XML Schema's, and there is no
-`(?:` and no flag `q`.
+dialect of XQuery 1.0 Functions and Operators §7.6.1 (`Regex::xquery`).
+There a newline is a line feed alone, `\s` is XML Schema's, and there is
+no `(?:` and no flag `q`.
 
 The pattern facet of XML Schema reads its patterns by the same parser
-(`Regex::schema`), in the dialect of XML Schema Part 2 Appendix F: a
-pattern matches a whole string, `^` and `$` are normal characters, `.` and
-`\s` are as XML Schema defines them, and there are no flags, reluctant
-quantifiers, groups that capture nothing or back-references.
+(`Regex::schema`), in the dialect of XML Schema Part 2 Appendix F.
+
+- A pattern matches a whole string.
+- `^` and `$` are normal characters.
+- `.` and `\s` are as XML Schema defines them.
+- There are no flags, reluctant quantifiers, groups that capture nothing
+  or back-references.
 
 #### D62. A sequence generator's place is logged apart from transactions
 
-A sequence generator's descriptor is a definition, made, changed and dropped
-in a transaction (D33). Its current base value is not, as no transaction
-controls it [ISO/IEC 9075-2:2023 §4.29.1], and a value given out is never
-given again. So the place is a counter in `db/sequences/counters.rs`, shared
-by every snapshot, keyed by the generator's name and an epoch its descriptor
-holds. CREATE SEQUENCE gives a new epoch, and so does ALTER with RESTART. The
-schema statement's record logs the epochs it gave, so a replay makes the same
-ones, and a descriptor rolled back never meets a counter of another's.
+A sequence generator's descriptor is a definition. It is made, changed
+and dropped in a transaction (D33). Its current base value is not, since
+no transaction controls it [ISO/IEC 9075-2:2023 §4.29.1], and a value
+given out is never given again.
 
-Before it gives out a value, a counter appends a record, of no transaction, of
-where to go on after a crash, and syncs it. The record reserves a block of
-values ahead, 32 at first, doubling up to 1024, so a long run of draws syncs
-rarely and a crash skips at most 1024 values. The log is a plug-in, so no lock
-is held across it (R-ERR-4). One draw reserves while the others wait.
+So the place is a counter in `db/sequences/counters.rs`, shared by every
+snapshot. It is keyed by the generator's name and an epoch that its
+descriptor holds. CREATE SEQUENCE gives a new epoch, and so does ALTER
+with RESTART. The schema statement's record logs the epochs it gave. So a
+replay makes the same ones, and a descriptor rolled back never meets
+another's counter.
 
-A checkpoint settles every counter. It records each base in the image, with
-the last epoch given, and drops what each reserved, so the next draw logs a
-record after the checkpoint's start. A block reserved across the settling is
-given up, as its record may be before the start. The image keeps a counter of
-a name no descriptor has, of a descriptor's own epoch, or of an epoch later
-than every descriptor's of its name, as an open transaction may yet commit it.
-A database opened forgets every counter no descriptor names. An identity
-column's generator is a descriptor here too (D63).
+Before it gives out a value, a counter appends a record of where to go on
+after a crash, and syncs it. The record belongs to no transaction. It
+reserves a block of values ahead, `FIRST_RESERVED` (32) at first and
+doubling up to `MOST_RESERVED` (1024). So a long run of draws syncs
+rarely, and a crash skips at most 1024 values. The log is a plug-in, so no
+lock is held across it (R-ERR-4). One draw reserves while the others
+wait.
+
+A checkpoint settles every counter. It records each base in the image,
+with the last epoch given, and drops what each counter reserved, so the
+next draw logs a record after the checkpoint's start. A block reserved
+across the settling is given up, since its record may lie before the
+start.
+
+The image keeps a counter whose name no descriptor has, or whose epoch is
+a descriptor's own, or is later than that of every descriptor of its
+name, since an open transaction may yet commit it. A database that opens
+forgets every counter that no descriptor names. An identity column's
+generator is a descriptor here too (D63).
 
 #### D63. Identity and generated columns are given their values as rows are written
 
-An identity column's sequence generator is part of its column's descriptor
-[ISO/IEC 9075-2:2023 §11.4 GR4], named as its table is. Its epoch and counter
-are a sequence generator's (D62). CREATE TABLE and ADD COLUMN give the epoch,
-and so does ALTER COLUMN with RESTART. The ALTER TABLE record logs the epochs
-it gave, as a schema statement's does. A user's sequence generator may share
-the table's name, so a checkpoint keeps each counter of a published
-generator's own epoch, whatever another of its name holds.
+An identity column's sequence generator is part of its column's
+descriptor [ISO/IEC 9075-2:2023 §11.4 GR4], and it is named as its table
+is. Its epoch and counter are a sequence generator's (D62). CREATE TABLE
+and ADD COLUMN give the epoch, and so does ALTER COLUMN with RESTART. The
+ALTER TABLE record logs the epochs it gave, as a schema statement's does.
+A user's sequence generator may share the table's name, so a checkpoint
+keeps each counter of a published generator's own epoch, whatever another
+of its name holds.
 
 A generated column's values are stored with the row. Each statement that
 writes a table binds its generation expressions once, from the text the
-descriptor keeps, and computes them of each row after its other values, the
-identity column's among them [§15.11 GR6a, §15.14 GR9]. Reads then need no
-expression, and indexes and constraints take the values as any column's. A
-column computed as it is read would save the space, but every read path
-would bind expressions, and the standard defines no such column.
+descriptor keeps. It computes them for each row after the row's other
+values, the identity column's among them [§15.11 GR6a, §15.14 GR9]. Reads
+then need no expression, and indexes and constraints take the values as
+they take any column's. A column computed as it is read would save the
+space, but every read path would then bind expressions, and the standard
+defines no such column.
 
-DROP COLUMN CASCADE of a column a generation expression references first
-drops those generated columns, each as an ALTER TABLE of its own, logged
-apart, so a replay takes the same steps (`db/generated.rs`). DROP DOMAIN,
-DROP COLLATION, DROP SCHEMA and REVOKE USAGE with CASCADE do the same for
-the generated columns whose expressions name a domain or collation they
-take away (`db/generated/named.rs`). The statement's own change then finds
-none, and refuses if it does. Dropping a column copies rows, which a
-change of definitions alone cannot, and an expression left naming what is
-gone would no longer bind.
+DROP COLUMN CASCADE of a column that a generation expression references
+first drops those generated columns. Each is dropped by an ALTER TABLE of
+its own, logged apart, so a replay takes the same steps
+(`db/generated.rs`). DROP DOMAIN, DROP COLLATION, DROP SCHEMA and REVOKE
+USAGE with CASCADE do the same for the generated columns whose
+expressions name a domain or collation that they take away
+(`db/generated/named.rs`). The statement's own change then finds none,
+and refuses if it does. Dropping a column copies rows, which a change of
+definitions alone cannot do, and an expression left naming what is gone
+would no longer bind.
 
 A generated column of ASYNC \[EXTENSION\] is not computed as its row is
 written. It is the null value until the queue after commit sets it to
@@ -1339,99 +1391,109 @@ DEFAULT (D103).
 
 #### D64. TRUNCATE TABLE replaces a table's storage
 
-TRUNCATE TABLE [ISO/IEC 9075-2:2023 §14.10] gives a persistent table a new
-generation of its storage, empty, as ALTER TABLE gives it one, with empty
-indexes (`db/alter/truncate.rs`). The change is staged with the
-transaction, logged as an ALTER TABLE record of a word no statement writes,
-and published at commit, so recovery makes it as it makes ALTER TABLE.
-RESTART IDENTITY restarts the identity column's generator in the same
-change, its epoch logged with it (D62). No row is deleted one by one,
-logged, or taken from an index, so the statement costs the same whatever
+TRUNCATE TABLE [ISO/IEC 9075-2:2023 §14.10] gives a persistent table a
+new, empty generation of its storage, with empty indexes, as ALTER TABLE
+gives it one (`db/alter/truncate.rs`). The change is staged with the
+transaction and logged as an ALTER TABLE record of a word no statement
+writes. It is published at commit, so recovery makes it as it makes ALTER
+TABLE. RESTART IDENTITY restarts the identity column's generator in the
+same change, with its epoch logged (D62). No row is deleted one by one,
+logged or taken from an index, so the statement costs the same whatever
 the table holds.
 
 The cost is concurrency. The table's exclusive lock is held to the end of
-the transaction, and a transaction that began before the truncation
-committed is refused at its next use of the table, as after ALTER TABLE
-[GR4, IA234]. The read that tells whether the table had a row is checked at
-commit at every isolation level, so a row committed after the snapshot
-fails the commit instead of going unseen. A temporary table's rows are each
-session's (D49), so the session's own are deleted as a DELETE deletes them.
+the transaction. A transaction that began before the truncation committed
+is refused at its next use of the table, as after ALTER TABLE
+[GR4, IA234]. The read that tells whether the table had a row is checked
+at commit at every isolation level. So a row committed after the snapshot
+fails the commit instead of going unseen. A temporary table's rows are
+each session's own (D49), so the statement deletes the session's rows as
+a DELETE deletes them.
 
-No row the statement did tells an assertion its change, and rows ALTER TABLE
-copies or checks are none added. So each CHECK with a subquery and each
-assertion that reads such a table is checked whole, and the totals an
-assertion keeps are put right as that check is made (D51,
-`db/integrity/rewritten.rs`).
+No row the statement removes tells an assertion of its change, and the
+rows ALTER TABLE copies or checks count as none added. So each CHECK with
+a subquery and each assertion that reads such a table is checked whole,
+and the totals an assertion keeps are put right as that check is made
+(D51, `db/integrity/rewritten.rs`).
 
 #### D65. LIKE and AS are found again from what they read
 
 A `<like clause>` and an `<as subquery clause>` stand for the column
 definitions of what they read [ISO/IEC 9075-2:2023 §11.3 SR9b, SR10]. The
-definition is logged as its text, as every schema statement's is (D33), and
-made again from it at commit and by recovery, which find the columns again
-(`db/contents.rs`). Logging the columns instead would need every type,
-collation and generation written back as text, plug-in types among them.
+definition is logged as its text, as every schema statement's is (D33).
+It is made again from that text at commit and by recovery, which find the
+columns again (`db/contents.rs`). Logging the columns instead would need
+every type, collation and generation written back as text, plug-in types
+among them.
 
-So what was read must read alike then. The table LIKE names, and the
-tables, views and sequence generators the query names, are held shared to
-the end of the transaction, so no other alters or drops one before the
-commit, and the log replays changes in the order they committed. Neither
-names a session's declared local temporary table, which no log keeps, but
-in a declared table's own definition, which none replays.
+So what was read must read the same then. The table that LIKE names, and
+the tables, views and sequence generators that the query names, are held
+shared to the end of the transaction. So no other transaction alters or
+drops one before the commit, and the log replays changes in the order
+they committed. Neither clause may name a session's declared local
+temporary table, which no log keeps, except in a declared table's own
+definition, which nothing replays.
 
 WITH DATA inserts the query's rows into the new table's storage before
 the definition is staged, as ALTER TABLE copies rows (D33), so a failure
 leaves no table. Its rows are logged before the definition, and recovery
-redoes them after it, by the table's name and generation. A `<schema
-definition>` run apart from a session has no transaction to insert in, so
-AS is refused in a CREATE SCHEMA.
+redoes them after it, by the table's name and generation. A
+`<schema definition>` run apart from a session has no transaction to
+insert in, so AS is refused in a CREATE SCHEMA.
 
 #### D66. A key of NULLS NOT DISTINCT holds its nulls in its index
 
-A constraint's index holds no key with a null, as no comparison with a null is true
-[X3.135-1986 §5.11 GR2], so a key of NULLS DISTINCT, the default, needs
-none to find its duplicates. A key of NULLS NOT DISTINCT [ISO/IEC
-9075-2:2023 §11.7] counts a null as a value, so its index holds every key,
-and a second null is found as a second value is: by the same probe of the
-same index at the statement's end, the same -911 for a row another
-transaction is changing, and the same entries logged and found again by
-recovery. Scanning for it instead would cost a read of the table each
-time.
+A constraint's index holds no key with a null, since no comparison with a
+null is true [X3.135-1986 §5.11 GR2]. So a key of NULLS DISTINCT, the
+default, needs no such key to find its duplicates.
+
+A key of NULLS NOT DISTINCT [ISO/IEC 9075-2:2023 §11.7] counts a null as a
+value, so its index holds every key. A second null is found as a second
+value is found.
+
+- The same probe of the same index finds it at the statement's end.
+- A row that another transaction is changing gives the same -911.
+- The same entries are logged and found again by recovery.
+
+Scanning for it instead would cost a read of the table each time.
 
 Whether an index holds nulls is decided in one place, from the table's
 constraints, and every path that adds or removes an entry asks it
 (`catalog/keys.rs`). Of the constraints' indexes, only the constraint's
-own holds them, or one built again to take its place, as each is made
-and dropped with the constraint. A B-tree index CREATE INDEX makes
-holds them too (D403). A key with a null sorts before every value, so a probe whose
-range is open below starts after them, and the `Index` contract says no
+own holds them, or one built again to take its place, since each is made
+and dropped with its constraint. A B-tree index that CREATE INDEX makes
+holds them too (D403).
+
+A key with a null sorts before every value. So a probe whose range is
+open below starts after them, and the `Index` contract says that no
 comparison probe selects one. A function lookup may return a null key as
-an extra candidate; the executor checks the row against the whole WHERE
-condition before returning it (D34). The planner reads an index whole
-only of columns that are NOT NULL, and nulls are
-ordered after every value where the index orders them first.
+an extra candidate, and the executor checks the row against the whole
+WHERE condition before it returns it (D34). The planner reads an index
+whole only when its columns are NOT NULL. Where the index orders nulls
+first, they are ordered after every value.
 
 #### D67. A recursive query is iterated over held work tables, bounded by a setting
 
-A WITH RECURSIVE list is bound stratum by stratum [ISO/IEC 9075-2:2023
-§7.17 SR3j v], each recursive stratum one plan whose members read work
-tables, the rows each member gave the iteration before
-(`logical/fixpoint.rs`, `exec/recursive.rs`). A work table is a list of
-held rows, spilled past MEMORY.WORK_BYTES, shared by the plans that read
-it, so a deep recursion needs no more memory than its rows.
+A WITH RECURSIVE list is bound stratum by stratum
+[ISO/IEC 9075-2:2023 §7.17 SR3j v]. Each recursive stratum is one plan
+whose members read work tables, the rows each member gave in the
+iteration before (`logical/fixpoint.rs`, `exec/recursive.rs`). A work
+table is a list of held rows, spilled past MEMORY.WORK_BYTES and shared
+by the plans that read it. So a deep recursion needs no more memory than
+its rows.
 
 The General Rules evaluate every member again over every row, until no
-member gives more [GR2c ii]. That costs the square of the iterations, so a
-stratum of one member whose recursive operand keeps each row of its work
-table as it would alone is evaluated over only the rows each iteration
-adds, which gives the same rows. Any other stratum is evaluated as the
-rules say. A recursive operand's column takes its anchor's type [SR19 b ii
-2], so the types are found by binding again until they settle.
+member gives more [GR2c ii]. That costs the square of the iterations. So
+a stratum of one member, whose recursive operand keeps each row of its
+work table as it would alone, is evaluated over only the rows each
+iteration adds. That gives the same rows. Any other stratum is evaluated
+as the rules say. A recursive operand's column takes its anchor's type
+[SR19b ii 2], so the types are found by binding again until they settle.
 
-A recursion may have no finite fixpoint [NOTE 322], so the session setting
-EXECUTOR.MAX_ITERATIONS refuses one past its count of iterations (SQLCODE
--918), and a work table is read only while its statement is not cancelled
-(D44). SEARCH and CYCLE [§7.18] are their expansion (D70).
+A recursion may have no finite fixpoint [NOTE 322]. So the session
+setting EXECUTOR.MAX_ITERATIONS refuses one past its count of iterations
+(SQLCODE -918), and a work table is read only while its statement is not
+cancelled (D44). SEARCH and CYCLE [§7.18] are their expansion (D70).
 
 #### D68. Arrays and rows are values of shared parts, nested to a bound
 
