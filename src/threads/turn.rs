@@ -146,8 +146,10 @@ mod tests {
         let other = Arc::clone(&turn);
         let waiting = thread::spawn(move || other.take("the work").map(|_| ()).map_err(|e| e.code));
         turn.leave(one);
-        thread::sleep(std::time::Duration::from_millis(20));
-        assert!(!waiting.is_finished(), "one hold left: the other keeps the turn");
+        // While a hold is left the turn cannot be taken, so these hold
+        // however far the waiting thread has got. No wait for it is needed.
+        assert!(turn.holder.lock().unwrap().taken.is_none(), "one hold left: the other keeps the turn");
+        assert!(!waiting.is_finished(), "still waiting");
         turn.leave(two);
         assert_eq!(waiting.join().unwrap(), Ok(()));
         let taken = turn.take("the work").unwrap();
