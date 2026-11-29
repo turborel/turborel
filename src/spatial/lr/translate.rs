@@ -23,14 +23,8 @@
 
 use super::locate::{Located, distance_to, locate, locate_on};
 use super::model::{DistanceExp, LinearElement, PositionExp};
-use super::{Catalog, failed, required};
+use super::{Catalog, MAX_ARRAY, failed, required};
 use crate::error::{Result, SqlError, SqlState};
-
-/// [§15.2.8 Definitional Rule 1] ST_MaxPositionExpArrayElements, which is
-/// implementation-defined. It is the most position expressions
-/// ST_TranslateToType returns. \[DESIGN\] It is past any real use of a
-/// catalog's elements, so the bound is reached only by error.
-pub const MAX_POSITION_EXPS: usize = 1024;
 
 impl LinearElement {
     /// [§15.2.7 Description 2] ST_TranslateToInst(ST_PositionExp,
@@ -71,7 +65,7 @@ impl LinearElement {
     /// # Errors
     ///
     /// SQLSTATE 2FF03 (Description 2a); 2FF87 (Description 2c); 2202F (array data, right
-    /// truncation) past `MAX_POSITION_EXPS`.
+    /// truncation) past `MAX_ARRAY`, ST_MaxPositionExpArrayElements.
     pub fn translate_to_type(
         &self,
         asourcepositionexpression: Option<&PositionExp>,
@@ -89,7 +83,7 @@ impl LinearElement {
         if found.is_empty() {
             return Err(cannot(rule, &format!("no linear element of type {element_type} holds the place")));
         }
-        if found.len() > MAX_POSITION_EXPS {
+        if !u32::try_from(found.len()).is_ok_and(|n| n <= MAX_ARRAY) {
             return Err(failed(
                 SqlState::ARRAY_DATA_RIGHT_TRUNCATION,
                 "§15.2.8 Definitional Rule 1",

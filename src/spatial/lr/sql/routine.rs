@@ -4,8 +4,9 @@
 
 use std::borrow::Borrow;
 
+use super::super::MAX_ARRAY;
 use super::CONSTRAINT_LENGTH;
-use super::args::{Args, MAX_ARRAY, P, text_of};
+use super::args::{Args, P, text_of};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::Value;
 

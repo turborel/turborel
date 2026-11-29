@@ -57,7 +57,6 @@ pub use model::{
     StartValue, Vector, VectorOffsetExp, VerOffsetExp,
 };
 pub use referent::MAX_VECTORS;
-pub use translate::MAX_POSITION_EXPS;
 pub use wkt::{as_text, from_text};
 
 use crate::catalog::SpatialCatalog;
@@ -78,6 +77,15 @@ pub const MAX_DEPTH: usize = 32;
 /// [§15.1.1 Definitional Rule 2, §15.1.12 Definitional Rule 1]. Each is
 /// the length any spatial text may have (RULES.md D85).
 pub const MAX_TEXT: usize = crate::geometry::MAX_BYTES;
+
+/// \[DESIGN\] The cardinality of the arrays the routines return and take,
+/// each implementation-defined. It is ST_MaxConstraintArrayElements,
+/// ST_MaxStartValueArrayElements, ST_MaxReferentArrayElements and
+/// ST_MaxPositionExpArrayElements [§15.1.1 Definitional Rule 1, §15.2.1
+/// Definitional Rule 2, §15.3.1 Definitional Rule 3, §15.2.8 Definitional
+/// Rule 1]. It is past any real use of a catalog's elements, so the bound
+/// of a translation is reached only by error.
+pub const MAX_ARRAY: u32 = 1024;
 
 // ---------------------------------------------------------------------------
 // [§15] The types

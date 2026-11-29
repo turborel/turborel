@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use super::super::{Catalog, LinearElement, LrKind, LrValue};
+use super::super::{Catalog, LinearElement, LrKind, LrValue, MAX_ARRAY};
 use super::kind::{data_type_of, kind_of_value, of_data_type, of_value, payload, to_value};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::geometry::model::{Geom, Kind as GeomKind};
@@ -38,11 +38,6 @@ pub enum P {
     /// 9075-2:2023 §9.18 SR10] (a result alone).
     SelfType,
 }
-
-/// \[DESIGN\] The cardinality of the arrays the routines return and take.
-/// It is ST_MaxConstraintArrayElements, ST_MaxStartValueArrayElements,
-/// ST_MaxReferentArrayElements and ST_MaxPositionExpArrayElements.
-pub const MAX_ARRAY: u32 = 1024;
 
 /// INTEGER.
 pub const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };

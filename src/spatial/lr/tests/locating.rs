@@ -310,10 +310,11 @@ fn translate_to_type_is_bounded() {
     };
     let source = PositionExp::of_ids(1, 1, DistanceExp::along(m(25.0_f64)));
     let me = LinearElement::Curve(road());
-    let mut elements: Vec<LinearElement> = std::iter::once(LinearElement::Curve(road())).chain((0..MAX_POSITION_EXPS).map(typed)).collect();
+    let most = usize::try_from(MAX_ARRAY).unwrap();
+    let mut elements: Vec<LinearElement> = std::iter::once(LinearElement::Curve(road())).chain((0..most).map(typed)).collect();
     let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
-    assert_eq!(me.translate_to_type(Some(&source), Some("rail"), None, &cat).unwrap().len(), MAX_POSITION_EXPS);
-    elements.push(typed(MAX_POSITION_EXPS));
+    assert_eq!(me.translate_to_type(Some(&source), Some("rail"), None, &cat).unwrap().len(), most);
+    elements.push(typed(most));
     let past = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     assert_eq!(state(me.translate_to_type(Some(&source), Some("rail"), None, &past)), SqlState::ARRAY_DATA_RIGHT_TRUNCATION);
 }

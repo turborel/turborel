@@ -21,7 +21,7 @@ mod routines;
 
 use std::sync::Arc;
 
-pub use args::MAX_ARRAY;
+pub use super::MAX_ARRAY;
 pub use catalog::procedures;
 pub use kind::{data_type_of, kinds, of_data_type};
 
