@@ -9,14 +9,7 @@ use turborel::db::Database;
 use turborel::error::Code;
 use turborel::params::Params;
 
-use crate::common::{big, count, exec, rows, setup};
-
-/// Has the maintenance pass collect T of `db` with no transaction open, so
-/// every version no one reads is collected, with its index entries
-/// (RULES.md D920).
-fn settle(db: &Database) {
-    db.maintain().unwrap();
-}
+use crate::common::{big, count, exec, rows, settle, setup};
 
 /// Verifies: [EXTENSION] a transaction that wrote the table before its
 /// index was created is refused (SQLCODE -911) at its next statement and at

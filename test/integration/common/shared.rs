@@ -58,3 +58,10 @@ pub fn serial_then_parallel(s: &Session, sql: &str) -> (Found, Found, String) {
     let shown = s.physical_plan(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e}"));
     (alone, rows(s, sql), shown)
 }
+
+/// Has the maintenance pass of `db` collect with no transaction open, so
+/// every version no one reads is collected, with its index entries
+/// (RULES.md D920).
+pub fn settle(db: &Database) {
+    db.maintain().unwrap();
+}
