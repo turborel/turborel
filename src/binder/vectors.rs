@@ -40,10 +40,8 @@ fn word_of(arg: &ValueExpression) -> Option<String> {
 
 /// The text of a character string literal.
 fn literal_text(arg: Option<&ValueExpression>) -> Option<&str> {
-    match arg {
-        Some(ValueExpression::Value(ValueSpecification::Literal(Literal::Character(text)))) => Some(text),
-        _ => None,
-    }
+    let Some(ValueExpression::Value(ValueSpecification::Literal(Literal::Character(text)))) = arg else { return None };
+    Some(text)
 }
 
 /// The function of VECTOR whose operator `op` is between operands of

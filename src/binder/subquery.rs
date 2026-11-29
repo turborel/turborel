@@ -66,7 +66,25 @@ pub(super) enum Use {
 fn same_slot(a: &Expr, b: &Expr) -> bool {
     match (a, b) {
         (Expr::Column(x), Expr::Column(y)) | (Expr::Outer(x, _), Expr::Outer(y, _)) => x == y,
-        _ => false,
+        (
+            Expr::Column(_)
+            | Expr::Outer(..)
+            | Expr::Const(_)
+            | Expr::Neg(_)
+            | Expr::Arith(..)
+            | Expr::Call(..)
+            | Expr::Cast(..)
+            | Expr::Domain(..)
+            | Expr::Warned(..)
+            | Expr::SortKey(..)
+            | Expr::Dynamic(_)
+            | Expr::Case(..)
+            | Expr::Subquery(..)
+            | Expr::Truth(_)
+            | Expr::NextValue(_)
+            | Expr::Invoked(_),
+            _,
+        ) => false,
     }
 }
 
