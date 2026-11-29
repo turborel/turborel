@@ -222,8 +222,76 @@ pub(super) fn answered(probes: &[Probe]) -> bool {
 pub(super) fn check_cost(conds: &[Cond], stats: Option<&dyn Statistics>, descent: f64) -> f64 {
     let pages = |column: usize| {
         let width = stats.and_then(|s| s.width(&[column])).unwrap_or(0.0_f64);
-        let octets = format!("{:.0}", width.max(0.0_f64).ceil()).parse::<u64>().unwrap_or(u64::MAX);
+        let octets = whole_octets(width);
         XmlCost::of_check(octets).pages.unwrap_or(1.0_f64)
     };
     conds.iter().filter_map(reduced).map(|(r, _)| pages(r.column) * descent).sum()
+}
+
+/// The bits of an `f64`'s fraction, below its exponent.
+const FRACTION_BITS: u32 = 52;
+
+/// The fraction bits of an `f64`.
+const FRACTION_MASK: u64 = 0x000F_FFFF_FFFF_FFFF;
+
+/// The bit a normal `f64`'s fraction implies above those it stores.
+const IMPLICIT_BIT: u64 = 0x0010_0000_0000_0000;
+
+/// The biased exponent of an `f64` whose fraction bits are its units.
+const UNITS_EXPONENT: u32 = 1075;
+
+/// `x` octets rounded up to a whole number. It is 0 if `x` is not above 0
+/// or is not a number, and `u64::MAX` at 2^64 and past it.
+fn whole_octets(x: f64) -> u64 {
+    let x = x.max(0.0_f64).ceil();
+    if x < 1.0_f64 {
+        return 0;
+    }
+    if x >= 2.0_f64.powi(64) {
+        return u64::MAX;
+    }
+    // A whole number from 1 to below 2^64 is normal and positive, so its bits
+    // above the fraction are its biased exponent alone.
+    let bits = x.to_bits();
+    let exponent = u32::try_from(bits >> FRACTION_BITS).unwrap_or(0);
+    let units = (bits & FRACTION_MASK) | IMPLICIT_BIT;
+    match exponent.checked_sub(UNITS_EXPONENT) {
+        Some(up) => units.checked_shl(up).unwrap_or(u64::MAX),
+        None => units.checked_shr(UNITS_EXPONENT.saturating_sub(exponent)).unwrap_or(0),
+    }
+}
+
+// Unit tests of the octets a check reads (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::whole_octets;
+
+    /// Verifies: [DESIGN] RULES.md R-NUM-2. A width becomes whole octets
+    /// as the text of its ceiling read as a number did. It is rounded up,
+    /// 0 below 1 and of NaN, exact at 2^53 and past it, and `u64::MAX`
+    /// from 2^64 and of infinity.
+    #[test]
+    fn widths_become_whole_octets() {
+        let old = |x: f64| format!("{:.0}", x.max(0.0_f64).ceil()).parse::<u64>().unwrap_or(u64::MAX);
+        let cases = [
+            -3.0_f64,
+            0.0_f64,
+            0.25_f64,
+            1.0_f64,
+            1.5_f64,
+            2.0_f64,
+            1_000.000_1_f64,
+            2.0_f64.powi(53),
+            2.0_f64.powi(53) * 3.0_f64,
+            2.0_f64.powi(63) * 1.5_f64,
+            2.0_f64.powi(64),
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for x in cases {
+            assert_eq!(whole_octets(x), old(x), "{x}");
+        }
+        assert_eq!(whole_octets(1.5_f64), 2);
+        assert_eq!(whole_octets(2.0_f64.powi(53)), 9_007_199_254_740_992);
+    }
 }
