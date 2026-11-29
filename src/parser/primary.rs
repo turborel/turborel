@@ -196,9 +196,9 @@ impl Parser {
             // [ISO/IEC 9075:1992 §5.4] MODULE.T.C is a column of a declared
             // local temporary table.
             Tok::KeyWord(kw::MODULE) => Ok(ValueExpression::Column(self.column_specification()?)),
-            // Of the others, as `primary` reads them.
-            Tok::Delimiter(delim::LEFT_PAREN) | Tok::Identifier(_) | Tok::KeyWord(_) => self.primary(),
-            Tok::Delimiter(_) | Tok::End => Err(self.syntax("expected a <value expression>")),
+            // `sql_primary` reads a left parenthesis, an identifier and every
+            // other key word itself, so none of them comes here.
+            Tok::Delimiter(_) | Tok::Identifier(_) | Tok::KeyWord(_) | Tok::End => Err(self.syntax("expected a <value expression>")),
         }
     }
 
