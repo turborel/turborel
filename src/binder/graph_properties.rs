@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use super::views::Source;
 use super::{Binder, Context, FromItem, Invoked, Purpose, Scope, case::set_type, qualify};
-use crate::ast::{QueryExpression, ValueExpression};
+use crate::ast::QueryExpression;
 use crate::catalog::{Horizon, Principal, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::error::{Result, SqlError};
@@ -140,14 +140,4 @@ pub(super) fn query_desc(cx: Context<'_>, name: &QualifiedName, text: &str) -> R
 /// SQLCODE -103 if they are not union-compatible.
 pub fn property_type(types: &[DataType]) -> Result<DataType> {
     set_type(types, "§9.3")
-}
-
-/// The `<value expression>` of a property's expression text, over the
-/// columns of its element table.
-///
-/// # Errors
-///
-/// SQLCODE -102 if it is not one.
-pub fn property_expression(text: &str) -> Result<ValueExpression> {
-    Parser::for_stored(text)?.generation_expression()
 }
