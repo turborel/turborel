@@ -146,11 +146,14 @@ fn a_failed_cut_keeps_the_new_record() {
     pager.write(PageId(6), b"last kept").unwrap();
     pager.sync(Durability::Data).unwrap();
     let used = pager.page_count() - pager.free_pages();
-    pager.free(&[Extent { start: PageId(7), count: 3 }]).unwrap();
+    // Page 2 is a free run the record lists, so the record needs a trunk
+    // page. Pages 7 to 9 end the file and are cut instead.
+    pager.free(&[Extent { start: PageId(2), count: 1 }, Extent { start: PageId(7), count: 3 }]).unwrap();
     faults.inject(Rule::fail(Op::SetSize).times(1));
     assert_eq!(pager.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
     pager.sync(Durability::Data).unwrap();
-    assert_eq!(pager.page_count() - pager.free_pages(), used - 3 + 1, "the pages freed less one trunk page");
+    assert_eq!(pager.free_pages(), 1, "the trunk page of the record whose cut failed is free again");
+    assert_eq!(pager.page_count() - pager.free_pages(), used - 4 + 1, "the pages freed less one trunk page");
     let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
     drop(reopened);
     assert_eq!(recovery.free, pager.free_pages());
