@@ -62,7 +62,7 @@ fn fulltext_values_order_and_round_trip() {
 #[test]
 fn noncanonical_payloads_are_refused() {
     let t = FullTextType::data_type();
-    let good = crate::fulltext::value::encode(Language::English, "x");
+    let good = crate::fulltext::value::encode(Language::English, "x").unwrap();
     assert!(FULLTEXT_TYPE.decode_record(&good, &t).is_some());
     let mut lower = good.clone();
     lower[2] = b'e';

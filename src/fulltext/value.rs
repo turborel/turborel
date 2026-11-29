@@ -47,14 +47,22 @@ pub(crate) fn document(value: &Value) -> Result<Option<Document<'_>>> {
 }
 
 /// The payload of a FullText value of `text` in `language`.
-pub fn encode(language: Language, text: &str) -> Vec<u8> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if the language's name is longer than its byte of length
+/// counts. A name is at most FT_MaxLanguageLength characters, so none is.
+pub fn encode(language: Language, text: &str) -> Result<Vec<u8>> {
     let name = language.name().as_bytes();
+    let length = u8::try_from(name.len()).map_err(|_| {
+        SqlError::new(Code::Api, format!("[DESIGN] the language name {} is too long for a FullText value", language.name()))
+    })?;
     let mut bytes = Vec::with_capacity(text.len().saturating_add(name.len()).saturating_add(2));
     bytes.push(VERSION);
-    bytes.push(u8::try_from(name.len()).unwrap_or(u8::MAX));
+    bytes.push(length);
     bytes.extend_from_slice(name);
     bytes.extend_from_slice(text.as_bytes());
-    bytes
+    Ok(bytes)
 }
 
 /// The language and text of a FullText payload.
