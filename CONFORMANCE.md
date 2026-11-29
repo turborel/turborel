@@ -19,7 +19,9 @@ in `86 §5.5 SR3`. One marked `2023` is ISO/IEC 9075-2:2023, as in
 Contents: [The claim](#the-claim) ·
 [SQL-86, clause by clause](#sql-86-clause-by-clause) ·
 [SQL-92](#sql-92) · [Collations](#collations) · [SQL:2023](#sql2023) ·
-[SQL/PSM](#sqlpsm) · [SQL/XML](#sqlxml) · [SQL/MM Spatial](#sqlmm-spatial) ·
+[SQL/PSM](#sqlpsm) · [SQL/XML](#sqlxml) ·
+[SQL/MM Full-Text](#sqlmm-full-text) · [SQL/MM Spatial](#sqlmm-spatial) ·
+[Simple feature access](#simple-feature-access-sql-option) ·
 [Extensions](#extensions) · [Features claimed](#features-claimed) ·
 [Implementation-defined choices](#implementation-defined-choices) ·
 [Limits](#limits) · [Readings of ambiguous text](#readings-of-ambiguous-text)
@@ -38,7 +40,7 @@ The claim follows SQL-86 §3.4.
 | SQL/MM Full-Text | The public types and routines of ISO/IEC 13249-2:2002 (CD, SC32 N0640) §12.1, built in, with the choices that part leaves to an implementation listed [below](#sqlmm-full-text) [§12.2]. |
 | SQL/MM Spatial | The types and routines of ISO/IEC 13249-3:2016 (DIS, SC32 N2593), with topology, networks, shortest paths and linear referencing, built in. What is not built yet, and the choices that part leaves to an implementation, are listed [below](#sqlmm-spatial). No claim of its §23 is made yet. |
 | Simple feature access | The SQL option of OGC 06-104r4 (ISO 19125-2), "SQL with Geometry Types", conformance class (gS, f, 3D, M, tS) of Annex A.4, listed [below](#simple-feature-access-sql-option). |
-| Limits | SQL-86 sets one limit of its own, 18 characters in an `<identifier>` [§5.3 SR3], which SQL-92 raises to 128. A statement past one of this implementation's [limits](#limits) gets SQLCODE -900 ("valid, but not processed"). |
+| Limits | SQL-86 sets one limit of its own, 18 characters in an `<identifier>` [§5.3 SR3], which SQL-92 raises to 128. A statement past one of this implementation's [limits](#limits) is refused, most with SQLCODE -900 ("valid, but not processed") and the rest with the condition the standard names for that limit. |
 
 Every outcome has an SQLSTATE beside its SQLCODE [ISO/IEC 9075:1992 §22.1].
 
@@ -56,8 +58,9 @@ SQL-92 changes SQL-86 in several places, and here SQL-92 wins.
 
 ## SQL-86, clause by clause
 
-**Done** means the Formats, Syntax Rules and General Rules are implemented
-and tested. **Not claimed** means the clause is outside the claim above.
+A clause marked Done has its Formats, Syntax Rules and General Rules
+implemented and tested. A clause marked Not claimed is outside the claim
+above.
 
 `cargo xtask trace '§8.6'` lists the tests that verify a clause. §3.2 is
 notation, so it has none.
@@ -277,14 +280,14 @@ Privileges follow these rules.
 | String functions and `\|\|` | §6.6, §6.7, §6.13 | Implemented. |
 | Store and retrieval assignment | §9.1, §9.2 | A string retrieved into a parameter too short for it is cut to fit, its indicator holding its length, with the warning 01004 [§9.1 GR2a, GR3b, GR3e, GR3g, GR3j]. |
 
-**CAST** [§6.10] works among the supported types. A constant is not folded
+CAST [§6.10] works among the supported types. A constant is not folded
 where its CAST warns, so the warning belongs to the statement that runs it.
 
 | Case | Outcome | Rules |
 |---|---|---|
 | Cuts a string, a character not a space | Warning 01004 | §6.10 GR5c ii, GR6c ii |
 
-**Set functions** [§6.5] take a value expression holding no set function or
+Set functions [§6.5] take a value expression holding no set function or
 subquery, including over outer references [SR4, SR5].
 
 | Case | Outcome | Rules |
@@ -294,7 +297,7 @@ subquery, including over outer references [SR4, SR5].
 | SUM | Its total alone is judged against the range of its result, 22003 out of it, whatever order the rows come in | GR2b iv |
 | AVG | Its mean is judged the same way | GR2b ii |
 
-**Grouped tables of 0 groups** follow SQL-92 [§7.9 GR1b i], not SQL-86.
+Grouped tables of 0 groups follow SQL-92 [§7.9 GR1b i], not SQL-86.
 
 | Query | Result | Rules |
 |---|---|---|
@@ -302,8 +305,9 @@ subquery, including over outer references [SR4, SR5].
 | HAVING without GROUP BY | T is a single group, even of no rows, which HAVING keeps or removes | §7.8 GR1, GR2 |
 | Not grouped | One row of its set functions, even of no rows | §7.9 GR1a i |
 
-**GET DIAGNOSTICS** [§18.1] reads the diagnostics area [§4.19]. It runs only
-in a program that embeds turborel, since its targets are parameters.
+GET DIAGNOSTICS [§18.1] reads the diagnostics area [§4.19]. Its targets are
+the parameters of a program that embeds turborel, or the variables and
+parameters of an SQL routine or trigger (see [SQL/PSM](#sqlpsm)).
 
 | Item | Rules | What it gives |
 |---|---|---|
@@ -318,7 +322,7 @@ in a program that embeds turborel, since its targets are parameters.
 
 ### Data types
 
-**CHARACTER VARYING** [§6.1], with CHAR VARYING and VARCHAR, takes a length.
+CHARACTER VARYING [§6.1], with CHAR VARYING and VARCHAR, takes a length.
 Written without one, as SQL:2023 allows (Feature T081), it is of the
 longest string, 32,767 characters.
 
@@ -333,11 +337,11 @@ longest string, 32,767 characters.
 | CASE, set operations | Varying if any is | §9.3 SR3a |
 | A dynamic parameter in a string's place | CHARACTER VARYING(32767) | §17.6 GR5 |
 
-**NATIONAL CHARACTER** [§6.1], NATIONAL CHAR and NCHAR, fixed or VARYING, and
+NATIONAL CHARACTER [§6.1], NATIONAL CHAR and NCHAR, fixed or VARYING, and
 the literal `N'...'` [§5.3] are the character string types and literals of the
 national character set [§6.1 SR2].
 
-**Datetimes** [§4.5.1, §6.1] are DATE, TIME(p) and TIMESTAMP(p), WITH TIME
+Datetimes [§4.5.1, §6.1] are DATE, TIME(p) and TIMESTAMP(p), WITH TIME
 ZONE or not (RULES.md D54).
 
 | Use | Behaviour | Rules |
@@ -353,18 +357,19 @@ ZONE or not (RULES.md D54).
 | Defaults | A datetime literal, of the defining session's displacement if it writes none, or a datetime value function | §5.3 SR18, §11.5 SR3a v, SR3c, GR1d |
 
 A time zone displacement is from -12:59 to +14:00. SQL-92 bounds it at
--12:59 and +13:00 [§5.3 SR25, §16.5 GR1b]; ISO/IEC 9075-2:2023 leaves
+-12:59 and +13:00 [§5.3 SR25, §16.5 GR1b]. ISO/IEC 9075-2:2023 leaves
 the least (IL061) and the greatest (IL062) implementation-defined, no
 greater than -12:00 and no less than +14:00 [ISO/IEC 9075-2:2023
-§4.7.2, §6.1 Table 13], so the newer text wins (RULES.md D32). A
-literal past them is SQLCODE -103 [ISO/IEC 9075-2:2023 §5.3 SR43];
+§4.7.2, §6.1 Table 13], so the newer text wins (RULES.md D32).
+
+A literal past them is SQLCODE -103 [ISO/IEC 9075-2:2023 §5.3 SR43].
 AT TIME ZONE, SET TIME ZONE and the setting SESSION.TIME_ZONE refuse
 one with SQLSTATE 22009 [ISO/IEC 9075-2:2023 §6.42 GR5b ii 2 A, §19.4
-GR1b, §6.1 GR8]; a CAST of a string, as of any string that is no
-datetime, with 22018. A displacement is stored, logged and sent as a
+GR1b, §6.1 GR8]. A CAST of a string refuses one with 22018, as it does
+any string that is no datetime. A displacement is stored, logged and sent as a
 number of minutes of 16 bits or more, so no format bounds it.
 
-**Intervals** [§4.5.2, §6.1, §10.1] are INTERVAL of a qualifier, year-month or
+Intervals [§4.5.2, §6.1, §10.1] are INTERVAL of a qualifier, year-month or
 day-time (RULES.md D54).
 
 | Use | Behaviour | Rules |
@@ -384,13 +389,13 @@ day-time (RULES.md D54).
 | OVERLAPS | Implemented | §8.11 |
 | SET TIME ZONE | Implemented | §16.5 |
 
-**BIT and BIT VARYING** [§6.1], and the bit string literal `B'...'`
+BIT and BIT VARYING [§6.1], and the bit string literal `B'...'`
 [§5.3], are not implemented. SQL:2003 dropped them and SQL:2023 has none,
 so the newer text wins (RULES.md D32). `X'...'` is SQL:2023's binary
 string literal, and BINARY and BINARY VARYING take the place of the bit
 strings (see [Binary strings](#binary-strings)). So do its warning 01008,
 implicit zero-bit padding, and its exception 22026, string data, length
-mismatch, which nothing raises now. BIT_LENGTH stays, counting eight bits
+mismatch, which nothing raises. BIT_LENGTH stays, counting eight bits
 to each octet of a character or binary string.
 
 ### Temporary tables
@@ -454,11 +459,11 @@ Cursors follow §13.1, §13.3.
 | Connections | §15 | CONNECT TO a server AS a name, USER a user, or TO DEFAULT. SET CONNECTION to a name or DEFAULT. DISCONNECT a name, DEFAULT, CURRENT or ALL. The client library is the SQL-agent (`turborel_client::agent`), and so the command-line client is. A server or a session refuses them (SQLCODE -900) (RULES.md D46). No transaction spans servers (SQLSTATE 0A001). |
 | COMMIT and ROLLBACK | §14.3, §14.4 | Without WORK too. |
 | The Information Schema | §21 | Its 23 views, with the standard's own definitions, over the Definition Schema (RULES.md D37). Each also shows what the enabled roles own or hold (see Roles). |
-| Columns of ISO/IEC 9075-11 | ISO/IEC 9075-11:2006 draft Clause 5, §6.11, §6.20, §6.21, §6.28, §6.30, §6.31, §6.40, §6.41, §6.50, §6.52 | Each view of ISO/IEC 9075:1992 and of ISO/IEC 9075-11 here has every column the draft gives it. A data type's descriptor has INTERVAL_TYPE, an interval type's fields as the draft's check constraint names them, and INTERVAL_PRECISION, its leading field precision [§6.21 Description 8, 9]. TABLES has IS_INSERTABLE_INTO, YES of a base table and of an updatable view, and VIEWS has it as INSERTABLE_INTO, as Feature T111 is not supported [§6.50 Description 7b]; COLUMNS has IS_UPDATABLE, YES of each column of such a table [ISO/IEC 9075-2:2023 §4.17.6]; the Information Schema's own tables and views are neither. COMMIT_ACTION is a temporary table's ON COMMIT [§6.50 Description 4]. SCHEMATA's SQL_PATH is null, as no `<schema definition>` here has a `<schema path specification>` [§6.41 Description 5b]. KEY_COLUMN_USAGE's ORDINAL_POSITION is a column's position in its constraint, a foreign key's too [§6.28 Description 3], where SQL-92 makes a foreign key's column's that of the column it references [ISO/IEC 9075:1992 §21.3.14 Description 3], which POSITION_IN_UNIQUE_CONSTRAINT shows now, null of a UNIQUE or PRIMARY KEY constraint's column [§6.28 Description 4]. CHARACTER_SETS's CHARACTER_REPERTOIRE is SQL_TEXT [ISO/IEC 9075-2:2023 §4.3.7 Table 1]. A routine's SQL_PATH is its module's PATH, or its own schema [ISO/IEC 9075-2:2023 §11.60 GR3v], each written `catalog.schema`, a comma between; MAX_DYNAMIC_RESULT_SETS is 0; AS_LOCATOR NO of a function, null of a procedure; IS_UDT_DEPENDENT YES of a routine a type's definition makes [ISO/IEC 9075-2:2023 §4.35.1]. The columns of an external routine, a transform's from-sql and to-sql routines, and a `<result cast>` are null, as every routine is an SQL routine, which has none [ISO/IEC 9075-2:2023 §4.35.5, §11.60 SR9m i]; the views join a `<result cast>`'s descriptor from DATA_TYPE_DESCRIPTOR, as the draft does, which none matches. |
-| Timestamps | ISO/IEC 9075-11:2006 draft §5.6, §6.30 Description 13, 14, §6.40 Description 24, 25, §6.58 Description 13, §7.3 Table 1; ISO/IEC 9075-2:2023 §4.9.7, §4.35.5, §4.46.1, §11.49 GR5j, §11.51 GR1g, GR1h, §11.56 GR1, §11.60 GR4, GR5 | Feature T011 (Timestamp in Information Schema), with Features F411 (Time zone specification) and F555 (Enhanced seconds precision), which it implies [§7.3 Table 1]. CREATED and LAST_ALTERED of ROUTINES, METHOD_SPECIFICATIONS, ROUTINES_S and METHOD_SPECS, and CREATED of TRIGGERS and TRIGGERS_S, are of TIMESTAMP(2) WITH TIME ZONE, the domain TIME_STAMP's type [§5.6]: the value of CURRENT_TIMESTAMP, its instant and the session's time zone displacement, as the statement that made what they describe ran, its fraction of a second cut to two digits. A routine a type's definition makes, its observers, mutators, constructor and distinct type's functions, is of the CREATE TYPE, or of the ALTER TYPE that added its attribute; a method's body is a routine descriptor of CREATE METHOD's timestamps [§11.60 GR4, GR5], and its specification keeps those of the statement that specified it. No statement here alters a routine, a method specification or a module, as ALTER ROUTINE is of an external routine alone [§11.61 SR5], so LAST_ALTERED is CREATED [§6.40 Description 25]. The timestamps are kept in the descriptors, and a definition's log record carries its statement's CURRENT_TIMESTAMP, so recovery and a standby's replay make them the same, reading no clock (RULES.md D37). *(Extension)* A registered XQuery module keeps both too, which no view shows, ALTER XQUERY MODULE moving the last-altered one [§11.61 GR4]. |
-| Views of usage | ISO/IEC 9075-11:2006 draft §5.13, §5.16, §5.17, §5.20, §5.24, §5.44, §5.46 to §5.48, §5.74, §6.13, §6.17, §6.18, §6.35, §6.37 to §6.39, §6.63 | Features F341 (Usage tables) and F231 (Privilege tables), each of their views defined. CHECK_CONSTRAINT_ROUTINE_USAGE, COLLATION_CHARACTER_SET_APPLICABILITY, COLUMN_COLUMN_USAGE, COLUMN_UDT_USAGE, DATA_TYPE_PRIVILEGES, ROUTINE_COLUMN_USAGE, ROUTINE_ROUTINE_USAGE, ROUTINE_SEQUENCE_USAGE, ROUTINE_TABLE_USAGE and VIEW_ROUTINE_USAGE, with the draft's definitions, over Definition Schema tables made from what the catalog keeps of each definition for RESTRICT: a routine's tables, subject routines and sequence generators, a view's and a check constraint's subject routines, fixed as each was defined. ROUTINE_COLUMN_USAGE shows the columns its Description 1 lists, as the routine's body binds now: those a searched UPDATE's or DELETE's search condition or an UPDATE's source references, and those an INSERT's column list or an UPDATE's SET names [§6.35 Description 1a to 1d]; not a column a query alone references, which MODULE_COLUMN_USAGE shows of a module's routine [ISO/IEC 9075-4:2006 draft §19.1 Description 2]. COLUMN_COLUMN_USAGE binds each generation expression now. Corrected: COLUMN_UDT_USAGE joins a column's descriptor by the column's name, as DATA_TYPE_DESCRIPTOR keys it here; DATA_TYPE_PRIVILEGES passes over a column of a domain, which has no DTD_IDENTIFIER of its own here, and reads a method specification parameter's object as its specific name [§6.29 Description 5]. |
-| Conformance views | ISO/IEC 9075-11:2006 draft §5.52 to §5.57, §6.43 to §6.46 | Features F501 (Features and conformance views) and F502 (Enhanced documentation tables): SQL_FEATURES, SQL_PARTS, SQL_PACKAGES, SQL_SIZING, SQL_IMPLEMENTATION_INFO and SQL_SIZING_PROFILES, with the draft's definitions. SQL_CONFORMANCE has a row of each part ISO/IEC 9075-2:2023 names, and of each feature and subfeature of the taxonomies of ISO/IEC 9075-2:2023 (Annexes D and H) and of the 2006 drafts of ISO/IEC 9075-4, 9075-11 (Annex E) and 9075-14, IS_SUPPORTED YES exactly where [Features claimed](#features-claimed) claims it, or claims the feature a subfeature is of [§6.43 Description 7], COMMENTS the section claiming it, IS_VERIFIED_BY null, as no conformance test has verified a claim [Description 6]; `cargo xtask features` writes its rows (`system/definition/conformance.tsv`) from those texts and that table, and `cargo xtask verify` fails if they differ. No part is claimed whole, and no text defines a package, so SQL_PACKAGES has no row. SQL_SIZING has a row of each implementation-defined limit ISO/IEC 9075-2:2023 Annex B lists, IL001 to IL208, SIZING_ID its number, SIZING_NAME Annex B's words, SUPPORTED_VALUE read from the constant the code keeps it in, 0 of a limit there is none of (IL039 to IL041, IL063's digits), null of IL066, of Ada (`system/definition/sizing.rs`). ISO/IEC 9075-11 and 9075-2 name no implementation information item, so SQL_IMPLEMENTATION_INFO has no row, and no profile is defined, so SQL_SIZING_PROFILES has none. The implementation information and sizing items ISO/IEC 9075-3 (SQL/CLI) adds [§6.44, §6.45] are not defined yet; they will be added, read from that part's text. |
-| Short name views | ISO/IEC 9075-11:2006 draft §5.77, §4.2 | The short name view of each view defined here, with the draft's definition, each column named by an `<as clause>` as its `<view column list>` names it [§7.9 SR9a, §11.19 GR1], so it shows the rows its view shows the user: CATALOG_NAME, SCHEMATA_S, DOMAINS_S, TABLES_S, COLUMNS_S, REF_CONSTRAINTS, KEY_COLUMN_USAGE_S, CHARACTER_SETS_S, COLLATIONS_S, SEQUENCES_S, TRANSLATIONS_S, CONSTR_TABLE_USAGE, CONSTR_COL_USAGE, COL_DOMAIN_USAGE, ELEMENT_TYPES_S, FIELDS_S, UDT_S, ROUTINES_S, PARAMETERS_S, ATTRIBUTES_S, METHOD_SPECS, METHOD_SPEC_PARAMS, REFERENCED_TYPES_S, TABLE_METHOD_PRIVS, ADMIN_ROLE_AUTHS, ROLE_ROUT_GRANTS, ROL_TAB_METH_GRNTS, TRIGGERS_S, TRIG_UPDATE_COLS, TRIG_TABLE_USAGE, TRIG_COLUMN_USAGE, TRIG_ROUT_USAGE_S, TRIG_SEQ_USAGE_S, COLLATION_APPLIC_S, COL_COL_USAGE, CONSTR_ROUT_USE_S, ROUT_ROUT_USAGE_S, ROUT_SEQ_USAGE_S, ROUTINE_COL_USAGE, ROUT_TABLE_USAGE, SQL_IMPL_INFO and SQL_SIZING_PROFS; those of [SQL/PSM](#sqlpsm) and [SQL/XML](#sqlxml) with them. None is a feature of its own: each is of its view's, as the draft's Conformance Rules give them [§5.77 CR1 to CR53], and every name is of 18 characters at most, as an SQL-implementation without Feature F391 (Long identifiers) needs [ISO/IEC 9075-2:2023 §5.2 CR1, CR2]. Each has every column of its view's the draft gives it. Corrected: ATTRIBUTES_S's select list, which names IS_NULLABLE where its `<view column list>` names ATTRIBUTE_NAME, read as the list; METHOD_SPECS's USER_DEFINED_TYPE_CATALOG, _SCHEMA and _NAME, read as the UDT_CATALOG, UDT_SCHEMA and UDT_NAME of METHOD_SPECIFICATIONS [§5.34]; ROUTINES_S's RESULT_CAST_CHAR_SET_NAME, read as ROUTINES's RESULT_CAST_CHARACTER_SET_NAME [§5.49]. |
+| Columns of ISO/IEC 9075-11 | ISO/IEC 9075-11:2006 draft Clause 5, §6.11, §6.20, §6.21, §6.28, §6.30, §6.31, §6.40, §6.41, §6.50, §6.52 | Each view of ISO/IEC 9075:1992 and of ISO/IEC 9075-11 here has every column the draft gives it. A data type's descriptor has INTERVAL_TYPE, an interval type's fields as the draft's check constraint names them, and INTERVAL_PRECISION, its leading field precision [§6.21 Description 8, 9]. TABLES has IS_INSERTABLE_INTO, YES of a base table and of an updatable view, and VIEWS has it as INSERTABLE_INTO, as Feature T111 is not supported [§6.50 Description 7b]; COLUMNS has IS_UPDATABLE, YES of each column of such a table [ISO/IEC 9075-2:2023 §4.17.6]; the Information Schema's own tables and views are neither. COMMIT_ACTION is a temporary table's ON COMMIT [§6.50 Description 4]. SCHEMATA's SQL_PATH is null, as no `<schema definition>` here has a `<schema path specification>` [§6.41 Description 5b]. KEY_COLUMN_USAGE's ORDINAL_POSITION is a column's position in its constraint, a foreign key's too [§6.28 Description 3], where SQL-92 makes a foreign key's column's that of the column it references [ISO/IEC 9075:1992 §21.3.14 Description 3], which POSITION_IN_UNIQUE_CONSTRAINT shows, null of a UNIQUE or PRIMARY KEY constraint's column [§6.28 Description 4]. CHARACTER_SETS's CHARACTER_REPERTOIRE is SQL_TEXT [ISO/IEC 9075-2:2023 §4.3.7 Table 1]. A routine's SQL_PATH is its module's PATH, or its own schema [ISO/IEC 9075-2:2023 §11.60 GR3v], each written `catalog.schema`, a comma between; MAX_DYNAMIC_RESULT_SETS is 0; AS_LOCATOR NO of a function, null of a procedure; IS_UDT_DEPENDENT YES of a routine a type's definition makes [ISO/IEC 9075-2:2023 §4.35.1]. The columns of an external routine, a transform's from-sql and to-sql routines, and a `<result cast>` are null, as every routine is an SQL routine, which has none [ISO/IEC 9075-2:2023 §4.35.5, §11.60 SR9m i]; the views join a `<result cast>`'s descriptor from DATA_TYPE_DESCRIPTOR, as the draft does, which none matches. |
+| Timestamps | ISO/IEC 9075-11:2006 draft §5.6, §6.30 Description 13, 14, §6.40 Description 24, 25, §6.58 Description 13, §7.3 Table 1; ISO/IEC 9075-2:2023 §4.9.7, §4.35.5, §4.46.1, §11.49 GR5j, §11.51 GR1g, GR1h, §11.56 GR1, §11.60 GR4, GR5 | Feature T011 (Timestamp in Information Schema), with Features F411 (Time zone specification) and F555 (Enhanced seconds precision), which it implies [§7.3 Table 1]. CREATED and LAST_ALTERED of ROUTINES, METHOD_SPECIFICATIONS, ROUTINES_S and METHOD_SPECS, and CREATED of TRIGGERS and TRIGGERS_S, are of TIMESTAMP(2) WITH TIME ZONE, the domain TIME_STAMP's type [§5.6]: the value of CURRENT_TIMESTAMP, its instant and the session's time zone displacement, as the statement that made what they describe ran, its fraction of a second cut to two digits. A routine a type's definition makes, its observers, mutators, constructor and distinct type's functions, is of the CREATE TYPE, or of the ALTER TYPE that added its attribute; a method's body is a routine descriptor of CREATE METHOD's timestamps [§11.60 GR4, GR5], and its specification keeps those of the statement that specified it. No statement here alters a routine, a method specification or a module, as ALTER ROUTINE is of an external routine alone [§11.61 SR5], so LAST_ALTERED is CREATED [§6.40 Description 25]. The timestamps are kept in the descriptors, and a definition's log record carries its statement's CURRENT_TIMESTAMP, so recovery and a standby's replay make them the same, reading no clock (RULES.md D37). \[EXTENSION\] A registered XQuery module keeps both too, which no view shows, ALTER XQUERY MODULE moving the last-altered one [§11.61 GR4]. |
+| Views of usage | ISO/IEC 9075-11:2006 draft §5.13, §5.16, §5.17, §5.20, §5.24, §5.44, §5.46 to §5.48, §5.74, §6.13, §6.17, §6.18, §6.35, §6.37 to §6.39, §6.63 | Features F341 (Usage tables) and F231 (Privilege tables), each of their views defined. CHECK_CONSTRAINT_ROUTINE_USAGE, COLLATION_CHARACTER_SET_APPLICABILITY, COLUMN_COLUMN_USAGE, COLUMN_UDT_USAGE, DATA_TYPE_PRIVILEGES, ROUTINE_COLUMN_USAGE, ROUTINE_ROUTINE_USAGE, ROUTINE_SEQUENCE_USAGE, ROUTINE_TABLE_USAGE and VIEW_ROUTINE_USAGE, with the draft's definitions, over Definition Schema tables made from what the catalog keeps of each definition for RESTRICT: a routine's tables, subject routines and sequence generators, a view's and a check constraint's subject routines, fixed as each was defined. ROUTINE_COLUMN_USAGE shows the columns its Description 1 lists, as the routine's body binds when the view is read. They are those a searched UPDATE's or DELETE's search condition or an UPDATE's source references, and those an INSERT's column list or an UPDATE's SET names [§6.35 Description 1a to 1d]; not a column a query alone references, which MODULE_COLUMN_USAGE shows of a module's routine [ISO/IEC 9075-4:2006 draft §19.1 Description 2]. COLUMN_COLUMN_USAGE binds each generation expression when it is read. Two of the draft's definitions are corrected. COLUMN_UDT_USAGE joins a column's descriptor by the column's name, as DATA_TYPE_DESCRIPTOR keys it here. DATA_TYPE_PRIVILEGES passes over a column of a domain, which has no DTD_IDENTIFIER of its own here, and reads a method specification parameter's object as its specific name [§6.29 Description 5]. |
+| Conformance views | ISO/IEC 9075-11:2006 draft §5.52 to §5.57, §6.43 to §6.46 | Features F501 (Features and conformance views) and F502 (Enhanced documentation tables): SQL_FEATURES, SQL_PARTS, SQL_PACKAGES, SQL_SIZING, SQL_IMPLEMENTATION_INFO and SQL_SIZING_PROFILES, with the draft's definitions. SQL_CONFORMANCE has a row of each part ISO/IEC 9075-2:2023 names, and of each feature and subfeature of the taxonomies of ISO/IEC 9075-2:2023 (Annexes D and H) and of the 2006 drafts of ISO/IEC 9075-4, 9075-11 (Annex E) and 9075-14, IS_SUPPORTED YES exactly where [Features claimed](#features-claimed) claims it, or claims the feature a subfeature is of [§6.43 Description 7], COMMENTS the section claiming it, IS_VERIFIED_BY null, as no conformance test has verified a claim [Description 6]; `cargo xtask features` writes its rows (`system/definition/conformance.tsv`) from those texts and that table, and `cargo xtask verify` fails if they differ. No part is claimed whole, and no text defines a package, so SQL_PACKAGES has no row. SQL_SIZING has a row of each implementation-defined limit ISO/IEC 9075-2:2023 Annex B lists, IL001 to IL208, SIZING_ID its number, SIZING_NAME Annex B's words, SUPPORTED_VALUE read from the constant the code keeps it in, 0 of a limit there is none of (IL039 to IL041, IL063's digits), null of IL066, of Ada (`system/definition/sizing.rs`). ISO/IEC 9075-11 and 9075-2 name no implementation information item, so SQL_IMPLEMENTATION_INFO has no row, and no profile is defined, so SQL_SIZING_PROFILES has none. The implementation information and sizing items ISO/IEC 9075-3 (SQL/CLI) adds [§6.44, §6.45] are not defined, as SQL/CLI is not implemented. |
+| Short name views | ISO/IEC 9075-11:2006 draft §5.77, §4.2 | The short name view of each view defined here, with the draft's definition, each column named by an `<as clause>` as its `<view column list>` names it [§7.9 SR9a, §11.19 GR1], so it shows the rows its view shows the user: CATALOG_NAME, SCHEMATA_S, DOMAINS_S, TABLES_S, COLUMNS_S, REF_CONSTRAINTS, KEY_COLUMN_USAGE_S, CHARACTER_SETS_S, COLLATIONS_S, SEQUENCES_S, TRANSLATIONS_S, CONSTR_TABLE_USAGE, CONSTR_COL_USAGE, COL_DOMAIN_USAGE, ELEMENT_TYPES_S, FIELDS_S, UDT_S, ROUTINES_S, PARAMETERS_S, ATTRIBUTES_S, METHOD_SPECS, METHOD_SPEC_PARAMS, REFERENCED_TYPES_S, TABLE_METHOD_PRIVS, ADMIN_ROLE_AUTHS, ROLE_ROUT_GRANTS, ROL_TAB_METH_GRNTS, TRIGGERS_S, TRIG_UPDATE_COLS, TRIG_TABLE_USAGE, TRIG_COLUMN_USAGE, TRIG_ROUT_USAGE_S, TRIG_SEQ_USAGE_S, COLLATION_APPLIC_S, COL_COL_USAGE, CONSTR_ROUT_USE_S, ROUT_ROUT_USAGE_S, ROUT_SEQ_USAGE_S, ROUTINE_COL_USAGE, ROUT_TABLE_USAGE, SQL_IMPL_INFO and SQL_SIZING_PROFS; those of [SQL/PSM](#sqlpsm) and [SQL/XML](#sqlxml) with them. None is a feature of its own: each is of its view's, as the draft's Conformance Rules give them [§5.77 CR1 to CR53], and every name is of 18 characters at most, as an SQL-implementation without Feature F391 (Long identifiers) needs [ISO/IEC 9075-2:2023 §5.2 CR1, CR2]. Each has every column of its view's the draft gives it. Three of the draft's definitions are corrected. ATTRIBUTES_S's select list names IS_NULLABLE where its `<view column list>` names ATTRIBUTE_NAME, and is read as the list. METHOD_SPECS's USER_DEFINED_TYPE_CATALOG, _SCHEMA and _NAME are read as the UDT_CATALOG, UDT_SCHEMA and UDT_NAME of METHOD_SPECIFICATIONS [§5.34]. ROUTINES_S's RESULT_CAST_CHAR_SET_NAME is read as ROUTINES's RESULT_CAST_CHARACTER_SET_NAME [§5.49]. |
 
 Isolation levels behave as follows (RULES.md D29). No level reads uncommitted
 changes, and constraints are checked serializably at every level.
@@ -475,7 +480,7 @@ changes, and constraints are checked serializably at every level.
 |---|---|---|
 | Leap seconds | By choice. Table 10 of §6.1 allows a SECOND of 60 or 61. A minute is always 60 seconds here, so datetime arithmetic, whose results over a leap second are implementation-defined [§6.1 Table 10, note], is exact. | A literal of one is SQLCODE -103, a CAST of one SQLSTATE 22018. |
 | The module language and embedded SQL | RULES.md D32 | A parameter written with a colon, `:P`, is SQLCODE -900, in dynamic SQL's statements too, where it would be an `<embedded variable name>`. |
-| Character sets other than SQL_TEXT, and translations | Never (RULES.md D32) | SQLCODE -900 for CHARACTER SET of another, its `<introducer>`, CONVERT, TRANSLATE, CREATE and DROP of a character set or translation, a privilege on one, a schema's DEFAULT CHARACTER SET of another, and SET NAMES. |
+| Character sets other than SQL_TEXT, and translations | Never (RULES.md D32) | SQLCODE -900 for CHARACTER SET of another, its `<introducer>`, CONVERT, TRANSLATE, CREATE and DROP of a character set or translation, a schema's DEFAULT CHARACTER SET of another, and SET NAMES. GRANT and REVOKE on any character set, SQL_TEXT among them, or on a translation are -900 too. USAGE on the character set SQL_TEXT is PUBLIC's, as USAGE_PRIVILEGES shows. |
 
 ---
 
