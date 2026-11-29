@@ -173,12 +173,12 @@ impl Scope {
         Ok(var)
     }
 
-    /// A new frame begun, of no slot, its globals and calls not yet noted,
-    /// and its variables `variables`. The frame's slot count, globals read
-    /// and functions called are what `end_frame` gives of it.
-    pub(super) fn begin_frame(&mut self, variables: Vec<(QName, Var)>) -> Frame {
+    /// A new frame begun, of no slot and no variable, its globals and calls
+    /// not yet noted. The frame's slot count, globals read and functions
+    /// called are what `end_frame` gives of it.
+    pub(super) fn begin_frame(&mut self) -> Frame {
         Frame {
-            variables: std::mem::replace(&mut self.variables, variables),
+            variables: std::mem::take(&mut self.variables),
             slots: std::mem::take(&mut self.slots),
             globals_read: std::mem::take(&mut self.globals_read),
             functions_called: std::mem::take(&mut self.functions_called),

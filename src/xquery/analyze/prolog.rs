@@ -266,7 +266,7 @@ impl Analysis<'_> {
     /// it read and called.
     pub(super) fn frame(&mut self, params: &[QName], compile: impl FnOnce(&mut Self) -> Result<Op>) -> Result<(Body, Frame)> {
         let mut variables: Vec<(QName, Var)> = self.globals.iter().map(|(g, at)| (g.clone(), Var::Global(*at))).collect();
-        let saved = self.scope.begin_frame(Vec::new());
+        let saved = self.scope.begin_frame();
         for name in params {
             let slot = self.scope.slot();
             variables.push((name.clone(), Var::Local(slot)));
