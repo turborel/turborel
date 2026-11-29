@@ -181,12 +181,12 @@ impl On<'_, '_> {
         };
         let key = self.name(name, frame, true)?;
         if !matches!(orientation, FetchOrientation::Next) {
-            let msg = "[ISO/IEC 9075-2:2023 §20.13 SR2] a PTF cursor is NO SCROLL, so FETCH NEXT alone";
+            let msg = "[ISO/IEC 9075-2:2023 §20.20 GR3, §15.3 GR4] a PTF cursor is NO SCROLL, so FETCH NEXT alone";
             return Err(SqlError::at(Code::SyntaxRule, name.at, msg));
         }
         let c = self.area.cursors.get_mut(&key).ok_or_else(|| unidentified(&key, true).or_at(name.at))?;
         let Some(n) = c.next else {
-            let msg = format!("[ISO/IEC 9075-2:2023 §15.3 GR1] PTF cursor '{key}' is not open");
+            let msg = format!("[ISO/IEC 9075-2:2023 §15.3 GR2] PTF cursor '{key}' is not open");
             return Err(SqlError::at(Code::Cursor, name.at, msg));
         };
         let Some(row) = c.rows.get(n).cloned() else {
@@ -199,13 +199,13 @@ impl On<'_, '_> {
             UsingClause::Arguments(targets) => {
                 if targets.len() != row.len() {
                     let msg =
-                        format!("[ISO/IEC 9075-2:2023 §20.13 GR4] {} targets for the {} columns of the cursor", targets.len(), row.len());
+                        format!("[ISO/IEC 9075-2:2023 §20.12 GR3] {} targets for the {} columns of the cursor", targets.len(), row.len());
                     return Err(dynamic(SqlState::USING_CLAUSE_TARGETS_MISMATCH, msg).or_at(name.at));
                 }
                 for t in targets {
                     target_type(frame, t).or_at(t.at)?;
                 }
-                assign_targets(&row, targets, frame, "ISO/IEC 9075-2:2023 §20.13 GR4", "ISO/IEC 9075-2:2023 §20.13 GR4")
+                assign_targets(&row, targets, frame, "ISO/IEC 9075-2:2023 §20.12 GR5", "ISO/IEC 9075-2:2023 §20.12 GR5")
             }
             UsingClause::Descriptor(d) => {
                 let into = self.name(d, frame, false)?;
@@ -213,10 +213,10 @@ impl On<'_, '_> {
                 let area: &mut Descriptor = self.area.descriptors.get_mut(&into).ok_or_else(|| unidentified(&into, false).or_at(d.at))?;
                 if columns(area, &catalog).is_none_or(|described| described.len() != row.len()) {
                     let msg = format!(
-                        "[ISO/IEC 9075-2:2023 §20.13 GR3] PTF descriptor area '{into}' does not describe the cursor's {} columns",
+                        "[ISO/IEC 9075-2:2023 §20.12 GR4d, GR4e] PTF descriptor area '{into}' does not describe the cursor's {} columns",
                         row.len()
                     );
-                    return Err(dynamic(SqlState::INVALID_DESCRIPTOR_COUNT, msg).or_at(d.at));
+                    return Err(dynamic(SqlState::USING_CLAUSE_TARGETS_MISMATCH, msg).or_at(d.at));
                 }
                 put_row(area, &row, &types, &catalog);
                 Ok(Completion::Success)
