@@ -216,7 +216,7 @@ fn scan_order(order: &[usize], backward: bool) -> String {
 fn write_unnest(u: &Unnest<Plan>, out: &mut String, pad: &str) -> std::fmt::Result {
     match (&u.graph, &u.json) {
         // [GS §16 R16.9] A GRAPH_TABLE's searches and automata.
-        (Some(g), _) => {
+        (Some(g), None | Some(_)) => {
             let left = if u.outer.is_some() { "LeftOuter " } else { "" };
             let lines: Vec<String> = g.render().lines().map(|l| format!("{pad}{left}{l}")).collect();
             writeln!(out, "{}", lines.join("\n"))

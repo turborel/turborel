@@ -110,28 +110,12 @@ pub(crate) fn distance_call(expr: &Expr) -> Option<(usize, usize, &ScalarRef, &E
 /// The column, its position, and the other operand of the two at `at`
 /// and after it, one of them a column.
 fn operands(args: &[Expr], at: usize) -> Option<(usize, usize, &Expr)> {
-    match (args.get(at)?, args.get(at.checked_add(1)?)?) {
-        (Expr::Column(column), other) => Some((*column, at, other)),
-        (other, Expr::Column(column)) => Some((*column, at.checked_add(1)?, other)),
-        (
-            Expr::Const(..)
-            | Expr::Neg(..)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(..)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::SortKey(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(..)
-            | Expr::NextValue(..)
-            | Expr::Invoked(..)
-            | Expr::Warned(..),
-            _,
-        ) => None,
+    let (first, second) = (args.get(at)?, args.get(at.checked_add(1)?)?);
+    if let Expr::Column(column) = first {
+        return Some((*column, at, second));
     }
+    let Expr::Column(column) = second else { return None };
+    Some((*column, at.checked_add(1)?, first))
 }
 
 /// \[EXTENSION\] Of a deterministic vector distance whose arguments but

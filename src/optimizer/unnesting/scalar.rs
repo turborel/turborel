@@ -113,27 +113,11 @@ fn indexed(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog, depth: usiz
 /// The subquery `c` compares a value with, if it is such a comparison.
 fn compared_subquery(c: &Cond) -> Option<&Subquery> {
     let Cond::Compare(a, _, b) = c else { return None };
-    match (a, b) {
-        (Expr::Subquery(s, _), _) | (_, Expr::Subquery(s, _)) => Some(s),
-        (
-            Expr::Column(..)
-            | Expr::Const(..)
-            | Expr::Neg(..)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(..)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::SortKey(..)
-            | Expr::Truth(..)
-            | Expr::NextValue(..)
-            | Expr::Invoked(..)
-            | Expr::Warned(..),
-            _,
-        ) => None,
+    if let Expr::Subquery(s, _) = a {
+        return Some(s);
     }
+    let Expr::Subquery(s, _) = b else { return None };
+    Some(s)
 }
 
 /// Of `c`, a comparison of a value with column `column` of the subquery
@@ -141,27 +125,12 @@ fn compared_subquery(c: &Cond) -> Option<&Subquery> {
 /// operator, written with the value first, and the column.
 fn comparison_with(cond: &Cond, id: u64) -> Option<(Expr, CompOp, usize)> {
     let Cond::Compare(first, op, second) = cond else { return None };
-    let (value, op, sub, column) = match (first, second) {
-        (value, Expr::Subquery(sub, column)) => (value, *op, sub, *column),
-        (Expr::Subquery(sub, column), value) => (value, op.flip(), sub, *column),
-        (
-            Expr::Column(..)
-            | Expr::Const(..)
-            | Expr::Neg(..)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(..)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::SortKey(..)
-            | Expr::Truth(..)
-            | Expr::NextValue(..)
-            | Expr::Invoked(..)
-            | Expr::Warned(..),
-            _,
-        ) => return None,
+    let (value, op, sub, column) = if let Expr::Subquery(sub, column) = second {
+        (first, *op, sub, *column)
+    } else if let Expr::Subquery(sub, column) = first {
+        (second, op.flip(), sub, *column)
+    } else {
+        return None;
     };
     let plain = !value.can_raise() && value.all_subqueries().is_empty();
     (sub.id() == id && plain).then(|| (value.clone(), op, column))

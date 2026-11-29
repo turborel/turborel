@@ -57,7 +57,8 @@ fn and(a: Need, b: Need) -> Need {
 /// `a` or `b`.
 fn or(a: Need, b: Need) -> Need {
     match (a, b) {
-        (Need::Every, _) | (_, Need::Every) => Need::Every,
+        (Need::Every, Need::Every | Need::Term(_) | Need::And(_) | Need::Or(_))
+        | (Need::Term(_) | Need::And(_) | Need::Or(_), Need::Every) => Need::Every,
         (Need::Or(mut xs), Need::Or(ys)) => {
             xs.extend(ys);
             Need::Or(xs)
@@ -210,8 +211,8 @@ pub(super) fn need_of(probe: &JsonProbe<'_>, value: &Value, shape: Shape) -> Nee
             let canons = compared.map(|v| canons_of(v, probe.returning)).unwrap_or_default();
             if w.exact && !canons.is_empty() { and(cx.value(&w.chain, &canons), w.need) } else { w.need(&cx) }
         }
-        (JsonOperator::Contains, _) => compared.map_or(Need::Every, |candidate| contained(candidate, &cx)),
-        (JsonOperator::Exists | JsonOperator::Value | JsonOperator::Query, _) => Need::Every,
+        (JsonOperator::Contains, None | Some(_)) => compared.map_or(Need::Every, |candidate| contained(candidate, &cx)),
+        (JsonOperator::Exists | JsonOperator::Value, None) | (JsonOperator::Query, None | Some(_)) => Need::Every,
     }
 }
 

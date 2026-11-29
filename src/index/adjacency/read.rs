@@ -169,7 +169,7 @@ pub fn search(index: &Arc<AdjacencyIndex>, probe: &Probe) -> Entries {
                 Box::new(Compacted { csr, layout: Arc::clone(&index.layout), source, at })
             }
             (Ok(None), Ok(_)) => Box::new(entries(Held(Arc::clone(index)), &index.layout, (&tagged(FORWARD, &vertex), None))),
-            (Err(e), _) | (_, Err(e)) => Box::new(std::iter::once(Err(e))),
+            (Err(e), Ok(_) | Err(_)) | (Ok(_), Err(e)) => Box::new(std::iter::once(Err(e))),
         },
         Plan::Scan(prefix, check) => Box::new(entries(Held(Arc::clone(index)), &index.layout, (&prefix, check))),
     }

@@ -109,7 +109,7 @@ impl Layout {
     fn admits(&self, s: usize) -> Option<Cond> {
         let truths = self.width.saturating_add(self.marked());
         match (self.truths.get(s).copied().flatten(), self.marker) {
-            (Some(t), _) => Some(Cond::Value(Expr::Column(truths.saturating_add(t)))),
+            (Some(t), None | Some(_)) => Some(Cond::Value(Expr::Column(truths.saturating_add(t)))),
             (None, Some(_)) => Some(marked(self.width, s.saturating_add(1))),
             (None, None) => None,
         }
@@ -216,7 +216,7 @@ fn valued(rows: LogicalPlan, layout: &Layout, slots: &[Slot]) -> LogicalPlan {
     for (s, slot) in slots.iter().enumerate() {
         let arg = map_expr_columns(slot.arg.clone(), &column);
         let guard = match (layout.truths.get(s).copied().flatten(), layout.marker) {
-            (Some(t), _) => Some(Cond::Value(Expr::Column(layout.used.len().saturating_add(t)))),
+            (Some(t), None | Some(_)) => Some(Cond::Value(Expr::Column(layout.used.len().saturating_add(t)))),
             (None, Some(m)) => Some(marked(column(m), s.saturating_add(1))),
             (None, None) => None,
         };

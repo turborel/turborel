@@ -195,7 +195,7 @@ impl Index for HybridIndex {
         }
         let (text, vector) = split(key)?;
         match (single(text), single(vector)) {
-            (Some(t), _) => self.text.rows(&t),
+            (Some(t), None | Some(_)) => self.text.rows(&t),
             (None, Some(v)) => self.vector.rows(&v),
             (None, None) => Ok(Vec::new()),
         }

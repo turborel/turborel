@@ -123,27 +123,12 @@ fn collated_bound(c: &Cond) -> Option<(usize, CompOp, Value, CollationRef)> {
 /// cast or raises, which filling the plan then reports.
 fn slot_bound(c: &Cond, (values, raising): (&[Value], bool)) -> Option<SlotBound> {
     let Cond::Compare(left, op, right) = c else { return None };
-    let (column, op, other) = match (left, right) {
-        (Expr::Column(column), other) => (*column, *op, other),
-        (other, Expr::Column(column)) => (*column, op.flip(), other),
-        (
-            Expr::Const(..)
-            | Expr::Neg(..)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(..)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::SortKey(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(..)
-            | Expr::NextValue(..)
-            | Expr::Invoked(..)
-            | Expr::Warned(..),
-            _,
-        ) => return None,
+    let (column, op, other) = if let Expr::Column(column) = left {
+        (*column, *op, right)
+    } else if let Expr::Column(column) = right {
+        (*column, op.flip(), left)
+    } else {
+        return None;
     };
     let (slot, expr) = if let Expr::Dynamic(slot) = other {
         (slot.clone(), None)
@@ -182,27 +167,14 @@ fn slot_element(e: &Expr) -> Option<Slot> {
 /// slots and constants alone (`slot_element`, RULES.md D793).
 pub(super) fn element_compared(c: &Cond) -> bool {
     let Cond::Compare(left, _, right) = c else { return false };
-    match (left, right) {
-        (Expr::Column(_), other) | (other, Expr::Column(_)) => slot_element(other).is_some(),
-        (
-            Expr::Const(..)
-            | Expr::Neg(..)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(..)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::SortKey(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(..)
-            | Expr::NextValue(..)
-            | Expr::Invoked(..)
-            | Expr::Warned(..),
-            _,
-        ) => false,
-    }
+    let other = if let Expr::Column(_) = left {
+        right
+    } else if let Expr::Column(_) = right {
+        left
+    } else {
+        return false;
+    };
+    slot_element(other).is_some()
 }
 
 /// The slot of `a op b`, a sum or difference, if one is a slot and the
@@ -442,7 +414,7 @@ enum Placed {
 /// same values. None if there are none such.
 pub(super) fn coerce(op: CompOp, value: &Value, column: &DataType) -> Option<Vec<(CompOp, Value)>> {
     match (placed(value, column)?, op) {
-        (Placed::At(at), _) => Some(vec![(op, at)]),
+        (Placed::At(at), CompOp::Eq | CompOp::Ne | CompOp::Lt | CompOp::Le | CompOp::Gt | CompOp::Ge) => Some(vec![(op, at)]),
         // No value of the column equals one between two of them.
         (Placed::Between(below, above), CompOp::Eq) => Some(vec![(CompOp::Gt, below), (CompOp::Lt, above)]),
         (Placed::Between(below, _), CompOp::Lt | CompOp::Le) => Some(vec![(CompOp::Le, below)]),
@@ -492,7 +464,24 @@ fn placed(value: &Value, column: &DataType) -> Option<Placed> {
             | DataType::Json
             | DataType::Xml(..)
             | DataType::Extension(..),
-            _,
+            Value::Null
+            | Value::Char(_)
+            | Value::Exact(_)
+            | Value::Approx(_)
+            | Value::DecFloat(_)
+            | Value::Binary(_)
+            | Value::Bool(_)
+            | Value::Datetime(_)
+            | Value::Interval(_)
+            | Value::Lob(_)
+            | Value::Array(_)
+            | Value::Multiset(_)
+            | Value::Row(_)
+            | Value::Structured(_)
+            | Value::Reference(_)
+            | Value::Json(_)
+            | Value::Xml(_)
+            | Value::Extension(_),
         ) => return None,
     })
 }

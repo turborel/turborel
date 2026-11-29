@@ -79,30 +79,19 @@ pub(super) fn equated(c: &Cond) -> Option<(usize, usize)> {
 /// "column `<op>` constant" or "column `<op>` ?", or either turned around.
 fn compared(c: &Cond) -> Option<Compared> {
     let Cond::Compare(left, op, right) = c else { return None };
-    let (column, op, value, held) = match (left, right) {
-        (Expr::Column(i), Expr::Const(v)) => (*i, *op, right, Held::Norm(v.norm())),
-        (Expr::Const(v), Expr::Column(i)) => (*i, op.flip(), left, Held::Norm(v.norm())),
-        (Expr::Column(i), Expr::Dynamic(slot)) => (*i, *op, right, Held::Place(slot.index)),
-        (Expr::Dynamic(slot), Expr::Column(i)) => (*i, op.flip(), left, Held::Place(slot.index)),
-        (
-            Expr::Column(_)
-            | Expr::Const(_)
-            | Expr::Neg(_)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(_)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::SortKey(..)
-            | Expr::Domain(..)
-            | Expr::Warned(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(_)
-            | Expr::NextValue(_)
-            | Expr::Invoked(_),
-            _,
-        ) => return None,
+    let (column, op, value) = if let Expr::Column(i) = left {
+        (*i, *op, right)
+    } else if let Expr::Column(i) = right {
+        (*i, op.flip(), left)
+    } else {
+        return None;
+    };
+    let held = if let Expr::Const(v) = value {
+        Held::Norm(v.norm())
+    } else if let Expr::Dynamic(slot) = value {
+        Held::Place(slot.index)
+    } else {
+        return None;
     };
     Some((column, op, value.clone(), held))
 }

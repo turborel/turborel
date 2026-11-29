@@ -95,7 +95,7 @@ impl Ask {
     /// least the rows wanted, and at most `MOST_LIST`.
     pub(crate) fn list(&self, own: usize) -> usize {
         let base = match (self.search_list, self.aim()) {
-            (Some(list), _) => usize::try_from(list).unwrap_or(MOST_LIST),
+            (Some(list), None | Some(_)) => usize::try_from(list).unwrap_or(MOST_LIST),
             (None, Some(accuracy)) => self.wanted.saturating_mul(PERCENT).checked_div(missed(accuracy)).unwrap_or(MOST_LIST),
             (None, None) => own,
         };
@@ -107,7 +107,7 @@ impl Ask {
     /// widened, at least 1, and at most `lists`.
     pub(crate) fn probes(&self, lists: usize, own: usize) -> usize {
         let base = match (self.probes, self.aim()) {
-            (Some(probes), _) => usize::try_from(probes).unwrap_or(lists),
+            (Some(probes), None | Some(_)) => usize::try_from(probes).unwrap_or(lists),
             (None, Some(accuracy)) => {
                 lists.saturating_mul(PERCENT).checked_div(missed(accuracy).saturating_mul(PROBE_SHARE)).unwrap_or(lists).max(1)
             }

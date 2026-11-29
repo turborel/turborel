@@ -349,10 +349,8 @@ impl Histogram {
         // The bucket whose upper bound is the first not below the value.
         let upper = self.bounds.iter().position(|b| compare(b, value) != Some(Ordering::Less)).unwrap_or(buckets);
         let lower = upper.saturating_sub(1);
-        let span = match (self.bounds.get(lower).and_then(position), self.bounds.get(upper).and_then(position), position(value)) {
-            (Some(l), Some(h), Some(v)) => Some((l, h, v)),
-            (None, _, _) | (_, None, _) | (_, _, None) => None,
-        };
+        let (low, high) = (self.bounds.get(lower).and_then(position), self.bounds.get(upper).and_then(position));
+        let span = low.zip(high).zip(position(value)).map(|((l, h), v)| (l, h, v));
         let within = span
             .filter(|(l, h, _)| h > l)
             .map(|(l, h, v)| ((v - l) / (h - l)).clamp(0.0, 1.0))

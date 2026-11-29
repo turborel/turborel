@@ -187,27 +187,12 @@ fn outer_fits((bound, expr): (&OuterBound, &Expr), data_type: &DataType, type_at
 /// bound it makes and the outer value's expression.
 fn bound_of(cond: &Cond, width: usize, keyed: &dyn Fn(usize) -> bool) -> Option<(OuterBound, Expr)> {
     let Cond::Compare(first, op, second) = cond else { return None };
-    let (op, e) = match (first, second) {
-        (Expr::Column(key), value) => (keyed(*key).then_some(*op)?, value),
-        (value, Expr::Column(key)) => (keyed(*key).then(|| op.flip())?, value),
-        (
-            Expr::Const(..)
-            | Expr::Neg(..)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Outer(..)
-            | Expr::Dynamic(..)
-            | Expr::Case(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::SortKey(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(..)
-            | Expr::NextValue(..)
-            | Expr::Invoked(..)
-            | Expr::Warned(..),
-            _,
-        ) => return None,
+    let (op, e) = if let Expr::Column(key) = first {
+        (keyed(*key).then_some(*op)?, second)
+    } else if let Expr::Column(key) = second {
+        (keyed(*key).then(|| op.flip())?, first)
+    } else {
+        return None;
     };
     if op == CompOp::Eq || op == CompOp::Ne {
         return None;

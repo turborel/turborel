@@ -163,7 +163,10 @@ fn same_join_probe(one: &JoinProbe, other: &JoinProbe) -> bool {
     match (one, other) {
         (JoinProbe::Prefix(a), JoinProbe::Prefix(b)) => a == b,
         (JoinProbe::Range(a), JoinProbe::Range(b)) => a.equal == b.equal && a.bounds.iter().map(written).eq(b.bounds.iter().map(written)),
-        (JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. }, _) => false,
+        (
+            JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. },
+            JoinProbe::Prefix(_) | JoinProbe::Range(_) | JoinProbe::Columns(..) | JoinProbe::Predicate { .. },
+        ) => false,
     }
 }
 

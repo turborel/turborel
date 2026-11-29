@@ -181,11 +181,11 @@ impl XmlIndex {
             }))
         };
         Ok(match (self.method, lookup.row) {
-            (Method::Path, _) => by_path(|path, _| [&[ENTRIES][..], &ordinal_of(path)].concat()),
+            (Method::Path, None | Some(_)) => by_path(|path, _| [&[ENTRIES][..], &ordinal_of(path)].concat()),
             (Method::Property, Some(_)) => {
                 by_path(|path, row| [&[ENTRIES][..], &row.unwrap_or_default().to_be_bytes(), &ordinal_of(path)].concat())
             }
-            (Method::Value, _) => {
+            (Method::Value, None | Some(_)) => {
                 let scans = ranged(self, &[ENTRIES], values.as_deref(), seeks);
                 rows_of(scans, (self.method, lookup.row), self.checks(resolved, None))
             }
@@ -193,7 +193,7 @@ impl XmlIndex {
                 let scans = ranged(self, &[ENTRIES], None, seeks);
                 rows_of(scans, (self.method, None), self.checks(resolved, values))
             }
-            (Method::Primary, _) => {
+            (Method::Primary, None | Some(_)) => {
                 let query = XmlQuery::of(lookup.clone());
                 Box::new(self.primary_answers(&query).map(|answer| answer.map(|(row, _)| row)))
             }

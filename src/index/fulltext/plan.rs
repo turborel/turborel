@@ -269,9 +269,10 @@ impl FullTextIndex {
         let mut slots = Vec::new();
         let mut rest = Vec::new();
         for argument in &context.arguments {
-            match self.argument(argument)? {
-                (Some(terms), _) => slots.push(terms),
-                (None, plan) => rest.push(plan),
+            let (terms, plan) = self.argument(argument)?;
+            match terms {
+                Some(terms) => slots.push(terms),
+                None => rest.push(plan),
             }
         }
         Ok(near(Check::Same(context.unit), slots, rest))

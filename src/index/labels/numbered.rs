@@ -73,7 +73,7 @@ impl Numbered {
     /// as it held.
     pub(super) fn due(&self) -> bool {
         match (&self.made, self.refused) {
-            (Some(made), _) => made.dead > LEAST_DEAD.max(made.rows.len().checked_div(DEAD_SHARE).unwrap_or_default()),
+            (Some(made), None | Some(_)) => made.dead > LEAST_DEAD.max(made.rows.len().checked_div(DEAD_SHARE).unwrap_or_default()),
             (None, Some(rows)) => self.written >= rows.max(LEAST_DEAD),
             (None, None) => false,
         }

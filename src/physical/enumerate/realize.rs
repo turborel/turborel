@@ -133,7 +133,7 @@ impl Context<'_> {
         for c in conds {
             let pair = if let Cond::Compare(Expr::Column(a), CompOp::Eq, Expr::Column(b)) = c {
                 match (self.place_of(left, *a), self.place_of(right, *b), self.place_of(left, *b), self.place_of(right, *a)) {
-                    (Some(x), Some(y), _, _) | (_, _, Some(x), Some(y)) => Some((x, y)),
+                    (Some(x), Some(y), None | Some(_), None | Some(_)) | (None | Some(_), None | Some(_), Some(x), Some(y)) => Some((x, y)),
                     (None | Some(_), None | Some(_), None | Some(_), None | Some(_)) => None,
                 }
             } else {
