@@ -1,5 +1,5 @@
-//! Integration tests: the library seen from outside, through its public API
-//! only. One test binary, one module per area (see RULES.md, "Project
+//! Integration tests. They see the library from outside, through its public
+//! API only. One test binary, one module per area (see RULES.md, "Project
 //! layout"). Every test traces to its requirements with a
 //! `/// Verifies:` line.
 //!
@@ -50,9 +50,8 @@ mod compiled_writes;
 mod composite_columns;
 mod computed_keys;
 mod concepts;
-/// The fixtures over a database and the suites every log passes, written
-/// once in `support/` for the tests of the replicated log too (RULES.md
-/// R-TEST-10), included so for the same reason.
+/// The fixtures over a database, written once in `support/` for the tests
+/// of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
 /// The plug-in type of the tests, written once in `support/` (RULES.md
@@ -64,6 +63,8 @@ mod ident;
 /// in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
 #[path = "../../support/src/kernels.rs"]
 mod kernel_contract;
+/// The suites every log passes, written once in `support/` for the tests
+/// of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/logs.rs"]
 mod logs;
 

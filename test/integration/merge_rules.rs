@@ -51,13 +51,14 @@ fn the_source_and_its_scope_refused_by_their_syntax_rules_14_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 SR17, SR18a, SR18d, SR18g; §14.15
-/// SR2, SR8; §9.2 SR] an insert column list names each column of T once;
-/// the values are as many as its columns, or as T's columns without one;
-/// each value assignable to its column; a SET clause sets a column of T,
-/// once. Each refusal SQLCODE -103; the MERGE's format refusals -102: no
-/// WHEN clause, INSERT where a WHEN MATCHED clause has UPDATE or DELETE,
-/// and those where a WHEN NOT MATCHED clause has INSERT, INSERT of no
-/// VALUES or of more than one row, two tables after USING.
+/// SR2, SR8; §9.2 SR] an insert column list names each column of T once.
+/// The values are as many as its columns, or as T's columns without one.
+/// Each value is assignable to its column. A SET clause sets a column of
+/// T, once. Each refusal is SQLCODE -103. The MERGE's format refusals are
+/// -102. They are no WHEN clause, INSERT where a WHEN MATCHED clause has
+/// UPDATE or DELETE, and those where a WHEN NOT MATCHED clause has INSERT.
+/// They are INSERT of no VALUES or of more than one row, and two tables
+/// after USING.
 #[test]
 fn the_clauses_refused_by_their_rules_14_12() {
     let db = merged();
@@ -142,11 +143,11 @@ fn each_privilege_needed_14_12() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 SR2, SR3, SR4, SR7, GR6a i 5 C II,
 /// GR6a i 7 B II, GR6a ii 8 B] a MERGE into an updatable view changes its
-/// base table: its rows updated, deleted, inserted, one outside the view
-/// inserted too without CHECK OPTION; a row of the base table outside the
-/// view is matched by none, so its source row is unmatched, and inserting
-/// it duplicates the key (SQLSTATE 23000); a grouped view, neither
-/// updatable nor insertable-into, is refused (SQLCODE -103).
+/// base table. Its rows are updated, deleted and inserted, one outside the
+/// view inserted too without CHECK OPTION. A row of the base table outside
+/// the view is matched by none, so its source row is unmatched, and
+/// inserting it duplicates the key (SQLSTATE 23000). A grouped view,
+/// neither updatable nor insertable-into, is refused (SQLCODE -103).
 #[test]
 fn a_view_merged_into_changes_its_base_table_14_12() {
     let db = merged();
@@ -203,11 +204,11 @@ fn check_option_refuses_rows_outside_the_view_14_12() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR1, GR8] in a READ ONLY
 /// transaction a MERGE into a persistent table is refused (SQLSTATE
-/// 25006), of an empty source too, GR1 coming before GR8; one into a
+/// 25006), of an empty source too, GR1 coming before GR8. One into a
 /// temporary table runs, though its source is persistent. MC/DC of GR1's
-/// two conditions: read-only and a persistent target refused; read-write
-/// and the same target run (every other test); read-only and a temporary
-/// target run.
+/// two conditions follows. Read-only and a persistent target are refused.
+/// Read-write and the same target run (every other test). Read-only and a
+/// temporary target run.
 #[test]
 fn a_read_only_transaction_merges_into_temporary_tables_alone_14_12() {
     let db = merged();

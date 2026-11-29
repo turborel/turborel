@@ -1,8 +1,9 @@
 //! The Syntax Rules of the multiset predicates and of a multiset element
 //! grouping operation in a constraint [ISO/IEC 9075-2:2023 §8.16 to §8.18,
-//! §9.16 SR1]: a dynamic parameter typed by its operand, operands of
-//! another type refused, MEMBER and SUBMULTISET of large objects compared
-//! as read, and the element types whose values not distinct may differ.
+//! §9.16 SR1]. A dynamic parameter is typed by its operand, and operands
+//! of another type are refused. MEMBER and SUBMULTISET of large objects
+//! compare them as read. The tests also cover the element types whose
+//! values not distinct may differ.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -32,7 +33,8 @@ fn operands_of_the_multiset_predicates_8_16() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.16 GR3, §8.2 GR3; RULES.md
 /// D79] MEMBER of a multiset of character large objects compares them as
-/// read, padded with spaces: true of an equal element, false of none.
+/// read, padded with spaces. It is true of an equal element and false of
+/// none.
 #[test]
 fn member_of_large_objects_8_16() {
     let db = Database::new();
@@ -50,12 +52,13 @@ fn member_of_large_objects_8_16() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 SR1n, SR1o, SR1aq,
 /// §11.9 CR2] of a CHECK, a multiset element grouping operation is a
-/// potential source of non-determinism where the elements are based on a
-/// character string type: a character large object, an array or a row of
-/// character strings, a multiset of them, or a datetime with time zone;
-/// of a binary large object's array, of numbers' rows and of a datetime
-/// without time zone it is not. MC/DC of the zone: TIMESTAMP and
-/// TIMESTAMP WITH TIME ZONE differ in it alone.
+/// potential source of non-determinism, and is refused (SQLCODE -103),
+/// where the elements are a row of character strings, a multiset of them,
+/// or a datetime with time zone. SET of numbers' rows and of a datetime
+/// without time zone is allowed. MULTISET UNION ALL groups nothing, so it
+/// is allowed of an array of character strings and of numbers alike.
+/// MC/DC of the zone follows, as TIMESTAMP and TIMESTAMP WITH TIME ZONE
+/// differ in it alone.
 #[test]
 fn grouping_of_uncertain_elements_in_constraints_9_16() {
     let db = Database::new();

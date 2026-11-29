@@ -1,7 +1,7 @@
 //! \[DESIGN\] A key of a row of another transaction's change still open
-//! is pending to a UNIQUE check (RULES.md D1236): of a version in the tree
-//! as of a row a load wrote straight into a frozen group, which may yet
-//! be rolled back.
+//! is pending to a UNIQUE check (RULES.md D1236). This holds of a version
+//! in the tree as of a row a load wrote straight into a frozen group,
+//! which may yet be rolled back.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -28,7 +28,7 @@ fn int(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// Verifies: [DESIGN] RULES.md D1236, D533: a row inserted by one
+/// Verifies: [DESIGN] RULES.md D1236, D533. A row inserted by one
 /// transaction under the key of a row another's load wrote into a frozen
 /// group, still open, fails as a key another transaction is changing
 /// fails it, SQLCODE -911, not as a duplicate of a row that stands; once

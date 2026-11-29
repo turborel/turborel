@@ -1,8 +1,8 @@
-//! Large object string types [ISO/IEC 9075-2:2023 §4.3, §4.4, §5.2, §6.1]:
-//! CHARACTER LARGE OBJECT, NATIONAL CHARACTER LARGE OBJECT and BINARY
-//! LARGE OBJECT, their lengths and multipliers, and their values kept by a
-//! table in chunks, read back whole or by length, across commit and
-//! rollback (RULES.md D79).
+//! Large object string types [ISO/IEC 9075-2:2023 §4.3, §4.4, §5.2, §6.1].
+//! The tests cover CHARACTER LARGE OBJECT, NATIONAL CHARACTER LARGE OBJECT
+//! and BINARY LARGE OBJECT, and their lengths and multipliers. A table
+//! keeps their values in chunks, read back whole or by length, across
+//! commit and rollback (RULES.md D79).
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -11,7 +11,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{exec, rows};
 
-/// Schema A: table T of an INTEGER K, a CLOB C and a BLOB B.
+/// Schema A, with table T of an INTEGER K, a CLOB C and a BLOB B.
 fn lobs() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, C CLOB, B BLOB)").unwrap();
@@ -48,7 +48,8 @@ fn insert(session: &Session, key: i64, text: &str, octets: &[u8]) {
 /// `<large object length>` of digits alone, or with a multiplier K, M or G, as
 /// one token or two, of characters or octets; of 4G if none is written (ID068),
 /// the longest (IL042), so a length of T or P, or past 4G, is valid but not
-/// processed (SQLCODE -900), and one of 0 is refused (SQLCODE -103).
+/// processed (SQLCODE -900), and one of 0 is refused (SQLCODE -103). CLOB,
+/// BLOB, LARGE and OBJECT stay usable as column names.
 #[test]
 fn the_large_object_types_6_1() {
     let db = lobs();
@@ -84,11 +85,11 @@ fn the_large_object_types_6_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3, §4.4; §6.30, §6.31] values
-/// of a CLOB and a BLOB inserted and read back: short ones, and ones of many
-/// chunks, characters of each width crossing chunks' ends; CHAR_LENGTH and
-/// CHARACTER_LENGTH of the CLOB, in characters or octets, and OCTET_LENGTH of
-/// each, from its counts; the same after commit, and none of a row whose insert
-/// was rolled back.
+/// of a CLOB and a BLOB inserted and read back. They are short ones, and
+/// ones of many chunks with characters of each width crossing chunks'
+/// ends. CHAR_LENGTH and CHARACTER_LENGTH of the CLOB, in characters or
+/// octets, and OCTET_LENGTH of each come from its counts. The same holds
+/// after commit, and there is none of a row whose insert was rolled back.
 #[test]
 fn large_objects_are_kept_and_read_back() {
     let db = lobs();
@@ -114,11 +115,11 @@ fn large_objects_are_kept_and_read_back() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.2 GR3b, GR3e; §6.13 GR10,
 /// GR11; §17.9 GR5g] assignment of a large object to a column of a lesser
-/// length: one longer than it of characters other than spaces, or of octets, is
-/// refused (SQLSTATE 22001), whether of many chunks or few; its trailing spaces
-/// are cut; a dynamic parameter's value is cast to the column's type, so cut; a
-/// CAST to a shorter character string or large object cuts it, with the warning
-/// 01004 if other than spaces were.
+/// length. One longer than it of characters other than spaces, or of
+/// octets, is refused (SQLSTATE 22001), whether of many chunks or few. Its
+/// trailing spaces are cut. A dynamic parameter's value is cast to the
+/// column's type, so it is cut. A CAST to a shorter character string or
+/// large object cuts it, with the warning 01004 if other than spaces were.
 #[test]
 fn large_objects_assigned_and_cast_shorter_9_2_6_13() {
     let db = Database::new();

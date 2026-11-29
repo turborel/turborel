@@ -1,7 +1,7 @@
-//! Schemas named apart from their owners [ISO/IEC 9075:1992 §11.1]: what
-//! is in one is its owner's, its names the schema's; the owner is the
-//! AUTHORIZATION written, or the session's; and it is kept by the log and
-//! by a checkpoint.
+//! Schemas named apart from their owners [ISO/IEC 9075:1992 §11.1]. What is
+//! in one is its owner's, and its names are the schema's. The owner is the
+//! AUTHORIZATION written, or the session's. A schema is kept by the log
+//! and by a checkpoint.
 
 use std::path::Path;
 
@@ -12,8 +12,8 @@ use turborel::value::Value;
 
 use crate::common::{Scratch, code, count, exec, os, rows};
 
-/// Schema S, owned by U: T, keyed by K; C, whose K references T's and is
-/// checked to be in T; V over T; P may read T.
+/// Schema S, owned by U. T is keyed by K. C's K references T's and is
+/// checked to be in T. V is over T. P may read T.
 fn named(db: &Database) {
     db.schema(
         "CREATE SCHEMA S AUTHORIZATION U
@@ -36,11 +36,11 @@ fn direct(s: &turborel::db::Session, sql: &str) -> Result<(), Code> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.1 GR2, GR3; §5.4 SR8a] a
 /// schema's tables and views are named by the schema, its unqualified
-/// names inside it being of it: a view, a foreign key and a CHECK of the
-/// schema read its own tables; its owner holds every privilege on them,
-/// changes and drops them, defines more in it under SET SCHEMA, and
-/// grants on them; another holds what is granted, and no more; the
-/// Information Schema gives the schema with its owner.
+/// names inside it being of it. A view, a foreign key and a CHECK of the
+/// schema read its own tables. Its owner holds every privilege on them,
+/// changes and drops them, defines more in it under SET SCHEMA, and grants
+/// on them. Another holds what is granted, and no more. The Information
+/// Schema gives the schema with its owner.
 #[test]
 fn what_is_in_a_schema_is_its_owners_11_1() {
     let db = Database::new();
@@ -70,7 +70,7 @@ fn what_is_in_a_schema_is_its_owners_11_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.1 GR2] a schema named after
-/// one identifier and owned by another is the owner's: the identifier it
+/// one identifier and owned by another is the owner's. The identifier it
 /// is named after holds nothing on it, and cannot drop it.
 #[test]
 fn a_schema_is_its_owners_not_its_names() {
@@ -85,13 +85,13 @@ fn a_schema_is_its_owners_not_its_names() {
     assert_eq!(count(&ann, "SELECT K FROM BOB.T"), 1);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.1 SR1–SR3, AR1] a
-/// `<schema name clause>` may name the schema, its owner, or both: through
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.1 SR1 to SR3, AR1] a
+/// `<schema name clause>` may name the schema, its owner, or both. Through
 /// a session, with no AUTHORIZATION, the session's identifier owns it
-/// [SR2b], and naming another is refused (SQLCODE -104); outside one,
+/// [SR2b], and naming another is refused (SQLCODE -104). Outside one,
 /// `Database::schema` needs AUTHORIZATION (SQLCODE -103). The catalog's
-/// own name may qualify the schema's, another is refused (SQLSTATE
-/// 3D000); a name taken is refused [SR3].
+/// own name may qualify the schema's, and another is refused (SQLSTATE
+/// 3D000). A name taken is refused [SR3].
 #[test]
 fn whose_a_schema_is_11_1() {
     let db = Database::new();
@@ -115,7 +115,8 @@ fn open(dir: &Path) -> Database {
     db
 }
 
-/// That schema W of `owners_are_logged` is U's: U writes it, ANN may not.
+/// That schema W of `owners_are_logged` is U's. U writes it, and ANN may
+/// not.
 fn owned_by_u(db: &Database) {
     let u = db.session("U");
     u.run("INSERT INTO W.T VALUES (2)").unwrap();
@@ -123,7 +124,7 @@ fn owned_by_u(db: &Database) {
     assert_eq!(exec(&db.session("ANN"), "INSERT INTO W.T VALUES (2)").err(), Some(Code::Privilege));
 }
 
-/// Verifies: [DESIGN] RULES.md D25: a schema's owner, implicit or written,
+/// Verifies: [DESIGN] RULES.md D25. A schema's owner, implicit or written,
 /// is logged with it, so recovery makes it again with the same owner, and
 /// a checkpoint keeps it.
 #[test]
@@ -142,11 +143,11 @@ fn owners_are_logged() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR9c, SR10, SR20, §6.4,
-/// §7.9]: a name may be qualified by its catalog, the one there is, named
-/// by the setting CATALOG.NAME: a table's, a column reference's
-/// qualifier's, a `<qualifier>.*`'s, in a statement run, prepared, a
-/// cursor declared and opened, explained, or a schema defined; it names
-/// what the name without it does. Another catalog's name is refused
+/// §7.9] a name may be qualified by its catalog, the one there is, named
+/// by the setting CATALOG.NAME. This holds of a table's name, a column
+/// reference's qualifier's, and a `<qualifier>.*`'s. It holds in a
+/// statement run, prepared, a cursor declared and opened, explained, or a
+/// schema defined. It names what the name without it does. Another catalog's name is refused
 /// (SQLCODE -103, SQLSTATE 3D000). A definition read again keeps the
 /// names it was checked with, though the catalog is renamed since.
 #[test]
@@ -191,12 +192,12 @@ fn a_name_is_qualified_by_the_one_catalog() {
     assert_eq!(code(&renamed, "SELECT K FROM TURBOREL.S.T"), Code::SyntaxRule, "renamed");
 }
 
-/// Schemas S1 and S2 of U: each a table R keyed by K, S1's holding 1 and
-/// 2, S2's 9; S1 a domain POS of positive integers. Then, its default
-/// schema S1, U defines in S2: T, its CHECK, its foreign key and its
-/// column's domain naming S1's; V over S1's R; a domain SMALL of S1's R's
-/// keys; an assertion that S1's R has no negative key; and alters T, a
-/// CHECK and a column added naming S1's.
+/// Schemas S1 and S2 of U. Each has a table R keyed by K, S1's holding 1
+/// and 2 and S2's 9. S1 has a domain POS of positive integers. Then, its
+/// default schema S1, U defines things in S2. It defines T, its CHECK, its
+/// foreign key and its column's domain naming S1's. It defines V over S1's
+/// R, a domain SMALL of S1's R's keys, and an assertion that S1's R has no
+/// negative key. It alters T, a CHECK and a column added naming S1's.
 fn defined_elsewhere(db: &Database) {
     db.schema("CREATE SCHEMA S1 AUTHORIZATION U CREATE TABLE R (K INTEGER UNIQUE) CREATE DOMAIN POS AS INTEGER CHECK (VALUE > 0)").unwrap();
     db.schema("CREATE SCHEMA S2 AUTHORIZATION U CREATE TABLE R (K INTEGER UNIQUE)").unwrap();
@@ -240,7 +241,7 @@ fn names_kept(db: &Database) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR8b, §11.3, §11.10,
-/// §11.19, §11.21, §11.34]; [DESIGN] RULES.md D47: a table, view, domain or
+/// §11.19, §11.21, §11.34]; [DESIGN] RULES.md D47. A table, view, domain or
 /// assertion is defined in any schema its definer owns, and a table
 /// altered there; the names in it written without a schema are of the
 /// session's default schema, and stay so, whatever the default schema

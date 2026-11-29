@@ -1,5 +1,5 @@
 //! \[DESIGN\] Index nested-loop joins over a part run in parallel probe on
-//! its threads (RULES.md D1114): the rows they give, their order and the
+//! its threads (RULES.md D1114). The rows they give, their order and the
 //! errors they raise are those of the joins run alone.
 
 use turborel::db::{Database, Session};
@@ -10,8 +10,8 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 
 /// Tables B, of the column store, and R, of the row store, alike, of 6000
-/// rows: K, a key; G, one of 40; N, one of 100; and D, of 30000 rows, K
-/// its primary key, V one of 7; an index's probes priced low.
+/// rows. K is a key, G one of 40 and N one of 100. D holds 30000 rows, K
+/// its primary key and V one of 7. An index's probes are priced low.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -86,9 +86,9 @@ fn index_joins_over_a_part_give_their_rows_in_order() {
     }
 }
 
-/// Verifies: [X3.135-1986 §6.3 GR4] (RULES.md D1114, D15) an index join
-/// over a part whose left operand raises for some row raises what it
-/// raises run alone, after the rows before it.
+/// Verifies: [X3.135-1986 §5.9 GR5] (RULES.md D1114, D15) an index join
+/// over a part whose left operand divides by zero for some row raises what
+/// it raises run alone.
 #[test]
 fn an_index_join_over_a_part_raises_as_alone() {
     let (_db, a) = tables();

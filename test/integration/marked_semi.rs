@@ -1,10 +1,10 @@
 //! \[DESIGN\] Semi joins and antijoins read by batch and by morsels
-//! (RULES.md D1070, D1071, D1075): one that builds its left operand
-//! (`exec/batch/joined/semi/marked.rs`) and one that builds its right as
-//! a step of its left's pipeline (`exec/batch/joined/semi/step.rs`) each
-//! give the rows they give row by row on one thread, and the rows their
-//! subquery gives unnested another way, of either engine, with and
-//! without runtime filters, and past the work area.
+//! (RULES.md D1070, D1071, D1075). One builds its left operand
+//! (`exec/batch/joined/semi/marked.rs`), and one builds its right as a
+//! step of its left's pipeline (`exec/batch/joined/semi/step.rs`). Each
+//! gives the rows it gives row by row on one thread, and the rows its
+//! subquery gives unnested another way. This holds of either engine, with
+//! and without runtime filters, and past the work area.
 
 use turborel::db::{Database, Session};
 use turborel::optimizer::SEMI_JOINS;
@@ -51,12 +51,12 @@ fn tables() -> (Database, Session) {
     (db, a)
 }
 
-/// The shapes joined, `{o}` and `{l}` the tables: EXISTS of an order's
-/// lines under a condition of their own; EXISTS and NOT EXISTS of another
-/// line of a line's order, of another S, the second under a condition of
-/// its own; NOT EXISTS on a key of nulls on both sides; EXISTS on two
-/// keys; and EXISTS of another line of another S alone, unknown of a
-/// null S.
+/// The shapes joined, `{o}` and `{l}` the tables. The first is EXISTS of
+/// an order's lines under a condition of their own. Then come EXISTS and
+/// NOT EXISTS of another line of a line's order, of another S, the second
+/// under a condition of its own. Then come NOT EXISTS on a key of nulls on
+/// both sides, and EXISTS on two keys. The last is EXISTS of another line
+/// of another S alone, unknown of a null S.
 const SHAPES: [&str; 5] = [
     "SELECT G, COUNT(*), SUM(D) FROM {o} WHERE D < 400 AND EXISTS (SELECT * FROM {l} WHERE {l}.K = {o}.K AND {l}.A < {l}.B) GROUP BY G",
     "SELECT COUNT(*), SUM(L1.S), MIN(L1.K), MAX(L1.A) FROM {l} AS L1 WHERE L1.A > 40
@@ -83,10 +83,10 @@ fn set(s: &Session, settings: &[&str]) {
 /// Verifies: [X3.135-1986 §5.17 GR2, GR3] (RULES.md D1070) a semi join or
 /// an antijoin planned to build its left, read by batch, gives the rows
 /// it gives row by row on one thread and the rows of its subquery
-/// unnested with no semi join, of both engines: with a condition beyond
-/// its keys, with null keys on either side, which match nothing, and on
-/// two keys; its right read by morsels on 4 threads, as EXPLAIN shows, or by one; with
-/// runtime filters and without.
+/// unnested with no semi join, of both engines. It does so with a
+/// condition beyond its keys, with null keys on either side, which match
+/// nothing, and on two keys. Its right is read on one thread and by
+/// morsels on 4, as EXPLAIN shows, with runtime filters and without.
 #[test]
 fn a_built_left_gives_the_rows_of_its_subquery() {
     let (db, a) = tables();
@@ -115,7 +115,7 @@ fn a_built_left_gives_the_rows_of_its_subquery() {
 
 /// Verifies: [DESIGN] (RULES.md D1070, D38) a semi join that builds its
 /// left gives way, its left past the work area, to the join that builds
-/// its right, the batches it read of its left given first: its rows are
+/// its right, the batches it read of its left given first. Its rows are
 /// those of the join within a work area that holds it.
 #[test]
 fn a_left_past_the_work_area_is_joined_by_its_right() {
@@ -149,8 +149,8 @@ fn an_empty_operand_of_a_built_left() {
 /// Verifies: [X3.135-1986 §5.17 GR2; ISO/IEC 9075:1992 §13.1 GR3] (RULES.md
 /// D1071) a semi join and an antijoin under a sort, which reads them row
 /// by row, are made of their batches, their rows those read with no
-/// batch, in the order asked: of a join that builds its left and of one
-/// that builds its right.
+/// batch, in the order asked. This holds of a join that builds its left
+/// and of one that builds its right.
 #[test]
 fn a_semi_join_under_a_sort_is_made_of_its_batches() {
     let (_db, a) = tables();
@@ -169,9 +169,10 @@ fn a_semi_join_under_a_sort_is_made_of_its_batches() {
 }
 
 /// The shapes whose right operand is the smaller, so it is built and the
-/// left's pipeline probes it, `{o}` and `{l}` the tables: EXISTS and NOT
-/// EXISTS of a line's order, few orders kept; EXISTS with a condition
-/// beyond the key, unknown of a null S; and NOT EXISTS on a second key.
+/// left's pipeline probes it, `{o}` and `{l}` the tables. They are EXISTS
+/// and NOT EXISTS of a line's order, few orders kept, EXISTS with a
+/// condition beyond the key, unknown of a null S, and NOT EXISTS on a
+/// second key.
 const STEPS: [&str; 4] = [
     "SELECT S, COUNT(*), SUM(A) FROM {l} WHERE EXISTS (SELECT * FROM {o} WHERE {o}.K = {l}.K AND {o}.D < 100) GROUP BY S",
     "SELECT COUNT(*), SUM(A), COUNT(K) FROM {l} WHERE NOT EXISTS (SELECT * FROM {o} WHERE {o}.K = {l}.K AND {o}.D < 100)",
@@ -183,9 +184,10 @@ const STEPS: [&str; 4] = [
 /// join or antijoin is a step of its left operand's pipeline, inside the
 /// part run in parallel as EXPLAIN shows, and its morsels keep the rows
 /// the join keeps row by row on one thread and its subquery keeps
-/// unnested with no semi join: a left row of a null key matches nothing,
-/// and a condition beyond the keys unknown of a pair does not match it;
-/// read by batch, and a row at a time with EXECUTOR.BATCHES off.
+/// unnested with no semi join. A left row of a null key matches nothing,
+/// and a condition beyond the keys unknown of a pair does not match it.
+/// This holds read by batch, and a row at a time with EXECUTOR.BATCHES
+/// off.
 #[test]
 fn a_hashed_semi_join_is_a_step_of_its_lefts_pipeline() {
     let (db, a) = tables();
@@ -256,7 +258,7 @@ fn scanned(a: &Session, sql: &str, table: &str) -> u64 {
 /// Verifies: [DESIGN] (RULES.md D1087) a semi join that builds a left of
 /// more rows than a filter lists the keys of tells the scan of its right
 /// a runtime filter of their keys all the same, which keeps the lines of
-/// no order's key from the join: with the filters off the scan gives
+/// no order's key from the join. With the filters off the scan gives
 /// every line, and its rows are the same either way.
 #[test]
 fn a_built_left_of_many_keys_filters_its_right() {

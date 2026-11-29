@@ -1,9 +1,10 @@
-//! MERGE [ISO/IEC 9075-2:2023 §14.12; F312, F313, F314]: matched rows of
-//! the target updated or deleted and unmatched rows of the source inserted,
-//! in one statement; the first applicable clause taking each row; the
-//! source and every condition evaluated before any change; one source row
-//! at most for a target row; the WHEN NOT MATCHED condition as printed; no
-//! data only for an empty source; and what the diagnostics area says.
+//! MERGE [ISO/IEC 9075-2:2023 §14.12; F312, F313, F314]. Matched rows of
+//! the target are updated or deleted and unmatched rows of the source
+//! inserted, in one statement. The first applicable clause takes each row.
+//! The source and every condition are evaluated before any change. There
+//! is one source row at most for a target row. The WHEN NOT MATCHED
+//! condition is as printed. There is no data only for an empty source. The
+//! tests also check what the diagnostics area says.
 
 use turborel::db::{Completion, Database, Direct, Session};
 use turborel::error::Code;
@@ -15,8 +16,8 @@ use crate::common::{failure, number, rows};
 /// T as `merged` leaves it, ordered by K.
 pub const BEFORE: [&str; 3] = ["1,10,a", "2,20,b", "3,30,c"];
 
-/// The upsert of S into T: rows 2 and 3 matched and updated from both,
-/// row 4 of S inserted.
+/// The upsert of S into T. Rows 2 and 3 are matched and updated from both,
+/// and row 4 of S is inserted.
 pub const UPSERT: &str = "MERGE INTO T USING S ON T.K = S.K \
      WHEN MATCHED THEN UPDATE SET V = T.V + S.V, N = S.N \
      WHEN NOT MATCHED THEN INSERT (K, V, N) VALUES (S.K, S.V, S.N)";
@@ -24,10 +25,10 @@ pub const UPSERT: &str = "MERGE INTO T USING S ON T.K = S.K \
 /// T after `UPSERT`.
 pub const UPSERTED: [&str; 4] = ["1,10,a", "2,220,B", "3,330,C", "4,400,D"];
 
-/// Schema A: T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER, N VARCHAR(8)
-/// DEFAULT 'none') holding (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c'); S of
-/// the same columns, no key, holding (2, 200, 'B'), (3, 300, 'C'), (4, 400,
-/// 'D'); E of the same columns, empty. Committed.
+/// Schema A, committed. T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER, N
+/// VARCHAR(8) DEFAULT 'none') holds (1, 10, 'a'), (2, 20, 'b'), (3, 30,
+/// 'c'). S of the same columns, no key, holds (2, 200, 'B'), (3, 300,
+/// 'C'), (4, 400, 'D'). E of the same columns is empty.
 pub fn merged() -> Database {
     let db = Database::new();
     db.schema(
@@ -49,7 +50,8 @@ pub fn target(s: &Session) -> Vec<String> {
     rows(s, "SELECT K, V, N FROM T ORDER BY K").unwrap()
 }
 
-/// The SQLSTATE `sql` ends with: 00000 if it succeeds, 02000 for no data.
+/// The SQLSTATE `sql` ends with, 00000 if it succeeds and 02000 for no
+/// data.
 pub fn state(s: &Session, sql: &str) -> String {
     match s.run(sql) {
         Ok(done) => done.sqlstate().as_str().to_owned(),
@@ -137,9 +139,9 @@ fn the_first_applicable_clause_takes_the_row_14_12() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6a i 1 A II] a target row is a
 /// subject row of a WHEN MATCHED clause only if the ON condition and the
 /// clause's condition are both true for it and some source row. MC/DC of
-/// that conjunction, by a condition of the target row alone (T.V < 25):
-/// row 2, both true, is updated; row 3, ON true and the condition false,
-/// is not, so the condition decides; row 1, the condition true and ON
+/// that conjunction, by a condition of the target row alone (T.V < 25).
+/// Row 2, both true, is updated. Row 3, ON true and the condition false,
+/// is not, so the condition decides. Row 1, the condition true and ON
 /// false for every source row, is not, so ON decides.
 #[test]
 fn a_subject_row_needs_on_and_the_clause_condition_true_14_12() {
@@ -200,7 +202,8 @@ fn the_source_and_conditions_are_read_before_any_change_14_12() {
     a.run(read).unwrap();
     assert_eq!(target(&a), ["1,10,a", "2,60,b", "3,60,c", "4,3,none"], "T as it was");
     a.rollback().unwrap();
-    // Correlated, so evaluated for each row: row 3's sum is of row 2 as it was.
+    // Correlated, so evaluated for each row. Row 3's sum is of row 2 as it
+    // was.
     let running = "MERGE INTO T USING S ON T.K = S.K \
                    WHEN MATCHED THEN UPDATE SET V = (SELECT SUM(X.V) FROM T AS X WHERE X.K <= T.K)";
     a.run(running).unwrap();
@@ -249,8 +252,8 @@ fn two_source_rows_for_one_target_row_raise_21000_14_12() {
 /// inserted whatever c; a row for which c is unknown is inserted, one for
 /// which it is false not; c may read the target row, the row inserted only
 /// if c is false for none. MC/DC of the flag, no target row making ON true
-/// and none making NOT c true: row 4 of S, neither, is inserted; rows 2
-/// and 3, ON true, c true, are not, so ON decides; row 6, ON false for
+/// and none making NOT c true. Row 4 of S, neither, is inserted. Rows 2
+/// and 3, ON true, c true, are not, so ON decides. Row 6, ON false for
 /// every row, c false, is not, so c decides.
 #[test]
 fn the_not_matched_condition_as_printed_14_12() {
@@ -278,9 +281,9 @@ fn the_not_matched_condition_as_printed_14_12() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR5, GR6a ii 1] an ON condition
 /// whose subquery reads both the target row and the source row matches as
 /// it says, in the join and in a WHEN NOT MATCHED clause's flag alike, by
-/// batches and row by row: row 2 of S matched, as E has its key with
-/// another value, row 3 not, as E lacks its key, and refused by its
-/// clause's condition, row 4 inserted.
+/// batches and row by row. Row 2 of S is matched, as E has its key with
+/// another value. Row 3 is not, as E lacks its key, and is refused by its
+/// clause's condition. Row 4 is inserted.
 #[test]
 fn an_on_subquery_reading_both_sides_14_12() {
     let db = merged();
@@ -303,8 +306,8 @@ fn an_on_subquery_reading_both_sides_14_12() {
 /// is no data (SQLCODE 100, SQLSTATE 02000), changing nothing, ROW_COUNT 0;
 /// a source of rows that changes no row completes successfully, ROW_COUNT
 /// the pairs ON matches, of WHEN MATCHED clauses alone \[GR2f ii 1\].
-/// GR8's one condition: the source empty, a table's or a derived table's,
-/// or not.
+/// GR8's one condition is whether the source is empty, a table's or a
+/// derived table's.
 #[test]
 fn an_empty_source_alone_is_no_data_14_12() {
     let db = merged();
@@ -329,9 +332,10 @@ fn an_empty_source_alone_is_no_data_14_12() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §23.1 GR2c, GR2f ii, Table 39] after a
 /// MERGE, COMMAND_FUNCTION is MERGE and ROW_COUNT, as printed, the rows of
 /// the target joined to the source before it, whatever its WHEN
-/// conditions: of WHEN MATCHED clauses alone the pairs ON matches \[1\], of
-/// WHEN NOT MATCHED clauses alone the source rows it matches to none \[2\],
-/// of both the rows of the RIGHT OUTER JOIN \[3\].
+/// conditions. Of WHEN MATCHED clauses alone it is the pairs ON matches
+/// \[1\]. Of WHEN NOT MATCHED clauses alone it is the source rows it
+/// matches to none \[2\]. Of both it is the rows of the RIGHT OUTER JOIN
+/// \[3\].
 #[test]
 fn diagnostics_after_merge_23_1() {
     let db = merged();
@@ -382,9 +386,9 @@ fn a_prepared_merge_runs_with_each_value_given_14_12() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.2] MERGE and MATCHED, which
 /// SQL-92 does not reserve, still name tables and columns, also inside a
-/// MERGE: a target named MERGE with a correlation name given without AS,
-/// a clause condition reading a column named MATCHED; and a query given
-/// directly may begin with a table named MERGE.
+/// MERGE. A target may be named MERGE with a correlation name given
+/// without AS, and a clause condition may read a column named MATCHED. A
+/// query given directly may begin with a table named MERGE.
 #[test]
 fn merge_and_matched_are_still_identifiers_14_12() {
     let db = merged();

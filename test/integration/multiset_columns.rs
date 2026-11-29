@@ -1,10 +1,10 @@
 //! Multisets in columns, casts, assignments, aggregates and tables
 //! [ISO/IEC 9075-2:2023 §4.12.3, §4.12.4, §6.13, §7.6, §9.2, §10.9,
-//! §11.5]: kept across a close, cast to and from arrays, assigned,
-//! collected, fused and intersected, unnested; nested in other
-//! collections, of distinct types and as distinct types' sources
-//! [Features S272, S281, S402]; parameters of routines [S202]; and
-//! described in descriptor areas and the Information Schema.
+//! §11.5]. They are kept across a close, cast to and from arrays, assigned,
+//! collected, fused and intersected, and unnested. They are nested in
+//! other collections, of distinct types and as distinct types' sources
+//! [Features S272, S281, S402]. They are parameters of routines [S202].
+//! They are described in descriptor areas and the Information Schema.
 
 use std::sync::Arc;
 
@@ -175,10 +175,10 @@ fn nested_collections_s281() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.51 SR5a, SR7a, §6.50
-/// SR1, §6.31 SR1] Feature S402: a distinct type whose source type is a
+/// SR1, §6.31 SR1] Feature S402. A distinct type whose source type is a
 /// multiset type is taken wherever a multiset value expression is, its
-/// operators giving a multiset of its source's element type; Feature S272:
-/// a multiset whose element type is a distinct type.
+/// operators giving a multiset of its source's element type. Feature S272
+/// is a multiset whose element type is a distinct type.
 #[test]
 fn distinct_types_s402_s272() {
     let db = Database::new();
@@ -199,7 +199,7 @@ fn distinct_types_s402_s272() {
     assert_eq!(one(&a, "SELECT CAST(ELEMENT(P MULTISET EXCEPT MULTISET[MONEY(2)]) AS DECIMAL(9, 2)) FROM D"), "1.50", "S272");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60] Feature S202: an
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60] Feature S202. An
 /// SQL-invoked routine whose parameters and result are of multiset types.
 #[test]
 fn routines_of_multisets_s202() {
