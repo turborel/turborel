@@ -20,8 +20,8 @@
 //!          unregister, table name, column (str)
 //! ```
 
-use super::triggers::{optional, put_optional};
 use super::{count, flag, put_flag, put_name, qualified};
+use super::{optional, put_optional};
 use crate::bytes::{Put, Reader};
 use crate::catalog::{GeometryColumnDesc, LrColumnDesc, LrmDesc, SpatialCatalog, SpatialChange, SpatialRefSysDesc};
 use crate::error::{Code, Result, SqlError};

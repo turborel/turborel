@@ -55,8 +55,8 @@ fn unknown_tags_are_corrupt() {
     assert!(kind(&mut Reader::new(&foreign_key(4), "kind")).is_ok(), "RESTRICT");
     let mut alone = foreign_key(3);
     alone.truncate(alone.len().saturating_sub(2));
-    triggers::put_optional(&mut alone, Some("P"));
-    triggers::put_optional(&mut alone, None);
+    put_optional(&mut alone, Some("P"));
+    put_optional(&mut alone, None);
     assert_eq!(refused(&alone, kind), corrupt, "a foreign key of one period");
     let view_with = |option: u8| {
         bytes(
@@ -137,4 +137,34 @@ fn a_tables_kind_reads_back() {
         bad[last] = 9;
         assert_eq!(refused(&bad, table), Some(Code::Corrupt), "{of:?}");
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D25, D140, D144: a property graph's mode,
+/// an element table's kind and a GQL graph's type are flags, so a byte 2
+/// in any of them is SQLCODE -916, not read as TRUSTED, an edge or a typed
+/// graph. Regression test (R-TEST-7): each was read as any nonzero byte.
+#[test]
+fn graph_flags_are_strict() {
+    let corrupt = Some(Code::Corrupt);
+    let name = QualifiedName { auth: "A".into(), ident: "G".into() };
+    let mode = bytes(
+        |out| {
+            put_name(out, &name);
+            out.put_u32(0);
+        },
+        &[2],
+    );
+    assert_eq!(refused(&mode, graph), corrupt, "a mode");
+    let edge = bytes(
+        |out| {
+            put_name(out, &name);
+            out.put_u32(1);
+            out.put_str("V");
+            put_name(out, &name);
+        },
+        &[2],
+    );
+    assert_eq!(refused(&edge, graph), corrupt, "a kind of element table");
+    let open = bytes(|out| put_name(out, &name), &[2]);
+    assert_eq!(refused(&open, gql_graph), corrupt, "a graph type");
 }
