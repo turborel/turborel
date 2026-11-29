@@ -15,7 +15,7 @@ use turborel_test_support::client::{done, rows};
 use turborel_test_support::tls::pki;
 use turboreld::{Command, UserCommand};
 
-use crate::program::{Running, running};
+use crate::program::{Running, config, running};
 
 /// How long a node is given to serve, or a backup to hold what the primary
 /// does.
@@ -55,16 +55,6 @@ fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_sup
     line.extend(set("REPLICATION.TICK_MS", "50".into()));
     line.extend(["--log".to_owned(), scratch.path(&format!("node{me}.log")).display().to_string()]);
     line
-}
-
-/// The configuration of `line`, a server's.
-fn served(line: &[String]) -> turboreld::Config {
-    match turboreld::parse(line).unwrap() {
-        Command::Serve(config) => config,
-        Command::Help | Command::Version | Command::User(..) | Command::Reseal(..) | Command::Rekey(..) | Command::Backup(..) => {
-            panic!("not a server")
-        }
-    }
 }
 
 /// A connection to the node at `running`, as `user`, trusted.
@@ -122,9 +112,9 @@ fn programs_replicate_a_database() {
     let lines: Vec<Vec<String>> = (1..=3).map(|me| line(&scratch, (me, &ports), &pki)).collect();
     // A new group, each node told so by `--owner`.
     let with_owner = |l: &Vec<String>| {
-        let mut config = served(l);
-        config.owner = Some(turboreld::Owner { name: "OWNER".into(), password: Some("secret".into()) });
-        running(config)
+        let mut node = config(l);
+        node.owner = Some(turboreld::Owner { name: "OWNER".into(), password: Some("secret".into()) });
+        running(node)
     };
     let mut nodes: Vec<Running> = lines.iter().map(with_owner).collect();
     assert!(done_at(&nodes[0], "CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"), "the first serves");
@@ -160,7 +150,7 @@ fn programs_replicate_a_database() {
         })
         .unwrap();
     assert!(done_at(primary, "COMMIT WORK"));
-    let again = running(served(&lines[0]));
+    let again = running(config(&lines[0]));
     assert!(eventually(|| rows_at(&again, "X", "SELECT K FROM T ORDER BY K") == ["1", "2", "3"]), "the first follows again");
     assert_eq!(rows_at(&again, "OWNER", "SELECT ROLE FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'"), ["BACKUP"]);
     for (_, stop, thread) in nodes.into_iter().chain([again]) {
