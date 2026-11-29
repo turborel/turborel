@@ -148,7 +148,7 @@ One reference page for each statement, in alphabetical order.
 ## Valid SQL not processed
 
 These statements of SQL-92 are read in full, by their syntax, and then
-refused as valid SQL that turborel does not process: SQLCODE -900,
+refused as valid SQL that Turborel does not process: SQLCODE -900,
 SQLSTATE 0A000, the message naming what is not processed. A statement
 written against its syntax is a syntax error instead (SQLCODE -102).
 

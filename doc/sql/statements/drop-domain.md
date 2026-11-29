@@ -86,7 +86,7 @@ AMOUNT kept the domain's default and its constraint.
 ISO/IEC 9075:1992 §11.27. SQL-86 has no domains. A generation
 expression that CASTs to the domain refuses RESTRICT, as ISO/IEC
 9075-2:2023 §11.40 SR2a says. That CASCADE drops its generated column is
-turborel's reading, as the standard does not say.
+Turborel's reading, as the standard does not say.
 
 ## SEE ALSO
 

@@ -4,7 +4,7 @@
 
 The schema INFORMATION_SCHEMA describes the database in tables: its
 schemas, tables, columns, constraints, privileges, roles and triggers,
-what of the standard it supports, and, of turborel's
+what of the standard it supports, and, of Turborel's
 own, its indexes, settings and users. Every user may read it, and may
 grant SELECT on views of it. It is read like any table, in the
 session's transaction, as of its snapshot; it is never written.
@@ -472,9 +472,9 @@ OK
 (1 row)
 ```
 
-## What turborel supports
+## What Turborel supports
 
-Six views of ISO/IEC 9075-11 say what of the standard turborel supports,
+Six views of ISO/IEC 9075-11 say what of the standard Turborel supports,
 and the limits it keeps:
 
 | View | One row of each |
@@ -482,7 +482,7 @@ and the limits it keeps:
 | SQL_FEATURES | feature and subfeature of ISO/IEC 9075-2 (Foundation), 9075-4 (SQL/PSM), 9075-11 and 9075-14 (SQL/XML): FEATURE_ID and FEATURE_NAME, a subfeature's SUB_FEATURE_ID and SUB_FEATURE_NAME, a single space of a feature; IS_SUPPORTED YES of what [CONFORMANCE.md](../../CONFORMANCE.md#features-claimed) claims, and of each subfeature of a feature it claims, else NO; IS_VERIFIED_BY null; COMMENTS the section of CONFORMANCE.md that says how it is done |
 | SQL_PARTS | part of ISO/IEC 9075: PART its number, NAME, IS_SUPPORTED NO, as none is claimed whole |
 | SQL_PACKAGES | package of features: none, as the standard's parts define none |
-| SQL_SIZING | limit ISO/IEC 9075-2 leaves to the implementation: SIZING_ID its number there, IL001 to IL208, SIZING_NAME its words, SUPPORTED_VALUE the limit, 0 if there is none, null of what turborel has no use for, and COMMENTS what the value is of |
+| SQL_SIZING | limit ISO/IEC 9075-2 leaves to the implementation: SIZING_ID its number there, IL001 to IL208, SIZING_NAME its words, SUPPORTED_VALUE the limit, 0 if there is none, null of what Turborel has no use for, and COMMENTS what the value is of |
 | SQL_IMPLEMENTATION_INFO | item of information on the implementation: none, as ISO/IEC 9075-2 and 9075-11 name none; those of the Call-Level Interface, ISO/IEC 9075-3, are not defined |
 | SQL_SIZING_PROFILES | limit a profile of the standard requires: none, as no profile is defined |
 
@@ -682,7 +682,7 @@ OK
 | EMBEDDING_QUEUE | TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, MODEL_VERSION, PENDING, EMBEDDED, FAILURES, LAST_ERROR | column the queue after commit fills, of a table of a schema the user owns, or of any to the database's owner: its model's version; the rows waiting as its last round began; those given a vector and the rounds failed since the database opened; the last round's error, or NULL *(extension)* ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)) |
 | EXTENSIONS | EXTENSION_NAME, VERSION, DIRECTORY, SIGNER, PROCESSES_RUNNING, PROCESSES_STARTED, PROCESSES_FAILED, CALLS, CALLS_FAILED | extension created: its version, its directory, the key that signed its package or NULL, and of its plug-in since the database opened, the processes running and started, those stopped after a failure, the calls made and those that failed *(extension)* ([CREATE EXTENSION](statements/create-extension.md)) |
 | EXTENSION_OBJECTS | EXTENSION_NAME, OBJECT_TYPE, OBJECT_NAME, IS_DETERMINISTIC, BATCH_SIZE, DECLARATION | object an extension's manifest declares: its kind, name, whether it is DETERMINISTIC, its BATCH or NULL, and its declaration as written; a SETTING row for each setting it declares and a READS SETTING row for each built-in one it reads *(extension)* |
-| EXTENSION_PACKAGES | PACKAGE_NAME, PACKAGE_VERSION, DIGEST, IS_EXPLICIT, REQUIRES, TURBOREL, LICENSE, LICENSE_FILE | the database's lock of packages: each extension's version, the SHA-256 digest of its manifest if installed from a package, YES if CREATE EXTENSION named it and NO if only required, the ranges it requires of others, the range of turborel releases it runs on, the SPDX expression of its license and the file of its text, each NULL if not declared *(extension)* ([Packages](../client/04-plugins-packages.md)) |
+| EXTENSION_PACKAGES | PACKAGE_NAME, PACKAGE_VERSION, DIGEST, IS_EXPLICIT, REQUIRES, TURBOREL, LICENSE, LICENSE_FILE | the database's lock of packages: each extension's version, the SHA-256 digest of its manifest if installed from a package, YES if CREATE EXTENSION named it and NO if only required, the ranges it requires of others, the range of Turborel releases it runs on, the SPDX expression of its license and the file of its text, each NULL if not declared *(extension)* ([Packages](../client/04-plugins-packages.md)) |
 | HOST_PLUGINS | PLUGIN_NAME, VERSION, DIRECTORY, IS_PINNED, OBJECT_TYPE, OBJECT_NAME, LICENSE, LICENSE_FILE, PROCESSES_RUNNING, CALLS, STOPPED | each object of each host plug-in the node started: its plug-in's version and directory, YES if PLUGINS.HOST pins its digest, its kind and name (SETTING for each setting it declares), its license's SPDX expression and file as the manifest declares them, its plug-in's processes running and calls made, and why the node stopped if a host plug-in's failure stopped it; the database's owner sees them, any other none *(extension)* ([Host Plug-ins](../client/04-plugins-host.md)) |
 | BACKUPS | BACKUP_ID, LOCATION, KIND, PARENT_ID, TIMELINE, START_POSITION, STOP_POSITION, BYTES, STATE, LABEL, STARTED, ENDED | backup of the database's history, to its owner: its id and target, FULL or INCREMENTAL, the backup it follows or NULL, its timeline, where in the log it starts and, once completed, stops, the bytes it wrote, RUNNING, COMPLETED, FAILED, CANCELLED, GONE or INTERRUPTED, its label or NULL, and when it started and ended *(extension)* ([Backups and Recovery](../operator/10-backups.md)) |
 | ARCHIVED_SEGMENTS | LOCATION, TIMELINE, FIRST_POSITION, LAST_POSITION, BYTES, ARCHIVED | segment of the log archived and not removed, to the owner: its target, timeline, first and last records' positions, bytes, and when it was archived *(extension)* |

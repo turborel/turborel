@@ -23,7 +23,7 @@ again, its query run anew. The transaction goes on. COMMIT and ROLLBACK
 close every open cursor of the transaction.
 
 Out of a compound statement, CLOSE runs only in a program that embeds
-turborel: see [DECLARE CURSOR](declare-cursor.md).
+Turborel: see [DECLARE CURSOR](declare-cursor.md).
 
 A cursor a compound statement declares ([BEGIN](begin.md)) is closed by
 this statement within it, in a routine's body, a trigger's action or a

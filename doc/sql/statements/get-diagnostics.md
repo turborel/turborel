@@ -36,7 +36,7 @@ not a key word.
 
 GET DIAGNOSTICS copies what the session's last statement left in its
 diagnostics area into parameters. Out of a compound statement it runs
-only in a program that embeds turborel, through the Rust API, since its
+only in a program that embeds Turborel, through the Rust API, since its
 targets are parameters, which direct SQL, and so the client, has none
 of. The client shows each statement's outcome itself. In a routine's
 body or a compound statement ([BEGIN](begin.md)), its targets are SQL
@@ -74,7 +74,7 @@ Each statement's code is the standard's. SELECT has three, 65 for SELECT
 prepared and executed INTO targets. A cursor specification prepared and
 opened is `SELECT CURSOR`, code 85. A positioned UPDATE or DELETE of a
 dynamic cursor is coded 42 or 38, and one prepared 55 or 54, though both
-are named `DYNAMIC UPDATE CURSOR` or `DYNAMIC DELETE CURSOR`. turborel's
+are named `DYNAMIC UPDATE CURSOR` or `DYNAMIC DELETE CURSOR`. Turborel's
 own statements have negative codes.
 
 | Statement | Code |
@@ -94,7 +94,7 @@ The condition information items, of condition 1:
 |---|---|---|
 | CONDITION_NUMBER | exact | 1 |
 | RETURNED_SQLSTATE | character | The SQLSTATE |
-| CLASS_ORIGIN, SUBCLASS_ORIGIN | character | `ISO 9075` for the standard's classes; `TURBOREL` for turborel's own, as TB911 |
+| CLASS_ORIGIN, SUBCLASS_ORIGIN | character | `ISO 9075` for the standard's classes; `TURBOREL` for Turborel's own, as TB911 |
 | MESSAGE_TEXT | character | The message, as the client shows it, without its position |
 | MESSAGE_LENGTH, MESSAGE_OCTET_LENGTH | exact | Its length in characters, and in octets |
 | CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME | character | The constraint or assertion broken |

@@ -305,11 +305,11 @@ UPDATE alone of a column list. Outside a `<schema definition>`, GRANT is
 SQL-92's `<SQL schema statement>` [§20.1]. Of a collation or a sequence
 generator, ISO/IEC 9075-2:2023 §12.2 and §12.3. Of a registered XML
 Schema, ISO/IEC 9075-14 leaves how USAGE is granted to the
-implementation [§4.7.1], and XML SCHEMA is turborel's, granted as on a
-sequence generator; so is XQUERY MODULE, of the XQuery modules turborel
+implementation [§4.7.1], and XML SCHEMA is Turborel's, granted as on a
+sequence generator; so is XQUERY MODULE, of the XQuery modules Turborel
 registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
-DEBUG is turborel's *(extension)*.
+DEBUG is Turborel's *(extension)*.
 
 ## SEE ALSO
 

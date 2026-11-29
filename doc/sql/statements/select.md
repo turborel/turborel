@@ -491,7 +491,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): no table in the FROM clause has a colum
 ```
 
 SELECT ... INTO reads one row into a program's parameters, one target
-for each column. It runs only in a program that embeds turborel, whose
+for each column. It runs only in a program that embeds Turborel, whose
 procedure declares the parameters; it is not direct SQL, and the
 `turborel` client does not run it. No row sets SQLCODE 100 (SQLSTATE
 02000), the targets unchanged; more than one is SQLSTATE 21000, SQLCODE

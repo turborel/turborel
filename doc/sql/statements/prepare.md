@@ -59,7 +59,7 @@ parameter's name, where a statement's name stands, is that parameter, so
 the name is an extended one; statement names are best named apart from
 parameters.
 
-PREPARE runs only in a program that embeds turborel, through
+PREPARE runs only in a program that embeds Turborel, through
 `Session::execute`, with the program's parameters: its statement is a
 parameter's value, never a literal, and direct SQL, and so the client,
 has no parameters. It begins a transaction if none is active.

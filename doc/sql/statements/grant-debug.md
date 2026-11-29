@@ -134,7 +134,7 @@ OK
 
 ## STANDARD
 
-DEBUG is turborel's *(extension)*: ISO/IEC 9075-2:2023 §12.3 defines
+DEBUG is Turborel's *(extension)*: ISO/IEC 9075-2:2023 §12.3 defines
 EXECUTE alone of a routine [SR4d]. It is granted and revoked by the
 rules of §12.2 and §12.7 that EXECUTE is.
 

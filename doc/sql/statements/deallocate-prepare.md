@@ -23,7 +23,7 @@ one of them, or through a cursor declared for it; a cursor declared for
 its name stays declared, without a statement until one of the name is
 prepared again. The session's statements are forgotten as it ends.
 
-DEALLOCATE PREPARE runs only in a program that embeds turborel, as
+DEALLOCATE PREPARE runs only in a program that embeds Turborel, as
 PREPARE does. It begins a transaction if none is active.
 
 ## RULES

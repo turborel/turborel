@@ -43,7 +43,7 @@ A statement prepared may change a row through the cursor by its name.
 whose value is RICH. Written without a table, it is of the table the
 cursor reads.
 
-ALLOCATE CURSOR runs only in a program that embeds turborel, as PREPARE
+ALLOCATE CURSOR runs only in a program that embeds Turborel, as PREPARE
 does. It begins a transaction if none is active.
 
 ## RULES

@@ -66,7 +66,7 @@ item's type, INDICATOR 0 and DATA the value, or INDICATOR -1 of the null
 value. A cursor of an extended name is fetched from as one of a cursor
 name. The diagnostics area names a dynamic FETCH `DYNAMIC FETCH`.
 
-FETCH runs only in a program that embeds turborel: see
+FETCH runs only in a program that embeds Turborel: see
 [DECLARE CURSOR](declare-cursor.md).
 
 ## RULES

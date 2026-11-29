@@ -71,7 +71,7 @@ is found if that owner owns its schema too, or holds USAGE on it (see
 | 3F000 | -103 | Its schema does not exist |
 | 42000 | -104 | Its user does not own the schema |
 | 10000 | -301 | The text is no library module, or raises a static error of XQuery |
-| 0A000 | -900 | Its modules import modules more deeply than turborel allows |
+| 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
 
 ## EXAMPLES
 
@@ -108,7 +108,7 @@ no library module.
 
 An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
-modules to the implementation; this statement is turborel's. See
+modules to the implementation; this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

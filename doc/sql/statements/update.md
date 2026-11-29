@@ -73,7 +73,7 @@ positioned form as well: see [XML Values](../19-xml.md#xml-options-of-a-scope).
 
 The positioned form, WHERE CURRENT OF a cursor, of a cursor named by
 an extended name too ([ALLOCATE CURSOR](allocate-cursor.md)), runs only
-in a program that embeds turborel; see [DECLARE CURSOR](declare-cursor.md).
+in a program that embeds Turborel; see [DECLARE CURSOR](declare-cursor.md).
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement

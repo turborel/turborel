@@ -103,7 +103,7 @@ an ON, a CHECK, a trigger's WHEN, COALESCE and NULLIF invoke none. The
 rows an UPDATE changes are found before it invokes one, so rows the
 function inserts are not changed by it.
 DETERMINISTIC says the function gives the same value for the same
-arguments, as turborel takes on trust. NOT DETERMINISTIC is the default.
+arguments, as Turborel takes on trust. NOT DETERMINISTIC is the default.
 A CHECK constraint or a generated column may invoke only a function
 that is deterministic and reads no table.
 

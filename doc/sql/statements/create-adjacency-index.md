@@ -88,7 +88,7 @@ OK
 ## STANDARD
 
 The property graph implementation standard's §13.2 describes the
-statement. turborel's form of it is an extension (RULES.md D141).
+statement. Turborel's form of it is an extension (RULES.md D141).
 
 ## SEE ALSO
 

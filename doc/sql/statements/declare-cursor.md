@@ -33,7 +33,7 @@ parameters: [OPEN](open.md) runs its query, [FETCH](fetch.md) moves it
 to a row and reads the row, [CLOSE](close.md) ends it. Through a cursor
 on a row, an UPDATE or DELETE ... WHERE CURRENT OF changes that row.
 
-Cursors run only in a program that embeds turborel. A cursor belongs to
+Cursors run only in a program that embeds Turborel. A cursor belongs to
 the program's module, not to a statement it runs, so it is declared
 through the Rust API, `Session::declare_cursor`, not by
 `Session::execute`; the statements that use it run by

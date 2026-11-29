@@ -33,7 +33,7 @@ CURRENT_TRANSFORM_GROUP_FOR_TYPE a type's group, that of the type
 itself if it has one, else of its nearest supertype that does, else the
 default group, else the empty string.
 
-No host language or external routine of turborel uses a transform, so
+No host language or external routine of Turborel uses a transform, so
 the names choose no function. They are kept for the programs that read
 them.
 

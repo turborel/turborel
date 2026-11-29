@@ -97,7 +97,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): there is no type ANN.NOPE [ISO/IEC 9075
 
 ISO/IEC 9075-2:2023 §11.59, Feature S011. A transform counts against
 RESTRICT only if a CREATE TRANSFORM made it, as the one a type's
-definition makes goes with it, and turborel has no CREATE TRANSFORM. See
+definition makes goes with it, and Turborel has no CREATE TRANSFORM. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#distinct-types).
 
 ## SEE ALSO

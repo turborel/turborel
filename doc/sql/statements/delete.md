@@ -49,7 +49,7 @@ WITH's XML options, XMLNAMESPACES and XMLBINARY, are in scope of the
 whole statement, its search condition and subqueries too: see [XML Values](../19-xml.md#xml-options-of-a-scope).
 
 The positioned form, WHERE CURRENT OF a cursor, runs only in a program
-that embeds turborel; see [DECLARE CURSOR](declare-cursor.md), and, of a
+that embeds Turborel; see [DECLARE CURSOR](declare-cursor.md), and, of a
 cursor named by an extended name, [ALLOCATE CURSOR](allocate-cursor.md).
 
 A query reads the rows the statement changed as a table, written OLD

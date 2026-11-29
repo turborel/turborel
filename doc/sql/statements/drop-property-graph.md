@@ -72,7 +72,7 @@ OK
 
 ## STANDARD
 
-ISO/IEC 9075-16:2023 (SQL/PGQ) defines DROP PROPERTY GRAPH. turborel
+ISO/IEC 9075-16:2023 (SQL/PGQ) defines DROP PROPERTY GRAPH. Turborel
 follows its implementation standard's Mode A (§4.1), whose IF EXISTS
 is an extension, and takes RESTRICT where no `<drop behavior>` is
 written (RULES.md D140).

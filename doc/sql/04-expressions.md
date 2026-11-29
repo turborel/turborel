@@ -1276,7 +1276,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the named variable $n of the SQL/JSON p
 
 A cast that cuts a string to the RETURNING type completes with the
 warning 01004, as CAST does. A binary string's JSON text, FORMAT JSON
-ENCODING, is valid SQL turborel does not process: SQLCODE -900.
+ENCODING, is valid SQL Turborel does not process: SQLCODE -900.
 [Appendix A](../appendix/a-sqlstate.md) lists the SQLSTATEs of
 SQL/JSON, 22032 to 2203G, and [Limits](../appendix/d-limits.md) how deep
 JSON text and a path may nest. The functions' names and the words of

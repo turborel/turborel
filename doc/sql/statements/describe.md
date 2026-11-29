@@ -81,7 +81,7 @@ An area DESCRIBE OUTPUT set is ready for [FETCH](fetch.md) and
 once its DATA is set ([SET DESCRIPTOR](set-descriptor.md)), to give a
 statement's parameters their values.
 
-DESCRIBE runs only in a program that embeds turborel, as PREPARE does.
+DESCRIBE runs only in a program that embeds Turborel, as PREPARE does.
 It begins a transaction if none is active.
 
 ## RULES

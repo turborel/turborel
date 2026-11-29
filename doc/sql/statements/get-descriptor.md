@@ -100,7 +100,7 @@ interval: 1 YEAR, 2 MONTH, 3 DAY, 4 HOUR, 5 MINUTE, 6 SECOND, 7 YEAR TO
 MONTH, 8 DAY TO HOUR, 9 DAY TO MINUTE, 10 DAY TO SECOND, 11 HOUR TO
 MINUTE, 12 HOUR TO SECOND, 13 MINUTE TO SECOND.
 
-GET DESCRIPTOR runs only in a program that embeds turborel, through
+GET DESCRIPTOR runs only in a program that embeds Turborel, through
 `Session::execute`: its targets are parameters, which direct SQL has
 none of.
 

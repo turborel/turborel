@@ -27,7 +27,7 @@ its session and what it holds kept.
 
 CONNECT, [SET CONNECTION](set-connection.md) and
 [DISCONNECT](disconnect.md) are the SQL-agent's: the client runs them
-itself, as SQL-92 has the SQL-agent do. A program embedding turborel
+itself, as SQL-92 has the SQL-agent do. A program embedding Turborel
 runs them through the client library's agent; a session of an embedded
 database refuses them.
 

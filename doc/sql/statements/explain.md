@@ -24,7 +24,7 @@ EXPLAIN: show how a query or a data change is planned, or run it and count what 
 
 ## DESCRIPTION
 
-EXPLAIN shows how turborel would run a query, without running it. Its
+EXPLAIN shows how Turborel would run a query, without running it. Its
 rows are the lines of the plan, in one column, PLAN, each a line of text.
 They show four stages in turn, each headed by a comment line. The plan as
 bound comes first, then the rewrite rules that changed it, then the plan
@@ -1039,7 +1039,7 @@ EXPLAIN MERGE INTO PARTS P USING SALES S ON P.ID = S.CUSTOMER
 
 ## STANDARD
 
-EXPLAIN is an extension of turborel. No part of ISO/IEC 9075 shows how
+EXPLAIN is an extension of Turborel. No part of ISO/IEC 9075 shows how
 a statement is planned. EXPLAIN of a data change checks what preparing
 it checks, its Format, Syntax Rules and Access Rules [ISO/IEC 9075-2:2023
 §20.7 GR6]. In GET DIAGNOSTICS it is COMMAND_FUNCTION

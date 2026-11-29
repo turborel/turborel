@@ -85,7 +85,7 @@ PRICES went with BASE, as it imports it.
 ## STANDARD
 
 An extension. ISO/IEC 9075-14 §4.2.6 leaves how an XML Schema is
-registered to the implementation; this statement is turborel's. See
+registered to the implementation; this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

@@ -746,7 +746,7 @@ it is evaluated, and refuses a query whose types do not fit, as XQuery
 1.0 and XPath 2.0 Formal Semantics types it. It is off by default. The
 setting XQUERY.STATIC_TYPING ON puts it in effect for the statements a
 session, or with SET DATABASE every session, prepares; a query puts it
-in effect for itself with the option `static-typing` of turborel's
+in effect for itself with the option `static-typing` of Turborel's
 namespace of options, `urn:turborel:option`. Its value `off` takes
 nothing out of effect.
 
@@ -1288,7 +1288,7 @@ VALUES (XMLNAME_TO_IDENTIFIER('order_x0020_line'), XMLNAME_TO_IDENTIFIER('say_x0
 XMLMAP *(extension)* maps a table, a schema or the catalog to XML, and
 to an XML Schema document that describes that XML, as SQL/XML defines
 the mappings. SQL/XML gives the mappings no syntax, so XMLMAP is
-turborel's own. Its clauses are written in this order, each at most
+Turborel's own. Its clauses are written in this order, each at most
 once.
 
 ```

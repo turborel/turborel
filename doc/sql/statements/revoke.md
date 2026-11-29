@@ -236,11 +236,11 @@ ISO/IEC 9075:1992 §11.37. Of a collation, ISO/IEC 9075-2:2023 §12.7,
 as SQL-92 has no rule for a column of one; of a sequence generator, which
 SQL-92 lacks, the same; of a registered XML Schema, whose USAGE ISO/IEC
 9075-14 leaves to the implementation [§4.7.1], as of a sequence
-generator; of a registered XQuery module, turborel's, as of a registered
+generator; of a registered XQuery module, Turborel's, as of a registered
 XML Schema. SQL-86 has no REVOKE. ISO/IEC 9075-2:2023 §12.7
 GR12h loses a generated column only when its generation expression loses
 EXECUTE on a routine. Losing it over USAGE on a domain or collation is
-turborel's reading, as the expression would no longer bind. REVOKE of
+Turborel's reading, as the expression would no longer bind. REVOKE of
 roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
 (T332).
 

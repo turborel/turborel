@@ -2018,7 +2018,7 @@ Spatial, §4.2, §5.1.65, §5.1.68, §19 and §20. The text forms are those
 of OGC 06-103r4, Simple Feature Access Part 1, §§7–8. The functions
 named here are called as functions, or as methods, as
 `ST_POINT(1, 2).ST_X()`. Each routine of §5 to §10 is built, and
-turborel claims conformance to neither yet. The `rtree` index
+Turborel claims conformance to neither yet. The `rtree` index
 method is an extension. The choices made are listed in
 [CONFORMANCE.md](../../CONFORMANCE.md#geometry-representations).
 Simple feature access is that of OGC 06-104r4, the SQL option, in its

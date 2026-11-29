@@ -67,7 +67,7 @@ is found if that owner owns its schema too, or holds USAGE on it.
 | 42000 | -103 | There is none of its name, its target namespace is the empty string, or something depending on it would no longer analyse or bind |
 | 42000 | -104 | Its user does not own its schema |
 | 10000 | -301 | The text is no library module, raises a static error of XQuery, or closes a cycle of modules of more than one namespace (`err:XQST0073`) |
-| 0A000 | -900 | Its modules import modules more deeply than turborel allows |
+| 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
 
 ## EXAMPLES
 
@@ -105,7 +105,7 @@ calls, nor be dropped alone while ODD imports it.
 An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
 modules to the implementation, and §4.11 allows a cycle of imports of
-modules of one namespace; this statement is turborel's. See
+modules of one namespace; this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

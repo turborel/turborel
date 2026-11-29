@@ -713,7 +713,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): outside a set function, a grouped query
 
 A column is functionally dependent on the grouping columns when their
 values decide its value, so it has one value in each group. The rules of
-the standard say which columns are, and turborel knows these:
+the standard say which columns are, and Turborel knows these:
 
 - A table's PRIMARY KEY, or a UNIQUE constraint of columns NOT NULL or of
   NULLS NOT DISTINCT, decides each of its columns. A constraint that is
@@ -752,7 +752,7 @@ SELECT ID, NAME, SALARY FROM STAFF GROUP BY ID HAVING SALARY > 6000;
 A grouping column that the other grouping columns decide adds nothing to
 the grouping's work. Of `GROUP BY D.DEPT, D.TITLE` the groups are told
 apart by DEPT alone, and TITLE is carried with each group as if GROUP BY
-had not named it. For this turborel counts only the dependencies that
+had not named it. For this Turborel counts only the dependencies that
 hold of values however they are told apart. One through an expression or
 a generated column counts of exact numbers, truth values and datetimes
 without a time zone, and an equality counts between two values of one
@@ -844,7 +844,7 @@ SELECT DEPT, COUNT(*) AS N, SUM(SALARY) AS TOTAL, GROUPING(DEPT) AS G
 
 A subquery that refers to a column of the query around it is
 correlated, and its value is the one it has for that row's values
-[X3.135-1986 §5.21 GR3]. turborel unnests it as it optimizes the query.
+[X3.135-1986 §5.21 GR3]. Turborel unnests it as it optimizes the query.
 The subquery is computed once, for every set of values of the outer
 columns at a time, and joined with the outer rows, rather than run for
 each of them. Its rows, nulls and errors are those it would have run

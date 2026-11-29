@@ -41,7 +41,7 @@ by the USING clause, as [EXECUTE](execute.md) gives them; a query of
 none needs no USING clause. The diagnostics area names a dynamic OPEN
 `DYNAMIC OPEN`.
 
-OPEN runs only in a program that embeds turborel: see
+OPEN runs only in a program that embeds Turborel: see
 [DECLARE CURSOR](declare-cursor.md).
 
 ## RULES

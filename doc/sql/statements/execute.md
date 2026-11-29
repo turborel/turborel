@@ -58,7 +58,7 @@ statement prepared as its DYNAMIC_FUNCTION, `DYNAMIC UPDATE CURSOR` and
 `DYNAMIC DELETE CURSOR` of a positioned UPDATE and DELETE; it begins a
 transaction if the statement prepared does.
 
-EXECUTE runs only in a program that embeds turborel, as
+EXECUTE runs only in a program that embeds Turborel, as
 [PREPARE](prepare.md) does.
 
 ## RULES
