@@ -1,26 +1,28 @@
 # turborel rules
 
 How turborel is designed, written and verified. Every change follows these
-rules; `cargo xtask verify` checks those a tool can check, and review
+rules. `cargo xtask verify` checks those a tool can check, and review
 checks the rest.
 
-Rules (R-…) say how code and tests are written. **shall** is mandatory,
-and a departure needs a recorded deviation (§6). **should** is expected, and
-a reviewer may accept a reasoned exception.
+Rules (R-…) say how code and tests are written. A rule that says
+**shall** is mandatory, and a departure from it needs a recorded deviation
+(§6). A rule that says **should** is expected, and a reviewer may accept a
+reasoned exception.
 
-Decisions (D1…) record how the system is built and why. Change one only by
-changing this file in a reviewed commit. A decision says what was chosen and
-why, and the module it names holds the mechanism.
+Decisions (D1…) record how the system is built and why. A decision says
+what was chosen and why, and the module it names holds the mechanism. A
+decision changes only by a change to this file in a reviewed commit.
 
-Cite both by ID in code, tests, reviews and commit messages, as in
+Code, tests, reviews and commit messages cite both by ID, as in
 `RULES.md D29` or `R-ERR-2`.
 
 Before changing code, read §3 (code rules), §4 (test rules) and the
-decisions covering your area. What turborel implements of the standards is
-in [CONFORMANCE.md](CONFORMANCE.md), and open work is in [TODO.md](TODO.md).
+decisions covering your area. [CONFORMANCE.md](CONFORMANCE.md) says what
+turborel implements of the standards, and [TODO.md](TODO.md) holds the
+open work.
 
-The rules serve as the *Software Code Standards* and the core of the
-verification approach DO-178C expects (§8).
+The rules serve as the *Software Code Standards* that DO-178C expects, and
+as the core of its verification approach (§8).
 
 [1 Decisions](#1-decisions) · [2 Layout](#2-project-layout) ·
 [3 Code](#3-code-rules) · [4 Tests](#4-test-rules) ·
