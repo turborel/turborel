@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::super::ast::Comparator;
-use super::super::error::missing;
+use super::super::error::{beyond, missing};
 use super::super::plan::{Arith, Callee, Clause, CompareOp, FlworOp, Op, PathOp, PathStart, QuantifiedOp, StepOp, TypeswitchOp};
 use super::axes::step;
 use super::functions::{DATA, LAST, Pick, calls, is_numeric_literal, is_one, pick};
@@ -29,7 +29,7 @@ impl Statics<'_> {
     pub(super) fn expr(&mut self, op: &Op, frame: &mut Frame) -> Result<Type> {
         self.depth = self.depth.saturating_add(1);
         let typed = if self.depth > super::super::MAX_DEPTH {
-            Err(super::beyond("the static typing nests deeper than turborel's limit"))
+            Err(beyond("the static typing nests deeper than turborel's limit"))
         } else {
             self.typed(op, frame)
         };

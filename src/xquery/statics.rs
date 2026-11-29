@@ -123,11 +123,6 @@ pub(super) fn type_error(why: &str) -> SqlError {
     error(ErrorCode::XPTY0004, why)
 }
 
-/// The error of an evaluation past turborel's limits, `why` (RULES.md D18).
-pub(super) fn beyond(why: &str) -> SqlError {
-    super::error::beyond(why)
-}
-
 /// [XQuery Appendix C.1] The error of reading the context item, by
 /// `what`, where its static type is none \[err:XPST0001\]. That is where
 /// no context item is passed, or within a function body [XQuery §4.15].
