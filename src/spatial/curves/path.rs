@@ -15,6 +15,10 @@ use super::types::{Clothoid, Coord, Curve, Elliptical, Nurbs, Placement, Spiral}
 use crate::error::Result;
 use std::f64::consts::TAU;
 
+/// The fewest points of a circular string, one arc's 2n + 1 for n = 1
+/// (§7.3.1 D7).
+const ARC_POINTS: usize = 3;
+
 /// A nonempty curve's pieces, with its end points.
 #[derive(Clone, Debug)]
 pub struct Path {
@@ -112,7 +116,7 @@ fn arc_pieces(points: [Coord; 3], out: &mut Vec<Piece>) -> Result<()> {
 
 fn circular_pieces(points: &[Coord]) -> Result<Vec<Piece>> {
     let count = points.len();
-    if count < super::types::Dims::Xyz.stride() || count.is_multiple_of(2) {
+    if count < ARC_POINTS || count.is_multiple_of(2) {
         return Err(fault(Fault::InvalidGeometry, "§7.3.1", "a circular string needs 2n + 1 points, n at least one (D7)"));
     }
     let mut out = Vec::with_capacity(count);
