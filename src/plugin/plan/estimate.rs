@@ -43,7 +43,7 @@ fn or_unknown(x: Option<f64>) -> f64 {
 /// distinct values, nulls and bounds of each of its `width` columns.
 pub fn scanned(st: &State, table: &QualifiedName, width: usize) -> (Sized, Vec<ColumnStatistics>) {
     let stats = st.statistics(table);
-    let counted = st.row_count(table).and_then(|n| u32::try_from(n).ok()).map(f64::from);
+    let counted = st.row_count(table).map(rows_of);
     let rows = or_unknown(stats.as_ref().and_then(|s| s.rows()).or(counted));
     let all: Vec<usize> = (0..width).collect();
     let bytes = or_unknown(stats.as_ref().and_then(|s| s.width(&all)));
@@ -52,6 +52,12 @@ pub fn scanned(st: &State, table: &QualifiedName, width: usize) -> (Sized, Vec<C
         None => Vec::new(),
     };
     (Sized { rows, width: bytes }, columns)
+}
+
+/// A table's count of rows as an estimate, exact up to 2^53 and the
+/// nearest `f64` past it (RULES.md D1166).
+fn rows_of(n: usize) -> f64 {
+    crate::stats::parts::count(u64::try_from(n).unwrap_or(u64::MAX))
 }
 
 /// What `stats` keeps of `column`.
@@ -102,5 +108,21 @@ pub fn of_node(st: &State, plan: &LogicalPlan, inputs: &[Sized]) -> Sized {
         | LogicalPlan::Window(_)
         | LogicalPlan::Recognize(_)
         | LogicalPlan::Polymorphic(_) => Sized::UNKNOWN,
+    }
+}
+
+// Unit tests of a table's count of rows as an estimate (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::rows_of;
+
+    /// Verifies: [DESIGN] RULES.md D275, D1166, R-TEST-7. A table of more
+    /// rows than a u32 holds is estimated at its count. Before, a count
+    /// past `u32::MAX` was taken as not known.
+    #[test]
+    fn a_count_past_u32_is_estimated() {
+        let many = usize::try_from(5_000_000_000_u64).unwrap();
+        assert!((rows_of(many) - 5.0e9).abs() < 1.0);
+        assert!((rows_of(3) - 3.0).abs() < f64::EPSILON);
     }
 }
