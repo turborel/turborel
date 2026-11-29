@@ -47,15 +47,17 @@ impl ObjectOptions<'static> {
 
 /// The members of a JSON object being made, one `<JSON name and value>`
 /// at a time, in order [§6.34 GR2d ii, §10.11 GR4b ii]. `count` counts
-/// those kept, of which at most `MAX_MEMBERS` are held, so what it holds
-/// is bounded; `seen` holds, under WITH UNIQUE KEYS, every key given,
+/// those kept, of which at most `MAX_MEMBERS` are held in `object`, so what
+/// it holds is bounded. `object` is always an object, held as an item so
+/// JSON_OBJECTAGG serializes it as often as it is read without copying
+/// it. `seen` holds, under WITH UNIQUE KEYS, every key given,
 /// those left out ABSENT ON NULL too, and `duplicate` the first key given
 /// twice.
 #[derive(Debug, Clone)]
 pub(super) struct Members {
     on_null: OnNull,
     keys: Keys,
-    kept: Vec<Member>,
+    object: Item,
     count: usize,
     seen: HashSet<String>,
     duplicate: Option<String>,
@@ -65,7 +67,7 @@ impl Members {
     /// No members yet, of the null clause `on_null` and the key uniqueness
     /// constraint `keys`.
     pub(super) fn new(on_null: OnNull, keys: Keys) -> Members {
-        Members { on_null, keys, kept: Vec::new(), count: 0, seen: HashSet::new(), duplicate: None }
+        Members { on_null, keys, object: Item::Object(Vec::new()), count: 0, seen: HashSet::new(), duplicate: None }
     }
 
     /// [§6.34 GR2d ii 1, §10.11 GR4b ii 2] Mi, of the value `name` of the
@@ -86,8 +88,10 @@ impl Members {
             return Ok(());
         }
         self.count = self.count.saturating_add(1);
-        if self.count <= MAX_MEMBERS {
-            self.kept.push(Member { key, value: bound });
+        if self.count <= MAX_MEMBERS
+            && let Item::Object(kept) = &mut self.object
+        {
+            kept.push(Member { key, value: bound });
         }
         Ok(())
     }
@@ -100,7 +104,7 @@ impl Members {
         }
     }
 
-    /// [§6.34 GR2d ii 2, 3, §10.11 GR4b ii 3, 4] The members kept, if no
+    /// [§6.34 GR2d ii 2, 3, §10.11 GR4b ii 3, 4] The object of the members kept, if no
     /// two keys given are one under WITH UNIQUE KEYS and they are not too
     /// many.
     ///
@@ -108,7 +112,7 @@ impl Members {
     ///
     /// SQLSTATE 22030 if two keys are one under WITH UNIQUE KEYS \[GR2d ii
     /// 2\]; 2203E if more than `MAX_MEMBERS` are kept \[GR2d ii 3\].
-    pub(super) fn checked(&self) -> Result<&[Member]> {
+    pub(super) fn checked(&self) -> Result<&Item> {
         if let Some(key) = &self.duplicate {
             return Err(SqlError::new(
                 Code::Data,
@@ -122,7 +126,7 @@ impl Members {
             SqlState::TOO_MANY_JSON_OBJECT_MEMBERS,
             "[ISO/IEC 9075-2:2023 §6.34 GR2d ii 3] the members of a JSON object are too many",
         )?;
-        Ok(&self.kept)
+        Ok(&self.object)
     }
 }
 
@@ -153,8 +157,7 @@ pub fn json_object(members: &[NameAndValue<'_>], options: &ObjectOptions<'_>) ->
     for member in members {
         made.add(member.name, &member.value)?;
     }
-    made.checked()?;
-    serialize_as(&Item::Object(made.kept), options.returning)
+    serialize_as(made.checked()?, options.returning)
 }
 
 #[cfg(test)]

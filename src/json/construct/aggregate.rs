@@ -16,7 +16,7 @@ use super::object::Members;
 use super::{Input, ObjectOptions};
 use crate::error::Result;
 use crate::json::serialize::string_type;
-use crate::json::{Item, serialize_as};
+use crate::json::serialize_as;
 use crate::value::{DataType, Value};
 
 /// [§10.11 GR4] The state of a JSON_OBJECTAGG, which is the members of
@@ -72,8 +72,7 @@ impl JsonObjectAgg {
         if !self.rows {
             return Ok(Value::Null);
         }
-        let members = self.members.checked()?;
-        serialize_as(&Item::Object(members.to_vec()), &self.returning)
+        serialize_as(self.members.checked()?, &self.returning)
     }
 }
 
