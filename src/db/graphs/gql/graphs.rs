@@ -16,6 +16,7 @@
 //! graph is of, or, with CASCADE, the graphs of it too.
 
 use crate::ast::{GqlGraphDefinition, GraphTypeDefinition, GraphTyping, PropertyTypeDefinition, SchemaStatement, SqlStatement};
+use crate::binder::gql::LABELS_TYPE;
 use crate::binder::qualify;
 use crate::catalog::{GqlGraphDesc, GraphTypeDesc, QualifiedName, identifier, qualified_identifier};
 use crate::db::ddl::Dropped;
@@ -108,9 +109,9 @@ fn open_statements(g: &QualifiedName) -> Vec<String> {
     let alias = identifier(&nodes.ident);
     vec![
         format!("CREATE SEQUENCE {}", qualified_identifier(&seq)),
-        format!("CREATE TABLE {nodes_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"LABELS\" VARCHAR(1000) NOT NULL, \"PROPS\" JSON)"),
+        format!("CREATE TABLE {nodes_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"LABELS\" {LABELS_TYPE} NOT NULL, \"PROPS\" JSON)"),
         format!(
-            "CREATE TABLE {edges_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"SRC\" BIGINT NOT NULL REFERENCES {nodes_t}, \"DST\" BIGINT NOT NULL REFERENCES {nodes_t}, \"LABELS\" VARCHAR(1000) NOT NULL, \"PROPS\" JSON, \"DIRECTED\" BOOLEAN NOT NULL)"
+            "CREATE TABLE {edges_t} (\"ID\" BIGINT NOT NULL PRIMARY KEY, \"SRC\" BIGINT NOT NULL REFERENCES {nodes_t}, \"DST\" BIGINT NOT NULL REFERENCES {nodes_t}, \"LABELS\" {LABELS_TYPE} NOT NULL, \"PROPS\" JSON, \"DIRECTED\" BOOLEAN NOT NULL)"
         ),
         format!(
             "CREATE PROPERTY GRAPH {} VERTEX TABLES ({nodes_t} KEY (\"ID\") LABEL \"NODE\" PROPERTIES (\"LABELS\", \"PROPS\")) EDGE TABLES ({edges_t} KEY (\"ID\") SOURCE KEY (\"SRC\") REFERENCES {alias} (\"ID\") DESTINATION KEY (\"DST\") REFERENCES {alias} (\"ID\") LABEL \"EDGE\" PROPERTIES (\"LABELS\", \"PROPS\", \"DIRECTED\"))",

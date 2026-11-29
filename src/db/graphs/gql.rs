@@ -30,6 +30,9 @@ use crate::parser::Parser;
 pub(in crate::db) const LANGUAGE: &str = "SESSION.LANGUAGE";
 /// The setting of a GQL session's graph.
 pub(in crate::db) const GRAPH: &str = "GQL.GRAPH";
+/// The length of an element's label set, as `LABELS_TYPE` writes it. A
+/// binding's column of no type known is as wide.
+const LABELS_LENGTH: u32 = 1000;
 
 impl Session {
     /// \[EXTENSION\] EXECUTE GQL, run as `run` runs a statement. A query's

@@ -9,10 +9,11 @@
 //! new elements' columns added and a SET's properties as set. The whole
 //! procedure runs under a savepoint, so all of it takes effect or none.
 
+use super::LABELS_LENGTH;
 use super::graphs::SAVEPOINT;
 use super::writes::Typed;
 use crate::ast::{GqlCall, GqlClause, GqlLinear, GqlProcedure, GqlResult, GqlSetItem, PathPrimary, TableName};
-use crate::binder::gql::{Kind, Lowered, Lowering, Table, Var, quote};
+use crate::binder::gql::{Kind, LABELS_TYPE, Lowered, Lowering, Table, Var, quote};
 use crate::db::{Completion, Direct, Session};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::lex;
@@ -308,13 +309,13 @@ fn materialized(l: &Lowering<'_>, b: &Binding, params: &mut Params) -> Table {
     for row in &b.rows {
         let mut values = Vec::new();
         for (k, v) in row.iter().enumerate() {
-            let text = b.texts.get(k).map_or("VARCHAR(1000)", String::as_str);
+            let text = b.texts.get(k).map_or(LABELS_TYPE, String::as_str);
             if v.is_null() {
                 values.push(format!("CAST(NULL AS {text})"));
                 continue;
             }
             let name = l.fresh("GQL_M");
-            let t = b.types.get(k).cloned().unwrap_or(DataType::varying(1000));
+            let t = b.types.get(k).cloned().unwrap_or(DataType::varying(LABELS_LENGTH));
             *params = std::mem::take(params).declare(&name, t, v.clone());
             values.push(format!("CAST({name} AS {text})"));
         }
