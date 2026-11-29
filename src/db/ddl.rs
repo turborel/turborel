@@ -83,13 +83,23 @@ impl Staged {
     pub(super) fn cancel_from(&mut self, kept: usize, published: &Arc<State>) -> Result<Vec<Made>> {
         self.changes.truncate(kept);
         let cancelled = self.made.split_off(kept.min(self.made.len()));
+        self.rebase(published)?;
+        Ok(cancelled.into_iter().flatten().collect())
+    }
+
+    /// Makes its changes again on `published`, which becomes its base.
+    ///
+    /// # Errors
+    ///
+    /// If making a change again fails, as in `Session::definitions`.
+    fn rebase(&mut self, published: &Arc<State>) -> Result<()> {
         let mut next = State::clone(published);
         for (change, made) in self.changes.iter().zip(&self.made) {
             next.apply_change(change, made.as_ref())?;
         }
         self.state = Arc::new(next);
         self.base = published.generation;
-        Ok(cancelled.into_iter().flatten().collect())
+        Ok(())
     }
 }
 
@@ -250,12 +260,7 @@ impl Session {
         let mut inner = self.inner.borrow_mut();
         let Some(staged) = inner.staged.as_mut() else { return Ok(published) };
         if staged.base != published.generation {
-            let mut next = State::clone(&published);
-            for (change, made) in staged.changes.iter().zip(&staged.made) {
-                next.apply_change(change, made.as_ref())?;
-            }
-            staged.state = Arc::new(next);
-            staged.base = published.generation;
+            staged.rebase(&published)?;
         }
         Ok(Arc::clone(&staged.state))
     }
@@ -439,7 +444,8 @@ impl Session {
         }
         let mut inner = self.inner.borrow_mut();
         let base = inner.staged.as_ref().map_or(st.generation, |s| s.base);
-        let mut staged = inner.staged.take().unwrap_or(Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
+        let mut staged =
+            inner.staged.take().unwrap_or_else(|| Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
         staged.changes.push(logged);
         staged.made.push(made);
         staged.state = next;
@@ -463,7 +469,7 @@ impl Database {
     pub(super) fn commit_staged(&self, tx: &Txn, staged: &Staged, committed: &Cell<bool>) -> Result<()> {
         let current = self.snapshot()?;
         let mut taken = Vec::new();
-        let committed = current.commit_publishing(tx, &mut |at| {
+        let outcome = current.commit_publishing(tx, &mut |at| {
             committed.set(true);
             let dropped = self.change(|st| st.publish(staged, at));
             taken = dropped.map_err(|e| {
@@ -475,6 +481,6 @@ impl Database {
             Ok(())
         });
         taken.into_iter().for_each(Dropped::discard);
-        committed
+        outcome
     }
 }
