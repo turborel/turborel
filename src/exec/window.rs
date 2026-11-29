@@ -87,10 +87,7 @@ pub(super) fn windowed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
         return match window_batches(plan, db, tx) {
             // Each batch's rows, made once, or its error.
             Ok(batches) => Box::new(batches.flat_map(|kept| {
-                let (rows, error) = match kept {
-                    Ok((batch, _)) => (rows_of_batches(&[batch]), None),
-                    Err(e) => (Vec::new(), Some(Err(e))),
-                };
+                let (rows, error) = kept.map_or_else(|e| (Vec::new(), Some(Err(e))), |(batch, _)| (rows_of_batches(&[batch]), None));
                 rows.into_iter().map(Ok).chain(error)
             })),
             Err(e) => failed(e),
