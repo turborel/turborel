@@ -52,7 +52,8 @@ pub(super) fn ends(batch: &Batch, groups: &[usize], rows: Option<&[u32]>) -> Opt
 /// \[DESIGN\] (RULES.md D1436) The rows a run holds on average at
 /// least, of a batch whose ends are gathered on a branch per row. The
 /// branch is mispredicted about once a run, at its end. From this many
-/// rows a run that costs no more than the branch-free store and add.
+/// rows a run, that miss costs a row no more than the branch-free store
+/// and add do.
 const BRANCHED_RUN: usize = 16;
 
 /// \[DESIGN\] (RULES.md D1436) Where each run ends of the rows whose
