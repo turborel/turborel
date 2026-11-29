@@ -33,7 +33,8 @@ use crate::sync::lock;
 ///   sorted, and no upload.
 /// * `remove` of an object not there succeeds.
 /// * Names are of `/`-separated parts, each of letters, digits, `.`, `_`
-///   and `-`, never `.` or `..` alone (`check_name`).
+///   and `-`, never `.` or `..` alone, and never holding `UPLOAD_MARK`
+///   (`check_name`).
 /// * Methods may be called from several threads at once, and never call
 ///   back into the database (RULES.md R-ERR-4).
 pub trait BackupTarget: Send + Sync {
@@ -114,6 +115,11 @@ pub const MEMORY_SCHEME: &str = "memory";
 /// The separator of an object name's parts.
 pub const SEPARATOR: char = '/';
 
+/// \[EXTENSION\] What a directory target's upload files are named with,
+/// after their object's name. No object name holds it, so no object is
+/// hidden among the uploads a directory's listing leaves out.
+pub const UPLOAD_MARK: &str = ".upload-";
+
 /// Refuses `name` unless it is an object name, as `BackupTarget` says.
 ///
 /// # Errors
@@ -121,7 +127,7 @@ pub const SEPARATOR: char = '/';
 /// SQLCODE -910 if it is not.
 pub fn check_name(name: &str) -> Result<()> {
     let part_ok = |p: &str| !p.is_empty() && p != "." && p != ".." && p.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
-    if name.split(SEPARATOR).all(part_ok) {
+    if !name.contains(UPLOAD_MARK) && name.split(SEPARATOR).all(part_ok) {
         return Ok(());
     }
     Err(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D166: {name:?} is not an object name")))

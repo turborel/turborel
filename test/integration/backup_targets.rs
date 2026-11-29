@@ -41,7 +41,7 @@ fn keeps_the_contract(target: &dyn BackupTarget) {
     target.remove("a/b").unwrap();
     target.remove("a/b").unwrap();
     assert_eq!(target.list("a/").unwrap(), ["a/a", "a/d/e"]);
-    for bad in ["", "a//b", "../x", "a/./b", "a b", "/a"] {
+    for bad in ["", "a//b", "../x", "a/./b", "a b", "/a", "a.upload-1", "a/b.upload-c/d"] {
         assert_eq!(target.begin(bad).unwrap_err().code, Code::Api, "{bad:?}");
     }
     assert_eq!(target.write(9_999, b"x").unwrap_err().code, Code::Api);
@@ -50,7 +50,8 @@ fn keeps_the_contract(target: &dyn BackupTarget) {
 
 /// Verifies: [EXTENSION] RULES.md D166: the built-in directory target keeps
 /// the contract, and holds no upload's file once it is finished or
-/// abandoned.
+/// abandoned. A name holding `.upload-` is refused. It was once taken, and
+/// its object then hidden from the listing, which leaves upload files out.
 #[test]
 fn a_directory_target_keeps_the_contract() {
     let scratch = Scratch::new("target-dir");

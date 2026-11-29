@@ -15,14 +15,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::after_scheme;
-use super::target::{BackupTarget, DIR_SCHEME, SEPARATOR, TargetProvider, check_name, exists, no_object, no_upload};
+use super::target::{BackupTarget, DIR_SCHEME, SEPARATOR, TargetProvider, UPLOAD_MARK, check_name, exists, no_object, no_upload};
 use crate::disk::io::{DiskFile, Durability, FileSystem, OpenMode, OsFileSystem};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock;
-
-/// \[EXTENSION\] What an upload's file is named with, after its object's
-/// name. No object name of a backup or of the archive holds it.
-const UPLOAD_MARK: &str = ".upload-";
 
 /// An upload under way. It holds its object's name, its file and where it
 /// is, and how much was written.
