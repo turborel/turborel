@@ -17,14 +17,15 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use super::group::Group;
 use crate::disk::buffer::FileId;
 use crate::disk::pager::PageId;
+use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::settings::{Definition, Effect, Kind};
-use crate::sync::lock_builtin;
+use crate::sync::{lock_builtin, read};
 use crate::value::{Decimal, Value};
 
 /// \[DESIGN\] The most bytes of headers a store holds beside a budget of
@@ -87,25 +88,36 @@ pub struct Slot {
 
 impl Slot {
     /// The header, if it is held, counted as read now.
-    pub fn get(&self) -> Option<Arc<Group>> {
-        let group = self.group.read().ok()?.clone()?;
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while it held the slot.
+    pub fn get(&self) -> Result<Option<Arc<Group>>> {
+        let Some(group) = read(&self.group)?.clone() else { return Ok(None) };
         // Written only as it changes, so readers of one group at once
         // share its line and do not take it from each other's cores.
         if !self.read.load(Ordering::Relaxed) {
             self.read.store(true, Ordering::Relaxed);
         }
-        Some(group)
+        Ok(Some(group))
     }
 
     /// The header, if it is held, not counted as a read.
-    pub fn peek(&self) -> Option<Arc<Group>> {
-        self.group.read().ok()?.clone()
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while it held the slot.
+    pub fn peek(&self) -> Result<Option<Arc<Group>>> {
+        Ok(read(&self.group)?.clone())
     }
 
+    /// Makes `group` what it holds. A write replaces the whole of what a
+    /// slot holds, so nothing half changed is kept. A slot a panic poisoned
+    /// is therefore written all the same, and its poison cleared, so that
+    /// the next read finds the header written.
     fn set(&self, group: Option<Arc<Group>>) {
-        if let Ok(mut held) = self.group.write() {
-            *held = group;
-        }
+        *self.group.write().unwrap_or_else(PoisonError::into_inner) = group;
+        self.group.clear_poison();
     }
 }
 
@@ -157,11 +169,11 @@ impl HeaderCache {
         while headers.bytes > most && headers.oldest() {}
     }
 
-    /// Makes `budget` the one what it holds is reserved of.
+    /// Makes `budget` the one what it holds is reserved of. It is replaced
+    /// whole, as a slot's header is (`Slot::set`).
     pub fn use_budget(&self, budget: Arc<MemoryBudget>) {
-        if let Ok(mut held) = self.budget.write() {
-            *held = Some(budget);
-        }
+        *self.budget.write().unwrap_or_else(PoisonError::into_inner) = Some(budget);
+        self.budget.clear_poison();
     }
 
     /// Holds `group`, the header of page `page` of file `file`, in `slot`,
@@ -175,7 +187,9 @@ impl HeaderCache {
         let mut headers = lock_builtin(&self.headers);
         headers.forget((file, page));
         while headers.bytes.saturating_add(bytes) > most && headers.oldest() {}
-        let budget = self.budget.read().ok().and_then(|b| b.clone());
+        // A budget whose lock a panic poisoned cannot be trusted to bound
+        // the header, so it is not held.
+        let Ok(budget) = read(&self.budget).map(|b| b.clone()) else { return };
         while headers.reserved_bytes() < headers.bytes.saturating_add(bytes) {
             match budget.as_ref().map(|b| b.reserve(CHUNK, "the headers of frozen row groups")) {
                 Some(Ok(more)) => headers.reserved.push(more),
@@ -293,19 +307,19 @@ mod tests {
         let (cache, slots) = (HeaderCache::new(size.saturating_mul(2)), slots());
         put(&cache, &slots, 1);
         put(&cache, &slots, 2);
-        assert_eq!(slots[1].get().map(|g| g.first), Some(1));
-        assert!(slots[9].get().is_none());
+        assert_eq!(slots[1].get().unwrap().map(|g| g.first), Some(1));
+        assert!(slots[9].get().unwrap().is_none());
         put(&cache, &slots, 3);
-        assert!(slots[2].get().is_none(), "not read since it was put");
-        assert!(slots[1].get().is_some() && slots[3].get().is_some());
+        assert!(slots[2].get().unwrap().is_none(), "not read since it was put");
+        assert!(slots[1].get().unwrap().is_some() && slots[3].get().unwrap().is_some());
         assert_eq!(cache.held(), (size.saturating_mul(2), 2));
         cache.forget((FILE, PageId(1)));
         assert_eq!(cache.held(), (size, 1));
-        assert!(slots[1].get().is_none(), "forgotten");
+        assert!(slots[1].get().unwrap().is_none(), "forgotten");
         let small = HeaderCache::new(size.saturating_sub(1));
         put(&small, &slots, 4);
         assert_eq!(small.held(), (0, 0), "larger than the bound");
-        assert!(slots[4].get().is_none());
+        assert!(slots[4].get().unwrap().is_none());
     }
 
     /// Verifies: [DESIGN] RULES.md D1090, headers held. A header read is
@@ -319,15 +333,15 @@ mod tests {
         let (cache, slots) = (HeaderCache::new(size.saturating_mul(2)), slots());
         put(&cache, &slots, 1);
         put(&cache, &slots, 2);
-        assert!(slots[1].get().is_some() && slots[2].get().is_some());
+        assert!(slots[1].get().unwrap().is_some() && slots[2].get().unwrap().is_some());
         put(&cache, &slots, 3);
-        assert!(slots[1].peek().is_none(), "every one read: the one put longest ago");
-        assert!(slots[2].peek().is_some() && slots[3].peek().is_some());
+        assert!(slots[1].peek().unwrap().is_none(), "every one read: the one put longest ago");
+        assert!(slots[2].peek().unwrap().is_some() && slots[3].peek().unwrap().is_some());
         put(&cache, &slots, 4);
-        assert!(slots[2].peek().is_none(), "passed over once already, looked at but not read since");
+        assert!(slots[2].peek().unwrap().is_none(), "passed over once already, looked at but not read since");
         put(&cache, &slots, 4);
         assert_eq!(cache.held(), (size.saturating_mul(2), 2), "put again, held once");
-        assert!(slots[3].peek().is_some() && slots[4].peek().is_some());
+        assert!(slots[3].peek().unwrap().is_some() && slots[4].peek().unwrap().is_some());
     }
 
     /// Verifies: [DESIGN] RULES.md D31, D36, D1090, headers held. A bound
@@ -344,7 +358,7 @@ mod tests {
         }
         cache.set_most(size);
         assert_eq!(cache.held(), (size, 1));
-        assert!(slots[3].get().is_some(), "the one put last kept");
+        assert!(slots[3].get().unwrap().is_some(), "the one put last kept");
         put(&cache, &slots, 4);
         assert_eq!(cache.held(), (size, 1), "bounded after");
         cache.set_most(size.saturating_mul(2));
@@ -352,7 +366,7 @@ mod tests {
         assert_eq!(cache.held(), (size.saturating_mul(2), 2), "raised");
         cache.set_most(0);
         assert_eq!(cache.held(), (0, 0), "none");
-        assert!(slots.iter().all(|s| s.peek().is_none()));
+        assert!(slots.iter().all(|s| s.peek().unwrap().is_none()));
         assert_eq!(setting_name("columnstore"), "COLUMNSTORE.HEADER_CACHE_BYTES");
         assert_eq!(bound(4096, 1 << 30), 4096);
         assert_eq!(bound(0, 1 << 30), 0);
@@ -376,6 +390,26 @@ mod tests {
         let _all = budget.reserve(CHUNK.saturating_mul(4), "the rest").unwrap();
         put(&cache, &slots, 2);
         assert_eq!(cache.held(), (0, 0), "no room in the budget");
-        assert!(slots[2].peek().is_none());
+        assert!(slots[2].peek().unwrap().is_none());
+    }
+
+    /// Verifies: [DESIGN] RULES.md R-ERR-4, D1090, headers held. A slot a
+    /// panic poisoned while it was held is reported by a read, and by a
+    /// look, with SQLCODE -910. A header put in it then is held and read,
+    /// because a write replaces the whole of what the slot holds. Each
+    /// fails if the poison is taken as a header not held (R-TEST-7).
+    #[test]
+    fn a_poisoned_slot_is_reported() {
+        let (cache, slots) = (HeaderCache::new(HEADER_CACHE_BYTES), slots());
+        let slot = &slots[1];
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = slot.group.write().unwrap();
+            panic!("a panic holding the slot");
+        }));
+        assert!(panicked.is_err() && slot.group.is_poisoned());
+        assert_eq!(slot.get().err().map(|e| e.code), Some(crate::error::Code::Api), "read");
+        assert_eq!(slot.peek().err().map(|e| e.code), Some(crate::error::Code::Api), "looked at");
+        put(&cache, &slots, 1);
+        assert_eq!(slot.get().unwrap().map(|g| g.first), Some(1), "written again");
     }
 }

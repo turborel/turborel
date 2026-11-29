@@ -23,9 +23,10 @@ impl RowTable {
     ///
     /// # Errors
     ///
-    /// As `group::read`.
+    /// SQLCODE -910 if a thread panicked while it held the header's slot,
+    /// or as `group::read`.
     pub(in crate::engine::rows) fn group_of(&self, entry: &Entry, wanted: Option<&[usize]>) -> Result<Arc<Group>> {
-        let held = entry.slot.get();
+        let held = entry.slot.get()?;
         if let Some(group) = held.as_ref().filter(|g| g.holds(wanted)) {
             return Ok(Arc::clone(group));
         }
@@ -47,9 +48,10 @@ impl RowTable {
     ///
     /// # Errors
     ///
-    /// As `group::read`.
+    /// SQLCODE -910 if a thread panicked while it held the header's slot,
+    /// or as `group::read`.
     pub(in crate::engine::rows) fn group_passed(&self, entry: &Entry) -> Result<Arc<Group>> {
-        if let Some(group) = entry.slot.peek().filter(|g| g.holds(None)) {
+        if let Some(group) = entry.slot.peek()?.filter(|g| g.holds(None)) {
             return Ok(group);
         }
         Ok(Arc::new(group::read(&self.pages_of(entry)?, entry.summary.header, self.format.types(), None)?))

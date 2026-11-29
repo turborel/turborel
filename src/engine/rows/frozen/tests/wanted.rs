@@ -7,7 +7,7 @@ use super::*;
 /// held holds, none if it is not held.
 fn held(table: &RowTable) -> Vec<Option<Vec<bool>>> {
     let directory = table.frozen.directory().unwrap();
-    directory.groups.iter().map(|e| e.slot.peek().map(|g| (0..TYPES.len()).map(|c| g.holds(Some(&[c]))).collect())).collect()
+    directory.groups.iter().map(|e| e.slot.peek().unwrap().map(|g| (0..TYPES.len()).map(|c| g.holds(Some(&[c]))).collect())).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D1173, headers read for some columns. Of a

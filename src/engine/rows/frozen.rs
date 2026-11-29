@@ -505,8 +505,10 @@ impl RowTable {
             .iter()
             .filter(|e| e.summary.may_match(Some(conditions)))
             // Of a header held without a column the conditions read, every
-            // row, as of one not held (RULES.md D1173).
-            .map(|e| match e.slot.peek().and_then(|group| candidates(&group, Some(conditions)).ok()) {
+            // row, as of one not held (RULES.md D1173). A slot a panic
+            // poisoned is counted so too, since this is an estimate and the
+            // read itself reports it.
+            .map(|e| match e.slot.peek().ok().flatten().and_then(|group| candidates(&group, Some(conditions)).ok()) {
                 Some(runs) => runs.iter().map(|(from, to)| u64::from(to.saturating_sub(*from))).sum(),
                 None => u64::from(e.summary.rows),
             })
