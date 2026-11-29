@@ -123,8 +123,8 @@ impl FullTextIndex {
         if self.add_held(value, doc, read)? {
             return Ok(());
         }
-        let read = self.prepared(value)?;
-        self.add_held(value, doc, Some(read)).map(|_| ())
+        let again = self.prepared(value)?;
+        self.add_held(value, doc, Some(again)).map(|_| ())
     }
 
     /// `add` under the row lock, of `read`, the document if it was read. It
@@ -278,7 +278,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if an entry is malformed; as `stem_of`.
-    fn count_term(&self, term: &[u8], step: Step, frequency: u32, stem: Option<&[u8]>) -> Result<()> {
+    fn count_term(&self, term: &[u8], step: Step, frequency: u32, given: Option<&[u8]>) -> Result<()> {
         self.tree.update(&statistic_key(term), |old| {
             let found = old.map(TermStatistics::decode).transpose()?.unwrap_or_default();
             let documents = stepped(found.documents, step);
@@ -287,7 +287,7 @@ impl FullTextIndex {
             }
             Ok(Update::Put(TermStatistics { documents, most: found.most.max(frequency) }.encode()))
         })?;
-        let stem = stem.map_or_else(|| self.stem_of(term), |of| Ok(of.to_vec()))?;
+        let stem = given.map_or_else(|| self.stem_of(term), |of| Ok(of.to_vec()))?;
         self.tree.update(&stem_key(&stem, term), |old| {
             let count = stepped(old.map(count_of).transpose()?.unwrap_or_default(), step);
             Ok(if count == 0 { Update::Remove } else { Update::Put(count_value(count)) })
@@ -329,8 +329,8 @@ impl FullTextIndex {
         if self.take_held(doc, read)? {
             return Ok(());
         }
-        let read = self.prepared(value)?;
-        self.take_held(doc, Some(read)).map(|_| ())
+        let again = self.prepared(value)?;
+        self.take_held(doc, Some(again)).map(|_| ())
     }
 
     /// `take_back` under the row lock, of `read`, the document if it was

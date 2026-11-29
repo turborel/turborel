@@ -157,8 +157,8 @@ pub(super) fn stemmed(read: Read, stem: &dyn Fn(&[u8]) -> Result<Vec<u8>>, (work
         record.extend_from_slice(&bytes.to_be_bytes());
         Ok(record)
     });
-    let places = sorted_records(work, area, &mut records)?;
-    Ok(Read { hash, length, places, stems: true })
+    let sorted = sorted_records(work, area, &mut records)?;
+    Ok(Read { hash, length, places: sorted, stems: true })
 }
 
 /// The record `stemmed` added a stem to, and the stem.
