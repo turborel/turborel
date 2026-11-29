@@ -3,22 +3,23 @@
 //! (CD, SC32 N0640) §5.1.3], so FETCH FIRST n reads few postings.
 //!
 //! The rank of a document is its index's ranking's (`rank.rs`) over the
-//! terms the pattern's words match, read from their blocks: each term's
-//! frequency in the document, the document's length from its number
-//! entry. Documents are given in batches: each batch the best `k` after
-//! the last given, found by MaxScore (Turtle and Flood, 1995). A term's
-//! most weight in any document is the ranking's bound
-//! (`Ranking::bound`), of the greatest frequency its statistics keep; the
-//! terms are sorted by it, and once `k` documents are held, the terms
-//! whose bounds summed fall short of the least held are read only to
-//! score a document another term found, not to find one. A document's
-//! rank is summed as Rank sums it (`rank::score`), by the pattern's words
-//! then their terms, so the two agree bit for bit. The statistics are one
-//! snapshot, the statement's, so a rank never passes the bounds read of
-//! it; a weight past its bound would make the order wrong, so it is
-//! refused, naming the ranking (SQLCODE -910). Batches double,
-//! so n documents cost the reading of the lists a few times over, and the
-//! memory of the largest batch, reserved of the budget.
+//! terms the pattern's words match, read from their blocks. Each term's
+//! frequency in the document comes from its block, and the document's
+//! length from its number entry. Documents are given in batches, each the
+//! best `k` after the last given, found by MaxScore (Turtle and Flood,
+//! 1995). A term's most weight in any document is the ranking's bound
+//! (`Ranking::bound`), of the greatest frequency its statistics keep. The
+//! terms are sorted by it. Once `k` documents are held, the terms whose
+//! bounds summed fall short of the least held are read only to score a
+//! document another term found, not to find one.
+//!
+//! A document's rank is summed as Rank sums it (`rank::score`), by the
+//! pattern's words then their terms, so the two agree bit for bit. The
+//! statistics are one snapshot, the statement's, so a rank never passes
+//! the bounds read of it. A weight past its bound would make the order
+//! wrong, so it is refused, naming the ranking (SQLCODE -910). Batches
+//! double, so n documents cost the reading of the lists a few times over,
+//! and the memory of the largest batch, reserved of the budget.
 //!
 //! Once the documents holding a term are given, every other document
 //! follows, of rank 0, so every document is given once.
@@ -48,7 +49,7 @@ const MOST_BATCH: usize = 4_096;
 /// \[DESIGN\] The bytes a document held in a batch is reserved for.
 const HELD_BYTES: usize = 64;
 
-/// A term of the pattern: its statistics, the most it adds to a
+/// A term of the pattern, with its statistics, the most it adds to a
 /// document's rank, and its place in the order Rank sums weights in.
 #[derive(Debug, Clone)]
 struct Feature {
@@ -58,7 +59,7 @@ struct Feature {
     order: usize,
 }
 
-/// A document ranked: its rank and number, ordered best first, the
+/// A document ranked, with its rank and number. They order best first, the
 /// lesser number first of equal rank.
 #[derive(Debug, Clone, Copy)]
 struct Ranked {
@@ -94,7 +95,7 @@ struct Pass<'a> {
     features: &'a [Feature],
     ranking: &'a dyn Ranking,
     corpus: Corpus,
-    /// The last document given: those of a batch come after it.
+    /// The last document given. Those of a batch come after it.
     after: Option<(f64, u64)>,
 }
 
@@ -102,7 +103,7 @@ impl Pass<'_> {
     /// The best `k` documents after the last given, best first.
     fn best(&self, k: usize) -> Result<Vec<Ranked>> {
         let mut cursors: Vec<Cursor> = self.features.iter().map(|f| Cursor::new(self.index, f.term.clone())).collect();
-        // bounds[i]: the most the features before and at i add.
+        // bounds[i] is the most the features before and at i add.
         let bounds: Vec<f64> = self.features.iter().scan(0.0_f64, |sum, f| Some(*sum + f.most).inspect(|s| *sum = *s)).collect();
         let mut held: BinaryHeap<Ranked> = BinaryHeap::with_capacity(k.saturating_add(1));
         let mut essential = 0_usize;
@@ -133,7 +134,7 @@ impl Pass<'_> {
         Ok(best)
     }
 
-    /// The rank of document `docno` of `length` words: the essential
+    /// The rank of document `docno` of `length` words. It sums the essential
     /// features at it, then the others while they may still reach the
     /// threshold.
     fn rank(
@@ -153,7 +154,7 @@ impl Pass<'_> {
         }
         for at in (0..essential).rev() {
             if rank + bounds.get(at).copied().unwrap_or_default() < threshold {
-                // It cannot reach the threshold: what it has, short of it.
+                // It cannot reach the threshold, so it gives what it has.
                 return Ok(rank);
             }
             let (Some(feature), Some(cursor)) = (self.features.get(at), cursors.get_mut(at)) else { break };
@@ -198,8 +199,8 @@ enum Phase {
     Done,
 }
 
-/// The documents of rank 0 still to give: every document, the documents
-/// holding a term, and the least number not yet passed.
+/// The documents of rank 0 still to give. It holds every document, the
+/// documents holding a term, and the least number not yet passed.
 struct Rest {
     every: Every,
     holding: Option<Terms>,
@@ -307,13 +308,14 @@ impl Iterator for TopRanked {
 impl FullTextIndex {
     /// \[EXTENSION\] Every document of the index with its Rank for the
     /// pattern `pattern`, best first, of equal rank in number order
-    /// [§5.1.3]: `(rank, key, row)`, the rank that `rank::score` gives
-    /// the document by `statistics`, a snapshot the statement's Rank reads
-    /// too, or one made now. A pattern's words that name no language are
-    /// of each document's, so its words read in every language are
-    /// counted: the rank is at least Rank's, and equal to it, bit for bit,
-    /// where the pattern reads alike in each. None for a null pattern or
-    /// one Contains refuses, which a scan answers, raising its error.
+    /// [§5.1.3]. Each is `(rank, key, row)`, with the rank `rank::score`
+    /// gives the document by `statistics`. That is a snapshot the
+    /// statement's Rank reads too, or one made now. A pattern's words that
+    /// name no language are of each document's, so its words read in every
+    /// language are counted. The rank is then at least Rank's, and equal to
+    /// it, bit for bit, where the pattern reads alike in each. None for a
+    /// null pattern or one Contains refuses, which a scan answers, raising
+    /// its error.
     ///
     /// # Errors
     ///

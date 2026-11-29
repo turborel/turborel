@@ -1,21 +1,21 @@
 //! \[EXTENSION\] The built-in reachability index, "reachability"
-//! (RULES.md D34, D150): which vertices an edge table's edges lead to,
-//! by pruned landmark labelling (`landmarks.rs`), so a GRAPH_TABLE's
+//! (RULES.md D34, D150). It knows which vertices an edge table's edges
+//! lead to, by pruned landmark labelling (`landmarks.rs`), so a GRAPH_TABLE's
 //! search drops the starts that reach no vertex its end could bind
 //! (`exec/graph_table/reach.rs`). Its key is the source's columns, then
 //! the destination's, of one type each (REACHABILITY.SOURCE_COLUMNS
 //! splits them), so a vertex's key is the same bytes at either end.
 //!
 //! Its entries are kept in one B-link tree in a pager file, as
-//! "adjacency" keeps its own: an edge's source, destination and row,
-//! counting the versions holding it (`counted.rs`). The labels are held
-//! in memory, of the memory budget (D38): made of the tree when first
-//! read, kept exact as edges are added, and dropped when the last version
-//! of an edge is taken back, as they would then claim a path that may be
-//! gone; maintenance makes them again. Until then the index answers
-//! nothing, and searches are not pruned. Durability is the tree's: its
-//! pages are synced at a checkpoint, and recovery mends or rebuilds it
-//! as every index (D25).
+//! "adjacency" keeps its own. An entry is an edge's source, destination
+//! and row, and counts the versions holding it (`counted.rs`). The labels
+//! are held in memory, of the memory budget (D38). They are made of the
+//! tree when first read and kept exact as edges are added. They are
+//! dropped when the last version of an edge is taken back, because they
+//! would then claim a path that may be gone, and maintenance makes them
+//! again. Until then the index answers nothing, and searches are not
+//! pruned. Durability is the tree's. Its pages are synced at a
+//! checkpoint, and recovery mends or rebuilds it as every index (D25).
 
 mod landmarks;
 mod state;
@@ -51,7 +51,7 @@ const ROW_BYTES: usize = 8;
 /// What a locator of it is read as.
 const LOCATOR: &str = "reachability index locator";
 
-/// \[EXTENSION\] The built-in reachability index method: reachability
+/// \[EXTENSION\] The built-in reachability index method, reachability
 /// indexes in B-link trees in one pager file.
 pub struct ReachabilityMethod {
     files: Files,
@@ -117,8 +117,8 @@ fn split(types: &[DataType], source: usize) -> Result<()> {
     Ok(())
 }
 
-/// The source's columns `desc` gives a key of `columns` columns: half, if
-/// it names none.
+/// The source's columns `desc` gives a key of `columns` columns, or half
+/// if it names none.
 fn source_of(desc: &IndexDesc, columns: usize) -> usize {
     match option_value(&options(), &desc.options, SOURCE_COLUMNS_OPTION) {
         Some(Value::Exact(d)) => d.to_string().parse::<usize>().unwrap_or(0),
@@ -144,7 +144,7 @@ impl IndexMethod for ReachabilityMethod {
         *lock_builtin(&self.budget) = Some(Arc::clone(&host.memory));
         Ok(())
     }
-    /// No comparison: it answers reachability alone.
+    /// No comparison, because it answers reachability alone.
     fn supports(&self, _op: CompOp) -> bool {
         false
     }
@@ -154,7 +154,7 @@ impl IndexMethod for ReachabilityMethod {
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         self.index(self.files.tree()?, columns, columns.len().checked_div(2).unwrap_or(0))
     }
-    /// Of no NULLS NOT DISTINCT keys, nor sort keys, as a vertex is its key's own bytes.
+    /// Of no NULLS NOT DISTINCT keys, sort keys or expressions, because a vertex is its key's own bytes.
     fn create_on(&self, columns: &[DataType], (_, desc): (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
         if desc.nulls || desc.is_collated() || !desc.expressions.is_empty() {
             return Err(unsupported("keys an edge by its ends' own columns, of no collation, and stores no NULLS NOT DISTINCT keys"));
@@ -171,7 +171,7 @@ impl IndexMethod for ReachabilityMethod {
     }
 }
 
-/// \[EXTENSION\] A reachability index: its tree, its key's types and
+/// \[EXTENSION\] A reachability index, with its tree, its key's types and
 /// split, its labels, and whether it was dropped, so its pages are freed
 /// when it goes.
 pub struct ReachabilityIndex {
@@ -185,7 +185,7 @@ pub struct ReachabilityIndex {
 }
 
 /// A dropped index's pages are freed when the last reference to it goes.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for ReachabilityIndex {
     fn drop(&mut self) {
@@ -205,7 +205,7 @@ impl Deref for Held {
     }
 }
 
-/// An entry's key read back: the source's and destination's bytes and values, and the row.
+/// An entry's key read back, the source's and destination's bytes and values, and the row.
 struct Parsed<'a> {
     source: &'a [u8],
     destination: &'a [u8],
@@ -283,7 +283,7 @@ impl Index for ReachabilityIndex {
         labels.added(parsed.source, parsed.destination);
         Ok(())
     }
-    /// Not alone, never asked: no UNIQUE constraint is checked by it.
+    /// Never alone, because no UNIQUE constraint is checked by it.
     fn insert_alone(&self, key: Key, row: RowId) -> Result<bool> {
         self.insert(key, row)?;
         Ok(false)
@@ -321,7 +321,7 @@ impl Index for ReachabilityIndex {
         labels.build(&self.edges()?);
         Ok(true)
     }
-    /// Of `Probe::All`, every entry, by source; no other probe is asked of it.
+    /// Every entry, by source, of `Probe::All`. No other probe is asked of it, and any other finds nothing.
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());
@@ -346,8 +346,8 @@ impl Index for ReachabilityIndex {
 impl Reachability for ReachabilityIndex {
     fn reaching(&self, starts: &[Key], ends: &[Key], reverse: bool) -> Result<Option<Vec<bool>>> {
         // A vertex whose key is not of the index's types is one no edge
-        // leads to by bytes; a start of one is kept, an end of one stops
-        // the pruning, as either may still be joined by value.
+        // leads to by bytes. A start of one is kept and an end of one stops
+        // the pruning, because either may still be joined by value.
         let starts: Vec<Option<Vec<u8>>> = starts.iter().map(|k| self.vertex(&k.0).ok()).collect();
         let Ok(ends) = ends.iter().map(|k| self.vertex(&k.0)).collect::<Result<Vec<_>>>() else { return Ok(None) };
         let mut labels = lock_builtin(&self.labels);
@@ -358,7 +358,7 @@ impl Reachability for ReachabilityIndex {
     }
 }
 
-// Unit tests: labels against a search of every edge, kept exact as edges
+// Unit tests of labels against a search of every edge, kept exact as edges
 // are added, dropped as one is taken back and made again by maintenance,
 // searches, locators and refusals (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]

@@ -1,17 +1,17 @@
-//! \[DESIGN\] A document as a json index reads it (RULES.md D34): its hash,
-//! the projection of the key an entry is counted under (D85), and its
-//! terms; or, of one it cannot read, the term `UNREAD`, so every probe
+//! \[DESIGN\] A document as a json index reads it (RULES.md D34). It is its
+//! hash, the projection of the key an entry is counted under (D85), and its
+//! terms. A document it cannot read has the term `UNREAD`, so every probe
 //! finds it and the WHERE check raises of it as a scan would (D15).
 //!
 //! The hash is of the document's characters, read as they are taken,
 //! trailing spaces dropped, so documents SQL's comparison finds equal,
 //! 'x' and 'x ' with PAD SPACE, project alike, as equal keys must. It is
-//! XXH3-128 (`hash/xxhash.rs`), chained over blocks, so a
-//! large object is never held whole for it: stable across runs and
-//! platforms, as the tree keeps it.
+//! XXH3-128 (`hash/xxhash.rs`), chained over blocks, so a large object is
+//! never held whole for it. It is stable across runs and platforms, as the
+//! tree keeps it.
 //!
 //! A character string is parsed as JSON text, WITHOUT UNIQUE KEYS, as the
-//! query operators parse it; a value of the JSON type gives its item
+//! query operators parse it. A value of the JSON type gives its item
 //! already parsed, and is hashed by its comparison key. `Document::read`
 //! is the one path from a column's value to its items.
 
@@ -28,7 +28,7 @@ use crate::json::{Item, Keys, parse};
 use crate::value::lob::LobKind;
 use crate::value::{Binary, Value};
 
-/// \[DESIGN\] The seed of a document's hash; its bytes spell "JSD1".
+/// \[DESIGN\] The seed of a document's hash. Its bytes spell "JSD1".
 const HASH_SEED: u64 = 0x4A53_4431;
 /// \[DESIGN\] The bytes hashed into one block of the chain.
 const HASH_BLOCK: usize = 4_096;
@@ -46,7 +46,7 @@ fn not_text() -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 of a key not of one value.
+/// SQLCODE -910 of a key not of one value.
 pub(super) fn single(key: &Key) -> Result<&Value> {
     match key.0.as_slice() {
         [value] => Ok(value),
@@ -64,7 +64,7 @@ fn digest(bytes: &[u8]) -> DocHash {
     out
 }
 
-/// The hash of the document `value`, its trailing spaces dropped; none if
+/// The hash of the document `value`, its trailing spaces dropped. None if
 /// it is null.
 ///
 /// # Errors
@@ -98,8 +98,8 @@ pub(super) fn hash_of(value: &Value) -> Result<Option<DocHash>> {
 }
 
 /// The hash of a JSON value's comparison key, so values equal as SQL
-/// compares them project alike; tagged, so no character string's hash is
-/// sought from it.
+/// compares them project alike. It is tagged, so no character string's
+/// hash is sought from it.
 fn chained(key: &[u8]) -> DocHash {
     let mut state = digest(b"JSON");
     for block in key.chunks(HASH_BLOCK) {
@@ -110,13 +110,14 @@ fn chained(key: &[u8]) -> DocHash {
     state
 }
 
-/// The hash a key names: of its document, or the hash itself if the key
-/// is one already projected (`hash_key`), a binary string, which no
-/// document is; none of a null document.
+/// The hash a key names. It is its document's, or the hash itself if the
+/// key is one already projected (`hash_key`), a binary string, which no
+/// document is. None of a null document.
 ///
 /// # Errors
 ///
-/// As `hash_of`; SQLCODE -900 of a key not of one value.
+/// As `hash_of`; SQLCODE -910 of a key not of one value or a binary
+/// string that is no hash.
 pub(super) fn hash_in(key: &Key) -> Result<Option<DocHash>> {
     let value = single(key)?;
     if let Value::Binary(hash) = value {
@@ -130,8 +131,8 @@ pub(super) fn hash_key(hash: &DocHash) -> Key {
     Key(vec![Value::Binary(Binary::of(hash))])
 }
 
-/// A document read: its hash and its terms, `UNREAD` alone of one that
-/// is no JSON text, or is past a limit of turborel's.
+/// A document read, with its hash and its terms. Its terms are `UNREAD`
+/// alone if it is no JSON text, or is past a limit of turborel's.
 pub(super) struct Document {
     /// Its hash.
     pub hash: DocHash,
@@ -140,7 +141,7 @@ pub(super) struct Document {
 }
 
 impl Document {
-    /// The document of `key`, read as `shape` says; none if it is null.
+    /// The document of `key`, read as `shape` says. None if it is null.
     ///
     /// # Errors
     ///
@@ -157,7 +158,7 @@ impl Document {
     }
 }
 
-/// The items of a document that is not null: its JSON text parsed.
+/// The items of a document that is not null, its JSON text parsed.
 ///
 /// # Errors
 ///
@@ -190,8 +191,8 @@ fn items_of(value: &Value) -> Result<Item> {
 }
 
 /// \[DESIGN\] The projection of an index's keys to its documents' hashes
-/// (D85): fixed for every index, so a reader rechecks a fetched row by
-/// projecting its document alike. A null document projects to null.
+/// (D85). It is fixed for every index, so a reader rechecks a fetched row
+/// by projecting its document alike. A null document projects to null.
 pub(super) struct Projection;
 
 impl KeyProjection for Projection {
@@ -211,7 +212,7 @@ mod tests {
         Key(vec![Value::Char(text.into())])
     }
 
-    /// Verifies: [DESIGN] D85: documents equal by SQL's comparison, apart
+    /// Verifies: [DESIGN] D85, documents equal by SQL's comparison, apart
     /// by trailing spaces, project alike; others apart; null to null.
     #[test]
     fn documents_equal_by_sql_project_alike() {
@@ -223,7 +224,7 @@ mod tests {
         assert_eq!(p.project(&projected).unwrap(), projected, "a projected key projects to itself");
     }
 
-    /// Verifies: [DESIGN] D15: a document that is no JSON text posts
+    /// Verifies: [DESIGN] D15, a document that is no JSON text posts
     /// `UNREAD` alone, so every probe finds it.
     #[test]
     fn a_document_not_json_is_unread() {

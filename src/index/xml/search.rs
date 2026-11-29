@@ -1,18 +1,19 @@
-//! \[EXTENSION\] RULES.md D106: an XML index's lookups, read as they are
-//! taken. The paths a lookup's pattern may match are found in the
+//! \[EXTENSION\] An XML index's lookups, read as they are taken (RULES.md
+//! D106). The paths a lookup's pattern may match are found in the
 //! dictionary by the tokens its last steps fix, each matched step by step
-//! (`lookup.rs`); then, of `xml_path`, each matching path's entries in
-//! each range of values; of `xml_value`, each range's entries, their paths
-//! matched; of `xml_property`, of a row asked, each matching path's
-//! entries of that row, or every entry, each checked, of none. Then the
-//! rows of a value that is not one document node, of which the query of
-//! a caller may raise an error its entries do not show (`documents.rs`). A
-//! row is given once (`Index::xml_rows`), a set of those given spilling to
-//! a work area past `ONCE_BYTES` (RULES.md D38). A probe of several lookups
-//! (`XmlProbe`) gives the rows any of them gives, each once, or the rows
-//! each of them gives: those of the first kept in such a set, each marked
-//! by the last lookup it was found by, and the rows of the last given as
-//! they are read [Pal et al. §3.3].
+//! (`lookup.rs`). Then `xml_path` reads each matching path's entries in
+//! each range of values. `xml_value` reads each range's entries, their
+//! paths matched. `xml_property` reads each matching path's entries of the
+//! row asked, or every entry, each checked, if no row is asked. Then come
+//! the rows of a value that is not one document node, of which a caller's
+//! query may raise an error its entries do not show (`documents.rs`).
+//!
+//! A row is given once (`Index::xml_rows`). The set of those given spills
+//! to a work area past `ONCE_BYTES` (RULES.md D38). A probe of several
+//! lookups (`XmlProbe`) gives the rows any of them gives, each once, or the
+//! rows each of them gives. For the latter the rows of the first are kept
+//! in such a set, each marked by the last lookup it was found by, and the
+//! rows of the last are given as they are read [Pal et al. §3.3].
 
 use std::collections::HashMap;
 use std::ops::Bound;
@@ -32,9 +33,9 @@ use crate::storage::RowId;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The bytes of the rows a lookup has given, held to give each
-/// once, before they spill: an operator's own, by default.
+/// once, before they spill. It is an operator's own, by default.
 const ONCE_BYTES: usize = WORK_FLOOR;
-/// \[DESIGN\] The most entries a cost counts: past them, it is not cheap,
+/// \[DESIGN\] The most entries a cost counts. Past them it is not cheap,
 /// as for a B-link tree's estimate (`index/blink.rs`).
 const MOST_COUNTED: usize = 1_000;
 /// \[DESIGN\] The most paths whose match a lookup remembers at once, so it
@@ -77,8 +78,8 @@ fn rows_of(scans: Vec<Scan<Held>>, (method, row): (Method, Option<RowId>), check
     }))
 }
 
-/// What each entry read is checked by: its path matched, as remembered,
-/// and its value in a range, if they are given.
+/// What each entry read is checked by. Its path is matched, as remembered,
+/// and its value is checked in a range, if they are given.
 struct Checks {
     paths: Option<(Arc<XmlIndex>, Arc<Resolved>)>,
     remembered: HashMap<u64, bool>,
@@ -127,12 +128,12 @@ pub(super) fn matched_paths(
 }
 
 /// Marks in `kept` each row each of `found`'s lookups gives, by how many
-/// of them gave it, in turn: a row given by the first `n` marked `n`; how
-/// many lookups there were.
+/// of them gave it, in turn. A row given by the first `n` is marked `n`.
+/// It returns how many lookups there were.
 ///
 /// # Errors
 ///
-/// The lookups' and the set's; SQLCODE -900 of more than `u8::MAX`
+/// The lookups' and the set's, and SQLCODE -900 of more than `u8::MAX`
 /// lookups.
 fn mark_every(kept: &mut SpillMap, found: &mut [Found]) -> Result<u8> {
     let mut lookups = 0_u8;
@@ -167,7 +168,7 @@ impl XmlIndex {
     }
 
     /// The rows of each entry `lookup` reads, and the seeks it made, as
-    /// they are taken: none if a name it tests has no token.
+    /// they are taken, or none if a name it tests has no token.
     fn of_entries(self: &Arc<Self>, lookup: &XmlLookup, seeks: &Arc<AtomicUsize>) -> Result<Found> {
         let Some(resolved) = lookup.pattern.resolve(&self.dictionary())? else { return Ok(Box::new(std::iter::empty())) };
         let resolved = Arc::new(resolved);
@@ -202,7 +203,7 @@ impl XmlIndex {
         })
     }
 
-    /// The checks of entries read across paths: by `resolved`, and by
+    /// The checks of entries read across paths, by `resolved`, and by
     /// `values` if given.
     fn checks(self: &Arc<Self>, resolved: Arc<Resolved>, values: Option<Vec<ValueRange>>) -> Checks {
         Checks { paths: Some((Arc::clone(self), resolved)), remembered: HashMap::new(), values }
@@ -216,8 +217,8 @@ impl XmlIndex {
         }
     }
 
-    /// The rows `probe` gives, each once, as they are taken: of every
-    /// lookup, or of any.
+    /// The rows `probe` gives, each once, as they are taken, of every
+    /// lookup or of any.
     pub(super) fn probe_rows(self: Arc<Self>, probe: &XmlProbe) -> RowIds {
         let found: Result<Vec<Found>> = probe.lookups.iter().map(|l| self.found(l, &Arc::default())).collect();
         let mut found = match found {
@@ -273,7 +274,7 @@ impl XmlIndex {
         }))
     }
 
-    /// What `lookup` costs: its entries counted to `MOST_COUNTED`, and its
+    /// What `lookup` costs. It counts its entries to `MOST_COUNTED`, and its
     /// seeks, each its tree's height.
     pub(super) fn lookup_cost(self: &Arc<Self>, lookup: &XmlLookup) -> XmlCost {
         if self.method == Method::Primary {

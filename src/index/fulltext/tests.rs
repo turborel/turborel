@@ -1,9 +1,9 @@
-//! Unit tests of the full-text index: counts of versions, postings written
+//! Unit tests of the full-text index. They cover counts of versions, postings written
 //! once and taken back at the last count, places, stop words, term and
 //! stem statistics, totals, and the projection of documents to hashes
-//! (RULES.md R-TEST-1, R-TEST-2). Searches are in `tests/search.rs`; the
-//! method, bulk loads, locators, threads and dropped indexes in
-//! `tests/method.rs`; blocks of postings and cursors in `tests/blocks.rs`.
+//! (RULES.md R-TEST-1, R-TEST-2). Searches are in `tests/search.rs`. The
+//! method, bulk loads, locators, threads and dropped indexes are in
+//! `tests/method.rs`. Blocks of postings and cursors are in `tests/blocks.rs`.
 
 mod blocks;
 mod contains;
@@ -32,18 +32,18 @@ fn index() -> Arc<FullTextIndex> {
     Arc::new(FullTextIndex::with(BLinkTree::create(pool, file).unwrap(), (english(), Weights::default()), spill(TEST_AREA)))
 }
 
-/// How a test's index reads documents by default: in English, its stop
-/// words the language's.
+/// How a test's index reads documents by default, in English with the
+/// language's stop words.
 fn english() -> Reading {
     Reading { language: Language::English, stop: StopWords::Language }
 }
 
-/// The work area of a test's index: small, so documents of a few hundred
-/// thousand words spill.
+/// The work area of a test's index. It is small, so documents of a few
+/// hundred thousand words spill.
 const TEST_AREA: Area = Area { bytes: 64 << 10, batch: 16 << 10 };
 
-/// Where a test's index spills: to areas of its own budget, made when
-/// first asked for, in an area of `area`.
+/// Where a test's index spills. It spills to areas of its own budget, made
+/// when first asked for, in an area of `area`.
 fn spill(area: Area) -> Spill {
     Spill { work: Work::default(), budget: MemoryBudget::new(usize::MAX), area }
 }
@@ -59,8 +59,8 @@ fn dump(index: &FullTextIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
 }
 
 /// The entries of `index`'s tree but its totals' entry while it counts no
-/// document: what an index holds once every document is taken back, its
-/// next document number kept.
+/// document. That is what an index holds once every document is taken
+/// back, its next document number kept.
 fn left(index: &FullTextIndex) -> Vec<(Vec<u8>, Vec<u8>)> {
     let counted = |(key, value): &(Vec<u8>, Vec<u8>)| {
         key.as_slice() != keys::COUNTS_KEY || keys::Counts::decode(value).unwrap().totals != Totals::default()

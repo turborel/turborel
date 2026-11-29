@@ -1,10 +1,12 @@
 //! \[EXTENSION\] What the approximate vector index methods "diskann",
-//! "hnsw" and "ivf" share (the vector design document §10): the column
-//! they index and its keys (`column.rs`), the database's metrics and
-//! quantizers adapted to the engines' own small traits (`adapt.rs`), the
-//! request an approximate search makes of them (`ask.rs`), the place
-//! their pages and memory come from (`place.rs`), and one `Index` over
-//! any of the three engines (`index.rs`).
+//! "hnsw" and "ivf" share (the vector design document §10). They share
+//! the column they index and its keys (`column.rs`), the options each
+//! declares alike (`options.rs`), the database's metrics and quantizers
+//! adapted to the engines' own small traits (`adapt.rs`), the request an
+//! approximate search makes of them (`ask.rs`), the place their pages and
+//! memory come from (`place.rs`), and one `Index` over any of the three
+//! engines (`index.rs`). The hybrid method of a full-text part and a
+//! vector part is in `hybrid.rs`.
 //!
 //! Each method indexes one dense VECTOR column of a fixed dimension count
 //! and format (R3.6, R10.3), never NULL (R10.6), by the metric its

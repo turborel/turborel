@@ -1,8 +1,8 @@
 //! \[DESIGN\] An adjacency index's maintenance (RULES.md D31, D35,
-//! D141): the pass over its keys an opened index's count of
-//! them waits for (`index/stats.rs`), and the compacted adjacency built
-//! again of the tree (`csr.rs`): when there is none, or the delta marks
-//! more vertices than `LEAST_MARKS` and an eighth of those it numbers. A
+//! D141). It makes the pass over its keys an opened index's count of them
+//! waits for (`index/stats.rs`). It builds the compacted adjacency again
+//! of the tree (`csr.rs`) when there is none, or when the delta marks more
+//! vertices than both `LEAST_MARKS` and an eighth of those it numbers. A
 //! build is made while writers go on (`delta.rs`). One that does not fit
 //! the budget leaves the tree alone read, and is tried again only once
 //! the index holds twice the entries, so maintenance does not read the
@@ -22,8 +22,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 /// \[DESIGN\] The share of its vertices the delta may mark before the
-/// compacted adjacency is built again: an eighth, so a build's cost, a
-/// pass over the index, is spread over writes to as many vertices.
+/// compacted adjacency is built again. An eighth spreads a build's cost, a
+/// pass over the index, over writes to as many vertices.
 const MARKED_SHARE: usize = 8;
 
 impl AdjacencyIndex {
@@ -35,7 +35,7 @@ impl AdjacencyIndex {
         Builder::new(budget, most).ok()
     }
 
-    /// Notes that a build did not fit: the tree is read alone until the
+    /// Notes that a build did not fit. The tree is read alone until the
     /// index holds twice its entries.
     pub(super) fn refuse(&self) {
         // A poisoned lock leaves the adjacency, which stays exact.
@@ -57,7 +57,7 @@ impl AdjacencyIndex {
         }
     }
 
-    /// `maintain`: the pass over its keys, if due, and a build, if due.
+    /// `maintain`. It makes the pass over its keys and a build, each if due.
     ///
     /// # Errors
     ///
@@ -82,8 +82,9 @@ impl AdjacencyIndex {
         }))
     }
 
-    /// Builds the compacted adjacency of the tree, while writers go on:
-    /// whether it did, not if another build is under way or it did not fit.
+    /// Builds the compacted adjacency of the tree while writers go on, and
+    /// says whether it did. It does not if another build is under way or
+    /// the adjacency did not fit.
     ///
     /// # Errors
     ///
@@ -115,7 +116,7 @@ impl AdjacencyIndex {
     }
 
     /// Gives `builder` every entry, forward then reverse, in the tree's
-    /// order: whether they all fit.
+    /// order, and says whether they all fit.
     ///
     /// # Errors
     ///

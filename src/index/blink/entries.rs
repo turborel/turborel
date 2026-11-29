@@ -66,7 +66,7 @@ impl BLinkIndex {
     }
 }
 
-/// The last key a search decoded, by its bytes: entries of one key, as an
+/// The last key a search decoded, by its bytes. Entries of one key, as an
 /// equality probe of a key not unique finds, are decoded once
 /// (RULES.md D501). A key is kept only once a second entry has its bytes,
 /// so the entries of a unique key, each its own, are decoded and never
@@ -105,8 +105,8 @@ pub(super) trait Keyed: Deref<Target = BLinkTree> {
     fn types(&self) -> &[DataType];
 }
 
-/// An index's tree, reached through the index it holds: what a search
-/// reads, so the index outlives the search.
+/// An index's tree, reached through the index it holds. A search reads
+/// it, so the index outlives the search.
 pub(super) struct Held(pub(super) Arc<BLinkIndex>);
 
 impl Deref for Held {
@@ -122,8 +122,8 @@ impl Keyed for Held {
     }
 }
 
-/// An index's tree and its key's types, borrowed: what a count of its
-/// entries in place reads.
+/// An index's tree and its key's types, borrowed, as a count of its
+/// entries in place reads them.
 pub(super) struct Borrowed<'a>(pub(super) &'a BLinkTree, pub(super) &'a [DataType]);
 
 impl Deref for Borrowed<'_> {

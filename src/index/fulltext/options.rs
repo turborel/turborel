@@ -1,9 +1,9 @@
-//! \[EXTENSION\] A full-text index's options (RULES.md D41, D86): the
-//! weights of Okapi BM25 ranking, after Robertson and Zaragoza, "The
+//! \[EXTENSION\] A full-text index's options (RULES.md D41, D86). They are
+//! the weights of Okapi BM25 ranking, after Robertson and Zaragoza, "The
 //! Probabilistic Relevance Framework: BM25 and Beyond", 2009, §3.4, which
-//! change in place; and how its documents are read, its language and stop
-//! words [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §4.4], which its postings
-//! and hashes depend on, so a change makes the index anew. How documents
+//! change in place. They are also how its documents are read, its language
+//! and stop words [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §4.4]. Its
+//! postings and hashes depend on those, so a change makes the index anew. How documents
 //! are read is kept in its locator too, so an index opened reads them as
 //! it was made to.
 
@@ -31,7 +31,7 @@ pub const LANGUAGE_OPTION: &str = "FULLTEXT.LANGUAGE";
 /// The option of the ranking an index's Rank uses, by its name
 /// (`crate::fulltext::rank`).
 pub const RANKING_OPTION: &str = "FULLTEXT.RANKING";
-/// The option of an index's stop words: `DEFAULT_STOP_WORDS`,
+/// The option of an index's stop words, `DEFAULT_STOP_WORDS`,
 /// `NO_STOP_WORDS`, or words by commas.
 pub const STOP_WORDS_OPTION: &str = "FULLTEXT.STOP_WORDS";
 /// The stop words option's value for the language's own list, its default.
@@ -42,13 +42,13 @@ pub const NO_STOP_WORDS: &str = "NONE";
 pub const DEFAULT_K1: f64 = 1.2;
 /// b's default, as Robertson and Zaragoza suggest (§3.4.1).
 pub const DEFAULT_B: f64 = 0.75;
-/// \[DESIGN\] k1's greatest: far past where its saturation means anything.
+/// \[DESIGN\] k1's greatest, far past where its saturation means anything.
 const MOST_K1: f64 = 1_000.0;
-/// The format of a locator: the format, the tree's meta page, the
-/// language, the stop words.
+/// The format of a locator, which holds the format, the tree's meta page,
+/// the language and the stop words.
 const LOCATOR_VERSION: u8 = 1;
 
-/// How a locator writes each kind of stop words.
+/// A locator's byte for the language's own stop words.
 const STOP_LANGUAGE: u8 = 0;
 /// No stop words.
 const STOP_NONE: u8 = 1;
@@ -58,9 +58,9 @@ const STOP_LIST: u8 = 2;
 /// \[EXTENSION\] The weights an index ranks by (Okapi BM25).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Weights {
-    /// k1: how fast a term's frequency saturates.
+    /// k1, how fast a term's frequency saturates.
     pub k1: f64,
-    /// b: how much a document's length is normalized, from 0 to 1.
+    /// b, how much a document's length is normalized, from 0 to 1.
     pub b: f64,
 }
 
@@ -85,10 +85,10 @@ fn number(declared: &[TableOption], set: &[(String, Value)], name: &str, default
     option_value(declared, set, name).and_then(Value::as_f64).unwrap_or(default)
 }
 
-/// The stop words of the option's value `text`: the language's for
-/// `DEFAULT`, none for `NONE`, else the words it lists by commas, none if
-/// it lists none, either word's case not counting; each word normalized
-/// as `language` normalizes its words.
+/// The stop words of the option's value `text`. They are the language's
+/// for `DEFAULT`, none for `NONE`, and else the words it lists by commas,
+/// or none if it lists none. Neither word's case counts. Each word is
+/// normalized as `language` normalizes its words.
 pub(super) fn stop_words_of(text: &str, language: Language) -> StopWords {
     let text = text.trim();
     if text.eq_ignore_ascii_case(DEFAULT_STOP_WORDS) {
@@ -128,8 +128,8 @@ pub(super) fn options_of(desc: &IndexDesc) -> Result<Options> {
     Ok(Options { reading: Reading { language, stop }, weights, ranking })
 }
 
-/// The ranking of `rankings` named `name`: refused as any option's bad
-/// value is, naming the rankings known.
+/// The ranking of `rankings` named `name`. A name of none is refused as any
+/// option's bad value is, naming the rankings known.
 ///
 /// # Errors
 ///
@@ -141,10 +141,10 @@ pub(super) fn ranking_named(rankings: &Rankings, name: &str) -> Result<Arc<dyn R
     })
 }
 
-/// The language FULLTEXT.LANGUAGE names: refused as any option's bad
-/// value is, saying which are known, as 43 are too many to list;
-/// SQLSTATE 2FF02 stays for a language named where a statement runs
-/// [§5.1.9 GR].
+/// The language FULLTEXT.LANGUAGE names. An unknown one is refused as any
+/// option's bad value is, saying how many are known, as they are too many
+/// to list. SQLSTATE 2FF02 stays for a language named where a statement
+/// runs [§5.1.9 GR].
 fn language_named(name: &str) -> Result<Language> {
     Language::named(name).map_err(|_| {
         let built_in = Language::all().count();

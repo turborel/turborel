@@ -1,7 +1,8 @@
-//! Hybrid index method requirements: a change reaches both parts or
-//! neither, nulls held by the part of the other column, every row once,
-//! the options and locator of each part, and nearest searches routed by
-//! the column's position (RULES.md R-TEST-1, R-TEST-2).
+//! Tests of the hybrid index method's requirements (RULES.md R-TEST-1,
+//! R-TEST-2). They check that a change reaches both parts or neither,
+//! nulls held by the part of the other column, every row once, the
+//! options and locator of each part, and nearest searches routed by the
+//! column's position.
 
 use super::options::{located, locator, parts};
 use super::*;
@@ -19,7 +20,7 @@ fn in_memory() -> HybridMethod {
     HybridMethod::sharing(&MemoryPages::new(crate::engine::MEMORY_POOL_BYTES))
 }
 
-/// The two columns: a text and a VECTOR(4).
+/// The two columns, a text and a VECTOR(4).
 fn columns() -> [DataType; 2] {
     let vector = typed(Shape { dims: Some(4), element: Some(Element::Float32), layout: Some(Layout::Dense) }).unwrap();
     [DataType::varying(100), vector]
@@ -99,10 +100,10 @@ const NORTH: [f64; 4] = [0.0, 1.0, 0.0, 0.0];
 const ONES: [f64; 4] = [1.0; 4];
 const WIDE: [f64; 5] = [1.0, 0.0, 0.0, 0.0, 0.0];
 
-/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D19, D85: an
-/// entry is in both parts, each of its own column, a null in neither,
-/// every row found once; a change the vector part refuses leaves the text
-/// part as it was; a removal takes it from both; each key projects to one.
+/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D19, D85. An entry
+/// is in both parts, each of its own column, a null in neither, every row
+/// found once; a change the vector part refuses leaves the text part as it
+/// was; a removal takes it from both; each key projects to one.
 #[test]
 fn a_change_reaches_both_parts_or_neither() {
     let method = in_memory();
@@ -128,11 +129,11 @@ fn a_change_reaches_both_parts_or_neither() {
     assert_eq!(index.estimate(&Probe::Columns(Vec::new())), None);
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D25: each part is described by the
+/// Verifies: [EXTENSION] RULES.md D41, D25. Each part is described by the
 /// options of its method's group, of its own column; HYBRID.VECTOR_METHOD
 /// names the vector part's method, HNSW if none; a locator holds both
-/// parts' and is refused as corrupt if of another version or cut short;
-/// an index reopened by it holds its rows.
+/// parts' and is refused as corrupt if of another version or cut short; an
+/// index reopened by it holds its rows.
 #[test]
 fn each_part_has_its_options_and_locator() {
     let options = vec![
@@ -161,11 +162,10 @@ fn each_part_has_its_options_and_locator() {
     assert_eq!(every_row(&reopened), [7]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1, R13.1: the method serves a
-/// distance of its vector column approximately, as its vector method
-/// does, of that method's metric; of its text column, a score only; of
-/// no other column; it indexes a text and a vector, or a text alone,
-/// never UNIQUE.
+/// Verifies: [EXTENSION] vector_standard §11.1, R13.1. The method serves a
+/// distance of its vector column approximately, as its vector method does,
+/// of that method's metric; of its text column, a score only; of no other
+/// column; it indexes a text and a vector, or a text alone, never UNIQUE.
 #[test]
 fn the_method_serves_each_column_as_its_part_does() {
     let method = in_memory();
@@ -195,10 +195,10 @@ fn the_method_serves_each_column_as_its_part_does() {
     assert!(method.index_options().iter().any(|o| o.name == VECTOR_METHOD_OPTION));
 }
 
-/// Verifies: [EXTENSION] RULES.md D94, D100, D85: an approximate search of
+/// Verifies: [EXTENSION] RULES.md D94, D100, D85. An approximate search of
 /// the vector column is the vector part's, its entries of the projected
-/// key, the query's filter asked of each as of it; of the text column
-/// none is approximate.
+/// key, the query's filter asked of each as of it; of the text column none
+/// is approximate.
 #[test]
 fn an_approximate_search_reads_the_vector_part() {
     let method = in_memory();
@@ -222,9 +222,9 @@ fn an_approximate_search_reads_the_vector_part() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.2],
-/// RULES.md D34, D85: TEXT_MATCHES of the text column is served by the
-/// text part, its rows found of the projected key; of the vector column
-/// it is not, and such a search is refused.
+/// RULES.md D34, D85. TEXT_MATCHES of the text column is served by the text
+/// part, its rows found of the projected key; of the vector column it is
+/// not, and such a search is refused.
 #[test]
 fn a_predicate_of_the_text_column_reads_the_text_part() {
     let method = in_memory();
@@ -245,7 +245,7 @@ fn a_predicate_of_the_text_column_reads_the_text_part() {
 }
 
 /// Verifies: [EXTENSION] vector_standard §11.1 ("a full-text index on
-/// body"), RULES.md D100: of a text column alone, as an index that embeds
+/// body"), RULES.md D100. Of a text column alone, as an index that embeds
 /// its text is, the method makes its text part alone, which serves
 /// TEXT_MATCHES of it, a document a row, and no distance; of three columns
 /// it makes none.
@@ -268,13 +268,12 @@ fn a_text_alone_is_its_text_part() {
     assert!(method.create(&three).is_err());
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D85: a load
-/// fills both parts as inserts do, each key once, and a load's failure is
-/// the statement's; the rows of a key are those of its text, or of its
-/// vector if its text is null, none of two nulls; the projected key holds
-/// every row; an insert alone never finds a duplicate, as no UNIQUE
-/// index of the method is made; a search by columns is refused as
-/// unsupported.
+/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D85. A load fills
+/// both parts as inserts do, each key once, and a load's failure is the
+/// statement's; the rows of a key are those of its text, or of its vector
+/// if its text is null, none of two nulls; the projected key holds every
+/// row; an insert alone never finds a duplicate, as no UNIQUE index of the
+/// method is made; a search by columns is refused as unsupported.
 #[test]
 fn a_load_and_the_rows_of_a_key_reach_both_parts() {
     let method = in_memory();

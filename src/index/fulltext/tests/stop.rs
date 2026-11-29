@@ -1,5 +1,5 @@
-//! Unit tests of an index's stop words (`FULLTEXT.STOP_WORDS`): which
-//! words a set posts, the places kept whatever the set, searches and the
+//! Unit tests of an index's stop words (`FULLTEXT.STOP_WORDS`). They cover
+//! which words a set posts, the places kept whatever the set, searches and the
 //! projection under each set, and the option's values (RULES.md R-TEST-1,
 //! R-TEST-2).
 

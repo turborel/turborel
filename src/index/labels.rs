@@ -1,19 +1,19 @@
-//! \[EXTENSION\] The built-in label index, "labels" (RULES.md D34, D149):
-//! the rows of a property graph's element table, each numbered densely,
-//! so a GRAPH_TABLE tests a reached element's labels by its number and
+//! \[EXTENSION\] The built-in label index, "labels" (RULES.md D34, D149).
+//! It holds the rows of a property graph's element table, each numbered
+//! densely, so a GRAPH_TABLE tests a reached element's labels by its number and
 //! finds the start candidates of a label expression in bitmaps, without
 //! reading the rows of tables that cannot match nor any row's columns
 //! (`exec/graph_table/labels.rs`). Its key is the element table's key,
 //! each of NOT NULL columns, so every row has an entry.
 //!
 //! Its entries are kept in one B-link tree in a pager file, as
-//! "adjacency" keeps its own: a row's number, then its key, counting the
-//! versions holding it (`counted.rs`). The numbering is held in memory
+//! "adjacency" keeps its own. An entry is a row's id, then its key, and
+//! counts the versions holding it (`counted.rs`). The numbering is held in memory
 //! (`numbered.rs`), made of the tree when it is first read, kept as rows
 //! are written, and made again by maintenance once an eighth of its
-//! numbers are of rows gone, so they stay dense. Durability is the tree's:
-//! its pages are synced at a checkpoint, and recovery mends or rebuilds
-//! it as every index (D25); the numbering is made again of it.
+//! numbers are of rows gone, so they stay dense. Durability is the tree's.
+//! Its pages are synced at a checkpoint, and recovery mends or rebuilds
+//! it as every index (D25). The numbering is made again of it.
 
 mod numbered;
 
@@ -42,7 +42,7 @@ const ROW_BYTES: usize = 8;
 /// What a locator of it is read as.
 const LOCATOR: &str = "label index locator";
 
-/// \[EXTENSION\] The built-in label index method: label indexes in B-link
+/// \[EXTENSION\] The built-in label index method, label indexes in B-link
 /// trees in one pager file.
 pub struct LabelsMethod {
     files: Files,
@@ -90,9 +90,9 @@ fn unsupported(detail: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[EXTENSION] the labels index method {detail}"))
 }
 
-/// Refuses the index `on` describes unless every row has an entry: of no
-/// NULLS NOT DISTINCT keys, and every key column NOT NULL, as a key with a
-/// null has no entry.
+/// Refuses the index `on` describes unless every row has an entry. So it
+/// takes no NULLS NOT DISTINCT keys and no expressions, and every key
+/// column is NOT NULL, because a key with a null has no entry.
 ///
 /// # Errors
 ///
@@ -116,7 +116,7 @@ impl IndexMethod for LabelsMethod {
         *lock_builtin(&self.budget) = Some(Arc::clone(&host.memory));
         Ok(())
     }
-    /// No comparison: it answers label tests alone.
+    /// No comparison, because it answers label tests alone.
     fn supports(&self, _op: CompOp) -> bool {
         false
     }
@@ -136,7 +136,7 @@ impl IndexMethod for LabelsMethod {
     }
 }
 
-/// \[EXTENSION\] A label index: its tree, its key's types, the numbering
+/// \[EXTENSION\] A label index, with its tree, its key's types, the numbering
 /// of its rows, and whether it was dropped, so its pages are freed when
 /// it goes.
 pub struct LabelsIndex {
@@ -149,7 +149,7 @@ pub struct LabelsIndex {
 }
 
 /// A dropped index's pages are freed when the last reference to it goes.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for LabelsIndex {
     fn drop(&mut self) {
@@ -219,7 +219,7 @@ impl Index for LabelsIndex {
         numbered.added(row);
         Ok(())
     }
-    /// Not alone, never asked: no UNIQUE constraint is checked by it.
+    /// Never alone, because no UNIQUE constraint is checked by it.
     fn insert_alone(&self, key: Key, row: RowId) -> Result<bool> {
         self.insert(key, row)?;
         Ok(false)
@@ -259,8 +259,8 @@ impl Index for LabelsIndex {
         numbered.build(self.counts()?);
         Ok(true)
     }
-    /// Of `Probe::All`, every entry, in the order of the rows; no other
-    /// probe is asked of it.
+    /// Every entry, in the order of the rows, of `Probe::All`. No other
+    /// probe is asked of it, and any other finds nothing.
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if !matches!(probe, Probe::All) {
             return Box::new(std::iter::empty());
@@ -293,8 +293,8 @@ impl Members for LabelsIndex {
     }
 }
 
-// Unit tests: rows numbered as written and taken back, the numbering made
-// of the tree and made dense again, searches, locators and refusals
+// Unit tests of rows numbered as written and taken back, the numbering
+// made of the tree and made dense again, searches, locators and refusals
 // (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

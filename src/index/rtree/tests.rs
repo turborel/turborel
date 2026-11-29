@@ -1,5 +1,6 @@
-//! Cartesian method requirements: independent coordinates, exact SQL
-//! comparisons, format validation, counted versions and cursor lifetime.
+//! Tests of the Cartesian method's requirements. They cover independent
+//! coordinates, exact SQL comparisons, format validation, counted versions
+//! and cursor lifetime.
 
 use super::*;
 use crate::index::ColumnComparison;

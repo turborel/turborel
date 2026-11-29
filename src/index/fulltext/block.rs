@@ -1,31 +1,32 @@
-//! \[DESIGN\] Blocks of postings (RULES.md D86): a term's postings, each a
-//! document number, the term's frequency there and its places, kept in
-//! blocks of at most `MOST_BLOCK_DOCUMENTS` documents, each block an entry
-//! keyed by its first document number (`keys.rs`), so the block keys are
-//! a skip list over the term's documents (`cursor.rs`). Block i holds the
+//! \[DESIGN\] Blocks of postings (RULES.md D86). A term's postings, each a
+//! document number, the term's frequency there and its places, are kept in
+//! blocks of at most `MOST_BLOCK_DOCUMENTS` documents. Each block is an
+//! entry keyed by its first document number (`keys.rs`), so the block keys
+//! are a skip list over the term's documents (`cursor.rs`). Block i holds the
 //! documents numbered from its key up to the next block's.
 //!
 //! A block's value is
 //!
-//! * a header: its documents n, the greatest frequency among them, and the
-//!   bytes of the section after it, variable-length integers each;
-//! * that section: the n document numbers, each the difference from the
-//!   one before, the first from the block's key; then the n frequencies,
-//!   each shifted left one bit, the low bit set if its places are kept
-//!   past the block (`Q` entries);
+//! * a header of its documents n, the greatest frequency among them, and
+//!   the bytes of the section after it, variable-length integers each;
+//! * that section, the n document numbers, each the difference from the
+//!   one before, the first from the block's key, and then the n
+//!   frequencies, each shifted left one bit, the low bit set if its places
+//!   are kept past the block (`Q` entries);
 //! * the places of each document, each its length in bytes then its places
-//!   (`postings.rs`), empty for one kept past the block; so a reader of
-//!   document numbers stops at the header's length, and a reader of one
-//!   document's places skips the others' by their lengths.
+//!   (`postings.rs`), empty for one kept past the block.
+//!
+//! So a reader of document numbers stops at the header's length, and a
+//! reader of one document's places skips the others' by their lengths.
 //!
 //! A document's places stay in its block while they take at most a
 //! quarter of the room a block has (`inline_most`), so a block always
 //! holds at least four. A block is written whole by the writer holding its
-//! term's stripe lock (`FullTextIndex::term_lock`): a document is put in
+//! term's stripe lock (`FullTextIndex::term_lock`). A document is put in
 //! its place, and a block past `MOST_BLOCK_DOCUMENTS` or its room is split
-//! in two, the new one keyed by its first document number, written before
-//! the old is cut, so a reader may see a document twice, never not at all;
-//! readers keep document numbers rising, so they give it once.
+//! in two. The new block is keyed by its first document number and written
+//! before the old is cut, so a reader may see a document twice, but never
+//! miss it. Readers keep document numbers rising, so they give it once.
 
 use std::ops::Bound;
 
@@ -37,18 +38,18 @@ use crate::error::Result;
 /// \[DESIGN\] The most documents in a block.
 pub(super) const MOST_BLOCK_DOCUMENTS: usize = 128;
 /// \[DESIGN\] The bytes a document takes in a block besides its places, at
-/// most: its number's difference, frequency and places' length.
+/// most. It covers its number's difference, frequency and places' length.
 const MOST_POSTING_OVERHEAD: usize = 24;
 /// The share of a block's room one document's places may take, as its
-/// inverse: a quarter.
+/// inverse, so a quarter.
 const INLINE_SHARE: usize = 4;
-/// The low bit of a frequency's value: its places are kept past the block.
+/// The low bit of a frequency's value, set when its places are kept past the block.
 const OVERFLOW_BIT: u64 = 1;
 
 /// Where a document's places are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Places {
-    /// In the block: their bytes (`postings::positions_in`).
+    /// In the block, as their bytes (`postings::positions_in`).
     Inline(Vec<u8>),
     /// Past it, in the term's `Q` entries of the document.
     Overflow,
@@ -65,7 +66,7 @@ pub(super) struct Posting {
     pub places: Places,
 }
 
-/// The bytes a block of `term` may take: an entry's, less its key's.
+/// The bytes a block of `term` may take, an entry's less its key's.
 pub(super) fn block_room(max_entry: usize, term: usize) -> usize {
     max_entry.saturating_sub(term.saturating_add(BLOCK_OVERHEAD))
 }
@@ -110,7 +111,7 @@ fn count(value: u64) -> Result<usize> {
     usize::try_from(value).map_err(|_| corrupt())
 }
 
-/// A block's header: its documents, its greatest frequency, its numbers'
+/// A block's header, as its documents, its greatest frequency, its numbers'
 /// and frequencies' section, and the places after it.
 fn header(value: &[u8]) -> Result<(usize, u64, &[u8], &[u8])> {
     let (n, rest) = take_varint(value)?;
@@ -190,9 +191,9 @@ pub(super) fn fits(first: u64, postings: &[Posting], room: usize) -> bool {
     postings.len() <= MOST_BLOCK_DOCUMENTS && encode(first, postings).len() <= room
 }
 
-/// Where to split `postings`, too many for one block: past the last if it
-/// was just put there, so blocks filled in order stay full; else where
-/// the bytes before reach half.
+/// Where to split `postings`, too many for one block. It splits off the
+/// last posting if that was just put there, so blocks filled in order stay
+/// full. Otherwise it splits where the bytes before reach half.
 fn split_at(postings: &[Posting], appended: bool) -> usize {
     let last = postings.len().saturating_sub(1);
     if appended {
@@ -245,7 +246,7 @@ impl Builder {
     }
 
     /// Adds `posting`, numbered past its last, if the block then still
-    /// fits `room`; gives it back if not.
+    /// fits `room`, and gives it back if not.
     pub fn add(&mut self, posting: Posting, room: usize) -> Option<Posting> {
         let flag = u64::from(matches!(posting.places, Places::Overflow));
         let place_bytes = match &posting.places {
@@ -277,8 +278,9 @@ impl FullTextIndex {
         block_room(self.tree.max_entry(), term.len())
     }
 
-    /// The block of `term` covering document number `docno`: the last whose
-    /// key is at most `docno`, else the first; its first number and value.
+    /// The block of `term` covering document number `docno`, as its first
+    /// number and value. It is the last whose key is at most `docno`, else
+    /// the first.
     ///
     /// # Errors
     ///
@@ -305,8 +307,9 @@ impl FullTextIndex {
     }
 
     /// Puts `posting` in `term`'s blocks, the caller holding its stripe
-    /// lock: in its place in the block covering it, split if past its room
-    /// or count; a block of its own for a term's first.
+    /// lock. It goes in its place in the block covering it, which is split
+    /// if past its room or count. A term's first posting gets a block of
+    /// its own.
     ///
     /// # Errors
     ///
@@ -344,8 +347,8 @@ impl FullTextIndex {
     }
 
     /// Takes the posting of `term` in document `docno` out of its block,
-    /// the caller holding its stripe lock; the block deleted if emptied.
-    /// The posting taken, if there was one.
+    /// the caller holding its stripe lock. The block is deleted if emptied.
+    /// It gives the posting taken, if there was one.
     ///
     /// # Errors
     ///
@@ -364,7 +367,8 @@ impl FullTextIndex {
     }
 
     /// Deletes every chunk of `term`'s places past its block in document
-    /// `docno`: numbered from 0 without a gap, the first missing ends them.
+    /// `docno`. They are numbered from 0 without a gap, so the first missing
+    /// ends them.
     ///
     /// # Errors
     ///

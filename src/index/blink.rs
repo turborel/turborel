@@ -1,12 +1,12 @@
-//! \[DESIGN\] The built-in ordered index, "btree" (RULES.md D31): a B-link
-//! tree (`engine/tree.rs`) in a pager file of a buffer pool. An entry's key
-//! is the index key encoded so that its bytes sort as SQL compares its
-//! values (`engine/key.rs`), then the row id, big-endian: every entry's key
-//! is unique, and a key's entries are adjacent, in row id order. Its value
-//! is the hint, the page of the table's leaf the row was in as the entry
-//! was written (none: 0), then the entry's count (`Index`: one for each
-//! version holding it), left out for one, so the usual entry spends nothing
-//! on it. A read notes each entry's hint, and the table's read of the row
+//! \[DESIGN\] The built-in ordered index, "btree" (RULES.md D31). It is a
+//! B-link tree (`engine/tree.rs`) in a pager file of a buffer pool. An
+//! entry's key is the index key encoded so that its bytes sort as SQL
+//! compares its values (`engine/key.rs`), then the row id, big-endian. So
+//! every entry's key is unique, and a key's entries are adjacent, in row id
+//! order. Its value is the hint, the page of the table's leaf the row was
+//! in as the entry was written, or 0 for none. The entry's count follows,
+//! one for each version holding it (`Index`). It is left out for one, so
+//! the usual entry spends nothing on it. A read notes each entry's hint, and the table's read of the row
 //! tries that leaf first, so a lookup by key is one descent, this tree's,
 //! and a leaf read (RULES.md D500, `engine/tree/hints.rs`).
 //!
@@ -21,14 +21,14 @@
 //! keys it should. A search reads a leaf at a time as its entries are
 //! taken (`engine/tree/scan.rs`), forward, or backward for descending keys.
 //! An estimate of a range whose keys need no check counts its entries up
-//! to `SMALL_COUNT`; past that, it takes the share of the tree between a
+//! to `SMALL_COUNT`. Past that, it takes the share of the tree between a
 //! descent to each bound, times the entries (`engine/tree/estimate.rs`,
-//! RULES.md D381), no fewer than it counted (D302), so a range of any
-//! size is estimated in a few pages. A range whose keys are each checked
-//! is counted up to `MOST_COUNTED`: past that, it is not cheap, and the
-//! planner estimates from the table's statistics instead, no fewer than
-//! it counted, as it does at once for every entry, which no count tells
-//! it more of. Counted, a range's entries are found by their places in
+//! RULES.md D381), no fewer than it counted (D302). So a range of any size
+//! is estimated in a few pages. A range whose keys are each checked is
+//! counted up to `MOST_COUNTED`. Past that it is not cheap, and the planner
+//! estimates from the table's statistics instead, no fewer than it
+//! counted. The planner does so at once for every entry, which no count
+//! tells it more of. A count finds a range's entries by their places in
 //! each leaf, none copied, unless each key is to be checked.
 
 use std::ops::Bound;
@@ -55,28 +55,29 @@ use crate::value::{CompOp, DataType, Value};
 /// Bytes of a row id at the end of an entry's key.
 const ROW_ID: usize = 8;
 /// \[DESIGN\] The bytes an encoded key is given room for of each of its
-/// values before it is written: an exact number's, as most keys are of
-/// (`engine/key.rs`), a longer value growing the buffer as before.
+/// values before it is written. It is an exact number's, as most keys are
+/// of numbers (`engine/key.rs`), and a longer value grows the buffer.
 const KEY_VALUE_ROOM: usize = 16;
-/// \[DESIGN\] The most entries an estimate counts. Fixed, not a setting (RULES.md D36): what an index method spends on
-/// its own estimate, as it states its costs.
+/// \[DESIGN\] The most entries an estimate counts. It is fixed, not a
+/// setting (RULES.md D36), because it is what an index method spends on its
+/// own estimate, as it states its costs.
 const MOST_COUNTED: usize = 1_000;
 /// \[DESIGN\] The most entries of a range of unchecked keys an estimate
-/// counts before it takes the range's share of the tree instead: about a
-/// leaf's, so a small range is counted exactly in a page or two.
+/// counts before it takes the range's share of the tree instead. It is
+/// about a leaf's, so a small range is counted exactly in a page or two.
 const SMALL_COUNT: usize = 128;
 
-/// \[DESIGN\] The built-in ordered index method: B-link trees in one pager file.
+/// \[DESIGN\] The built-in ordered index method, of B-link trees in one pager file.
 pub struct BTreeMethod {
     /// Where its indexes are; for a method in memory, made when the first index is.
     files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory: of a budget of its
-    /// own until it is attached to a database's (`attach`).
+    /// Its pages in memory, for a file made in memory. They draw on a budget
+    /// of their own until it is attached to a database's (`attach`).
     memory: Arc<MemoryPages>,
 }
 
 impl BTreeMethod {
-    /// \[DESIGN\] The most entries an estimate counts: past them it tells
+    /// \[DESIGN\] The most entries an estimate counts. Past them it tells
     /// none, and the planner estimates no fewer (RULES.md D302).
     pub const MOST_COUNTED: usize = MOST_COUNTED;
 
@@ -86,7 +87,7 @@ impl BTreeMethod {
     }
 
     /// \[DESIGN\] A method keeping its indexes in memory, in a file system of
-    /// its own: the built-in method of a database kept nowhere else. Its
+    /// its own. It is the built-in method of a database kept nowhere else. Its
     /// file is made when its first index is, so making it cannot fail.
     /// Its pool (`MEMORY_POOL_BYTES`) is reserved then, of the budget of
     /// the database it is attached to, or of its own.
@@ -160,8 +161,8 @@ impl IndexMethod for BTreeMethod {
     }
 }
 
-/// An index of the method: its tree, its key's types, and whether it was
-/// dropped, so its pages are freed when it goes.
+/// An index of the method. It holds its tree, its key's types, and whether
+/// it was dropped, so its pages are freed when it goes.
 struct BLinkIndex {
     tree: BLinkTree,
     types: Arc<[DataType]>,
@@ -179,7 +180,7 @@ impl BLinkIndex {
 
 /// A dropped index's pages are freed when the last reference to it goes,
 /// so no reader of an earlier snapshot reads a page given to another use.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for BLinkIndex {
     fn drop(&mut self) {
@@ -203,8 +204,9 @@ fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] an index entry is malformed")
 }
 
-/// The least key past every entry's key beginning with `prefix`: no row id
-/// is all 0xFF bytes and one more.
+/// The least key past every entry's key beginning with `prefix`. It is
+/// `prefix` and then one more 0xFF byte than a row id has, so it is past
+/// every row id.
 fn past(prefix: &[u8]) -> Vec<u8> {
     let mut end = Vec::with_capacity(prefix.len().saturating_add(ROW_ID).saturating_add(1));
     end.extend_from_slice(prefix);
@@ -247,8 +249,9 @@ impl BLinkIndex {
     }
 
     /// The keys `probe` reads, a superset of those it selects, exact if
-    /// the probe's values are of their columns' types; none for a
-    /// comparison with NULL, which is never true [X3.135-1986 §5.11 GR2].
+    /// the probe's values are of their columns' types. None for a
+    /// comparison with NULL, which is never true [X3.135-1986 §5.11 GR2],
+    /// and for a probe no range of keys answers.
     fn range(&self, probe: &Probe) -> Option<Range> {
         match probe {
             Probe::All => Some(Range::all(false)),
@@ -267,7 +270,7 @@ impl BLinkIndex {
     }
 
     /// The keys whose first values are `equal`, then whose next compares
-    /// by `then`. Each value is placed by its anchor (`engine/key.rs`): a
+    /// by `then`. Each value is placed by its anchor (`engine/key.rs`). A
     /// value not of its column's type makes the keys read be checked.
     fn prefix_range(&self, equal: &[Value], then: Option<(CompOp, &Value)>) -> Option<Range> {
         if equal.iter().any(Value::is_null) || then.is_some_and(|(_, v)| v.is_null()) {
@@ -284,12 +287,12 @@ impl BLinkIndex {
         let exact = at.exact;
         let key = if prefix.is_empty() { at.key } else { [prefix.as_slice(), &at.key].concat() };
         let (lower, upper) = match op {
-            // Exact: the anchor's own entries are those equal to the value.
+            // The anchor's own entries, those equal to the value if it is exact.
             CompOp::Eq => {
                 let upper = after(&key);
                 (Bound::Included(key), upper)
             }
-            // From the first value not null: a key of a null there, of an
+            // From the first value not null. A key with a null there, of an
             // index that holds them, is less than every value's.
             CompOp::Lt if exact => (Bound::Included(least_present(&prefix)), Bound::Excluded(key)),
             CompOp::Lt | CompOp::Le => (Bound::Included(least_present(&prefix)), after(&key)),
@@ -307,8 +310,8 @@ impl Index for BLinkIndex {
     }
 
     /// Alone if the entries beside its place in its leaf are of other keys
-    /// (`BLinkTree::update_alone`): an entry of another row under the key
-    /// is beside it, as entries are in key order, then row id.
+    /// (`BLinkTree::update_alone`). An entry of another row under the key
+    /// would be beside it, because entries are in key order, then row id.
     fn insert_alone(&self, key: Key, row: RowId) -> Result<bool> {
         self.insert_from(&key, row, true)
     }
@@ -337,13 +340,14 @@ impl Index for BLinkIndex {
         self.sorted(entries)
     }
 
-    /// Built whole: the entries' tree keys sorted in a spill area of `work`,
-    /// those alike, of versions of one row under one key, made one entry
-    /// counting them, and the tree loaded from them in order
+    /// Built whole. The entries' tree keys are sorted in a spill area of
+    /// `work`. Those alike, of versions of one row under one key, make one
+    /// entry counting them. The tree is loaded from them in order
     /// (`BLinkTree::load`).
-    /// Each record sorted is the tree's key then the hint the table noted
-    /// as it read the row: no key is a prefix of another (`engine/key.rs`),
-    /// so the hints change no key's order.
+    ///
+    /// Each record sorted is the tree's key and then the hint the table
+    /// noted as it read the row. No key is a prefix of another
+    /// (`engine/key.rs`), so the hints change no key's order.
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, (areas, area): (&WorkAreas, Area)) -> Result<()> {
         let mut encoded = entries.map(|entry| {
             entry.and_then(|(key, row)| {
@@ -373,7 +377,7 @@ impl Index for BLinkIndex {
     }
 
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
-        // Counted only if there: a load's entries held back are undone though never inserted (RULES.md D532).
+        // Counted only if there. A load's entries held back are undone though never inserted (RULES.md D532).
         let mut found = false;
         self.tree.update_alone_into(&self.entry(key, row)?, 0, |old, into| {
             found = old.is_some();
@@ -436,8 +440,8 @@ impl Index for BLinkIndex {
         Some(counted)
     }
 
-    /// Every entry's key, counted: of an index opened, once maintenance
-    /// has made its pass (`index/stats.rs`).
+    /// Every entry's key, counted. Of an index opened, it is known once
+    /// maintenance has made its pass (`index/stats.rs`).
     fn distinct_keys(&self) -> Option<f64> {
         self.keys.distinct()
     }
@@ -468,8 +472,8 @@ impl Index for BLinkIndex {
     }
 
     /// As its tree's lookups by key missed, once it has counted
-    /// `LEAST_LOOKUPS`; before, its leaf as the pool has no frames for its
-    /// file's pages.
+    /// `LEAST_LOOKUPS`. Before that, its leaf is missed as often as the pool
+    /// has no frames for its file's pages.
     fn probe_missed(&self) -> Option<f64> {
         Some(self.tree.missed_pages(LEAST_LOOKUPS).unwrap_or_else(|| self.tree.unheld_share()))
     }
@@ -527,7 +531,7 @@ impl Index for BLinkIndex {
     }
 }
 
-// Unit tests: probes of every operator, with values of the column's type
+// Unit tests of probes of every operator, with values of the column's type
 // and not, counts of entries, estimates, and refusals (RULES.md R-TEST-1,
 // R-TEST-2).
 #[cfg(test)]

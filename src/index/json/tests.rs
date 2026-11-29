@@ -1,7 +1,7 @@
-//! Unit tests of the json index: versions counted, postings written once
-//! and taken back at the last count, counts kept, searches against the
-//! documents themselves, bulk loads equal to inserts, a projection's rows
-//! (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the json index (RULES.md R-TEST-1, R-TEST-2). They check
+//! versions counted, postings written once and taken back at the last
+//! count, counts kept, searches against the documents themselves, bulk
+//! loads equal to inserts, and a projection's rows.
 
 use std::collections::BTreeSet;
 use std::ops::Bound;
@@ -76,9 +76,9 @@ fn contains_finds_every_document_containing() {
     assert!(!deep.contains(&1));
 }
 
-/// Verifies: [DESIGN] D34: versions of a row with one document post once,
-/// counted; the last taken back takes its postings and counts, leaving
-/// the tree empty; a null document posts nothing.
+/// Verifies: [DESIGN] D34. Versions of a row with one document post once,
+/// counted. The last taken back takes its postings and counts, leaving
+/// the tree empty. A null document posts nothing.
 #[test]
 fn versions_post_once_and_the_last_takes_back() {
     let index = index();
@@ -97,7 +97,7 @@ fn versions_post_once_and_the_last_takes_back() {
     assert!(dump(&index).is_empty(), "a remove of none changes nothing");
 }
 
-/// Verifies: [DESIGN] D31: a bulk load, of entries in any order, makes
+/// Verifies: [DESIGN] D532. A bulk load, of entries in any order, makes
 /// exactly the tree inserting them one by one does, counts included.
 #[test]
 fn a_load_equals_inserting_one_by_one() {
@@ -114,8 +114,8 @@ fn a_load_equals_inserting_one_by_one() {
     assert!(dump(&loaded).iter().any(|(key, _)| count_term(key).is_some()), "counts written");
 }
 
-/// Verifies: [DESIGN] D85: the rows of a document are found by its
-/// projected key, and by its text; documents apart by trailing spaces
+/// Verifies: [DESIGN] D85. The rows of a document are found by its
+/// projected key, and by its text. Documents apart by trailing spaces
 /// project alike.
 #[test]
 fn rows_of_a_projected_document() {
@@ -128,8 +128,8 @@ fn rows_of_a_projected_document() {
     assert_eq!(index.rows(&doc(r#"{"a":1}"#)).unwrap(), vec![3, 4]);
 }
 
-/// Verifies: [EXTENSION] D41: an index posting paths alone finds a
-/// document by its paths, a value asked of it by its path too.
+/// Verifies: [EXTENSION] D41. An index posting paths alone finds a
+/// document by its paths, and a value asked of it by its path too.
 #[test]
 fn paths_only_finds_by_paths() {
     let index = index_of(Shape { paths_only: true, max_depth: 128 });
@@ -139,9 +139,9 @@ fn paths_only_finds_by_paths() {
     assert_eq!(found(&index, &contains(r#"{"a":1}"#)), BTreeSet::from([1, 2]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D34: `Probe::All` gives every document
-/// once, in row order, one no JSON text among them; a comparison, or a
-/// predicate of no SQL/JSON call, is refused as unsupported.
+/// Verifies: [EXTENSION] RULES.md D34. `Probe::All` gives every document,
+/// one no JSON text among them. A probe of columns, or a predicate of no
+/// SQL/JSON call, is refused as unsupported.
 #[test]
 fn every_document_and_refused_probes() {
     let index = index();

@@ -1,8 +1,8 @@
 //! \[DESIGN\] A full-text index's entries written and taken back (RULES.md
-//! D86, D29): each (document hash, row) pair is counted, one for each
+//! D86, D29). Each (document hash, row) pair is counted, one for each
 //! version holding it. The insert that makes the count one writes the
 //! document's postings and adds it to its terms' statistics, their stems'
-//! counts and the totals; the remove that takes the last count reads the
+//! counts and the totals. The remove that takes the last count reads the
 //! document again and takes all of that back. Either reads the document
 //! as it streams, its places sorted in a work area (`postings.rs`, D38).
 //!
@@ -12,16 +12,16 @@
 //!
 //! A row's count and what is written or taken back with it change under
 //! the row's stripe lock (`FullTextIndex::row_lock`), so an insert never
-//! meets a remove of the same row half done: garbage collection removes
+//! meets a remove of the same row half done. Garbage collection removes
 //! an old version's entry holding no row lock of the table's. A term's
 //! blocks are rewritten under its stripe lock (`FullTextIndex::term_lock`),
 //! taken after the row's and one at a time, so locks are taken in one
 //! order and never wait in a cycle. Each count of a term, a stem or the
 //! totals is changed in one descent, under its leaf's lock
 //! (`BLinkTree::update`), so threads inserting documents of other rows at
-//! once never lose one. A document's writes failing part
-//! way are taken back, as far as storage lets them be, before the error is
-//! given: a failed change has not been made (`Index`).
+//! once never lose one. A document's writes failing part way are taken
+//! back, as far as storage lets them be, before the error is given,
+//! because a failed change has not been made (`Index`).
 
 use std::cell::Cell;
 
@@ -49,8 +49,8 @@ pub(super) enum Step {
     Down,
 }
 
-/// How far a document's postings were written: the last term anything
-/// was written of, and whether its statistics were counted. Terms come in
+/// How far a document's postings were written. It holds the last term
+/// anything was written of, and whether its statistics were counted. Terms come in
 /// order, so every term before it was done.
 #[derive(Default)]
 struct Progress {
@@ -86,8 +86,8 @@ impl FullTextIndex {
         Runs::new(read.places, self.tree.max_entry())
     }
 
-    /// `insert`: one more count of `key`'s document in `row`, its entries
-    /// written if it is the first. A null document has none.
+    /// `insert`. It adds one more count of `key`'s document in `row`, and
+    /// writes its entries if it is the first. A null document has none.
     ///
     /// # Errors
     ///
@@ -129,7 +129,7 @@ impl FullTextIndex {
         Ok(given.get())
     }
 
-    /// Writes the entries of `value` as `doc`'s, numbered `docno`; taking
+    /// Writes the entries of `value` as `doc`'s, numbered `docno`. It takes
     /// back what it wrote if it fails.
     ///
     /// # Errors
@@ -148,8 +148,8 @@ impl FullTextIndex {
         written
     }
 
-    /// Writes each run of `read`: its chunks past its block, then its
-    /// posting in its term's blocks, counted, keeping `progress`.
+    /// Writes each run of `read`, its chunks past its block and then its
+    /// posting in its term's blocks, counted. It keeps `progress`.
     fn post_runs(&self, read: Read, docno: u64, progress: &mut Progress) -> Result<()> {
         for event in self.runs(read) {
             let event = event?;
@@ -176,8 +176,9 @@ impl FullTextIndex {
     }
 
     /// Takes back what `post` wrote of `value` numbered `docno` up to
-    /// `progress`: the document read again, each term before the last done
-    /// taken back, and the last's postings, and its count if made.
+    /// `progress`. It reads the document again and takes back each term
+    /// before the last done, then the last's postings, and its count if
+    /// made.
     ///
     /// # Errors
     ///
@@ -210,7 +211,7 @@ impl FullTextIndex {
     }
 
     /// Adds `doc` to the totals, its length to its entry, and its hashed
-    /// and number entries; taking back the totals if what follows fails.
+    /// and number entries. It takes back the totals if what follows fails.
     fn post_document(&self, doc: Doc, docno: u64, length: u32) -> Result<()> {
         self.count_totals(Step::Up, length)?;
         let rest = self
@@ -269,8 +270,8 @@ impl FullTextIndex {
         })
     }
 
-    /// `remove`: one less count of `key`'s document in `row`, its entries
-    /// taken back with the last.
+    /// `remove`. It takes one count of `key`'s document in `row`, and its
+    /// entries with the last.
     ///
     /// # Errors
     ///
@@ -306,7 +307,7 @@ impl FullTextIndex {
     }
 
     /// Takes back the postings of each term of `read` numbered `docno`, and the
-    /// document from their statistics; a term's errors do not stop the
+    /// document from their statistics. A term's errors do not stop the
     /// others'.
     ///
     /// # Errors

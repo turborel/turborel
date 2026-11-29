@@ -1,17 +1,18 @@
 //! \[EXTENSION\] The key parts of an index that are expressions (RULES.md
-//! D92): which bound `<value expression>`s may be one, the
-//! canonical form a query's expression is matched by, and the value of one
-//! of a row.
+//! D92). This module says which bound `<value expression>`s may be one,
+//! gives the canonical form a query's expression is matched by, and
+//! computes the value of one of a row.
 //!
 //! A key part is an expression only if it is deterministic, reads its
-//! table's row alone and raises no exception condition of any row: an
-//! entry's key is then the value a query computes of the same row, no
-//! write fails for an index it does not name, and every row has its key,
-//! so a lookup by one hides no error a scan would raise (RULES.md D15).
-//! An expression's calls promise it (`ScalarFunction::index_safe`); exact
-//! arithmetic is judged by the precision and scale of its operands, a sum
-//! of two INTEGERs fitting `MAX_EXACT_PRECISION` digits; anything else that
-//! can raise, a division, a CAST, approximate arithmetic, is refused.
+//! table's row alone and raises no exception condition of any row. Then
+//! an entry's key is the value a query computes of the same row, and no
+//! write fails for an index it does not name. Every row has its key, so a
+//! lookup by one hides no error a scan would raise (RULES.md D15). An
+//! expression's calls promise it (`ScalarFunction::index_safe`). Exact
+//! arithmetic is judged by the precision and scale of its operands, so a
+//! sum of two INTEGERs fits `MAX_EXACT_PRECISION` digits. Anything else
+//! that can raise, such as a division, a CAST or approximate arithmetic,
+//! is refused.
 
 use std::fmt;
 
@@ -33,8 +34,8 @@ pub struct KeyArgument<'a> {
     pub constant: Option<&'a Value>,
 }
 
-/// A key part's expression, bound over its table's row and admitted: what
-/// it reads and its canonical form.
+/// A key part's expression, bound over its table's row and admitted, with
+/// what it reads and its canonical form.
 pub struct BoundKey {
     /// The expression, over the table's row.
     expr: Expr,
@@ -55,9 +56,10 @@ impl fmt::Debug for BoundKey {
 }
 
 /// \[DESIGN\] The canonical form of `e`, by which a query's expression is
-/// the key part's: its tree written out, each function by the name it
-/// shows, which of an SQL/JSON operator spells every clause, explicit or
-/// implicit (`functions/json.rs`), each constant with its type, each
+/// found to be the key part's. It is the expression's tree written out.
+/// Each function is written by the name it shows, and an SQL/JSON
+/// operator's name spells every clause, explicit or implicit
+/// (`functions/json.rs`). Each constant is written with its type, and each
 /// column by its position. Two expressions of one form compute the same
 /// value of every row.
 pub fn canonical(e: &Expr) -> String {
@@ -95,8 +97,9 @@ impl BoundKey {
     ///
     /// # Errors
     ///
-    /// Only a limit of this implementation, as SQLCODE -900 of JSON text
-    /// nested too deep: the expression raises no exception condition.
+    /// Only a limit of this implementation, such as SQLCODE -900 of JSON
+    /// text nested too deep, because the expression raises no exception
+    /// condition.
     pub fn value_of(&self, row: &Row) -> Result<Value> {
         eval(&self.expr, row, &NoSubqueries)
     }
@@ -127,10 +130,11 @@ impl BoundKey {
     }
 }
 
-/// Whether `e`, over the row of `desc`, is null of no row: a column NOT
-/// NULL, a constant not null, or a negation, sum, difference or product
-/// of such [X3.135-1986 §6.9 GR2], which is null only of a null operand.
-/// Of anything else, as a function's value, not known.
+/// Whether `e`, over the row of `desc`, is null of no row. It is so of a
+/// column NOT NULL, a constant not null, or a negation, sum, difference or
+/// product of such, which is null only of a null operand
+/// [X3.135-1986 §5.9 GR1]. Of anything else, such as a function's value,
+/// it is not known.
 fn never_null(e: &Expr, desc: &TableDesc) -> bool {
     if let Expr::Column(at) = e {
         return desc.columns.get(*at).is_some_and(|c| c.not_null);
@@ -147,18 +151,18 @@ fn never_null(e: &Expr, desc: &TableDesc) -> bool {
     false
 }
 
-/// What the analysis knows of an expression that raises nothing: its
-/// type, if it knows it.
+/// What the analysis knows of an expression that raises nothing, its type
+/// if it knows it.
 type Typed = Option<DataType>;
 
 /// Whether `e`, over the row of `desc`, is deterministic and raises no
-/// exception condition of any row: its type if so, as far as known; else
-/// the part of it that may.
+/// exception condition of any row. If so it gives its type, as far as
+/// known. If not it gives the part of it that may raise.
 fn never_raises<'e>(e: &'e Expr, desc: &TableDesc) -> std::result::Result<Typed, &'e Expr> {
     match e {
         Expr::Column(at) => desc.columns.get(*at).map(|c| Some(c.data_type.clone())).ok_or(e),
         Expr::Const(v) => Ok(constant_type(v)),
-        // Negation of a number raises nothing: exact values are symmetric.
+        // Negation of a number raises nothing, because exact values are symmetric.
         Expr::Neg(x) => never_raises(x, desc)?.filter(DataType::is_numeric).map(Some).ok_or(e),
         Expr::Arith(a, op, b) => {
             let (left, right) = (never_raises(a, desc)?, never_raises(b, desc)?);
@@ -207,8 +211,8 @@ fn never_raises<'e>(e: &'e Expr, desc: &TableDesc) -> std::result::Result<Typed,
     }
 }
 
-/// The type of the constant `v`, where the analysis needs it: of an exact
-/// number, its digits and scale; of a character string, its length.
+/// The type of the constant `v`, where the analysis needs it. An exact
+/// number gives its digits and scale, and a character string its length.
 fn constant_type(v: &Value) -> Typed {
     match v {
         Value::Exact(d) => Some(DataType::Exact { precision: d.digits().max(d.scale), scale: d.scale, spelled: Spelled::Numeric }),
@@ -234,9 +238,9 @@ fn constant_type(v: &Value) -> Typed {
 
 /// [X3.135-1986 §5.9 SR4] The type of `a op b`, of exact numeric operands
 /// of these types, if its every value fits `MAX_EXACT_PRECISION` digits,
-/// so no row can make it overflow [GR6a]: a sum or difference has a digit
+/// so no row can make it overflow [GR6a]. A sum or difference has a digit
 /// before the point more than the wider operand, at the larger scale
-/// \[SR4b\]; a product the digits of both, at the sum of their scales
+/// \[SR4b\]. A product has the digits of both, at the sum of their scales
 /// \[SR4c\]. A quotient can divide by zero \[GR5\], so it is none.
 fn exact_arith(a: Option<&DataType>, op: ArithOp, b: Option<&DataType>) -> Option<DataType> {
     let (Some(DataType::Exact { precision: pa, scale: sa, .. }), Some(DataType::Exact { precision: pb, scale: sb, .. })) = (a, b) else {
@@ -246,6 +250,6 @@ fn exact_arith(a: Option<&DataType>, op: ArithOp, b: Option<&DataType>) -> Optio
     (precision <= MAX_EXACT_PRECISION).then_some(DataType::Exact { precision, scale, spelled: Spelled::Numeric })
 }
 
-// Unit tests: which exact arithmetic can overflow (RULES.md R-TEST-1).
+// Unit tests of which exact arithmetic can overflow (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

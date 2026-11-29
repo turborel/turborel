@@ -1,9 +1,9 @@
 //! \[DESIGN\] What the label and reachability index methods share
-//! (RULES.md D149, D150): their pager file, made in memory for a method
-//! with none, and a B-link tree of counted entries. An entry's value
-//! counts the versions of its row holding it (D29), four bytes, so each
-//! insert is taken back by one remove (D34), changed in one descent under
-//! its leaf's lock (`BLinkTree::update`).
+//! (RULES.md D149, D150). They share their pager file, made in memory for a
+//! method with none, and a B-link tree of counted entries. An entry's
+//! value counts the versions of its row holding it in four bytes (D29). So
+//! each insert is taken back by one remove (D34), each changed in one
+//! descent under its leaf's lock (`BLinkTree::update`).
 //!
 //! ```text
 //! locator: version u8, layout u32, the tree's meta page u64
@@ -25,11 +25,11 @@ use crate::sync::lock_builtin;
 const VERSIONS_BYTES: usize = 4;
 /// The format of a locator.
 const LOCATOR_VERSION: u8 = 1;
-/// Bytes of a locator: its version, its layout and its tree's meta page.
+/// Bytes of a locator, its version, its layout and its tree's meta page.
 const LOCATOR_BYTES: usize = 1 + 4 + 8;
 
-/// \[DESIGN\] Where a method's indexes are: a pager file of a pool, or a
-/// pool of its own in memory, made with its first index.
+/// \[DESIGN\] Where a method's indexes are. They are in a pager file of a
+/// pool, or in a pool of its own in memory, made with its first index.
 pub(super) struct Files {
     files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
     memory: Arc<MemoryPages>,
@@ -117,7 +117,7 @@ pub(super) fn counted(value: &[u8]) -> Result<u32> {
     versions_of(value)
 }
 
-/// Adds a version of entry `key` to `tree`: whether it is its first.
+/// Adds a version of entry `key` to `tree`, and says whether it is its first.
 ///
 /// # Errors
 ///
@@ -142,8 +142,8 @@ pub(super) fn add(tree: &BLinkTree, key: &[u8]) -> Result<bool> {
     Ok(first)
 }
 
-/// Takes back a version of entry `key` of `tree`, if it has one: whether
-/// one was, and whether it was the last.
+/// Takes back a version of entry `key` of `tree`, if it has one. It says
+/// whether one was, and whether it was the last.
 ///
 /// # Errors
 ///

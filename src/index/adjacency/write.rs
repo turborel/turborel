@@ -1,7 +1,7 @@
 //! \[DESIGN\] An adjacency index's entries written and taken back (RULES.md
-//! D29, D34): an entry's count of versions changes in one descent, under
+//! D29, D34). An entry's count of versions changes in one descent, under
 //! its leaf's lock (`BLinkTree::update`), so writers of one entry never
-//! lose each other's; the insert that makes the entry counts one more in
+//! lose each other's. The insert that makes the entry counts one more in
 //! its vertex's degree, and the remove that takes its last version one
 //! fewer. Each direction kept has its entry, and the vertex written is
 //! marked in the delta once its entry is (`delta.rs`).
@@ -19,8 +19,8 @@ type Entries = (Encoded, Vec<(Direction, Vec<u8>)>);
 
 impl AdjacencyIndex {
     /// The entries' keys of `row` under `key`, one for each direction
-    /// kept, with the vertex each is under, all checked to fit a node
-    /// before any is written.
+    /// kept, with the direction of each, all checked to fit a node before
+    /// any is written.
     ///
     /// # Errors
     ///
@@ -46,8 +46,8 @@ impl AdjacencyIndex {
         Ok((parts, entries))
     }
 
-    /// Adds an entry of `row` under `key`: one more version of each of its
-    /// entries, counted in its vertex's degree if it is the first.
+    /// Adds an entry of `row` under `key`. Each of its entries gains one
+    /// version, and the first is counted in its vertex's degree.
     ///
     /// # Errors
     ///
@@ -71,9 +71,9 @@ impl AdjacencyIndex {
         Ok(())
     }
 
-    /// Takes back one entry of `row` under `key`, if there is one: one
-    /// version of each of its entries, its vertex's degree one fewer with
-    /// the last.
+    /// Takes back one entry of `row` under `key`, if there is one. Each of
+    /// its entries loses one version, and its vertex's degree is one fewer
+    /// with the last.
     ///
     /// # Errors
     ///

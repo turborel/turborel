@@ -1,5 +1,5 @@
-//! Index keys: ordered tuples of values, by the [X3.135-1986 §5.11]
-//! comparison rules.
+//! Index keys, which are ordered tuples of values, by the [X3.135-1986
+//! §5.11] comparison rules.
 
 use std::cmp::Ordering;
 
@@ -10,6 +10,8 @@ use crate::value::{Value, compare};
 #[derive(Debug, Clone)]
 pub struct Key(pub Vec<Value>);
 
+/// The order of two values in a key. A pair SQL cannot compare orders a
+/// null first, and is otherwise equal.
 fn total_cmp(a: &Value, b: &Value) -> Ordering {
     compare(a, b).unwrap_or_else(|| a.is_null().cmp(&b.is_null()).reverse())
 }

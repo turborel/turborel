@@ -12,12 +12,15 @@ use crate::storage::RowId;
 
 type Entry = (Bounds, RowId);
 
-/// Start small: most selective searches finish before needing a larger
-/// allocation. The row-fetch locality experiment compared 64–32768 rows;
-/// 1024 was the first useful block, and 4096 retained most of the gain
-/// while bounding each cursor to 160 KiB of candidate storage.
+/// \[DESIGN\] The candidates a buffer holds at first. It starts small,
+/// because most selective searches end before they need more.
 const INITIAL: usize = 64;
+/// \[DESIGN\] The fewest candidates a block is sorted by row id at. A
+/// smaller block gains too little locality in the row fetches.
 const SORT_FROM: usize = 1024;
+/// \[DESIGN\] The candidates a grown buffer holds. It keeps most of the
+/// locality a larger block gains while it bounds each cursor's candidate
+/// storage.
 const BLOCK: usize = 4096;
 
 pub(super) struct Clustered<I> {
@@ -84,8 +87,9 @@ impl Buffer {
         }
     }
 
-    /// A prefetched error follows all earlier candidates. In particular,
-    /// stopping after one matching row need not observe a later failure.
+    /// Fills the buffer from `scan` to its target. A prefetched error is
+    /// given after all earlier candidates, so a reader stopping after one
+    /// matching row need not see a later failure.
     fn fill(&mut self, scan: &mut impl Iterator<Item = Result<Entry>>) {
         while !self.ended && self.ready.len() < self.target {
             match scan.next() {
@@ -99,8 +103,9 @@ impl Buffer {
         }
     }
 
-    /// Keep the small allocation and its candidates if the larger one is
-    /// unavailable. Both allocations are charged during the handover.
+    /// Grows the buffer to `BLOCK`, once. It keeps the small allocation and
+    /// its candidates if the larger one is unavailable. Both allocations are
+    /// charged during the handover.
     fn grow(&mut self) {
         self.tried = true;
         let Some((mut ready, held)) = allocated(BLOCK, &self.budget) else { return };

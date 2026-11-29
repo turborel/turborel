@@ -1,4 +1,4 @@
-//! The compacted adjacency and its delta against the tree: built by
+//! The compacted adjacency and its delta against the tree. It is built by
 //! maintenance and by a load, read while written, dropped, and refused by
 //! a budget too small (RULES.md D141, D38).
 
@@ -24,11 +24,11 @@ fn compacted(index: &AdjacencyIndex, vertex: i128, direction: Direction) -> bool
     index.delta.csr(direction, &bytes).unwrap().is_some()
 }
 
-/// Verifies: [DESIGN] RULES.md D141: maintenance builds the
-/// compacted adjacency, and every vertex's steps and degree, both ways,
-/// are then the tree's; written again, the vertices written are read of
-/// the tree and the others of the compacted adjacency, still the tree's
-/// lists; built again, the delta is empty, and the lists are the tree's.
+/// Verifies: [DESIGN] RULES.md D141. Maintenance builds the compacted
+/// adjacency, and every vertex's steps and degree, both ways, are then
+/// the tree's. Written again, the vertices written are read of the tree
+/// and the others of the compacted adjacency, and the lists are still the
+/// tree's. Built again, the delta is empty, and the lists are the tree's.
 #[test]
 fn compacted_reads_are_the_trees() {
     let method = method(Some(1_usize << 30_u32));
@@ -59,7 +59,7 @@ fn compacted_reads_are_the_trees() {
 }
 
 /// Verifies: [DESIGN] a load builds the compacted adjacency as it loads
-/// the tree, read at once, the tree's lists.
+/// the tree. It is read at once, and its lists are the tree's.
 #[test]
 fn a_load_builds_the_compacted_adjacency() {
     let method = method(Some(1_usize << 30_u32));
@@ -77,10 +77,10 @@ fn a_load_builds_the_compacted_adjacency() {
     agrees(&ix, &model, 41, "loaded");
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a budget too small for the compacted
-/// adjacency leaves none, the tree read alone, still exact, and the
-/// build not due again until the index holds twice its entries; a method
-/// of no budget builds none, and is never due.
+/// Verifies: [DESIGN] RULES.md D38. A budget too small for the compacted
+/// adjacency leaves none, and the tree is read alone, still exact. The
+/// build is not due again until the index holds twice its entries. A
+/// method of no budget builds none, and is never due.
 #[test]
 fn a_budget_too_small_reads_the_tree() {
     let small = method(Some(4_096));
@@ -100,7 +100,8 @@ fn a_budget_too_small_reads_the_tree() {
 }
 
 /// Verifies: [DESIGN] marks past the compacted adjacency's vertices and
-/// `LEAST_MARKS` drop it, every list read of the tree, and a build due.
+/// `LEAST_MARKS` drop it. Every list is then read of the tree, and a build
+/// is due.
 #[test]
 fn marks_past_the_vertices_drop_it() {
     let method = method(Some(1_usize << 30_u32));
@@ -117,9 +118,9 @@ fn marks_past_the_vertices_drop_it() {
     agrees(&ix, &model, 20, "dropped");
 }
 
-/// Verifies: [DESIGN] RULES.md D141: builds made while
-/// writers insert and remove edges leave every list the tree's: a vertex
-/// written while a build reads the tree is marked for it.
+/// Verifies: [DESIGN] RULES.md D141. Builds made while writers insert and
+/// remove edges leave every list the tree's, because a vertex written
+/// while a build reads the tree is marked for it.
 #[test]
 fn builds_while_writing_keep_the_trees_lists() {
     let method = method(Some(1_usize << 30_u32));

@@ -1,11 +1,11 @@
-//! \[DESIGN\] An adjacency index built whole (RULES.md D34, D31): each
-//! entry's keys, and a record of its place in each vertex's degree,
+//! \[DESIGN\] An adjacency index built whole (RULES.md D34, D31). Each
+//! entry's keys, and a record of its place in each vertex's degree, are
 //! sorted in a spill area (`spill::sorted_records`), so no more of the
-//! index is held than an area's bytes, and the tree loaded in key order
-//! (`BLinkTree::load`), as inserting each would leave it. Keys alike, of
-//! versions of a row under one key, are kept once, counted; a vertex's
-//! degree records, which sort together, are one key counting the entries
-//! they differ by. The compacted adjacency is built of the entries as they
+//! index is held than an area's bytes. The tree is then loaded in key
+//! order (`BLinkTree::load`), as inserting each would leave it. Keys alike,
+//! of versions of a row under one key, are kept once and counted. A
+//! vertex's degree records sort together and make one key, which counts
+//! the entries they differ by. The compacted adjacency is built of the entries as they
 //! pass (`csr.rs`), if the budget holds it.
 
 use std::iter::Peekable;
@@ -20,7 +20,7 @@ use crate::index::Key;
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
-/// The records of one entry: its key and its degree's record in each
+/// The records of one entry, its key and its degree's record in each
 /// direction kept.
 fn records_of(entry: Result<(Key, RowId)>, index: &AdjacencyIndex) -> Vec<Result<Vec<u8>>> {
     let parts = entry.and_then(|(key, row)| Ok((Encoded::of(&key, &index.layout)?, row)));
@@ -39,9 +39,9 @@ fn records_of(entry: Result<(Key, RowId)>, index: &AdjacencyIndex) -> Vec<Result
     }
 }
 
-/// The tree's entries of sorted records: each entry's key once, its
-/// versions counted, and each vertex's degree; the compacted adjacency
-/// built of them as they pass, until it does not fit.
+/// The tree's entries of sorted records. Each entry's key comes once with
+/// its versions counted, and each vertex's degree once. The compacted
+/// adjacency is built of them as they pass, until it does not fit.
 struct Loading<'a> {
     records: Peekable<Records>,
     layout: &'a Layout,
@@ -49,8 +49,8 @@ struct Loading<'a> {
 }
 
 impl Loading<'_> {
-    /// The degree whose first record is `first`: its key, and the entries
-    /// its records differ by.
+    /// The degree whose first record is `first`, as its key and the count
+    /// of entries its records differ by.
     fn degree(&mut self, first: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
         let prefix = degree_prefix(first, self.layout)?.to_vec();
         let (mut n, mut last) = (1_u64, first.to_vec());
@@ -97,8 +97,8 @@ impl Iterator for Loading<'_> {
 }
 
 impl AdjacencyIndex {
-    /// `load`: every entry's records sorted, then the tree loaded of them,
-    /// and the compacted adjacency put in place, if it was built whole.
+    /// `load`. Every entry's records are sorted and the tree is loaded of
+    /// them. The compacted adjacency is put in place if it was built whole.
     ///
     /// # Errors
     ///

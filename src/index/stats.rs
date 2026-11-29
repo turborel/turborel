@@ -1,17 +1,21 @@
-//! \[DESIGN\] What an index knows of its keys, for the planner (RULES.md D34,
-//! D35): how many distinct keys it holds, near enough. Each key written is
-//! added to a HyperLogLog sketch (`stats/parts.rs`) as it is written, its
-//! registers raised lock-free, so the count is there whenever the planner
-//! asks, and a sketch holds 4 KiB however many keys there are. The counts
-//! are kept with an index's locator (`Index::locator`), so each checkpoint
-//! records them with the pages it commits, and an index reopened from it
-//! has them again; recovery's mending (`State::mend_indexes`) changes them
-//! as it changes the entries. An index whose locator holds none, as one
-//! whose counts were never complete, has none until first asked for: then
-//! its pass over its keys is due, made by the database's maintenance
-//! (`Index::maintain`), the planner meanwhile estimating without them, so
-//! no plan waits for a pass over an index, and the pass is made once,
-//! however many plan at once.
+//! \[DESIGN\] What an index knows of its keys, for the planner (RULES.md
+//! D34, D35). It knows how many distinct keys it holds, near enough.
+//!
+//! Each key written is added to a HyperLogLog sketch (`stats/parts.rs`)
+//! as it is written. Its registers are raised lock-free, so the count is
+//! there whenever the planner asks. A sketch holds 4 KiB however many keys
+//! there are.
+//!
+//! The counts are kept with an index's locator (`Index::locator`), so each
+//! checkpoint records them with the pages it commits, and an index
+//! reopened from it has them again. Recovery's mending
+//! (`State::mend_indexes`) changes them as it changes the entries.
+//!
+//! An index whose locator holds none has none until first asked for. Its
+//! pass over its keys is then due, made by the database's maintenance
+//! (`Index::maintain`). The planner estimates without them meanwhile, so
+//! no plan waits for a pass, and the pass is made once however many plan
+//! at once.
 //!
 //! ```text
 //! locator: meta page u64, then, if the counts are complete:
@@ -20,7 +24,7 @@
 //! ```
 //!
 //! A sketch counts the keys ever added, so a key no entry has any more
-//! still counts: the live entries, kept with it, bound the count, and
+//! still counts. The live entries, kept with it, bound the count, and
 //! after many removals it is high. A register is written only when a key
 //! raises it, and the entries are counted in stripes, a thread's own, so
 //! threads writing the index share no counter.
@@ -46,9 +50,9 @@ thread_local! {
     static STRIPE: usize = NEXT_STRIPE.fetch_add(1, Ordering::Relaxed).checked_rem(STRIPES).unwrap_or_default();
 }
 
-/// A stripe of the entries: entries added, less those taken, on the
-/// threads of the stripe, so below 0 where those taken were added on
-/// others; on a cache line of its own.
+/// A stripe of the entries, on a cache line of its own. It holds the
+/// entries added, less those taken, on the threads of the stripe, so it
+/// is below 0 where those taken were added on others.
 #[repr(align(64))]
 #[derive(Default)]
 struct Stripe(AtomicI64);
@@ -56,17 +60,18 @@ struct Stripe(AtomicI64);
 /// An index's sketch of its keys, and its live entries.
 pub(crate) struct KeyCounts {
     registers: Vec<AtomicU8>,
-    /// Entries added, less those taken, by stripe: their sum.
+    /// Entries added, less those taken, by stripe, which sum to the live
+    /// entries.
     entries: Vec<Stripe>,
-    /// Whether every key the index holds was added: false for one opened,
-    /// until its pass.
+    /// Whether every key the index holds was added. It is false for one
+    /// opened, until its pass.
     complete: AtomicBool,
-    /// Set as the counts, not complete, are first asked for: the pass is
-    /// due.
+    /// Set as the counts, not complete, are first asked for, so the pass
+    /// is due.
     asked: AtomicBool,
     /// Set while a thread makes that pass.
     counting: AtomicBool,
-    /// How many times a register was raised: the estimate's version.
+    /// How many times a register was raised, the estimate's version.
     raised: AtomicU64,
     /// The estimate of the distinct keys at a version, as the planner
     /// asks it many times while no register is raised.
@@ -74,13 +79,13 @@ pub(crate) struct KeyCounts {
 }
 
 impl KeyCounts {
-    /// The counts of an index made new, holding no key: complete.
+    /// The counts of an index made new, holding no key, and so complete.
     pub(crate) fn new() -> KeyCounts {
         KeyCounts::with(true)
     }
 
-    /// The counts of an index opened from its files: its keys added once
-    /// first asked for, by a pass of the database's maintenance.
+    /// The counts of an index opened from its files. Its keys are added
+    /// once first asked for, by a pass of the database's maintenance.
     pub(crate) fn opened() -> KeyCounts {
         KeyCounts::with(false)
     }
@@ -102,6 +107,8 @@ impl KeyCounts {
         let raised: Vec<(usize, u8)> = registers.iter().copied().enumerate().filter(|&(_, r)| r > 0).collect();
         let mut out = Vec::new();
         out.put_u64(self.live());
+        // A raised register costs 5 bytes in the sparse form and every
+        // register 1 in the dense one, so the smaller is written.
         if raised.len().saturating_mul(5) < registers.len() {
             out.put_u8(1);
             out.put_u32(u32::try_from(raised.len()).unwrap_or(u32::MAX));
@@ -145,8 +152,8 @@ impl KeyCounts {
         [meta.to_le_bytes().to_vec(), self.encoded().unwrap_or_default()].concat()
     }
 
-    /// The meta page and the counts a `locator` holds: those it holds, else
-    /// none, to be added once first asked for.
+    /// The meta page and the counts a `locator` holds. Without counts it
+    /// gives none, to be added once first asked for.
     ///
     /// # Errors
     ///
@@ -165,15 +172,16 @@ impl KeyCounts {
         }
     }
 
-    /// The live entries: the stripes' sum, never below 0, as a removal of
-    /// what was added before the index was opened may come before its pass.
+    /// The live entries, the stripes' sum. It is never below 0, because a
+    /// removal of what was added before the index was opened may come
+    /// before its pass.
     pub(crate) fn live(&self) -> u64 {
         let sum = self.entries.iter().fold(0_i64, |n, s| n.saturating_add(s.0.load(Ordering::Relaxed)));
         u64::try_from(sum).unwrap_or_default()
     }
 
-    /// The live entries, if every key the index holds was counted: none
-    /// of an opened index before its pass.
+    /// The live entries, if every key the index holds was counted. An
+    /// opened index has none before its pass.
     pub(crate) fn entries(&self) -> Option<u64> {
         self.complete.load(Ordering::Acquire).then(|| self.live())
     }
@@ -195,9 +203,9 @@ impl KeyCounts {
         self.count_entries(-1);
     }
 
-    /// How many distinct keys there are, near enough: none known of an
-    /// opened index until a pass has added its keys (`count`); asking
-    /// before makes the pass due, and makes none.
+    /// How many distinct keys there are, near enough. An opened index
+    /// knows none until a pass has added its keys (`count`). Asking before
+    /// makes the pass due, and makes none.
     pub(crate) fn distinct(&self) -> Option<f64> {
         if !self.complete.load(Ordering::Acquire) {
             self.asked.store(true, Ordering::Release);
@@ -216,16 +224,16 @@ impl KeyCounts {
         Some(estimate.clamp(0.0_f64, count(self.live())))
     }
 
-    /// Whether the pass over its keys is due: they were asked for, and are
-    /// not complete.
+    /// Whether the pass over its keys is due, because they were asked for
+    /// and are not complete.
     pub(crate) fn due(&self) -> bool {
         self.asked.load(Ordering::Acquire) && !self.complete.load(Ordering::Acquire)
     }
 
     /// Makes the pass, if due and no other thread makes it, over `keys`,
-    /// its entries' keys in bytes, the same bytes for equal keys: whether
-    /// it made it. A pass that fails is due still, made again at the next
-    /// call.
+    /// its entries' keys in bytes, the same bytes for equal keys. It says
+    /// whether it made it. A pass that fails is due still, made again at
+    /// the next call.
     ///
     /// # Errors
     ///
@@ -239,9 +247,9 @@ impl KeyCounts {
         passed.map(|()| true)
     }
 
-    /// Adds every key of `keys` the index held when opened: added again,
-    /// those written since are counted once, and their entries too, as the
-    /// count bounds the estimate only.
+    /// Adds every key of `keys` the index held when opened. Those written
+    /// since are added again, and so counted once, and their entries too,
+    /// because the count bounds the estimate only.
     fn pass<'a>(&self, keys: impl FnOnce() -> Result<Keys<'a>>) -> Result<()> {
         for key in keys()? {
             self.added(&key?);
@@ -251,7 +259,7 @@ impl KeyCounts {
     }
 }
 
-// Unit tests: the count, and when it is taken again (RULES.md R-TEST-1).
+// Unit tests of the count, and when it is taken again (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
@@ -265,9 +273,9 @@ mod tests {
         Box::new((0..entries).map(move |n| Ok(n.checked_rem(distinct).unwrap_or_default().to_le_bytes().to_vec())))
     }
 
-    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts`: the keys of an index
-    /// made new are counted as they are added, with no pass, near their
-    /// number and never past the live entries.
+    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts`. The keys of an index made
+    /// new are counted as they are added, with no pass, near their number and
+    /// never past the live entries.
     #[test]
     fn keys_are_counted_as_added() {
         let passes = Cell::new(0_u32);
@@ -286,11 +294,11 @@ mod tests {
         assert_eq!(passes.get(), 1, "no pass");
     }
 
-    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts::count`: an index opened
-    /// has none, and asking for them makes no pass but makes it due, which
-    /// `count` then makes, once; a pass that fails is due still, made
-    /// again at the next call. Regression test (R-TEST-7): the first to
-    /// ask made the pass itself, inside planning.
+    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts::count`. An index opened has
+    /// none, and asking for them makes no pass but makes it due, which `count`
+    /// then makes, once; a pass that fails is due still, made again at the next
+    /// call. Regression test (R-TEST-7) of a fault where the first to ask
+    /// made the pass itself, inside planning.
     #[test]
     fn keys_opened_are_counted_once_asked_for() {
         let passes = Cell::new(0_u32);
@@ -310,7 +318,7 @@ mod tests {
         assert_eq!(passes.get(), 1, "the pass made once");
     }
 
-    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts::count`: a pass due while
+    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts::count`. A pass due while
     /// another thread makes it is not made twice.
     #[test]
     fn one_pass_at_a_time() {
@@ -325,11 +333,10 @@ mod tests {
         assert_eq!(passes.get(), 1);
     }
 
-    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts::locator`: complete
-    /// counts, of few keys or many, are kept in the locator and given back
-    /// by it with no pass; counts not complete are not, and those of the
-    /// locator are counted once first asked for; a locator not one is
-    /// SQLCODE -916.
+    /// Verifies: [DESIGN] RULES.md D35, `KeyCounts::locator`. Complete counts,
+    /// of few keys or many, are kept in the locator and given back by it with
+    /// no pass; counts not complete are not, and those of the locator are
+    /// counted once first asked for; a locator not one is SQLCODE -916.
     #[test]
     fn counts_are_kept_with_the_locator() {
         let passes = Cell::new(0_u32);

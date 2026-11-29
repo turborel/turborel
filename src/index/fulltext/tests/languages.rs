@@ -1,5 +1,5 @@
-//! Unit tests of the languages a full-text index notes (RULES.md D324):
-//! its own, those of its FullText documents in another, kept as entries
+//! Unit tests of the languages a full-text index notes (RULES.md D324).
+//! They are its own, those of its FullText documents in another, kept as entries
 //! read again at open, and of a bulk load alike.
 
 use super::*;

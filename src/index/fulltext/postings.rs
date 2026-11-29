@@ -1,21 +1,22 @@
-//! \[DESIGN\] A document's postings (RULES.md D86): for each term, its
-//! frequency and where its words are, each place (word ordinal, sentence,
+//! \[DESIGN\] A document's postings (RULES.md D86). For each term they hold
+//! its frequency and where its words are, each place (word ordinal, sentence,
 //! paragraph and character offset) [ISO/IEC 13249-2:2002 (CD, SC32
 //! N0640) §5.1.5] kept as its difference from the place before, a
 //! variable-length integer each. A term's places in one document are
-//! kept in its block (`block.rs`) while they are few; past that, in chunks
-//! of their own (`Q` entries), so no entry is longer than the tree takes,
-//! each chunk's differences beginning from nothing, so it reads alone.
+//! kept in its block (`block.rs`) while they are few. Past that they are
+//! kept in chunks of their own (`Q` entries), so no entry is longer than
+//! the tree takes. Each chunk's differences begin from nothing, so it
+//! reads alone.
 //!
 //! Stop words are not posted, but count among the ordinals, so the places
 //! of the words around them stay right [§4.4.2].
 //!
 //! A document is never held whole, as it may be a large object of
-//! gigabytes (RULES.md D38): its tokens are read once, each place a record
+//! gigabytes (RULES.md D38). Its tokens are read once, each place a record
 //! of its term and place sorted in a spill area (`spill::sorted_records`),
 //! which holds what fits its bytes in memory and spills the rest. The
 //! sorted records give each term's places in order, a run of the term,
-//! read as it is taken (`Runs`): a run holds its places while they would
+//! read as it is taken (`Runs`). A run holds its places while they would
 //! stay in a block, then gives them a chunk at a time.
 
 use std::collections::VecDeque;
@@ -32,13 +33,13 @@ use crate::value::Value;
 const PLACES: usize = 4;
 /// Bytes of a place in a sorted record.
 const PLACE_BYTES: usize = 4;
-/// Bytes of a sorted record after its term: the 0 ending it, then four
+/// Bytes of a sorted record after its term, the 0 ending it and then four
 /// places.
 const RECORD_SUFFIX: usize = 1 + PLACES * PLACE_BYTES;
 /// The most bytes one position takes.
 pub(super) const MOST_POSITION: usize = PLACES * VARINT_MOST;
 
-/// Where a word is: its ordinal among the document's words, stop words
+/// Where a word is, as its ordinal among the document's words, stop words
 /// counted, its sentence, its paragraph, and its first character's offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Position {
@@ -59,7 +60,7 @@ impl Position {
     }
 }
 
-/// A document read: its hash, its length in words that are not stop
+/// A document read, with its hash, its length in words that are not stop
 /// words, and its places, sorted by term, then place.
 pub(super) struct Read {
     /// The hash of its tokens (`document.rs`).
@@ -70,8 +71,8 @@ pub(super) struct Read {
     pub places: Records,
 }
 
-/// The sorted record of `position` of `term`: the term, its end, then its
-/// places, big-endian, so a term's sort in document order.
+/// The sorted record of `position` of `term`. It is the term, its end, and
+/// then its places, big-endian, so a term's records sort in document order.
 fn record(term: &[u8], position: Position) -> Vec<u8> {
     let mut out = Vec::with_capacity(term.len().saturating_add(RECORD_SUFFIX));
     out.extend_from_slice(term);
@@ -131,10 +132,10 @@ pub(super) fn read(value: &Value, reading: &Reading, most: usize, (work, area): 
 /// What reading a document's runs gives.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Event {
-    /// A chunk of a term's places kept past its block: the term, the
-    /// chunk's number and its bytes; before the run's end.
+    /// A chunk of a term's places kept past its block, as the term, the
+    /// chunk's number and its bytes. It comes before the run's end.
     Overflow(Vec<u8>, u16, Vec<u8>),
-    /// The end of a term's run: the term, its frequency, and its places'
+    /// The end of a term's run, as the term, its frequency, and its places'
     /// bytes, or none if they were given in chunks.
     End(Vec<u8>, u32, Option<Vec<u8>>),
 }
@@ -205,8 +206,8 @@ impl Runs {
         Ok(())
     }
 
-    /// Ends the run under way: its last chunk, if it overflowed, then its
-    /// end.
+    /// Ends the run under way. It gives its last chunk, if it overflowed,
+    /// and then its end.
     fn end(&mut self) {
         let Some(run) = self.run.take() else { return };
         let inline = if run.overflow {
@@ -241,7 +242,7 @@ impl Iterator for Runs {
     }
 }
 
-/// The places in `value`: a document's in its block, or one chunk's.
+/// The places in `value`, a document's in its block or one chunk's.
 ///
 /// # Errors
 ///

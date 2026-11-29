@@ -6,8 +6,8 @@
 //! in a sparse inverted index (`engine/sparse.rs`) in a pager file of a
 //! buffer pool, as the rtree index keeps its tree.
 //!
-//! Its keys are projected (D85), as the dense vector indexes' are: every
-//! vector to one constant key, a null to itself. The engine counts an
+//! Its keys are projected (D85), as the dense vector indexes' are. Every
+//! vector projects to one constant key, and a null to itself. The engine counts an
 //! entry under the hash of its vector, not the vector, which may be large,
 //! and its searches find rows, not hashes, so a reader takes each row as
 //! it sees it and the executor measures it again (D94, D99). `rows` of a
@@ -84,8 +84,8 @@ impl SparseMethod {
         Ok((pool, file))
     }
 
-    /// A new index of `layout`, its column's type not checked: `create`'s
-    /// work, for the method and its tests.
+    /// A new index of `layout`, its column's type not checked. It is
+    /// `create`'s work, for the method and its tests.
     pub(crate) fn make(&self, layout: Layout) -> Result<SparseIndex> {
         let (pool, file) = self.files()?;
         Ok(SparseIndex::new(SparseTree::create(pool, file, layout)?, None))
@@ -100,8 +100,8 @@ impl SparseMethod {
 }
 
 /// Refuses columns that are not one VECTOR column, or one of DENSE
-/// layout (R10.3); else the dimension count and format the column fixes,
-/// if it fixes both and SPARSE.
+/// layout (R10.3). Else it gives the dimension count and format the
+/// column fixes, if it fixes both and SPARSE.
 fn validate(columns: &[DataType]) -> Result<Option<(u32, Element)>> {
     let refused = || unsupported("indexes one VECTOR column of SPARSE layout (R10.3)");
     let [column] = columns else { return Err(refused()) };
@@ -130,7 +130,7 @@ impl IndexMethod for SparseMethod {
     fn supports_nearest(&self, query: &NearestQuery, columns: &[DataType]) -> NearestSupport {
         nearest::support(query, columns)
     }
-    /// DOT: the rows of the greatest dot product are the nearest by it.
+    /// DOT, whose rows of the greatest dot product are the nearest by it.
     fn metric(&self, _index: &IndexDesc) -> Option<String> {
         Some(DOT.to_owned())
     }
@@ -162,8 +162,8 @@ impl IndexMethod for SparseMethod {
     }
 }
 
-/// The hash a key is counted under: of its vector; none of the projected
-/// key every vector shares.
+/// The hash a key is counted under, its vector's. The projected key every
+/// vector shares has none.
 fn hash_of(key: &Key) -> Result<Option<[u8; HASH_BYTES]>> {
     match key.0.as_slice() {
         [Value::Binary(_)] => Ok(None),
@@ -172,7 +172,7 @@ fn hash_of(key: &Key) -> Result<Option<[u8; HASH_BYTES]>> {
     }
 }
 
-/// The vector of a key: a VECTOR value's §4.2 image.
+/// The vector of a key, read from a VECTOR value's §4.2 image.
 fn vector_of(key: &Key) -> Result<SparseVector> {
     match key.0.as_slice() {
         [Value::Extension(v)] => SparseVector::from_image(&v.bytes),
@@ -181,13 +181,13 @@ fn vector_of(key: &Key) -> Result<SparseVector> {
     }
 }
 
-/// \[EXTENSION\] An index of the method: a sparse inverted index.
+/// \[EXTENSION\] An index of the method, a sparse inverted index.
 pub struct SparseIndex {
     tree: SparseTree,
     discarded: AtomicBool,
     projection: Arc<dyn KeyProjection>,
-    /// The dimension count and format its column fixes, if it fixes both:
-    /// of none, it answers no approximate search (`nearest.rs`).
+    /// The dimension count and format its column fixes, if it fixes both.
+    /// Without them it answers no approximate search (`nearest.rs`).
     shape: Option<(u32, Element)>,
 }
 
@@ -212,7 +212,7 @@ impl Drop for SparseIndex {
     fn drop(&mut self) {
         if self.discarded.load(Ordering::Acquire) {
             // The last reader has released the index. A failure leaks
-            // pages only; Drop cannot report it.
+            // pages only, and Drop cannot report it.
             let _ = self.tree.free();
         }
     }

@@ -1,9 +1,10 @@
-//! \[EXTENSION\] Where a vector index method keeps its indexes: the
-//! registered file of the database's buffer pool, or a budgeted file in
-//! memory, as the R-tree's (RULES.md D72); the memory budget its engines
-//! reserve of (D38); the metrics and quantizers its options name, the
-//! database's; and the indexes it made, for its checkpoint to write
-//! what each keeps in memory before the file is synced.
+//! \[EXTENSION\] Where a vector index method keeps its indexes. They are
+//! in the registered file of the database's buffer pool, or a budgeted
+//! file in memory, as the R-tree's are (RULES.md D72). The place also
+//! holds the memory budget its engines reserve of (D38), the database's
+//! metrics and quantizers its options name, and the indexes it made, for
+//! its checkpoint to write what each keeps in memory before the file is
+//! synced.
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -117,15 +118,15 @@ impl<E: Engine> Place<E> {
     }
 
     /// The metric an index of `column` ordered by the metric named `name`
-    /// measures by, if it may order by it: one measuring the column's
-    /// format; of a column declared `normalized`, the metric it orders as
-    /// there (`MetricProperties::normalized_as`, `options.rs`); and of a
-    /// graph index (`graph`), SYMMETRIC and NON_NEGATIVE (the vector design
-    /// document R8.2).
+    /// measures by, if it may order by it. The metric measures the
+    /// column's format. Of a column declared `normalized` it is the metric
+    /// it orders as there (`MetricProperties::normalized_as`, `options.rs`).
+    /// Of a graph index (`graph`) it is SYMMETRIC and NON_NEGATIVE (the
+    /// vector design document R8.2).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a metric the database does not know; -900 for
+    /// SQLCODE -103 for a metric the database does not know, and -900 for
     /// one the index may not take.
     pub(crate) fn metric(&self, (name, graph, normalized): (&str, bool, bool), column: Column) -> Result<Measured> {
         let declared = metric_named(&self.metrics, name)
@@ -145,8 +146,8 @@ impl<E: Engine> Place<E> {
         Ok(Measured { names: (declared.name().to_owned(), metric.name().to_owned()), metric })
     }
 
-    /// The name of the metric named `name`, as the metric gives it: an
-    /// alias's metric's, if the database knows one.
+    /// The name of the metric named `name`, as the metric gives it, so an
+    /// alias gives its metric's, if the database knows one.
     pub(crate) fn metric_name(&self, name: &str) -> Option<String> {
         metric_named(&self.metrics, name).map(|m| m.name().to_owned())
     }
@@ -166,8 +167,8 @@ impl<E: Engine> Place<E> {
     }
 
     /// HNSW's or IVF's metric and quantizer of an index of `column` as
-    /// `o` names them, with codes of its code bytes; of a graph index
-    /// (`graph`), the metric as `metric` requires.
+    /// `o` names them, with codes of its code bytes. Of a graph index
+    /// (`graph`) the metric is as `metric` requires.
     ///
     /// # Errors
     ///
@@ -190,10 +191,10 @@ impl<E: Engine> Place<E> {
     ///
     /// # Errors
     ///
-    /// An engine's; the buffer pool's.
+    /// An engine's, and the buffer pool's.
     pub(crate) fn checkpoint(&self) -> Result<()> {
-        // Taken out of the lock first: flushing writes pages, and holds no
-        // lock of the method's meanwhile (R-ERR-4).
+        // Taken out of the lock first, because flushing writes pages and
+        // holds no lock of the method's meanwhile (R-ERR-4).
         let held: Vec<Arc<Held<E>>> = lock_builtin(&self.made).iter().filter_map(Weak::upgrade).collect();
         for h in held.iter().filter(|h| !h.discarded()) {
             h.engine.flush()?;

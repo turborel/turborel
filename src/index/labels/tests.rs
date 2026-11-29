@@ -1,3 +1,7 @@
+//! Unit tests of the label index (RULES.md R-TEST-1, R-TEST-2). They check
+//! rows numbered as written and taken back, the numbering made of the tree
+//! and made dense again, searches, locators and refusals.
+
 use std::sync::Arc;
 
 use super::numbered::LEAST_DEAD;
@@ -25,10 +29,10 @@ fn live(ix: &Arc<dyn Index>) -> Vec<RowId> {
     (0..u32::try_from(set.len()).unwrap()).filter(|&id| set.holds(id)).map(|id| set.row(id).unwrap()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D149, D34: rows are numbered in the order
-/// of the rows as the numbering is made of the tree, then as written; a
-/// row keeps its number while a version holds an entry, and its last
-/// taken back leaves the number unused (normal range).
+/// Verifies: [DESIGN] RULES.md D149, D34. Rows are numbered in the order of
+/// the rows as the numbering is made of the tree, then as written; a row
+/// keeps its number while a version holds an entry, and its last taken back
+/// leaves the number unused (normal range).
 #[test]
 fn rows_are_numbered_as_written_and_taken_back() {
     let method = LabelsMethod::in_memory();
@@ -51,9 +55,9 @@ fn rows_are_numbered_as_written_and_taken_back() {
     assert_eq!(live(&ix), [10, 20, 30, 5], "its number given back");
 }
 
-/// Verifies: [DESIGN] RULES.md D149: maintenance numbers the rows again
-/// once more than an eighth of the numbers, and more than LEAST_DEAD,
-/// are unused, so they are dense again; not before (boundaries).
+/// Verifies: [DESIGN] RULES.md D149. Maintenance numbers the rows again
+/// once more than an eighth of the numbers, and more than LEAST_DEAD, are
+/// unused, so they are dense again; not before (boundaries).
 #[test]
 fn maintenance_numbers_the_rows_again_once_many_are_gone() {
     let method = LabelsMethod::in_memory();
@@ -76,10 +80,10 @@ fn maintenance_numbers_the_rows_again_once_many_are_gone() {
     assert_eq!(set.id(rows), Some(0));
 }
 
-/// Verifies: [DESIGN] RULES.md D149, D25: the index reopened of its
-/// locator holds its entries, given by a search of them all and by key,
-/// and numbers its rows of them (normal range); a locator of another
-/// format is refused (robustness).
+/// Verifies: [DESIGN] RULES.md D149, D25. The index reopened of its locator
+/// holds its entries, given by a search of them all and by key, and numbers
+/// its rows of them (normal range); a locator of another format is refused
+/// (robustness).
 #[test]
 fn an_index_reopened_of_its_locator_holds_its_rows() {
     let method = LabelsMethod::in_memory();
@@ -96,9 +100,9 @@ fn an_index_reopened_of_its_locator_holds_its_rows() {
     assert!(method.open(&[int()], &[1, 2]).is_err());
 }
 
-/// Verifies: [DESIGN] RULES.md D149, D38: a numbering the memory budget
-/// refuses is not made, so the index gives no members and the table is
-/// read instead, until as many rows were written as it held (robustness).
+/// Verifies: [DESIGN] RULES.md D149, D38. A numbering the memory budget
+/// refuses is not made, so the index gives no members and the table is read
+/// instead, until as many rows were written as it held (robustness).
 #[test]
 fn a_refused_numbering_gives_no_members() {
     let method = LabelsMethod::in_memory().with_budget(MemoryBudget::new(1024));

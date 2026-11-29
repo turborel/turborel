@@ -1,5 +1,5 @@
 //! \[DESIGN\] The built-in Cartesian index, "rtree" (D72). Two
-//! approximate-numeric columns are a point (X, Y); four are a rectangle
+//! approximate-numeric columns are a point (X, Y), and four are a rectangle
 //! (min X, min Y, max X, max Y). The key retains every coordinate, so
 //! ordinary SQL comparisons and MVCC key rechecks remain exact. A single
 //! GEOMETRY(srid) column instead stores envelope projections and rechecks
@@ -39,7 +39,8 @@ const RECTANGLE_COLUMNS: usize = 4;
 /// geometry column's locator, of the same version, also binds the enforced
 /// reference identifier, told apart by the column's type.
 const LOCATOR_VERSION: u8 = 1;
-/// Bound planning work even when a probe matches most of the index.
+/// The most entries an estimate counts, so planning work stays bounded
+/// even when a probe matches most of the index.
 const MOST_COUNTED: usize = 1_000;
 
 /// An R-link index method in one pager file. Its indexes use R* subtree
@@ -237,8 +238,8 @@ impl RTreeIndex {
 impl Drop for RTreeIndex {
     fn drop(&mut self) {
         if self.discarded.load(Ordering::Acquire) {
-            // The last cursor has released the index. Cleanup failure
-            // leaks pages only; Drop cannot report it.
+            // The last cursor has released the index. A failure to free
+            // leaks pages only, and Drop cannot report it.
             let _ = self.tree.free();
         }
     }
@@ -255,7 +256,7 @@ impl Index for RTreeIndex {
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         self.projection.clone()
     }
-    /// Of a geometry window, the window: its search reads no other entry.
+    /// Of a geometry window, the window, because its search reads no other entry.
     /// A numeric index's probes are comparisons, recorded as conditions.
     fn read_region(&self, probe: &Probe) -> Option<Vec<Bounds>> {
         geometry::region(&self.tree, probe, self.srid?)
@@ -273,7 +274,7 @@ impl Index for RTreeIndex {
         // after a successful insertion would break failure atomicity.
         Ok(false)
     }
-    /// Packed bottom-up (`RTree::load`, RULES.md D139).
+    /// Packed by Sort-Tile-Recursive from the root down (`RTree::load`, RULES.md D139).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
         self.load_beside_writers(entries, work)
     }

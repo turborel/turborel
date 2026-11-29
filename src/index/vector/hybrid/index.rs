@@ -1,20 +1,20 @@
-//! \[EXTENSION\] An index of the hybrid method: a full-text part of its
+//! \[EXTENSION\] An index of the hybrid method, a full-text part of its
 //! first column and a vector part of its second (the vector design
 //! document §11.1).
 //!
 //! Its key is the two columns, and it holds keys with a null
-//! (`IndexDesc::nulls`): each part holds its own column's value, a null
+//! (`IndexDesc::nulls`). Each part holds its own column's value, a null
 //! in neither, so a document without an embedding is still found by its
 //! words. A change goes to both parts, the first taken back if the
 //! second fails, so a failure leaves none (RULES.md D19).
 //!
-//! Its keys are projected (D85) to one constant key: the parts project
+//! Its keys are projected (D85) to one constant key. The parts project
 //! their keys each its own way, and a search of one part cannot know the
 //! other's key of a row, so a reader takes each row as it sees it, and
 //! the executor measures every candidate again on it. A nearest read of
 //! the text part, a score of its column, is the part's certified one
-//! (D87); an approximate read of the vector part, a distance of its
-//! column, the part's approximate one (D94, D100). Each is asked by the
+//! (D87). An approximate read of the vector part, a distance of its
+//! column, is the part's approximate one (D94, D100). Each is asked by the
 //! position of its column in the key.
 
 use std::collections::HashSet;
@@ -90,13 +90,13 @@ impl HybridIndex {
         HybridIndex { text: Arc::from(text), vector: Arc::from(vector), projection: Arc::new(Projection) }
     }
 
-    /// `query` as its part of `query.column` asks it: of that part's one
+    /// `query` as its part of `query.column` asks it, of that part's one
     /// column.
     fn of_part(query: &NearestQuery) -> NearestQuery {
         NearestQuery { column: 0, ..query.clone() }
     }
 
-    /// Every row of a part's entries, once each, of `rows` seen before.
+    /// Every row of a part's entries not in `seen`, once each, added to it.
     fn rows_of(part: &Arc<dyn Index>, seen: &mut HashSet<RowId>) -> Result<Vec<RowId>> {
         let mut rows = Vec::new();
         for entry in Arc::clone(part).search(&Probe::All, KeyOrder::Ascending) {
@@ -150,9 +150,9 @@ impl Index for HybridIndex {
         let Some(v) = single(vector) else { return Ok(()) };
         let Err(error) = self.vector.insert(v, row) else { return Ok(()) };
         if let Some(t) = &text {
-            // The text part's entry taken back, so the failed insert left
-            // none; a failure here is the index's damage to report, and the
-            // insert's error is the one the statement gives.
+            // The text part's entry is taken back, so the failed insert
+            // leaves none. The insert's error is the one the statement
+            // gives, so a failure here is not reported.
             let _ = self.text.remove(t, row);
         }
         Err(error)
@@ -163,8 +163,8 @@ impl Index for HybridIndex {
         Ok(false)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        // The vector part filled one insert at a time as the text part's
-        // load reads its keys: the entries are read once.
+        // The vector part is filled one insert at a time as the text
+        // part's load reads its keys, so the entries are read once.
         let mut texts = entries.filter_map(|entry| {
             let pair = entry.and_then(|(key, row)| {
                 let (text, vector) = split(&key)?;
@@ -186,13 +186,13 @@ impl Index for HybridIndex {
         let Some(v) = single(vector) else { return Ok(()) };
         let Err(error) = self.vector.remove(&v, row) else { return Ok(()) };
         if let Some(t) = text {
-            // As `insert`: the text part's entry put back.
+            // As in `insert`, the text part's entry is put back.
             let _ = self.text.insert(t, row);
         }
         Err(error)
     }
     /// Of a key, the rows of its text, or of its vector if its text is
-    /// null; of the projected key, every row.
+    /// null. Of the projected key, every row.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         if key.0.len() != 2 {
             return self.every_row();
@@ -227,10 +227,11 @@ impl Index for HybridIndex {
         let text = self.text.maintain()?;
         Ok(self.vector.maintain()? || text)
     }
-    /// Every row once, of the projected key: the rows of the text part,
-    /// then those of the vector part not among them. A predicate of the
-    /// text column, CONTAINS or TEXT_MATCHES, the text part's candidates
-    /// (`HybridMethod::supports_predicate`), each of the projected key.
+    /// Every row once, of the projected key, for `Probe::All`. These are
+    /// the rows of the text part, then those of the vector part not among
+    /// them. A predicate of the text column, CONTAINS or TEXT_MATCHES,
+    /// gives the text part's candidates (`HybridMethod::supports_predicate`),
+    /// each of the projected key.
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         let refused = || SqlError::new(Code::Unsupported, "[EXTENSION] the hybrid index method answers no such search");
         let rows = match probe {

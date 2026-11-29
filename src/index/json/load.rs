@@ -1,10 +1,10 @@
-//! \[DESIGN\] A json index built whole (RULES.md D34, D31): each entry's
-//! document read once, its keys sorted in a spill area
+//! \[DESIGN\] A json index built whole (RULES.md D34, D31). Each entry's
+//! document is read once and its keys sorted in a spill area
 //! (`spill::sorted_records`), so no more of the index is held than an
-//! area's bytes, and the tree loaded in key order (`BLinkTree::load`), as
+//! area's bytes. The tree is loaded in key order (`BLinkTree::load`), as
 //! inserting each would leave it. Keys alike, of versions of a row with
-//! one document, are kept once, a document's counted; each term's count
-//! is written after its postings as they pass, where its key sorts.
+//! one document, are kept once, and a document's are counted. Each term's
+//! count is written after its postings as they pass, where its key sorts.
 
 use std::iter::Peekable;
 
@@ -17,8 +17,8 @@ use crate::index::Key;
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
-/// The keys of one entry: its document's, its hash's and its postings';
-/// none of a null document.
+/// The keys of one entry, its document's, its hash's and its postings'.
+/// None of a null document.
 fn keys_of(entry: Result<(Key, RowId)>, index: &JsonIndex) -> Vec<Result<Vec<u8>>> {
     let read = entry.and_then(|(key, row)| Ok(Document::read(&key, index.shape)?.map(|d| (row, d))));
     match read {
@@ -42,8 +42,8 @@ fn term_of(key: &[u8]) -> Option<Term> {
     rest.get(..TERM_BYTES).and_then(|t| t.try_into().ok()).filter(|_| *tag == b'P')
 }
 
-/// The tree's entries of sorted keys: each key once, a document's with its
-/// count, and each term's count after its postings.
+/// The tree's entries of sorted keys. Each key comes once, a document's
+/// with its count, and each term's count after its postings.
 struct Entries {
     keys: Peekable<Records>,
     /// The term whose postings are being passed, and how many so far.
@@ -84,7 +84,7 @@ impl Iterator for Entries {
 }
 
 impl JsonIndex {
-    /// `load`: every entry's keys sorted, then the tree loaded of them.
+    /// `load`. It sorts every entry's keys, then loads the tree of them.
     ///
     /// # Errors
     ///

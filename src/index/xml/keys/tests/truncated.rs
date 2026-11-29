@@ -1,4 +1,4 @@
-//! Robustness tests of an XML index's keys: each entry and value key cut
+//! Robustness tests of an XML index's keys. Each entry and value key cut
 //! short is refused, or reads the fields its uncut entry holds.
 
 use super::*;
@@ -20,9 +20,9 @@ fn entries() -> Vec<(Method, Vec<u8>, Fields)> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D106, R-ERR-2: an entry of every method cut
-/// at any byte is refused with SQLCODE -916, or, cut past the fields it
-/// is read for, reads those fields as the whole entry does.
+/// Verifies: [DESIGN] RULES.md D106, R-ERR-2. An entry of every method cut
+/// at any byte is refused with SQLCODE -916, or, cut past the fields it is
+/// read for, reads those fields as the whole entry does.
 #[test]
 fn every_entry_prefix_is_refused_or_its_fields() {
     for (method, key, (path, value, row)) in entries() {
@@ -36,10 +36,10 @@ fn every_entry_prefix_is_refused_or_its_fields() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D106, R-ERR-2: a string value key cut short
+/// Verifies: [DESIGN] RULES.md D106, R-ERR-2. A string value key cut short
 /// is refused, as is a 0 followed by a mark no string writes; a key of a
-/// number is no string's; the primary's entry by path and value reads
-/// back its value and ORDPATH, and cut short is refused.
+/// number is no string's; the primary's entry by path and value reads back
+/// its value and ORDPATH, and cut short is refused.
 #[test]
 fn value_keys_and_pathed_entries_are_checked() {
     let whole = string_value(b"x\0y", VALUE_PREFIX_BYTES);

@@ -1,23 +1,25 @@
-//! \[EXTENSION\] RULES.md D106: the built-in XML index methods, after Pal et
-//! al.'s XML indexes: "xml_path", keyed by each node's path then value
-//! (PATH_VALUE, §3.2.1); "xml_value", by value then path (VALUE, §3.2.3);
-//! "xml_property", by row, then path and value (PROPERTY, §3.2.2); and
+//! \[EXTENSION\] The built-in XML index methods (RULES.md D106), after Pal
+//! et al.'s XML indexes. "xml_path" is keyed by each node's path then value
+//! (PATH_VALUE, §3.2.1), "xml_value" by value then path (VALUE, §3.2.3),
+//! "xml_property" by row, then path and value (PROPERTY, §3.2.2), and
 //! "xml_primary", the rows of the Infoset, by row and ORDPATH (§3.1.1).
-//! Each indexes one XML column, and holds its own keys: none needs another.
+//! Each indexes one XML column, and holds its own keys, so none needs
+//! another.
 //!
 //! An index is a B-link tree (`engine/tree.rs`) in the data file, beside
 //! the B-link trees of `btree`, so it is checkpointed and reopened as
-//! theirs are; a database kept nowhere else keeps it in memory. Its keys
+//! theirs are. A database kept nowhere else keeps it in memory. Its keys
 //! are derived from a value's stored form in one pass over its events
-//! (`derive.rs`): each element and attribute below an item of the value,
-//! its path's id from the index's dictionary (`dictionary.rs`), its value
-//! as a string and as a number (`keys.rs`), and its ORDPATH. The values
-//! held, and how their entries are taken back unread, are `documents.rs`'s;
-//! lookups (`Index::xml_rows`, `xml_cost`) are `search.rs`'s, the
-//! primary's answers (`Index::xml_answers`) `primary.rs`'s, and a value's
-//! own answer, which a lookup's rows are checked by, `check.rs`'s.
+//! (`derive.rs`). They key each element and attribute below an item of the
+//! value, by its path's id from the index's dictionary (`dictionary.rs`),
+//! its value as a string and as a number (`keys.rs`), and its ORDPATH. The
+//! values held, and how their entries are taken back unread, are
+//! `documents.rs`'s. Lookups (`Index::xml_rows`, `xml_cost`) are
+//! `search.rs`'s, the primary's answers (`Index::xml_answers`)
+//! `primary.rs`'s, and a value's own answer, which a lookup's rows are
+//! checked by, `check.rs`'s.
 //!
-//! No comparison of SQL probes an XML index: XML values are not comparable
+//! No comparison of SQL probes an XML index, because XML values are not comparable
 //! [ISO/IEC 9075-14:2006 draft §4.2.4], so the planner never asks one for
 //! a comparison, a range or a function call (RULES.md D34).
 
@@ -72,25 +74,25 @@ pub const XML_PRIMARY_METHOD: &str = "xml_primary";
 pub const METHODS: [Method; 4] = [Method::Path, Method::Value, Method::Property, Method::Primary];
 
 /// \[DESIGN\] How many octets of a node's string value an XML index keys
-/// (RULES.md D106): a value longer is keyed by its first, marked cut, so an
-/// entry is bounded; a lookup takes every value its first octets may
+/// (RULES.md D106). A value longer is keyed by its first, marked cut, so
+/// an entry is bounded. A lookup takes every value its first octets may
 /// begin, and its rows are checked. A number is keyed only of a value this
-/// short, which casts whole. The value is no measurement: the names,
-/// codes, dates and numbers a path is compared with are shorter.
+/// short, which casts whole. The value is not measured. The names, codes,
+/// dates and numbers a path is compared with are shorter.
 pub const VALUE_PREFIX_BYTES: usize = 64;
 
 /// \[DESIGN\] How many octets of a node's string value the primary keys
-/// (RULES.md D106): a value of no more is keyed whole, so a lookup answers
-/// of it from the index alone; one longer is keyed by its first, cut, and
-/// a row whose answer needs it is checked. The value is no measurement:
-/// it leaves an entry, its ORDPATH of a deep node too, within the longest
-/// key of the smallest page.
+/// (RULES.md D106). A value of no more is keyed whole, so a lookup answers
+/// of it from the index alone. One longer is keyed by its first, cut, and
+/// a row whose answer needs it is checked. The value is not measured. It
+/// leaves an entry, its ORDPATH of a deep node too, within the longest key
+/// of the smallest page.
 pub const PRIMARY_VALUE_BYTES: usize = 512;
 
 /// How many locks the values held as large objects are taken under, each
 /// object's by its id.
 const STRIPES: usize = 16;
-/// Bytes of a locator: its tree's meta page.
+/// Bytes of a locator, its tree's meta page.
 const LOCATOR: usize = 8;
 
 /// \[EXTENSION\] What an XML index is keyed by first (RULES.md D106).
@@ -142,8 +144,8 @@ pub(super) fn too_long(n: usize, most: usize) -> SqlError {
 /// The database's work areas, once the method is attached to it.
 type Work = Arc<Mutex<Option<Arc<WorkAreas>>>>;
 
-/// \[EXTENSION\] A built-in XML index method (RULES.md D106): B-link trees
-/// in one pager file of a buffer pool.
+/// \[EXTENSION\] A built-in XML index method (RULES.md D106), of B-link
+/// trees in one pager file of a buffer pool.
 pub struct XmlMethod {
     method: Method,
     /// Where its indexes are; for a method in memory, made when the first
@@ -212,7 +214,7 @@ impl IndexMethod for XmlMethod {
         *lock_builtin(&self.work) = Some(Arc::clone(&host.work));
         Ok(())
     }
-    /// None: XML values are not comparable.
+    /// None, because XML values are not comparable.
     fn supports(&self, _op: CompOp) -> bool {
         false
     }
@@ -248,9 +250,9 @@ impl IndexMethod for XmlMethod {
     }
 }
 
-/// An index of an XML method: its tree, which holds its dictionary, the
-/// values it holds and its entries; the lock its dictionary's ids are
-/// given under; the locks of values held as large objects.
+/// An index of an XML method. It has its tree, which holds its dictionary,
+/// the values it holds and its entries, the lock its dictionary's ids are
+/// given under, and the locks of values held as large objects.
 pub(super) struct XmlIndex {
     method: Method,
     tree: BLinkTree,
@@ -263,7 +265,7 @@ pub(super) struct XmlIndex {
 
 /// A dropped index's pages are freed when the last reference to it goes,
 /// so no reader of an earlier snapshot reads a page given to another use.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for XmlIndex {
     fn drop(&mut self) {
@@ -291,15 +293,15 @@ impl Index for XmlIndex {
         self.rows_of(value_of(key)?)
     }
 
-    /// Not known: no comparison probes it.
+    /// Not known, because no comparison probes it.
     fn estimate(&self, _probe: &Probe) -> Option<usize> {
         None
     }
 
     /// Of every entry, `Probe::All`, each (value, row) pair held, its key
-    /// null, as an index of keys derived holds no value to give; of
-    /// lookups, `Probe::Xml`, each row they give, once, its key null; no
-    /// other probe, as no comparison probes it.
+    /// null, as an index of keys derived holds no value to give. Of
+    /// lookups, `Probe::Xml`, each row they give, once, its key null. No
+    /// other probe is answered, as no comparison probes it.
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if let Probe::Xml(asked) = probe {
             return Box::new(self.probe_rows(asked).map(|row| Ok((Key(vec![Value::Null]), row?))));
@@ -340,8 +342,8 @@ impl Index for XmlIndex {
         Some(self.lookup_rows(lookup))
     }
 
-    /// Of the primary, the rows it answers of from its entries alone;
-    /// none of a secondary method, whose rows are each checked.
+    /// Of the primary, the rows it answers of from its entries alone. A
+    /// secondary method has none, and its rows are each checked.
     fn xml_answers(self: Arc<Self>, query: &XmlQuery) -> Option<XmlAnswers> {
         (self.method == Method::Primary).then(|| self.primary_answers(query))
     }
@@ -351,9 +353,9 @@ impl Index for XmlIndex {
     }
 }
 
-/// \[EXTENSION\] RULES.md D106: the keys of an XML index's entries, as a
-/// search gives them: none of a row's value, as its keys are derived from
-/// it, so every key projects to the null value, and a row fetched is
+/// \[EXTENSION\] The keys of an XML index's entries, as a search gives them
+/// (RULES.md D106). No key is of a row's value, as its keys are derived
+/// from it, so every key projects to the null value, and a row fetched is
 /// kept whatever version of its value it has, each checked by the query
 /// that found it (`KeyProjection`, D34).
 pub struct DerivedKeys;
@@ -375,7 +377,7 @@ impl std::ops::Deref for Held {
     }
 }
 
-// Unit tests: entries added and taken back, by value and by object,
+// Unit tests of entries added and taken back, by value and by object,
 // lookups of each method, bounds (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;
