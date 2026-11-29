@@ -1,9 +1,9 @@
-//! \[DESIGN\] A turn that work takes (RULES.md D55, R-ERR-4): threads take
-//! it one at a time, waiting for each other; the thread holding it is
+//! \[DESIGN\] A turn that work takes (RULES.md D55, R-ERR-4). Threads take
+//! it one at a time, waiting for each other. The thread holding it is
 //! refused, so work that calls back into the database while it holds the
 //! turn, as a plug-in may, fails rather than waits for itself. Work may
 //! also hold the turn shared, several at once, as the exports of a
-//! database hold the checkpoints' turn for their lives (RULES.md D57): a
+//! database hold the checkpoints' turn for their lives (RULES.md D57). A
 //! shared hold waits for the thread taking the turn, and the turn is taken
 //! once every shared hold has left.
 
@@ -12,8 +12,8 @@ use std::thread::{self, ThreadId};
 
 use crate::error::{Code, Result, SqlError};
 
-/// A turn: the thread holding it, if one does, and the threads holding
-/// it shared, each hold once.
+/// A turn. It knows the thread holding it, if one does, and the threads
+/// holding it shared, each hold once.
 #[derive(Default)]
 pub(crate) struct Turn {
     holder: Mutex<Holding>,
@@ -27,22 +27,22 @@ struct Holding {
     shared: Vec<ThreadId>,
 }
 
-/// A shared hold of a turn: the thread that took it, by which it leaves.
+/// A shared hold of a turn, as the thread that took it, by which it leaves.
 pub(crate) struct Hold(ThreadId);
 
-/// A thread's turn: dropping it ends the turn.
+/// A thread's turn. Dropping it ends the turn.
 pub(crate) struct Turned<'a> {
     turn: &'a Turn,
 }
 
 impl Turn {
-    /// The calling thread's turn, once no other holds it; `what` names the
+    /// The calling thread's turn, once no other holds it. `what` names the
     /// work, for the error.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the calling thread holds it already: it was called
-    /// back from within its own work.
+    /// SQLCODE -910 if the calling thread holds it already, as it was
+    /// called back from within its own work.
     pub(crate) fn take(&self, what: &str) -> Result<Turned<'_>> {
         let me = thread::current().id();
         // The slots are only ever set and cleared, so a lock poisoned by a
@@ -69,10 +69,10 @@ fn within(what: &str) -> SqlError {
 
 impl Turn {
     /// \[DESIGN\] Holds the turn shared for the calling thread, once no
-    /// thread has taken it, with no guard: held until `leave`, by whatever
-    /// owns the hold, as an export of a database holds the checkpoints'
-    /// turn for its life (RULES.md D57), read from any thread; other holds
-    /// are not waited for.
+    /// thread has taken it, with no guard. It is held until `leave`, by
+    /// whatever owns the hold, as an export of a database holds the
+    /// checkpoints' turn for its life (RULES.md D57), read from any thread.
+    /// Other holds are not waited for.
     ///
     /// # Errors
     ///
@@ -118,9 +118,9 @@ mod tests {
 
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D55, R-ERR-4: a turn's holder taking it
-    /// again is refused (SQLCODE -910); another thread waits for it, and
-    /// takes it once it ends.
+    /// Verifies: [DESIGN] RULES.md D55, R-ERR-4. A turn's holder taking it
+    /// again is refused (SQLCODE -910). Another thread waits for it, and takes
+    /// it once it ends.
     #[test]
     fn a_turn_refuses_its_holder() {
         let turn = Arc::new(Turn::default());
@@ -133,10 +133,10 @@ mod tests {
         assert!(turn.take("the work").is_ok(), "ended again");
     }
 
-    /// Verifies: [DESIGN] RULES.md D55, D57, R-ERR-4: a turn held shared is
-    /// held again at once, by the same thread too; taking it on a holding
+    /// Verifies: [DESIGN] RULES.md D55, D57, R-ERR-4. A turn held shared is
+    /// held again at once, by the same thread too. Taking it on a holding
     /// thread is refused (SQLCODE -910), and on another waits until every
-    /// hold has left; a hold waits for the thread that took the turn, and
+    /// hold has left. A hold waits for the thread that took the turn, and
     /// is refused that thread.
     #[test]
     fn a_turn_is_held_shared() {
