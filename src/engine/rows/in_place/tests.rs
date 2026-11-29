@@ -19,7 +19,7 @@ use crate::value::{DataType, Decimal, Spelled, Value};
 pub(in crate::engine::rows) const TYPES: [DataType; 2] =
     [DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }, DataType::varying(400)];
 
-/// Row `n`: its text long, out of line, every fifth row.
+/// Row `n`, its text long and out of line every fifth row.
 pub(in crate::engine::rows) fn row(n: i128) -> Row {
     let text = if n % 5 == 0 { format!("long {n} ").repeat(30) } else { format!("text {n}") };
     vec![Value::Exact(Decimal::new(n, 0)), Value::Char(text.into())]
@@ -42,7 +42,7 @@ pub(in crate::engine::rows) fn table_in(files: &TableFiles) -> Arc<RowTable> {
     Arc::new(RowTable::create(files, &TYPES, options).unwrap())
 }
 
-/// Rows `0..n` of `table`, committed: their ids.
+/// The ids of rows `0..n` of `table`, committed.
 pub(in crate::engine::rows) fn filled(table: &RowTable, n: i128) -> Vec<RowId> {
     (0..n).map(|i| table.insert(NO_TRANSACTION, row(i)).unwrap()).collect()
 }
@@ -65,12 +65,13 @@ fn in_place(table: &Arc<RowTable>, tx: TxId, columns: &[usize]) -> Vec<Vec<Strin
     read
 }
 
-/// Verifies: [DESIGN] RULES.md D350, D29: batches read in place hold the
-/// rows each reader sees, as a scan of copies gives them, of any columns
-/// or none: a transaction's own inserts, updates and deletions; the rows
-/// another's uncommitted changes and a commit after its snapshot leave it,
-/// from their older versions; outside a transaction the newest committed;
-/// values out of line read alike, in batches past a leaf.
+/// Verifies: [DESIGN] RULES.md D350, D29. Batches read in place hold the
+/// rows each reader sees, as a scan of copies gives them, of any columns or
+/// none. A transaction sees its own inserts, updates and deletions. It sees
+/// the older versions of rows that another's uncommitted changes, or a
+/// commit after its snapshot, replaced. Outside a transaction a reader sees
+/// the newest committed. Values out of line read alike, in batches past a
+/// leaf.
 #[test]
 fn batches_read_in_place_are_the_rows_each_reader_sees() {
     let files = files();
@@ -103,7 +104,7 @@ fn batches_read_in_place_are_the_rows_each_reader_sees() {
     assert_eq!(in_place(&table, own, &[]).len(), 3_000 - 45 + 20);
 }
 
-/// Verifies: [DESIGN] RULES.md D350, robustness (R-TEST-2): a row whose
+/// Verifies: [DESIGN] RULES.md D350, robustness (R-TEST-2). A row whose
 /// newest version is malformed fails the scan with SQLCODE -916.
 #[test]
 fn a_malformed_version_fails_a_scan_in_place() {
