@@ -22117,26 +22117,28 @@ by default (`DEFAULT_ESTIMATE_MARGIN`), weighed eight.
 #### D1204. A relation whose column of a class of equalities is a key of it is joined to the class's other relations by the implied key, within the enumeration's budget
 
 The enumeration joins two sets only where an edge of the graph joins
-them, and the graph had an edge only for a conjunct or an operator. So
-of `p.k = l.k AND ps.k = l.k` it never joined `p` to `ps` alone, though
-the class of the three columns (D302) makes `p.k = ps.k` true of every
-row the query keeps and D387 joins two such sets by that key. Where `p`
-is filtered and `l` is the largest table, joining `p` to `ps` first and
-`l` to their few rows is the cheaper plan, and no order of the stated
+them. With an edge only for a conjunct or an operator, of `p.k = l.k
+AND ps.k = l.k` it would never join `p` to `ps` alone. Yet the class of
+the three columns (D302) makes `p.k = ps.k` true of every row the query
+keeps, and D387 joins two such sets by that key. Where `p` is filtered
+and `l` is the largest table, joining `p` to `ps` first and `l` to
+their few rows is the cheaper plan, and no order of the stated
 conjuncts gives it.
 
-A relation whose column of a class is a key of it now has an edge to
+So a relation whose column of a class is a key of it has an edge to
 each other relation of the class (`enumerate/graph/implied.rs`). A key
 is what the estimates take for one (`cardinality/keys.rs`, D384). That
 is a PRIMARY KEY or UNIQUE constraint of the one column, not deferrable
 and of no period, a grouping by the column alone, or DISTINCT of it
 alone. A key matches at most one row of its relation to a row of the
-other, so the join gives no more rows than the other relation has, and
+other. So the join gives no more rows than the other relation has, and
 fewer where the keyed one is filtered. A column that is no key gets no
 edge, as its join may multiply rows and its edges are what made D387's
-clique. A UNIQUE column that may be null is a key here. A null equals
-nothing [X3.135-1986 §5.11 GR2], so its rows of a null join no row, by
-the implied key as by the stated ones, and its other rows are each of a
+clique.
+
+A UNIQUE column that may be null is a key here. A null equals nothing
+[X3.135-1986 §5.11 GR2], so its rows of a null join no row, by the
+implied key as by the stated ones, and its other rows are each of a
 value of their own. A deferrable constraint is none, as it may be
 broken until it is checked [ISO/IEC 9075-2:2023 §4.25.2].
 
@@ -22144,20 +22146,20 @@ The edge is of no operator and no conjunct. A join made over it alone
 judges the equality the class implies of a column of each side
 (`Model::implied_keys`), by a hash, merge or index join as cost
 chooses, and is an inner join like any other. The rows are those of the
-query as written [X3.135-1986 §5.20 GR2b]. The implied equality holds of
-every row the stated ones keep, since the stated ones are equalities of
-bare columns under one comparison, which is transitive, numbers of
-exact and approximate types comparing by algebraic value [§5.11 GR4].
-An equality by a collation is no bare column's and enters no class.
-Each stated conjunct is still judged where its relations first meet,
-so the join of `p` and `ps` to `l` judges both stated equalities. The
-rows do not rest on the key. Were it broken, the join would only give
-more rows than estimated, the same ones any other order gives. A chain
-with an outer join, a semi join or an antijoin has no class (D387), so
-no such edge.
+query as written [X3.135-1986 §5.20 GR2b]. The implied equality holds
+of every row the stated ones keep, since the stated ones are equalities
+of bare columns under one comparison, which is transitive. Numbers of
+exact and approximate types compare by algebraic value [§5.11 GR4]. An
+equality by a collation is no bare column's and enters no class. Each
+stated conjunct is judged where its relations first meet, so the join
+of `p` and `ps` to `l` judges both stated equalities. The rows do not
+rest on the key. Were it broken, the join would only give more rows
+than estimated, the same ones any other order gives. A chain with an
+outer join, a semi join or an antijoin has no class (D387), so no such
+edge.
 
-The edges of a relation are a star, and a class each relation of which
-is keyed, as tables split one to one on a shared key are, would have a
+The edges of a relation are a star. A class each relation of which is
+keyed, as tables split one to one on a shared key are, would have a
 star from each, a clique. Twelve such relations chained by their keys
 have 286 pairs of sets to join as written and 261,625 as a clique. So a
 star is taken only while the work exact dynamic programming does of the
@@ -22165,57 +22167,58 @@ graph with it stays within PLANNER.DP_BUDGET (`Graph::work`). The work
 is the connected subgraphs the enumeration meets and the pairs it
 joins, counted by its own traversal with no table and stopped past the
 budget. The connected subgraphs alone would not do, as a clique of
-twelve has 4,095 of them and passes no budget of 10,000. The stars are
-offered from the relation of fewest estimated rows, whose join reduces
-most, and one that passes the budget is undone and the next offered. A
-graph past the budget with no star takes none. So a chain with stars
-does at most the budget's work, the adaptive switch (D304) never leaves
-exact dynamic programming for a star, and a chain no star fits is
-planned as it was. A rule taking a star only from a filtered relation
-was not taken. It bounds nothing, as twelve filtered relations are a
-clique still, and a relation with no filter of its own may be reduced
+twelve has 4,095 of them and passes no budget of 10,000
+(`DEFAULT_DP_BUDGET`).
+
+The stars are offered from the relation of fewest estimated rows, whose
+join reduces most. One that passes the budget is undone and the next
+offered. A graph past the budget with no star takes none. So a chain
+with stars does at most the budget's work, and the adaptive switch
+(D304) never leaves exact dynamic programming for a star. A chain no
+star fits is planned with no implied edge. A star taken only from a
+filtered relation would bound nothing, as twelve filtered relations are
+a clique still. And a relation with no filter of its own may be reduced
 by a join below, as a nation is by its region.
 
 #### D1205. The unique index of a deferrable constraint is no key to the estimates
 
-The estimates take a table's keys from the catalog (D384): the columns
-of each UNIQUE or PRIMARY KEY constraint not deferrable, and of each
-unique index. But every such constraint has a unique index, a
-deferrable one too, and that index holds two rows of one key from the
+The estimates take a table's keys from the catalog (D384). They are the
+columns of each UNIQUE or PRIMARY KEY constraint not deferrable, and of
+each unique index. But every such constraint has a unique index, a
+deferrable one too. That index holds two rows of one key from the
 statement that breaks the constraint until its check [ISO/IEC
-9075-2:2023 §4.25.2]. So a deferrable key was taken for a key through
-its index, against D384's own words. A column of it was counted as of
-one row a value, and its join as giving no more rows than its other
+9075-2:2023 §4.25.2]. Taken through its index, a deferrable key would
+be a key against D384's own words. A column of it would be counted as
+of one row a value, and its join as giving no more rows than its other
 side.
 
-The index of a deferrable constraint is now left out of a table's keys
-(`cardinality/keys.rs`), told by its columns, which are the
+So the index of a deferrable constraint is left out of a table's keys
+(`cardinality/keys.rs`). It is told by its columns, which are the
 constraint's, with its period's if it has one. Only estimates read
 these keys, a row bound, a class's distinct values, the choice of a
-hash or an index join, and the implied edges (D1204), so no query gave
-wrong rows. The rules that rewrite a query by a key read the
+hash or an index join, and the implied edges (D1204). So no query's
+rows depend on them. The rules that rewrite a query by a key read the
 constraints themselves and pass a deferrable one by (D1117, D1201,
 D1202).
 
 #### D1206. An inner hash join hashes one equality a column, the others of that column judged of the matched rows or, where the operand's joins imply them, not at all
 
-A hash join took every equality of a column of each operand for a key.
 Of `l.a = s.x AND l.a = ps.y`, as a join over an implied edge judges
-(D1204), both were keys, though they are of one column of `l`. Each row
-of either operand then hashed and compared `a` twice, and the scan of
-`l` was told two runtime filters of the one column (D369).
+(D1204), both equalities are of one column of `l`. Taken both for keys,
+each row of either operand would hash and compare `a` twice, and the
+scan of `l` would be told two runtime filters of the one column (D369).
 
-An inner hash join now hashes at most one key of each left column and
-one of each right column (`physical/join/single.rs`). The equalities are
-taken in the order of the distinct values of their more distinct column,
-most first, which is how the estimates count the pairs an equality
-keeps (D302), so the key kept is the one that leaves the fewest pairs to
-judge. Equalities of equal counts are taken in the order stated, so a
-plan does not change with nothing. One is a key unless a key already
-taken is of its left column or of its right column. So an equality that
-shares no column with a key is always a key, and of
-`l.a = r.x AND l.b = r.y AND l.a = r.y` the first two are hashed where
-they rank first. The keys keep the order stated.
+So an inner hash join hashes at most one key of each left column and
+one of each right column (`physical/join/single.rs`). The equalities
+are taken in the order of the distinct values of their more distinct
+column, most first. That is how the estimates count the pairs an
+equality keeps (D302), so the key kept is the one that leaves the
+fewest pairs to judge. Equalities of equal counts are taken in the
+order stated, so a plan does not change with nothing. One is a key
+unless a key already taken is of its left column or of its right
+column. So an equality that shares no column with a key is always a
+key, and of `l.a = r.x AND l.b = r.y AND l.a = r.y` the first two are
+hashed where they rank first. The keys keep the order stated.
 
 An equality that is not a key is judged of the matched rows, in the
 filter over the join, which of an inner join is its condition and is
@@ -22228,138 +22231,135 @@ FROM b) [ISO/IEC 9075-2:2023 §8.15 SR6].
 Such an equality is not judged at all where it is implied. Take the key
 `l.a = s.x` and the equality `l.a = ps.y`, the right operand a join that
 judged `ps.y = s.x`. That equality is true of every row of the right
-operand, and the key is true of every matched pair, so `l.a = ps.y` is
+operand, and the key is true of every matched pair. So `l.a = ps.y` is
 true of every matched pair too. Both are true, so no value of the three
-is null, and equality of bare columns is transitive, numbers of exact
-and approximate types comparing by algebraic value [§5.11 GR4], as D1204
-relies on. The mirror holds of two left columns and one right. The
-planner knows what an operand's joins judged by construction. Each
+is null, and equality of bare columns is transitive, as D1204 relies
+on. The mirror holds of two left columns and one right.
+
+The planner knows what an operand's joins judged by construction. Each
 realized subtree carries the equalities of columns its inner joins
-judged (`Realized::equated`, `enumerate/realize.rs`), a LEFT join, a
-semi join and an antijoin passing their left's and a FULL join none,
-and an equality is implied only by a chain of those. An equality still
-to be judged above, or one a relation's own filter holds, implies
-nothing here, and the equality stays in the filter.
+judged (`Realized::equated`, `enumerate/realize.rs`). A LEFT join, a
+semi join and an antijoin pass their left's, and a FULL join none. An
+equality is implied only by a chain of those. An equality still to be
+judged above, or one a relation's own filter holds, implies nothing
+here, and the equality stays in the filter.
 
 The join planned without the enumeration (`physical/join.rs`) has no
-such record, and reads the same from the logical plans of its operands
+such record. It reads the same from the logical plans of its operands
 (`equated_in`). A conjunct of a filter is true of every row the filter
-gives, whatever plan runs it, so the equalities of columns in the
-filters over an operand, and through each product in those over its
-left operand, whose columns are the product's first, hold of each of
-its rows. An equality these do not imply goes to the filter over the
-join. One they imply stays a hash key of this join, and is not dropped
-as the enumerated join drops it. A chain of tables each joined to the
-first by one value shows why. Predicate transitivity (D404) adds the
-equality of each pair, so join `i` of the chain has `i` equalities of
-one column of its right operand, each implied by the filters below.
-Filtered, they would put each join under a filter that keeps every row,
-a pass over its rows and two more calls a level as the chain is read.
-Dropped, they would leave each key column unread above its join, and
-the join's operand would be put under a projection that gives it null
-(D1167), two more calls a level too. Either way the deepest chain the
-parser accepts took more than the stack it is read within, measured by
-its test (`pruned_columns.rs`). Kept as keys they cost a hash and a
-comparison of a column a level and no call, as before this decision.
+gives, whatever plan runs it. So the equalities of columns in the
+filters over an operand hold of each of its rows, and through each
+product in those over its left operand, whose columns are the
+product's first. An equality these do not imply goes to the filter
+over the join. One they imply stays a hash key of this join, and is not
+dropped as the enumerated join drops it.
+
+A chain of tables each joined to the first by one value shows why it
+stays a key. Predicate transitivity (D404) adds the equality of each
+pair, so join `i` of the chain has `i` equalities of one column of its
+right operand, each implied by the filters below. Filtered, they would
+put each join under a filter that keeps every row, a pass over its rows
+and two more calls a level as the chain is read. Dropped, they would
+leave each key column unread above its join, and the join's operand
+would be put under a projection that gives it null (D1167), two more
+calls a level too. Either way the deepest chain the parser accepts
+would take more than the stack it is read within, as its test shows
+(`pruned_columns.rs`). Kept as keys they cost a hash and a comparison
+of a column a level and no call.
 
 Outer joins, semi joins, antijoins and mark joins keep every equality
 as a key. They judge a condition beyond their keys of each pair inside
-the match, a row at a time, and a semi join with such a condition no
-longer keeps only the first row of each key (D540), so a key moved
-there would trade a hashed column for a condition judged pair by pair.
-A filter above an outer join would be wrong besides, as it would drop
-the rows the join preserves. Index and merge joins hash nothing and are
-as they were.
+the match, a row at a time. A semi join with such a condition does not
+keep only the first row of each key (D540). So a key moved there would
+trade a hashed column for a condition judged pair by pair. A filter
+above an outer join would be wrong besides, as it would drop the rows
+the join preserves. Index and merge joins hash nothing and are not
+touched.
 
 A runtime filter is made of each key, from the values of its built
 column, and told of its left column (D369). Fewer keys make fewer
-filters, each still holding every built value of its column, so each
-keeps every row that matches. Predicate transfer steps along the same
-keys (D665) and takes fewer steps, each sound alone. The cost model
-needs no change. It prices each row hashed once whatever its keys
+filters, each holding every built value of its column, so each keeps
+every row that matches. Predicate transfer steps along the same keys
+(D665) and takes fewer steps, each sound alone. The cost model needs
+nothing more. It prices each row hashed once whatever its keys
 (`HASH_ROW`), and counts a join's runtime filter once a class of
-equalities (D653), which is now what runs.
+equalities (D653), which is what runs.
 
 #### D1208. Sorting a grouping's input first is weighed by the rows of the input as built
 
 A grouping under an ORDER BY of its keys whose input is in no such
 order is streamed over a sort of its rows where that costs less than
-hashing them and sorting the groups (D550). The rows weighed were the
-estimator's count of the grouping's logical input, the statement as
-written. The plan built for that input is another matter. Its joins
+hashing them and sorting the groups (D550). The estimator's count of
+the grouping's logical input, the statement as written, and the count
+of the plan built for that input can be far apart. That plan's joins
 were enumerated and chosen by the model's count of each set of them
-(D303), and that count is the one its operators carry. The two can be
-far apart. Of a join of a table to two readings of another under an OR
-of two pairs of their values, the count as written came out far under
-the plan's, and the plan's was the nearer to the rows the statement
-gave. By the lower count every row was thought a group of its own, a
-sort of the rows looked the cheaper, and the grouping sorted every
-joined row where, by the same weights and the plan's count, hashing
-them into their few groups costs less.
+(D303), and that count is the one its operators carry. A condition and
+the conditions derived from it counted as independent may put the count
+as written far under the plan's, and the plan's nearer to the rows the
+statement gives. By the lower count every row would be thought a group
+of its own, and a sort of the rows would look the cheaper.
 
-The comparison now takes the rows the built input is estimated to give
+So the comparison takes the rows the built input is estimated to give
 (`Plan::est`, `physical/streamed.rs`), and the logical count only of a
-plan that carries none. The rule of the choice and its weights are as
-they were. The grouping's own estimate of its groups was left made of
-the logical count, which D1278 changes. Why the two counts part is the
-estimator's matter, a condition and the conditions derived from it
-counted as independent, and is not settled here.
+plan that carries none. The rule of the choice and its weights are
+D550's. The grouping's own estimate of its groups is D1278's. Why the
+two counts part is the estimator's matter, and is not settled here.
 
 #### D1212. A table opened has its zones summed up only once one is asked for
 
-A table opened with zones not known, stale or unsettled was noted for
-maintenance as the database opened (D31, D1163), whether or not
-anything read it. A table warmed once (D868) and closed before its
-zones were summed up was then summed up at every start, by a pass that
-decodes every row of each zone not known, on the cores the sessions run
-on and through the buffer pool they read through, until some start
-lasted long enough to finish it. A session that read other tables alone
-paid for it. Its queries shared their cores with the pass, and the pool
-filled with pages none of them read.
+A table opened with zones not known, stale or unsettled (D31, D1163)
+would, if noted for maintenance as the database opened, be summed up at
+every start, whether or not anything read it. The pass decodes every
+row of each zone not known, on the cores the sessions run on and
+through the buffer pool they read through. A session that read other
+tables alone would pay for it.
 
-A table now notes whether a zone of it was asked for since it was made
+So a table notes whether a zone of it was asked for since it was made
 or opened (`rows/zones/cold.rs`). The asks are those that warm a cold
-table (D868), which are a scan told a condition of a column kept, a
-read asking whether a row is visible to every reader, a count of its
-rows, and a plan weighing an index-only read. The zones of a table opened are wanted by the
-maintenance thread only once one was asked for (`rows/zones/summed.rs`),
-as its statistics are gathered only once a plan read them (D473). The
-table opened tells its database of its first ask (`spill/asks.rs`), through
-the work areas its store is attached to. A note is set and the
-maintenance job asked for, and the job, finding the note, notes each
-table with maintenance due. A transaction that wrote notes its tables
-as it ends, as before, but one that read alone collects nothing and
-notes none, and its commit is the path of every read by key, so nothing
-is asked there. The telling stands in for the noting the database's
-opening did, so a table opened is summed up as it was before, only
-later. The thread sums the zones up from then on, 64 a
-call, with the rests of D771. What it summed up is saved by each checkpoint as
-before, so a table closed part summed up goes on from there once asked
-again. A zone saved settled visible opens so (D1163), asked or not.
+table (D868):
 
-A table made in this session is as before. One of the row store is
-cold until asked, and one of the column store is warm and asked from
-its first row. Its
-first ask tells nothing. A read that warms it leaves its zones for the
-commit of the next write to it, as before, so the maintenance thread
-does not start beside the statements of a session that only read a
-table it made, and the plans made of such a table do not change with
-when the thread ran. With the telling, a join was planned by an index
-or not, and read direct or not, from one run to the next. A write
-to a table opened and not asked keeps its zones, as a warm table's
-writes do, and leaves them due until one is asked for.
-`Database::maintain` sums up every table's zones now, asked or not, so
-a program that wants a database settled before it is used, or copied,
-calls it. An ask after the first reads one flag and writes nothing, so
-a read by an index, which asks of each row, costs what it did, and the
-commit of a transaction that read alone is as it was.
+- a scan told a condition of a column kept;
+- a read asking whether a row is visible to every reader;
+- a count of its rows;
+- a plan weighing an index-only read.
+
+The zones of a table opened are wanted by the maintenance thread only
+once one was asked for (`rows/zones/summed.rs`), as its statistics are
+gathered only once a plan read them (D473). The table opened tells its
+database of its first ask (`spill/asks.rs`), through the work areas its
+store is attached to. A note is set and the maintenance job asked for.
+The job, finding the note, notes each table with maintenance due. A
+transaction that wrote notes its tables as it ends. One that read alone
+collects nothing and notes none, and its commit is the path of every
+read by key, so nothing is asked there. The thread sums the zones up
+from then on, 64 a call (`MOST_SUMMED`), with the rests of D771. What
+it summed up is saved by each checkpoint, so a table closed part summed
+up goes on from there once asked again. A zone saved settled visible
+opens so (D1163), asked or not.
+
+A table made in this session tells nothing at its first ask. One of the
+row store is cold until asked. One of the column store is warm and
+asked from its first row. A read that warms it leaves its zones for the
+commit of the next write to it. So the maintenance thread does not
+start beside the statements of a session that only read a table it
+made, and the plans made of such a table do not change with when the
+thread ran. Were that first ask told, a join could be planned by an
+index or not, and read direct or not, from one run to the next.
+
+A write to a table opened and not asked keeps its zones, as a warm
+table's writes do, and leaves them due until one is asked for.
+`Database::maintain` sums up every table's zones, asked or not. So a
+program that wants a database settled before it is used, or copied,
+calls it. An ask after the first reads one flag and writes nothing. So
+a read by an index, which asks of each row, costs no more, and the
+commit of a transaction that read alone does no more.
 
 A load into an empty table of the row store does not begin warm, though
-its zones would then be known as its rows are written and no pass
-would be owed later. Every write after the load would keep its zone,
-the cost D868 took from tables written and read by key alone, and an
-order entry's tables are loaded in bulk too. The pass is paid once, by
-the table whose zones are asked for.
+its zones would then be known as its rows are written and no pass would
+be owed later. Every write after the load would keep its zone, the cost
+D868 took from tables written and read by key alone, and such tables
+are often loaded in bulk too. The pass is paid once, by the table whose
+zones are asked for.
 
 #### D1215. A FETCH FIRST with no ORDER BY over a grouping asks it for that many groups, and the grouping makes no more
 
