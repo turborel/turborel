@@ -306,7 +306,7 @@ fn storage() -> [Definition; 5] {
             "The hash function every file is checksummed with.",
         ),
         defined(
-            ("STORAGE.ENCODINGS", Kind::Encodings, text("")),
+            (super::started::ENCODINGS_NAME, Kind::Encodings, text("")),
             DATABASE,
             "The encodings, as compression or encryption, every file passes through from now on, by commas, in order; none if empty. What was written through others before is read through them while they are registered, and written again through these by the job turborel-rekey.",
         ),
@@ -375,7 +375,7 @@ fn max_iterations() -> Definition {
 /// setting.
 fn checksum_key() -> Definition {
     defined(
-        ("STORAGE.CHECKSUM_KEY", Kind::Text { max: crate::hash::MAX_KEY_NAME }, text("")),
+        (super::started::CHECKSUM_KEY_NAME, Kind::Text { max: crate::hash::MAX_KEY_NAME }, text("")),
         DATABASE,
         "The name of the key, of the keyring, a keyed checksum (STORAGE.CHECKSUM, as HMAC-SHA-256) makes its digests with from now on; empty, the key the function was registered with. What was checksummed with a key before is verified with it while the keyring holds it.",
     )
@@ -487,7 +487,7 @@ fn cost() -> [Definition; 3] {
 fn memory() -> [Definition; 3] {
     [
         defined(
-            ("MEMORY.BUDGET_BYTES", at_least(1_i128 << 20_i32), count(crate::memory::DEFAULT_BUDGET)),
+            (super::started::BUDGET_BYTES_NAME, at_least(1_i128 << 20_i32), count(crate::memory::DEFAULT_BUDGET)),
             DATABASE,
             "The bytes the database's buffer pools, work areas and caches may reserve in all, with the files of a database kept in memory, its pages, temporary tables and spills; lowering it takes back none they hold.",
         ),

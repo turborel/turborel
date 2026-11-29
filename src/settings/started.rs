@@ -7,6 +7,17 @@ use std::sync::Mutex;
 use crate::sync::lock_builtin;
 use crate::value::Value;
 
+/// The name of STORAGE.ENCODINGS, the encodings files are written through.
+pub(crate) const ENCODINGS_NAME: &str = "STORAGE.ENCODINGS";
+/// The name of STORAGE.CHECKSUM_KEY, the key keyed checksums use.
+pub(crate) const CHECKSUM_KEY_NAME: &str = "STORAGE.CHECKSUM_KEY";
+/// The name of MEMORY.BUDGET_BYTES, the memory budget.
+pub(crate) const BUDGET_BYTES_NAME: &str = "MEMORY.BUDGET_BYTES";
+
+/// The settings read as a database is made or opened that are neither
+/// fixed at creation nor taken at a start (`read_as_opened`).
+pub(super) const OPENED: [&str; 3] = [ENCODINGS_NAME, CHECKSUM_KEY_NAME, BUDGET_BYTES_NAME];
+
 /// The values settings had as what reads them started, by name. A
 /// database's snapshots of its definitions share them, because what
 /// started holds them whatever the definitions become. They are never

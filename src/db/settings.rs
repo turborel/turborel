@@ -38,7 +38,7 @@ impl State {
             return Ok(());
         }
         let mut values = self.settings.clone();
-        values.set("STORAGE.CHECKSUM_KEY", Some(value))?;
+        values.set(settings::CHECKSUM_KEY_NAME, Some(value))?;
         self.checksum_hash(&values).map(drop)
     }
 

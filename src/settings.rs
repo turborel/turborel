@@ -68,6 +68,8 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
+pub(crate) use started::CHECKSUM_KEY_NAME;
+use started::OPENED;
 pub use started::Started;
 pub use vector::{
     BUILD_MEMORY_BYTES, VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_BUILD_MEMORY_BYTES, VECTOR_SEARCH_LIST,
@@ -154,10 +156,7 @@ pub struct Listed {
 /// for its first files, and one opened for what it writes from then on
 /// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES.
 pub fn read_as_opened(definition: &Definition) -> bool {
-    matches!(definition.effect, Effect::Creation | Effect::Start)
-        || definition.name == "STORAGE.ENCODINGS"
-        || definition.name == "STORAGE.CHECKSUM_KEY"
-        || definition.name == "MEMORY.BUDGET_BYTES"
+    matches!(definition.effect, Effect::Creation | Effect::Start) || OPENED.contains(&definition.name.as_str())
 }
 
 /// The bytes a value of MEMORY.BUDGET_BYTES says.
