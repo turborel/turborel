@@ -380,3 +380,39 @@ fn each_method_refuses_a_unique_index_r3_11() {
         s.rollback().unwrap();
     }
 }
+
+/// A metric declared SYMMETRIC that measures from the first vector's side
+/// farther by one.
+struct Lopsided;
+
+impl VectorMetric for Lopsided {
+    fn name(&self) -> &str {
+        "S.LOPSIDED"
+    }
+    fn formats(&self) -> &[Element] {
+        &[Element::Float32]
+    }
+    fn properties(&self) -> MetricProperties {
+        MetricProperties { symmetric: true, non_negative: true, triangle: true, normalized_as: None }
+    }
+    fn distance(&self, a: VectorRef<'_>, b: VectorRef<'_>) -> Result<Option<f64>> {
+        let gaps: f64 = (0..a.dims).map(|d| (a.at(d).unwrap_or_default() - b.at(d).unwrap_or_default()).abs()).sum();
+        let side = if a.at(0).unwrap_or_default() > b.at(0).unwrap_or_default() { 1.0_f64 } else { 0.0_f64 };
+        Ok(Some(gaps + side))
+    }
+}
+
+/// Verifies: [EXTENSION] vector_standard §8 R8.3, VEC-0021: a CREATE
+/// VECTOR INDEX of a registered metric spot-checks its declared
+/// properties on a sample of the rows, and a metric breaking one fails
+/// the build, SQLCODE -910. Regression test: the check
+/// was never made at a build, so the index was built.
+#[test]
+fn a_build_spot_checks_its_metric_r8_3() {
+    let db = database(ROWS);
+    db.register_metric(Box::new(Lopsided)).unwrap();
+    let s = db.session("S");
+    s.commit().unwrap();
+    let error = s.run("CREATE VECTOR INDEX T_V ON T (V) ORGANIZATION NEIGHBOR PARTITIONS DISTANCE S.LOPSIDED").unwrap_err();
+    assert_eq!(error.code, Code::Api, "{}", error.msg);
+}
