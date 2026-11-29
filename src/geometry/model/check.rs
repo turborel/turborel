@@ -123,15 +123,10 @@ impl Walk {
                     return Err(failed(SqlState::SPATIAL_EXACTLY_THREE_POINTS, "§4.2.7", "a circle has three control points"));
                 }
             }
-            Curve::Elliptical(e) => {
-                self.parametric(e.as_ref().map(|e| (&e.placement, e.measures, &[e.u_axis, e.v_axis, e.start_angle, e.end_angle][..])))?;
-            }
-            Curve::Clothoid(c) => {
-                self.parametric(c.as_ref().map(|c| (&c.placement, c.measures, &[c.scale_factor, c.start_distance, c.end_distance][..])))?;
-            }
-            Curve::Spiral(s) => {
-                self.parametric(s.as_ref().map(|s| (&s.placement, s.measures, &[s.length, s.start_curvature, s.end_curvature][..])))?;
-            }
+            Curve::Elliptical(Some(e)) => self.parametric(&e.placement, e.measures, &[e.u_axis, e.v_axis, e.start_angle, e.end_angle])?,
+            Curve::Clothoid(Some(c)) => self.parametric(&c.placement, c.measures, &[c.scale_factor, c.start_distance, c.end_distance])?,
+            Curve::Spiral(Some(s)) => self.parametric(&s.placement, s.measures, &[s.length, s.start_curvature, s.end_curvature])?,
+            Curve::Elliptical(None) | Curve::Clothoid(None) | Curve::Spiral(None) => {}
             Curve::Nurbs(n) => self.nurbs(n.as_ref())?,
             Curve::Compound(parts) => self.compound(parts, depth)?,
         }
@@ -139,8 +134,7 @@ impl Walk {
     }
 
     /// A curve given by a placement and parameters.
-    fn parametric(&mut self, parts: Option<(&Placement, Option<Measures>, &[f64])>) -> Result<()> {
-        let Some((placement, measures, numbers)) = parts else { return Ok(()) };
+    fn parametric(&mut self, placement: &Placement, measures: Option<Measures>, numbers: &[f64]) -> Result<()> {
         self.placement(placement)?;
         self.measures(measures)?;
         finite(numbers)
