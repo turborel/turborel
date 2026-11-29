@@ -157,7 +157,10 @@ impl Session {
         }
         let sql = format!("SELECT {} FROM {q} WHERE {}", select.join(", "), at.join(" AND "));
         let (types, rows) = self.read_all(&sql, &key_params)?;
-        let mut row = rows.into_iter().next().unwrap_or_default().into_iter().zip(types);
+        let Some(found) = rows.into_iter().next() else {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] the row just inserted into {q} is not read back")));
+        };
+        let mut row = found.into_iter().zip(types);
         let keys: Vec<Value> = row.by_ref().take(e.key.len()).map(|(v, _)| v).collect();
         let id = identity_of(e, &keys)?;
         let labels: Vec<&str> = e.labels.iter().map(|l| l.name.as_str()).collect();

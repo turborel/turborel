@@ -80,7 +80,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -301 if `e`'s table is not there.
+    /// SQLCODE -301 if `e`'s table is not there. SQLCODE -910 if a key
+    /// column is not one of its columns.
     pub(super) fn keyed(&self, e: &ElementTableDesc, q: &str, param: &str) -> Result<String> {
         let st = self.gql_state()?;
         let Some(t) = st.catalog.table(&e.table) else {
@@ -88,7 +89,9 @@ impl Session {
         };
         let mut at = Vec::new();
         for (i, k) in e.key.iter().enumerate() {
-            let column = t.columns.iter().find(|c| c.name == *k).map(|c| c.data_type.to_string()).unwrap_or_default();
+            let Some(column) = t.columns.iter().find(|c| c.name == *k).map(|c| c.data_type.to_string()) else {
+                return Err(SqlError::new(Code::Api, format!("[DESIGN] element table {} has no key column {k}", e.alias)));
+            };
             // A node or edge table's element is its pseudo-column's text (§5 R5.1).
             let value = if *k == NODE_ID || *k == EDGE_ID {
                 format!("COALESCE({}, {param})", key_value(param, i, &column))
