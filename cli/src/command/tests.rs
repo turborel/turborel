@@ -68,6 +68,22 @@ fn layout_and_session_commands_are_read() {
     assert_eq!(read("h CREATE TABLE"), Ok(Command::Syntax(Some("CREATE TABLE".into()))));
 }
 
+/// Verifies: [DESIGN] RULES.md D210, D216. `\export`'s query in parentheses is
+/// kept whole when a string or a delimited identifier in it holds a
+/// parenthesis. Regression test (R-TEST-7). A `)` within quotes ended the
+/// query there.
+#[test]
+fn an_export_query_keeps_quoted_parentheses() {
+    assert_eq!(
+        read("export (SELECT ')' AS \"(\" FROM T) out.csv"),
+        Ok(Command::Export(vec!["(SELECT ')' AS \"(\" FROM T)".into(), "out.csv".into()]))
+    );
+    assert_eq!(
+        read("export (SELECT 'it''s (' FROM T) out.csv"),
+        Ok(Command::Export(vec!["(SELECT 'it''s (' FROM T)".into(), "out.csv".into()]))
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D210. A name no command has, or wrong
 /// arguments, is refused.
 #[test]
