@@ -44,9 +44,9 @@ pub(super) static OPS: &[Op] = &[
     Op::constructor(V, &[D, D, D], |a, _| xyz(a, Some(double(a, 2)?), 0)),
     Op::constructor(V, &[D, D, D, I], with_z).called(),
     Op::method("ST_X", &[VECTOR], D, |a, _| Ok(Vector::of(arg(a, 0)?)?.x.map_or(Value::Null, Value::Approx))),
-    Op::method("ST_X", &[VECTOR, D], VECTOR, |a, _| set(a, |v, x| v.x = Some(x))).called(),
+    Op::method("ST_X", &[VECTOR, D], VECTOR, |a, _| set(a, |v, x| v.x = Some(x), "§17.2.3 Description 4a")).called(),
     Op::method("ST_Y", &[VECTOR], D, |a, _| Ok(Vector::of(arg(a, 0)?)?.y.map_or(Value::Null, Value::Approx))),
-    Op::method("ST_Y", &[VECTOR, D], VECTOR, |a, _| set(a, |v, y| v.y = Some(y))).called(),
+    Op::method("ST_Y", &[VECTOR, D], VECTOR, |a, _| set(a, |v, y| v.y = Some(y), "§17.2.4 Description 4a")).called(),
     Op::method("ST_Z", &[VECTOR], D, |a, _| Ok(Vector::of(arg(a, 0)?)?.z.map_or(Value::Null, Value::Approx))),
     Op::method("ST_Z", &[VECTOR, D], VECTOR, set_z).called(),
     Op::method("ST_COORDINATES", &[VECTOR], Ty::DoubleArray(3), coordinates),
@@ -113,9 +113,9 @@ fn with_z(args: &[Value], _: Systems<'_>) -> Result<Value> {
 
 /// [§17.2.3, §17.2.4] ST_X(DOUBLE PRECISION) and ST_Y(DOUBLE PRECISION). A
 /// null coordinate is a null argument, and a null SELF gives null.
-fn set(args: &[Value], put: fn(&mut Vector, f64)) -> Result<Value> {
+fn set(args: &[Value], put: fn(&mut Vector, f64), clause: &str) -> Result<Value> {
     if arg(args, 1)?.is_null() {
-        return Err(null_argument("§17.2.3 Description 4a"));
+        return Err(null_argument(clause));
     }
     if arg(args, 0)?.is_null() {
         return Ok(Value::Null);

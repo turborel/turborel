@@ -28,7 +28,7 @@ pub fn truth(b: bool) -> Value {
 fn other(g: &Geom, rest: &[Value]) -> Result<Geom> {
     let h = Geom::from_value(rest.first().unwrap_or(&Value::Null))?;
     if !g.dims.has_z() || !h.dims.has_z() {
-        return Err(spatial(SqlState::SPATIAL_BOTH_GEOMETRIES_MUST_BE_3D, "§5.1.31 Description 3b", "both geometries must be 3D"));
+        return Err(spatial(SqlState::SPATIAL_BOTH_GEOMETRIES_MUST_BE_3D, "§5.1.32 Description 3b", "both geometries must be 3D"));
     }
     if g.srid != h.srid {
         return Err(spatial(

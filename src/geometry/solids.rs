@@ -285,6 +285,46 @@ impl SolidFunction {
     /// The arguments whose null value is an exception rather than a null
     /// result [§8.6.4 Description 4a, §9.2.3 Description 4a, §9.2.4
     /// Description 4a].
+    /// The rule a mutator's null argument breaks [§9.2.3 Description 4a,
+    /// §9.2.4 Description 4b, §8.6.4 Description 4a].
+    fn null_rule(self) -> &'static str {
+        match self {
+            Self::ExteriorShell => "§9.2.3 Description 4a",
+            Self::InteriorShells => "§9.2.4 Description 4b",
+            Self::Intersection
+            | Self::Union
+            | Self::Difference
+            | Self::SymDifference
+            | Self::Distance
+            | Self::Equals
+            | Self::Disjoint
+            | Self::Intersects
+            | Self::IsSimple
+            | Self::Boundary
+            | Self::LocateAlong
+            | Self::LocateBetween
+            | Self::Length
+            | Self::IsClosed
+            | Self::Is3DClosed
+            | Self::IsRing
+            | Self::DistanceToPt
+            | Self::PtAtDistance
+            | Self::Area
+            | Self::Perimeter
+            | Self::Centroid
+            | Self::PointOnSurf
+            | Self::IsShell
+            | Self::Slope
+            | Self::SurfaceArea
+            | Self::Volume
+            | Self::PointOnSolid
+            | Self::NumIntShells
+            | Self::InteriorShellN
+            | Self::MaxSideLength
+            | Self::Clip => "§8.6.4 Description 4a",
+        }
+    }
+
     fn checks_null(self, position: usize, count: usize) -> bool {
         let mutator = matches!(self, Self::ExteriorShell | Self::InteriorShells) && count == 2;
         position == 1 && (mutator || self == Self::MaxSideLength && count == 3)
@@ -402,11 +442,7 @@ impl ScalarFunction for SolidFunction {
             return Err(signature(spec.name));
         }
         if args.iter().enumerate().any(|(at, v)| v.is_null() && self.checks_null(at, args.len())) {
-            return Err(spatial(
-                SqlState::SPATIAL_NULL_ARGUMENT,
-                "§8.6.4 Description 4a",
-                &format!("an argument of {} is null", spec.name),
-            ));
+            return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, self.null_rule(), &format!("an argument of {} is null", spec.name)));
         }
         let [first, rest @ ..] = args else { return Err(signature(spec.name)) };
         if args.iter().any(Value::is_null) {
