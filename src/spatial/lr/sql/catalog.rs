@@ -254,8 +254,8 @@ mod tests {
     /// that was no ROW, were passed over.
     #[test]
     fn a_read_of_another_shape_is_corrupt() {
-        assert!(Read::of(None).unwrap().lrms.is_empty());
-        assert!(Read::of(Some(&Value::Null)).unwrap().elements.is_empty());
+        assert_eq!(Read::of(None).unwrap().lrms.len(), 0);
+        assert_eq!(Read::of(Some(&Value::Null)).unwrap().elements.len(), 0);
         let not_a_row = Value::Array(vec![super::super::args::int(1)].into());
         assert_eq!(Read::of(Some(&not_a_row)).unwrap_err().code, Code::Corrupt);
         assert_eq!(Read::of(Some(&super::super::args::int(1))).unwrap_err().code, Code::Corrupt);
@@ -267,8 +267,8 @@ mod tests {
     #[test]
     fn an_identifier_of_a_fraction_is_assigned() {
         let seven = Value::Exact(crate::value::Decimal::new(70, 1));
-        assert_eq!(integer(Some(&seven)).unwrap(), Some(7));
-        assert_eq!(integer(Some(&Value::Approx(7.0_f64))).unwrap(), Some(7));
+        assert_eq!(integer(Some(&seven)).unwrap(), Some(7_i32));
+        assert_eq!(integer(Some(&Value::Approx(7.0_f64))).unwrap(), Some(7_i32));
         assert_eq!(integer(Some(&Value::Null)).unwrap(), None);
         assert!(integer(Some(&Value::Char("x".into()))).is_err());
     }

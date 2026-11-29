@@ -376,7 +376,7 @@ mod tests {
             None
         }
 
-        fn spatial(&self) -> Option<&crate::catalog::SpatialCatalog> {
+        fn spatial(&self) -> Option<&SpatialCatalog> {
             None
         }
     }
