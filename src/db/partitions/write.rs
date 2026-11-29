@@ -6,7 +6,7 @@
 //! bound, and each of its ancestors' bounds, holds.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use super::BoundPartitionKey;
 use crate::catalog::{Catalog, MAX_PARTITION_DEPTH, PartitionBound, QualifiedName};
@@ -16,6 +16,7 @@ use crate::db::{State, StatementContext, set_columns};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::exec::Runner;
 use crate::storage::{Row, RowId};
+use crate::sync::lock;
 use crate::txn::{Again, Txn};
 
 /// How rows are routed among one partitioned table's partitions. It holds
@@ -57,7 +58,7 @@ impl State {
         }
         let routes = &self.strategies.routes;
         {
-            let held = routes.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let held = lock(&routes.0)?;
             if let Some((catalog, kept)) = held.as_ref()
                 && Arc::ptr_eq(catalog, &self.catalog)
                 && let Some(route) = kept.get(table)
@@ -77,7 +78,7 @@ impl State {
             }
         }
         let route = Arc::new(Route { key, partitions, default });
-        let mut held = routes.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock(&routes.0)?;
         if held.as_ref().is_none_or(|(catalog, _)| !Arc::ptr_eq(catalog, &self.catalog)) {
             *held = Some((Arc::clone(&self.catalog), HashMap::new()));
         }
