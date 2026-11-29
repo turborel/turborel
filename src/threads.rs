@@ -51,15 +51,22 @@ pub enum JobPolicy {
     Paused,
 }
 
+/// The words JOBS.POLICY takes.
+const AUTOMATIC: &str = "AUTOMATIC";
+/// See `AUTOMATIC`.
+const MANUAL: &str = "MANUAL";
+/// See `AUTOMATIC`.
+const PAUSED: &str = "PAUSED";
+
 impl JobPolicy {
     /// The words JOBS.POLICY takes, in the order of the policies.
-    pub const WORDS: [&'static str; 3] = ["AUTOMATIC", "MANUAL", "PAUSED"];
+    pub const WORDS: [&'static str; 3] = [AUTOMATIC, MANUAL, PAUSED];
 
     /// The policy `word` names, AUTOMATIC for any other.
     pub(crate) fn of(word: &str) -> JobPolicy {
-        if word.eq_ignore_ascii_case("MANUAL") {
+        if word.eq_ignore_ascii_case(MANUAL) {
             JobPolicy::Manual
-        } else if word.eq_ignore_ascii_case("PAUSED") {
+        } else if word.eq_ignore_ascii_case(PAUSED) {
             JobPolicy::Paused
         } else {
             JobPolicy::Automatic
@@ -69,9 +76,9 @@ impl JobPolicy {
     /// The word JOBS.POLICY takes for it.
     pub fn word(self) -> &'static str {
         match self {
-            JobPolicy::Automatic => "AUTOMATIC",
-            JobPolicy::Manual => "MANUAL",
-            JobPolicy::Paused => "PAUSED",
+            JobPolicy::Automatic => AUTOMATIC,
+            JobPolicy::Manual => MANUAL,
+            JobPolicy::Paused => PAUSED,
         }
     }
 }

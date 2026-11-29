@@ -165,9 +165,7 @@ impl Pool {
     pub(crate) fn running(&self) -> usize {
         board(&self.shared).threads.iter().filter(|t| t.is_some()).count()
     }
-}
 
-impl Pool {
     /// Ends every worker after its morsel and joins it, as its database
     /// closes with no statement running (RULES.md D55). They start again as
     /// a task next wants them, if the close fails.
