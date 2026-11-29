@@ -25,7 +25,7 @@ use crate::ast::{ColumnDefinition, ColumnGeneration, References, ReferentialActi
 use crate::binder::{Invoked, assignable, bind_generation, noting_generation};
 use crate::catalog::{ColumnDesc, Generated, Generation, GraphColumn, Horizon, Identity, QualifiedName, TableDesc};
 use crate::db::rule;
-use crate::error::{At, Result, SqlError};
+use crate::error::{At, Result};
 use crate::logical::expr_columns;
 use crate::value::DataType;
 
