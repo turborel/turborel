@@ -180,13 +180,13 @@ impl Analysis<'_> {
     fn signature(&mut self, f: &FunctionDecl) -> Result<Function> {
         let name = self.scope.name(&f.name, Unprefixed::Function)?;
         let Some(uri) = name.uri.as_deref() else {
-            return Err(error(ErrorCode::XQST0060, &format!("the function {} is declared in no namespace [XQuery §4.15]", f.name)));
+            return Err(error(ErrorCode::XQST0060, &format!("the function {} is declared in no namespace [XQuery §4.15]", display(&name))));
         };
         self.in_target(&name, "function")?;
         if RESERVED.contains(&uri) {
             return Err(error(
                 ErrorCode::XQST0045,
-                &format!("the function {} is declared in the reserved namespace {uri} [XQuery §4.15]", f.name),
+                &format!("the function {} is declared in the reserved namespace {uri} [XQuery §4.15]", display(&name)),
             ));
         }
         let arity = f.params.len();
