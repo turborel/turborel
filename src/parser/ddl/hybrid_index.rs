@@ -176,8 +176,7 @@ impl Parser {
         while !matches!(self.peek(), Tok::End | Tok::Delimiter(delim::COMMA | delim::RIGHT_PAREN)) {
             self.advance();
         }
-        let at = start;
-        Spec::parse(&self.text_from(start)).map(|spec| spec.written()).map_err(|e| SqlError { pos: Some(at), ..e })
+        Spec::parse(&self.text_from(start)).map(|spec| spec.written()).map_err(|e| SqlError { pos: Some(start), ..e })
     }
 
     /// The parameters of a VECTOR_IDX or TEXT_IDX string, read whole, each

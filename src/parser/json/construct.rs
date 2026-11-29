@@ -150,14 +150,12 @@ impl Parser {
             on_null = self.null_clause()?;
         }
         let returning = self.json_output()?;
-        let lone = <[JsonInput; 1]>::try_from(elements);
-        Ok(match lone {
-            Ok([JsonInput { value: ValueExpression::Subquery(query), format }]) => {
-                JsonConstructor::ArrayQuery { query, format, on_null, returning }
-            }
-            Ok([one]) => JsonConstructor::Array { elements: vec![one], on_null, returning },
-            Err(many) => JsonConstructor::Array { elements: many, on_null, returning },
-        })
+        if let [JsonInput { value: ValueExpression::Subquery(_), .. }] = elements.as_slice()
+            && let Some(JsonInput { value: ValueExpression::Subquery(query), format }) = elements.pop()
+        {
+            return Ok(JsonConstructor::ArrayQuery { query, format, on_null, returning });
+        }
+        Ok(JsonConstructor::Array { elements, on_null, returning })
     }
 
     /// [§10.11] `<JSON object aggregate constructor>` ::= JSON_OBJECTAGG (

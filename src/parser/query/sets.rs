@@ -54,11 +54,6 @@ impl Parser {
     pub(super) fn parenthesized_query(&mut self) -> Result<QueryExpression> {
         self.advance();
         let q = self.query_expression()?;
-        self.closed_query(q)
-    }
-
-    /// `q`, read in parentheses, and the ")" that closes them.
-    fn closed_query(&mut self, q: QueryExpression) -> Result<QueryExpression> {
         self.expect_delim(delim::RIGHT_PAREN)?;
         Ok(q)
     }
