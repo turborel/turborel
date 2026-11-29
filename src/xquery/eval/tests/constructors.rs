@@ -6,7 +6,8 @@ use super::super::super::testing::{code_of, run};
 /// §3.7.1.3] a direct element of attributes and content. Enclosed atomic
 /// values are a text a space apart, adjacent text is one, nodes are copied,
 /// a document node gives its children, and attributes of the content come
-/// before the rest.
+/// before the rest. The white space of an `xml:id`, tabs and line ends
+/// too, collapses to single spaces.
 #[test]
 fn direct_elements() {
     assert_eq!(run("<a>{1, 2, 3}</a>"), "<a>1 2 3</a>");
@@ -18,6 +19,8 @@ fn direct_elements() {
     assert_eq!(run("let $b := <b><c/></b> return (<a>{$b}</a>/b is $b, count(<a>{$b}</a>/b/c))"), "false 1");
     assert_eq!(run("<a x=' y\tz'/>/@x/string()"), " y z");
     assert_eq!(run("<a xml:id=' p  q '/>/@xml:id/string()"), "p q");
+    assert_eq!(run("<a xml:id='{\"p\t\nq \"}'/>/@xml:id/string()"), "p q");
+    assert_eq!(run("string(attribute xml:id {'\tp\r q'})"), "p q");
     assert_eq!(code_of("<a>{'x', attribute b {1}}</a>"), "err:XQTY0024");
     assert_eq!(code_of("<a b='1'>{attribute b {2}}</a>"), "err:XQDY0025");
     assert_eq!(code_of("<a p:b='1' q:b='2' xmlns:p='u' xmlns:q='u'/>"), "err:XQST0040");

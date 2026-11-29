@@ -19,7 +19,7 @@ use super::sequence::atomize;
 use super::{Evaluator, Focus, Frame, Seq};
 use crate::error::Result;
 use crate::xml::{
-    Annotation, Binding, Builder, Construction, Copying, ElementStart, Item, Kind, MAX_STORED, Node, QName, Specified, Tree, is_xml_id,
+    Annotation, Binding, Builder, Construction, Copying, ElementStart, Item, Kind, MAX_STORED, Node, QName, Specified, Tree, is_space, is_xml_id,
 };
 
 /// The one separator of adjacent atomic values made a text node or an
@@ -61,13 +61,14 @@ pub(super) fn joined(items: &[Item]) -> Result<String> {
     Ok(atomize(items)?.iter().map(|a| &*a.lexical).collect::<Vec<_>>().join(SEPARATOR))
 }
 
-/// `value` of an attribute named `xml:id`, its spaces collapsed [XQuery
-/// §3.7.1.1]. None is left at either end, and a run of them is one.
+/// `value` of an attribute named `xml:id`, its white space collapsed as
+/// `xs:ID`'s is [XQuery §3.7.1.1]. Each tab, carriage return and line feed
+/// is a space. None is left at either end, and a run of them is one.
 pub(super) fn id_value(name: &QName, value: String) -> String {
     if !is_xml_id(name) {
         return value;
     }
-    value.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    value.split(is_space).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 impl Evaluator<'_> {
