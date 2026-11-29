@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075-2:2023 §11.53 to §11.58] ALTER TYPE of a structured
-//! type: ADD and DROP ATTRIBUTE, each refused while a base table's column
-//! is of a type of its subtype family (RULES.md D81), and ADD and DROP of
-//! a method specification.
+//! [ISO/IEC 9075-2:2023 §11.53 to §11.58] ALTER TYPE of a user-defined
+//! type. It covers ADD and DROP ATTRIBUTE, each refused while a base
+//! table's column is of a type of its subtype family (RULES.md D81), and
+//! ADD and DROP of a method specification.
 
 use std::sync::Arc;
 
@@ -18,8 +18,8 @@ use crate::value::types::UdtName;
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.53] ALTER TYPE `a`, its names in schema
-    /// `schema` if it names none: the type's descriptor, and those of its
-    /// proper subtypes, changed \[GR1\].
+    /// `schema` if it names none. The type's descriptor, and those of its
+    /// proper subtypes, are changed \[GR1\].
     ///
     /// # Errors
     ///
@@ -93,8 +93,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.54] ADD ATTRIBUTE `def` to `desc`, of proper
-    /// subtypes `subs`: after its own, and inherited by each subtype after
-    /// what it inherits of `desc` [GR2 to GR4].
+    /// subtypes `subs`. It goes after its own, and each subtype inherits it
+    /// after what it inherits of `desc` [GR2 to GR4].
     fn add_attribute(&mut self, desc: &StructuredDesc, subs: &[StructuredDesc], def: &AttributeDefinition) -> Result<()> {
         self.family_unstored(desc, "§11.54 SR4")?;
         if let Some(s) = subs.iter().find(|s| s.attribute(&def.name).is_some()) {
@@ -120,9 +120,9 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.54 SR6, SR7] That no routine and no method
     /// specification of the family of `desc` would not be told apart from
-    /// the observer or mutator of the attribute `added`: one of its name,
-    /// of one parameter of a subtype or supertype of the type, or of two,
-    /// the second compatible with the attribute's type.
+    /// the observer or mutator of the attribute `added`. Such a one has its
+    /// name, and one parameter of a subtype or supertype of the type, or two
+    /// with the second compatible with the attribute's type.
     fn attribute_routines_free(&self, desc: &StructuredDesc, subs: &[StructuredDesc], added: &crate::catalog::AttributeDesc) -> Result<()> {
         let own = desc.data_type();
         let related = |t: &crate::value::DataType| is_subtype(&own, t) || is_subtype(t, &own);
@@ -147,8 +147,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.55] DROP ATTRIBUTE `name` RESTRICT of
-    /// `desc`, of proper subtypes `subs`: from it and each subtype, with its
-    /// observer and mutator [GR1 to GR4].
+    /// `desc`, of proper subtypes `subs`. It goes from it and each subtype,
+    /// with its observer and mutator [GR1 to GR4].
     fn drop_attribute(&mut self, desc: &StructuredDesc, subs: &[StructuredDesc], name: &str) -> Result<()> {
         let Some((_, a)) = desc.attribute(name).filter(|(_, a)| a.defined_by == desc.name) else {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.55 SR3] {name} is no attribute type {} defines itself", desc.name)));
@@ -193,8 +193,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.53 SR4, §11.56, §11.58] ALTER TYPE of the
-    /// distinct type `d`: an original method specification added or one
-    /// dropped; an attribute added or dropped, or an overriding method
+    /// distinct type `d`. An original method specification is added or one
+    /// dropped. An attribute added or dropped, or an overriding method
     /// specification added, is of a structured type alone \[SR4\].
     fn alter_distinct_type(&mut self, mut d: crate::catalog::UserTypeDesc, action: &AlterTypeAction) -> Result<()> {
         match action {

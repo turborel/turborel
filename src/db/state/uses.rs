@@ -10,9 +10,9 @@ use super::State;
 use crate::index::Uses;
 
 impl State {
-    /// Readies it to be published: what spills is encrypted while anything
-    /// is (RULES.md D48), and each index it has, and only those, has its
-    /// counts, those of an index an earlier snapshot had kept.
+    /// Readies it to be published. What spills is encrypted while anything
+    /// is (RULES.md D48). Each index it has, and only those, has its
+    /// counts, and those of an index an earlier snapshot had are kept.
     pub(crate) fn published(&mut self) {
         self.work.set_encodings(self.spill_encodings());
         let indexes = &self.indexes;

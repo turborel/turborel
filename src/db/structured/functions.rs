@@ -1,8 +1,8 @@
 //! What a routine dropped may be to a user-defined type [ISO/IEC
-//! 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4]: the ordering function of
-//! a type, a function of a transform group, or a cast function. RESTRICT
-//! drops none of them; CASCADE drops the ordering, the transform or the
-//! cast with it.
+//! 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4]. It may be the ordering
+//! function of a type, a function of a transform group, or a cast
+//! function. RESTRICT drops none of them. CASCADE drops the ordering, the
+//! transform or the cast with it.
 
 use super::super::ddl::Dropped;
 use super::super::{State, rule};
@@ -21,9 +21,10 @@ enum Use {
 }
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4] Of the routine
-    /// of specific name `specific`, dropped: with `cascade` each ordering,
-    /// transform and cast it is the function of, dropped with CASCADE.
+    /// [ISO/IEC 9075-2:2023 §11.62 SR4a, SR4d, GR2 to GR4] What goes with
+    /// the routine of specific name `specific` as it is dropped. With
+    /// `cascade` each ordering, transform and cast it is the function of is
+    /// dropped with CASCADE.
     ///
     /// # Errors
     ///

@@ -1,5 +1,6 @@
-//! Output lookahead keeps row order, bounded memory and the first error,
-//! and falls back without dropping a row when it cannot retain a batch.
+//! Unit tests of rows read ahead in groups. They keep their order, bounded
+//! memory and the first error, and fall back without dropping a row when a
+//! group cannot be held.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -7,14 +8,17 @@ use super::*;
 use crate::error::Code;
 use crate::value::{Decimal, Value};
 
+/// The row of `n` and a null.
 fn row(n: i32) -> Row {
     vec![Value::Exact(Decimal::new(i128::from(n), 0)), Value::Null]
 }
 
+/// `row`'s values as text.
 fn shown(row: &Row) -> Vec<String> {
     row.iter().map(ToString::to_string).collect()
 }
 
+/// `rows` as an input, and the count of those read from it.
 fn counted(rows: Vec<Result<Row>>) -> (RowIter, Arc<AtomicUsize>) {
     let count = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&count);
@@ -24,10 +28,10 @@ fn counted(rows: Vec<Result<Row>>) -> (RowIter, Arc<AtomicUsize>) {
     (Box::new(input), count)
 }
 
-/// Verifies: [DESIGN] D15, D38, D85: a spatial result reads no rows before
-/// its first fetch, gives its first row directly, then reads bounded
-/// groups. It preserves order and releases reservations on early close
-/// or exhaustion.
+/// Verifies: [DESIGN] RULES.md D15, D38, D85. A spatial result reads no rows
+/// before its first fetch, gives its first row directly, then reads bounded
+/// groups. It preserves order and releases reservations on early close or
+/// exhaustion.
 #[test]
 fn lookahead_is_lazy_bounded_and_releases_its_reservation() {
     let expected: Vec<_> = (0_i32..200_i32).map(row).collect();
@@ -50,10 +54,11 @@ fn lookahead_is_lazy_bounded_and_releases_its_reservation() {
     }
 }
 
-/// Verifies: [DESIGN] D38, D85: refused metadata, a row exceeding the
-/// work area and refused payload growth all retain every row exactly
-/// once. The first unbuffered row follows the reserved prefix, including
-/// variable-width and NULL values. Fallback adds no resource error.
+/// Verifies: [DESIGN] RULES.md D38, D85. A refused reservation of the
+/// headers, a row longer than the work area, and a refused growth of the
+/// values all keep every row exactly once. The first row not read ahead
+/// follows the group, of variable width and NULL values too. Falling back
+/// adds no resource error.
 #[test]
 fn lookahead_refusal_preserves_the_prefix_and_overflow_row() {
     let mut expected: Vec<_> = (0_i32..200_i32).map(row).collect();
@@ -73,9 +78,9 @@ fn lookahead_refusal_preserves_the_prefix_and_overflow_row() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D85: a storage error follows every preceding
-/// row, is returned once, and ends the stream without reading later rows.
-/// Errors at the first row, a group boundary and within a group agree.
+/// Verifies: [DESIGN] RULES.md D15, D85. A storage error follows every
+/// preceding row, is returned once, and ends the stream without reading later
+/// rows. Errors at the first row, a group boundary and within a group agree.
 #[test]
 fn lookahead_keeps_the_first_error_after_its_preceding_rows() {
     for at in [0_i32, 64_i32, 67_i32] {
@@ -97,10 +102,10 @@ fn lookahead_keeps_the_first_error_after_its_preceding_rows() {
     }
 }
 
-/// Verifies: [DESIGN] D44, D85: cancellation during lookahead fails the
-/// current fetch immediately, before it returns a buffered row. Later
-/// fetches still fail, even in a new cancellation window, rather than
-/// reporting successful end of data. No later input is consumed.
+/// Verifies: [DESIGN] RULES.md D44, D85. Cancellation during lookahead fails
+/// the current fetch immediately, before it returns a buffered row. Later
+/// fetches still fail, even in a new cancellation window, rather than reporting
+/// successful end of data. No later input is consumed.
 #[test]
 fn cancellation_during_lookahead_fails_this_fetch_and_every_later_fetch() {
     let budget = MemoryBudget::new(1 << 20);

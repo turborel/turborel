@@ -1,15 +1,15 @@
 //! \[EXTENSION\] A replica's database installing an export of the
-//! primary's (RULES.md D57, `Standby::import`): deposed or following, its
-//! service ended as it is opened again in place (`standby/reopen.rs`),
-//! then, in its directory, the data file, its side files, the plug-ins'
-//! files and the catalog's files removed, the export's files written where
-//! its manifest says and synced, and the export's image recorded in a new
-//! catalog file; the journal in `log/` is its replica's, kept. Opened
-//! again to follow, it recovers from the image alone, and holds the log
-//! through the record before the image's start. A crash meanwhile leaves a
-//! directory no checkpoint holds whole, which the replica's next start
-//! fetches the state again into: nothing of it is read before the catalog
-//! is, and the catalog is the last written.
+//! primary's (RULES.md D57, `Standby::import`). The database, deposed or
+//! following, ends its service as it is opened again in place
+//! (`standby/reopen.rs`). Its state files are removed (`clear_state_files`),
+//! the export's files are written where its manifest says and synced, and
+//! the export's image is recorded in a new catalog file. The journal in
+//! `log/` is its replica's, and is kept. Opened again to follow, it
+//! recovers from the image alone, and holds the log through the record
+//! before the image's start. A crash meanwhile leaves a directory no
+//! checkpoint holds whole, which the replica's next start fetches the
+//! state again into. Nothing of it is read before the catalog is, and the
+//! catalog is the last written.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -28,10 +28,10 @@ use crate::txn::Transactions;
 /// \[DESIGN\] The bytes read from an export's file at a time.
 const PIECE: usize = 1 << 20;
 
-/// Removes the files of `dir` that hold the database's state, the
-/// export's replacing them: the data file and its side files, the
-/// plug-ins', the catalog's and the mark of running; the log's and the
-/// lock stay.
+/// Removes the files of `dir` that hold the database's state, which the
+/// export's replace. These are the data file and its side files, the
+/// plug-ins', the catalog's, the loads' group segments and the mark of
+/// running. The log's and the lock stay.
 ///
 /// # Errors
 ///
@@ -40,7 +40,7 @@ pub(in crate::db) fn clear_state_files(fs: &dyn FileSystem, dir: &Path) -> Resul
     for path in walk(fs, dir)? {
         let within = path.strip_prefix(dir).unwrap_or(&path);
         let kind = FileKind::of(within);
-        // The mark of running too: of the state replaced, not the export's.
+        // The mark of running is of the state replaced too, not the export's.
         let replaced =
             matches!(kind, FileKind::Data | FileKind::Shadow | FileKind::Plugin | FileKind::Catalog | FileKind::Opened | FileKind::Groups);
         if replaced && within != Path::new(LOCK) {
@@ -55,7 +55,7 @@ pub(in crate::db) fn clear_state_files(fs: &dyn FileSystem, dir: &Path) -> Resul
 fn write_files(fs: &dyn FileSystem, dir: &Path, source: &mut dyn StateSource) -> Result<()> {
     let mut piece = vec![0; PIECE];
     for (index, file) in source.files().to_vec().iter().enumerate() {
-        // The records the export carries are the log's: the replica's
+        // The records the export carries are the log's. The replica's
         // driver holds them in its log before the export is installed.
         if FileKind::of(&file.within) == FileKind::Log {
             continue;
@@ -80,7 +80,7 @@ fn write_files(fs: &dyn FileSystem, dir: &Path, source: &mut dyn StateSource) ->
 }
 
 impl Database {
-    /// Installs `source`: see the module's documentation.
+    /// Installs `source`, as the module's documentation tells.
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
         let opening = self.opening()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files takes an export"))?;
         let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files takes an export"))?;

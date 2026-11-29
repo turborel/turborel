@@ -62,7 +62,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D106: a registered XQuery module's
+    /// Verifies: [EXTENSION] RULES.md D106. A registered XQuery module's
     /// descriptor stores its text and what it depends on, not its parse,
     /// which a catalog decoded makes again.
     #[test]
@@ -79,7 +79,7 @@ mod tests {
         assert!(catalog.xquery_modules().iter().all(|d| d.module.is_some()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D106: a catalog whose registered XQuery
+    /// Verifies: [DESIGN] RULES.md D106. A catalog whose registered XQuery
     /// module depends on one not registered, or whose text no longer
     /// parses, is damaged, SQLCODE -916.
     #[test]

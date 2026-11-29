@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §11.65, §11.66, §4.9.5] User-defined orderings:
-//! CREATE ORDERING, of one form and category across a subtype family,
-//! and DROP ORDERING, RESTRICT refused while a definition compares values
+//! [ISO/IEC 9075-2:2023 §11.65, §11.66, §4.9.5] User-defined orderings.
+//! CREATE ORDERING keeps one form and category across a subtype family.
+//! DROP ORDERING RESTRICT is refused while a definition compares values
 //! of the type.
 
 use std::sync::Arc;
@@ -23,16 +23,16 @@ const EQUALS_SUFFIX: &str = "_EQUALS";
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §4.9.5] The ordering of the comparison type of
-    /// the structured type `desc`: the first of its type precedence list
-    /// with one.
+    /// the structured type `desc`. It is the ordering of the first type of
+    /// its type precedence list that has one.
     pub(in crate::db) fn comparison_of(&self, desc: &StructuredDesc) -> Option<OrderingDesc> {
         let named = std::iter::once(desc.name.clone()).chain(desc.supertypes.iter().map(udt_qualified));
         named.into_iter().find_map(|t| self.catalog.ordering(&t).cloned())
     }
 
     /// [ISO/IEC 9075-2:2023 §11.65] CREATE ORDERING `o`, its names in schema
-    /// `schema` if it names none: the type's ordering form, category and
-    /// function [GR1 to GR4].
+    /// `schema` if it names none. It records the type's ordering form,
+    /// category and function [GR1 to GR4].
     ///
     /// # Errors
     ///
@@ -76,10 +76,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.65 SR3 to SR5, §4.9.5] That the ordering
-    /// `o` of `s` agrees with its subtype family's: of its direct
-    /// supertype's comparison form, and of MAP if that is MAP; RELATIVE and
-    /// STATE of a maximal supertype alone; and each proper subtype's own
-    /// ordering of its form.
+    /// `o` of `s` agrees with its subtype family's. It is of its direct
+    /// supertype's comparison form, and by MAP if that is by MAP. RELATIVE
+    /// and STATE are of a maximal supertype alone. Each proper subtype's own
+    /// ordering is of its form, by MAP.
     fn family_ordered(&self, s: &StructuredDesc, o: &OrderingDefinition) -> Result<()> {
         let map = matches!(o.category, Written::Map(_));
         let direct = s.supertype.as_ref().and_then(|t| self.catalog.structured_type(t));
@@ -114,10 +114,11 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.65 SR6a] The specific name of the STATE
-    /// ordering of the type `qn` of form `form`, `structured` if it is one:
-    /// of a structured type, EQUALS ONLY, no attribute of a user-defined type
-    /// of no comparison type; `sn` if written, in the type's schema, else
-    /// the type's name and `EQUALS_SUFFIX` (UV102), no routine's.
+    /// ordering of the type `qn` of form `form`, `structured` if it is one.
+    /// The ordering is of a structured type, EQUALS ONLY, and of no
+    /// attribute of a user-defined type of no comparison type. The name is
+    /// `sn` if written, in the type's schema, else the type's name and
+    /// `EQUALS_SUFFIX` (UV102). It is no routine's.
     fn state_ordering(
         &self,
         structured: Option<&StructuredDesc>,
@@ -159,9 +160,9 @@ impl State {
         self.catalog.orderings().iter().any(|o| o.function() == Some(name))
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.2.4] Whether `t` is UDT-NC-ordered: a
-    /// user-defined type of no comparison type, or holds one, at most
-    /// `MAX_TYPE_NESTING` deep.
+    /// [ISO/IEC 9075-2:2023 §4.2.4] Whether `t` is UDT-NC-ordered. It is if
+    /// it is a user-defined type of no comparison type, or holds one, at
+    /// most `MAX_TYPE_NESTING` deep.
     pub(in crate::db) fn nc_ordered(&self, t: &DataType, depth: usize) -> bool {
         if depth > MAX_TYPE_NESTING {
             return false;
@@ -195,9 +196,10 @@ impl State {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.66] Drops the ordering of `udt`: with
-    /// CASCADE, each routine, view, constraint, assertion and trigger that
-    /// compares its values [GR1 to GR6]; its form NONE again [GR7].
+    /// [ISO/IEC 9075-2:2023 §11.66] Drops the ordering of `udt`. With
+    /// CASCADE it drops each routine, view, constraint, assertion and
+    /// trigger that compares its values [GR1 to GR6]. Its form is NONE
+    /// again [GR7].
     ///
     /// # Errors
     ///
@@ -224,10 +226,11 @@ fn category_function(c: &OrderingCategory) -> Option<QualifiedName> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.65 SR6b, SR7, SR8] That `f` is a function the
-/// category `category` takes of the type `data_type` of form `form`:
-/// deterministic, modifying no SQL-data; RELATIVE's a regular function of
-/// two parameters of the type returning INTEGER; MAP's of one parameter of
-/// the type returning a predefined type, of FULL no large object one.
+/// category `category` takes of the type `data_type` of form `form`. It
+/// is deterministic and modifies no SQL-data. RELATIVE's is a regular
+/// function of two parameters of the type returning INTEGER. MAP's is of
+/// one parameter of the type and returns a predefined type, which of FULL
+/// is no large object one.
 fn ordering_function(f: &SqlRoutineDesc, category: &Written, (data_type, form): (&DataType, OrderingForm)) -> Result<()> {
     let refused = |why: &str| Err(rule(format!("[ISO/IEC 9075-2:2023 §11.65 {why}, as {} is not", f.name)));
     if !f.deterministic || f.access == DataAccess::Modifies {

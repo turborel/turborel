@@ -1,7 +1,7 @@
-//! \[DESIGN\] RULES.md D36: the settings (`settings.rs`) as the database and
-//! its sessions set, list and read them. A database setting is a definition:
-//! logged, outside any transaction, and replayed with the others
-//! (`db/recovery.rs`); but a node's, never logged (D57).
+//! \[DESIGN\] The settings (`settings.rs`) as the database and its sessions
+//! set, list and read them (RULES.md D36). A database setting is a
+//! definition. It is logged, outside any transaction, and replayed with the
+//! others (`db/recovery.rs`). A node's setting is never logged (D57).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ pub(super) use own::OwnValues;
 impl State {
     /// Refuses `value` of the setting `key` if it is STORAGE.CHECKSUM_KEY
     /// and names a key the checksum function cannot take (RULES.md D48),
-    /// of a database opened from its files: before it opens, the function
+    /// of a database opened from its files. Before it opens, the function
     /// is not yet the one recorded in them, and the opening refuses the key
     /// instead (`State::layout`).
     ///
@@ -55,9 +55,9 @@ impl State {
         self.define_as(name, value, true)
     }
 
-    /// \[DESIGN\] As `define_setting`, the value not logged: of a database
-    /// opened to follow, the settings given before it opened, which its
-    /// replica keeps, its log the group's (RULES.md D57).
+    /// \[DESIGN\] As `define_setting`, the value not logged. This serves a
+    /// database opened to follow, for the settings given before it opened,
+    /// which its replica keeps, as its log is the group's (RULES.md D57).
     pub(super) fn define_unlogged(&mut self, name: &str, value: Option<&Value>) -> Result<()> {
         self.define_as(name, value, false)
     }
@@ -109,9 +109,9 @@ impl State {
         }
         let was = self.set_value_of(&canonical);
         self.settings.set(&canonical, value.as_ref())?;
-        // A node's value is the node's alone: never logged (RULES.md D57).
-        // [DESIGN] RULES.md D1164: nor a value as it was, as the settings
-        // a database is started with are given again at each start.
+        // A node's value is the node's alone, so never logged (RULES.md
+        // D57). [DESIGN] Nor is a value as it was, as the settings a
+        // database is started with are given again at each start (D1164).
         if definition_is_node || !logged || self.set_value_of(&canonical) == was {
             return Ok(());
         }
@@ -181,10 +181,10 @@ impl Database {
 
     /// \[DESIGN\] Sets the database's value of the setting `name`, in any
     /// case, for statements that begin from now on, or transactions, as
-    /// the setting says; kept with the definitions, so it holds when the
-    /// database is opened again. A node's setting (`Definition::node`) is
-    /// kept nowhere: its value lasts while the database runs (RULES.md
-    /// D57).
+    /// the setting says. It is kept with the definitions, so it holds when
+    /// the database is opened again. A node's setting (`Definition::node`)
+    /// is kept nowhere, so its value lasts while the database runs
+    /// (RULES.md D57).
     ///
     /// # Errors
     ///
@@ -200,12 +200,12 @@ impl Database {
     }
 
     /// Gives the settings as they are now published to what reads them
-    /// held: the memory budget its limit, MEMORY.BUDGET_BYTES's; the files
-    /// their limit; the log its durability, LOG.DURABILITY's
-    /// (`Log::set_durability`); the pages of a database in memory their
-    /// pool's size, STORAGE.POOL_BYTES', and once their pool is made, the
-    /// size it was made of as the one started with; and each plug-in the
-    /// database's values (`configure_plugins`).
+    /// held. The memory budget takes MEMORY.BUDGET_BYTES, the files their
+    /// limit, and the log LOG.DURABILITY (`Log::set_durability`). The pages
+    /// of a database in memory take STORAGE.POOL_BYTES as their pool's
+    /// size, and once the pool is made, its size is recorded as the one
+    /// started with. Each extension and plug-in is told the database's
+    /// values (`configure_plugins`).
     ///
     /// # Errors
     ///
@@ -229,8 +229,9 @@ impl Database {
         self.configure_plugins()
     }
 
-    /// Tells its log, if it has one, LOG.DURABILITY (`Log::set_durability`):
-    /// from a snapshot, no lock held, as the log is a plug-in (R-ERR-4).
+    /// Tells its log, if it has one, LOG.DURABILITY (`Log::set_durability`).
+    /// It reads a snapshot and holds no lock, as the log is a plug-in
+    /// (R-ERR-4).
     ///
     /// # Errors
     ///
@@ -244,12 +245,12 @@ impl Database {
     }
 
     /// \[DESIGN\] Tells its files, if it is kept in a directory, the formats
-    /// its settings say now (RULES.md D48): the pipeline STORAGE.ENCODINGS
-    /// names and the checksum's key STORAGE.CHECKSUM_KEY names, which the
-    /// data file's pages, the log's next segment, the catalog's next file
-    /// and the shadows' next side files take from then on; and asks for
-    /// the sweep writing the data file's other pages again (`db/rekey.rs`)
-    /// if it is behind them.
+    /// its settings say now (RULES.md D48). These are the pipeline
+    /// STORAGE.ENCODINGS names and the checksum's key STORAGE.CHECKSUM_KEY
+    /// names. The data file's pages, the log's next segment, the catalog's
+    /// next file and the shadows' next side files take them from then on.
+    /// If the data file's other pages are behind them, it asks for the
+    /// sweep that writes them again (`db/rekey.rs`).
     ///
     /// # Errors
     ///
@@ -267,8 +268,8 @@ impl Database {
     }
 
     /// \[DESIGN\] Records the database's values of the settings `names`,
-    /// taken as what reads them starts, as those it started with: a
-    /// server's, as it starts listening. INFORMATION_SCHEMA.SETTINGS shows
+    /// taken as what reads them starts, as those it started with. A server
+    /// does so as it starts listening. INFORMATION_SCHEMA.SETTINGS shows
     /// a value set apart from the one started with as waiting for a restart
     /// (RULES.md D36). Each plug-in is then told the values, so one that
     /// keeps a setting as its reader started (`Settings::started_with`), as
@@ -287,9 +288,9 @@ impl Database {
 
     /// \[EXTENSION\] Notes the file at `path`, which the database does not
     /// open, but shows in INFORMATION_SCHEMA.FILES as KIND SERVER until the
-    /// note is dropped: a server's own, as its diagnostics log (RULES.md
-    /// D56). Whether it is open, and its reads and writes, are as the note
-    /// is told; it is not under FILES.MAX_OPEN.
+    /// note is dropped. It is a server's own, as its diagnostics log
+    /// (RULES.md D56). Whether it is open, and its reads and writes, are as
+    /// the note is told. It is not under FILES.MAX_OPEN.
     ///
     /// # Errors
     ///
@@ -344,8 +345,8 @@ impl Database {
     }
 
     /// \[DESIGN\] Declares a setting of what serves the database, as a
-    /// server's (RULES.md D42); a plug-in registered declares its own as it
-    /// is registered (`Configurable`). A value the database was given for
+    /// server's (RULES.md D42). A plug-in declares its own as it is
+    /// registered (`Configurable`). A value the database was given for
     /// it before, as it was opened again, is its value.
     ///
     /// # Errors
@@ -361,7 +362,7 @@ impl Database {
 
     /// \[DESIGN\] Makes `value` the default of the setting `name` while the
     /// database runs, kept nowhere, as a server serving it gives a setting
-    /// a default of its own (RULES.md D36): a value set stands, and one set
+    /// a default of its own (RULES.md D36). A value set stands, and one set
     /// to its default takes this.
     ///
     /// # Errors
@@ -377,9 +378,9 @@ impl Database {
     }
 
     /// \[EXTENSION\] Declares `option`, an option of every table, for the
-    /// plug-in `by`: an index method's, or any other's (RULES.md D41). Set
-    /// and changed as an engine's options are, it takes effect for the
-    /// statements that begin after; one that needs a rebuild makes the
+    /// plug-in `by`, an index method or any other (RULES.md D41). Set and
+    /// changed as an engine's options are, it takes effect for the
+    /// statements that begin after. One that needs a rebuild makes the
     /// table and its indexes anew (`IndexMethod::create_on`), and one that
     /// does not tells them (`TableStorage::reconfigure`,
     /// `Index::reconfigure`). A table's value of it given before, as the
@@ -421,11 +422,12 @@ impl Database {
 
     /// \[EXTENSION\] Declares `option`, an option of every index, of any
     /// method, for the plug-in `by` (RULES.md D41), as
-    /// `declare_table_option` does one of every table: set by `CREATE INDEX
-    /// ... WITH (...)` and changed by ALTER INDEX, if it changes in place,
-    /// the index told (`Index::reconfigure`); its method reads it in the
-    /// index's descriptor (`IndexMethod::create_on`). An index's value of it
-    /// given before, as the database was opened again, is its value.
+    /// `declare_table_option` does one of every table. It is set by `CREATE
+    /// INDEX ... WITH (...)` and changed by ALTER INDEX. If it changes in
+    /// place, the index is told (`Index::reconfigure`). Its method reads it
+    /// in the index's descriptor (`IndexMethod::create_on`). An index's
+    /// value of it given before, as the database was opened again, is its
+    /// value.
     ///
     /// # Errors
     ///
@@ -512,8 +514,8 @@ impl Session {
         self.own.borrow_mut().set(&st.settings, name, None)
     }
 
-    /// \[DESIGN\] The value of the setting `name` this session sees: its
-    /// own, or the database's.
+    /// \[DESIGN\] The value of the setting `name` this session sees, its
+    /// own or the database's.
     ///
     /// # Errors
     ///
@@ -535,10 +537,10 @@ impl Session {
     }
 
     /// What `bind` gives, given the context of a statement of this session
-    /// against `st` with `params`: the top cell of its authorization stack,
-    /// whose privileges it binds with [ISO/IEC 9075-2:2023 §4.42.1.2], its
-    /// SQL-session user identifier, and its own settings, which the system
-    /// tables show.
+    /// against `st` with `params`. The context holds the top cell of its
+    /// authorization stack, whose privileges it binds with [ISO/IEC
+    /// 9075-2:2023 §4.42.1.2], its SQL-session user identifier, and its own
+    /// settings, which the system tables show.
     ///
     /// # Errors
     ///

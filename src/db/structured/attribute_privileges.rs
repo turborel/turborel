@@ -22,8 +22,9 @@ enum Which {
     Mutator,
 }
 
-/// The routine of an attribute a GRANT or REVOKE designates: the type
-/// that defines the attribute, the attribute's position and which.
+/// The routine of an attribute a GRANT or REVOKE designates. It is given
+/// by the type that defines the attribute, the attribute's position and
+/// which of its routines it is.
 type Designated = (StructuredDesc, usize, Which);
 
 /// The routine `which` of the attribute at `at` of `desc`, to change.
@@ -41,15 +42,15 @@ fn grants_of(desc: &StructuredDesc, (at, which): (usize, Which)) -> &[UsageDesc]
 impl State {
     /// [ISO/IEC 9075-2:2023 §10.6 SR1, SR3b, SR3c] The observer or mutator
     /// of an attribute that a GRANT or REVOKE of EXECUTE designates, its
-    /// names in schema `schema`, its types named as `auth` may: by its
-    /// specific name, or as an instance METHOD of the attribute's name FOR
-    /// `udt`, the type that defines it, of no parameter or of the
-    /// attribute's type. None if it designates none.
+    /// names in schema `schema`, its types named as `auth` may. It is
+    /// designated by its specific name, or as an instance METHOD of the
+    /// attribute's name FOR `udt`, the type that defines it, of no parameter
+    /// or of the attribute's type. None if it designates none.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if both are designated, METHOD written with no
-    /// `<data type list>`; as naming a type in the list does.
+    /// SQLCODE -103 if both are designated, as METHOD written with no
+    /// `<data type list>` is; as naming a type in the list does.
     fn attribute_routine_designated(
         &self,
         (auth, schema): (&str, &str),
@@ -93,8 +94,8 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §12.2] GRANT EXECUTE `p` by `auth` on the
     /// observer or mutator of an attribute, its names in schema `schema`,
-    /// if it designates one: granted if `auth` holds it grantably, else a
-    /// warning \[GR9\].
+    /// if it designates one. It is granted if `auth` holds it grantably,
+    /// else it gives a warning \[GR9\].
     ///
     /// # Errors
     ///
@@ -146,10 +147,10 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §12.7] REVOKE EXECUTE `r` by `auth` on the
     /// observer or mutator of an attribute, its names in schema `schema`,
-    /// if it designates one: the grants it names, or their grant option,
-    /// gone, and each grant whose grantor holds it grantably no more [GR9];
-    /// with CASCADE, the views, constraints, triggers and routines that
-    /// needed it gone too.
+    /// if it designates one. The grants it names, or their grant option,
+    /// go, and so does each grant whose grantor holds it grantably no more
+    /// [GR9]. With CASCADE the views, constraints, triggers and routines
+    /// that needed it go too.
     ///
     /// # Errors
     ///
@@ -229,7 +230,7 @@ impl State {
                 routine.execute.retain(|u| !named(u));
             }
         }
-        // [GR9] each pass takes one grant at least, so there are no more
+        // [GR9] Each pass takes one grant at least, so there are no more
         // passes than grants.
         for _ in 0..before.len() {
             let kept = grants_of(&desc, (at, which)).to_vec();

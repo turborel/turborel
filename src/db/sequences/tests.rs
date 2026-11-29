@@ -1,4 +1,4 @@
-// Unit tests: the defaults, bounds and representable values §9.36 and
+// Unit tests of the defaults, bounds and representable values §9.36 and
 // §9.37 give (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
@@ -87,7 +87,7 @@ fn a_start_within_the_bounds_9_36() {
     assert_eq!([within(2), within(3), within(9), within(10)], [false, true, true, false]);
 }
 
-/// Verifies: [DESIGN] RULES.md D62: a statement's epochs are given anew,
+/// Verifies: [DESIGN] RULES.md D62. A statement's epochs are given anew,
 /// each after the last; a record's are those it logged, in order, and one
 /// too few is refused (SQLCODE -910); either way the counters move past
 /// each, and the epochs taken are given to log.

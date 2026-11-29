@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §11.59] DROP TYPE of a structured type: what
-//! RESTRICT refuses beyond what a distinct type's drop does
+//! [ISO/IEC 9075-2:2023 §11.59] DROP TYPE of a structured type. This is
+//! what RESTRICT refuses beyond what a distinct type's drop does
 //! (`user_types/uses.rs`), and the typed tables CASCADE takes.
 
 use super::super::ddl::Dropped;
@@ -11,10 +11,10 @@ use crate::error::Result;
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.59 SR4a, SR4c to SR4e, SR4f iv, SR4f v]
     /// That nothing but what binds without it references the structured
-    /// type `d`, with RESTRICT: it has no proper subtype, no typed table or
-    /// view is of it, it has no transform group, no cast is from or to it,
-    /// no other type's attribute and no column is of a reference type of
-    /// it.
+    /// type `d`, as RESTRICT needs. It has no proper subtype, no typed table
+    /// or view is of it, and it has no transform group. No cast, no other
+    /// type's attribute and no column names it, as itself or through a
+    /// reference type.
     ///
     /// # Errors
     ///
@@ -74,7 +74,7 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.59 GR7, §12.7 GR12] The typed tables and
     /// views of the types `types`, dropped with CASCADE, as revoking USAGE
-    /// on their type takes them, those a drop before took gone already.
+    /// on their type takes them. Those a drop before took are gone already.
     ///
     /// # Errors
     ///

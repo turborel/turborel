@@ -8,11 +8,12 @@
 //! raises it, and so is one read direct. A plan that sorts or groups
 //! reads every row before it gives one, and so does its direct read. Any
 //! other gives its rows as they are fetched, so a cursor closed early
-//! reads few: its range is read direct only while it is short, no more
-//! than `MOST_AHEAD` rows, and a longer one is left to the executor, which
-//! reads it as it is fetched, as are the plan's ranges after it. A plan that cannot raise fails only as its
-//! range is read, at the first fetch, so one whose direct read fails is
-//! left to the executor too, which fails there.
+//! reads few. Its range is read direct only while it is short, no more
+//! than `MOST_AHEAD` rows. A longer one is left to the executor, which
+//! reads it as it is fetched, and so are the plan's ranges after it. A
+//! plan that cannot raise fails only as its range is read, at the first
+//! fetch. So one whose direct read fails is left to the executor too,
+//! which fails there.
 //!
 //! Rows read at OPEN are those a settled cursor holds (`Stream::settle`),
 //! so a change its transaction makes after is not seen, as before.
@@ -28,15 +29,15 @@ use crate::storage::Row;
 use crate::txn::Txn;
 
 /// \[DESIGN\] The most rows of a range that gives its rows as they are
-/// fetched read ahead as its cursor opens: the rows of a few leaves of an
-/// index, which a cursor fetched to its end reads anyway, and little
-/// beside the descent of one closed early. A longer range is read by the
-/// executor, as it is fetched.
+/// fetched read ahead as its cursor opens. They are the rows of a few
+/// leaves of an index, which a cursor fetched to its end reads anyway, and
+/// little beside the descent of one closed early. A longer range is read
+/// by the executor, as it is fetched.
 const MOST_AHEAD: usize = 128;
 
 /// The rows of `kept` read direct for the transaction `tx`, with the
-/// values `slots`, the tables `reads` locked first: none if it is no
-/// direct range read, or is left to the executor.
+/// values `slots`, the tables `reads` locked first. There are none if it
+/// is no direct range read, or is left to the executor.
 ///
 /// # Errors
 ///

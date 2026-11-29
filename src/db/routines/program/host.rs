@@ -5,7 +5,7 @@
 //! the state and transaction of the statement that runs it. An SQL
 //! control statement NOT ATOMIC run directly holds its own instead, as it
 //! may end its transaction by COMMIT or ROLLBACK [ISO/IEC 9075-4:2006
-//! draft §4.10.4; ISO/IEC 9075-2:2023 §17.7, §17.8]: the statements after
+//! draft §4.10.4; ISO/IEC 9075-2:2023 §17.7, §17.8]. The statements after
 //! that one run in a new transaction, begun as the first of them needs
 //! one. Its state is taken anew after a transaction ends and after a
 //! statement that changes a definition, so a statement sees what the
@@ -30,11 +30,11 @@ use crate::value::datetime::show_in;
 
 /// Where the statements of a program run.
 enum Context<'c> {
-    /// In the statement that runs it: a CALL, a trigger's, or one that
-    /// invokes a function.
+    /// In the statement that runs it, which is a CALL, a trigger's
+    /// statement, or one that invokes a function.
     Within(StatementContext<'c>),
-    /// Of an SQL control statement run directly: the state as it is now,
-    /// and the transaction, while one is active.
+    /// Of an SQL control statement run directly. It holds the state as it
+    /// is now, and the transaction while one is active.
     Own { st: Arc<State>, tx: RefCell<Option<Arc<Txn>>> },
 }
 
@@ -48,8 +48,8 @@ pub(super) struct SessionHost<'s, 'c> {
 }
 
 impl<'s, 'c> SessionHost<'s, 'c> {
-    /// The host of a program `session` runs within the statement in `cx`:
-    /// of a procedure's body, the program `kept` keeps, if given.
+    /// The host of a program `session` runs within the statement in `cx`.
+    /// Of a procedure's body, it runs the program `kept` keeps, if given.
     pub(super) fn within(session: &'s Session, cx: StatementContext<'c>, kept: Option<&'s KeptProgram>) -> SessionHost<'s, 'c> {
         SessionHost { session, context: Context::Within(cx), kept }
     }
@@ -61,8 +61,8 @@ impl<'s, 'c> SessionHost<'s, 'c> {
         SessionHost { session, context: Context::Own { st: Arc::clone(cx.st), tx }, kept: None }
     }
 
-    /// `f` run in the context the program's statements run in now: in a
-    /// transaction begun, if the last one ended.
+    /// `f` run in the context the program's statements run in now. If the
+    /// last transaction ended, a new one is begun for it.
     fn with<T>(&self, f: impl FnOnce(StatementContext<'_>) -> Result<T>) -> Result<T> {
         match &self.context {
             Context::Within(cx) => f(*cx),
@@ -80,11 +80,11 @@ impl<'s, 'c> SessionHost<'s, 'c> {
         }
     }
 
-    /// \[DESIGN\] RULES.md D454: reading at a snapshot for each statement,
-    /// a statement of a procedure's body, or of a control statement run
-    /// directly, reads at one taken as it begins, as a statement the
-    /// session runs does, unless a cursor is open. A function's or a
-    /// triggered action's reads at the snapshot of the statement that runs
+    /// \[DESIGN\] Under a snapshot for each statement, a statement of a
+    /// procedure's body, or of a control statement run directly, reads at
+    /// one taken as it begins, as a statement the session runs does,
+    /// unless a cursor is open (RULES.md D454). A function's or a triggered
+    /// action's statement reads at the snapshot of the statement that runs
     /// it, which is still reading.
     pub(super) fn fresh(&self, tx: &Txn) -> Result<()> {
         if self.session.nesting.savepoints.borrow().in_statement() {
@@ -102,8 +102,8 @@ impl<'s, 'c> SessionHost<'s, 'c> {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.7, §17.8] COMMIT if `commit`, else
-    /// ROLLBACK: the transaction ended, none active until a statement
-    /// after begins one.
+    /// ROLLBACK. The transaction ends, and none is active until a later
+    /// statement begins one.
     fn end_transaction(&mut self, commit: bool) -> Result<Completion> {
         let Context::Own { st, tx } = &self.context else {
             return Err(SqlError::new(crate::error::Code::Api, "[DESIGN] only a control statement run directly ends its transaction"));
@@ -116,11 +116,11 @@ impl<'s, 'c> SessionHost<'s, 'c> {
 }
 
 impl SessionHost<'_, '_> {
-    /// [ISO/IEC 9075-2:2023 §17.5, §17.6, §17.8] The savepoint's statement
-    /// `s` of an SQL control statement run directly: SAVEPOINT in a
-    /// transaction begun if none is active, which RELEASE and ROLLBACK TO
-    /// need; its state taken anew after, as ROLLBACK TO may cancel changes
-    /// of definitions.
+    /// [ISO/IEC 9075-2:2023 §17.5, §17.6, §17.8] The savepoint statement
+    /// `s` of an SQL control statement run directly. SAVEPOINT begins a
+    /// transaction if none is active. RELEASE and ROLLBACK TO need an
+    /// active one. The state is taken anew after, as ROLLBACK TO may
+    /// cancel changes of definitions.
     fn savepoint(&mut self, s: &SavepointStatement) -> Result<Completion> {
         let active = match &self.context {
             Context::Own { tx, .. } => tx.borrow().is_some(),
@@ -271,6 +271,8 @@ impl Host for SessionHost<'_, '_> {
             return;
         }
         let outcome = outcome.as_ref().map(|c| *c).map_err(SqlError::clone);
+        // `diagnosed` hands back the outcome it is given, a copy of the
+        // step's own, which the executor already holds.
         let _ = self.session.diagnosed(outcome, |done| done.sqlstate());
     }
 
@@ -297,9 +299,9 @@ impl Host for SessionHost<'_, '_> {
 }
 
 /// Whether `stmt`, a statement of a program kept, keeps its plan as a
-/// prepared statement does: an INSERT, a searched UPDATE or DELETE, or
-/// the one of these a SELECT ... INTO reads as its delta table (RULES.md
-/// D792).
+/// prepared statement does. That is so of an INSERT, a searched UPDATE or
+/// DELETE, or the one of these a SELECT ... INTO reads as its delta table
+/// (RULES.md D792).
 fn keeps_plan(stmt: &SqlStatement) -> bool {
     changes_kept(delta_change(stmt).unwrap_or(stmt))
 }

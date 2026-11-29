@@ -1,7 +1,7 @@
 //! \[DESIGN\] A session's own values of the settings (RULES.md D36), and
-//! the state its calls run against with them over the database's: made
-//! once, and kept while neither the published state nor its values
-//! change, so a session that set one pays no copy of the state per
+//! the state its calls run against with them over the database's. That
+//! state is made once, and kept while neither the published state nor its
+//! values change, so a session that set one pays no copy of the state per
 //! statement.
 
 use std::ops::{Deref, DerefMut};
@@ -11,8 +11,9 @@ use super::super::{Session, State};
 use crate::settings::Own;
 
 /// Its own values, and the state overlaid with them, if made since they
-/// last changed: with the published state it was made of, held weakly, so
-/// a state published since is told apart however its memory is reused.
+/// last changed. The published state it was made of is held weakly, which
+/// keeps its memory from being reused, so a state published since is told
+/// apart.
 #[derive(Default)]
 pub(in crate::db) struct OwnValues {
     values: Own,
@@ -43,9 +44,9 @@ fn overlay(st: &State, own: &Own) -> Arc<State> {
 
 impl Session {
     /// `st`, its settings this session's own over the database's, so its
-    /// statements read them where they read the database's (RULES.md D36):
-    /// a copy, made only if it set one, never published, and kept for its
-    /// next statements while `st` and its values stay.
+    /// statements read them where they read the database's (RULES.md D36).
+    /// It is a copy, made only if it set one, never published, and kept for
+    /// its next statements while `st` and its values stay.
     pub(in crate::db) fn with_own(&self, st: Arc<State>) -> Arc<State> {
         let Ok(mut own) = self.own.try_borrow_mut() else { return overlay(&st, &self.own.borrow()) };
         if own.is_empty() {

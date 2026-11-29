@@ -1,12 +1,12 @@
 //! \[EXTENSION\] A table's encodings, as the database applies them (RULES.md
-//! D41, D48): its option ENCODINGS, the database's own, of every table of
-//! any engine. Its rows' log records are sealed through them
+//! D41, D48). They are its option ENCODINGS, the database's own, of every
+//! table of any engine. Its rows' log records are sealed through them
 //! (`log/sealed.rs`), and an engine that seals its storage
-//! (`StorageEngine::seals`) seals its rows too; a table of an engine that
+//! (`StorageEngine::seals`) seals its rows too. A table of an engine that
 //! does not cannot name any.
 //!
 //! An encryption hides a table's rows, but an index's keys stay in order,
-//! in the clear: so a table whose encodings are confidential may have an
+//! in the clear. So a table whose encodings are confidential may have an
 //! index only where the database's files are encrypted too
 //! (STORAGE.ENCODINGS), or kept nowhere.
 
@@ -29,7 +29,7 @@ fn refused(message: &str) -> SqlError {
 
 impl State {
     /// The pipeline the table `desc` describes passes its rows through, if
-    /// it names any: made once for each list of names.
+    /// it names any. One is made once for each list of names.
     ///
     /// # Errors
     ///
@@ -60,14 +60,14 @@ impl State {
         }
     }
 
-    /// The encodings spill areas' files pass through
-    /// (`TempFiles::pipeline`): those SPILL.ENCODINGS names, as a
-    /// compression; then, unless one of those is confidential already, the
-    /// first confidential encoding the database's files or a table use,
-    /// with no argument, its ephemeral key; none if neither. If the two
-    /// make too many stages, or the encodings named cannot be had, the
-    /// encryption alone: what spills is never left in the clear for a
-    /// compression's sake.
+    /// The encodings spill areas' files pass through (`TempFiles::pipeline`).
+    /// Those SPILL.ENCODINGS names come first, as a compression. Then,
+    /// unless one of those is confidential already, comes the first
+    /// confidential encoding the database's files or a table use, with its
+    /// ephemeral key. If the two make too many stages, the encryption is
+    /// used alone, so what spills is never left in the clear for a
+    /// compression's sake. A SPILL.ENCODINGS that cannot be had counts as
+    /// naming none.
     pub(crate) fn spill_encodings(&self) -> Pipeline {
         let named = self.encodings.named(self.settings.word(SPILL_ENCODINGS)).unwrap_or_default();
         let encryption = if named.confidential() { None } else { self.spill_encryption() };
@@ -77,7 +77,7 @@ impl State {
     }
 
     /// The first confidential encoding the database's files or a table
-    /// use, unbound: with its ephemeral key.
+    /// use, unbound, so with its ephemeral key.
     fn spill_encryption(&self) -> Option<Arc<dyn Encoding>> {
         let files = self.created.then(|| self.layout(&self.settings).ok()).flatten().map(|l| l.formats.pipeline);
         let tables: Vec<Arc<Pipeline>> = self.catalog.tables().into_iter().filter_map(|t| self.seal_of_desc(t).ok().flatten()).collect();
@@ -85,8 +85,8 @@ impl State {
         used.and_then(|id| self.encodings.all().ok()?.into_iter().find(|e| e.id() == id))
     }
 
-    /// Whether the database's files are encrypted, or kept nowhere: where
-    /// an index of an encrypted table may be.
+    /// Whether the database's files are encrypted, or kept nowhere. Only
+    /// then may an encrypted table have an index.
     fn files_hidden(&self) -> Result<bool> {
         if !self.created {
             return Ok(true);
@@ -116,7 +116,7 @@ impl State {
     }
 
     /// Refuses an index of `desc` if its encodings are confidential and
-    /// the database's files are not encrypted: its keys would be in the
+    /// the database's files are not encrypted, as its keys would be in the
     /// clear.
     ///
     /// # Errors

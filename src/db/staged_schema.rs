@@ -1,8 +1,9 @@
 //! A `<schema definition>` a session runs [ISO/IEC 9075:1992 §11.1], made
-//! in its transaction [§20.1 GR6b ii, iii]: staged as the transaction's
-//! other definitions are (`db/ddl.rs`), published as it commits, undone if
-//! it rolls back. The schema's name is held exclusively until then, so no
-//! other transaction makes a schema of the name, or anything in it.
+//! in its transaction [§20.1 GR6b ii, iii]. It is staged as the
+//! transaction's other definitions are (`db/ddl.rs`), published as it
+//! commits, and undone if it rolls back. The schema's name is held
+//! exclusively until then, so no other transaction makes a schema of the
+//! name, or anything in it.
 
 use std::sync::Arc;
 
@@ -33,9 +34,9 @@ impl Session {
         self.db.noted(staged.map_err(|e| st.fail_statement(&tx, &e).err().unwrap_or(e)))
     }
 
-    /// Stages `sql`, of the schema `name`, in `tx`: made on the definitions
-    /// published once its name is held, with those `tx` staged before; its
-    /// assertions checked [§11.34 GR2].
+    /// Stages `sql`, of the schema `name`, in `tx`. It is made on the
+    /// definitions published once its name is held, with those `tx` staged
+    /// before, and its assertions are checked [§11.34 GR2].
     pub(in crate::db) fn stage_schema(&self, st: &Arc<State>, tx: &Txn, sql: &str, name: &str) -> Result<Completion> {
         // Its own texts read again as the session read it (RULES.md D74).
         let _calls = Parser::refusing_calls(sql, st.settings.is_on(FUNCTION_CALLS));
@@ -74,8 +75,9 @@ impl Database {
     /// database's SESSION.TIME_ZONE [§5.3 SR18].
     pub(super) fn schema_of(&self, sql: &str, (implicit, zone): (Option<&str>, Option<i16>)) -> Result<Completion> {
         let current = self.snapshot()?;
-        // Its name held, as a session's is (`db/staged_schema.rs`), taken
-        // before the gate is entered, so a wait for it never holds the gate.
+        // Its name is held, as a session's is (`Session::stage_schema`), and
+        // taken before the gate is entered, so a wait for it never holds the
+        // gate.
         let name = Parser::new(sql)?.in_catalog(&current.catalog_name()).schema()?.name;
         let holder = current.begin();
         // Its own texts read again as the database's value reads it (RULES.md D74).
@@ -110,10 +112,10 @@ impl Database {
 
 impl State {
     /// Makes the `<schema definition>` `sql` again, as `owner` made it, run
-    /// as CURRENT_TIMESTAMP was `now`: each table placed in the engine `engines`
-    /// gives it, and given what `made` holds for it, if given, so a
-    /// transaction's rows written in it are kept; each sequence generator
-    /// of the epoch `epochs` logged.
+    /// as CURRENT_TIMESTAMP was `now`. Each table is placed in the engine
+    /// `engines` gives it, and given what `made` holds for it, if given, so
+    /// a transaction's rows written in it are kept. Each sequence generator
+    /// takes the epoch `epochs` logged.
     pub(super) fn reschema(
         &mut self,
         (sql, owner, now): (&str, &str, Now),

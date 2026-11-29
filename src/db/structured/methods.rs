@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.51 SR9, GR1g, GR1h, §11.56, §11.57] A method
-//! specification's descriptor, of CREATE TYPE and of ALTER TYPE ADD: its
-//! kind, specific name and parameters checked, an original one against
-//! the specifications it would conflict with, an overriding one against
-//! the original one it overrides.
+//! specification's descriptor, of CREATE TYPE and of ALTER TYPE ADD. Its
+//! kind, specific name and parameters are checked. An original one is
+//! checked against the specifications it would conflict with, and an
+//! overriding one against the original one it overrides.
 
 use super::super::{State, rule};
 use super::{Signature, all_compatible, is_subtype, signatures, user_defined};
@@ -18,15 +18,16 @@ use crate::value::DataType;
 /// viii, §11.60 SR14].
 pub(super) const SELF_NAME: &str = "SELF";
 
-/// The subtype family a method specification is checked in: the type, as
-/// defined so far, with its own method specifications; its proper
-/// supertypes, the nearest first; and, of ALTER TYPE, its proper subtypes.
+/// The subtype family a method specification is checked in. It is the
+/// type, as defined so far, with its own method specifications, then its
+/// proper supertypes, the nearest first, and, of ALTER TYPE, its proper
+/// subtypes.
 pub(super) struct Family<'a> {
-    /// The type: a structured type, or a distinct type of no family.
+    /// The type, a structured type or a distinct type of no family.
     pub(super) desc: MethodHost<'a>,
     /// Its proper supertypes.
     pub(super) supers: &'a [StructuredDesc],
-    /// Its proper subtypes: none as it is created.
+    /// Its proper subtypes, none as it is created.
     pub(super) subs: &'a [StructuredDesc],
 }
 
@@ -91,9 +92,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR9b v to vii] The specific name of
-    /// `ms`, a method specification of `desc`, created as `created`: the
-    /// one written, in the type's schema; else its type's name, its own
-    /// and its timestamp (UV102), then a count if that is taken.
+    /// `ms`, a method specification of `desc`, created as `created`. It is
+    /// the one written, in the type's schema. Else it is made of its type's
+    /// name, its own and its timestamp (UV102), then a count if that is
+    /// taken.
     fn method_specific(&self, desc: MethodHost<'_>, ms: &MethodSpecification, created: u64) -> Result<QualifiedName> {
         let qn = desc.name();
         let taken = |s: &QualifiedName| self.specific_in_use(s) || super::host_specifics(desc).contains(&s.ident.as_str());
@@ -122,8 +124,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR9b viii, SR9b ix] The unaugmented
-    /// parameters of `ms`, of type `qn`: named apart, none SELF, of no mode,
-    /// each of a `<data type>` no row type.
+    /// parameters of `ms`, of type `qn`. They are named apart, none is SELF,
+    /// none has a mode, and each is of a `<data type>` that is no row type.
     fn method_parameters(&self, qn: &QualifiedName, ms: &MethodSpecification) -> Result<Vec<SqlParameter>> {
         let owner = owner_of(&*self.catalog, &qn.auth);
         let mut made: Vec<SqlParameter> = Vec::new();
@@ -162,8 +164,9 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.60 SR22] That the regular function `name`
     /// of parameter types `types` is told apart from each instance method
     /// of the user-defined type of its first parameter, the type's own or a
-    /// supertype's: none of its name, in the type's schema, as many
-    /// parameters as its augmented list, the others' types compatible.
+    /// supertype's. No such method has its name, in the type's schema, as
+    /// many parameters as its augmented list, and the others' types
+    /// compatible.
     ///
     /// # Errors
     ///
@@ -197,10 +200,11 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR9b xiv 11, SR9b xiv 12, SR9b xv 9,
     /// §11.56 SR18, SR19, §11.57 SR17] That no regular function of the name
-    /// of `sig` would be told apart from it by its subject alone: one whose
-    /// first parameter is of a type of the family of the method's type, of
-    /// one more parameter than a static method has, as many as an instance
-    /// method's augmented list, the others' types compatible.
+    /// of `sig` would be told apart from it by its subject alone. Such a
+    /// function's first parameter is of a type of the family of the
+    /// method's type, and the others' types are compatible with the
+    /// method's. It has one more parameter than a static method, or as
+    /// many as an instance method's augmented list.
     fn function_conflict(&self, family: &Family<'_>, sig: &Signature) -> Result<()> {
         if sig.kind == MethodKind::Constructor {
             return Ok(());
@@ -273,11 +277,11 @@ fn duplicate(desc: MethodHost<'_>, sig: &Signature) -> Result<()> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51 SR9b xiv 7, SR9b xiv 8, §11.56 SR15,
-/// SR16] That no method specification of a proper supertype, nor of
-/// ALTER TYPE of a proper subtype, conflicts with the original one `sig`:
-/// of its name and compatible parameters, not both static; a constructor
-/// conflicts with none (but its own type's, a duplicate).
+/// [ISO/IEC 9075-2:2023 §11.51 SR9b xiv 7, SR9b xiv 8, §11.56 SR15, SR16] That
+/// no method specification of a proper supertype, nor of ALTER TYPE of a proper
+/// subtype, conflicts with the original one `sig`. One conflicts if it has its
+/// name and compatible parameters and the two are not both static. A
+/// constructor conflicts with none but its own type's, a duplicate.
 fn original_conflict(family: &Family<'_>, sig: &Signature) -> Result<()> {
     if sig.kind == MethodKind::Constructor {
         return Ok(());
@@ -302,8 +306,9 @@ fn original_conflict(family: &Family<'_>, sig: &Signature) -> Result<()> {
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR9b xv, GR1h, §11.57 SR4, SR9 to SR13]
 /// The overriding specification `desc`, as written `ms`, made of the one
-/// original specification of a proper supertype it overrides: its
-/// parameters named alike, its result as the rules allow, the rest copied.
+/// original specification of a proper supertype it overrides. Its
+/// parameters are named alike, its result is as the rules allow, and the
+/// rest is copied.
 fn overriding(family: &Family<'_>, ms: &MethodSpecification, desc: &mut MethodSpecDesc) -> Result<()> {
     if family.supers.iter().chain(family.subs).any(|t| t.name.ident == ms.name) {
         return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.57 SR4] overriding method {} is named as a type of its family", ms.name)));
@@ -340,9 +345,10 @@ fn overriding(family: &Family<'_>, ms: &MethodSpecification, desc: &mut MethodSp
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR9b xv 7, §11.57 SR13] That the result of
-/// the overriding `desc` is, of an original `coms` of a user-defined
-/// result, a subtype of each overriding one's of a proper supertype and a
-/// supertype of each of a proper subtype's; else `coms`'s.
+/// the overriding `desc` is as the original `coms` allows. If `coms`
+/// returns a user-defined type, it is a subtype of what `coms` and each
+/// overriding method of a proper supertype return, and a supertype of
+/// what each of a proper subtype returns. Else it is what `coms` returns.
 fn overriding_result(family: &Family<'_>, coms: &MethodSpecDesc, desc: &MethodSpecDesc) -> Result<()> {
     if !user_defined(&coms.returns) {
         if desc.returns == coms.returns {
