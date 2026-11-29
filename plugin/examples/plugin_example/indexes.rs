@@ -40,8 +40,7 @@ fn order(a: &(Vec<Value>, RowId), b: &(Vec<Value>, RowId)) -> Ordering {
 fn load(locator: &[u8]) -> Answer<Option<Ix>> {
     let bytes = match std::fs::read(PathBuf::from(String::from_utf8_lossy(locator).into_owned())) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io(&e)),
+        Err(e) => return if e.kind() == std::io::ErrorKind::NotFound { Ok(None) } else { Err(io(&e)) },
     };
     let mut r = Reader::new(&bytes, "an index of the example");
     let clean = r.u8()? != 0;

@@ -81,11 +81,13 @@ impl Files {
     fn table(&mut self, locator: &[u8]) -> Answer<Option<&mut Table>> {
         let mut file = match std::fs::File::open(path(locator)) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(io(&e));
+                }
                 self.tables.remove(locator);
                 return Ok(None);
             }
-            Err(e) => return Err(io(&e)),
         };
         let t = self.tables.entry(locator.to_vec()).or_insert_with(|| Table { next: 1, ..Table::default() });
         let mut more = Vec::new();

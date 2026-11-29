@@ -22,18 +22,16 @@ struct Twice;
 
 impl Scalar for Twice {
     fn call(&mut self, cx: &mut Cx<'_>, args: &[Value]) -> Answer<Value> {
-        match args.first() {
-            Some(Value::Exact(d)) => Ok(Value::Exact(d.checked_mul(Decimal::new(2, 0))?)),
-            Some(Value::Char(s)) => {
-                if s == "forever" {
-                    for _ in 0..1_000_000_u32 {
-                        cx.check()?;
-                    }
-                }
-                Ok(Value::Char(s.repeat(1000).into()))
-            }
-            _ => Err(PluginError::data("not an integer")),
+        if let Some(Value::Exact(d)) = args.first() {
+            return Ok(Value::Exact(d.checked_mul(Decimal::new(2, 0))?));
         }
+        let Some(Value::Char(s)) = args.first() else { return Err(PluginError::data("not an integer")) };
+        if s == "forever" {
+            for _ in 0..1_000_000_u32 {
+                cx.check()?;
+            }
+        }
+        Ok(Value::Char(s.repeat(1000).into()))
     }
 }
 
