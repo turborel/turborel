@@ -1,21 +1,21 @@
 //! \[DESIGN\] A table's statistics with its indexes' counts of their keys
-//! (RULES.md D383). An index's sketch counts the distinct keys it holds,
-//! every one it was given, kept as it is written (`index/stats.rs`), so:
+//! (RULES.md D383). An index's sketch counts every distinct key it was
+//! given, as it is written (`index/stats.rs`). This gives three answers.
 //!
-//! * the distinct values of a column alone in an index's key are the
-//!   index's, not a sample's scaled (`stats.rs`, Haas and Stokes), which
-//!   a sample of a column of clustered values undercounts;
-//! * the distinct combinations of columns that are exactly an index's
-//!   key are its distinct keys, which count correlated columns once,
-//!   where the product of each column's distinct values counts every
-//!   pair the columns could make;
-//! * columns that hold a unique key's are as distinct as the rows.
+//! * The distinct values of a column alone in an index's key are the
+//!   index's. A sample's count, scaled (`stats.rs`), undercounts a column
+//!   of clustered values.
+//! * The distinct combinations of columns that are exactly an index's key
+//!   are its distinct keys. They count correlated columns once, and the
+//!   product of each column's distinct values counts every pair the
+//!   columns could make.
+//! * Columns that hold a unique key's columns are as distinct as the rows.
 //!
-//! The planner asks a conjunction of equalities, a grouping and a join
-//! on several columns this through `Statistics::group_distinct`. A
-//! sketch's count is an estimate made anew at each asking, so each
-//! index's is counted once, when first asked, and kept as long as these
-//! statistics, one planning's.
+//! The planner asks this through `Statistics::group_distinct` for a
+//! conjunction of equalities, a grouping, and a join on several columns.
+//! A sketch's count is an estimate made anew at each asking. So each
+//! index's count is taken once, when first asked, and kept as long as
+//! these statistics, which serve one planning.
 
 use std::sync::{Arc, OnceLock};
 
@@ -69,7 +69,8 @@ pub struct Keyed {
 }
 
 impl Keyed {
-    /// `inner`, answering from `indexes` too; `inner` itself if none.
+    /// `inner`, answering from `indexes` too, or `inner` itself if there
+    /// are none.
     pub fn of(inner: Arc<dyn Statistics>, indexes: Vec<KeyIndex>) -> Arc<dyn Statistics> {
         if indexes.is_empty() {
             return inner;
@@ -118,9 +119,9 @@ impl Statistics for Keyed {
     fn sample(&self) -> Option<&RowSample> {
         self.inner.sample()
     }
-    /// Of one column, its distinct values; of columns exactly an index's
-    /// key, its distinct keys; of columns holding a unique key's, the
-    /// rows; else not known.
+    /// Of one column, its distinct values. Of columns that are exactly an
+    /// index's key, its distinct keys. Of columns holding a unique key's
+    /// columns, the rows. Else they are not known.
     fn group_distinct(&self, columns: &[usize]) -> Option<f64> {
         let columns = sorted(columns);
         if let [one] = columns.as_slice() {

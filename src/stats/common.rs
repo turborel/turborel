@@ -1,11 +1,11 @@
-//! \[DESIGN\] A column's most common values (RULES.md D381): up to
-//! `COMMON_VALUES` values, each with the share of the table's rows it
-//! holds, drawn from the column's sample, and a histogram of the rest
-//! (an end-biased histogram, Ioannidis and Poosala, "Balancing histogram
+//! \[DESIGN\] A column's most common values (RULES.md D381). It keeps up
+//! to `COMMON_VALUES` values from the column's sample, each with the share
+//! of the table's rows it holds, and a histogram of the rest. This is an
+//! end-biased histogram (Ioannidis and Poosala, "Balancing histogram
 //! optimality and practicality for query result size estimation",
 //! SIGMOD 1995). A histogram alone gives every value of a bucket the
 //! bucket's average share, so a value held by half the rows is taken to
-//! be as rare as any other; kept apart, it is estimated by its own share,
+//! be as rare as any other. Kept apart, it is estimated by its own share,
 //! and the others by what is left.
 //!
 //! A value is common when the sample holds it at least twice and at
@@ -14,34 +14,35 @@
 //! are one run of it, and the list costs no second pass. A character
 //! string of `parts::SAMPLED_CHARACTERS` or more characters, a binary
 //! string as long as `parts::SAMPLED_OCTETS` and a large object are
-//! never common, as the sample keeps them cut and no value would equal
-//! the kept one.
+//! never common, because the sample keeps them cut and no value would
+//! equal the kept one.
 
 use std::cmp::Ordering;
 
 use super::parts::{SAMPLED_CHARACTERS, SAMPLED_OCTETS, count};
 use crate::value::{Value, compare};
 
-/// \[DESIGN\] The most common values a column keeps: enough for the
-/// skewed columns of the shapes the planner meets (a status, a country,
-/// a few heavy keys), few enough that looking one up costs little.
+/// \[DESIGN\] The most common values a column keeps. They are enough for
+/// the skewed columns the planner meets (a status, a country, a few heavy
+/// keys), and few enough that looking one up costs little.
 pub const COMMON_VALUES: usize = 32;
 /// \[DESIGN\] How many times the average share of a distinct value a
-/// value's share must be for it to be kept as common: one and a half, so
-/// a column of evenly spread values keeps none and its histogram is the
+/// value's share must be for it to be kept as common. At one and a half,
+/// a column of evenly spread values keeps none, and its histogram is the
 /// whole answer.
 pub const COMMON_SHARE: f64 = 1.5;
-/// The fewest times the sample must hold a value for it to be common:
-/// a value seen once may be no more frequent than any other.
+/// The fewest times the sample must hold a value for it to be common. A
+/// value seen once may be no more frequent than any other.
 const LEAST_SEEN: usize = 2;
 
 /// A column's most common values and the share of all rows each holds.
 pub type Common = Vec<(Value, f64)>;
 
-/// Of `sorted`, a sample in ascending order of non-null values, `present`
-/// the share of rows not null and `distinct` the column's distinct
-/// values: its most common values, each with its share of all rows, the
-/// most frequent first, and the sample without them, still sorted.
+/// The most common values of `sorted`, a sample of non-null values in
+/// ascending order, each with its share of all rows, the most frequent
+/// first. `present` is the share of rows not null, and `distinct` the
+/// column's distinct values. The sample is also given without them, still
+/// sorted.
 pub fn common_of(sorted: Vec<Value>, present: f64, distinct: f64) -> (Common, Vec<Value>) {
     let n = count(u64::try_from(sorted.len()).unwrap_or(u64::MAX));
     if n < 1.0_f64 {
@@ -62,7 +63,7 @@ pub fn common_of(sorted: Vec<Value>, present: f64, distinct: f64) -> (Common, Ve
         }
         start = at;
     }
-    // The most frequent first; of as frequent, the least value first.
+    // The most frequent first, and of as frequent, the least value first.
     runs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     runs.truncate(COMMON_VALUES);
     let common = runs
@@ -133,7 +134,7 @@ pub fn share_all(common: &[(Value, f64)]) -> f64 {
     common.iter().map(|&(_, share)| share).sum()
 }
 
-// Unit tests: a skewed column's common values against their true shares,
+// Unit tests of a skewed column's common values against their true shares,
 // an even column's none, and long values never common (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]

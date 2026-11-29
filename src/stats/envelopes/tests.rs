@@ -1,4 +1,4 @@
-//! Unit tests of a geometry column's envelope statistics: the shares the
+//! Unit tests of a geometry column's envelope statistics. They check the shares the
 //! grid estimates, the coordinates counted and the clustering measured
 //! (RULES.md R-TEST-1, R-TEST-2).
 

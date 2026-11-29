@@ -1,4 +1,4 @@
-//! Unit tests of the optimizer's statistics: the sketch's accuracy, the
+//! Unit tests of the optimizer's statistics. They check the sketch's accuracy, the
 //! histogram's fractions, the selectivities they give, a deterministic
 //! sample, the parts built a column at a time, and a sample's distinct
 //! values scaled (RULES.md R-TEST-1, R-TEST-2).
@@ -137,7 +137,7 @@ fn statistics_are_deterministic() {
 /// Verifies: [DESIGN] RULES.md D31, samples of long values: a character
 /// string is sampled as its first `SAMPLED_CHARACTERS` characters, counted
 /// as characters, not bytes, and a binary string as its first `SAMPLED_OCTETS`
-/// bits, short ones whole; so a sample of strings of 10,000 characters
+/// octets, short ones whole; so a sample of strings of 10,000 characters
 /// takes no more than one of short ones, and its histogram still places a
 /// value by its beginning, the least and greatest kept whole.
 #[test]
