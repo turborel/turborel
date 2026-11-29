@@ -6,8 +6,8 @@
 
 The server tells what an operator must know as events, a line of JSON
 each, to standard error or the file `--log` names. On Unix, a file
-`--log` makes is the server's user's alone (0600); one that exists is
-appended to as it is:
+`--log` makes is readable by the server's user alone (0600). A file that
+exists is appended to as it is.
 
 ```
 {"time":"2026-10-28T19:41:24.918Z","level":"info","event":"opened","how":"reopened"}
@@ -15,8 +15,8 @@ appended to as it is:
 {"time":"2026-10-28T17:12:28.772Z","level":"warning","event":"failed","sqlcode":-913,"sqlstate":"40002","message":"..."}
 ```
 
-Each has its `time`, in UTC to the millisecond, its `level`, `info`,
-`warning` or `error`, its `event`, and the fields of its event:
+Each line has its `time`, in UTC to the millisecond, its `level`,
+`info`, `warning` or `error`, its `event`, and the fields of its event.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
@@ -49,7 +49,7 @@ Each has its `time`, in UTC to the millisecond, its `level`, `info`,
 A `peer` is the client's address and port, or `local` for a Unix
 socket.
 
-The log itself says two things:
+The log itself tells two events.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
@@ -58,9 +58,9 @@ The log itself says two things:
 
 ## Levels
 
-DIAGNOSTICS.LEVEL says the least level written: INFO, the default,
-every event; WARNING, warnings and errors; ERROR, errors alone. The
-database's owner sets it on a running server:
+DIAGNOSTICS.LEVEL says the least level written. INFO, the default,
+writes every event, WARNING writes warnings and errors, and ERROR writes
+errors alone. The database's owner sets it on a running server.
 
 ```sql
 SET DATABASE DIAGNOSTICS.LEVEL = 'WARNING';
@@ -73,8 +73,9 @@ written.
 
 On Unix, SIGHUP opens the `--log` file again at its path, so a log
 rotation moves the file away and then signals the server. The lines
-told before the signal stay in the file moved; those after go to a new
-file, the server's user's alone. With logrotate:
+told before the signal stay in the file moved. Those after go to a new
+file, readable by the server's user alone. With logrotate, it is done
+so.
 
 ```
 /var/log/turborel/main.log {
@@ -88,13 +89,14 @@ file, the server's user's alone. With logrotate:
 }
 ```
 
-Windows has no SIGHUP: there, a log is rotated with the server stopped.
+Windows has no SIGHUP, so there a log is rotated with the server
+stopped.
 A log to standard error is rotated by whatever reads it.
 
 ## Slow statements
 
-DIAGNOSTICS.SLOW_STATEMENT_MS, in milliseconds, tells each statement whose
-work takes as long or longer, 0 for none, the default:
+DIAGNOSTICS.SLOW_STATEMENT_MS, in milliseconds, tells each statement
+whose work takes as long or longer. Its default, 0, tells none.
 
 ```sql
 SET DATABASE DIAGNOSTICS.SLOW_STATEMENT_MS = 50;
@@ -105,7 +107,7 @@ SET DATABASE DIAGNOSTICS.SLOW_STATEMENT_MS = 50;
 ```
 
 A statement's text is told as its session gave it, values written in it
-included; but while anything of the database is encrypted, its files, a
-table or its spill areas ([Encryption](07-encryption.md)), a slow statement is told by
-who ran it and its time alone, `"statement":null`, so no value meant for
-an encrypted table reaches the log in the clear.
+included. But while anything of the database is encrypted, whether its
+files, a table or its spill areas ([Encryption](07-encryption.md)), a slow
+statement is told by who ran it and its time alone, `"statement":null`.
+So no value meant for an encrypted table reaches the log in the clear.
