@@ -85,7 +85,11 @@ pub(super) fn descriptors(seen: &Seen<'_>) -> Result<BTreeMap<Descriptor, bool>>
 
 /// Adds to `all` the descriptors of `held` on `object`, granted by
 /// `grantor` to `grantee`, grantable as `grantable` says.
-fn add(all: &mut BTreeMap<Descriptor, bool>, (grantor, grantee, object): (&str, &str, &Object), (held, grantable): (&Actions, &Actions)) {
+fn add(
+    all: &mut BTreeMap<Descriptor, bool>,
+    (grantor, grantee, object): (&str, &str, &Object<'_>),
+    (held, grantable): (&Actions, &Actions),
+) {
     let width = object.columns.len();
     let every = |columns: &BTreeSet<usize>| width > 0 && (0..width).all(|c| columns.contains(&c));
     let table = [
