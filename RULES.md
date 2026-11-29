@@ -25563,86 +25563,79 @@ A column store gives a run's character strings as codes of dictionary
 entries where it can (`storage::Coded`), and what reads them works an
 entry once and not a row once. Grouping finds a code's group once
 (D1161), and a hash, a comparison, a LIKE and a regular expression
-function are run of each entry (D1099, D1253, D1291). A run was given so
-only if every chunk it read was a dictionary. A column of long strings
-has a chunk to a page, and each chunk takes the encoding that is
+function are run of each entry (D1099, D1253, D1291). A column of long
+strings has a chunk to a page, and each chunk takes the encoding that is
 smallest for it, so its runs read dictionaries, texts coded by symbols
-and varying fields together. Such a run was given as plain text, and
-each of its rows was hashed, compared and copied.
+and varying fields together. Given codes only where every chunk it read
+was a dictionary, such a run would be plain text, and each of its rows
+hashed, compared and copied.
 
 A run's texts are entries (D1252), and its rows are entries, one each,
-until a chunk gives entries its rows share
-(`engine/columns/texts.rs`). A dictionary gives its entries and each
-row's code among them. A chunk of one value gives one entry. From the
-first such chunk every row of the run has a code. The rows gathered
-before it are given the codes of the entries they are, with nothing
-copied, and the rows of a later chunk that shares nothing are each an
-entry and its code. A run none of whose chunks shares entries is texts
-and their ends as before, so a reader of plain text pays for no codes.
+until a chunk gives entries its rows share (`engine/columns/texts.rs`).
+A dictionary gives its entries and each row's code among them. A chunk
+of one value gives one entry. From the first such chunk every row of the
+run has a code. The rows gathered before it are given the codes of the
+entries they are, with nothing copied. The rows of a later chunk that
+shares nothing are each an entry and its code. A run none of whose
+chunks shares entries is texts and their ends, so a reader of plain
+text pays for no codes.
 
 A dictionary asked for no fewer rows than it has entries gives its
 entries whole. One asked for fewer gives only the entries those rows
 read, each once, in the order the rows meet them. That is so of a run
 that ends within the chunk and of the few rows a condition kept (D360).
-A dictionary was given whole before whatever was asked of it, so a scan
-that kept one row of a chunk copied every entry of the chunk. The entry
-a code was given is kept by code while the chunk is read. An entry given
-of a chunk lies after those the run held before the chunk, so what an
-earlier chunk left by a code is told by its place, and nothing is
-cleared between chunks.
+A scan that keeps one row of a chunk thus copies one entry, not every
+entry of the chunk. The entry a code was given is kept by code while the
+chunk is read. An entry given of a chunk lies after those the run held
+before the chunk, so what an earlier chunk left by a code is told by its
+place, and nothing is cleared between chunks.
 
 So a run holds no more entries than rows. Each reader's rule that works
 entries only where they are no more than the rows (D1161, D1291) holds
 of every run a scan gives. Two chunks' entries of the same text are two
-entries, as two dictionaries' were, and every reader already finds them
-equal by their text.
+entries, as two dictionaries' are, and every reader finds them equal by
+their text.
 
-More runs reach their readers as codes, so the two readers that searched
-only plain text at once now search entries too. A LIKE of a piece
-between two `%`s, judged by a filter (`exec/batch/judge/texts.rs`) or as
-an expression (`exec/batch/expr/compare.rs`), searches a coded column's
-entries as one arena (D1119) and takes each row by its code. A filter
-asked of fewer rows than the column has entries judges each of those
-rows' texts instead, as an entry no row asked reads is judged for
+The readers that search text at once search entries too. A LIKE of a
+piece between two `%`s, judged by a filter (`exec/batch/judge/texts.rs`)
+or as an expression (`exec/batch/expr/compare.rs`), searches a coded
+column's entries as one arena (D1119) and takes each row by its code. A
+filter asked of fewer rows than the column has entries judges each of
+those rows' texts instead, as an entry no row asked reads is judged for
 nothing. That holds of every conjunct a filter judges of texts.
 
-A null's code is 0 and its row is marked null, as before. A null row
-gathered before the run had codes is the empty entry of its place.
+A null's code is 0 and its row is marked null. A null row gathered
+before the run had codes is the empty entry of its place.
 
 #### D1317. Texts coded by symbols are decoded through a block, a code one store of a fixed width
 
-A text coded by a table of symbols (D31) was decoded straight onto the
-vector that takes it. Each code added its symbol's word of 8 octets to
-the vector and cut the vector back to the symbol's length, so each code
-asked the vector whether it had room and set its length twice.
-
-A text is now decoded through a block of 256 octets
-(`engine/columns/fsst/decoder.rs`, `Decoder`). A code's word is stored
-whole at the block's place, and the place moves on by the symbol's
-length. An escape stores the octet it quotes and moves on by one. The
-store is of a fixed width whatever the symbol's length, and nothing is
-called for a code. At the text's end the block's octets are added to the
-vector by one copy. A text longer than a block is added a block at a
-time, the block begun again when the next symbol might not fit. The
-block is kept from text to text of a chunk, so a run clears it once a
-chunk.
+A text coded by a table of symbols (D31) is decoded through a block of
+256 octets (`engine/columns/fsst/decoder.rs`, `Decoder`). A code's word
+of 8 octets is stored whole at the block's place, and the place moves on
+by the symbol's length. An escape stores the octet it quotes and moves
+on by one. The store is of a fixed width whatever the symbol's length,
+and nothing is called for a code. At the text's end the block's octets
+are added to the vector by one copy. A text longer than a block is added
+a block at a time, the block begun again when the next symbol might not
+fit. The block is kept from text to text of a chunk, so a run clears it
+once a chunk. Decoded straight onto the vector that takes it, each code
+would ask the vector whether it had room and set its length twice.
 
 The block is 256 octets, thirty-two of the longest symbol. A page of
 8 KiB holds a hundred or more of the texts a table of symbols codes,
-each far shorter than a block decoded, so nearly every such text is
+each far shorter than a block decoded. So nearly every such text is
 decoded whole before it is copied out, and a decoder made to read one
 value clears no more than that. The block, the table and the codes being
 read lie together in a first-level cache.
 
 The block serves texts whose codes are mostly symbols. An escape is a
-branch the processor cannot foretell, and where escapes were many
-among a text's codes, as under a table of 64 symbols a chunk, that
-branch was the cost and the block changed little. A group's table of up to 255 symbols
+branch the processor cannot foretell. Where escapes are many among a
+text's codes, as under a small table of symbols, that branch is the cost
+and the block changes little. A group's table of up to 255 symbols
 (D1342) leaves few octets escaped, and a text is then a run of words
 stored one after another.
 
-What is decoded is what was decoded before, octet for octet. Codes that
-end in an escape, or a code of no symbol, give no text, as before. A
+Codes that end in an escape, or a code of no symbol, give no text. A
 unit test decodes texts of every count of codes from none to past three
 blocks, of symbols of one, two and eight octets and of escapes in turn,
 one after another by one decoder, and a text after one refused.
@@ -25650,61 +25643,59 @@ one after another by one decoder, and a text after one refused.
 #### D1319. A frozen group keeps each VARCHAR column's octet lengths in a lane of integers, read where a length is wanted and not the text
 
 A column read only for its octet length is given by its scan with its
-lengths and no text (D1267). The scan took each length of the text's own
-chunk, between two ends, of an entry's ends by the row's code, or as the
-sum of the lengths of a value's codes' symbols. That makes no text, but
-it still reads every chunk of the text, a few hundred values a page, and
-of texts coded by symbols every code of every value. A profile of an
-average of a long column's lengths showed half of the statement there,
-most of it in those sums.
+lengths and no text (D1267). Taken of the text's own chunk, between two
+ends, of an entry's ends by the row's code, or as the sum of the lengths
+of a value's codes' symbols, a length makes no text. But it still reads
+every chunk of the text, a few hundred values a page, and of texts coded
+by symbols every code of every value.
 
-A frozen group now writes, beside the chunks of each VARCHAR column, a
+So a frozen group writes, beside the chunks of each VARCHAR column, a
 lengths lane (`engine/columns/group/lanes.rs`). It is a second run of
 chunks that hold each row's octet length as an integer, a null where the
-value is null, in the store's own integer encodings on pages of their
-own, with zones as any column of integers has, the least and the
-greatest length and the nulls of each chunk and of each part of it. The
-lengths are the ends of the column's records, which the writer already
-holds. The header lists the lanes after everything it held before, each
-by its column's place.
+value is null. They are in the store's own integer encodings on pages
+of their own, with zones as any column of integers has, the least and
+the greatest length and the nulls of each chunk and of each part of it.
+The lengths are the ends of the column's records, which the writer
+already holds. The header lists the lanes after everything else it
+holds, each by its column's place.
 
 Where a group has a column's lane, the scan reads a length of it
 (`scan/lengths.rs`), as it reads integers, thousands of rows a page. The
 measured column, the conjunct judged of lengths in the scan and in the
-filter, and OCTET_LENGTH are as D1267 left them. Three things are added,
-all of the comparison of a column with the empty string by octets,
-neither padded, which is the comparison of its octet length with 0
-(D1267). The scan judges it of the lane for any reader, the column
-measured or not, and the text is then decoded of the rows kept alone
-(`judged/lengths.rs`). A run every part of whose lane holds no null and
-has bounds that satisfy the comparison is proved, as D1293 proves a
-comparison of numbers, and nothing of it is judged. And a part whose
-lane's bounds the comparison cannot match is passed over. So an equality
-with the empty string reads the parts that hold an empty value, and an
-inequality passes over the parts that hold nothing else.
+filter, and OCTET_LENGTH are as D1267 says. Three things are added, all
+of the comparison of a column with the empty string by octets, neither
+padded, which is the comparison of its octet length with 0 (D1267).
+
+- The scan judges it of the lane for any reader, the column measured or
+  not, and the text is then decoded of the rows kept alone
+  (`judged/lengths.rs`).
+- A run every part of whose lane holds no null and has bounds that
+  satisfy the comparison is proved, as D1293 proves a comparison of
+  numbers, and nothing of it is judged.
+- A part whose lane's bounds the comparison cannot match is passed over.
+
+So an equality with the empty string reads the parts that hold an empty
+value, and an inequality passes over the parts that hold nothing else.
 
 The lengths are exact for the same reason D1267's are. A VARCHAR value
 is written as the octets of its text, and its record's ends are where
 those octets begin and end. Only VARCHAR has a lane. A CHARACTER value
 is padded as it is read, so its length is its type's and no lane tells
-it. CHAR_LENGTH still reads the text, as a lane counts octets and no
-column's stored form says its characters are one octet each.
+it. CHAR_LENGTH reads the text, as a lane counts octets and no column's
+stored form says its characters are one octet each.
 
-The format's version stays 1 and nothing is migrated. A header's layout
-byte says whether lanes end it, so a header cut before its lanes is
-refused as any header cut short is. A group with no lane is written
-byte for byte as one was before lanes were, so a group written before
-is read as one that has none, and so is a group in the hybrid layout,
-which writes none. Of such a group a length is read of
-the text's chunks as D1267 reads it, and the comparison with the empty
-string is judged as it was. Old and new groups of one table are read
-side by side. A group replaced by a merge or a freeze is written with
-lanes, as every group writer goes through one place.
+The format's version is 1. A header's layout byte says whether lanes
+end it, so a header cut before its lanes is refused as any header cut
+short is. A group with no lane, as a group in the hybrid layout, which
+writes none, is read with each length taken of the text's chunks as
+D1267 reads it, and the comparison with the empty string judged there.
+Groups with and without lanes of one table are read side by side. A
+group replaced by a merge or a freeze is written with lanes, as every
+group writer goes through one place.
 
-INFORMATION_SCHEMA.COLUMN_STORAGE shows a lane's chunks as rows of
-their column with the encoding LENGTHS, so what the lanes take is read
-there (D1165). A group's pages include its lanes', so they are freed
-with it.
+INFORMATION_SCHEMA.COLUMN_STORAGE shows a lane's chunks as rows of their
+column with the encoding LENGTHS, so what the lanes take is read there
+(D1165). A group's pages include its lanes', so they are freed with it.
 
 #### D1320. A field or a cast of datetimes is computed over a vector's microseconds
 
