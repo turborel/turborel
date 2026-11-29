@@ -16,6 +16,7 @@ mod error;
 mod features;
 mod file_length;
 mod files;
+mod internals;
 mod json;
 mod lint_audit;
 mod markers;
@@ -29,6 +30,7 @@ use std::process::ExitCode;
 
 use command::{NO_ENV, RUSTDOCFLAGS_VAR};
 use error::{Error, Result};
+use internals::{SEAL, SHOW, UNAFFECTED};
 
 /// The commands, as typed after `cargo xtask`.
 const VERIFY: &str = "verify";
@@ -46,6 +48,7 @@ const UNICODE: &str = "unicode";
 const UNICODE_CHECK: &str = "unicode-check";
 const CLDR: &str = "cldr";
 const FEATURES: &str = "features";
+const INTERNALS: &str = "internals";
 const FROM: &str = "--from";
 /// The support crate's check of the collation UNICODE against Unicode's own
 /// test file, built optimized, run outside `verify` (RULES.md D60).
@@ -107,7 +110,9 @@ commands:
   {UNICODE_CHECK} {FROM} DIR
                        the collation UNICODE against Unicode's test file in DIR (D60)
   {CLDR} {FROM} CLDR UCD  the collations UNICODE_<LOCALE>, from CLDR's files in CLDR and Unicode's in UCD (D60)
-  {FEATURES} [{FROM} DIR] SQL_FEATURES' rows, of CONFORMANCE.md's claims, the standards' texts in DIR (D37)"
+  {FEATURES} [{FROM} DIR] SQL_FEATURES' rows, of CONFORMANCE.md's claims, the standards' texts in DIR (D37)
+  {INTERNALS} [{SEAL} [{UNAFFECTED} CHAPTER \"REASON\"] | {SHOW} TARGET]
+                       the Internals volume against what it rests on; write its seals; show a target (R-DOC-10)"
     )
 }
 
@@ -138,6 +143,7 @@ fn run(args: &[String]) -> Result<()> {
         [INSTALL_HOOKS] => install_hooks(&root),
         [BENCH, rest @ ..] => bench::run(&root, rest),
         [MUTATE, rest @ ..] => mutate::run(&root, rest),
+        [INTERNALS, rest @ ..] => internals::run(&root, rest),
         [SIMULATE, rest @ ..] => simulate(&root, rest),
         [UNICODE, FROM, dir] => unicode::generate(&root, Path::new(dir)),
         [FEATURES] => features::generate(&root, None),
@@ -164,6 +170,8 @@ fn verify(root: &Path, with_coverage: bool) -> Result<()> {
     trace::check(root)?;
     step("citations (R-DOC-5)");
     citations::check(root)?;
+    step("internals volume (R-DOC-10)");
+    internals::check(root)?;
     step("merge markers (R-PROC-1)");
     markers::check(root)?;
     step("threads (R-SAFE-5)");
