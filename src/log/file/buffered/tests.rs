@@ -216,6 +216,24 @@ fn a_failed_write_of_the_buffer_fails_every_later_one() {
     assert_eq!(bytes_of(&file, 0, 4), b"abcd");
 }
 
+/// Verifies: [DESIGN] RULES.md D921. A write as long as the buffer, which
+/// goes to the file and fails there, is kept as a write of the buffer is.
+/// Every write and sync after it fails, though the file would take them
+/// again.
+///
+/// Regression test (R-TEST-7): the failure of a write past the buffer was
+/// returned and then forgotten, so the next sync succeeded.
+#[test]
+fn a_failed_write_past_the_buffer_fails_every_later_one() {
+    let (file, _, writes, refusing) = buffered(8);
+    refusing.store(true, Ordering::SeqCst);
+    assert_eq!(file.write_all_at(b"abcdefgh", 0).err().map(|e| e.code), Some(Code::Io));
+    refusing.store(false, Ordering::SeqCst);
+    assert_eq!(file.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
+    assert_eq!(file.write_all_at(b"ij", 8).err().map(|e| e.code), Some(Code::Io));
+    assert_eq!(writes.load(Ordering::SeqCst), 0);
+}
+
 /// Verifies: [DESIGN] RULES.md D921. A file dropped writes what it holds.
 /// A cut writes it first, then cuts the file as written.
 #[test]

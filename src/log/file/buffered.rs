@@ -225,7 +225,11 @@ impl Buffered {
             if data.iter().any(|&b| b != 0) {
                 self.write_held(tail)?;
             }
-            return self.file.write_all_at(data, offset);
+            let written = self.file.write_all_at(data, offset);
+            if let Err(e) = &written {
+                tail.failed = Some(e.clone());
+            }
+            return written;
         }
         tail.put(data, offset);
         self.held.store(tail.bytes, Ordering::Release);
