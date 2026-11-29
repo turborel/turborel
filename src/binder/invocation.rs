@@ -155,7 +155,7 @@ impl Binder<'_> {
     /// SQLCODE -103 if it is no function; its body's.
     pub(super) fn bound_invocation(&self, desc: &SqlRoutineDesc, args: Vec<Expr>) -> Result<Invocation> {
         let qn = &desc.name;
-        let result = desc.returns.clone().ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR10e] {qn} is no function")))?;
+        let result = desc.returns.clone().ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR5f] {qn} is no function")))?;
         let definition = definition_of(desc)?;
         let cx = super::Context { uses: None, selected: None, referencing: None, draws: false, invoked: self.invoked, ..self.context() };
         let (bound_body, _) = body::bind_body(cx, (desc, &definition), body::chain_of(self.invoked))?;
