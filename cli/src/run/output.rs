@@ -1,6 +1,7 @@
-//! \[DESIGN\] Where results go (RULES.md D213, D215, D219), to the
-//! output, or a file or program `\o` or `\g` names; copied to the file
-//! `\tee` names; through the pager when the output is a screen.
+//! \[DESIGN\] Where results go (RULES.md D213, D215, D219). They go to the
+//! output, or a file or program `\o` or `\g` names. They are copied to the
+//! file `\tee` names. They go through the pager when the output is a
+//! screen.
 
 use std::fs::File;
 use std::io::{self, Write};

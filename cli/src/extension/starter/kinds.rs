@@ -1,8 +1,8 @@
 //! \[EXTENSION\] The object of each kind a starter project serves
-//! (RULES.md D263): its word on the command line, its manifest's
+//! (RULES.md D263). Each has its word on the command line, its manifest's
 //! declaration, the items its source uses, its source on the plug-in SDK
 //! (`turborel_plugin`), and how it is added to the `Plugin`. The simple
-//! kinds do something small and whole; a kind whose object holds state
+//! kinds do something small and whole. A kind whose object holds state
 //! the database relies on (a target, a storage engine, an index method,
 //! credentials, a partitioning strategy, a quantizer) refuses each call
 //! until its author writes it, so a starter never pretends to keep data.

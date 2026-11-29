@@ -1,7 +1,7 @@
-//! \[EXTENSION\] The package files given to `install` (RULES.md D261):
-//! each file named, and each `.tbx` file of a directory named, read
-//! and its entries' digests checked, and the versions they hold as a
-//! source resolution chooses from, beside the packages installed.
+//! \[EXTENSION\] The package files given to `install` (RULES.md D261).
+//! Each file named, and each `.tbx` file of a directory named, is read and
+//! its entries' digests checked. The versions they hold are a source
+//! resolution chooses from, beside the packages installed.
 
 use std::path::{Path, PathBuf};
 
@@ -30,7 +30,7 @@ pub(super) struct Given {
     pub(super) digest: Digest,
 }
 
-/// The package files `words` name: each a file, or a directory whose
+/// The package files `words` name. Each is a file, or a directory whose
 /// `.tbx` files are taken, in the order of their names. One file twice
 /// is taken once.
 ///
@@ -57,7 +57,7 @@ pub(super) fn given(cx: &Context, words: &[String]) -> Result<Vec<Given>, String
     Ok(all)
 }
 
-/// The files `typed` names: itself, or the package files of the
+/// The files `typed` names. That is itself, or the package files of the
 /// directory it is.
 fn files_of(cx: &Context, typed: &Path) -> Result<Vec<PathBuf>, String> {
     let at = cx.at(typed);
@@ -86,9 +86,9 @@ fn read(cx: &Context, file: &Path) -> Result<Given, String> {
     Ok(Given { file: file.to_path_buf(), digest: Crypto.sha256(&bytes), package, manifest, version })
 }
 
-/// What the files given ask for by name: each package no other file
-/// given requires, with the caret range of its newest version given; if
-/// each is required by another, as a cycle is, every one.
+/// What the files given ask for by name. That is each package no other
+/// file given requires, with the caret range of its newest version given.
+/// If each is required by another, as in a cycle, it is every one.
 ///
 /// # Errors
 ///

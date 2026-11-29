@@ -1,6 +1,6 @@
-//! \[EXTENSION\] `\debug` run (RULES.md D1036): each word one call of the
-//! client's debugger (`turborel_client::debug`) on the current connection,
-//! and what it gave written as lines. A pause is written as its call
+//! \[EXTENSION\] `\debug` run (RULES.md D1036). Each word is one call of
+//! the client's debugger (`turborel_client::debug`) on the current
+//! connection, and what it gave is written as lines. A pause is written as its call
 //! stack, the innermost frame first, each with its routine, its line and
 //! column, and its parameters, variables and cursors.
 
@@ -16,9 +16,9 @@ use super::{Next, Shell, Statements};
 use crate::command::DebugCommand;
 use crate::format::cell;
 
-/// The part `typed` of a name, as SQL reads an `<identifier>`: within
-/// double quotes as written, each doubled quote one; else in upper case
-/// [ISO/IEC 9075-2:2023 §5.2].
+/// The part `typed` of a name, as SQL reads an `<identifier>` [ISO/IEC
+/// 9075-2:2023 §5.2]. Within double quotes it is as written, each doubled
+/// quote one. Else it is in upper case.
 fn identifier(typed: &str) -> String {
     match typed.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
         Some(delimited) => delimited.replace("\"\"", "\""),
@@ -26,8 +26,8 @@ fn identifier(typed: &str) -> String {
     }
 }
 
-/// The name `typed`, as SQL reads a `<schema qualified name>`: its schema
-/// before a period, if one is, each part read as an identifier is.
+/// The name `typed`, as SQL reads a `<schema qualified name>`. Its schema
+/// is before a period, if one is, and each part is read as an identifier.
 fn qualified(typed: &str) -> QualifiedName {
     match typed.split_once('.') {
         Some((schema, name)) => QualifiedName { auth: identifier(schema), ident: identifier(name) },
@@ -67,7 +67,7 @@ fn nothing_within(within: Option<Duration>) -> String {
     within.map_or_else(|| "No event.".to_owned(), |w| format!("No event within {} seconds.", w.as_secs_f64()))
 }
 
-/// A breakpoint: its number, routine, line and condition.
+/// A breakpoint, its number, routine, line and condition.
 fn breakpoint(b: &DebugBreakpoint) -> String {
     let line = format!("{} at {}.{} line {}", b.number, b.routine.auth, b.routine.ident, b.line);
     match &b.condition {
@@ -86,7 +86,7 @@ fn event(e: &Event, null: &str) -> String {
     }
 }
 
-/// A pause, as lines: why, then each frame, the innermost first.
+/// A pause, as lines. They say why, then each frame, the innermost first.
 fn stack(p: &Paused, null: &str) -> String {
     let mut lines = vec![match p.reason {
         Reason::Breakpoint(number) => format!("Paused at breakpoint {number}."),

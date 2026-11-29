@@ -1,11 +1,11 @@
-//! \[EXTENSION\] The commands that change the plug-in directory (design
-//! document §13.3, §13.6, RULES.md D261, D262): install, remove,
-//! autoremove, and the lock's export.
+//! \[EXTENSION\] The commands that change the plug-in directory (RULES.md
+//! D171, D261, D262). They are install, remove, autoremove, and the lock's
+//! export.
 //!
-//! Install resolves the whole set again: every package the files given
-//! ask for by name, those already asked for by name, and what they
-//! require, chosen among the files given and the packages installed, the
-//! versions locked kept where they still fit. What is chosen is checked
+//! Install resolves the whole set again. The set is every package the
+//! files given ask for by name, those already asked for by name, and what
+//! they require. It is chosen among the files given and the packages
+//! installed, the versions locked kept where they still fit. What is chosen is checked
 //! and unpacked, its license told, and the lock is written as the set
 //! chosen. With `--lock`, install takes exactly what a lock names, each
 //! from a package installed or a file given whose digest is the one
@@ -87,8 +87,8 @@ fn settle(
     let explicit_pins: Vec<(String, Version)> =
         pinned.iter().filter(|(n, _)| lock.get(n).is_some_and(|l| l.wanted.is_some())).cloned().collect();
     let request = |pins: &[(String, Version)]| Request { roots: roots.clone(), pinned: pins.to_vec(), turborel: this_release() };
-    // The versions locked are kept if they fit; if not, those of the
-    // packages asked for by name alone.
+    // The versions locked are kept if they fit. If not, only those of the
+    // packages asked for by name are kept.
     let chosen = resolve(&source, &request(pinned)).or_else(|_| resolve(&source, &request(&explicit_pins))).map_err(|e| e.to_string())?;
     let mut next = Lock::default();
     for c in &chosen {
@@ -141,15 +141,15 @@ fn take(
     })
 }
 
-/// What stands for the digest of a package installed with no file given:
-/// the digest of its digests file, which names every file's.
+/// What stands for the digest of a package installed with no file given.
+/// It is the digest of its digests file, which names every file's.
 fn digest_of_installed(dir: &Path) -> [u8; 32] {
     Crypto.sha256(&std::fs::read(dir.join(DIGESTS_FILE)).unwrap_or_default())
 }
 
-/// Installs exactly what `lock` names: each package installed already
-/// checked, the others from the files `given`, each file's digest the one
-/// locked; then keeps `lock` as the lock.
+/// Installs exactly what `lock` names. Each package installed already is
+/// checked. The others come from the files `given`, each file's digest the
+/// one locked. Then it keeps `lock` as the lock.
 fn reproduce(cx: &Context, lock: &Lock, given: &[Given], out: &mut dyn Write) -> Result<(), String> {
     for p in &lock.packages {
         let how = if p.wanted.is_some() { Installed::Explicit } else { Installed::Dependency };
@@ -213,8 +213,8 @@ fn take_away(cx: &Context, name: &str, version: &Version, out: &mut dyn Write) -
     say(out, &format!("removed {name} {version}"))
 }
 
-/// Removes what nothing asked for by name requires: the packages locked
-/// as dependencies no package requires now, those installed as
+/// Removes what nothing asked for by name requires. That is the packages
+/// locked as dependencies no package requires now, those installed as
 /// dependencies and not locked, and every version of a package locked
 /// other than the one locked.
 ///

@@ -75,8 +75,8 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     }
 
     /// The prompt's status as the server's session status last told it
-    /// (RULES.md D190), with no statement; none of a server that tells
-    /// none, whose status is probed.
+    /// (RULES.md D190), with no statement. It is none of a server that
+    /// tells none, whose status is probed.
     fn told_status(&self) -> Option<Status> {
         let catalog = self.connection.status(CATALOG)?;
         let owner = self.connection.status(OWNER)? == "YES";
@@ -126,7 +126,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     }
 
     /// `\c` makes a new connection to `server`, else the default server,
-    /// as `user`, else the command line's; the connection before is ended
+    /// as `user`, else the command line's. The connection before is ended
     /// once it is made.
     pub(super) fn reconnect(&mut self, server: Option<&str>, user: Option<&str>) -> Next {
         let before = self.connection.connection_name();
@@ -153,7 +153,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     }
 
     /// `\password` sets a new password for `user`, else the session's,
-    /// typed twice; its verifier is made here and sent.
+    /// typed twice. Its verifier is made here and sent.
     pub(super) fn password(&mut self, user: Option<&str>) -> Next {
         let who = user.map(str::to_owned).or_else(|| self.connection.session().map(|(_, u)| u)).unwrap_or_default();
         let Some(secret) = self.terminal.secret.as_deref_mut() else {
@@ -242,7 +242,7 @@ fn first_text(rows: &[Row]) -> Option<String> {
 }
 
 /// The body of a literal whose text after its opening quote is `rest`,
-/// its doubled quotes one; none if it is not closed.
+/// its doubled quotes one. It is none if it is not closed.
 fn literal_body(rest: &str) -> Option<String> {
     let mut body = String::new();
     let mut chars = rest.chars().peekable();
@@ -260,12 +260,12 @@ fn literal_body(rest: &str) -> Option<String> {
     None
 }
 
-/// \[DESIGN\] RULES.md D43, D217: sets the password of `user` to
-/// `password` over `connection`, by the verifier the client makes, so the
-/// password is never sent. A server that does not take a verifier
-/// (`ALTER USER ... PASSWORD VERIFIER`) refuses its syntax; then, over a
+/// \[DESIGN\] Sets the password of `user` to `password` over `connection`,
+/// by the verifier the client makes, so the password is never sent
+/// (RULES.md D43, D217). A server that does not take a verifier (`ALTER
+/// USER ... PASSWORD VERIFIER`) refuses its syntax. Then, over a
 /// connection `secure`, by TLS or a local socket, the password is sent as
-/// ALTER USER takes it, and over plain TCP it is not sent at all.
+/// ALTER USER takes it. Over plain TCP it is not sent at all.
 ///
 /// # Errors
 ///

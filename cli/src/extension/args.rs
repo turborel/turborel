@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The command line of `turborel extension` (design document
-//! §13.5): a verb, its words, and options. The settings it reads are the
+//! \[EXTENSION\] The command line of `turborel extension` (RULES.md D260,
+//! D261). It is a verb, its words, and options. The settings it reads are the
 //! server's, named by `--set NAME=VALUE` or by the environment variable
 //! of the name, `.` written `_` and `TURBOREL_` before it.
 
@@ -150,8 +150,8 @@ fn verb(word: &str, rest: &mut std::slice::Iter<'_, String>) -> Result<Verb, Str
         .ok_or_else(|| format!("{word} is no command of turborel extension; see turborel extension --help"))
 }
 
-/// What `args`, the words after `extension`, ask for; `env` gives the
-/// environment's variables. None if they ask for the usage text.
+/// What `args`, the words after `extension`, ask for. `env` gives the
+/// environment's variables. It is none if they ask for the usage text.
 ///
 /// # Errors
 ///

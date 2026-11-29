@@ -1,7 +1,7 @@
-//! \[EXTENSION\] The commands of a package's author (design document
-//! §13.5, RULES.md D264, D266): keygen writes a signing key, and pack
-//! builds the package of a plug-in's project, signed if asked, which the
-//! author hands to operators as a file.
+//! \[EXTENSION\] The commands of a package's author (RULES.md D173, D264,
+//! D266). keygen writes a signing key. pack builds the package of a
+//! plug-in's project, signed if asked, which the author hands to
+//! operators as a file.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -36,8 +36,8 @@ fn write(inv: &Invocation, path: &Path, bytes: &[u8]) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// Why it cannot, for the user: a LICENSE FILE or another file the
-/// manifest names that is not there among them.
+/// Why it cannot, for the user. A LICENSE FILE or another file the
+/// manifest names may not be there.
 pub(super) fn pack(inv: &Invocation, dir: Option<&str>, out: &mut dyn Write) -> Result<(), String> {
     let typed = PathBuf::from(dir.unwrap_or("."));
     let project = inv.context.at(&typed);

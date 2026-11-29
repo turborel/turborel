@@ -1,6 +1,6 @@
-//! \[EXTENSION\] What the plug-in directories hold (design document
-//! §13.3): each package as `<directory>/<name>/<version>/`, and the lock
-//! of the first, `turborel-extensions.lock`.
+//! \[EXTENSION\] What the plug-in directories hold (RULES.md D171, D262).
+//! Each package is at `<directory>/<name>/<version>/`. The lock of the
+//! first is `turborel-extensions.lock`.
 
 use std::path::{Path, PathBuf};
 
@@ -86,8 +86,8 @@ fn present(name: &str, dir: &Path, written: &str) -> Result<Option<Present>, Str
     Ok(Some(Present { name: name.to_owned(), version, dir: dir.to_path_buf(), manifest, how: installed_how(dir) }))
 }
 
-/// What the package in `dir` declares of its license: none if its manifest
-/// cannot be read.
+/// What the package in `dir` declares of its license. It is none if its
+/// manifest cannot be read.
 pub(super) fn license_of(dir: &Path) -> License {
     let text = std::fs::read_to_string(dir.join(MANIFEST_FILE)).unwrap_or_default();
     Manifest::parse(&text).map(|m| License::of(&m)).unwrap_or_default()

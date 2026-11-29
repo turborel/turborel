@@ -1,8 +1,9 @@
-//! \[DESIGN\] Output of values apart by a separator (RULES.md D213, D219):
-//! unaligned, apart by `\format separator`; CSV, apart by commas and
-//! quoted as RFC 4180 §2 says; tab-separated, a tab, a newline, a carriage
-//! return and a backslash in a value escaped. Expanded, each row is a line
-//! for each column, its name and value, and a blank line after.
+//! \[DESIGN\] Output of values apart by a separator (RULES.md D213, D219).
+//! Unaligned output is apart by `\format separator`. CSV is apart by commas
+//! and quoted as RFC 4180 §2 says. Tab-separated output escapes a tab, a
+//! newline, a carriage return and a backslash in a value. Expanded, each
+//! row is a line for each column, its name and value, and a blank line
+//! after.
 
 use super::{Printer, Style};
 
@@ -72,7 +73,7 @@ pub(super) fn row(p: &mut Printer<'_>, cells: &[String]) {
     }
 }
 
-/// Writes the footer of unaligned output, if any: CSV and tab-separated
+/// Writes the footer of unaligned output, if any. CSV and tab-separated
 /// output have none.
 pub(super) fn finish(p: &mut Printer<'_>, footer: Option<&str>) {
     if p.layout.style != Style::Unaligned {
