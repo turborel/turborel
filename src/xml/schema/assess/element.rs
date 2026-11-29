@@ -295,14 +295,19 @@ impl<'s> Run<'s> {
 
     /// Element `input` of simple type, or of complex type `t` of simple
     /// content `s`, made whole [Schema1 §3.3.4 cvc-type.3.1, §3.4.4
-    /// cvc-complex-type.2.2]. It has no element child. Its normalized value
+    /// cvc-complex-type.2.2]. It has no element child, by the rule of its
+    /// kind of type \[3.1.2, 2.2\]. Its normalized value
     /// is valid against `s`, or its default is if it has no character child
     /// [Schema1 §3.3.5], and its fixed value is matched [cvc-elt.5.2.2.2.2].
     /// Its children made are a text node of its schema normalized value,
     /// then its comments and processing instructions [XQueryDM §6.2.4].
     fn simple_element(&mut self, input: NodeId, (t, s): (TypeDef, Simple), attrs: Attrs, declared: Option<Declared<'s>>) -> Step<()> {
         if self.tree.children(input).any(|c| self.tree.kind(c) == Some(Kind::Element)) {
-            return Err(Failure::new("[Schema1 §3.4.4 cvc-complex-type.2.2]", "an element of simple content has no element child").into());
+            let rule = match t {
+                TypeDef::Simple(_) => "[Schema1 §3.3.4 cvc-type.3.1.2]",
+                TypeDef::Complex(_) => "[Schema1 §3.4.4 cvc-complex-type.2.2]",
+            };
+            return Err(Failure::new(rule, "an element of simple content has no element child").into());
         }
         let nil = declared.is_some_and(|d| d.nil);
         let value = if nil { None } else { Some(self.simple_value(input, s, declared)?) };
