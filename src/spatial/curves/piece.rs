@@ -192,7 +192,7 @@ impl Piece {
                 let mut total = 0.0;
                 for pair in stops.windows(2) {
                     if let [from, to] = pair {
-                        total += self.speed_integral(*from, *to, metric, geo);
+                        total += self.speed_integral(*from, *to, metric, geo)?;
                     }
                 }
                 Ok(total)
@@ -200,10 +200,21 @@ impl Piece {
         }
     }
 
-    fn speed_integral<G: Geodesy>(&self, from: f64, to: f64, metric: Metric, geo: &G) -> f64 {
+    /// The integral of the speed from parameter `from` to `to`. The first
+    /// error of a velocity is returned, not read as a speed.
+    fn speed_integral<G: Geodesy>(&self, from: f64, to: f64, metric: Metric, geo: &G) -> Result<f64> {
         let (low, high) = if from <= to { (from, to) } else { (to, from) };
-        let magnitude = self.velocity(low, geo).map_or(1.0_f64, |v| metric.size(v)) * (high - low);
-        integrate(|p| self.velocity(p, geo).map_or(0.0_f64, |v| metric.size(v)), low, high, magnitude)
+        let magnitude = metric.size(self.velocity(low, geo)?) * (high - low);
+        let mut failed = None;
+        let speed = |p: f64| match self.velocity(p, geo) {
+            Ok(v) => metric.size(v),
+            Err(error) => {
+                failed.get_or_insert(error);
+                0.0_f64
+            }
+        };
+        let total = integrate(speed, low, high, magnitude);
+        failed.map_or(Ok(total), Err)
     }
 
     /// The piece's length.
