@@ -228,14 +228,17 @@ fn holds(comparison: &Comparison, text: &str) -> Result<bool> {
             number.partial_cmp(n)
         }
     };
-    Ok(order.is_some_and(|o| match comparison.op {
+    // A NaN is unordered with every number, so it is unequal to each and
+    // `!=` alone holds of it [XQueryFO §6.3].
+    let Some(o) = order else { return Ok(matches!(comparison.op, CompOp::Ne)) };
+    Ok(match comparison.op {
         CompOp::Eq => o.is_eq(),
         CompOp::Ne => o.is_ne(),
         CompOp::Lt => o.is_lt(),
         CompOp::Le => o.is_le(),
         CompOp::Gt => o.is_gt(),
         CompOp::Ge => o.is_ge(),
-    }))
+    })
 }
 
 mod reading;

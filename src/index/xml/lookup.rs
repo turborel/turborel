@@ -443,8 +443,9 @@ fn range_of(comparison: &Comparison, prefix: usize) -> Option<(u8, ValueRange)> 
     let (class, key) = match &comparison.literal {
         Literal::String(s) | Literal::Untyped(s) => (STRING, string_value(s.as_bytes(), prefix)),
         // NaN equals, and is less or greater than, nothing [XQueryFO §6.3].
+        // So it is unequal to every number, and `!=` selects every value.
         Literal::Number(n) => {
-            if n.is_nan() {
+            if n.is_nan() && !matches!(comparison.op, CompOp::Ne) {
                 return Some((NUMBER, ValueRange { low: vec![NUMBER], high: vec![NUMBER] }));
             }
             (NUMBER, number_value(*n))

@@ -381,3 +381,16 @@ fn filters_are_of_fixed_anchors_and_bounded() {
     assert_eq!(of(3, 1).anchors().unwrap(), [Anchored::Above(0)]);
     assert_eq!(of(0, 1).anchors().unwrap(), [Anchored::Below(0)]);
 }
+
+/// Verifies: [XQuery §3.5.2] [XQueryFO §6.3] A node whose value casts to
+/// NaN is unequal to every number, so `!=` holds of it and no other
+/// comparison does. A number compared with a NaN literal is unequal too.
+#[test]
+fn nan_is_unequal_to_every_number() {
+    let of = |op, n: f64| [Comparison { op, literal: Literal::Number(n) }];
+    assert!(compared_by(&of(CompOp::Ne, 1.0_f64), "NaN").unwrap());
+    assert!(compared_by(&of(CompOp::Ne, f64::NAN), "1").unwrap());
+    for op in [CompOp::Eq, CompOp::Lt, CompOp::Le, CompOp::Gt, CompOp::Ge] {
+        assert!(!compared_by(&of(op, 1.0_f64), "NaN").unwrap());
+    }
+}

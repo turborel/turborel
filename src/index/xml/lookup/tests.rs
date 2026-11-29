@@ -81,8 +81,8 @@ fn strings_select_their_range() {
 
 /// Verifies: [DESIGN] RULES.md D106, D15 [XQuery §3.5.2]. A number literal
 /// selects the numbers its comparison holds of, exactly, and every value
-/// that is no number, whose comparison would raise err:FORG0001; NaN
-/// selects those alone.
+/// that is no number, whose comparison would raise err:FORG0001. NaN
+/// selects those alone, and `!=` NaN selects every value.
 #[test]
 fn numbers_select_their_range_and_the_unordered() {
     let n = Literal::Number(10.0);
@@ -104,6 +104,7 @@ fn numbers_select_their_range_and_the_unordered() {
     assert!(within(&between, "x"), "no number: a candidate, its string comparison left to the check");
     let nan = ranges(&[CompOp::Eq], &Literal::Number(f64::NAN)).unwrap();
     assert!(within(&nan, "x") && !within(&nan, "1"));
+    assert!(ranges(&[CompOp::Ne], &Literal::Number(f64::NAN)).is_none(), "every number is unequal to NaN");
     let empty = ranges(&[CompOp::Gt, CompOp::Lt], &n).unwrap();
     assert_eq!(empty.len(), 1, "of the numbers, none: the unordered alone");
 }
