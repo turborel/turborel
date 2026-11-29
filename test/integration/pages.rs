@@ -12,12 +12,12 @@ use std::thread;
 
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::{Durability, OsFileSystem};
-use turborel::disk::measured::MeasuredFileSystem;
 use turborel::disk::pager::{DEFAULT_PAGE_SIZE, Extent, MAX_PAGE_SIZE, MIN_PAGE_SIZE, PageId, Pager, PagerRecovery};
 use turborel::error::{Code, Result};
 use turborel::hash::HashFunction;
 use turborel::hash::crc::{CRC64_NVME, Crc};
 
+use crate::common::measured::MeasuredFileSystem;
 use crate::common::{Scratch, crc32c};
 use crate::faults::{FaultyFs, Rule};
 

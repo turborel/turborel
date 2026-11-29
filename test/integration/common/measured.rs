@@ -1,21 +1,17 @@
-//! \[DESIGN\] Statistics of file I/O, for the heuristics of the components
-//! above (RULES.md D30). They count how much is read, written and synced,
-//! and how long syncs take. A buffer pool, a log's group commit or a cost
-//! model can then decide from measurements rather than assumptions.
+//! A file system that counts its I/O, for tests that check how much a
+//! component reads, writes and syncs (RULES.md R-TEST-10).
 //!
-//! `MeasuredFileSystem` wraps any `FileSystem`, so plug-ins are measured the
-//! same way as the built-in one. Counting is lock-free. Each counter takes
-//! one atomic addition, with no ordering between counters, since a
-//! statistic need only be close to the truth, never consistent with
-//! another.
+//! `MeasuredFileSystem` wraps any `FileSystem`. Counting is lock-free. Each
+//! counter takes one atomic addition, with no ordering between counters,
+//! since a count read after the work it counts is exact.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use super::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
-use crate::error::Result;
+use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
+use turborel::error::Result;
 
 /// The counters of a measured file system, shared by every file it opened.
 #[derive(Debug, Default)]
@@ -204,13 +200,12 @@ impl DiskFile for MeasuredFile {
     }
 }
 
-#[cfg(test)]
 mod tests {
     use std::sync::Mutex;
 
+    use turborel::error::{Code, SqlError};
+
     use super::*;
-    use crate::error::{Code, SqlError};
-    use crate::sync::lock_builtin;
 
     /// A file system that answers a rename, a removal of a tree and a
     /// discard itself, noting each in `asked`, and refuses the rest.
@@ -245,15 +240,15 @@ mod tests {
             Err(refused())
         }
         fn rename(&self, _: &Path, _: &Path) -> Result<()> {
-            lock_builtin(&self.asked).push("rename");
+            self.asked.lock().unwrap().push("rename");
             Ok(())
         }
         fn remove_tree(&self, _: &Path) -> Result<()> {
-            lock_builtin(&self.asked).push("remove_tree");
+            self.asked.lock().unwrap().push("remove_tree");
             Ok(())
         }
         fn discard(&self, _: &Path) {
-            lock_builtin(&self.asked).push("discard");
+            self.asked.lock().unwrap().push("discard");
         }
     }
 
@@ -270,7 +265,7 @@ mod tests {
         measured.rename(missing, Path::new("/no/such/other")).unwrap();
         measured.remove_tree(missing).unwrap();
         measured.discard(missing);
-        assert_eq!(*lock_builtin(&asked), ["rename", "remove_tree", "discard"]);
+        assert_eq!(*asked.lock().unwrap(), ["rename", "remove_tree", "discard"]);
         assert_eq!(measured.stats().snapshot().failures, 0);
     }
 }

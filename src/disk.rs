@@ -5,7 +5,6 @@
 //! * `io` does positional file I/O on every supported platform, behind a
 //!   pluggable file system.
 //! * `memory` is a file system in memory, for databases kept nowhere else.
-//! * `measured` keeps statistics of that I/O for the heuristics above.
 //! * `encoding` is the pipeline of optional encodings, compression and
 //!   encryption, that the block manager and the pager pass data through.
 //! * `block` is the block manager, an append-only file of checksummed
@@ -24,7 +23,6 @@ pub mod block;
 pub mod buffer;
 pub mod encoding;
 pub mod io;
-pub mod measured;
 pub mod memory;
 pub mod pager;
 pub mod shadow;

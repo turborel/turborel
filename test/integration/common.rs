@@ -4,6 +4,7 @@ mod altered;
 mod dynamic;
 mod encodings;
 mod fixtures;
+pub mod measured;
 mod settings;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
