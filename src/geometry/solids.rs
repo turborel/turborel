@@ -284,9 +284,6 @@ impl SolidFunction {
         }
     }
 
-    /// The arguments whose null value is an exception rather than a null
-    /// result [§8.6.4 Description 4a, §9.2.3 Description 4a, §9.2.4
-    /// Description 4a].
     /// The rule a mutator's null argument breaks [§9.2.3 Description 4a,
     /// §9.2.4 Description 4b, §8.6.4 Description 4a].
     fn null_rule(self) -> &'static str {
@@ -360,6 +357,9 @@ impl SolidFunction {
         }
     }
 
+    /// The arguments whose null value is an exception rather than a null
+    /// result [§8.6.4 Description 4a, §9.2.3 Description 4a, §9.2.4
+    /// Description 4b].
     fn checks_null(self, position: usize, count: usize) -> bool {
         let mutator = matches!(self, Self::ExteriorShell | Self::InteriorShells) && count == 2;
         position == 1 && (mutator || self == Self::MaxSideLength && count == 3)
