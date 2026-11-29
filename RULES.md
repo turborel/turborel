@@ -12245,6 +12245,15 @@ also notes the transaction's first record, from which recovery reads. A
 transaction holding more than 1 MiB (`HELD_BYTES`) writes it as a run of
 its own and holds on from there.
 
+A load's group is the one record not held. Its GROUP_LOADED record
+(D1146) is written at once by `Txn::log_parts`, after the transaction
+first writes whatever it holds, so the records keep the order of the
+changes. The record is numbered among the held ones, so a place undone
+to before it finds it written. Holding it would gain nothing. The
+group's bytes are already on disk in its segment, and the group stays
+invisible to every other reader under its transaction's stamp until the
+commit (D533).
+
 A rollback whose records were all held writes nothing and drops them
 under the gate (D1250). A statement, mark or savepoint undone while its
 records are held drops them. One whose first record was written logs
