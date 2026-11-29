@@ -24,7 +24,7 @@
 
 use std::sync::Arc;
 
-use super::{Embedder, Embedders, OnError, Purpose, any_vector};
+use super::{Embedder, Embedders, ModelShape, OnError, Purpose, any_vector};
 use crate::error::{Code, Result, SqlError};
 use crate::functions::{ScalarFunction, ScalarRef};
 use crate::memory::{MemoryBudget, Reservation};
@@ -99,6 +99,59 @@ pub(super) fn data(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {detail}"))
 }
 
+/// The purpose `word` names, in any case.
+///
+/// # Errors
+///
+/// SQLCODE -301 if it names none.
+pub(super) fn purpose_named(word: &str) -> Result<Purpose> {
+    let wanted = word.trim().to_ascii_uppercase();
+    let (_, purpose) = PURPOSES.iter().find(|(w, _)| *w == wanted).ok_or_else(|| data("takes 'query' or 'document' as a purpose"))?;
+    Ok(*purpose)
+}
+
+/// The vectors `model` gives `texts`, asked again as often as `on_error`
+/// retries.
+///
+/// # Errors
+///
+/// The model's last failure.
+pub(super) fn asked(model: &dyn Embedder, on_error: OnError, texts: &[&str]) -> Result<Vec<crate::vector::Vector>> {
+    let tries = match on_error {
+        OnError::Retry(more) => more.saturating_add(1),
+        OnError::Fail | OnError::Null => 1,
+    };
+    let mut last = data("a model was never asked");
+    for _ in 0..tries {
+        match model.embed(texts) {
+            Ok(found) => return Ok(found),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// The values of `found`, if it is a vector of `shape` for each of `count`
+/// texts. `name` is the model's, for a message.
+///
+/// # Errors
+///
+/// SQLCODE -301 if it is not.
+pub(super) fn values_of(
+    name: &dyn std::fmt::Display,
+    shape: ModelShape,
+    count: usize,
+    found: &[crate::vector::Vector],
+) -> Result<Vec<Value>> {
+    if found.len() != count {
+        return Err(data(&format!("the model {name} gave {} vectors for {count} texts", found.len())));
+    }
+    found
+        .iter()
+        .map(|v| if shape.fits(v) { v.value() } else { Err(data(&format!("the model {name} gave a vector not of its shape"))) })
+        .collect()
+}
+
 pub(super) fn arguments(name: &str, what: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {name} takes {what}"))
 }
@@ -155,28 +208,13 @@ impl EmbedFunction {
 
     /// The vector of `text` by `model`, as its `on_error` says.
     fn embedded(model: &dyn Embedder, text: &str) -> Result<Value> {
-        let tries = match model.on_error() {
-            OnError::Retry(more) => more.saturating_add(1),
-            OnError::Fail | OnError::Null => 1,
-        };
-        let mut last = data("a model was never asked");
-        for _ in 0..tries {
-            match model.embed(&[text]) {
-                Ok(found) => return Self::checked(model, &found),
-                Err(error) => last = error,
-            }
+        match asked(model, model.on_error(), &[text]) {
+            Ok(found) => Ok(values_of(&model.name(), model.shape(), 1, &found)?.into_iter().next().unwrap_or(Value::Null)),
+            Err(last) => match model.on_error() {
+                OnError::Null => Ok(Value::Null),
+                OnError::Fail | OnError::Retry(_) => Err(last),
+            },
         }
-        match model.on_error() {
-            OnError::Null => Ok(Value::Null),
-            OnError::Fail | OnError::Retry(_) => Err(last),
-        }
-    }
-
-    /// The one vector `found` holds, if it has the model's shape.
-    fn checked(model: &dyn Embedder, found: &[crate::vector::Vector]) -> Result<Value> {
-        let shape = model.shape();
-        let [v] = found else { return Err(data(&format!("the model {} gave not one vector a text", model.name()))) };
-        if shape.fits(v) { v.value() } else { Err(data(&format!("the model {} gave a vector not of its shape", model.name()))) }
     }
 }
 
@@ -195,12 +233,7 @@ impl ScalarFunction for EmbedFunction {
         let (Some(Some(name)), Some(Some(text))) = (texts.first(), texts.get(1)) else { return Ok(Value::Null) };
         let model = self.model(name)?;
         let prefix = match texts.get(2) {
-            Some(Some(word)) => {
-                let wanted = word.trim().to_ascii_uppercase();
-                let (_, purpose) =
-                    PURPOSES.iter().find(|(w, _)| *w == wanted).ok_or_else(|| data("takes 'query' or 'document' as a purpose"))?;
-                model.prefix(*purpose).to_owned()
-            }
+            Some(Some(word)) => model.prefix(purpose_named(word)?).to_owned(),
             Some(None) => return Ok(Value::Null),
             None => String::new(),
         };

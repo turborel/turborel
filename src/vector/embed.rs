@@ -27,7 +27,7 @@ pub use hashed::{HASH_DENSE, HASH_DENSE_DIMS, HASH_SPARSE, HASH_SPARSE_DIMS, Has
 pub use model::{BoundEmbed, BoundModel, BoundVersion, MOST_PRIMED, tag_type};
 pub use routines::text_of;
 pub use routines::{CHUNK_NAMES, ChunkFunction, EMBED_NAMES, EMBED_VERSION, EmbedFunction, MOST_TEXT_BYTES, routines};
-use routines::{PURPOSES, data};
+use routines::{asked, data, purpose_named, values_of};
 
 use super::chunk::{Span, words_of};
 use super::{Element, Layout, Vector};
@@ -191,6 +191,11 @@ pub trait Embedder: Send + Sync {
     fn embed(&self, texts: &[&str]) -> Result<Vec<Vector>>;
 }
 
+/// What a queue state is kept and ordered by, its column's names.
+fn queue_key(s: &QueueState) -> (&str, &str, &str) {
+    (&s.schema, &s.table, &s.column)
+}
+
 fn refused(detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {detail}"))
 }
@@ -344,8 +349,10 @@ impl Embedders {
     /// `tables`, written by a commit, read at the next round.
     pub fn mark(&self, tables: &[QualifiedName]) {
         if let Ok(mut dirty) = lock(&self.dirty) {
-            for t in tables.iter().filter(|t| !dirty.tables.contains(t)).collect::<Vec<_>>() {
-                dirty.tables.push(t.clone());
+            for t in tables {
+                if !dirty.tables.contains(t) {
+                    dirty.tables.push(t.clone());
+                }
             }
         }
     }
@@ -390,10 +397,9 @@ impl Embedders {
     /// SQLCODE -910 if the queue's states were poisoned.
     pub fn record(&self, state: QueueState) -> Result<()> {
         let mut all = lock(&self.queue)?;
-        let key = |s: &QueueState| (s.schema.clone(), s.table.clone(), s.column.clone());
-        all.retain(|s| key(s) != key(&state));
+        all.retain(|s| queue_key(s) != queue_key(&state));
         all.push(state);
-        all.sort_by_key(key);
+        all.sort_by(|a, b| queue_key(a).cmp(&queue_key(b)));
         Ok(())
     }
 
