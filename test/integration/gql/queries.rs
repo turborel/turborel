@@ -163,10 +163,10 @@ fn identities_labels_and_unknowns_5() {
         gql(&s, "MATCH (c:CITY {city_name: 'Rome'}) RETURN ELEMENT_ID(c) AS i, LABELS(c) AS l"),
         [r#"{"table":"CITY","key":[2]},|CITY|PLACE|"#]
     );
-    let (code, msg) = super::failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (x:NOPE) RETURN x'");
+    let (code, msg) = failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (x:NOPE) RETURN x'");
     assert_eq!(code, -103);
     assert!(msg.contains("GRF-0012"), "{msg}");
-    let (code, msg) = super::failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (c:CITY) RETURN c.owner'");
+    let (code, msg) = failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (c:CITY) RETURN c.owner'");
     assert_eq!(code, -103);
     assert!(msg.contains("GRF-0012"), "{msg}");
 }
@@ -186,7 +186,7 @@ fn a_gql_session_9() {
     assert_eq!(direct(&s, "MATCH (c:CITY {city_name: 'Oslo'}) RETURN c.city_name AS n"), ["Oslo"]);
     direct(&s, "COMMIT");
     direct(&s, "SESSION RESET GRAPH");
-    let (code, msg) = super::failed(&s, "MATCH (c:CITY) RETURN c");
+    let (code, msg) = failed(&s, "MATCH (c:CITY) RETURN c");
     assert_eq!(code, -103, "{msg}");
     direct(&s, "SET SESSION.LANGUAGE = 'SQL'");
     assert_eq!(direct(&s, "SELECT COUNT(*) FROM CITY"), ["2"]);
