@@ -26,6 +26,7 @@ use super::ellipsoid::{Ellipsoid, Shift, WGS84_INVERSE_FLATTENING, WGS84_SEMI_MA
 use super::fault::{Fault, Outcome};
 use super::model::{Axis, CoordinateSystem, Datum, Direction, PrimeMeridian};
 use super::projection::{Projector, normalize, wrap};
+use super::system::same_datum;
 
 /// Names of the WGS 84 datum, normalized as projection names are.
 const WGS84_NAMES: [&str; 4] = ["wgs_1984", "wgs_84", "wgs84", "world_geodetic_system_1984"];
@@ -184,15 +185,6 @@ fn to_wgs84(datum: &Datum) -> Outcome<Option<Shift>> {
         return Ok(None);
     }
     Err(failed(&format!("the datum {} has no TOWGS84 and is not WGS 84", datum.name)))
-}
-
-/// Whether two datums are the same, of one name, one spheroid and one
-/// shift.
-fn same_datum(a: &Datum, b: &Datum) -> bool {
-    normalize(&a.name) == normalize(&b.name)
-        && a.spheroid.semi_major.to_bits() == b.spheroid.semi_major.to_bits()
-        && a.spheroid.inverse_flattening.to_bits() == b.spheroid.inverse_flattening.to_bits()
-        && a.to_wgs84 == b.to_wgs84
 }
 
 impl Transform {

@@ -186,7 +186,9 @@ fn same_geographic(a: &Geographic, b: &Geographic) -> bool {
         && same_axes(&a.axes, &b.axes, &[Direction::East, Direction::North])
 }
 
-fn same_datum(a: &Datum, b: &Datum) -> bool {
+/// Whether two datums are the same, of one name, one spheroid and one
+/// shift.
+pub(super) fn same_datum(a: &Datum, b: &Datum) -> bool {
     let spheroids =
         same(a.spheroid.semi_major, b.spheroid.semi_major) && same(a.spheroid.inverse_flattening, b.spheroid.inverse_flattening);
     normalize(&a.name) == normalize(&b.name) && spheroids && a.to_wgs84 == b.to_wgs84
