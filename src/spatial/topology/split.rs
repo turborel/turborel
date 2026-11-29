@@ -77,8 +77,8 @@ impl Topology {
     /// SQLSTATE 2FF43 (non-existent edge); 2FF54 (point not on edge) if the
     /// point is not within the edge's curve; 2FF28 (coincident node); 2FF10.
     pub fn split_edge(&mut self, edge: i32, point: &Geom, new_edges: bool) -> Result<i32> {
-        let rule = if new_edges { NEW } else { MODIFY };
-        self.same_srid(point, "§11.3.8 Description 3")?;
+        let (rule, systems) = if new_edges { (NEW, "§11.3.8 Description 3") } else { (MODIFY, "§11.3.9 Description 3") };
+        self.same_srid(point, systems)?;
         let old = self.edge(edge, &format!("{rule} i"))?.clone();
         let p = point_of(point)?;
         let line = line_of(&old.geometry)?;

@@ -98,3 +98,15 @@ fn edge_errors_cite_their_items() {
     assert_eq!(state(t.add_edge(2, 1, &back, Faces::New)), "2FF27");
     assert!(rule(t.add_edge(2, 1, &back, Faces::New)).ends_with("§11.3.12 Description 2h viii"));
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.9 Description
+/// 3] ST_ModEdgeSplit refuses a point of another system under its own
+/// clause. Regression test: it cited ST_NewEdgesSplit's §11.3.8.
+#[test]
+fn a_modifying_split_cites_its_own_clause() {
+    let mut t = square();
+    let elsewhere = Geom::new(4326, Dims::Xy, Body::Point(vec![5.0_f64, 0.0_f64])).unwrap();
+    assert_eq!(state(t.split_edge(1, &elsewhere, false)), "2FF10");
+    assert!(rule(t.split_edge(1, &elsewhere, false)).ends_with("§11.3.9 Description 3"));
+    assert!(rule(t.split_edge(1, &elsewhere, true)).ends_with("§11.3.8 Description 3"));
+}
