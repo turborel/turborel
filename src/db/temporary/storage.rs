@@ -535,11 +535,16 @@ impl Index for Entries {
     ) -> Result<Option<index::NeighbourEntries>> {
         self.read()?.map_or(Ok(None), |entries| entries.approximate(query, budget, filter))
     }
-    /// The projection of the index its method makes, made as it is asked
-    /// for, so it is fixed for the entries' life (D85); none of entries
-    /// that refuse every use, which no reader reads.
+    /// The projection of the index made, or, before it is, the one its
+    /// method declares it would make, so a prepared reader sees one
+    /// contract either way (D49, D85); none of a B-link tree's, as an
+    /// index of a method that serves no temporary table is.
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
-        self.make().ok()?.key_projection()
+        if let Some(made) = self.made() {
+            return made.key_projection();
+        }
+        let method = self.method.as_deref().and_then(IndexMethod::temporary_indexes)?;
+        method.key_projection_of(&self.index.key_types(&self.desc)?, (&self.desc, &self.index))
     }
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.make()?.insert(key, row)

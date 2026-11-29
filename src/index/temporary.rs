@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use super::{
     AdjacencyMethod, BTreeMethod, DiskAnnMethod, FullTextMethod, HashMethod, HnswMethod, Index, IndexMethod, IvfMethod, JsonMethod,
-    LabelsMethod, RTreeMethod, ReachabilityMethod,
+    KeyProjection, LabelsMethod, RTreeMethod, ReachabilityMethod,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -55,33 +55,66 @@ pub trait TemporaryIndexes: Send + Sync {
     ///
     /// As `IndexMethod::create_on`; the statement that needed it fails.
     fn create_in(&self, pages: &InstancePages, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>>;
+
+    /// The projection an index `create_in` makes of these would declare
+    /// (`Index::key_projection`), known before one is made, as a prepared
+    /// reader of the instance sees one contract whether its entries are
+    /// made yet or not (RULES.md D85). Default none, of a method whose
+    /// indexes keep their keys.
+    fn key_projection_of(&self, _columns: &[DataType], _on: (&TableDesc, &IndexDesc)) -> Option<Arc<dyn KeyProjection>> {
+        None
+    }
+}
+
+/// The projection of an index that keeps its keys, none.
+fn kept(_: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
+    None
+}
+
+/// The projection of a geometry index of one SRID (`RTreeMethod::projection`).
+fn spatial(columns: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
+    RTreeMethod::projection(columns)
+}
+
+/// The projection of a JSON index (`JsonMethod::projection`).
+fn documents(_: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
+    Some(JsonMethod::projection())
+}
+
+/// The projection of a dense vector index, every key to one.
+fn vectors(_: &[DataType], _: &IndexDesc) -> Option<Arc<dyn KeyProjection>> {
+    Some(super::vector::projection())
 }
 
 /// Each built-in method that keeps its indexes in a pager file serves a
 /// temporary table as a method of its kind made in the instance's file,
 /// its memory the instance's pool alone, and a vector method's metrics
-/// and quantizers the built-in ones.
+/// and quantizers the built-in ones; each with the projection its indexes
+/// declare.
 macro_rules! in_pages {
-    ($($method:ty),+) => {$(
+    ($($method:ty => $projection:ident),+ $(,)?) => {$(
         impl TemporaryIndexes for $method {
             fn create_in(&self, pages: &InstancePages, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
                 <$method>::new(Arc::clone(&pages.pool), pages.file).create_on(columns, on)
+            }
+            fn key_projection_of(&self, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Option<Arc<dyn KeyProjection>> {
+                $projection(columns, on.1)
             }
         }
     )+};
 }
 
 in_pages!(
-    BTreeMethod,
-    HashMethod,
-    RTreeMethod,
-    JsonMethod,
-    AdjacencyMethod,
-    LabelsMethod,
-    ReachabilityMethod,
-    DiskAnnMethod,
-    HnswMethod,
-    IvfMethod
+    BTreeMethod => kept,
+    HashMethod => kept,
+    RTreeMethod => spatial,
+    JsonMethod => documents,
+    AdjacencyMethod => kept,
+    LabelsMethod => kept,
+    ReachabilityMethod => kept,
+    DiskAnnMethod => vectors,
+    HnswMethod => vectors,
+    IvfMethod => vectors,
 );
 
 /// Its documents' places sorted in the database's work areas (RULES.md
@@ -91,5 +124,10 @@ impl TemporaryIndexes for FullTextMethod {
         let method = FullTextMethod::with_work(Arc::clone(&pages.pool), pages.file, Arc::clone(&pages.work))
             .with_rankings(Arc::clone(&pages.rankings));
         method.create_on(columns, on)
+    }
+    /// Of the descriptor's options (RULES.md D86); none of one it refuses,
+    /// which makes no index either.
+    fn key_projection_of(&self, _: &[DataType], (_, index): (&TableDesc, &IndexDesc)) -> Option<Arc<dyn KeyProjection>> {
+        FullTextMethod::projection(index).ok()
     }
 }
