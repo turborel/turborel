@@ -42,30 +42,34 @@ impl Analysis<'_> {
         Ok((var, position))
     }
 
-    /// A FLWOR expression [XQuery §3.8].
+    /// A FLWOR expression [XQuery §3.8]. Its variables are in scope within
+    /// it alone.
     pub(super) fn flwor(&mut self, f: &Flwor) -> Result<Op> {
-        let mut clauses = Vec::new();
-        let mut bound = 0_usize;
-        let compiled = (|| -> Result<FlworOp> {
-            for clause in &f.clauses {
-                bound = bound.saturating_add(self.clause(clause, &mut clauses)?);
-            }
-            let condition = f.condition.as_ref().map(|c| self.expr(c)).transpose()?;
-            let order = match &f.order_by {
-                Some(order_by) => order_by.specs.iter().map(|s| self.order_spec(s)).collect::<Result<Vec<_>>>()?,
-                None => Vec::new(),
-            };
-            let result = self.expr(&f.result)?;
-            Ok(FlworOp { clauses: std::mem::take(&mut clauses), condition, order, result })
-        })();
-        self.scope.unbind(bound);
+        let mark = self.scope.bound();
+        let compiled = self.flwor_op(f);
+        self.scope.unbind_to(mark);
         compiled.map(|op| Op::Flwor(Box::new(op)))
     }
 
+    /// The clauses of a FLWOR expression, each binding its variables for
+    /// what follows, then its where, order by and return clauses.
+    fn flwor_op(&mut self, f: &Flwor) -> Result<FlworOp> {
+        let mut clauses = Vec::new();
+        for clause in &f.clauses {
+            self.clause(clause, &mut clauses)?;
+        }
+        let condition = f.condition.as_ref().map(|c| self.expr(c)).transpose()?;
+        let order = match &f.order_by {
+            Some(order_by) => order_by.specs.iter().map(|s| self.order_spec(s)).collect::<Result<Vec<_>>>()?,
+            None => Vec::new(),
+        };
+        let result = self.expr(&f.result)?;
+        Ok(FlworOp { clauses, condition, order, result })
+    }
+
     /// The variables of `clause` compiled into `out`, each bound after its
-    /// expression [XQuery §3.8.1]. Gives how many it bound.
-    fn clause(&mut self, clause: &FlworClause, out: &mut Vec<Clause>) -> Result<usize> {
-        let mut bound = 0_usize;
+    /// expression [XQuery §3.8.1].
+    fn clause(&mut self, clause: &FlworClause, out: &mut Vec<Clause>) -> Result<()> {
         match clause {
             FlworClause::For(bindings) => {
                 for b in bindings {
@@ -74,7 +78,6 @@ impl Analysis<'_> {
                     let (var, position) = self.for_names(b)?;
                     let slot = self.bind_slot(var);
                     let position = position.map(|p| self.bind_slot(p));
-                    bound = bound.saturating_add(if position.is_some() { 2 } else { 1 });
                     out.push(Clause::For(slot, position, declared, input));
                 }
             }
@@ -83,12 +86,11 @@ impl Analysis<'_> {
                     let value = self.expr(&b.value)?;
                     let declared = b.declared.as_ref().map(|t| self.sequence_type(t)).transpose()?;
                     let slot = self.bind_new(&b.var)?;
-                    bound = bound.saturating_add(1);
                     out.push(Clause::Let(slot, declared, value));
                 }
             }
         }
-        Ok(bound)
+        Ok(())
     }
 
     /// An order spec [XQuery §3.8.3]. Its collation is one statically known
@@ -109,24 +111,27 @@ impl Analysis<'_> {
         Ok(OrderKey { key, descending: spec.direction == Some(Direction::Descending), empty_greatest, collation })
     }
 
-    /// A quantified expression [XQuery §3.11].
+    /// A quantified expression [XQuery §3.11]. Its variables are in scope
+    /// within it alone.
     pub(super) fn quantified(&mut self, q: &Quantified) -> Result<Op> {
+        let mark = self.scope.bound();
+        let compiled = self.quantified_op(q);
+        self.scope.unbind_to(mark);
+        compiled.map(|op| Op::Quantified(Box::new(op)))
+    }
+
+    /// The variables of a quantified expression, each bound for what
+    /// follows, then its test.
+    fn quantified_op(&mut self, q: &Quantified) -> Result<QuantifiedOp> {
         let mut bindings = Vec::new();
-        let mut bound = 0_usize;
-        let compiled = (|| -> Result<Op> {
-            for b in &q.bindings {
-                let input = self.expr(&b.input)?;
-                let declared = b.declared.as_ref().map(|t| self.sequence_type(t)).transpose()?;
-                let slot = self.bind_new(&b.var)?;
-                bound = bound.saturating_add(1);
-                bindings.push((slot, declared, input));
-            }
-            let test = self.expr(&q.test)?;
-            let every = q.quantifier == Quantifier::Every;
-            Ok(Op::Quantified(Box::new(QuantifiedOp { every, bindings: std::mem::take(&mut bindings), test })))
-        })();
-        self.scope.unbind(bound);
-        compiled
+        for b in &q.bindings {
+            let input = self.expr(&b.input)?;
+            let declared = b.declared.as_ref().map(|t| self.sequence_type(t)).transpose()?;
+            let slot = self.bind_new(&b.var)?;
+            bindings.push((slot, declared, input));
+        }
+        let test = self.expr(&q.test)?;
+        Ok(QuantifiedOp { every: q.quantifier == Quantifier::Every, bindings, test })
     }
 
     /// A typeswitch expression [XQuery §3.12.2]. Each clause's variable is
@@ -147,11 +152,10 @@ impl Analysis<'_> {
 
     /// `compile` with `var`, if any, bound to a new slot within it.
     fn scoped(&mut self, var: Option<&Lexical>, compile: impl FnOnce(&mut Self) -> Result<Op>) -> Result<(Option<usize>, Op)> {
-        let slot = var.map(|v| self.bind_new(v)).transpose()?;
-        let compiled = compile(self);
-        if slot.is_some() {
-            self.scope.unbind(1);
-        }
-        Ok((slot, compiled?))
+        let mark = self.scope.bound();
+        let slot = var.map(|v| self.bind_new(v)).transpose();
+        let compiled = slot.and_then(|slot| compile(self).map(|op| (slot, op)));
+        self.scope.unbind_to(mark);
+        compiled
     }
 }

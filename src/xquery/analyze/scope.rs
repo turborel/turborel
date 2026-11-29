@@ -152,9 +152,15 @@ impl Scope {
         self.variables.push((name, var));
     }
 
-    /// The last `n` variables bound, unbound. Their scope ends.
-    pub(super) fn unbind(&mut self, n: usize) {
-        self.variables.truncate(self.variables.len().saturating_sub(n));
+    /// How many variables are bound, a mark for `unbind_to`.
+    pub(super) fn bound(&self) -> usize {
+        self.variables.len()
+    }
+
+    /// The variables bound since `bound` gave `mark` unbound. Their scope
+    /// ends.
+    pub(super) fn unbind_to(&mut self, mark: usize) {
+        self.variables.truncate(mark);
     }
 
     /// The variable `name` refers to, the innermost bound so [XQuery
