@@ -64,11 +64,13 @@ impl Log for SeededLog {
         self.log.write_buffered()
     }
     fn read_from(&self, from: Lsn) -> Records<'_> {
+        if from >= self.start {
+            return self.log.read_from(from);
+        }
         let seed = lock_builtin(&self.seed).clone();
-        match seed.filter(|_| from < self.start) {
+        match seed {
             Some(seed) => Box::new(SeedRecords::new(seed, from).chain(self.log.read_from(Lsn(0)))),
-            None if from < self.start => self.log.read_from(Lsn(0)),
-            None => self.log.read_from(from),
+            None => self.log.read_from(Lsn(0)),
         }
     }
     fn truncate_before(&self, before: Lsn) -> Result<()> {

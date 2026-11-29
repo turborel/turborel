@@ -206,7 +206,7 @@ mod tests {
         let mut other = bytes.clone();
         other[0] = 2;
         assert_eq!(Manifest::decode(&other).err().map(|e| e.code), Some(Code::Corrupt));
-        let mut flag = bytes.clone();
+        let mut flag = bytes;
         let last = flag.len() - 1;
         flag[last] = 9;
         assert_eq!(Manifest::decode(&flag).err().map(|e| e.code), Some(Code::Corrupt));
