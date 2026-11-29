@@ -8300,14 +8300,17 @@ Its key, its strategy, its index templates (D158) and each partition's
 parent and bound are kept apart, in one catalog record, PARTITIONING
 (`catalog/partitions.rs`, `catalog/codec/partitions.rs`), of format
 version 1. Each partition has an id that orders its siblings and is
-never given again. A tree is at most 16 levels deep below its root.
+never given again. A tree is at most 16 levels deep below its root
+(`MAX_PARTITION_DEPTH`).
 
 A partition takes its parent's columns, defaults, CHECK constraints and
 periods, and its own engine and options. ALTER TABLE changes no column
 or period of a table of a tree, and a partitioned table is given storage
 options and truncated through its partitions. A typed table is not
 partitioned, as its rows are its subtables' too, nor is a node or edge
-table, whose rows are its graph's. ATTACH PARTITION checks that the
+table, whose rows are its graph's.
+
+ATTACH PARTITION checks that the
 table has the parent's columns, in order, of one schema, temporary kind
 and periods, and system-versioned as the parent is, then checks each of
 its rows against the bound (D155). DETACH PARTITION and DROP TABLE of a
@@ -8323,9 +8326,9 @@ a key's types and a bound, tells whether two siblings' bounds overlap
 and whether a bound holds a key, routes a key among siblings, and judges
 whether a bound may hold a row meeting a read's restrictions. The
 framework keeps the DEFAULT partition, which no strategy sees. HASH
-hashes a key's parts by their normalized bytes with XXH3-64
-and a fixed seed, the same on any machine, so a row's partition never
-depends on where it was written. A HASH bound's modulus divides or is
+hashes a key's parts by their normalized bytes with XXH3-64 and a
+fixed seed, the same on any machine, so a row's partition never depends
+on where it was written. A HASH bound's modulus divides or is
 divided by each sibling's, so the remainders of a tree cover each hash
 once when each modulus present is used. A tree whose strategy is not
 registered keeps its rows and is read whole, and a row written to it is
@@ -8342,11 +8345,14 @@ catalog and kept with it. A row written to a partition by name is
 checked against its bound and each of its ancestors'. An UPDATE or a
 MERGE that changes a row's key so another partition holds it deletes the
 row and inserts it where it is routed, its old version kept in its
-history if the table is system-versioned and the new one stamped as of
-now. A row moved is not changed again by the statement. A searched
+history if the table is system-versioned and the new one stamped with
+the statement's time. A row moved is not changed again by the statement.
+
+A searched
 UPDATE or DELETE writes each partition its condition admits in turn, and
-a MERGE's target is its partitions, as a typed table's family is. A
-cursor of a partitioned table is updatable. It reads each partition by
+a MERGE's target is its partitions, as a typed table's family is.
+
+A cursor of a partitioned table is updatable. It reads each partition by
 a plan of its own, as a typed table's cursor reads each subtable, and a
 positioned UPDATE or DELETE writes the row in the partition the cursor
 is on. A positioned UPDATE that changes the row's key so another
@@ -8388,7 +8394,9 @@ an index nested-loop join into the partitioned table
 (`physical/indexed/routed.rs`, `exec/join/indexed/routed.rs`). The
 indexes it may probe are the table's global indexes (D157), one probe of
 every partition's rows, and the templates of the table and the tables
-above it (D158), which each partition has. A probe of a template's
+above it (D158), which each partition has.
+
+A probe of a template's
 index is routed as its values are bound, to the partitions a read fixing
 those values would read, so the outer side's values prune the
 partitions at run time and a probe that fixes every partition key reads
@@ -8407,21 +8415,29 @@ partition key at every level, two rows of one key are of one partition,
 so each partition's unique index enforces it alone. Otherwise each
 partition's index of the key is not unique, and the table has a global
 index of the key, one index over the rows of every partition
-(`db/partitions/global.rs`). Its entry names a row by its partition's
+(`db/partitions/global.rs`).
+
+Its entry names a row by its partition's
 id and its id in the partition, packed into one row id, the partition's
-id in the 24 bits above the row's 40. A row or a partition past those
-bounds is refused with SQLCODE -900. The index lives on the partitioned
+id in the 24 bits above the row's 40 (`ROW_BITS`). A row or a partition
+past those bounds is refused with SQLCODE -900.
+
+The index lives on the partitioned
 table, named by the template's name and GLOBAL after two NUL
 characters, and is kept, checkpointed and reopened as any index. Its
 entries are written with each partition's rows, taken back with their
 versions, and mended by recovery with the rows of the partitions. A key
 is checked by probing it, each row it names read from its partition
-(`Dispatched`), as a typed table's is across its family. ATTACH adds the
+(`Dispatched`), as a typed table's is across its family.
+
+ATTACH adds the
 rows attached to it before they are checked, so a key another partition
 holds is refused and the statement undoes them. DETACH, TRUNCATE of a
 partition, a partition's new storage and DROP of a partition take their
-rows' entries out. An entry of a partition no longer in the tree names
-no row, as partition ids are never given again. A global index is made
+rows' entries out. An entry of a partition that has left the tree names
+no row, as partition ids are never given again.
+
+A global index is made
 as a constraint or a partition makes one needed and dropped when none
 needs it. A temporary tree, whose rows are each session's own, has none,
 and its keys are checked across its partitions' indexes. Probing one
@@ -8429,8 +8445,8 @@ index costs one descent, where checking each partition's costs one for
 each, so the global index is the cheaper at scale. A read whose
 equalities fix its columns reads the global index when it costs less
 than the partitions' paths. Foreign keys to and from a partitioned table
-find their rows through its partitions, and a partition's constraints
-are those of the tables above it.
+find their rows through its partitions. A partition's constraints are
+those of the tables above it.
 
 #### D158. An index of a partitioned table is a template, made on each partition under a name that cannot collide
 
@@ -8438,23 +8454,29 @@ CREATE INDEX of a partitioned table records a template, its method,
 options, key and expressions, with the tree, and makes an index of it on
 each partition holding rows, now and as each is made or attached
 (`db/partitions/templates.rs`). Every index method serves as a template.
+
 The index of a template on a partition is named by the template's name,
 the partition's schema and its name, joined by NUL characters, which no
 name written holds, so two such names never meet and the template is
 found from the name (`derived_index_name`, `template_of`). Each is built
 as CREATE INDEX builds one while its partition is written, under the
 partitioned table's shared lock, then the template is logged. DROP INDEX
-and ALTER INDEX of a template drop or alter each index it made. ATTACH
+and ALTER INDEX of a template drop or alter each index it made.
+
+ATTACH
 adopts an index of the table of the template's method, key, options and
 expressions, renamed, and builds one otherwise. DETACH keeps each index,
-renamed to the template's name and the table's after an underscore. A
-hybrid index of a MODEL on a partitioned table is a template, its
+renamed to the template's name and the table's after an underscore.
+
+A hybrid index of a MODEL on a partitioned table is a template, its
 full-text part made on each partition, and keeps one table of chunks of
 the tree's rows, keyed by the table's primary key, with the vector index
 of their embeddings. Its pipeline's triggers on the partitioned table
 fire for the rows of every partition, so the chunks follow rows written,
 moved and deleted, and HYBRID_SEARCH of the template reads every
-partition. A full-text index's ranking statistics are those of every
+partition.
+
+A full-text index's ranking statistics are those of every
 index of its template together (`db/partitions/ranked.rs`), its
 documents and lengths summed and a term's documents summed, so Rank and
 a top-k's bounds score a row as an index of the table not partitioned
@@ -8482,8 +8504,8 @@ A backup is taken online, by BACKUP DATABASE, `Database::backup` or a
 client of the server, all through one path (`db/backup/take.rs`). It
 checkpoints, then exports the checkpoint's files while holding the
 checkpoint turn shared, so no later checkpoint frees a page it copies,
-while readers and writers go on. Each file is read in chunks of 64 KiB,
-each with its XXH3-128 digest in the manifest. The checkpoint's image
+while readers and writers go on. Each file is read in chunks of 64 KiB
+(`backup::CHUNK_BYTES`), each with its XXH3-128 digest in the manifest. The checkpoint's image
 follows, and then the log's records from the image's recovery start to
 the log's end as the copy finishes, made durable first. The backup holds
 every transaction those records commit, and recovery from it is
@@ -8493,7 +8515,7 @@ An incremental backup writes only the chunks whose digest differs from
 the same chunk of the backup it follows, its parent, the newest in the
 target unless FROM names one. Its manifest names every chunk, each in
 the backup that holds it, so a restore reads a chain back to a full
-backup, of at most 10,000 backups. A digest is no proof, so verifying a
+backup, of at most 10,000 backups (`chain::MAX_CHAIN`). A digest is no proof, so verifying a
 chain checks each chunk read against the manifest that holds it.
 
 The manifest is written last. A backup without one is none, so a backup
@@ -8506,12 +8528,14 @@ and id, `B` and the start time's microseconds and a counter.
 #### D161. A backup's objects are block files in the database's formats, so a backup is as checked and as sealed as its files
 
 Every object a backup or the archive writes is a block file of format
-version 1 written as a stream (`disk/block/stream.rs`), each block with
-its digest by the database's checksum and passed through its encodings
-and keys as STORAGE.ENCODINGS names them now. A backup of an encrypted
+version 1 written as a stream (`disk/block/stream.rs`). Each block carries its digest by the
+database's checksum, and is passed through the encodings and keys that
+STORAGE.ENCODINGS names as it is written. A backup of an encrypted
 database is encrypted, and reading one needs the keys. With
 BACKUP.COMPRESSION ON the encoding of id 1, LZ4, comes first, and a
-backup is refused if none is registered. Verification (`verify.rs`)
+backup is refused if none is registered.
+
+Verification (`verify.rs`)
 reads a chain's chunks, image and records without restoring, and checks
 each block's digest, each chunk's against its manifest, and that the
 records run unbroken from the backup's start to its stop. A failure is
@@ -8576,11 +8600,11 @@ targets of a scheme, and `dir` and `memory` are built in.
 The database keeps a history of its backups, archived segments, restore
 points and restores, a block file under `plugins/turborel-backup/`,
 each entry appended and synced. INFORMATION_SCHEMA.BACKUPS,
-ARCHIVED_SEGMENTS and RESTORE_POINTS fold it, a backup recorded running
-and no longer under way shown INTERRUPTED. The database's owner sees
-them, and a non-owner sees no rows. RESCAN BACKUP TARGET reads a
-target's manifests and segments and records what the history lacks,
-and marks GONE each completed backup the target no longer holds.
+ARCHIVED_SEGMENTS and RESTORE_POINTS fold it. A backup recorded as
+running that is not under way is shown INTERRUPTED. The database's owner
+sees the rows, and any other user sees none. RESCAN BACKUP TARGET reads
+a target's manifests and segments, records what the history lacks, and
+marks GONE each completed backup the target does not hold.
 
 #### D180. UUID is a built-in type of 16 octets, ordered, hashed and indexed by its octets
 
