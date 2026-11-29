@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::locks::acquire_lock;
 use super::writing::Writing;
 use super::{Concurrency, Joined, LockMode, Policy, Reading, TableLock, TxCapabilities, Txn, Undo};
-use crate::catalog::QualifiedName;
+use crate::catalog::{MAX_PARTITION_DEPTH, QualifiedName};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 
@@ -90,9 +90,24 @@ impl State {
     /// concurrency to the coordinator. Otherwise the table joins the
     /// transaction. A partitioned table's partitions are each locked too.
     fn lock_to_read(&self, tx: &Txn, table: &QualifiedName, mode: LockMode) -> Result<()> {
+        self.lock_tree_to_read(tx, table, (mode, 0))
+    }
+
+    /// `lock_to_read` of `table`, `depth` levels below the table read. Its
+    /// partitions are locked first, each before its own.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the tree goes deeper than `MAX_PARTITION_DEPTH`
+    /// (RULES.md R-CF-6). Partitioning refuses such a tree, so this guards
+    /// only a catalog that broke its rule.
+    fn lock_tree_to_read(&self, tx: &Txn, table: &QualifiedName, (mode, depth): (LockMode, usize)) -> Result<()> {
+        if depth > MAX_PARTITION_DEPTH {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] the tree of {table} is deeper than {MAX_PARTITION_DEPTH}")));
+        }
         // [EXTENSION] A partitioned table's rows are read in its partitions (RULES.md D156).
         for child in self.catalog.partitioning().children(table) {
-            self.lock_to_read(tx, &child.table, mode)?;
+            self.lock_tree_to_read(tx, &child.table, (mode, depth.saturating_add(1)))?;
         }
         let lock = self.lock_of(table)?;
         Self::check_damaged(table, lock)?;
