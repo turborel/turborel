@@ -119,8 +119,8 @@ impl Context<'_> {
 pub(super) struct States {
     /// Of a plain automaton, its states by set and vertex.
     dense: Option<Dense>,
-    /// The set last found, and its number.
-    last: Option<(Vec<Thread>, u32)>,
+    /// The number of the set last found.
+    last: Option<u32>,
     sets: Xxh3Map<Vec<Thread>, u32>,
     threads: Vec<Vec<Thread>>,
     nodes: Xxh3Map<(ElementId, u32), u32>,
@@ -137,20 +137,20 @@ impl States {
 
     /// The number of the set `threads`.
     fn set(&mut self, threads: Vec<Thread>) -> u32 {
-        if let Some((last, set)) = &self.last
-            && same(last, &threads)
+        if let Some(set) = self.last
+            && self.threads.get(index(set)).is_some_and(|last| same(last, &threads))
         {
-            return *set;
+            return set;
         }
         let next = u32::try_from(self.threads.len()).unwrap_or(u32::MAX);
         let set = if let Some(&set) = self.sets.get(&threads) {
             set
         } else {
             self.threads.push(threads.clone());
-            self.sets.insert(threads.clone(), next);
+            self.sets.insert(threads, next);
             next
         };
-        self.last = Some((threads, set));
+        self.last = Some(set);
         set
     }
 

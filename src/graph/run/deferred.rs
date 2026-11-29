@@ -82,8 +82,8 @@ impl Runner<'_> {
     ///
     /// Any error of a prefilter.
     pub(super) fn flushed(&self, scope: usize, thread: &mut Thread) -> Result<bool> {
-        let flushes = self.nfa.scopes.get(scope).map(|s| s.flushes.clone()).unwrap_or_default();
-        for k in flushes {
+        let flushes = self.nfa.scopes.get(scope).map(|s| s.flushes.as_slice()).unwrap_or_default();
+        for &k in flushes {
             if !self.deferred(k, thread, true)? {
                 return Ok(false);
             }
@@ -111,14 +111,17 @@ impl Runner<'_> {
         let Some(p) = self.nfa.pending.get(k) else { return Ok(true) };
         let waited = p.filter.reads.iter().zip(&p.later).filter(|(_, later)| **later).map(|(r, _)| r.1);
         let ready = flush || waited.into_iter().all(|r| r.and_then(|r| thread.registers.get(r)).is_some_and(|h| !h.is_empty()));
-        let kept = thread.registers.get(p.register).cloned().unwrap_or_default();
+        let kept = thread.registers.get(p.register).map_or(&[][..], |h| &**h);
         if !ready || kept.is_empty() {
             return Ok(true);
         }
         let width = p.filter.reads.len().saturating_mul(KEPT).saturating_add(HEAD);
         let base = thread.registers.len();
+        // The thread's registers are copied once. Each entry's own are
+        // added past them and dropped before the next.
+        let mut registers = thread.registers.to_vec();
         for entry in kept.chunks(width) {
-            let mut registers = thread.registers.to_vec();
+            registers.truncate(base);
             registers.extend(entry.iter().skip(HEAD).map(|e| Box::from([*e])));
             let resolved: Vec<Resolved> = p
                 .filter

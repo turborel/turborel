@@ -80,6 +80,9 @@ impl Selection {
     /// Whether every end given has a complete partition, paths now
     /// being offered at `measure`.
     pub(super) fn closed(&self, ctx: &Context<'_>, measure: f64) -> bool {
+        if ctx.ends.is_none() {
+            return false;
+        }
         let done: Xxh3Set<ElementId> = self.parts.iter().filter(|p| self.complete(p, Cost(measure))).map(|p| p.end).collect();
         ctx.all_found(&done)
     }

@@ -11,7 +11,7 @@
 //! the ones `bfs.rs` finds, however the lanes share the work.
 
 use super::expand::ahead;
-use super::states::{Context, States, index, walk_to};
+use super::states::{Context, States, index};
 use crate::error::Result;
 use crate::graph::binding::{Letter, PathBinding};
 use crate::graph::limits::Meter;
@@ -98,10 +98,7 @@ impl Batch {
             at = *parent;
         }
         letters.reverse();
-        let parents: Vec<(Option<u32>, Letter)> =
-            letters.iter().enumerate().map(|(i, l)| (i.checked_sub(1).and_then(|p| u32::try_from(p).ok()), *l)).collect();
-        let last = u32::try_from(parents.len().saturating_sub(1)).unwrap_or(0);
-        walk_to(&parents, last, &self.states.notes)
+        PathBinding::of(&letters, &self.states.notes)
     }
 }
 

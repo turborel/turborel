@@ -153,16 +153,22 @@ pub(super) fn bidirectional(ctx: &Context<'_>, (start, end): (ElementId, Element
     let accept = ctx.nfa.instrs.iter().position(|i| matches!(i, Instr::Accept)).unwrap_or(0);
     behind.reach((end, accept), None, 0, meter)?;
     let (mut forwards, mut backwards) = (0_usize, 0_usize);
+    // Each level ends with no meeting yet, so a meeting found after it is
+    // of a state the side just grown reached new. Those are its frontier.
+    // At first that is the forward side's whole start.
+    let mut grew_ahead = true;
     loop {
+        let (new, other) = if grew_ahead { (&ahead, &behind) } else { (&behind, &ahead) };
         let meet =
-            ahead.seen.iter().filter_map(|(state, (d, _))| behind.seen.get(state).map(|(b, _)| (d.saturating_add(*b), *state))).min();
+            new.frontier.iter().filter_map(|state| Some((new.seen.get(state)?.0.saturating_add(other.seen.get(state)?.0), *state))).min();
         if let Some((_, state)) = meet {
             return spell(&mut runner, (&ahead, &behind), state);
         }
         if ahead.frontier.is_empty() || behind.frontier.is_empty() || !meter.length(forwards.saturating_add(backwards).saturating_add(1))? {
             return Ok(Vec::new());
         }
-        if ahead.frontier.len() <= behind.frontier.len() {
+        grew_ahead = ahead.frontier.len() <= behind.frontier.len();
+        if grew_ahead {
             forwards = forwards.saturating_add(1);
             forward(&mut runner, &mut ahead, forwards, meter)?;
         } else {

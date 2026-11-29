@@ -393,18 +393,21 @@ impl<'a> Runner<'a> {
         let mut stack: Vec<(Thread, Note)> = seeds.into_iter().map(|t| (t, Note::default())).collect();
         let mut seen: Xxh3Set<(Thread, Note)> = Xxh3Set::default();
         let mut done: Vec<(Note, Vec<Thread>)> = Vec::new();
+        // The automaton is borrowed apart from the runner, so its closure
+        // and instructions are read without copies.
+        let nfa = self.nfa;
         while let Some((thread, note)) = stack.pop() {
-            let firsts = self.nfa.closure.get(thread.pc).cloned().unwrap_or_default();
-            for pc in firsts.into_iter().rev() {
+            let firsts = nfa.closure.get(thread.pc).map(Vec::as_slice).unwrap_or_default();
+            for &pc in firsts.iter().rev() {
                 let mut at = thread.clone();
                 at.pc = pc;
                 if !seen.insert((at.clone(), note.clone())) {
                     continue;
                 }
-                match self.nfa.instr(pc) {
+                match nfa.instr(pc) {
                     Some(Instr::Accept) => self.accepted(&mut done, &note, at)?,
                     Some(Instr::Edge { .. }) => gather(&mut done, &note, at),
-                    Some(instr) => stack.extend(self.step(&instr.clone(), (vertex, position), at, &note)?),
+                    Some(instr) => stack.extend(self.step(instr, (vertex, position), at, &note)?),
                     None => {}
                 }
             }

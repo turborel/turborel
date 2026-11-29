@@ -338,25 +338,30 @@ fn undirected<'c, C: Cancel>(g: &Graph<'_>, control: &Control<'c, C>) -> Result<
     Ok(Undirected { offsets, neighbours, weights, loops, _charge: charge })
 }
 
+/// Each of `ends` with its weight of `weights`, or 1 of an unweighted
+/// graph.
+fn weighed<'g>(ends: &'g [Vertex], weights: Option<&'g [f64]>) -> impl Iterator<Item = (Vertex, f64)> + 'g {
+    let weights = weights.unwrap_or_default();
+    ends.iter().enumerate().map(move |(k, &end)| (end, weights.get(k).copied().unwrap_or(1.0_f64)))
+}
+
 /// Pushes the neighbours of `v` in `g` and their weights, merging its
 /// outgoing and incoming spans, each sorted. It returns its loops' weight.
 /// Each loop counts once though it is in both spans.
 fn merged(g: &Graph<'_>, v: Vertex, neighbours: &mut Vec<Vertex>, weights: &mut Vec<f64>) -> f64 {
-    let ones_out = vec![1.0_f64; g.out(v).len()];
-    let ones_in = vec![1.0_f64; g.ins(v).len()];
-    let mut outs = g.out(v).iter().zip(g.out_weights(v).unwrap_or(&ones_out)).peekable();
-    let mut ins = g.ins(v).iter().zip(g.in_weights(v).unwrap_or(&ones_in)).peekable();
+    let mut outs = weighed(g.out(v), g.out_weights(v)).peekable();
+    let mut ins = weighed(g.ins(v), g.in_weights(v)).peekable();
     let (start, mut loops) = (neighbours.len(), 0.0_f64);
     loop {
         let next = match (outs.peek(), ins.peek()) {
-            (Some(o), Some(i)) => match o.0.cmp(i.0) {
+            (Some(o), Some(i)) => match o.0.cmp(&i.0) {
                 Ordering::Greater => ins.next(),
                 Ordering::Less | Ordering::Equal => outs.next(),
             },
             (Some(_), None) => outs.next(),
             (None, _) => ins.next(),
         };
-        let Some((&end, &weight)) = next else { return loops / LOOP_SIDES };
+        let Some((end, weight)) = next else { return loops / LOOP_SIDES };
         if end == v {
             loops += weight;
         } else if neighbours.len() > start && neighbours.last() == Some(&end) {

@@ -83,6 +83,8 @@ struct Ranked<'c, 's> {
     /// How often each state was taken, and at what cost first.
     taken: Xxh3Map<u32, (usize, f64)>,
     ends: Vec<(ElementId, Vec<u32>, f64)>,
+    /// The place in `ends` of each end vertex.
+    end_at: Xxh3Map<ElementId, usize>,
 }
 
 impl Ranked<'_, '_> {
@@ -138,19 +140,25 @@ impl Ranked<'_, '_> {
             return;
         }
         let (k, all) = (self.k, self.selector == Selector::AllCheapest);
-        match self.ends.iter_mut().find(|e| e.0 == vertex) {
+        match self.end_at.get(&vertex).and_then(|&at| self.ends.get_mut(at)) {
             Some(end) => {
                 let keeps = if all { Cost(end.2) == Cost(cost) } else { end.1.len() < k };
                 if keeps {
                     end.1.push(entry);
                 }
             }
-            None => self.ends.push((vertex, vec![entry], cost)),
+            None => {
+                self.end_at.insert(vertex, self.ends.len());
+                self.ends.push((vertex, vec![entry], cost));
+            }
         }
     }
 
     /// Whether every end given is complete.
     fn closed(&self, cost: f64) -> bool {
+        if self.ctx.ends.is_none() {
+            return false;
+        }
         let all = self.selector == Selector::AllCheapest;
         let done: Xxh3Set<ElementId> =
             self.ends.iter().filter(|e| if all { Cost(e.2) < Cost(cost) } else { e.1.len() >= self.k }).map(|e| e.0).collect();
@@ -191,6 +199,7 @@ pub(super) fn ranked(ctx: &Context<'_>, start: ElementId, selector: Selector, me
         queue: BinaryHeap::new(),
         taken: Xxh3Map::default(),
         ends: Vec::new(),
+        end_at: Xxh3Map::default(),
     };
     for (note, threads) in runner.start(start)? {
         let letter = search.states.first(start, note);
