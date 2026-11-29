@@ -165,8 +165,8 @@ turborel: SQLCODE -101 (SQLSTATE 42000): "1" must be followed by a <delimiter to
 A comment begins with two minus signs and runs to the end of the line:
 
 ```sql
-SELECT NAME   -- the name alone
-  FROM STAFF;
+SELECT SCHEMA_NAME   -- the name alone
+  FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'ANN';
 ```
 
 A comment is a separator. It needs the newline that ends it, and the client

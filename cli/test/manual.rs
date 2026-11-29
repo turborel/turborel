@@ -6,6 +6,7 @@
 
 mod altered;
 mod backup;
+mod chapters;
 mod commands;
 mod connecting;
 mod debugging;
@@ -25,6 +26,7 @@ mod operating;
 mod partitioning;
 mod privileges;
 mod queries;
+mod replication;
 mod uuids;
 mod vector;
 mod xml;
@@ -208,6 +210,10 @@ impl Client {
             match (example, scratch) {
                 (Example::Sql { sql, shown: printed }, _) => {
                     let shown = self.shown(sql);
+                    if std::env::var_os("MANUAL_SHOW").is_some() {
+                        eprintln!("@@@ {page}, example {n}\n{shown}@@@");
+                        continue;
+                    }
                     let printed = printed.as_deref().unwrap_or_else(|| panic!("{page}, example {n}, shows no output; it shows:\n{shown}"));
                     assert_eq!(shown, printed, "{page}, example {n}:\n{sql}");
                 }
