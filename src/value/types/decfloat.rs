@@ -1,8 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §6.1] DECFLOAT(precision): decimal floating point,
-//! values of at most `precision` decimal digits [SR35] (`value::decfloat`).
+//! [ISO/IEC 9075-2:2023 §6.1] DECFLOAT(precision), decimal floating point.
+//! Its values are of at most `precision` decimal digits [SR35]
+//! (`value::decfloat`).
 //!
 //! Its record bytes are its coefficient, 16 bytes, then its exponent, 4,
-//! little-endian; its key the value's (`DecFloat::put_key`).
+//! little-endian. Its key is the value's (`DecFloat::put_key`).
 
 use std::cmp::Ordering;
 
@@ -14,8 +15,8 @@ use crate::value::comparison::{compare_numbers, number_bucket};
 use crate::value::{ArithOp, Bucket, DEFAULT_DECFLOAT_PRECISION, DataType, DecFloat, Value, assignment_rule, unassignable};
 
 /// [ISO/IEC 9075-2:2023 §6.1] DECFLOAT, the name of `<decimal
-/// floating-point type>`. Not a key word here, as no key word of SQL-92,
-/// so a column of SQL-92 named DECFLOAT keeps its name.
+/// floating-point type>`. It is no key word here, since it was none in
+/// SQL-92, so a column of SQL-92 named DECFLOAT keeps its name.
 pub const DECFLOAT_NAME: &str = "DECFLOAT";
 
 /// The kind of DECFLOAT(precision).
@@ -25,9 +26,9 @@ pub struct DecFloatKind;
 /// The one value of it.
 pub static DECFLOAT: DecFloatKind = DecFloatKind;
 
-/// [§4.5.1] The radix of its precision: decimal digits.
+/// [§4.5.1] The radix of its precision, decimal digits.
 const DECIMAL_RADIX: u32 = 10;
-/// Bytes of a value in a record: its coefficient, then its exponent.
+/// Bytes of a value in a record, its coefficient then its exponent.
 const RECORD_BYTES: usize = COEFFICIENT_BYTES + EXPONENT_BYTES;
 /// Bytes of a record's coefficient.
 const COEFFICIENT_BYTES: usize = 16;
@@ -44,12 +45,13 @@ fn mismatch(v: &Value, t: &DataType) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {v} is not a value of a column of type {t}"))
 }
 
-/// SQLSTATE 22003: `what` has no value of `t`, as the rule `rule` says.
+/// SQLSTATE 22003, since `what` has no value of `t`, as the rule `rule`
+/// says.
 fn out_of_range<T>(what: &dyn std::fmt::Display, t: &DataType, rule: &str) -> Result<T> {
     fail_with(Code::Data, SqlState::NUMERIC_VALUE_OUT_OF_RANGE, format!("[{rule}] {what} is outside the range of {t}"))
 }
 
-/// `v`, a number, as a DECFLOAT value of `precision` digits; none if it is
+/// `v`, a number, as a DECFLOAT value of `precision` digits. None if it is
 /// no number, or a number out of range.
 fn decfloat_of(v: &Value, precision: u32) -> Option<DecFloat> {
     match v {
@@ -75,19 +77,19 @@ fn decfloat_of(v: &Value, precision: u32) -> Option<DecFloat> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.13 GR10b] The value of `lit`, a `<signed
-/// numeric literal>`, as DECFLOAT(`precision`); none if out of range.
+/// numeric literal>`, as DECFLOAT(`precision`). None if out of range.
 fn of_literal(lit: &NumericLiteral, precision: u32) -> Option<DecFloat> {
     let e = lit.exponent.unwrap_or(0).saturating_sub(i64::try_from(lit.fraction).ok()?);
     DecFloat::of_digits(lit.negative, &lit.digits, e, precision)
 }
 
 /// [ISO/IEC 9075-2:2023 §6.30 GR4, GR7] `op` applied to `a` and `b`,
-/// numbers, one at least DECFLOAT: each as DECFLOAT, the result of
-/// `MAX_DECFLOAT_PRECISION` digits (IV134).
+/// numbers, one at least DECFLOAT. Each is taken as DECFLOAT, and the
+/// result is of `MAX_DECFLOAT_PRECISION` digits (IV134).
 ///
 /// # Errors
 ///
-/// SQLSTATE 22012 for a divisor of 0; 22003 for a result, or an
+/// SQLSTATE 22012 for a divisor of 0, and 22003 for a result, or an
 /// approximate operand, out of range.
 pub(crate) fn arith(op: ArithOp, left: &Value, right: &Value) -> Result<Value> {
     let precision = crate::value::MAX_DECFLOAT_PRECISION;
@@ -151,8 +153,8 @@ impl SqlType for DecFloatKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.13 GR10] A number rounded to the precision
-    /// \[GR10a\]; a string's `<signed numeric literal>`, its spaces trimmed,
-    /// cast \[GR10b\].
+    /// \[GR10a\], and a string's `<signed numeric literal>`, its spaces
+    /// trimmed, cast \[GR10b\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         let precision = precision_of(t);
         match v {
@@ -253,7 +255,7 @@ impl SqlType for DecFloatKind {
     }
 
     /// Itself, of an exact number too, which a DECFLOAT value holds
-    /// exactly; none of an approximate one.
+    /// exactly. None of an approximate one.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         match v {
             Value::DecFloat(_) => Some((v.clone(), true)),

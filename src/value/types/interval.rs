@@ -1,10 +1,10 @@
-//! [ISO/IEC 9075:1992 §6.1] INTERVAL `<interval qualifier>`: a year-month
-//! or a day-time interval, its values `Value::Interval`, compared by their
-//! months or microseconds [§8.2 GR6].
+//! [ISO/IEC 9075:1992 §6.1] INTERVAL `<interval qualifier>`, a year-month
+//! or a day-time interval. Its values are `Value::Interval`, compared by
+//! their months or microseconds [§8.2 GR6].
 //!
-//! A value's record bytes are its units, 128 bits, little-endian; its key
-//! the units big-endian, the sign bit flipped, so keys order as intervals
-//! do. Its qualifier is the column's, so neither holds it.
+//! A value's record bytes are its units, 128 bits, little-endian. Its key
+//! is the units big-endian with the sign bit flipped, so keys order as
+//! intervals do. Its qualifier is the column's, so neither holds it.
 
 use std::cmp::Ordering;
 
@@ -19,7 +19,7 @@ use crate::value::{Bucket, DataType, Decimal, Value, pow10, unassignable};
 /// The kind of INTERVAL `<interval qualifier>`, of one class.
 #[derive(Debug)]
 pub struct IntervalKind {
-    /// Whether of year-month intervals; else of day-time ones.
+    /// Whether it is of year-month intervals, else of day-time ones.
     year_month: bool,
 }
 
@@ -100,7 +100,7 @@ fn of_number(d: &Decimal, q: Qualifier) -> Result<Value> {
 }
 
 /// [ISO/IEC 9075:1992 §6.10 GR3c] The interval `i`, of a single field, as
-/// an exact number of it: of SECOND, of six digits of fraction.
+/// an exact number of it. Of SECOND, it has six digits of fraction.
 pub fn as_number(i: &Interval) -> Decimal {
     if i.qualifier.end == Field::Second {
         return Decimal::new(i.units, MAX_TIME_PRECISION);
@@ -117,7 +117,7 @@ impl SqlType for IntervalKind {
         qualifier_of(t).map_or_else(|| "INTERVAL".to_owned(), |q| format!("INTERVAL {q}"))
     }
 
-    /// [ISO/IEC 9075:1992 §4.5.2] Intervals of one class: year-month, or
+    /// [ISO/IEC 9075:1992 §4.5.2] Intervals of one class, year-month or
     /// day-time.
     fn comparable(&self, other: &DataType) -> bool {
         qualifier_of(other).is_some_and(|q| q.year_month() == self.year_month)
@@ -145,9 +145,9 @@ impl SqlType for IntervalKind {
     }
 
     /// [ISO/IEC 9075:1992 §6.10 GR12] A number, as the one field of the
-    /// type \[GR12a\]; a string, the interval it writes, its spaces trimmed
-    /// \[GR12b\]; an interval of the same class, in the type's fields
-    /// \[GR12c, d\].
+    /// type \[GR12a\]. A string, as the interval it writes, its spaces
+    /// trimmed \[GR12b\]. An interval of the same class, in the type's
+    /// fields \[GR12c, d\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         let Some(q) = qualifier_of(t) else { return uncastable(&v, t) };
         match &v {
@@ -184,7 +184,7 @@ impl SqlType for IntervalKind {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §5.3] `<interval literal>`: INTERVAL, its sign,
+    /// [ISO/IEC 9075:1992 §5.3] `<interval literal>`, as INTERVAL, its sign,
     /// its string and its qualifier.
     fn literal(&self, v: &Value) -> String {
         interval(v).map_or_else(
@@ -207,8 +207,8 @@ impl SqlType for IntervalKind {
         interval(v).map(|i| as_number(i).to_f64())
     }
 
-    /// [ISO/IEC 9075:1992 §21.3.5] Its fraction's digits: of SECOND, its
-    /// `<interval fractional seconds precision>`; else 0.
+    /// [ISO/IEC 9075:1992 §21.3.5] Its fraction's digits. Of SECOND, it is
+    /// its `<interval fractional seconds precision>`, else 0.
     fn descriptor(&self, t: &DataType) -> Descriptor {
         Descriptor { datetime_precision: Some(qualifier_of(t).map_or(0, |q| u32::from(q.fraction))), ..Descriptor::of("INTERVAL") }
     }
@@ -266,13 +266,13 @@ impl SqlType for IntervalKind {
         Ok(Value::Interval(Interval { units, qualifier: qualifier_of(t).ok_or_else(super::malformed)? }))
     }
 
-    /// Itself: every interval has a key.
+    /// Itself, since every interval has a key.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         interval(v).map(|_| (v.clone(), true))
     }
 }
 
-// Unit tests: the interval kinds' bytes, literals, casts and refusals
+// Unit tests of the interval kinds' bytes, literals, casts and refusals
 // (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -285,8 +285,8 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.3, §6.1, §21.3.5] an
     /// interval kind is written with its qualifier, its value as a literal
-    /// of its sign, described with its fraction's digits; its value's
-    /// bytes read back; a field out of range, or a record of the wrong
+    /// of its sign, and described with its fraction's digits. Its value's
+    /// bytes read back. A field out of range, or a record of the wrong
     /// bytes, is no value of it.
     #[test]
     fn interval_kinds_write_and_keep() {
@@ -316,10 +316,11 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 SR4-SR6, GR3c, GR12;
     /// §9.2 SR2] CAST to an interval takes an exact number to one field, a
-    /// string, an interval of its class; no interval of the other class,
-    /// no approximate number or datetime (SQLSTATE 22005); assignment of
-    /// one of the other class is refused (22005); an interval of one field
-    /// is a number of it; intervals of two classes do not compare.
+    /// string, and an interval of its class. It takes no interval of the
+    /// other class, approximate number or datetime (SQLSTATE 22005).
+    /// Assignment of one of the other class is refused (22005). An interval
+    /// of one field is a number of it. Intervals of two classes do not
+    /// compare.
     #[test]
     fn interval_kinds_cast_and_refuse() {
         let (dt, ym) = qualifiers();

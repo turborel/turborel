@@ -2,12 +2,12 @@
 //! SMALLINT, which are exact numbers of it, as is SQL:2023's BIGINT
 //! [ISO/IEC 9075-2:2023 §6.1 SR30].
 //!
-//! Its record bytes and its key are the units at the column's scale: a
-//! 64-bit integer, which holds `NARROW_EXACT_PRECISION` (18) digits, of a
-//! type of no more, and a 128-bit one, which holds `MAX_EXACT_PRECISION`
-//! (38), of a wider type (RULES.md D698). Each is little-endian in a
-//! record; in a key big-endian, its sign bit flipped, so the bytes order
-//! as the numbers do.
+//! Its record bytes and its key are the units at the column's scale
+//! (RULES.md D698). A type of no more than `NARROW_EXACT_PRECISION` (18)
+//! digits keeps them in a 64-bit integer. A wider type keeps them in a
+//! 128-bit one, which holds `MAX_EXACT_PRECISION` (38). Each is
+//! little-endian in a record. In a key it is big-endian with its sign bit
+//! flipped, so the bytes order as the numbers do.
 
 use std::cmp::Ordering;
 
@@ -27,53 +27,55 @@ pub struct Exact;
 /// The one value of it.
 pub static EXACT: Exact = Exact;
 
-/// [ISO/IEC 9075-2:2023 §6.1] BIGINT, no key word of SQL-92, so read as
-/// an identifier where a data type is.
+/// [ISO/IEC 9075-2:2023 §6.1] BIGINT. It was no key word of SQL-92, so it
+/// is read as an identifier where a data type is.
 pub const BIGINT_NAME: &str = "BIGINT";
 
-/// [§21.3.5 Description 3] The radix of its precision: decimal digits.
+/// [ISO/IEC 9075:1992 §21.3.5 Description 3] The radix of its precision,
+/// decimal digits.
 const DECIMAL_RADIX: u32 = 10;
 
-/// Bytes of the units of a wide type in a record or a key: a 128-bit word.
+/// Bytes of the units of a wide type in a record or a key, a 128-bit word.
 const WIDE_BYTES: usize = 16;
 /// The sign bit of a 128-bit word.
 const WIDE_SIGN: u128 = 1 << 127;
 
-/// Whether `t`'s values are kept in 128 bits: of more digits than 64 bits
-/// always hold.
+/// Whether `t`'s values are kept in 128 bits, as they are of more digits
+/// than 64 bits always hold.
 fn wide(t: &DataType) -> bool {
     shape(t).0 > NARROW_EXACT_PRECISION
 }
 
-/// \[DESIGN\] (RULES.md D698) The scale of `t` if it is an exact numeric
-/// type whose values 64 bits hold, as a record does and a batch's
-/// integers (`storage::Ints`): none of a wider one, or of another type.
+/// \[DESIGN\] The scale of `t` if it is an exact numeric type whose values
+/// 64 bits hold, as a record does and a batch's integers (`storage::Ints`)
+/// (RULES.md D698). None of a wider one, or of another type.
 pub fn narrow_scale(t: &DataType) -> Option<u32> {
     let DataType::Exact { precision, scale, .. } = t else { return None };
     (*precision <= NARROW_EXACT_PRECISION).then_some(*scale)
 }
 
-/// \[DESIGN\] (RULES.md D1287) The scale of `t` if it is an exact numeric
-/// type of more digits than 64 bits always hold, whose values a batch
-/// holds as integers only where each fits them (`word_holds`): none of a
-/// narrower one, or of another type.
+/// \[DESIGN\] The scale of `t` if it is an exact numeric type of more digits
+/// than 64 bits always hold (RULES.md D1287). A batch holds its values as
+/// integers only where each fits them (`word_holds`). None of a narrower
+/// one, or of another type.
 pub fn wide_scale(t: &DataType) -> Option<u32> {
     let DataType::Exact { precision, scale, .. } = t else { return None };
     (*precision > NARROW_EXACT_PRECISION).then_some(*scale)
 }
 
-/// \[DESIGN\] (RULES.md D1287) Whether `v` is an exact number at `scale`
-/// whose units 64 bits hold.
+/// \[DESIGN\] Whether `v` is an exact number at `scale` whose units 64 bits
+/// hold (RULES.md D1287).
 pub fn word_holds(v: &Value, scale: u32) -> bool {
     let Value::Exact(d) = v else { return false };
     d.scale == scale && i64::try_from(d.units).is_ok()
 }
 
-/// \[DESIGN\] (RULES.md D956) The key of `v` among the keys of a column of
-/// `t`, and so its anchor, exactly, if `t` is an exact numeric type whose
-/// values 64 bits hold and `v` an exact number at its scale that 64 bits
-/// hold: its units, sign bit flipped, big-endian, as `encode_key` writes
-/// them. None of any other, whose anchor is made as `anchor` makes it.
+/// \[DESIGN\] The key of `v` among the keys of a column of `t`, and so its
+/// anchor, exactly (RULES.md D956). It is given if `t` is an exact numeric
+/// type whose values 64 bits hold, and `v` an exact number at its scale
+/// that 64 bits hold. It is its units, sign bit flipped, big-endian, as
+/// `encode_key` writes them. None of any other, whose anchor is made as
+/// `anchor` makes it.
 #[inline]
 pub(crate) fn narrow_key(v: &Value, t: &DataType) -> Option<[u8; NUMBER_BYTES]> {
     let (Value::Exact(d), Some(scale)) = (v, narrow_scale(t)) else { return None };
@@ -98,18 +100,18 @@ fn mismatch(v: &Value, t: &DataType) -> SqlError {
 }
 
 /// The units of `value` at `scale`, if they are whole there and 64 bits
-/// hold them: as a column of that scale stores them.
+/// hold them, as a column of that scale stores them.
 ///
 /// # Errors
 ///
 /// SQLCODE -910 if `value` has more digits after the point than `scale`
-/// keeps, or more digits in all than 64 bits hold: a value not of the
-/// column's type.
+/// keeps, or more digits in all than 64 bits hold. Such a value is not of
+/// the column's type.
 pub(crate) fn units_at(value: &Decimal, scale: u32) -> Result<i64> {
     wide_units_at(value, scale).and_then(|u| i64::try_from(u).map_err(|_| unstorable(value, scale, "64")))
 }
 
-/// The units of `value` at `scale`, if they are whole there: as a column
+/// The units of `value` at `scale`, if they are whole there, as a column
 /// of that scale and a wide type stores them.
 ///
 /// # Errors
@@ -117,8 +119,8 @@ pub(crate) fn units_at(value: &Decimal, scale: u32) -> Result<i64> {
 /// SQLCODE -910 if `value` has more digits after the point than `scale`
 /// keeps, or more digits in all than 128 bits hold.
 fn wide_units_at(value: &Decimal, scale: u32) -> Result<i128> {
-    // At the column's scale already, as a key's value mostly is, its
-    // units are those, with no power of ten made nor multiplied by.
+    // A value at the column's scale already, as a key's value mostly is,
+    // keeps its units, with no power of ten made nor multiplied by.
     if value.scale == scale {
         return Ok(value.units);
     }
@@ -159,7 +161,7 @@ impl SqlType for Exact {
         "NUMERIC"
     }
 
-    /// As written: INTEGER, SMALLINT, BIGINT, DECIMAL(p,s), else
+    /// As written, INTEGER, SMALLINT, BIGINT, DECIMAL(p,s), else
     /// NUMERIC(p,s).
     fn written(&self, t: &DataType) -> String {
         let (precision, scale) = shape(t);
@@ -186,7 +188,7 @@ impl SqlType for Exact {
     }
 
     /// [ISO/IEC 9075:1992 §9.2 GR3k] Its extra fraction digits truncated,
-    /// which is implementation-defined; an approximate number rounded.
+    /// which is implementation-defined, and an approximate number rounded.
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         let (precision, scale) = shape(t);
         match v {
@@ -196,7 +198,7 @@ impl SqlType for Exact {
                 } else {
                     scale.checked_sub(d.scale).and_then(pow10).and_then(|p| d.units.checked_mul(p))
                 };
-                // The divisor 10^n is at least 1, and the quotient smaller than `units`.
+                // The divisor 10^n is at least 1, so the division cannot fail.
                 match units.map(|u| Decimal::new(u, scale)).filter(|out| out.fits(precision, scale)) {
                     Some(out) => Ok(Value::Exact(out)),
                     None => fail_with(
@@ -207,8 +209,8 @@ impl SqlType for Exact {
                 }
             }
             Value::Approx(x) => approximate_to_exact(x, (precision, scale), rule),
-            // [ISO/IEC 9075-2:2023 §9.2 GR3b xv] its digits past the scale
-            // truncated, as an exact number's (IA002).
+            // [ISO/IEC 9075-2:2023 §9.2 GR3b xv] Its digits past the scale
+            // are truncated, as an exact number's are (IA002).
             Value::DecFloat(d) => match d.to_decimal(scale).filter(|out| out.fits(precision, scale)) {
                 Some(out) => Ok(Value::Exact(out)),
                 None => fail_with(
@@ -239,9 +241,9 @@ impl SqlType for Exact {
     }
 
     /// [ISO/IEC 9075:1992 §6.10 GR3] A string's `<signed numeric literal>`,
-    /// its spaces trimmed, cast \[GR3b\]; a number's extra digits truncated,
-    /// as store assignment does, an approximate one rounded \[GR3a,
-    /// implementation-defined\]; an interval of one field, as a number of
+    /// its spaces trimmed, cast \[GR3b\]. A number's extra digits truncated,
+    /// as store assignment does, and an approximate one rounded \[GR3a,
+    /// implementation-defined\]. An interval of one field, as a number of
     /// it \[GR3c\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         match v {
@@ -250,7 +252,7 @@ impl SqlType for Exact {
             Value::Exact(_) => self.assign(v, t, "ISO/IEC 9075:1992 §6.10 GR3a"),
             Value::Approx(x) => approximate_to_exact(x, shape(t), "ISO/IEC 9075:1992 §6.10 GR3a ii"),
             Value::DecFloat(_) => self.assign(v, t, "ISO/IEC 9075-2:2023 §6.13 GR8a"),
-            // [GR3c] an interval of one field, as a number of it.
+            // [GR3c] An interval of one field, as a number of it.
             Value::Interval(i) => self.assign(Value::Exact(super::interval::as_number(&i)), t, "ISO/IEC 9075:1992 §6.10 GR3c"),
             Value::Binary(_)
             | Value::Lob(_)
@@ -280,9 +282,8 @@ impl SqlType for Exact {
     }
 
     /// NUMERIC, of decimal precision [ISO/IEC 9075:1992 §6.1 SR17].
-    /// [ISO/IEC 9075:1992 §21.3.5] Of the name it was written with:
-    /// INTEGER, SMALLINT, DECIMAL or NUMERIC, or BIGINT [ISO/IEC
-    /// 9075-2:2023 §6.1].
+    /// [ISO/IEC 9075:1992 §21.3.5] Of the name it was written with, INTEGER,
+    /// SMALLINT, DECIMAL or NUMERIC, or BIGINT [ISO/IEC 9075-2:2023 §6.1].
     fn descriptor(&self, t: &DataType) -> Descriptor {
         let (precision, scale) = shape(t);
         let name = match spelling(t) {
@@ -340,7 +341,7 @@ impl SqlType for Exact {
         Ok(())
     }
 
-    /// Of its width, which its type gives: 8 bytes or 16.
+    /// Of its width, 8 bytes or 16, which its type gives.
     fn decode_record(&self, field: &[u8], t: &DataType) -> Option<Value> {
         let units = match <[u8; NUMBER_BYTES]>::try_from(field) {
             Ok(word) => i128::from(i64::from_le_bytes(word)),
@@ -384,7 +385,7 @@ impl SqlType for Exact {
     }
 }
 
-// Unit tests: records and keys of narrow and wide exact types (RULES.md
+// Unit tests of records and keys of narrow and wide exact types (RULES.md
 // R-TEST-1, D698).
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §4.12.2] ARRAY: a collection whose elements, each
-//! a value of its element type, are at the ordinal positions 1 to its
+//! [ISO/IEC 9075-2:2023 §4.12.2] ARRAY. It is a collection whose elements,
+//! each a value of its element type, are at the ordinal positions 1 to its
 //! cardinality, which its maximum cardinality bounds. Its values are
 //! `Value::Array`.
 //!
@@ -26,7 +26,7 @@ pub const MAX_ARRAY_CARDINALITY: u32 = 65_535;
 /// `[` `<maximum cardinality>` `]` ], its name.
 pub const ARRAY_NAME: &str = "ARRAY";
 
-/// [ISO/IEC 9075-2:2023 §4.12.1] An array type's descriptor: its element
+/// [ISO/IEC 9075-2:2023 §4.12.1] An array type's descriptor, its element
 /// type and its maximum cardinality.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArrayType {
@@ -83,7 +83,7 @@ fn bound(max: u32) -> usize {
 ///
 /// # Errors
 ///
-/// Always: SQLSTATE 2202F.
+/// Always, with SQLSTATE 2202F.
 pub(crate) fn truncated<T>(rule: &str, cardinality: usize, max: u32) -> Result<T> {
     fail_with(
         Code::Data,
@@ -94,14 +94,14 @@ pub(crate) fn truncated<T>(rule: &str, cardinality: usize, max: u32) -> Result<T
 
 /// [ISO/IEC 9075-2:2023 §15.5 GR3b i, §14.5 GR5b i 1, §14.7 GR4b ii 1,
 /// §10.4 GR10b ii 1] The array an assignment of `value` to element `i` of
-/// `array` leaves, at a site of maximum cardinality `max`: the element at
-/// the position replaced, if within the cardinality; else the array
-/// extended with nulls up to it, if within the maximum cardinality. The
+/// `array` leaves, at a site of maximum cardinality `max`. Within the
+/// cardinality, the element at the position is replaced. Else, within the
+/// maximum cardinality, the array is extended with nulls up to it. The
 /// value is already assigned to the element type.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2200E if the array is null, citing `rules.0`; 2202E if the
+/// SQLSTATE 2200E if the array is null, citing `rules.0`. 2202E if the
 /// position is null, below 1 or past the maximum cardinality, citing
 /// `rules.1`.
 pub(crate) fn with_element(array: &Value, i: Option<i128>, (max, value): (u32, Value), rules: (&str, &str)) -> Result<Value> {
@@ -145,9 +145,9 @@ pub(crate) fn with_element(array: &Value, i: Option<i128>, (max, value): (u32, V
     Ok(Value::Array(assigned.into()))
 }
 
-/// \[DESIGN\] RULES.md D914: the array of the elements of `held` and
-/// then `value`. An array no other value shares gives its elements up,
-/// each moved and none copied; one shared is copied.
+/// \[DESIGN\] The array of the elements of `held` and then `value`
+/// (RULES.md D914). An array no other value shares gives its elements up,
+/// each moved and none copied. One shared is copied.
 pub(crate) fn appended(mut held: Arc<[Value]>, value: Value) -> Value {
     let mut all = Vec::with_capacity(held.len().saturating_add(1));
     match Arc::get_mut(&mut held) {
@@ -169,7 +169,7 @@ impl SqlType for ArrayKind {
         array_type(t).map_or_else(|| ARRAY_NAME.to_owned(), |a| format!("{} {ARRAY_NAME}[{}]", a.element, a.max))
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.12.4] Arrays with arrays alone; whose
+    /// [ISO/IEC 9075-2:2023 §4.12.4] Arrays with arrays alone. Whether their
     /// element types are comparable, `DataType::comparable` says.
     fn comparable(&self, other: &DataType) -> bool {
         matches!(other, DataType::Array(_))
@@ -192,9 +192,9 @@ impl SqlType for ArrayKind {
         if given.iter().skip(max).any(|e| !e.is_null()) {
             return truncated("§9.2 GR3b xxii 2B", given.len(), a.max);
         }
-        // [DESIGN] RULES.md D910: within the maximum cardinality, each
-        // element one of the element type already, it is the array
-        // assigned, as it is.
+        // [DESIGN] RULES.md D910. Within the maximum cardinality, with each
+        // element one of the element type already, the array is assigned
+        // as it is.
         if given.len() <= max && given.iter().all(|e| held(e, &a.element)) {
             return Ok(v);
         }
@@ -202,10 +202,10 @@ impl SqlType for ArrayKind {
         Ok(Value::Array(assigned.into()))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.13 GR5, GR6] Element by element \[GR5b\],
-    /// an array or a multiset of more elements than the maximum
-    /// cardinality refused \[GR5c i, GR6b i\]: of a multiset, in the order
-    /// it holds them, which is implementation-dependent \[NOTE 173\].
+    /// [ISO/IEC 9075-2:2023 §6.13 GR5, GR6] Element by element \[GR5b\]. An
+    /// array or a multiset of more elements than the maximum cardinality is
+    /// refused \[GR5c i, GR6b i\]. A multiset's elements are taken in the
+    /// order it holds them, which is implementation-dependent \[NOTE 173\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         let of_multiset = matches!(v, Value::Multiset(_));
         let given = if let Value::Multiset(e) = &v { Some(&**e) } else { elements(&v) };
@@ -216,15 +216,15 @@ impl SqlType for ArrayKind {
             return truncated(if of_multiset { "§6.13 GR6b i" } else { "§6.13 GR5c i" }, given.len(), a.max);
         }
         let element = &a.element;
-        // [DESIGN] RULES.md D910: an array whose elements are each one of
+        // [DESIGN] RULES.md D910. An array whose elements are each one of
         // the element type already is the array their casts would make,
         // so it is given as it is, with no element copied.
         if !of_multiset && given.iter().all(|e| held(e, element)) {
             return Ok(v);
         }
-        // An array no other value shares is cast where it is, its elements
-        // replaced each by its cast, with no copy made; one shared, or a
-        // multiset, into an array of its cardinality.
+        // An array no other value shares is cast where it is, each element
+        // replaced by its cast, with no copy made. One shared, or a
+        // multiset, is cast into a new array of its cardinality.
         if let Value::Array(mut held) = v {
             if let Some(each) = Arc::get_mut(&mut held) {
                 for e in each.iter_mut() {
@@ -295,7 +295,7 @@ impl SqlType for ArrayKind {
         composite::decode_parts(field, |_| Some(&a.element)).filter(|e| e.len() <= bound(a.max)).map(Value::Array)
     }
 
-    /// None: no array is in a key [ISO/IEC 9075-2:2023 §9.12 SR3].
+    /// None, since no array is in a key [ISO/IEC 9075-2:2023 §9.12 SR3].
     fn encode_key(&self, v: &Value, t: &DataType, _: &mut Vec<u8>) -> Result<()> {
         Err(SqlError::new(Code::Api, format!("[ISO/IEC 9075-2:2023 §9.12 SR3] {v} of {t} is in no key, as no array is")))
     }
@@ -304,7 +304,7 @@ impl SqlType for ArrayKind {
         Err(super::malformed())
     }
 
-    /// Itself, of an array: no array is in a key to anchor among.
+    /// Itself, of an array, since no array is in a key to anchor among.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         elements(v).map(|_| (v.clone(), true))
     }

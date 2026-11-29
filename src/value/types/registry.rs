@@ -8,21 +8,21 @@ use super::SqlType;
 use crate::error::{Code, Result, SqlError};
 
 /// The kinds of type beyond the standard registered with a database
-/// (RULES.md D53), by name: cheap to clone, as each snapshot of the
+/// (RULES.md D53), by name. It is cheap to clone, as each snapshot of the
 /// definitions, each transaction's undo and each spill holds them.
 #[derive(Debug, Clone, Default)]
 pub struct TypeRegistry {
-    /// The kinds, by name; none, reserving nothing, of a registry of no
-    /// kind, as each transaction's and list's begins.
+    /// The kinds, by name. A registry of no kind holds none and reserves
+    /// nothing, as each transaction's and list's begins.
     kinds: Option<Arc<BTreeMap<String, Kind>>>,
     /// The database whose registry it is, as its plug-in host numbers it
     /// (`plugin::Host::owner`), so the types its extensions declare are
-    /// its own; 0 for none.
+    /// its own. It is 0 for none.
     owner: u64,
 }
 
 /// A kind of type beyond the standard, by a thin reference, so a
-/// `DataType` of it stays small: the hot paths copy and compare types.
+/// `DataType` of it stays small. The hot paths copy and compare types.
 pub type Kind = &'static &'static dyn SqlType;
 
 impl TypeRegistry {
@@ -47,8 +47,8 @@ impl TypeRegistry {
         TypeRegistry { owner, ..self }
     }
 
-    /// Whether it is `other`, or a clone of it: the same kinds, of the same
-    /// database. A clone of either is one of the other's.
+    /// Whether it is `other`, or a clone of it, with the same kinds of the
+    /// same database. A clone of either is one of the other's.
     pub(crate) fn same(&self, other: &TypeRegistry) -> bool {
         let kinds = match (&self.kinds, &other.kinds) {
             (Some(mine), Some(theirs)) => Arc::ptr_eq(mine, theirs),
@@ -68,12 +68,11 @@ impl TypeRegistry {
         self.kinds.iter().flat_map(|kinds| kinds.keys()).map(String::as_str)
     }
 
-    /// The kinds built in, SQL/MM Full-Text's FULLTEXT and FT_PATTERN
-    /// (RULES.md D87), VECTOR (RULES.md D93), SQL/MM Spatial's geometry
-    /// types (RULES.md D120) and its linear referencing types
+    /// The kinds built in. They are SQL/MM Full-Text's FULLTEXT and
+    /// FT_PATTERN (RULES.md D87), VECTOR (RULES.md D93), SQL/MM Spatial's
+    /// geometry types (RULES.md D120) and its linear referencing types
     /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15], and UUID (RULES.md
-    /// D180), which a registration of a type of their names is refused
-    /// beside.
+    /// D180). A registration of a type of one of their names is refused.
     pub(crate) fn builtin() -> TypeRegistry {
         let kinds = crate::fulltext::types::types()
             .into_iter()
@@ -112,7 +111,7 @@ impl TypeRegistry {
     }
 
     /// \[EXTENSION\] Registers `kind`, an extension's type, as the process
-    /// keeps it (RULES.md D223); itself again is no clash.
+    /// keeps it (RULES.md D223). Itself again is no clash.
     ///
     /// # Errors
     ///

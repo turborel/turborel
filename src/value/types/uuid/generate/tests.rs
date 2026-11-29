@@ -1,3 +1,6 @@
+//! Unit tests of the UUID functions, the UUIDs they make, their bits
+//! and order (RULES.md R-TEST-1).
+
 use super::*;
 use crate::value::types::uuid::version;
 
@@ -6,7 +9,7 @@ fn variant(u: &[u8; UUID_OCTETS]) -> u8 {
     u[8] >> 6_u8
 }
 
-/// Verifies: [EXTENSION] RULES.md D182 [RFC 9562 §5.4]: a version 4
+/// Verifies: [EXTENSION] RULES.md D182 [RFC 9562 §5.4] a version 4
 /// UUID has version 4 and variant `10` whatever its bits, and keeps the
 /// other 122 bits as drawn.
 #[test]
@@ -19,7 +22,7 @@ fn random_uuids_carry_version_and_variant() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D182: UUID_V4 draws a new value each
+/// Verifies: [EXTENSION] RULES.md D182. UUID_V4 draws a new value each
 /// call, so a thousand calls give a thousand UUIDs, each of version 4.
 #[test]
 fn random_uuids_differ() {
@@ -28,7 +31,7 @@ fn random_uuids_differ() {
     assert!(made.iter().all(|u| version(u) == 4 && variant(u) == 0b10));
 }
 
-/// Verifies: [EXTENSION] RULES.md D183 [RFC 9562 §5.7]: a version 7
+/// Verifies: [EXTENSION] RULES.md D183 [RFC 9562 §5.7] a version 7
 /// UUID begins with its 48 bits of milliseconds, has version 7 and
 /// variant `10`, and carries its 74 random bits around them.
 #[test]
@@ -42,9 +45,9 @@ fn ordered_uuids_lay_out_time_and_bits() {
     assert_eq!(ordered_uuid(next_payload(0, 1_700_000_000_123_456, 0))[6..], [0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D183 [RFC 9562 §6.2]: each payload
+/// Verifies: [EXTENSION] RULES.md D183 [RFC 9562 §6.2] each payload
 /// exceeds the last, within one millisecond, as the clock goes back and
-/// as the random bits run out; a later millisecond starts afresh, and an
+/// as the random bits run out. A later millisecond starts afresh, and an
 /// instant before 1970 counts as 0.
 #[test]
 fn ordered_payloads_increase() {
@@ -60,9 +63,9 @@ fn ordered_payloads_increase() {
     assert!(made.windows(2).all(|w| w[0] < w[1]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D182, D183: each function takes no
+/// Verifies: [EXTENSION] RULES.md D182, D183. Each function takes no
 /// arguments, gives a UUID, is never deterministic, and makes values
-/// with no database; UUID_V7 alone reads its statement's clock.
+/// with no database. UUID_V7 alone reads its statement's clock.
 #[test]
 fn functions_are_typed_and_volatile() {
     let all = functions();

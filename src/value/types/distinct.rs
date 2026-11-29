@@ -1,14 +1,14 @@
-//! [ISO/IEC 9075-2:2023 §4.9.2] A distinct type: a user-defined type
-//! whose representation is a predefined type or an array type, its source
-//! type [§11.51 SR5a, SR7a].
+//! [ISO/IEC 9075-2:2023 §4.9.2] A distinct type, a user-defined type whose
+//! representation is a predefined type or an array type, its source type
+//! [§11.51 SR5a, SR7a].
 //!
-//! \[DESIGN\] A value of a distinct type is its source type's value, as
+//! \[DESIGN\] A value of a distinct type is its source type's value, since
 //! the implementation-dependent representation [§11.51 GR2b] (UV103) is
-//! left to turborel: `Value` carries no type, and the binder alone tells a
-//! distinct type's values from its source's, as their declared types
-//! differ. Its bytes in a record and a key, its hash and its order are its
-//! source's, as ORDER FULL BY MAP of its cast to the source orders it
-//! [GR2c] (RULES.md D69).
+//! left to turborel (RULES.md D69). `Value` carries no type. The binder
+//! alone tells a distinct type's values from its source's, as their
+//! declared types differ. Its bytes in a record and a key, its hash and its
+//! order are its source's, as ORDER FULL BY MAP of its cast to the source
+//! orders it [GR2c].
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -25,15 +25,15 @@ use crate::value::{Bucket, DataType, Value, unassignable};
 pub const USER_DEFINED_NAME: &str = "USER-DEFINED";
 
 /// [ISO/IEC 9075-2:2023 §4.9.2] A distinct type's descriptor, as a type
-/// declared of it holds it: its name, and its source type. It is FINAL
-/// and never altered [§11.51 SR7b], so a copy is never stale.
+/// declared of it holds it. It holds its name and its source type. It is
+/// FINAL and never altered [§11.51 SR7b], so a copy is never stale.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DistinctType {
     /// The `<authorization identifier>` of its schema.
     pub schema: String,
     /// Its `<identifier>` in that schema.
     pub name: String,
-    /// Its source type [§11.51 SR7a]: a predefined type or an array type.
+    /// Its source type [§11.51 SR7a], a predefined type or an array type.
     pub source: DataType,
 }
 
@@ -43,8 +43,8 @@ impl DataType {
         DataType::Distinct(Arc::new(DistinctType { schema: schema.to_owned(), name: name.to_owned(), source }))
     }
 
-    /// The type its values are held as: a distinct type's source type
-    /// (RULES.md D69), any other type itself.
+    /// The type its values are held as. It is a distinct type's source type
+    /// (RULES.md D69), and any other type itself.
     pub fn represented(&self) -> &DataType {
         if let DataType::Distinct(d) = self { &d.source } else { self }
     }
@@ -79,11 +79,10 @@ impl SqlType for DistinctKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.9.5] With itself alone, as no other type is
-    /// of its subtype family, and only if it has a comparison type: its
+    /// of its subtype family, and only if it has a comparison type. Its
     /// ordering is its source's, which no collection type has [§11.51
-    /// GR2c].
-    /// As a kind is told only the other type, `DataType::comparable` asks
-    /// this of both.
+    /// GR2c]. As a kind is told only the other type, `DataType::comparable`
+    /// asks this of both.
     fn comparable(&self, other: &DataType) -> bool {
         distinct_type(other).is_some_and(|d| !matches!(d.source, DataType::Array(_) | DataType::Multiset(_)))
     }
@@ -98,7 +97,7 @@ impl SqlType for DistinctKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.13, §11.51 GR2b] Its cast function's
-    /// parameter assigned: the value assigned to the source type.
+    /// parameter assigned, so the value is assigned to the source type.
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         match distinct_type(t) {
             Some(d) => crate::value::assign(v, &d.source, rule),
@@ -106,8 +105,8 @@ impl SqlType for DistinctKind {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.13 GR3b] Its cast function invoked: the
-    /// value cast to the source type, which the binder allows only of the
+    /// [ISO/IEC 9075-2:2023 §6.13 GR3b] Its cast function invoked, so the
+    /// value is cast to the source type. The binder allows that only of the
     /// source type or one whose precedence list holds it \[SR12\].
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         match distinct_type(t) {
@@ -128,7 +127,7 @@ impl SqlType for DistinctKind {
         v.kind()?.position(v)
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.9.2] USER-DEFINED, and its name: the
+    /// [ISO/IEC 9075-2:2023 §4.9.2] USER-DEFINED, and its name. The
     /// descriptor of its source is the type's own [§11.51 GR2a].
     fn descriptor(&self, t: &DataType) -> Descriptor {
         let named = distinct_type(t).map(|d| (d.schema.clone(), d.name.clone()));

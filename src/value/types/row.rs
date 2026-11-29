@@ -1,10 +1,11 @@
-//! [ISO/IEC 9075-2:2023 §4.10] ROW: a sequence of fields, each a name and
+//! [ISO/IEC 9075-2:2023 §4.10] ROW, a sequence of fields, each a name and
 //! a value of its declared type. Its values are `Value::Row`, its fields'
 //! values in order.
 //!
-//! A row's bytes in a record are its fields', as `composite` writes them;
-//! its key is its fields' keys, each after a byte saying whether it is
-//! null, so keys order as the rows do field by field (RULES.md D68).
+//! A row's bytes in a record are its fields', as `composite` writes them.
+//! Its key is its fields' keys, each after a byte saying whether it is
+//! null, so keys of rows with no null field order as the rows do, field by
+//! field (RULES.md D68).
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -24,8 +25,8 @@ pub const ROW_NAME: &str = "ROW";
 const NULL: u8 = 0;
 const PRESENT: u8 = 1;
 
-/// [ISO/IEC 9075-2:2023 §6.2 GR3] A field's descriptor: its name and its
-/// declared type; its ordinal position is its place among its row type's.
+/// [ISO/IEC 9075-2:2023 §6.2 GR3] A field's descriptor, its name and its
+/// declared type. Its ordinal position is its place among its row type's.
 #[derive(Debug, Clone)]
 pub struct Field {
     /// The `<field name>`.
@@ -39,15 +40,15 @@ pub struct Field {
     pub unnamed: bool,
 }
 
-/// Two fields are alike by name and type alone: a name made for a field
-/// is still its name [§4.10.2].
+/// Two fields are alike by name and type alone, since a name made for a
+/// field is still its name [§4.10.2].
 impl PartialEq for Field {
     fn eq(&self, other: &Field) -> bool {
         self.name == other.name && self.data_type == other.data_type
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.10] A row type's descriptor: its fields', in
+/// [ISO/IEC 9075-2:2023 §4.10] A row type's descriptor, its fields' in
 /// order, one or more.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowType {
@@ -97,8 +98,9 @@ impl SqlType for RowKind {
         format!("{ROW_NAME}({})", fields.join(", "))
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.10] Rows with rows alone; of one degree,
-    /// field by field comparable, `DataType::comparable` says.
+    /// [ISO/IEC 9075-2:2023 §4.10] Rows with rows alone. Whether they are of
+    /// one degree and comparable field by field, `DataType::comparable`
+    /// says.
     fn comparable(&self, other: &DataType) -> bool {
         matches!(other, DataType::Row(_))
     }
@@ -167,8 +169,8 @@ impl SqlType for RowKind {
     fn params(&self, r: &mut Reader<'_>) -> Result<DataType> {
         r.nested(|r| {
             let degree = r.u32()?;
-            // Pushed one by one, so a corrupt degree fails at the first
-            // field missing.
+            // The fields are pushed one by one, so a corrupt degree fails at
+            // the first field missing.
             let mut fields = Vec::new();
             for _ in 0..degree {
                 fields.push(Field { name: r.str()?, data_type: tags::data_type(r)?, unnamed: false });
@@ -224,8 +226,8 @@ impl SqlType for RowKind {
         Ok(Value::Row(values.into()))
     }
 
-    /// Each field's anchor, if every field has one that is itself; else
-    /// none, so every key is compared with it: as of a row with a null
+    /// Each field's anchor, if every field has one that is itself. Else
+    /// none, so every key is compared with it, as for a row with a null
     /// field, which compares with no key.
     fn anchor(&self, v: &Value, t: &DataType) -> Option<(Value, bool)> {
         let mut anchored = Vec::new();

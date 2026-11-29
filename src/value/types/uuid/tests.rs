@@ -1,12 +1,15 @@
+//! Unit tests of UUID, its text, casts, order and bytes (RULES.md
+//! R-TEST-1).
+
 use super::*;
 use crate::value::{cast, compare};
 
 /// The UUID of RFC 9562's example of version 4 [RFC 9562 Appendix B.2].
 const SAMPLE: &str = "919108f7-52d1-4320-9bac-f847db4148a8";
 
-/// Verifies: [EXTENSION] RULES.md D180: a UUID's text is read hyphenated,
+/// Verifies: [EXTENSION] RULES.md D180. A UUID's text is read hyphenated,
 /// braced, upper case, without hyphens and with a hyphen after any group
-/// of four digits; a text of the wrong length, a stray hyphen or a digit
+/// of four digits. A text of the wrong length, a stray hyphen or a digit
 /// not hexadecimal is refused.
 #[test]
 fn uuid_texts_are_read_in_each_form() {
@@ -35,10 +38,10 @@ fn uuid_texts_are_read_in_each_form() {
     assert_eq!(version(&octets), 4);
 }
 
-/// Verifies: [EXTENSION] RULES.md D180: CAST takes a character string and
-/// a binary string of 16 octets to UUID, and a UUID to both; text not a
-/// UUID's fails with 22018, a binary string of another length too, and a
-/// number cannot be cast (22005).
+/// Verifies: [EXTENSION] RULES.md D180. CAST takes a character string and
+/// a binary string of 16 octets to UUID, and a UUID to both. Text not a
+/// UUID's fails with 22018, and so does a binary string of another length.
+/// A number cannot be cast (22005).
 #[test]
 fn uuid_casts_both_ways() {
     let u = cast(Value::Char(SAMPLE.to_uppercase().into()), &UuidType::data_type()).unwrap();
@@ -54,10 +57,10 @@ fn uuid_casts_both_ways() {
     assert!(cast(Value::Null, &UuidType::data_type()).unwrap().is_null());
 }
 
-/// Verifies: [EXTENSION] RULES.md D180: UUIDs order as their octets do,
-/// unsigned, equal ones share a bucket, and keys order as the values do;
-/// a record and a key read back what was written, and the bytes the log
-/// and the wire carry too.
+/// Verifies: [EXTENSION] RULES.md D180. UUIDs order as their octets do,
+/// unsigned. Equal ones share a bucket, and keys order as the values do.
+/// A record and a key read back what was written, and so do the bytes the
+/// log and the wire carry.
 #[test]
 fn uuid_order_keys_and_bytes() {
     let low = uuid_value([0x7f; UUID_OCTETS]);

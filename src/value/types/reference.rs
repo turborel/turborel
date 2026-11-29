@@ -1,15 +1,16 @@
-//! [ISO/IEC 9075-2:2023 §4.11] A reference type, REF(T): its values each
-//! reference a site, a row of a referenceable table, whose most specific
+//! [ISO/IEC 9075-2:2023 §4.11] A reference type, REF(T). Each of its values
+//! references a site, a row of a referenceable table, whose most specific
 //! type is a subtype of T, its referenced type. Its values are
-//! `Value::Reference`, their octets [§4.11.1]: of a system-generated
-//! representation, the number a typed table hierarchy gives each row it
-//! inserts; of a user-defined one, the value of its representation type as
-//! `value::codec` writes it; of a derived one, the derivational attributes'
-//! values so written, as a row's (UV103, UA063) (RULES.md D81).
+//! `Value::Reference`, their octets [§4.11.1] (UV103, UA063) (RULES.md
+//! D81). Of a system-generated representation, they are the number a typed
+//! table hierarchy gives each row it inserts. Of a user-defined one, they
+//! are the value of its representation type as `value::codec` writes it.
+//! Of a derived one, they are the derivational attributes' values so
+//! written, as a row's.
 //!
 //! Two references compare by their octets alone, equal or not [§8.2 GR9],
-//! a reference being in no ordering operation [§9.14 SR3]; they are
-//! grouped and are keys' parts by their octets, as a binary string's.
+//! since a reference is in no ordering operation [§9.14 SR3]. They are
+//! grouped and are keys' parts by their octets, as a binary string is.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -29,18 +30,18 @@ pub const REF_NAME: &str = "REF";
 
 /// [ISO/IEC 9075-2:2023 §4.11.1] (IV071) The most octets a reference
 /// has, the length a descriptor and the Information Schema give each
-/// reference type: a representation type whose values may need more is
+/// reference type. A representation type whose values may need more is
 /// refused as it is defined (RULES.md D81).
 pub const REF_OCTETS: usize = 1_024;
 
-/// [ISO/IEC 9075-2:2023 §4.11.1] A reference type's descriptor: its
-/// referenced type's name, and its scope, the referenceable table its
+/// [ISO/IEC 9075-2:2023 §4.11.1] A reference type's descriptor. It holds
+/// its referenced type's name, and its scope, the referenceable table its
 /// values reference rows of, if it has one [§6.1 GR24].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefType {
     /// The referenced type.
     pub referenced: Arc<StructuredType>,
-    /// The scope: the table's schema and name.
+    /// The scope, as the table's schema and name.
     pub scope: Option<UdtName>,
 }
 
@@ -83,7 +84,7 @@ impl SqlType for ReferenceKind {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.11.1] With a reference type: whether their
+    /// [ISO/IEC 9075-2:2023 §4.11.1] With a reference type. Whether their
     /// referenced types have a common supertype, the binder knows of the
     /// catalog, as it binds each comparison.
     fn comparable(&self, other: &DataType) -> bool {
@@ -99,8 +100,8 @@ impl SqlType for ReferenceKind {
         Some(Bucket::Binary(octets(v)?.bytes().into()))
     }
 
-    /// [ISO/IEC 9075-2:2023 §9.2 GR3b xxi] The value itself: that its
-    /// referenced type is a subtype of the target's, the binder checked
+    /// [ISO/IEC 9075-2:2023 §9.2 GR3b xxi] The value itself. The binder
+    /// checked that its referenced type is a subtype of the target's
     /// \[SR4\].
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         match (&v, ref_type(t)) {
@@ -118,8 +119,8 @@ impl SqlType for ReferenceKind {
         }
     }
 
-    /// \[DESIGN\] No `<literal>` is of a reference type: REF and its
-    /// octets in hexadecimal.
+    /// \[DESIGN\] No `<literal>` is of a reference type, so it is written as
+    /// REF and its octets in hexadecimal.
     fn literal(&self, v: &Value) -> String {
         octets(v).map_or_else(|| "NULL".to_owned(), |b| format!("{REF_NAME}({b})"))
     }
@@ -201,7 +202,7 @@ impl SqlType for ReferenceKind {
     }
 }
 
-// Unit tests: the kind's text, comparison by octets, CAST and assignment,
-// parameters and keys.
+// Unit tests of the kind's text, comparison by octets, CAST and
+// assignment, parameters and keys (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

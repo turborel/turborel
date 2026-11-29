@@ -1,5 +1,5 @@
-//! Tests of the reference types' kind: text, comparison by octets, CAST
-//! and assignment, parameters read back, and keys.
+//! Unit tests of the reference types' kind. They test its text, comparison
+//! by octets, CAST and assignment, parameters read back, and keys.
 
 use super::*;
 use crate::error::{Code, SqlState};
@@ -19,7 +19,7 @@ fn number() -> Value {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.11.1] the kind's name is REF, a type
 /// of another kind is written REF alone, and a value's text is REF and its
-/// octets in hexadecimal, the null value's NULL; it has no position.
+/// octets in hexadecimal, the null value's NULL. It has no position.
 #[test]
 fn reference_names_and_text() {
     assert_eq!(REFERENCE.name(), REF_NAME);
@@ -31,7 +31,7 @@ fn reference_names_and_text() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR9] references compare and group
-/// by their octets alone; a value of another type has none.
+/// by their octets alone. A value of another type has none.
 #[test]
 fn reference_compares_by_octets() {
     assert!(REFERENCE.comparable(&ref_of(None)));
@@ -45,7 +45,7 @@ fn reference_compares_by_octets() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.2 GR3b xxi, §6.13 GR4a] a reference
-/// and the null value are assigned and cast to a reference type; a value
+/// and the null value are assigned and cast to a reference type. A value
 /// of another type, or to a type of another kind, is neither (SQLSTATE
 /// 22005).
 #[test]
@@ -59,7 +59,7 @@ fn reference_cast_and_assignment() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.11.1, §6.1 GR24] a reference type's
-/// parameters, of a scope or none, read back as written; a type of
+/// parameters, of a scope or none, read back as written. A type of
 /// another kind writes none, and a scope flag other than 0 or 1 is
 /// SQLCODE -916.
 #[test]
@@ -80,7 +80,7 @@ fn reference_parameters_read_back() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR9] a reference's key reads back
-/// as the same octets and the reference is its own anchor; a value of
+/// as the same octets and the reference is its own anchor. A value of
 /// another type is not keyed (SQLCODE -910), and a key cut short is
 /// SQLCODE -916.
 #[test]

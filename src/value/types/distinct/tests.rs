@@ -1,3 +1,5 @@
+//! Unit tests of the distinct types' kind (`value/types/distinct.rs`).
+
 use super::*;
 use crate::value::Decimal;
 
@@ -9,7 +11,7 @@ fn money() -> DataType {
 /// Verifies: [DESIGN] RULES.md D69 [ISO/IEC 9075-2:2023 §4.9.2, §11.51
 /// GR2] a distinct type's kind given a type of another kind, as no type of
 /// it is, refuses to assign, cast, encode a record or a key, or read a key
-/// of it, and has no width, record or anchor; its designator and
+/// of it, and has no width, record or anchor. Its designator and
 /// descriptor are those of a user-defined type unnamed.
 #[test]
 fn a_type_not_distinct_is_refused() {
@@ -31,9 +33,10 @@ fn a_type_not_distinct_is_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D69 [ISO/IEC 9075-2:2023 §11.51 GR2b, GR2c]
-/// a distinct type's values are its source's: their literal, text,
-/// position, bucket, order, width and anchor; the null value's literal is
-/// NULL, its text empty and its position none; its descriptor names it.
+/// a distinct type's values are its source's, and so are their literal,
+/// text, position, bucket, order, width and anchor. The null value's
+/// literal is NULL, its text empty and its position none. Its descriptor
+/// names it.
 #[test]
 fn values_are_the_sources() {
     let t = money();
@@ -58,7 +61,7 @@ fn values_are_the_sources() {
 }
 
 /// Verifies: [DESIGN] RULES.md D69 [ISO/IEC 9075-2:2023 §11.51 SR5a, SR7a]
-/// a distinct type's parameters read back; parameters naming a source
+/// a distinct type's parameters read back. Parameters naming a source
 /// that is a distinct type or a row type are malformed, as no distinct
 /// type has one.
 #[test]
