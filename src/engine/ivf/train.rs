@@ -6,7 +6,6 @@
 //! state is put in place if no change came meanwhile, and the meta page is
 //! written to name it. A bulk load trains at once on the entries given.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -21,6 +20,7 @@ use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
 use crate::engine::hnsw::{Codec, NO_PAGE, SAMPLE_MOST, grow, sample};
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::Reservation;
 use crate::sync::{lock, lock_builtin, read, write};
 
@@ -174,8 +174,8 @@ impl Ivf {
             target: 1,
             live: 0,
             dead: 0,
-            locate: HashMap::default(),
-            collided: HashSet::default(),
+            locate: Xxh3Map::default(),
+            collided: Xxh3Set::default(),
             changes: 0,
         };
         let filled = (|| {

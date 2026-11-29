@@ -14,10 +14,10 @@
 //! a tombstone. A tombstone is still a waypoint of searches but never a
 //! result, until maintenance unlinks it.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::measure::Codec;
+use crate::hash::xxhash::Xxh3Map;
 use crate::vector::kernels::squared_norm;
 
 /// No node, as an empty graph's entry or a node with no upper layers.
@@ -79,7 +79,7 @@ pub struct Graph {
     /// The top layer.
     pub top: u8,
     /// The first node of each vector hash.
-    by_hash: HashMap<u64, u32>,
+    by_hash: Xxh3Map<u64, u32>,
     /// The next node of the same hash, or `NONE`.
     same: Vec<u32>,
     /// Nodes with a count.
@@ -114,7 +114,7 @@ impl Graph {
             incoming: Vec::new(),
             entry: NONE,
             top: 0,
-            by_hash: HashMap::new(),
+            by_hash: Xxh3Map::default(),
             same: Vec::new(),
             live: 0,
             dead: 0,

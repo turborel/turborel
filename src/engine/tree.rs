@@ -78,7 +78,6 @@ mod scan;
 mod sorted;
 mod write;
 
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -99,6 +98,7 @@ use write::{Mode, Written};
 use crate::disk::buffer::{BufferPool, FileId, Owned as NodeLock, Tally};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 
 /// The format of a tree's meta page. The page holds this byte, then the
 /// root's page number.
@@ -332,7 +332,7 @@ impl BLinkTree {
     pub fn free(&self) -> Result<()> {
         let mut pages = vec![self.meta];
         pages.extend(self.epochs.all_retired());
-        let mut seen = HashSet::new();
+        let mut seen = Xxh3Set::default();
         let mut leftmost = Some(PageId(self.root.load(Ordering::Acquire)));
         while let Some(first) = leftmost.take() {
             let mut next = Some(first);

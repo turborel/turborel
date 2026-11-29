@@ -15,7 +15,7 @@
 //! It gives headers up in the order they were put, and passes over once
 //! each one read since it was last passed over, so those read lately stay.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
@@ -23,6 +23,7 @@ use super::group::Group;
 use crate::disk::buffer::FileId;
 use crate::disk::pager::PageId;
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::settings::{Definition, Effect, Kind};
 use crate::sync::{lock_builtin, read};
@@ -134,7 +135,7 @@ struct Held {
 /// What the cache holds, under its lock.
 #[derive(Default)]
 struct Headers {
-    by_page: HashMap<(FileId, PageId), Held>,
+    by_page: Xxh3Map<(FileId, PageId), Held>,
     /// The headers in the order they were put, or passed over, each with
     /// when it was put. An entry given up or put again since is passed by.
     queue: VecDeque<(u64, (FileId, PageId))>,

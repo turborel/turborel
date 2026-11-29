@@ -5,7 +5,6 @@
 //! links, whatever the directory last recorded, so appends a checkpoint
 //! captured after the directory was written are found.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::lists::{self, Layout};
@@ -14,6 +13,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{ChainReader, Metric, NO_PAGE, Quantizer, free_pages, grow};
 use crate::error::Result;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::MemoryBudget;
 use crate::sync::read;
 
@@ -56,8 +56,8 @@ impl Ivf {
             target: m.lists,
             live: 0,
             dead: 0,
-            locate: HashMap::new(),
-            collided: HashSet::new(),
+            locate: Xxh3Map::default(),
+            collided: Xxh3Set::default(),
             changes: 0,
         };
         mapped(&pool, file, &mut state)?;

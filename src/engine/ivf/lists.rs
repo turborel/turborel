@@ -16,6 +16,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{NO_PAGE, corrupt};
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 
 /// A list page's tag, 'L'.
 const LIST_TAG: u8 = 76;
@@ -242,7 +243,7 @@ pub fn walk(pool: &BufferPool, file: FileId, (head, width): (PageId, usize), buf
 /// As `read_page`; SQLCODE -916 for pages linked in a cycle.
 pub fn pages_of(pool: &BufferPool, file: FileId, head: PageId) -> Result<Vec<PageId>> {
     let mut pages = vec![head];
-    let mut seen = std::collections::HashSet::from([head.0]);
+    let mut seen: Xxh3Set<_> = [head.0].into_iter().collect();
     let mut next = next_of(&pool.read(file, head.0)?, LIST_TAG)?;
     while next != NO_PAGE {
         if !seen.insert(next) {

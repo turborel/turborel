@@ -11,11 +11,10 @@
 //! as a checkpoint taken during an append may hold, is cut off when the
 //! stream is opened again (`Tail::cut`).
 
-use std::collections::HashSet;
-
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 
 /// A chain page's tag, 'C'.
 const TAG: u8 = 67;
@@ -156,7 +155,7 @@ pub struct Reader<'p> {
     at: usize,
     id: PageId,
     next: u64,
-    seen: HashSet<u64>,
+    seen: Xxh3Set<u64>,
     ended: bool,
     /// Every page read, in order.
     pub pages: Vec<PageId>,
@@ -177,7 +176,7 @@ impl<'p> Reader<'p> {
             at: HEADER,
             id: head,
             next: head.0,
-            seen: HashSet::new(),
+            seen: Xxh3Set::default(),
             ended: false,
             pages: Vec::new(),
         };

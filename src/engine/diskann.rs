@@ -43,7 +43,6 @@ mod rowmap;
 mod store;
 mod vamana;
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -52,6 +51,7 @@ use crate::disk::pager::PageId;
 use crate::engine::locks::Locks;
 use crate::engine::tree::BLinkTree;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 use crate::memory::MemoryBudget;
 use crate::sync::{lock_builtin, read, write};
 
@@ -293,7 +293,7 @@ struct Inner {
     /// Per-node latches of writers (`engine/locks.rs`), by node number.
     latches: Locks,
     /// Nodes being inserted, which consolidation leaves alone.
-    pending: Mutex<HashSet<u32>>,
+    pending: Mutex<Xxh3Set<u32>>,
     /// Per-query visited arrays, reused (generation stamped).
     visits: Mutex<Vec<Visited>>,
     hops: AtomicU64,
@@ -425,7 +425,7 @@ impl DiskAnn {
                 cache: RwLock::new(Cache::default()),
                 cached_at: AtomicU64::new(0),
                 latches: Locks::new(),
-                pending: Mutex::new(HashSet::new()),
+                pending: Mutex::new(Xxh3Set::default()),
                 visits: Mutex::new(Vec::new()),
                 hops: AtomicU64::new(0),
                 searches: AtomicU64::new(0),

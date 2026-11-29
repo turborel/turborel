@@ -2,7 +2,7 @@
 //! the database's budget and work areas, and told its settings.
 
 use crate::engine::columns::cache::{self, HeaderCache};
-use std::collections::HashMap;
+use crate::hash::xxhash::Xxh3Map;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -36,7 +36,7 @@ pub struct RowStore {
     pub(super) memory: Arc<MemoryPages>,
     pub(super) defaults: TableOptions,
     /// Options for tables not yet created, by name.
-    pub(super) tables: Mutex<HashMap<QualifiedName, TableOptions>>,
+    pub(super) tables: Mutex<Xxh3Map<QualifiedName, TableOptions>>,
     /// The database's work areas, once attached, shared with its tables.
     pub(super) work: Arc<RwLock<Option<Arc<WorkAreas>>>>,
     /// The kernels its tables decode and judge on, once told (RULES.md
@@ -73,7 +73,7 @@ impl RowStore {
             headers,
             memory: MemoryPages::new(0),
             defaults,
-            tables: Mutex::new(HashMap::new()),
+            tables: Mutex::new(Xxh3Map::default()),
             work,
             kernels,
             encodings: Mutex::default(),
@@ -108,7 +108,7 @@ impl RowStore {
             headers: Arc::default(),
             memory,
             defaults,
-            tables: Mutex::new(HashMap::new()),
+            tables: Mutex::new(Xxh3Map::default()),
             work: Arc::default(),
             kernels: Arc::default(),
             encodings: Mutex::default(),

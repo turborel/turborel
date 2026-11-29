@@ -28,7 +28,6 @@ mod query;
 mod train;
 mod write;
 
-use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -39,6 +38,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{ChainReader, ChainWriter, Codec, Metric, Quantizer, free_pages, put_floats, put_varint};
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::{MemoryBudget, Reservation};
 
 /// The meta page's tag, 'I'.
@@ -153,10 +153,10 @@ struct State {
     live: u64,
     dead: u64,
     /// Each entry's list and page, by `place_key`.
-    locate: HashMap<u64, u64>,
+    locate: Xxh3Map<u64, u64>,
     /// Keys two entries share, or whose place the map cannot hold. Their
     /// entries are found by scanning their list.
-    collided: HashSet<u64>,
+    collided: Xxh3Set<u64>,
     /// The count of its changes. Training works with no lock held, and puts
     /// its new state in place only if no change came meanwhile.
     changes: u64,
@@ -307,8 +307,8 @@ fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<Page
         target: 1,
         live: 0,
         dead: 0,
-        locate: HashMap::new(),
-        collided: HashSet::new(),
+        locate: Xxh3Map::default(),
+        collided: Xxh3Set::default(),
         changes: 0,
     })
 }

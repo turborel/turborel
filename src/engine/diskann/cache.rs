@@ -12,10 +12,11 @@
 //! that reads the copy between them sees the node as it was, as any read
 //! racing a write may.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::Reservation;
 use crate::sync::{read, write};
 
@@ -35,7 +36,7 @@ const GROWTH: u64 = 2;
 /// Copies of the records of the nodes near the medoid.
 #[derive(Default)]
 pub(super) struct Cache {
-    records: HashMap<u32, Box<[u8]>>,
+    records: Xxh3Map<u32, Box<[u8]>>,
     _reservation: Option<Reservation>,
 }
 
@@ -88,8 +89,8 @@ impl DiskAnn {
         tuning.cache_hops > 0 && share > 0 && grown
     }
 
-    fn breadth_first(&self, medoid: u32, hops: u8, most: usize) -> Result<HashMap<u32, Box<[u8]>>> {
-        let mut records = HashMap::new();
+    fn breadth_first(&self, medoid: u32, hops: u8, most: usize) -> Result<Xxh3Map<u32, Box<[u8]>>> {
+        let mut records = Xxh3Map::default();
         let mut queue = VecDeque::from([(medoid, 0_u8)]);
         let mut node = Node::default();
         while let Some((id, depth)) = queue.pop_front() {

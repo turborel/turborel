@@ -11,11 +11,11 @@
 //! free list. A medoid in D is first replaced by the live node nearest it,
 //! found by a search.
 
-use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Set;
 use crate::sync::{lock_builtin, read};
 
 use super::fresh::TRIES;
@@ -118,9 +118,9 @@ impl DiskAnn {
 
     /// Marks every dead node as being freed and takes it out of the row
     /// map. Gives the set marked.
-    fn mark_dead(&self) -> Result<HashSet<u32>> {
+    fn mark_dead(&self) -> Result<Xxh3Set<u32>> {
         let next = lock_builtin(&self.inner.alloc).next;
-        let mut dead = HashSet::new();
+        let mut dead = Xxh3Set::default();
         let (mut node, mut stored) = (Node::default(), Vec::new());
         for id in 0..next {
             self.read_node(id, &mut node)?;
@@ -152,7 +152,7 @@ impl DiskAnn {
 
     /// Prunes again each node with an edge into `dead`, over its other
     /// edges and the dead neighbours' edges.
-    fn repair(&self, dead: &HashSet<u32>) -> Result<()> {
+    fn repair(&self, dead: &Xxh3Set<u32>) -> Result<()> {
         let next = lock_builtin(&self.inner.alloc).next;
         let (mut node, mut gone) = (Node::default(), Node::default());
         for p in 0..next {
@@ -179,7 +179,7 @@ impl DiskAnn {
     }
 
     /// Makes the live node nearest the dead medoid the medoid.
-    fn replace_medoid(&self, dead: &HashSet<u32>) -> Result<()> {
+    fn replace_medoid(&self, dead: &Xxh3Set<u32>) -> Result<()> {
         let old = self.inner.medoid.load(Ordering::Acquire);
         let mut node = Node::default();
         self.read_node(old, &mut node)?;
@@ -195,7 +195,7 @@ impl DiskAnn {
     }
 
     /// Any live node not in `dead`, else none.
-    fn any_live(&self, dead: &HashSet<u32>) -> Result<u32> {
+    fn any_live(&self, dead: &Xxh3Set<u32>) -> Result<u32> {
         let next = lock_builtin(&self.inner.alloc).next;
         let mut node = Node::default();
         for id in 0..next {
