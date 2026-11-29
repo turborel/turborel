@@ -393,8 +393,9 @@ impl LobSource for Stored {
             return Err(corrupt(&format!("large object {} has no chunk {k}", self.id)));
         };
         let body = self.space.get(id)?;
-        match body.split_first() {
-            Some((&SEGMENT, octets)) if u32::try_from(octets.len()).ok() == Some(size.octets) => Ok(Arc::from(octets)),
+        let sized = |octets: &[u8]| u32::try_from(octets.len()).ok() == Some(size.octets);
+        match body.split_first().filter(|&(_, octets)| sized(octets)) {
+            Some((&SEGMENT, octets)) => Ok(Arc::from(octets)),
             Some(_) | None => Err(corrupt(&format!("object {id} is not chunk {k} of large object {}", self.id))),
         }
     }
