@@ -107,7 +107,7 @@ impl<'s> KeyCheck<'s> {
         // through it, not in each partition (RULES.md D157). The index's
         // name is made only for a partition (RULES.md D415).
         let template = partition.then(|| global_index_name(&format!("{}.{}.{}", owner.auth, owner.ident, name.ident)));
-        let global = template.and_then(|t| st.catalog.index(&t)).map(|ix| (ix, Dispatched::of(st, &ix.table)));
+        let global = template.and_then(|t| st.catalog.index(&t)).map(|ix| Dispatched::of(st, &ix.table).map(|d| (ix, d))).transpose()?;
         if global.is_some() {
             family.clear();
         }
