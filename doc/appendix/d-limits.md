@@ -3,8 +3,8 @@
 [Contents](README.md)
 
 SQL sets few limits of its own. A statement past one of these is valid
-SQL Turborel does not process: it is refused with SQLCODE -900,
-SQLSTATE 0A000.
+SQL Turborel does not process. It is refused with SQLCODE -900,
+SQLSTATE 0A000, unless its row below names another condition.
 
 ## Lengths and precisions
 
@@ -40,11 +40,11 @@ SQLSTATE 0A000.
 
 ## Nesting
 
-A statement is at most 64 levels deep as it is read: about 30 nested
+A statement is at most 64 levels deep as it is read. That is about 30 nested
 parentheses, 60 `AND`, `OR`, `+` or `UNION` in a row, or 60 tables in a
 FROM clause. A deeper one is refused rather than run out of stack.
 
-Triggers run within triggers at most 16 deep: a trigger whose action
+Triggers run within triggers at most 16 deep. A trigger whose action
 runs a 17th fails its statement with SQLSTATE 09000, SQLCODE -900.
 
 A full-text search pattern nests at most 100 deep, and a deeper one is
@@ -57,27 +57,28 @@ A regular expression compiles to at most 8,192 instructions, about as
 many characters, each counted repeat as many times as its count, so
 `a{9000}` is refused. Its groups nest at most 64 deep. A search of a
 pattern with a back-reference goes back to try each way and stops past
-10,000,000 steps; one without any takes time linear in the string, with
-no limit. Each is SQLCODE -900.
+10,000,000 steps. One without any takes time linear in the string, and
+has no limit. Each refusal is SQLCODE -900.
 
-JSON text nests arrays and objects at most 128 deep, and an SQL/JSON
-path expression is at most 64 deep, of parentheses, filters, subscripts
-and signs, or of accessors and operators in a row. A deeper one is
+JSON text nests arrays and objects at most 128 deep. An SQL/JSON path
+expression is at most 64 deep, in parentheses, filters, subscripts and
+signs, or in accessors and operators in a row. A deeper one is
 SQLCODE -900, which ON ERROR does not replace. JSON text, or a PASSING
 argument, in a large object is read at most 262,144 octets long, a chunk.
 
 A JSON object JSON_OBJECT or JSON_OBJECTAGG makes has at most 1,048,576
 members, and an array JSON_ARRAY or JSON_ARRAYAGG makes at most
-1,048,576 elements, those left out ABSENT ON NULL not counted; one more
-is SQLSTATE 2203E or 2203D. JSON_ARRAYAGG holds the rows of a group
+1,048,576 elements. Those left out by ABSENT ON NULL are not counted,
+and one more is SQLSTATE 2203E or 2203D. JSON_ARRAYAGG holds the rows of a group
 until it orders them, so it holds no more than that.
 
 ## Grouping
 
-A GROUP BY stands for at most 4,096 grouping sets: a CUBE of 12 columns
-or sets, or ROLLUPs and GROUPING SETS whose sets, multiplied, come to no
-more. GROUPING names at most 59 columns, since its value, up to 2 to
-their number less 1, has at most the 18 digits of its type.
+A GROUP BY stands for at most 4,096 grouping sets. That is a CUBE of 12
+columns or sets, or ROLLUPs and GROUPING SETS whose sets, multiplied, come
+to no more. GROUPING names at most 59 columns, since its value, up to 2
+to the power of their number less 1, has at most the 18 digits of its
+type.
 
 ## Sizes
 
@@ -85,17 +86,17 @@ their number less 1, has at most the 18 digits of its type.
 |---|---|
 | An index's key | of the default 8 KiB page, 1,983 bytes in a B-link tree, 8,112 in a hash index; of a 4 KiB page, 959 in a B-link tree; of a 64 KiB page, 16,319 in a B-link tree, 65,456 in a hash index |
 | A word a full-text index keeps | its first 256 characters, and of those its first 255 bytes in UTF-8; a longer word is found by that prefix and checked against the row |
-| A document a full-text index reads | none: it is read a word at a time |
+| A document a full-text index reads | None, as it is read a word at a time |
 | A GEOMETRY value | 16 MiB of WKT or WKB, 100,000 components, rings and coordinates in all, and 16 levels of nesting, the value's own included; more is refused with SQLCODE -900 |
 | A GEOMETRY value's WKT or WKB in SQL | 16 MiB: ST_ASTEXT returns a CHARACTER LARGE OBJECT and ST_ASBINARY a BINARY LARGE OBJECT, the constructors take one, each up to the limit above ([Spatial Data](../sql/10-spatial.md)) |
-| A row | none: its long values are kept out of line |
+| A row | None, as its long values are kept out of line |
 | A message to the server | SERVER.MAX_MESSAGE_BYTES, 16 MiB by default |
 | Connections at once | SERVER.MAX_CONNECTIONS, 100 by default |
 | Prepared statements of a connection | SERVER.MAX_STATEMENTS, 1,024 by default |
 | Savepoints of a transaction | 1,024; past it, SAVEPOINT fails with SQLSTATE 3B002, SQLCODE -917 |
 
 An index's key is compared whole in its page, so it is limited where a
-row is not; STORAGE.PAGE_BYTES, chosen as a database is made, raises the
+row is not. STORAGE.PAGE_BYTES, chosen as a database is made, raises the
 limit. A column of a collation is keyed by its sort key, about 16 bytes for
 each character under UNICODE and half as many again under a language's
 collation, so its index holds shorter text.

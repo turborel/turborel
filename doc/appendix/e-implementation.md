@@ -2,8 +2,8 @@
 
 [Contents](README.md)
 
-The standards leave some things to each implementation. turborel's
-choices:
+The standards leave some things to each implementation. These are
+Turborel's choices.
 
 ## By clause of the standard
 
@@ -25,8 +25,8 @@ choices:
 | A sum, difference or product of exact numbers | the digits its operands' types give, at most 38 |
 | SUM and AVG of exact numbers | 38 digits |
 | A number stored in an exact type of a smaller scale | an exact one or a DECFLOAT truncated; an approximate one rounded |
-| Where nulls sort | after every value: last ascending, first descending |
-| The national character set | SQL_TEXT: NATIONAL CHARACTER is CHARACTER |
+| Where nulls sort | after every value, so last ascending and first descending |
+| The national character set | SQL_TEXT, so NATIONAL CHARACTER is CHARACTER |
 | The longest fraction of a second | 6 digits, microseconds |
 | An interval's leading field | at most 9 digits |
 | The difference of two datetimes | truncated, toward 0, to its least field |
@@ -44,10 +44,10 @@ choices:
 | ROLLBACK TO SAVEPOINT: cursors, prepared statements, diagnostics | every open cursor closed, one opened before the savepoint too; no prepared statement deallocated; the diagnostics area tells of the ROLLBACK as of any statement |
 | The diagnostics area | one condition, of the last statement; MORE is N |
 | An SQL-server's name | an address, 'host:port' or a socket's path |
-| A view | not materialized: its query is read into each query that reads it |
-| A constraint not named | named for its table, its kind and a number: `T_PRIMARY1` |
+| A view | not materialized, its query read into each query that reads it |
+| A constraint not named | named for its table, its kind and a number, as `T_PRIMARY1` |
 | The null treatment of a UNIQUE constraint or predicate that writes none | NULLS DISTINCT |
-| Two rows all null, under NULLS NOT DISTINCT | the same: a key refuses the second, and UNIQUE is false of them |
+| Two rows all null, under NULLS NOT DISTINCT | the same, so a key refuses the second, and UNIQUE is false of them |
 | A sequence generator of no type; its bounds unwritten | NUMERIC(18); ascending, 1 to the type's greatest value, descending, its least to -1 |
 | The values a crash skips of a sequence generator | at most 1024, those reserved and not given out |
 | A recursive query with no fixpoint | refused after EXECUTOR.MAX_ITERATIONS iterations, a million unless the session sets another, 0 for no limit |
@@ -77,6 +77,7 @@ choices:
 | A constructor's input of a type it does not keep, as a date | cast to CHARACTER VARYING(32767) |
 | An element FORMAT JSON of JSON_ARRAY or JSON_ARRAYAGG | parsed WITHOUT UNIQUE KEYS |
 | The order of JSON_ARRAYAGG's elements without ORDER BY | as the rows are read |
+| An XML document's DTD | its internal subset read, its entities expanded and its attribute defaults added; no external DTD or external entity read |
 
 [CONFORMANCE.md](../../CONFORMANCE.md) lists each choice with the rule
 it is of.
