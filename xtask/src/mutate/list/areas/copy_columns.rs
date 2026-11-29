@@ -1,9 +1,9 @@
 //! The mutations of a copy by column and an import over several
-//! connections (RULES.md R-TEST-9, D1148): CopyColumns refused without
-//! `columns` granted, a column's null bits checked to be one for each
-//! row, a null cell's bit set, a file's ranges begun at line starts, a
-//! range that would begin within a quoted field found, Ctrl-C cancelling
-//! each job, and a password typed proving each job.
+//! connections (RULES.md R-TEST-9, D1148) cover CopyColumns refused
+//! without `columns` granted, a column's null bits checked to be one for
+//! each row, a null cell's bit set, a file's ranges begun at line
+//! starts, a range that would begin within a quoted field found, Ctrl-C
+//! cancelling each job, and a password typed proving each job.
 
 use super::super::{Mutation, Package};
 

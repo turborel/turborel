@@ -1,7 +1,7 @@
 //! \[DESIGN\] Which reorderings of non-inner joins keep a query's result
 //! (RULES.md D301), by the conflict detector CD-C of Moerkotte, Fender
 //! and Eich, "On the Correct and Complete Enumeration of the Core Search
-//! Space", 2013, §5.4: the properties of each pair of operators (their
+//! Space", 2013, §5.4. The properties of each pair of operators (their
 //! Tables 1 to 3) say whether associativity, left asscom or right asscom
 //! holds of them, and each that does not becomes a conflict rule of the
 //! upper operator, `T1 → T2`, which a join of the sets S1 and S2 obeys if
@@ -11,9 +11,9 @@
 //!
 //! An entry the tables mark as holding only if a predicate rejects nulls
 //! is taken to hold only if both operators' predicates reject nulls on
-//! every table they read, which implies each footnote's condition: a
-//! conflict assumed where none is only narrows the search, never admits an
-//! invalid plan.
+//! every table they read, which implies each footnote's condition. A
+//! conflict assumed where none is only narrows the search. It never admits
+//! an invalid plan.
 
 use super::bits::{Set, within};
 
@@ -22,7 +22,7 @@ use super::bits::{Set, within};
 pub(super) enum Kind {
     /// The inner join, or a product.
     Inner,
-    /// The LEFT outer join, its left operand preserved; a RIGHT one is
+    /// The LEFT outer join, its left operand preserved. A RIGHT one is
     /// this of its operands swapped.
     Left,
     /// The FULL outer join.
@@ -35,13 +35,13 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    /// Table 1: whether its operands may be swapped.
+    /// Whether its operands may be swapped, by Table 1.
     pub(super) fn commutes(self) -> bool {
         matches!(self, Kind::Inner | Kind::Full)
     }
 }
 
-/// An operator of the initial tree, as the detector sees it: its kind,
+/// An operator of the initial tree, as the detector sees it. It holds its kind,
 /// the tables of its operands, those its predicate reads, and whether
 /// that predicate rejects nulls on each of them.
 #[derive(Debug, Clone, Copy)]
@@ -51,7 +51,7 @@ pub(super) struct Shape {
     /// T(left(◦)) and T(right(◦)).
     pub(super) left: Set,
     pub(super) right: Set,
-    /// FT(◦): the tables its predicate reads.
+    /// FT(◦), the tables its predicate reads.
     pub(super) reads: Set,
     /// Whether its predicate is false or unknown of every row whose
     /// columns of any one table it reads are all null.
@@ -59,19 +59,19 @@ pub(super) struct Shape {
 }
 
 impl Shape {
-    /// T(◦): the tables of its subtree.
+    /// T(◦), the tables of its subtree.
     fn tables(&self) -> Set {
         self.left | self.right
     }
 }
 
-/// Whether a footnoted entry holds of `a` and `b`: both predicates reject
-/// nulls on every table they read.
+/// Whether a footnoted entry holds of `a` and `b`, as both predicates
+/// reject nulls on every table they read.
 fn both_strong(a: &Shape, b: &Shape) -> bool {
     a.strong && b.strong
 }
 
-/// Table 2: assoc(◦a, ◦b), `(e1 ◦a e2) ◦b e3 ≡ e1 ◦a (e2 ◦b e3)`. A semi
+/// Table 2, assoc(◦a, ◦b), `(e1 ◦a e2) ◦b e3 ≡ e1 ◦a (e2 ◦b e3)`. A semi
 /// join or an antijoin below gives no column of e2 for ◦b to read, so none
 /// reassociates over it.
 fn assoc(a: &Shape, b: &Shape) -> bool {
@@ -85,7 +85,7 @@ fn assoc(a: &Shape, b: &Shape) -> bool {
     }
 }
 
-/// Table 3: l-asscom(◦a, ◦b), `(e1 ◦a e2) ◦b e3 ≡ (e1 ◦b e3) ◦a e2`.
+/// Table 3, l-asscom(◦a, ◦b), `(e1 ◦a e2) ◦b e3 ≡ (e1 ◦b e3) ◦a e2`.
 fn left_asscom(a: &Shape, b: &Shape) -> bool {
     match (a.kind, b.kind) {
         (Kind::Inner | Kind::Left | Kind::Semi | Kind::Anti, Kind::Inner | Kind::Left | Kind::Semi | Kind::Anti) => true,
@@ -94,7 +94,7 @@ fn left_asscom(a: &Shape, b: &Shape) -> bool {
     }
 }
 
-/// Table 3: r-asscom(◦a, ◦b), `e1 ◦a (e2 ◦b e3) ≡ e2 ◦b (e1 ◦a e3)`.
+/// Table 3, r-asscom(◦a, ◦b), `e1 ◦a (e2 ◦b e3) ≡ e2 ◦b (e1 ◦a e3)`.
 fn right_asscom(a: &Shape, b: &Shape) -> bool {
     match (a.kind, b.kind) {
         (Kind::Inner, Kind::Inner) => true,
@@ -108,8 +108,8 @@ fn right_asscom(a: &Shape, b: &Shape) -> bool {
 /// A conflict rule, `T1 → T2`.
 pub(super) type Rule = (Set, Set);
 
-/// The conflict rules of operator `b` of `ops`, by CD-C (Fig. 11): of each
-/// operator below it, a rule for each property that does not hold of the
+/// The conflict rules of operator `b` of `ops`, by CD-C (Fig. 11). Of each
+/// operator below it there is a rule for each property that does not hold of the
 /// two, its right side the tables of the lower operator's other operand
 /// that its predicate reads, or all of them if it reads none.
 pub(super) fn rules(ops: &[Shape], b: usize) -> Vec<Rule> {
@@ -146,7 +146,7 @@ pub(super) fn obeyed(rules: &[Rule], s: Set) -> bool {
     rules.iter().all(|&(t1, t2)| t1 & s == 0 || within(t2, s))
 }
 
-// Unit tests: the tables' entries and the rules they give for the
+// Unit tests of the tables' entries and the rules they give for the
 // examples of the paper (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -157,8 +157,8 @@ mod tests {
         Shape { kind, left, right, reads, strong: true }
     }
 
-    /// Verifies: [DESIGN] RULES.md D301: inner joins and left outer joins
-    /// over them reassociate freely; a left outer join reassociates over
+    /// Verifies: [DESIGN] RULES.md D301. Inner joins and left outer joins
+    /// over them reassociate freely. A left outer join reassociates over
     /// another only if both predicates reject nulls (the pair strong
     /// against the pair not).
     #[test]
@@ -177,10 +177,10 @@ mod tests {
         assert!(Kind::Full.commutes() && !Kind::Left.commutes());
     }
 
-    /// Verifies: [DESIGN] RULES.md D301: of `(R0 ⟕ R1) ⋈ R2` the inner
+    /// Verifies: [DESIGN] RULES.md D301. Of `(R0 ⟕ R1) ⋈ R2` the inner
     /// join may not take R1 without R0 (assoc fails), as `R0 ⟕ (R1 ⋈ R2)`
-    /// would change the result, but may take R0 first (l-asscom holds);
-    /// the rule is obeyed by a set holding R1 only with R0.
+    /// would change the result, but may take R0 first (l-asscom holds).
+    /// The rule is obeyed by a set holding R1 only with R0.
     #[test]
     fn a_left_join_below_an_inner_one_keeps_its_preserved_side() {
         let ops = [shape(Kind::Left, (bit(0), bit(1)), bit(0) | bit(1)), shape(Kind::Inner, (bit(0) | bit(1), bit(2)), bit(1) | bit(2))];
@@ -191,11 +191,11 @@ mod tests {
         assert!(obeyed(&rules, bit(0) | bit(1) | bit(2)));
     }
 
-    /// Verifies: [DESIGN] RULES.md D540: an inner join reassociates over
+    /// Verifies: [DESIGN] RULES.md D540. An inner join reassociates over
     /// a semi join or an antijoin below it, and nothing reassociates over
-    /// a semi join above; semi joins and antijoins commute on the left
-    /// with inner and LEFT joins and with each other, never with a FULL
-    /// one, and never on the right; neither commutes.
+    /// a semi join above. Semi joins and antijoins commute on the left with
+    /// inner and LEFT joins and with each other, never with a FULL one, and
+    /// never on the right. Neither commutes.
     #[test]
     fn semi_joins_move_as_the_tables_say() {
         let r = (bit(0), bit(1));

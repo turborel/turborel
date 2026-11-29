@@ -1,8 +1,8 @@
-//! The expressions on sequence types evaluated [XQuery §3.12]: `instance
-//! of`, `treat`, `cast` and `castable`, a cast by the rules of [XQueryFO
-//! §17.1] (`xml::cast`); and the function conversion rules [XQuery
-//! §3.1.5], which convert a function's arguments and result to their
-//! declared types.
+//! The expressions on sequence types evaluated [XQuery §3.12], which are
+//! `instance of`, `treat`, `cast` and `castable`. A cast is by the rules of
+//! [XQueryFO §17.1] (`xml::cast`). Here too are the function conversion
+//! rules [XQuery §3.1.5], which convert a function's arguments and result
+//! to their declared types.
 
 use super::super::error::{ErrorCode, error};
 use super::super::plan::{CastTarget, Op};
@@ -41,8 +41,8 @@ impl Evaluator<'_> {
         Ok(boolean(t.matches(&self.eval(operand, frame, focus)?)))
     }
 
-    /// `treat as` [XQuery §3.12.6]: the operand's value if it matches the
-    /// type, else err:XPDY0050.
+    /// `treat as` [XQuery §3.12.6]. It is the operand's value if it matches
+    /// the type, else err:XPDY0050.
     pub(super) fn treat(&self, operand: &Op, t: &SeqType, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let value = self.eval(operand, frame, focus)?;
         if !t.matches(&value) {
@@ -51,8 +51,8 @@ impl Evaluator<'_> {
         Ok(value)
     }
 
-    /// `cast as` [XQuery §3.12.3]: the operand atomized, one value cast as
-    /// the target type, none allowed by `?` \[err:XPTY0004\].
+    /// `cast as` [XQuery §3.12.3]. The operand is atomized, and one value is
+    /// cast as the target type, none allowed by `?` \[err:XPTY0004\].
     pub(super) fn cast(&self, operand: &Op, target: &CastTarget, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let mut atomized = atomize(&self.eval(operand, frame, focus)?)?;
         if atomized.len() > 1 {
@@ -70,7 +70,7 @@ impl Evaluator<'_> {
         }
     }
 
-    /// `castable as` [XQuery §3.12.4]: whether the cast would succeed.
+    /// `castable as` [XQuery §3.12.4], whether the cast would succeed.
     pub(super) fn castable(&self, operand: &Op, target: &CastTarget, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         let atomized = atomize(&self.eval(operand, frame, focus)?)?;
         Ok(boolean(match atomized.as_slice() {
@@ -81,9 +81,10 @@ impl Evaluator<'_> {
     }
 }
 
-/// `a` cast as `target` [XQuery §3.12.3]: as its built-in type, or as the
-/// user-defined atomic type of an imported schema, whose facets the value
-/// is checked against [XQueryFO §17.2, §17.4], made a value of that type.
+/// `a` cast as `target` [XQuery §3.12.3]. It is cast as its built-in type,
+/// or as the user-defined atomic type of an imported schema, whose facets
+/// the value is checked against [XQueryFO §17.2, §17.4], made a value of
+/// that type.
 ///
 /// # Errors
 ///
@@ -95,10 +96,10 @@ fn cast_to(a: &Atomic, target: &CastTarget) -> Result<Atomic> {
 }
 
 /// `value` converted to `expected` by the function conversion rules
-/// [XQuery §3.1.5]: to a sequence of an atomic type, atomized, each
+/// [XQuery §3.1.5]. To a sequence of an atomic type it is atomized, each
 /// untyped value cast to the type, `xs:double` of a numeric one, and each
-/// number promoted to it [XQuery Appendix B.1]; then matched against it
-/// \[err:XPTY0004\].
+/// number promoted to it [XQuery Appendix B.1]. Then it is matched against
+/// the type \[err:XPTY0004\].
 pub(super) fn converted(value: Seq, expected: &SeqType, what: &str) -> Result<Seq> {
     let converted = match expected {
         SeqType::Of(ItemKind::Atomic(t), _) => {
@@ -120,10 +121,10 @@ fn untyped_to(a: Atomic, to: AtomicType) -> Result<Atomic> {
     if a.kind == AtomicType::UntypedAtomic { cast_atomic(&a, to) } else { Ok(a) }
 }
 
-/// `a` converted to the atomic type `t` [XQuery §3.1.5]: an untyped value
-/// cast to it, a user-defined type of an imported schema too; a number
-/// promoted to `xs:float` or `xs:double`, an `xs:anyURI` to `xs:string`
-/// [XQuery Appendix B.1]; any other kept, to be matched.
+/// `a` converted to the atomic type `t` [XQuery §3.1.5]. An untyped value
+/// is cast to it, a user-defined type of an imported schema too. A number
+/// is promoted to `xs:float` or `xs:double`, and an `xs:anyURI` to
+/// `xs:string` [XQuery Appendix B.1]. Any other is kept, to be matched.
 fn to_atomic_type(a: Atomic, t: &SchemaType) -> Result<Atomic> {
     if let (SchemaType::Defined(defined), AtomicType::UntypedAtomic) = (t, a.kind) {
         return defined.cast(&a).map_err(within_query);

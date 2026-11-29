@@ -1,8 +1,8 @@
-//! [ISO/IEC 9075:1992 §15] An SQL-agent: a client's connections to
-//! servers, each named, one current, and the statements that make, choose
-//! and end them, CONNECT, SET CONNECTION and DISCONNECT, which it runs
-//! itself; every other statement goes to the current connection's
-//! session. A `Connector` makes a connection to a server an address names,
+//! [ISO/IEC 9075:1992 §15] An SQL-agent. It holds a client's connections
+//! to servers, each named, one current. It runs itself the statements that
+//! make, choose and end them, CONNECT, SET CONNECTION and DISCONNECT.
+//! Every other statement goes to the current connection's session. A
+//! `Connector` makes a connection to a server an address names,
 //! as the user a statement names, proved as the program says (RULES.md
 //! D42, D46).
 
@@ -22,7 +22,7 @@ pub type Connected = Connection<Box<dyn Duplex>>;
 /// What makes an agent's connections.
 pub trait Connector {
     /// [ISO/IEC 9075:1992 §15.1 GR8] A connection to the server `server`
-    /// names, an address, or for none the default server; as `user`, or
+    /// names, an address, or for none the default server. It is as `user`, or
     /// for none the user the connector takes \[SR1\].
     ///
     /// # Errors
@@ -30,10 +30,10 @@ pub trait Connector {
     /// The server cannot be reached, or refuses the connection.
     fn connect(&mut self, server: Option<&str>, user: Option<&str>) -> Result<Connected>;
 
-    /// \[DESIGN\] RULES.md D1148: a connection to the default server, as
-    /// the connector's user, for work beside the first connection's, as a
-    /// job of an import over several connections at once: proved as the
-    /// first was, a password typed for it not asked for again.
+    /// \[DESIGN\] A connection to the default server, as the connector's
+    /// user, for work beside the first connection's, as a job of an import
+    /// over several connections at once (RULES.md D1148). It is proved as
+    /// the first was, so a password typed for it is not asked for again.
     ///
     /// # Errors
     ///
@@ -43,7 +43,7 @@ pub trait Connector {
     }
 }
 
-/// A connection of an agent: its name, none for the default connection.
+/// A connection of an agent, and its name, none for the default connection.
 struct Held {
     name: Option<String>,
     connection: Connected,
@@ -68,8 +68,8 @@ fn exception(state: SqlState, msg: &str) -> Failure {
 }
 
 /// The character string `v` is, a `<simple value specification>` of a
-/// connection statement, its spaces trimmed [§15.1 GR2, GR6]: a literal
-/// here, there being no parameters.
+/// connection statement, its spaces trimmed [§15.1 GR2, GR6]. It is a
+/// literal here, there being no parameters.
 fn text(v: &ValueSpecification) -> Result<String> {
     if let ValueSpecification::Literal(Literal::Character(s)) = v {
         return Ok(s.trim_matches(' ').to_owned());
@@ -77,7 +77,7 @@ fn text(v: &ValueSpecification) -> Result<String> {
     Err(Failure::from(&SqlError::new(Code::SyntaxRule, "[DESIGN] a client's connection statement names by character string literals")))
 }
 
-/// `s` as an `<identifier>`, if it is one [§15.1 GR3, GR6]: a regular
+/// `s` as an `<identifier>`, if it is one [§15.1 GR3, GR6]. That is a regular
 /// identifier in upper case, or a delimited one's body.
 fn identifier(s: &str) -> Option<String> {
     authorization_identifier(s).ok()
@@ -94,7 +94,7 @@ impl<C: Connector> Agent<C> {
         Agent { connector, held: Vec::new(), current: None }
     }
 
-    /// An agent whose default connection, current, is `connection`: as a
+    /// An agent whose default connection, current, is `connection`, as a
     /// client begins, connected.
     pub fn connected(connector: C, connection: Connected) -> Agent<C> {
         Agent { connector, held: vec![Held { name: None, connection }], current: Some(0) }
@@ -115,9 +115,9 @@ impl<C: Connector> Agent<C> {
             .ok_or_else(|| exception(SqlState::CONNECTION_DOES_NOT_EXIST, "[DESIGN] the current connection is gone"))
     }
 
-    /// \[DESIGN\] RULES.md D1148: a connection to the default server, as
-    /// the connector's user, held apart from the agent's: for work beside
-    /// the current connection's, as a job of an import over several
+    /// \[DESIGN\] A connection to the default server, as the connector's
+    /// user, held apart from the agent's (RULES.md D1148). It is for work
+    /// beside the current connection's, as a job of an import over several
     /// connections at once.
     ///
     /// # Errors
@@ -144,7 +144,7 @@ impl<C: Connector> Agent<C> {
         self.held.get(self.current?)?.connection.warning()
     }
 
-    /// Whether the current connection is lost: none is not.
+    /// Whether the current connection is lost. No connection is not lost.
     pub fn is_lost(&self) -> bool {
         self.current.and_then(|i| self.held.get(i)).is_some_and(|h| h.connection.is_lost())
     }
@@ -155,8 +155,9 @@ impl<C: Connector> Agent<C> {
         self.held.get(self.current?)?.name.as_deref()
     }
 
-    /// Runs `sql`: a connection statement itself, its completion; any
-    /// other in the current connection's session, as `Connection::query`.
+    /// Runs `sql`. It runs a connection statement itself, giving its
+    /// completion. It runs any other in the current connection's session,
+    /// as `Connection::query`.
     ///
     /// # Errors
     ///
@@ -181,12 +182,12 @@ impl<C: Connector> Agent<C> {
         self.current()?.query_into(sql, sink)
     }
 
-    /// [ISO/IEC 9075:1992 §15] `sql`, if a connection statement, run: its
-    /// completion; none if it is another.
+    /// [ISO/IEC 9075:1992 §15] Runs `sql`, if a connection statement, and
+    /// gives its completion. It gives none if it is another.
     ///
     /// # Errors
     ///
-    /// The statement's: as each rule says.
+    /// The statement's, as each rule says.
     pub fn connection_statement(&mut self, sql: &str) -> Result<Option<Completed>> {
         let Some(statement) = Parser::connection_statement(sql).map_err(|e| Failure::from(&e))? else { return Ok(None) };
         match statement {
@@ -198,7 +199,7 @@ impl<C: Connector> Agent<C> {
     }
 
     /// [§15.1 GR1, §15.2 GR1] Refuses to leave the current connection's
-    /// active transaction: there are no transactions of more than one
+    /// active transaction, as there are no transactions of more than one
     /// server.
     fn not_in_transaction(&self) -> Result<()> {
         let active = self.current.and_then(|i| self.held.get(i)).is_some_and(|h| h.connection.in_transaction());
@@ -217,8 +218,8 @@ impl<C: Connector> Agent<C> {
     }
 
     /// [ISO/IEC 9075:1992 §15.1] CONNECT TO `server` \[AS `name`\] \[USER
-    /// `user`\], or for no server TO DEFAULT: the connection made current,
-    /// the one current before dormant \[GR9\].
+    /// `user`\], or for no server TO DEFAULT. The connection is made current,
+    /// and the one current before dormant \[GR9\].
     ///
     /// # Errors
     ///
@@ -273,7 +274,8 @@ impl<C: Connector> Agent<C> {
     }
 
     /// [ISO/IEC 9075:1992 §15.2] SET CONNECTION `name`, or DEFAULT for
-    /// none: that connection current, the one current before dormant.
+    /// none. That connection is made current, and the one current before
+    /// dormant.
     ///
     /// # Errors
     ///
@@ -290,8 +292,8 @@ impl<C: Connector> Agent<C> {
         Ok(done(SqlState::SUCCESSFUL_COMPLETION))
     }
 
-    /// [ISO/IEC 9075:1992 §15.3] DISCONNECT `object`: each connection it
-    /// names ended; none current after, if the current one was \[GR9\].
+    /// [ISO/IEC 9075:1992 §15.3] DISCONNECT `object`. Each connection it
+    /// names is ended. None is current after, if the current one was \[GR9\].
     ///
     /// # Errors
     ///
@@ -334,7 +336,7 @@ impl<C: Connector> Agent<C> {
     ///
     /// # Errors
     ///
-    /// The first failure ending one; every one is ended still.
+    /// The first failure ending one. Every one is ended still.
     pub fn terminate(self) -> Result<()> {
         let mut first = None;
         for h in self.held {

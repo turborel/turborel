@@ -27,7 +27,7 @@ through it, a view, a constraint, an assertion, a trigger, a routine or
 a generated column. With CASCADE, what is abandoned goes too, as REVOKE
 ... CASCADE takes it.
 
-DROP ROLE runs within the session's transaction: ROLLBACK undoes it.
+DROP ROLE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 

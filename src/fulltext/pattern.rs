@@ -1,7 +1,7 @@
 //! A search pattern, an FT_Pattern value read [ISO/IEC 13249-2:2002 (CD,
-//! SC32 N0640) §5.3.1]: the words, phrases, expansions and conditions a
-//! FullText value's Contains method looks for, and what its Rank method
-//! scores. A pattern is read once (`parse.rs`) and evaluated over a
+//! SC32 N0640) §5.3.1]. It holds the words, phrases, expansions and
+//! conditions a FullText value's Contains method looks for, and what its
+//! Rank method scores. A pattern is read once (`parse.rs`) and evaluated over a
 //! document's tokens (`eval.rs`) or answered by a full-text index
 //! (`index/fulltext/plan.rs`). Thesaurus expansions are replaced by the
 //! terms they expand to before either (`Pattern::expanded`).
@@ -38,13 +38,13 @@ pub const MAX_DEPTH: usize = 100;
 /// A `<search expression>` [§5.3.1 Description 3].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pattern {
-    /// `<search expression> | <search term>`: either holds.
+    /// `<search expression> | <search term>`, which holds if either holds.
     Or(Box<Pattern>, Box<Pattern>),
-    /// `<search term> & <search factor>`: both hold.
+    /// `<search term> & <search factor>`, which holds if both hold.
     And(Box<Pattern>, Box<Pattern>),
     /// `NOT <search primary>`.
     Not(Box<Pattern>),
-    /// A `<text literal>`: a word or a phrase, perhaps stemmed.
+    /// A `<text literal>`, a word or a phrase, perhaps stemmed.
     Literal(Literal),
     /// A `<Proximity expansion>`.
     Near(Proximity),
@@ -59,12 +59,12 @@ pub enum Pattern {
 /// A `<word>`, `<phrase>`, `<stemmed word>` or `<stemmed phrase>`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Literal {
-    /// Its language: as specified, else the default given to the parser
+    /// Its language. It is as specified, else the default given to the parser
     /// [§5.3.1 Description 3c].
     pub language: Language,
     /// Whether it is a FORM OF, matched by stems [§5.3.1 Description 5d].
     pub stemmed: bool,
-    /// Its parts: one word for a `<word>`, two or more for a `<phrase>`.
+    /// Its parts. A `<word>` has one word, a `<phrase>` two or more.
     pub parts: Vec<Part>,
 }
 
@@ -74,12 +74,12 @@ pub enum Part {
     /// A word, its wild cards `_` and `%` marked (`Mask`), escapes taken
     /// out.
     Word(Mask),
-    /// `%` alone in a phrase: an optional word [§5.3.1 NOTE 13].
+    /// `%` alone in a phrase, an optional word [§5.3.1 NOTE 13].
     Optional,
 }
 
-/// A word as written in a pattern: its characters, each a wild card or
-/// not.
+/// A word as written in a pattern. It holds its characters, each a wild
+/// card or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mask(pub Vec<MaskChar>);
 
@@ -88,16 +88,16 @@ pub struct Mask(pub Vec<MaskChar>);
 pub enum MaskChar {
     /// A character to match, as written.
     Literal(char),
-    /// `_`: any one character.
+    /// `_`, any one character.
     One,
-    /// `%`: any characters, none too.
+    /// `%`, any characters, none too.
     Any,
 }
 
-/// A `<Proximity expansion>`: a word of one list within `distance` units
-/// of a word of the other, in their order or either.
+/// A `<Proximity expansion>`. It holds when a word of one list is within
+/// `distance` units of a word of the other, in their order or either.
 ///
-/// Each side is an `Argument`: a `<token list>` of words or stemmed words
+/// Each side is an `Argument`. It is a `<token list>` of words or stemmed words
 /// (`Argument::List`), one such word written without parentheses
 /// (`Argument::Literal`, as the example of §4.2.5.1 writes it), or an
 /// expansion, which §5.3.1 Description 5f replaces by the words it
@@ -171,8 +171,8 @@ pub enum Relation {
     Top,
 }
 
-/// A `<context condition>`: its arguments all in one sentence or one
-/// paragraph.
+/// A `<context condition>`. It holds when its arguments are all in one
+/// sentence or one paragraph.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Context {
     /// SENTENCE or PARAGRAPH (`Unit::Sentences`, `Unit::Paragraphs`).
@@ -194,13 +194,13 @@ pub enum Argument {
 }
 
 impl Pattern {
-    /// Every literal of the pattern, in the order the pattern writes them:
-    /// its words and phrases, those of its lists, and those its expansions
-    /// start from. A full-text index lists the words it looks up from them.
+    /// Every literal of the pattern, in the order the pattern writes them.
+    /// They are its words and phrases, those of its lists, and those its
+    /// expansions start from. A full-text index lists the words it looks up from them.
     pub fn words(&self) -> Vec<&Literal> {
         let mut out = Vec::new();
-        // An explicit stack, not recursion: a pattern built in code may nest
-        // deeper than `MAX_DEPTH`. Children are pushed last first, so they
+        // An explicit stack, not recursion, as a pattern built in code may
+        // nest deeper than `MAX_DEPTH`. Children are pushed last first, so they
         // come off in the order written.
         let mut stack = vec![self];
         while let Some(pattern) = stack.pop() {

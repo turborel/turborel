@@ -26,7 +26,7 @@ impl Spill for OnDisk {
     }
 
     fn area(&self, memory: &Arc<MemoryBudget>, _temp: &Arc<TempFiles>, area: Area) -> Result<Box<dyn SpillArea>> {
-        // This benchmark never changes encodings: its synthetic input and
+        // This benchmark never changes encodings. Its synthetic input and
         // scratch files are unencrypted throughout every compared run.
         PagedSpill.area(memory, &self.temp, area)
     }

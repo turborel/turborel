@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.16 Description 2] What
-//! of a measured value lies within a range of measures, in space: points
-//! of measures within it, and of each line segment the stretch whose
-//! measures, interpolated linearly with z, are within it. Stretches that
-//! follow one another join into one line string; a point that a line
-//! string already holds is not repeated.
+//! of a measured value lies within a range of measures, in space. It is
+//! the points of measures within it, and of each line segment the stretch
+//! whose measures, interpolated linearly with z, are within it. Stretches
+//! that follow one another join into one line string. A point that a line
+//! string already holds as a vertex is not repeated.
 
 use crate::geometry::model::{Body, Collection, Coords, Curve, Dims};
 
@@ -28,7 +28,7 @@ impl Located {
         p.get(self.m).copied().unwrap_or(f64::NAN)
     }
 
-    /// Takes what `body` has within the range; surfaces and solids give
+    /// Takes what `body` has within the range. Surfaces and solids give
     /// nothing.
     pub fn walk(&mut self, body: &Body) {
         match body {
@@ -36,12 +36,20 @@ impl Located {
             Body::Curve(Curve::LineString(line)) => self.line(line),
             Body::Collection(Collection::MultiPoint(points)) => points.iter().for_each(|p| self.point(p)),
             Body::Collection(Collection::MultiLineString(lines)) => lines.iter().for_each(|l| self.line(l)),
-            Body::Collection(Collection::MultiCurve(curves)) => curves.iter().for_each(|c| self.walk(&Body::Curve(c.clone()))),
+            Body::Collection(Collection::MultiCurve(curves)) => curves.iter().for_each(|c| self.curve(c)),
             Body::Collection(Collection::Geometry(parts)) => parts.iter().for_each(|p| self.walk(p)),
             Body::Curve(_)
             | Body::Surface(_)
             | Body::Solid(_)
             | Body::Collection(Collection::MultiSurface(_) | Collection::MultiPolygon(_)) => {}
+        }
+    }
+
+    /// Takes what a curve of a multicurve has within the range. Only a
+    /// linestring has any.
+    fn curve(&mut self, c: &Curve) {
+        if let Curve::LineString(line) = c {
+            self.line(line);
         }
     }
 
@@ -107,8 +115,8 @@ impl Located {
         Some((along(a, b, low), along(a, b, high)))
     }
 
-    /// What was found: line strings, points or both; an empty point if
-    /// nothing.
+    /// What was found, as line strings, points or both, or an empty point
+    /// if nothing.
     pub fn body(mut self) -> Body {
         let on_line = |p: &Coords, lines: &[Coords], stride: usize| lines.iter().any(|l| l.chunks(stride).any(|q| q == p.as_slice()));
         let stride = self.dims.stride();
@@ -128,7 +136,7 @@ impl Located {
 }
 
 /// The point a fraction `t` of the way from `a` to `b`, every ordinate
-/// interpolated; an end itself at 0 or 1.
+/// interpolated. At 0 or 1 it is the end itself.
 fn along(a: &[f64], b: &[f64], t: f64) -> Coords {
     if t <= 0.0_f64 {
         return a.to_vec();

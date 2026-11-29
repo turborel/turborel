@@ -1,6 +1,6 @@
-//! Unit tests of messages cut short: every prefix of a reply's body, each
-//! field of it ending early, is refused as a connection failure, never
-//! read as a shorter message (RULES.md R-TEST-2).
+//! Unit tests of messages cut short (RULES.md R-TEST-2). Every prefix of a
+//! reply's body, each field of it ending early, is refused as a connection
+//! failure, never read as a shorter message.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use turborel::value::{Binary, DataType, Decimal, Value};
 use super::{FAILED, every_reply, kind_of, reply_round_trip, request_round_trip, unframed};
 use crate::*;
 
-/// Columns of the types whose fields nest: an array, a row, a multiset,
+/// Columns of the types whose fields nest, an array, a row, a multiset,
 /// a large object and a type beyond the standard with parameters.
 fn nested_columns() -> Vec<Column> {
     let column = |name: &str, data_type: DataType| Column { name: Some(name.into()), data_type, not_null: true, declared: None };
@@ -39,7 +39,7 @@ fn nested_rows() -> Vec<turborel::storage::Row> {
     ]
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D45: a structured value reads back as
+/// Verifies: [DESIGN] RULES.md D42, D45. A structured value reads back as
 /// written, its type's schema and name and each attribute; values and
 /// types that nest read back too.
 #[test]
@@ -54,7 +54,7 @@ fn nested_values_read_back_as_written() {
     assert_eq!((s.of.schema.as_str(), s.of.name.as_str(), s.attributes.len()), ("S", "ADDRESS", 2));
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D45: every reply cut short anywhere in
+/// Verifies: [DESIGN] RULES.md D42, D45. Every reply cut short anywhere in
 /// its body, a count, a flag, a tag, a string, a type's or a value's
 /// field, is refused as a connection failure (SQLCODE -919, SQLSTATE
 /// 08006), never read as another message.
@@ -90,7 +90,7 @@ fn counted_requests() -> Vec<Request> {
     ]
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D45, D195: every request of counted
+/// Verifies: [DESIGN] RULES.md D42, D45, D195. Every request of counted
 /// or nested fields, and every large object request and reply, reads
 /// back as written; cut short anywhere in its body it is refused as a
 /// connection failure (SQLCODE -919, SQLSTATE 08006), as is one of a

@@ -17,7 +17,7 @@
 //! computed of every row as it was.
 //!
 //! Each column it reads must be grouped by as its own values are told
-//! apart: a base table's column of a type whose values not distinct are
+//! apart. It must be a base table's column of a type whose values not distinct are
 //! one value to every expression (`Known::one_value`,
 //! `binder/dependencies/strict.rs`), which no collation groups. Two
 //! character strings equal but for trailing spaces are of one group and
@@ -26,10 +26,10 @@
 //! it gave of each row.
 //!
 //! The expression is found through the nodes that hand each row of the
-//! projection on whole: filters, products, semi joins and the preserved
-//! operand of an outer join. Of the operand an outer join extends with
-//! nulls the column is null where the expression of nulls may not be, so
-//! it is left.
+//! projection on whole. Those are filters, products, semi joins and the
+//! preserved operand of an outer join. Of the operand an outer join extends
+//! with nulls the column is null where the expression of nulls may not be,
+//! so it is left.
 //!
 //! A grouping that makes groups before any row, of an empty grouping
 //! set [§7.13 GR2a], is left, and one column at least is kept, as a
@@ -125,9 +125,9 @@ fn computed_of(groups: &[usize], input: &LogicalPlan, ctx: &RuleContext<'_>) -> 
     later
 }
 
-/// How a column of a grouping's input is made: the node whose rows it is
-/// computed of, each row of the input holding one of them whole, and the
-/// expression of that node's columns it is.
+/// How a column of a grouping's input is made. It names the node whose rows
+/// it is computed of, each row of the input holding one of them whole, and
+/// the expression of that node's columns it is.
 #[derive(Clone, Copy)]
 struct Made<'p> {
     of: &'p LogicalPlan,
@@ -141,9 +141,9 @@ impl Made<'_> {
     }
 }
 
-/// Each way the column `column` of `plan` is made, the uppermost first:
-/// of each projection it comes through, the expression it is there, down
-/// to the first that is no column reference.
+/// Each way the column `column` of `plan` is made, the uppermost first. Of
+/// each projection it comes through it is the expression the column is
+/// there, down to the first that is no column reference.
 fn made_of(plan: &LogicalPlan, column: usize) -> Vec<Made<'_>> {
     let (mut at, mut place, mut out) = (plan, column, Vec::new());
     // RULES.md R-CF-6: no deeper than a column's type is judged.
@@ -154,8 +154,8 @@ fn made_of(plan: &LogicalPlan, column: usize) -> Vec<Made<'_>> {
     out
 }
 
-/// One step of `made_of`: the node the column `place` of `at` comes from
-/// whole, and its place there, a projection's expression added to `out`.
+/// One step of `made_of`. It gives the node the column `place` of `at` comes
+/// from whole, and its place there, a projection's expression added to `out`.
 /// None of a node that makes its rows anew, of the operand an outer join
 /// extends with nulls, or of an expression that is no column reference.
 fn handed_on<'p>(at: &'p LogicalPlan, place: usize, out: &mut Vec<Made<'p>>) -> Option<(&'p LogicalPlan, usize)> {
@@ -244,11 +244,11 @@ impl Keys<'_, '_> {
 }
 
 /// The grouping columns `groups` and set functions `aggs` over `input`
-/// without its columns `left_out`, which the grouping reads no more: of a
-/// projection, without those of them nothing else of the grouping reads,
-/// and of one of column references alone then, over its input in its
-/// place, narrowed in turn. The expressions left out are quiet, as each
-/// was computed of the grouping's columns.
+/// without its columns `left_out`, which the grouping reads no more. A
+/// projection loses those of them nothing else of the grouping reads. One
+/// left of column references alone is replaced by its input, narrowed in
+/// turn. The expressions left out are quiet, as each was computed of the
+/// grouping's columns.
 fn narrowed(
     (mut groups, mut aggs): (Vec<usize>, Vec<AggCall>),
     input: &LogicalPlan,
@@ -290,7 +290,7 @@ fn reading(a: AggCall, to: &impl Fn(usize) -> usize) -> AggCall {
 }
 
 /// Whether the select list `exprs` over the grouping `grouped` is one
-/// this rule made or might have: of column references and of at least
+/// this rule made or might have. It is of column references and of at least
 /// one quiet expression of the grouping columns alone.
 fn of_keys(exprs: &[Expr], grouped: &LogicalPlan, catalog: &dyn Catalog) -> bool {
     let LogicalPlan::Aggregate { groups, .. } = grouped else { return false };
@@ -320,8 +320,8 @@ fn having_below(cond: &Cond, input: &LogicalPlan, catalog: &dyn Catalog) -> Opti
 
 /// The select list `exprs` over `input`, a projection that computes
 /// grouping columns of a grouping, or of its groups a HAVING condition
-/// kept, as one projection: each column `exprs` reads the expression the
-/// lower one has for it, which is quiet, so evaluating it where it is
+/// kept, as one projection. Each column `exprs` reads becomes the expression
+/// the lower one has for it, which is quiet, so evaluating it where it is
 /// read, of the same groups, changes nothing.
 fn merged(exprs: &[Expr], input: &LogicalPlan, catalog: &dyn Catalog) -> Option<LogicalPlan> {
     let LogicalPlan::Project { exprs: lower, input: rows } = input else { return None };
@@ -333,7 +333,7 @@ fn merged(exprs: &[Expr], input: &LogicalPlan, catalog: &dyn Catalog) -> Option<
     Some(LogicalPlan::Project { exprs, input: rows.clone() })
 }
 
-// Unit tests: an expression not deterministic that raises nothing, and a
+// Unit tests of an expression not deterministic that raises nothing, and a
 // grouping of a group made before any row, neither of which a query gives
 // the rule apart from what else it refuses (RULES.md R-TEST-1).
 #[cfg(test)]

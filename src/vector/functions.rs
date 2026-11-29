@@ -1,15 +1,16 @@
 //! \[EXTENSION\] VECTOR's scalar functions (design document §5.2, §6, §7.1),
-//! called with the function-call syntax: distances (`functions/distance.rs`),
-//! utilities (`functions/utility.rs`), constructors and text
-//! (`functions/convert.rs`), arithmetic (`functions/arithmetic.rs`) and
-//! quantization (`functions/quantize.rs`). All are deterministic and
+//! called with the function-call syntax. They are the distances
+//! (`functions/distance.rs`), utilities (`functions/utility.rs`),
+//! constructors and text (`functions/convert.rs`), arithmetic
+//! (`functions/arithmetic.rs`) and quantization
+//! (`functions/quantize.rs`). All are deterministic and
 //! never panic (§6.6). A null argument gives null, but for TO_VECTOR's
 //! dimension count, format and layout, where null leaves each open.
 //!
 //! Metric, format, norm and layout names are character strings, as the
-//! metric-first form writes them (`VECTOR_DISTANCE('cosine', a, b)`); a
+//! metric-first form writes them (`VECTOR_DISTANCE('cosine', a, b)`). A
 //! bare key word in their place is the binder's to turn into one. The
-//! operators `+ - *` of §6.5 are the binder's to turn into VECTOR_ADD,
+//! operators `+ - * /` of §6.5 are the binder's to turn into VECTOR_ADD,
 //! VECTOR_SUBTRACT, VECTOR_MULTIPLY, VECTOR_SCALE and VECTOR_DIVIDE, and
 //! the distance operators of §6.3 into the calls `OPERATORS` names.
 
@@ -60,9 +61,9 @@ pub(crate) enum Arg {
     /// A vector, or a character string made one.
     Vector,
     /// A vector, a character string or a character large object, given
-    /// as it is: TO_VECTOR's first.
+    /// as it is, as TO_VECTOR's first argument is.
     Source,
-    /// A character string: a name.
+    /// A character string, a name.
     Text,
     /// A number.
     Number,
@@ -182,8 +183,8 @@ pub fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     functions_with(&built_in_metrics())
 }
 
-/// The functions of VECTOR, VECTOR_DISTANCE naming `metrics`: the built-in
-/// ones and those a database registers.
+/// The functions of VECTOR, VECTOR_DISTANCE naming `metrics`. Those are
+/// the built-in metrics and those a database registers.
 pub fn functions_with(metrics: &Metrics) -> Vec<Arc<dyn ScalarFunction>> {
     routines()
         .into_iter()
@@ -198,8 +199,8 @@ impl VectorFunction {
     }
 
     /// The metric a distance shorthand always measures by, for an index
-    /// to match (R13.1); none for VECTOR_DISTANCE, whose metric is an
-    /// argument, and for every other function.
+    /// to match (R13.1). It is none for VECTOR_DISTANCE, whose metric is
+    /// an argument, and for every other function.
     pub fn fixed_metric(&self) -> Option<&'static str> {
         match self.routine {
             Routine::Distance(d) => d.metric(),
@@ -207,11 +208,11 @@ impl VectorFunction {
         }
     }
 
-    /// The metric of a call of VECTOR_DISTANCE with `constants` and the
-    /// position of its first vector: of a metric named first, a constant,
-    /// the vectors after it; else of a metric named third, or COSINE if
-    /// none is written (R6.3). None of a metric that is no constant or
-    /// that no metric registered has.
+    /// The metric of a call of VECTOR_DISTANCE with `constants`, and the
+    /// position of its first vector. A constant metric written first comes
+    /// before the vectors. Else the metric is the third argument, or COSINE
+    /// if none is written (R6.3). It is none for a metric that is not a
+    /// constant or that names no registered metric.
     fn named_metric(&self, constants: &[Option<&Value>]) -> Option<(String, usize)> {
         let named = |at: usize| match constants.get(at) {
             Some(Some(Value::Char(name))) => metric_named(&self.metrics, name).map(|m| m.name().to_owned()),
@@ -264,7 +265,7 @@ impl ScalarFunction for VectorFunction {
     }
 
     /// A `?` in a distance's vector place takes the type of the vector it
-    /// is measured against, if that is of a fixed shape: so a query vector
+    /// is measured against, if that is of a fixed shape. So a query vector
     /// given as text is read in the column's dimensions and format, as an
     /// index of the column searches by (R13.1). Elsewhere it takes the
     /// type `argument_type` declares.
@@ -283,8 +284,8 @@ impl ScalarFunction for VectorFunction {
     }
 
     /// A metric, format, layout, norm or property written as a key word
-    /// (R6.2): VECTOR_DISTANCE's first argument only if a metric is so
-    /// named, as it is otherwise a vector.
+    /// (R6.2). VECTOR_DISTANCE's first argument is one only if a metric is
+    /// so named, because it is otherwise a vector.
     fn word_argument(&self, position: usize, word: &str, first: bool) -> bool {
         if matches!(self.routine, Routine::Distance(Distance::VectorDistance)) && position == 0 {
             return metric_named(&self.metrics, word).is_some();
@@ -292,20 +293,20 @@ impl ScalarFunction for VectorFunction {
         self.routine.arg(position, first) == Some(Arg::Text)
     }
 
-    /// A distance raises only of its arguments: of vectors of other
-    /// dimensions or formats, of a format its metric does not measure, of
-    /// a metric no metric's name. A column of a fixed shape and a constant
-    /// operand raise alike for every row, and a null vector gives null; the
-    /// planner holds the call to that, and to a built-in metric, which
-    /// never fails of finite vectors, before it skips a row for it
-    /// (`physical/nearest/safe.rs`, D94).
+    /// A distance raises an error only because of its arguments. Those are
+    /// vectors of other dimensions or formats, a format its metric does not
+    /// measure, or a name that is no metric's. A column of a fixed shape and
+    /// a constant operand raise alike for every row, and a null vector gives
+    /// null. The planner skips a row for a distance only when the call has
+    /// such operands and a built-in metric, which never fails on finite
+    /// vectors (`physical/nearest/safe.rs`, D94).
     fn rechecked_errors(&self) -> bool {
         matches!(self.routine, Routine::Distance(_))
     }
 
-    /// A shorthand's metric, but INNER_PRODUCT's, which orders greatest
-    /// first; VECTOR_DISTANCE's named by a constant, in either order, or
-    /// COSINE if none is written (R6.3, R13.1).
+    /// A shorthand's metric, but not INNER_PRODUCT's, which orders greatest
+    /// first. For VECTOR_DISTANCE it is the metric a constant names, in
+    /// either order, or COSINE if none is written (R6.3, R13.1).
     fn vector_metric(&self, constants: &[Option<&Value>]) -> Option<(String, usize)> {
         let Routine::Distance(d) = self.routine else { return None };
         match d {

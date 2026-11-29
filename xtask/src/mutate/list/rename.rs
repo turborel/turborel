@@ -1,7 +1,7 @@
-//! The mutations of renaming a column (RULES.md R-TEST-9, D83): a text
-//! that names the column, its new name or all of the table's columns let
-//! through, the periods, period constraints and options that name it left
-//! of its old name, and a new name taken already, or a typed table's
+//! The mutations of renaming a column (RULES.md R-TEST-9, D83) cover a
+//! text that names the column, its new name or all of the table's columns
+//! let through, the periods, period constraints and options that name it
+//! left of its old name, and a new name taken already, or a typed table's
 //! column, renamed.
 
 use super::{Mutation, Package};
@@ -61,7 +61,7 @@ pub const RENAME: [Mutation; 11] = [
     Mutation {
         name: "rename-bounds-kept",
         package: Package::Core,
-        breaks: "a period bounded by the column renamed keeps its old name",
+        breaks: "a period bounded by the column renamed is still bounded by its old name",
         file: "src/db/alter/rename.rs",
         original: "renamed_bounds(&mut next, column, to);",
         replacement: "",

@@ -190,13 +190,12 @@ fn alone(of: &[AggCall]) -> Vec<String> {
     groups
 }
 
-/// Verifies: [DESIGN] (RULES.md D1280, D341) a second grouping that takes
-/// the first's columns of states as they are, of COUNT(*), COUNT, SUM,
-/// AVG, MIN and MAX of integers, gives the groups one fed each part as a
-/// value gives, and those the functions' accumulators give of the same
-/// values: each numbered by its first group of the first, a group whose
-/// values were null among them; every such column is taken, and none is
-/// made a value.
+/// Verifies: [DESIGN] (RULES.md D1280, D341) A second grouping that takes the
+/// first's columns of states as they are, of COUNT(*), COUNT, SUM, AVG, MIN and
+/// MAX of integers, gives the groups one fed each part as a value gives, and
+/// those the functions' accumulators give of the same values: each numbered by
+/// its first group of the first, a group whose values were null among them;
+/// every such column is taken, and none is made a value.
 #[test]
 fn columns_of_parts_merged_as_they_are_give_the_groups_their_values_give() {
     let of = [
@@ -217,12 +216,12 @@ fn columns_of_parts_merged_as_they_are_give_the_groups_their_values_give() {
     assert!(whole[1].starts_with("(3, "), "{whole:?}");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1280) a part that is no column of counts
-/// or exact totals is given as its value, as before, and its group's
-/// result is its accumulator's: a column that turned to accumulators,
-/// given a sum of another scale; a plug-in's set function, which no
-/// column holds; and a sum of approximate numbers, which writes no state.
-/// A column beside them is still taken as it is.
+/// Verifies: [DESIGN] (RULES.md D1280) A part that is no column of counts or
+/// exact totals is given as its value, and its group's result is its
+/// accumulator's: a column that turned to accumulators, given a sum of another
+/// scale; a plug-in's set function, which no column holds; and a sum of
+/// approximate numbers, which writes no state. A column beside them is still
+/// taken as it is.
 #[test]
 fn a_part_no_column_holds_is_given_as_its_value() {
     let of = [call("SUM", Some(INTEGER)), call_of(AggregateRef(Arc::new(Total)), Some(INTEGER)), call("COUNT", None)];
@@ -247,11 +246,10 @@ fn a_part_no_column_holds_is_given_as_its_value() {
     assert_eq!(floats.merged_by(&[Taken::Column(2)], std::slice::from_ref(&taking)), [None]);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1280) a column of states is taken only
-/// by a function that merges its parts, and once: a function that counts
-/// the parts as values, one that takes no column of the first's set
-/// functions, and a second function naming a column already taken are
-/// each given values.
+/// Verifies: [DESIGN] (RULES.md D1280) A column of states is taken only by a
+/// function that merges its parts, and once: a function that counts the parts as
+/// values, one that takes no column of the first's set functions, and a second
+/// function naming a column already taken are each given values.
 #[test]
 fn only_a_function_merging_a_part_takes_its_column() {
     let of = [call("SUM", Some(INTEGER)), call("COUNT", None)];

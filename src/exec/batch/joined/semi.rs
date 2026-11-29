@@ -1,18 +1,18 @@
-//! \[DESIGN\] A semi join or an antijoin of streams, hashed (RULES.md
-//! D540): the right operand read first and held as vectors within the work
-//! area, or past it in a table of the spill area (`held.rs`); each left
-//! batch's rows looked up among its rows by their keys until one matches,
-//! the condition beyond the keys judged of the pair as a LEFT join's is
-//! (`probe.rs`). A left batch is given on, those of its rows kept, or of an
-//! antijoin those not, selected, so no value is copied.
+//! \[DESIGN\] A semi join or an antijoin of streams, hashed (RULES.md D540).
+//! The right operand is read first and held as vectors within the work area, or
+//! past it in a table of the spill area (`held.rs`). Each left batch's rows are
+//! looked up among its rows by their keys until one matches, the condition
+//! beyond the keys judged of the pair as a LEFT join's is (`probe.rs`). A left
+//! batch is given on, those of its rows kept, or of an antijoin those not,
+//! selected, so no value is copied.
 //!
 //! A semi join keeps only left rows whose keys the right holds, so, as an
 //! inner join, it hands the left's scan a runtime filter of each key
-//! (RULES.md D369); an antijoin keeps the others, so it hands none.
+//! (RULES.md D369). An antijoin keeps the others, so it hands none.
 //!
 //! One planned to build its left operand, the operand of fewer rows
 //! (`SemiMethod::BuildLeft`), holds the left and marks its rows as it
-//! reads the right (`semi/marked.rs`, RULES.md D1070); it comes here,
+//! reads the right (`semi/marked.rs`, RULES.md D1070). It comes here,
 //! the left's batches it read given first, only if they outgrow the work
 //! area.
 
@@ -47,7 +47,7 @@ use crate::value::{Bucket, Value};
 ///
 /// # Errors
 ///
-/// The right operand's; the spill area's; a key the left's batches lack.
+/// The right operand's, the spill area's, or a key the left's batches lack.
 pub(super) fn semi_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     told_batches(plan, &Deferred::default(), (db, tx))
 }
@@ -78,8 +78,8 @@ pub(super) fn told_batches(plan: Plan, deferred: &Deferred, (db, tx): (&Db, TxId
 }
 
 /// The places among `s`'s keys of those a runtime filter is made of, of a
-/// semi join that builds its right: each whose filter reaches the scan of
-/// `left`, in no order; of an antijoin none.
+/// semi join that builds its right, each whose filter reaches the scan of
+/// `left`, in no order, or of an antijoin none.
 fn filtered_keys(s: &SemiJoin, left: &Plan, db: &Db) -> Vec<usize> {
     if s.anti || !runtime::wanted(db) || in_order(left) {
         return Vec::new();
@@ -87,15 +87,15 @@ fn filtered_keys(s: &SemiJoin, left: &Plan, db: &Db) -> Vec<usize> {
     s.keys.iter().enumerate().filter(|(_, k)| runtime::reaches(left, k.left, db)).map(|(n, _)| n).collect()
 }
 
-/// A hashed semi join's left operand: its plan, opened once the right is
-/// held, so it is told the right's filters; or its batches, opened by a
+/// A hashed semi join's left operand, its plan, opened once the right is
+/// held, so it is told the right's filters, or its batches, opened by a
 /// join that built its left and gave way (`semi/marked.rs`).
 pub(super) enum Left {
     Plan(Box<Plan>),
     Open(Batches),
 }
 
-/// What a hashed semi join knows of its operands before it reads them:
+/// What a hashed semi join knows of its operands before it reads them,
 /// the columns its left's batches hold, the places among its keys of
 /// those a runtime filter is made of, and the filters its right is told
 /// as it is built.
@@ -142,14 +142,14 @@ fn hashed(parts: Parts, (left, join): (Left, Hashed), deferred: &Deferred, (db, 
     Ok(Box::new(SemiProbe { left, joined, side, places, anti, _work: work }))
 }
 
-/// A semi join's right operand: held as vectors, or built as the row path
+/// A semi join's right operand, held as vectors, or built as the row path
 /// builds it.
 enum Side {
     Vectors(Box<HeldRight>),
     Built(Built),
 }
 
-/// A semi join's batches: each of its left operand's rows looked up.
+/// A semi join's batches, each of its left operand's rows looked up.
 struct SemiProbe {
     left: Batches,
     joined: Joined,
@@ -209,7 +209,7 @@ impl SemiProbe {
 ///
 /// # Errors
 ///
-/// The condition's; SQLCODE -910 if a value nests deeper than a type may.
+/// The condition's. SQLCODE -910 if a value nests deeper than a type may.
 fn hashed_kept(
     held: &HeldRight,
     joined: &mut Joined,

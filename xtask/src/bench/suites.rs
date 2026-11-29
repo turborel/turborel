@@ -19,12 +19,13 @@ pub struct Suite {
 const SUITES: [Suite; 1] = [Suite { name: "weblog", bench: "analytics", chosen_by: ("TURBOREL_BENCH_ANALYTICS_ONLY", "weblog") }];
 
 /// The options of the suites, each with the variable its value is handed
-/// in. They set the rows made, the queries run, the threads a query runs
-/// on, the query run in a loop for a profiler and for how many seconds,
-/// the queries whose plans are printed, and the directory the table is
-/// kept in from one run to the next.
-const SETTINGS: [(&str, &str); 7] = [
+/// in. They set the rows made, the seed they are made from, the queries
+/// run, the threads a query runs on, the query run in a loop for a
+/// profiler and for how many seconds, the queries whose plans are printed,
+/// and the directory the table is kept in from one run to the next.
+const SETTINGS: [(&str, &str); 8] = [
     ("--rows", "TURBOREL_BENCH_WEBLOG_ROWS"),
+    ("--seed", "TURBOREL_BENCH_WEBLOG_SEED"),
     ("--only", "TURBOREL_BENCH_WEBLOG_ONLY"),
     ("--threads", "TURBOREL_BENCH_WEBLOG_THREADS"),
     ("--profile", "TURBOREL_BENCH_WEBLOG_PROFILE"),
@@ -76,6 +77,7 @@ mod tests {
         assert_eq!(named("weblog").map(|suite| suite.bench), Some("analytics"));
         assert_eq!(named("analytics"), None);
         assert_eq!(setting("--only"), Some("TURBOREL_BENCH_WEBLOG_ONLY"));
+        assert_eq!(setting("--seed"), Some("TURBOREL_BENCH_WEBLOG_SEED"));
         assert_eq!(setting("--save"), None);
         assert!(usage().contains("[--profile VALUE]") && usage().contains("[--cpus LIST]"));
         let (variable, runner) = pinned("x86_64-unknown-linux-gnu", "4-7,12-15");

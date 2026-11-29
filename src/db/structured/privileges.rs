@@ -1,9 +1,9 @@
 //! USAGE and UNDER on a structured type [ISO/IEC 9075-2:2023 §12.2, §12.3,
-//! §12.7]: granted, and revoked, with what a revoke abandons [§12.7
-//! GR12]: the views, constraints, assertions, triggers, routines and
-//! generated columns whose owners need what they no longer hold, each
-//! column of a type based on it of a schema whose owner holds no USAGE,
-//! and each subtype of a schema whose owner holds no UNDER.
+//! §12.7], granted and revoked. A revoke abandons [§12.7 GR12] the views,
+//! constraints, assertions, triggers, routines and generated columns whose
+//! owners need what they hold no more. It also abandons each column of a
+//! type based on it of a schema whose owner holds no USAGE, and each
+//! subtype of a schema whose owner holds no UNDER.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use crate::error::{At, Code, Result, SqlError, SqlState};
 use crate::txn::LockMode;
 
 /// [ISO/IEC 9075-2:2023 §12.3 SR4a, SR4c] The privileges on a structured
-/// type actions `actions` name, ALL PRIVILEGES both.
+/// type the actions `actions` name, ALL PRIVILEGES naming both.
 fn actions_of(actions: Option<&[Action]>) -> Result<Vec<Action>> {
     let Some(list) = actions else { return Ok(vec![Action::Usage, Action::Under]) };
     if list.iter().any(|a| !matches!(a, Action::Usage | Action::Under)) {
@@ -60,8 +60,9 @@ struct Revoked {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §12.2] GRANT USAGE or UNDER ON TYPE `p` by
-    /// `auth` of a structured type, its names in schema `schema`: granted
-    /// if `auth` holds it grantably, else a warning \[GR9\].
+    /// `auth` of a structured type, its names in schema `schema`. Each is
+    /// granted if `auth` holds it grantably, else it gives a warning
+    /// \[GR9\].
     ///
     /// # Errors
     ///
@@ -98,8 +99,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.7] REVOKE USAGE or UNDER ON TYPE `r` by
-    /// `auth` of a structured type, its names in schema `schema`: with
-    /// CASCADE, what that abandons gone too, the columns it loses gone
+    /// `auth` of a structured type, its names in schema `schema`. With
+    /// CASCADE what that abandons goes too. The columns it loses are gone
     /// already (`Session::dropping_generations`).
     ///
     /// # Errors
@@ -193,9 +194,9 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §12.7 GR9] `desc` without each grant whose
     /// grantor holds its privilege grantably no more, at any remove, its
-    /// schema's owner `owner`: whether one went that `named` does not name.
-    /// Each pass takes one at least, so there are no more passes than
-    /// grants.
+    /// schema's owner `owner`. It says whether one went that `named` does
+    /// not name. Each pass takes one at least, so there are no more passes
+    /// than grants.
     fn grants_abandoned(&self, desc: &mut StructuredDesc, owner: &str, named: &dyn Fn(&UsageDesc) -> bool) -> bool {
         let before = desc.clone();
         for action in ACTIONS {

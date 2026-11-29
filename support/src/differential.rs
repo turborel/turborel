@@ -276,7 +276,7 @@ fn decoding(kernels: &dyn Kernels, rng: &mut Rng, seed: u64) {
     let count = rng.below(300) as usize;
     let (words, skip) = unaligned(rng, count, |r| if r.below(20) == 0 { int(r) } else { int(r) % span });
     let power = 10_f64.powi(rng.below(19) as i32);
-    let scale = if rng.below(2) == 0 { AlpScale::Factored(power, 10_f64.powi(-(rng.below(19) as i32))) } else { AlpScale::Divided(power) };
+    let scale = AlpScale::Factored(power, 10_f64.powi(-(rng.below(19) as i32)));
     let (mut want, mut got) = (words[skip..].to_vec(), words[skip..].to_vec());
     Portable.alp_decode(&mut want, scale);
     kernels.alp_decode(&mut got, scale);

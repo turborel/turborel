@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A transport served by a host plug-in (kind 32, RULES.md
-//! D271): each frame sent one SEND, the frames arrived taken by RECEIVE
-//! as the driver turns (`Driver::pump_with`), the members those OPEN and
-//! RECONFIGURE answered, kept, so `members` makes no call. A frame is a
+//! D271). Each frame sent is one SEND, and the frames arrived are taken by
+//! RECEIVE as the driver turns (`Driver::pump_with`). The members are those
+//! OPEN and RECONFIGURE answered, kept, so `members` makes no call. A frame is a
 //! field of a whole message of protocol 1, which the host reads whole or
 //! refuses, so a program that ends mid-message gives no part of one.
 
@@ -26,7 +26,7 @@ pub struct PluginTransport {
 
 impl PluginTransport {
     /// The transport of replica `me` of `configuration` over `pipe`,
-    /// opened: OPEN links the members.
+    /// opened. OPEN links the members.
     ///
     /// # Errors
     ///
@@ -45,14 +45,14 @@ impl PluginTransport {
     ///
     /// # Errors
     ///
-    /// The pipe's: the replica stops.
+    /// The pipe's, and the replica stops.
     pub fn receive(&self) -> Result<Vec<(ReplicaId, Vec<u8>)>> {
         let got = self.pipe.ask(TRANSPORT_RECEIVE, Vec::new(), arrived)?;
         Ok(got.into_iter().map(|(from, frame)| (ReplicaId(from), frame)).collect())
     }
 
-    /// \[EXTENSION\] What the driver's turns call first, as its pump: the
-    /// frames arrived put in `inbox`.
+    /// \[EXTENSION\] What the driver's turns call first, as its pump. It
+    /// puts the frames arrived in `inbox`.
     pub fn pump(self: &Arc<Self>, inbox: Arc<Inbox>) -> Arc<dyn Fn() -> Result<()> + Send + Sync> {
         let me = Arc::clone(self);
         Arc::new(move || {

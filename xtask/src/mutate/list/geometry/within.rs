@@ -1,9 +1,9 @@
 //! The mutations of scans deciding spatial conjuncts of their entries
 //! and of the cells' bounds on a point's distance (RULES.md R-TEST-9,
-//! D85): a cell's bounds drawn too tight, below by a cell, or above by
-//! the diagonal; a scan yielding entries decided false, or rows a reader
-//! may not see; and a planner reading no column of a decided entry
-//! though the projection, or another conjunct, reads it.
+//! D85) cover a cell's bounds drawn too tight, below by a cell, or above
+//! by the diagonal; a scan yielding entries decided false, or rows a
+//! reader may not see; and a planner reading no column of a decided
+//! entry though the projection, or another conjunct, reads it.
 
 use super::{Mutation, Package};
 

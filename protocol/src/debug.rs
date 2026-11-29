@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The routine debugger's messages, with the capability
-//! `debugger` (RULES.md D1030 to D1034): what a debugger's connection asks
-//! of the session it debugs, another connection's, and what the server
-//! answers and tells it unasked as that session pauses. The debugger
+//! `debugger` (RULES.md D1030 to D1034). They are what a debugger's
+//! connection asks of the session it debugs, another connection's, and what
+//! the server answers and tells it unasked as that session pauses. The debugger
 //! itself, the pausing and stepping of routines, is the database's
 //! (`turborel::debugger`); these messages carry its calls and what they
 //! give.
@@ -28,7 +28,7 @@
 //!                        1 timed out, 2 cancelled, 3 ended
 //! ```
 //!
-//! A kind is 0 a procedure, 1 a function, 2 a trigger; an action 0 into,
+//! A kind is 0 a procedure, 1 a function, 2 a trigger. An action is 0 into,
 //! 1 over, 2 out, 3 continue. The pause, its frames and a breakpoint are
 //! as `debug/paused.rs` writes them.
 
@@ -64,15 +64,15 @@ pub enum DebugRequest {
     /// This connection attached, as a debugger, to the session of the
     /// connection of this ID (RULES.md D1031).
     Attach(u64),
-    /// This connection detached: its breakpoints gone, its target, if
-    /// paused, going on.
+    /// This connection detached. Its breakpoints are gone, and its target,
+    /// if paused, goes on.
     Detach,
     /// A breakpoint at a line of the text of a routine or a trigger.
     Break {
         /// What `routine` names.
         kind: Kind,
         /// The routine's specific name, or its name if it is the one of
-        /// that kind so named; the trigger's name. An empty schema is the
+        /// that kind so named, or the trigger's name. An empty schema is the
         /// debugger's session's default.
         routine: QualifiedName,
         /// The line, from 1.
@@ -97,13 +97,13 @@ pub enum DebugRequest {
 /// completion.
 #[derive(Debug, Clone)]
 pub enum DebugReply {
-    /// Identify's: the connection's ID.
+    /// Identify's reply, the connection's ID.
     Connection(u64),
-    /// Break's: the breakpoint set.
+    /// Break's reply, the breakpoint set.
     Breakpoint(DebugBreakpoint),
-    /// Breakpoints': each set, in order.
+    /// Breakpoints' reply, each set, in order.
     Breakpoints(Vec<DebugBreakpoint>),
-    /// Stack's: the target's pause, none if it runs.
+    /// Stack's reply, the target's pause, none if it runs.
     Stack(Option<Paused>),
 }
 

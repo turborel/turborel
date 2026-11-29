@@ -1,42 +1,26 @@
 //! SQL-invoked procedures of an SQL routine body (Feature T321), invoked
-//! by CALL [ISO/IEC 9075-2:2023 §16.1, §9.18, §10.4]: their arguments by
+//! by CALL [ISO/IEC 9075-2:2023 §16.1, §9.18, §10.4]. Their arguments by
 //! mode, their bodies run as their owners, and where CALL may be.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, Spelled, Value};
+use turborel::value::{DataType, Value};
 
-/// Schema A: T (K, N) and L (WHO, K), a log.
+use crate::common::made::integer;
+use crate::common::number;
+use crate::common::texts::texts as rows;
+
+/// Schema A holds T (K, N) and L (WHO, K), a log.
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER) CREATE TABLE L (WHO VARCHAR(10), K INTEGER)").unwrap();
     db
 }
 
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// The SQLCODE class of `sql` run in `s`, which fails.
 fn code(s: &Session, sql: &str) -> Code {
     s.run(sql).unwrap_err().code
-}
-
-/// An INTEGER host parameter's type.
-fn integer() -> DataType {
-    DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
-}
-
-/// The exact number `n`.
-fn int(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.1 GR1, §9.18 GR3, GR4, GR6, GR10b]
@@ -54,7 +38,7 @@ fn call_passes_parameters_by_mode_16_1() {
     a.run("CREATE PROCEDURE FIND (IN WANTED INTEGER, OUT GOT INTEGER) READS SQL DATA SELECT N INTO GOT FROM T WHERE K = WANTED").unwrap();
     a.run("CREATE PROCEDURE BUMP (INOUT X INTEGER) READS SQL DATA SELECT X + MAX(N) INTO X FROM T").unwrap();
     a.commit().unwrap();
-    let mut p = Params::new().declare("V", integer(), Value::Null).declare("W", integer(), int(5));
+    let mut p = Params::new().declare("V", integer(), Value::Null).declare("W", integer(), number(5));
     a.execute("CALL ADD_ROW(3, 30)", &mut p).unwrap();
     assert_eq!(rows(&a, "SELECT K, N FROM T ORDER BY K"), ["1,10", "2,20", "3,30"]);
     a.execute("CALL FIND(2, V)", &mut p).unwrap();
@@ -75,7 +59,7 @@ fn arguments_are_as_their_modes_allow_9_18() {
     let a = db.session("A");
     a.run("CREATE PROCEDURE GIVE (IN X INTEGER, OUT Y INTEGER, INOUT Z INTEGER) CONTAINS SQL GET DIAGNOSTICS Y = NUMBER").unwrap();
     a.commit().unwrap();
-    let mut p = Params::new().declare("V", integer(), int(1)).declare("W", integer(), int(1));
+    let mut p = Params::new().declare("V", integer(), number(1)).declare("W", integer(), number(1));
     let run = |p: &mut Params, sql: &str| a.execute(sql, p).map_err(|e| e.code);
     assert_eq!(run(&mut p, "CALL GIVE(1, 2, W)"), Err(Code::SyntaxRule), "an output parameter takes a target");
     assert_eq!(run(&mut p, "CALL GIVE(1, V, 3)"), Err(Code::SyntaxRule), "so does one both");
@@ -155,7 +139,7 @@ fn a_trigger_calls_a_procedure_11_49() {
     assert_eq!(rows(&a, "SELECT WHO, K FROM L"), ["NOTE,1"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D71: triggered actions and procedures nest
+/// Verifies: [DESIGN] RULES.md D71. Triggered actions and procedures nest
 /// at most 16 deep, a CALL past it refused with SQLCODE -900.
 #[test]
 fn procedures_nest_at_most_sixteen_deep() {
@@ -214,7 +198,7 @@ fn prepared_statements_follow_the_definitions() {
     let db = defined();
     let a = db.session("A");
     a.run("INSERT INTO T VALUES (1, 10)").unwrap();
-    assert!(a.prepare("SELECT G(K) FROM T").is_err());
+    assert_eq!(a.prepare("SELECT G(K) FROM T").err().map(|e| e.code), Some(Code::SyntaxRule));
     a.run("CREATE FUNCTION G (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN X * 3").unwrap();
     a.commit().unwrap();
     let p = a.prepare("SELECT G(K) FROM T").unwrap();
@@ -223,7 +207,7 @@ fn prepared_statements_follow_the_definitions() {
     drop(c);
     a.run("DROP FUNCTION G RESTRICT").unwrap();
     a.commit().unwrap();
-    assert!(a.open_prepared(&p, &[]).and_then(|mut c| c.fetch()).is_err());
+    assert_eq!(a.open_prepared(&p, &[]).and_then(|mut c| c.fetch()).err().map(|e| e.code), Some(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.1, §16.2 SR1, §20.1]

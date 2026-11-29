@@ -28,9 +28,9 @@ fn string(s: &str) -> Item {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.15 GR11a] [Serialization §5]
-/// a value is written so a parse of the text makes the same tree: tags,
-/// empty elements, attributes, text, comments and processing
-/// instructions, with an XML declaration if one is asked for.
+/// a value is written so a parse of the text makes the same tree. That
+/// holds of tags, empty elements, attributes, text, comments and
+/// processing instructions, with an XML declaration if one is asked for.
 #[test]
 fn the_text_parses_to_the_same_tree() {
     for text in ["<a x=\"1\"><b/>t<!--c--><?p d?><?q?></a>", "x<a/>y", "", "<!--c--><a/>", "<a>\u{E9}\u{10000}</a>"] {
@@ -41,7 +41,7 @@ fn the_text_parses_to_the_same_tree() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.15 GR11a] [Serialization §5]
-/// markup characters are escaped; a carriage return, NEL, the line
+/// markup characters are escaped. A carriage return, NEL, the line
 /// separator and control characters are references in text, and line
 /// feeds, tabs and quotes too in attribute values.
 #[test]
@@ -86,9 +86,9 @@ fn namespaces_are_declared_as_the_tree_binds_them() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.15 GR11a] [Serialization §2]
-/// sequence normalization: atomic values as their lexical forms, adjacent
-/// ones a space apart; document nodes as their children; nothing for an
-/// empty sequence; an attribute alone an error.
+/// sequence normalization writes atomic values as their lexical forms,
+/// adjacent ones a space apart, and document nodes as their children. An
+/// empty sequence writes nothing, and an attribute alone is an error.
 #[test]
 fn sequences_are_normalized() {
     let tree = Arc::new(parse("<a x='1'>t</a>", Syntax::Document, Whitespace::Preserve).unwrap());
@@ -118,7 +118,7 @@ fn of_one(comment: Option<&str>, pi: Option<(&str, &str)>) -> Sequence {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.15 GR11a] [Serialization §5]
 /// [XML §2.5 [15], §2.6 [16]] a comment holding `--` or ending with `-`,
 /// and a processing instruction holding `?>` or of a target no name or
-/// holding a colon, cannot be written as XML: err:SERE0003.
+/// holding a colon, cannot be written as XML, err:SERE0003.
 #[test]
 fn comments_and_instructions_xml_cannot_hold_are_errors() {
     for content in ["a--b", "a-"] {

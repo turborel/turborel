@@ -1,6 +1,6 @@
 //! The JSON type [ISO/IEC 9075-2:2023 §4.8; Features T801, T802, T851,
-//! T860 to T864, T879 to T882; RULES.md D89]: columns of it, its
-//! values made by JSON ( ), JSON_SCALAR, the constructors and JSON_QUERY,
+//! T860 to T864, T879 to T882; RULES.md D89]. It covers columns of it,
+//! its values made by JSON ( ), JSON_SCALAR, the constructors and JSON_QUERY,
 //! read by the query operators and the simplified accessor, serialized by
 //! JSON_SERIALIZE and CAST; compared, grouped, ordered and kept distinct;
 //! kept across a restart and a failure; and passed as parameters.
@@ -24,8 +24,8 @@ fn rows(s: &Session, sql: &str) -> Vec<String> {
     out
 }
 
-/// The SQLCODE and SQLSTATE of the error `sql` raises, prepared or run:
-/// a query opened and read, another statement run.
+/// The SQLCODE and SQLSTATE of the error `sql` raises, prepared or run.
+/// A query is opened and read, and another statement run.
 fn fails(s: &Session, sql: &str) -> (i32, String) {
     let query = sql.starts_with("SELECT") || sql.starts_with("VALUES");
     let read = if query {
@@ -40,7 +40,7 @@ fn fails(s: &Session, sql: &str) -> (i32, String) {
     (e.sqlcode(), e.sqlstate().as_str().to_owned())
 }
 
-/// Schema A: DOCS of a key and a JSON column, of four documents and a
+/// Schema A. DOCS has a key and a JSON column, of four documents and a
 /// null.
 fn docs() -> (Database, Session) {
     let db = Database::new();
@@ -60,7 +60,8 @@ fn docs() -> (Database, Session) {
 /// T801] a column of type JSON takes the values JSON ( ) and JSON_SCALAR
 /// make, and, \[EXTENSION\], a character string's JSON text; its
 /// descriptor is JSON, in the information schema too; a value is shown as
-/// its JSON text, its members in the order written.
+/// its JSON text, its members in the order written. A string no JSON text
+/// is 22032, and a number is refused (-103).
 #[test]
 fn json_columns_hold_json_values_4_8() {
     let (_db, a) = docs();
@@ -165,7 +166,7 @@ fn query_operators_read_json_values() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.22 GR2b] IS JSON of a value of the
-/// JSON type is not parsed: True of its kind, WITH UNIQUE KEYS too, False
+/// JSON type is not parsed. It is True of its kind, WITH UNIQUE KEYS too, False
 /// of another kind, Unknown of the null value.
 #[test]
 fn is_json_of_json_values_8_22() {
@@ -221,7 +222,7 @@ fn simplified_accessor_6_36() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR10, §4.8.2; Features T879,
-/// T880] values of the JSON type compare: equal of equivalent items,
+/// T880] values of the JSON type compare. They are equal of equivalent items,
 /// whatever their members' order or the form of a number; ordered null,
 /// numbers, strings, truth values, arrays, objects; with no other type,
 /// SQLCODE -103.
@@ -238,8 +239,8 @@ fn json_values_compare_8_2() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.8.2, §7.12, §7.17, §7.13; Features
 /// T879 to T882] GROUP BY, DISTINCT, ORDER BY, UNION, a multiset's
-/// grouping and an index key take JSON values by their comparison: equal
-/// values one group, in the order §8.2 gives.
+/// grouping and an index key take JSON values by their comparison. Equal
+/// values make one group, in the order §8.2 gives.
 #[test]
 fn json_values_group_and_order() {
     let (_db, a) = docs();
@@ -280,7 +281,7 @@ fn json_parameters() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.41 GR2b; ISO/IEC 9075:1992 §17.6
 /// GR5] JSON_SCALAR of a `?` cast to a type is the scalar of the value it
-/// is given, cast to that type: 3 given CAST(? AS INTEGER) is the JSON
+/// is given, cast to that type. 3 given CAST(? AS INTEGER) is the JSON
 /// number 3, not a data exception 22005 of a cast to a number of no
 /// digits, and 2.5 given CAST(? AS DECIMAL(3,1)) the number 2.5.
 #[test]
@@ -297,10 +298,10 @@ fn json_scalar_of_a_cast_parameter() {
     assert_eq!(read("VALUES JSON_SERIALIZE(JSON_SCALAR(CAST(? AS DECIMAL(3,1))))", half).as_deref(), Some("2.5"));
 }
 
-/// Verifies: [DESIGN] RULES.md D89, D25: JSON values, short and
+/// Verifies: [DESIGN] RULES.md D89, D25. JSON values, short and
 /// long, kept in a directory are read back after the database closes and
-/// after a failure from its log alone; a long one beyond a page and the
-/// 32767 characters of a string type.
+/// after a failure from its log alone. One of them is long, beyond a page
+/// and the 32767 characters of a string type.
 #[test]
 fn json_values_survive_restart_and_failure() {
     let long = format!("[{}]", (0..20_000).map(|i| i.to_string()).collect::<Vec<_>>().join(","));

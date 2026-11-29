@@ -1,9 +1,9 @@
 //! The mutations of host plug-ins (RULES.md R-TEST-9, D229, D246 to
-//! D254): the node stopped by a failure and its statements refused, the
-//! pin of package cryptography, a manifest of both sorts, the directory
-//! the host names, each page encoded through the program, a commit's
-//! records sent before it is durable, the files a database is opened
-//! from, a run's records sent, and the listener.
+//! D254) cover the node stopped by a failure and its statements
+//! refused, the pin of package cryptography, a manifest of both sorts,
+//! the directory the host names, each page encoded through the program,
+//! a commit's records sent before it is durable, the files a database
+//! is opened from, a run's records sent, and the listener.
 
 use super::super::{Mutation, Package};
 

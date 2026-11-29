@@ -1,14 +1,14 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6.1.2, §7.2.2 to §7.10.2,
-//! §8.2.2 to §8.5.2, §10.1.2 to §10.6.2] The constructors of the
-//! geometry types, the functions named after them that `NEW` calls: of a
-//! representation, read as the type's FromText, FromWKB or FromGML
-//! function reads it (`solids::represented`); and of the values each
-//! type's definition takes, each built as its definition builds it, most
-//! as the empty value given an SRID and then its mutators
-//! (`assembled.rs`), the points, arcs and curves given by parameters
-//! from their parameters (`parametric.rs`). A constructor's forms are
-//! chosen by their arguments' types: an INTEGER is an SRID, a degree or
-//! a multiplicity, where another form takes a DOUBLE PRECISION, so
+//! §8.2.2 to §8.5.2, §10.1.2 to §10.6.2] The constructors of the geometry
+//! types, the functions named after them that `NEW` calls. A constructor
+//! of a representation reads it as the type's FromText, FromWKB or FromGML
+//! function does (`solids::represented`). A constructor of the values a
+//! type's definition takes builds the value as that definition does. Most
+//! start from the empty value given an SRID and apply its mutators
+//! (`assembled.rs`). The points, arcs and curves given by parameters are
+//! built from their parameters (`parametric.rs`). The arguments' types
+//! choose a constructor's form. An INTEGER is an SRID, a degree or a
+//! multiplicity where another form takes a DOUBLE PRECISION. So
 //! `ST_Point(1, 2, 3)` is a point of SRID 3 and `ST_Point(1, 2, 3E0)` one
 //! of z 3. ST_Point of x and y, and an SRID, is ST_Point of D85
 //! (`GeometryFunction::Point`).
@@ -29,12 +29,8 @@ use crate::geometry::support::{self, Support};
 use crate::params::ParameterType;
 use crate::value::{CharUnits, DataType, Value};
 
-/// The most arguments of a representation's form: it and an SRID.
+/// The most arguments of a representation's form, which are it and an SRID.
 const REPRESENTATION_FORM: usize = 2;
-/// ST_MaxUnitNameLength [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
-/// The length of a spiral type's name [§7.9.2].
-const SPIRAL_TYPE_LENGTH: u32 = 64;
 /// The forms of ST_Point that are D85's.
 const POINT_FORMS: usize = 3;
 
@@ -85,12 +81,13 @@ pub(super) enum Param {
     Records(Support),
 }
 
+use crate::system::UNIT_NAME_LENGTH;
 use Param::{Double as D, Integer as I, Many, One, Record, Records, Unit as U};
 
-/// The suffixes of a curve given by parameters: measures, a unit, an
+/// The suffixes of a curve given by parameters, of measures, a unit and an
 /// SRID [§7.6.2, §7.8.2, §7.9.2].
 const SUFFIXES: [&[Param]; 8] = [&[], &[I], &[U], &[D, D], &[U, I], &[D, D, I], &[D, D, U], &[D, D, U, I]];
-/// The suffixes of a NURBS curve: measures, an SRID [§7.7.2].
+/// The suffixes of a NURBS curve, of measures and an SRID [§7.7.2].
 const NURBS_SUFFIXES: [&[Param]; 4] = [&[], &[I], &[D, D], &[D, D, I]];
 
 /// The forms of the constructor of `kind`, each its parameters, without
@@ -127,8 +124,8 @@ pub(super) fn forms(kind: Kind) -> Vec<Vec<Param>> {
     }
 }
 
-/// Whether a value of `given` may be one of `wanted`: one is of the
-/// other, as the mutators check the value itself.
+/// Whether a value of `given` may be one of `wanted`, that is, one type is
+/// of the other. The mutators check the value itself.
 fn related(given: Kind, wanted: Kind) -> bool {
     given.is_subtype_of(wanted) || wanted.is_subtype_of(given)
 }
@@ -176,7 +173,7 @@ impl Param {
             Self::Double => Some(DOUBLE),
             Self::Integer => Some(INTEGER),
             Self::Unit => Some(DataType::Varying { length: UNIT_NAME_LENGTH, units: CharUnits::Characters }),
-            Self::Name => Some(DataType::Varying { length: SPIRAL_TYPE_LENGTH, units: CharUnits::Characters }),
+            Self::Name => Some(DataType::Varying { length: crate::geometry::model::SPIRAL_TYPE_LENGTH, units: CharUnits::Characters }),
             Self::One(k) => Some(given.filter(|t| of_data_type(t).is_some()).cloned().unwrap_or_else(|| data_type_of(k))),
             Self::Record(s) => Some(support::data_type(s)),
             Self::Many(_) | Self::Doubles | Self::Records(_) => None,

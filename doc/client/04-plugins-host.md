@@ -42,7 +42,7 @@ turboreld --dir /srv/db --set "PLUGINS.HOST=VAULT=/opt/vault"
 ```
 
 ```
-listening at 127.0.0.1:5433
+turboreld: listening at 127.0.0.1:7422
 ```
 
 A program embedding the database sets it and starts its host plug-ins
@@ -57,16 +57,14 @@ db.open_files(&db.file_system()?, Path::new("/srv/db"), &OpenOptions::default())
 
 INFORMATION_SCHEMA.HOST_PLUGINS shows the database's owner each object
 started, with its license as the manifest declares it, and `turborel
-admin host-plugins` lists them from the command line.
+admin host-plugins`, run as the owner, lists them from the command
+line.
 
 ```
-turborel admin host-plugins
-```
-
-```
-PLUGIN_NAME  VERSION  OBJECT_TYPE  OBJECT_NAME  IS_PINNED  LICENSE  PROCESSES_RUNNING  CALLS  STOPPED
------------  -------  -----------  -----------  ---------  -------  -----------------  -----  -------
-VAULT        1.0.0    CLOCK        SYSTEM       NO         MIT                      1     52  NULL
+$ turborel admin -U ann host-plugins
+ PLUGIN_NAME | VERSION | OBJECT_TYPE | OBJECT_NAME | IS_PINNED | LICENSE | PROCESSES_RUNNING | CALLS | STOPPED
+-------------+---------+-------------+-------------+-----------+---------+-------------------+-------+---------
+ VAULT       | 1.0.0   | CLOCK       | SYSTEM      | NO        | MIT     |                 1 |    52 |
 (1 row)
 ```
 
@@ -106,7 +104,7 @@ SELECT COUNT(*) FROM T;
 ```
 
 ```
-ERROR 38T11: the host plug-in VAULT failed, so the node stopped until it starts again: the plug-in process ended: its output ended
+turborel: SQLCODE -301 (SQLSTATE 38T11): the host plug-in VAULT failed, so the node stopped until it starts again: the plug-in process ended: its output ended
 ```
 
 `turboreld` stops serving and exits with the reason. At its next start
@@ -218,9 +216,9 @@ SELECT LABEL FROM INFORMATION_SCHEMA.JOBS WHERE LABEL = 'turborel-tick' AND RUNS
 ```
 
 ```
-LABEL
--------------
-turborel-tick
+ LABEL
+--------------------------------------------------------------
+ turborel-tick
 (1 row)
 ```
 
@@ -240,7 +238,7 @@ of a sample of frames.
 
 | Field | Meaning |
 |---|---|
-| HISTORY | 1 counts a page's age from its last use, least recently used; 2 from the use before, LRU-2 |
+| HISTORY | 1 counts a page's age from its last use, least recently used, and 2 from the use before, LRU-2 |
 | RECENCY | the weight of age |
 | FREQUENCY | the weight taken off for each use, which keeps pages used often |
 | ONCE | added for a page used once, so a scan's pages go first |
@@ -254,13 +252,13 @@ added by `Plugin::host_eviction`, and `policies` builds the common ones
 range).
 
 The policy costs one call when the plug-in is started, before any pool
-is made, and one call each EVERY milliseconds after (1000 if it is not
-written), none on any read. That call carries the pool's report: the
-pages evicted since the last, at most 256, and SAMPLE frames (256 if it
-is not written), a window that moves on each time, with each frame's
-page, uses and last interval. The answer is a new policy, or none to
-keep the last. A process that dies stops the node, and until it stops
-the pool chooses by the last policy it was given.
+is made, and one call each EVERY milliseconds after, 1000 if it is not
+written. It costs none on any read. That call carries the pool's report.
+It holds the pages evicted since the last, at most 256, and SAMPLE
+frames, 256 if it is not written, in a window that moves on each time,
+with each frame's page, uses and last interval. The answer is a new
+policy, or none to keep the last. A process that dies stops the node,
+and until it stops the pool chooses by the last policy it was given.
 
 ## Connections
 

@@ -1,4 +1,4 @@
-//! Tests of parsing: documents and content, characters and line ends,
+//! Tests of parsing documents and content, characters and line ends,
 //! white space, markup and namespaces. The document type declaration's
 //! are in `dtd/tests.rs`, decoding's in `encoding/tests.rs`.
 
@@ -36,7 +36,8 @@ pub(super) fn bad(text: &str, syntax: Syntax) -> String {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR6a i] [XML §2.1 \[1\]] a
 /// document has one element, and nothing but comments, processing
-/// instructions and white space beside it: else invalid XML document.
+/// instructions and white space beside it, else it is an invalid XML
+/// document.
 #[test]
 fn a_document_has_one_element() {
     assert_eq!(doc(" <a/> <!--c--> "), "<a></><!--c-->");
@@ -52,8 +53,8 @@ fn a_document_has_one_element() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR4, GR6a ii, GR7a i]
 /// [XML §4.3.2 \[78\]] content is a document or a well-formed external
-/// parsed entity: any elements, text and references, its document
-/// node's children what the content production makes.
+/// parsed entity. It may hold any elements, text and references, and its
+/// document node's children are what the content production makes.
 #[test]
 fn content_is_a_document_or_an_entity() {
     assert_eq!(content("", Whitespace::Preserve), "");
@@ -88,9 +89,9 @@ fn the_xml_declaration() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR2, GR3] [XML §2.11]
-/// line ends are line feeds: a carriage return and line feed, or a
-/// carriage return alone; of XML 1.1 also NEL, a carriage return and NEL,
-/// and the line separator, which XML 1.0 keeps as characters.
+/// line ends are line feeds. A line end is a carriage return and line
+/// feed, or a carriage return alone. Of XML 1.1 it is also NEL, a carriage
+/// return and NEL, or the line separator, which XML 1.0 keeps as characters.
 #[test]
 fn line_ends_are_normalized() {
     assert_eq!(doc("<a>1\r\n2\r3\n4</a>"), "<a>1\n2\n3\n4</>");
@@ -183,8 +184,8 @@ fn tags_match_and_end() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR9] [XML §3.1 WFC:
 /// Unique Att Spec, WFC: No < in Attribute Values, §3.3.3] an attribute
-/// is specified once; its value has no '<' and is normalized: white
-/// space a space, each reference its character.
+/// is specified once. Its value has no '<' and is normalized, each white
+/// space character to a space and each reference to its character.
 #[test]
 fn attribute_values() {
     assert_eq!(doc("<a x=' 1\t2\n' y=\"&#10;&lt;&quot;'\"/>"), "<a x=\" 1 2 \" y=\"\n<\"'\"></>");

@@ -23,7 +23,7 @@ impl GroupTable {
     ///
     /// # Errors
     ///
-    /// As a set function's `finish`: the error `finished` raises, of the
+    /// As a set function's `finish`, the error `finished` raises, of the
     /// first group that fails whatever its set function.
     pub(in crate::exec) fn into_batch(self) -> Result<(Batch, Vec<u64>)> {
         let rows = self.len();
@@ -42,7 +42,7 @@ impl GroupTable {
     ///
     /// # Errors
     ///
-    /// As the set function's `finish`; SQLCODE -910 of no such function.
+    /// As the set function's `finish`. SQLCODE -910 of no such function.
     pub(in crate::exec) fn results_of(&self, agg: usize) -> Result<Column> {
         self.states.get(agg).ok_or_else(|| broken("a set function a table does not compute"))?.results(self.len())
     }
@@ -80,7 +80,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: a batch of groups holds what their rows hold (RULES.md
+// Unit tests that a batch of groups holds what their rows hold (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

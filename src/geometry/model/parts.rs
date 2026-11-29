@@ -1,15 +1,16 @@
-//! \[DESIGN\] Walks over a geometry value's parts the model shares: each
-//! number of it, a curve's end points where its points give them, a ring's
-//! closure and a compound curve's contiguity [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §4.2.4, §7.10], and a NURBS curve's structure [§4.2.10].
+//! \[DESIGN\] Walks over a geometry value's parts that the model shares.
+//! They visit each number of a value, find a curve's end points where its
+//! points give them, and check a ring's closure and a compound curve's
+//! contiguity [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.4, §7.10] and a
+//! NURBS curve's structure [§4.2.10].
 
 use super::check::{MIN_RING, failed, invalid, limited};
 use super::{Body, Collection, Coords, Curve, Dims, Measures, Nurbs, Placement, Surface};
 use crate::error::{Result, SqlState};
 use crate::geometry::MAX_DEPTH;
 
-/// Applies `f` to every number of `body`: ordinates, placements, weights,
-/// knots and parameters. A body past `MAX_DEPTH` was refused by `check`
+/// Applies `f` to every number of `body`, its ordinates, placements,
+/// weights, knots and parameters. A body past `MAX_DEPTH` was refused by `check`
 /// before this runs, and its deeper parts are left as they are.
 pub(super) fn numbers_mut(body: &mut Body, f: &mut impl FnMut(&mut f64)) {
     body_numbers(body, f, 1);
@@ -98,10 +99,11 @@ fn surface_numbers(s: &mut Surface, f: &mut impl FnMut(&mut f64), depth: usize) 
 }
 
 /// [§4.2.4] A curve's start and end points, of the ordinates a point is
-/// compared by (`same_point`), where its points give them: a curve of
-/// points, a circle, which ends where it starts, and a compound curve of
-/// such curves at its ends. None of an empty curve, or one given by
-/// parameters, whose ends are computed (`geometry/curve`).
+/// compared by (`same_point`), where its points give them. They do for a
+/// curve of points, for a circle, which ends where it starts, and for a
+/// compound curve of such curves at its ends. None of an empty curve, or
+/// of one given by parameters, whose ends are computed
+/// (`crate::spatial::curves`).
 pub fn end_points(c: &Curve, dims: Dims) -> Option<(&[f64], &[f64])> {
     let stride = dims.stride();
     let mut at = c;
@@ -130,8 +132,9 @@ fn first_point(c: &Curve) -> Option<&Coords> {
     }
 }
 
-/// [§4.2.4] Whether two points are equal: of x, y and z, as a curve's end
-/// and the next one's start are, m not compared [§4.2.1.6 rule 3].
+/// [§4.2.4] Whether two points are equal in x, y and z, as a curve's end
+/// and the next one's start are compared. m is not compared [§4.2.1.6
+/// rule 3].
 pub fn same_point(a: &[f64], b: &[f64], dims: Dims) -> bool {
     let n = dims.planar();
     match (a.get(..n), b.get(..n)) {
@@ -209,13 +212,13 @@ pub(super) fn nurbs(n: &Nurbs, planar: usize) -> Result<()> {
     limited(n.points.len(), crate::geometry::MAX_PARTS)?;
     for p in &n.points {
         super::check::finite(&p.point)?;
-        super::check::finite(&p.weight.into_iter().collect::<Vec<_>>())?;
+        super::check::all_finite(p.weight)?;
     }
-    super::check::finite(&n.knots.iter().map(|k| k.value).collect::<Vec<_>>())
+    super::check::all_finite(n.knots.iter().map(|k| k.value))
 }
 
-/// [§5.1.67 `<letters>`] Whether `text` is of letters: simple Latin
-/// letters, digits, and the specials ( ) - _ . ' and space.
+/// [§5.1.67 `<letters>`] Whether `text` is of letters, which are simple
+/// Latin letters, digits, and the specials ( ) - _ . ' and space.
 pub(super) fn letters(text: &str) -> bool {
     /// The specials of `<special>`.
     const SPECIALS: &str = "()-_.' ";

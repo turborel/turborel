@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A database's backup history, kept durably (RULES.md
-//! D166): a block file of format version 1, `history` in the plug-in
-//! directory `turborel-backup`, kept as written, each entry
-//! (`backup/history.rs`) a block appended and synced. A file the file
-//! manager knows as durable, it goes with every export and backup. It is
+//! D166). It is a block file of format version 1, `history` in the plug-in
+//! directory `turborel-backup`, kept as written. Each entry
+//! (`backup/history.rs`) is a block appended and synced. The file manager
+//! knows it as durable, so it goes with every export and backup. It is
 //! read once, as it is first asked for, and again if the database is
 //! opened from another directory since.
 
@@ -56,9 +56,9 @@ fn open_history(st: &State, fs: &Arc<dyn FileSystem>, path: &Path) -> Result<His
     Ok(HistoryFile { file, entries, fs: Arc::clone(fs), path: path.to_path_buf() })
 }
 
-/// Runs `work` on the history of `st`, as `kept` holds it, opened first if it is not, or is
-/// of another directory; or gives `absent` if it is not and `make` is
-/// false and there is no file.
+/// Runs `work` on the history of `st`, as `kept` holds it. The history is
+/// opened first if it is not, or is of another directory. If it is not
+/// open, `make` is false and there is no file, it gives `absent`.
 fn with_history<T>(
     (st, kept): (&State, &Backups),
     (make, absent): (bool, T),
@@ -77,12 +77,12 @@ fn with_history<T>(
 }
 
 /// \[EXTENSION\] The entries of the history of `st`, as `kept` holds it,
-/// oldest first, none if it has none yet: what INFORMATION_SCHEMA shows
+/// oldest first, none if it has none yet. INFORMATION_SCHEMA shows them
 /// (RULES.md D166).
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if the file is damaged; -915 if it cannot be read.
+/// SQLCODE -916 if the file is damaged, -915 if it cannot be read.
 pub(crate) fn history_entries(st: &State, kept: &Backups) -> Result<Vec<Entry>> {
     with_history((st, kept), (false, Vec::new()), |h| Ok(h.entries.clone()))
 }
@@ -108,7 +108,7 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if the file is damaged; -915 if it cannot be read.
+    /// SQLCODE -916 if the file is damaged, -915 if it cannot be read.
     pub fn backup_history(&self) -> Result<Vec<Entry>> {
         history_entries(&*self.snapshot()?, self.backups())
     }

@@ -1,6 +1,7 @@
 //! The rows of a `<JSON table>` [ISO/IEC 9075-2:2023 §7.11], made one at
-//! a time as they are read: the rows of each `<JSON table primitive>`
-//! \[GR1\] joined laterally as the plan tree says [SR1k iii 2 to 6].
+//! a time as they are read. They are the rows of each `<JSON table
+//! primitive>` \[GR1\] joined laterally as the plan tree says [SR1k iii 2
+//! to 6].
 //!
 //! Each node of the plan is a `State` opened over the row its rows extend,
 //! `base`, which holds the null value in every column the node does not
@@ -20,11 +21,11 @@ use std::sync::Arc;
 
 use super::{JsonTable, PlanNode, TableErrorBehavior, column, has_text};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::json::query::json_input;
+use crate::json::query::{json_input, passed};
 use crate::json::{Item, Keys, is_exception};
 use crate::value::Value;
 
-/// A row of a JSON table: its values, and the warning a cast of one of
+/// A row of a JSON table, its values and the warning a cast of one of
 /// them raised, if any.
 pub type TableRow = (Vec<Value>, Option<SqlState>);
 
@@ -34,9 +35,6 @@ type Variables = Vec<(String, Vec<Item>)>;
 
 /// The Syntax Rule a context item's type breaks if it is no string.
 const CONTEXT_RULE: &str = "[ISO/IEC 9075-2:2023 §10.14 SR1] the context item of JSON_TABLE is a string";
-/// The Syntax Rule a FORMAT JSON argument's type breaks if it is no
-/// string.
-const ARGUMENT_RULE: &str = "[ISO/IEC 9075-2:2023 §10.12 SR6] an argument FORMAT JSON is a string";
 
 /// The rows of a JSON table of one context item, read one at a time
 /// (`Cursor::next`), of the `JsonTable` it was opened of.
@@ -50,10 +48,10 @@ pub struct Cursor {
 impl JsonTable {
     /// [§7.11 GR1] The rows of the JSON table of the context item
     /// `context` and the values `passing` of its PASSING arguments, in
-    /// order: none if `context` is the null value \[GR1a\]; else the rows
-    /// of its plan [§9.47] \[GR1d\], none in place of an exception
-    /// condition of a row pattern if its error behavior is EMPTY \[GR1e i
-    /// 2\].
+    /// order. There are none if `context` is the null value \[GR1a\]. Else
+    /// they are the rows of its plan [§9.47] \[GR1d\], none in place of an
+    /// exception condition of a row pattern if its error behavior is EMPTY
+    /// \[GR1e i 2\].
     ///
     /// # Errors
     ///
@@ -79,8 +77,13 @@ impl JsonTable {
     }
 
     /// [§9.47] The context item parsed and the PASSING arguments made
-    /// sequences; none if the context item is the null value.
+    /// sequences; none if the context item is the null value. The binder
+    /// gives one value for each PASSING argument, which is checked, so no
+    /// argument is dropped unread.
     fn start(&self, context: &Value, passing: &[Value]) -> Result<Option<(Item, Variables)>> {
+        if passing.len() != self.passing.len() {
+            return Err(broken());
+        }
         let Some(item) = json_input(context, CONTEXT_RULE, Keys::Any)? else { return Ok(None) };
         let mut variables = Vec::with_capacity(passing.len());
         for ((name, format_json), value) in self.passing.iter().zip(passing) {
@@ -94,16 +97,6 @@ impl JsonTable {
     fn swallows(&self, error: &SqlError) -> bool {
         self.on_error == TableErrorBehavior::Empty && is_exception(error)
     }
-}
-
-/// [§9.46 GR11b] The SQL/JSON sequence of a PASSING argument's `value`:
-/// of FORMAT JSON or the JSON type, the item it is, none of the null
-/// value; else the item its value is.
-fn passed(value: &Value, format_json: bool) -> Result<Vec<Item>> {
-    if !format_json && !matches!(value, Value::Json(_)) {
-        return Ok(vec![Item::of_value(value)?]);
-    }
-    Ok(json_input(value, ARGUMENT_RULE, Keys::Any)?.into_iter().collect())
 }
 
 impl Cursor {
@@ -150,8 +143,8 @@ enum State {
     Union(Box<Union>),
 }
 
-/// [§7.11 GR1e ii] The rows of a primitive: of each item of its row
-/// pattern's sequence left, `base` with its columns.
+/// [§7.11 GR1e ii] The rows of a primitive. Of each item of its row
+/// pattern's sequence left, a row is `base` with its columns.
 struct Items {
     primitive: usize,
     sequence: std::vec::IntoIter<Item>,
@@ -171,7 +164,7 @@ struct Parent {
     current: Option<(TableRow, State, bool)>,
 }
 
-/// [§7.11 SR1k iii 5] The product of siblings: each row of the first with
+/// [§7.11 SR1k iii 5] The product of siblings, each row of the first with
 /// each row of the product of the rest.
 struct Cross {
     left: State,
@@ -180,7 +173,7 @@ struct Cross {
     current: Option<State>,
 }
 
-/// [§7.11 SR1k iii 4] The union join of siblings: the rows of each in
+/// [§7.11 SR1k iii 4] The union join of siblings, the rows of each in
 /// turn, null extended.
 struct Union {
     current: State,
@@ -220,13 +213,13 @@ impl Opener<'_> {
     }
 
     /// [§7.11 GR1] The rows of primitive `p` of the context item
-    /// `context`: none of the null value \[GR1a\], nor in place of an
-    /// exception condition of its row pattern if the error behavior is
+    /// `context`. There are none of the null value \[GR1a\], nor in place of
+    /// an exception condition of its row pattern if the error behavior is
     /// EMPTY \[GR1e i 2\].
     fn items(self, p: usize, context: Option<&Item>, base: TableRow) -> Result<Option<Items>> {
         let primitive = self.table.primitives.get(p).ok_or_else(broken)?;
         let Some(context) = context else { return Ok(None) };
-        match primitive.path.evaluate(context, self.variables) {
+        match primitive.path.evaluate_checked(context, self.variables) {
             Ok(seq) => Ok(Some(Items { primitive: p, sequence: seq.into_iter(), ordinal: 0, base })),
             Err(e) => {
                 if self.table.swallows(&e) {
@@ -239,9 +232,10 @@ impl Opener<'_> {
     }
 
     /// [§7.11 GR1e ii 4] The child `child` of a row of its parent made of
-    /// `item`, the chaining column's value: the item, or, if it has no
-    /// JSON text \[§9.43 GR2a ii\], the null value, of which the child has
-    /// no rows, or its exception condition if the error behavior is ERROR.
+    /// `item`, the chaining column's value. That value is the item, or, if
+    /// it has no JSON text \[§9.43 GR2a ii\], the null value, of which the
+    /// child has no rows. It is the item's exception condition instead if
+    /// the error behavior is ERROR.
     fn chained(self, child: usize, item: Item, base: TableRow) -> Result<State> {
         if has_text(&item) {
             return self.open(child, Some(Arc::new(item)), base);
@@ -304,8 +298,8 @@ impl Parent {
                     Some(Err(e)) => return Some(Err(e)),
                     None => {}
                 }
-                // [SR1k iii 2] LEFT OUTER JOIN ON 0=0: the parent's row,
-                // null extended, if its child gave none.
+                // [SR1k iii 2] LEFT OUTER JOIN ON 0=0 keeps the parent's
+                // row, null extended, if its child gave none.
                 if let Some((row, _, false)) = self.current.take()
                     && !self.inner
                 {
@@ -364,5 +358,8 @@ impl Union {
 
 /// \[DESIGN\] A broken invariant of a JSON table the binder made.
 fn broken() -> SqlError {
-    SqlError::new(Code::Api, "[DESIGN] a JSON table's plan names a node or a primitive it does not have")
+    SqlError::new(
+        Code::Api,
+        "[DESIGN] a JSON table's plan names a node or a primitive it does not have, or it is given other than one value for each argument",
+    )
 }

@@ -1,4 +1,4 @@
-//! XMLCAST [ISO/IEC 9075-14:2006 draft §6.6]: SQL values to XML types by
+//! XMLCAST [ISO/IEC 9075-14:2006 draft §6.6]. SQL values to XML types by
 //! the mapping of §9.8, XML values to SQL types through XQuery's atomic
 //! values, and XML values to XML types as CAST takes them.
 
@@ -39,7 +39,7 @@ fn failure(a: &Session, expression: &str) -> SqlState {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR3a to GR3c, §9.8 GR9] an
-/// SQL value to XML(CONTENT): a document node of the text its lexical
+/// SQL value to XML(CONTENT). A document node of the text its lexical
 /// form parses to, characters `&`, `<`, `>` mapped to references; a
 /// number as CAST writes it, a truth value in lower case, a datetime with
 /// T between date and time, an interval as a duration, a binary string
@@ -71,7 +71,7 @@ fn sql_values_to_content_6_6() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR3d, §9.5 GR8] an SQL value
-/// to XML(SEQUENCE): one atomic value, of the XML Schema type its SQL type
+/// to XML(SEQUENCE). One atomic value, of the XML Schema type its SQL type
 /// maps to, in canonical form.
 #[test]
 fn sql_values_to_sequences_6_6() {
@@ -97,7 +97,7 @@ fn sql_values_to_sequences_6_6() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4b to GR4l] an XML value
-/// to an SQL type: its one atomic value, its document node's children
+/// to an SQL type is its one atomic value, its document node's children
 /// atomized, cast as the XML Schema type the SQL type maps to, whitespace
 /// collapsed, then CAST to the SQL type; none, the null value.
 #[test]
@@ -130,7 +130,7 @@ fn xml_values_to_sql_6_6() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j, GR4k, GR4l] XML
-/// values that cast to no SQL value: not of the XML Schema type's lexical
+/// values that cast to no SQL value are those not of the XML Schema type's lexical
 /// forms, or of more than one atomic value, XQuery error 10000; INF to a
 /// number, 22003; a year before 0001 in UTC, 22007; a value the facets
 /// take that CAST to the SQL type does not, CAST's 22003.
@@ -157,7 +157,7 @@ fn xml_values_that_cast_to_none_6_6() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4e, GR4j, §9.5 GR8a to
 /// GR8l] [XQueryFO §17.1.1, §17.4] an XML value is cast as the type §9.5
 /// maps the SQL type to, restricted by its facets, so a value they refuse
-/// is an XQuery error, SQLSTATE 10000: a CHARACTER's length, a CHARACTER
+/// is an XQuery error, SQLSTATE 10000, of a CHARACTER's length, a CHARACTER
 /// VARYING's and a binary string's maxLength, a NUMERIC's digits, an
 /// INTEGER's bounds; an interval's pattern, of its leading precision's
 /// digits, of seconds too, and two of each field after, the seconds of no
@@ -193,11 +193,11 @@ fn xml_values_cast_by_the_facets_6_6() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j, §9.5 GR8h to GR8k,
-/// §9.8 GR9f, GR9g] [DESIGN] RULES.md D106: implementation-defined, a time
+/// §9.8 GR9f, GR9g] [DESIGN] RULES.md D106. Implementation-defined, a time
 /// or timestamp is checked against the pattern of TIME(p) or TIMESTAMP(p)
 /// written with p digits of fraction, zeros padding it, after its
 /// adjustment to UTC of a type without time zone, its time zone written
-/// ±hh:mm of one with: so each value of the type is taken, zeros ending
+/// ±hh:mm of one with. So each value of the type is taken, zeros ending
 /// its text not counted; a value of more digits of fraction, or of no
 /// time zone for a type WITH TIME ZONE, is SQLSTATE 10000.
 #[test]
@@ -263,7 +263,7 @@ fn xmlcast_takes_what_it_maps_6_6() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 SR10b i, GR3c, GR3d ii,
 /// §9.8 GR1a, GR9j] XMLCAST of a value of a distinct type whose source is
-/// a collection type, which SR10b i does not refuse, to XML(CONTENT): its
+/// a collection type, which SR10b i does not refuse, to XML(CONTENT). Its
 /// source's mapping, an element of each element, a null one nilled; to
 /// XML(SEQUENCE), SQLCODE -900, as §9.5 maps no collection to an atomic
 /// type; of a collection type itself, SQLCODE -103.

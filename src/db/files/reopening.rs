@@ -1,7 +1,7 @@
 //! \[DESIGN\] What a database's state keeps of its directory as it is
-//! opened (RULES.md D25, D56): its spill files' and plug-ins' places, the
-//! log of older row versions begun anew, and its tables and indexes
-//! reopened by their locators.
+//! opened (RULES.md D25, D56). It keeps its spill files' and plug-ins'
+//! places, begins the log of older row versions anew, and reopens its
+//! tables and indexes by their locators.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -29,14 +29,16 @@ impl State {
     }
 
     /// Keeps its plug-ins' own files at `place` from now on, in its
-    /// `plugins/`, their shadowed directories recovered (RULES.md D56):
-    /// once its files' formats are known, before its tables are opened.
+    /// `plugins/`, their shadowed directories recovered (RULES.md D56).
+    /// This runs once its files' formats are known, before its tables open.
     pub(super) fn keep_plugins_in(&self, place: &Place<'_>) -> Result<()> {
         self.plugins.set_place(Arc::clone(place.fs), place.path(PLUGINS), Arc::clone(&place.layout.formats.hash))
     }
 
-    /// The storage of the table `desc` in `engine`: reopened by its locator
-    /// while the database is reopened and the engine can, else new.
+    /// The storage of the table `desc` in `engine`. It is reopened by its
+    /// locator while the database is reopened and the engine can, else new.
+    /// A new one is refused in a replicated database if it keeps state
+    /// elsewhere (SQLCODE -900, RULES.md D57).
     pub(in crate::db) fn table_storage(&mut self, engine: &dyn StorageEngine, desc: &TableDesc) -> Result<Arc<dyn TableStorage>> {
         if let Some(reopening) = self.reopening.as_mut() {
             let found = reopening.tables.get(&(desc.name.clone(), desc.generation));
@@ -46,7 +48,9 @@ impl State {
             }
             reopening.made.push(desc.name.clone());
         }
-        Ok(Arc::from(engine.create_table(desc)?))
+        let storage: Arc<dyn TableStorage> = Arc::from(engine.create_table(desc)?);
+        self.refuse_made_elsewhere(desc, &*storage)?;
+        Ok(storage)
     }
 
     /// Whether the database is being opened from its files, index `name`
@@ -60,10 +64,10 @@ impl State {
     }
 
     /// The structure of index `index` of `method` on columns of `types`,
-    /// of table `table` as of its generation: reopened by its locator
-    /// while the database is reopened and the method can, else new; and
-    /// whether it holds its entries, which a new one does not, unless it
-    /// is built once the database is reopened.
+    /// of table `table` as of its generation. It is reopened by its locator
+    /// while the database is reopened and the method can, else new. With it
+    /// comes whether it holds its entries. A new one does not, unless it is
+    /// built once the database is reopened.
     pub(in crate::db) fn index_structure(
         &mut self,
         method: &dyn IndexMethod,
@@ -86,8 +90,8 @@ impl State {
     }
 }
 
-/// The log of older row versions at `place`, begun anew: the segments a
-/// run before left removed, as no reader of it is left.
+/// The log of older row versions at `place`, begun anew. The segments a
+/// run before left are removed, as no reader of them is left.
 ///
 /// # Errors
 ///
@@ -108,7 +112,7 @@ pub(super) fn undo_log(place: &Place<'_>) -> Result<Arc<dyn Log>> {
 const GROUPS: &str = "groups";
 
 /// \[DESIGN\] Where the database's loads write their groups (RULES.md
-/// D1146): its `groups` directory, not shadowed.
+/// D1146). That is its `groups` directory, not shadowed.
 ///
 /// # Errors
 ///

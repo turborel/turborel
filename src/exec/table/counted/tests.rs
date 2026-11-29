@@ -40,12 +40,12 @@ fn first(keys: &[(Option<i128>, Option<i128>)]) -> GroupTable {
     table
 }
 
-/// Verifies: [DESIGN] (RULES.md D1391) of a table's groups, COUNT(*) is
-/// how many it holds and COUNT of a grouping column how many are not
-/// null in it, a column of nulls alone giving 0, beside each other in one
-/// group numbered by the first group's first row; of no group no group
-/// is made; and another set function, an argument past the grouping
-/// columns or an expression's is left to the rows, nothing made.
+/// Verifies: [DESIGN] (RULES.md D1391) Of a table's groups, COUNT(*) is how many
+/// it holds and COUNT of a grouping column how many are not null in it, a column
+/// of nulls alone giving 0, beside each other in one group numbered by the first
+/// group's first row; of no group no group is made; and another set function, an
+/// argument past the grouping columns or an expression's is left to the rows,
+/// nothing made.
 #[test]
 fn counts_of_a_table_s_groups_are_those_of_their_rows() {
     let seed = Seed::fixed(3);

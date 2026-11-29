@@ -1,11 +1,8 @@
 //! \[DESIGN\] A write made under the one latch its leaf is read under
 //! (RULES.md D852). A writer owns its leaf (`disk/buffer/owned.rs`), so no
 //! other writer changes it between the writer's read and its write. The
-//! read took the leaf's latch shared, searched it, copied out the value
-//! found and let the latch go, and the write then took the latch again,
-//! exclusively, and parsed the node again. The leaf is now latched once,
-//! exclusively: it is searched, the value found is compared where it lies,
-//! and the change is made, all under that latch.
+//! leaf is latched once, exclusively. It is searched, the value found is
+//! compared where it lies, and the change is made, all under that latch.
 //!
 //! A leaf that no longer covers the key, split or taken out since its
 //! page was found, is left as it is, and the writer moves right from it
@@ -13,8 +10,8 @@
 //!
 //! A change that asks its caller what to do with the value found
 //! (`BLinkTree::update_alone`), and a delete, are made the same way
-//! (RULES.md D856): the caller is shown the value where it lies, under
-//! the latch, and copies none.
+//! (RULES.md D856). The caller is shown the value where it lies, under the
+//! latch, and copies none.
 
 use super::node::{self, Node};
 use super::write::Mode;
@@ -24,7 +21,7 @@ use crate::error::Result;
 
 /// What a write found in the node it looked in.
 enum Sought {
-    /// Nothing: the node does not cover the key, which is to its right.
+    /// Nothing, as the node does not cover the key, which is to its right.
     Elsewhere,
     /// An entry the write's mode refuses, or none where it needs one.
     Refused,
@@ -35,13 +32,14 @@ enum Sought {
 
 /// What a write did in the node it owns.
 pub(super) enum Here {
-    /// Nothing: the node does not cover the key, which is to its right.
+    /// Nothing, as the node does not cover the key, which is to its right.
     Elsewhere,
-    /// Nothing: the key was present for an insert, absent for a replace,
+    /// Nothing, as the key was present for an insert, absent for a replace,
     /// or its value not the one expected.
     Refused,
-    /// The change: the value a `Mode::Replace` replaced, whether an insert
-    /// went past the end of the rightmost leaf, and the splits to post.
+    /// The change made. It holds the value a `Mode::Replace` replaced,
+    /// whether an insert went past the end of the rightmost leaf, and the
+    /// splits to post.
     Done(Option<Vec<u8>>, bool, Vec<Split>),
 }
 
@@ -66,11 +64,11 @@ fn sought(node: &Node<'_>, key: &[u8], mode: Mode<'_>) -> Result<Sought> {
 }
 
 impl BLinkTree {
-    /// `change`, of node `held` latched for writing as `page`: made in
-    /// place if the node then fits its page, else not made, and the node's
-    /// content given to split with the change (`split`). A value replaced
-    /// by a longer one with room for it is written in place
-    /// (`node::lengthen`, RULES.md D864).
+    /// Makes `slot`'s change to node `held`, latched for writing as `page`,
+    /// in place if the node then fits its page. Otherwise it makes no
+    /// change and returns the node's content, to split with the change
+    /// (`split`). A value replaced by a longer one with room for it is
+    /// written in place (`node::lengthen`, RULES.md D864).
     pub(super) fn change_latched(
         &self,
         held: &NodeLock<'_>,
@@ -85,8 +83,8 @@ impl BLinkTree {
             }
             return Ok(None);
         };
-        // Garbage is reclaimed only once it is worth a node built
-        // again (`room.rs`); short of that a node with no room splits.
+        // Garbage is reclaimed only once it is worth building the node
+        // again (`room.rs`). Short of that a node with no room splits.
         let past = page.len().saturating_add(room.stored) > self.capacity;
         let in_place = room.after <= self.capacity && (room.reclaim || !past);
         let fits =
@@ -111,8 +109,8 @@ impl BLinkTree {
         Ok(None)
     }
 
-    /// The node covering `key`, latched for writing: `held`, or the node
-    /// reached by moving right from it while it does not cover `key`,
+    /// The node covering `key`, latched for writing. It is `held`, or the
+    /// node reached by moving right from it while it does not cover `key`,
     /// which `held` then is (§5, move.right).
     pub(super) fn latched_covering<'a>(&'a self, within: Within<'_>, held: &mut NodeLock<'a>, key: &[u8]) -> Result<PageMut<'a>> {
         loop {
@@ -127,8 +125,8 @@ impl BLinkTree {
     }
 
     /// Writes `key` with `value` as `mode` says into the node `held`, if
-    /// it covers `key`: searched and changed under one latch, split if the
-    /// change does not fit.
+    /// it covers `key`. The node is searched and changed under one latch,
+    /// and split if the change does not fit.
     pub(super) fn write_here(&self, held: &NodeLock<'_>, (key, value): (&[u8], &[u8]), mode: Mode<'_>) -> Result<Here> {
         let (copy, slot, old, past_the_end) = {
             let mut page = self.pool.write_owned(held)?;

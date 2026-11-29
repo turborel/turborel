@@ -17,16 +17,16 @@ END CONNECTION: end a connection of the server *(extension)*
 ## DESCRIPTION
 
 END CONNECTION ends the connection of the `<connection identifier>`,
-its ID in INFORMATION_SCHEMA.CONNECTIONS: the statement it runs, if any,
-is cancelled, then the connection is closed and its session rolled
+its ID in INFORMATION_SCHEMA.CONNECTIONS. The statement it runs, if any,
+is cancelled. Then the connection is closed and its session rolled
 back, as one lost is. Its client is told:
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): the server's operator ended the connection
 ```
 
-It returns at once: the connection ends as soon as what it runs stops.
-It changes no definition and is not logged: it may run in a
+It returns at once, and the connection ends as soon as what it runs
+stops. It changes no definition and is not logged, so it may run in a
 transaction, which goes on. A session that ends its own connection is
 ended so too.
 
@@ -46,7 +46,7 @@ The database's owner alone.
 | 42000 | -104 | Its user is not the database's owner |
 | 08003 | -919 | No connection of that ID is served |
 
-The connection running END CONNECTION is not lost by an 08003: the
+The connection running END CONNECTION is not lost by an 08003, as the
 connection it names is another.
 
 ## EXAMPLES

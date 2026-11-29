@@ -1,6 +1,6 @@
 //! Mutations of topology-networks and shortest paths (RULES.md R-TEST-9).
-//! None of them can make a search run without end: each search pushes a
-//! node only on a strict decrease and walks simple paths only.
+//! None of them can make a search run without end, because each search
+//! pushes a node only on a strict decrease and walks simple paths only.
 
 use super::{Mutation, Package};
 
@@ -182,8 +182,8 @@ pub const SPATIAL_NETWORK: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a network the user may not read is taken to be no network",
         file: "src/spatial/network/sql.rs",
-        original: "fault(\"§12.3 Description 2c\", SqlState::SPATIAL_NETWORK_PRIVILEGE_DENIED, &e.msg)",
-        replacement: "fault(\"§12.3 Description 2c\", SqlState::SPATIAL_INVALID_NETWORK_NAME, &e.msg)",
+        original: "fault(&format!(\"{rule} 2c\"), SqlState::SPATIAL_NETWORK_PRIVILEGE_DENIED, &e.msg)",
+        replacement: "fault(&format!(\"{rule} 2c\"), SqlState::SPATIAL_INVALID_NETWORK_NAME, &e.msg)",
         integration: &["spatial_network::privileges_of_a_network"],
         unit: &[],
     },

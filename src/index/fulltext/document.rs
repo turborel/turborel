@@ -1,21 +1,22 @@
-//! \[DESIGN\] A document as the full-text index reads it (RULES.md D86):
-//! its characters, from a character string or a character large object,
-//! read as they are taken; the terms its words are kept under; and its
-//! hash, the projection of the key an entry is counted under (D85).
+//! \[DESIGN\] A document as the full-text index reads it (RULES.md D86).
+//! This module reads its characters, from a character string or a
+//! character large object, as they are taken. It gives the terms its words
+//! are kept under, and its hash, the projection of the key an entry is
+//! counted under (D85).
 //!
 //! A FullText value's document is read in its own language, a character
 //! string's in the index's (`crate::fulltext::value::document`).
 //!
 //! The hash is of the document's language and its tokens, each word with
-//! its places and whether it is a stop word, not of its characters, so
-//! one text in two languages hashes apart: two documents whose
-//! tokens are alike have the same postings, so versions of a row that
-//! differ only in what the tokenizer drops, as trailing spaces, or case
-//! once words are normalized, are one document and project alike, as
-//! equal keys must [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §4.5]. Hashing
-//! is XXH3-128 (`hash/xxhash.rs`), chained over blocks so a
-//! document of any length is never held whole: stable across runs and
-//! platforms, as the tree keeps it.
+//! its places and whether it is a stop word, not of its characters. So one
+//! text in two languages hashes apart. Two documents whose tokens are
+//! alike have the same postings. So versions of a row that differ only in
+//! what the tokenizer drops, such as trailing spaces, or in case once
+//! words are normalized, are one document and project alike, as equal
+//! keys must [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §4.5]. Hashing is
+//! XXH3-128 (`hash/xxhash.rs`), chained over blocks so a document of any
+//! length is never held whole. It is stable across runs and platforms,
+//! because the tree keeps it.
 
 use std::sync::Arc;
 
@@ -28,8 +29,8 @@ use crate::index::{Key, KeyProjection};
 use crate::value::lob::{LobChars, LobKind};
 use crate::value::{Binary, Value};
 
-/// \[DESIGN\] The seed of the document hash: fixed, so the hash is the
-/// same in every run. Its bytes spell "FTX1".
+/// \[DESIGN\] The seed of the document hash. It is fixed, so the hash is
+/// the same in every run. Its bytes spell "FTX1".
 const HASH_SEED: u64 = 0x4654_5831;
 /// \[DESIGN\] The bytes of tokens hashed into one block of the chain.
 const HASH_BLOCK: usize = 4_096;
@@ -64,7 +65,7 @@ fn not_text() -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is not a character string; a large object's read
+/// SQLCODE -910 if it is not a character string; a large object's read
 /// errors.
 pub(crate) fn chars_of(value: &Value) -> Result<Option<DocChars<'_>>> {
     if value.is_null() {
@@ -84,7 +85,7 @@ pub(crate) fn chars_of(value: &Value) -> Result<Option<DocChars<'_>>> {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if the key is not of one value.
+/// SQLCODE -910 if the key is not of one value.
 pub(super) fn single(key: &Key) -> Result<&Value> {
     match key.0.as_slice() {
         [value] => Ok(value),
@@ -92,9 +93,9 @@ pub(super) fn single(key: &Key) -> Result<&Value> {
     }
 }
 
-/// The bytes of `word` a term keeps: up to the first U+0000, which a key
-/// uses to end it (`keys.rs`), and at most `most` bytes, cut where a
-/// character begins. A longer word shares its term with every word
+/// The bytes of `word` a term keeps. They run up to the first U+0000,
+/// which a key uses to end it (`keys.rs`), and to at most `most` bytes,
+/// cut where a character begins. A longer word shares its term with every word
 /// beginning alike, so a search for it finds them too, as candidates the
 /// function's check rejects (RULES.md D34).
 pub(super) fn term_of(word: &str, most: usize) -> &[u8] {
@@ -127,7 +128,7 @@ impl Hasher {
         Hasher { buffer }
     }
 
-    /// Adds `token`: its word, its places and whether it is a stop word.
+    /// Adds `token`, as its word, its places and whether it is a stop word.
     pub fn add(&mut self, token: &Token) {
         let word = token.word.as_bytes();
         self.buffer.extend_from_slice(&u32::try_from(word.len()).unwrap_or(u32::MAX).to_le_bytes());
@@ -160,8 +161,8 @@ fn digest(bytes: &[u8]) -> DocHash {
 }
 
 /// The tokens of the document `value` read as `reading` says, and the
-/// language they are read in: a FullText value's own, else the index's;
-/// none if it is null.
+/// language they are read in, a FullText value's own, else the index's.
+/// None if it is null.
 ///
 /// # Errors
 ///
@@ -172,8 +173,8 @@ pub(super) fn tokens_of<'v>(value: &'v Value, reading: &Reading) -> Result<Optio
     Ok(Some((language, tokenize_with(document.chars, language, &reading.stop))))
 }
 
-/// The language the document `value` is read in as `reading` says: a
-/// FullText value's own, else the index's; none if it is null.
+/// The language the document `value` is read in as `reading` says, a
+/// FullText value's own, else the index's. None if it is null.
 ///
 /// # Errors
 ///
@@ -202,13 +203,13 @@ pub(super) fn hash_key(hash: &DocHash) -> Key {
     Key(vec![Value::Binary(Binary::of(hash))])
 }
 
-/// The hash a key names: of its document, or the hash itself if the key
-/// is one already projected (`hash_key`), a binary string, which no
-/// document is; none for a null document.
+/// The hash a key names. It is the hash of its document, or the hash
+/// itself if the key is one already projected (`hash_key`), a binary
+/// string, which no document is. None for a null document.
 ///
 /// # Errors
 ///
-/// As `hash_of`; SQLCODE -900 if the key is not of one value.
+/// As `hash_of`; SQLCODE -910 if the key is not of one value.
 pub(super) fn hash_in(key: &Key, reading: &Reading) -> Result<Option<DocHash>> {
     let value = single(key)?;
     if let Value::Binary(hash) = value {
@@ -217,7 +218,7 @@ pub(super) fn hash_in(key: &Key, reading: &Reading) -> Result<Option<DocHash>> {
     hash_of(value, reading)
 }
 
-/// How an index reads its documents: in its language, its stop words
+/// How an index reads its documents, in its language, its stop words
 /// marked by its set (`FULLTEXT.STOP_WORDS`). Both are fixed for the
 /// index's life, as its postings and hashes depend on them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,17 +235,17 @@ impl Reading {
         self.stop.contains(self.language, word)
     }
 
-    /// Whether the normalized word `word` may go unposted: a stop word of
-    /// a document in one of `languages`, those of the index's documents,
-    /// as a FullText value names its own.
+    /// Whether the normalized word `word` may go unposted, as a stop word
+    /// of a document in one of `languages`. They are the languages of the
+    /// index's documents, as a FullText value names its own.
     pub fn may_stop(&self, word: &str, languages: Languages) -> bool {
         languages.iter().any(|language| self.stop.contains(language, word))
     }
 }
 
 /// \[DESIGN\] The projection of an index's keys to its documents' hashes
-/// (D85): fixed for the index's life by how it reads its documents, so a
-/// reader rechecks a fetched row by projecting its document alike. A null
+/// (D85). It is fixed for the index's life by how it reads its documents,
+/// so a reader rechecks a fetched row by projecting its document alike. A null
 /// document projects to null.
 pub(super) struct Projection {
     /// How the index reads its documents.

@@ -42,12 +42,12 @@ use crate::kernels::Kernels;
 use crate::kernels::portable::skip::{ByteSet, Stops};
 use crate::value::like::machine::{Machine, OCTETS, START};
 
-/// The places of a state's row: each code, then each quoted octet.
+/// The places of a state's row, each code and then each quoted octet.
 const ROW: usize = 2 * OCTETS;
 
 /// \[DESIGN\] (RULES.md D1251) A pattern's machine as a table of
-/// symbols steps it: the state after each state and code, and after
-/// each state and quoted octet.
+/// symbols steps it. It holds the state after each state and code, and
+/// after each state and quoted octet.
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::engine::columns) struct Steps {
     /// Each state's row.
@@ -64,8 +64,8 @@ pub(in crate::engine::columns) struct Steps {
 }
 
 /// \[DESIGN\] (RULES.md D1359) The codes of `row`, the row of `state`,
-/// and its quoted octets, that change the state: of a row not there,
-/// every one.
+/// and its quoted octets, that change the state. Of a row not there, it
+/// is every one.
 fn stops(row: Option<&[u8; ROW]>, state: u8) -> Stops {
     let leaves = |at: usize| row.and_then(|row| row.get(at)).is_none_or(|&next| next != state);
     let quoted = |octet: u8| usize::from(octet) | OCTETS;
@@ -80,7 +80,7 @@ impl Symbols {
         Some(octets.iter().fold(state, |at, &octet| machine.step(at, octet)))
     }
 
-    /// \[DESIGN\] (RULES.md D1251) `machine` as this table steps it:
+    /// \[DESIGN\] (RULES.md D1251) `machine` as this table steps it. It is
     /// made once a pattern and a table, of two octets a state for each
     /// value of an octet, 130,560 octets at most (`MOST_STATES`).
     pub(in crate::engine::columns) fn steps(&self, machine: &Machine) -> Steps {
@@ -116,7 +116,7 @@ impl Steps {
     }
 
     /// [X3.135-1986 §5.14 GR5] Whether the text the first `len` of
-    /// `codes` encode matches the pattern: none if a code is of no symbol,
+    /// `codes` encode matches the pattern. None if a code is of no symbol,
     /// or they end in an escape, before the text is known to match or
     /// not. \[DESIGN\] (RULES.md D1359) Each run of the start is skipped
     /// by `skipper`'s kernels, if given, which read the codes after the
@@ -158,58 +158,32 @@ impl Steps {
 /// \[DESIGN\] (RULES.md D1251, D1342) The tables of steps of a scan's
 /// LIKEs, each kept with the table of symbols it was made of. A group's
 /// chunks of a column are coded by one table, so a LIKE's steps are made
-/// once a group and found again by its chunks' table being the same: the
-/// group's own, held here so that it is told by where it lies and no
-/// other can take its place while the steps are kept, or, of chunks that
-/// each hold a table, one equal to the last read, symbol for symbol.
+/// once a group and found again by its chunks' table being the same. The
+/// group's table is held here, so it is told by where it lies and no
+/// other can take its place while the steps are kept.
 #[derive(Debug, Default)]
 pub(in crate::engine::columns) struct Stepped {
     /// Of each LIKE, by its conjunct's place in the scan's condition,
     /// the table of symbols last read and its steps.
-    held: Vec<(usize, Of, Steps)>,
+    held: Vec<(usize, Arc<Symbols>, Steps)>,
     /// How many tables of steps were made, as a test counts them.
     #[cfg(test)]
     pub(in crate::engine::columns) made: usize,
 }
 
-/// The table of symbols steps were made of: a group's, or a copy of
-/// one a chunk holds in itself.
-#[derive(Debug)]
-enum Of {
-    Group(Arc<Symbols>),
-    Own(Box<Symbols>),
-}
-
-impl Of {
-    /// Whether it is the table `texts` are coded by: of a group's, the
-    /// very one; of a chunk's own, one of the same symbols.
-    fn is(&self, texts: &Coded<'_>) -> bool {
-        match (self, texts.shared()) {
-            (Of::Group(held), Some(shared)) => Arc::ptr_eq(held, shared),
-            (Of::Own(held), None) => **held == *texts.symbols(),
-            (Of::Group(_), None) | (Of::Own(_), Some(_)) => false,
-        }
-    }
-
-    /// The table `texts` are coded by, to be held.
-    fn held(texts: &Coded<'_>) -> Of {
-        texts.shared().map_or_else(|| Of::Own(Box::new(*texts.symbols())), |shared| Of::Group(Arc::clone(shared)))
-    }
-}
-
 impl Stepped {
     /// The steps of `machine`, the LIKE at place `at` of a scan's
-    /// condition, by the table `texts` are coded by: those held, if made
-    /// of the same table, else made and held in their place.
+    /// condition, by the table `texts` are coded by. They are those held,
+    /// if made of the same table, else made and held in their place.
     pub(in crate::engine::columns) fn of(&mut self, at: usize, texts: &Coded<'_>, machine: &Machine) -> Option<&Steps> {
         let found = self.held.iter().position(|(place, ..)| *place == at);
-        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, of, _)| of.is(texts));
+        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, held, _)| Arc::ptr_eq(held, texts.shared()));
         if !same {
             #[cfg(test)]
             {
                 self.made = self.made.saturating_add(1);
             }
-            let made = (at, Of::held(texts), texts.symbols().steps(machine));
+            let made = (at, Arc::clone(texts.shared()), texts.symbols().steps(machine));
             match found.and_then(|n| self.held.get_mut(n)) {
                 Some(slot) => *slot = made,
                 None => self.held.push(made),
@@ -220,7 +194,7 @@ impl Stepped {
     }
 }
 
-// Unit tests: the steps against the pattern's own matching of the text
+// Unit tests of the steps against the pattern's own matching of the text
 // decoded (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

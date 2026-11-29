@@ -4,7 +4,7 @@
 //! groups are split among the partitions by their values of the second's
 //! columns alone, so each partition holds every group of the first that a
 //! group of the second takes, and the thread finishing a partition makes
-//! the second's groups of it too: its groups of the first, in the order
+//! the second's groups of it too. Its groups of the first, in the order
 //! of their first rows, are grouped again as the serial grouping groups
 //! its input, each set function taking its values in that order. A group
 //! of the second is numbered by its first group of the first, the first
@@ -25,7 +25,7 @@
 //!
 //! \[DESIGN\] (RULES.md D1219) A second grouping by no column whose set
 //! functions are COUNT alone, as COUNT(DISTINCT) of no GROUP BY is made,
-//! crosses the partitions too: its one group takes groups of every
+//! crosses the partitions too. Its one group takes groups of every
 //! partition, each partition's thread counts its own, and the statement's
 //! thread merges the counts, one group even of no rows. With no
 //! projection between the two, a partition's groups of the first are
@@ -56,8 +56,8 @@ use crate::physical::{NodeCount, Plan, first_level};
 use crate::storage::Row;
 use crossing::{Crossing, Merged};
 
-/// The second grouping of a pair: what it groups the first's groups by
-/// and computes, and, of an analyzed plan, the count of the first's.
+/// The second grouping of a pair. It holds what it groups the first's
+/// groups by and computes, and, of an analyzed plan, the count of the first's.
 pub(super) struct Outer {
     pub(super) spec: Spec,
     pub(super) count: Option<Arc<NodeCount>>,
@@ -67,12 +67,12 @@ pub(super) struct Outer {
     projected: Vec<Arc<NodeCount>>,
     /// \[DESIGN\] (RULES.md D1133) Of one that crosses the first's
     /// partitions, the projections between the two, the nearest the first
-    /// last; its partitions' groups, each with its first and its states
-    /// written; and whether a projection failed in one.
+    /// last, its partitions' groups, each with its first and its states
+    /// written, and whether a projection failed in one.
     crossing: Option<Crossing>,
     /// \[DESIGN\] (RULES.md D1123, D1219) What it reads of the first's
-    /// groups given as a batch, if it reads them so (`second.rs`): of one
-    /// with no projection between the two, each set function as a
+    /// groups given as a batch, if it reads them so (`second.rs`). Of one
+    /// with no projection between the two, that is each set function as a
     /// grouping by batch takes it.
     pub(super) read: Option<Read>,
     /// \[DESIGN\] (RULES.md D1324) The side its plain set functions are
@@ -114,8 +114,8 @@ impl Outer {
     }
 
     /// The lanes of the first grouping's keys its partitions are split
-    /// by: the second's grouping columns, each a grouping column of the
-    /// first, its row's grouping values first.
+    /// by. They are the second's grouping columns, each a grouping column
+    /// of the first, its row's grouping values first.
     pub(super) fn lanes(&self) -> &[usize] {
         if self.crossing.is_some() { &[] } else { &self.spec.groups }
     }
@@ -128,7 +128,7 @@ impl Outer {
 
     /// [X3.135-1986 §5.22 GR2] The groups of `firsts`, a partition's
     /// groups of the first grouping in the order of their first rows,
-    /// each with its number: each group of the second finished, numbered
+    /// each with its number. Each group of the second is finished, numbered
     /// by its first, in that order.
     ///
     /// # Errors
@@ -162,21 +162,21 @@ impl Outer {
     }
 
     /// \[EXTENSION\] (RULES.md D378, D1116) Counts `firsts` groups of the
-    /// first grouping, of an analyzed plan: the first's count and that of
-    /// each projection between the two.
+    /// first grouping, of an analyzed plan. It adds to the first's count and
+    /// to that of each projection between the two.
     fn counted(&self, firsts: usize) {
         for count in self.count.iter().chain(&self.projected) {
             count.stepped(u64::try_from(firsts).unwrap_or(u64::MAX));
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1123) Whether it groups `first`, a
-    /// partition's groups of the first grouping, in the executor's table
-    /// (`regrouped_table`): it reads them as a batch, and they are in the
-    /// order of their first rows, the order its set functions take them
-    /// in. Of a pair with a side it always does, as the first's groups
-    /// hold no part a row could give, and puts them in that order itself
-    /// (RULES.md D1324).
+    /// \[DESIGN\] (RULES.md D1123) Whether it groups `first`, a partition's
+    /// groups of the first grouping, in the executor's table
+    /// (`regrouped_table`). It does if it reads them as a batch, and they are
+    /// in the order of their first rows, the order its set functions take them
+    /// in. Of a pair with a side it always does, as the first's groups hold no
+    /// part a row could give, and puts them in that order itself (RULES.md
+    /// D1324).
     pub(super) fn tabled(&self, first: &GroupTable) -> bool {
         self.read.is_some() && (self.side.is_some() || first.in_order())
     }
@@ -190,13 +190,13 @@ impl Outer {
         self.read.is_some() && self.crossing.is_none()
     }
 
-    /// \[DESIGN\] (RULES.md D1326) Whether a partition's groups of the
-    /// first may be grouped again a sub-part at a time, the second's
-    /// tables of the sub-parts then merged: it reads them as a batch in a
-    /// table, crosses no partition, and its set functions merged in any
-    /// order give what merging them in their rows' order gives, each that
-    /// merges a part of `firsts`, the first's set functions beside its
-    /// `width` keys, judged by that part.
+    /// \[DESIGN\] (RULES.md D1326) Whether a partition's groups of the first
+    /// may be grouped again a sub-part at a time, the second's tables of the
+    /// sub-parts then merged. It may if it reads them as a batch in a table,
+    /// crosses no partition, and its set functions merged in any order give
+    /// what merging them in their rows' order gives, each that merges a part of
+    /// `firsts`, the first's set functions beside its `width` keys, judged by
+    /// that part.
     pub(super) fn splits(&self, firsts: &[AggCall], width: usize) -> bool {
         let Some(read) = self.read.as_ref().filter(|_| self.in_tables()) else { return false };
         let sided = self.side.as_ref().map_or(&[][..], Side::from);
@@ -206,13 +206,13 @@ impl Outer {
     /// \[DESIGN\] (RULES.md D1326) The second's table of the groups of
     /// `seconds`, the frozen second tables of a partition's sub-parts
     /// (`second_table`), merged in their order, the first's keys hashed by
-    /// `seed`: each group's states merged, its number the least and its
-    /// key that number's, and
-    /// those of a pair's side then taken once (RULES.md D1324).
+    /// `seed`. Each group's states are merged, its number the least and its
+    /// key that number's, and those of a pair's side then taken once
+    /// (RULES.md D1324).
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; SQLCODE -910 of no table, or as
+    /// As `Accumulator::merge`. SQLCODE -910 of no table, or as
     /// `GroupTable::merge_side`.
     pub(super) fn merged_seconds(&self, seconds: Vec<Made>, seed: &Seed) -> Result<GroupTable> {
         let read = self.read.as_ref().ok_or_else(|| broken("a second grouping made in a table reads no batch"))?;
@@ -235,7 +235,7 @@ impl Outer {
     /// [X3.135-1986 §5.22 GR2] The table of the groups of `first`, a
     /// partition's groups of the first grouping it groups in a table
     /// (`tabled`), each numbered by its first group of the first and none
-    /// finished; none of one it does not read so.
+    /// finished. Of one it does not read so there is none.
     ///
     /// # Errors
     ///
@@ -245,7 +245,7 @@ impl Outer {
     }
 
     /// \[DESIGN\] (RULES.md D1326, D1324) As `second_table`, of a
-    /// sub-part of a partition (`merged_seconds`): the side of a pair kept
+    /// sub-part of a partition (`merged_seconds`). The side of a pair kept
     /// so is taken by none of its groups, as the second groups of a
     /// sub-part are made by the others too.
     ///
@@ -275,8 +275,8 @@ impl Outer {
     /// [X3.135-1986 §5.22 GR2] The groups of `first`, a partition's
     /// groups of the first grouping it groups in a table (`tabled`), as
     /// `regrouped` gives them of the same groups, those of one that
-    /// crosses the partitions kept written and none given; none of one
-    /// it does not read so.
+    /// crosses the partitions kept written and none given. Of one it does
+    /// not read so there are none.
     ///
     /// # Errors
     ///
@@ -299,7 +299,7 @@ impl Outer {
     }
 
     /// `row`, a group of the first, through the projections between the
-    /// two, if it crosses the partitions; none if one fails, which is
+    /// two, if it crosses the partitions. It is none if one fails, which is
     /// noted, so the part gives way.
     fn projected(&self, row: Row, runner: &Runner) -> Option<Row> {
         let Some(crossing) = &self.crossing else { return Some(row) };
@@ -317,8 +317,8 @@ impl Outer {
 
     /// [X3.135-1986 §5.22 GR2] Of one that crosses the partitions, its
     /// groups of all, merged, those `keep` keeps of them, in the order of
-    /// their firsts (`Crossing::merged`); of any other, none; none if a
-    /// projection failed.
+    /// their firsts (`Crossing::merged`). Of any other there are none, and
+    /// none if a projection failed.
     ///
     /// # Errors
     ///

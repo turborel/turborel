@@ -1,4 +1,4 @@
-//! \[DESIGN\] Access paths: how one table is read, by a sequential scan or
+//! \[DESIGN\] Access paths, how one table is read, by a sequential scan or
 //! an index's probes (`physical/probe.rs`), one, or one of each range of
 //! an OR, chosen by cost.
 
@@ -39,12 +39,12 @@ use predicate::{omits_rows, supports};
 use spatial::Decision;
 
 /// \[DESIGN\] What a row an index-only scan makes of its entry costs, in
-/// rows of a scan of its table: its zone's visibility looked at and the
-/// row made of the key, an entry at a time as a search gives them, where
-/// a scan reads its rows by batches (RULES.md D34). Measured.
+/// rows of a scan of its table. Its zone's visibility is looked at and the
+/// row is made of the key, an entry at a time as a search gives them,
+/// where a scan reads its rows by batches (RULES.md D34). Measured.
 const ENTRY_SCAN_ROWS: f64 = 2.0;
 
-/// A way to read a table: its cost, with and without the sort it may still
+/// A way to read a table, with its cost, with and without the sort it may still
 /// need, the rows it yields, whether in the order asked for (backward if
 /// `reverse`), and the index probe, if it uses one.
 struct Path {
@@ -86,11 +86,12 @@ impl Path {
     }
 }
 
-/// An index probed: its name, its method's, its columns, its probes, one
-/// for each range of an OR, the `?`s among the one probe's values if a
-/// prepared statement's (`physical/kept.rs`), the conjuncts they answer
-/// exactly, whether they only bound the rows of others, which a filter
-/// still judges, and whether its key holds every column read (`covers`).
+/// An index probed. It holds its name, its method's, its columns, and its
+/// probes, one for each range of an OR. It holds the `?`s among the one
+/// probe's values if a prepared statement's (`physical/kept.rs`), the
+/// conjuncts they answer exactly, and whether they only bound the rows of
+/// others, which a filter still judges. It says whether its key holds
+/// every column read (`covers`).
 struct Probed {
     index: String,
     method: String,
@@ -105,9 +106,9 @@ struct Probed {
     decided: Option<Decision>,
 }
 
-/// One possible index access: its probes, the WHERE terms they serve,
-/// the number of leading key columns held equal, the estimated rows and
-/// any parameter slots. A loose candidate only narrows the rows to check;
+/// One possible index access. It holds its probes, the WHERE terms they
+/// serve, the number of leading key columns held equal, the estimated rows
+/// and any parameter slots. A loose candidate only narrows the rows to check;
 /// LIKE and function calls still need a filter on the fetched rows.
 struct Candidate {
     probes: Vec<Probe>,
@@ -122,10 +123,10 @@ struct Candidate {
     stated: Option<geometric::Stated>,
 }
 
-/// What a table's paths are asked for: its conjuncts, those a probe of
-/// comparisons may answer, their comparisons and ORs, the filters an
-/// index may find the rows of, implied (`access/xml.rs`), and its rows as
-/// the planner knows them.
+/// What a table's paths are asked for. These are its conjuncts, those a
+/// probe of comparisons may answer, and their comparisons and ORs. They
+/// are the filters implied that an index may find the rows of
+/// (`access/xml.rs`), and its rows as the planner knows them.
 struct Asked<'a> {
     /// The conjuncts.
     conds: &'a [Cond],
@@ -208,7 +209,7 @@ impl Probed {
 }
 
 impl PhysicalPlanner<'_> {
-    /// Choose how to read one table: a sequential scan or an index path.
+    /// Choose how to read one table, by a sequential scan or an index path.
     /// If an order is wanted, unordered paths are charged for a later sort.
     pub(super) fn access(&self, read: TableRead<'_>, conds: Vec<Cond>, want: &[SortKey]) -> Built {
         // [EXTENSION] a partitioned table's read is its partitions' (RULES.md D156).
@@ -223,8 +224,8 @@ impl PhysicalPlanner<'_> {
         self.read_by(read, conds, (want, None), &**storage).0
     }
 
-    /// The cheapest way to read the table: a sequential scan, index probes
-    /// answering conjuncts of `conds`, or a full ordered index read. Each
+    /// The cheapest way to read the table. It is a sequential scan, index
+    /// probes answering conjuncts of `conds`, or a full ordered index read. Each
     /// path pays for evaluating the spatial conjuncts on the rows it reads
     /// (`geometric::evaluation`, RULES.md D137), and for checking the XML
     /// queries of the rows an XML lookup does not answer (D106).
@@ -243,7 +244,7 @@ impl PhysicalPlanner<'_> {
         let evaluation = geometric::evaluation(conds, known);
         let (seq_cost, scanned) = scan_priced(&**storage, read.needed, &self.priced(scanned));
         let seq_cost = seq_cost + scanned * evaluation.per_row;
-        // RULES.md D106: what checking the XML queries of a row costs.
+        // RULES.md D106. What checking the XML queries of a row costs.
         let check = xml::check_cost(conds, known.stats, cost.index_descent);
         let scan_total = seq_cost + scanned * check + self.sort_penalty((want, read), scanned, false);
         let mut best = self.scan_path(&**storage, want, Path { total: scan_total, cost: seq_cost, est: scanned, ..unread });
@@ -276,8 +277,8 @@ impl PhysicalPlanner<'_> {
     }
 
     /// What sorting a path's `est` rows of the columns `read` needs costs, if
-    /// `want` asks an order the path does not give: past the grant, its
-    /// runs written and merged too (RULES.md D651).
+    /// `want` asks an order the path does not give. Past the grant, its
+    /// runs are written and merged too (RULES.md D651).
     fn sort_penalty(&self, (want, read): (&[SortKey], TableRead<'_>), est: f64, ordered: bool) -> f64 {
         if want.is_empty() || ordered {
             return 0.0_f64;
@@ -301,7 +302,7 @@ impl PhysicalPlanner<'_> {
         // key column outside the filter is nullable (D34).
         let omitted = omits_rows(ix, on.columns, c.probes.first());
         // The probes of several ranges, an OR's, are of ranges apart
-        // and in key order (`probe::probes_of_any`): their rows,
+        // and in key order (`probe::probes_of_any`). So their rows,
         // appended, are in key order too, read backward in reverse.
         // Collation sort keys and surviving nulls may require a
         // different SQL order, so neither can replace a sort.
@@ -342,10 +343,10 @@ impl PhysicalPlanner<'_> {
     }
 }
 
-/// An index a candidate probes, and what pricing it needs: the index, its
-/// method and its key's types and columns, the table's storage, the
-/// conjuncts the candidates are of, and what evaluating its spatial
-/// conjuncts and checking its XML queries cost a row read.
+/// An index a candidate probes, and what pricing it needs. It holds the
+/// index, its method and its key's types and columns, the table's storage,
+/// and the conjuncts the candidates are of. It holds what evaluating its
+/// spatial conjuncts and checking its XML queries cost a row read.
 struct On<'a> {
     ix: &'a IndexDesc,
     kind: &'a dyn IndexMethod,
@@ -365,9 +366,9 @@ struct On<'a> {
 
 impl PhysicalPlanner<'_> {
     /// The probes `ix`, of method `kind`, found as `found`, of key `types`,
-    /// may answer what is `asked`: of comparisons, of function calls, of
-    /// spatial relations, of XML queries, and a full ordered read, only to
-    /// provide order.
+    /// may answer what is `asked`. They are of comparisons, of function
+    /// calls, of spatial relations and of XML queries. A full ordered read
+    /// is one too, only to provide order.
     fn candidates_of(
         &self,
         ix: &IndexDesc,
@@ -389,8 +390,8 @@ impl PhysicalPlanner<'_> {
     }
 
     /// \[DESIGN\] The share of a path's `est` rows read, if it gives the
-    /// order `want` asks: below a FETCH FIRST only as many as it reads
-    /// (`PhysicalPlanner::first`), so the path costs that share of its
+    /// order `want` asks. Below a FETCH FIRST it reads only as many as are
+    /// asked (`PhysicalPlanner::first`), so the path costs that share of its
     /// rows. A path in no order is read whole to be sorted, and one below
     /// WITH TIES is priced whole, its peers' count unknown.
     fn read_share(&self, want: &[SortKey], est: f64) -> f64 {
@@ -409,7 +410,7 @@ impl PhysicalPlanner<'_> {
     }
 
     /// `conds`, each `?` filled with its value, if the planner is given
-    /// an execution's: what a scan's share is priced by, as a plan made
+    /// an execution's. A scan's share is priced by them, as a plan made
     /// with the values would price it.
     fn priced(&self, conds: &[Cond]) -> Vec<Cond> {
         let filled = |values: &[Value]| conds.iter().map(|c| filled_cond(c.clone(), values)).collect::<Result<Vec<_>>>().ok();
@@ -420,10 +421,10 @@ impl PhysicalPlanner<'_> {
     /// this execution, or by a prepared statement's `?`s, filled at each
     /// (`physical/kept.rs`), if there is one among `conds`, whose
     /// comparisons with constants are `compared`. It finds one row at
-    /// most, so no other path is priced: not the zones of a scan, nor any
-    /// index's count, nor the rest of the rows' statistics. Nor is the
-    /// table's size, which a plan kept may have been made at before its
-    /// rows came (RULES.md D839); and one row is in any order asked.
+    /// most, so no other path is priced. Neither the zones of a scan, nor
+    /// any index's count, nor the rest of the rows' statistics are read.
+    /// Nor is the table's size, which a plan kept may have been made at
+    /// before its rows came (RULES.md D839). One row is in any order asked.
     fn point_path(&self, read: TableRead<'_>, (conds, compared): (&[Cond], &[Compared]), cost: &CostModel) -> Option<Path> {
         let (storage, desc) = (self.db.storage_of(read.table).ok()?, self.db.catalog.table(read.table)?);
         let usable =
@@ -464,15 +465,15 @@ pub(super) fn ix_is_point(ix: &IndexDesc) -> bool {
 
 /// The rows `c`'s probes of `index` are estimated to find, and their cost,
 /// of a table of `all` rows in `storage`, the index `width` columns wide,
-/// a level of a tree costing `descent`: the index's count of each probe's
-/// if cheap; else, for an equality on all its columns, the rows over its
-/// distinct keys, `distinct` asks the index for (`State::distinct_keys`);
-/// else the guess, shared by the probes. Of a probe of keys an index
-/// stopped counting at `most`, either is no fewer (RULES.md D302),
-/// as a guess of independent columns may be far fewer where an index's
-/// first columns go together. Its pages to find the entries, if
-/// it knows, else a tree's levels; and those the pool misses, as the
-/// table's fetches' pages missed cost.
+/// a level of a tree costing `descent`. The rows are the index's count of
+/// each probe's if cheap. Else, for an equality on all its columns, they
+/// are the rows over its distinct keys, which `distinct` asks the index for
+/// (`Index::distinct_keys`). Else they are the guess, shared by the probes.
+/// Of a probe of keys an index stopped counting at `most`, either is no
+/// fewer (RULES.md D302), as a guess of independent columns may be far
+/// fewer where an index's first columns go together. The cost is the pages
+/// to find the entries, if the index knows, else a tree's levels, and the
+/// pages the pool misses, at what the table's fetches' pages missed cost.
 fn priced(
     (index, distinct, most): (&dyn Index, &dyn Fn() -> Option<f64>, Option<usize>),
     c: &Candidate,
@@ -526,9 +527,9 @@ pub(super) fn whole_key(probe: &Probe, width: usize) -> bool {
 /// `scan`, a scan of `storage`, read in the order of the columns it keeps
 /// its rows sorted by, if `want` asks for the first of them, all ascending,
 /// or, read backward, all descending, each of the null ordering implied,
-/// as a table kept in order places its nulls (`SortOrder::implied`)
-/// (`TableStorage::scan_ordered`): no sort, its rows merged as they are
-/// read, so its cost is the scan's.
+/// as a table kept in order places its nulls (`SortOrder::implied`,
+/// `TableStorage::scan_ordered`). It needs no sort, its rows merged as they
+/// are read, so its cost is the scan's.
 fn in_order(storage: &dyn TableStorage, want: &[SortKey], scan: Path) -> Path {
     let keys: Vec<usize> = want.iter().map(|k| k.column).collect();
     let Some(backward) = want.first().map(|k| k.descending) else { return scan };
@@ -540,7 +541,7 @@ fn in_order(storage: &dyn TableStorage, want: &[SortKey], scan: Path) -> Path {
 }
 
 /// The cost of a scan of `storage` reading `needed` under `conds`, and the
-/// rows it reads: only the share of them the conditions it is told may
+/// rows it reads. Both are only the share the conditions it is told may
 /// match (`TableStorage::scan_share`).
 fn scan_priced(storage: &dyn TableStorage, needed: &[usize], conds: &[Cond]) -> (f64, f64) {
     let share = and_all(conds.to_vec()).as_ref().and_then(pushed_conjuncts).map_or(1.0_f64, |c| storage.scan_share(&c));

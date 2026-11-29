@@ -1,9 +1,10 @@
 //! \[DESIGN\] Reading a chunk of approximate numbers as decimals (RULES.md
-//! D353): the n of a range unpacked a block at a time with the frame's
-//! least added (`packed/blocks.rs`), each made its value by its chunk's
-//! scale, then the exceptions among them put in their places. An n of
-//! magnitude below 2^51 is made an `f64` by adding its bits to those of
-//! 2^52 + 2^51 and taking that number away, exact and with no branch.
+//! D353). The n of a range are unpacked a block at a time with the
+//! frame's least added (`packed/blocks.rs`). Each is made its value by its
+//! chunk's scale, and then the exceptions among them are put in their
+//! places. An n of magnitude below 2^51 is made an `f64` by adding its
+//! bits to those of 2^52 + 2^51 and taking that number away, which is
+//! exact and has no branch.
 
 use super::super::packed::{get, packed_len, unpack_words};
 use super::super::{WORD, corrupt, read_word};
@@ -11,8 +12,8 @@ use super::{EXCEPTION, FIELD, Scale, exact, exceptions_of, scale_of};
 use crate::error::Result;
 use crate::kernels::Kernels;
 
-/// The magnitude every n the kernel makes an `f64` by the magic number
-/// is below: 2^51 (`Kernels::alp_decode`).
+/// The magnitude, 2^51, that every n the kernel makes an `f64` by the
+/// magic number is below (`Kernels::alp_decode`).
 const MAGIC_SPAN: i128 = 1 << 51;
 
 /// `v`'s bits, as a signed integer, as a vector of approximate numbers
@@ -67,8 +68,9 @@ impl<'a> Alp<'a> {
     }
 
     /// The values at positions `from` to `to`, each its bits as a signed
-    /// integer pushed to `out`: the n unpacked a block at a time, each made
-    /// its value, then the exceptions among them put in their places.
+    /// integer pushed to `out`. The n are unpacked a block at a time and
+    /// each made its value, and then the exceptions among them are put in
+    /// their places. None if a value cannot be made exactly.
     pub(in crate::engine::columns) fn words(&self, (from, to): (usize, usize), out: &mut Vec<i64>, kernels: &dyn Kernels) -> Option<()> {
         let start = out.len();
         let scale = self.scale;
@@ -77,8 +79,9 @@ impl<'a> Alp<'a> {
             kernels.alp_decode(out.get_mut(start..)?, scale);
             true
         } else {
-            // n may be past 2^53, or its sum overflow, in a malformed
-            // chunk: each difference added checked, each n made exactly.
+            // In a malformed chunk n may be past 2^53, or its sum may
+            // overflow. So each difference is added checked and each n is
+            // made exactly.
             unpack_words(self.deltas, (self.bits, 0), (from, to), out)?;
             let mut ok = true;
             for w in out.get_mut(start..)? {

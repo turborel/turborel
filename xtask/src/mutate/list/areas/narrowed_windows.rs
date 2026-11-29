@@ -1,10 +1,10 @@
 //! The mutations of a window pruned and narrowed (RULES.md R-TEST-9,
-//! D1245): its input pruned to the columns it and those above read, a
-//! call's columns read though nothing above reads the call, its rows
-//! narrowed to those columns whether under a projection or a scan, its
-//! calls' columns numbered after them, a window read in an order merged
-//! back in it, and a run of morsels dropped letting go of what it holds
-//! at once.
+//! D1245) cover its input pruned to the columns it and those above
+//! read, a call's columns read though nothing above reads the call, its
+//! rows narrowed to those columns whether under a projection or a scan,
+//! its calls' columns numbered after them, a window read in an order
+//! merged back in it, and a run of morsels dropped letting go of what
+//! it holds at once.
 
 use super::super::{Mutation, Package};
 

@@ -1,7 +1,8 @@
-//! Sparse inverted index requirements: top-k and range searches equal to
-//! brute force for every quantization, filtered, rescored or not; counted
-//! versions; bulk loads equal to inserts; persistence through the pager;
-//! maintenance; block codec bounds; and the compression it achieves.
+//! Sparse inverted index requirements. Top-k and range searches equal
+//! brute force for every quantization, filtered, rescored or not. The
+//! tests also cover counted versions, bulk loads equal to inserts,
+//! persistence through the pager, maintenance, block codec bounds, and the
+//! compression the codec achieves.
 
 use std::path::Path;
 
@@ -115,7 +116,7 @@ fn insert_all(index: &SparseTree, corpus: &[(u64, SparseVector)]) {
 }
 
 /// The best `k` of `corpus` for `query` kept by `keep`, by exact dot
-/// product, ties to the lower row: what a search must find.
+/// product, ties to the lower row. That is what a search must find.
 fn brute(corpus: &[(u64, SparseVector)], query: &SparseVector, k: usize, keep: &dyn Fn(u64) -> bool) -> Vec<(u64, f64)> {
     let mut all: Vec<(u64, f64)> = corpus.iter().filter(|(r, _)| keep(*r)).map(|(r, v)| (*r, v.dot(query))).collect();
     all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -131,11 +132,11 @@ fn work() -> WorkAreas {
     WorkAreas::new(MemoryBudget::new(usize::MAX))
 }
 
-/// Verifies: [DESIGN] A vector inserted twice is counted: one remove
-/// leaves it found, the second takes its postings. Two versions of a row
-/// with different vectors are one hit: unrescored, by the most of each
-/// dimension over them, not exact; rescored, by the score the rescoring
-/// gives. Removing one leaves the other's.
+/// Verifies: [DESIGN] A vector inserted twice is counted. One remove
+/// leaves it found, and the second takes its postings. Two versions of a
+/// row with different vectors are one hit. Unrescored, it scores the most
+/// of each dimension over them, not exact. Rescored, it scores what the
+/// rescoring gives. Removing one leaves the other's.
 #[test]
 fn counted_versions_are_found_until_their_last_remove() {
     let files = Files::new();
@@ -194,8 +195,8 @@ fn an_index_reopened_from_its_pages_answers_alike() {
 }
 
 /// Verifies: [DESIGN] A bulk load leaves the index as inserting each entry
-/// would: the same searches, entries and counts, an entry given twice
-/// counted twice and its postings written once.
+/// would. It gives the same searches, entries and counts, and an entry
+/// given twice is counted twice and its postings written once.
 #[test]
 fn a_bulk_load_answers_as_inserts_do() {
     let files = Files::new();
@@ -260,7 +261,7 @@ fn maintenance_merges_blocks_removes_leave_small() {
 
 /// Verifies: [DESIGN] Changing the quantization in place keeps the blocks
 /// written before readable by their own headers, and maintenance stores
-/// them again as set; searches stay exact under a rescoring throughout.
+/// them again as set. Searches stay exact under a rescoring throughout.
 #[test]
 fn a_quantization_changed_in_place_reads_old_blocks() {
     let files = Files::new();
@@ -288,8 +289,8 @@ fn a_quantization_changed_in_place_reads_old_blocks() {
 }
 
 /// Verifies: [DESIGN] The compression the block codec achieves, reported
-/// for each quantization: bytes of blocks against 12 bytes a posting raw
-/// (a u64 row and an f32 weight).
+/// for each quantization, as bytes of blocks against 12 bytes a posting
+/// raw (a u64 row and an f32 weight).
 #[test]
 fn compression_ratio_is_reported_for_each_quantization() {
     let data = corpus(29, 4_000, false);

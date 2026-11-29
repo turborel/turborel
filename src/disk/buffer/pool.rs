@@ -238,6 +238,7 @@ impl BufferPool {
             evictions: get(&c.evictions),
             write_backs: get(&c.write_backs),
             read_ahead: get(&c.read_ahead),
+            held_waits: get(&c.held_waits),
         }
     }
 
@@ -399,6 +400,7 @@ impl BufferPool {
                         Kept::Latched => claim::FREE_ROUNDS,
                     };
                     if wait && claim::latch_wait(&mut round, rounds) {
+                        self.counters.held_waits.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }
                     return Err(held());

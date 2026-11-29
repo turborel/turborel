@@ -1,6 +1,6 @@
 //! \[DESIGN\] What a word of a search pattern matches [ISO/IEC 13249-2:2002
-//! (CD, SC32 N0640) §5.3.1 Description 5d]: a normalized word, a word
-//! with wild cards, or the words of a stem (RULES.md D86). A full-text
+//! (CD, SC32 N0640) §5.3.1 Description 5d]. It is a normalized word, a
+//! word with wild cards, or the words of a stem (RULES.md D86). A full-text
 //! index finds the terms a word matches from them (`plan.rs`), and Rank
 //! counts the tokens they match (`crate::fulltext::rank`), alike, so an
 //! index's ranking bounds what Rank gives.
@@ -23,9 +23,9 @@ use crate::fulltext::{Language, Languages, is_single_letter, is_stop, normalize_
 pub(crate) enum Glob {
     /// A character to match.
     Char(char),
-    /// `_`: one character, as written.
+    /// `_`, one character, as written.
     One,
-    /// `%`: any characters.
+    /// `%`, any characters.
     Any,
 }
 
@@ -39,15 +39,15 @@ pub(crate) enum Matcher {
     /// Words whose stem in their document's language is the stem, the
     /// word's in its own.
     Stem(String),
-    /// SOUNDS LIKE a word [§6.9.5]: words equal to it, or of its Soundex
-    /// code if it has one, as Contains matches them.
+    /// SOUNDS LIKE a word [§6.9.5]. It matches words equal to it, or of its
+    /// Soundex code if it has one, as Contains matches them.
     Sounds {
         /// The word.
         word: String,
         /// Its code.
         code: Option<String>,
     },
-    /// FUZZY FORM OF a word [§6.10.5]: words within its edits of it.
+    /// FUZZY FORM OF a word [§6.10.5], which matches words within its edits of it.
     Spelled {
         /// The word.
         word: Vec<char>,
@@ -98,10 +98,10 @@ impl Matcher {
 }
 
 /// Whether `mask` matches `word`, or with `prefix` some word beginning
-/// with it: whether each place of the mask matches each rest of the word,
-/// filled from the ends back.
+/// with it. It fills, from the ends back, whether each place of the mask
+/// matches each rest of the word.
 fn glob(mask: &[Glob], word: &[char], prefix: bool) -> bool {
-    // after[w]: the mask past the place at hand matches the word from w.
+    // after[w] says whether the mask past the place at hand matches the word from w.
     let mut after: Vec<bool> = (0..=word.len()).map(|w| w == word.len() || prefix).collect();
     for glob in mask.iter().rev() {
         // At the word's end, only `%` matches, and it matches nothing.
@@ -123,7 +123,7 @@ fn glob(mask: &[Glob], word: &[char], prefix: bool) -> bool {
     after.first().copied().unwrap_or(false)
 }
 
-/// Whether `c` may stand in a word, as the tokenizer reads one: a mask
+/// Whether `c` may stand in a word, as the tokenizer reads one. A mask
 /// holding another character is not answered by terms.
 fn wordlike(c: char) -> bool {
     c.is_alphanumeric() || c == '\'' || c == '\u{2019}'
@@ -154,8 +154,8 @@ fn normalized(mask: &Mask, language: Language) -> Option<Vec<Glob>> {
 }
 
 /// The matchers of the word `mask` of `literal`, each of which a document
-/// must hold: one for a word the tokenizer reads as one, one for each of
-/// several; `Unknown` for a mask it cannot read. A single letter of a
+/// must hold. There is one for a word the tokenizer reads as one word, and
+/// one for each of several. A mask it cannot read gives `Unknown`. A single letter of a
 /// language read as bigrams matches each word holding it (RULES.md D323).
 ///
 /// # Errors
@@ -196,9 +196,10 @@ pub(crate) fn literal_matchers(literal: &Literal) -> Result<Vec<Matcher>> {
     Ok(out)
 }
 
-/// The matchers of an expansion: a sound or spelling alike of its word;
-/// none of one word that is a stop word of its language, which matches
-/// nothing; none of a thesaurus, expanded before it is matched.
+/// The matchers of an expansion, a sound or spelling alike of its word.
+/// One word that is a stop word of its language has none, because it
+/// matches nothing. A thesaurus has none, because it is expanded before it
+/// is matched.
 pub(super) fn expansion_matchers(expansion: &Expansion) -> Vec<Matcher> {
     let (literal, sounds) = match expansion {
         Expansion::Soundex(literal) => (literal, true),
@@ -248,8 +249,8 @@ fn argument_matchers(argument: &Argument) -> Result<Vec<Matcher>> {
     }
 }
 
-/// The matchers Rank counts of `pattern`: of every word it asks for that
-/// is not under NOT, each once [§5.1.3].
+/// The matchers Rank counts of `pattern`, those of every word it asks for
+/// that is not under NOT, each once [§5.1.3].
 ///
 /// # Errors
 ///

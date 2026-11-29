@@ -1,6 +1,6 @@
-//! [DESIGN] RULES.md D46: statement time, shown only in a session typed
-//! at a terminal whose output is a screen, with a supplied clock so no
-//! test depends on elapsed real time (R-TEST-5).
+//! [DESIGN] RULES.md D46. Tests of statement time, shown only in a session
+//! typed at a terminal whose output is a screen. They use a supplied clock,
+//! so no test depends on elapsed real time (R-TEST-5).
 
 use std::cell::Cell;
 
@@ -50,9 +50,9 @@ fn shown(given: &Options, seat: &Seat<'_>, times: &[Duration]) -> (bool, String,
     (succeeded, String::from_utf8(out).unwrap(), round_trips(&String::from_utf8(err).unwrap()))
 }
 
-/// `err` with each timing line's round trip alone: the server's time,
-/// which the line of each statement completed carries (RULES.md D240)
-/// and no supplied clock fixes, cut from it.
+/// `err` with each timing line's round trip alone. The server's time,
+/// which the line of each statement completed carries (RULES.md D240) and
+/// no supplied clock fixes, is cut from it.
 fn round_trips(err: &str) -> String {
     let cut = |line: &str| match line.split_once(", server ") {
         Some((round_trip, server)) => {
@@ -65,7 +65,7 @@ fn round_trips(err: &str) -> String {
     err.lines().flat_map(|line| [cut(line), "\n".to_owned()]).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D46: each statement typed has its own time
+/// Verifies: [DESIGN] RULES.md D46. Each statement typed has its own time
 /// on stderr, in whole nanoseconds, while stdout keeps its results. A
 /// zero duration and a duration whose nanoseconds exceed u64 are shown
 /// whole. Time between statements is excluded.
@@ -87,7 +87,7 @@ fn each_statement_reports_its_own_nanoseconds() {
     assert_eq!(err, format!("Time: 0 ns\nTime: 123 ns\nTime: {longest} ns\n"));
 }
 
-/// Verifies: [DESIGN] RULES.md D46: no statement is timed, and the clock
+/// Verifies: [DESIGN] RULES.md D46. No statement is timed, and the clock
 /// is never read, unless it is typed at a terminal and output is a
 /// screen. Scripts, `-c`, `-f`, piped input and output not on a screen
 /// show no time, and `--timing` is an unknown option.
@@ -116,7 +116,7 @@ fn only_an_interactive_session_is_timed() {
     assert!(parse(&["--timing".to_owned()], &|_| None).is_err(), "--timing is no option");
 }
 
-/// Verifies: [DESIGN] RULES.md D46: warnings, empty results and no-data
+/// Verifies: [DESIGN] RULES.md D46. Warnings, empty results and no-data
 /// completions retain their output and each get a timing line.
 #[test]
 fn warnings_and_empty_results_are_timed() {
@@ -131,7 +131,7 @@ fn warnings_and_empty_results_are_timed() {
     assert_eq!(err, "Time: 0 ns\n".repeat(4), "the warning the statement completed with named by its result alone");
 }
 
-/// Verifies: [DESIGN] RULES.md D46: a failed SQL statement gets its time
+/// Verifies: [DESIGN] RULES.md D46. A failed SQL statement gets its time
 /// after its diagnostic, and the session goes on. SQLCODE -301 is
 /// retained. Blank lines and comments produce no timing line.
 #[test]
@@ -162,7 +162,7 @@ impl Write for Output<'_> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D46: timing includes writing streamed rows
+/// Verifies: [DESIGN] RULES.md D46. Timing includes writing streamed rows
 /// and the final result count; it ends before writing the timing itself.
 #[test]
 fn streamed_output_is_inside_the_measurement() {
@@ -196,8 +196,8 @@ impl Write for Broken {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D46: a failure to write or flush timing
-/// is ignored, as one to write a diagnostic is; the run goes on and
+/// Verifies: [DESIGN] RULES.md D46. A failure to write or flush timing
+/// is ignored, as one to write a diagnostic is. The run goes on and
 /// succeeds, each statement still timed.
 #[test]
 fn unwritten_timing_is_ignored() {

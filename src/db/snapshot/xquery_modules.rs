@@ -6,8 +6,10 @@ use std::sync::Arc;
 
 use crate::catalog::Catalog;
 use crate::catalog::xml_schemas::permanent;
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
 use crate::xml::Version;
+
+use super::xml_schemas::corrupt;
 
 /// Every registered XQuery module of `catalog` whose text is not parsed,
 /// parsed, as a query's text is, by XML 1.1's lexical rules.
@@ -31,11 +33,6 @@ pub(super) fn parse_all(catalog: &mut dyn Catalog) -> Result<()> {
         catalog.put_xquery_module(desc);
     }
     Ok(())
-}
-
-/// The error of a catalog that is not as written.
-fn corrupt(why: &str) -> SqlError {
-    SqlError::new(Code::Corrupt, format!("[DESIGN] the catalog is damaged: {why}"))
 }
 
 #[cfg(test)]
@@ -62,7 +59,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D106: a registered XQuery module's
+    /// Verifies: [EXTENSION] RULES.md D106. A registered XQuery module's
     /// descriptor stores its text and what it depends on, not its parse,
     /// which a catalog decoded makes again.
     #[test]
@@ -79,7 +76,7 @@ mod tests {
         assert!(catalog.xquery_modules().iter().all(|d| d.module.is_some()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D106: a catalog whose registered XQuery
+    /// Verifies: [DESIGN] RULES.md D106. A catalog whose registered XQuery
     /// module depends on one not registered, or whose text no longer
     /// parses, is damaged, SQLCODE -916.
     #[test]

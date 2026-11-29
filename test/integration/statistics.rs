@@ -1,4 +1,4 @@
-//! Statistics for the optimizer (RULES.md D31): the planner estimates the
+//! Statistics for the optimizer (RULES.md D31). The planner estimates the
 //! rows a condition keeps from what a table's engine knows of its rows,
 //! and from defaults where it knows nothing; the row store gathers its
 //! statistics once a table opened is first asked for them, when it has
@@ -42,7 +42,7 @@ fn near(got: Option<f64>, want: f64, by: f64) -> bool {
     got.is_some_and(|g| (g - want).abs() <= by)
 }
 
-/// A database whose table APP.T holds `n` rows, committed: ID 1 to `n`,
+/// A database whose table APP.T holds `n` rows, committed, with ID 1 to `n`,
 /// GRADE = ID mod 10, NOTE NULL for every fourth; its background work
 /// done only when a test asks (JOBS.POLICY MANUAL, RULES.md D55).
 pub(crate) fn graded(n: u32) -> Database {
@@ -70,8 +70,8 @@ pub(crate) fn added(db: &Database, ids: impl Iterator<Item = u32>, grade: impl F
     s.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D31, estimates: with the row store's
-/// statistics, EXPLAIN shows the rows a filter keeps: equality shares the
+/// Verifies: [DESIGN] RULES.md D31 (estimates). With the row store's
+/// statistics, EXPLAIN shows the rows a filter keeps. Equality shares the
 /// rows among the distinct values; an order follows the histogram; IS NULL
 /// and IS NOT NULL the fraction NULL; OR and NOT combine their parts as
 /// independent, AND is counted on the table's sample, here the whole
@@ -93,7 +93,7 @@ fn filters_are_estimated_from_statistics() {
     assert!(near(est("GRADE = 3 AND ID < 500"), 50.0, 5.0), "{:?}", est("GRADE = 3 AND ID < 500"));
     assert!(near(est("NOT GRADE = 3"), 900.0, 5.0));
     assert!(near(est("GRADE = 42"), 0.0, 0.0), "outside the values");
-    // Comparisons of columns, counted on the sample: GRADE is ID of IDs 1 to 9.
+    // Comparisons of columns, counted on the sample, as GRADE is ID of IDs 1 to 9.
     assert!(near(est("GRADE = ID"), 9.0, 0.5), "{:?}", est("GRADE = ID"));
     assert!(near(est("GRADE < ID"), 991.0, 0.5));
     assert!(near(est("GRADE <> ID"), 991.0, 0.5));
@@ -104,11 +104,10 @@ pub(crate) fn above(db: &Database, id: u32) -> Option<f64> {
     kept(&db.session("APP"), &format!("SELECT ID FROM T WHERE ID > {id}"))
 }
 
-/// Verifies: [DESIGN] RULES.md D31, the row store's statistics are
+/// Verifies: [DESIGN] RULES.md D31. The row store's statistics are
 /// gathered again, as the database's maintenance, once a transaction that
 /// changed the table ends and it has changed by more than a tenth of its
-/// rows plus 50, not before;
-/// `Database::analyze` gathers them at once, and refuses a table that is
+/// rows plus 50, not before; `Database::analyze` gathers them at once, and refuses a table that is
 /// not "AUTH.TABLE" or does not exist.
 #[test]
 fn statistics_follow_the_table() {
@@ -130,7 +129,7 @@ fn statistics_follow_the_table() {
     assert_eq!(db.analyze("APP.NONE").map_err(|e| e.code), Err(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, estimates without statistics: for an
+/// Verifies: [DESIGN] RULES.md D31 (estimates without statistics). For an
 /// engine that gives none, a filter keeps a default fraction (one in a
 /// hundred for equality and IS NULL, a third for an order); a filter over
 /// an index's rows is estimated from the index's; a filter over a join
@@ -166,7 +165,7 @@ impl Rule for Seen {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, extensibility: an optimizer rule reads
+/// Verifies: [DESIGN] RULES.md D31 (extensibility). An optimizer rule reads
 /// a table's statistics through `RuleContext`, as the planner does; a table
 /// without any has none.
 #[test]
@@ -184,7 +183,7 @@ fn rules_read_statistics() {
     assert_eq!(seen.lock().unwrap().first().copied(), Some((None, None)));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D35, the row store: a new table has no
+/// Verifies: [DESIGN] RULES.md D31, D35 (the row store). A new table has no
 /// statistics until gathered; `analyze` gathers them; a table opened again
 /// has none until first asked for, and the first ask gathers them from
 /// its newest committed rows, a bounded pass (RULES.md D1092), leaving
@@ -221,14 +220,13 @@ fn tables_opened_have_statistics() {
     assert!(stats.width(&[0]).is_some_and(|w| w > 0.0));
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D1092: a table of a database opened
+/// Verifies: [DESIGN] RULES.md D35, D1092. A table of a database opened
 /// again that had no statistics gathered has none until first asked for,
-/// and the plan that first
-/// asks gathers them itself, a pass bounded whatever the table holds:
-/// queries planned at once on two threads both plan with them, the one
+/// and the plan that first asks gathers them itself, a pass bounded whatever the table holds.
+/// Queries planned at once on two threads both plan with them, the one
 /// waiting for the other's pass, so no plan after a start is made without
 /// them, and plans after have them with no maintenance run.
-/// Regression test (R-TEST-7): the first plans after a start were made
+/// Regression test (R-TEST-7). The first plans after a start were made
 /// without statistics, on fixed selectivities, until the maintenance job
 /// had run.
 #[test]
@@ -290,7 +288,7 @@ impl IndexMethod for Uncounted {
     }
 }
 
-/// An index of `Uncounted`: whether its keys were asked for, and whether
+/// An index of `Uncounted`, holding whether its keys were asked for, and whether
 /// its first pass failed, as it does.
 struct UncountedIndex {
     entries: Arc<dyn Index>,
@@ -345,14 +343,14 @@ fn ab_estimate(s: &Session, sql: &str) -> f64 {
 }
 
 /// Verifies: [DESIGN] RULES.md D35, D55, `Index::maintenance_due`,
-/// `Index::maintain`: an index that must count its distinct keys first
-/// gives none to planning, and makes no pass there: queries planned at
+/// `Index::maintain`. An index that must count its distinct keys first
+/// gives none to planning, and makes no pass there. Queries planned at
 /// once on two threads plan without them, and the table is noted for
 /// maintenance, asked for as their transactions end; the maintenance job
 /// has the index count them, once, a pass that failed made again when
 /// maintenance is next done, and plans after estimate an equality on all its columns as
 /// the table's rows over them. Regression test
-/// (R-TEST-7): an index opened without its counts counted its keys in a
+/// (R-TEST-7). An index opened without its counts counted its keys in a
 /// pass over every entry inside the first plan to ask, which no cancel
 /// could stop.
 #[test]
@@ -395,7 +393,7 @@ fn an_index_has_its_keys_counted_by_maintenance() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D35, a filter over a scan that skips
-/// zones (`TableStorage::scan_share`): the rows it keeps are estimated as
+/// zones (`TableStorage::scan_share`). The rows it keeps are estimated as
 /// its share of the table's, no more than the scan reads; a LIKE of a
 /// prefix of a column in the rows' order, which the estimate guesses as a
 /// range, a third of the table, keeps no more than the rows of the zones
@@ -413,7 +411,7 @@ fn a_filters_estimate_is_no_more_than_its_scan_reads() {
     s.commit().unwrap();
     let sql = "SELECT K FROM L WHERE C LIKE '0001234%'";
     // A table keeps zones from the first scan told a condition (RULES.md
-    // D868): read once, then its zones summed up.
+    // D868). Read once, then its zones summed up.
     assert_eq!(rows(&s, sql).map(|found| found.len()), Ok(10));
     s.commit().unwrap();
     db.maintain().unwrap();
@@ -423,10 +421,10 @@ fn a_filters_estimate_is_no_more_than_its_scan_reads() {
     assert_eq!(found.len(), 10, "{found:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D36: a fetch the buffer pool misses is
+/// Verifies: [DESIGN] RULES.md D35, D36. A fetch the buffer pool misses is
 /// priced as read from the system's cache by the share of the data file
 /// past the pool that STORAGE.SYSTEM_CACHE_BYTES holds, the rest as read
-/// from the disk: a fortieth of a table whose file is many times its pool
+/// from the disk. A fortieth of a table whose file is many times its pool
 /// of 64 KiB is found through its index while the cache is taken to hold
 /// the file, by a scan once it is taken to hold none, and through the
 /// index again once set back; each the same rows.
@@ -457,9 +455,9 @@ fn a_fetch_from_the_disk_is_priced_above_one_from_the_cache() {
     assert_eq!(rows(&s, sql).unwrap(), scanned);
 }
 
-/// Verifies: [DESIGN] RULES.md D35: an index join's probes are priced by
+/// Verifies: [DESIGN] RULES.md D35. An index join's probes are priced by
 /// the pages they miss, their index's and their fetches', against the hash
-/// join they replace, its scan priced by the pages it misses too: forty
+/// join they replace, its scan priced by the pages it misses too. Forty
 /// keys of a table whose file is many times its pool of 64 KiB probe its
 /// index while the system's cache is taken to hold the file, are joined by
 /// a hash join once it is taken to hold none, and probe it again once set
@@ -548,11 +546,11 @@ impl Index for MissingIndex {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D35: an index join's probes are priced by
+/// Verifies: [DESIGN] RULES.md D35. An index join's probes are priced by
 /// the pages its index tells they miss (`Index::probe_missed`), each as
 /// its table's fetches' pages missed cost more than held, against the
 /// hash join they replace, its right operand read and each row of either
-/// operand hashed: ten keys of a table of 1,000 rows, its index's keys
+/// operand hashed. Ten keys of a table of 1,000 rows, its index's keys
 /// counted, probe its index of no pages missed, and of a page and a half
 /// a probe, though their probes then cost more than the table's read
 /// alone; of four, are joined by a hash join; each the same rows.
@@ -570,7 +568,7 @@ fn a_join_s_probes_are_priced_by_what_their_index_misses() {
     db.create_index("T_K", "S.T", &["K"], "missing").unwrap();
     let sql = "SELECT T.V FROM KS, T WHERE T.K = KS.K";
     // Planned once, the index's keys are asked for, and maintenance counts
-    // them: each probe is then priced at one row, not the default's ten.
+    // them, so each probe is then priced at one row, not the default's ten.
     s.physical_plan(sql, &Params::new()).unwrap();
     db.maintain().unwrap();
     let mut found = Vec::new();

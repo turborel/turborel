@@ -1,6 +1,6 @@
 //! The mutation of the substring search's last step (RULES.md R-TEST-9,
-//! D1383): the marks it keeps are those of the places the steps before
-//! did not search.
+//! D1383) break one rule. The marks it keeps are those of the places
+//! the steps before did not search.
 
 use super::super::{Mutation, Package};
 

@@ -1,8 +1,9 @@
-//! The database of `turboreld` opened and settled (RULES.md D36, D57):
-//! opened from its directory as itself, or as the replica its settings
-//! name, its node started with the server; and its settings given at
-//! start set once the server is made, with the owner `--owner` names,
-//! on a replica once it serves as primary.
+//! The database of `turboreld` opened and settled (RULES.md D36, D57). It
+//! is opened from its directory as itself, or as the replica its settings
+//! name, its node started with the server. Its settings given at start are
+//! set once the server is made, with the owner `--owner` names where it has
+//! none. On a
+//! replica that waits until it serves as primary.
 
 use std::path::Path;
 
@@ -12,17 +13,16 @@ use turborel_server::replication::{self, Replication};
 
 use crate::{Config, Store, config_file, users};
 
-/// Sets the settings `late`, the server's own declared by `Server::new`
-/// among them, once the server is made, its verifiers told
-/// SERVER.PASSWORD_ITERATIONS as given here, as every plug-in is told its
-/// settings (RULES.md D36); and makes the owner `--owner` names. On a
-/// replica `node`, which logs them, both once it serves as primary, on
-/// `runtime` (RULES.md D57).
+/// Sets the settings `late` once the server is made, the server's own
+/// declared by `Server::new` among them (RULES.md D36). So its verifiers
+/// are told SERVER.PASSWORD_ITERATIONS as given here, as every plug-in is
+/// told its settings. It also makes the owner `--owner` names, unless the
+/// database has one (D1449). On a replica `node`, which logs them, both
+/// wait until it serves as primary, on `runtime` (RULES.md D57).
 ///
 /// # Errors
 ///
-/// A setting refused; `--owner` given for a database kept in a directory
-/// that is not replicated.
+/// A setting refused, or the owner not made (`users::make_owner`).
 pub(crate) fn settled(
     config: &Config,
     db: &Database,
@@ -43,27 +43,19 @@ pub(crate) fn settled(
         return Ok(());
     }
     late.iter().try_for_each(|g| g.set(db))?;
-    if let Some(owner) = &config.owner {
-        if config.store != Store::Memory {
-            return Err(
-                "--owner makes the owner of a database kept nowhere, or of a replicated one: in a directory, user add NAME --owner".into(),
-            );
-        }
-        users::make_owner(db, owner)?;
-    }
-    Ok(())
+    config.owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(db, owner))
 }
 
-/// Opens `db` from `dir`: as the replica its settings name, if they name
-/// one (RULES.md D57), its node started on `runtime`, which a server has
-/// and a command on the directory has not, the group new if `--owner`
-/// was given (`new_group`) and the database is created in `dir`; else as
-/// itself.
+/// Opens `db` from `dir`, as the replica its settings name if they name
+/// one (RULES.md D57), else as itself. A replica's node is started on
+/// `runtime`, which a server has and a command on the directory has not.
+/// Its group is new if `--owner` was given (`new_group`) and the database
+/// is created in `dir`.
 ///
 /// # Errors
 ///
-/// Why it could not be opened, for the operator: a replicated database
-/// is managed through its primary, not by a command on its directory.
+/// Why it could not be opened, for the operator. A replicated database is
+/// managed through its primary, not by a command on its directory.
 pub(crate) fn opened(db: &Database, dir: &Path, runtime: Option<&Runtime>, new_group: bool) -> Result<Option<Replication>, String> {
     let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
     // A host plug-in's file system, if PLUGINS.HOST started one (RULES.md D251).

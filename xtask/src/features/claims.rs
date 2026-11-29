@@ -1,5 +1,5 @@
-//! The features CONFORMANCE.md claims: the rows of the table under its
-//! heading "Features claimed", each a feature's or subfeature's identifier,
+//! The features CONFORMANCE.md claims. They are the rows of the table under
+//! its heading "Features claimed", each a feature's or subfeature's identifier,
 //! its name as the standard gives it, and a link to the section that says
 //! how it is done, whose title becomes the row's COMMENTS.
 
@@ -25,7 +25,7 @@ pub struct Claim {
     pub key: String,
     /// Its name.
     pub name: String,
-    /// COMMENTS: the section of CONFORMANCE.md that says how it is done.
+    /// COMMENTS, the section of CONFORMANCE.md that says how it is done.
     pub comment: String,
 }
 

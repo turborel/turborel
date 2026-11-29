@@ -7,7 +7,7 @@ use super::{cube, wkt};
 use crate::geometry::model::{Body, Collection, Curve};
 use crate::spatial::formats::wkt::write_geom;
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.44] each kind
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.49] each kind
 /// of collection, a compound curve, a polygon of no area and a collection
 /// holding a solid meet a cube where a part lies in it, and not where none
 /// does.

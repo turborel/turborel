@@ -1,7 +1,7 @@
-//! The mutations of a row store's zone maintenance (RULES.md R-TEST-9):
+//! The mutations of a row store's zone maintenance (RULES.md R-TEST-9) cover
 //! a write staling its zone only when a bound may move inward, a zone settled
-//! from its rows' newest versions, the rest after a pass, a zone summed up
-//! in its loose columns alone from its rows' newest versions once no reader
+//! from its rows' newest versions, the rest after a pass, a zone summed up in
+//! its loose columns alone from its rows' newest versions once no reader
 //! reads an older one, hot zones waiting longer, and a table opened's zones
 //! waiting until one is asked for.
 
@@ -12,7 +12,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-stale-inside",
         package: Package::Core,
-        breaks: "zone maintenance: a value changed strictly inside its zone's bounds stales the zone, summed up again for nothing",
+        breaks: "a value changed strictly inside its zone's bounds stales the zone, summed up again for nothing",
         file: "src/engine/rows/zones/loose.rs",
         original: "            if zone.loose & bit(place) == 0 && !same && !bounds.as_ref().is_some_and(|bounds| reached(bounds, was, now)) {",
         replacement: "            if zone.loose & bit(place) == 0 && !same {",
@@ -22,7 +22,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-stale-kept",
         package: Package::Core,
-        breaks: "zone maintenance: a write keeping a value on its zone's bound stales the zone, summed up again for nothing",
+        breaks: "a write keeping a value on its zone's bound stales the zone, summed up again for nothing",
         file: "src/engine/rows/zones/loose.rs",
         original: "            if zone.loose & bit(place) == 0 && !same && !bounds.as_ref().is_some_and(|bounds| reached(bounds, was, now)) {",
         replacement: "            if zone.loose & bit(place) == 0 && !bounds.as_ref().is_some_and(|bounds| reached(bounds, was, now)) {",
@@ -32,7 +32,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-stale-grown",
         package: Package::Core,
-        breaks: "zone maintenance: a value on the greatest bound grown past it stales the zone, so a running total keeps it summed up again",
+        breaks: "a value on the greatest bound grown past it stales the zone, so a running total keeps it summed up again",
         file: "src/engine/rows/zones/loose.rs",
         original: "compare(was, greatest) == Some(Ordering::Less) || moved == Some(Ordering::Greater);",
         replacement: "compare(was, greatest) == Some(Ordering::Less);",
@@ -42,7 +42,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-unstale-inward",
         package: Package::Core,
-        breaks: "zone maintenance: a value on the least bound moved inside it leaves the zone not stale, wider than its rows for good",
+        breaks: "a value on the least bound moved inside it leaves the zone not stale, wider than its rows for good",
         file: "src/engine/rows/zones/loose.rs",
         original: "compare(least, was) == Some(Ordering::Less) || moved == Some(Ordering::Less);",
         replacement: "compare(least, was) == Some(Ordering::Less) || moved.is_some();",
@@ -52,7 +52,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-settled-uncounted",
         package: Package::Core,
-        breaks: "zone maintenance: a zone settled alone keeps counting rows deleted, so a scan's share is guessed high",
+        breaks: "a zone settled alone keeps counting rows deleted, so a scan's share is guessed high",
         file: "src/engine/rows/zones/summed.rs",
         original: "                None => zone.rows = rows,",
         replacement: "                None => {}",
@@ -62,7 +62,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-unrested",
         package: Package::Core,
-        breaks: "zone maintenance: the zones never rest, so steady writes keep the maintenance thread busy",
+        breaks: "the zones never rest, so steady writes keep the maintenance thread busy",
         file: "src/engine/rows/zones/summed.rs",
         original: "            self.rest(clock.unwrap_or_else(|| self.elapsed()));",
         replacement: "",
@@ -72,7 +72,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-loose-all-replaced",
         package: Package::Core,
-        breaks: "zone maintenance: a sum up of a zone's loose columns replaces every column's bounds, those it did not read emptied, so a scan skips rows it must read",
+        breaks: "a sum up of a zone's loose columns replaces every column's bounds, those it did not read emptied, so a scan skips rows it must read",
         file: "src/engine/rows/zones/loose.rs",
         original: "        if (0..columns).all(|place| loose & bit(place) != 0) {",
         replacement: "        if columns > 0 {",
@@ -82,7 +82,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-summed-recent",
         package: Package::Core,
-        breaks: "zone maintenance: a zone is narrowed to its rows' newest versions while a reader may still read an older one, so its scan skips the older value",
+        breaks: "a zone is narrowed to its rows' newest versions while a reader may still read an older one, so its scan skips the older value",
         file: "src/engine/rows/zones/summed.rs",
         original: "            if seen == Seen::Recent {\n                return Ok(None);\n            }\n",
         replacement: "",
@@ -92,7 +92,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-hot-unwaited",
         package: Package::Core,
-        breaks: "zone maintenance: a hot zone never waits longer, so a zone written without pause is summed up at every pass",
+        breaks: "a hot zone never waits longer, so a zone written without pause is summed up at every pass",
         file: "src/engine/rows/zones/summed.rs",
         original: "        self.wait = if hot { self.wait.saturating_mul(2).clamp(nanos(REST), nanos(MOST_WAIT)) } else { 0 };",
         replacement: "        self.wait = 0;",
@@ -105,7 +105,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-wait-ignored",
         package: Package::Core,
-        breaks: "zone maintenance: a zone still waiting is summed up, so hot zones are summed up at every pass",
+        breaks: "a zone still waiting is summed up, so hot zones are summed up at every pass",
         file: "src/engine/rows/zones/summed.rs",
         original: "            let ready = clock.is_none_or(|clock| zone.ready(clock));",
         replacement: "            let ready = clock.is_none_or(|_| true);",
@@ -115,7 +115,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-rest-bypassed",
         package: Package::Core,
-        breaks: "zone maintenance: a table's maintenance called for other work sums up its zones while they rest",
+        breaks: "a table's maintenance called for other work sums up its zones while they rest",
         file: "src/engine/rows.rs",
         original: "        let summing = if now { self.zones.due() } else { self.zones.wanted() };",
         replacement: "        let summing = self.zones.due();",
@@ -125,7 +125,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-grown-misplaced",
         package: Package::Core,
-        breaks: "zone maintenance: a zone past the first chunk is looked for a chunk's length off, so a write finds another row's zone or none",
+        breaks: "a zone past the first chunk is looked for a chunk's length off, so a write finds another row's zone or none",
         file: "src/engine/rows/zones/grown.rs",
         original: "    let before = size.checked_sub(FIRST)?;",
         replacement: "    let before = size;",
@@ -135,7 +135,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-kept-outside",
         package: Package::Core,
-        breaks: "zone maintenance: a frozen row changed is taken to lie within its zone's bounds in the columns it keeps, so a scan skips it",
+        breaks: "a frozen row changed is taken to lie within its zone's bounds in the columns it keeps, so a scan skips it",
         file: "src/engine/rows/zones/loose.rs",
         original: "            if same && within {",
         replacement: "            if same {",
@@ -145,7 +145,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-cold-written",
         package: Package::Core,
-        breaks: "zone maintenance: a write to a table nothing prunes on makes and widens its zone all the same",
+        breaks: "a write to a table nothing prunes on makes and widens its zone all the same",
         file: "src/engine/rows/zones.rs",
         original: "        if self.cold() {\n            return;\n        }\n        let at = zone_at(id);",
         replacement: "        let at = zone_at(id);",
@@ -155,7 +155,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-warmed-known",
         package: Package::Core,
-        breaks: "zone maintenance: a table warmed takes the zones of the rows written while it was cold as known, so a scan skips them",
+        breaks: "a table warmed takes the zones of the rows written while it was cold as known, so a scan skips them",
         file: "src/engine/rows/zones/cold.rs",
         original: "        self.unknown_below.fetch_max(below, Ordering::SeqCst);\n        let zones = usize::try_from(below.div_ceil(ZONE_ROWS)).unwrap_or(usize::MAX);",
         replacement: "        let zones = 0_usize.min(usize::try_from(below).unwrap_or(0));",
@@ -165,7 +165,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-owed-forgotten",
         package: Package::Core,
-        breaks: "index-only scans: a zone is settled visible while a version superseded before the table was warm, and its entries, are uncollected",
+        breaks: "a zone is settled visible for index-only scans while a version superseded before the table was warm, and its entries, are uncollected",
         file: "src/engine/rows/zones/cold.rs",
         original: "        self.owed.load(Ordering::SeqCst) > 0",
         replacement: "        self.owed.load(Ordering::SeqCst) > usize::MAX.saturating_sub(1)",
@@ -175,7 +175,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-visible-unsaved",
         package: Package::Core,
-        breaks: "zone maintenance: a zone saved settled visible opens unsettled, so each start reads every row again to settle it",
+        breaks: "a zone saved settled visible opens unsettled, so each start reads every row again to settle it",
         file: "src/engine/rows/zones/saved.rs",
         original: "            let unsettled = flags & VISIBLE == 0 || loose != 0;",
         replacement: "            let unsettled = true;",
@@ -185,7 +185,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-wanted-unasked",
         package: Package::Core,
-        breaks: "zone maintenance: a table opened is summed up though none of its zones was asked for, so a start pays for tables nothing reads",
+        breaks: "a table opened is summed up though none of its zones was asked for, so a start pays for tables nothing reads",
         file: "src/engine/rows/zones/summed.rs",
         original: "        self.asked() && self.due() && clock >= self.rest_until.load(AtomicOrdering::Acquire)",
         replacement: "        self.due() && clock >= self.rest_until.load(AtomicOrdering::Acquire)",
@@ -195,7 +195,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-opened-asked",
         package: Package::Core,
-        breaks: "zone maintenance: a table opened warm counts as asked from the first, so its zones are summed up at every start",
+        breaks: "a table opened warm counts as asked from the first, so its zones are summed up at every start",
         file: "src/engine/rows/zones/saved.rs",
         original: "        self.opened();\n",
         replacement: "",
@@ -205,7 +205,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-ask-unnoted",
         package: Package::Core,
-        breaks: "zone maintenance: an ask of a table opened's zones is not noted, so they are never summed up and its scans never skip",
+        breaks: "an ask of a table opened's zones is not noted, so they are never summed up and its scans never skip",
         file: "src/engine/rows/zones/cold.rs",
         original: "        self.warm_cold();\n        // After it is warm, so a table asked is never cold.\n        self.asked.store(true, Ordering::Release);",
         replacement: "        self.warm_cold();",
@@ -215,7 +215,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-ask-untold",
         package: Package::Core,
-        breaks: "zone maintenance: the first ask of a table's zones is not told to its database, so a read alone never has them summed up",
+        breaks: "the first ask of a table's zones is not told to its database, so a read alone never has them summed up",
         file: "src/engine/rows/zones/cold.rs",
         original: "            work.maintenance().ask();",
         replacement: "            let _ = work.maintenance();",
@@ -225,7 +225,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-ask-unheard",
         package: Package::Core,
-        breaks: "zone maintenance: the maintenance job notes no table as a read asked, so zones a read alone asked wait for a write",
+        breaks: "the maintenance job notes no table as a read asked, so zones a read alone asked wait for a write",
         file: "src/db/maintenance.rs",
         original: "    if st.work.maintenance().take() {\n        st.note_due_maintenance();",
         replacement: "    if st.work.maintenance().take() {",
@@ -235,7 +235,7 @@ pub const ZONES: [Mutation; 23] = [
     Mutation {
         name: "zone-made-tells",
         package: Package::Core,
-        breaks: "zone maintenance: a read of a table made in the session asks for the maintenance job, so its plans change with when the job ran",
+        breaks: "a read of a table made in the session asks for the maintenance job, so its plans change with when the job ran",
         file: "src/engine/rows/zones/cold.rs",
         original: "work.filter(|_| self.held.load(Ordering::Acquire))",
         replacement: "work",

@@ -2,11 +2,11 @@
 //! given (RULES.md D46), each a `<direct SQL statement>` [ISO/IEC
 //! 9075:1992 §20.1], its rows shown as they come, its failure told and the
 //! run gone on. A run not typed stops at a cancelled statement, or with
-//! STOP_ON_ERROR at the first that fails; any run stops once the
+//! STOP_ON_ERROR at the first that fails. Any run stops once the
 //! connection is lost. A file `--import` names has its rows imported, in
 //! its turn among the statements (RULES.md D59). Lines may hold backslash
 //! commands (RULES.md D210), read variables (D212) and open conditional
-//! blocks; how a run ends is its outcome (D215).
+//! blocks. How a run ends is its outcome (D215).
 
 mod buffer;
 mod commands;
@@ -66,7 +66,7 @@ pub struct Completion {
 
 /// What reads typed lines, a line editor (`line.rs`).
 pub trait Lines {
-    /// A line typed after `prompt`, without its newline; none at the end
+    /// A line typed after `prompt`, without its newline, or none at the end
     /// of input. `complete` gives the completions of the text before the
     /// cursor.
     ///
@@ -113,17 +113,17 @@ pub struct Io<'a> {
     pub terminal: Terminal<'a>,
 }
 
-/// \[DESIGN\] RULES.md D215: how a run ended, and the program's exit
-/// status of it.
+/// \[DESIGN\] How a run ended, and the program's exit status of it
+/// (RULES.md D215).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// Every statement succeeded: 0.
+    /// Every statement succeeded, status 0.
     Succeeded,
-    /// Something failed, and the run went on, or could not begin: 1.
+    /// Something failed, and the run went on, or could not begin, status 1.
     Failed,
-    /// The connection was lost: 2.
+    /// The connection was lost, status 2.
     Lost,
-    /// A statement failed and STOP_ON_ERROR ended the run there: 3.
+    /// A statement failed and STOP_ON_ERROR ended the run there, status 3.
     Stopped,
 }
 
@@ -320,7 +320,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         // Nothing is left to tell a failure to write a failure to.
         let _ = writeln!(self.err, "{line}");
         if let Some(tee) = &mut self.tee {
-            // The copy is the user's convenience; the error itself was told.
+            // The copy is the user's convenience. The error itself was told.
             let _ = writeln!(tee, "{line}");
         }
     }
@@ -331,8 +331,8 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         self.tell(msg, Next::Stop)
     }
 
-    /// Runs the statements and commands read from `text`, line by line:
-    /// prompted, if `typed`.
+    /// Runs the statements and commands read from `text`, line by line,
+    /// prompted if `typed`.
     fn text(&mut self, text: &mut dyn BufRead, typed: bool) -> Next {
         let was = std::mem::replace(&mut self.typing, typed);
         let next = self.lines(text, typed);
@@ -370,8 +370,8 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         splitter.finish().map_or(Next::Go, |sql| self.statement(&sql, typed))
     }
 
-    /// The next line of `text`, with its newline, prompted if `typed`;
-    /// none at its end; how the run goes on if it cannot be read.
+    /// The next line of `text`, with its newline, prompted if `typed`. It
+    /// is none at its end. If it cannot be read, it is how the run goes on.
     fn line(&mut self, text: &mut dyn BufRead, typed: bool, splitter: &Splitter) -> Result<Option<String>, Next> {
         let prompt = if typed { self.prompt(splitter) } else { String::new() };
         if typed && let Some(editor) = self.terminal.editor.as_deref_mut() {

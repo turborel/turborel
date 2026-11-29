@@ -1,7 +1,7 @@
 //! \[DESIGN\] TRUNCATE TABLE's change of a table [ISO/IEC 9075-2:2023
-//! §14.10 GR5, GR8], as the log keeps it (`AlterAction::Truncate`): a
-//! persistent table given a new generation of its storage, made empty, so
-//! its rows go at once, none deleted one by one; its indexes made new and
+//! §14.10 GR5, GR8], as the log keeps it (`AlterAction::Truncate`). A
+//! persistent table is given a new generation of its storage, made empty, so
+//! its rows go at once, none deleted one by one. Its indexes are made new and
 //! empty with it. Readers of earlier snapshots go on reading the old
 //! generation, as after ALTER TABLE (`db/alter.rs`). A temporary table's
 //! rows are each session's, and its own are deleted by the statement
@@ -25,13 +25,13 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §14.10 GR5, GR8] Table `qn` with no row, if
     /// persistent, in a new generation of its storage (`made`'s, if given),
     /// and its identity column's generator restarted at its start value if
-    /// `restart`, its epoch from `epochs`. What it took away, and what it
-    /// made: its rows change in no way a copy would.
+    /// `restart`, its epoch from `epochs`. Returns what it took away, and what
+    /// it made. Its rows change in no way a copy would.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the start value is beyond the generator's bounds
-    /// now [§9.37 SR12]; the engine's or method's.
+    /// now [§9.37 SR12], and as the engine or method fails.
     pub(super) fn truncate_rows(
         &mut self,
         qn: &QualifiedName,
@@ -41,7 +41,7 @@ impl State {
         let desc = self.base_table(qn)?;
         let mut next = desc.clone();
         if restart {
-            // [§14.10 GR8b] ALTER COLUMN CN RESTART WITH SV: a RESTART of no
+            // [§14.10 GR8b] ALTER COLUMN CN RESTART WITH SV. A RESTART of no
             // value restarts at the start value [§9.37 SR9c].
             let options = SequenceOptions { restart: Some(None), ..SequenceOptions::default() };
             for c in &mut next.columns {

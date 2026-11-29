@@ -1,11 +1,10 @@
 //! Reading the GML of a linear referencing value, as `lr/gml.rs` defines
-//! it [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.12 and its peers]:
-//! the document is parsed by the crate's XML reader
-//! (`spatial::formats::gml::xml`, which bounds its depth and skips a
-//! document type declaration without expanding it), then each element
-//! produces its value through the constructor the type's text
-//! representation names, so the constructor's exceptions are the
-//! document's.
+//! it [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.12 and its peers].
+//! The crate's XML reader (`spatial::formats::gml::xml`) parses the
+//! document. It bounds its depth and skips a document type declaration
+//! without expanding it. Each element then makes its value through the
+//! constructor the type's well-known text names, so the constructor's
+//! exceptions are the document's.
 
 use super::{
     CONSTRAINT, CONSTRAINTS, CURVE, DEFAULT_LRM, DEFAULT_MEASURE, DISTANCE_ALONG, DISTANCE_EXPRESSION, EDGE_ID, ELEMENT_ID, ELEMENT_TYPE,
@@ -26,8 +25,8 @@ use crate::spatial::lr::{Catalog, EdgeParts, ElementParts, LrValue, LrmParts, MA
 use std::fmt::Write as _;
 
 /// \[DESIGN\] How deep the markup of a geometry is rewritten for the GML
-/// reader: as deep as the crate's XML reader reads (RULES.md R-CF-6).
-const MARKUP_DEPTH: usize = 256;
+/// reader. It is as deep as the crate's XML reader reads (RULES.md R-CF-6).
+const MARKUP_DEPTH: usize = crate::spatial::formats::gml::xml::MAX_DEPTH;
 
 /// The value of the document `text`.
 ///
@@ -94,8 +93,8 @@ fn vectors(node: &Node) -> Result<VectorOffsetExp> {
     VectorOffsetExp::new(vectors)
 }
 
-/// [§17.2.1] An ST_Vector: x and y, and z of a 3D one; none of an empty
-/// one.
+/// [§17.2.1] An ST_Vector. It has x and y, and z if it is 3D, and none of
+/// them if it is empty.
 fn vector(node: &Node) -> Result<Vector> {
     let coordinate = |name: &str| node.child(name).map(number).transpose();
     let v = Vector { x: coordinate(X)?, y: coordinate(Y)?, z: coordinate(Z)? };
@@ -127,7 +126,7 @@ struct Read<'c, 's> {
 }
 
 impl Read<'_, '_> {
-    /// [§15.7.1] An ST_LRMeasure: the number `node` holds, of the unit its
+    /// [§15.7.1] An ST_LRMeasure, the number `node` holds, of the unit its
     /// attribute `uom` names.
     fn measure(&self, node: &Node) -> Result<LrMeasure> {
         LrMeasure::new_with_units(Some(number(node)?), node.attr(UOM).map(str::to_owned), self.cat.units)
@@ -212,8 +211,8 @@ impl Read<'_, '_> {
         Referent::new(Some(text(node, NAME)?), Some(text(node, TYPE)?), position, location, self.cat)
     }
 
-    /// [§15.6.1] An ST_PositionExp: its linear element or its id, its LRM
-    /// or its id, and its distance expression.
+    /// [§15.6.1] An ST_PositionExp, of its linear element or its id, its
+    /// LRM or its id, and its distance expression.
     fn posexp(&self, node: &Node, depth: usize) -> Result<PositionExp> {
         let next = deeper(depth)?;
         let d = self.disexp(child(node, DISTANCE_EXPRESSION)?)?;
@@ -234,7 +233,9 @@ impl Read<'_, '_> {
     }
 
     /// [§15.9.1] An ST_DistanceExp, through the constructor of
-    /// §15.9.2 Description 30 or, of a vector offset, 32.
+    /// §15.9.2 Description 30 or, of a vector offset, 32. A vector offset
+    /// with a lateral or vertical offset is refused as ST_VectorOffsetExp
+    /// refuses it [§15.9.10 Description 4].
     fn disexp(&self, node: &Node) -> Result<DistanceExp> {
         let along = self.measure(child(node, DISTANCE_ALONG)?)?;
         let names = ReferentNames {
@@ -243,9 +244,6 @@ impl Read<'_, '_> {
             towards_feature: opt_text(node, TOWARDS_FEATURE),
             towards_name: opt_text(node, TOWARDS_NAME),
         };
-        if let Some(v) = node.child(VECTOR_OFFSET) {
-            return DistanceExp::new_vector(Some(along), names, Some(vectors(v)?));
-        }
         let lateral = match node.child(LATERAL_OFFSET) {
             Some(o) => {
                 let (distance, geometry, description) = self.offset(o)?;
@@ -260,7 +258,10 @@ impl Read<'_, '_> {
             }
             None => None,
         };
-        DistanceExp::new(Some(along), names, lateral, vertical)
+        let Some(v) = node.child(VECTOR_OFFSET) else { return DistanceExp::new(Some(along), names, lateral, vertical) };
+        let offsets = DistanceExp { lateral, vertical, ..DistanceExp::along(along.clone()) };
+        DistanceExp::with_vector_offset_exp(Some(&offsets), None)?;
+        DistanceExp::new_vector(Some(along), names, Some(vectors(v)?))
     }
 
     /// [§15.11.1, §15.12.1] An offset expression's attributes.

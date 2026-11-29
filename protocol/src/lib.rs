@@ -1,20 +1,20 @@
-//! \[DESIGN\] The native wire protocol, version 1 (RULES.md D42, D45): its
-//! messages and their encoding, without I/O, so the server and the client
-//! share one codec and tests can check it byte by byte.
+//! \[DESIGN\] The native wire protocol, version 1 (RULES.md D42, D45). This
+//! is its messages and their encoding, without I/O, so the server and the
+//! client share one codec and tests can check it byte by byte.
 //!
-//! A connection begins with the client's Hello: the protocol version, the
-//! user, a mechanism of authentication with its first bytes, the
+//! A connection begins with the client's Hello. It holds the protocol
+//! version, the user, a mechanism of authentication with its first bytes, the
 //! capabilities the client asks for (`capability.rs`) and the connection's
 //! attributes. The server answers each step of the
 //! exchange with a Challenge, the client each Challenge with an Answer,
 //! until the server sends Ready, with the session's authorization
 //! identifier, the key that cancels its statements, the capabilities both
-//! have and the server's product; or an Error, and closes. The steps of
+//! have and the server's product. Or it sends an Error and closes. The steps of
 //! SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, both sides', are `scram`, with the
 //! feature `scram`.
 //!
 //! Then the client sends requests, and may send one before the last is
-//! answered: each is answered in turn, in order.
+//! answered. Each is answered in turn, in order.
 //! * Query, a `<direct SQL statement>`: a Description, its Rows in
 //!   batches and a Complete; or a Complete alone; or an Error.
 //! * Prepare [ISO/IEC 9075:1992 §17.6]: Prepared, its parameters' types
@@ -26,21 +26,21 @@
 //! * Close [§17.16] and Deallocate [§17.7]: a Complete, or an Error.
 //!
 //! A Query or an Execute may say the transaction ends with its statement
-//! \[EXTENSION\]: it is committed once the statement succeeds, or rolled
+//! \[EXTENSION\]. It is committed once the statement succeeds, or rolled
 //! back if it fails, and the Complete or the Error says no transaction is
 //! active, so a statement that is its own transaction, as a driver's
 //! autocommit has it, is one request and one reply. A query's cursor left
 //! open keeps the transaction.
 //!
-//! Version 1 grew after its first form by capabilities (RULES.md D185):
-//! each added behaviour is granted in Ready only if the client asked for
+//! Version 1 grew after its first form by capabilities (RULES.md D185).
+//! Each added behaviour is granted in Ready only if the client asked for
 //! it in Hello, so a peer that never asks sees the first form alone. The
 //! fields a message of the first form gained are its tail (`tail.rs`),
-//! written only where granted; the messages added are in `request/added.rs`
-//! and `reply.rs`; compressed frames are `compress.rs`.
+//! written only where granted. The messages added are in `request/added.rs`
+//! and `reply.rs`, and compressed frames are `compress.rs`.
 //!
 //! A statement running is cancelled from another connection, whose first
-//! and only message is Cancel with the key: the server closes it, and the
+//! and only message is Cancel with the key. The server closes it, and the
 //! statement fails (SQLCODE -920).
 //!
 //! ```text
@@ -60,7 +60,8 @@
 //!             1 u8; 15 decimal floating point, coefficient i128 then
 //!             exponent, an i32's bits in a u32; 16 to 26 the constructed,
 //!             large object, JSON and XML values, as `fields.rs` writes
-//!             them, 26 XML its serialization as CONTENT, a string
+//!             them, 26 XML its serialization as CONTENT, a string; 27
+//!             UUID, its 16 octets
 //! data type:  tag u8: 1 character, 5 character varying, 6 binary, 7
 //!             binary varying, each length u32; 2 exact, precision u32 then scale
 //!             u32; 3 approximate, precision u32; 4 beyond the standard, its
@@ -71,7 +72,7 @@
 //!             boolean; 15 decfloat, precision u32; 16 to 25 as `fields.rs`
 //!             writes them; 26 XML, its primary
 //!             modifier u8 (0 DOCUMENT, 1 CONTENT, 2 SEQUENCE), then its
-//!             secondary u8 (0 UNTYPED or none, 1 ANY)
+//!             secondary u8 (0 UNTYPED or none, 1 ANY); 27 UUID
 //! parameter:  varying u8 (CHARACTER VARYING if 1); data type
 //! column:     named u8, its name if 1; data type; not null u8
 //! failure:    sqlcode i32 as u32; sqlstate, a string of 5; message;
@@ -91,6 +92,7 @@
 //!             'F' fetch: statement u32, rows u32 (0: all); tail: cursor
 //!             'C' close: statement u32; tail: cursor
 //!             'D' deallocate: statement u32
+//!             'L' lob: as `lobs.rs` writes it
 //!             'Z' cancel: key
 //!             'X' terminate
 //! server      'C' challenge: bytes
@@ -105,6 +107,7 @@
 //!                 active u8, as a failure's; tail: position, more, rows,
 //!                 generated, conditions, time
 //!             'E' error: failure
+//!             'L' lob: as `lobs.rs` writes it
 //! ```
 //!
 //! The messages version 1 added, each behind its capability, and every
@@ -147,7 +150,7 @@ pub use reply::Reply;
 pub use request::{Described, Request};
 pub use tail::{MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE, MAX_ATTRIBUTES};
 
-/// \[DESIGN\] Attributes of a connection or a request: each a name and a
+/// \[DESIGN\] Attributes of a connection or a request, each a name and a
 /// value (RULES.md D191).
 pub type Attributes = Vec<(String, String)>;
 
@@ -156,17 +159,21 @@ pub const VERSION: u32 = 1;
 /// \[DESIGN\] The TCP port a server listens on, and a client connects to,
 /// unless told another.
 pub const DEFAULT_PORT: u16 = 7422;
-/// A frame's header: its kind and its body's length.
+/// \[DESIGN\] The iterations of PBKDF2-HMAC-SHA256 a password's verifier
+/// is made with by default, OWASP's least for it. The server's
+/// SERVER.PASSWORD_ITERATIONS and a client that makes verifiers take it.
+pub const DEFAULT_ITERATIONS: std::num::NonZeroU32 = std::num::NonZeroU32::new(600_000).unwrap();
+/// A frame's header, its kind and its body's length.
 pub const HEADER: usize = 5;
-/// \[DESIGN\] The default of the longest body either side reads: longer is
-/// a connection failure, so a peer cannot make the other hold without
-/// bound.
+/// \[DESIGN\] The default of the longest body either side reads. A longer
+/// one is a connection failure, so a peer cannot make the other hold
+/// without bound.
 pub const MAX_BODY: u32 = 16 * 1024 * 1024;
-/// The bytes of a cancel key: 128 bits, too many to guess.
+/// The bytes of a cancel key. Its 128 bits are too many to guess.
 pub const KEY_BYTES: usize = 16;
 
-/// \[DESIGN\] What cancels a session's statements, from another
-/// connection: a secret its Ready gives the client alone.
+/// \[DESIGN\] What cancels a session's statements from another
+/// connection. It is a secret that Ready gives the client alone.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CancelKey(pub [u8; KEY_BYTES]);
 
@@ -200,7 +207,7 @@ impl From<&OutColumn> for Column {
 }
 
 impl Column {
-    /// \[DESIGN\] RULES.md D396: it, with its declared type.
+    /// \[DESIGN\] It, with its declared type (RULES.md D396).
     #[must_use]
     pub fn with_declared(self) -> Column {
         let declared = Some(Declared::of(&self.data_type));
@@ -214,14 +221,14 @@ impl Column {
     }
 }
 
-/// A statement's completion as a client receives it: SQLCODE 0 or 100,
-/// and its SQLSTATE, that of a warning [ISO/IEC 9075:1992 §22.1] among
-/// them.
+/// A statement's completion as a client receives it. It holds SQLCODE 0 or
+/// 100 and its SQLSTATE, which may be that of a warning [ISO/IEC 9075:1992
+/// §22.1].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Completed {
     /// Its SQLCODE.
     pub sqlcode: i32,
-    /// Its SQLSTATE: five characters.
+    /// Its SQLSTATE, five characters.
     pub sqlstate: String,
     /// Whether the session's transaction is active after it [ISO/IEC
     /// 9075:1992 §4.28], as a client's connection statements need to know
@@ -252,10 +259,10 @@ pub struct Completed {
 }
 
 /// \[DESIGN\] The server's time for a statement, in microseconds (RULES.md
-/// D240): from when a worker began its request until its completion was
-/// ready, a cursor's summed over the Execute and every Fetch, a copy's
-/// over its requests; the time its requests waited for a worker before
-/// that; and the time it waited for locks, a part of the whole.
+/// D240). The whole runs from when a worker began its request until its
+/// completion was ready, a cursor's summed over the Execute and every Fetch, a copy's
+/// over its requests. It also holds the time its requests waited for a
+/// worker before that, and the time it waited for locks, a part of the whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Timing {
     /// The whole time, from when a worker began each request.
@@ -292,19 +299,19 @@ impl Completed {
         Completed { sqlcode, sqlstate: sqlstate.to_owned(), ..Completed::default() }
     }
 
-    /// Whether it is a warning: SQLSTATE class 01.
+    /// Whether it is a warning, of SQLSTATE class 01.
     pub fn is_warning(&self) -> bool {
         self.sqlstate.starts_with("01")
     }
 }
 
-/// An error as a client receives it: everything the server's `SqlError`
-/// says.
+/// An error as a client receives it, with everything the server's
+/// `SqlError` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     /// Its SQLCODE.
     pub sqlcode: i32,
-    /// Its SQLSTATE: five characters.
+    /// Its SQLSTATE, five characters.
     pub sqlstate: String,
     /// What happened, in plain words.
     pub message: String,
@@ -353,18 +360,18 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 impl Failure {
-    /// It, without its diagnostics: as a peer not granted `diagnostics`
+    /// It, without its diagnostics, as a peer not granted `diagnostics`
     /// reads it.
     #[must_use]
     pub fn plain(self) -> Failure {
         Failure { diagnostics: None, ..self }
     }
 
-    /// Whether the connection it came on is lost: a connection exception
-    /// (SQLSTATE class 08), or credentials refused as it is made (28, of a
-    /// connection exception's SQLCODE), after which the server closes it.
-    /// A statement's 28000 [ISO/IEC 9075:1992 §16.4 GR3, GR5] leaves it;
-    /// so does 08003, connection does not exist, which names another
+    /// Whether the connection it came on is lost. That is so of a connection
+    /// exception (SQLSTATE class 08), or of credentials refused as it is made
+    /// (28, of a connection exception's SQLCODE), after which the server
+    /// closes it. A statement's 28000 [ISO/IEC 9075:1992 §16.4 GR3, GR5]
+    /// leaves it. So does 08003, connection does not exist, which names another
     /// connection, as END CONNECTION of one not served does.
     pub fn ends_connection(&self) -> bool {
         let connecting = self.sqlcode == SqlError::new(Code::Connection, "").sqlcode();
@@ -373,7 +380,7 @@ impl Failure {
     }
 }
 
-/// A connection failure (SQLCODE -919, SQLSTATE 08006): `msg`.
+/// A connection failure (SQLCODE -919, SQLSTATE 08006) saying `msg`.
 pub fn broken(msg: impl Into<String>) -> SqlError {
     SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_FAILURE)
 }
@@ -406,7 +413,7 @@ pub(crate) fn frame(out: &mut Vec<u8>, kind: u8, body: impl FnOnce(&mut Vec<u8>)
     }
 }
 
-// Unit tests: every message read back as written, and malformed ones
-// refused (RULES.md R-TEST-1).
+// Unit tests read every message back as written, and refuse malformed
+// ones (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

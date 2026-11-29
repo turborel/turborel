@@ -7,14 +7,14 @@
 //! being typed, `history.rs` the entries kept, and `terminal.rs` what
 //! puts the terminal in raw mode by `stty` and reads it.
 //!
-//! The keys are the ones a terminal sends without being told more: Left,
-//! Right, Home, End, Delete, Up and Down by their ANSI escape sequences,
-//! Ctrl or Alt with Left and Right, and Alt-B and Alt-F, moving by words;
-//! Ctrl-A, Ctrl-E, Ctrl-B, Ctrl-F, Ctrl-P and Ctrl-N as Home, End, Left,
-//! Right, Up and Down; Ctrl-U, Ctrl-K and Ctrl-W cutting before the
-//! cursor, after it and the word before it; Ctrl-R searching the history;
-//! Ctrl-L redrawing; Tab completing; Ctrl-C throwing the line away and
-//! Ctrl-D, on an empty line, ending input.
+//! The keys are the ones a terminal sends without being told more. Left,
+//! Right, Home, End, Delete, Up and Down come by their ANSI escape
+//! sequences. Ctrl or Alt with Left and Right, and Alt-B and Alt-F, move
+//! by words. Ctrl-A, Ctrl-E, Ctrl-B, Ctrl-F, Ctrl-P and Ctrl-N are Home,
+//! End, Left, Right, Up and Down. Ctrl-U, Ctrl-K and Ctrl-W cut before the
+//! cursor, after it and the word before it. Ctrl-R searches the history,
+//! Ctrl-L redraws, and Tab completes. Ctrl-C throws the line away, and
+//! Ctrl-D, on an empty line, ends input.
 
 pub mod editor;
 pub mod history;
@@ -53,7 +53,7 @@ pub enum Key {
     Search,
     /// Ctrl-C throws the line away.
     Interrupt,
-    /// Ctrl-D ends input, on an empty line; else it deletes.
+    /// Ctrl-D ends input, on an empty line. Else it deletes.
     EndOfInput,
     /// Ctrl-U cuts before the cursor.
     CutStart,
@@ -197,8 +197,8 @@ impl Decoder {
         None
     }
 
-    /// Ends an escape that no byte followed, as a terminal sends Escape:
-    /// the key it is, if one is held.
+    /// Ends an escape that no byte followed, as a terminal sends Escape. It
+    /// gives the key it is, if one is held.
     pub fn flush(&mut self) -> Option<Key> {
         match std::mem::take(&mut self.partial) {
             Partial::Escape(after) => after.is_empty().then_some(Key::Cancel),

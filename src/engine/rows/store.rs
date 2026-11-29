@@ -1,8 +1,8 @@
-//! The row store's own methods: made over files, or in memory, given the
-//! database's budget and work areas, and told its settings.
+//! The row store's own methods. It is made over files or in memory, given
+//! the database's budget and work areas, and told its settings.
 
 use crate::engine::columns::cache::{self, HeaderCache};
-use std::collections::HashMap;
+use crate::hash::xxhash::Xxh3Map;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -28,34 +28,34 @@ fn freezing(defaults: TableOptions) -> TableOptions {
 /// \[DESIGN\] The row store: tables as B-link trees of row versions, in
 /// one pager file of a buffer pool, older versions in an undo store.
 pub struct RowStore {
-    /// Where its tables are; for a store in memory, made when the first
-    /// table is.
+    /// Where its tables are. For a store in memory they are made when the
+    /// first table is.
     pub(super) files: Mutex<Option<TableFiles>>,
-    /// Its pages in memory, for files made in memory: of a budget of its
-    /// own until it is attached to a database's (`attach`).
+    /// Its pages in memory, for files made in memory. They draw on a budget
+    /// of their own until the store is attached to a database (`attach`).
     pub(super) memory: Arc<MemoryPages>,
     pub(super) defaults: TableOptions,
     /// Options for tables not yet created, by name.
-    pub(super) tables: Mutex<HashMap<QualifiedName, TableOptions>>,
+    pub(super) tables: Mutex<Xxh3Map<QualifiedName, TableOptions>>,
     /// The database's work areas, once attached, shared with its tables.
     pub(super) work: Arc<RwLock<Option<Arc<WorkAreas>>>>,
     /// The kernels its tables decode and judge on, once told (RULES.md
-    /// D570): its files', shared.
+    /// D570). They are its files', shared.
     pub(super) kernels: super::files::Kernels,
-    /// The database's encodings, once attached: those its tables' option
-    /// ENCODINGS names.
+    /// The database's encodings, once attached. The option ENCODINGS of
+    /// its tables names encodings among these.
     pub(super) encodings: Mutex<Arc<Encodings>>,
-    /// Its name: `ROW_STORE`, or `COLUMN_STORE`, whose tables freeze their
+    /// Its name, `ROW_STORE`, or `COLUMN_STORE`, whose tables freeze their
     /// rows.
     pub(super) name: &'static str,
-    /// Whether it checkpoints its files: not the column store sharing the
-    /// row store's, which checkpoints them for both.
+    /// Whether it checkpoints its files. The column store sharing the row
+    /// store's does not, as the row store checkpoints them for both.
     pub(super) checkpoints: bool,
     /// The headers of its tables' frozen row groups held in memory, of
     /// the database's budget once attached (`columns/cache.rs`).
     pub(super) headers: Arc<HeaderCache>,
     /// STORAGE.SYSTEM_CACHE_BYTES, as its tables over files on a disk
-    /// price their fetches by it; none for a store in memory, whose files
+    /// price their fetches by it. None for a store in memory, whose files
     /// are all held.
     pub(super) system_cache: Option<Arc<AtomicU64>>,
 }
@@ -73,7 +73,7 @@ impl RowStore {
             headers,
             memory: MemoryPages::new(0),
             defaults,
-            tables: Mutex::new(HashMap::new()),
+            tables: Mutex::new(Xxh3Map::default()),
             work,
             kernels,
             encodings: Mutex::default(),
@@ -83,20 +83,20 @@ impl RowStore {
         }
     }
 
-    /// \[DESIGN\] The column store over the row store's `files`: its tables
-    /// freeze their rows into groups of their columns' values, each with
-    /// `defaults` unless `configure` says otherwise, their files the row
-    /// store's, which checkpoints them (RULES.md D31).
+    /// \[DESIGN\] The column store over the row store's `files` (RULES.md
+    /// D31). Its tables freeze their rows into groups of their columns'
+    /// values, each with `defaults` unless `configure` says otherwise. Their
+    /// files are the row store's, which checkpoints them.
     pub fn columns(files: TableFiles, defaults: TableOptions) -> RowStore {
         RowStore { name: COLUMN_STORE, checkpoints: false, defaults: freezing(defaults), ..RowStore::new(files, defaults) }
     }
 
     /// \[DESIGN\] A row store keeping its tables in memory, in a file system
-    /// of its own (`MemoryFileSystem`), older versions in a `MemoryLog`:
-    /// the built-in engine of a database kept nowhere else. Its files are
-    /// made when its first table is, so making it cannot fail; its buffer
-    /// pool (`MEMORY_POOL_BYTES`) reserved then, of the budget of the
-    /// database it is attached to, or of its own.
+    /// of its own (`MemoryFileSystem`), older versions in a `MemoryLog`.
+    /// It is the built-in engine of a database kept nowhere else. Its files
+    /// are made when its first table is, so making it cannot fail. Its
+    /// buffer pool (`MEMORY_POOL_BYTES`) is reserved then, of the budget of
+    /// the database it is attached to, or of its own.
     pub fn in_memory(defaults: TableOptions) -> RowStore {
         RowStore::sharing(defaults, MemoryPages::new(MEMORY_POOL_BYTES))
     }
@@ -108,7 +108,7 @@ impl RowStore {
             headers: Arc::default(),
             memory,
             defaults,
-            tables: Mutex::new(HashMap::new()),
+            tables: Mutex::new(Xxh3Map::default()),
             work: Arc::default(),
             kernels: Arc::default(),
             encodings: Mutex::default(),
@@ -161,8 +161,8 @@ impl RowStore {
         Ok(made)
     }
 
-    /// Has its pool read `pages` ahead at once: its files', and its pages'
-    /// in memory, made or when they are.
+    /// Has its pool read `pages` ahead at once. That is its files' pool,
+    /// and its pages' in memory, made or when they are.
     pub(super) fn set_read_ahead(&self, pages: usize) {
         if let Some(files) = lock_builtin(&self.files).as_ref() {
             files.pool.set_read_ahead(pages);
@@ -177,15 +177,15 @@ impl RowStore {
 }
 
 impl Configurable for RowStore {
-    /// The column store's, whose tables freeze rows into groups: the
+    /// The column store's, whose tables freeze rows into groups. It is the
     /// bytes of their headers it holds (`columns/cache.rs`).
     fn settings(&self) -> Vec<crate::settings::Definition> {
         (self.name == COLUMN_STORE).then(|| cache::declared(self.name)).into_iter().collect()
     }
-    /// The headers it holds; the pages its pool reads ahead, of its data
-    /// file's or in memory (STORAGE.READ_AHEAD_PAGES), which index methods
-    /// on the same pool share; and, over files on a disk, the bytes of
-    /// them the system's cache holds (STORAGE.SYSTEM_CACHE_BYTES).
+    /// The headers it holds, and the pages its pool reads ahead, of its
+    /// data file's or in memory (STORAGE.READ_AHEAD_PAGES). Index methods on
+    /// the same pool share the read-ahead. Over files on a disk it also sets
+    /// the bytes of them the system's cache holds (STORAGE.SYSTEM_CACHE_BYTES).
     fn configure(&self, settings: &crate::settings::Settings) {
         if let Some(key) = settings.key(&cache::setting_name(self.name)) {
             let budget = crate::settings::budget_bytes(settings.get(crate::settings::MEMORY_BUDGET_BYTES));

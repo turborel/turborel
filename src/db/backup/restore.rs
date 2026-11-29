@@ -1,10 +1,10 @@
-//! \[EXTENSION\] A restore (RULES.md D162, D164, D165): offline, into a directory
-//! not there yet. The backup's chain is read, its files made in a staging
-//! directory beside the one asked for (`STAGING`), the newest backup's
-//! image recorded as the catalog; then the database is opened there
-//! through a seeded log (`backup/seeded.rs`): the backup's records, then
-//! the archive's, along the timeline's history, to the recovery target,
-//! then a new file log. Recovery replays them as after a crash. A new
+//! \[EXTENSION\] A restore (RULES.md D162, D164, D165). It is offline, into
+//! a directory not there yet. The backup's chain is read, and its files are
+//! made in a staging directory beside the one asked for (`STAGING`). The
+//! newest backup's image is recorded as the catalog. Then the database is
+//! opened there through a seeded log (`backup/seeded.rs`). That log is the
+//! backup's records, then the archive's along the timeline's history, to
+//! the recovery target, then a new file log. Recovery replays them as after a crash. A new
 //! timeline is begun, its history written to the archive, a checkpoint
 //! lets the seed go, and the database is closed and its directory renamed
 //! to the one asked for. A crash meanwhile leaves the staging directory
@@ -110,19 +110,20 @@ fn not_reached(target: &RecoveryTarget) -> SqlError {
 
 impl Database {
     /// \[EXTENSION\] Restores a backup into `options.dir`, recovering it to
-    /// `options.target` (RULES.md D164): see the module's documentation.
-    /// This database, given the plug-ins, encodings and keys the backup's
-    /// was, recovers the files and is closed after; the directory is then
-    /// opened again as any is.
+    /// `options.target` (RULES.md D164), as the module says. This database,
+    /// given the plug-ins, encodings and keys the backup's was, recovers the
+    /// files and is closed after. The directory is then opened again as any
+    /// is.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if this database holds files or a log already, the
-    /// directory is there, or there is no such backup; -910 (SQLSTATE
-    /// TBB02) if the target is not met; -916 (SQLSTATE TBB01) if an object
-    /// is damaged; the target's; recovery's.
+    /// directory is there, or there is no such backup. SQLCODE -910
+    /// (SQLSTATE TBB02) if the target is not met. SQLCODE -916 (SQLSTATE
+    /// TBB01) if an object is damaged. Else as the target or recovery
+    /// fails.
     pub fn restore(&self, options: &RestoreOptions) -> Result<RestoreReport> {
-        if crate::backup::decide::restore_refused((self.files()?.is_some(), self.log_storage_set().is_some())) {
+        if crate::backup::decide::restore_refused((self.files()?.is_some(), self.log_storage_set()?.is_some())) {
             return Err(api("[EXTENSION] RULES.md D162: a restore opens a database of nothing yet, with no log storage of its own"));
         }
         // A host plug-in's archive and file system are reached before any
@@ -196,13 +197,13 @@ impl Database {
         let recorded = |name: &str| decoded.snapshot.setting(name).cloned();
         let values = st.recorded(&recorded)?;
         let formats = st.layout(&values)?.formats;
-        let catalog = self.catalog_storage().create(&StorePlace::new(fs, dir, &formats))?;
+        let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
         catalog.record(image, st.compact_after())
     }
 
-    /// The timeline a restore begins: past every one the archive has, its
-    /// history written there, naming `ancestry` and `timeline` as far as
-    /// `branch`; or past `timeline`, with no archive.
+    /// The timeline a restore begins. With an archive it is past every one
+    /// the archive has, its history written there, naming `ancestry` and
+    /// `timeline` as far as `branch`. With none it is past `timeline`.
     fn next_timeline(&self, archive: Option<&Arc<dyn BackupTarget>>, (timeline, ancestry): (u32, Ancestry), branch: Lsn) -> Result<u32> {
         let Some(archive) = archive else { return Ok(timeline.saturating_add(1)) };
         let next = timeline::highest(&**archive)?.unwrap_or(timeline).max(timeline).saturating_add(1);

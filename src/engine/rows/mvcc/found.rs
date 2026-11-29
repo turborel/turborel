@@ -19,9 +19,8 @@ use std::sync::Arc;
 use super::opens::Opened;
 use crate::txn::TxId;
 
-/// \[DESIGN\] The tables a thread keeps bookkeeping of. A transaction of
-/// order entry touches nine, and one more than is kept is found in the
-/// map, as all were.
+/// \[DESIGN\] The most tables a thread keeps bookkeeping of. A
+/// transaction that touches more finds the rest in the table's map.
 const KEPT: usize = 16;
 
 /// The bookkeeping of `tx` in the table of `table`.
@@ -65,7 +64,8 @@ pub(super) fn keep(tx: TxId, table: &Arc<()>, opened: &Arc<Opened>) {
     drop(gone);
 }
 
-// Unit tests: bookkeeping found again with the table's map held, and never
-// another table's nor an ended transaction's (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests that bookkeeping is found again with the table's map held, and
+// never another table's nor an ended transaction's (RULES.md R-TEST-1,
+// R-TEST-8).
 #[cfg(test)]
 mod tests;

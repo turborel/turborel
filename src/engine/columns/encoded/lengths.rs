@@ -98,7 +98,7 @@ impl Chunk<'_> {
     }
 }
 
-// Unit tests: each encoding's lengths against its values' (RULES.md
+// Unit tests of each encoding's lengths against its values' (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

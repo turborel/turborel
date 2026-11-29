@@ -1,12 +1,12 @@
-//! `cargo xtask cldr --from CLDR_DIR UCD_DIR`: generates what the
+//! `cargo xtask cldr --from CLDR_DIR UCD_DIR` generates what the
 //! collations `UNICODE_<LOCALE>` read (RULES.md D60) from CLDR 38 in
 //! CLDR_DIR and Unicode 13.0 in UCD_DIR. It reads local files and uses no
 //! network (R-TEST-5), and only std (R-TOOL-2).
 //!
 //! `src/value/collation/cldr38.rules` holds the rules of every collation
 //! type of every locale but those for search, a section each. The rules
-//! stay as CLDR writes them, so each can be read against its source:
-//! comments and blank lines are taken out, `[normalization on]`, which the
+//! stay as CLDR writes them, so each can be read against its source.
+//! Comments and blank lines are taken out, `[normalization on]`, which the
 //! collations always do, is left out, and an import names the locale and
 //! type of a section of the file. A type a collation imports but no name
 //! is given, as CLDR's private ones, has a section of its own. The root's
@@ -68,7 +68,7 @@ const KEYS: [(&str, &str); 4] = [("phonebk", "phonebook"), ("trad", "traditional
 /// What a section's name is when the rules are only imported.
 const NO_NAME: &str = "-";
 
-/// A section of the rules file: a locale's type, its name, and its lines.
+/// A section of the rules file, with a locale's type, its name, and its lines.
 struct Section {
     name: String,
     lines: Vec<String>,
@@ -105,8 +105,8 @@ fn write(path: &Path, text: &str) -> Result<()> {
     fs::write(path, text).map_err(|e| Error::new(format!("cannot write {}: {e}", path.display())))
 }
 
-/// Every section the rules file holds, by locale and type: each named
-/// collation, then each imported type no name is given.
+/// Every section the rules file holds, by locale and type. Each named
+/// collation comes first, then each imported type no name is given.
 fn sections(dir: &Path) -> Result<BTreeMap<(String, String), Section>> {
     let mut files = BTreeMap::new();
     let entries = fs::read_dir(dir).map_err(|e| Error::new(format!("cannot read {}: {e}", dir.display())))?;
@@ -161,8 +161,8 @@ fn named(locale: &str, text: &str, out: &mut BTreeMap<(String, String), Section>
     }
 }
 
-/// The name of type `kind` of `locale`: `UNICODE_<LOCALE>` for its
-/// default, `UNICODE_<LOCALE>_<TYPE>` for another, `UNICODE_<TYPE>` for
+/// The name of type `kind` of `locale`. It is `UNICODE_<LOCALE>` for its
+/// default, `UNICODE_<LOCALE>_<TYPE>` for another, and `UNICODE_<TYPE>` for
 /// the root's.
 fn name(locale: &str, kind: &str, default: &str) -> String {
     let kind = kind.to_uppercase().replace('-', "_");
@@ -173,8 +173,8 @@ fn name(locale: &str, kind: &str, default: &str) -> String {
     }
 }
 
-/// The lines of `rules`: comments, blank lines and `[normalization on]`
-/// taken out, and each import naming a locale and a type.
+/// The lines of `rules`, with comments, blank lines and `[normalization
+/// on]` taken out, and each import naming a locale and a type.
 fn lines(rules: &str) -> Vec<String> {
     let mut out = Vec::new();
     for line in rules.lines().map(xml::uncommented).map(str::trim).filter(|l| !l.is_empty() && *l != NORMALIZATION) {
@@ -232,7 +232,7 @@ mod tests {
     /// Verifies: [TOOL] R-TOOL-2 a locale's collations are named but not
     /// those for search, private ones or empty ones, and a default type
     /// the file names but lacks imports its parent's. MC/DC of that
-    /// import, a parent, a default named, and it lacking: `zh_Hant`
+    /// import, a parent, a default named, and it lacking, is `zh_Hant`
     /// against `zh` (parent), `de_AT` (named) and `sv_FI` (lacking).
     #[test]
     fn a_locales_collations_are_named() {

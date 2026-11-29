@@ -1,4 +1,4 @@
-//! \[DESIGN\] The built-in hash index method, "hash": each index a linear
+//! \[DESIGN\] The built-in hash index method, "hash". Each index is a linear
 //! hash table in pages (`engine/hash.rs`), for equality of its whole key.
 //! The indexes of a database kept in a directory are in its data file,
 //! beside its tables and B-link trees, so they are reopened and
@@ -7,27 +7,28 @@
 //!
 //! An entry is the encoded key (`engine/key.rs`), under which values equal
 //! by the [X3.135-1986 §5.11] comparison rules are the same bytes, and its
-//! row id as value; a (key, row) pair inserted twice is two entries, and a
+//! row id as value. A (key, row) pair inserted twice is two entries, and a
 //! remove takes back one. A probe value of its column's type is looked up
-//! by its key; one not exactly of it (a number of a finer scale, a string
-//! longer than the column) by its anchor, each entry found checked; one of
-//! another kind is checked against every entry, a bucket at a time as the
-//! entries are taken (`engine/hash/scan.rs`).
+//! by its key. One not exactly of it, such as a number of a finer scale or
+//! a string longer than the column, is looked up by its anchor, and each
+//! entry found is checked. One of another kind is checked against every
+//! entry, a bucket at a time as the entries are taken (`engine/hash/scan.rs`).
 //!
 //! A key's entries are read as they are taken, a page of its chain at a
-//! time, the table's shape held meanwhile (`HashTable::values`), so a key
-//! of more rows than memory holds is read whole: for a probe, a
+//! time, the table's shape held meanwhile (`HashTable::values`). So a key
+//! of more rows than memory holds is read whole, for a probe, a
 //! referential search, and a UNIQUE check alike. Its pairs inserted twice
-//! are given once: the rows given are kept in a set that spills past
-//! `ONCE_BYTES` to a work area of the database's (`SpillMap`, RULES.md
+//! are given once, because the rows given are kept in a set that spills
+//! past `ONCE_BYTES` to a work area of the database's (`SpillMap`, RULES.md
 //! D38). A planner's estimate counts a key's entries up to
-//! `COUNTED_ENTRIES`; past that it is not known cheaply, and the planner
+//! `COUNTED_ENTRIES`. Past that it is not known cheaply, and the planner
 //! takes its own, of the keys counted (`index/stats.rs`).
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use super::counted::Files;
 use super::stats::KeyCounts;
 use super::{Entries, HASH_METHOD, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -48,7 +49,7 @@ use crate::value::{CompOp, DataType, Value};
 const ROW_ID: usize = 8;
 
 /// \[DESIGN\] The bytes of the rows of a key given, held to give each once,
-/// before they spill to a work area: an operator's own, by default
+/// before they spill to a work area. It is an operator's own by default
 /// (`spill::WORK_FLOOR`).
 const ONCE_BYTES: usize = WORK_FLOOR;
 
@@ -56,19 +57,16 @@ const ONCE_BYTES: usize = WORK_FLOOR;
 /// before it leaves the estimate to the planner's statistics.
 const COUNTED_ENTRIES: usize = 4_096;
 
-/// The database's work areas, once the method is attached to it: where the
-/// rows of a key given spill.
+/// The database's work areas, once the method is attached to it. The rows
+/// of a key given spill there.
 type Work = Arc<Mutex<Option<Arc<WorkAreas>>>>;
 
 /// \[DESIGN\] The built-in hash index method: hash tables in one pager
 /// file of a buffer pool.
 pub struct HashMethod {
-    /// Where its indexes are; for a method in memory, made when the first
-    /// index is.
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    /// Its pages in memory, for a file made in memory: of a budget of its
-    /// own until it is attached to a database's (`attach`).
-    memory: Arc<MemoryPages>,
+    /// Where its indexes are. For a method in memory, its file is made when
+    /// the first index is.
+    files: Files,
     /// Its indexes not yet dropped, whose counts a close writes to their
     /// meta pages.
     tables: Mutex<Vec<Weak<HashTable>>>,
@@ -80,18 +78,13 @@ pub struct HashMethod {
 impl HashMethod {
     /// A method keeping its indexes in pager file `file` of `pool`.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> HashMethod {
-        HashMethod {
-            files: Mutex::new(Some((pool, file))),
-            memory: MemoryPages::new(0),
-            tables: Mutex::new(Vec::new()),
-            work: Work::default(),
-        }
+        HashMethod { files: Files::new(pool, file), tables: Mutex::new(Vec::new()), work: Work::default() }
     }
 
     /// \[DESIGN\] A method keeping its indexes in memory, in a file system of
-    /// its own: the built-in method of a database kept nowhere else. Its
-    /// file is made when its first index is, so making it cannot fail; its
-    /// pool (`MEMORY_POOL_BYTES`) reserved then, of the budget of the
+    /// its own. It is the built-in method of a database kept nowhere else.
+    /// Its file is made when its first index is, so making it cannot fail.
+    /// Its pool (`MEMORY_POOL_BYTES`) is reserved then, of the budget of the
     /// database it is attached to, or of its own.
     pub fn in_memory() -> HashMethod {
         HashMethod::sharing(MemoryPages::new(MEMORY_POOL_BYTES))
@@ -99,23 +92,12 @@ impl HashMethod {
 
     /// A method keeping its indexes in `memory`, which others may share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> HashMethod {
-        HashMethod { files: Mutex::new(None), memory, tables: Mutex::new(Vec::new()), work: Work::default() }
+        HashMethod { files: Files::sharing(memory), tables: Mutex::new(Vec::new()), work: Work::default() }
     }
 
     /// Makes `budget` the one its pool in memory draws on, if made after.
     pub(crate) fn use_budget(&self, budget: Arc<MemoryBudget>) {
-        self.memory.use_budget(budget);
-    }
-
-    /// Its file, made in memory if it has none yet.
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        self.files.use_budget(budget);
     }
 
     /// `table` as an index on columns of `types`, its keys counted by
@@ -149,7 +131,7 @@ impl IndexMethod for HashMethod {
         equal == columns && then.is_none()
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         Ok(self.index((HashTable::create(pool, file)?, KeyCounts::new()), columns))
     }
     /// The index whose table's meta page the locator names, counting the
@@ -160,7 +142,7 @@ impl IndexMethod for HashMethod {
             return Err(SqlError::new(Code::Corrupt, "[DESIGN] a hash index's locator is malformed".to_owned()));
         };
         let (meta, keys) = KeyCounts::located(located)?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         let table = HashTable::open(pool, file, PageId(meta))?.counted((entries, bytes));
         Ok(Some(self.index((table, keys), columns)))
     }
@@ -169,7 +151,7 @@ impl IndexMethod for HashMethod {
     fn checkpoint(&self) -> Result<()> {
         let tables: Vec<Arc<HashTable>> = lock_builtin(&self.tables).iter().filter_map(Weak::upgrade).collect();
         tables.iter().try_for_each(|t| t.persist())?;
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }
@@ -184,7 +166,7 @@ fn row_of(value: &[u8]) -> Result<RowId> {
 }
 
 /// The rows of `values`, a key's entries' values, each once, as they are
-/// taken: those given kept in a set that spills in `space`.
+/// taken. Those given are kept in a set that spills in `space`.
 fn once_each(values: impl Iterator<Item = Result<Vec<u8>>> + Send + 'static, space: ListSpace) -> RowIds {
     let mut given = SpillMap::new(space);
     Box::new(values.filter_map(move |value| {
@@ -199,8 +181,8 @@ fn once_each(values: impl Iterator<Item = Result<Vec<u8>>> + Send + 'static, spa
     }))
 }
 
-/// An index of the method: its table, its key's types, and whether it was
-/// dropped, so its pages are freed when it goes.
+/// An index of the method. It holds its table, its key's types, and whether
+/// it was dropped, so its pages are freed when it goes.
 struct HashIndex {
     table: Arc<HashTable>,
     types: Vec<DataType>,
@@ -214,7 +196,7 @@ struct HashIndex {
 
 /// A dropped index's pages are freed when the last reference to it goes,
 /// so no reader of an earlier snapshot reads a page given to another use.
-/// A failure cannot be reported from here: the pages are then lost to the
+/// A failure cannot be reported from here. The pages are then lost to the
 /// file until it is rebuilt, which costs space only.
 impl Drop for HashIndex {
     fn drop(&mut self) {
@@ -224,8 +206,8 @@ impl Drop for HashIndex {
     }
 }
 
-/// Where a probe looks: under one key, its entries checked against it if
-/// `checked`; at every entry, each checked; or nowhere.
+/// Where a probe looks. It looks under one key, its entries checked against
+/// it if `checked`, or at every entry, each checked, or nowhere.
 enum Lookup {
     Key { key: Vec<u8>, checked: bool },
     Every,
@@ -250,8 +232,8 @@ impl HashIndex {
         Ok(out)
     }
 
-    /// Where `probe` looks: the key of its values, each placed by its
-    /// anchor; nowhere for a comparison with NULL, which is never true
+    /// Where `probe` looks. It is the key of its values, each placed by its
+    /// anchor. It is nowhere for a comparison with NULL, which is never true
     /// [X3.135-1986 §5.11 GR2].
     fn lookup(&self, probe: &Probe) -> Lookup {
         let values: &[Value] = match probe {
@@ -280,8 +262,8 @@ impl HashIndex {
         once_each(self.table.values(key), space)
     }
 
-    /// Whether `key`, encoded, answers `probe`, if `checked`: its values
-    /// placed by their anchors, not exactly of their columns' types.
+    /// Whether `key`, encoded, answers `probe`. It is checked if `checked`,
+    /// its values placed by their anchors, not exactly of their columns' types.
     ///
     /// # Errors
     ///
@@ -291,9 +273,9 @@ impl HashIndex {
         Ok((!checked || probe.answers(&decoded.0)).then_some(decoded))
     }
 
-    /// How many entries `key`, encoded, has, counted to `COUNTED_ENTRIES`;
-    /// past that, not known cheaply, so the planner takes its own estimate
-    /// of a key's rows, its table's over the keys counted (RULES.md D35).
+    /// How many entries `key`, encoded, has, counted to `COUNTED_ENTRIES`.
+    /// Past that it is not known cheaply, so the planner takes its own
+    /// estimate of a key's rows, its table's over the keys counted (RULES.md D35).
     fn counted(&self, key: &[u8]) -> Option<usize> {
         let mut counted = 0_usize;
         for value in self.table.values(key) {
@@ -330,12 +312,18 @@ fn answering(bucket: Vec<(Vec<u8>, Vec<u8>)>, types: &[DataType], probe: &Probe)
 impl Index for HashIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         let encoded = self.encoded(&key)?;
-        self.keys.added(&encoded);
-        self.table.insert(&encoded, &row.to_be_bytes())
+        let value = row.to_be_bytes();
+        let inserted = self.table.insert(&encoded, &value);
+        // Counted only if held. An insert can fail before its entry is
+        // added, or after it, as the table grows.
+        if inserted.is_ok() || self.table.get(&encoded).is_ok_and(|held| held.iter().any(|v| *v == value)) {
+            self.keys.added(&encoded);
+        }
+        inserted
     }
 
-    /// Counted only if there: a scan may have taken an entry back before
-    /// its collection comes to it (RULES.md D837).
+    /// Counted only if there, because a scan may have taken an entry back
+    /// before its collection comes to it (RULES.md D837).
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         if self.table.remove(&self.encoded(key)?, &row.to_be_bytes())? {
             self.keys.removed();
@@ -343,8 +331,8 @@ impl Index for HashIndex {
         Ok(())
     }
 
-    /// Every entry's key, counted: of an index opened, once maintenance
-    /// has made its pass (`index/stats.rs`).
+    /// Every entry's key, counted. For an index opened it is known once
+    /// maintenance has made its pass (`index/stats.rs`).
     fn distinct_keys(&self) -> Option<f64> {
         self.keys.distinct()
     }
@@ -358,13 +346,13 @@ impl Index for HashIndex {
         self.keys.due()
     }
 
-    /// The pass over every entry's key as encoded, if due: equal keys are
+    /// The pass over every entry's key as encoded, if due. Equal keys are
     /// equal bytes, as the table finds them by.
     fn maintain(&self) -> Result<bool> {
         self.keys.count(|| Ok(Box::new(self.table.keys())))
     }
 
-    /// A lookup reads its key's bucket; a probe of every entry, each bucket.
+    /// A lookup reads its key's bucket, and a probe of every entry each bucket.
     fn probe_pages(&self, probe: &Probe) -> Option<f64> {
         if matches!(probe, Probe::Predicate { .. }) {
             return None;
@@ -376,7 +364,7 @@ impl Index for HashIndex {
         }
     }
 
-    /// The key's entries, in its bucket's chain, each row once: as
+    /// The key's entries, in its bucket's chain, each row once, as
     /// `key_rows` gives them, gathered.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(&self.encoded(key)?).collect()
@@ -388,15 +376,17 @@ impl Index for HashIndex {
             Ok(encoded) => self.rows_of(&encoded),
             Err(e) => Box::new(std::iter::once(Err(e))),
         };
-        // The index owns page reclamation; holding its table alone is insufficient.
+        // The index frees its pages when dropped, so the rows hold the index,
+        // not its table alone.
         Box::new(rows.inspect(move |_| {
             let _rows_owner = &self;
         }))
     }
 
-    /// For one key, a lookup, its entries counted (`counted`), pairs
-    /// inserted twice counted twice, not known past a bound; every entry's
-    /// count for every row; not known for a probe that checks every entry.
+    /// For one key it is a lookup, its entries counted (`counted`), pairs
+    /// inserted twice counted twice, and not known past a bound. For every
+    /// row it is every entry's count. It is not known for a probe that
+    /// checks every entry.
     fn estimate(&self, probe: &Probe) -> Option<usize> {
         if matches!(probe, Probe::Predicate { .. }) {
             return None;
@@ -412,10 +402,10 @@ impl Index for HashIndex {
         }
     }
 
-    /// One key's entries, a lookup, a page at a time; or every entry, a
-    /// bucket at a time,
-    /// the table's shape held meanwhile (`engine/hash/scan.rs`). In no
-    /// order: `order` is not asked of a method not ordered.
+    /// One key's entries, a lookup, a page at a time, or every entry, a
+    /// bucket at a time, the table's shape held meanwhile
+    /// (`engine/hash/scan.rs`). They come in no order, because `order` is
+    /// not asked of a method not ordered.
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         if matches!(probe, Probe::Predicate { .. }) {
             return Box::new(std::iter::once(Err(SqlError::new(Code::Unsupported, "[EXTENSION] hash does not support function lookups"))));
@@ -442,10 +432,10 @@ impl Index for HashIndex {
         }))
     }
 
-    /// Its table's entries and their bytes, u64 each, little-endian; then
+    /// Its table's entries and their bytes, u64 each, little-endian, then
     /// its meta page and its key counts (`index/stats.rs`). A checkpoint
     /// takes it with its pages, under the gate, so an index opened from the
-    /// checkpoint counts what those pages hold: its meta page's counts are
+    /// checkpoint counts what those pages hold. Its meta page's counts are
     /// written only as it grows or shrinks, and at a close.
     fn locator(&self) -> Vec<u8> {
         let (entries, bytes) = self.table.counts();
@@ -457,12 +447,12 @@ impl Index for HashIndex {
     }
 }
 
-// Unit tests: equality probes with values of the column's type and not,
+// Unit tests of equality probes with values of the column's type and not,
 // estimates, counted pairs, reopening and freeing (RULES.md R-TEST-1,
 // R-TEST-2).
 #[cfg(test)]
 mod tests;
 
-// Unit tests: the queries a hash index answers none of, by the defaults.
+// Unit tests of the queries a hash index answers none of, by the defaults.
 #[cfg(test)]
 mod defaults;

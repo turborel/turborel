@@ -1,14 +1,15 @@
 //! How fast a full-text index (`index/fulltext.rs`, RULES.md D86) takes
-//! documents and answers TEXT_MATCHES: documents of twelve words each,
-//! drawn so a few words are in most documents and most in few, added on
-//! one and on several threads, then searched for a rare word, a common
-//! one and both.
+//! documents and answers TEXT_MATCHES. Documents of twelve words each are
+//! drawn so a few words are in most documents and most in few. They are
+//! added on one and on several threads, then searched for a rare word, a
+//! common one and both.
 
 use std::sync::Arc;
 
 use super::harness::{self, Bench, Case, on_threads, scatter};
 use turborel::fulltext::matches::TextMatches;
 use turborel::functions::ScalarRef;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::index::{FullTextMethod, Index, IndexMethod, Key, KeyOrder, Predicate, Probe};
 use turborel::value::{DataType, Value};
 
@@ -23,7 +24,7 @@ const WORDS: u64 = 12;
 const VOCABULARY: u64 = 4096;
 /// Searches of each kind.
 const SEARCHES: u64 = 2_000;
-/// Frames: enough for every index.
+/// Frames enough for every index.
 const FRAMES: usize = 32_768;
 /// Thread counts.
 const THREADS: [usize; 3] = [1, 4, 8];
@@ -32,9 +33,9 @@ const THREADS: [usize; 3] = [1, 4, 8];
 /// times `DOCUMENTS` documents whatever the threads searching.
 const CORPUS_THREADS: usize = 4;
 
-/// The workloads, on each thread count: inserts into an empty index, then
-/// searches of one index of a fixed size, so the work of a search does not
-/// grow with the threads.
+/// The workloads, on each thread count. Inserts go into an empty index,
+/// then searches read one index of a fixed size, so the work of a search
+/// does not grow with the threads.
 pub fn workloads(bench: &Bench) {
     for threads in THREADS {
         bench.measure_fresh(
@@ -75,7 +76,7 @@ fn index(bench: &Bench) -> Box<dyn Index> {
 }
 
 /// Inserts `DOCUMENTS` documents from each of `threads` threads, of rows
-/// scattered among `total`; the documents inserted.
+/// scattered among `total`, and gives the documents inserted.
 fn insert(index: &dyn Index, threads: usize, total: u64) -> u64 {
     on_threads(threads, |t| {
         for n in 0..DOCUMENTS {
@@ -86,12 +87,12 @@ fn insert(index: &dyn Index, threads: usize, total: u64) -> u64 {
     total
 }
 
-/// Document `row`: twelve words, word `w0` the most frequent and the
+/// Document `row`, twelve words, word `w0` the most frequent and the
 /// frequency falling as the number grows.
 fn document(row: u64) -> String {
     let words: Vec<String> = (0..WORDS)
         .map(|w| {
-            let drawn = ((row * WORDS + w).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32_u32) % VOCABULARY;
+            let drawn = (xxh3_64_words(&[row * WORDS + w], 0) >> 32_u32) % VOCABULARY;
             format!("w{}", drawn * drawn / VOCABULARY)
         })
         .collect();

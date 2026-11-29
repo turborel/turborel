@@ -1,7 +1,7 @@
 //! Unit tests of a pipeline whose first filter hears what its scan judged
 //! of each batch (`parallel/batched.rs`, RULES.md D1266): the rows it
 //! gives are those it gives with the filter made deaf, which judges every
-//! conjunct of every row given, as it did before the scan said anything.
+//! conjunct of every row given.
 
 use super::super::pipeline::{Pipeline, Step};
 use super::super::{Held, Limit};
@@ -96,17 +96,16 @@ fn kept(db: &Db, filter: &Plan, deaf: bool) -> (Vec<String>, bool) {
     (rows, heard)
 }
 
-/// Verifies: [DESIGN] RULES.md D1266, D15 a pipeline whose first filter
-/// passes over the conjuncts its scan judged exactly gives the rows it
-/// gives with that filter made deaf, which judges every conjunct of
-/// every row: of comparisons, IS NULL, IN and NOT IN, an OR, a LIKE that
-/// keeps few rows and LIKEs that keep most, whose judging stops part way
-/// through each run with nulls and texts they are false of left unjudged, of conjuncts the scan is not told beside them, and
-/// of a table with nulls in each column judged and with rows written,
-/// changed and deleted since it was frozen, which the scan gives from
-/// its tree and says nothing of. The filter that hears is the scan's
-/// own, the first step after any counting, unless its condition can
-/// raise an error.
+/// Verifies: [DESIGN] (RULES.md D1266, D15) A pipeline whose first filter passes
+/// over the conjuncts its scan judged exactly gives the rows it gives with that
+/// filter made deaf, which judges every conjunct of every row: of comparisons,
+/// IS NULL, IN and NOT IN, an OR, a LIKE that keeps few rows and LIKEs that keep
+/// most, whose judging stops part way through each run with nulls and texts they
+/// are false of left unjudged, of conjuncts the scan is not told beside them,
+/// and of a table with nulls in each column judged and with rows written,
+/// changed and deleted since it was frozen, which the scan gives from its tree
+/// and says nothing of. The filter that hears is the scan's own, the first step
+/// after any counting, unless its condition can raise an error.
 #[test]
 fn a_pipeline_gives_the_same_rows_with_its_filter_hearing_and_deaf() {
     let (_db, a) = table();
@@ -144,12 +143,12 @@ fn a_pipeline_gives_the_same_rows_with_its_filter_hearing_and_deaf() {
     assert_eq!(dropped, predicates.len(), "each predicate leaves rows out");
 }
 
-/// Verifies: [DESIGN] RULES.md D1266, D15 (MC/DC) the filter that hears
-/// a branch's scan is the first of its steps past any counting, and only
-/// of a branch whose scan was told that filter's conjuncts: none of a
-/// branch not so told, none if a step that is no count comes before the
-/// filter, and the filter after a count. A filter whose condition can
-/// raise an error hears nothing, and is given every row its scan gives.
+/// Verifies: [DESIGN] (RULES.md D1266, D15) (MC/DC) The filter that hears a
+/// branch's scan is the first of its steps past any counting, and only of a
+/// branch whose scan was told that filter's conjuncts: none of a branch not so
+/// told, none if a step that is no count comes before the filter, and the filter
+/// after a count. A filter whose condition can raise an error hears nothing, and
+/// is given every row its scan gives.
 #[test]
 fn the_filter_that_hears_is_the_scans_own() {
     let (_db, a) = table();

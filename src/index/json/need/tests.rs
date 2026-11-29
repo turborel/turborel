@@ -1,4 +1,4 @@
-//! Unit tests of what a call needs of a json index: each document a call
+//! Unit tests of what a call needs of a json index. Each document a call
 //! is true of posts what it needs, so a lookup misses none, and calls of
 //! values ask more than their paths (RULES.md R-TEST-1, R-TEST-2).
 
@@ -42,7 +42,7 @@ const DOCUMENTS: [&str; 8] = [
 ];
 
 /// Verifies: [EXTENSION] a document that JSON_EXISTS is true of posts
-/// what the call needs, of every shape: chains, filters of literals and
+/// what the call needs, of every shape, as chains, filters of literals and
 /// variables, && and ||, wildcards, subscripts, strict and lax, methods,
 /// comparisons other than equality, negation.
 #[test]

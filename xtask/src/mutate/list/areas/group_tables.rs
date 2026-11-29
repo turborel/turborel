@@ -1,16 +1,14 @@
 //! The mutations of a group's tables of symbols (RULES.md R-TEST-9,
-//! D1342): the octet that says a chunk is coded by its group's table,
-//! which table a chunk is read by, what a chunk so coded is priced at,
-//! which columns a group holds a table of, the header's layout bits and
-//! its tables' section, the table counted once in memory and in a
-//! column's bytes, and a LIKE's steps kept by the group's table itself.
+//! D1342). They break the octet that says a chunk is coded by its group's
+//! table, which table a chunk is read by, what a chunk so coded is priced
+//! at, which columns a group holds a table of, the header's layout bits and
+//! its tables' section, the table counted once in memory and in a column's
+//! bytes, and a LIKE's steps kept by the group's table itself.
 
 use super::super::{Mutation, Package};
 
 /// The file of texts coded by a table of symbols.
 const FSST: &str = "src/engine/columns/fsst.rs";
-/// The file of a LIKE's steps over codes.
-const STEPPED: &str = "src/engine/columns/fsst/stepped.rs";
 /// The file of the encodings a chunk is sized in.
 const ENCODED: &str = "src/engine/columns/encoded.rs";
 /// The file of a column's values as a group writes them.
@@ -26,8 +24,8 @@ const SIZES: &str = "src/engine/rows/sizes.rs";
 
 /// The test of a table chosen and its texts read back.
 const READ_BACK: &str = "engine::columns::fsst::tests::texts_read_back_from_their_codes";
-/// The test of a chunk read by its group's table or its own.
-const EITHER: &str = "engine::columns::fsst::tests::a_chunk_is_read_by_its_groups_table_or_its_own";
+/// The test of a chunk read by its group's table alone.
+const BY_GROUP: &str = "engine::columns::fsst::tests::a_chunk_is_read_by_its_groups_table_alone";
 /// The test of texts compressed by their parts.
 const COMPRESSED: &str = "engine::columns::tests::texts_are_compressed_by_their_parts";
 /// The test of what a chunk coded by its group's table is priced at.
@@ -38,18 +36,14 @@ const ONCE: &str = "engine::columns::group::tests::tabled::a_group_holds_a_colum
 const SHARED: &str = "engine::columns::group::tests::tabled::a_header_read_back_shares_a_columns_table_among_its_chunks";
 /// The test of a group with no table, and of the hybrid layout.
 const NONE: &str = "engine::columns::group::tests::tabled::a_group_with_no_coded_chunk_holds_no_table_and_the_hybrid_layout_holds_them_too";
-/// The test of chunks written before beside chunks coded by the group's table.
-const BEFORE: &str = "engine::columns::group::tests::tabled::chunks_written_before_read_by_their_own_tables_beside_the_groups";
 /// The test of a header whose tables are cut or damaged.
 const DAMAGED: &str = "engine::columns::group::tests::tabled::a_header_whose_tables_are_cut_or_damaged_is_refused";
-/// The test of a LIKE's steps kept by a group's table.
-const STEPS: &str = "engine::columns::fsst::stepped::tests::steps_of_a_groups_table_are_found_by_the_table_itself";
 /// The test of a group's table counted with its chunks' bytes.
 const COUNTED: &str = "engine::rows::sizes::tests::a_groups_table_of_symbols_is_counted_once_with_its_chunks";
 
 /// Mechanisms whose removal must fail the requirements of a group's
 /// tables of symbols.
-pub const GROUP_TABLES: [Mutation; 14] = [
+pub const GROUP_TABLES: [Mutation; 12] = [
     Mutation {
         name: "group-table-most-symbols-as-a-chunks-own",
         package: Package::Core,
@@ -71,24 +65,14 @@ pub const GROUP_TABLES: [Mutation; 14] = [
         unit: &[COMPRESSED],
     },
     Mutation {
-        name: "group-table-missing-read-as-none",
+        name: "group-table-mark-unchecked",
         package: Package::Core,
-        breaks: "a chunk coded by its group's table, in a group that holds none, is decoded by a table of no symbols",
+        breaks: "a chunk whose first octet does not say it is coded by its group's table is decoded by that table",
         file: FSST,
-        original: "        let of_group = rest.first() == Some(&OF_GROUP);",
-        replacement: "        let of_group = rest.first() == Some(&OF_GROUP) && tables.group.is_some();",
+        original: "        if rest.first() != Some(&OF_GROUP) {",
+        replacement: "        if rest.first().is_none() {",
         integration: &[],
-        unit: &[EITHER],
-    },
-    Mutation {
-        name: "group-table-read-over-a-chunks-own",
-        package: Package::Core,
-        breaks: "a chunk written before, with a table of its own, is decoded by its group's table where the group holds one",
-        file: FSST,
-        original: "        let of_group = rest.first() == Some(&OF_GROUP);",
-        replacement: "        let of_group = rest.first() == Some(&OF_GROUP) || tables.group.is_some();",
-        integration: &[],
-        unit: &[EITHER],
+        unit: &[BY_GROUP],
     },
     Mutation {
         name: "group-table-priced-by-its-own-codes",
@@ -155,10 +139,10 @@ pub const GROUP_TABLES: [Mutation; 14] = [
         package: Package::Core,
         breaks: "a scan's run reads a chunk kept open with no table of its group, so texts coded by it are refused",
         file: PREPARED,
-        original: "        let tables = Tables { group: zone.table.as_ref(), own: held.table.as_ref().map(|(s, len)| (&**s, *len)) };",
-        replacement: "        let tables = Tables { group: None, own: held.table.as_ref().map(|(s, len)| (&**s, *len)) };",
+        original: "        let table = zone.table.as_ref();",
+        replacement: "        let table = None;",
         integration: &[],
-        unit: &[SHARED, BEFORE],
+        unit: &[SHARED],
     },
     Mutation {
         name: "group-table-not-counted-in-memory",
@@ -169,16 +153,6 @@ pub const GROUP_TABLES: [Mutation; 14] = [
         replacement: "count().saturating_mul(0);",
         integration: &[],
         unit: &[SHARED],
-    },
-    Mutation {
-        name: "group-table-steps-of-any-group",
-        package: Package::Core,
-        breaks: "a LIKE's steps made of one group's table are used of the next group's chunks, coded by another table",
-        file: STEPPED,
-        original: "            (Of::Group(held), Some(shared)) => Arc::ptr_eq(held, shared),",
-        replacement: "            (Of::Group(_), Some(_)) => true,",
-        integration: &[],
-        unit: &[STEPS],
     },
     Mutation {
         name: "group-table-bytes-not-shown",

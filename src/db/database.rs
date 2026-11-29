@@ -1,12 +1,13 @@
-//! \[DESIGN\] The `Database` handle: the current snapshot of its definitions,
-//! how definitions change (RULES.md D27), and the extension points and
-//! settings reached through Rust.
+//! \[DESIGN\] The `Database` handle. It holds the current snapshot of the
+//! definitions and changes them (RULES.md D27), and it gives the extension
+//! points and settings reached through Rust.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
 use std::thread::{self, ThreadId};
 
 pub(super) mod ended;
+mod events;
 mod handles;
 mod published;
 mod service;
@@ -25,7 +26,7 @@ use super::stores::Storages;
 use super::users::Credentials;
 use super::{Session, State, qualified_name};
 use crate::catalog::{Catalog, MemoryCatalog, QualifiedName};
-use crate::diagnostics::{Diagnostics, Event, Extension, Level, NoDiagnostics};
+use crate::diagnostics::{Diagnostics, Extension, NoDiagnostics};
 use crate::error::{Code, Result, SqlError, fail};
 use crate::index::IndexMethod;
 use crate::log::Log;
@@ -35,29 +36,28 @@ use crate::physical::CostModel;
 use crate::settings;
 use crate::spill::Spill;
 use crate::storage::StorageEngine;
-use crate::sync::{lock, read};
+use crate::sync::lock;
 use crate::txn::{Damage, LockMode, Policy, SessionEnd, Txn};
 use crate::value::Value;
 
 /// A shared handle to a database. Cloning it is cheap, and clones may be used
 /// from any thread (`Send + Sync`).
 ///
-/// A plug-in (or a closure given to `with_optimizer` or `with_cost_model`)
-/// must not call back into the database (RULES.md R-ERR-4). If one does, a
-/// call into the session already running is refused with SQLCODE -910, and so
-/// is a change of definitions from inside one; a call into another session
-/// runs as a separate transaction, which may conflict with the caller's locks
-/// (SQLCODE -911).
+/// A plug-in, or a closure given to `with_optimizer` or `with_cost_model`,
+/// must not call back into the database (RULES.md R-ERR-4). A call back
+/// into the running session, or a change of definitions, is refused with
+/// SQLCODE -910. One into another session may conflict with its locks (-911).
 ///
 /// The program's handles, and its sessions', are counted apart from those
-/// a job of its own holds while it works (`handles.rs`): as the program's
-/// last is dropped, its jobs are stopped and joined, so the database goes
-/// on the program's thread, its directory's lock given up as the drop
-/// returns (RULES.md D55).
+/// a job of its own holds while it works (`handles.rs`). As the program's
+/// last is dropped, its jobs are stopped and joined. So the database goes
+/// on the program's thread, and its directory's lock is given up as the
+/// drop returns (RULES.md D55).
 #[derive(Clone)]
 pub struct Database(
     Arc<Shared>,
-    #[expect(dead_code, reason = "held for its count: the program's last, dropped, joins the jobs (RULES.md D55)")] Option<Arc<Program>>,
+    // Held for its count. The program's last, dropped, joins the jobs (RULES.md D55).
+    Option<Arc<Program>>,
 );
 
 /// What every handle to one database shares.
@@ -68,13 +68,13 @@ struct Shared {
     /// The snapshots published, as sessions' own copies are checked
     /// against (`database/published.rs`).
     publications: AtomicU64,
-    /// The thread changing the definitions, if one is; changes take turns.
+    /// The thread changing the definitions, if one is. Changes take turns.
     changing: Mutex<Option<ThreadId>>,
     /// Signalled when a change ends, for a thread waiting its turn.
     turn_ended: Condvar,
     /// The files it was opened from, if any (`db/files.rs`).
     files: Mutex<Option<Arc<DatabaseFiles>>>,
-    /// Set once it is closed: every call is then refused.
+    /// Set once it is closed, after which every call is refused.
     closed: AtomicBool,
     /// Where its events go (RULES.md D40).
     diagnostics: RwLock<Arc<dyn Diagnostics>>,
@@ -85,14 +85,14 @@ struct Shared {
     credentials: RwLock<Option<Arc<dyn Credentials>>>,
     /// What ends a serving server's connections, if set (`db/served.rs`).
     served: RwLock<Option<Arc<dyn ServedConnections>>>,
-    /// Its background work: checkpoints and maintenance (`db/background.rs`).
+    /// Its background work, checkpoints and maintenance (`db/background.rs`).
     background: Background,
     /// What the program's handles share, while one is held (`handles.rs`).
     program: Weak<Program>,
-    /// The transactions in doubt, their commit records' syncs failed:
-    /// held, their locks and versions with them, until it is dropped, so
-    /// none is rolled back or built on before recovery decides it
-    /// (RULES.md D25).
+    /// The transactions in doubt, whose commit records' syncs failed. They
+    /// are held, with their locks and versions, until the database is
+    /// dropped, so none is rolled back or built on before recovery decides
+    /// it (RULES.md D25).
     in_doubt: Mutex<Vec<Arc<Txn>>>,
     /// Its transactions committed and rolled back, as its snapshots share
     /// them (`database/ended.rs`).
@@ -100,7 +100,7 @@ struct Shared {
     /// How it was first opened from its files, to open it again in place
     /// (`db/standby/reopen.rs`).
     opening: Mutex<Option<Arc<super::standby::Opening>>>,
-    /// Its services: opened again in place, it begins another, and the
+    /// Its services. Opened again in place, it begins another, and the
     /// sessions of earlier ones are refused (`database/service.rs`).
     service: AtomicU64,
     /// Whether its service is being opened again in place, when no login
@@ -128,7 +128,7 @@ impl Database {
         // The system's threads asked once, by the thread starting it
         // (RULES.md D682), not by a statement's, which may be held to fewer.
         crate::physical::system_threads();
-        state.published();
+        state.keep_index_uses();
         // Its backups' views read what its background work keeps (RULES.md D166).
         let backups = Arc::default();
         crate::system::backup_tables(&mut state.system, &backups);
@@ -170,6 +170,7 @@ impl Database {
         let mut st = State::with_builtins(catalog);
         st.attach_catalog_objects()?;
         st.attach_extensions()?;
+        st.published()?;
         Ok(Database::over(st))
     }
 
@@ -201,22 +202,22 @@ impl Database {
         self.0.closed.store(true, Ordering::Release);
     }
 
-    /// Changes the definitions: runs `change` on a copy of the current
-    /// snapshot, and publishes the copy if `change` succeeds. A failed change
-    /// leaves the definitions as they were. Changes take turns; statements
-    /// never wait for them, nor they for statements.
+    /// Changes the definitions. It runs `change` on a copy of the current
+    /// snapshot, and publishes the copy if `change` succeeds. A failed
+    /// change leaves the definitions as they were. Changes take turns.
+    /// Statements never wait for them, nor they for statements.
     ///
     /// # Errors
     ///
-    /// The error of `change`; SQLCODE -910 if this thread is already changing
-    /// the definitions (a call back from a plug-in or closure), or if a lock
-    /// is poisoned.
+    /// The error of `change`. SQLCODE -910 if this thread is already
+    /// changing the definitions (a call back from a plug-in or closure), or
+    /// if a lock is poisoned.
     pub(super) fn change<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         let _turn = self.take_turn()?;
         let mut next = State::clone(&*self.snapshot()?);
         next.generation = next.generation.saturating_add(1);
         let out = change(&mut next)?;
-        next.published();
+        next.published()?;
         self.publish(next)?;
         Ok(out)
     }
@@ -268,7 +269,7 @@ impl Database {
     }
 
     /// \[DESIGN\] Makes the spill areas of its operators, and of its
-    /// plug-ins, with `spill` from now on (RULES.md D38); an area already
+    /// plug-ins, with `spill` from now on (RULES.md D38). An area already
     /// made stays its maker's. Its settings are declared and told it
     /// (`Configurable`).
     ///
@@ -293,47 +294,9 @@ impl Database {
         &self.0.credentials
     }
 
-    /// \[DESIGN\] Gives `event` to its sink, as a program serving it tells
-    /// what it does itself (RULES.md D40, D42), as `emit` does.
-    pub fn tell(&self, event: &Event) {
-        self.emit(event);
-    }
-
     /// Where what ends a serving server's connections is kept (`served.rs`).
     pub(super) fn served_slot(&self) -> &RwLock<Option<Arc<dyn ServedConnections>>> {
         &self.0.served
-    }
-
-    /// Gives `event` to its sink unless it is below DIAGNOSTICS.LEVEL,
-    /// holding no lock while the sink runs.
-    pub(crate) fn emit(&self, event: &Event) {
-        let (least, theirs) = read(&self.0.current)
-            .map_or((Level::Info, Vec::new()), |st| (Level::of(st.settings.word(settings::DIAGNOSTICS_LEVEL)), st.extension_sinks()));
-        if event.level() <= least {
-            self.diagnostics().event(event);
-            // [EXTENSION] Each extension's sink only queues it (RULES.md D222).
-            for sink in theirs {
-                sink.event(event);
-            }
-        }
-    }
-
-    /// `result`, its failure given to the sink first if an operator must
-    /// know of it (`Event::of`).
-    pub(crate) fn noted<T>(&self, result: Result<T>) -> Result<T> {
-        if let Some(event) = result.as_ref().err().and_then(Event::of) {
-            self.emit(&event);
-        }
-        result
-    }
-
-    /// `result` of registering the plug-in `name` of `kind`, the event of
-    /// it given to the sink if it was registered.
-    pub(crate) fn registered(&self, (kind, name): (Extension, &str), result: Result<()>) -> Result<()> {
-        if result.is_ok() {
-            self.emit(&Event::Registered { kind, name: name.to_owned() });
-        }
-        result
     }
 
     /// What it provides the plug-ins registered with it.
@@ -342,19 +305,21 @@ impl Database {
         Ok(Host::new(Arc::clone(&st.memory), Arc::clone(&st.work), Arc::clone(&st.encodings), Arc::clone(&st.plugins)))
     }
 
-    /// \[DESIGN\] Adds or replaces a storage engine, under its name, once it has taken what the
-    /// database provides (`StorageEngine::attach`) and its kernels, its settings declared and their values told it.
+    /// \[DESIGN\] Adds or replaces a storage engine, under its name, once it
+    /// has taken what the database provides (`StorageEngine::attach`) and
+    /// its kernels. Its settings are declared and their values told it.
     ///
     /// # Errors
     ///
-    /// The engine's, from `attach`; SQLCODE -910 if called back from a
-    /// plug-in, or a setting it declares is refused (RULES.md D36).
+    /// The engine's, from `attach`. SQLCODE -910 if called back from a
+    /// plug-in, if a table option it declares is another plug-in's, or if a
+    /// setting it declares is refused (RULES.md D36).
     pub fn register_engine(&self, engine: Box<dyn StorageEngine>) -> Result<()> {
         let (name, engine): (_, Arc<dyn StorageEngine>) = (engine.name(), Arc::from(engine));
         engine.attach(&self.host()?)?;
         engine.use_kernels(self.snapshot()?.functions.kernels_shared());
         let done = self.change(|st| {
-            // [EXTENSION] RULES.md D41: a table option is one plug-in's.
+            // [EXTENSION] RULES.md D41. A table option is one plug-in's.
             if let Some(o) = engine.table_options().iter().find(|o| st.table_options.iter().any(|(_, p)| p.name == o.name)) {
                 return fail(Code::Api, format!("[DESIGN] the table option {} of engine {name} is a plug-in's", o.name));
             }
@@ -366,18 +331,19 @@ impl Database {
     }
 
     /// \[DESIGN\] Adds or replaces an index method, under its name, once it
-    /// has taken what the database provides (`IndexMethod::attach`), its
-    /// settings declared and their values told it (`Configurable`).
+    /// has taken what the database provides (`IndexMethod::attach`). Its
+    /// settings are declared and their values told it (`Configurable`).
     ///
     /// # Errors
     ///
-    /// The method's, from `attach`; SQLCODE -910 if called back from a
-    /// plug-in, or a setting it declares is refused (RULES.md D36).
+    /// The method's, from `attach`. SQLCODE -910 if called back from a
+    /// plug-in, if an index option it declares is another plug-in's, or if
+    /// a setting it declares is refused (RULES.md D36).
     pub fn register_index_method(&self, method: Box<dyn IndexMethod>) -> Result<()> {
         let (name, method): (_, Arc<dyn IndexMethod>) = (method.name(), Arc::from(method));
         method.attach(&self.host()?)?;
         let done = self.change(|st| {
-            // [EXTENSION] RULES.md D41: an index option is one plug-in's.
+            // [EXTENSION] RULES.md D41. An index option is one plug-in's.
             if let Some(o) = method.index_options().iter().find(|o| st.index_options.iter().any(|(_, p)| p.name == o.name)) {
                 return fail(Code::Api, format!("[DESIGN] the index option {} of method {name} is a plug-in's", o.name));
             }
@@ -388,17 +354,17 @@ impl Database {
         self.registered((Extension::IndexMethod, name), done.and_then(|()| self.tell_plugin(method.configurable())))
     }
 
-    /// \[DESIGN\] Choose the storage engine for tables in subsequent
-    /// `<schema>`s: the setting `TABLES.ENGINE`.
+    /// \[DESIGN\] Chooses the storage engine for tables in subsequent
+    /// `<schema>`s, as the setting `TABLES.ENGINE` does.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if no engine has that name.
     pub fn use_engine(&self, name: &str) -> Result<()> {
-        self.set_setting("TABLES.ENGINE", &Value::Char(name.into()))
+        self.set_builtin(settings::TABLES_ENGINE, &Value::Char(name.into()))
     }
 
-    /// \[DESIGN\] Choose the storage engine for one table, "AUTH.TABLE", before
+    /// \[DESIGN\] Chooses the storage engine for one table, "AUTH.TABLE", before
     /// the `<schema>` that defines it. Overrides `use_engine` for that table, so
     /// one schema can keep tables in different engines.
     ///
@@ -416,10 +382,10 @@ impl Database {
         })
     }
 
-    /// \[DESIGN\] Runs `change` on the rule-based optimizer: add rules, list
-    /// them. Published when `change` returns, each rule added with its
-    /// setting (`optimizer::switch_name`, RULES.md D36); statements already
-    /// running keep the rules they started with.
+    /// \[DESIGN\] Runs `change` on the rule-based optimizer, to add rules or
+    /// list them. The rules are published when `change` returns, each rule
+    /// added with its setting (`optimizer::switch_name`, RULES.md D36).
+    /// Statements already running keep the rules they started with.
     ///
     /// # Errors
     ///
@@ -438,7 +404,7 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if called back as `with_optimizer` says, or if `change`
-    /// leaves a weight outside its range; the weights are then unchanged.
+    /// leaves a weight outside its range. The weights are then unchanged.
     pub fn with_cost_model<T>(&self, change: impl FnOnce(&mut CostModel) -> T) -> Result<T> {
         self.change(|st| {
             let mut cost = st.cost();
@@ -461,33 +427,33 @@ impl Database {
     }
 
     /// \[DESIGN\] What to do when an engine falls short of [X3.135-1986 §4.16].
-    /// Like every setting, it is part of the definitions: statements already
-    /// running keep the one they started with.
+    /// Like every setting, it is part of the definitions, so statements
+    /// already running keep the one they started with.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_transaction_policy(&self, policy: Policy) -> Result<()> {
-        self.set_setting("TRANSACTION.STRICT", &Value::Char(settings::policy_word(policy).into()))
+        self.set_builtin(settings::TRANSACTION_STRICT, &Value::Char(settings::policy_word(policy).into()))
     }
 
-    /// What happens to an open transaction when a session ends: the choice is
-    /// implementor-defined [X3.135-1986 §7.1 GR2]. The default is Commit, so
-    /// that a program that ends normally keeps its work.
+    /// What happens to an open transaction when a session ends. The choice
+    /// is implementor-defined [X3.135-1986 §7.1 GR2]. The default is Commit,
+    /// so that a program that ends normally keeps its work.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_session_end(&self, end: SessionEnd) -> Result<()> {
-        self.set_setting("SESSION.COMMIT_AT_END", &Value::Char(settings::session_end_word(end).into()))
+        self.set_builtin(settings::SESSION_COMMIT_AT_END, &Value::Char(settings::session_end_word(end).into()))
     }
 
-    /// \[DESIGN\] The log transactions begun from now on write to (RULES.md
-    /// D25), their commit point, told LOG.DURABILITY (`Log::set_durability`)
-    /// now and at each change, and its settings declared and told it
-    /// (`Configurable`). By default there is none, nothing logged, as
-    /// engines keeping nothing between runs need none; a `MemoryLog` keeps
-    /// every record until truncated. Open transactions keep their log.
+    /// \[DESIGN\] Sets the log transactions begun from now on write to, their
+    /// commit point (RULES.md D25). The log is told LOG.DURABILITY
+    /// (`Log::set_durability`) now and at each change, and its settings are
+    /// declared and told it (`Configurable`). By default there is no log
+    /// and nothing is logged. A `MemoryLog` keeps every record until
+    /// truncated. Open transactions keep their log.
     ///
     /// # Errors
     ///
@@ -524,20 +490,18 @@ impl Database {
     }
 
     /// \[DESIGN\] Repairs `table`, "AUTH.TABLE", damaged by a failed undo
-    /// (RULES.md D19): if only its index entries could not be put back, its
-    /// rows are as they should be, and its indexes are built from them
-    /// again, under its exclusive lock, so no transaction writes it
-    /// meanwhile; it then takes statements again. A table not damaged needs
-    /// nothing.
+    /// (RULES.md D19). If only its index entries could not be put back, its
+    /// rows are sound. Its indexes are built again from them under its
+    /// exclusive lock, and it then takes statements again.
     ///
     /// # Errors
     ///
-    /// SQLCODE -914 if its rows could not be put back: what they should be
+    /// SQLCODE -914 if its rows could not be put back. What they should be
     /// is the last checkpoint's and the log's, which opening a database
-    /// kept in a directory again recovers; one kept nowhere else has no log,
-    /// and the table can only be dropped. SQLCODE -911 if a transaction
-    /// holds the table (under `LockWait::NoWait`); -910 if there is no such
-    /// table; an index method's errors, building.
+    /// kept in a directory again recovers. A database kept nowhere else has
+    /// no log, and the table can only be dropped. SQLCODE -911 if a
+    /// transaction holds the table (under `LockWait::NoWait`). SQLCODE -910
+    /// if there is no such table. An index method's errors, building.
     pub fn repair_table(&self, table: &str) -> Result<()> {
         let name = qualified_name(table)?;
         let current = self.snapshot()?;
@@ -565,13 +529,13 @@ impl Database {
 
     /// \[DESIGN\] Has the engine of `table`, "AUTH.TABLE", gather its
     /// statistics anew, for the planner's estimates (`stats.rs`). An engine
-    /// may also gather them by itself; the row store does as the table
-    /// changes. Not part of any transaction: it reads the newest committed
-    /// rows.
+    /// may also gather them by itself, as the row store does as the table
+    /// changes. It is not part of any transaction, and reads the newest
+    /// committed rows.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `table` is not "AUTH.TABLE" or has no storage; the
+    /// SQLCODE -910 if `table` is not "AUTH.TABLE" or has no storage. The
     /// engine's errors, the statistics then left as they were.
     pub fn analyze(&self, table: &str) -> Result<()> {
         let (name, state) = (qualified_name(table)?, self.snapshot()?);
@@ -583,17 +547,17 @@ impl Database {
         Ok(())
     }
 
-    /// Start a session whose authorization identifier plays the role of the
+    /// Starts a session whose authorization identifier plays the role of the
     /// `<module authorization identifier>` [X3.135-1986 §5.4 SR2b, §5.6 GR4, §6.6 SR3].
-    /// \[DESIGN\] Of a role's name, its cell holds that role alone, and no
-    /// current user identifier [ISO/IEC 9075-2:2023 §4.42.1.2]; the server
+    /// \[DESIGN\] For a role's name, its cell holds that role alone, and no
+    /// current user identifier [ISO/IEC 9075-2:2023 §4.42.1.2]. The server
     /// signs in no role (`Database::is_role`).
     pub fn session(&self, auth: &str) -> Session {
         Session::new(self.clone(), auth)
     }
 }
 
-// Unit tests: what a session does when the snapshot cannot be taken
+// Unit tests of what a session does when the snapshot cannot be taken
 // (RULES.md R-TEST-2 robustness).
 #[cfg(test)]
 mod tests;

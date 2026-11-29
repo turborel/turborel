@@ -1,37 +1,37 @@
-//! \[DESIGN\] (RULES.md D369) A hash join's runtime filter: made of the
+//! \[DESIGN\] (RULES.md D369) A hash join's runtime filter. Made of the
 //! keys of its built rows once its right operand is held, it drops the
 //! rows of its left operand no built row can match before the join reads
 //! them, as Zhu, Potti, Saurabh and Patel (PVLDB 2017) push a build side's
 //! Bloom filter into the probe side's scan, and as Lang et al. (SIGMOD
 //! 2016) skip a block by its least and greatest values. Of one key of the
-//! join: the least and greatest of an exact key's built values, a range
-//! the scan is told (`range_conjuncts`), so a store skips its groups and
-//! parts outside it; and a blocked Bloom filter of the keys' hashes, as
+//! join it holds the least and greatest of an exact key's built values, a
+//! range the scan is told (`range_conjuncts`), so a store skips its groups
+//! and parts outside it. It holds a blocked Bloom filter of the keys' hashes, as
 //! the join hashes them (`join/keys.rs`), applied to each batch the scan
 //! gives (`kept`), before any column given late is decoded.
 //!
 //! Of an exact key of a build of no more than `SPANS_MAX_ROWS` rows, its
 //! distinct values too (RULES.md D600), as Qiao, Boncz and Zhang's RPT+
-//! (PVLDB 2026) cascade a range, then a key set, then a Bloom filter: of
-//! no more than `KEYSET_MAX` of them, each a span the scan is told and a
+//! (PVLDB 2026) cascade a range, then a key set, then a Bloom filter. Of
+//! no more than `KEYSET_MAX` of them, each is a span the scan is told and a
 //! set a vector of exact numbers finds each row's key in exactly, at any
-//! scale, in place of the Bloom filter, which judges a vector of others;
-//! of more, the spans between the `SPANS - 1` widest gaps among them, so
+//! scale, in place of the Bloom filter, which judges a vector of others.
+//! Of more, they are the spans between the `SPANS - 1` widest gaps among them, so
 //! a store skips a group or part that lies in a gap.
 //!
 //! Of an exact key whose built values are dense in their range, at most
 //! `DENSE_SPAN` times as many as the rows built, a bitmap of the range,
-//! a bit a value (RULES.md D601): a row's key found exactly by its place,
+//! a bit a value (RULES.md D601). A row's key is found exactly by its place,
 //! with no false hit, in place of the key set and the Bloom filter, in
 //! fewer bits a key than the Bloom filter's.
 //!
 //! Of an exact key the scan is told the keys too (`storage::Members`,
-//! RULES.md D1294): the bitmap, the key set, or, of whole numbers, the
+//! RULES.md D1294). They are the bitmap, the key set, or, of whole numbers, the
 //! Bloom filter's words and the seed of their hashes. A column store's
 //! scan asks them of each run of the key's column before it decodes the
-//! others, and the filter judges the rows it gives as before.
+//! others, and the filter still judges the rows it gives.
 //!
-//! A row it drops is one the join drops: its key outside the range, or
+//! A row it drops is one the join drops. Its key outside the range, or
 //! not in the filter, matches no built key, and a null matches none but
 //! on a key whose nulls match, of which no range is made and whose
 //! filter holds a null's hash if a built key is null. It never raises an
@@ -54,21 +54,22 @@ use crate::storage::{Batch, Column};
 use crate::storage::{Condition, Conjunct, Held, Members};
 use crate::value::{CompOp, Decimal, Value};
 
-/// \[DESIGN\] The most built rows a Bloom filter is made of: its bits, 8 a
-/// key, then 4 MiB, charged to the join's work area beside its table.
+/// \[DESIGN\] The most built rows a Bloom filter is made of. Its bits, 8 a
+/// key, are then 4 MiB, charged to the join's work area beside its table.
 pub(in crate::exec) const BLOOM_MAX_ROWS: usize = 4 << 20;
 
-/// \[DESIGN\] Bits of a Bloom filter for each key it holds: about 3% of
-/// the keys it does not hold pass it, of 4 bits a key in blocks of 512.
+/// \[DESIGN\] Bits of a Bloom filter for each key it holds. A key sets 4
+/// bits of a block of 512, so about 3% of the keys it does not hold pass
+/// it.
 const BITS_PER_KEY: usize = 8;
 
 /// \[DESIGN\] (RULES.md D600) The most distinct keys a filter holds as a
-/// set: a row's found by halving in a dozen steps, about a Bloom
+/// set. A row's is found by halving in a dozen steps, about a Bloom
 /// filter's hash and read.
 const KEYSET_MAX: usize = 4_096;
 
-/// \[DESIGN\] (RULES.md D600) The most spans of more keys a scan is told:
-/// enough to skip what lies in their widest gaps, few enough that a zone
+/// \[DESIGN\] (RULES.md D600) The most spans of more keys a scan is told.
+/// They are enough to skip what lies in their widest gaps, few enough that a zone
 /// finds its span in six steps.
 const SPANS: usize = 64;
 
@@ -80,7 +81,7 @@ const SPANS_MAX_ROWS: usize = 1 << 20;
 pub(in crate::exec) const TRIED: usize = 16;
 
 /// \[DESIGN\] The share of the rows of its first `TRIED` batches, in
-/// tenths, above which a filter stops judging them: 9 in 10.
+/// tenths, above which a filter stops judging them, 9 in 10.
 pub(in crate::exec) const KEEP_MOST: usize = 9;
 
 /// \[DESIGN\] Tenths, of `KEEP_MOST`.
@@ -116,13 +117,17 @@ pub(in crate::exec) struct RuntimeFilter {
     /// The rows of its first batches judged, and those it kept.
     judged: AtomicUsize,
     kept: AtomicUsize,
+    /// The batches counted, and of its first `TRIED` those whose rows
+    /// are added to `judged` and `kept`.
     batches: AtomicUsize,
+    summed: AtomicUsize,
 }
 
 impl RuntimeFilter {
     /// The filter of the key of `built`'s column `at`, whose nulls match
     /// as `nulls` says, its rows' hashes `hashes` as the join made them,
-    /// hashed by `how`: none if it would be neither range nor Bloom filter.
+    /// hashed by `how`. It is none if it would be neither range nor Bloom
+    /// filter.
     pub(in crate::exec) fn of_built(
         built: &Batch,
         (at, nulls): (usize, bool),
@@ -168,12 +173,13 @@ impl RuntimeFilter {
             judged: AtomicUsize::new(0),
             kept: AtomicUsize::new(0),
             batches: AtomicUsize::new(0),
+            summed: AtomicUsize::new(0),
         })
     }
 
-    /// The conjuncts a scan of column `column` is told of its range: the
-    /// key at least its least and at most its greatest; its spans, if it
-    /// has them (RULES.md D600); and its keys (RULES.md D1294).
+    /// The conjuncts a scan of column `column` is told of its range. They
+    /// are the key at least its least and at most its greatest, its spans,
+    /// if it has them (RULES.md D600), and its keys (RULES.md D1294).
     pub(in crate::exec) fn range_conjuncts(&self, column: usize) -> Vec<Conjunct> {
         let Some((least, most, scale)) = self.range else { return Vec::new() };
         let exact = |units: i64| Value::Exact(Decimal::new(i128::from(units), scale));
@@ -199,27 +205,29 @@ impl RuntimeFilter {
         Some((exact(least), exact(most)))
     }
 
-    /// Whether it judges each row past its range: by its Bloom filter, of
+    /// Whether it judges each row past its range, by its Bloom filter, of
     /// no more than `BLOOM_MAX_ROWS` built rows, its key set or its bitmap.
     pub(in crate::exec) fn blooms(&self) -> bool {
         self.bloom.is_some() || self.keys.is_some() || self.bitmap.is_some()
     }
 
-    /// Whether it still judges rows: not once its first `TRIED` batches
-    /// kept more than `KEEP_MOST` tenths of theirs.
+    /// Whether it still judges rows. It stops once its first `TRIED`
+    /// batches kept more than `KEEP_MOST` tenths of theirs. It reads the
+    /// sums once all `TRIED` are added, so it never reads a batch's rows
+    /// judged without those it kept, or one batch short.
     pub(in crate::exec) fn judging(&self) -> bool {
-        if self.batches.load(Ordering::Relaxed) < TRIED {
+        if self.summed.load(Ordering::Acquire) < TRIED {
             return true;
         }
         let (judged, kept) = (self.judged.load(Ordering::Relaxed), self.kept.load(Ordering::Relaxed));
         kept.saturating_mul(TENTHS) <= judged.saturating_mul(KEEP_MOST)
     }
 
-    /// The rows of `batch` at `rows`, or of all, whose key, of its column
-    /// at `at`, the filter may hold, in order: of an exact key, those in
-    /// its range, if `range` asks; then, if `bloom` asks, those its bitmap
-    /// or key set holds, of a vector of exact numbers, else those its
-    /// Bloom filter holds.
+    /// The rows of `batch` at `rows`, or of all, whose key, of its column at
+    /// `at`, the filter may hold, in order. Of an exact key they are those in
+    /// its range, if `range` asks. Then, if `bloom` asks, those its bitmap or
+    /// key set holds, of a vector of exact numbers, else those its Bloom filter
+    /// holds.
     ///
     /// # Errors
     ///
@@ -267,7 +275,7 @@ impl RuntimeFilter {
     }
 
     /// Whether it holds a key of units `u` at the scale of `ints`, judged
-    /// exactly by its bitmap, else its key set; none if it has neither.
+    /// exactly by its bitmap, else its key set. It is none if it has neither.
     fn exactly<'a>(&'a self, ints: &crate::storage::Ints) -> Option<Box<dyn Fn(i64) -> bool + 'a>> {
         let (least, _, scale) = self.range?;
         let from = ints.scale;
@@ -283,8 +291,8 @@ impl RuntimeFilter {
 
     /// \[DESIGN\] (RULES.md D1087) The places among `hashes`, a join's
     /// probing keys hashed as its table hashes them, whose keys its Bloom
-    /// filter may hold, in order, counted toward whether it pays; none if
-    /// it has no Bloom filter or no longer judges.
+    /// filter may hold, in order, counted toward whether it pays. They are
+    /// none if it has no Bloom filter or has stopped judging.
     pub(in crate::exec) fn screened(&self, hashes: &[u64], kernels: &dyn Kernels) -> Option<Vec<u32>> {
         let words = self.bloom.as_ref().filter(|_| self.judging())?;
         let mut held = Vec::with_capacity(hashes.len());
@@ -298,6 +306,7 @@ impl RuntimeFilter {
         if self.batches.fetch_add(1, Ordering::Relaxed) < TRIED {
             self.judged.fetch_add(judged, Ordering::Relaxed);
             self.kept.fetch_add(kept, Ordering::Relaxed);
+            self.summed.fetch_add(1, Ordering::Release);
         }
     }
 }
@@ -327,9 +336,9 @@ fn at_scale(units: i64, from: u32, to: u32) -> Option<i64> {
 type KeySet = (Option<Vec<i64>>, Option<Vec<(i64, i64)>>);
 
 /// The distinct values of `ints` not null, ascending, if no more than
-/// `KEYSET_MAX`; and the spans a scan is told of them: each a span, or of
-/// more, the spans between the `SPANS - 1` widest gaps of more than one
-/// unit, none if there is no such gap (RULES.md D600).
+/// `KEYSET_MAX`, and the spans a scan is told of them. Each is a span, or of
+/// more, they are the spans between the `SPANS - 1` widest gaps of more than
+/// one unit, none if there is no such gap (RULES.md D600).
 fn keyset_of(ints: &crate::storage::Ints) -> KeySet {
     let mut keys: Vec<i64> = ints.units.iter().enumerate().filter(|&(r, _)| !ints.is_null(r)).map(|(_, &u)| u).collect();
     keys.sort_unstable();
@@ -380,7 +389,7 @@ fn bitmap_of(column: &Column, (least, most, _): (i64, i64, u32), held: usize) ->
 }
 
 /// A blocked Bloom filter of the hashes of `hashes` not misses, `held` of
-/// them: blocks of 512 bits, `BITS_PER_KEY` bits a key, at least one.
+/// them, in blocks of 512 bits, `BITS_PER_KEY` bits a key, at least one.
 fn bloom_of(hashes: &KeyHashes, held: usize) -> Vec<u64> {
     let blocks = held.saturating_mul(BITS_PER_KEY).div_ceil(BLOCK_WORDS.saturating_mul(u64::BITS.try_into().unwrap_or(1))).max(1);
     let mut words = vec![0_u64; blocks.saturating_mul(BLOCK_WORDS)];
@@ -395,7 +404,7 @@ fn bloom_of(hashes: &KeyHashes, held: usize) -> Vec<u64> {
     words
 }
 
-// Unit tests: a filter's rows and its stop (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of a filter's rows and its stop (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,9 +428,9 @@ mod tests {
         filter.kept((&batch, 0), (None, (true, true)), &Portable).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D369: a filter keeps every row whose key
-    /// a built row holds, 7.00 of a built 7 among them, and drops a key of
-    /// the range none holds, but for the Bloom filter's few false hits.
+    /// Verifies: [DESIGN] (RULES.md D369) A filter keeps every row whose key a
+    /// built row holds, 7.00 of a built 7 among them, and drops a key of the
+    /// range none holds, but for the Bloom filter's few false hits.
     #[test]
     fn a_filter_keeps_every_built_key() {
         let built: Vec<i64> = (0..1_000).map(|k| k * 3).collect();
@@ -433,9 +442,9 @@ mod tests {
         assert_eq!(f.range_conjuncts(4).len(), 4, "the range, the spans of its keys and the keys");
     }
 
-    /// Verifies: [DESIGN] RULES.md D369 (MC/DC): a filter judges its first
-    /// `TRIED` batches, then goes on only if they kept no more than nine in
-    /// ten of their rows.
+    /// Verifies: [DESIGN] (RULES.md D369) (MC/DC) A filter judges its first
+    /// `TRIED` batches, then goes on only if they kept no more than nine in ten
+    /// of their rows.
     #[test]
     fn a_filter_that_keeps_most_rows_stops() {
         let built: Vec<i64> = (0..100).collect();
@@ -451,10 +460,27 @@ mod tests {
         assert!(few.judging(), "no row kept");
     }
 
-    /// Verifies: [DESIGN] RULES.md D600 (MC/DC): a build of few keys is a
-    /// set, each key a span, judged exactly, with no Bloom filter; one of
-    /// more keys with gaps is spans cut at its widest gaps, every key in
-    /// one; one of no gap wider than a unit has none.
+    /// Verifies: [DESIGN] RULES.md D369. A filter does not stop on the sums of
+    /// a batch counted but not yet added. Its first batches keep 89 rows in
+    /// 100, and its last has added the rows it kept but not those it judged.
+    /// Regression test (R-TEST-7).
+    #[test]
+    fn a_filter_reads_whole_sums() {
+        let built: Vec<i64> = (0..100).collect();
+        let f = filter(&built);
+        let most: Vec<i64> = (0..100).map(|k| if k < 89 { k * 100 } else { (1_000 + k) * 100 }).collect();
+        for _ in 1..TRIED {
+            assert_eq!(kept(&f, &most).len(), 89);
+        }
+        f.batches.fetch_add(1, Ordering::Relaxed);
+        f.kept.fetch_add(100, Ordering::Relaxed);
+        assert!(f.judging(), "the last batch's sums are not all added");
+    }
+
+    /// Verifies: [DESIGN] (RULES.md D600) (MC/DC) A build of few keys is a set,
+    /// each key a span, judged exactly, with no Bloom filter; one of more keys
+    /// with gaps is spans cut at its widest gaps, every key in one; one of no
+    /// gap wider than a unit has none.
     #[test]
     fn few_keys_are_a_set_and_more_are_spans() {
         let few = filter(&[9, 3, 3, 700]);
@@ -473,10 +499,10 @@ mod tests {
         assert_eq!(keyset_of(&Ints::new(dense, 0, None)), (None, None));
     }
 
-    /// Verifies: [DESIGN] RULES.md D601 (MC/DC): keys whose range is at
-    /// most `DENSE_SPAN` times the rows built are a bitmap, with no Bloom
-    /// filter, judged exactly at another scale, a key out of the range
-    /// or a fraction of it dropped; a range one wider is none.
+    /// Verifies: [DESIGN] (RULES.md D601) (MC/DC) Keys whose range is at most
+    /// `DENSE_SPAN` times the rows built are a bitmap, with no Bloom filter,
+    /// judged exactly at another scale, a key out of the range or a fraction of
+    /// it dropped; a range one wider is none.
     #[test]
     fn dense_keys_are_a_bitmap() {
         let built: Vec<i64> = (0..5_000).map(|k| k * 4 + 1_000).collect();
@@ -492,12 +518,11 @@ mod tests {
         assert!(filter(&past).bloom.is_some());
     }
 
-    /// Verifies: [DESIGN] RULES.md D1294: the keys a filter tells a scan
-    /// hold, of whole numbers in its range, the rows the filter itself
-    /// keeps: of dense keys by its bitmap, of a few by its key set, and
-    /// of many apart by its Bloom filter, asked the hash the join made,
-    /// so the same false hits and no built key lost. A filter of a key
-    /// whose nulls match tells no keys.
+    /// Verifies: [DESIGN] (RULES.md D1294) The keys a filter tells a scan hold,
+    /// of whole numbers in its range, the rows the filter itself keeps: of dense
+    /// keys by its bitmap, of a few by its key set, and of many apart by its
+    /// Bloom filter, asked the hash the join made, so the same false hits and no
+    /// built key lost. A filter of a key whose nulls match tells no keys.
     #[test]
     fn the_keys_told_a_scan_hold_what_the_filter_keeps() {
         let told = |f: &RuntimeFilter| {

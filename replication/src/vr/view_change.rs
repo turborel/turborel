@@ -1,24 +1,24 @@
-//! \[EXTENSION\] VR's view change [VRR §4.2]: "View changes are used to
-//! mask failures of the primary." Its correctness condition: "every
+//! \[EXTENSION\] VR's view change [VRR §4.2]. "View changes are used to
+//! mask failures of the primary." Its correctness condition is that "every
 //! operation that has been executed by means of an up-call to the service
 //! code at one of the replicas must survive into the new view in the same
 //! order selected for it at the time it was executed."
 //!
-//! \[DESIGN\] Departure: the DOVIEWCHANGE and STARTVIEW messages carry
+//! \[DESIGN\] As a departure, the DOVIEWCHANGE and STARTVIEW messages carry
 //! the sender's window of the log (RULES.md D57, log retention), the
-//! records after the position it let go through, as [VRR §5.3]'s suffix;
-//! a replica the window does not reach fetches a state transfer
-//! (`transfer.rs`).
+//! records after the position it let go through, as [VRR §5.3]'s suffix.
+//! A replica the window does not reach fetches a state transfer
+//! (`vr/transfer.rs`).
 
 use super::frame::{DoViewChange, Marks, Message, StartView, StartViewChange};
 use super::{Candidate, Change, Lead, Status, Vr};
 use crate::{Lsn, Output, ReplicaEvent};
 
 impl Vr {
-    /// [VRR §4.2 step 1]: "A replica i that notices the need for a view
-    /// change advances its view-number, sets its status to view-change, and
-    /// sends a ⟨STARTVIEWCHANGE v, i⟩ message to the all other replicas,
-    /// where v identifies the new view." \[DESIGN\] It writes its
+    /// "A replica i that notices the need for a view change advances its
+    /// view-number, sets its status to view-change, and sends a
+    /// ⟨STARTVIEWCHANGE v, i⟩ message to the all other replicas, where v
+    /// identifies the new view" [VRR §4.2 step 1]. \[DESIGN\] It writes its
     /// view-number first (D57), so it never takes a PREPARE of an earlier
     /// view again, even after a crash.
     pub(super) fn start_view_change(&mut self, view: u64, out: &mut Vec<Output>) {
@@ -44,15 +44,17 @@ impl Vr {
     /// "A replica notices the need for a view change either based on its
     /// own timer, or because it receives a STARTVIEWCHANGE or DOVIEWCHANGE
     /// message for a view with a larger number than its own view-number"
-    /// [VRR §4.2 step 1]. \[DESIGN\] Not one `starter` sent while this
-    /// backup still hears its primary, whose reads a lease confirms
-    /// (`vr/lease.rs`, RULES.md D1417): its own timer starts it later.
+    /// [VRR §4.2 step 1]. \[DESIGN\] It does not notice one `starter` sent
+    /// while this backup still hears its primary, whose reads a lease
+    /// confirms (`vr/lease.rs`, RULES.md D1417). Its own timer starts one
+    /// later. It answers whether the message is of the view change it takes
+    /// part in.
     fn notice(&mut self, view: u64, starter: crate::ReplicaId, out: &mut Vec<Output>) -> bool {
         // \[DESIGN\] Behind its epoch, this replica's log does not reach the
-        // mark the epoch began at: what it holds is the epoch before's,
+        // mark the epoch began at. What it holds is the epoch before's,
         // which a view change of this epoch must not choose, so it takes
-        // no part in one; a later view is learned, and the state asked of
-        // its primary (`transfer.rs`) [VRR §7].
+        // no part in one. A later view is learned, and the state asked of
+        // its primary (`vr/transfer.rs`) [VRR §7].
         if self.behind_epoch() {
             if view > self.view {
                 self.later_view(view, out);
@@ -68,10 +70,10 @@ impl Vr {
         view == self.view && self.status == Status::ViewChange && self.change.open
     }
 
-    /// [VRR §4.2 step 2]: "When replica i receives STARTVIEWCHANGE messages
-    /// for its view-number from f other replicas, it sends a ⟨DOVIEWCHANGE
-    /// v, l, v′, n, k, i⟩ message to the node that will be the primary in
-    /// the new view."
+    /// "When replica i receives STARTVIEWCHANGE messages for its view-number
+    /// from f other replicas, it sends a ⟨DOVIEWCHANGE v, l, v′, n, k, i⟩
+    /// message to the node that will be the primary in the new view" [VRR
+    /// §4.2 step 2].
     pub(super) fn on_start_view_change(&mut self, m: StartViewChange, out: &mut Vec<Output>) {
         if self.notice(m.view, m.replica, out) {
             self.change.started.insert(m.replica);
@@ -102,9 +104,9 @@ impl Vr {
 
     /// A DOVIEWCHANGE, to the primary of its view.
     pub(super) fn on_do_view_change(&mut self, m: DoViewChange, out: &mut Vec<Output>) {
-        // The primary of the view already, made again from its journal: it
-        // waits for the next view, never completing its own again
-        // (RULES.md D57), though a backup that missed STARTVIEW asks on.
+        // The primary of the view already, made again from its journal,
+        // waits for the next view, never completing its own again (RULES.md
+        // D57), though a backup that missed STARTVIEW asks on.
         if self.normal_view == m.view && self.is_primary() {
             return;
         }
@@ -115,7 +117,7 @@ impl Vr {
         }
     }
 
-    /// [VRR §4.2 step 3]: "When the new primary receives f + 1
+    /// [VRR §4.2 step 3] reads "When the new primary receives f + 1
     /// DOVIEWCHANGE messages from different replicas (including itself), it
     /// sets its view-number to that in the messages and selects as the new
     /// log the one contained in the message with the largest v′; if several
@@ -134,8 +136,8 @@ impl Vr {
         let chosen = self.change.candidates.values().max_by_key(|c| (c.normal_view, c.op)).cloned().unwrap_or_default();
         // \[DESIGN\] A primary whose log does not reach the chosen window,
         // or knows less committed than the window lets go, cannot take the
-        // view: it gives it up to the next, whose primary may; itself it
-        // fetches a state transfer later, as a backup.
+        // view. It gives it up to the next, whose primary may. It fetches a
+        // state transfer itself later, as a backup.
         if !self.install(chosen.after, (chosen.log, chosen.marks), out) {
             return self.start_view_change(self.view.saturating_add(1), out);
         }
@@ -153,7 +155,7 @@ impl Vr {
         self.try_commit(out);
     }
 
-    /// [VRR §4.2 step 5]: "When other replicas receive the STARTVIEW
+    /// [VRR §4.2 step 5] reads "When other replicas receive the STARTVIEW
     /// message, they replace their log with the one in the message, set
     /// their op-number to that of the latest entry in the log, set their
     /// view-number to the view number in the message, change their status
@@ -170,7 +172,7 @@ impl Vr {
         self.view = m.view;
         // \[DESIGN\] A backup whose log does not reach the primary's window,
         // or knows less committed than it lets go, fetches a state transfer
-        // first (`transfer.rs`).
+        // first (`vr/transfer.rs`).
         if !self.install(m.after, (m.log, m.marks), out) {
             return self.fetch_state(out);
         }
@@ -183,17 +185,19 @@ impl Vr {
     }
 
     /// Replaces the log after `after` by `log`, the window of another
-    /// replica: the journal's records after the two agree removed, and the
-    /// rest of `log` written. A `PersistState` follows, so the journal
-    /// changes at once. False, nothing changed, if this log does not reach
-    /// `after`, or `after` is past what this replica knows committed: the
-    /// records through `after` are committed, let go by the window, and
-    /// those held here between the commit-number and `after` may be
-    /// another view's, which no log can tell; only a state transfer
-    /// brings this replica past them; or if `log` disagrees with a record
-    /// known committed here. What `log` holds through this
-    /// window's first position is skipped: let go here, it was committed,
-    /// so the same in every log.
+    /// replica. The journal's records after the two agree are removed, and
+    /// the rest of `log` is written. A `PersistState` follows, so the
+    /// journal changes at once. What `log` holds through this window's
+    /// first position is skipped, because what was let go here was
+    /// committed, and so is the same in every log.
+    ///
+    /// It answers false, with nothing changed, in three cases. This log
+    /// may not reach `after`. Or `after` may be past what this replica knows
+    /// committed. The records through `after` are then committed and let go
+    /// by the window, while those held here between the commit-number and
+    /// `after` may be another view's, which no log can tell, so only a
+    /// state transfer brings this replica past them. Or `log` may disagree
+    /// with a record known committed here.
     pub(super) fn install(&mut self, after: u64, (log, marks): (Vec<Vec<u8>>, Marks), out: &mut Vec<Output>) -> bool {
         if self.op() < after || self.commit < after {
             return false;
@@ -202,7 +206,8 @@ impl Vr {
         let agree = self.log.agreeing(after, &log);
         let kept = after.saturating_add(u64::try_from(agree).unwrap_or(u64::MAX));
         // A log disagreeing with a record held here and known committed
-        // is no log to take: committed records are the same in every log.
+        // is no log to take, because committed records are the same in every
+        // log.
         if kept < self.commit.min(self.op()) {
             return false;
         }
@@ -224,8 +229,8 @@ impl Vr {
         true
     }
 
-    /// `log`, after `after`, from this window's first position on: the
-    /// records through it, if `after` is before it, skipped.
+    /// `log`, after `after`, from this window's first position on. If
+    /// `after` is before it, the records through it are skipped.
     fn within_window(&self, after: u64, log: Vec<Vec<u8>>) -> (u64, Vec<Vec<u8>>) {
         let first = self.log.first();
         if after >= first {

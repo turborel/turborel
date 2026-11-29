@@ -1,4 +1,4 @@
-//! The ST_TINElement type as a kind of type: its text, its stored and
+//! The ST_TINElement type as a kind of type, with its text, its stored and
 //! record forms, its lack of an ordering and its checks.
 
 use crate::bytes::{Put, Reader};
@@ -27,8 +27,8 @@ fn tin_element_text_and_no_ordering_17_1_1() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.1] an
-/// ST_TINElement value has no ordering: no comparison, position or key;
-/// its bucket and anchor are its payload.
+/// ST_TINElement value has no ordering. It has no comparison, position or
+/// key. Its bucket and anchor are its payload.
 #[test]
 fn tin_element_has_no_key_17_1_1() {
     let t = tin_element::data_type();
@@ -80,7 +80,15 @@ fn tin_element_stored_forms_round_trip() {
     let mut bad = Vec::new();
     bad.put_bytes(&[2_u8, 0]);
     assert_eq!(TIN_ELEMENT_TYPE.value(&mut Reader::new(&bad, "test")).unwrap_err().code, Code::Corrupt);
-    for damaged in [vec![1_u8], vec![1_u8, 0, 9], vec![1_u8, 2, 0], vec![1_u8, 1, 5, b'a'], vec![1_u8, 1, 1, 0xFF], vec![1_u8, 8, 0]] {
+    for damaged in [
+        vec![1_u8],
+        vec![1_u8, 0, 9],
+        vec![1_u8, 2, 0],
+        vec![1_u8, 1, 5, 0, b'a'],
+        vec![1_u8, 1, 1, 0, 0xFF],
+        vec![1_u8, 1, 1],
+        vec![1_u8, 8, 0],
+    ] {
         assert!(TIN_ELEMENT_TYPE.decode_record(&damaged, &t).is_none());
     }
     assert_eq!(Parts::of_value(&Value::Bool(true)).unwrap_err().code, Code::SyntaxRule);
@@ -101,4 +109,32 @@ fn tin_element_parts_are_checked_17_1_2() {
     let parts = Parts::of_value(&tagged.to_value().unwrap()).unwrap();
     assert!(!parts.is_empty());
     assert_eq!(parts.tag.unwrap().len(), tin_element::TAG_LENGTH);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.2 Description
+/// 2a vi] a control contour whose points do not all have the same z is
+/// refused as an invalid geometry, and a level one is taken. Regression
+/// test. The rule was not checked, so any 3D linestring was taken.
+#[test]
+fn a_control_contour_is_level_17_1_2() {
+    let line = |zs: [f64; 2]| {
+        let [a, b] = zs;
+        Geom::new(0, Dims::Xyz, Body::Curve(Curve::LineString(vec![0.0_f64, 0.0_f64, a, 1.0_f64, 1.0_f64, b]))).unwrap()
+    };
+    let sloped = tin_element::element("control contour", 1, "c", &line([1.0_f64, 2.0_f64])).unwrap_err();
+    assert_eq!(sloped.state, Some(SqlState::SPATIAL_INVALID_GEOMETRY));
+    assert!(tin_element::element("control contour", 1, "c", &line([5.0_f64, 5.0_f64])).is_ok());
+    assert!(tin_element::element("breakline", 1, "b", &line([1.0_f64, 2.0_f64])).is_ok());
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.1] a tag of 64
+/// characters is taken whatever their encoded length, and it reads back.
+/// Regression test. A tag's length was one octet, so 64 characters of
+/// four octets each were refused as a name too long.
+#[test]
+fn a_tag_of_wide_characters_fits_17_1_1() {
+    let wide = "\u{1F600}".repeat(tin_element::TAG_LENGTH);
+    let tagged = Parts { tag: Some(wide.clone()), ..Parts::default() };
+    let parts = Parts::of_value(&tagged.to_value().unwrap()).unwrap();
+    assert_eq!(parts.tag, Some(wide));
 }

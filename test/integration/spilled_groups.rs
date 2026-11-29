@@ -1,5 +1,5 @@
 //! \[DESIGN\] A grouping run in parallel whose partitions outgrow its
-//! grant (RULES.md D1226): its partitions are written to the spill by the
+//! grant (RULES.md D1226). Its partitions are written to the spill by the
 //! threads that merged them and merged back at the end, split again where
 //! one alone outgrows the grant, and it gives the rows it gives in memory,
 //! in their order, rather than giving way to a grouping a row at a time.
@@ -18,7 +18,7 @@ use crate::common::{exec, rows};
 /// The smallest MEMORY.WORK_BYTES, 64 KiB.
 const SMALL: i128 = 64 << 10;
 
-/// What the runs of a provider's areas showed: the thread each run was
+/// What the runs of a provider's areas showed, the thread each run was
 /// made on, the bytes written to them, and how many areas were made.
 #[derive(Default)]
 struct Seen {
@@ -74,7 +74,7 @@ impl SpillRun for Written {
     }
 }
 
-/// Table C of the column store in groups of 2048: K, a key; G, one of
+/// Table C of the column store in groups of 2048. K is a key; G, one of
 /// 24000, each of four rows, null for every 37th; T, a text of G with trailing spaces; N, a
 /// number.
 fn table() -> (Database, Session, Threads) {
@@ -121,7 +121,7 @@ fn parallel(s: &Session, sql: &str) -> Vec<String> {
     rows(s, sql).unwrap_or_else(|e| panic!("{sql}: {e:?}"))
 }
 
-/// Groupings of many groups run in parallel: of a count, an exact sum and
+/// Groupings of many groups run in parallel, of a count, an exact sum and
 /// mean, a text's greatest, written by its accumulator; of a text key; under
 /// HAVING.
 const QUERIES: [&str; 3] = [
@@ -171,7 +171,7 @@ fn partitions_past_the_grant_are_spilled_by_their_threads() {
 }
 
 /// The groupings of `QUERIES`, their first five groups asked by a set
-/// function's value, then by key: rows few enough to be held in no area
+/// function's value, then by key. Their rows are few enough to be held in no area
 /// of their own, of a grouping run in parallel, as a sort by its grouping
 /// columns would group the rows sorted.
 const ASKED: [&str; 3] = [
@@ -212,8 +212,8 @@ fn a_grouping_spilled_holds_its_partitions_in_one_area() {
 /// the groups of one morsel alone pass the smallest MEMORY.WORK_BYTES by
 /// the states of a hundred and eighty set functions, writes that thread's
 /// table to the spill each time and gives every group, with the rows the
-/// statement gives alone at degree 1. A regression test: with no wave
-/// merged the spill was forgotten at the end, and the groups of the
+/// statement gives alone at degree 1. A regression test. With no wave
+/// merged, the spill was once forgotten at the end, and the groups of the
 /// statement thread's last table alone were given.
 #[test]
 fn a_table_of_few_groups_past_the_grant_gives_every_group() {
@@ -300,7 +300,7 @@ fn a_crossing_second_grouping_past_the_grant_gives_its_rows() {
 /// Verifies: [DESIGN] (RULES.md D1281, D1226) the first rows of a sort
 /// over a pair of groupings, at the smallest MEMORY.WORK_BYTES, whose
 /// partitions are written to the spill and merged back, are the rows the
-/// plan run alone gives in memory, in its order: by a count nearly every
+/// plan run alone gives in memory, in its order. It does so by a count nearly every
 /// group ties on, where the first rows' numbers order them, and past an
 /// offset. Each part read back gives its first rows alone, so an analyzed
 /// plan counts its projection fewer rows than there are groups, which a
@@ -332,8 +332,8 @@ fn a_pairs_first_rows_past_the_grant_are_the_plans() {
 /// Verifies: [DESIGN] (RULES.md D1290, D1226) the strings a grouping's
 /// states hold count against its grant. MIN and MAX of texts of some 500
 /// characters, of 240 groups, hold several times the smallest
-/// MEMORY.WORK_BYTES in their strings alone, though their groups are few:
-/// run in parallel the grouping writes its partitions to the spill, and
+/// MEMORY.WORK_BYTES in their strings alone, though their groups are few.
+/// Run in parallel, the grouping writes its partitions to the spill, and
 /// gives the rows it gives run alone a row at a time, by octets under a
 /// collation of NO PAD and padded with none. Under a collation that makes
 /// sort keys, kept by an accumulator a group, it gives those rows too.
@@ -375,7 +375,7 @@ fn the_strings_of_best_states_count_against_the_grant() {
 /// A value of W's B, a BIGINT of 18 digits, eleven of which leave 64 bits.
 const BIG: i64 = 900_000_000_000_000_000;
 
-/// Table W of the column store, of 12000 rows: K, a key; G, one of three
+/// Table W of the column store, of 12000 rows. K is a key; G, one of three
 /// groups; J, a group of sixteen rows that follow one another; H, one of
 /// 1000 groups of twelve rows 1000 apart; and B, a BIGINT, null for
 /// twelve rows. Every row of H's group 7 holds `BIG` and every row of its
@@ -404,7 +404,7 @@ fn wide_sums(db: &Database, s: &Session) {
 }
 
 /// Groupings of W whose exact totals leave 64 bits in some groups and not
-/// in others: of few groups, of many whose rows lie in one morsel and in
+/// in others, of few groups, of many whose rows lie in one morsel and in
 /// twelve, with no grouping, as a pair of groupings, and their first rows
 /// by a sum.
 const WIDE_SUMS: [&str; 7] = [
@@ -422,7 +422,7 @@ const WIDE_SUMS: [&str; 7] = [
 /// and stay within them in the others, run in parallel in memory and
 /// again at the smallest MEMORY.WORK_BYTES, their partitions written to
 /// the spill and read back, give the rows they give run alone a row at a
-/// time, in their order: the totals past 64 bits among them, of a group
+/// time, in their order. The totals are past 64 bits among them, of a group
 /// whose rows one morsel holds and of one whose morsels' totals leave 64
 /// bits only as they are merged.
 #[test]

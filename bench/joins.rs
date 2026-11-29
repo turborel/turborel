@@ -1,18 +1,20 @@
-//! How fast joins run (RULES.md D35): an equality of a column of each of
-//! two tables, the same tables joined on two keys, three tables written in
-//! an order that pairs the two large ones first, a small table's rows each
-//! probing an index of a large one (`exec/join/indexed.rs`), inner and
-//! LEFT, IN and < ALL over a subquery (`exec/subquery/quantified.rs`), a
-//! correlated EXISTS subquery, decorrelated (`exec/subquery.rs`), and IN
-//! lists of constants of several lengths, judged one after another or by
-//! a set (`logical/sets.rs`); a correlated scalar subquery probed by key
-//! against its build (`joins/probed.rs`); and the 100 queries of a join-order
-//! workload over an IMDB-shaped schema (`bench/joins/imdb.rs`), planned alone and planned and run, their joins
-//! enumerated and ordered greedily (PLANNER.JOIN_ENUMERATION, RULES.md
-//! D308). Run with `cargo xtask bench`, on the harness (RULES.md
-//! R-BENCH-1). Given `estimates` or `true-cardinalities` as an argument, it
-//! reports the workload's q-errors instead (`bench/joins/qerror.rs`);
-//! given `probed`, the probe and build sweep alone.
+//! How fast joins run (RULES.md D35). The cases are an equality of a column
+//! of each of two tables, the same tables joined on two keys, and three
+//! tables written in an order that pairs the two large ones first. A small
+//! table's rows each probe an index of a large one (`exec/join/indexed.rs`),
+//! inner and LEFT. IN and < ALL run over a subquery
+//! (`exec/subquery/quantified.rs`), and a correlated EXISTS subquery is
+//! decorrelated (`exec/subquery.rs`). IN lists of constants of several
+//! lengths are judged one after another or by a set (`logical/sets.rs`). A
+//! correlated scalar subquery is probed by key against its build
+//! (`joins/probed.rs`). The 100 queries of a join-order workload over a
+//! generated movie database (`bench/joins/imdb.rs`, RULES.md D308) are
+//! planned alone and planned and run, their joins enumerated and ordered
+//! greedily (PLANNER.JOIN_ENUMERATION). Run with `cargo xtask bench`, on
+//! the harness (RULES.md R-BENCH-1). Given `estimates` or
+//! `true-cardinalities` as an argument, it reports the workload's q-errors
+//! instead (`bench/joins/qerror.rs`). Given `probed`, it runs the probe and
+//! build sweep alone.
 
 #![allow(
     clippy::unwrap_used,

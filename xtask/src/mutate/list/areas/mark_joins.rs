@@ -1,8 +1,8 @@
-//! The mutations of mark joins (RULES.md R-TEST-9, D640 to D643): the null
-//! list a left row of no null value reads, the right rows a left row of a
-//! null value reads, ALL as NOT of the negated SOME, the unknown of a null
-//! mark value, the rows alike held once only of no condition beyond the
-//! keys, the marks of a batch, and the null list of the rows spilled.
+//! The mutations of mark joins (RULES.md R-TEST-9, D640 to D643) cover the
+//! null list a left row of no null value reads, the right rows a left row
+//! of a null value reads, ALL as NOT of the negated SOME, the unknown of a
+//! null mark value, the rows alike held once only of no condition beyond
+//! the keys, the marks of a batch, and the null list of the rows spilled.
 
 use super::super::{Mutation, Package};
 

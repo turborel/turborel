@@ -5,8 +5,8 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: P, whose NAME is under CASE_INSENSITIVE; W, whose WORD is
-/// under UNICODE; and C, a large object under CASE_INSENSITIVE.
+/// Schema A with P, whose NAME is under CASE_INSENSITIVE, W, whose WORD is
+/// under UNICODE, and C, a large object under CASE_INSENSITIVE.
 fn collated() -> Database {
     let db = Database::new();
     db.schema(
@@ -51,7 +51,7 @@ fn collations_combine_9_5() {
     assert_eq!(query(&a, "SELECT COLLATION FOR ('x') FROM W WHERE WORD = 'zoo'"), ["SQL_TEXT"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.4 GR13, §9.23 SR5j v] the value of a
+/// Verifies: [ISO/IEC 9075-2:2023 §6.4 GR13, §9.23 SR6c] the value of a
 /// window function is of its argument's collation, and a subquery's of
 /// its column's.
 #[test]

@@ -1,5 +1,5 @@
 //! A `<schema definition>` a session runs [ISO/IEC 9075:1992 §11.1] is
-//! part of its transaction [§20.1 GR6b ii, iii]: seen by the session at
+//! part of its transaction [§20.1 GR6b ii, iii]. Seen by the session at
 //! once, by others once it commits, undone by ROLLBACK; its name held until
 //! then; and logged so, recovered only if it committed.
 
@@ -21,7 +21,7 @@ fn direct(s: &Session, sql: &str) -> Result<Completion, Code> {
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER NOT NULL UNIQUE) CREATE VIEW V AS SELECT K FROM T";
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR6b ii, iii] a schema a
-/// session creates, with its tables and views, is its transaction's: the
+/// session creates, with its tables and views, is its transaction's. The
 /// session reads and writes them at once, after another transaction's
 /// definitions committed too; another session finds none of
 /// it until the transaction commits; ROLLBACK undoes it, so the schema may
@@ -52,7 +52,7 @@ fn a_schema_is_its_transactions() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR6b ii] a schema's name
-/// is held by the transaction creating it until it ends: another session
+/// is held by the transaction creating it until it ends. Another session
 /// creating one of the name, or the operator, is refused (no wait, the
 /// default), and after a ROLLBACK may; a schema the transaction's schema
 /// definition fails to make leaves its earlier work, and no schema.
@@ -82,8 +82,8 @@ fn open(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR6b ii] RULES.md D25: a
-/// session's schema is logged with its transaction: when the database
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR6b ii] RULES.md D25. A
+/// session's schema is logged with its transaction. When the database
 /// stopped without closing, a committed one is recovered with the rows
 /// the transaction wrote in it, and one whose transaction did not commit
 /// is not; the checkpoint of a clean close keeps the committed one.

@@ -1,4 +1,4 @@
-//! A correlated subquery's plan kept across its runs (RULES.md D675): the
+//! A correlated subquery's plan kept across its runs (RULES.md D675). The
 //! rows it gives are those it gives planned at each run with its outer
 //! values as constants (EXECUTOR.KEEP_SUBQUERY_PLANS OFF), whatever its
 //! values, nulls among them, its runs spilling or cancelled.
@@ -15,11 +15,11 @@ use turborel::txn::Stop;
 use crate::common::{exec, rows, set_rule, sorted};
 use crate::spilling::{SMALL, bytes, filled};
 
-/// Outer rows: more than the runs a subquery learns its plan over, and
+/// Outer rows, more than the runs a subquery learns its plan over, and
 /// than those after which it is decorrelated.
 const OUTER: usize = 300;
 
-/// Schema `P`: `T` of `OUTER` rows, its K of 97 values, a null every 13th
+/// Schema `P` holds `T` of `OUTER` rows, its K of 97 values, a null every 13th
 /// and in the first row, so a subquery's first run has a null; D of
 /// decimals; C of two or three letters and digits, of either case; F
 /// approximate; TS a timestamp of no fraction. `U` of twice as many, its K
@@ -63,7 +63,7 @@ fn database() -> Database {
     db
 }
 
-/// Correlated subqueries of each kind of outer value: scalar set functions
+/// Correlated subqueries of each kind of outer value, scalar set functions
 /// by an index's equality and range, EXISTS by an inequality, IN, ALL, two
 /// outer references, a nested subquery of the outer one's; an integer
 /// column compared with decimals and a decimal one with integers, an
@@ -102,13 +102,13 @@ fn kept_or_not(s: &Session, sql: &str, keep: &str) -> Vec<String> {
     found
 }
 
-/// Verifies: [DESIGN] RULES.md D675: a correlated subquery whose plan is
+/// Verifies: [DESIGN] RULES.md D675. A correlated subquery whose plan is
 /// kept across its runs gives, for each of many outer values, nulls
 /// among them and first, of integers, decimals of a scale not their
 /// column's, strings of varying lengths, compared case-insensitively too,
 /// approximate numbers, and timestamps and dates of another precision or
 /// kind than their column's, the rows it gives planned at each run with
-/// its values as constants: decorrelated after its default runs, and
+/// its values as constants, decorrelated after its default runs, and
 /// never.
 #[test]
 fn kept_subquery_plans_give_what_each_run_planned_gives() {
@@ -129,7 +129,7 @@ fn kept_subquery_plans_give_what_each_run_planned_gives() {
 /// work area.
 const SPILLED: &str = "SELECT K FROM R WHERE K * 7 IN (SELECT G FROM U WHERE U.K >= R.K)";
 
-/// Verifies: [DESIGN] RULES.md D38, D675: with MEMORY.WORK_BYTES at its
+/// Verifies: [DESIGN] RULES.md D38, D675. With MEMORY.WORK_BYTES at its
 /// least, a correlated subquery whose plan is kept, its rows for each
 /// outer value spilling, gives the rows it gives in memory and planned at
 /// each run.
@@ -146,7 +146,7 @@ fn kept_subquery_plans_spill_as_planned_ones() {
     assert_eq!(kept_or_not(&s, SPILLED, "OFF"), in_memory);
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D675: a statement cancelled as the
+/// Verifies: [DESIGN] RULES.md D44, D675. A statement cancelled as the
 /// last run of its correlated subquery, by the plan kept, reads its
 /// spilled rows back fails (SQLCODE -920), and the session's next
 /// statement gives the rows it gives uncancelled.

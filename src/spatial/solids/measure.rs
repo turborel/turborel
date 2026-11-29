@@ -30,7 +30,7 @@ fn tetrahedron(o: P3, [a, b, c]: [P3; 3]) -> f64 {
     super::cells::triple(sub(a, o), sub(b, o), sub(c, o)) / 6.0_f64
 }
 
-/// §9.1.3 ST_3DVolume: the volume of the solid `g`.
+/// §9.1.3 ST_3DVolume, the volume of the solid `g`.
 ///
 /// # Errors
 ///
@@ -41,7 +41,7 @@ pub fn volume(g: &Geom) -> Result<f64> {
     Ok(all.iter().map(|t| tetrahedron(origin, *t)).sum::<f64>().abs())
 }
 
-/// §9.1.2 ST_3DSurfaceArea: the area of the solid `g`'s boundary.
+/// §9.1.2 ST_3DSurfaceArea, the area of the solid `g`'s boundary.
 ///
 /// # Errors
 ///
@@ -50,8 +50,8 @@ pub fn surface_area(g: &Geom) -> Result<f64> {
     Ok(triangles(g)?.iter().map(|[a, b, c]| 0.5_f64 * norm(cross(sub(*b, *a), sub(*c, *a)))).sum())
 }
 
-/// §9.1.4 ST_3DCentroid: the centroid of the solid `g`'s volume; None if
-/// it has none.
+/// §9.1.4 ST_3DCentroid, the centroid of the solid `g`'s volume, or None
+/// if it has none.
 ///
 /// # Errors
 ///
@@ -71,9 +71,9 @@ pub fn centroid(g: &Geom) -> Result<Option<P3>> {
     Ok((weight != 0.0_f64).then(|| sum.map(|s| s / weight)))
 }
 
-/// §9.1.5 ST_3DPointOnSolid: a point in the solid `g`: its centroid if
-/// that lies in it, else the middle of the segment from the centroid of
-/// a face's triangle a little way in, else a vertex of its boundary.
+/// §9.1.5 ST_3DPointOnSolid, a point in the solid `g`. It is the centroid
+/// if that lies in it, else a point a little way in from the centroid of
+/// one of the first faces' triangles, else a vertex of its boundary.
 ///
 /// # Errors
 ///
@@ -96,8 +96,9 @@ pub fn point_on(g: &Geom) -> Result<Option<P3>> {
 /// How many faces' points within are tried.
 const INWARD_TRIES: usize = 16;
 
-/// A point just inside the face triangle `t`, which faces out: its
-/// centroid moved a hundredth of its size against its normal.
+/// A point just inside the face triangle `t`, which faces out. It is the
+/// triangle's centroid moved against its normal by a hundredth of the
+/// square root of twice its area.
 fn inward([a, b, c]: &[P3; 3]) -> Option<P3> {
     let normal = cross(sub(*b, *a), sub(*c, *a));
     let size = norm(normal);
@@ -109,7 +110,7 @@ fn inward([a, b, c]: &[P3; 3]) -> Option<P3> {
     Some([middle[0] - normal[0] * step, middle[1] - normal[1] * step, middle[2] - normal[2] * step])
 }
 
-/// §8.4.4 ST_3DSlope: the slope of the triangle `a`, `b`, `c` as rise
+/// §8.4.4 ST_3DSlope, the slope of the triangle `a`, `b`, `c` as rise
 /// over run, the tangent of its plane's angle to the x-y plane; None for
 /// a vertical or degenerate triangle.
 pub fn slope([a, b, c]: [P3; 3]) -> Option<f64> {

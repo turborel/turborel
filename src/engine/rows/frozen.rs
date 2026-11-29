@@ -1,8 +1,8 @@
-//! \[DESIGN\] A row-store table's frozen row groups (RULES.md D31): the
-//! column store. Rows are written to the table's tree, its delta, as a
-//! table of the row store keeps them; once committed before every
+//! \[DESIGN\] A row-store table's frozen row groups, which make the column
+//! store (RULES.md D31). Rows are written to the table's tree, its delta, as
+//! a table of the row store keeps them. Once committed before every
 //! snapshot, they are frozen into groups of their columns' values
-//! (`engine/columns`), and their entries taken out of the tree.
+//! (`engine/columns`), and their entries are taken out of the tree.
 //!
 //! A row's newest state is its entry in the tree, if it has one; else, if
 //! a group holds it, its value there, which every reader sees, as it was
@@ -21,12 +21,12 @@
 //! condition may match without its header; a header is read as it is
 //! needed, and held while it was read recently (`columns/cache.rs`). The
 //! summaries are kept on a chain of pages, the first named by the table's
-//! meta page:
+//! meta page.
 //!
 //! ```text
-//! directory:  groups u32, the high bit set if each one's stamp u64
-//!             follows (`stamped.rs`) | each: its summary
-//!             (`group/header.rs`)
+//! directory:  groups u32, the high bit set if stamps follow
+//!             (`stamped.rs`) | each group's stamp u64, if they do |
+//!             each group's summary (`group/header.rs`)
 //! ```
 
 mod batches;
@@ -74,7 +74,7 @@ use crate::sync::{lock_builtin, read};
 use crate::txn::Timestamp;
 
 /// \[DESIGN\] The cost of a row of the tree scanned for none of its
-/// columns, and the cost more if all are read: a row of all costing 1
+/// columns, and the cost more if all are read, so a row of all costs 1
 /// (`bench/analytics.rs`).
 const ROW: f64 = 0.8;
 const ROW_COLUMNS: f64 = 0.2;
@@ -83,39 +83,46 @@ const ROW_COLUMNS: f64 = 0.2;
 /// (`bench/kept.rs`, its weights).
 pub(super) const ROW_SCAN_MISSED: f64 = 1.1;
 /// \[DESIGN\] The cost of a row fetched by id through an index, a row of
-/// all columns scanned costing 1 (`bench/kept.rs`, its weights): its page
-/// held by the buffer pool; missed by the pool and read from the system's
-/// cache; and read from the disk, that cost more by a page read from the
-/// disk less one from the cache (`bench/pages.rs`), in rows scanned.
+/// all columns scanned costing 1 (`bench/kept.rs`, its weights). The three
+/// are for its page held by the buffer pool, missed by the pool and read
+/// from the system's cache, and read from the disk. The last is the cached
+/// cost plus a page read from the disk less one from the cache
+/// (`bench/pages.rs`), in rows scanned.
 pub(super) const ROW_FETCH_HELD: f64 = 8.6;
 pub(super) const ROW_FETCH_CACHED: f64 = 72.0;
 pub(super) const ROW_FETCH_DISK: f64 = 5900.0;
-/// \[DESIGN\] STORAGE.SYSTEM_CACHE_BYTES by default: the bytes of the
+/// \[DESIGN\] STORAGE.SYSTEM_CACHE_BYTES by default, the bytes of the
 /// data file the system's cache is taken to hold beyond the pool. A
 /// machine of the default budget (MEMORY.BUDGET_BYTES, 1 GiB) is taken to
 /// leave its cache a few times as much; a file up to this past its pool is
 /// priced as it was measured, in the cache.
 pub const SYSTEM_CACHE_BYTES: u64 = 4 << 30;
-/// \[DESIGN\] Bytes of a row's entry in the tree besides its record: its
-/// key, its version and its slot.
+/// \[DESIGN\] Bytes of a row's entry in the tree besides its record, for
+/// its key, its version and its slot.
 const ENTRY_BYTES: f64 = 32.0;
+/// \[DESIGN\] The page content a table's file is priced at if its pool
+/// cannot say, which it can for every table's file, a pager's.
+const PRICED_PAGE: usize = 4096;
+/// \[DESIGN\] The rows a page is priced as holding before statistics give
+/// a row's width.
+const PRICED_PAGE_ROWS: f64 = 100.0;
 /// \[DESIGN\] The cost of a frozen row scanned for none of its columns, a
 /// row of the tree's costing 1, and the cost more if all are read
 /// (`bench/analytics.rs`).
 const FROZEN_ROW: f64 = 0.25;
 const FROZEN_COLUMNS: f64 = 0.75;
 /// \[DESIGN\] What fetching a frozen row costs, a row of the tree's
-/// costing 1: `FROZEN_FETCH` to find its group and place, whatever is
-/// read, and `FROZEN_FETCH_COLUMN` more for each column read, each a
-/// chunk of its own on a page of its own: the line through one and four
-/// columns read by scattered row ids, every header held, against the
-/// tree's row, which eight and seventeen lie near (`bench/fetch.rs`,
-/// RULES.md D1091, D1097).
+/// costing 1. `FROZEN_FETCH` finds its group and place, whatever is read.
+/// `FROZEN_FETCH_COLUMN` is added for each column read, each a chunk of
+/// its own on a page of its own. The two make the line through one and
+/// four columns read by scattered row ids with every header held, against
+/// the tree's row (`bench/fetch.rs`, RULES.md D1091, D1097).
 const FROZEN_FETCH: f64 = 0.26;
 const FROZEN_FETCH_COLUMN: f64 = 0.6;
 
-/// A frozen page's context for its encodings: its number, the high bit
-/// set, apart from the row ids that are the contexts of rows' values.
+/// A frozen page's context for its encodings. It is the page's number with
+/// the high bit set, so it is apart from the row ids that are the contexts
+/// of rows' values.
 const FROZEN: u64 = 1 << 63;
 /// Bytes of a chain page's link (`columns/group.rs`).
 const LINK: usize = 8;
@@ -132,8 +139,8 @@ impl Seal for Sealing {
     }
 }
 
-/// A group of the directory, its summary: its pages freed once retired
-/// and no reader holds it.
+/// A group of the directory, held as its summary. Its pages are freed once
+/// it is retired and no reader holds it.
 pub(super) struct Entry {
     pub(super) summary: Summary,
     /// The rows of its range the tree may have entries for
@@ -159,6 +166,7 @@ impl Drop for Entry {
         // An extent's pages are its segment's, given up with it.
         if let Some(pages) = lock_builtin(&self.retired).take().filter(|_| self.extent.is_none()) {
             for page in pages {
+                // A page that cannot be freed is left, as a drop cannot fail.
                 let _ = self.pool.free(self.file, page);
             }
         }
@@ -166,7 +174,7 @@ impl Drop for Entry {
 }
 
 impl Entry {
-    /// Where the pool holds its group's header: its file and first page.
+    /// Where the pool holds its group's header, by its file and first page.
     fn header_key(&self) -> (FileId, PageId) {
         (self.file, PageId(self.base().saturating_add(self.summary.header.0)))
     }
@@ -176,7 +184,7 @@ impl Entry {
         self.extent.as_ref().map_or(0, |(_, base)| *base)
     }
 
-    /// Marks it retired, `pages`, its group's, freed when the last reader
+    /// Marks it retired. Its group's `pages` are freed when the last reader
     /// is done.
     fn retire(&self, pages: Vec<PageId>) {
         *lock_builtin(&self.retired) = Some(pages);
@@ -190,7 +198,7 @@ pub(super) struct Directory {
     /// Whether a group is not committed before every snapshot, so a reader
     /// takes the groups it sees (`stamped.rs`).
     pending: bool,
-    /// The directory it is the part of, held with it.
+    /// The whole directory this one is a part of, held with it.
     _whole: Option<Arc<Directory>>,
 }
 
@@ -254,17 +262,17 @@ pub(super) struct Frozen {
     /// looked at for a rewrite (`rewrite.rs`).
     shadowed: AtomicU64,
     /// The least row id a freeze under way may freeze, `NOT_FREEZING` if
-    /// none is: a deletion of a row from it on is kept (`freeze.rs`).
+    /// none is. A deletion of a row from it on is kept (`freeze.rs`).
     freezing_from: AtomicU64,
-    /// One past the last row id of its groups, 0 if it has none: a write
+    /// One past the last row id of its groups, 0 if it has none. A write
     /// of a row from it on marks no group's shadow bits.
     groups_end: AtomicU64,
     /// Whether it has never frozen rows nor held a group, as a table of
-    /// the row store has not: its writes and commits then read this alone,
-    /// not the locks of `columns` and `directory`, words every session
+    /// the row store has not. Its writes and commits then read this alone,
+    /// not the locks of `columns` and `directory`, which every session
     /// writing the table would share. Never set again once clear.
     plain: std::sync::atomic::AtomicBool,
-    /// Whether scans trust the shadow bits, as they do but in tests that
+    /// Whether scans trust the shadow bits. They do, but in tests that
     /// read the tree over every group as if every bit were set.
     trust_bits: std::sync::atomic::AtomicBool,
     /// A load whose rows go straight to groups, and the groups recovery
@@ -299,7 +307,7 @@ impl Frozen {
         }
     }
 
-    /// Notes a frozen row given an entry of the tree: changed or deleted.
+    /// Notes a frozen row given an entry of the tree, changed or deleted.
     pub(super) fn shadow(&self) {
         self.shadowed.fetch_add(1, Ordering::AcqRel);
     }
@@ -373,8 +381,8 @@ impl RowTable {
         })
     }
 
-    /// Marks every group retired, so its pages are freed when the last
-    /// reader is done: the table is dropped.
+    /// Marks every group retired as the table is dropped, so its pages are
+    /// freed when the last reader is done.
     pub(super) fn retire_all(&self) -> Result<()> {
         for entry in &self.frozen.directory()?.groups {
             entry.retire(self.group_of(entry, None)?.pages()?);
@@ -388,7 +396,7 @@ impl RowTable {
     }
 
     /// Whether a group's range holds row `id`, or a freeze under way may
-    /// freeze it: a deletion of it is kept.
+    /// freeze it. If so, a deletion of it is kept.
     pub(super) fn frozen_holds(&self, id: RowId) -> bool {
         id >= self.frozen.freezing_from.load(Ordering::SeqCst) || self.frozen.directory().is_ok_and(|d| d.holding(id).is_some())
     }
@@ -472,10 +480,11 @@ impl RowTable {
         Ok(())
     }
 
-    /// The planner's cost of a scan of `columns` (`TableStorage::scan_cost`):
-    /// each row of the tree as `ROW` and `ROW_COLUMNS` say, `ROW_SCAN_MISSED`
-    /// more of the share of its pages the pool does not hold
-    /// (`held_share`); each frozen row as `FROZEN_ROW` and `FROZEN_COLUMNS`.
+    /// The planner's cost of a scan of `columns` (`TableStorage::scan_cost`).
+    /// Each row of the tree costs as `ROW` and `ROW_COLUMNS` say, times one
+    /// more `ROW_SCAN_MISSED` of the share of its pages the pool does not
+    /// hold (`held_share`). Each frozen row costs as `FROZEN_ROW` and
+    /// `FROZEN_COLUMNS` say.
     pub(super) fn frozen_scan_cost(&self, columns: &[usize]) -> f64 {
         let (frozen, all) = self.frozen_share();
         let width = f64::from(u32::try_from(self.format.columns()).unwrap_or(u32::MAX)).max(1.0_f64);
@@ -485,9 +494,9 @@ impl RowTable {
     }
 
     /// The share of the table's rows a scan told `conditions` reads
-    /// (`TableStorage::scan_share`): every row of the tree, and the frozen
-    /// rows of the groups they may match, of the chunks they may match of
-    /// a group whose header is held (`columns/scan.rs`).
+    /// (`TableStorage::scan_share`). It reads every row of the tree, and
+    /// the frozen rows of the groups they may match. Of a group whose header
+    /// is held, it reads only the chunks they may match (`columns/scan.rs`).
     pub(super) fn frozen_read_share(&self, conditions: &Conjunction) -> f64 {
         let Ok(directory) = self.frozen.directory() else { return 1.0_f64 };
         let (frozen, all) = self.frozen_share();
@@ -496,8 +505,10 @@ impl RowTable {
             .iter()
             .filter(|e| e.summary.may_match(Some(conditions)))
             // Of a header held without a column the conditions read, every
-            // row, as of one not held (RULES.md D1173).
-            .map(|e| match e.slot.peek().and_then(|group| candidates(&group, Some(conditions)).ok()) {
+            // row, as of one not held (RULES.md D1173). A slot a panic
+            // poisoned is counted so too, since this is an estimate and the
+            // read itself reports it.
+            .map(|e| match e.slot.peek().ok().flatten().and_then(|group| candidates(&group, Some(conditions)).ok()) {
                 Some(runs) => runs.iter().map(|(from, to)| u64::from(to.saturating_sub(*from))).sum(),
                 None => u64::from(e.summary.rows),
             })
@@ -506,40 +517,41 @@ impl RowTable {
         if all > 0.0_f64 { ((all - frozen).max(0.0_f64) + read).min(all) / all } else { 1.0_f64 }
     }
 
-    /// The share of its fetches' pages the buffer pool holds: as its tree's
-    /// lookups found them (`BLinkTree::missed_share`), once it has counted
-    /// `LEAST_LOOKUPS`; before, the pool's bytes of the table's, by its
-    /// statistics' width, else as a page each holds a hundred, all if it
-    /// has no row.
+    /// The share of its fetches' pages the buffer pool holds. Once its tree
+    /// has counted `LEAST_LOOKUPS`, it is as the lookups found them
+    /// (`BLinkTree::missed_share`). Before that, it is the pool's bytes over
+    /// the table's, sized by its statistics' width, else as if a page held
+    /// `PRICED_PAGE_ROWS` rows. A table of no row is held whole.
     pub(super) fn held_share(&self) -> f64 {
         if let Some(missed) = self.tree.missed_share(LEAST_LOOKUPS) {
             return 1.0_f64 - missed;
         }
         let count = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
-        let page = count(self.pool.capacity(self.file).unwrap_or(4096));
+        let page = count(self.pool.capacity(self.file).unwrap_or(PRICED_PAGE));
         let pool = count(self.pool.frames()) * page;
-        let width = self.gathered.get().map_or(page / 100.0_f64, |s| s.width.max(1.0_f64));
+        let width = self.gathered.get().map_or(page / PRICED_PAGE_ROWS, |s| s.width.max(1.0_f64));
         let table = count(self.counted.live.load(Ordering::Acquire)) * (width + ENTRY_BYTES);
         if table > 0.0_f64 { (pool / table).min(1.0_f64) } else { 1.0_f64 }
     }
 
-    /// The share of the pages the pool misses the system's cache holds: of
-    /// the file's pages in use past the pool's, as many as
-    /// STORAGE.SYSTEM_CACHE_BYTES; all if none are past it.
+    /// The share of the pages the pool misses that the system's cache holds.
+    /// Of the file's pages in use past the pool's, it holds as many as
+    /// STORAGE.SYSTEM_CACHE_BYTES. It holds all if none are past the pool.
     fn cached_share(&self) -> f64 {
         let pages = |n: u64| crate::stats::parts::count(n);
-        let page = self.pool.capacity(self.file).ok().and_then(|c| u64::try_from(c).ok()).unwrap_or(4096).max(1);
+        let page = self.pool.capacity(self.file).unwrap_or(PRICED_PAGE);
+        let page = u64::try_from(page).unwrap_or(u64::MAX).max(1);
         let cache = pages(self.system_cache.load(Ordering::Acquire).checked_div(page).unwrap_or(u64::MAX));
         let frames = pages(u64::try_from(self.pool.frames()).unwrap_or(u64::MAX));
         let past = pages(self.pool.pages_in_use(self.file).unwrap_or(0)) - frames;
         if past > 0.0_f64 { (cache / past).min(1.0_f64) } else { 1.0_f64 }
     }
 
-    /// The planner's cost of a row fetched by id (`TableStorage::fetch_cost`):
-    /// `ROW_FETCH_HELD` of the share the pool holds; of the rest, as read
-    /// from the system's cache by the share it holds, else from the disk;
-    /// of the share of the rows frozen, `FROZEN_FETCH` and
-    /// `FROZEN_FETCH_COLUMN` for each of the `columns` read of that.
+    /// The planner's cost of a row fetched by id (`TableStorage::fetch_cost`).
+    /// The share the pool holds costs `ROW_FETCH_HELD`. The rest costs as
+    /// read from the system's cache by the share it holds, else from the
+    /// disk. The share of the rows frozen is scaled by `FROZEN_FETCH` and
+    /// `FROZEN_FETCH_COLUMN` for each of the `columns` read.
     pub(super) fn frozen_fetch_cost(&self, columns: usize) -> f64 {
         let (frozen, all) = self.frozen_share();
         let share = if all > 0.0_f64 { (frozen / all).min(1.0_f64) } else { 0.0_f64 };
@@ -549,8 +561,8 @@ impl RowTable {
     }
 
     /// The cost more of a fetch whose page the pool missed than of one it
-    /// held (`TableStorage::miss_cost`): read from the system's cache by
-    /// the share it holds, else from the disk.
+    /// held (`TableStorage::miss_cost`). It is read from the system's cache
+    /// by the share the cache holds, else from the disk.
     pub(super) fn page_missed_cost(&self) -> f64 {
         ROW_FETCH_DISK + (ROW_FETCH_CACHED - ROW_FETCH_DISK) * self.cached_share() - ROW_FETCH_HELD
     }
@@ -576,13 +588,13 @@ impl RowTable {
     }
 }
 
-// Unit tests: rows frozen when due, under readers and as rows are deleted;
-// frozen rows written, recovered and reopened; groups dropped, written
-// again, compressed and sorted; headers read as they are needed (RULES.md
-// R-TEST-1).
+// Unit tests. Rows are frozen when due, under readers and as rows are
+// deleted. Frozen rows are written, recovered and reopened. Groups are
+// dropped, written again, compressed and sorted. Headers are read as they
+// are needed (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
 
-// Unit tests: frozen rows read past the tree's entries shadowing them.
+// Unit tests of frozen rows read past the tree's entries shadowing them.
 #[cfg(test)]
 mod shadowed;

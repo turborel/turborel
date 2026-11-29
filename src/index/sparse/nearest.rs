@@ -1,7 +1,8 @@
 //! \[EXTENSION\] An inverted index's approximate search (the vector
-//! design document §9.2, §9.4, R9.3, R13.1, R13.2; RULES.md D94, D99):
-//! the rows of the greatest dot product with a query, by block-max WAND
-//! (`engine/sparse/wand.rs`), as the candidates of a call of DOT.
+//! design document §9.2, §9.4, R9.3, R13.1, R13.2, and RULES.md D94, D99).
+//! It finds the rows of the greatest dot product with a query, by
+//! block-max WAND (`engine/sparse/wand.rs`), as the candidates of a call
+//! of DOT.
 //!
 //! DOT is `-(a·b)` (R6.8), so the rows nearest by it are those of the
 //! greatest dot product, and a candidate's distance is its score negated.
@@ -10,7 +11,7 @@
 //! exactly, as `distance < r` asks.
 //!
 //! It certifies the call cannot raise only of a column fixing its
-//! dimension count and format, and a query vector of both: DOT raises
+//! dimension count and format, and a query vector of both. DOT raises
 //! for vectors of another count or format (R6.4), and of these never, its
 //! sum of products of finite binary32 weights staying finite. Else it
 //! declines and the executor reads the table.
@@ -24,7 +25,7 @@ use std::sync::Arc;
 
 use crate::engine::sparse::{Ask, Found, SparseTree, SparseVector};
 use crate::error::{Code, Result};
-use crate::index::vector::{Ask as Asked, entry_key};
+use crate::index::vector::{Ask as Asked, CANDIDATE_BYTES, entry_key};
 use crate::index::{NearestQuery, NearestSupport, NeighbourEntries, RowFilter, same_metric};
 use crate::memory::MemoryBudget;
 use crate::value::{DataType, Value};
@@ -33,8 +34,6 @@ use crate::vector::{Element, Layout, Shape, shape_of, single, vector_of};
 
 /// What a search's candidates reserve their memory as.
 const CANDIDATES: &str = "an inverted index's approximate candidates";
-/// Bytes a candidate costs, near enough: its distance, key and row.
-const CANDIDATE_BYTES: usize = 64;
 
 /// The dimension count and format a column of `t` fixes, if it is a
 /// VECTOR column of SPARSE layout fixing both.
@@ -46,9 +45,9 @@ pub(super) fn fixed_sparse(t: &DataType) -> Option<(u32, Element)> {
     }
 }
 
-/// How the method serves `query` on `columns`: approximately, of an
+/// How the method serves `query` on `columns`. It serves approximately an
 /// approximate search ascending by a vector metric on its one column of a
-/// fixed sparse shape; else not. Whether the metric is DOT, the index's,
+/// fixed sparse shape, and nothing else. Whether the metric is DOT, the index's,
 /// is the planner's to ask (`IndexMethod::metric`).
 pub(super) fn support(query: &NearestQuery, columns: &[DataType]) -> NearestSupport {
     let asked = query.approximate.is_some() && query.metric.is_some() && !query.descending && query.column == 0;
@@ -57,7 +56,7 @@ pub(super) fn support(query: &NearestQuery, columns: &[DataType]) -> NearestSupp
 }
 
 /// `value` as a sparse vector, if it is a vector of `shape`, dense or
-/// sparse: a dense one keeps its dimensions not zero.
+/// sparse. A dense one keeps its dimensions not zero.
 fn query_vector(value: &Value, (dims, element): (u32, Element)) -> Option<SparseVector> {
     let v = vector_of(value)?;
     if v.dims != dims || v.element != element {
@@ -68,7 +67,7 @@ fn query_vector(value: &Value, (dims, element): (u32, Element)) -> Option<Sparse
 }
 
 /// The candidates of an approximate search of `tree`, of a column of
-/// `shape`, or none to decline: (distance, row), nearest first.
+/// `shape`, as (distance, row) nearest first, or none to decline.
 ///
 /// # Errors
 ///
@@ -93,7 +92,7 @@ pub(super) fn candidates(
     };
     match found {
         Ok(Found { hits, .. }) => Ok(Some(hits.into_iter().map(|hit| (-hit.score, hit.row)).collect())),
-        // Its memory refused: the scan, budgeted as it is, reads the table
+        // Its memory refused, the scan, budgeted as it is, reads the table
         // instead (D38).
         Err(error) => {
             if error.code == Code::Resources {

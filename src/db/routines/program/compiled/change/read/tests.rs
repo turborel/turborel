@@ -23,12 +23,12 @@ fn picked() -> Expr {
     Expr::Case(vec![when(1, 3), when(2, 4)].into(), Box::new(Expr::Column(5)))
 }
 
-/// Verifies: [DESIGN] RULES.md D918; [ISO/IEC 9075:1992 §6.9 GR2]: a
-/// CASE whose conditions compare the frame's values reads the columns of
-/// the result it gives alone, of its first WHEN true, of a later one, of
-/// its ELSE where none is true or one is unknown; an expression around
-/// it reads its own columns beside; and several outputs read the columns
-/// of each.
+/// Verifies: [DESIGN] RULES.md D918; [ISO/IEC 9075:1992 §6.9 GR2]. A
+/// CASE whose conditions compare the frame's values reads only the columns
+/// of the result it gives. That is of its first WHEN that is true, of a
+/// later one, or of its ELSE where none is true or one is unknown. An
+/// expression around it reads its own columns too. Several outputs read
+/// the columns of each.
 #[test]
 fn a_case_over_the_frame_reads_the_columns_of_its_result() {
     assert_eq!(read_now(&[picked()], &[int(1)]), bit(3));
@@ -41,11 +41,11 @@ fn a_case_over_the_frame_reads_the_columns_of_its_result() {
     assert_eq!(read_now(&[Expr::Const(int(1))], &[]), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D918: a CASE is read by all its columns,
-/// its conditions' too, where one of them is not judged ahead of the row:
-/// one that reads a column, one of more than constants and the frame's
-/// values, here a truth value, and one that fails, its slot holding no
-/// value. A WHEN before it that is true still decides alone.
+/// Verifies: [DESIGN] RULES.md D918. A CASE reads all its columns, its
+/// conditions' too, where one of its conditions is not judged ahead of the
+/// row. That is one that reads a column, one of more than constants and
+/// the frame's values (here a truth value), and one that fails because its
+/// slot holds no value. A WHEN before it that is true still decides alone.
 #[test]
 fn a_case_not_judged_ahead_reads_all_its_columns() {
     let all = bit(3) | bit(4) | bit(5);

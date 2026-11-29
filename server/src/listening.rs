@@ -1,8 +1,9 @@
 //! \[DESIGN\] Where a server listens (RULES.md D42), as its database's
-//! settings say when it starts: SERVER.HOST and SERVER.PORT for TCP, with
-//! TLS as SERVER.TLS says; and SERVER.SOCKET for a Unix socket, on Windows
-//! a named pipe, which needs no TLS: only this machine reaches it; and
-//! each HOST LISTENER a host plug-in serves (`transport/hosted.rs`).
+//! settings say when it starts. SERVER.HOST and SERVER.PORT name TCP
+//! addresses, with TLS as SERVER.TLS says. SERVER.SOCKET names a Unix
+//! socket, or a named pipe on Windows. It needs no TLS, because only this
+//! machine reaches it. Each HOST LISTENER a host plug-in serves is one too
+//! (`transport/hosted.rs`).
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::path::Path;
@@ -11,9 +12,10 @@ use std::sync::Arc;
 use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError};
 use turborel::plugin::manifest::HostKind;
+use turborel::settings::OFF;
 
 use crate::server::{Endpoint, Protocol};
-use crate::settings::{self, HOST, PORT, SOCKET, TLS};
+use crate::settings::{self, HOST, PORT, SOCKET, TLS, TLS_REQUIRED};
 use crate::tls::{Files, Tls};
 use crate::transport::{Listener, Tcp};
 
@@ -47,7 +49,7 @@ pub fn addresses(hosts: &str, port: u16) -> Result<Vec<SocketAddr>> {
 
 /// The TLS SERVER.TLS asks for, of the files SERVER.TLS_CERTIFICATE,
 /// SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA name, taken again as they
-/// change (`Tls::reload`); none if it is OFF.
+/// change (`Tls::reload`). It is none if SERVER.TLS is OFF.
 ///
 /// # Errors
 ///
@@ -55,7 +57,7 @@ pub fn addresses(hosts: &str, port: u16) -> Result<Vec<SocketAddr>> {
 /// should be.
 pub fn tls(db: &Database) -> Result<Option<Arc<Tls>>> {
     let mode = settings::text(db, TLS);
-    if mode == "OFF" {
+    if mode == OFF {
         return Ok(None);
     }
     let files = Files::of(db);
@@ -63,7 +65,7 @@ pub fn tls(db: &Database) -> Result<Option<Arc<Tls>>> {
         return Err(unable(format!("[DESIGN] SERVER.TLS is {mode}, so SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY name its files")));
     }
     // Read once, as TLS is taken, and shown while it is (RULES.md D56).
-    let secured = Tls::from_files(&files, mode == "REQUIRED").and_then(|t| t.of(db));
+    let secured = Tls::from_files(&files, mode == TLS_REQUIRED).and_then(|t| t.of(db));
     Ok(Some(Arc::new(secured.map_err(|e| unable(format!("[DESIGN] cannot take TLS: {e}")))?)))
 }
 
@@ -73,7 +75,8 @@ pub fn tls(db: &Database) -> Result<Option<Arc<Tls>>> {
 /// # Errors
 ///
 /// SQLCODE -915 if one cannot listen, TLS cannot be taken, or the
-/// settings name nowhere to listen; -910 if the database is closed.
+/// settings name nowhere to listen. SQLCODE -910 if the database is
+/// closed.
 pub async fn bind(db: &Database, protocol: &Arc<dyn Protocol>) -> Result<Vec<Endpoint>> {
     settings::mark_started(db)?;
     let port = u16::try_from(settings::count(db, PORT)).map_err(|_| unable("[DESIGN] SERVER.PORT is no port".into()))?;
@@ -127,10 +130,11 @@ async fn local(_: &Database, _: &str) -> Result<Box<dyn Listener>> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D42: SERVER.HOST names addresses by
-    /// commas, spaces around them and empty ones ignored: IPv4 and IPv6
-    /// addresses, an IPv6 one in brackets, a host name at each of its
-    /// addresses; each at the port; a name with no address is refused.
+    /// Verifies: [DESIGN] RULES.md D42. SERVER.HOST names addresses by
+    /// commas, with spaces around them and empty ones ignored. It takes
+    /// IPv4 and IPv6 addresses, an IPv6 one in brackets, and a host name at
+    /// each of its addresses, each at the port. A name with no address is
+    /// refused.
     #[test]
     fn hosts_name_addresses_at_the_port() {
         let found = addresses(" 127.0.0.1, ::1 ,[::1],,", 9).unwrap();

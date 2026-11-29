@@ -1,10 +1,10 @@
 //! \[DESIGN\] The time shown after a statement typed at a terminal
-//! (RULES.md D46, D215).
-//! The round trip the client measures always comes first. The time the
-//! server reports for the statement (RULES.md D240), split as it splits
-//! it, follows it: its waits for locks among the whole, and the time its
-//! request waited for a worker, before the whole. Of a server that
-//! reports none the line shows the round trip alone.
+//! (RULES.md D46, D215). The round trip the client measures always comes
+//! first. The time the server reports for the statement (RULES.md D240)
+//! follows it, split as the server splits it. Its waits for locks are
+//! among the whole, and the time its request waited for a worker comes
+//! before the whole. Of a server that reports none the line shows the
+//! round trip alone.
 
 use std::time::Duration;
 
@@ -45,7 +45,7 @@ pub fn line(round_trip: Duration, server: Option<&ServerTime>) -> String {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D215: the round trip is shown alone
+    /// Verifies: [DESIGN] RULES.md D215. The round trip is shown alone
     /// until the server reports its time, then the server's beside it,
     /// split only as far as the server splits it.
     #[test]

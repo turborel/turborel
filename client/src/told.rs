@@ -1,12 +1,12 @@
 //! \[DESIGN\] What a connection asks for as it opens, and what the server
-//! has told it since, beside each statement's replies (RULES.md D185):
-//! the capabilities granted, the session's settings as Status gave them
-//! (D190), the notices the server sent (D187), handed to a handler as
-//! they come, the log position of the last commit (D194), and the last
-//! statement's completion: its rows (D197), the identity values it
-//! generated (D198) and its conditions (D187). It also
-//! keeps what each request carries that the caller set: the query
-//! attributes (D191).
+//! has told it since, beside each statement's replies (RULES.md D185).
+//! That is the capabilities granted and the session's settings as Status
+//! gave them (D190). It is the notices the server sent (D187), handed to a
+//! handler as they come, and the log position of the last commit (D194).
+//! It is the last statement's completion, with its rows (D197), the
+//! identity values it generated (D198) and its conditions (D187). It also
+//! keeps the query attributes (D191), which each request carries as the
+//! caller set them.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -25,7 +25,7 @@ pub struct Offer {
     /// (`turborel_protocol::capability`).
     pub capabilities: Vec<String>,
     /// The connection's attributes, shown by the server in
-    /// INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES: at most
+    /// INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. There are at most
     /// `turborel_protocol::MAX_ATTRIBUTES`, each name of at most
     /// `MAX_ATTRIBUTE_NAME` bytes and value of at most
     /// `MAX_ATTRIBUTE_VALUE`. `APPLICATION` names the program.
@@ -36,7 +36,7 @@ pub struct Offer {
 
 impl Default for Offer {
     /// Every capability but compression, which costs time where the
-    /// network is fast; no attributes.
+    /// network is fast, and no attributes.
     fn default() -> Offer {
         let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION).map(|&name| name.to_owned()).collect();
         Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD }
@@ -44,7 +44,7 @@ impl Default for Offer {
 }
 
 impl Offer {
-    /// No capability: the protocol's first form, as a server before them
+    /// No capability, the protocol's first form, as a server before them
     /// speaks it.
     pub fn none() -> Offer {
         Offer { capabilities: Vec::new(), ..Offer::default() }
@@ -91,8 +91,8 @@ pub(crate) struct Told {
     pub(crate) events: std::collections::VecDeque<turborel::debugger::Event>,
 }
 
-/// \[DESIGN\] The most notices kept for a connection with no handler: the
-/// oldest dropped past them.
+/// \[DESIGN\] The most notices kept for a connection with no handler. The
+/// oldest are dropped past them.
 pub const KEPT_NOTICES: usize = 64;
 
 impl fmt::Debug for Told {
@@ -102,7 +102,7 @@ impl fmt::Debug for Told {
 }
 
 impl Told {
-    /// Takes `notice`: to the handler, or kept.
+    /// Takes `notice` to the handler, or keeps it.
     pub(crate) fn notice(&mut self, notice: Notice) {
         if let Some(handler) = self.handler.as_mut() {
             handler(&notice);
@@ -114,7 +114,7 @@ impl Told {
         self.notices.push(notice);
     }
 
-    /// The attributes a Query or an Execute carries: none unless granted.
+    /// The attributes a Query or an Execute carries, none unless granted.
     pub(crate) fn attributes(&self) -> Attributes {
         if self.granted.has(turborel_protocol::capability::QUERY_ATTRIBUTES) { self.attributes.clone() } else { Vec::new() }
     }
@@ -124,10 +124,10 @@ impl Told {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D185, D187, D396: a connection asks for
+    /// Verifies: [DESIGN] RULES.md D185, D187, D396. A connection asks for
     /// every capability but compression unless told, `declared-types`
-    /// among them; a notice with no handler is
-    /// kept, the oldest dropped past `KEPT_NOTICES`; with one, handed to it.
+    /// among them. A notice with no handler is kept, the oldest dropped
+    /// past `KEPT_NOTICES`. With a handler, it is handed to it.
     #[test]
     fn an_offer_asks_and_notices_are_kept_or_handed() {
         let offer = Offer::default();

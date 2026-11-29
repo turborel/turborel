@@ -1,4 +1,4 @@
-//! Unit tests of kept plans: plans made with no table, and the
+//! Unit tests of kept plans, of plans made with no table, and of the
 //! conditions of keeping one (RULES.md R-TEST-1, R-TEST-8).
 
 use std::fmt::Debug;
@@ -29,8 +29,8 @@ fn table() -> QualifiedName {
     QualifiedName { auth: "A".into(), ident: "T".into() }
 }
 
-/// Whether `a` and `b` are written the same, of what compares no
-/// other way.
+/// Whether `a` and `b` are written the same, for what compares no other
+/// way.
 fn same<T: Debug>(a: &T, b: &T) -> bool {
     format!("{a:?}") == format!("{b:?}")
 }
@@ -102,7 +102,7 @@ fn whole() -> Probe {
     Probe::Prefix { equal: vec![int(1), int(2)], then: None }
 }
 
-/// Verifies: [DESIGN] D34, D45: a function lookup's parameter slot
+/// Verifies: [DESIGN] D34, D45. A function lookup's parameter slot
 /// converts values and accepts nulls. A missing parameter or a slot
 /// meant for another probe kind raises SQLCODE -910. Function lookups
 /// cannot use the plan-reuse shortcut reserved for unique-key lookups.
@@ -136,11 +136,11 @@ fn predicate_slots_accept_only_their_argument_place() {
     assert!(!keepable(&scan("I", probe, Vec::new()), &state(true)));
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a plan is kept if it is one probe
+/// Verifies: [DESIGN] RULES.md D45. A plan is kept if it is one probe
 /// fixing every column of a unique index, under a filter or a
-/// projection or neither. MC/DC pairs, from such a probe kept: the
-/// index not unique; the index collated; the probe not of its whole
-/// key: each alone forbids it. A scan, a sort over the probe, or an
+/// projection or neither. The MC/DC pairs start from such a probe kept.
+/// The index not unique, the index collated, and the probe not of its
+/// whole key each alone forbid it. A scan, a sort over the probe, or an
 /// index the catalog lacks is never kept.
 #[test]
 fn a_probe_of_a_whole_unique_key_alone_is_kept() {
@@ -175,10 +175,10 @@ fn a_probe_of_a_whole_unique_key_alone_is_kept() {
     assert!(!keepable(&scan("X", whole(), Vec::new()), &st), "no such index");
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a probe fixing a key by `?`s and a
+/// Verifies: [DESIGN] RULES.md D45. A probe fixing a key by `?`s and a
 /// constant is made of the equalities of the key's columns, a `?`
-/// written on either side, a null standing in for each `?`; none if a
-/// column is not held equal, if it is held equal to a `?` of a type
+/// written on either side, a null standing in for each `?`. None is made
+/// if a column is not held equal, if it is held equal to a `?` of a type
 /// the index places otherwise than as it is, or by another comparison.
 #[test]
 fn a_point_probe_is_made_of_equalities_with_slots_and_constants() {
@@ -205,12 +205,13 @@ fn a_point_probe_is_made_of_equalities_with_slots_and_constants() {
     assert!(point_probe(&[], std::slice::from_ref(&between), (&[0], &[INT])).is_none(), "a number between the column's");
 }
 
-/// Verifies: [DESIGN] RULES.md D45: filling a kept plan puts each value,
-/// cast to its slot's type, in its place in the probe, and in the
-/// filter and projection over it, a range's equal values and bounds
-/// and a prefix's comparison among them; a value its slot's type takes
-/// none of fails as CAST fails; a `?` with no place in its probe, and a
-/// plan of an operator no kept plan holds, a join's, are refused.
+/// Verifies: [DESIGN] RULES.md D45. Filling a kept plan puts each value,
+/// cast to its slot's type, in its place in the probe, and in the filter
+/// and projection over it. A range's equal values and bounds and a
+/// prefix's comparison are among those places. A value its slot's type
+/// takes none of fails as CAST fails. A product's inputs are filled
+/// (RULES.md D418). A `?` with no place in its probe, and a plan of an
+/// operator no kept plan holds, are refused.
 #[test]
 fn a_kept_plan_is_filled_with_each_executions_values() {
     let slots = vec![ProbeSlot::of(Place::Key(1), slot(0))];
@@ -261,7 +262,7 @@ fn a_kept_plan_is_filled_with_each_executions_values() {
     assert_eq!(filled_plan(other, &[]).unwrap_err().code, Code::Api);
 }
 
-/// Verifies: [DESIGN] RULES.md D793: rows of values in a kept plan are
+/// Verifies: [DESIGN] RULES.md D793. Rows of values in a kept plan are
 /// filled with each execution's values.
 #[test]
 fn a_kept_plans_rows_of_values_are_filled() {
@@ -301,9 +302,10 @@ fn independent_probe_slots_replace_each_bound_and_reject_missing_places() {
     assert_eq!(filled_plan(wrong, &[int(1)]).unwrap_err().code, Code::Api);
 }
 
-/// Verifies: [DESIGN] RULES.md D613: a hash join is of the shape of one by
+/// Verifies: [DESIGN] RULES.md D613. A hash join is of the shape of one by
 /// the same keys and more, as a plan made with values joins by a key two
-/// columns equal to one value give, and not of one by fewer or other keys.
+/// columns equal to one value give. It is not of the shape of one by fewer
+/// or other keys.
 #[test]
 fn a_hash_join_is_of_the_shape_of_one_by_more_keys() {
     let key = |left, right| crate::physical::JoinKey { left, right, nulls: false };

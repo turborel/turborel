@@ -3,12 +3,12 @@
 
 use crate::db::Database;
 
-/// Verifies: [DESIGN] X3.135-1986 §8.8 GR3b: a session keeps track of
-/// the unnamed cursors open in its transaction alone. A transaction that
+/// Verifies: [DESIGN] X3.135-1986 §8.8 GR3b. A session keeps track of the
+/// unnamed cursors open in its transaction alone. Take a transaction that
 /// runs ten thousand queries, as one reading at a snapshot for each does
-/// under autocommit, each cursor closed before the next opens, holds one
-/// entry at a time, so a statement that looks at its open cursors looks
-/// at no more; one still open is kept, and seen open.
+/// under autocommit, each cursor closed before the next opens. It holds one
+/// entry at a time, so a statement that looks at its open cursors looks at
+/// no more. One still open is kept, and seen open.
 #[test]
 fn closed_cursors_are_forgotten() {
     let db = Database::new();

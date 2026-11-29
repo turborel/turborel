@@ -22,11 +22,11 @@ which must be newer than the one created, and with TO the newest that
 meets its range. FROM names a package file or a directory, as of
 [CREATE EXTENSION](create-extension.md).
 
-The new version's objects replace the old's, its processes started
-anew, and the scripts of SQL its manifest names, UPGRADE FROM a range
-the old version meets, run after, in the order of their ranges, in the
-session's transaction. Each extension that requires it must accept the
-new version. ROLLBACK undoes it all.
+The new version's objects replace the old's, and its processes are
+started anew. Then the scripts of SQL its manifest names UPGRADE FROM a
+range the old version meets are run, in the order of their ranges. All
+of it is in the session's transaction, and ROLLBACK undoes it all. Each
+extension that requires it must accept the new version.
 
 ## RULES
 
@@ -45,15 +45,15 @@ Only the database's owner, or any user of a database with none.
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -102 | The statement is not of the form above |
-| 42000 | -103 | Rule 1 or 2 is broken |
+| 42000 | -103 | Rule 1 or 2 is broken, or the statement writes MANIFEST |
 | 42000 | -104 | Its user is not the database's owner |
 | 38T09 | -301 | An extension requiring it does not accept the new version |
 | 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
-Versions 1.0.0 and 1.1.0 of the example are installed, 1.1.0 with a
-script that keeps a note of the update:
+Versions 1.0.0 and 1.1.0 of the example are installed. Version 1.1.0
+has a script that keeps a note of the update.
 
 ```sql
 CREATE TABLE NOTES (X VARCHAR(200));
@@ -77,7 +77,7 @@ OK
 (1 row)
 ```
 
-There is none newer now:
+After that there is none newer:
 
 ```sql
 ALTER EXTENSION EXAMPLE UPDATE;
@@ -89,7 +89,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): extension EXAMPLE is at 1.1.0, the newe
 
 ## STANDARD
 
-An extension: no part of SQL loads programs of other parties.
+An extension. No part of SQL loads programs of other parties.
 
 ## SEE ALSO
 

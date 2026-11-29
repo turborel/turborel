@@ -1,7 +1,7 @@
 //! The curve productions of the well-known text representation,
-//! ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67: point-list curves,
-//! the parametric curves with their affine placements (§17.3.10), angles
-//! (§16.1.21) and vectors (§17.2.22), and compound curves.
+//! ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67. They are point-list
+//! curves, the parametric curves with their affine placements (rule bc),
+//! angles (§16.1.21) and vectors (§17.2.22), and compound curves.
 
 use super::cursor::{Cursor, mixed};
 use super::lexer::{Token, invalid};
@@ -21,7 +21,7 @@ const BYTE_MAX: i64 = 255;
 /// A point with every coordinate NaN, an empty point in a placement.
 pub const NAN_POINT: Coord = Coord { x: f64::NAN, y: f64::NAN, z: f64::NAN, m: f64::NAN };
 
-/// A `<curve text>`: a bare `<linestring text body>` or a curve with its
+/// A `<curve text>`, a bare `<linestring text body>` or a curve with its
 /// keyword.
 ///
 /// # Errors
@@ -80,8 +80,8 @@ fn fields(c: &mut Cursor, words: &[&str]) -> Result<Vec<f64>> {
     Ok(out)
 }
 
-/// The optional `, STARTM n, ENDM n` and the closing parenthesis: given
-/// exactly when the value has m (rule at and its kin).
+/// The optional `, STARTM n, ENDM n` and the closing parenthesis. The
+/// measures are given exactly when the value has m (rule at and its kin).
 fn measures(c: &mut Cursor) -> Result<Measures> {
     let given = c.take_comma();
     let found = if given {
@@ -107,8 +107,8 @@ fn reference(c: &mut Cursor) -> Result<Placement> {
     placement(c)
 }
 
-/// `AFFINEPLACEMENT [Z] <affineplacement text>` (§17.3.10); an empty one
-/// has a NaN location and no directions.
+/// `AFFINEPLACEMENT [Z] <affineplacement text>` (§5.1.67 rule bc). An
+/// empty one has a NaN location and no directions.
 ///
 /// # Errors
 ///
@@ -129,7 +129,7 @@ pub fn placement(c: &mut Cursor) -> Result<Placement> {
     Ok(Placement { location, directions })
 }
 
-/// `VECTOR [Z] <vector text>` (§17.2.22); empty is NaN.
+/// `VECTOR [Z] <vector text>` (§17.2.22). An empty one is NaN.
 fn vector(c: &mut Cursor) -> Result<Vector> {
     c.word("VECTOR")?;
     c.just_z()?;
@@ -205,7 +205,7 @@ fn nurbs(c: &mut Cursor) -> Result<Nurbs> {
     Ok(Nurbs { degree, points, knots, measures: measures(c)? })
 }
 
-/// `NURBSPOINT ( WEIGHTEDPOINT [Z] <point text>, WEIGHT n )`; a NURBS
+/// `NURBSPOINT ( WEIGHTEDPOINT [Z] <point text>, WEIGHT n )`. A NURBS
 /// point that is empty has no place in a curve.
 fn nurbs_point(c: &mut Cursor) -> Result<NurbsPoint> {
     c.word("NURBSPOINT")?;

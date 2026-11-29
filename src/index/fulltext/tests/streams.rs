@@ -8,7 +8,7 @@ use std::thread;
 use super::*;
 use crate::value::lob::Lob;
 
-/// Words of the large document: each appears this many times over.
+/// How many times over each word of the large document appears.
 const VOCABULARY: usize = 500;
 /// The large document's words.
 const WORDS: usize = 1_000_000;

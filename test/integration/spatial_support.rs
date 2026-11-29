@@ -1,19 +1,13 @@
 //! SQL/MM Spatial's types beside the geometry types [ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §14, §16]: ST_SpatialRefSys, ST_Angle and
+//! (DIS, SC32 N2593) §14, §16]. ST_SpatialRefSys, ST_Angle and
 //! ST_Direction as SQL types, each routine the standard gives them
 //! through SQL, their orderings, their transform groups as CASTs, and
 //! ST_DEFINESRS's check of its definition (RULES.md D123).
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
+use turborel::db::Session;
 
+use crate::common::made::calling as database;
 use crate::common::{rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The rows of `sql`, each its columns joined by commas, joined by `;`.
 fn one(a: &Session, sql: &str) -> String {
@@ -64,7 +58,7 @@ fn angle_routines_16_1() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1, §16.2;
 /// ISO/IEC 9075-2:2023 §4.13, §8.2] ST_Angle and ST_Direction are
-/// ORDER FULL BY RELATIVE WITH ST_OrderingCompare: they compare, sort,
+/// ORDER FULL BY RELATIVE WITH ST_OrderingCompare, so they compare, sort,
 /// group, take MAX and MIN and key an index by radians, and
 /// ST_OrderingCompare gives -1, 0 or 1.
 #[test]
@@ -122,7 +116,7 @@ fn direction_routines_16_2() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1.20, §16.2.22;
-/// ISO/IEC 9075-2:2023 §6.13] the transform groups as CASTs: an angle or
+/// ISO/IEC 9075-2:2023 §6.13] the transform groups as CASTs, of an angle or
 /// a direction to and from its well-known text, and to and from a number
 /// as its radians.
 #[test]
@@ -180,7 +174,7 @@ fn spatial_ref_sys_routines_14_1() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1, §14.1.7;
 /// ISO/IEC 9075-2:2023 §4.13] ST_SpatialRefSys is EQUALS ONLY BY RELATIVE
-/// WITH ST_OrderingEquals: `=` and ST_OrderingEquals compare two values,
+/// WITH ST_OrderingEquals, so `=` and ST_OrderingEquals compare two values,
 /// and ORDER BY, `<` and GROUP BY are refused.
 #[test]
 fn spatial_ref_sys_is_equals_only() {
@@ -252,4 +246,17 @@ fn direction_strings_in_radians_and_dms_16_2() {
     for (method, want) in cases {
         assert_eq!(one(&a, &format!("VALUES {bearing}.{method}")), want, "{method}");
     }
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.2 Description
+/// 3] the text of a system supplied, written with other spacing, is that
+/// system and takes its SRID. Regression test. A supplied system was
+/// matched on its exact text, so the spaced text had no SRID.
+#[test]
+fn a_supplied_system_is_found_by_its_canonical_text_14_1_2() {
+    let db = database();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let spaced = WGS84.replace("],", "], ");
+    assert_eq!(one(&a, &format!("VALUES ST_SPATIALREFSYS(CAST('{spaced}' AS CLOB(8K))).ST_SRID()")), "4326");
 }

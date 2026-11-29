@@ -1,20 +1,21 @@
-//! \[DESIGN\] Mark joins (`physical/mark.rs`, RULES.md D642): each row of
-//! the left operand once, in its order, with its mark, the OR of the truth
+//! \[DESIGN\] Mark joins (`physical/mark.rs`, RULES.md D642) give each row
+//! of the left operand once, in its order, with its mark, the OR of the truth
 //! values the right rows that count for it give, false of none
 //! [ISO/IEC 9075:1992 §8.12 GR2]. A right row counts if its keys equal the
 //! left row's, or of a key on which a null matches a null are not distinct
 //! [ISO/IEC 9075-2:2023 §8.15], and the rest of the condition is true of
-//! the pair; it gives true of EXISTS, else the comparison's truth value.
+//! the pair. It gives true of EXISTS, else the comparison's truth value.
 //!
 //! A comparison that is an AND of equalities of a column of each, as of
 //! IN, is true where every pair of values is equal, false where one pair
 //! of values neither null differs, else unknown [ISO/IEC 9075:1992 §8.2
-//! GR7a, b, g, m]. So the right's rows are held by the buckets of their keys and of
-//! those values when none is null, and by their keys alone when one is,
-//! the null list of Neumann, Leis and Kemper (BTW 2017, §5.6): a left row
-//! of no null value reads its own bucket, where a row gives true, and its
-//! keys' null list, whose rows give unknown or false; a left row of a null
-//! value reads every right row of its keys (`mark/side.rs`).
+//! GR7a, b, g, m]. So the right's rows are held by the buckets of their
+//! keys and of those values when none is null, and by their keys alone
+//! when one is, the null list of Neumann, Leis and Kemper (BTW 2017,
+//! §5.6). A left row of no null value reads its own bucket, where a row
+//! gives true, and its keys' null list, whose rows give unknown or false.
+//! A left row of a null value reads every right row of its keys
+//! (`mark/side.rs`).
 //!
 //! The right is read once the first left row is, so an empty left reads
 //! none, and the first right row to give true decides.
@@ -44,7 +45,7 @@ pub(in crate::exec) fn mark(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     Box::new(checked(rows, db.tx.stop_of(tx)))
 }
 
-/// What a mark join judges a pair by: its keys and the rest of its
+/// What a mark join judges a pair by, its keys and the rest of its
 /// condition, and its comparison, as marks or a condition.
 pub(in crate::exec) struct Marker {
     pub(in crate::exec) keys: Vec<JoinKey>,
@@ -55,12 +56,12 @@ pub(in crate::exec) struct Marker {
 }
 
 impl Marker {
-    /// The truth value right row `r` gives left row `l`: false if it does
+    /// The truth value right row `r` gives left row `l`, false if it does
     /// not count.
     ///
     /// # Errors
     ///
-    /// The conditions'; a column a row lacks.
+    /// The conditions', or a column a row lacks.
     pub(in crate::exec) fn truth(&self, l: &Row, r: &Row) -> Result<Truth> {
         if !equal(&self.keys, l, r)? {
             return Ok(Truth::False);
@@ -82,7 +83,7 @@ impl Marker {
     }
 
     /// Whether, of no condition beyond the keys, right rows `a` and `b`
-    /// give every left row the same truth value: their keys and marks
+    /// give every left row the same truth value, their keys and marks
     /// alike, so the second need not be held.
     pub(in crate::exec) fn same(&self, a: &Row, b: &Row) -> Result<bool> {
         if self.cond.is_some() || (self.compared.is_some() && self.marks.is_empty()) {
@@ -97,9 +98,9 @@ impl Marker {
     }
 }
 
-/// [ISO/IEC 9075:1992 §8.2 GR7a, b, g, m] The AND of the equalities `marks` of the
-/// values of `l` and `r`: false if a pair of values neither null differs,
-/// else unknown if a value is null, else true.
+/// [ISO/IEC 9075:1992 §8.2 GR7a, b, g, m] The AND of the equalities
+/// `marks` of the values of `l` and `r`. It is false if a pair of values
+/// neither null differs, else unknown if a value is null, else true.
 fn marks_truth(marks: &[JoinKey], l: &Row, r: &Row) -> Result<Truth> {
     let mut unknown = false;
     for k in marks {
@@ -124,7 +125,7 @@ pub(in crate::exec) fn or(a: Truth, b: Truth) -> Truth {
     }
 }
 
-/// A mark join's rows: each left row with its mark, the right held once
+/// A mark join's rows, each left row with its mark, the right held once
 /// the first left row is read.
 struct MarkRows {
     left: RowIter,

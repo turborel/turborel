@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §11.60 SR10, AR3] The definition of a polymorphic
-//! table function: its routine descriptor's PTF part made, its component
-//! procedures found and checked against the signatures §9.26 gives them,
-//! and what its body, which is no statement, invokes: its component
-//! procedures, its subject routines, which DROP and REVOKE follow
-//! [§11.62 SR4b, GR5].
+//! table function. This makes its routine descriptor's PTF part, finds its
+//! component procedures, and checks them against the signatures §9.26
+//! gives them. Its body is no statement, and invokes its component
+//! procedures. These are its subject routines, which DROP and REVOKE
+//! follow [§11.62 SR4b, GR5].
 
 use super::super::{State, rule};
 use super::body::BodyBound;
@@ -30,8 +30,8 @@ const FINISH: usize = 3;
 /// procedure `component` (a place in `COMPONENTS`) conforms to, of the
 /// function's public parameters `public` and private parameters
 /// `private`, and of whether its describe component procedure is passed
-/// the initial result row type descriptor area's name: each parameter's
-/// mode and declared type.
+/// the initial result row type descriptor area's name. Each parameter is
+/// given as its mode and declared type.
 fn signature(component: usize, (public, private): (&[SqlParameter], &[SqlParameter]), describes: bool) -> Vec<(ParameterMode, DataType)> {
     let name = || (ParameterMode::In, ptf_name_type());
     let mode = if component == FINISH { ParameterMode::In } else { ParameterMode::InOut };
@@ -56,7 +56,7 @@ fn signature(component: usize, (public, private): (&[SqlParameter], &[SqlParamet
         }
     }
     // [viii, ix] The text names it the type "of Pp", which is no parameter
-    // here: read as VARCHAR(L), the type of the name it is passed.
+    // here. It is read as VARCHAR(L), the type of the name it is passed.
     if component != DESCRIBE || describes {
         out.push(name());
     }
@@ -71,9 +71,9 @@ fn broken(rule_of: &str, msg: &str) -> SqlError {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.60 SR10g, SR16] The SQL parameter of the
-    /// `<parameter type>` `t`: of a generic table or descriptor parameter
-    /// type, of the declared type of the name its component procedures
-    /// are passed of it, VARCHAR(L).
+    /// `<parameter type>` `t`. A generic table or descriptor parameter
+    /// type takes VARCHAR(L), the declared type of the name its component
+    /// procedures are passed of it.
     pub(super) fn ptf_parameter(&self, t: &ParameterType, (schema, owner): (&str, &str)) -> Result<(DataType, Option<GenericParameter>)> {
         match t {
             ParameterType::Data(t) => Ok((self.parameter_type(t, (schema, owner))?, None)),
@@ -83,13 +83,13 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR10] The PTF part of the descriptor of
-    /// the function of PTF body `def`,
-    /// its names without a schema in `schema`, of owner `owner`.
+    /// the function of PTF body `def`, its names without a schema in
+    /// `schema`, of owner `owner`.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if a column's type or a private parameter's type is
-    /// a domain [SR16], its result columns' names are alike, a private
+    /// a domain [SR16], its result columns' names are alike [SR10f], a private
     /// parameter's default is not assignable to it [SR10e iii], a
     /// component procedure designator designates no one procedure [SR10h],
     /// or no PTF describe component procedure is written where it is
@@ -133,8 +133,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR10e iii] That the default `v` of a
-    /// PTF private parameter of type `t` is store-assignable to it: bound
-    /// with no table and no parameter.
+    /// PTF private parameter of type `t` is store-assignable to it. It is
+    /// bound with no table and no parameter.
     fn private_default(&self, v: &ValueExpression, t: &DataType, (schema, owner): (&str, &str)) -> Result<()> {
         let params = Params::default();
         let cx = Context { schema, ..Context::new(self, owner, &params) };
@@ -154,20 +154,18 @@ impl State {
     fn component(&self, d: &RoutineDesignator, (schema, owner): (&str, &str)) -> Result<QualifiedName> {
         let object = if d.specific { PrivilegeObject::SpecificRoutine(d.routine_type) } else { PrivilegeObject::Routine(d.routine_type) };
         let found = self.sql_routine_named((owner, schema), (&d.name, object, d.parameters.as_deref(), None))?;
-        match found {
-            Some(r) if !r.function() && !r.polymorphic() => Ok(r.specific),
-            Some(_) | None => {
-                let msg = format!("{} designates no SQL-invoked procedure", crate::binder::qualify(&d.name, schema));
-                Err(broken("SR10h", &msg).or_at(d.name.at))
-            }
-        }
+        let Some(r) = found.filter(|r| !r.function() && !r.polymorphic()) else {
+            let msg = format!("{} designates no SQL-invoked procedure", crate::binder::qualify(&d.name, schema));
+            return Err(broken("SR10h", &msg).or_at(d.name.at));
+        };
+        Ok(r.specific)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR10h to SR10l, AR3] What the body of the
-    /// polymorphic table function `desc` binds to: its component
-    /// procedures, each conforming to its signature, possibly doing no
-    /// more with SQL-data than the function may, deterministic as SR10k
-    /// and SR10l say, and its owner holding EXECUTE on each.
+    /// polymorphic table function `desc` binds to, which is its component
+    /// procedures. Each conforms to its signature, possibly does no more
+    /// with SQL-data than the function may, and is deterministic as SR10k
+    /// and SR10l say. Its owner holds EXECUTE on each.
     ///
     /// # Errors
     ///

@@ -1,6 +1,6 @@
-//! A connection's home: the one thread that runs its statements while they
-//! keep coming (RULES.md D767, D768), seen through a function that names
-//! the thread calling it.
+//! A connection's home is the one thread that runs its statements while
+//! they keep coming (RULES.md D767, D768). The tests see it through a
+//! function that names the thread calling it.
 
 use std::collections::BTreeSet;
 use std::net::TcpStream;
@@ -16,11 +16,11 @@ use turborel_server::settings::WORKERS;
 use crate::common::{Running, done, rows, start, state};
 
 /// \[DESIGN\] Longer than a worker waits on its client for the next
-/// request (`native/lent.rs`'s `WAITED`), so each request after it is read
-/// by the connection's task and handed to a thread again.
+/// request before it gives up its permit (`native/lent.rs`'s `WAITED`). A
+/// request after it is taken by the home's longer wait (RULES.md D842).
 const PAUSE: Duration = Duration::from_millis(5);
 
-/// `THREAD_NUMBER()`: the number of the thread that calls it. A test-local
+/// `THREAD_NUMBER()`, the number of the thread that calls it. A test-local
 /// plug-in (RULES.md D6), not deterministic, so each call is made.
 struct ThreadNumber;
 
@@ -71,11 +71,10 @@ fn threads_of(c: &mut Connection<TcpStream>, n: usize) -> BTreeSet<String> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D767: every statement of a connection runs
-/// on one thread, its home, though each comes after the worker has given
-/// up waiting for it and other connections' statements run between; two
-/// connections have two homes. Fails where each request is handed to any
-/// free thread of the pool.
+/// Verifies: [DESIGN] RULES.md D767. Every statement of a connection runs
+/// on one thread, its home, though each comes after `WAITED` and other
+/// connections' statements run between. Two connections have two homes.
+/// It fails where each request is handed to any free thread of the pool.
 #[test]
 fn a_connections_statements_run_on_one_thread() {
     let db = database(0);
@@ -92,7 +91,7 @@ fn a_connections_statements_run_on_one_thread() {
     b.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D767: a statement running on a
+/// Verifies: [DESIGN] RULES.md D44, D767. A statement running on a
 /// connection's home is cancelled over another connection, and the session
 /// goes on, on the same thread.
 #[test]
@@ -116,9 +115,9 @@ fn a_statement_at_home_is_cancelled() {
     assert_eq!(rows(&c.query("SELECT COUNT(*) FROM T").unwrap()), ["300"], "the session goes on");
 }
 
-/// Runs `client`'s statements on `server`: `n` inserts of keys from
-/// `client * 100`, each after a pause, then a commit; the threads they ran
-/// on.
+/// Runs `client`'s statements on `server`, `n` inserts of keys from
+/// `client * 100`, each after a pause, then a commit. It returns the
+/// threads they ran on.
 fn inserted(server: &Running, client: usize, n: usize) -> BTreeSet<String> {
     let mut c = server.connect("X");
     let mut threads = BTreeSet::new();
@@ -132,7 +131,7 @@ fn inserted(server: &Running, client: usize, n: usize) -> BTreeSet<String> {
     threads
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D767: more connections than
+/// Verifies: [DESIGN] RULES.md D42, D767. More connections than
 /// SERVER.WORKERS each wait their turn for the one worker allowed and all
 /// finish, each on a home of its own, what each commits all there.
 #[test]
@@ -156,10 +155,10 @@ fn connections_past_the_workers_wait_their_turn_at_home() {
     assert_eq!(count, "60");
 }
 
-/// Verifies: [DESIGN] RULES.md D767: a session waiting on a row another
+/// Verifies: [DESIGN] RULES.md D767. A session waiting on a row another
 /// session's transaction holds does not keep that session from running
 /// the commit that frees it, each connection on its own home, the workers
-/// as few as the two sessions; the waiter then goes on.
+/// as few as the two sessions. The waiter then goes on.
 #[test]
 fn a_session_waiting_on_a_row_does_not_keep_its_holder_from_committing() {
     let db = database(1);

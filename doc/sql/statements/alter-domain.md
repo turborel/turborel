@@ -19,28 +19,28 @@ ALTER DOMAIN: change a domain
     | DROP CONSTRAINT <constraint name>
 ```
 
-The `<default option>` is that of [CREATE TABLE](create-table.md); the
-`<domain constraint>`, that of [CREATE DOMAIN](create-domain.md).
+The `<default option>` is that of [CREATE TABLE](create-table.md), and
+the `<domain constraint>` that of [CREATE DOMAIN](create-domain.md).
 
 ## DESCRIPTION
 
 ALTER DOMAIN changes a domain, and with it each column of the domain.
 
-**SET DEFAULT** gives the domain a default, or a new one: each column of
+SET DEFAULT gives the domain a default, or a new one. Each column of
 the domain that has no default of its own takes it. No row changes.
 
-**DROP DEFAULT** drops the domain's default. Each column of the domain
+DROP DEFAULT drops the domain's default. Each column of the domain
 that had none of its own keeps it, as its own.
 
-**ADD** adds a constraint to the domain, and so to each column of it. It
-is checked of the rows there now: a row of a column of the domain that
+ADD adds a constraint to the domain, and so to each column of it. It
+is checked of the rows there now. A row of a column of the domain that
 breaks it refuses it.
 
-**DROP CONSTRAINT** drops a constraint of the domain, and so of each of
-its columns; a name written without a schema is of the session's default
-schema.
+DROP CONSTRAINT drops a constraint of the domain, and so of each of
+its columns. A name written without a schema is of the session's
+default schema.
 
-ALTER DOMAIN runs within the session's transaction: ROLLBACK undoes it.
+ALTER DOMAIN runs within the session's transaction, so ROLLBACK undoes it.
 It locks each table with a column of the domain, as
 [ALTER TABLE](alter-table.md) does.
 
@@ -48,12 +48,13 @@ It locks each table with a column of the domain, as
 
 1. The domain exists, and its user owns the domain's schema. A domain
    named without a schema is of the session's default schema.
-2. SET DEFAULT: the default is of the domain's data type.
-3. DROP DEFAULT: the domain has a default.
-4. ADD: the constraint follows the rules of [CREATE DOMAIN](create-domain.md):
-   its name is new in the schema, and it CASTs to no domain that is in
-   usage by it, the domain's own included.
-5. DROP CONSTRAINT: the constraint is the domain's.
+2. Of SET DEFAULT, the default is of the domain's data type.
+3. Of DROP DEFAULT, the domain has a default.
+4. Of ADD, the constraint follows the rules of
+   [CREATE DOMAIN](create-domain.md). Its name is new in the schema, and
+   it CASTs to no domain that is in usage by it, the domain's own
+   included.
+5. Of DROP CONSTRAINT, the constraint is the domain's.
 6. The transaction is not READ ONLY.
 
 ## PRIVILEGES
@@ -105,10 +106,10 @@ turborel: SQLCODE -201 (SQLSTATE 23000): CHECK ANN.LARGE ON LEDGER.AMOUNT of ANN
 ```
 
 AMOUNT kept the default 10 when the domain's was dropped. SMALL was
-refused, as the row of 2000 breaks it; LARGE, added, refused the row of
-6000, naming the copy of it on AMOUNT.
+refused, as the row of 2000 breaks it. LARGE was added, and it refused
+the row of 6000, naming the copy of it on AMOUNT.
 
-Actions refused:
+These actions are refused:
 
 ```sql
 ALTER DOMAIN NOPE DROP DEFAULT;

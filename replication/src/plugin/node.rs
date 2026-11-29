@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A node's replication served by its host plug-ins
-//! (RULES.md D270): the objects of kinds 32 to 35 that PLUGINS.HOST's
-//! plug-ins declare, at most one of each kind, each on a process of its
-//! own (`Hosted`), in place of the built-in transport, journal, state
-//! transfer and consensus. A kind no plug-in serves stays built in. A
+//! (RULES.md D270). They are the objects of kinds 32 to 35 that
+//! PLUGINS.HOST's plug-ins declare, at most one of each kind, each on a
+//! process of its own (`Hosted`), in place of the built-in transport,
+//! journal, state transfer and consensus. A kind no plug-in serves stays built in. A
 //! transfer stages what it fetches through the node's file system, a host
 //! plug-in's if one serves it (D251).
 
@@ -34,14 +34,14 @@ pub struct Plugged {
 }
 
 impl Plugged {
-    /// Whether a host plug-in serves any of them: the node then stops as
+    /// Whether a host plug-in serves any of them. If so the node stops as
     /// its driver fails (`Driver::on_halt`).
     pub fn any(&self) -> bool {
         self.transport.is_some() || self.transfer.is_some() || self.journal.is_some() || self.consensus.is_some()
     }
 
-    /// What makes the node's consensus: the plug-in's, opened on a process
-    /// of its own each time one is made, else `built_in`.
+    /// What makes the node's consensus. It is the plug-in's, opened on a
+    /// process of its own each time one is made, else `built_in`.
     pub fn make(&self, built_in: Make) -> Make {
         let Some(link) = self.consensus.clone() else { return built_in };
         Arc::new(move |configuration: &[Member], me: ReplicaId, recovered: Option<crate::Recovered>| {
@@ -59,7 +59,7 @@ impl Plugged {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if two objects of one kind are declared; a plug-in's,
+/// SQLCODE -910 if two objects of one kind are declared, and a plug-in's,
 /// starting or opening.
 pub fn plugged(db: &Database, dir: &Path, (configuration, me): (&[Member], ReplicaId)) -> Result<Plugged> {
     db.start_host_plugins()?;

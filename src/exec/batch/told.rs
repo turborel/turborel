@@ -1,25 +1,23 @@
 //! \[DESIGN\] (RULES.md D600) Operators run row by row whose rows a stream
-//! gathers into batches, so a hash join over them runs by batch and its
-//! runtime filters reach below them. An index scan judges a filter of
-//! the rows it finds, its probe of every entry bounded by the filter's
-//! range where its index's key begins with the filter's column, a number
-//! (`bounded`). An inner index join, not spatial, takes a filter of a
-//! column of its left operand to it, so a left row the filter drops
-//! probes nothing. An inner merge join takes a filter of either
-//! operand's column to that operand, and of its key to the other
-//! operand's key too. A grouping by batch whose set functions raise
-//! nothing takes a filter of a grouping column to its input, as a
-//! group the filter drops gives no row the join keeps (Yang et al.,
-//! "Predicate Transfer", CIDR 2024, §3): COUNT, MIN and MAX, and SUM and
-//! AVG of exact values whose sum the declared types keep within an exact
-//! number's digits (RULES.md D1060, D1062). Any other SUM or AVG can
-//! overflow, so a grouping of one keeps every row (RULES.md D15). A set
-//! function of a column that may hold a null warns of one it eliminates
-//! [ISO/IEC 9075-2:2023 §10.9 GR4b], so a grouping of one judges the
-//! filter of its input's batches itself and warns if a row it dropped
-//! held a null there, as it would of every row
-//! (`runtime::applied_warning`). Each join passes a filter only if the
-//! rest of its condition cannot raise (`runtime::passed`).
+//! gathers into batches, so a hash join over them runs by batch and its runtime
+//! filters reach below them. An index scan judges a filter of the rows it
+//! finds, its probe of every entry bounded by the filter's range where its
+//! index's key begins with the filter's column, a number (`bounded`). An inner
+//! index join, not spatial, takes a filter of a column of its left operand to
+//! it, so a left row the filter drops probes nothing. An inner merge join takes
+//! a filter of either operand's column to that operand, and of its key to the
+//! other operand's key too. A grouping by batch whose set functions raise
+//! nothing takes a filter of a grouping column to its input, as a group the
+//! filter drops gives no row the join keeps (Yang et al., "Predicate Transfer",
+//! CIDR 2024, §3). Those are COUNT, MIN and MAX, and SUM and AVG of exact
+//! values whose sum the declared types keep within an exact number's digits
+//! (RULES.md D1060, D1062). Any other SUM or AVG can overflow, so a grouping of
+//! one keeps every row (RULES.md D15). A set function of a column that may hold
+//! a null warns of one it eliminates [ISO/IEC 9075-2:2023 §10.9 GR4b], so a
+//! grouping of one judges the filter of its input's batches itself and warns if
+//! a row it dropped held a null there, as it would of every row
+//! (`runtime::applied_warning`). Each join passes a filter only if the rest of
+//! its condition cannot raise (`runtime::passed`).
 //!
 //! (RULES.md D1072) A grouping that takes no filter is gathered too, and
 //! one run in parallel, alone or under its HAVING condition, so a join
@@ -42,7 +40,7 @@ use crate::txn::TxId;
 use crate::value::{CompOp, DataType};
 
 /// The columns of `plan`'s rows its batches hold, and their width, of an
-/// operator run row by row a stream gathers (`stream::layout`): an index
+/// operator run row by row a stream gathers (`stream::layout`). That is an index
 /// scan, an inner index join and an inner merge join of streams, and a
 /// grouping that takes filters (`batch::filterable`).
 pub(super) fn layout(plan: &Plan, db: &State) -> Option<(Vec<usize>, usize)> {
@@ -73,7 +71,7 @@ pub(super) fn layout(plan: &Plan, db: &State) -> Option<(Vec<usize>, usize)> {
 }
 
 /// \[DESIGN\] (RULES.md D1072) The layout of `plan` as a stream gathers
-/// it: one that takes filters (`layout`), or a grouping not streamed that
+/// it, one that takes filters (`layout`), or a grouping not streamed that
 /// takes none, as one of SUM does, every column of its rows. So a join
 /// over a grouping runs by batch whatever its set functions, and tells
 /// its other operand's scan its filters.
@@ -91,24 +89,24 @@ fn grouping_layout(plan: &Plan) -> Option<(Vec<usize>, usize)> {
 
 /// \[DESIGN\] (RULES.md D1072) The layout of `part`, a part run in
 /// parallel that is no pipeline, if it is a grouping, or a filter over
-/// one, its HAVING condition (RULES.md D1073): every column of its rows,
+/// one, its HAVING condition (RULES.md D1073), every column of its rows,
 /// which its threads make and a stream gathers.
 pub(super) fn part_layout(part: &Plan) -> Option<(Vec<usize>, usize)> {
     grouping_layout(if let Plan::Filter { input, .. } = part { input } else { part })
 }
 
 /// The batches of `part`, a part run in parallel that is a grouping, or
-/// a filter over one (`part_layout`): its groups, made by the part's
+/// a filter over one (`part_layout`), its groups, made by the part's
 /// threads, as batches, in the order of their first rows if `ordered`,
 /// else in any (RULES.md D1221).
 ///
 /// # Errors
 ///
-/// As the part's rows; SQLCODE -910 of a part that gives no batches.
+/// As the part's rows. SQLCODE -910 of a part that gives no batches.
 pub(super) fn part_batches(part: Parallel, (db, tx): (&Db, TxId), ordered: bool) -> Result<Batches> {
     let (columns, _) = part_layout(&part.input).ok_or_else(|| broken("a part run in parallel that gives no batches"))?;
     // Its partitions' groups as batches, no row made between (RULES.md
-    // D1220); of a part that gives way, the rows of its plan run alone.
+    // D1220), or of a part that gives way, the rows of its plan run alone.
     match crate::exec::parallel::grouped_batches(&part.input, (db, tx, part.degree), &[], (&columns, ordered))? {
         Held::Kept(batches) => Ok(batches),
         Held::GaveWay => Ok(gathered(execute(part.input, db, tx), &columns)),
@@ -116,7 +114,7 @@ pub(super) fn part_batches(part: Parallel, (db, tx): (&Db, TxId), ordered: bool)
 }
 
 /// \[DESIGN\] (RULES.md D1129) The batches of `plan`, a subplan computed
-/// once for its statement: its rows, read from where they are held or
+/// once for its statement, its rows, read from where they are held or
 /// made by this reader (`exec/shared.rs`), gathered. It is told no
 /// filter, as every reader is given all its rows.
 ///
@@ -129,7 +127,7 @@ pub(super) fn shared_batches(plan: Plan, (db, tx): (&Db, TxId), _deferred: &Defe
 }
 
 /// Whether `plan`, an operator run row by row whose rows a stream
-/// gathers, reads by batch as an operand of an inner hash join: an index
+/// gathers, reads by batch as an operand of an inner hash join. An index
 /// scan does, and the others if their operands do (`stream::reads`).
 pub(super) fn reads(plan: &Plan, db: &State) -> bool {
     if layout(plan, db).is_none() {
@@ -207,17 +205,17 @@ pub(super) fn merge_batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferr
     Ok(gathered(merged_over(plan, (told_rows(left, (db, tx)), told_rows(right, (db, tx))), db, tx), &columns))
 }
 
-/// The batches of the grouping `plan`: of one that takes no filter, its
-/// rows gathered; of one that takes filters
-/// (`batch::filterable`), its groups gathered, its input told the
-/// filters of its grouping columns `deferred` tells it: its scans, if no
-/// set function takes a column that may hold a null; else its batches,
+/// The batches of the grouping `plan`. Of one that takes no filter they
+/// are its rows gathered. Of one that takes filters (`batch::filterable`)
+/// they are its groups gathered, its input told the filters of its
+/// grouping columns `deferred` tells it. Its scans are told them if no
+/// set function takes a column that may hold a null, else its batches,
 /// warning of a null a set function would have eliminated of a row a
 /// filter dropped.
 ///
 /// # Errors
 ///
-/// As its input's; SQLCODE -910 of a plan not of such a grouping.
+/// As its input's. SQLCODE -910 of a plan not of such a grouping.
 pub(super) fn grouped_batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let plan = grouping_of(plan, db);
     // One that takes no filter gives its rows, gathered (RULES.md D1072).
@@ -254,7 +252,7 @@ pub(super) fn grouping_of(plan: Plan, db: &State) -> Plan {
     }
 }
 
-/// What reads an operand's rows: of its batches, its scans told `told`;
+/// What reads an operand's rows, of its batches, its scans told `told`,
 /// row by row, if it is told none and some table of it does not read by
 /// batch, as a table that makes each row of a batch gives them as fast so.
 fn told_rows(told: Vec<Told>, (db, tx): (&Db, TxId)) -> Reads {

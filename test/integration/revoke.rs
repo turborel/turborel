@@ -1,7 +1,7 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §11.37] REVOKE, in a transaction
-//! (RULES.md D47): the privileges it identifies destroyed, or their grant
+//! (RULES.md D47). The privileges it identifies destroyed, or their grant
 //! option; what then stands no more abandoned, which RESTRICT refuses and
-//! CASCADE destroys: privileges, views and constraints.
+//! CASCADE destroys, be it privileges, views or constraints.
 
 use turborel::db::{Completion, Database};
 use turborel::error::{Code, SqlState};
@@ -37,8 +37,8 @@ fn reads(db: &Database, auth: &str) -> bool {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR6, SR11, SR18, GR1]
 /// a revoke destroys what its revoker granted; a privilege granted by one
-/// who held it only through the one revoked is abandoned: RESTRICT
-/// refuses, CASCADE destroys it too.
+/// who held it only through the one revoked is abandoned, so RESTRICT
+/// refuses and CASCADE destroys it too.
 #[test]
 fn what_stands_on_a_privilege_revoked_goes_with_it_11_37() {
     let db = owned();
@@ -70,7 +70,7 @@ fn what_stands_another_way_stays_11_37() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 GR2] GRANT OPTION FOR
-/// takes the grant option, not the privilege: RESTRICT refuses while a
+/// takes the grant option, not the privilege. RESTRICT refuses while a
 /// privilege granted by it stands (SQLSTATE 2B000); CASCADE destroys it.
 #[test]
 fn grant_option_for_takes_the_option_11_37() {
@@ -88,7 +88,7 @@ fn grant_option_for_takes_the_option_11_37() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR7a ii, SR18, GR2b] a
 /// grant to PUBLIC WITH GRANT OPTION lets anyone grant the privilege, and
-/// what they grant stands on it: revoked, RESTRICT refuses, GRANT OPTION
+/// what they grant stands on it. Of it revoked, RESTRICT refuses, GRANT OPTION
 /// FOR with RESTRICT too (SQLSTATE 2B000), CASCADE takes it.
 #[test]
 fn a_grant_option_given_to_public_is_everyones_11_37() {
@@ -111,7 +111,7 @@ fn a_grant_option_given_to_public_is_everyones_11_37() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR13, SR14, SR18, GR3,
 /// GR4] a view whose owner would no longer read a table it names, and a
 /// constraint whose owner would no longer hold the REFERENCES it needs,
-/// are abandoned: RESTRICT refuses, CASCADE drops them; a view over a view
+/// are abandoned, so RESTRICT refuses and CASCADE drops them; a view over a view
 /// dropped goes with it.
 #[test]
 fn views_and_constraints_abandoned_11_37() {
@@ -150,7 +150,7 @@ fn what_is_not_revoked_is_warned_of_11_37() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR14-SR16, SR18,
 /// GR4-GR6] REVOKE REFERENCES abandons the assertions, domain constraints
-/// and table constraints, through a view too, that need it: RESTRICT
+/// and table constraints, through a view too, that need it. RESTRICT
 /// refuses, CASCADE drops each, a domain's constraint with its copies.
 #[test]
 fn revoke_abandons_assertions_and_domain_constraints_11_37() {

@@ -1,4 +1,4 @@
-//! The single-row SELECT [X3.135-1986 §8.10]: its row assigned to its
+//! The single-row SELECT [X3.135-1986 §8.10]. Its row assigned to its
 //! targets, no row SQLCODE 100, more than one an error, and grouping
 //! allowed [ISO/IEC 9075:1992 §13.5].
 
@@ -29,7 +29,7 @@ fn select_into_of_no_row_gives_sqlcode_100_8_10() {
     let s = db.session("APP");
     let mut p = targets();
     s.execute("SELECT ID, NAME INTO ID_OUT, NAME_OUT NAME_IND FROM T WHERE ID = 1", &mut p).unwrap();
-    // [X3.135-1986 §8.10 GR2] no row: SQLCODE 100 and the targets keep their values.
+    // [X3.135-1986 §8.10 GR2] With no row, SQLCODE 100 is given and the targets keep their values.
     assert_eq!(s.execute("SELECT ID INTO ID_OUT FROM T WHERE ID = 99", &mut p).unwrap(), Completion::NoData);
     assert_eq!(p.value("ID_OUT").to_string(), "1");
 }

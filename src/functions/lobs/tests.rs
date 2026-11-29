@@ -153,10 +153,10 @@ fn octets_of_a_character_large_object_take_whole_characters() {
     assert_eq!(chars_before(&lob, 7).unwrap(), 4, "within the 😀");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7] UPPER and LOWER of a
-/// character large object of many chunks fold its simple Latin letters alone,
-/// written to the temporary store past a chunk; without one, past a chunk is
-/// refused.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7d] UPPER and LOWER of
+/// a character large object of many chunks fold every character that has a
+/// case, as of a character string, written to the temporary store past a
+/// chunk; without one, past a chunk is refused.
 #[test]
 fn a_fold_is_written_a_chunk_at_a_time() {
     let value = format!("{}{}", "aBé€😀".repeat(60_000), "zZ");
@@ -164,11 +164,29 @@ fn a_fold_is_written_a_chunk_at_a_time() {
     let temp = Temp::default();
     let upper = fold(&lob, true, Some(&temp)).unwrap();
     assert_eq!((upper.octets(), upper.chars()), (lob.octets(), lob.chars()));
-    assert_eq!(text(&upper), value.to_ascii_uppercase());
-    assert_eq!(text(&fold(&lob, false, Some(&temp)).unwrap()), value.to_ascii_lowercase());
+    assert_eq!(text(&upper), format!("{}{}", "ABÉ€😀".repeat(60_000), "ZZ"));
+    assert_eq!(text(&fold(&lob, false, Some(&temp)).unwrap()), format!("{}{}", "abé€😀".repeat(60_000), "zz"));
     assert_eq!(temp.made(), 2);
-    assert_eq!(text(&fold(&chunked("aÉb", 2), true, None).unwrap()), "AÉB", "short, held inline");
+    assert_eq!(text(&fold(&chunked("aéb", 2), true, None).unwrap()), "AÉB", "short, held inline");
     assert_eq!(fold(&lob, true, None).unwrap_err().code, Code::Unsupported);
+}
+
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 GR7d] RULES.md D1448 a
+/// fold of a character large object of chunks of one to five octets folds
+/// each chunk's characters, and characters that fold to more characters,
+/// or more octets, make a longer large object.
+#[test]
+fn a_fold_of_many_chunks_may_be_longer() {
+    let value = "ßéİ€ﬁ😀x".repeat(5);
+    for size in [1, 2, 3, 5] {
+        let lob = chunked(&value, size);
+        let upper = fold(&lob, true, None).unwrap();
+        assert_eq!(text(&upper), "SSÉİ€FI😀X".repeat(5), "upper by chunks of {size}");
+        assert_eq!(upper.chars(), lob.chars().saturating_add(10));
+        let lower = fold(&lob, false, None).unwrap();
+        assert_eq!(text(&lower), "ßéi\u{307}€ﬁ😀x".repeat(5), "lower by chunks of {size}");
+        assert_eq!(lower.octets(), lob.octets().saturating_add(5));
+    }
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.5 GR3d] LIKE of a character

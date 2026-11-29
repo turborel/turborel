@@ -1,7 +1,7 @@
-//! The mutations of packages as files (RULES.md R-TEST-9, D260 to D268):
-//! a license's grammar, its file packed, the lock's license lines, the
-//! files given to install resolved among, a lock's digests checked, and
-//! a starter that writes over nothing.
+//! The mutations of packages as files (RULES.md R-TEST-9, D260 to D268)
+//! cover a license's grammar, its file packed, the lock's license lines,
+//! the files given to install resolved among, a lock's digests checked,
+//! and a starter that writes over nothing.
 
 use super::super::{Mutation, Package};
 

@@ -5,7 +5,7 @@
 //! this way first, and measures and chooses only for one it does not keep
 //! whole.
 
-use super::{END_BYTES, HEADER, Place, RecordFormat, Spill, null_bit, put};
+use super::{HEADER, Place, RecordFormat, Spill, null_bit, put};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::value::types::{CHARACTER, EXACT, SqlType, VARYING};
@@ -13,14 +13,15 @@ use crate::value::{DataType, Value};
 
 impl RecordFormat {
     /// Appends the record of `row` to `out`, every value in line, and
-    /// true; or, if `spill` would put a value out of line, none, `out` as
-    /// it was, and false. A value of varying width longer than its
-    /// threshold goes out of line, as do the longest of a record longer
-    /// than its most (`choose`), so a record of neither is kept whole.
+    /// returns true. If `spill` would put a value out of line, it appends
+    /// nothing, leaves `out` as it was, and returns false. A value of varying
+    /// width longer than its threshold goes out of line, as do the longest of
+    /// a record longer than its most (`choose`). A record of neither is kept
+    /// whole.
     ///
     /// # Errors
     ///
-    /// As `encode`; `out` then as it was.
+    /// As `encode`, with `out` then as it was.
     pub(super) fn encode_in_line(&self, row: &Row, spill: Option<Spill>, out: &mut Vec<u8>) -> Result<bool> {
         self.check_len(row)?;
         let base = out.len();
@@ -39,8 +40,8 @@ impl RecordFormat {
     }
 
     /// The bytes the record of `row` takes at most with every value in
-    /// line, its strings' bytes counted: the room a buffer is made with
-    /// so it is not grown as the record is written into it.
+    /// line, its strings' bytes counted. A buffer is made with this room so
+    /// it is not grown as the record is written into it.
     pub(in crate::engine) fn in_line_room(&self, row: &Row) -> usize {
         let strings = row.iter().fold(0_usize, |n, v| n.saturating_add(string_len(v)));
         self.variable_at().saturating_add(strings)
@@ -77,18 +78,16 @@ impl RecordFormat {
         Ok(())
     }
 
-    /// Whether `spill` keeps `record`, written in line, whole: no value of
-    /// varying width longer than its threshold, and the record no longer
-    /// than its most.
+    /// Whether `spill` keeps `record`, written in line, whole. It does if no
+    /// value of varying width is longer than its threshold and the record is
+    /// no longer than its most.
     pub(super) fn keeps_whole(&self, record: &[u8], spill: Spill) -> bool {
         if record.len() > spill.most {
             return false;
         }
         let mut before = 0_usize;
         for n in 0..self.variable_columns {
-            let at = self.ends_at().saturating_add(n.saturating_mul(END_BYTES));
-            let end = record.get(at..at.saturating_add(END_BYTES)).and_then(|b| <[u8; END_BYTES]>::try_from(b).ok());
-            let Some(end) = end.map(u32::from_le_bytes).and_then(|e| usize::try_from(e).ok()) else { return false };
+            let Some(end) = self.end_word(record, n).and_then(|e| usize::try_from(e).ok()) else { return false };
             if end.saturating_sub(before) > spill.threshold {
                 return false;
             }
@@ -98,8 +97,8 @@ impl RecordFormat {
     }
 }
 
-/// The bytes of a string `v` is, none of another value: the most its
-/// record holds of it.
+/// The bytes of `v` if it is a string, and none for another value. It is
+/// the most its record holds of it.
 pub(super) fn string_len(v: &Value) -> usize {
     match v {
         Value::Char(s) => s.len(),
@@ -124,8 +123,8 @@ pub(super) fn string_len(v: &Value) -> usize {
 }
 
 /// Appends the bytes of non-null `value` in a column of `data_type` to
-/// `out`, as its kind encodes them: a call to the kinds most columns are of
-/// made directly, so it is inlined.
+/// `out`, as its kind encodes them. The kinds most columns are of are
+/// called directly, so the call is inlined.
 pub(super) fn encode_into(value: &Value, data_type: &DataType, out: &mut Vec<u8>) -> Result<()> {
     match data_type {
         DataType::Exact { .. } => EXACT.encode_record_into(value, data_type, out),

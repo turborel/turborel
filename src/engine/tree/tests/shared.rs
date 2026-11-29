@@ -1,5 +1,5 @@
 //! Unit tests of splits of nodes whose keys share a long prefix (RULES.md
-//! D500, `fit.rs`): a key without it, below or above them, splits the
+//! D500, `fit.rs`). A key without it, below or above them, splits the
 //! node into nodes that each fit their page, the rightmost leaf written
 //! with no descent (D503) as any other.
 
@@ -16,7 +16,7 @@ fn sized(page_size: u32) -> BLinkTree {
     BLinkTree::create(pool, file).unwrap()
 }
 
-/// A key `len` bytes long: `shared` bytes `fill`, then `n`'s bytes, then
+/// A key `len` bytes long. `shared` bytes `fill`, then `n`'s bytes, then
 /// bytes 's' to its length.
 fn long(len: usize, shared: usize, fill: u8, n: u64) -> Vec<u8> {
     let mut key = vec![fill; shared];
@@ -25,7 +25,7 @@ fn long(len: usize, shared: usize, fill: u8, n: u64) -> Vec<u8> {
     key
 }
 
-/// Every leaf of `tree`, left to right: its page and its length.
+/// Every leaf of `tree`, left to right. Its page and its length.
 fn leaves(tree: &BLinkTree) -> Vec<(PageId, usize)> {
     let op = tree.epochs.guard();
     let mut id = Some(tree.descend((op.within(), Target::Key(&[])), 0, &mut Path::default(), |_| Ok(())).unwrap().0);
@@ -47,7 +47,7 @@ fn late(len: usize, shared: usize, last: u8) -> Vec<u8> {
     key
 }
 
-/// Verifies: [DESIGN] RULES.md D500, D31: of 4 KiB and 64 KiB pages, leaves
+/// Verifies: [DESIGN] RULES.md D500, D31. Of 4 KiB and 64 KiB pages, leaves
 /// full of keys of the longest length that share all but their last 8
 /// bytes, each split by a key of the longest length that shares none or
 /// all but 9 of their bytes, below them and above them, become leaves that
@@ -79,7 +79,7 @@ fn keys_without_a_long_shared_prefix_split_leaves_into_nodes_that_fit() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D500: a leaf full of keys that share 800
+/// Verifies: [DESIGN] RULES.md D500. A leaf full of keys that share 800
 /// bytes, split by a key that shares none of them, gives halves that each
 /// fit the page, the keys that share the prefix together and the other
 /// alone, with no third node.
@@ -102,7 +102,7 @@ fn a_key_without_the_shared_prefix_splits_a_leaf_into_halves_that_fit() {
     assert_eq!(keys(&tree, Direction::Forward), want);
 }
 
-/// Verifies: [DESIGN] RULES.md D500, D31, `fit.rs`: a node of three pages'
+/// Verifies: [DESIGN] RULES.md D500, D31, `fit.rs`. A node of three pages'
 /// worth of the longest keys, sharing little, is split again and again
 /// until each part fits its page, each linked to the next, its keys in
 /// order; and each split is returned to be posted.
@@ -126,7 +126,28 @@ fn a_node_past_its_page_is_split_until_each_part_fits() {
     assert_eq!(keys(&tree, Direction::Forward), want);
 }
 
-/// Verifies: [DESIGN] RULES.md D503, D500, `fit.rs`: of 4 KiB and 64 KiB
+/// Verifies: [DESIGN] RULES.md R-CF-6, D500, `fit.rs`. A part of a node
+/// past its page, met at the deepest chain of splits, is refused with
+/// SQLCODE -916, and no split is made. One depth less splits it once. With
+/// no bound the part would be split at that depth, and the test fails.
+#[test]
+fn a_split_past_the_deepest_chain_is_refused() {
+    let tree = sized(4_096);
+    let want: Vec<Vec<u8>> = (0..12_u64).map(|n| long(tree.max_key(), 1, b'k', n)).collect();
+    let value = [7_u8; 8];
+    let entries: Vec<(&[u8], &[u8])> = want.iter().map(|k| (k.as_slice(), value.as_slice())).collect();
+    let shape = Shape { level: 0, high: None, right: None, first: PageId(0), tree: tree.meta.0 };
+    let content = node::build(&shape, &entries).unwrap();
+    let mut splits = Vec::new();
+    let refused = tree.fitted_at(content.clone(), &mut splits, fit::MOST_SPLIT_DEPTH).err().map(|e| e.code);
+    assert_eq!(refused, Some(Code::Corrupt));
+    assert!(splits.is_empty());
+    let nested = tree.fitted_at(content, &mut splits, fit::MOST_SPLIT_DEPTH - 1).err().map(|e| e.code);
+    assert_eq!(nested, Some(Code::Corrupt), "its halves are past the page, one level deeper");
+    assert_eq!(splits.len(), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D503, D500, `fit.rs`. Of 4 KiB and 64 KiB
 /// pages, keys of the longest length that share all but their last 8
 /// bytes, written in order, go to the rightmost leaf with no descent, as
 /// the index of a long character column's values does; keys past them
@@ -175,15 +196,15 @@ fn budgeted() -> (BLinkTree, Arc<MemoryBudget>) {
     (BLinkTree::create(pool, file).unwrap(), budget)
 }
 
-/// Verifies: [DESIGN] RULES.md D1271, `fit.rs`: a split whose halves each
+/// Verifies: [DESIGN] RULES.md D1271, `fit.rs`. A split whose halves each
 /// need a page more, of a node of twelve of the longest keys sharing
 /// little, given room in its file for no page, one, two and so on until
 /// it has enough, fails each time it is refused one with SQLCODE -918,
 /// gives back every page it took, so its file has as many pages in use
 /// as before, and leaves the node as it was; with room enough it makes
-/// the nodes, each fitting its page, and returns each split. A regression
-/// test: a split refused its second page or a later one left those before
-/// it allocated and unlinked, the first holding a leaf's content.
+/// the nodes, each fitting its page, and returns each split. This is a
+/// regression test for a split refused its second page or a later one,
+/// which must not leave the pages before it allocated and unlinked.
 #[test]
 fn a_split_refused_a_page_gives_back_those_it_took() {
     let value = [7_u8; 8];

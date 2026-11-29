@@ -1,7 +1,7 @@
-//! The mutations of XQuery regular expressions (RULES.md R-TEST-9, D61):
-//! the matcher's newlines, case variants, back-references and limits;
-//! LIKE_REGEX; and the functions that count, find, take and replace
-//! matches, in characters or octets.
+//! The mutations of XQuery regular expressions (RULES.md R-TEST-9, D61)
+//! cover the matcher's newlines, case variants, back-references and
+//! limits; LIKE_REGEX; and the functions that count, find, take and
+//! replace matches, in characters or octets.
 
 use super::{Mutation, Package};
 
@@ -61,8 +61,8 @@ pub const REGEX: [Mutation; 55] = [
         package: Package::Core,
         breaks: "\\s matches a CR before an LF alone, so ^\\s$ is false of CRLF",
         file: "src/regex/compile.rs",
-        original: "Node::Space => self.crlf_or(Inst::Set(fixed_escape('s').unwrap_or_default()))?,",
-        replacement: "Node::Space => self.set(&fixed_escape('s').unwrap_or_default())?,",
+        original: "Node::Space => self.crlf_or(Inst::Set(spaces()))?,",
+        replacement: "Node::Space => self.set(&spaces())?,",
         integration: &[],
         unit: &["regex::tests::spaces_9_28"],
     },
@@ -115,10 +115,10 @@ pub const REGEX: [Mutation; 55] = [
         file: "src/regex/pike.rs",
         original: "                break;
             }
-            if one(inst, text, at)? {",
+            let mut kept = thread.slots;",
         replacement: "                continue;
             }
-            if one(inst, text, at)? {",
+            let mut kept = thread.slots;",
         integration: &[],
         unit: &["regex::tests::captures_9_28"],
     },
@@ -156,7 +156,7 @@ pub const REGEX: [Mutation; 55] = [
     Mutation {
         name: "like-regex-null-false",
         package: Package::Core,
-        breaks: "LIKE_REGEX of a null operand is false, not unknown",
+        breaks: "LIKE_REGEX of a null pattern or flag is false, not unknown",
         file: "src/functions/regex.rs",
         original: "else { return Ok(Value::Null) };",
         replacement: "else { return Ok(Value::Bool(false)) };",

@@ -1,4 +1,4 @@
-//! Unit tests of the hash index: equality probes with values of the column's
+//! Unit tests of the hash index. They cover equality probes with values of the column's
 //! type and not, a comparison with NULL, estimates, counted pairs, entries too
 //! long, reopening by locator, a dropped index's pages freed, and a key of
 //! many rows read a page at a time (RULES.md R-TEST-1, R-TEST-2).
@@ -105,8 +105,8 @@ fn indexes_reopen_and_are_freed() {
 
 /// Verifies: [DESIGN] RULES.md D34, `Index::discard`: each hash search
 /// and key-row stream owns its pages until it is dropped, even without
-/// an enclosing catalog snapshot. Regression test (R-TEST-7): a column
-/// projection no longer incidentally retained the discarded index.
+/// an enclosing catalog snapshot. Regression test (R-TEST-7). The streams
+/// held the discarded index only by accident, through a column projection.
 #[test]
 fn streams_retain_discarded_indexes_until_they_close() {
     for probe in [None, Some(eq(exact(123, 0))), Some(Probe::All)] {
@@ -167,7 +167,7 @@ fn an_entry_alone_by_default() {
 /// Verifies: [DESIGN] RULES.md D35, `Index::maintenance_due`,
 /// `Index::maintain`: an index opened by a locator without key counts has
 /// no distinct keys, and asking makes its count due, with no pass; its
-/// maintenance then counts them, once. Regression test (R-TEST-7): the
+/// maintenance then counts them, once. Regression test (R-TEST-7). The
 /// first to ask counted them in a pass over every entry, inside planning.
 #[test]
 fn an_index_opened_without_counts_counts_its_keys_in_maintenance() {
@@ -222,3 +222,6 @@ fn a_key_of_many_rows_is_read_a_page_at_a_time() {
     assert_eq!(index.estimate(&eq(exact(8, 0))), Some(1));
     assert_eq!(budget.reserved(), 0, "the spill given back");
 }
+
+// Unit tests of an insert whose read fails (RULES.md R-TEST-1).
+mod failing;

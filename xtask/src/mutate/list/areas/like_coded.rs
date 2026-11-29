@@ -1,9 +1,9 @@
 //! The mutations of a LIKE judged by a column store's scan of each
-//! chunk's texts where they lie (RULES.md R-TEST-9, D1251): the
+//! chunk's texts where they lie (RULES.md R-TEST-9, D1251) cover the
 //! pattern's machine over octets, its steps over codes, the steps kept
-//! by their table, the runs of their start skipped by the kernels,
-//! what a scan is told, how the scan judges it, and what it keeps of a
-//! chunk it cannot judge.
+//! by their table, the runs of their start skipped by the kernels, what
+//! a scan is told, how the scan judges it, and what it keeps of a chunk
+//! it cannot judge.
 
 use super::super::{Mutation, Package};
 
@@ -45,7 +45,7 @@ pub const LIKE_CODED: [Mutation; 26] = [
     Mutation {
         name: "like-machine-falls-back-to-start",
         package: Package::Core,
-        breaks: "the failure function: a piece that begins again inside itself is not found after a start of it that failed",
+        breaks: "the failure function falls back to the start, so a piece that begins again inside itself is not found after a start of it that failed",
         file: MACHINE,
         original: "            back = usize::from(*after.get(row(back)?.start.checked_add(usize::from(octet))?)?);",
         replacement: "            back = base;",
@@ -105,7 +105,7 @@ pub const LIKE_CODED: [Mutation; 26] = [
     Mutation {
         name: "like-steps-quoted-read-as-a-code",
         package: Package::Core,
-        breaks: "the escape step: an octet quoted by the escape steps the machine as the code of that value",
+        breaks: "an octet quoted by the escape steps the machine as the code of that value",
         file: STEPPED,
         original: "                let half = if quoted { OCTETS } else { 0 };",
         replacement: "                let half = if quoted { 0 } else { 0 };",
@@ -137,10 +137,10 @@ pub const LIKE_CODED: [Mutation; 26] = [
         package: Package::Core,
         breaks: "a chunk coded by another table of symbols is matched by the steps of the table before it",
         file: STEPPED,
-        original: "        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, of, _)| of.is(texts));",
+        original: "        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, held, _)| Arc::ptr_eq(held, texts.shared()));",
         replacement: "        let same = found.and_then(|n| self.held.get(n)).is_some();",
         integration: &[],
-        unit: &[KEPT],
+        unit: &[KEPT, "engine::columns::fsst::stepped::tests::steps_of_a_groups_table_are_found_by_the_table_itself"],
     },
     Mutation {
         name: "like-scan-keeps-nulls",

@@ -69,7 +69,7 @@ impl Binder<'_> {
             // [ISO/IEC 9075-2:2023 §9.2 GR2] by an appropriate cast.
             let Some(cast) = super::assignment_cast(&*self.db.catalog, &given, &parameter) else {
                 return Err(rule(format!(
-                    "[ISO/IEC 9075-2:2023 §9.18 SR10l iii, §9.2 SR2] the parameter of function {} is of {parameter}, which an argument of {given} cannot be stored in",
+                    "[ISO/IEC 9075-2:2023 §9.18 SR10l iii, §9.2 SR3] the parameter of function {} is of {parameter}, which an argument of {given} cannot be stored in",
                     t.routine(which).name
                 )));
             };

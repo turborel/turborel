@@ -1,12 +1,14 @@
 //! \[EXTENSION\] Each host plug-in's object registered as the host would
-//! register its own (RULES.md D229): an encoding and a checksum by their
-//! ids, the clock and its ticking job, the log's and the catalog's
-//! storage, spill, package cryptography, served connections, jobs and
-//! the buffer pool's eviction policy and its reporting job,
-//! each through the setter its trait has. A keyring is taken by the
-//! encryption that uses it, a file system by the opening of the files, a
-//! listener by the server, and replication's kinds and the archive's by
-//! the layers beneath, each through `Database::host_objects`.
+//! register its own (RULES.md D229), through the setter its trait has.
+//! These are an encoding and a checksum by their ids, the clock and its
+//! ticking job, the log's and the catalog's storage, spill, package
+//! cryptography, served connections, jobs, and the buffer pool's eviction
+//! policy and its reporting job.
+//!
+//! Other kinds are taken through `Database::host_objects`. A keyring is
+//! taken by the encryption that uses it, a file system by the opening of
+//! the files, and a listener by the server. Replication's kinds and the
+//! archive's are taken by the layers beneath.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,7 +42,8 @@ impl Database {
                 let eviction = PluginEviction::new(d, link)?;
                 self.set_eviction(eviction.maker())?;
                 let advising = self.add_job(eviction.advisor())?;
-                // The first policy was asked as it was registered.
+                // The first policy was asked as it was registered, so the
+                // job first runs one period on.
                 self.request_job(advising, eviction.every());
                 Ok(())
             }

@@ -21,7 +21,7 @@ INSERT: insert rows
 <row value constructor element> ::= <value expression> | NULL | DEFAULT
 ```
 
-The `<query expression>` is any query (see [SELECT](select.md)); most
+The `<query expression>` is any query ([SELECT](select.md)). It is most
 often `VALUES (...), (...)`, each row a list of
 `<row value constructor element>`s.
 
@@ -30,8 +30,8 @@ often `VALUES (...), (...)`, each row a list of
 INSERT adds rows to a base table, or through an updatable view to the
 table it is drawn from. The rows are those of its query, each value going
 to a column of the column list, in order, or, without one, to each column
-of the table in order. A column not given a value takes its default: the
-column's, its domain's, or the null value.
+of the table in order. A column not given a value takes its default,
+which is the column's, its domain's, or the null value.
 
 In VALUES, DEFAULT gives a column its default and NULL the null value.
 DEFAULT VALUES inserts one row of every column's default.
@@ -59,11 +59,13 @@ The query is evaluated in full before any row is inserted, so a query
 that reads the table inserted into sees none of the rows it inserts. An
 INSERT whose query gives no row completes with no data.
 
-The table's triggers run as [CREATE TRIGGER](create-trigger.md) says:
-its BEFORE triggers once the rows are given their values, before any is inserted, after which a generated column is computed again from each row as they left it, its AFTER triggers at the end of the
+The table's triggers run as [CREATE TRIGGER](create-trigger.md) says.
+Its BEFORE triggers run once the rows are given their values, before
+any is inserted. After them a generated column is computed again from
+each row as they left it. Its AFTER triggers run at the end of the
 statement. A view with an INSTEAD OF trigger of the statement's event
-runs it in place of the change, and nothing is written through the view:
-its row count is of the rows the trigger was given. A column of the
+runs it in place of the change, and nothing is written through the view.
+Its row count is of the rows the trigger was given. A column of the
 view not given a value, or given DEFAULT, takes the default of the column
 of a base table it is drawn from by column references alone, and is
 null if it has no such column or that column is an identity or
@@ -92,8 +94,8 @@ several such loads at once each write their own groups.
 
 ## RULES
 
-1. The table exists and is not read-only: a base table, or a view that
-   can be updated.
+1. The table exists and is not read-only. It is a base table, or a
+   view that can be updated.
 2. Each column listed is a column of it, listed once.
 3. The query has as many columns as are inserted into, each value
    assignable to its column's type.
@@ -110,8 +112,8 @@ several such loads at once each write their own groups.
 
 ## PRIVILEGES
 
-INSERT on each column inserted into: each listed, or, without a list,
-each of the table's; INSERT granted on the table is on each of its
+INSERT on each column inserted into, each listed, or, without a list,
+each of the table's. INSERT granted on the table is on each of its
 columns. SELECT on each table the query reads.
 
 ## ERRORS

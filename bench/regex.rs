@@ -1,10 +1,10 @@
-//! How fast a regular expression is searched for (RULES.md D61, D1188): a
-//! pattern with groups over texts of ASCII from a short address to a long
-//! one, as a search of each text alone runs it, as a searcher kept across
-//! the texts runs it, and asked only whether the text matches; and the
-//! same of a text with no match. The lengths pass the marks a search
-//! keeps, so the matcher of threads is measured beside the one that
-//! marks. Run with `cargo xtask bench regex`, on the harness (RULES.md
+//! How fast a regular expression is searched for (RULES.md D61, D1188). A
+//! pattern with groups runs over texts of ASCII from a short address to a
+//! long one. It runs as a search of each text alone, as a searcher kept
+//! across the texts, and as a question of whether the text matches. The
+//! same runs on a text with no match. The lengths pass the marks a search
+//! keeps, so the matcher of threads is measured beside the one that marks.
+//! Run with `cargo xtask bench regex`, on the harness (RULES.md
 //! R-BENCH-1).
 
 #![allow(
@@ -40,7 +40,7 @@ fn address(len: usize, matching: bool) -> String {
 }
 
 /// Searches `text` as many times as read `CHARS` characters by `one`,
-/// which gives whether it matched: how many searches.
+/// which gives whether it matched, and gives how many searches it made.
 fn searched(text: &str, mut one: impl FnMut(&Ascii<'_>) -> bool) -> u64 {
     let ascii = Ascii::of(text).unwrap();
     let times = (CHARS / text.len()).max(1);

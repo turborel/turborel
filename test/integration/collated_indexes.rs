@@ -1,6 +1,6 @@
-//! Indexes on collated columns [RULES.md D60]: sort keys in the index, the
-//! plans that may use them and those that must not, and what survives a
-//! reopening.
+//! Indexes on collated columns [RULES.md D60]. The tests cover sort keys in
+//! the index, the plans that may use them and those that must not, and
+//! what survives a reopening.
 
 use std::sync::Arc;
 
@@ -23,8 +23,8 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
     lines(s.open_cursor(sql).unwrap())
 }
 
-/// Schema A: T, keyed by NAME under CASE_INSENSITIVE, with B, and enough
-/// rows that a probe is cheaper than a scan.
+/// Schema A with T, keyed by NAME under CASE_INSENSITIVE, with B, and
+/// enough rows that a probe is cheaper than a scan.
 fn indexed() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (NAME VARCHAR(20) COLLATE CASE_INSENSITIVE NOT NULL UNIQUE, B INTEGER)")
@@ -37,7 +37,7 @@ fn indexed() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D60: an equality under a column's collation
+/// Verifies: [EXTENSION] RULES.md D60. An equality under a column's collation
 /// probes its index of sort keys, and gives the row's text, not a key; one
 /// by another collation scans, its keys no probe of that index, and a key
 /// of sort keys covers no query.
@@ -57,9 +57,9 @@ fn an_index_of_sort_keys_is_probed_by_its_own_collation() {
     assert_eq!(ordered.len(), 200);
 }
 
-/// Verifies: [EXTENSION] RULES.md D60, D29: a read through an index of sort
-/// keys tells the engine it may have read any row, so a phantom is seen: of
-/// two that each find no row, then insert what the other looked for, the
+/// Verifies: [EXTENSION] RULES.md D60, D29. A read through an index of sort
+/// keys tells the engine it may have read any row, so a phantom is seen.
+/// Of two that each find no row, then insert what the other looked for, the
 /// second fails its commit (SQLCODE -911), though no row either read
 /// changed, as a read of no row leaves only its condition.
 #[test]
@@ -75,7 +75,7 @@ fn a_read_through_sort_keys_is_tracked_for_its_commit() {
     assert_eq!(b.commit().err().map(|e| e.code), Some(Code::Conflict));
 }
 
-/// Verifies: [EXTENSION] RULES.md D60, D25: a database kept in a directory
+/// Verifies: [EXTENSION] RULES.md D60, D25. A database kept in a directory
 /// keeps a collation defined and its column's, its index still in the order
 /// of the collation, reopened from a checkpoint after it closes, and from
 /// its log alone, as after a failure.
@@ -113,9 +113,10 @@ fn a_collation_survives_reopening() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.11; RULES.md D60] a subquery's
-/// kept rows are by a string as it is: strings a comparison holds equal, of
-/// trailing spaces, that the subquery tells apart, each run it (a defect:
-/// the second took the first's rows).
+/// kept rows are by a string as it is. Strings a comparison holds equal, of
+/// trailing spaces, are told apart by the subquery on each run of it.
+/// Regression test (R-TEST-7). Without the fix the second run took the
+/// first's rows.
 #[test]
 fn a_subquery_tells_apart_strings_equal_when_padded() {
     let db = Database::new();
@@ -126,7 +127,7 @@ fn a_subquery_tells_apart_strings_equal_when_padded() {
     assert_eq!(found, ["1,1", "2,2"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D60, D49: the column store and temporary
+/// Verifies: [EXTENSION] RULES.md D60, D49. The column store and temporary
 /// tables take collated columns, as any table does.
 #[test]
 fn other_tables_take_collations() {

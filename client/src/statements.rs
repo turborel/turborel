@@ -1,9 +1,9 @@
 //! \[EXTENSION\] Prepared statements over a connection [ISO/IEC 9075:1992
-//! §17] (RULES.md D45): prepared once, their parameters' types and columns
-//! described; executed, or, a query, its cursor opened and its rows read
-//! a batch at a time, as often as asked. Granted `cursors`, a statement
-//! has several cursors open at once, each numbered by the caller; granted
-//! `describe`, a statement or an open cursor is described again
+//! §17] (RULES.md D45). They are prepared once, their parameters' types and
+//! columns described. They are executed, or, a query, its cursor opened
+//! and its rows read a batch at a time, as often as asked. Granted
+//! `cursors`, a statement has several cursors open at once, each numbered
+//! by the caller. Granted `describe`, a statement or an open cursor is described again
 //! (RULES.md D188).
 
 use std::io::{Read, Write};
@@ -28,10 +28,10 @@ pub struct Statement {
 
 impl Statement {
     /// [ISO/IEC 9075-2:2023 §20.10 GR7] (RULES.md D977, D978) Each of its
-    /// dynamic parameters, in order: its type, and, of a CALL, the mode
-    /// and ordinal position of the parameter whose argument holds it
-    /// [ISO/IEC 9075-2:2023 §20.10 GR7e], as a server granting `parameter-modes` tells them. Told
-    /// none, each is an input one.
+    /// dynamic parameters, in order. It gives its type, and, of a CALL, the
+    /// mode and ordinal position of the parameter whose argument holds it
+    /// [ISO/IEC 9075-2:2023 §20.10 GR7e], as a server granting
+    /// `parameter-modes` tells them. Told none, each is an input one.
     pub fn parameters(&self) -> Vec<DynamicParameter> {
         match &self.called {
             Some(called) => called.parameters.clone(),
@@ -40,8 +40,8 @@ impl Statement {
     }
 
     /// [§17.9 GR4] The types of the dynamic parameters an execution gives
-    /// values for, in order: of a CALL not those of output parameters
-    /// alone.
+    /// values for, in order. Of a CALL, those of output parameters alone
+    /// are not among them.
     pub fn inputs(&self) -> &[ParameterType] {
         &self.inputs
     }
@@ -53,9 +53,9 @@ impl Statement {
         self.called.as_ref().map(|c| &c.procedure)
     }
 
-    /// [§17.9 GR3] The columns of its rows, of a query; of a CALL, one for
-    /// each `?` of an output parameter, whose values `execute` gives as a
-    /// row [ISO/IEC 9075-2:2023 §20.7 GR7a]; none of another.
+    /// [§17.9 GR3] The columns of its rows, of a query. Of a CALL there is
+    /// one for each `?` of an output parameter, whose values `execute`
+    /// gives as a row [ISO/IEC 9075-2:2023 §20.7 GR7a]. Another has none.
     pub fn columns(&self) -> &[Column] {
         &self.columns
     }
@@ -66,7 +66,7 @@ impl Statement {
 pub struct Batch {
     /// The rows.
     pub rows: Vec<Row>,
-    /// Whether the cursor has more, which `fetch` reads: closed if not.
+    /// Whether the cursor has more, which `fetch` reads. It is closed if not.
     pub more: bool,
 }
 
@@ -114,8 +114,8 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// The server's: SQLSTATE 42000 if it is not preparable, or a `?` takes
-    /// no type where it stands; a connection failure.
+    /// The server's, SQLSTATE 42000 if it is not preparable, or a `?` takes
+    /// no type where it stands. Or a connection failure.
     pub fn prepare(&mut self, sql: &str) -> Result<Statement> {
         let number = self.next_statement;
         self.next_statement = self.next_statement.wrapping_add(1);
@@ -145,22 +145,22 @@ impl<S: Read + Write> Connection<S> {
         }
     }
 
-    /// [§17.10, §17.14] Executes `statement` with `values`: a query's rows,
-    /// all of them; a CALL's output parameters' values, a row of its
-    /// columns; or another statement's completion; the transaction ended
-    /// with it under `set_autocommit`.
+    /// [§17.10, §17.14] Executes `statement` with `values`. It gives a
+    /// query's rows, all of them, or a CALL's output parameters' values, a
+    /// row of its columns, or another statement's completion. Under
+    /// `set_autocommit` it ends its transaction.
     ///
     /// # Errors
     ///
-    /// The server's: SQLSTATE 07001 if `values` are not one for each
-    /// parameter; the statement's; a connection failure.
+    /// The server's, SQLSTATE 07001 if `values` are not one for each
+    /// parameter. The statement's. A connection failure.
     pub fn execute(&mut self, statement: &Statement, values: &[Value]) -> Result<Outcome> {
         let request = execute_request(statement, (0, values), 0, (self.autocommit, self.told.attributes()));
         self.send(&request)?;
         self.execute_reply(statement)
     }
 
-    /// The reply to an Execute of `statement` sent: a query's rows, all of
+    /// The reply to an Execute of `statement` sent, a query's rows, all of
     /// them, or another statement's completion.
     ///
     /// # Errors
@@ -174,28 +174,28 @@ impl<S: Read + Write> Connection<S> {
         Ok(Outcome::Rows { columns: statement.columns.clone(), rows })
     }
 
-    /// [§17.14] Opens the cursor of `statement`, a query, with `values`: at
-    /// most `rows` of its rows, all if 0. The cursor is read within its
-    /// transaction, which `set_autocommit` leaves; but under autocommit,
-    /// the server granting `fetch-ends`, the transaction ends as the cursor
-    /// does: committed once its last row is read or it is closed, rolled
-    /// back if a fetch fails (RULES.md D199).
+    /// [§17.14] Opens the cursor of `statement`, a query, with `values`. It
+    /// gives at most `rows` of its rows, all if 0. The cursor is read within
+    /// its transaction, which `set_autocommit` leaves. But under
+    /// autocommit, the server granting `fetch-ends`, the transaction ends
+    /// as the cursor does (RULES.md D199). It is committed once its last row
+    /// is read or it is closed, and rolled back if a fetch fails.
     ///
     /// # Errors
     ///
-    /// The server's: 24000 if its cursor is open; those of `execute`.
+    /// The server's, 24000 if its cursor is open. Those of `execute`.
     pub fn open_cursor(&mut self, statement: &Statement, values: &[Value], rows: u32) -> Result<Batch> {
         self.open_cursor_numbered((statement, 0), values, rows)
     }
 
-    /// \[DESIGN\] RULES.md D188: opens the cursor numbered `at.1` of the
-    /// statement `at.0`, as `open_cursor` opens its one: a statement has
+    /// \[DESIGN\] Opens the cursor numbered `at.1` of the statement `at.0`,
+    /// as `open_cursor` opens its one (RULES.md D188). A statement has
     /// several open at once, each of its own number, once `cursors` is
-    /// granted; 0 is the one `open_cursor` opens.
+    /// granted. 0 is the one `open_cursor` opens.
     ///
     /// # Errors
     ///
-    /// As `open_cursor`'s; a connection failure for a number other than 0
+    /// As `open_cursor`'s. A connection failure for a number other than 0
     /// if `cursors` was not granted.
     pub fn open_cursor_numbered(&mut self, (statement, cursor): (&Statement, u32), values: &[Value], rows: u32) -> Result<Batch> {
         self.needs(cursor == 0, turborel_protocol::capability::CURSORS)?;
@@ -211,7 +211,7 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// The server's: 24000 if its cursor is not open; a connection failure.
+    /// The server's, 24000 if its cursor is not open. Or a connection failure.
     pub fn fetch(&mut self, statement: &Statement, rows: u32) -> Result<Batch> {
         self.fetch_numbered((statement, 0), rows)
     }
@@ -233,7 +233,7 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// The server's: 24000 if it is not open; a connection failure.
+    /// The server's, 24000 if it is not open. Or a connection failure.
     pub fn close(&mut self, statement: &Statement) -> Result<()> {
         self.close_numbered((statement, 0))
     }
@@ -248,12 +248,13 @@ impl<S: Read + Write> Connection<S> {
         self.completed(&Request::Close { statement: statement.number, cursor }).map(drop)
     }
 
-    /// \[DESIGN\] RULES.md D188: `statement` described again by the server:
-    /// its parameters' types and its columns, as they are now.
+    /// \[DESIGN\] `statement` described again by the server (RULES.md
+    /// D188). It gives its parameters' types and its columns, as they are
+    /// now.
     ///
     /// # Errors
     ///
-    /// The server's: 26000 if the statement is no more; a connection
+    /// The server's, 26000 if the statement is no more. A connection
     /// failure if `describe` was not granted.
     pub fn describe(&mut self, statement: &Statement) -> Result<Statement> {
         self.needs(false, turborel_protocol::capability::DESCRIBE)?;
@@ -261,12 +262,12 @@ impl<S: Read + Write> Connection<S> {
         self.prepared()
     }
 
-    /// \[DESIGN\] RULES.md D188: the columns of the open cursor numbered
-    /// `at.1` of the statement `at.0`.
+    /// \[DESIGN\] The columns of the open cursor numbered `at.1` of the
+    /// statement `at.0` (RULES.md D188).
     ///
     /// # Errors
     ///
-    /// The server's: 24000 if it is not open; a connection failure if
+    /// The server's, 24000 if it is not open. A connection failure if
     /// `describe` was not granted.
     pub fn describe_cursor(&mut self, (statement, cursor): (&Statement, u32)) -> Result<Vec<Column>> {
         self.needs(false, turborel_protocol::capability::DESCRIBE)?;
@@ -294,10 +295,10 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// The server's: 24000 if its cursor is open; a connection failure.
+    /// The server's, 24000 if its cursor is open. Or a connection failure.
     pub fn deallocate(&mut self, statement: Statement) -> Result<()> {
         let number = statement.number;
-        // Destroyed: of no use after.
+        // Taken by value, so it is of no use after.
         drop(statement);
         self.completed(&Request::Deallocate { statement: number }).map(drop)
     }

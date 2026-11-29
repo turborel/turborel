@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The command line of `turborel extension` (design document
-//! §13.5): a verb, its words, and options. The settings it reads are the
+//! \[EXTENSION\] The command line of `turborel extension` (RULES.md D260,
+//! D261). It is a verb, its words, and options. The settings it reads are the
 //! server's, named by `--set NAME=VALUE` or by the environment variable
 //! of the name, `.` written `_` and `TURBOREL_` before it.
 
@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use turborel::plugin::limits::Directories;
 use turborel::plugin::package::Trust;
+use turborel::settings::{OFF, ON};
 
 use super::Context;
 
@@ -62,6 +63,11 @@ options:
 The environment variable TURBOREL_PLUGINS_DIRECTORIES gives PLUGINS.DIRECTORIES,
 and so on for each setting. pack finds the program cargo built under
 CARGO_TARGET_DIR if it is set.";
+
+/// \[DESIGN\] A truth an environment variable may give for ON.
+const TRUE: &str = "TRUE";
+/// \[DESIGN\] A truth an environment variable may give for OFF.
+const FALSE: &str = "FALSE";
 
 /// The settings `turborel extension` reads.
 const SETTINGS: [&str; 3] = ["PLUGINS.DIRECTORIES", "PLUGINS.TRUSTED_KEYS", "PLUGINS.REQUIRE_SIGNED"];
@@ -150,8 +156,8 @@ fn verb(word: &str, rest: &mut std::slice::Iter<'_, String>) -> Result<Verb, Str
         .ok_or_else(|| format!("{word} is no command of turborel extension; see turborel extension --help"))
 }
 
-/// What `args`, the words after `extension`, ask for; `env` gives the
-/// environment's variables. None if they ask for the usage text.
+/// What `args`, the words after `extension`, ask for. `env` gives the
+/// environment's variables. It is none if they ask for the usage text.
 ///
 /// # Errors
 ///
@@ -219,8 +225,8 @@ fn context(settings: &[(String, String)], env: &dyn Fn(&str) -> Option<String>, 
     };
     let [directories, keys, require] = SETTINGS;
     let required = match get(require).to_ascii_uppercase().as_str() {
-        "ON" | "TRUE" => true,
-        "" | "OFF" | "FALSE" => false,
+        ON | TRUE => true,
+        "" | OFF | FALSE => false,
         other => return Err(format!("PLUGINS.REQUIRE_SIGNED is ON or OFF, not {other}")),
     };
     let trust = Trust::parse(&get(keys), required).map_err(|e| e.to_string())?;

@@ -18,8 +18,9 @@ pub struct ColumnDesc {
     pub name: String,
     /// The column's `<data type>`.
     pub data_type: DataType,
-    /// Whether it holds no nulls, as a NOT NULL constraint is on it or it
-    /// is in the PRIMARY KEY (`TableDesc::refresh_not_null`).
+    /// Whether it is known not nullable. A NOT NULL constraint not
+    /// deferrable is on it, or it is in a PRIMARY KEY not deferrable
+    /// (`TableDesc::refresh_not_null`).
     pub not_null: bool,
     /// [ISO/IEC 9075:1992 §11.5 GR1] The default value it includes, if its
     /// definition has a `<default clause>`.

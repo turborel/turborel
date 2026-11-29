@@ -1,6 +1,6 @@
-//! \[DESIGN\] A pipeline run by morsels (RULES.md D290, D292): each table
-//! it reads split into morsels by its engine (`TableStorage::split`), and
-//! each morsel's rows taken through the steps over them, a filter's, a
+//! \[DESIGN\] A pipeline run by morsels (RULES.md D290, D292). Each table
+//! it reads is split into morsels by its engine (`TableStorage::split`),
+//! and each morsel's rows are taken through the steps over them, a filter's, a
 //! projection's, a hash join's probe, a LEFT join's (RULES.md D1076) and
 //! a hashed semi join's or antijoin's (RULES.md D1075), one row at a time
 //! through them all, each as it is asked for (`parallel/rows.rs`, RULES.md
@@ -20,14 +20,14 @@
 //!
 //! A hash join's operand is built before its probing side is split, so
 //! its runtime filters (RULES.md D369, D389) go down the probing side as
-//! the serial stream takes them (`batch/runtime.rs`): a scan is told a
+//! the serial stream takes them (`batch/runtime.rs`). A scan is told a
 //! filter's range among the conjuncts its split judges, so a morsel skips
 //! what lies outside it, and a step right after the operator a filter
 //! stops at judges the filters of a morsel's batches. A scan is told a
 //! filter's keys beside its range (RULES.md D1294), which a column store
 //! asks of each run before it decodes the other columns, while that
-//! leaves few rows of a run; the step and the probe judge the rows it
-//! gives as before. A morsel read a row at a time passes the step by, as
+//! leaves few rows of a run. The step and the probe still judge the rows
+//! it gives. A morsel read a row at a time passes the step by, as
 //! a filter keeps only rows the join would drop.
 
 use std::sync::Arc;
@@ -82,7 +82,7 @@ pub(super) enum Step {
     Kept(Arc<Keep>),
 }
 
-/// What a semi join that is a step asks beyond its keys: whether it is an
+/// What a semi join that is a step asks beyond its keys. That is whether it is an
 /// antijoin, the rest of its condition, and its operands' widths.
 pub(super) struct SemiOf {
     pub(super) anti: bool,
@@ -91,7 +91,7 @@ pub(super) struct SemiOf {
 }
 
 /// The morsels of one table's split and the steps over its rows, the
-/// first applied first; of a table's scan, the columns it reads and its
+/// first applied first. Of a table's scan it holds the columns it reads and its
 /// width, which its batches hold (`parallel/batched.rs`).
 pub(super) struct Branch {
     pub(super) split: Arc<dyn Split>,
@@ -99,8 +99,8 @@ pub(super) struct Branch {
     pub(super) scanned: Option<(Vec<usize>, usize)>,
     /// \[DESIGN\] (RULES.md D1266) Whether its scan was told the conjuncts
     /// of the condition of its first filter step, which begin the scan's
-    /// (`scan_branch`), and that condition cannot raise an error: one that
-    /// can sees every row its scan gives, as before.
+    /// (`scan_branch`), and that condition cannot raise an error. One that
+    /// can sees every row its scan gives.
     pub(super) vets: bool,
 }
 
@@ -108,7 +108,7 @@ impl Branch {
     /// \[DESIGN\] (RULES.md D1266) The place among its steps of the
     /// filter its scan was told the conjuncts of, if that filter is the
     /// first step to judge or change the scan's batches, only counting
-    /// before it: the filter that hears what the scan judged of each
+    /// before it. That is the filter that hears what the scan judged of each
     /// batch (`parallel/batched.rs`).
     pub(super) fn told_filter(&self) -> Option<usize> {
         let first = self.steps.iter().position(|step| !matches!(step, Step::Count(_)))?;
@@ -116,7 +116,7 @@ impl Branch {
     }
 }
 
-/// A pipeline, its tables split; and, if each of its morsels is read by
+/// A pipeline, its tables split, and, if each of its morsels is read by
 /// batch, how (`parallel/batched.rs`).
 pub(super) struct Pipeline {
     pub(super) branches: Vec<Branch>,
@@ -128,7 +128,7 @@ pub(super) struct Pipeline {
 
 impl Pipeline {
     /// The stream `plan` split for `tx`'s statement, its hash joins' built
-    /// operands built within `limit`; given way if a table cannot be split
+    /// operands built within `limit`. It gives way if a table cannot be split
     /// or an operand outgrows it.
     ///
     /// # Errors
@@ -143,7 +143,7 @@ impl Pipeline {
     /// (`Told::given_above`), as a grouping run in parallel is told those
     /// of its grouping columns. Their ranges go down to the scans as the
     /// pipeline's own joins' do, and a step right after each scan they
-    /// reach judges them whole of each morsel's batches (`above`): no
+    /// reach judges them whole of each morsel's batches (`above`). No
     /// probe of their join follows in the morsel to drop the rows, so
     /// judging them there spares what reads the pipeline every row they
     /// drop.
@@ -165,7 +165,7 @@ impl Pipeline {
         Ok(Held::Kept(pipeline))
     }
 
-    /// How many morsels it has: of each pass, if it has passes.
+    /// How many morsels it has, of each pass if it has passes.
     pub(super) fn count(&self) -> usize {
         let one = self.branches.iter().map(|b| b.split.morsels()).sum::<usize>();
         self.passes.as_ref().map_or(one, |p| one.saturating_mul(p.count()))
@@ -173,9 +173,9 @@ impl Pipeline {
 }
 
 /// Adds to `out` the branch of a scan of `columns` of `table`, filtered by
-/// `cond` if given, its conjuncts the engine can judge told it, in morsels
-/// of about `rows` rows: whether it could be split. A table of no storage
-/// of its own, as a view of the catalog's, is read alone.
+/// `cond` if given, its conjuncts the engine can judge told it, in morsels of
+/// about `rows` rows. It returns whether it could be split. A table of no
+/// storage of its own, as a view of the catalog's, is read alone.
 fn scan_branch(
     db: &State,
     (table, columns): (&QualifiedName, &[usize]),
@@ -198,8 +198,8 @@ fn scan_branch(
 
 /// Adds the branch of `plan`, an index scan, to `out`, split into morsels
 /// of about `rows` rows, its probe placed with its statement's slots
-/// (RULES.md D610), judged by the runtime filters `told`: whether it
-/// could be.
+/// (RULES.md D610), judged by the runtime filters `told`. It returns
+/// whether it could be.
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
     let Plan::IndexScan { table, index, probe, slots, columns, covering, est, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
@@ -211,7 +211,7 @@ fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), told: &[Told], 
 
 /// Adds the branches of `plan` to `out`, each split into morsels of about
 /// `rows` rows, `told` the runtime filters of its rows' columns taken
-/// down it: whether each could be, and each built operand held.
+/// down it. It returns whether each could be, and each built operand held.
 fn branched(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), (limit, told, passed): Taking<'_, '_>, out: &mut Vec<Branch>) -> Result<bool> {
     if let Plan::Append { left, right, .. } = plan {
         return Ok(branched(left, (db, tx, rows), (limit, told, &mut *passed), out)?
@@ -246,16 +246,16 @@ fn branched(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), (limit, told, passe
     Ok(stepped(out, first, after))
 }
 
-/// What taking a plan's steps reads and adds to: the grant its built
+/// What taking a plan's steps reads and adds to. That is the grant its built
 /// operands are held in, the runtime filters its scans are told, and the
 /// passes of a hash join built in parts, if one was.
 type Taking<'a, 't> = (&'a Limit, &'a [Told], &'t mut Option<Box<Passed>>);
 
-/// The steps of `plan`, an operator of a pipeline, and its input; a hash
+/// The steps of `plan`, an operator of a pipeline, and its input. A hash
 /// join's built operand held, its runtime filters added to `told` if
 /// they are wanted, or built in parts if it outgrows `limit` and no other
 /// was, `passed` then its passes, a step keeping a pass's rows before its
-/// probe (RULES.md D1240); none if the operand gave way.
+/// probe (RULES.md D1240). They are none if the operand gave way.
 fn step_of<'a>(
     plan: &'a Plan,
     (db, tx): (&Db, TxId),
@@ -298,11 +298,11 @@ fn step_of<'a>(
 }
 
 /// The built operand `right` of a hash join on `keys` probed by `left`,
-/// held: its table, or built in parts if it outgrows `limit`, no other
+/// held. It is its table, or built in parts if it outgrows `limit`, no other
 /// join of the pipeline was, and `left` can be read again in as many
 /// passes as they take (`cost/spill.rs`), `passed` then its passes and the
-/// step keeping its first pass's rows before its probe; none if it gave
-/// way.
+/// step keeping its first pass's rows before its probe. It is none if it
+/// gave way.
 fn joined(
     (right, keys, left): (&Plan, &[JoinKey], &Plan),
     (db, tx): (&Db, TxId),
@@ -331,7 +331,7 @@ fn joined(
 ///
 /// # Errors
 ///
-/// None a quiet subquery raises; what running one fails of otherwise.
+/// None a quiet subquery raises, and what running one fails of otherwise.
 pub(super) fn settled(cond: &Cond, (db, tx): (&Db, TxId)) -> Result<Cond> {
     let (runner, none) = (Runner::new(db, tx), Row::new());
     crate::exec::bound_by(cond, &mut |e| {
@@ -345,8 +345,8 @@ pub(super) fn settled(cond: &Cond, (db, tx): (&Db, TxId)) -> Result<Cond> {
 }
 
 /// Of a branch just added to `out` of the filtered scan `input`, a
-/// counted one's rows counted before the filter's step (RULES.md D378):
-/// true, as the step is no more than the scan's.
+/// counted one's rows counted before the filter's step (RULES.md D378).
+/// It returns true, as the step is no more than the scan's.
 fn counted_scan(input: &Plan, out: &mut [Branch]) -> bool {
     if let (Plan::Counted(c), Some(branch)) = (input, out.last_mut()) {
         c.count.opened();
@@ -369,7 +369,7 @@ fn judged(told: Vec<Told>) -> Vec<Step> {
 }
 
 /// Adds `steps` to each branch of `out` from `first`, an append's every
-/// operand's: whether none passes `MAX_STEPS`.
+/// operand's. It returns whether none passes `MAX_STEPS`.
 fn stepped(out: &mut [Branch], first: usize, steps: Vec<Step>) -> bool {
     let last = out.len().saturating_sub(1);
     let mut steps = Some(steps);
@@ -406,7 +406,7 @@ fn split(
     Arc::clone(storage).split(tx, columns, conditions, rows)
 }
 
-// Unit tests: a pipeline's runtime filters (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of a pipeline's runtime filters (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -429,10 +429,10 @@ mod tests {
         })
     }
 
-    /// Verifies: [DESIGN] RULES.md D389, D15: a pipeline's hash join,
-    /// built first, tells its probing side its runtime filter, which stops
-    /// at a filter that can raise, `1 / K > 0`, and is judged by a step
-    /// right after it; with EXECUTOR.RUNTIME_FILTERS off, none.
+    /// Verifies: [DESIGN] (RULES.md D389, D15) A pipeline's hash join, built
+    /// first, tells its probing side its runtime filter, which stops at a filter
+    /// that can raise, `1 / K > 0`, and is judged by a step right after it; with
+    /// EXECUTOR.RUNTIME_FILTERS off, none.
     #[test]
     fn a_probing_side_is_told_the_filters() {
         let db = Database::new();
@@ -464,9 +464,9 @@ mod tests {
         assert!(matches!(steps_of().as_slice(), [Step::Filter(_), Step::Probe(_)]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1132: a filter's quiet scalar subquery
-    /// is made its constant as the pipeline is made, before any morsel,
-    /// and one that warns is left for each row to run.
+    /// Verifies: [DESIGN] (RULES.md D1132) A filter's quiet scalar subquery is
+    /// made its constant as the pipeline is made, before any morsel, and one
+    /// that warns is left for each row to run.
     #[test]
     fn a_quiet_subquery_is_bound_before_the_morsels() {
         let db = Database::new();

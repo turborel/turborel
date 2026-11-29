@@ -1,5 +1,5 @@
-//! \[DESIGN\] The channel binding `tls-server-end-point` [RFC 5929 §4]:
-//! the hash of the TLS server's certificate, as it appears in the
+//! \[DESIGN\] The channel binding `tls-server-end-point` [RFC 5929 §4]. It
+//! is the hash of the TLS server's certificate, as it appears in the
 //! server's Certificate message, by a hash function its signature
 //! algorithm chooses. Both sides compute it of the same certificate, the
 //! server of the one it presents, the client of the one it received, so
@@ -13,20 +13,20 @@
 //! ```
 //!
 //! RFC 5280 §4.1 gives the first two, RFC 4055 §3.1 the third. A
-//! signature of MD5 or SHA-1 is bound by SHA-256; of SHA-256, SHA-384 or
-//! SHA-512, by that; of no hash, as Ed25519's, or of two, as RSASSA-PSS of
-//! a mask hash not its message hash, or of an algorithm not known here,
-//! there is no binding, as RFC 5929 §4.1 defines none.
+//! signature of MD5 or SHA-1 is bound by SHA-256. One of SHA-256, SHA-384
+//! or SHA-512 is bound by that hash. A signature of no hash, as Ed25519's,
+//! or of two, as RSASSA-PSS of a mask hash not its message hash, or of an
+//! algorithm not known here, has no binding, as RFC 5929 §4.1 defines none.
 
 use aws_lc_rs::digest::{self, Algorithm, SHA256, SHA384, SHA512};
 
 use crate::der::{OID, SEQUENCE, expect};
 
 // The DER of each object identifier below is its body, without tag and
-// length [X.690 §8.19]: pkcs-1 is 1.2.840.113549.1.1, `2a 86 48 86 f7 0d
-// 01 01` [RFC 4055 §6]; id-ecSigType 1.2.840.10045.4, `2a 86 48 ce 3d 04`
-// [RFC 3279 §2.2.3]; hashalgs 2.16.840.1.101.3.4.2, `60 86 48 01 65 03 04
-// 02` [RFC 4055 §2.1]; each arc after them below 128, one byte.
+// length [X.690 §8.19]. pkcs-1 is 1.2.840.113549.1.1, `2a 86 48 86 f7 0d
+// 01 01` [RFC 4055 §6]. id-ecSigType is 1.2.840.10045.4, `2a 86 48 ce 3d
+// 04` [RFC 3279 §2.2.3]. hashalgs is 2.16.840.1.101.3.4.2, `60 86 48 01 65
+// 03 04 02` [RFC 4055 §2.1]. Each arc after them is below 128, one byte.
 
 /// \[DESIGN\] md5WithRSAEncryption, pkcs-1 4 [RFC 3279 §2.2.1].
 const MD5_RSA: [u8; 9] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x04];
@@ -66,8 +66,8 @@ const PSS_HASH: u8 = 0xa0;
 const PSS_MASK: u8 = 0xa1;
 
 /// \[DESIGN\] The signature algorithms of one hash, and the hash that
-/// binds a certificate they sign [RFC 5929 §4.1]: SHA-256 for MD5 and
-/// SHA-1.
+/// binds a certificate they sign [RFC 5929 §4.1]. It is SHA-256 for MD5
+/// and SHA-1.
 static SIGNATURES: [(&[u8], &Algorithm); 9] = [
     (&MD5_RSA, &SHA256),
     (&SHA1_RSA, &SHA256),
@@ -81,12 +81,12 @@ static SIGNATURES: [(&[u8], &Algorithm); 9] = [
 ];
 
 /// \[DESIGN\] The hash functions RSASSA-PSS names, and the hash that binds
-/// a certificate it signs with one [RFC 5929 §4.1]: SHA-256 for SHA-1.
+/// a certificate it signs with one [RFC 5929 §4.1]. It is SHA-256 for SHA-1.
 static HASHES: [(&[u8], &Algorithm); 4] = [(&SHA1, &SHA256), (&SHA256_HASH, &SHA256), (&SHA384_HASH, &SHA384), (&SHA512_HASH, &SHA512)];
 
 /// The channel binding `tls-server-end-point` of the TLS server whose
-/// certificate, as DER, is `certificate` [RFC 5929 §4.1]: its hash; none
-/// if its signature algorithm defines none, or it is not a certificate.
+/// certificate, as DER, is `certificate` [RFC 5929 §4.1], its hash. It is
+/// none if its signature algorithm defines none, or it is not a certificate.
 pub fn end_point(certificate: &[u8]) -> Option<Vec<u8>> {
     let (body, _) = expect(certificate, SEQUENCE)?;
     let (_, after) = expect(body, SEQUENCE)?;
@@ -106,9 +106,9 @@ fn identifier(der: &[u8]) -> Option<(&[u8], &[u8])> {
     expect(body, OID)
 }
 
-/// The hash binding a certificate signed by RSASSA-PSS of `parameters`:
-/// its hash function's, if its mask's MGF1 is of the same, so the
-/// signature uses a single hash function; none else [RFC 5929 §4.1].
+/// The hash binding a certificate signed by RSASSA-PSS of `parameters`. It
+/// is its hash function's, if its mask's MGF1 is of the same, so the
+/// signature uses a single hash function. Else it is none [RFC 5929 §4.1].
 fn pss(parameters: &[u8]) -> Option<&'static Algorithm> {
     let (mut fields, _) = expect(parameters, SEQUENCE)?;
     let mut hash: &[u8] = &SHA1;
@@ -159,9 +159,9 @@ mod tests {
         algorithm(&RSA_PSS, &tlv(SEQUENCE, &[hash, mask].concat()))
     }
 
-    /// Verifies: [DESIGN] RFC 5929 §4.1: a certificate signed with MD5 or
-    /// SHA-1, by RSA or ECDSA, is bound by SHA-256 of its whole DER; with
-    /// SHA-256, SHA-384 or SHA-512, by that hash.
+    /// Verifies: [DESIGN] RFC 5929 §4.1. A certificate signed with MD5 or
+    /// SHA-1, by RSA or ECDSA, is bound by SHA-256 of its whole DER. One
+    /// signed with SHA-256, SHA-384 or SHA-512 is bound by that hash.
     #[test]
     fn the_signature_hash_chooses_the_binding_hash() {
         let cases: [(&[u8], &'static Algorithm); 9] = [
@@ -183,9 +183,9 @@ mod tests {
         assert_eq!(end_point(&ecdsa).map(|h| h.len()), Some(48), "parameters absent, as ECDSA's are");
     }
 
-    /// Verifies: [DESIGN] RFC 5929 §4.1, RFC 4055 §3.1: RSASSA-PSS is bound
+    /// Verifies: [DESIGN] RFC 5929 §4.1, RFC 4055 §3.1. RSASSA-PSS is bound
     /// by its hash, SHA-256 for SHA-1 or the defaults, when its MGF1 is of
-    /// the same hash; of two hashes, or a mask not MGF1, it has no binding.
+    /// the same hash. Of two hashes, or a mask not MGF1, it has no binding.
     #[test]
     fn rsassa_pss_is_bound_by_its_one_hash() {
         let same = certificate(&pss_of(Some(&SHA384_HASH), Some(&SHA384_HASH)));
@@ -203,9 +203,9 @@ mod tests {
         assert_eq!(end_point(&certificate(&algorithm(&RSA_PSS, &[]))), None, "no parameters");
     }
 
-    /// Verifies: [DESIGN] RFC 5929 §4.1, RULES.md R-ERR-1: an algorithm of
-    /// no hash, as Ed25519 (1.3.101.112), or not known, has no binding;
-    /// nor has DER not of a certificate, never a panic.
+    /// Verifies: [DESIGN] RFC 5929 §4.1, RULES.md R-ERR-1. An algorithm of
+    /// no hash, as Ed25519 (1.3.101.112), or not known, has no binding.
+    /// Nor has DER not of a certificate, and it never panics.
     #[test]
     fn no_binding_without_one_known_hash() {
         assert_eq!(end_point(&certificate(&algorithm(&[0x2b, 0x65, 0x70], &[]))), None, "Ed25519");

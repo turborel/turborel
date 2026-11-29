@@ -3,8 +3,9 @@
 //! grouped query depends on it if the constraint is needed to know that
 //! the grouping columns determine a column its select list reads (SR4).
 //! A key, or the NOT NULL that makes a UNIQUE's columns one, is such a
-//! constraint (T301, §4.26.3). So do the views, table and domain
-//! constraints and assertions that contain one (SR5, SR7).
+//! constraint (T301, §4.26.3). The views, table and domain constraints and
+//! assertions that contain such a query specification depend on it too (SR5,
+//! SR7).
 //!
 //! Each is found as the triggers' are (`db/triggers/dependents.rs`), by
 //! binding it again once the constraint is gone. One that bound before
@@ -93,8 +94,8 @@ pub(in crate::db) fn depends(cause: Cause, dependent: Dependent, what: &str) -> 
         (Cause::Versioning, Dependent::View) => "§11.30 SR3a",
         (Cause::Versioning, Dependent::Check | Dependent::Domain) => "§11.30 SR3b",
         (Cause::Versioning, Dependent::Assertion) => "§11.30 SR3c",
-        (Cause::Versioning, Dependent::Routine) => "§11.30 SR3d",
-        (Cause::Versioning, Dependent::Trigger) => "§11.30 SR3e",
+        (Cause::Versioning, Dependent::Routine) => "§11.30 SR3d, SR3e",
+        (Cause::Versioning, Dependent::Trigger) => "§11.30 SR3f",
     };
     let on = match cause {
         Cause::Constraint => "depends on the constraint, so it is dropped only with CASCADE",
@@ -109,9 +110,9 @@ pub(in crate::db) fn depends(cause: Cause, dependent: Dependent, what: &str) -> 
 impl State {
     /// [§11.26 SR13a, SR13c, SR13e, GR1, GR3, GR4] What depends on a
     /// constraint of table `qn`, the constraint dropped already, the
-    /// definitions `before` it was: the CHECKs, domain constraints, views
-    /// and assertions that read `qn`, bound in `before` and bind no more,
-    /// dropped if `cascade`. What was taken away.
+    /// definitions `before` it was. These are the CHECKs, domain constraints,
+    /// views and assertions that read `qn`, bound in `before` and bind no
+    /// more. Each is dropped if `cascade`. Returns what was taken away.
     ///
     /// # Errors
     ///
@@ -121,9 +122,9 @@ impl State {
     }
 
     /// What depends on what `cause` names, dropped already, the
-    /// definitions `before` it was: the CHECKs, domain constraints, views
-    /// and assertions that read one of `tables`, bound in `before` and bind
-    /// no more, dropped if `cascade`. What was taken away.
+    /// definitions `before` it was. These are the CHECKs, domain constraints,
+    /// views and assertions that read one of `tables`, bound in `before` and
+    /// bind no more. Each is dropped if `cascade`. Returns what was taken away.
     ///
     /// # Errors
     ///

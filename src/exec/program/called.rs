@@ -1,7 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §16.1, §9.18] A CALL bound with the program it is
-//! in, of a function's body: each argument's value assigned to its
-//! parameter [GR4c], the procedure's program run over a frame of them, and
-//! each output parameter's value assigned to its target after [GR10b].
+//! in, of a function's body. Each argument's value is assigned to its
+//! parameter [GR4c], the procedure's program is run over a frame of them,
+//! and each output parameter's value is assigned to its target after
+//! [GR10b].
 
 use std::sync::Arc;
 
@@ -18,8 +19,9 @@ use crate::value::{Value, assign};
 ///
 /// # Errors
 ///
-/// An argument's, or its store assignment's; an exception of the
-/// procedure no handler of it handles; an output parameter's assignment's.
+/// An argument's, or its store assignment's, an exception of the
+/// procedure no handler of it handles, and an output parameter's
+/// assignment's.
 pub(super) fn call<H: Host>(host: &mut H, c: &Called, frame: &mut Params) -> Result<Completion> {
     let row = host.rows(&c.inputs, frame, Some(1))?.into_iter().next().unwrap_or_default();
     let mut values = Vec::with_capacity(c.program.base.saturating_add(c.program.variables.len()));

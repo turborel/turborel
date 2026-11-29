@@ -1,4 +1,4 @@
-//! Tests of row pattern recognition: which match is preferred, and the
+//! Tests of row pattern recognition. They check which match is preferred, and the
 //! limits of a search.
 
 mod brute;
@@ -36,9 +36,9 @@ fn letter(m: &Mapped) -> char {
     if m.excluded { c.to_ascii_lowercase() } else { c }
 }
 
-/// The match of `p` in `rows`, each the letters of the variables that hold
-/// there, beginning at `start` with `first` the first row: its letters,
-/// lowercase if excluded.
+/// The match of `p` in `rows`, each row the letters of the variables that
+/// hold there, beginning at `start` with `first` the first row. It is
+/// given as its letters, lowercase if excluded.
 fn find_at(p: &Pattern, rows: &[&str], (first, start): (usize, usize)) -> Option<String> {
     let mut holds = |v: usize, path: &[Mapped]| Ok(rows[start.saturating_add(path.len()).saturating_sub(1)].contains(name(v)));
     let found = Program::new(p).unwrap().find((first, start, rows.len()), &mut holds).unwrap();
@@ -49,8 +49,8 @@ fn find(p: &Pattern, rows: &[&str]) -> Option<String> {
     find_at(p, rows, (0, 0))
 }
 
-/// The strings of `p` in the order tried: `p` is followed by `D`, which
-/// never holds, every other variable holding, and each path `D` is tried
+/// The strings of `p` in the order tried. `p` is followed by `D`, which
+/// never holds, and every other variable holds. Each path `D` is tried
 /// after is kept. `rows` must exceed the longest string.
 fn tried(p: &Pattern, rows: usize) -> Vec<String> {
     let seen = RefCell::new(Vec::new());

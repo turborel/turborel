@@ -1,5 +1,5 @@
-//! The mutations of the hypothetical set functions (RULES.md R-TEST-9):
-//! peers counted as before, the keys' directions ignored, CUME_DIST
+//! The mutations of the hypothetical set functions (RULES.md R-TEST-9)
+//! cover peers counted as before, the keys' directions ignored, CUME_DIST
 //! without the hypothetical row, DENSE_RANK not distinct, PERCENT_RANK of
 //! no rows 1, the values aggregated, the collation ignored, and SR8c's
 //! window taken.

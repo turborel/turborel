@@ -1,7 +1,8 @@
 //! The mutations of a morsel's runs of one key handed on an entry each
-//! (RULES.md R-TEST-9, D1325): what the morsels' tables tell of their
-//! lookups, which batches are held by their runs, how an entry's first
-//! row is numbered, and the states an entry is given of its run's rows.
+//! (RULES.md R-TEST-9, D1325) cover what the morsels' tables tell of
+//! their lookups, which batches are held by their runs, how an entry's
+//! first row is numbered, and the states an entry is given of its run's
+//! rows.
 
 use super::super::{Mutation, Package};
 

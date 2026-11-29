@@ -1,9 +1,9 @@
-//! \[DESIGN\] A path search's resource limits [GS §20]: the longest path,
-//! the most paths of a partition and the most states, each failing the
-//! search with GRF-0061 or, ON LIMIT TRUNCATE, ending it with a warning
-//! [GS §15 notes]; the memory it holds, a work area's and past it the
-//! memory budget's (RULES.md D38); and its cancellation, looked at as
-//! each state is expanded (RULES.md D44).
+//! \[DESIGN\] A path search's resource limits [GS §20]. They are the
+//! longest path, the most paths of a partition and the most states. Each
+//! fails the search with GRF-0061 or, ON LIMIT TRUNCATE, ends it with a
+//! warning [GS §15 notes]. The file also meters the memory a search holds,
+//! a work area's and past it the memory budget's (RULES.md D38), and its
+//! cancellation, looked at as each state is expanded (RULES.md D44).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,16 +13,17 @@ use crate::memory::{MemoryBudget, Reservation};
 use crate::sync::lock_builtin;
 use crate::txn::Stop;
 
-/// \[GS §22\] GRF-0061's SQLSTATE: class 54, an implementation-defined
-/// class [ISO/IEC 9075-2:2023 §24.1], subclass its number.
+/// \[GS §22\] GRF-0061's SQLSTATE. Its class 54 is an
+/// implementation-defined class [ISO/IEC 9075-2:2023 §24.1], and its
+/// subclass is the GRF number.
 pub const LIMIT_STATE: &str = "54061";
 
 /// \[GS §20\] The SQLSTATE of the warning a search ended ON LIMIT
-/// TRUNCATE raises: a warning of an implementation-defined subclass
-/// [ISO/IEC 9075-2:2023 §24.1], subclass GRF-0061's number.
+/// TRUNCATE raises. It is a warning of an implementation-defined subclass
+/// [ISO/IEC 9075-2:2023 §24.1], and the subclass is GRF-0061's number.
 pub const TRUNCATED_STATE: &str = "01W61";
 
-/// \[GS §22\] GRF-0034's SQLSTATE: a data exception of an
+/// \[GS §22\] GRF-0034's SQLSTATE, a data exception of an
 /// implementation-defined subclass [ISO/IEC 9075-2:2023 §24.1].
 pub const COST_STATE: &str = "22W34";
 
@@ -43,19 +44,19 @@ pub enum OnLimit {
 /// \[GS §20\] A path search's limits, none if not set.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Limits {
-    /// MAX_PATH_LENGTH: the most edges of a path.
+    /// MAX_PATH_LENGTH, the most edges of a path.
     pub max_path_length: Option<usize>,
-    /// MAX_PATHS_PER_PARTITION: the most paths of one (start, end) pair.
+    /// MAX_PATHS_PER_PARTITION, the most paths of one (start, end) pair.
     pub max_paths_per_partition: Option<usize>,
-    /// MAX_SEARCH_STATES: the most states the search makes.
+    /// MAX_SEARCH_STATES, the most states the search makes.
     pub max_search_states: Option<usize>,
     /// What a limit reached does.
     pub on_limit: OnLimit,
 }
 
-/// \[DESIGN\] The memory a search may hold: `work` bytes, and past them
-/// what it reserves of `budget`, refused (SQLCODE -918) past its limit or
-/// without one.
+/// \[DESIGN\] The memory a search may hold. It is `work` bytes, and past
+/// them what it reserves of `budget`. A reservation is refused (SQLCODE
+/// -918) past the budget's limit or without a budget.
 #[derive(Clone, Debug)]
 pub struct Area {
     /// The bytes it holds without reserving, `settings::held_bytes`.
@@ -76,13 +77,13 @@ fn limit_error(name: &str, limit: usize) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[GS §20] GRF-0061: the path search passed {name}, {limit}")).with_state(state)
 }
 
-/// \[GS §7.2\] GRF-0034: a cost not a non-negative number.
+/// \[GS §7.2\] GRF-0034, of a cost that is not a non-negative number.
 pub(super) fn cost_error(cost: f64) -> SqlError {
     let state = SqlState::parse(COST_STATE).unwrap_or_else(|| SqlState::of(Code::Data));
     SqlError::new(Code::Data, format!("[GS §7.2] GRF-0034: the cost of an edge, {cost}, is not a non-negative number")).with_state(state)
 }
 
-/// What the parts of one search have used together: they may run on
+/// What the parts of one search have used together. They may run on
 /// several threads.
 #[derive(Default)]
 struct Used {
@@ -131,8 +132,8 @@ impl Meter {
         self.stop.as_ref().map_or(Ok(()), |stop| stop.check())
     }
 
-    /// A limit `name` of `limit` is reached: an error, or the search
-    /// truncated, false.
+    /// A limit `name` of `limit` is reached. It is an error ON LIMIT ERROR.
+    /// ON LIMIT TRUNCATE it marks the search truncated and gives false.
     fn reached(&self, name: &str, limit: usize) -> Result<bool> {
         match self.limits.on_limit {
             OnLimit::Error => Err(limit_error(name, limit)),
@@ -143,7 +144,7 @@ impl Meter {
         }
     }
 
-    /// Counts a new state of `bytes`: whether the search goes on.
+    /// Counts a new state of `bytes`, and says whether the search goes on.
     ///
     /// # Errors
     ///

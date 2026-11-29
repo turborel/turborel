@@ -1,4 +1,4 @@
-//! XML indexes read for queries of several predicates (RULES.md D106): a
+//! XML indexes read for queries of several predicates (RULES.md D106). A
 //! predicate of any step, several of one, conjuncts of `and`, and queries
 //! joined by AND, each a filter whose lookup's rows the index's rows are
 //! among, the rows of each lookup intersected; a predicate that may raise
@@ -21,7 +21,7 @@ const ROWS: usize = 300;
 /// The names of the items, by row.
 const NAMES: [&str; 3] = ["pen", "ink", "cap"];
 
-/// The document of row `k`: an order of a customer of a tier, and two
+/// The document of row `k`, an order of a customer of a tier, and two
 /// items, each of a price, a name and a quantity; a gift in every
 /// twentieth's first item, from the fourth, after its quantity, but before
 /// its name in every fortieth's, from the twenty-fourth.
@@ -36,7 +36,7 @@ fn document(k: usize) -> String {
     format!("<order id=\"{k}\"><customer tier=\"{tier}\"/>{}{}</order>", item(0), item(1))
 }
 
-/// Schema A: table T (K INTEGER, X XML(DOCUMENT)) of `ROWS` rows.
+/// Schema A holds table T (K INTEGER, X XML(DOCUMENT)) of `ROWS` rows.
 fn database() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML(DOCUMENT))").unwrap();
@@ -92,9 +92,9 @@ const CONDITIONS: [(&str, &str, bool); 10] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §8.4, §6.18]
-/// [XQuery §3.2.2, §3.6] RULES.md D34, D106: of each XML index method,
+/// [XQuery §3.2.2, §3.6] RULES.md D34, D106. Of each XML index method,
 /// every condition of several predicates gives the rows a full read
-/// gives: its lookups' rows are fetched and checked, or the primary
+/// gives. Its lookups' rows are fetched and checked, or the primary
 /// answers it.
 #[test]
 fn each_index_gives_the_rows_of_a_full_read() {
@@ -114,7 +114,7 @@ fn each_index_gives_the_rows_of_a_full_read() {
 }
 
 /// Verifies: [EXTENSION] [XQuery §3.2.2] [Pal et al. §3.1.2, §3.3]
-/// RULES.md D34, D106: EXPLAIN shows the index read for each condition,
+/// RULES.md D34, D106. EXPLAIN shows the index read for each condition,
 /// its predicates as filters of their steps, queries joined by AND both;
 /// XML_PRIMARY answers each whose every comparison is with a string and
 /// every filter's anchor is fixed, the condition no filter's, and checks
@@ -149,7 +149,7 @@ fn explain_shows_each_shape_read() {
     }
 }
 
-/// Verifies: [EXTENSION] [XQuery §3.5.2] RULES.md D15, D106: a predicate
+/// Verifies: [EXTENSION] [XQuery §3.5.2] RULES.md D15, D106. A predicate
 /// of a step before the last compared with a number fails the query of a
 /// value it cannot cast, err:FORG0001, with each method's index as with a
 /// full read, the lookup of that predicate giving the row though no other
@@ -199,7 +199,7 @@ const AXES: [(&str, &str, bool); 12] = [
 ];
 
 /// Verifies: [EXTENSION] [XQuery §3.2.1.1] [Pal et al. §2.2, §3.1.2]
-/// RULES.md D34, D106: of each XML index method, every condition of steps
+/// RULES.md D34, D106. Of each XML index method, every condition of steps
 /// of the self, parent, ancestor, following and preceding axes, and of a
 /// kind test, gives the rows a full read gives, the index read for it,
 /// EXPLAIN showing its query; XML_PRIMARY answers those the path, its

@@ -1,6 +1,6 @@
 //! The mutations of a row's second writer waiting (RULES.md R-TEST-9, D28,
-//! D29): the wait, the deadlock refusal, the re-check of the version the
-//! first committed, and the served default; a procedure's statement
+//! D29) cover the wait, the deadlock refusal, the re-check of the version
+//! the first committed, and the served default; a procedure's statement
 //! reading at a snapshot of its own (D454); a row's waiters handed to its
 //! next writer (D743); and of signals (D27), a waiter counted and a notify
 //! made while one waits.
@@ -92,7 +92,7 @@ pub const WAITS: [Mutation; 18] = [
     Mutation {
         name: "signal-uncounted",
         package: Package::Core,
-        breaks: "signals: a waiter is not counted, so a notify skips it and it waits for nothing",
+        breaks: "a waiter on a signal is not counted, so a notify skips it and it waits for nothing",
         file: "src/sync/signal.rs",
         original: "        waiting.fetch_add(1, Ordering::SeqCst);",
         replacement: "        waiting.fetch_add(0, Ordering::SeqCst);",
@@ -102,7 +102,7 @@ pub const WAITS: [Mutation; 18] = [
     Mutation {
         name: "signal-notify-skipped",
         package: Package::Core,
-        breaks: "signals: a notify of all is skipped while threads wait, so none wakes",
+        breaks: "a signal's notify of all is skipped while threads wait, so none wakes",
         file: "src/sync/signal.rs",
         original: "        if self.waiting.load(Ordering::SeqCst) > 0 {\n            self.condvar.notify_all();",
         replacement: "        if self.waiting.load(Ordering::SeqCst) == 0 {\n            self.condvar.notify_all();",
@@ -179,7 +179,7 @@ pub const WAITS: [Mutation; 18] = [
         integration: &[],
         unit: &[
             "txn::row_waits::tests::a_claim_holds_back_only_others",
-            "txn::row_waits::tests::a_newcomer_never_overtakes_a_rows_first_waiter",
+            "txn::row_waits::tests::a_newcomer_takes_a_row_its_first_waiter_has_not_written",
         ],
     },
     Mutation {

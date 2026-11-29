@@ -1,24 +1,25 @@
 //! \[EXTENSION\] The `<XML Schema document>` of CREATE XML SCHEMA [ISO/IEC
-//! 9075-14:2006 draft §4.2.6] (RULES.md D106): a `<value expression>` of a
-//! character string, a binary string or an XML type, evaluated once, as a
-//! row of no table is, so its subqueries run and its parameters are read.
+//! 9075-14:2006 draft §4.2.6] (RULES.md D106). It is a `<value expression>`
+//! of a character string, a binary string or an XML type. It is evaluated
+//! once, as a row of no table is, so its subqueries run and its parameters
+//! are read.
 //!
 //! The statement is then made, and logged, as its text with the document
-//! written in as a literal: replay, and recovery, read that text alone,
-//! with nothing evaluated again. A character string is the document as
-//! written; a binary string is parsed as XMLPARSE DOCUMENT parses one
-//! [§10.16], and an XML value must be a document [§10.15 GR3], each then
-//! written as its serialization.
+//! written in as a literal. Replay and recovery read that text alone, with
+//! nothing evaluated again. A character string is the document as written.
+//! A binary string is parsed as XMLPARSE DOCUMENT parses one \[§10.16\],
+//! and an XML value must be a document \[§10.15 GR3\]. Each of those is
+//! then written as its serialization.
 //!
-//! \[DESIGN\] RULES.md D106: every document is written as a binary string
-//! literal of its text's UTF-8 octets, which the definition reads back as
-//! the same text, octet for octet (`definitions/xml_schemas.rs`). A
-//! character string literal cannot hold every document, as a `<newline>`
-//! is no `<character>` of one [X3.135-1986 §5.1 SR1]; one form for all is
-//! the simplest that holds each. The octets are the text's, not a binary
-//! string document's, so they are not parsed as one is, by the encoding
-//! the document declares: a character string keeps the declaration it was
-//! written with, which may name another encoding than UTF-8.
+//! \[DESIGN\] Every document is written as a binary string literal of its
+//! text's UTF-8 octets (RULES.md D106). The definition reads it back as the
+//! same text, octet for octet (`definitions/xml_schemas.rs`). A character
+//! string literal cannot hold every document, as a `<newline>` is no
+//! `<character>` of one \[X3.135-1986 §5.1 SR1\]. One form for all is the
+//! simplest that holds each. The octets are the text's, not a binary string
+//! document's, so they are not parsed by the encoding the document
+//! declares. A character string keeps the declaration it was written with,
+//! which may name another encoding than UTF-8.
 
 use super::super::super::compiled::plan;
 use super::super::super::{Completion, Session, State, StatementContext};
@@ -33,23 +34,25 @@ use crate::value::lob::{LobKind, MAX_LOB_LENGTH};
 use crate::value::{Binary, CharUnits, DataType, Value};
 use crate::xml::{Parameters, Syntax, Version, Whitespace, serialize};
 
-/// [Serialization §5.1.2] The encoding a serialized document declares:
-/// it is kept as a character string.
+/// [Serialization §5.1.2] The encoding a serialized document declares. It
+/// is kept as a character string.
 const UTF8: &str = "UTF-8";
 
 /// \[EXTENSION\] [ISO/IEC 9075:1992 §17.6 GR4] The type a `?` written
-/// alone as the document takes: CHARACTER LARGE OBJECT of the greatest
-/// length, as a document is text of any length.
+/// alone as the document takes. It is CHARACTER LARGE OBJECT of the
+/// greatest length, as a document is text of any length.
 const DOCUMENT_PARAMETER: DataType = DataType::Lob { kind: LobKind::Character, length: MAX_LOB_LENGTH, units: CharUnits::Characters };
 
 impl Session {
     /// Schema statement `statement`, written `text`, in `cx`, of
-    /// parameters `params`: CREATE XML SCHEMA as `xml_schema_statement`
-    /// makes it, any other as it is written.
+    /// parameters `params`. CREATE XML SCHEMA is made as
+    /// `xml_schema_statement` makes it, and an extension statement as
+    /// `extension_statement` does. Any other is made as it is written.
     ///
     /// # Errors
     ///
-    /// As `xml_schema_statement`, or the statement's own.
+    /// As `xml_schema_statement` or `extension_statement`, or the
+    /// statement's own.
     pub(in crate::db) fn schema_statement_in(
         &self,
         cx: StatementContext<'_>,
@@ -65,16 +68,17 @@ impl Session {
         self.schema_statement(cx.st, cx.tx, statement, text)
     }
 
-    /// \[EXTENSION\] CREATE XML SCHEMA `x` in `cx`, of parameters
-    /// `params`: its document evaluated, then the statement, the document
-    /// written in, made and logged as its text.
+    /// \[EXTENSION\] CREATE XML SCHEMA `x` in `cx`, of parameters `params`.
+    /// Its document is evaluated. Then the statement, with the document
+    /// written in, is made and logged as its text.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the document is of a type other than a character
-    /// string, a binary string or XML; SQLSTATE 2200L if it is the null
-    /// value or an XML value that is no document; 2200M if a binary
-    /// string is no document; the evaluation's own; as the definition's.
+    /// string, a binary string or XML. SQLSTATE 2200L if it is the null
+    /// value or an XML value that is no document. SQLSTATE 2200M if a
+    /// binary string is no document. The evaluation's own, and the
+    /// definition's.
     fn xml_schema_statement(&self, cx: StatementContext<'_>, x: &XmlSchemaDefinition, params: &Params) -> Result<Completion> {
         let at = x.name.at;
         let value = self.document_value(cx, &x.document, params)?;
@@ -89,9 +93,9 @@ impl Session {
         self.schema_statement(cx.st, cx.tx, &SchemaStatement::XmlSchema(Box::new(definition)), &text)
     }
 
-    /// The document `document` bound in `st`, of parameters `params`, as a
-    /// statement prepared is, so each `?` takes its type: one written alone
-    /// `DOCUMENT_PARAMETER`.
+    /// Binds the document `document` in `st`, of parameters `params`, as a
+    /// statement prepared is, so each `?` takes its type. One written alone
+    /// takes `DOCUMENT_PARAMETER`.
     ///
     /// # Errors
     ///
@@ -103,13 +107,13 @@ impl Session {
         self.bound(st, params, |b| binder::bind_value(b, document)).map(drop)
     }
 
-    /// The value of `document`, in `cx`, of parameters `params`: of a `?`
-    /// written alone, its value as `DOCUMENT_PARAMETER`.
+    /// The value of `document`, in `cx`, of parameters `params`. A `?`
+    /// written alone gives its value as `DOCUMENT_PARAMETER`.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if it is of a type other than a character string, a
-    /// binary string or XML; as its binding and evaluation.
+    /// binary string or XML. Its binding's and evaluation's own.
     fn document_value(&self, cx: StatementContext<'_>, document: &ValueExpression, params: &Params) -> Result<Value> {
         if let ValueExpression::Value(v @ ValueSpecification::Dynamic { .. }) = document {
             return Ok(self.value_in(cx.st, v, params, Some(ParameterType::Of(DOCUMENT_PARAMETER)))?.0);
@@ -128,16 +132,16 @@ impl Session {
     }
 }
 
-/// The text of the schema document `value`: a character string as it is,
-/// a large object too; a binary string parsed as a document and an XML
-/// document, serialized as XML 1.1, which writes every document either
-/// version reads, with its declaration.
+/// The text of the schema document `value`. A character string, large
+/// object or not, is taken as it is. A binary string is parsed as a
+/// document. That and an XML document are serialized as XML 1.1, with the
+/// declaration. XML 1.1 writes every document either version reads.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2200L if it is the null value, or an XML value that is no
-/// document; 2200M if a binary string is no document; SQLCODE -900 if a
-/// character string is longer than XMLPARSE reads.
+/// document. SQLSTATE 2200M if a binary string is no document. SQLCODE
+/// -900 if a character string is longer than XMLPARSE reads.
 fn document_text(value: &Value) -> Result<String> {
     let not_a_document = |what: &str| {
         let msg = format!("[EXTENSION] [ISO/IEC 9075-14:2006 draft §10.15 GR3] an XML Schema document is an XML document, not {what}");
@@ -159,14 +163,14 @@ fn document_text(value: &Value) -> Result<String> {
     serialize(&sequence, &Parameters { version: Version::V11, declaration: true, encoding: UTF8, undeclare: true })
 }
 
-/// Whether `v` is a character large object, a character string.
+/// Whether `v` is a character large object.
 fn is_text(v: &Value) -> bool {
     let Value::Lob(l) = v else { return false };
     l.kind() == LobKind::Character
 }
 
-/// The document `text` as a literal, and as written in a statement: a
-/// binary string literal of its UTF-8 octets, whatever it holds.
+/// The document `text` as a literal, and as written in a statement. Both
+/// are a binary string literal of its UTF-8 octets, whatever it holds.
 fn written(text: String) -> (Literal, String) {
     let octets = Binary::new(text.into_bytes());
     let logged = Value::Binary(octets.clone()).to_literal();

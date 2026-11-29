@@ -1,24 +1,26 @@
 //! \[DESIGN\] The INMEMORY NEIGHBOR GRAPH of the vector design document
-//! §10.1: HNSW's layers (Malkov and Yashunin, §4) held as flat arrays, a
-//! node a dense `u32`. Layer 0's lists sit in one array of fixed slots,
-//! M0 ids and a degree each, so a hop reads one contiguous run; the upper
-//! layers, held by few nodes, sit in blocks of M ids a layer, found by
-//! each node's first block. A node's vector is its full `f32`s, or a code
-//! once the index's quantizer is trained. Beside it is the squared norm
-//! of the vector a search reads, its code's decoded if it keeps a code,
-//! so a metric measured by norms sums only `q·v` a hop.
+//! (§10.1, §10.2). HNSW's layers (Malkov and Yashunin, §4) are held as
+//! flat arrays, and a node is a dense `u32`. Layer 0's lists sit in one
+//! array of fixed slots, each M0 ids and a degree, so a hop reads one
+//! contiguous run. The upper layers are held by few nodes. They sit in
+//! blocks of M ids a layer, found by each node's first block. A node's
+//! vector is its full `f32`s, or a code once the index's quantizer is
+//! trained. Beside it is the squared norm of the vector a search reads,
+//! its code's decoded if it keeps a code. A metric measured by norms so
+//! sums only `q·v` a hop.
 //!
-//! A node is an entry, a (vector, row) pair, counted: inserted again it
-//! counts one more, removed one less, and at none it is a tombstone, still
-//! a waypoint of searches but never a result, until maintenance unlinks it.
+//! A node is an entry, a (vector, row) pair, and it is counted. Inserted
+//! again it counts one more, and removed it counts one less. At none it is
+//! a tombstone. A tombstone is still a waypoint of searches but never a
+//! result, until maintenance unlinks it.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::measure::Codec;
+use crate::hash::xxhash::Xxh3Map;
 use crate::vector::kernels::squared_norm;
 
-/// No node: an empty graph's entry, a node with no upper layers.
+/// No node, as an empty graph's entry or a node with no upper layers.
 pub const NONE: u32 = u32::MAX;
 
 /// A node's place in the per-node arrays.
@@ -46,9 +48,9 @@ pub enum Store {
 pub struct Graph {
     /// The dimensions of each vector.
     pub dims: usize,
-    /// M: the most neighbours a node keeps on an upper layer.
+    /// M, the most neighbours a node keeps on an upper layer.
     pub m: usize,
-    /// M0: the most it keeps on layer 0.
+    /// M0, the most it keeps on layer 0.
     pub m0: usize,
     /// The nodes' vectors.
     pub store: Store,
@@ -62,9 +64,9 @@ pub struct Graph {
     pub levels: Vec<u8>,
     /// Each node's vector hash (`random::vector_hash`).
     pub hashes: Vec<u64>,
-    /// Layer 0's lists: per node, its degree then M0 ids.
+    /// Layer 0's lists, per node its degree and then M0 ids.
     links0: Vec<u32>,
-    /// The upper layers' lists: blocks of a degree then M ids.
+    /// The upper layers' lists, blocks of a degree and then M ids.
     upper: Vec<u32>,
     /// Each node's first block in `upper`, or `NONE`.
     upper_at: Vec<u32>,
@@ -77,19 +79,19 @@ pub struct Graph {
     /// The top layer.
     pub top: u8,
     /// The first node of each vector hash.
-    by_hash: HashMap<u64, u32>,
+    by_hash: Xxh3Map<u64, u32>,
     /// The next node of the same hash, or `NONE`.
     same: Vec<u32>,
     /// Nodes with a count.
     pub live: usize,
     /// Tombstones.
     pub dead: usize,
-    /// \[DESIGN\] Its epoch: a graph maintenance swaps in, its nodes
-    /// renumbered or its store coded, has the next, so a search or change
-    /// read in an older one starts again (`view`).
+    /// \[DESIGN\] Its epoch. A graph that maintenance swaps in, its nodes
+    /// renumbered or its store coded, has the next one. So a search or a
+    /// change read in an older epoch starts again (`view`).
     pub epoch: u64,
-    /// Its changes: maintenance, working on a copy, swaps it in only if
-    /// none came meanwhile.
+    /// Its count of changes. Maintenance works on a copy and swaps it in
+    /// only if no change came meanwhile.
     pub changes: u64,
 }
 
@@ -112,7 +114,7 @@ impl Graph {
             incoming: Vec::new(),
             entry: NONE,
             top: 0,
-            by_hash: HashMap::new(),
+            by_hash: Xxh3Map::default(),
             same: Vec::new(),
             live: 0,
             dead: 0,
@@ -121,7 +123,8 @@ impl Graph {
         }
     }
 
-    /// The most neighbours a node keeps on `level`: M0 on layer 0, else M.
+    /// The most neighbours a node keeps on `level`, M0 on layer 0 and M
+    /// above.
     pub fn most(&self, level: u8) -> usize {
         if level == 0 { self.m0 } else { self.m }
     }
@@ -150,7 +153,7 @@ impl Graph {
         vector.saturating_add(lists.saturating_mul(ID_BYTES)).saturating_add(NODE_OVERHEAD)
     }
 
-    /// Node `id`'s vector: its own floats, or its code decoded into `buf`.
+    /// Node `id`'s vector, as its own floats or its code decoded into `buf`.
     #[inline]
     pub fn vector<'a>(&'a self, id: u32, buf: &'a mut [f32]) -> &'a [f32] {
         let at = slot(id);
@@ -259,17 +262,17 @@ impl Graph {
         self.incoming.get(slot(id)).copied().unwrap_or(0)
     }
 
-    /// \[DESIGN\] Keeps every node's last incoming edge on layer 0 when
-    /// node `e`'s list `before` is chosen again as `ids`, nearest first,
-    /// with `new` a candidate it did not hold (RULES.md D97). A candidate
-    /// let go of that no other list leads to, a tombstone too unless
-    /// `live_only`, stays, `new` first, in place of the farthest
-    /// candidate chosen that another list leads to. An edge from one of
-    /// the candidate's own neighbours leads from its own reach alone, so
-    /// it does not count, else a pair could be cut off together. Whether
-    /// `ids` changed, and the candidates no place was left for, which the
-    /// caller links from elsewhere. Upper layers lead down to layer 0,
-    /// which holds every node, so their lists are not held.
+    /// \[DESIGN\] Keeps every node's last incoming edge on layer 0 (RULES.md
+    /// D97). Node `e`'s list `before` is chosen again as `ids`, nearest
+    /// first, and `new` is a candidate it did not hold. A candidate let go
+    /// of that no other list leads to stays in place of the farthest
+    /// candidate chosen that another list leads to. `new` is weighed first.
+    /// A tombstone stays too, unless `live_only`. An edge from one of the
+    /// candidate's own neighbours does not count, as it leads only from the
+    /// candidate's own reach, and a pair could be cut off together. Gives
+    /// whether `ids` changed, and the candidates no place was left for,
+    /// which the caller links from elsewhere. Upper layers lead down to
+    /// layer 0, which holds every node, so their lists are not held.
     pub fn shelter(
         &self,
         (e, level, new): (u32, u8, Option<u32>),
@@ -333,8 +336,8 @@ impl Graph {
         }
     }
 
-    /// Adds `new` to node `id`'s neighbours on `level`, if it has room:
-    /// whether it had.
+    /// Adds `new` to node `id`'s neighbours on `level`, if it has room.
+    /// Gives whether it had.
     pub fn push_link(&mut self, id: u32, level: u8, new: u32) -> bool {
         let Some((up, start, width)) = self.span(id, level) else { return false };
         let Graph { upper, links0, incoming, .. } = self;
@@ -355,7 +358,7 @@ impl Graph {
     }
 
     /// Adds a node of `row`, its vector `vector` of hash `hash`, counted
-    /// `count`, up to layer `level`, with no neighbours yet: its id.
+    /// `count`, up to layer `level`, with no neighbours yet. Gives its id.
     pub fn push(&mut self, (row, hash, count): (u64, u64, u32), level: u8, vector: &[f32]) -> u32 {
         let id = u32::try_from(self.rows.len()).unwrap_or(NONE);
         match &mut self.store {
@@ -382,7 +385,8 @@ impl Graph {
         id
     }
 
-    /// A buffer `vector` decodes a code into: none if it keeps no codes.
+    /// A buffer that `vector` decodes a code into, empty if it keeps no
+    /// codes.
     fn decode_buffer(&self) -> Vec<f32> {
         if self.code_bytes().is_some() { vec![0.0_f32; self.dims] } else { Vec::new() }
     }
@@ -427,8 +431,8 @@ impl Graph {
         })
     }
 
-    /// Whether node `id` holds `vector`: exactly, for full vectors; by
-    /// its hash alone, for codes, whose vectors are not kept.
+    /// Whether node `id` holds `vector`. Full vectors are compared exactly.
+    /// Codes are matched by the hash alone, as their vectors are not kept.
     pub fn holds(&self, id: u32, vector: &[f32]) -> bool {
         match &self.store {
             Store::Full(_) => {
@@ -444,7 +448,7 @@ impl Graph {
         self.of_hash(hash).find(|id| self.rows.get(slot(*id)) == Some(&row) && self.holds(*id, vector))
     }
 
-    /// Changes node `id`'s count by one: up if `up`, else down.
+    /// Changes node `id`'s count by one, up if `up` and else down.
     pub fn count(&mut self, id: u32, up: bool) -> Option<()> {
         let count = self.counts.get_mut(slot(id))?;
         let before = *count;
@@ -467,9 +471,10 @@ impl Graph {
     }
 }
 
-/// \[DESIGN\] The bits of a list's first word holding its degree, enough
-/// for M0 = 2 * MAX_M; above them, how many of its first neighbours the
-/// heuristic kept, plus one, or 0 if not known (`insert::choose`).
+/// \[DESIGN\] The bits of a list's first word that hold its degree, enough
+/// for M0 = 2 * MAX_M. The bits above them hold how many of its first
+/// neighbours the heuristic kept, plus one, or 0 if not known
+/// (`insert::choose`).
 const DEGREE_BITS: u32 = 16;
 /// The degree's bits.
 const DEGREE_MASK: u32 = (1 << DEGREE_BITS) - 1;
@@ -492,7 +497,7 @@ fn degree_of(word: u32) -> usize {
 pub const F32_BYTES: usize = 4;
 /// The bytes of a node id.
 const ID_BYTES: usize = 4;
-/// \[DESIGN\] A node's bytes besides its vector and lists: row, count,
-/// layer, hash, upper block, hash chain, incoming count, and the hash
-/// map's share.
+/// \[DESIGN\] A node's bytes besides its vector and lists. They are its
+/// row, count, layer, hash, upper block, hash chain and incoming count, and
+/// its share of the hash map.
 const NODE_OVERHEAD: usize = 52;

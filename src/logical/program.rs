@@ -1,23 +1,24 @@
 //! [ISO/IEC 9075-4:2006 draft §11.2, Clause 14] An SQL control statement,
-//! bound: a program of steps over a frame of values (RULES.md D76).
+//! bound. It is a program of steps over a frame of values (RULES.md D76).
 //!
-//! The frame is a routine's or triggered action's dynamic values: its
-//! parameters, or its transition variables, then each SQL variable of its
-//! compound statements, each in a slot of its own, laid out as the
+//! The frame is a routine's or triggered action's dynamic values. These
+//! are its parameters, or its transition variables, then each SQL variable
+//! of its compound statements, each in a slot of its own, laid out as the
 //! program is bound. A value, a condition or a query of the program is a
-//! leaf: bound once, as a function's `<return statement>` is (RULES.md
-//! D73), a subquery whose outer references are slots of the frame, each
-//! filled with the slot's value as the leaf is evaluated. A statement the
-//! session runs, an INSERT, UPDATE, DELETE, MERGE, CALL, GET DIAGNOSTICS,
-//! positioned change or cursor statement, keeps its syntax, and the scope
-//! of the variables and cursors it sees, bound as it runs.
+//! leaf. It is bound once, as a function's `<return statement>` is
+//! (RULES.md D73), as a subquery whose outer references are slots of the
+//! frame, each filled with the slot's value as the leaf is evaluated. A
+//! statement the session runs keeps its syntax, and the scope of the
+//! variables and cursors it sees, and is bound as it runs. Such statements
+//! are INSERT, UPDATE, DELETE, MERGE, CALL, GET DIAGNOSTICS, positioned
+//! changes and cursor statements.
 //!
 //! In the body of a function, which runs where no SQL-session may run its
-//! statements, a CALL is bound with the program, the procedure's body a
-//! program of its own (`Called`).
+//! statements, a CALL is bound with the program, and the procedure's body
+//! is a program of its own (`Called`).
 //!
 //! Labels are numbered as they are bound, so LEAVE and ITERATE name the
-//! statement they leave or iterate by its number; conditions are their
+//! statement they leave or iterate by its number. Conditions are their
 //! SQLSTATE values, or the names of those declared with none [§14.3].
 
 use std::sync::Arc;
@@ -32,8 +33,8 @@ use crate::value::DataType;
 /// \[DESIGN\] A bound SQL control statement.
 #[derive(Debug, Clone)]
 pub(crate) struct Program {
-    /// How many slots of the frame come before the variables': the
-    /// routine's parameters, or the action's transition variables.
+    /// How many slots of the frame come before the variables'. They hold
+    /// the routine's parameters, or the action's transition variables.
     pub(crate) base: usize,
     /// The declared type of each variable's slot, the first after `base`.
     pub(crate) variables: Vec<DataType>,
@@ -42,7 +43,7 @@ pub(crate) struct Program {
     /// Its statement.
     pub(crate) body: Step,
     /// The scope of the routine or triggered action it is the body of, of
-    /// no variables: what its frame's first slots are.
+    /// no variables. It says what its frame's first slots are.
     pub(crate) scope: Arc<RoutineScope>,
     /// \[DESIGN\] Where each of its steps begins in the text it was read
     /// from, in the order `Step::steps` walks them from its body, the body
@@ -54,8 +55,8 @@ pub(crate) struct Program {
 }
 
 /// A value, condition or query of a program, bound as a subquery of the
-/// frame: of a value, one row of one column; of a condition, one row of
-/// its truth value; of a query, its rows.
+/// frame. A value is one row of one column, a condition one row of its
+/// truth value, and a query its rows.
 #[derive(Debug, Clone)]
 pub(crate) struct Leaf {
     /// The subquery, whose outer expressions are over the frame.
@@ -64,18 +65,18 @@ pub(crate) struct Leaf {
     pub(crate) at: usize,
 }
 
-/// One step of a program: an `<SQL procedure statement>`, or a part of one.
+/// One step of a program, an `<SQL procedure statement>` or a part of one.
 #[derive(Debug, Clone)]
 pub(crate) enum Step {
     /// [§14.1] A `<compound statement>`.
     Block(Box<Block>),
     /// [§14.5] An `<assignment statement>`.
     Assign(Box<Assign>),
-    /// [§14.7] An `<if statement>`: each condition and its steps, the
-    /// first true one's taken, else ELSE's.
+    /// [§14.7] An `<if statement>`, each condition and its steps. The first
+    /// true one's are taken, else ELSE's.
     If(Box<Branches>),
-    /// [§14.6] A `<case statement>`, each WHEN a condition: as IF, but
-    /// with no ELSE and no WHEN true, SQLSTATE 20000.
+    /// [§14.6] A `<case statement>`, each WHEN a condition. It is as IF,
+    /// but with no ELSE and no WHEN true it raises SQLSTATE 20000.
     Case(Box<Branches>),
     /// [§14.10 to §14.12] A LOOP, WHILE or REPEAT.
     Loop(Box<Looped>),
@@ -85,13 +86,13 @@ pub(crate) enum Step {
     Leave(usize),
     /// [§14.8] ITERATE the statement of the label numbered so.
     Iterate(usize),
-    /// [ISO/IEC 9075-2:2023 §16.2] A `<return statement>`, its value; none
-    /// of NULL.
+    /// [ISO/IEC 9075-2:2023 §16.2] A `<return statement>`, its value, or
+    /// none for NULL.
     Return(Option<Leaf>),
     /// [§17.2, §17.3] A `<signal statement>` or `<resignal statement>`.
     Signal(Box<Signal>),
-    /// [ISO/IEC 9075-2:2023 §14.7] A `<select statement: single row>`: its
-    /// query, and its targets.
+    /// [ISO/IEC 9075-2:2023 §14.7] A `<select statement: single row>`, its
+    /// query and its targets.
     Into(Box<Into>),
     /// [§12.2 to §12.4] An OPEN, FETCH or CLOSE of a local cursor.
     Cursor(Box<CursorStep>),
@@ -134,7 +135,7 @@ pub(crate) struct Declared {
 /// [§14.4 GR1] The value an SQL variable is given as it is created.
 #[derive(Debug, Clone)]
 pub(crate) enum Initial {
-    /// The null value: of no `<default clause>`, or DEFAULT NULL.
+    /// The null value, of no `<default clause>` or of DEFAULT NULL.
     Null,
     /// ARRAY `[` `]` or MULTISET `[` `]`, the collection of no element of
     /// the variable's type.
@@ -162,11 +163,11 @@ pub(crate) enum Handled {
     State(SqlState),
     /// A condition declared for no SQLSTATE value, by its name.
     Name(String),
-    /// SQLEXCEPTION: every SQLSTATE value of an exception [SR6].
+    /// SQLEXCEPTION, every SQLSTATE value of an exception [SR6].
     Exception,
-    /// SQLWARNING: every SQLSTATE value of class 01.
+    /// SQLWARNING, every SQLSTATE value of class 01.
     Warning,
-    /// NOT FOUND: every SQLSTATE value of class 02.
+    /// NOT FOUND, every SQLSTATE value of class 02.
     NotFound,
 }
 
@@ -182,9 +183,9 @@ impl Handled {
 pub(crate) struct Assign {
     /// Its targets, in order.
     pub(crate) targets: Vec<Target>,
-    /// Its source: a row of as many values as there are targets, the
-    /// first row a query gives, of no row the null values [§14.5 SR1];
-    /// none of NULL.
+    /// Its source, a row of as many values as there are targets. It is the
+    /// first row a query gives, the null values of no row [§14.5 SR1]. It
+    /// is none for NULL.
     pub(crate) source: Option<Leaf>,
     /// The scope its targets are named in.
     pub(crate) scope: Arc<RoutineScope>,
@@ -199,22 +200,22 @@ pub(crate) enum Modified {
     /// The field at this position of a row [SR6].
     Field(usize),
     /// The attribute at this position of a structured value, set as its
-    /// mutator sets it [SR5; ISO/IEC 9075-2:2023 §4.9.3.3].
+    /// mutator sets it [SR5; ISO/IEC 9075-2:2023 §4.9.3.2].
     Attribute(usize),
 }
 
 /// [§14.5] An `<assignment target>`.
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
-    /// The `<target specification>`: an SQL variable or parameter, a new
-    /// transition variable's column, or an element of an array one holds.
+    /// The `<target specification>`. It is an SQL variable or parameter, a
+    /// new transition variable's column, or an element of an array one holds.
     pub(crate) spec: ParameterSpecification,
     /// Of a `<modified field reference>` or a `<mutator reference>`, each
     /// field or attribute of the value of the one before, the outermost
     /// first (Features T051, S023).
     pub(crate) fields: Vec<Modified>,
-    /// The declared type of what is assigned: of its last field, if it has
-    /// one, else of the target.
+    /// The declared type of what is assigned. It is of its last field, if it
+    /// has one, else of the target.
     pub(crate) data_type: DataType,
 }
 
@@ -243,16 +244,16 @@ pub(crate) struct Looped {
 /// How an iterated statement repeats.
 #[derive(Debug, Clone)]
 pub(crate) enum Repeating {
-    /// LOOP: until it is left.
+    /// LOOP, until it is left.
     Always,
-    /// WHILE: while the condition is true, read before each time.
+    /// WHILE, while the condition is true, read before each time.
     While(Leaf),
-    /// REPEAT: until the condition is true, read after each time.
+    /// REPEAT, until the condition is true, read after each time.
     Until(Leaf),
 }
 
-/// [§14.13] A `<for statement>`: for each row of its cursor, its columns
-/// assigned to its variables, its statements.
+/// [§14.13] A `<for statement>`. For each row of its cursor, its columns
+/// are assigned to its variables, and its statements run.
 #[derive(Debug, Clone)]
 pub(crate) struct ForEach {
     /// The number of its label, explicit or implicit, which ITERATE and
@@ -271,9 +272,9 @@ pub(crate) struct ForEach {
 pub(crate) struct Signal {
     /// Whether it is RESIGNAL.
     pub(crate) resignal: bool,
-    /// The SQLSTATE value of its `<signal value>`: its own, or its
-    /// condition's; none of a condition declared for none, or of RESIGNAL
-    /// of none.
+    /// The SQLSTATE value of its `<signal value>`, its own or its
+    /// condition's. It is none of a condition declared for none, or of
+    /// RESIGNAL of none.
     pub(crate) state: Option<SqlState>,
     /// The `<condition name>` of its `<signal value>`, if it is one.
     pub(crate) name: Option<String>,
@@ -299,7 +300,7 @@ pub(crate) struct Into {
 pub(crate) struct Cursor {
     /// Its `<cursor name>`.
     pub(crate) name: String,
-    /// The session's name of it, in this execution of the program: no
+    /// The session's name of it, in this execution of the program. It is no
     /// `<cursor name>` (`binder/psm.rs`, `cursor_key`).
     pub(crate) key: String,
     /// Its query, as a leaf.
@@ -310,9 +311,9 @@ pub(crate) struct Cursor {
     pub(crate) insensitive: bool,
     /// Whether it is SCROLL.
     pub(crate) scroll: bool,
-    /// Whether it is read only though its text does not say so: a FOR
-    /// statement's of no `<cursor name>`, whose body runs no statement
-    /// that may write (`Step::writes`, RULES.md D613).
+    /// Whether it is read only though its text does not say so. A FOR
+    /// statement's cursor of no `<cursor name>` is, if its body runs no
+    /// statement that may write (`Step::writes`, RULES.md D613).
     pub(crate) read_only: bool,
     /// The scope of its specification's variables.
     pub(crate) scope: Arc<RoutineScope>,
@@ -332,10 +333,10 @@ pub(crate) struct CursorStep {
 pub(crate) enum CursorAction {
     /// OPEN.
     Open,
-    /// FETCH of the orientation into the targets, named in the scope; and,
-    /// if a value is assigned by an appropriate user-defined cast [ISO/IEC
-    /// 9075-2:2023 §9.2 GR2], a VALUES of the values assigned, over the
-    /// fetched row's values in its outer reference slots.
+    /// FETCH of the orientation into the targets, named in the scope. If a
+    /// value is assigned by an appropriate user-defined cast [ISO/IEC
+    /// 9075-2:2023 §9.2 GR2], it also holds a VALUES of the values
+    /// assigned, over the fetched row's values in its outer reference slots.
     Fetch(FetchOrientation, Vec<ParameterSpecification>, Arc<RoutineScope>, Option<Leaf>),
     /// CLOSE.
     Close,
@@ -352,8 +353,8 @@ pub(crate) struct Called {
     pub(crate) specific: QualifiedName,
     /// Each parameter's name, mode and declared type.
     pub(crate) parameters: Vec<(String, ParameterMode, DataType)>,
-    /// The value each parameter is given, a row of them, over the frame:
-    /// its argument's, else the null value [§9.18 GR4c].
+    /// The value each parameter is given, a row of them, over the frame. It
+    /// is its argument's, else the null value [§9.18 GR4c].
     pub(crate) inputs: Leaf,
     /// The procedure's body, bound.
     pub(crate) program: Arc<Program>,
@@ -362,7 +363,7 @@ pub(crate) struct Called {
     /// The variables in scope where the CALL is, which its targets name.
     pub(crate) scope: Arc<RoutineScope>,
     /// [ISO/IEC 9075-2:2023 §9.18 GR7, §11.60 GR3k] Whether the procedure
-    /// is of NEW SAVEPOINT LEVEL: run at a savepoint level of its own.
+    /// is of NEW SAVEPOINT LEVEL, so it runs at a savepoint level of its own.
     pub(crate) new_level: bool,
 }
 
@@ -377,14 +378,12 @@ pub(crate) struct Contained {
 
 /// \[DESIGN\] The parsed form of a statement a program keeps to run, seen
 /// only through this trait. A program is part of every plan that invokes
-/// a routine or a polymorphic table function, and the compiler proves a
-/// type `Send` or `Sync` by walking each type its fields hold. Were the
-/// statement held as it is, each such proof would walk the whole syntax
-/// tree after the plan's own types, a chain longer than the compiler's
-/// default recursion limit, so that every program using the library
-/// would have to raise it. Behind a trait object the proof stops at the
-/// object's `Send + Sync`, and the plan's proof no longer grows with the
-/// syntax.
+/// a routine or a polymorphic table function. The compiler proves a type
+/// `Send` or `Sync` by walking each type its fields hold. Held as it is,
+/// the statement would make each such proof walk the whole syntax tree, a
+/// chain longer than the compiler's default recursion limit. Behind a
+/// trait object the proof stops at the object's `Send + Sync`, so the
+/// plan's proof does not grow with the syntax (RULES.md R-SAFE-3).
 trait Syntax: std::fmt::Debug + Send + Sync {
     /// The statement.
     fn statement(&self) -> &SqlStatement;
@@ -407,8 +406,8 @@ impl Contained {
         self.syntax.statement()
     }
 
-    /// Where its statement is held: the same for each copy of it, so a
-    /// compiled program's copy finds the plans the program keeps of it.
+    /// Where its statement is held. It is the same for each copy of it, so
+    /// a compiled program's copy finds the plans the program keeps of it.
     pub(crate) fn address(&self) -> usize {
         Arc::as_ptr(&self.syntax).cast::<u8>().addr()
     }
@@ -475,8 +474,8 @@ impl Step {
 
 impl Program {
     /// Every leaf of it, its cursors' queries and those of the procedures
-    /// it calls among them: a worklist, not recursion, so no depth bounds
-    /// it.
+    /// it calls among them. It walks a worklist, not by recursion, so no
+    /// depth bounds it.
     pub(crate) fn all_leaves(&self) -> Vec<&Leaf> {
         let mut leaves: Vec<&Leaf> = Vec::new();
         let mut programs = vec![self];

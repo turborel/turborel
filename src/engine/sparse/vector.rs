@@ -1,12 +1,12 @@
-//! \[EXTENSION\] The sparse vector the inverted index reads: a dimension
-//! count, strictly ascending positions below it, and a non-zero finite
-//! value at each. It reads and writes the sparse image of the vector
-//! design's §4.2: the 12-byte header of §4.1 with its sparse flag set,
-//! then the non-zero count, the positions as u32 and the values in the
-//! element format, all little-endian. Positions count from 0.
+//! \[EXTENSION\] The sparse vector the inverted index reads. It is a
+//! dimension count, strictly ascending positions below it, and a non-zero
+//! finite value at each. It reads and writes the sparse image of the
+//! vector design's §4.2. That is the 12-byte header of §4.1 with its
+//! sparse flag set, then the non-zero count, the positions as u32 and the
+//! values in the element format, all little-endian. Positions count from 0.
 //!
-//! The vector type proper is the VECTOR data type's, whose reader of the
-//! image (`VectorRef`) this reads it with; this is the view the index
+//! The vector type proper is the VECTOR data type's, and this reads the
+//! image with that type's reader (`VectorRef`). This is the view the index
 //! needs, its values single precision as its postings' are.
 
 use crate::error::{Code, Result, SqlError};
@@ -17,7 +17,7 @@ use crate::vector::{Element, Layout, VectorRef};
 pub const IMAGE_VERSION: u8 = 1;
 /// The bytes of the header of §4.1, before the non-zero count.
 pub const IMAGE_HEADER: usize = 12;
-/// §4.1's element format codes.
+/// §4.1's element format code of IEEE 754 single precision.
 pub const FORMAT_FLOAT32: u8 = 1;
 /// IEEE 754 half precision.
 pub const FORMAT_FLOAT16: u8 = 2;
@@ -31,12 +31,13 @@ pub const FORMAT_BINARY: u8 = 5;
 pub const SPARSE_FLAG: u8 = 0b10;
 /// §4.1's flag of a cached L2 norm, bit 2.
 pub const NORM_FLAG: u8 = 0b100;
-/// The flag of a vector whose norm is 1, to `NORMALIZED_TOLERANCE`; set
-/// by the norm alone, so that equal vectors have equal images.
+/// §4.1's flag of a vector whose norm is 1, bit 0, to
+/// `NORMALIZED_TOLERANCE`. It is set by the norm alone, so that equal
+/// vectors have equal images.
 pub const NORMALIZED_FLAG: u8 = 0b1;
 /// How far from 1 a norm may be for `NORMALIZED_FLAG`.
 pub const NORMALIZED_TOLERANCE: f64 = 1e-6;
-/// The most dimensions a sparse vector has (R3.4): 2^31 - 1.
+/// The most dimensions a sparse vector has, 2^31 - 1 (R3.4).
 pub const MOST_DIMENSIONS: u32 = 0x7fff_ffff;
 /// The bytes of a vector's hash, by which the index counts it.
 pub const HASH_BYTES: usize = 16;
@@ -47,8 +48,8 @@ const POSITION_BYTES: usize = 4;
 /// The bytes of a position and a FLOAT32 value.
 const ENTRY_BYTES: usize = 8;
 
-/// A sparse vector: `dims` dimensions, the non-zero ones at `indices`,
-/// strictly ascending, with their `values`.
+/// A sparse vector of `dims` dimensions. The non-zero ones are at
+/// `indices`, strictly ascending, with their `values`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparseVector {
     dims: u32,
@@ -62,7 +63,7 @@ fn invalid(why: &str) -> SqlError {
 
 impl SparseVector {
     /// The vector of `dims` dimensions with the values of `entries` at
-    /// their positions; an explicit zero is dropped (R4.1).
+    /// their positions. An explicit zero is dropped (R4.1).
     ///
     /// # Errors
     ///
@@ -186,7 +187,7 @@ impl SparseVector {
         narrow(squares.sqrt())
     }
 
-    /// \[DESIGN\] The hash the index counts it by: of its dimensions,
+    /// \[DESIGN\] The hash the index counts it by. It is of its dimensions,
     /// positions and values' bits, so equal vectors hash alike.
     pub fn hash(&self) -> [u8; HASH_BYTES] {
         let mut bytes = Vec::with_capacity(self.indices.len().saturating_mul(ENTRY_BYTES).saturating_add(POSITION_BYTES));
@@ -199,10 +200,10 @@ impl SparseVector {
     }
 }
 
-/// The single nearest `wide`, ties to even, by the bits: a double's
-/// mantissa rounded to a single's, its exponent rebased; past the singles'
-/// range, the greatest finite single of its sign, as an index weight must
-/// stay finite.
+/// The single nearest `wide`, ties to even, worked out on the bits. A
+/// double's mantissa is rounded to a single's, and its exponent rebased.
+/// Past the singles' range it is the greatest finite single of its sign,
+/// as an index weight must stay finite.
 pub fn narrow(wide: f64) -> f32 {
     const DOUBLE_MANTISSA_BITS: u32 = 52;
     const DROPPED: u32 = 29;
@@ -223,7 +224,7 @@ pub fn narrow(wide: f64) -> f32 {
         let rounded = if rest > half_way || rest == half_way && kept & 1 == 1 { kept.wrapping_add(1) } else { kept };
         u32::try_from(rounded).map_or(f32::MAX, |b| f32::from_bits(b).min(f32::MAX))
     } else {
-        // Below the least normal single: its multiple of the least
+        // Below the least normal single, it is a multiple of the least
         // subnormal, 2^-149, which a double holds exactly.
         subnormal(wide.abs())
     };
@@ -233,9 +234,9 @@ pub fn narrow(wide: f64) -> f32 {
 /// `x`, below 2^-126, as the nearest single, a multiple of 2^-149.
 fn subnormal(x: f64) -> f32 {
     const LEAST: f64 = 1.401_298_464_324_817e-45_f64;
-    let steps = (x / LEAST).round();
-    // Fewer than 2^23 steps: the low bits of a double offset by 2^52 are
-    // the count exactly.
+    let steps = (x / LEAST).round_ties_even();
+    // There are at most 2^23 steps, so the low bits of a double offset by
+    // 2^52 are the count exactly. 2^23 steps make the least normal single.
     let offset = (steps + 4_503_599_627_370_496.0_f64).to_bits() & 0x000f_ffff_ffff_ffff;
     u32::try_from(offset).map_or(0.0_f32, f32::from_bits)
 }

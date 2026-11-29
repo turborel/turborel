@@ -24,31 +24,26 @@ use crate::storage::mask::index;
 
 /// \[DESIGN\] The room of a lane's first chunk, in bytes. A lane of a few
 /// short texts, a table of a handful of groups, holds one small buffer
-/// and no more. Measured on lanes of four short texts made and merged by
-/// the hundred thousand, a first chunk of 64 bytes to 4 KiB cost the
-/// same, so the choice is of memory alone: a kibibyte a lane, which a
+/// and no more. First chunks across a wide range of sizes cost the same,
+/// so the choice is of memory alone, a kibibyte a lane, which a
 /// grouping's partitions hold of each text column while their keys are
 /// few.
 const FIRST: usize = 1 << 10;
 
 /// \[DESIGN\] The most room a chunk is made with, in bytes, but for a
-/// text longer than it. Measured on the lanes of a grouping of tens of
-/// millions of long text keys, made by eight threads and merged into
-/// their partitions, chunks of at most 32 KiB to 16 MiB cost the same,
-/// and of 16 KiB the merge cost more. What chooses among them is the
-/// statement that runs next. A grouping's chunks are freed when it ends,
-/// and an allocator that keeps freed memory hands the next statement
-/// only the blocks its requests fit. Measured in the server, a grouping
-/// of integers run after groupings of long texts took more fresh memory
-/// and more time after chunks of 64 KiB than after chunks of 1 MiB or
-/// 16 MiB, which read alike. So a chunk is a mebibyte at most, the least
-/// of those that leave the next statement room it can use. A lane holds
+/// text longer than it. Chunks from tens of kibibytes to many mebibytes
+/// cost a grouping the same, so what chooses among them is the statement
+/// that runs next. A grouping's chunks are freed when it ends, and an
+/// allocator that keeps freed memory hands the next statement only the
+/// blocks its requests fit, which small chunks leave it too few of. A
+/// mebibyte is the least that leaves the next statement room it can use.
+/// A lane holds
 /// one chunk part filled, so a grouping's partitions hold at most a
 /// mebibyte a text column each unfilled, and only once each holds that
 /// much text.
 const MOST: usize = 1 << 20;
 
-/// Where a group's text lies: its chunk, and from where to where in it.
+/// Where a group's text lies, by its chunk and from where to where in it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Span {
     chunk: u32,
@@ -61,10 +56,10 @@ struct Span {
 pub(super) struct Chunks {
     /// The chunks, each made with its room and never grown. A chunk is
     /// shared where another lane's chunk was taken whole as one of these
-    /// (`extend_shared`, RULES.md D1411); only a chunk held alone is
+    /// (`extend_shared`, RULES.md D1411). Only a chunk held alone is
     /// written to.
     buffers: Vec<Arc<String>>,
-    /// What each chunk is charged: its room, of one made here, or twice
+    /// What each chunk is charged. That is its room, of one made here, or twice
     /// the octets of the texts it was shared for, of one shared.
     charged: Vec<usize>,
     /// Each group's text, a null's empty.
@@ -96,8 +91,8 @@ impl Chunks {
         self.buffers.get(index(span.chunk))?.get(index(span.from)..index(span.to))
     }
 
-    /// Appends `text` as a new group's: whether the lane can tell where
-    /// it lies, which it cannot of a text of four gibibytes or more.
+    /// Appends `text` as a new group's, and returns whether the lane can tell
+    /// where it lies, which it cannot of a text of four gibibytes or more.
     pub(super) fn push(&mut self, text: &str) -> bool {
         let span = self.written(text);
         span.inspect(|&span| self.spans.push(span)).is_some()
@@ -156,8 +151,8 @@ impl Chunks {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1411) As `extend`, but no text is copied:
-    /// each chunk of `other` a text of theirs lies in is shared as one of
+    /// \[DESIGN\] (RULES.md D1411) As `extend`, but no text is copied.
+    /// Each chunk of `other` a text of theirs lies in is shared as one of
     /// these, once a call, and the group told where its text lies there.
     /// Such a chunk is charged twice the octets of the texts taken of it,
     /// the most the bound of `settle` lets the lanes that share it hold,
@@ -185,7 +180,8 @@ impl Chunks {
         }
     }
 
-    /// Shares `chunk` as one of these, charged nothing yet: its place.
+    /// Shares `chunk` as one of these, charged nothing yet, and gives its
+    /// place.
     fn taken(&mut self, chunk: &Arc<String>) -> Option<u32> {
         let place = u32::try_from(self.buffers.len()).ok()?;
         self.buffers.push(Arc::clone(chunk));
@@ -219,8 +215,8 @@ impl Chunks {
     }
 
     /// \[DESIGN\] (RULES.md D1411) Settles each chunk as `judge` says,
-    /// told its address and its room: copied out where it gives none, its
-    /// texts copied into chunks held alone and the chunk let go; kept
+    /// told its address and its room. It is copied out where it gives none,
+    /// its texts copied into chunks held alone and the chunk let go. It is kept
     /// where it gives the octets every lane that shares the chunk took of
     /// it, and charged its room in the share its own texts are of those.
     /// A chunk it judges with no octets taken, one it made or kept
@@ -308,7 +304,7 @@ impl Chunks {
         self.room = self.charged.iter().sum();
     }
 
-    /// The bytes it holds: its chunks' room, and what tells where each
+    /// The bytes it holds, of its chunks' room and what tells where each
     /// group's text lies.
     pub(super) fn bytes(&self) -> usize {
         let told = self.spans.capacity().saturating_mul(size_of::<Span>());
@@ -324,8 +320,8 @@ impl Chunks {
 
     /// Its texts one after another in one buffer, and where each ends
     /// there, as a column holds them. Texts that lie so in one chunk held
-    /// alone are that chunk as it is. Any others are copied once, into a buffer
-    /// made with their whole length.
+    /// alone are that chunk as it is. Any others are copied once, into a
+    /// buffer made with their whole length.
     pub(super) fn joined(mut self) -> (String, Vec<usize>) {
         let follow = |end: u32, span: &Span| (span.from == end).then_some(span.to);
         if self.buffers.len() == 1 && self.spans.iter().try_fold(0_u32, follow).is_some() {
@@ -351,6 +347,6 @@ impl Chunks {
     }
 }
 
-// Unit tests: texts stay where they were written (RULES.md R-TEST-1).
+// Unit tests that texts stay where they were written (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

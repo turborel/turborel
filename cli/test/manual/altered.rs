@@ -6,9 +6,9 @@ use turborel::db::Database;
 use super::{Client, Example, examples};
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.15, §11.16, §11.19; EXTENSION]
-/// RULES.md R-DOC-8, D399 to D402: the examples of SET NOT NULL, SET DATA
-/// TYPE, their refusals and RENAME TO run as printed, as ANN: those of
-/// table STOCK.
+/// RULES.md R-DOC-8, D399 to D402. The examples of SET NOT NULL, SET DATA
+/// TYPE, their refusals and RENAME TO, those of table STOCK, run as
+/// printed, as ANN.
 #[test]
 fn the_altered_column_examples_run_as_printed() {
     let db = Database::new();

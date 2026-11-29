@@ -1,7 +1,7 @@
 //! The mutations of what a checkpoint costs and tells (RULES.md R-TEST-9,
-//! D810, D811): the pages it wrote and the whole it took left untold, and
-//! the runs a commit closes its side file and writes its file in, made one
-//! granule each, uncapped, or joined across a gap.
+//! D810, D811) cover the pages it wrote and the whole it took left untold,
+//! and the runs a commit closes its side file and writes its file in, made
+//! one granule each, uncapped, or joined across a gap.
 
 use super::super::{Mutation, Package};
 

@@ -1,6 +1,6 @@
-//! Schema definition: `<schema>` and the domains, tables, columns,
-//! constraints and privileges it defines [X3.135-1986 §6.1-§6.4, §6.6;
-//! ISO/IEC 9075:1992 §11.1], and the \[EXTENSION\] `create_index`.
+//! Schema definition. This covers `<schema>` and the domains, tables,
+//! columns, constraints and privileges it defines [X3.135-1986 §6.1-§6.4,
+//! §6.6; ISO/IEC 9075:1992 §11.1], and the \[EXTENSION\] `create_index`.
 
 use std::mem;
 use std::sync::Arc;
@@ -55,19 +55,19 @@ impl Database {
     }
 }
 
-/// What a `<schema definition>` made: its owner; each table, with the
-/// engine it was placed in; whether a privilege it would grant was not;
-/// its assertions, to check (`db/assertions.rs`); and its tables' storage
-/// and indexes.
+/// What a `<schema definition>` made. That is its owner, each table with
+/// the engine it was placed in, whether a privilege it would grant was
+/// not, its assertions to check (`db/assertions.rs`), and its tables'
+/// storage and indexes.
 pub(super) type SchemaMade = (String, Vec<(String, String)>, bool, Vec<QualifiedName>, Made);
 
 impl State {
     /// \[EXTENSION\] The secondary index `spec` describes, built over
-    /// every version of its rows: for recovery, and for an engine leaving
-    /// concurrency to the coordinator, whose caller holds the table's
-    /// exclusive lock (`Database::create_index`).
+    /// every version of its rows. This serves recovery, and an engine
+    /// leaving concurrency to the coordinator, whose caller holds the
+    /// table's exclusive lock (`Database::create_index`).
     pub(super) fn create_index(&mut self, spec: &IndexSpec) -> Result<()> {
-        // [EXTENSION] of a partitioned table, a template (RULES.md D158).
+        // [EXTENSION] An index of a partitioned table is a template (RULES.md D158).
         if self.catalog.partitioning().is_partitioned(&spec.table) {
             return self.add_template(spec);
         }
@@ -78,10 +78,10 @@ impl State {
         Ok(())
     }
 
-    /// \[EXTENSION\] Defines a secondary index on `columns` of table `qn`:
-    /// in the catalog, with its structure, empty unless reopened, so every
-    /// write from this snapshot on keeps it up to date. Returns the
-    /// structure, its descriptor, and whether it was reopened.
+    /// \[EXTENSION\] Defines a secondary index on `columns` of table `qn`
+    /// in the catalog, with its structure. The structure is empty unless
+    /// reopened, so every write from this snapshot on keeps it up to date.
+    /// Returns the structure, its descriptor, and whether it was reopened.
     pub(super) fn define_index(&mut self, spec: &IndexSpec) -> Result<(Arc<dyn Index>, IndexDesc, bool)> {
         let IndexSpec { name, table: qn, columns, method, options, nulls, expressions } = spec;
         let desc = self.catalog.table(qn).cloned().ok_or_else(|| api(format!("[EXTENSION] no table {qn}")))?;
@@ -95,8 +95,8 @@ impl State {
         let declared = self.index_options_of(method);
         let mut taken: Vec<(String, Value)> = Vec::new();
         for (option, value) in options {
-            // As for a table's (`State::stored`): kept as written while the
-            // database is opened, if no plug-in declares it yet.
+            // As for a table's (`State::stored`), an option no plug-in
+            // declares yet is kept as written while the database is opened.
             if self.reopening.is_some() && !declared.iter().any(|o| o.name == *option) {
                 taken.push((option.clone(), value.clone()));
                 taken.sort_by(|a, b| a.0.cmp(&b.0));
@@ -163,9 +163,9 @@ impl State {
     /// Returns its owner, and each table it created, with the engine it was
     /// placed in, for the log (RULES.md D25); and whether a privilege it
     /// would grant was not [ISO/IEC 9075:1992 §11.36 GR14, GR15]. It runs
-    /// as CURRENT_TIMESTAMP was `now`: its datetimes of `now`'s
-    /// displacement, what it makes stamped with `now` [ISO/IEC 9075-2:2023
-    /// §11.60 GR5].
+    /// as CURRENT_TIMESTAMP was `now`. Its datetimes take `now`'s
+    /// displacement, and what it makes is stamped with `now` [ISO/IEC
+    /// 9075-2:2023 §11.60 GR5].
     pub(super) fn schema(
         &mut self,
         sql: &str,
@@ -202,8 +202,8 @@ impl State {
         }
         // Views, foreign keys, CHECKs and grants are checked in a catalog
         // with the schema's tables, and its views as each is defined, all of
-        // them created at once [ISO/IEC 9075:1992 §11.1 GR3]: a CHECK may
-        // read a view; the catalog is put back after.
+        // them created at once [ISO/IEC 9075:1992 §11.1 GR3], as a CHECK may
+        // read a view. The catalog is put back after.
         let mut staged = self.catalog.duplicate();
         if staged.schema_exists(&s.name) {
             descs.iter().cloned().for_each(|d| staged.add_table(d));
@@ -224,17 +224,18 @@ impl State {
         let routines_warned = self.schema_routines(&s, &owner)?;
         let modules_warned = self.schema_modules(&s, zone, (made, epochs), &mut built)?;
         self.schema_triggers(&s)?;
-        // [EXTENSION] (§4.2) its node and edge tables' SYS_GRAPH.
+        // [EXTENSION] Its node and edge tables' SYS_GRAPH (RULES.md D143).
         self.refresh_sys_graphs()?;
         let graphs_warned = self.schema_graphs_made(&s, &owner)?;
         let warned = warned.contains(&true) || routines_warned || modules_warned || graphs_warned;
         Ok((owner, descs.into_iter().map(|d| (d.name.ident, d.engine)).collect(), warned, asserted, built))
     }
 
-    /// The grants of `<schema>` `s`, by its owner `owner`: each table's
-    /// privileges granted, and whether any was not; USAGE on a domain,
-    /// collation, sequence generator, type or registered XML Schema, and
-    /// EXECUTE on a routine or model, is granted in its descriptor [§11.36].
+    /// The grants of `<schema>` `s`, by its owner `owner`. It gives each
+    /// table's privileges granted, and whether any was not. USAGE on a
+    /// domain, collation, character set, sequence generator, type, registered XML Schema
+    /// or XQuery module, and EXECUTE on a routine or model, is granted in
+    /// its descriptor [§11.36].
     fn schema_grants(&mut self, s: &Schema, owner: &str) -> Result<Vec<(Vec<PrivilegeDesc>, bool)>> {
         let mut granted = Vec::new();
         for p in &s.privileges {
@@ -247,15 +248,19 @@ impl State {
                 }
                 PrivilegeObject::Domain => self.grant_usage(owner, &s.name, p),
                 PrivilegeObject::Collation => self.grant_collation_usage(owner, p),
+                PrivilegeObject::CharacterSet => Self::grant_character_set_usage(p),
                 PrivilegeObject::Sequence => self.grant_sequence_usage(owner, &s.name, p),
                 PrivilegeObject::Model => self.grant_model_execute(owner, &s.name, p),
                 PrivilegeObject::XmlSchema => self.grant_xml_schema_usage(owner, &s.name, p),
                 PrivilegeObject::XQueryModule => self.grant_xquery_module_usage(owner, &s.name, p),
                 // Granted once the schema's modules, or graphs, are made.
                 PrivilegeObject::Module | PrivilegeObject::Graph => continue,
-                // Granted once the schema's routines are made.
-                PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) if of_schema_routine(s, p) => continue,
-                PrivilegeObject::Type | PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) => {
+                PrivilegeObject::Type => self.grant_on_type(owner, &s.name, p),
+                PrivilegeObject::SpecificRoutine(_) | PrivilegeObject::Routine(_) => {
+                    // One of the schema's routines is granted once they are made.
+                    if of_schema_routine(s, p) {
+                        continue;
+                    }
                     self.grant_on_type(owner, &s.name, p)
                 }
             };
@@ -267,10 +272,11 @@ impl State {
     /// [X3.135-1986 §6.2, §6.3; ISO/IEC 9075:1992 §11.3, §11.4] The
     /// description of one `<table definition>` of the schema `auth`, owned
     /// by `owner`, its names of schema `names` [§5.4 SR8], after the tables
-    /// `earlier` in the same schema, with the foreign keys `keys` of each:
-    /// with its constraints, and its foreign keys to resolve once the
-    /// schema's tables are known. [ISO/IEC 9075-2:2023 §11.3] Its `<like
-    /// clause>`s and `<as subquery clause>` replaced (`db/contents.rs`).
+    /// `earlier` in the same schema, with the foreign keys `keys` of each.
+    /// It comes with its constraints, and its foreign keys to resolve once
+    /// the schema's tables are known. [ISO/IEC 9075-2:2023 §11.3] Its
+    /// `<like clause>`s and `<as subquery clause>` are replaced
+    /// (`db/contents.rs`).
     pub(super) fn describe_table(
         &self,
         (auth, owner, names, zone, within): (&str, &str, &str, i16, Within),
@@ -306,7 +312,7 @@ impl State {
         // [§11.21 GR5, GR6] its domains' constraints, on their columns.
         constraints.extend(self.domain_checks(&name, &columns));
         // [ISO/IEC 9075:1992 §4.9] A temporary table's rows are each
-        // session's, in the row store's memory (`db/temporary.rs`): its
+        // session's, in the row store's memory (`db/temporary.rs`). So its
         // definition names no engine or options.
         if t.temporary.is_some() && (t.storage.engine.is_some() || !t.storage.options.is_empty()) {
             return rule(format!("[DESIGN] {name} is temporary: its rows are each session's, in memory, so it names no engine or options"));
@@ -327,8 +333,9 @@ impl State {
     }
 
     /// The tables `descs`, their names of schema `names`, in the catalog
-    /// now, completed: each one's foreign keys `pending` resolved [ISO/IEC
-    /// 9075:1992 §11.8], its CHECKs bound [§11.9], its keys judged.
+    /// now, completed. Each one's foreign keys `pending` are resolved
+    /// [ISO/IEC 9075:1992 §11.8], its CHECKs bound [§11.9], and its periods
+    /// keyed.
     pub(super) fn complete_tables(&self, names: &str, descs: &mut [TableDesc], pending: &[Vec<Pending>]) -> Result<()> {
         for (desc, keys) in descs.iter_mut().zip(pending) {
             // [ISO/IEC 9075:1992 §18.1 GR3g] its errors about the table.
@@ -345,11 +352,12 @@ impl State {
 
     /// [X3.135-1986 §6.6; ISO/IEC 9075:1992 §11.36] What a `<grant
     /// statement>` `p` of `grantor`, its names in schema `schema`, grants
-    /// each grantee on a table or view of the catalog: of the privileges
-    /// it names, or all for ALL PRIVILEGES, those `grantor` holds with grant
-    /// option [SR3, GR2, GR3]; and whether one it names, or for ALL
-    /// PRIVILEGES any, was not granted [GR14, GR15]. SQL-86 refused such a
-    /// grant [X3.135-1986 §6.6 SR5]; SQL-92 grants the rest, with a warning.
+    /// each grantee on a table or view of the catalog. Of the privileges it
+    /// names, or all for ALL PRIVILEGES, it grants those `grantor` holds
+    /// with grant option [SR3, GR2, GR3]. It also tells whether one it
+    /// names, or for ALL PRIVILEGES any, was not granted [GR14, GR15].
+    /// SQL-86 refused such a grant [X3.135-1986 §6.6 SR5]. SQL-92 grants
+    /// the rest, with a warning.
     ///
     /// # Errors
     ///
@@ -394,7 +402,7 @@ impl State {
         Ok((granted.collect(), warned))
     }
 
-    /// The table or view `name`, as a table's description: a view's has its
+    /// The table or view `name`, as a table's description. A view's has its
     /// columns and nothing else.
     ///
     /// # Errors
@@ -424,10 +432,10 @@ impl State {
         }
     }
 
-    /// \[DESIGN\] What applying `descs` needs and could not do part way: each
-    /// engine and the constraint index method registered, and every constraint
-    /// index name free (the names are unambiguous, but `create_index` may have
-    /// used one).
+    /// \[DESIGN\] What applying `descs` needs and could not do part way.
+    /// Each engine and the constraint index method are registered, and
+    /// every constraint index name is free. The names are unambiguous, but
+    /// `create_index` may have used one.
     pub(super) fn check_new_objects(&self, descs: &[TableDesc]) -> Result<()> {
         if !self.methods.contains_key(self.constraint_method()) {
             return fail(Code::Api, format!("[DESIGN] no index method {}", self.constraint_method()));
@@ -449,8 +457,9 @@ impl State {
         Ok(())
     }
 
-    /// Records the checked tables, their storage, and an index for each UNIQUE
-    /// constraint [X3.135-1986 §6.1, §6.4 GR2]. `check_new_objects` has found everything it uses.
+    /// Records the checked tables, their storage, and an index for each
+    /// UNIQUE constraint [X3.135-1986 §6.1, §6.4 GR2]. `check_new_objects`
+    /// has found everything it uses.
     fn apply_schema(
         &mut self,
         staged: &dyn Catalog,
@@ -477,8 +486,8 @@ impl State {
     }
 
     /// Gives table `d`, checked, its storage, its lock, and an index for
-    /// each UNIQUE constraint, recorded in `catalog`: `made`'s, if given,
-    /// else new. What it was given.
+    /// each UNIQUE constraint, recorded in `catalog`. Each is `made`'s, if
+    /// given, else new. Returns what it was given.
     pub(super) fn place_table(&mut self, catalog: &mut dyn Catalog, d: &TableDesc, made: Option<&Made>) -> Result<Made> {
         let storage = if let Some(storage) = made.and_then(|m| m.storage.clone()) {
             storage
@@ -494,7 +503,7 @@ impl State {
                 .ok_or_else(|| api(format!("[DESIGN] no index method {}", self.constraint_method())))?,
         );
         let mut indexes = Vec::new();
-        // [EXTENSION] a partitioned table holds no rows: its keys are its
+        // [EXTENSION] A partitioned table holds no rows, so its keys are its
         // partitions' indexes' (RULES.md D157).
         let partitioned = catalog.partitioning().is_partitioned(&d.name);
         for (k, cols) in (1..).zip(d.unique()).filter(|_| !partitioned) {
@@ -522,7 +531,7 @@ impl State {
             indexes.push((name, structure));
             catalog.add_index(index);
         }
-        // [EXTENSION] (§4.2) a node or edge table's own indexes.
+        // [EXTENSION] A node or edge table's own indexes (RULES.md D143).
         let kept = |name: &str| made.and_then(|m| m.indexes.iter().find(|(n, _)| n == name)).map(|(_, s)| Arc::clone(s));
         indexes.extend(self.pseudo_indexes(catalog, d, &kept)?);
         Ok(Made { storage: Some(storage), indexes, tables: Vec::new() })
@@ -531,13 +540,13 @@ impl State {
 
 /// \[DESIGN\] The name of the index that enforces the `k`-th UNIQUE constraint
 /// of `table`, counting from 1. A `<delimited identifier>` may hold a `.`
-/// [ISO/IEC 9075:1992 §5.2], so two tables could get the same name: a name
+/// [ISO/IEC 9075:1992 §5.2], so two tables could get the same name. A name
 /// in use is refused (`check_new_objects`), never shared.
 pub(super) fn constraint_index_name(table: &QualifiedName, k: usize) -> String {
     format!("{}.{}.UNIQUE{k}", table.auth, table.ident)
 }
 
-// Unit tests: what `check_new_objects` and `apply_schema` refuse, and that a
-// refused `<schema>` changes nothing (RULES.md R-TEST-2 robustness).
+// Unit tests of what `check_new_objects` and `apply_schema` refuse, and that
+// a refused `<schema>` changes nothing (RULES.md R-TEST-2 robustness).
 #[cfg(test)]
 mod tests;

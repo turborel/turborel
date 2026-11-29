@@ -1,5 +1,5 @@
-//! Mutations of SQL/MM Spatial's 3D engine and its routines in space:
-//! solids, surfaces, TINs (RULES.md R-TEST-9, D127).
+//! Mutations of SQL/MM Spatial's 3D engine and its routines in space
+//! cover solids, surfaces, TINs (RULES.md R-TEST-9, D127).
 
 use super::{Mutation, Package};
 
@@ -90,8 +90,8 @@ pub const SPATIAL_SOLIDS: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a named unit's factor divides the wrong way",
         file: "src/geometry/solids/units.rs",
-        original: "    let ratio = factor_of(srid)? / target.factor;",
-        replacement: "    let ratio = target.factor / factor_of(srid)?;",
+        original: "    let ratio = factor_of(srid, systems)? / target.factor;",
+        replacement: "    let ratio = target.factor / factor_of(srid, systems)?;",
         integration: &["spatial_solids::solids_combine_and_relate_in_space"],
         unit: &[],
     },
@@ -170,8 +170,8 @@ pub const SPATIAL_SOLIDS: [Mutation; 19] = [
         package: Package::Core,
         breaks: "surfaces that meet in a curve are refused, and apart ones taken",
         file: "src/geometry/solids/compound.rs",
-        original: "    Ok(dimension(&shared) == Some(1))",
-        replacement: "    Ok(dimension(&shared) != Some(1))",
+        original: "    Ok(dimension(&shared.body) == 1)",
+        replacement: "    Ok(dimension(&shared.body) != 1)",
         integration: &["spatial_conversions::compound_surfaces_are_constructed_and_mutated"],
         unit: &[],
     },

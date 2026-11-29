@@ -2,8 +2,7 @@
 //! of a class. That is a greedy loop of one instruction that matches a
 //! character, after which the next thing asked for is a character that
 //! instruction never matches. `[^/]+/` has one, and so have `a*b` and
-//! `[0-9]+x`. At
-//! each position the loop's fork prefers another character of the loop,
+//! `[0-9]+x`. At each position the loop's fork prefers another character of the loop,
 //! and its other way, out of the loop, comes to that next instruction
 //! with nothing read. While the loop's instruction matches the character
 //! at a position, the next instruction does not, so the way out fails
@@ -26,8 +25,8 @@ use crate::regex::class::CharSet;
 /// check and the jump.
 pub(super) const LOOP: usize = 5;
 
-/// Where, after its fork, a loop of one instruction has that instruction:
-/// past the position it keeps.
+/// Where, after its fork, a loop of one instruction has that instruction.
+/// It is past the position it keeps.
 pub(in crate::regex) const LOOP_TAKES: usize = 2;
 
 /// Of each instruction of `insts`, whether it is the fork of a loop the

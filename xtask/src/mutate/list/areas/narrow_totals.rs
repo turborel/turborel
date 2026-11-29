@@ -1,12 +1,12 @@
 //! The mutations of exact totals held in 64 bits and widened (RULES.md
-//! R-TEST-9, D1308): an add that leaves 64 bits wrapped, units and an
-//! extreme 64 bits do not hold cut to them, the run that leaves them told
-//! as taken and the rows taken before it taken again, a batch of few
+//! R-TEST-9, D1308) cover an add that leaves 64 bits wrapped, units and
+//! an extreme 64 bits do not hold cut to them, the run that leaves them
+//! told as taken and the rows taken before it taken again, a batch of few
 //! groups that leaves them kept wrapped or not fed again, a narrow column
 //! passed over for its errors at any bound, a wide column charged as a
 //! narrow one, a column read back wide whatever it holds, and one
-//! gathered into the other form, and a run of rows counted as one. And
-//! of a run fed whole to its group (D1438): its nulls counted as values.
+//! gathered into the other form, and a run of rows counted as one. And of
+//! a run fed whole to its group (D1438), its nulls counted as values.
 
 use super::super::{Mutation, Package};
 

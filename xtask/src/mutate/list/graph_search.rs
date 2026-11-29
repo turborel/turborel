@@ -1,10 +1,10 @@
-//! The mutations of path search (RULES.md R-TEST-9): of the automaton, a
-//! multiset alternation's tags and the termination rule R7.3; of the
-//! runner, TRAIL's check of an edge and a singleton's join; of the
-//! selectors, ALL SHORTEST's partition; of the searches, a negative cost,
-//! where BiBFS's backward side begins, MS-BFS's choice of parent, and the order of
-//! parallel results; of the limits, MAX_SEARCH_STATES and the starts after
-//! a truncation; and of match modes, a group variable's repeat.
+//! The mutations of path search (RULES.md R-TEST-9). Of the automaton, a multiset
+//! alternation's tags and the termination rule R7.3; of the runner, TRAIL's check
+//! of an edge and a singleton's join; of the selectors, ALL SHORTEST's partition;
+//! of the searches, a negative cost, where BiBFS's backward side begins, MS-BFS's
+//! choice of parent, and the order of parallel results; of the limits,
+//! MAX_SEARCH_STATES and the starts after a truncation; and of match modes, a
+//! group variable's repeat.
 
 use super::{Mutation, Package};
 
@@ -101,7 +101,7 @@ pub const GRAPH_SEARCH: [Mutation; 12] = [
     Mutation {
         name: "graph-parallel-results-unordered",
         package: Package::Core,
-        breaks: "parallel morsels' results are put back in the order the workers finish, not the morsels'",
+        breaks: "parallel morsels' results are put back last morsel first, not in the morsels' order",
         file: "src/threads/morsels.rs",
         original: "    done.sort_unstable_by_key(|d| d.0);",
         replacement: "    done.sort_unstable_by_key(|d| std::cmp::Reverse(d.0));",

@@ -1,10 +1,10 @@
-//! \[DESIGN\] A load's group of rows given by column (RULES.md D1148): of
-//! each column of the table, its values as their type writes them in a
-//! record, end to end (`storage/lanes.rs`), written as a group just as the
-//! same rows are (`stamped.rs`). Sorted by COLUMNSTORE.ORDER (RULES.md
-//! D1145), the rows' places are sorted, by the order columns' values as
-//! `ordered` compares them, their ids breaking ties; then each column's
-//! records are gathered in that order, once.
+//! \[DESIGN\] A load's group of rows given by column (RULES.md D1148). Each
+//! column of the table gives its values as their type writes them in a
+//! record, end to end (`storage/lanes.rs`). They are written as a group just
+//! as the same rows are (`stamped.rs`). To sort by COLUMNSTORE.ORDER
+//! (RULES.md D1145), the rows' places are sorted by the order columns'
+//! values as `ordered` compares them, their ids breaking ties. Then each
+//! column's records are gathered in that order, once.
 
 use std::cmp::Ordering;
 
@@ -18,7 +18,7 @@ use crate::value::{DataType, NULLS_SORT_HIGH, Value, sort_cmp};
 /// Bits of a byte of a null bitmap.
 const BITS: usize = 8;
 
-/// The rows of a load's group: as rows of values, or by column, as records.
+/// The rows of a load's group, as rows of values or by column as records.
 #[derive(Clone, Copy)]
 pub(in crate::engine::rows) enum Batch<'a> {
     /// Rows of values.
@@ -42,7 +42,7 @@ impl Batch<'_> {
     }
 }
 
-/// Of a column the rows are sorted by, its values as they are compared.
+/// The values of a column the rows are sorted by, as they are compared.
 enum Keys {
     /// The integers of a type whose record is one ordered as its values
     /// are, none for a null (`Ordinal`).
@@ -52,7 +52,7 @@ enum Keys {
 }
 
 impl Keys {
-    /// The keys of `records`, of type `t`: a record that is not one a
+    /// The keys of `records`, of type `t`. A record that is not there is a
     /// null, as it decodes to none.
     fn of(t: &DataType, records: &Records) -> Keys {
         let each = 0..records.len();
@@ -117,8 +117,8 @@ pub(super) fn gathered(records: &Records, places: &[usize]) -> Records {
 
 /// Writes the group of `columns`, of `types`, whose ids are `ids`, to
 /// `pages`, sorted by the columns at `order` if any, those at `bloom`
-/// with Bloom filters and those at `sketch` with sketches: the group of
-/// the same rows given as rows (`stamped.rs`).
+/// with Bloom filters and those at `sketch` with sketches. It is the group
+/// of the same rows given as rows (`stamped.rs`).
 ///
 /// # Errors
 ///

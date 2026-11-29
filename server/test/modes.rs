@@ -1,7 +1,7 @@
-//! Parameter modes over a real connection (RULES.md D977, D978): a client
+//! Parameter modes over a real connection (RULES.md D977, D978). A client
 //! granted `parameter-modes` is told each `?` of a prepared CALL with its
 //! parameter's mode and ordinal position and the procedure's specific
-//! name, and reads the output ones' values as a row; one not granted it
+//! name, and reads the output ones' values as a row. One not granted it
 //! is told the input ones alone, as ever.
 
 use std::net::TcpStream;
@@ -38,16 +38,16 @@ fn offering(server: &Running, offer: Offer) -> Connection<TcpStream> {
     Connection::open_offering(stream, ("X", &mut Trust), offer).unwrap()
 }
 
-/// Each of `s`'s `?`s: its parameter's mode and ordinal position.
+/// Each of `s`'s `?`s, its parameter's mode and ordinal position.
 fn modes(s: &Statement) -> Vec<(ParameterMode, Option<u32>)> {
     s.parameters().iter().map(|p| (p.mode, p.ordinal)).collect()
 }
 
 /// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §20.10 GR7e, §20.7 GR7a]
-/// RULES.md D977, D978: granted `parameter-modes`, a client is told each
+/// RULES.md D977, D978. Granted `parameter-modes`, a client is told each
 /// `?` of a prepared CALL with its mode and ordinal position, the OUT
-/// one's too, and the procedure's specific name; executed with values for
-/// the IN and INOUT ones, the OUT and INOUT ones' come back as a row; a
+/// one's too, and the procedure's specific name. Executed with values for
+/// the IN and INOUT ones, the OUT and INOUT ones' come back as a row. A
 /// query's `?`s are IN, of no procedure. Not granted it, a client is told
 /// the input `?`s alone, each IN, and reads the outputs as ever.
 #[test]

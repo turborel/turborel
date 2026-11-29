@@ -1,8 +1,8 @@
-//! \[DESIGN\] (RULES.md D1226) The states of a set function of a table's
-//! groups written to a spill and read back as they were: a column of
-//! states as its kind writes it (`typed/written.rs`, `carried/written.rs`),
-//! and states written by their accumulators as those bytes, each group's
-//! one after another.
+//! \[DESIGN\] (RULES.md D1226) The states of a set function of a table's groups
+//! written to a spill and read back as they were. A column of states is written
+//! as its kind writes it (`typed/written.rs`, `carried/written.rs`), and states
+//! written by their accumulators as those bytes, each group's one after
+//! another.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -16,8 +16,8 @@ const CARRIED: u8 = 1;
 const WRITTEN: u8 = 2;
 
 impl Sent {
-    /// Appends the states of the groups at `places`: whether it could
-    /// write them.
+    /// Appends the states of the groups at `places`, and returns whether it
+    /// could write them.
     pub(in crate::exec::table) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         match self {
             Sent::Typed(typed) => {

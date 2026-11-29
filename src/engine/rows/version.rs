@@ -1,8 +1,8 @@
-//! \[DESIGN\] A version of a row (RULES.md D29, D31): who made it, and where
-//! the version before it is. The newest version of a row is its entry in
-//! the table's tree; older committed versions are in the undo store, each
-//! naming the one before it, so a reader goes back from the newest to the
-//! one its snapshot sees.
+//! \[DESIGN\] A version of a row (RULES.md D29, D31). It says who made it,
+//! and where the version before it is. The newest version of a row is its
+//! entry in the table's tree. Older committed versions are in the undo
+//! store, each naming the one before it, so a reader goes back from the
+//! newest to the one its snapshot sees.
 //!
 //! ```text
 //! flags u8:  1 committed, 2 deleted (no record follows), 4 has an older
@@ -41,11 +41,21 @@ pub(super) enum Maker {
     Open(TxId),
 }
 
+impl Maker {
+    /// The committed flag and the stamp a version of this maker holds.
+    fn stamped(self) -> (u8, u64) {
+        match self {
+            Maker::Committed(at) => (COMMITTED, at),
+            Maker::Open(tx) => (0, tx),
+        }
+    }
+}
+
 /// A version, read in place.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Version<'a> {
     pub(super) maker: Maker,
-    /// Whether it is a deletion: the row is absent from it on.
+    /// Whether it is a deletion, so the row is absent from it on.
     pub(super) deleted: bool,
     /// Where the version before it is.
     pub(super) older: Option<Lsn>,
@@ -86,10 +96,7 @@ impl<'a> Version<'a> {
 
     /// Its bytes.
     pub(super) fn encode(&self) -> Vec<u8> {
-        let (committed, stamp) = match self.maker {
-            Maker::Committed(at) => (COMMITTED, at),
-            Maker::Open(tx) => (0, tx),
-        };
+        let (committed, stamp) = self.maker.stamped();
         let flags = committed | if self.deleted { DELETED } else { 0 } | if self.older.is_some() { OLDER } else { 0 };
         let mut out = Vec::with_capacity(OLDER_AT.saturating_add(WORD).saturating_add(self.record.len()));
         out.push(flags);
@@ -107,7 +114,7 @@ impl<'a> Version<'a> {
 pub(super) const FRAMED: usize = 17;
 
 /// The version made by `maker`, of the record `framed` holds past its first
-/// `FRAMED` bytes, naming `older`: its header written over the bytes in
+/// `FRAMED` bytes, naming `older`. Its header is written over the bytes in
 /// front of the record, so the record is not copied (RULES.md D846). One
 /// with no older version begins a word in.
 ///
@@ -115,10 +122,7 @@ pub(super) const FRAMED: usize = 17;
 ///
 /// SQLCODE -916 if `framed` is shorter than `FRAMED`.
 pub(super) fn frame(framed: &mut [u8], (maker, older): (Maker, Option<Lsn>)) -> Result<&[u8]> {
-    let (committed, stamp) = match maker {
-        Maker::Committed(at) => (COMMITTED, at),
-        Maker::Open(tx) => (0, tx),
-    };
+    let (committed, stamp) = maker.stamped();
     let start = if older.is_some() { 0 } else { WORD };
     let header = framed.get_mut(start..FRAMED).ok_or_else(|| corrupt("its frame is too short"))?;
     let (flags, rest) = header.split_first_mut().ok_or_else(|| corrupt("its frame is too short"))?;
@@ -132,9 +136,9 @@ pub(super) fn frame(framed: &mut [u8], (maker, older): (Maker, Option<Lsn>)) -> 
 }
 
 /// Stamps the version `bytes` hold, in place, committed at `at`, if `tx`
-/// made it and it is open: whether it did, and whether it is a deletion.
-/// Only the flags and the stamp change, so its length is kept (RULES.md
-/// D843).
+/// made it and it is open. Returns none if it did not, else whether it is
+/// a deletion. Only the flags and the stamp change, so its length is kept
+/// (RULES.md D843).
 ///
 /// # Errors
 ///
@@ -153,13 +157,13 @@ pub(super) fn stamp_in_place(bytes: &mut [u8], tx: TxId, at: Timestamp) -> Resul
     Ok(Some(deleted))
 }
 
-// Unit tests: versions read back as written, and malformed ones are refused
-// (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests that versions read back as written, and that malformed ones
+// are refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D29, D31, row versions: a committed
+    /// Verifies: [DESIGN] RULES.md D29, D31, row versions. A committed
     /// version, an open one with an older version, and a deletion read back
     /// as written, in 9 bytes before the record, 17 with an older version.
     #[test]
@@ -178,7 +182,7 @@ mod tests {
         assert!(Version::parse(&deletion.encode()).unwrap().deleted);
     }
 
-    /// Verifies: [DESIGN] RULES.md D846: a record framed gives the bytes
+    /// Verifies: [DESIGN] RULES.md D846. A record framed gives the bytes
     /// its version encodes as, with an older version or none, open or
     /// committed, and a frame too short is refused.
     #[test]
@@ -192,7 +196,7 @@ mod tests {
         assert_eq!(frame(&mut [0; 8], (Maker::Open(1), None)).err().map(|e| e.code), Some(Code::Corrupt));
     }
 
-    /// Verifies: [DESIGN] RULES.md D843: a stamp in place gives the bytes
+    /// Verifies: [DESIGN] RULES.md D843. A stamp in place gives the bytes
     /// the committed version would encode as, and leaves a version another
     /// made, or one committed, as it was.
     #[test]
@@ -206,9 +210,10 @@ mod tests {
         assert_eq!(stamp_in_place(&mut bytes, 9, 31).unwrap(), None);
     }
 
-    /// Verifies: [DESIGN] RULES.md D29, D31, row versions: bytes that are not
-    /// a version are refused with SQLCODE -916: empty, too short for their
-    /// stamp or older version, of unknown flags, or a deletion with a row.
+    /// Verifies: [DESIGN] RULES.md D29, D31, row versions. Bytes that are not
+    /// a version are refused with SQLCODE -916. The cases are empty, too
+    /// short for their stamp or older version, of unknown flags, and a
+    /// deletion with a row.
     #[test]
     fn malformed_versions_are_refused() {
         let code = |bytes: &[u8]| Version::parse(bytes).err().map(|e| e.code);

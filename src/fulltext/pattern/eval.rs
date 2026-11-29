@@ -1,13 +1,13 @@
-//! A pattern evaluated over one document: the value of `T.Contains(P) = 1`
-//! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.2 Description 3c, §5.3.1
+//! A pattern evaluated over one document. This is the value of
+//! `T.Contains(P) = 1` [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.2 Description 3c, §5.3.1
 //! Description 5], as the Contains methods of the structured patterns
 //! define it [§6].
 //!
 //! The document is read once, streaming, as the tokenizer cuts it. Each
 //! word, phrase and expansion of the pattern is a leaf (`leaf.rs`) that
 //! reads each token and keeps whether it was found and, under a proximity
-//! or a context, where (`window.rs`). Then the operators combine them:
-//! `|` OR, `&` AND, NOT negation [§5.3.1 Description 5a-5c].
+//! or a context, where (`window.rs`). Then the operators combine them.
+//! `|` is OR, `&` AND and NOT negation [§5.3.1 Description 5a-5c].
 
 mod leaf;
 mod window;
@@ -21,18 +21,18 @@ use crate::fulltext::{Language, tokenize};
 use leaf::{Leaf, Matcher, Seen, Span};
 
 /// Whether the document of characters `chars`, in `language`, matches
-/// `pattern`: `T.Contains(P) = 1` [§5.1.2 Description 3c, §5.3.1
-/// Description 5]. A document of no characters matches no pattern, NOT
+/// `pattern`, that is whether `T.Contains(P) = 1` [§5.1.2 Description 3c,
+/// §5.3.1 Description 5]. A document of no characters matches no pattern, NOT
 /// ones too [§5.1.2 Description 3c ii]. The caller maps a null document to
 /// null.
 ///
 /// The document is read once and never held whole. What is kept is the
 /// pattern's leaves and, of the document, only the places of tokens that
-/// match a leaf under a proximity or a context: memory grows with those
+/// match a leaf under a proximity or a context. Memory grows with those
 /// matches, not with the document. A phrase also keeps the matches it has
 /// begun, at most its words squared.
 ///
-/// IS ABOUT is implementation-defined [§6.17.2 Description 2]: a document
+/// IS ABOUT is implementation-defined [§6.17.2 Description 2]. A document
 /// is about a word or phrase when it holds any word of it that is not a
 /// stop word of its language.
 ///
@@ -40,7 +40,8 @@ use leaf::{Leaf, Matcher, Seen, Span};
 ///
 /// SQLCODE -910 if the pattern still holds a thesaurus expansion, which
 /// `Pattern::expanded` must replace first, or nests deeper than
-/// `MAX_DEPTH`; the errors of reading `chars`.
+/// `MAX_DEPTH` and `EXPANSION_DEPTH` allow. Else the errors of reading
+/// `chars`.
 pub fn contains<I: Iterator<Item = Result<char>>>(pattern: &Pattern, chars: I, language: Language) -> Result<bool> {
     let mut leaves = Vec::new();
     let node = compile(pattern, &mut leaves, 0)?;
@@ -56,7 +57,7 @@ pub fn contains<I: Iterator<Item = Result<char>>>(pattern: &Pattern, chars: I, l
     Ok(read.get() && value(&node, &leaves))
 }
 
-/// A pattern as evaluated: its operators over its leaves, by index.
+/// A pattern as evaluated. It holds its operators over its leaves, by index.
 #[derive(Debug)]
 enum Node {
     /// Either holds.
@@ -101,8 +102,9 @@ fn unexpanded() -> SqlError {
 /// SQLCODE -910 for a thesaurus expansion, or past the depth an expanded
 /// pattern can reach.
 fn compile(pattern: &Pattern, leaves: &mut Vec<Leaf>, depth: usize) -> Result<Node> {
-    if depth > MAX_DEPTH.saturating_add(EXPANSION_DEPTH) {
-        return Err(SqlError::new(Code::Api, format!("[DESIGN] a search pattern may nest at most {MAX_DEPTH} deep")));
+    let most = MAX_DEPTH.saturating_add(EXPANSION_DEPTH);
+    if depth > most {
+        return Err(SqlError::new(Code::Api, format!("[DESIGN] an expanded search pattern may nest at most {most} deep")));
     }
     let deeper = depth.saturating_add(1);
     Ok(match pattern {

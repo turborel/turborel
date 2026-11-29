@@ -1,7 +1,7 @@
-//! The mutations of LIKE and AS in CREATE TABLE (RULES.md R-TEST-9, D65):
-//! the columns a `<like clause>` copies and what its options copy with them,
-//! its rules, the names and rows of an `<as subquery clause>`, and the locks
-//! that keep what either reads until the definition commits.
+//! The mutations of LIKE and AS in CREATE TABLE (RULES.md R-TEST-9, D65)
+//! cover the columns a `<like clause>` copies and what its options copy with
+//! them, its rules, the names and rows of an `<as subquery clause>`, and the
+//! locks that keep what either reads until the definition commits.
 
 use super::{Mutation, Package};
 

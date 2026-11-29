@@ -1,9 +1,9 @@
-//! The mutations of the read-only path (RULES.md R-TEST-9, D29): what an
-//! end leaves to the maintenance job's pass and what the pass collects,
-//! the log's buffer and the increments applied at commit (D921, D923),
-//! when maintenance is due, the shared bookkeeping every transaction takes and gives
-//! back, its logged first and what cancels its statements, and what a scan
-//! keeps of a transaction's bookkeeping in a table.
+//! The mutations of the read-only path (RULES.md R-TEST-9, D29) cover what an end
+//! leaves to the maintenance job's pass and what the pass collects, the log's buffer
+//! and the increments applied at commit (D921, D923), when maintenance is due, the
+//! shared bookkeeping every transaction takes and gives back, its logged first and
+//! what cancels its statements, and what a scan keeps of a transaction's bookkeeping
+//! in a table.
 
 use super::{Mutation, Package};
 
@@ -152,7 +152,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "first-kept-by-writer",
         package: Package::Core,
-        breaks: "read-only path: a transaction that logged a record keeps its first after it ends, holding the log",
+        breaks: "a transaction that logged a record keeps its first after it ends, holding the log",
         file: "src/txn/release.rs",
         original: "        if self.forget_held() {",
         replacement: "        if !self.forget_held() {",
@@ -162,7 +162,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "stop-kept-after-end",
         package: Package::Core,
-        breaks: "read-only path: what cancels an ended transaction's statements kept in its shard",
+        breaks: "an ended transaction's stop, which cancels its statements, stays in its shard",
         file: "src/txn/stop.rs",
         original: "self.shard(tx).and_then(|shard| lock_builtin(shard).remove(&tx));",
         replacement: "self.shard(tx).and_then(|shard| lock_builtin(shard).get(&tx).cloned());",
@@ -172,7 +172,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "maintenance-due-after-take",
         package: Package::Core,
-        breaks: "read-only path: maintenance looked at as due after the tables noted were taken",
+        breaks: "maintenance is looked at as due after the tables noted were taken",
         file: "src/txn/end.rs",
         original: "        self.noted.store(false, Ordering::Release);",
         replacement: "        let _ = &self.noted;",
@@ -182,7 +182,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "kept-after-end",
         package: Package::Core,
-        breaks: "read-only path: a scan reads through a transaction's bookkeeping after it ended",
+        breaks: "a scan reads through a transaction's bookkeeping after it ended",
         file: "src/engine/rows/mvcc/open.rs",
         original: ".filter(|opened| !opened.ended())",
         replacement: ".filter(|opened| opened.ended() || !opened.ended())",
@@ -192,7 +192,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "kept-after-its-end",
         package: Package::Core,
-        breaks: "read-only path: a transaction's bookkeeping not marked ended as it commits or rolls back",
+        breaks: "a transaction's bookkeeping is not marked ended as it commits or rolls back",
         file: "src/engine/rows/mvcc/opens.rs",
         original: "            opened.ended.store(true, Ordering::Release);",
         replacement: "            opened.ended.store(false, Ordering::Release);",
@@ -202,7 +202,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "kept-for-another-table",
         package: Package::Core,
-        breaks: "read-only path: what a scan kept of one table's bookkeeping read through another",
+        breaks: "a scan reads one table's rows through the bookkeeping it kept of another",
         file: "src/engine/rows/mvcc/open.rs",
         original: "by == tx && of == table",
         replacement: "by == tx",
@@ -212,7 +212,7 @@ pub const READERS: [Mutation; 21] = [
     Mutation {
         name: "kept-read-unrecorded",
         package: Package::Core,
-        breaks: "read-only path: a row read by id not recorded, so a commit is not checked against it",
+        breaks: "a row read by id is not recorded, so a commit is not checked against it",
         file: "src/engine/rows/mvcc/open.rs",
         original: "        self.record(open, || Read::Row(id, columns));",
         replacement: "        let _ = (id, columns);",

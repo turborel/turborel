@@ -1,19 +1,23 @@
-//! \[DESIGN\] Session status (RULES.md D190): a client granted `status` is
+//! \[DESIGN\] Session status (RULES.md D190). A client granted `status` is
 //! sent a Status of each of its session's settings as the session begins,
-//! before Ready or a Reset's Complete, and one of each that a statement
-//! changed, before that statement's completion; so `setting(name)` on the
-//! client reads what the session runs with, at no round trip.
+//! before Ready or a Reset's Complete. It is sent one of each setting a
+//! statement changed, before that statement's completion. So
+//! `setting(name)` on the client reads what the session runs with, at no
+//! round trip.
 //!
-//! The settings are the session's authorization identifier, its default
-//! schema, whether its transaction is READ ONLY, whether its server takes
-//! no changes, as a replica following its group, the catalog's name,
-//! whether its user is the database's owner, the server's version,
-//! and every setting a session may set for itself, SESSION.TIME_ZONE and
-//! TRANSACTION.ISOLATION among them. After a statement, only what it could
-//! have changed is looked at: the identifier, the schema, the access mode,
-//! the server's role, which a promotion changes, whether the user is the
-//! owner, only once the identifier changed, and the settings the session set or reset since; so a statement that
-//! changes nothing costs a few comparisons.
+//! The settings are the session's authorization identifier and its default
+//! schema. They tell whether its transaction is READ ONLY, and whether its
+//! server takes no changes, as a replica following its group does. They
+//! hold the catalog's name, whether its user is the database's owner, and
+//! the server's version. They hold every setting a session may set for
+//! itself, SESSION.TIME_ZONE and TRANSACTION.ISOLATION among them.
+//!
+//! After a statement, only what it could have changed is looked at. That
+//! is the identifier, the schema, the access mode, and the server's role,
+//! which a promotion changes. Whether the user is the owner is looked at
+//! only once the identifier changed. The settings the session set or reset
+//! since are looked at too. A statement that changes nothing so costs a few
+//! comparisons.
 
 use turborel::ast::AccessMode;
 use turborel::db::Session;
@@ -24,21 +28,21 @@ use turborel_protocol::Reply;
 pub const AUTHORIZATION: &str = "AUTHORIZATION";
 /// The status of the session's default schema.
 pub const SCHEMA: &str = "SCHEMA";
-/// The status of whether the session's transaction is READ ONLY: YES or NO.
+/// The status of whether the session's transaction is READ ONLY, YES or NO.
 pub const READ_ONLY: &str = "READ_ONLY";
 /// The status of the database's catalog name, an identifier, never null
 /// nor empty, as CATALOG.NAME takes no other value (RULES.md D397).
 pub const CATALOG: &str = "CATALOG";
-/// The status of whether the session's user is the database's owner: YES
+/// The status of whether the session's user is the database's owner, YES
 /// or NO.
 pub const OWNER: &str = "OWNER";
 /// The setting of the catalog's name.
 const CATALOG_NAME: &str = "CATALOG.NAME";
 /// The status of the server's product and version.
 pub const SERVER_VERSION: &str = "SERVER_VERSION";
-/// The status of whether the server takes changes: NO of a replica
-/// following its group, so a client tells a primary from a replica with no
-/// query (RULES.md D190, D201).
+/// The status of whether the server takes no changes. It is YES of a
+/// replica following its group, so a client tells a primary from a replica
+/// with no query (RULES.md D190, D201).
 pub const SERVER_READ_ONLY: &str = "SERVER_READ_ONLY";
 /// The words of a status of yes or no.
 const YES: &str = "YES";
@@ -63,7 +67,7 @@ pub(super) struct Status {
     own: Vec<String>,
 }
 
-/// `value` as a status: as SQL writes it, a null empty.
+/// `value` as a status, as SQL writes it, and empty for a null.
 fn text(value: &Value) -> String {
     if value.is_null() { String::new() } else { value.to_string() }
 }
@@ -75,7 +79,7 @@ fn read_only(session: &Session) -> &'static str {
 }
 
 impl Status {
-    /// The Status of each of `session`'s settings, as it begins: all told.
+    /// The Status of each of `session`'s settings as it begins, all told.
     pub(super) fn begun(&mut self, session: &Session) -> Vec<Reply> {
         *self = Status::default();
         let mut now = vec![
@@ -150,10 +154,11 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D190: a session's settings are all told
-    /// as it begins, the session's own settings among them; then only what
-    /// a statement changed: a setting set, then reset to the database's
-    /// value, the schema, nothing for a statement that changed nothing.
+    /// Verifies: [DESIGN] RULES.md D190. A session's settings are all told
+    /// as it begins, the session's own settings among them. After that only
+    /// what a statement changed is told. That covers a setting set, then
+    /// reset to the database's value, and the schema. A statement that
+    /// changed nothing tells nothing.
     #[test]
     fn only_what_changed_is_told_again() {
         let db = Database::new();
@@ -178,10 +183,11 @@ mod tests {
         told(&status.begun(session)).into_iter().find(|(n, _)| n == CATALOG).map(|(_, v)| v).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D190, D397: CATALOG is told as the
-    /// setting CATALOG.NAME, which is never null nor empty: TURBOREL by
-    /// default; a null, as its value or its default, refused, and so a
-    /// name of spaces alone; a name set told; a reset gives TURBOREL again.
+    /// Verifies: [DESIGN] RULES.md D190, D397. CATALOG is told as the
+    /// setting CATALOG.NAME, which is never null nor empty. It is TURBOREL
+    /// by default. A null, as its value or its default, is refused, and so
+    /// is a name of spaces alone. A name set is told, and a reset gives
+    /// TURBOREL again.
     #[test]
     fn the_catalog_is_never_null() {
         let db = Database::new();

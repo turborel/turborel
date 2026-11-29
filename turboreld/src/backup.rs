@@ -1,8 +1,8 @@
 //! \[EXTENSION\] `turboreld --dir PATH [--keys DIR] --restore TARGET ...`
 //! and `turboreld [--keys DIR] --verify-backup TARGET ...` (RULES.md D161,
-//! D164): a backup restored into `--dir`, a directory not there yet,
-//! recovered to the point asked for; or a backup checked without restoring
-//! it. Each runs with no server, through a database given the plug-ins the
+//! D164). A backup is restored into `--dir`, a directory not there yet,
+//! and recovered to the point asked for. Or a backup is checked without
+//! restoring it. Each runs with no server, through a database given the plug-ins the
 //! program ships, so a backup of an encrypted database is read with the
 //! keys of `--keys`.
 
@@ -92,8 +92,9 @@ fn position(text: &str) -> Result<Lsn, String> {
 ///
 /// # Errors
 ///
-/// What failed, for the operator: a restore not into a directory, or into
-/// one there already; a backup damaged or missing; a target not met.
+/// What failed, for the operator. A restore may not be into a directory,
+/// or be into one there already. A backup may be damaged or missing, or a
+/// target not met.
 pub fn run_backup(config: &Config, command: &BackupCommand, out: &mut dyn Write) -> Result<(), String> {
     let db = Database::new();
     let host_keys = register(&db, config)?;

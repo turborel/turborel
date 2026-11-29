@@ -1,18 +1,18 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6 to §8] The mutators of the
-//! geometry types: the type-preserving methods that return SELF with one
-//! attribute replaced. A point's coordinates (`points.rs`); the points of
-//! a linestring, a circular string, a circle, a geodesic string and a
-//! triangle, and the curves of a compound curve (`lists.rs`); the rings
-//! of a curve polygon, a polygon and a triangle, and the patches of a
-//! polyhedral surface and a TIN (`rings.rs`); and the attributes of the
-//! curves given by parameters (`parameters.rs`). Each checks what its
+//! geometry types. They are the type-preserving methods that return SELF
+//! with one attribute replaced. `points.rs` sets a point's coordinates.
+//! `lists.rs` sets the points of a linestring, a circular string, a circle,
+//! a geodesic string and a triangle, and the curves of a compound curve.
+//! `rings.rs` sets the rings of a curve polygon, a polygon and a triangle,
+//! and the patches of a polyhedral surface and a TIN. `parameters.rs` sets
+//! the attributes of the curves given by parameters. Each checks what its
 //! clause checks, and the value it makes is checked as every value is
 //! (`model/check.rs`).
 //!
-//! A value of the model holds every attribute or none, so a mutator of
-//! one attribute of an empty elliptical curve, NURBS curve, clothoid or
-//! spiral, whose other attributes are null, raises 2FF02: such a value is
-//! made whole by its constructor. A curve has start and end measures
+//! A value of the model holds every attribute or none. So a mutator of one
+//! attribute of an empty elliptical curve, NURBS curve, clothoid or spiral,
+//! whose other attributes are null, raises 2FF02. Such a value is made
+//! whole by its constructor. A curve has start and end measures
 //! together, as its coordinate dimension says whether it is measured, so
 //! ST_StartM or ST_EndM of an unmeasured curve gives a measured one whose
 //! other measure is the same, and either of the null value removes both.
@@ -35,6 +35,8 @@ use crate::error::{Result, SqlError, SqlState};
 use crate::functions::{CallContext, ScalarFunction};
 use crate::value::{CharUnits, DataType, Value};
 
+pub(crate) use crate::geometry::Systems;
+use crate::system::UNIT_NAME_LENGTH;
 pub use constructors::{CONSTRUCTED, Constructor};
 pub use either::{Either, WithoutSelf};
 use parameters::Attribute;
@@ -42,11 +44,7 @@ use points::Axis;
 pub use properties::Property;
 pub(crate) use properties::envelope;
 
-/// ST_MaxUnitNameLength [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
-/// The length of a spiral type's name [§7.9.7].
-const SPIRAL_TYPE_LENGTH: u32 = 64;
-/// The arguments of a unit form: SELF, the length and the unit.
+/// The arguments of a unit form, which are SELF, the length and the unit.
 const UNIT_FORM: usize = 3;
 
 /// A mutator of a geometry type.
@@ -226,9 +224,6 @@ impl Mutator {
     }
 }
 
-/// The reference systems a unit form reads.
-pub(crate) type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
-
 /// 2FF03 null argument of the routine `name`.
 pub(crate) fn null_argument(name: &str) -> SqlError {
     spatial(SqlState::SPATIAL_NULL_ARGUMENT, "§6 to §10", &format!("null argument to {name}"))
@@ -272,7 +267,7 @@ impl ScalarFunction for Mutator {
                 Takes::Geometry => Some(given.filter(|t| of_data_type(t).is_some()).unwrap_or_else(|| super::data_type_of(Kind::Curve))),
                 Takes::Array => None,
                 Takes::Support(s) => Some(super::support::data_type(s)),
-                Takes::Name => Some(varying(SPIRAL_TYPE_LENGTH)),
+                Takes::Name => Some(varying(super::model::SPIRAL_TYPE_LENGTH)),
             },
             2 => Some(varying(UNIT_NAME_LENGTH)),
             _ => None,

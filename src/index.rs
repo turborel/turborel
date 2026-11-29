@@ -1,18 +1,12 @@
-//! \[EXTENSION\] Indexes do not exist in X3.135-1986 (it has no CREATE INDEX).
-//! \[DESIGN\] Index access methods. An `IndexMethod` declares which comparisons
-//! and calls it finds rows by, and whether in key order; the planner asks each
-//! for an estimate and picks the cheapest supported path. Built in are
-//! "btree", a B-link tree for equality and ranges; "hash", a linear hash
-//! table for equality; "rtree", an R-link tree for coordinate bounds;
-//! "fulltext", an inverted index of words (RULES.md D86); "json", an
-//! inverted index of JSON documents' paths and values; "xml_path",
-//! "xml_value", "xml_property" and "xml_primary" (`index/xml.rs`), B-link
-//! trees of the paths and values of an XML column's nodes, for the lookups
-//! of XQuery's paths (RULES.md D106); "adjacency", the edges of a graph's
-//! edge table by endpoint; "labels", an element table's rows numbered for
-//! label tests; and "reachability", which vertices an edge table's edges
-//! lead to. An index's key may be of expressions of its table's columns
-//! (`index/expression.rs`).
+//! \[EXTENSION\] Indexes do not exist in X3.135-1986, which has no CREATE INDEX.
+//! \[DESIGN\] Index access methods. An `IndexMethod` declares which comparisons and calls it finds rows by, and whether in key
+//! order. The planner asks each for an estimate and picks the cheapest supported path. Built in are "btree", a B-link tree for
+//! equality and ranges, "hash", a linear hash table for equality, and "rtree", an R-link tree for coordinate bounds. "fulltext"
+//! is an inverted index of words (RULES.md D86), and "json" one of JSON documents' paths and values. "xml_path", "xml_value",
+//! "xml_property" and "xml_primary" (`index/xml.rs`) are B-link trees of the paths and values of an XML column's nodes, for
+//! XQuery's paths (RULES.md D106). "diskann", "hnsw", "ivf", "inverted" and "hybrid" serve distance searches (RULES.md D95).
+//! "adjacency" holds a graph's edges by endpoint, "labels" numbers an element table's rows for label tests, and
+//! "reachability" knows which vertices edges lead to. A key may be of expressions of its table's columns (`index/expression.rs`).
 
 pub mod adjacency;
 mod blink;
@@ -71,7 +65,14 @@ use crate::spill::{Area, WorkAreas};
 use crate::storage::{RowId, TableOption};
 use crate::value::{CompOp, DataType};
 
-/// \[EXTENSION\] A kind of index: creates `Index`es and says which probes they answer.
+/// \[DESIGN\] The most entries a built-in method's estimate counts. It is
+/// fixed, not a setting (RULES.md D36), as it is what a method spends on its
+/// own estimate. Past it an estimate is not cheap.
+pub(crate) const MOST_COUNTED: usize = 1_000;
+/// `MOST_COUNTED` as a count of rows, which the planner's estimates take.
+pub(crate) const MOST_COUNTED_ROWS: f64 = 1_000.0;
+
+/// \[EXTENSION\] A kind of index. It creates `Index`es and says which probes they answer.
 ///
 /// Contract (RULES.md R-SAFE-3; checked for btree and hash by
 /// `test/integration/index_contracts.rs`):
@@ -95,17 +96,17 @@ use crate::value::{CompOp, DataType};
 /// * `attach` is called once, as the method is registered, before any other
 ///   method but `name`; the memory its caches hold it reserves of the
 ///   `Host`'s budget, giving it back as they are dropped (RULES.md D38).
-/// * Methods may be called from several threads at once (`Send + Sync`): an
+/// * Methods may be called from several threads at once (`Send + Sync`). An
 ///   implementation guards its own state.
 /// * No method may call back into the `Database` or its sessions (RULES.md
-///   R-ERR-4); the `Database` docs say what happens if one does.
+///   R-ERR-4). The `Database` docs say what happens if one does.
 pub trait IndexMethod: Send + Sync {
     /// Whether indexes on these types offer distance candidates for this
-    /// call's declared semantics: certified ([`NeighbourEntries`]), or
-    /// approximate ([`Approximation`]), which only a query asking for an
-    /// approximate search reads, of the index's own metric (the query's
-    /// `metric`, [`same_metric`]). Runtime requests may still decline.
-    /// Default: unsupported.
+    /// call's declared semantics, certified ([`NeighbourEntries`]) or
+    /// approximate ([`Approximation`]). Only a query asking for an
+    /// approximate search reads approximate ones, of the index's own metric
+    /// (the query's `metric`, [`same_metric`]). Requests may still decline.
+    /// By default, unsupported.
     fn supports_nearest(&self, _query: &NearestQuery, _columns: &[DataType]) -> NearestSupport {
         NearestSupport::No
     }
@@ -124,17 +125,17 @@ pub trait IndexMethod: Send + Sync {
     }
     /// The method's name, as `create_index` and `IndexDesc::method` give it.
     fn name(&self) -> &'static str;
-    /// Takes what the database registering it provides: its memory budget.
-    /// Default: nothing, for a method that holds no cache.
+    /// Takes what the database registering it provides, its memory budget.
+    /// By default, nothing, for a method that holds no cache.
     ///
     /// # Errors
     ///
-    /// The method cannot work with it; it is not registered.
+    /// The method cannot work with it, and it is not registered.
     fn attach(&self, _host: &Host) -> Result<()> {
         Ok(())
     }
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default, none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -146,12 +147,12 @@ pub trait IndexMethod: Send + Sync {
         self.supports(op)
     }
     /// Can an index on `columns` columns answer a `Probe::Prefix` of
-    /// `equal` values, then a comparison by `then`, if given? Default: no.
+    /// `equal` values, then a comparison by `then`, if given? By default, no.
     fn supports_prefix(&self, _columns: usize, _equal: usize, _then: Option<CompOp>) -> bool {
         false
     }
     /// Can an index on `columns` columns answer a `Probe::Range` of `equal`
-    /// values, then two bounds of the next column? Default: no.
+    /// values, then two bounds of the next column? By default, no.
     fn supports_range(&self, _columns: usize, _equal: usize) -> bool {
         false
     }
@@ -164,7 +165,7 @@ pub trait IndexMethod: Send + Sync {
     }
     /// Can an index on `columns` columns answer all independent
     /// comparisons, each a key-column position and operator, exactly?
-    /// Default: no. Values use the same SQL rules as `Probe::Compare`.
+    /// By default, no. Values use the same SQL rules as `Probe::Compare`.
     fn supports_columns(&self, _columns: usize, _comparisons: &[(usize, CompOp)]) -> bool {
         false
     }
@@ -178,7 +179,7 @@ pub trait IndexMethod: Send + Sync {
     /// `engine::key::decode_key` from those `encode_key` made of the rows'
     /// values? If so, an index-only scan may give a column's value from
     /// them, of a type the codec restores (`engine::key::restores`).
-    /// Default: no.
+    /// By default, no.
     fn restores_keys(&self) -> bool {
         false
     }
@@ -192,7 +193,7 @@ pub trait IndexMethod: Send + Sync {
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>>;
     /// The index on columns of `columns` this method made before, found by
     /// the `locator` it gave (`Index::locator`), or `None` if it keeps
-    /// nothing between runs. Default: `None`.
+    /// nothing between runs. By default, `None`.
     ///
     /// # Errors
     ///
@@ -203,13 +204,13 @@ pub trait IndexMethod: Send + Sync {
     /// \[EXTENSION\] The options its indexes take (RULES.md D41), set by
     /// `CREATE INDEX ... WITH (...)` and changed by `ALTER INDEX ... SET`;
     /// `create_on` and `open_on` find an index's in its descriptor
-    /// (`IndexDesc::options`). Default: none.
+    /// (`IndexDesc::options`). By default, none.
     fn index_options(&self) -> Vec<TableOption> {
         Vec::new()
     }
     /// \[EXTENSION\] `create`, for the index `on` describes, of the table
-    /// it describes: it may read the index's options and the table's, the
-    /// method's among them (RULES.md D41). Default: `create`.
+    /// it describes. It may read the index's options and the table's, the
+    /// method's among them (RULES.md D41). By default, `create`.
     ///
     /// # Errors
     ///
@@ -218,7 +219,7 @@ pub trait IndexMethod: Send + Sync {
         self.create(columns)
     }
     /// \[EXTENSION\] `open`, for the index `on` describes, as `create_on`.
-    /// Default: `open`.
+    /// By default, `open`.
     ///
     /// # Errors
     ///
@@ -227,7 +228,7 @@ pub trait IndexMethod: Send + Sync {
         self.open(columns, locator)
     }
     /// Makes every index's entries durable, no transaction being open.
-    /// Default: nothing, for a method that keeps nothing.
+    /// By default, nothing, for a method that keeps nothing.
     ///
     /// # Errors
     ///
@@ -237,7 +238,7 @@ pub trait IndexMethod: Send + Sync {
         Ok(())
     }
     /// \[EXTENSION\] That its indexes may key `columns`, of an index `what`
-    /// names. Default: as SQL keys values, each column's values compared
+    /// names. By default, as SQL keys values, each column's values compared
     /// [ISO/IEC 9075-2:2023 §9.12 SR3]; an XML method's, one XML column
     /// (RULES.md D106).
     ///
@@ -249,18 +250,17 @@ pub trait IndexMethod: Send + Sync {
     }
 }
 
-/// Methods take `&self`, `search` the index held: an index guards its own
-/// state (see storage.rs).
-/// Changes are recorded in the coordinator's undo log, so an index needs no
-/// transaction support of its own. A change that fails has not been made:
-/// the statement fails, and an undo that fails marks the table damaged
-/// (RULES.md D19).
+/// Methods take `&self`, and `search` the index held. An index guards its
+/// own state (see `storage.rs`). Changes are recorded in the coordinator's
+/// undo log, so an index needs no transaction support of its own. A change
+/// that fails has not been made. The statement fails, and an undo that
+/// fails marks the table damaged (RULES.md D19).
 ///
-/// \[DESIGN\] An index holds entries, (key, id) pairs, counted: the same pair may be inserted more than once, and each insert is taken
+/// \[DESIGN\] An index holds entries, (key, id) pairs, counted. The same pair may be inserted more than once, and each insert is taken
 /// back by one remove. A table whose engine keeps versions of its rows (RULES.md D29) has an entry for each run of consecutive versions
-/// of a row with one key (RULES.md D443), so two versions apart with the same key give one pair twice; when the last version of a run
+/// of a row with one key (RULES.md D443). So two versions apart with the same key give one pair twice. When the last version of a run
 /// is removed, its entry is removed, and the pair stays while another run has it. A search may then find an entry of a version a reader
-/// does not see: the reader keeps a row only if the version it sees has the entry's key.
+/// does not see. The reader keeps a row only if the version it sees has the entry's key.
 ///
 /// Contract (RULES.md R-SAFE-3; checked by `test/integration/index_contracts.rs`):
 /// * Callers insert a key containing a null only into the index of a
@@ -269,19 +269,19 @@ pub trait IndexMethod: Send + Sync {
 ///   such a key. `Probe::Predicate` may return one as an extra candidate.
 /// * Unless `key_projection` declares the D85 projected-key contract,
 ///   counts and returned keys refer to the original inserted keys.
-///   With a projection they refer to projected keys: `rows`/`key_rows`
+///   With a projection they refer to projected keys. `rows`/`key_rows`
 ///   give projection-equality candidates, and readers recheck original
 ///   row values. Such an index cannot provide SQL key order or covering reads.
 /// * For comparison probes and `Probe::All`, `search` gives exactly the
 ///   (key, id) pairs inserted more often than removed whose key satisfies
 ///   the probe by the [X3.135-1986 §5.11]
-///   comparison rules (`Probe::All`: every pair), each once, as it is read:
-///   holding no more of them in memory than a page's, or a bucket's, so a
-///   probe of a whole index costs what is read of it, and the caller
+///   comparison rules (`Probe::All` gives every pair), each once, as it is
+///   read. It holds no more of them in memory than a page's or a bucket's,
+///   so a probe of a whole index costs what is read of it, and the caller
 ///   looks for a cancel between entries (RULES.md D34, D44). A pair
-///   inserted or removed while it reads may or may not be given; one held
-///   throughout is given once. An error of its storage is given as an
-///   entry is; callers read no further.
+///   inserted or removed while it reads may or may not be given, and one
+///   held throughout is given once. An error of its storage is given as an
+///   entry is, and callers read no further.
 /// * For `Probe::Predicate`, `search` returns every matching inserted
 ///   `(Key, RowId)` pair, each once. It may also return extra candidates,
 ///   each once. Keys contain inserted values unless `key_projection`
@@ -291,10 +291,10 @@ pub trait IndexMethod: Send + Sync {
 ///   Estimates and searches must never call back into a database or session.
 /// * `rows(key)` returns the ids of the pairs with a key equal to `key`
 ///   (or its declared projection), a null equal to a null, each once;
-///   `key_rows(key)` gives the same ids, as they are read,
-///   holding no more of them than `search` does, so a key of more rows
-///   than memory holds is read whole (RULES.md D34, D38); an error of its
-///   storage is given as an id is.
+///   `key_rows(key)` gives the same ids, as they are read, holding no more
+///   of them than `search` does. So a key of more rows than memory holds is
+///   read whole (RULES.md D34, D38). An error of its storage is given as an
+///   id is.
 /// * `remove` takes back one insert of that (key, id) pair, using the
 ///   declared projection when present; removing a pair with none left changes nothing.
 /// * `load` is called only on an index that is empty, and nothing else
@@ -304,16 +304,16 @@ pub trait IndexMethod: Send + Sync {
 ///   called, and those only by readers that found the index before.
 ///   Streams retain the index until they close, independently of catalog
 ///   snapshots, so its pages cannot be reclaimed while they are read.
-/// * `estimate` is only a statistic: results never depend on it. `None` is
-///   "not known cheaply", and the planner then estimates from the table's
-///   statistics; for `Probe::Predicate` it prices fetching every table row.
-/// * Methods may be called from several threads at once (`Send + Sync`): an
+/// * `estimate` is only a statistic, and results never depend on it. `None`
+///   is "not known cheaply", and the planner then estimates from the table's
+///   statistics. For `Probe::Predicate` it prices fetching every table row.
+/// * Methods may be called from several threads at once (`Send + Sync`). An
 ///   implementation guards its own state.
 /// * No method may call back into the `Database` or its sessions (RULES.md
-///   R-ERR-4); the `Database` docs say what happens if one does.
+///   R-ERR-4). The `Database` docs say what happens if one does.
 pub trait Index: Send + Sync {
     /// Distance candidates under [`NeighbourEntries`]' pruning contract,
-    /// or `None` when the request needs an ordinary scan. Default: no
+    /// or `None` when the request needs an ordinary scan. By default, no
     /// capability. The returned stream retains this index.
     ///
     /// # Errors
@@ -343,7 +343,7 @@ pub trait Index: Send + Sync {
     /// `approximate` given, under [`Approximation`]'s relaxed contract, or
     /// `None` when the request needs an ordinary scan. `filter`, given of
     /// `FilterHint::InFilter`, may be asked of candidates before this
-    /// returns, never after ([`RowFilter`]). Default: `nearest`.
+    /// returns, never after ([`RowFilter`]). By default, `nearest`.
     ///
     /// # Errors
     ///
@@ -357,8 +357,8 @@ pub trait Index: Send + Sync {
         self.nearest(query, budget)
     }
     /// \[EXTENSION\] Takes its structure into memory, or lets it go (ALTER
-    /// INDEX LOAD, UNLOAD; vector design document §10.6): a hint, changing
-    /// nothing it holds. Default: nothing.
+    /// INDEX LOAD, UNLOAD, vector design document §10.6). It is a hint, and
+    /// changes nothing it holds. By default, nothing.
     ///
     /// # Errors
     ///
@@ -380,12 +380,12 @@ pub trait Index: Send + Sync {
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         None
     }
-    /// \[DESIGN\] The envelopes a search for `probe` reads (RULES.md D134):
-    /// every entry it returns has a key whose envelope, as the index keys
-    /// it, meets one of them, so a serializable read of its rows is of
-    /// that region alone; empty if it returns none. Default: none, and the
-    /// read counts as of the whole table. It is asked with no storage
-    /// lock held, before the search.
+    /// \[DESIGN\] The envelopes a search for `probe` reads (RULES.md D134).
+    /// Every entry it returns has a key whose envelope, as the index keys
+    /// it, meets one of them. So a serializable read of its rows is of that
+    /// region alone. It is empty if the search returns none. By default,
+    /// none, and the read counts as of the whole table. It is asked with no
+    /// storage lock held, before the search.
     fn read_region(&self, _probe: &Probe) -> Option<Vec<crate::spatial::Bounds>> {
         None
     }
@@ -398,7 +398,7 @@ pub trait Index: Send + Sync {
     }
     /// Adds an entry of `row` under `key`. Keys containing a null are
     /// inserted only into the index of a UNIQUE NULLS NOT DISTINCT
-    /// constraint [ISO/IEC 9075-2:2023 §11.7], to be found by `rows`: a
+    /// constraint [ISO/IEC 9075-2:2023 §11.7], to be found by `rows`. A
     /// comparison with null is never true [X3.135-1986 §5.11 GR2], so no
     /// comparison probe matches them. `Probe::Predicate` may return them
     /// as extra candidates (D34).
@@ -408,11 +408,11 @@ pub trait Index: Send + Sync {
     /// The index cannot hold the entry, or its storage fails.
     fn insert(&self, key: Key, row: RowId) -> Result<()>;
     /// \[DESIGN\] As `insert`, and whether the index holds no entry of
-    /// another row under `key` once it is in: so a UNIQUE constraint need
-    /// not look for one at the statement's end (`db/assignment.rs`). An
-    /// entry of another row inserted at once must make one of the two say
-    /// not: so the index decides as it inserts, or after. Not when unsure.
-    /// Default: `insert`, then `rows` of `key`.
+    /// another row under `key` once it is in. So a UNIQUE constraint need
+    /// not look for one at the statement's end (`db/assignment.rs`). If two
+    /// rows' entries are inserted at once, one of the two must say not, so
+    /// the index decides as it inserts or after. It says not when unsure.
+    /// By default, `insert`, then `rows` of `key`.
     ///
     /// # Errors
     ///
@@ -421,13 +421,13 @@ pub trait Index: Send + Sync {
         self.insert(key.clone(), row)?;
         Ok(self.rows(&key)?.iter().all(|&r| r == row))
     }
-    /// \[DESIGN\] Whether it holds no entry at all, as a load into its table begins (RULES.md D532): known cheaply, or not said.
-    /// Default: not said.
+    /// \[DESIGN\] Whether it holds no entry at all, as a load into its table begins (RULES.md D532), if known cheaply.
+    /// By default, not said.
     fn holds_none(&self) -> bool {
         false
     }
-    /// \[DESIGN\] As `insert_alone` of a copy of `key` if `alone` is asked, else as `insert` of one, saying not alone: a method that
-    /// encodes its keys need make no copy, as rows inserted together keep theirs (RULES.md D531). Default: those, of a clone.
+    /// \[DESIGN\] As `insert_alone` of a copy of `key` if `alone` is asked, else as `insert` of one, saying not alone. A method that
+    /// encodes its keys need make no copy, because rows inserted together keep theirs (RULES.md D531). By default, those, of a clone.
     ///
     /// # Errors
     ///
@@ -435,8 +435,8 @@ pub trait Index: Send + Sync {
     fn insert_from(&self, key: &Key, row: RowId, alone: bool) -> Result<bool> {
         if alone { self.insert_alone(key.clone(), row) } else { self.insert(key.clone(), row).map(|()| false) }
     }
-    /// \[DESIGN\] RULES.md D1235: `insert_from` of each of `entries`, a group's, in the order the method takes them best; whether
-    /// each, in the order given, was alone. Default: `insert_from` of each in turn, which every method may keep.
+    /// \[DESIGN\] (RULES.md D1235) `insert_from` of each of `entries`, a group's, in the order the method takes them best. It gives
+    /// whether each, in the order given, was alone. By default, `insert_from` of each in turn, which every method may keep.
     ///
     /// # Errors
     ///
@@ -444,15 +444,15 @@ pub trait Index: Send + Sync {
     fn insert_sorted(&self, entries: &[(Key, RowId)], alone: bool) -> Result<Vec<bool>> {
         entries.iter().map(|(key, row)| self.insert_from(key, *row, alone)).collect()
     }
-    /// \[DESIGN\] Adds every entry of `entries`, in any order, to the index,
-    /// empty, which nothing else reads or writes meanwhile: as `insert`
-    /// would, one by one, as the default does; a method may build it whole
-    /// instead, sorting the entries in a spill area of `work` as its
-    /// `Area` asks (`spill::sorted_records`).
+    /// \[DESIGN\] Adds every entry of `entries`, in any order, to the empty
+    /// index, which nothing else reads or writes meanwhile. The default
+    /// inserts them one by one. A method may build it whole instead, sorting
+    /// the entries in a spill area of `work` as its `Area` asks
+    /// (`spill::sorted_records`).
     ///
     /// # Errors
     ///
-    /// As `insert`'s; the entries' own; the spill area's.
+    /// Those of `insert`, of the entries, and of the spill area.
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
         let _ = work;
         for entry in entries {
@@ -462,14 +462,14 @@ pub trait Index: Send + Sync {
         Ok(())
     }
     /// \[DESIGN\] Adds every entry of `entries`, in any order, as `load`
-    /// does, to the index, which writers may change meanwhile: a CREATE
-    /// INDEX build's, whose writes keep it up to date as it fills
-    /// (`db/indexes.rs`). Default: `insert`, one by one. A method may build
-    /// it whole beside the writers' entries and keep both (RULES.md D139).
+    /// does, to an index that writers may change meanwhile. A CREATE INDEX
+    /// build uses it, and the writes keep the index up to date as it fills
+    /// (`db/indexes.rs`). By default, `insert`, one by one. A method may
+    /// build it whole beside the writers' entries and keep both (RULES.md D139).
     ///
     /// # Errors
     ///
-    /// As `load`'s.
+    /// As `load`.
     fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
         let _ = work;
         for entry in entries {
@@ -492,69 +492,70 @@ pub trait Index: Send + Sync {
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
-    /// they are taken: a referential search's (`db/integrity/references.rs`),
-    /// which may stop at the first. It holds the index, as `search` does.
-    /// Default: those `rows` gives, gathered first.
+    /// they are taken. A referential search reads them
+    /// (`db/integrity/references.rs`), and may stop at the first. It holds
+    /// the index, as `search` does.
+    /// By default, those `rows` gives, gathered first.
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         match self.rows(key) {
             Ok(found) => Box::new(found.into_iter().map(Ok)),
             Err(e) => Box::new(std::iter::once(Err(e))),
         }
     }
-    /// How many rows the probe would return, if known cheaply: the
+    /// How many rows the probe would return, if known cheaply, for the
     /// planner's statistics. For `Probe::Predicate`, count all candidates,
     /// including those the full WHERE check will reject (D34).
     fn estimate(&self, probe: &Probe) -> Option<usize>;
-    /// \[DESIGN\] How many distinct keys it holds, near enough, if it knows: the planner's estimate of the rows of an equality on all its
-    /// columns, its table's rows over them (RULES.md D35). Asked inside planning, so it makes no pass over the index: one that must count
-    /// them first gives none, and makes that work due (`maintenance_due`), for the database's maintenance. Default: not known.
+    /// \[DESIGN\] How many distinct keys it holds, near enough, if it knows. The planner estimates the rows of an equality on all its
+    /// columns as its table's rows over them (RULES.md D35). It is asked inside planning, so it makes no pass over the index. One that must
+    /// count them first gives none, and makes that work due (`maintenance_due`) for the database's maintenance. By default, not known.
     fn distinct_keys(&self) -> Option<f64> {
         None
     }
-    /// \[DESIGN\] What it knows of its size cheaply, without a pass over it (INDEX_STATISTICS, RULES.md D522). Default: nothing.
+    /// \[DESIGN\] What it knows of its size cheaply, without a pass over it (INDEX_STATISTICS, RULES.md D522). By default, nothing.
     fn sizes(&self) -> IndexSizes {
         IndexSizes::default()
     }
-    /// \[DESIGN\] Whether work is due that the index leaves to the database's maintenance (`maintain`), as a count of its keys asked for:
-    /// asked as planning reads its statistics, so it should be quick. Default: none.
+    /// \[DESIGN\] Whether work is due that the index leaves to the database's maintenance (`maintain`), as a count of its keys asked for.
+    /// It is asked as planning reads its statistics, so it should be quick. By default, none.
     fn maintenance_due(&self) -> bool {
         false
     }
     /// \[DESIGN\] Does the work due (`maintenance_due`), on the database's
-    /// maintenance thread, or when it is asked to (`Database::maintain`):
-    /// whether it did any, for it to be called again. Default: none.
+    /// maintenance thread, or when it is asked to (`Database::maintain`).
+    /// It gives whether it did any, so it is called again. By default, none.
     ///
     /// # Errors
     ///
-    /// The index cannot do it; it is tried again later.
+    /// The index cannot do it, and it is tried again later.
     fn maintain(&self) -> Result<bool> {
         Ok(false)
     }
-    /// \[DESIGN\] The pages it reads to find the entries `probe` selects, if it knows: the planner weighs each as one level of a descent
-    /// (PLANNER.INDEX_DESCENT_COST). Default: not known, and the planner takes the levels of a tree over its table's rows.
+    /// \[DESIGN\] The pages it reads to find the entries `probe` selects, if it knows. The planner weighs each as one level of a descent
+    /// (PLANNER.INDEX_DESCENT_COST). By default, not known, and the planner takes the levels of a tree over its table's rows.
     fn probe_pages(&self, _probe: &Probe) -> Option<f64> {
         None
     }
-    /// \[DESIGN\] The pages of a probe's that the buffer pool misses, of those `probe_pages` counts, if it knows: the planner prices each
-    /// as a page its table's fetches miss (`TableStorage::miss_cost`). Default: not known, and the planner takes them held.
+    /// \[DESIGN\] The pages of a probe's that the buffer pool misses, of those `probe_pages` counts, if it knows. The planner prices each
+    /// as a page its table's fetches miss (`TableStorage::miss_cost`). By default, not known, and the planner takes them held.
     fn probe_missed(&self) -> Option<f64> {
         None
     }
-    /// The entries the probe selects, each (key, row) pair once, read as they are taken: in `order` if the method is ordered. It holds the
-    /// index (`self: Arc<Self>`), so what it gives may outlive the call that asked, as a cursor's rows do; an error of its storage is an
+    /// The entries the probe selects, each (key, row) pair once, read as they are taken, in `order` if the method is ordered. It holds the
+    /// index (`self: Arc<Self>`), so what it gives may outlive the call that asked, as a cursor's rows do. An error of its storage is an
     /// entry.
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries;
     /// \[DESIGN\] As `search`, told whether the entries' rows are read, so a
-    /// method groups them for their reads only then (RULES.md D85). Default: `search`.
+    /// method groups them for their reads only then (RULES.md D85). By default, `search`.
     fn search_for(self: Arc<Self>, probe: &Probe, order: KeyOrder, _reading: bool) -> Entries {
         self.search(probe, order)
     }
-    /// \[DESIGN\] (RULES.md D821) The entries `search` finds, each key as the bytes the index holds, if it holds them so: for a caller
-    /// that compares a row's key with them as bytes. Default: none, and the caller takes `search_for`'s keys.
+    /// \[DESIGN\] (RULES.md D821) The entries `search` finds, each key as the bytes the index holds, if it holds them so. A caller
+    /// compares a row's key with them as bytes. By default, none, and the caller takes `search_for`'s keys.
     fn search_encoded(self: Arc<Self>, _probe: &Probe, _order: KeyOrder) -> Option<Encoded> {
         None
     }
-    /// \[DESIGN\] (RULES.md D881) Itself as it finds a whole key's entries by their first bytes, if it does. Default: none.
+    /// \[DESIGN\] (RULES.md D881) Itself as it finds a whole key's entries by their first bytes, if it does. By default, none.
     fn key_probe(&self) -> Option<&dyn KeyProbe> {
         None
     }
@@ -563,36 +564,36 @@ pub trait Index: Send + Sync {
         None
     }
     /// \[DESIGN\] (RULES.md D297) The entries `search` finds in ascending order, cut by keys
-    /// into up to `most` ranges searched apart, in order. Default: none, the entries uncut.
+    /// into up to `most` ranges searched apart, in order. By default, none, the entries uncut.
     fn ranges(self: Arc<Self>, _probe: &Probe, _most: usize) -> Option<Vec<Entries>> {
         None
     }
     /// What finds this index again when the database is opened
-    /// (`IndexMethod::open`), kept in the catalog. Default: nothing.
+    /// (`IndexMethod::open`), kept in the catalog. By default, nothing.
     fn locator(&self) -> Vec<u8> {
         Vec::new()
     }
-    /// The index was dropped: past its last reference, unread and unwritten, it may release its
-    /// storage, earlier snapshots' readers searching it until then. Default: nothing.
+    /// The index was dropped. Past its last reference, unread and unwritten, it may release its
+    /// storage, and earlier snapshots' readers search it until then. By default, nothing.
     fn discard(&self) {}
     /// \[EXTENSION\] Options of its table or of it that change in place
-    /// changed: `on` holds them now (RULES.md D41), as for
-    /// `TableStorage::reconfigure`. Default: nothing.
+    /// changed, and `on` holds them now (RULES.md D41), as for
+    /// `TableStorage::reconfigure`. By default, nothing.
     fn reconfigure(&self, _on: (&TableDesc, &IndexDesc)) {}
-    /// \[EXTENSION\] (RULES.md D106) The rows whose XML value may hold a node `lookup` selects, each once, as they are taken: a superset,
-    /// each row's visible value checked again by the caller (`XmlLookup::matches`), as a function lookup's (D34). It holds the index, as
-    /// `search` does. Default: none, for an index of no XML lookup.
+    /// \[EXTENSION\] (RULES.md D106) The rows whose XML value may hold a node `lookup` selects, each once, as they are taken. They are
+    /// a superset, each row's visible value checked again by the caller (`XmlLookup::matches`), as a function lookup's are (D34). It
+    /// holds the index, as `search` does. By default, none, for an index of no XML lookup.
     fn xml_rows(self: Arc<Self>, _lookup: &xml::XmlLookup) -> Option<RowIds> {
         None
     }
     /// \[EXTENSION\] (RULES.md D106) Of an index that holds a row's nodes, the rows `query` holds of, or may, from its entries alone, each
-    /// once: one that may is checked (`XmlQuery::matches`), one not given does not hold. It holds the index. Default: none, for an index
-    /// whose rows are each checked.
+    /// once. One that may is checked (`XmlQuery::matches`), and one not given does not hold. It holds the index. By default, none, for
+    /// an index whose rows are each checked.
     fn xml_answers(self: Arc<Self>, _query: &xml::XmlQuery) -> Option<xml::XmlAnswers> {
         None
     }
     /// \[EXTENSION\] (RULES.md D106, D35) What `xml_rows` of `lookup` costs,
-    /// if it answers XML lookups: only a statistic. Default: none.
+    /// if it answers XML lookups. It is only a statistic. By default, none.
     fn xml_cost(self: Arc<Self>, _lookup: &xml::XmlLookup) -> Option<xml::XmlCost> {
         None
     }

@@ -1,13 +1,15 @@
-//! \[DESIGN\] Transports (RULES.md D42): a `Listener` plug-in accepts
+//! \[DESIGN\] Transports (RULES.md D42). A `Listener` plug-in accepts
 //! connections, each a stream that reads and writes, with the peer it came
-//! from. TCP, Unix sockets on Unix and named pipes on Windows are built
-//! in; TLS (`tls.rs`) secures a listener's streams, in the connection's
-//! own task. A TCP or Unix stream is handed to the worker answering a
-//! request (`handed.rs`), so it takes a fast client's next itself, apart
-//! from the runtime, and waits in the write for a slow client to take its
-//! replies; a stream TLS secures over one is read so through its session
-//! (`tls/direct.rs`, RULES.md D230, D232); a named pipe's the runtime
-//! reads for it.
+//! from. TCP, Unix sockets on Unix and named pipes on Windows are built in.
+//! TLS (`tls.rs`) secures a listener's streams, in the connection's own
+//! task.
+//!
+//! A TCP or Unix stream is handed to the worker answering a request
+//! (`handed.rs`). So the worker takes a fast client's next request itself,
+//! apart from the runtime, and waits in the write for a slow client to take
+//! its replies. A stream TLS secures over one is read so through its
+//! session (`tls/direct.rs`, RULES.md D230, D232). The runtime reads a
+//! named pipe for the worker.
 
 mod handed;
 pub mod hosted;
@@ -28,15 +30,16 @@ pub use watch::Watch;
 use crate::auth::Peer;
 use crate::keepalive::Keepalive;
 
-/// \[DESIGN\] A connection's stream: an extension point (RULES.md D42),
-/// what a `Listener` accepts.
+/// \[DESIGN\] A connection's stream, an extension point (RULES.md D42), as
+/// a `Listener` accepts it.
 ///
-/// Contract (RULES.md R-SAFE-3): it reads and writes through the runtime.
-/// One a thread can read and write itself, apart from the runtime, gives
-/// itself so from `direct` (`Handed`, and a stream TLS secures over one);
-/// one that cannot, as a named pipe, leaves it `None`, the default, so an
-/// `impl Transport for It {}` is enough. One whose peer can be watched
-/// gives a watch from `watch` (RULES.md D335), else `None`, the default.
+/// Its contract (RULES.md R-SAFE-3) is this. It reads and writes through
+/// the runtime. One a thread can read and write itself, apart from the
+/// runtime, gives itself so from `direct`, as `Handed` and a stream TLS
+/// secures over one do. One that cannot, as a named pipe, leaves it `None`,
+/// the default, so an `impl Transport for It {}` is enough. One whose peer
+/// can be watched gives a watch from `watch` (RULES.md D335), else `None`,
+/// the default.
 pub trait Transport: AsyncRead + AsyncWrite + Unpin + Send + 'static {
     /// The stream as a thread reads and writes it itself, if it can.
     fn direct(&mut self) -> Option<&mut dyn Direct> {
@@ -50,23 +53,24 @@ pub trait Transport: AsyncRead + AsyncWrite + Unpin + Send + 'static {
 }
 
 /// \[DESIGN\] A stream a thread reads and writes itself, apart from the
-/// runtime: a worker takes a fast client's next request so, and answers
-/// it, waking no other thread (`native/lent.rs`).
+/// runtime. A worker takes a fast client's next request so, and answers it,
+/// waking no other thread (`native/lent.rs`).
 ///
-/// Contract (RULES.md R-SAFE-3): `read` and `write` return at once with
-/// what there is, `WouldBlock` for nothing, until `wait` says how long
-/// they wait for it, `WouldBlock` or `TimedOut` once that runs out; a
-/// read of 0 bytes is the client closing. While they wait, the stream is
-/// the thread's, the runtime's interest in it given up, until the runtime
-/// next reads or writes it, which takes it back and ends the wait. The
-/// system may round the wait up to its timer's tick.
+/// Its contract (RULES.md R-SAFE-3) is this. `read` and `write` return at
+/// once with what there is, or `WouldBlock` for nothing. After `wait` they
+/// wait as long as it says for what they lack, and fail `WouldBlock` or
+/// `TimedOut` once that runs out. A read of 0 bytes is the client closing.
+/// While they wait, the stream is the thread's, and the runtime's interest
+/// in it is given up. The runtime takes it back, and ends the wait, when it
+/// next reads or writes it. The system may round the wait up to its timer's
+/// tick.
 pub trait Direct: Read + Write {
     /// Makes `read` and `write` wait `within` for what they lack, until
     /// the runtime next reads or writes.
     ///
     /// # Errors
     ///
-    /// The system's, if the stream cannot be told.
+    /// The system's error if the stream cannot be told.
     fn wait(&mut self, within: Duration) -> io::Result<()>;
 }
 
@@ -82,12 +86,12 @@ pub type Accepted = io::Result<(Box<dyn Transport>, Peer)>;
 /// What a `Listener` returns from `accept`.
 pub type Accepting<'a> = Pin<Box<dyn Future<Output = Accepted> + Send + 'a>>;
 
-/// \[DESIGN\] Where a server takes connections: an extension point
+/// \[DESIGN\] Where a server takes connections, an extension point
 /// (RULES.md D42).
 ///
-/// Contract (RULES.md R-SAFE-3): `accept` waits for the next connection;
-/// an error is of that one connection, and the server waits for the next.
-/// `address` names where it listens, for the operator.
+/// Its contract (RULES.md R-SAFE-3) is this. `accept` waits for the next
+/// connection. An error is of that one connection, and the server waits for
+/// the next. `address` names where it listens, for the operator.
 pub trait Listener: Send + Sync {
     /// The next connection.
     fn accept(&self) -> Accepting<'_>;
@@ -109,22 +113,22 @@ impl Tcp {
     ///
     /// # Errors
     ///
-    /// The system's, if it cannot.
+    /// The system's error if it cannot.
     pub async fn bind(address: SocketAddr) -> io::Result<Tcp> {
         Ok(Tcp { listener: tokio::net::TcpListener::bind(address).await?, db: None })
     }
 
-    /// The address it listens at: with the port the system chose, if asked
+    /// The address it listens at, with the port the system chose if asked
     /// for port 0.
     ///
     /// # Errors
     ///
-    /// The system's, if it cannot say.
+    /// The system's error if it cannot say.
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
 
-    /// It, keepalive's times of each connection taken read from `db`'s
+    /// It, with keepalive's times of each connection read from `db`'s
     /// settings as it is taken (SERVER.KEEPALIVE_IDLE_MS,
     /// SERVER.KEEPALIVE_INTERVAL_MS, SERVER.KEEPALIVE_PROBES).
     #[must_use]
@@ -132,12 +136,12 @@ impl Tcp {
         Tcp { db: Some(db), ..self }
     }
 
-    /// The connection `stream` taken, set up: replies are flushed whole, so
-    /// nothing waits for more to send; keepalive on, at its times.
+    /// Sets up the connection `stream` taken. Replies are flushed whole, so
+    /// nothing waits for more to send. Keepalive is on, at its times.
     ///
     /// # Errors
     ///
-    /// The system's, if it cannot; as `Keepalive::apply`.
+    /// The system's error if it cannot, as `Keepalive::apply`'s.
     fn set_up(&self, stream: &tokio::net::TcpStream) -> io::Result<()> {
         stream.set_nodelay(true)?;
         self.db.as_ref().map(Keepalive::of).unwrap_or_default().apply(stream)
@@ -160,9 +164,9 @@ impl Listener for Tcp {
 }
 
 /// \[DESIGN\] The built-in Unix socket listener. Its socket file is removed
-/// when it is dropped; one left by a server that did not stop cleanly is
-/// replaced, but not one a server still listens at, nor a file that is
-/// not a socket.
+/// when it is dropped. One left by a server that did not stop cleanly is
+/// replaced, but not one a server still listens at, nor a file that is not
+/// a socket.
 #[cfg(unix)]
 pub struct Local {
     listener: tokio::net::UnixListener,
@@ -177,8 +181,8 @@ impl Local {
     ///
     /// # Errors
     ///
-    /// The system's; `AddrInUse` if a server listens there, or `path` is
-    /// not a socket.
+    /// The system's error, or `AddrInUse` if a server listens there or
+    /// `path` is not a socket.
     pub async fn bind(path: &std::path::Path) -> io::Result<Local> {
         use std::os::unix::fs::FileTypeExt;
         if let Ok(meta) = std::fs::symlink_metadata(path) {
@@ -191,7 +195,7 @@ impl Local {
         Ok(Local { listener: tokio::net::UnixListener::bind(path)?, path: path.to_path_buf(), noted: None })
     }
 
-    /// It, its socket file shown as `noted` says while it listens.
+    /// It, with its socket file shown as `noted` says while it listens.
     #[must_use]
     pub fn noting(mut self, noted: turborel::files::Noted) -> Local {
         self.noted = Some(noted);
@@ -217,25 +221,27 @@ impl Listener for Local {
 #[cfg(unix)]
 impl Drop for Local {
     fn drop(&mut self) {
-        // Drop cannot return an error: a socket file left is replaced by
+        // Drop cannot return an error. A socket file left is replaced by
         // the next server to listen there.
         let _ = std::fs::remove_file(&self.path);
     }
 }
 
-/// \[DESIGN\] The built-in named pipe listener, on Windows: the local
-/// transport there, as a Unix socket is on Unix (RULES.md D42). Its first
-/// instance is made as the first of its name, so a server cannot listen at
-/// a name another process holds, nor another at one it holds; an instance
-/// always waits, the next made before a connected one is handed over, so
-/// the name is never free for another to take while it listens. Clients
-/// of other machines are refused, so a client is of this machine
-/// (`Peer::local`). Who of this machine may connect is as the system's
-/// default security for a pipe says: its creator, the administrators and
-/// the system fully; others may open it to read only, so they can send
-/// nothing, Hello neither, and are closed when SERVER.LOGIN_TIMEOUT_MS runs
-/// out. A pipe is gone once its last instance closes: there is no file to
-/// remove.
+/// \[DESIGN\] The built-in named pipe listener on Windows, the local
+/// transport there, as a Unix socket is on Unix (RULES.md D42).
+///
+/// Its first instance is made as the first of its name. So a server cannot
+/// listen at a name another process holds, nor another at one it holds. An
+/// instance always waits, because the next is made before a connected one
+/// is handed over. So the name is never free for another to take while it
+/// listens. Clients of other machines are refused, so a client is of this
+/// machine (`Peer::local`).
+///
+/// Who of this machine may connect is as the system's default security for
+/// a pipe says. Its creator, the administrators and the system may fully.
+/// Others may open it to read only, so they can send nothing, not even
+/// Hello, and are closed when SERVER.LOGIN_TIMEOUT_MS runs out. A pipe is
+/// gone once its last instance closes, so there is no file to remove.
 #[cfg(windows)]
 pub struct Pipe {
     /// The instance waiting for the next client.
@@ -248,11 +254,12 @@ pub struct Pipe {
 
 #[cfg(windows)]
 impl Pipe {
-    /// Listens at the pipe `name`; called within a tokio runtime.
+    /// Listens at the pipe `name`. It is called within a tokio runtime.
     ///
     /// # Errors
     ///
-    /// The system's; `AddrInUse` if a process holds a pipe of the name.
+    /// The system's error, or `AddrInUse` if a process holds a pipe of the
+    /// name.
     pub fn bind(name: &str) -> io::Result<Pipe> {
         let first = pipe_instance(name, true).map_err(|e| {
             if e.kind() == io::ErrorKind::PermissionDenied {
@@ -263,7 +270,7 @@ impl Pipe {
         Ok(Pipe { waiting: tokio::sync::Mutex::new(first), name: name.to_owned(), noted: None })
     }
 
-    /// It, its name shown as `noted` says while it listens.
+    /// It, with its name shown as `noted` says while it listens.
     #[must_use]
     pub fn noting(mut self, noted: turborel::files::Noted) -> Pipe {
         self.noted = Some(noted);
@@ -271,13 +278,13 @@ impl Pipe {
     }
 }
 
-/// An instance of the pipe `name`, the first of its name if `first`, and
-/// then refused if the name is held already; clients of other machines
-/// refused.
+/// An instance of the pipe `name`, which refuses clients of other machines.
+/// If `first`, it is the first of its name, and refused if the name is held
+/// already.
 ///
 /// # Errors
 ///
-/// The system's.
+/// The system's error.
 #[cfg(windows)]
 fn pipe_instance(name: &str, first: bool) -> io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
     tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(first).reject_remote_clients(true).create(name)
@@ -290,7 +297,7 @@ impl Listener for Pipe {
             let mut waiting = self.waiting.lock().await;
             let connected = waiting.connect().await;
             // The next instance waits before this one is handed over, or
-            // dropped if it failed: the name is never without one.
+            // dropped if it failed, so the name is never without one.
             let taken = std::mem::replace(&mut *waiting, pipe_instance(&self.name, false)?);
             connected?;
             let stream: Box<dyn Transport> = Box::new(taken);

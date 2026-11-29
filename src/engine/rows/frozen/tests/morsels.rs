@@ -6,8 +6,9 @@ use super::*;
 use crate::storage::{Batch, Column};
 
 /// The keys and texts of the rows of every morsel of `table`'s split of
-/// those whose key is below 100, fewer than one in eight of a run, read by batch, the text asked for late
-/// if `late`, each batch resolved; and whether any batch held it late.
+/// those whose key is below 100, fewer than one in eight of a run, read by
+/// batch. The text is asked for late if `late`, and each batch resolved.
+/// Also gives whether any batch held it late.
 fn morsels_of(table: &Arc<RowTable>, late: &[usize]) -> (Vec<String>, bool) {
     let below = Conjunction::of(Condition {
         columns: vec![0],
@@ -29,7 +30,8 @@ fn morsels_of(table: &Arc<RowTable>, late: &[usize]) -> (Vec<String>, bool) {
 
 /// Verifies: [DESIGN] RULES.md D366 a morsel of a column store's split
 /// told a column late gives it as its rows' places, decoded once resolved
-/// of the rows kept: the same rows as a morsel told none, each its text.
+/// of the rows kept. It gives the same rows as a morsel told none, each
+/// with its text.
 #[test]
 fn morsels_give_late_columns_as_their_places() {
     let (_, files) = files();
@@ -42,9 +44,9 @@ fn morsels_give_late_columns_as_their_places() {
     assert!(early.iter().any(|r| r == "17 v17"), "{early:?}");
 }
 
-/// Of the batches of `table`'s one morsel under `condition`, the text
-/// asked for late: how many rows they give, and how many of those hold
-/// the text decoded, not as their places.
+/// Of the batches of `table`'s one morsel under `condition`, the text asked
+/// for late. Gives how many rows they give, and how many of those hold the
+/// text decoded, not as their places.
 fn decoded_of(table: &Arc<RowTable>, condition: &Conjunction) -> (usize, usize) {
     let split = Arc::clone(table).split(NO_TRANSACTION, &[0, 1], Some(condition), 5000).unwrap();
     let (mut rows, mut decoded) = (0_usize, 0_usize);
@@ -75,7 +77,7 @@ fn a_run_given_whole_under_a_bound_keeps_its_late_column_late() {
     let (rows, decoded) = decoded_of(&table, &compared);
     assert!(rows > 4000 && decoded == rows, "a comparison keeping most rows decodes the late column: {decoded} of {rows}");
     // The rows not yet frozen are read from the tree, decoded as they are
-    // read, whatever is asked late: those a scan told nothing decodes.
+    // read, whatever is asked late. They are those a scan told nothing decodes.
     let (all, of_tree) = decoded_of(&table, &Conjunction(Vec::new()));
     assert!(all == 5000 && of_tree < 1024, "{of_tree} of {all} from the tree");
     let threshold = Arc::new(Threshold::new(false));
@@ -90,7 +92,7 @@ fn a_run_given_whole_under_a_bound_keeps_its_late_column_late() {
 /// Verifies: [DESIGN] RULES.md D1052 a column store's split judges its
 /// table's zones once, as it is made, and each morsel reads of its tree's
 /// rows those of the zones its condition may match within its own row
-/// ids alone: of 9000 rows not yet frozen, in zones of 1024 row ids, a
+/// ids alone. Of 9000 rows not yet frozen, in zones of 1024 row ids, a
 /// condition on the last thousand keys reads the last two zones' rows,
 /// whatever the morsels they fall in, and no morsel reads another's.
 #[test]
@@ -118,12 +120,11 @@ fn a_split_judges_its_zones_once_for_every_morsel() {
 /// Verifies: [DESIGN] RULES.md D1267 a morsel of a column store asked for
 /// a VARCHAR column measured gives it late with the octet length of each
 /// row's value, of a run given whole and of rows gathered at their
-/// places under a condition; `Batch::resolve` leaves it late; its values,
+/// places under a condition. `Batch::resolve` leaves it late. Its values,
 /// read after all, are the texts the scan would have decoded, each of the
-/// length held. A column of integers asked for measured is given
-/// decoded, as it has no octet length to take. MC/DC of the column
-/// given: one that can be measured (late, lengths) against one that
-/// cannot (decoded).
+/// length held. A column of integers asked for measured is given decoded,
+/// as it has no octet length to take. MC/DC of the column given pairs one
+/// that can be measured (late, lengths) against one that cannot (decoded).
 #[test]
 fn a_morsel_gives_a_column_asked_measured_late_with_its_lengths() {
     let (_, files) = files();

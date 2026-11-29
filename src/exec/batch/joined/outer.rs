@@ -1,23 +1,22 @@
 //! \[DESIGN\] An outer join of streams probed by batches (RULES.md D31,
-//! [ISO/IEC 9075:1992 §7.5]): a FULL or RIGHT one, and a LEFT one the
-//! simple probe does not take (`probe.rs`): one whose condition can raise
-//! an error or whose operand has a condition of its own. Its right operand
-//! is read first and held: on keys, as vectors while they fit the work
-//! area (`held.rs`), each row's place kept by key, a row of its values
-//! made only where a condition is judged of it; on none, as the row path
-//! holds it (`exec/join/outer.rs`), every row a candidate of each left
-//! row. Each of the left operand's batches probes
-//! it, a flag kept of each right row, whether it matched; once the left is
-//! read, the right rows that matched none, those of a null key among them,
-//! are given after nulls if the right is preserved.
+//! [ISO/IEC 9075:1992 §7.5]). It is a FULL or RIGHT one, or a LEFT one the
+//! simple probe does not take (`probe.rs`), whose condition can raise an error
+//! or whose operand has a condition of its own. Its right operand is read first
+//! and held. On keys it is held as vectors while they fit the work area
+//! (`held.rs`), each row's place kept by key, a row of its values made only
+//! where a condition is judged of it. On none it is held as the row path holds
+//! it (`exec/join/outer.rs`), every row a candidate of each left row. Each of
+//! the left operand's batches probes it, a flag kept of each right row, whether
+//! it matched. Once the left is read, the right rows that matched none, those
+//! of a null key among them, are given after nulls if the right is preserved.
 //!
-//! As the row path judges them: an operand's own condition of each of its
-//! rows once the other is known to have one, a row it is not true of
-//! matching none (RULES.md D15), the right's of each right row as the left
-//! gives its first; the condition of each pair of equal keys, or of every
-//! pair on no keys, of a row of the pair's values. A right operand past the
-//! work area is joined as the row path joins it, partitioned or from a run,
-//! its rows gathered into batches: where no order is asked of the join, each
+//! The conditions are judged as the row path judges them. An operand's own
+//! condition of each of its rows once the other is known to have one, a row it
+//! is not true of matching none (RULES.md D15), the right's of each right row
+//! as the left gives its first. The condition of each pair of equal keys, or of
+//! every pair on no keys, of a row of the pair's values. A right operand past
+//! the work area is joined as the row path joins it, partitioned or from a run,
+//! its rows gathered into batches. Where no order is asked of the join, each
 //! pair of partitions' rows as they are joined (`Rowwise::unordered`).
 
 use std::sync::Arc;
@@ -43,15 +42,15 @@ use crate::value::{Bucket, Value};
 ///
 /// # Errors
 ///
-/// The right operand's; the spill area's; an operand's own condition of a
-/// join on no keys; a column the left's batches lack.
+/// The right operand's, the spill area's, an operand's own condition of a
+/// join on no keys, or a column the left's batches lack.
 pub(super) fn joined(joining: Joining, (left, right): (Plan, Plan), db: &Db, tx: TxId) -> Result<Batches> {
     let (left_columns, left_width) = stream::layout(&left, db).unwrap_or_default();
     let (right_columns, _) = stream::layout(&right, db).unwrap_or_default();
     let spec = spec_of(joining, (db, tx))?;
     let work = Work::of(db, tx);
-    // The right operand first: of a join on keys, held as vectors if it
-    // fits the work area; else as the row path reads it.
+    // The right operand first. Of a join on keys it is held as vectors if
+    // it fits the work area, else as the row path reads it.
     let rows = if spec.keys.is_empty() {
         operand_rows(right, db, tx)
     } else {
@@ -82,9 +81,9 @@ pub(super) fn joined(joining: Joining, (left, right): (Plan, Plan), db: &Db, tx:
     }
 }
 
-/// Where in a left batch the join reads its left rows' columns: of each
-/// key, its left column's place with its right column; of each left column
-/// its conditions read, its place with the column.
+/// Where in a left batch the join reads its left rows' columns. Of each key it
+/// holds its left column's place with its right column. Of each left column its
+/// conditions read, its place with the column.
 struct Read {
     keys: Vec<JoinKey>,
     columns: Vec<(usize, usize)>,
@@ -111,7 +110,7 @@ fn places(spec: &Spec, left_columns: &[usize]) -> Result<Read> {
     Ok(Read { keys, columns })
 }
 
-/// A right operand on keys held as vectors (`held.rs`): the columns of its
+/// A right operand on keys held as vectors (`held.rs`), the columns of its
 /// rows its vectors hold, and what the join matches on and keeps.
 struct Vectors {
     held: HeldRight,
@@ -121,7 +120,7 @@ struct Vectors {
     _work: Work,
 }
 
-/// An outer join's right operand, held: its rows, as the row path holds
+/// An outer join's right operand, held, its rows as the row path holds
 /// them, or of a join on keys, as vectors.
 enum Right {
     Rows(Box<Holding>),
@@ -179,7 +178,7 @@ impl Right {
     }
 
     /// The places of the rows the left row of key buckets `key`, or of
-    /// hash `hash`, may match: of its bucket or hash, none of a miss, or on
+    /// hash `hash`, may match, of its bucket or hash, none of a miss, or on
     /// no keys, every row's.
     fn candidates(&self, key: &[Bucket], (hash, miss): (u64, bool)) -> Option<Arc<[usize]>> {
         match self {
@@ -200,23 +199,23 @@ enum Phase {
     Done,
 }
 
-/// An outer join's batches: each of its left operand's probing its right,
+/// An outer join's batches, each of its left operand's probing its right,
 /// held, then its right rows that matched none.
 struct Probe {
     left: Batches,
     right: Right,
     read: Read,
-    /// The row the conditions are judged of: the left row's columns they
+    /// The row the conditions are judged of, the left row's columns they
     /// read, then the right row's.
     scratch: Row,
     /// Of each right row, whether a left row matched it.
     matched: Vec<bool>,
     /// Of each right row, once the left has given a row, whether its own
-    /// condition bars it from matching; none until then, or with none.
+    /// condition bars it from matching, none until then, or with none.
     barred: Option<Vec<bool>>,
     state: Phase,
     out: Out,
-    /// The left batch probing now, the places of its rows kept, and how
+    /// The left batch probing, the places of its rows kept, and how
     /// many of them probed.
     at: Option<(Batch, Vec<usize>, usize)>,
 }
@@ -232,7 +231,8 @@ impl Probe {
 
     /// Probes the right operand with the rows of `batch` at `rows` from
     /// the one at `from`, until a batch of pairs is made or they end, as
-    /// the inner probe does (RULES.md D1154): how many of them are probed.
+    /// the inner probe does (RULES.md D1154). It returns how many of them
+    /// are probed.
     /// Of a right held as vectors, their keys are hashed a vector at a
     /// time first, as the first is probed.
     fn probe(&mut self, batch: &Batch, rows: &[usize], from: usize) -> Result<usize> {
@@ -260,7 +260,8 @@ impl Probe {
 
     /// Probes the right operand with the rows of `batch` at `rows` from the
     /// one at `from`, until a batch of pairs is made, its key columns at
-    /// `left`, their keys' hashes `probing` if hashed: how many are probed.
+    /// `left`, their keys' hashes `probing` if hashed. It returns how many
+    /// are probed.
     fn probe_rows(
         &mut self,
         (batch, left): (&Batch, &[usize]),
@@ -302,7 +303,7 @@ impl Probe {
 
     /// Joins row `r` of `batch`, its key columns at `left`, of key buckets
     /// `key` and values `values`, or of the hash `hashed`, with each right
-    /// row it matches, flagged; whether one did.
+    /// row it matches, flagged, and returns whether one did.
     fn matches(
         &mut self,
         (batch, left, r): (&Batch, &[usize], usize),
@@ -395,7 +396,7 @@ impl Probe {
 
     /// Probes with the rows of `batch` at `rows` from the one at `from`,
     /// its joined rows put in batches, kept to probe on if a batch is made
-    /// before they end; the rows joined before an error, then the error.
+    /// before they end, the rows joined before an error, then the error.
     fn batch(&mut self, batch: Batch, rows: Vec<usize>, from: usize) {
         let done = self.probe(&batch, &rows, from);
         if let Ok(probed) = done

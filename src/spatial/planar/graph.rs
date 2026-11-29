@@ -51,7 +51,8 @@ pub(crate) struct Node {
     pub(crate) point: [bool; INPUTS],
 }
 
-/// A segment of the noded arrangement, from its lower to its higher node.
+/// A segment of the noded arrangement, from its lower-numbered node to
+/// its higher-numbered one.
 #[derive(Clone, Debug)]
 pub(crate) struct Edge {
     pub(crate) ends: [usize; 2],

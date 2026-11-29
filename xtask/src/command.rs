@@ -10,14 +10,13 @@ use crate::error::{Error, Result};
 /// No extra environment variables.
 pub const NO_ENV: &[(&str, &str)] = &[];
 
-/// The workspace root: the directory above this crate.
+/// The workspace root, the directory above this crate.
 pub fn workspace_root() -> PathBuf {
     let xtask_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     xtask_dir.parent().unwrap_or(xtask_dir).to_path_buf()
 }
 
-// Cargo's environment variables.
-/// Set by cargo for the programs it runs: the cargo executable itself.
+/// Set by cargo for the programs it runs to the cargo executable itself.
 const CARGO_VAR: &str = "CARGO";
 /// Where a build puts its output.
 pub const TARGET_DIR_VAR: &str = "CARGO_TARGET_DIR";
@@ -55,7 +54,7 @@ pub fn cargo_output<K: AsRef<OsStr>, V: AsRef<OsStr>>(root: &Path, args: &[&str]
     output(&mut command, CARGO_ON_PATH)
 }
 
-/// What a child process did: whether it succeeded, and what it printed.
+/// What a child process did, whether it succeeded and what it printed.
 pub struct Finished {
     pub success: bool,
     pub stdout: String,

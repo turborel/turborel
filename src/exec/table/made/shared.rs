@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1411) A table that merges a wave with its new
-//! groups' texts in the chunks of the wave's Mades, shared, not copied;
-//! and its groups frozen, each chunk settled: kept shared where the
+//! groups' texts in the chunks of the wave's Mades, shared, not copied,
+//! and its groups frozen, each chunk settled. A chunk is kept shared where the
 //! partitions that share it take at least half its room, else copied
 //! out.
 
@@ -8,7 +8,7 @@ use super::super::GroupTable;
 use super::Made;
 
 impl GroupTable {
-    /// Merges from now on with its new groups' texts in the chunks they
+    /// Merges from then on with its new groups' texts in the chunks they
     /// lie in, shared (`Chunks::extend_shared`).
     pub(in crate::exec) fn share_texts(&mut self) {
         self.shares = true;
@@ -28,7 +28,7 @@ impl Made {
     }
 
     /// Settles each chunk of its keys as `judge` says, told its address
-    /// and its room: copied out, or kept and charged its share
+    /// and its room. It is copied out, or kept and charged its share
     /// (`Chunks::settle`).
     pub(in crate::exec) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) {
         self.keys.settle(judge);

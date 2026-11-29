@@ -1,9 +1,9 @@
-//! \[DESIGN\] A mark join's right rows, held (RULES.md D642): in memory, by
-//! the buckets of their keys and marks, or of their keys alone when a mark
-//! value is null, each row once; past the work area in tables of its spill
-//! area (`Built`, D38), one by keys and marks, one of the null list, and
-//! one by keys alone. Of no condition beyond the keys only the first of
-//! rows alike is held (`Marker::same`).
+//! \[DESIGN\] A mark join's right rows, held (RULES.md D642). In memory they
+//! are held by the buckets of their keys and marks, or of their keys alone
+//! when a mark value is null, each row once. Past the work area they are
+//! held in tables of its spill area (`Built`, D38), one by keys and marks,
+//! one of the null list, and one by keys alone. Of no condition beyond the
+//! keys only the first of rows alike is held (`Marker::same`).
 
 use super::super::super::work::Work;
 use super::super::super::{RowIter, broken};
@@ -26,7 +26,7 @@ pub(in crate::exec) enum Side {
     Spilled(Box<Spilled>),
 }
 
-/// The right rows in memory: by keys and marks, the null list by keys,
+/// The right rows in memory, by keys and marks, the null list by keys,
 /// and, made the first time a left row of a null mark value asks, every
 /// row by keys.
 pub(in crate::exec) struct Memory {
@@ -43,7 +43,7 @@ pub(in crate::exec) struct Spilled {
     all: Option<Built>,
 }
 
-/// Where a right row goes: its bucket, and whether on the null list.
+/// Where a right row goes, its bucket and whether on the null list.
 fn placed(row: &Row, marker: &Marker) -> Result<Option<(Vec<Bucket>, bool)>> {
     let Some(mut b) = key(row, &marker.keys, Operand::Right)? else { return Ok(None) };
     if marker.marks.is_empty() {
@@ -63,7 +63,7 @@ impl Side {
     ///
     /// # Errors
     ///
-    /// The rows'; the spill area's.
+    /// The rows', or the spill area's.
     pub(in crate::exec) fn of(mut rows: RowIter, marker: &Marker, work: &mut Work) -> Result<Side> {
         let mut held = Memory { rows: Vec::new(), whole: Places::default(), nulls: Places::default(), by_keys: None };
         let mut bytes = 0_usize;
@@ -90,7 +90,7 @@ impl Side {
     ///
     /// # Errors
     ///
-    /// The conditions'; the spill area's.
+    /// The conditions', or the spill area's.
     pub(in crate::exec) fn mark(&mut self, l: &Row, marker: &Marker) -> Result<Truth> {
         let Some(b) = key(l, &marker.keys, Operand::Left)? else { return Ok(Truth::False) };
         match self {
@@ -158,7 +158,7 @@ impl Memory {
 }
 
 impl Spilled {
-    /// The right `rows`, in tables of `work`'s spill area: first in a run,
+    /// The right `rows`, in tables of `work`'s spill area, first in a run
     /// read once for each table.
     fn of(rows: impl Iterator<Item = Result<Row>>, marker: &Marker, work: &mut Work) -> Result<Spilled> {
         let (mut run, _) = Rescanned::of(rows, work)?;

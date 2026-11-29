@@ -1,17 +1,18 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1] The routines of
-//! ST_SpatialRefSys, each the engine's (`spatial::srs::system`): the
-//! constructors of a `<spatial reference system>` and of an SRID,
+//! ST_SpatialRefSys, each the engine's (`spatial::srs::system`). They are
+//! the constructors of a `<spatial reference system>` and of an SRID,
 //! ST_AsWKTSRS, ST_WKTSRSToSQL, ST_SRID and ST_Equals. ST_OrderingEquals
 //! [§14.1.7] is the function of that name the geometry types share
 //! (`ordering.rs`).
 //!
 //! A system made from text takes the SRID its AUTHORITY gives it, as the
-//! engine reads it; else that of the system supplied whose definition is
-//! this text, or of the system defined in the statement's catalog whose
-//! definition reads as the same canonical text; else none, and
-//! ST_SRID of it is the null value [§14.1.5 Description 2, the SRID being
-//! implementation-dependent]. A system of SRID 0 is the unspecified
-//! plane, which has no text, so ST_AsWKTSRS of it is the null value.
+//! engine reads it. Else it takes that of the system supplied, or else of
+//! the system defined in the statement's catalog, whose definition reads
+//! as the same canonical text. Else it has
+//! none, and ST_SRID of it is the null value [§14.1.5 Description 2, the
+//! SRID being implementation-dependent]. A system of SRID 0 is the
+//! unspecified plane, which has no text, so ST_AsWKTSRS of it is the null
+//! value.
 
 use super::Support::SpatialRefSys as S;
 use super::ops::{Op, Systems, Ty, arg, clob, fault, int, integer, text};
@@ -55,7 +56,7 @@ pub(super) fn from_text(text: &str, systems: Systems<'_>) -> Result<Value> {
     }
     let wkt = system.as_wkt();
     let same = |definition: &str| SpatialRefSys::from_text(definition).is_ok_and(|other| other.as_wkt() == wkt);
-    let supplied = crate::system::SRS_SEED.iter().find(|row| row.definition == text.trim()).map(|row| row.id);
+    let supplied = crate::system::SRS_SEED.iter().find(|row| same(&row.definition)).map(|row| row.id);
     let defined = || systems.and_then(|c| c.systems().iter().find(|row| same(&row.definition))).map(|row| row.id);
     Ok(system_value(&match supplied.or_else(defined) {
         Some(id) => system.with_srid(id),

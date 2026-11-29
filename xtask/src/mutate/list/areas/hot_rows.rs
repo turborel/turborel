@@ -1,11 +1,11 @@
 //! The mutations of rows in demand (RULES.md R-TEST-9, D849, D850, D851,
-//! D942): an increment through a delta table reserved, what its select
-//! list shows guarded and given, and one that shows the sum held; an
-//! increment by a whole key reserved by its point change, and what it
-//! shows guarded; a completion told
-//! at the end with no wait for what it rests on, and a rollback that waits
-//! for it; a row whose writer ended taken by a newcomer, and the waiter
-//! overtaken so queued first, the line behind it, its claim firm.
+//! D942) cover an increment through a delta table reserved, what its
+//! select list shows guarded and given, and one that shows the sum held;
+//! an increment by a whole key reserved by its point change, and what it
+//! shows guarded; a completion told at the end with no wait for what it
+//! rests on, and a rollback that waits for it; a row whose writer ended
+//! taken by a newcomer, and the waiter overtaken so queued first, the line
+//! behind it, its claim firm.
 
 use super::super::{Mutation, Package};
 

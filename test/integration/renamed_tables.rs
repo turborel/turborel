@@ -1,4 +1,4 @@
-//! A table's RENAME TO \[EXTENSION\] (RULES.md D402): the table, its rows,
+//! A table's RENAME TO \[EXTENSION\] (RULES.md D402). The table, its rows,
 //! indexes, constraints, privileges and triggers known by the new name in
 //! either engine; refused while a stored text names it, as a column's
 //! RENAME is (D83); undone by ROLLBACK, kept by a reopen and recovered
@@ -146,7 +146,7 @@ fn a_rename_is_undone_by_rollback() {
         s.run("ALTER TABLE T RENAME TO U").unwrap();
         s.run("INSERT INTO U VALUES (2)").unwrap();
         assert_eq!(query(&s, "SELECT COUNT(*) FROM U"), ["2"]);
-        assert!(s.execute_prepared(&p, &[]).is_err(), "{engine}: T is no table now");
+        assert_eq!(s.execute_prepared(&p, &[]).err().map(|e| e.code), Some(Code::SyntaxRule), "{engine}: T is no table now");
         s.rollback().unwrap();
         assert_eq!(rows(&s, "SELECT * FROM U"), Err(Code::SyntaxRule));
         s.rollback().unwrap();
@@ -187,7 +187,7 @@ fn rename_each(db: &Database, engine: &str) {
     committed_each(&s, &["ALTER TABLE R RENAME TO R2", "CREATE TABLE T (K INTEGER)", "INSERT INTO T VALUES (9)"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D33, D402: renames, logged with the
+/// Verifies: [DESIGN] RULES.md D25, D33, D402. Renames, logged with the
 /// generation each gives the table, are kept by a reopen, from the log
 /// and from a checkpoint's image, in either engine.
 #[test]
@@ -209,7 +209,7 @@ fn renames_are_kept_by_a_reopen() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D402: after a crash, the renames
+/// Verifies: [DESIGN] RULES.md D25, D402. After a crash, the renames
 /// committed are recovered with the rows written under each name; one
 /// whose transaction was open left the table as it was.
 #[test]

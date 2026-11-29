@@ -1,10 +1,10 @@
 //! \[DESIGN\] (RULES.md D85) The conjunct an index scan decides of each
-//! entry (`Plan::IndexScan::decided`): of an entry that is one point, not
-//! the origin an empty geometry projects to, by the call's function from
-//! the point (`ScalarFunction::point_compared`), its row read only if a
-//! column is read of it, or a reader may not see it
-//! (`TableStorage::visible_to_all`); of any other, by the call on its row,
-//! as a filter would.
+//! entry (`Plan::IndexScan::decided`). An entry that is one point, not
+//! the origin an empty geometry projects to, is decided by the call's
+//! function from the point (`ScalarFunction::point_compared`). Its row is
+//! read only if a column is read of it, or a reader may not see it
+//! (`TableStorage::visible_to_all`). Any other entry is decided by the
+//! call on its row, as a filter would decide it.
 
 use super::super::entries::{Reading, fetch};
 use super::super::{Runner, eval_cond};
@@ -26,14 +26,14 @@ pub(super) struct Deciding {
     /// The call a point's coordinates decide, if the conjunct is one.
     point: Option<Call>,
     /// Whether no column is read of a row decided true, so the row is
-    /// made of nulls, if every reader sees it: as wide as the table where
+    /// made of nulls, if every reader sees it. It is as wide as the table where
     /// each row is followed by its id, else of no column.
     unread: bool,
     width: Option<usize>,
     runner: Runner,
 }
 
-/// "`f(column, other) op value`", or the column second: its function, the
+/// "`f(column, other) op value`", or the column second, with its function, the
 /// constant it is given, the comparison, and the column's reference.
 struct Call {
     function: ScalarRef,
@@ -56,9 +56,9 @@ impl Deciding {
     }
 
     /// The row of the entry `key` of row `id`, read of `storage` by
-    /// `reading`, if the conjunct holds of it: of a point entry decided
-    /// true, read only if a column is, or a reader may not see the row;
-    /// of any other entry, read and judged.
+    /// `reading`, if the conjunct holds of it. The row of a point entry
+    /// decided true is read only if a column is, or a reader may not see
+    /// the row. The row of any other entry is read and judged.
     pub(super) fn row(
         &self,
         (storage, ix): (&dyn TableStorage, &KeyShape),

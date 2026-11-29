@@ -1,6 +1,6 @@
 //! The FullText methods that cut a value into its words or its segments
 //! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.4-§5.1.8], as scalar
-//! functions called `f(SELF [, unit])`: TOKENIZE(SELF),
+//! functions called `f(SELF [, unit])`. They are TOKENIZE(SELF),
 //! TOKENIZEPOSITION(SELF, unit), SEGMENTIZE(SELF, unit),
 //! TOKENIZEANDSTEM(SELF) and TOKENIZEPOSITIONANDSTEM(SELF).
 //!
@@ -9,11 +9,11 @@
 //!
 //! The result types are those of the methods' own clauses. FullText_Token
 //! is a character string [§7.1], so TOKENIZE and TOKENIZEANDSTEM give an
-//! array of them [§5.1.4, §5.1.7 Definition]; FT_TokenPosition [§5.2.1] is
+//! array of them [§5.1.4, §5.1.7 Definition]. FT_TokenPosition [§5.2.1] is
 //! the row type (TOKEN, POSITION, CORRVAL) here, so TOKENIZEPOSITION and
 //! TOKENIZEPOSITIONANDSTEM give an array of those rows [§5.1.5, §5.1.8
 //! Definition]. The summary of §5.1.1 says FullText ARRAY for the last
-//! two; the clauses' descriptions say tokens, which is followed.
+//! two. The clauses' descriptions say tokens, and that is followed.
 //!
 //! Implementation-defined choices [§5.1.4 Description 4-5, §5.1.5
 //! Description 4c, 6, 10].
@@ -25,7 +25,7 @@
 //!   6-7].
 //! - A unit is matched with its case not counting and trailing spaces
 //!   dropped. TOKENIZEPOSITION takes the units of §5.1.5 Description 2
-//!   alone, and gives null of any other [§5.1.5 Description 5b]: so WORD
+//!   alone, and gives null of any other [§5.1.5 Description 5b]. So WORD
 //!   and CHARACTER give null. SEGMENTIZE takes SENTENCE and PARAGRAPH
 //!   [§5.1.6 Description 2], and gives null of any other, as
 //!   TOKENIZEPOSITION does, the draft naming no condition for it.
@@ -92,17 +92,20 @@ pub const CORRVAL_FIELD: &str = "CORRVAL";
 // Implementation-dependent lengths [§5.1.4 DR1, §7.1 DR1]
 // ---------------------------------------------------------------------------
 
-/// FT_MaxArrayLength [§5.1.4 DR1], implementation-dependent: the greatest
-/// maximum cardinality of an array.
+/// FT_MaxArrayLength [§5.1.4 DR1], implementation-dependent. It is the
+/// greatest maximum cardinality of an array.
 pub const FT_MAX_ARRAY_LENGTH: u32 = MAX_ARRAY_CARDINALITY;
 
-/// The most characters canonical decomposition makes of one character
-/// [Unicode 13.0 UAX #15 §9, NFD]; simple case folding makes one.
-const DECOMPOSED_CHARS: u32 = 4;
+/// The most characters a language's normalization makes of one character.
+/// Composition for compatibility (NFKC) makes the most of the forms used,
+/// U+FDFA's eighteen [Unicode 13.0 UAX #15 §9]. Canonical decomposition
+/// makes at most four and simple case folding one.
+pub(super) const NORMALIZED_CHARS: u32 = 18;
 
-/// FT_MaxTokenLength [§7.1 DR1], implementation-dependent: the longest
-/// normalized word, of a word's kept characters each decomposed.
-pub const FT_MAX_TOKEN_LENGTH: u32 = MAX_WORD_CHARS.saturating_mul(DECOMPOSED_CHARS);
+/// FT_MaxTokenLength [§7.1 DR1], implementation-dependent. It is the
+/// longest normalized word, a word's kept characters each normalized to
+/// the most characters any language's normalization makes of one.
+pub const FT_MAX_TOKEN_LENGTH: u32 = MAX_WORD_CHARS.saturating_mul(NORMALIZED_CHARS);
 
 /// The type of POSITION and CORRVAL [§5.2.1].
 const INTEGER: DataType = DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer };
@@ -281,8 +284,8 @@ fn spans(language: Language, contents: &str, unit: Unit) -> Result<Vec<Span>> {
 }
 
 /// Where a segment whose last word ends at `end` ends, the next's first
-/// word beginning at `next`: at the first white space between, else at
-/// `next`.
+/// word beginning at `next`. It ends at the first white space between,
+/// else at `next`.
 fn boundary(chars: &[char], end: usize, next: usize) -> usize {
     chars.get(end..next).and_then(|gap| gap.iter().position(|c| c.is_whitespace())).map_or(next, |n| end.saturating_add(n))
 }
@@ -323,8 +326,8 @@ impl Tokenizing {
     }
 
     /// Of a value `contents` in `language`, the unit given if one is
-    /// taken: null if that unit is no unit it takes [§5.1.5 Description
-    /// 5b].
+    /// taken. It is null if that unit is no unit it takes [§5.1.5
+    /// Description 5b].
     fn apply(self, language: Language, contents: &str, unit: Option<&Value>) -> Result<Value> {
         match self {
             Self::Tokenize => tokens(language, contents, false),

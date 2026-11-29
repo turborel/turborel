@@ -1,13 +1,11 @@
-//! The mutations of DISTINCT set functions computed by two groupings
-//! (RULES.md R-TEST-9, D340 to D344): the rule's place among the rules,
-//! MAX and MIN without DISTINCT, the slots, the marker of each copy, the
-//! filter's truth, the copies read again, the copy of the functions computed whole, the parts
-//! merged and given, and the bag of values a function took; and, of a part
-//! kept in its function's column of states (D1186), what a group gives,
-//! what a column sent between threads is, and what it turns into; and,
-//! of a part's column the second grouping takes as it is (D1280), that it
-//! is taken, which function takes it, and the group each state is merged
-//! into.
+//! The mutations of DISTINCT set functions computed by two groupings (RULES.md R-TEST-9, D340
+//! to D344) cover the rule's place among the rules, MAX and MIN without DISTINCT, the slots,
+//! the marker of each copy, the filter's truth, the copies read again, the copy of the
+//! functions computed whole, the parts merged and given, and the bag of values a function
+//! took; and, of a part kept in its function's column of states (D1186), what a group gives,
+//! what a column sent between threads is, and what it turns into; and, of a part's column the
+//! second grouping takes as it is (D1280), that it is taken, which function takes it, and the
+//! group each state is merged into.
 
 use super::super::{Mutation, Package};
 
@@ -81,8 +79,8 @@ pub const DISTINCT_AGGREGATES: [Mutation; 19] = [
         package: Package::Core,
         breaks: "an argument is computed only of the rows its filter admits",
         file: "src/optimizer/distinct_aggregates/levels.rs",
-        original: "            (Some(t), _) => Some(Cond::Value(Expr::Column(layout.used.len().saturating_add(t)))),",
-        replacement: "            (Some(_), _) => None,",
+        original: "            (Some(t), None | Some(_)) => Some(Cond::Value(Expr::Column(layout.used.len().saturating_add(t)))),",
+        replacement: "            (Some(_), None | Some(_)) => None,",
         integration: &["distinct_aggregates::arguments_are_computed_only_of_rows_admitted_10_9"],
         unit: &[],
     },

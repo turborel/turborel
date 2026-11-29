@@ -1,4 +1,4 @@
-//! Robustness tests of the linear referencing representations: every
+//! Robustness tests of the linear referencing representations. Every
 //! proper prefix of a value's well-known text [ISO/IEC 13249-3:2016 (DIS,
 //! SC32 N2593) §15.14], its GML [§15.1.12 and its peers] and its stored
 //! form is refused with its exception, or reads as a value of its own,

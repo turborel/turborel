@@ -105,13 +105,13 @@ const EVERY: Forced = Some(|_| true);
 /// No morsel handed whole.
 const NONE: Forced = Some(|_| false);
 
-/// Verifies: [DESIGN] RULES.md D1247, D356 a grouping gives the same
-/// groups, in the same order, each set function the same value, whichever
-/// of its morsels are handed whole to the statement's thread: as the
-/// executor hands them, every one, none, every other, the first half
-/// alone and the second half alone, of a grouping of few groups and of
-/// two of more groups than a morsel has rows, whose table the statement's
-/// thread takes to the partitions each time it passes that.
+/// Verifies: [DESIGN] (RULES.md D1247, D356) A grouping gives the same groups,
+/// in the same order, each set function the same value, whichever of its morsels
+/// are handed whole to the statement's thread: as the executor hands them, every
+/// one, none, every other, the first half alone and the second half alone, of a
+/// grouping of few groups and of two of more groups than a morsel has rows,
+/// whose table the statement's thread takes to the partitions each time it
+/// passes that.
 #[test]
 fn the_groups_are_the_same_whichever_morsels_are_handed_whole() {
     let (_db, a) = table();
@@ -138,18 +138,17 @@ const HELD: i128 = 67_108_864;
 /// A grant the groups of T pass, so its partitions go to the spill.
 const PASSED: i128 = 131_072;
 
-/// Verifies: [DESIGN] RULES.md D1260, D356 a grouping gives the same
-/// groups, in the same order, each set function the same value, whichever
-/// of its morsels hand their rows on ungrouped: those the tables tell of,
-/// every one, none, every other and the second half alone. Of a grouping
-/// whose morsels reduce their rows to 40 groups, of one whose morsels
-/// reduce nothing though the table holds each key four times, and of one
-/// of a group a row; its morsels split among the partitions, handed as
-/// the executor hands them, or each handed whole to the statement's
-/// thread; held by the grant, and through the spill of a grant its groups
-/// pass. MIN of strings equal as they compare padded and different in
-/// their octets is the string of a group's first row only if the rows
-/// handed on ungrouped are merged in the order they came.
+/// Verifies: [DESIGN] (RULES.md D1260, D356) A grouping gives the same groups,
+/// in the same order, each set function the same value, whichever of its morsels
+/// hand their rows on ungrouped: those the tables tell of, every one, none,
+/// every other and the second half alone. Of a grouping whose morsels reduce
+/// their rows to 40 groups, of one whose morsels reduce nothing though the table
+/// holds each key four times, and of one of a group a row; its morsels split
+/// among the partitions, handed as the executor hands them, or each handed whole
+/// to the statement's thread; held by the grant, and through the spill of a
+/// grant its groups pass. MIN of strings equal as they compare padded and
+/// different in their octets is the string of a group's first row only if the
+/// rows handed on ungrouped are merged in the order they came.
 #[test]
 fn the_groups_are_the_same_whichever_morsels_hand_their_rows_on_ungrouped() {
     let (db, a) = table();
@@ -176,13 +175,13 @@ fn the_groups_are_the_same_whichever_morsels_hand_their_rows_on_ungrouped() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1313, D1260 rows handed on ungrouped,
-/// written once by partition, give the groups the morsels' tables give,
-/// in the same order, each set function the same value: of a key of an
-/// integer and a character string, of rows a filter kept some of each
-/// batch of, of every morsel, every other and the first half alone;
-/// split among the partitions and handed whole to the statement's
-/// thread; held by the grant and through the spill.
+/// Verifies: [DESIGN] (RULES.md D1313, D1260) Rows handed on ungrouped, written
+/// once by partition, give the groups the morsels' tables give, in the same
+/// order, each set function the same value: of a key of an integer and a
+/// character string, of rows a filter kept some of each batch of, of every
+/// morsel, every other and the first half alone; split among the partitions and
+/// handed whole to the statement's thread; held by the grant and through the
+/// spill.
 #[test]
 fn rows_written_by_partition_give_the_groups_the_tables_give() {
     let (db, a) = table();
@@ -208,13 +207,12 @@ fn differing(made: &Waved, expected: &Waved) -> Option<(usize, usize, Option<Str
     (first.is_some() || made.rows.len() != expected.rows.len()).then_some((made.rows.len(), expected.rows.len(), first))
 }
 
-/// Verifies: [DESIGN] RULES.md D1276, D1247, D1226 a grouping whose morsels
+/// Verifies: [DESIGN] (RULES.md D1276, D1247, D1226) A grouping whose morsels
 /// are all handed whole to the statement's thread, and whose table there
-/// outgrows the grant and goes to the spill as it is, gives every group,
-/// in the order and with the values a grant that holds them gives. A
-/// regression test: with no wave merged the spill was forgotten at the
-/// end, and the groups of the statement thread's last table alone were
-/// given.
+/// outgrows the grant and goes to the spill as it is, gives every group, in the
+/// order and with the values a grant that holds them gives. A regression test:
+/// with no wave merged the spill was forgotten at the end, and the groups of the
+/// statement thread's last table alone were given.
 #[test]
 fn a_table_of_the_statements_thread_past_the_grant_loses_no_group() {
     let (db, a) = table();
@@ -245,15 +243,14 @@ fn ways(named: &[Named]) -> Vec<(i128, Named, (Forced, bool))> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D1247 morsels are handed whole only while
-/// the statement thread's table holds no more groups than a morsel has
-/// rows, a thousand here. Of a grouping of 40 groups every morsel handed
-/// whole is merged there alone, its waves ending with one run of groups.
-/// Of one of 2,400 groups that table passes a thousand groups and is taken
-/// to the partitions, so its waves end with a run a partition, as they do
-/// of any grouping no morsel of which is handed whole. And a morsel of few
-/// groups beside its rows is handed whole no longer once morsels are not,
-/// as one of many groups never was.
+/// Verifies: [DESIGN] (RULES.md D1247) Morsels are handed whole only while the
+/// statement thread's table holds no more groups than a morsel has rows, a
+/// thousand here. Of a grouping of 40 groups every morsel handed whole is merged
+/// there alone, its waves ending with one run of groups. Of one of 2,400 groups
+/// that table passes a thousand groups and is taken to the partitions, so its
+/// waves end with a run a partition, as they do of any grouping no morsel of
+/// which is handed whole. And a morsel of few groups beside its rows is handed
+/// whole no longer once morsels are not, as one of many groups never was.
 ///
 /// Decision: the table holds more groups than a morsel has rows, or not;
 /// the morsel's groups are few beside its rows, or not; morsels are still
@@ -280,13 +277,12 @@ fn led(a: &Session, sql: &str, lead: usize, degree: usize) -> Waved {
     waved(a, sql, &How { lead, ..How::default() }, degree)
 }
 
-/// Verifies: [DESIGN] RULES.md D1262, D356 a grouping whose threads lead
-/// the statement's thread by many morsels gives what one that leads by
-/// two does, and what one thread alone gives: its groups, their order,
-/// and a state that depends on the order its values come in, MIN of
-/// strings equal as they compare padded and different in their octets,
-/// which is the string of the group's first row only if each partition
-/// merged its morsels in their order.
+/// Verifies: [DESIGN] (RULES.md D1262, D356) A grouping whose threads lead the
+/// statement's thread by many morsels gives what one that leads by two does, and
+/// what one thread alone gives: its groups, their order, and a state that
+/// depends on the order its values come in, MIN of strings equal as they compare
+/// padded and different in their octets, which is the string of the group's
+/// first row only if each partition merged its morsels in their order.
 #[test]
 fn a_wide_lead_keeps_the_order_states_are_merged_in() {
     let (_db, a) = table();
@@ -302,13 +298,12 @@ fn a_wide_lead_keeps_the_order_states_are_merged_in() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1262, D1155, D38 what a grouping's threads
-/// hold ahead of the statement's thread decides nothing of its grant. Of
-/// a grant that holds its groups only in waves, and of one its groups
-/// pass, a run leading by many morsels merges as many waves and writes
-/// its partitions to the spill as many times as one leading by two, and
-/// gives the same groups: waves of the first and none spilled, some
-/// spilled of the second.
+/// Verifies: [DESIGN] (RULES.md D1262, D1155, D38) What a grouping's threads
+/// hold ahead of the statement's thread decides nothing of its grant. Of a grant
+/// that holds its groups only in waves, and of one its groups pass, a run
+/// leading by many morsels merges as many waves and writes its partitions to the
+/// spill as many times as one leading by two, and gives the same groups: waves
+/// of the first and none spilled, some spilled of the second.
 ///
 /// Decision: the grant holds the groups, or not; the lead is two morsels
 /// a thread, or many.
@@ -328,17 +323,16 @@ fn a_wide_lead_merges_and_spills_as_a_narrow_one() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1260, D1325) morsels make tables until
-/// one tells what its rows left; they hand their rows on ungrouped after
-/// a table that left more than 750 groups a thousand rows looked up, but
-/// the morsels that probe; a table that left 750 or fewer has them make
-/// tables again, and one of no rows tells nothing. The probes come 16,
-/// 32, 64 and so on morsels after the last table that reduced, counted
-/// anew from a probe that reduces, so the morsels handed on between two
-/// probes are never more than those handed on since that table. A table
-/// is judged by the rows it looked up, not those it took: one that took
-/// 2048 rows in 500 runs and made 490 groups hands the next on, a run
-/// each, and one that looked up every row hands them on a row each.
+/// Verifies: [DESIGN] (RULES.md D1260, D1325) Morsels make tables until one
+/// tells what its rows left; they hand their rows on ungrouped after a table
+/// that left more than 750 groups a thousand rows looked up, but the morsels
+/// that probe; a table that left 750 or fewer has them make tables again, and
+/// one of no rows tells nothing. The probes come 16, 32, 64 and so on morsels
+/// after the last table that reduced, counted anew from a probe that reduces, so
+/// the morsels handed on between two probes are never more than those handed on
+/// since that table. A table is judged by the rows it looked up, not those it
+/// took: one that took 2048 rows in 500 runs and made 490 groups hands the next
+/// on, a run each, and one that looked up every row hands them on a row each.
 #[test]
 fn morsels_are_handed_on_ungrouped_after_a_table_that_reduces_nothing() {
     let reduction = Reduction::new();
@@ -368,13 +362,13 @@ fn morsels_are_handed_on_ungrouped_after_a_table_that_reduces_nothing() {
     assert_eq!(probes(102, 200), [116, 132, 164], "an earlier morsel's table told late moves the count back by none");
 }
 
-/// Verifies: [DESIGN] RULES.md D1282, D38 the runs that merge a wave and
-/// finish the partitions lead their reader by every partition as a
-/// statement runs them, and that lead decides nothing of the grant. Of a
-/// grant that holds the groups only in waves, and of one they pass, such
-/// a grouping merges as many waves, writes its partitions to the spill as
-/// many times and gives the same groups in the same order as one whose
-/// runs keep to two partitions a thread.
+/// Verifies: [DESIGN] (RULES.md D1282, D38) The runs that merge a wave and
+/// finish the partitions lead their reader by every partition as a statement
+/// runs them, and that lead decides nothing of the grant. Of a grant that holds
+/// the groups only in waves, and of one they pass, such a grouping merges as
+/// many waves, writes its partitions to the spill as many times and gives the
+/// same groups in the same order as one whose runs keep to two partitions a
+/// thread.
 ///
 /// Decision: the grant holds the groups, or not; the partitions' runs
 /// lead by two a thread, or by every partition.
@@ -397,15 +391,14 @@ fn partitions_led_by_every_one_merge_and_spill_as_those_led_by_two() {
 /// waves and hold their partitions in memory.
 const WAVED: i128 = 4_194_304;
 
-/// Verifies: [DESIGN] RULES.md D1300, D356 a grouping gives the same
-/// groups, in the same order, each set function the same value, whether
-/// its partitions go wide or not: at their first group, past five, past
-/// forty, and never; of few groups a partition and of many, of counts,
-/// sums, means and the least and greatest of texts equal as padded;
-/// whichever morsels are handed whole; under a grant that holds every
-/// group, one under which several waves are merged, so a wide partition
-/// is kept and taken up again, and one the groups pass, so a wide
-/// partition is gathered and written to the spill.
+/// Verifies: [DESIGN] (RULES.md D1300, D356) A grouping gives the same groups,
+/// in the same order, each set function the same value, whether its partitions
+/// go wide or not: at their first group, past five, past forty, and never; of
+/// few groups a partition and of many, of counts, sums, means and the least and
+/// greatest of texts equal as padded; whichever morsels are handed whole; under
+/// a grant that holds every group, one under which several waves are merged, so
+/// a wide partition is kept and taken up again, and one the groups pass, so a
+/// wide partition is gathered and written to the spill.
 #[test]
 fn the_groups_are_the_same_whether_partitions_go_wide() {
     let (db, a) = table();
@@ -481,15 +474,14 @@ fn first_rows_of(a: &Session, sql: &str, how: &How, top: impl FnOnce(usize, &Db)
     (rows, top)
 }
 
-/// Verifies: [DESIGN] RULES.md D1300 a statement's partitions go wide
-/// only of a grouping whose reader reads the groups where they lie. A
-/// grouping every group of which is read merges each wave into tables
-/// however many groups a partition holds, and gives the groups it gives
-/// with no partition wide. So does the same grouping asked the first
-/// rows of a sort by its grouping column, which makes every group's row
-/// of a table to sort it. Asked the first rows of a sort by a set
-/// function, it merges its waves into wide partitions, and gives the
-/// same rows.
+/// Verifies: [DESIGN] (RULES.md D1300) A statement's partitions go wide only of
+/// a grouping whose reader reads the groups where they lie. A grouping every
+/// group of which is read merges each wave into tables however many groups a
+/// partition holds, and gives the groups it gives with no partition wide. So
+/// does the same grouping asked the first rows of a sort by its grouping column,
+/// which makes every group's row of a table to sort it. Asked the first rows of
+/// a sort by a set function, it merges its waves into wide partitions, and gives
+/// the same rows.
 #[test]
 fn a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie() {
     let (_db, a) = table();
@@ -507,19 +499,17 @@ fn a_partition_goes_wide_only_where_its_groups_are_read_as_they_lie() {
     assert!(how.widen.merged.load(Ordering::Relaxed) > 0, "the first rows of a sort, and no partition went wide");
 }
 
-/// Verifies: [DESIGN] RULES.md D1302 a partition whose table has passed
-/// the groups it holds before it goes wide goes wide only where the
-/// entries the wave has handed it are mostly new groups, or it is on
-/// course to hold many. A grouping each of whose rows is a group of its
-/// own merges its waves into wide partitions. One each of whose groups
-/// is two rows of a morsel, apart, every row handed on ungrouped, meets
-/// a held group with half the entries of every partition, whatever the
-/// seed its keys hash by and whichever morsels each wave holds. It
-/// merges every wave into tables, though its partitions' tables pass
-/// the same count of groups, as they go wide where whatever share may
-/// meet one. It goes wide too where a partition on course for twenty
-/// two groups does. Each gives the first rows it gives with no
-/// partition wide.
+/// Verifies: [DESIGN] (RULES.md D1302) A partition whose table has passed the
+/// groups it holds before it goes wide goes wide only where the entries the wave
+/// has handed it are mostly new groups, or it is on course to hold many. A
+/// grouping each of whose rows is a group of its own merges its waves into wide
+/// partitions. One each of whose groups is two rows of a morsel, apart, every
+/// row handed on ungrouped, meets a held group with half the entries of every
+/// partition, whatever the seed its keys hash by and whichever morsels each wave
+/// holds. It merges every wave into tables, though its partitions' tables pass
+/// the same count of groups, as they go wide where whatever share may meet one.
+/// It goes wide too where a partition on course for twenty two groups does. Each
+/// gives the first rows it gives with no partition wide.
 #[test]
 fn a_partition_goes_wide_only_of_entries_mostly_new_or_on_course_for_many_groups() {
     let (_db, a) = table();
@@ -544,13 +534,12 @@ fn a_partition_goes_wide_only_of_entries_mostly_new_or_on_course_for_many_groups
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1409 a partition goes wide ahead of
-/// passing the groups it holds before it goes wide only where a sample
-/// of the wave's entries, over two Mades or more, is mostly new groups.
-/// A grouping each of whose rows is a group of its own goes wide ahead
-/// of the count. One each of whose groups is two rows of a morsel, half
-/// its entries met, goes wide in no partition. Each gives the first
-/// rows it gives with no partition wide.
+/// Verifies: [DESIGN] (RULES.md D1409) A partition goes wide ahead of passing
+/// the groups it holds before it goes wide only where a sample of the wave's
+/// entries, over two Mades or more, is mostly new groups. A grouping each of
+/// whose rows is a group of its own goes wide ahead of the count. One each of
+/// whose groups is two rows of a morsel, half its entries met, goes wide in no
+/// partition. Each gives the first rows it gives with no partition wide.
 #[test]
 fn a_partition_goes_wide_ahead_of_the_count_only_of_a_sample_mostly_new() {
     let (_db, a) = table();
@@ -564,14 +553,13 @@ fn a_partition_goes_wide_ahead_of_the_count_only_of_a_sample_mostly_new() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1300, D1256 the first rows a partition
-/// keeps for a sort by a set function are the same rows, each with the
-/// same values and first row's number, whether the partition is wide,
-/// and its groups read where they lie, or a table: by a count, a sum and
-/// a greatest value, of groupings whose groups took one row each, whose
-/// groups took rows of several morsels, of one where some did and some
-/// did not, so the rows are picked of both, and of few groups, with ties
-/// cut by the first rows' numbers.
+/// Verifies: [DESIGN] (RULES.md D1300, D1256) The first rows a partition keeps
+/// for a sort by a set function are the same rows, each with the same values and
+/// first row's number, whether the partition is wide, and its groups read where
+/// they lie, or a table: by a count, a sum and a greatest value, of groupings
+/// whose groups took one row each, whose groups took rows of several morsels, of
+/// one where some did and some did not, so the rows are picked of both, and of
+/// few groups, with ties cut by the first rows' numbers.
 #[test]
 fn the_first_rows_by_a_set_function_are_the_same_of_wide_partitions() {
     let (_db, a) = table();

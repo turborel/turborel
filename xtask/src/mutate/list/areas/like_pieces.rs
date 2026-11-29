@@ -1,7 +1,7 @@
 //! The mutations of a LIKE pattern matched by its pieces (RULES.md
-//! R-TEST-9, D1074, D1118, D1119): pieces found apart, the last piece
-//! past the first, the substring search, and a batch's values matched at
-//! once.
+//! R-TEST-9, D1074, D1118, D1119) cover pieces found apart, the last
+//! piece past the first, the substring search, and a batch's values
+//! matched at once.
 
 use super::super::{Mutation, Package};
 

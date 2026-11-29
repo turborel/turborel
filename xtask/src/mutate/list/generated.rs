@@ -1,10 +1,10 @@
 //! The mutations of identity columns and generated columns (RULES.md
-//! R-TEST-9, D63): the values each row written is given, by INSERT, UPDATE,
-//! ADD COLUMN and referential actions, the rules of an `<override clause>`,
-//! of SET and of DEFAULT, the epochs an identity column's generator is
-//! given and logged, the counters a checkpoint keeps, the rules of a
-//! column's definition, alteration and drop, and the generated columns
-//! that go before a domain or collation they name.
+//! R-TEST-9, D63) cover the values each row written is given, by INSERT,
+//! UPDATE, ADD COLUMN and referential actions, the rules of an `<override
+//! clause>`, of SET and of DEFAULT, the epochs an identity column's
+//! generator is given and logged, the counters a checkpoint keeps, the
+//! rules of a column's definition, alteration and drop, and the generated
+//! columns that go before a domain or collation they name.
 
 use super::{Mutation, Package};
 
@@ -264,7 +264,7 @@ pub const GENERATED: [Mutation; 28] = [
     Mutation {
         name: "generations-of-own-schema",
         package: Package::Core,
-        breaks: "DROP SCHEMA with CASCADE takes for other schemas' none of the generated columns that name its domains or collations",
+        breaks: "DROP SCHEMA with CASCADE drops first none of the generated columns of other schemas that name its domains or collations",
         file: "src/db/generated/named.rs",
         original: "let other = |schema: &str| schema != auth;",
         replacement: "let other = |_: &str| false;",

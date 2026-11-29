@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §7.7] The plan of a row pattern recognition: its
+//! [ISO/IEC 9075-2:2023 §7.7] The plan of a row pattern recognition, its
 //! input sorted by its partitioning, then its ordering.
 
 use super::{Built, PhysicalPlanner, Plan};

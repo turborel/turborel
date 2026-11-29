@@ -1,5 +1,5 @@
 //! The `<unique null treatment>` of a unique constraint and of the UNIQUE
-//! predicate [ISO/IEC 9075-2:2023 §4.25.3.2, §8.11, §11.7, Feature F292]:
+//! predicate [ISO/IEC 9075-2:2023 §4.25.3.2, §8.11, §11.7, Feature F292].
 //! NULLS NOT DISTINCT refusing a second null of a key, NULLS DISTINCT and
 //! no treatment written allowing it (ID106), its Syntax Rules, its keys
 //! added by ALTER TABLE, written by two transactions at once, of
@@ -7,10 +7,11 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
+use crate::common::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -27,7 +28,7 @@ fn refused<T>(result: Result<T, SqlError>) -> Option<Code> {
     result.err().map(|e| e.code)
 }
 
-/// Schema A: T (K INTEGER, A INTEGER, B INTEGER, C INTEGER, D INTEGER),
+/// Schema A holds T (K INTEGER, A INTEGER, B INTEGER, C INTEGER, D INTEGER),
 /// of a key of NULLS NOT DISTINCT on A, one on (B, C), one of NULLS
 /// DISTINCT written on D, and one of no treatment written on K.
 fn keyed() -> Database {
@@ -43,12 +44,12 @@ fn keyed() -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7 GR3] a key
-/// of NULLS NOT DISTINCT takes a null as a value: a second row of a null
+/// of NULLS NOT DISTINCT takes a null as a value. A second row of a null
 /// there is refused (SQLCODE -201, 23000), by INSERT and by UPDATE; of two
 /// columns, a row of a null in one is a duplicate only of a row of the
 /// same value in the other, and two rows all null are duplicates (IA201).
 /// NULLS DISTINCT, written or not (ID106), lets any number of rows have a
-/// null. MC/DC of a key's check skipping a key with a null: skipped of
+/// null. MC/DC of a key's check skipping a key with a null. It is skipped of
 /// NULLS DISTINCT (D, K), not of NULLS NOT DISTINCT (A), a key of no null
 /// checked either way (A 1 twice, K 1 twice).
 #[test]
@@ -79,7 +80,7 @@ fn a_null_is_a_value_of_nulls_not_distinct_11_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7 GR3, ISO/IEC 9075:1992
 /// §10.6] a deferred key of NULLS NOT DISTINCT may hold two nulls until
-/// it is checked: the commit refused if they are there (SQLCODE -913),
+/// it is checked. The commit is refused if they are there (SQLCODE -913),
 /// the transaction rolled back, not once one has gone.
 #[test]
 fn a_deferred_key_of_nulls_not_distinct_11_7() {
@@ -104,7 +105,7 @@ fn a_deferred_key_of_nulls_not_distinct_11_7() {
 /// (SQLCODE -102 otherwise), written by UNIQUE in a table constraint, not
 /// by PRIMARY KEY (-103), nor in a column constraint (-103); and keys of
 /// both treatments on the same columns are two unique constraints on them
-/// (-103) [§11.7 SR6c]. MC/DC of PRIMARY KEY's refusal: PRIMARY KEY with a
+/// (-103) [§11.7 SR6c]. MC/DC of PRIMARY KEY's refusal. PRIMARY KEY with a
 /// treatment refused, without one taken; UNIQUE with one taken.
 #[test]
 fn null_treatment_rules_11_7() {
@@ -163,7 +164,7 @@ fn a_key_of_nulls_not_distinct_added_11_7() {
 }
 
 /// Verifies: [DESIGN] RULES.md D29, D66 two transactions each writing a null
-/// to a key of NULLS NOT DISTINCT: the second is refused at once (SQLCODE
+/// to a key of NULLS NOT DISTINCT. The second is refused at once (SQLCODE
 /// -911), as for any value, and writes it once the first rolls back.
 #[test]
 fn nulls_written_at_once_11_7() {
@@ -180,8 +181,8 @@ fn nulls_written_at_once_11_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7, ISO/IEC 9075:1992
 /// §4.9] a global temporary table's key of NULLS NOT DISTINCT, and a
-/// declared local temporary table's, each of the session's rows alone:
-/// a second null of the session refused (SQLCODE -201), another session's
+/// declared local temporary table's, each of the session's rows alone.
+/// A second null of the session refused (SQLCODE -201), another session's
 /// not.
 #[test]
 fn temporary_keys_of_nulls_not_distinct_11_7() {
@@ -222,7 +223,7 @@ fn unique_predicate_null_treatment_8_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7 GR2d] TABLE_CONSTRAINTS
-/// gives NULLS_DISTINCT, as ISO/IEC 9075-11 names it: YES of a UNIQUE
+/// gives NULLS_DISTINCT, as ISO/IEC 9075-11 names it, YES of a UNIQUE
 /// constraint of NULLS DISTINCT, written or not, NO of NULLS NOT DISTINCT,
 /// null of a PRIMARY KEY and of a constraint of another kind.
 #[test]
@@ -241,12 +242,6 @@ fn null_treatment_described_11_7() {
     assert!(unnamed.iter().all(|r| r.ends_with(",NULL")), "{described:?}");
     let named: Vec<&String> = described.iter().filter(|r| !r.contains("PRIMARY KEY") && !r.contains("FOREIGN KEY")).collect();
     assert_eq!(named, ["C,CHECK,NULL", "UA,UNIQUE,NO", "UBC,UNIQUE,NO", "UD,UNIQUE,YES", "UK,UNIQUE,YES"]);
-}
-
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D66 a key of NULLS NOT DISTINCT is as

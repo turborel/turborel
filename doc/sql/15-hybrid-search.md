@@ -49,14 +49,14 @@ OK
 
 The index is of the method `hybrid`. Its first column is a character
 string, read as the [full-text index](08-fulltext.md) reads one. Its
-second is a VECTOR column. The index holds a part of each: a full-text
+second is a VECTOR column. The index holds a part of each, a full-text
 index of the text and a vector index of the embeddings. A row whose
 text is null is held by the vector part alone, and one whose embedding
 is null by the text part alone, so each is still found by the other.
 
 VECTOR_IDX's string is a list of parameters as
 [CREATE VECTOR INDEX](statements/create-vector-index.md) takes them.
-TYPE names the vector part's method: HNSW, the default, IVF, DISKANN,
+TYPE names the vector part's method, HNSW, the default, IVF, DISKANN,
 or INVERTED for a sparse column. It sets the option
 HYBRID.VECTOR_METHOD. DISTANCE sets the method's METRIC, and each other
 parameter the method's option of its name. TEXT_IDX's string is a list
@@ -257,7 +257,7 @@ SELECT DOC_ID, SCORE, VECTOR_RANK, TEXT_RANK FROM HYBRID_SEARCH(INDEX = HELP_H,
 ```
 
 WEIGHTED adds for each list that holds the row its weight times its
-score there, normalized min-max over the list's candidates: the lowest
+score there, normalized min-max over the list's candidates. The lowest
 score of the list is 0, the highest 1. If every candidate of a list
 scores alike, each is 1. A vector score is 1 minus the distance, so the
 nearest row scores highest:
@@ -299,7 +299,7 @@ SELECT D.ID, D.BODY FROM HYBRID_SEARCH(INDEX = HELP_H, QUERY_TEXT = 'gift',
 ## The plan
 
 HYBRID_SEARCH is read as a query of the two lists joined by DOC_ID. Its
-EXPLAIN shows two reads of the hybrid index, each a NearestScan: one of
+EXPLAIN shows two reads of the hybrid index, each a NearestScan, one of
 RANK, of the text part, and one of the distance, of the vector part,
 marked approximate with the index's metric. Under them a FullOuterJoin
 puts the lists together.
@@ -311,14 +311,14 @@ vectors, a column of SPARSE layout. It serves FETCH APPROX of a DOT
 distance of the column, if the column's type fixes its dimension count
 and its format. The distance is the dot product negated, so the
 greatest dot product comes first. A query vector of other dimensions, or
-of another format, is not searched approximately: the query reads the
+of another format, is not searched approximately. The query reads the
 table, and gives the error the distance gives. A filter of the query is
 asked of the candidates as the index finds them under VECTOR_INFILTER,
 and of those it gives under VECTOR_POSTFILTER
 ([FETCH APPROX](06-queries.md#fetch-approx-and-fetch-exact-extension)).
 A DOT distance bounded in WHERE, as `VECTOR_DISTANCE(SV, q, 'DOT') <=
--1.5`, is a range search of the index: the rows whose dot product with
-the query is at least 1.5.
+-1.5`, is a range search of the index. It finds the rows whose dot
+product with the query is at least 1.5.
 
 ## Errors
 

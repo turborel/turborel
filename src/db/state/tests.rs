@@ -1,5 +1,5 @@
-//! Unit tests: the lookups report a broken invariant instead of panicking
-//! (RULES.md R-ERR-1, R-TEST-2 robustness).
+//! Unit tests of the lookups, which report a broken invariant instead of
+//! panicking (RULES.md R-ERR-1, R-TEST-2 robustness).
 
 use super::*;
 use crate::catalog::{ColumnDesc, IndexDesc, MemoryCatalog};
@@ -36,7 +36,7 @@ fn table(engine: &str) -> TableDesc {
 fn lookups_report_missing_objects() {
     let mut catalog = MemoryCatalog::default();
     catalog.create_schema("A", "A", vec![table(ROW_STORE)]);
-    let st = State::with_builtins(Box::new(catalog)); // nothing attached: the invariant is broken
+    let st = State::with_builtins(Box::new(catalog)); // nothing attached, so the invariant is broken
     let name = QualifiedName { auth: "A".into(), ident: "T".into() };
     assert_eq!(st.storage_of(&name).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(st.index_of("NOPE").err().map(|e| e.code), Some(Code::Api));
@@ -58,9 +58,9 @@ fn with_open_insert() -> (State, Txn, QualifiedName) {
     (st, tx, name)
 }
 
-/// Verifies: [DESIGN] RULES.md D33: ROLLBACK undoes a change in the
+/// Verifies: [DESIGN] RULES.md D33. ROLLBACK undoes a change in the
 /// storage and index it was made in, even when the definitions no
-/// longer have them (as after a DROP TABLE): the row and its UNIQUE
+/// longer have them (as after a DROP TABLE). The row and its UNIQUE
 /// entry are gone there, nothing is damaged, and the transaction ends.
 #[test]
 fn rollback_undoes_where_the_changes_were_made() {
@@ -98,9 +98,9 @@ fn attaching_an_unknown_index_method_fails() {
     assert_eq!(st.attach_catalog_objects().err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D27: a statement whose snapshot predates a
+/// Verifies: [DESIGN] RULES.md D27. A statement whose snapshot predates a
 /// change to its table's definitions (an index added) may not write the
-/// table, which would skip the index: SQLCODE -911.
+/// table, which would skip the index. It gets SQLCODE -911.
 #[test]
 fn a_writer_with_a_stale_snapshot_is_refused() {
     let (st, tx, name) = with_open_insert();

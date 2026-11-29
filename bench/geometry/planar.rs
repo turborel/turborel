@@ -1,6 +1,6 @@
-//! The planar engine's kernels on their own, without SQL values:
-//! predicates, relate, the overlay operations, buffer, hull, validity
-//! and distance, on overlapping regular polygons.
+//! The planar engine's kernels on their own, without SQL values. They are
+//! predicates, relate, the overlay operations, buffer, hull, validity and
+//! distance, on overlapping regular polygons.
 
 use std::hint::black_box;
 

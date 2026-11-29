@@ -1,6 +1,6 @@
 //! Unit tests of reads by key that find their leaf through the thread's
 //! copies of the inner nodes (RULES.md D955, `inner.rs`, `near.rs`,
-//! `probe.rs`): they find what a descent finds, and descend where a copy
+//! `probe.rs`). They find what a descent finds, and descend where a copy
 //! is missing or no longer its node's content.
 
 use std::sync::Barrier;
@@ -35,14 +35,14 @@ fn two_levels(test: &str) -> (BLinkTree, Scratch) {
     (tree, scratch)
 }
 
-/// Verifies: [DESIGN] RULES.md D955: with the thread's copies of the
+/// Verifies: [DESIGN] RULES.md D955. With the thread's copies of the
 /// inner nodes current, the leaf found through them for each key, held
 /// or not, below all and above all, is the leaf a descent reaches; a
 /// read by key through them finds each key held and no other, and a
-/// probe shows the key a scan from it gives first. MC/DC of the walk:
-/// (a copy at each level, current, holding the key) a leaf found,
-/// against the same reads by a thread that keeps no copies, which reach
-/// the root and descend, finding the same.
+/// probe shows the key a scan from it gives first. The MC/DC cases of
+/// the walk are (a copy at each level, current, holding the key) a leaf
+/// found, against the same reads by a thread that keeps no copies, which
+/// reach the root and descend, finding the same.
 #[test]
 fn a_read_through_the_copies_finds_what_a_descent_finds() {
     let (tree, _scratch) = two_levels("by-copies");
@@ -68,13 +68,13 @@ fn a_read_through_the_copies_finds_what_a_descent_finds() {
     });
 }
 
-/// Verifies: [DESIGN] RULES.md D955, Lehman and Yao §5: a thread's copy
+/// Verifies: [DESIGN] RULES.md D955, Lehman and Yao §5. A thread's copy
 /// of an inner node changed since by another, as a split posts a new
 /// child to it, is not followed. The walk gives no leaf below it, and the
 /// read descends, finding every key. Reads made as leaves split find every
-/// key, and the walk never gives a leaf a descent would not reach. MC/DC
-/// of the copy's check: current, the leaf given, against changed, the
-/// root given to be read for itself.
+/// key, and the walk never gives a leaf a descent would not reach. The
+/// MC/DC cases of the copy's check are current, the leaf given, against
+/// changed, the root given to be read for itself.
 #[test]
 fn a_copy_changed_since_is_not_followed() {
     let (tree, _scratch) = two_levels("by-copies-stale");

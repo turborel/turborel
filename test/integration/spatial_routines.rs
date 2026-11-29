@@ -1,31 +1,15 @@
 //! The routines of SQL/MM Spatial's curves, surfaces and representations
 //! through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13 to
-//! §5.1.15, §5.1.56 to §5.1.64, §6 to §10]: well-known text, binary and
+//! §5.1.15, §5.1.56 to §5.1.64, §6 to §10]. Well-known text, binary and
 //! GML of every instantiable type and each type's constructors of them,
 //! the curve observers, the surface measures, rings and patches, and the
 //! measure locators (RULES.md D124).
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
+use turborel::db::Session;
 
+use crate::common::made::calling_one as session;
+use crate::common::texts::selected_one as one;
 use crate::common::{rows, state};
-
-fn session() -> (Database, Session) {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE ONE (X INTEGER)").unwrap();
-    let a = db.session("A");
-    a.run("INSERT INTO ONE VALUES (1)").unwrap();
-    (db, a)
-}
-
-/// The one value `sql` selects, as text.
-fn one(a: &Session, sql: &str) -> String {
-    let query = format!("SELECT {sql} FROM ONE");
-    let mut c = a.open_cursor(&query).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    let row = c.fetch().unwrap_or_else(|e| panic!("{sql}: {e}")).unwrap_or_default();
-    row.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
-}
 
 /// The value `sql` gives and the warning it raises.
 fn warned(a: &Session, sql: &str) -> String {
@@ -101,7 +85,7 @@ fn every_type_reads_and_writes_its_well_known_text() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6.1.8 Description
 /// 2, §6.1.9, §6.1.10] a typed constructor of a value of another type
-/// raises the representation's exception: 2FF22 of text, 2FF23 of
+/// raises the representation's exception, 2FF22 of text, 2FF23 of
 /// binary, 2FF24 of GML.
 #[test]
 fn typed_constructors_refuse_other_types() {
@@ -152,7 +136,7 @@ fn every_type_reads_and_writes_its_gml() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.2 to §7.1.15]
-/// the observers of every curve: length, end points, closure, ring,
+/// the observers of every curve, its length, end points, closure, ring,
 /// linearization, the distance to and the point at a distance, and the
 /// perpendicular projections, as methods and as functions.
 #[test]
@@ -293,7 +277,7 @@ fn rings_patches_and_parts() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13, §5.1.15]
-/// ST_LocateAlong and ST_LocateBetween of measured points and curves: a
+/// ST_LocateAlong and ST_LocateBetween of measured points and curves, of a
 /// multipoint, a multicurve, the empty point of a value without m, and
 /// 2FF02 of a reversed range.
 #[test]
@@ -423,4 +407,31 @@ fn tin_elements_can_be_empty() {
     assert_eq!(one(&a, "ST_TINELEMENT().ST_ELEMENTTAG('t').ST_ISEMPTY(), ST_TINELEMENT().ST_ELEMENTTAG('t').ST_ELEMENTTAG()"), "0,t");
     let whole = "ST_TINELEMENT('breakline', 7, 'b', ST_LINEFROMTEXT('LINESTRING Z (0 0 1, 1 1 1)'))";
     assert_eq!(one(&a, &format!("{whole}.ST_ISEMPTY(), {whole}.ST_ELEMENTID()")), "0,7");
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.3 to §17.1.6
+/// Description 4a] a mutator of an element given the null value raises
+/// null argument (2FF03). Regression test. The null value gave null,
+/// because every routine of TINs was taken to be null-call.
+#[test]
+fn an_element_mutator_refuses_the_null_value() {
+    let (_db, a) = session();
+    let nulls = [
+        ("ST_ELEMENTTYPE", "VARCHAR(64)"),
+        ("ST_ELEMENTID", "INTEGER"),
+        ("ST_ELEMENTTAG", "VARCHAR(64)"),
+        ("ST_ELEMENTGEOMETRY", "ST_GEOMETRY"),
+    ];
+    for (mutator, of) in nulls {
+        assert_eq!(state(&a, &format!("VALUES {mutator}({SPOTS}, CAST(NULL AS {of}))")), "2FF03", "{mutator}");
+    }
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.3 Description
+/// 2a] the elements of an empty TIN are the null value. Regression test.
+/// They were an empty array.
+#[test]
+fn an_empty_tin_has_null_elements() {
+    let (_db, a) = session();
+    assert_eq!(one(&a, "ST_TINFROMTEXT('TIN EMPTY').ST_TINELEMENTS() IS NULL"), "TRUE");
 }

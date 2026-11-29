@@ -18,9 +18,10 @@ fn config(line: &str) -> Config {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: a database kept in a directory or
-/// nowhere; settings to set, in order, each value a whole number, another
-/// number, or else a word, an empty one too.
+/// Verifies: [DESIGN] RULES.md D36, D42. The command line names a database
+/// kept in a directory or nowhere. It names settings to set, in order,
+/// each value a whole number, another number, or else a word, an empty one
+/// too.
 #[test]
 fn the_command_line_names_the_database_and_its_settings() {
     let kept = config("--dir /var/db");
@@ -37,7 +38,7 @@ fn the_command_line_names_the_database_and_its_settings() {
     assert!(matches!(parse(&args("--version")), Ok(Command::Version)));
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a command line is refused, saying why,
+/// Verifies: [DESIGN] RULES.md D42. A command line is refused, saying why,
 /// with no database named, two named, an option without its value, an
 /// unknown option, or a setting not NAME=VALUE.
 #[test]
@@ -51,9 +52,9 @@ fn a_wrong_command_line_says_what_is_wrong() {
     assert!(wrong("--memory --set SERVER.WORKERS").contains("NAME=VALUE"));
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: `--config FILE` names the file of
-/// settings, not read yet, for a server or a user command; refused, saying
-/// why, given twice or without its file.
+/// Verifies: [DESIGN] RULES.md D36, D42. `--config FILE` names the file of
+/// settings, not read yet, for a server or a user command. It is refused,
+/// saying why, given twice or without its file.
 #[test]
 fn a_configuration_file_is_named_once() {
     assert_eq!(config("--memory --config /etc/t.toml").file, Some(PathBuf::from("/etc/t.toml")));
@@ -65,9 +66,9 @@ fn a_configuration_file_is_named_once() {
     assert!(wrong("--memory --config").contains("--config needs a value"));
 }
 
-/// Verifies: [DESIGN] RULES.md D43, D57: `--owner NAME` names the owner of
+/// Verifies: [DESIGN] RULES.md D43, D57. `--owner NAME` names the owner of
 /// a database served, kept nowhere or, replicated, in a directory, its
-/// password not read yet; refused, saying why, with a command on the
+/// password not read yet. It is refused, saying why, with a command on the
 /// directory, or without its name.
 #[test]
 fn an_owner_is_named_for_a_database_served() {
@@ -82,8 +83,38 @@ fn an_owner_is_named_for_a_database_served() {
     assert!(wrong("--memory --owner").contains("--owner needs a value"));
 }
 
-/// Verifies: [DESIGN] RULES.md D43: `user` and the words after it are a
-/// user command, on the database named before; each command with its
+/// Verifies: [DESIGN] RULES.md D1449. `--password-file FILE` names the
+/// file a password is read from, not read yet. It is `--owner`'s, of a
+/// database kept nowhere or in a directory, or that of `user add` or
+/// `user password`. It is refused, saying why, where no password is read,
+/// alone, with another user command, or with `rekey`. MC/DC of the
+/// refusal is the file named or not (`--dir /db` against `--dir /db
+/// --password-file f`), with no owner and no command taking a password;
+/// then the owner named alone (`--owner ann`), and a command taking one
+/// alone (`user add`), each against `user list`.
+#[test]
+fn a_password_file_is_named_where_a_password_is_read() {
+    let given = [
+        "--dir /db --owner ann --password-file f",
+        "--memory --owner ann --password-file f",
+        "--dir /db --password-file f user add ann --owner",
+    ];
+    for line in given.into_iter().chain(["--dir /db --password-file f user password ann", "--dir /db user list"]) {
+        assert!(parse(&args(line)).is_ok(), "{line}");
+    }
+    let wrong = |line: &str| parse(&args(line)).unwrap_err();
+    for line in [
+        "--dir /db --password-file f",
+        "--dir /db --password-file f user list",
+        "--dir /db --password-file f user drop ann",
+        "--dir /db --password-file f rekey",
+    ] {
+        assert_eq!(wrong(line), "--password-file gives the password of --owner, user add or user password", "{line}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D43. `user` and the words after it are a
+/// user command, on the database named before. Each command comes with its
 /// name, the owner asked for or not.
 #[test]
 fn user_commands_are_read_after_the_database() {
@@ -104,23 +135,23 @@ fn user_commands_are_read_after_the_database() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D42, D43: each option that takes a value
-/// is refused without it, saying so; a user command whose words are
+/// Verifies: [DESIGN] RULES.md D42, D43. Each option that takes a value
+/// is refused without it, saying so. A user command whose words are
 /// wrong is refused after the database is named, as is `rekey` given a
 /// word.
 #[test]
 fn options_without_their_values_are_refused() {
     let wrong = |line: &str| parse(&args(line)).unwrap_err();
-    for option in ["--set", "--log", "--keys", "--checksum-key", "--owner", "--config"] {
+    for option in ["--set", "--log", "--keys", "--checksum-key", "--owner", "--config", "--password-file"] {
         assert_eq!(wrong(&format!("--memory {option}")), format!("{option} needs a value"), "{option}");
     }
     assert!(wrong("--dir /db user remove bob").contains("user takes"));
     assert_eq!(wrong("--dir /db rekey now"), "rekey takes nothing, not now");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: `--restore` takes `--until-lsn` with
-/// a position and `--backup` with an id, and `--verify-backup` a
-/// `--backup`; a position that is no number, a timestamp that is none,
+/// Verifies: [DESIGN] RULES.md D42, D164. `--restore` takes `--until-lsn`
+/// with a position and `--backup` with an id, and `--verify-backup` a
+/// `--backup`. A position that is no number, a timestamp that is none,
 /// or an option without its value is refused, saying why.
 #[test]
 fn backup_options_are_read_or_refused() {

@@ -36,8 +36,8 @@ const IDENTITY: [&str; 3] = ["key", "keyref", "unique"];
 pub(super) struct Local {
     /// The document.
     pub doc: usize,
-    /// The scope of declarations read here: the complex type definition
-    /// being read, or absent within a named group [Schema1 §3.2.2, §3.3.2].
+    /// The scope of declarations read here, the complex type definition
+    /// being read or absent within a named group [Schema1 §3.2.2, §3.3.2].
     pub scope: Scope,
     /// The nesting so far.
     pub depth: usize,
@@ -49,13 +49,13 @@ pub(super) struct Local {
 pub(super) enum UseRead {
     /// An attribute use.
     Use(AttributeUse),
-    /// Nothing, as it is prohibited; the name it would have had, which a
-    /// restriction does not inherit [Schema1 §3.4.2 clause 3.2].
+    /// Nothing, as it is prohibited. It holds the name it would have had,
+    /// which a restriction does not inherit [Schema1 §3.4.2 clause 3.2].
     Prohibited(Expanded),
 }
 
-/// The annotation of `at` of document `doc` [Schema1 §3.13.2]: its
-/// `<annotation>` child, if it has one.
+/// The annotation of `at` of document `doc` [Schema1 §3.13.2], its
+/// `<annotation>` child if it has one.
 ///
 /// # Errors
 ///
@@ -78,6 +78,9 @@ impl Builder<'_> {
         }
         let id = self.new_element(name.clone(), Scope::Global);
         self.elements.insert(place, id);
+        if let Some(slot) = self.element_places.get_mut(id.0) {
+            *slot = Some(place);
+        }
         Ok(id)
     }
 
@@ -99,6 +102,7 @@ impl Builder<'_> {
             annotation: None,
         });
         self.element_state.push(State::Pending);
+        self.element_places.push(None);
         id
     }
 
@@ -114,7 +118,7 @@ impl Builder<'_> {
             Some(State::Done) | None => Ok(()),
             Some(State::Filling) => Err(invalid("[Schema1 §3.3.2]", "an element's substitution group affiliations are circular")),
             Some(State::Pending) => {
-                let place = self.elements.iter().find(|(_, e)| **e == id).map(|(&p, _)| p);
+                let place = self.element_places.get(id.0).copied().flatten();
                 let place = place.ok_or_else(|| invalid("[Schema1 §3.3.2]", "an element declaration has no element"))?;
                 self.set_element_state(id, State::Filling);
                 let local = Local { doc: place.0, scope: Scope::Global, depth: Builder::deeper(depth)? };
@@ -220,8 +224,8 @@ impl Builder<'_> {
     }
 
     /// The particle a local `<element>` `at` corresponds to [Schema1
-    /// §3.3.2]: of a local declaration, or of the top-level one its ref
-    /// names; none if minOccurs and maxOccurs are 0.
+    /// §3.3.2]. It is of a local declaration, or of the top-level one its
+    /// ref names. It is none if minOccurs and maxOccurs are 0.
     ///
     /// # Errors
     ///
@@ -309,7 +313,7 @@ impl Builder<'_> {
     }
 
     /// What `<attribute>` `at` within a complex type or attribute group
-    /// corresponds to [Schema1 §3.2.2]: an attribute use, of a local
+    /// corresponds to [Schema1 §3.2.2]. It is an attribute use, of a local
     /// declaration or of the top-level one its ref names, or nothing if
     /// prohibited.
     ///

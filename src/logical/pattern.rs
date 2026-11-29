@@ -1,14 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §7.7, §7.9, §9.41] Row pattern recognition as
-//! planned: the matches sought in each row pattern partition, the values a
-//! definition or a measure reads of them, and the rows given.
+//! planned. It holds the matches sought in each row pattern partition, the
+//! values a definition or a measure reads of them, and the rows given.
 //!
 //! A definition or a measure is bound as an expression over a row of its
-//! own values (`Slotted`), each a `PatternValue` read of the match: a row
-//! pattern column reference or a classifier navigated to [§6.7 GR1b,
-//! §6.27, §6.33 SR24d], the match number [§6.31] or an aggregate over a
-//! variable's rows [§10.9 GR1a to c]. What such a value evaluates in a row
-//! of the input is an expression over that row, then the classifier of
-//! that row and the match number as two columns more.
+//! own values (`Slotted`), each a `PatternValue` read of the match. A value
+//! is a row pattern column reference or a classifier navigated to [§6.7
+//! GR1b, §6.27, §6.33 SR24d], the match number [§6.31], or an aggregate
+//! over a variable's rows [§10.9 GR1a to c]. What such a value evaluates in
+//! a row of the input is an expression over that row, then the classifier
+//! of that row and the match number as two columns more.
 
 use super::{AggCall, Cond, Expr, SortKey, column_name, render_keys};
 use crate::pattern::Pattern;
@@ -55,15 +55,15 @@ pub enum RowsPerMatch {
     AllWithUnmatched,
 }
 
-/// [ISO/IEC 9075-2:2023 §7.9] A `<row pattern common syntax>` as planned:
-/// the pattern, its variables, what each primary variable is defined as,
-/// and where the next match is sought after one.
+/// [ISO/IEC 9075-2:2023 §7.9] A `<row pattern common syntax>` as planned.
+/// It holds the pattern, its variables, what each primary variable is
+/// defined as, and where the next match is sought after one.
 #[derive(Debug, Clone)]
 pub struct Matching {
     /// The `<row pattern>`, its primary variables numbered as `variables`
     /// numbers them.
     pub pattern: Pattern,
-    /// The row pattern variables: the primary ones first, numbered as
+    /// The row pattern variables. The primary ones come first, numbered as
     /// `pattern` numbers them, then the union ones of SUBSET, then the
     /// universal row pattern variable [§7.9 SR18].
     pub variables: Vec<Variable>,
@@ -72,8 +72,8 @@ pub struct Matching {
     pub defines: Vec<Option<Slotted<Cond>>>,
     /// The `<row pattern skip to>`.
     pub skip: Skip,
-    /// [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B] Of a window, SEEK: the
-    /// match sought from each row of the frame on, not from its first
+    /// [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B] Of a window, SEEK. The
+    /// match is sought from each row of the frame on, not from its first
     /// alone.
     pub seek: bool,
 }
@@ -83,8 +83,8 @@ pub struct Matching {
 pub struct Variable {
     /// Its name, as CLASSIFIER gives it [§6.33].
     pub name: String,
-    /// The primary row pattern variables it is the union of, in order: of
-    /// a primary one, itself alone [§7.9 SR16, SR18].
+    /// The primary row pattern variables it is the union of, in order. A
+    /// primary one is the union of itself alone [§7.9 SR16, SR18].
     pub components: Vec<usize>,
 }
 
@@ -112,16 +112,17 @@ pub struct Slotted<E> {
     pub values: Vec<PatternValue>,
 }
 
-/// A value read of a row pattern match: of its current row, or of a row
-/// navigated to, or of the rows mapped to a variable.
+/// A value read of a row pattern match. It is read of its current row, of
+/// a row navigated to, or of the rows mapped to a variable.
 #[derive(Debug, Clone)]
 pub enum PatternValue {
     /// [ISO/IEC 9075-2:2023 §6.27, §6.7 GR1b] A `<row pattern navigation
-    /// operation>`: `expr`, over a row of the input and its classifier,
-    /// evaluated in the row navigated to; null if there is none \[GR11\]. A
-    /// `<classifier function>` not in one is one of its own [§6.33 SR24d].
+    /// operation>`. `expr`, over a row of the input and its classifier, is
+    /// evaluated in the row navigated to, and is null if there is none
+    /// \[GR11\]. A `<classifier function>` not in one is one of its own
+    /// [§6.33 SR24d].
     Navigated(Box<Navigated>),
-    /// [ISO/IEC 9075-2:2023 §6.31] MATCH_NUMBER ( ): the match's number in
+    /// [ISO/IEC 9075-2:2023 §6.31] MATCH_NUMBER ( ), the match's number in
     /// its partition, from 1.
     MatchNumber,
     /// [ISO/IEC 9075-2:2023 §10.9 GR1a to c] An aggregate over the rows
@@ -136,14 +137,14 @@ pub struct Navigated {
     pub expr: Expr,
     /// The row pattern variable it navigates the rows of \[SR4\].
     pub variable: usize,
-    /// FINAL: all the rows mapped to it, not those up to the current row
-    /// alone \[GR6\].
+    /// FINAL, so all the rows mapped to it count, not those up to the
+    /// current row alone \[GR6\].
     pub final_: bool,
-    /// LAST: counted from the last row mapped to it, not the first.
+    /// LAST, so it counts from the last row mapped to it, not the first.
     pub last: bool,
     /// The `<logical offset>`, over no columns \[GR2\].
     pub logical: Expr,
-    /// NEXT: the physical offset counts forward, not back.
+    /// NEXT, so the physical offset counts forward, not back.
     pub next: bool,
     /// The `<physical offset>`, over no columns \[GR2\].
     pub physical: Expr,
@@ -154,19 +155,19 @@ pub struct Navigated {
 #[derive(Debug, Clone)]
 pub struct PatternAggregate {
     /// The aggregate, its argument and filter over a row of the input then
-    /// its classifier; COUNT of no argument counting the rows.
+    /// its classifier. COUNT of no argument counts the rows.
     pub call: AggCall,
     /// The row pattern variable whose rows it aggregates, the universal one
     /// if it names none [GR1a ii].
     pub variable: usize,
-    /// FINAL: all the rows mapped to it, not those up to the current row
-    /// alone [§4.23.2].
+    /// FINAL, so all the rows mapped to it count, not those up to the
+    /// current row alone [§4.23.2].
     pub final_: bool,
 }
 
-/// [ISO/IEC 9075-2:2023 §7.15] A window's row pattern recognition: the
-/// matches each frame is narrowed to, and its measures, read by its
-/// `<window row pattern measure>`s.
+/// [ISO/IEC 9075-2:2023 §7.15] A window's row pattern recognition. It
+/// holds the matches each frame is narrowed to, and its measures, read by
+/// its `<window row pattern measure>`s.
 #[derive(Debug, Clone)]
 pub struct WindowMatching {
     /// The matches sought, in each row's full frame.
@@ -183,8 +184,8 @@ fn put(e: &mut Expr, f: &mut dyn FnMut(Expr) -> Expr) {
 }
 
 impl PatternValue {
-    /// Its expressions: a navigation's value expression and offsets, an
-    /// aggregate's argument and filter.
+    /// Its expressions. They are a navigation's value expression and
+    /// offsets, or an aggregate's argument and filter.
     pub fn exprs(&self) -> Vec<&Expr> {
         match self {
             PatternValue::Navigated(n) => vec![&n.expr, &n.logical, &n.physical],
@@ -251,7 +252,7 @@ impl Matching {
     }
 }
 
-/// What is left to write of a pattern as text: a pattern, or text.
+/// What is left to write of a pattern as text, a pattern or text.
 enum Written<'a> {
     /// A pattern, written as `rendered` writes it.
     Pattern(&'a Pattern),
@@ -291,9 +292,9 @@ fn rendered(pattern: &Pattern, name: impl Fn(usize) -> String) -> String {
     out
 }
 
-/// Of `ps` written between `open` and a closing parenthesis, `sep` between
-/// each two, what is left to write pushed on `stack`, last first, so that
-/// each comes off it in order.
+/// Pushes on `stack` what is left to write of `ps` written between `open`
+/// and a closing parenthesis, `sep` between each two. They go last first,
+/// so that each comes off it in order.
 fn listed<'a>(stack: &mut Vec<Written<'a>>, open: &str, ps: &'a [Pattern], sep: &str) {
     stack.push(Written::Text(")".to_owned()));
     for (k, q) in ps.iter().enumerate().rev() {
@@ -319,8 +320,8 @@ impl<P> Recognize<P> {
         Recognize { partition, order, matching, measures, names, rows: self.rows, input: f(&self.input) }
     }
 
-    /// Its expressions: its measures', its definitions' values', not those
-    /// of its definitions' conditions, which `conds` gives.
+    /// Its expressions, its measures' and its definitions' values'. Those
+    /// of its definitions' conditions are not, and `conds` gives them.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         self.measures.exprs().chain(self.matching.parts().0)
     }
@@ -337,22 +338,22 @@ impl<P> Recognize<P> {
         self.matching.map_exprs(f);
     }
 
-    /// \[DESIGN\] Whether computing it can raise a run-time error: always,
-    /// since a search may take more than `pattern::MAX_STEPS`.
+    /// \[DESIGN\] Whether computing it can raise a run-time error. It always
+    /// can, because a search may take more than `pattern::MAX_STEPS`.
     pub fn can_raise(&self) -> bool {
         true
     }
 
-    /// Its columns' display names, its input's columns named `input`: its
-    /// input's, then the measures'.
+    /// Its columns' display names, its input's columns named `input`. They
+    /// are its input's, then the measures'.
     pub fn names(&self, input: &[String]) -> Vec<String> {
         let mut out = input.to_vec();
         out.extend(self.names.iter().cloned());
         out
     }
 
-    /// It as text, its input's columns named `names`: its partitioning,
-    /// ordering, measures, rows per match, pattern and skip.
+    /// It as text, its input's columns named `names`. It shows its
+    /// partitioning, ordering, measures, rows per match, pattern and skip.
     pub fn render(&self, names: &[String]) -> String {
         let partition: Vec<String> = self.partition.iter().map(|&c| column_name(names, c)).collect();
         let rows = match self.rows {

@@ -1,7 +1,7 @@
-//! \[EXTENSION\] SQ8, scalar quantization (design document §7.2): each
-//! dimension's range in the sample, its least to its greatest value, cut
-//! into 255 even steps, so a code is a byte a dimension, a quarter of
-//! FLOAT32. A value outside the range is clamped to it.
+//! \[EXTENSION\] SQ8, scalar quantization (design document §7.2). Each
+//! dimension's range in the sample, from its least to its greatest value,
+//! is cut into 255 even steps. So a code is a byte a dimension, a quarter
+//! of FLOAT32. A value outside the range is clamped to it.
 
 use super::quantizer::{
     CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, Quantizer, SQ8, bad_codebook, byte_of, collect, finish, floats, measure,
@@ -10,14 +10,14 @@ use super::quantizer::{
 use crate::error::Result;
 use crate::vector::metric::VectorMetric;
 
-/// A codebook's header: version and dimensions.
+/// The bytes of a codebook's header, its version and dimension count.
 const HEADER: usize = 5;
 
 /// The SQ8 quantizer.
 #[derive(Debug, Clone, Copy)]
 pub struct ScalarQuantizer;
 
-/// A trained SQ8 codebook: each dimension's least value and step.
+/// A trained SQ8 codebook, each dimension's least value and step.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ScalarCodebook {
     low: Vec<f32>,

@@ -1,6 +1,6 @@
-//! Unit tests of the row store's statistics (`stats.rs`): a large table
-//! sampled, a small one read whole, and the runs chosen with the chance
-//! they should be (RULES.md R-TEST-1).
+//! Unit tests of the row store's statistics (`stats.rs`, RULES.md
+//! R-TEST-1). A large table is sampled, a small one read whole, and the
+//! runs are chosen with the chance they should be.
 
 use std::sync::Arc;
 
@@ -39,12 +39,12 @@ fn table_of(rows: u64) -> RowTable {
     table
 }
 
-/// Verifies: [DESIGN] RULES.md D31, statistics: a table of more than
-/// twice `SAMPLED_ROWS` rows is sampled, its rows the count it keeps,
-/// its distinct values scaled from the sample's, a column of every
-/// value distinct near its rows and one of ten values ten, and its
-/// columns not bounded by the sample's least and greatest; a smaller
-/// table is read whole, bounded. MC/DC of the choice: rows past twice
+/// Verifies: [DESIGN] RULES.md D31, statistics. A table of more than
+/// twice `SAMPLED_ROWS` rows is sampled. Its rows are the count it keeps,
+/// and its distinct values are scaled from the sample's, a column of every
+/// value distinct near its rows and one of ten values ten. Its columns are
+/// not bounded by the sample's least and greatest. A smaller table is read
+/// whole, bounded. MC/DC of the choice takes rows past twice
 /// `SAMPLED_ROWS` (sampled) against rows at most that (read whole).
 #[test]
 fn a_large_table_is_sampled_and_a_small_one_read_whole() {
@@ -56,7 +56,7 @@ fn a_large_table_is_sampled_and_a_small_one_read_whole() {
     assert!(near < 0.1_f64, "{} distinct of every value", all.distinct);
     assert!((ten.distinct - 10.0_f64).abs() < 0.5_f64, "{} distinct of ten", ten.distinct);
     assert!(all.unbounded && ten.unbounded);
-    // A value of the third is in one run of row ids alone: counted as
+    // A value of the third is in one run of row ids alone. Counted as
     // seen once, the distinct values scale to the table's.
     let clustered = stats.columns[2].distinct / f64::from(u32::try_from(rows.div_euclid(64)).unwrap());
     assert!((clustered - 1.0_f64).abs() < 0.25_f64, "{} distinct of clustered values", stats.columns[2].distinct);
@@ -67,12 +67,12 @@ fn a_large_table_is_sampled_and_a_small_one_read_whole() {
     assert_eq!(small.sample.as_ref().map(|s| s.rows().len()), Some(1_000));
 }
 
-/// Verifies: [DESIGN] RULES.md D1092, first statistics: a table made
-/// has none until a pass is made, as before; a table opened gathers
-/// them on the thread of the plan that first asks, which is given
-/// them at once, and those asking after are given the same, no pass
-/// made again. MC/DC of the pass made by the asking: a table opened
-/// with none (made) against one not opened, and one with some.
+/// Verifies: [DESIGN] RULES.md D1092, first statistics. A table made has
+/// none until a pass is made. A table opened gathers them on the thread of
+/// the plan that first asks, which is given them at once. Those asking
+/// after are given the same, and no pass is made again. MC/DC of the pass
+/// made by the asking takes a table opened with none (made) against one
+/// not opened, and one with some.
 #[test]
 fn a_table_opened_gathers_its_first_statistics_as_a_plan_asks() {
     let table = table_of(1_000);
@@ -86,10 +86,10 @@ fn a_table_opened_gathers_its_first_statistics_as_a_plan_asks() {
     assert_eq!(table.gathered.passes(), 1, "made once");
 }
 
-/// Verifies: [DESIGN] RULES.md D1158, D1092: a plan asking for a table
+/// Verifies: [DESIGN] RULES.md D1158, D1092. A plan asking for a table
 /// opened's first statistics while the maintenance thread makes that
 /// pass waits for it and is given them, not planned without them.
-/// Regression test (R-TEST-7): the asking plan saw the pass running,
+/// Regression test (R-TEST-7). The asking plan saw the pass running,
 /// marked its own tried and went on with none.
 #[test]
 fn a_plan_asking_during_the_maintenance_threads_first_pass_waits_for_it() {
@@ -113,13 +113,12 @@ fn a_plan_asking_during_the_maintenance_threads_first_pass_waits_for_it() {
     assert_eq!(table.gathered.passes(), 1, "made once");
 }
 
-/// Verifies: [DESIGN] RULES.md D381: a pass notes of each column at
-/// how many passes in a row its greatest value rose, so a column
-/// growing with insertion is known after two, and one that did not
-/// rise is not; a pass finding the same greatest value keeps the
-/// count; the statistics read after rows are written answer
-/// by the change, a range past the greatest value keeping the share
-/// written since.
+/// Verifies: [DESIGN] RULES.md D381. A pass notes of each column at how
+/// many passes in a row its greatest value rose. A column growing with
+/// insertion is so known after two, and one that did not rise is not. A
+/// pass finding the same greatest value keeps the count. The statistics
+/// read after rows are written answer by the change, a range past the
+/// greatest value keeping the share written since.
 #[test]
 fn a_column_rising_at_each_pass_is_known_to_grow() {
     let table = table_of(1_000);
@@ -143,7 +142,7 @@ fn a_column_rising_at_each_pass_is_known_to_grow() {
     assert!((past - 0.1_f64).abs() < 0.001_f64, "the share written since: {past}");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, statistics: a sampled pass reads
+/// Verifies: [DESIGN] RULES.md D31, statistics. A sampled pass reads
 /// each run of row ids with a chance of `SAMPLED_ROWS` in the table's
 /// rows, the same runs each time, so it reads about `SAMPLED_ROWS`
 /// rows however large the table.
@@ -160,12 +159,12 @@ fn a_sampled_pass_reads_runs_with_a_fixed_chance() {
     assert!((0..100).all(|chunk| sampled(chunk, SAMPLED_ROWS)), "a table no larger than the sample: every run");
 }
 
-/// Verifies: [DESIGN] RULES.md D407, a table changed past the share
-/// of its rows is due, but its pass waits for the spacing after the
-/// last; changed past its rows, and REFRESH_ROWS more, it does not;
-/// once the spacing is past it may be made. MC/DC of the spacing:
-/// waited (made) against not waited (waits), changes past the rows
-/// (made) against not past.
+/// Verifies: [DESIGN] RULES.md D407. A table changed past the share of
+/// its rows is due, but its pass waits for the spacing after the last.
+/// Changed past its rows, and REFRESH_ROWS more, it does not wait. Once
+/// the spacing is past it may be made. MC/DC of the spacing takes waited
+/// (made) against not waited (waits), and changes past the rows (made)
+/// against not past.
 #[test]
 fn a_pass_waits_its_spacing_unless_the_table_changed_past_its_rows() {
     let gathered = super::Gathered::new(super::Refresh::default());
@@ -183,17 +182,18 @@ fn a_pass_waits_its_spacing_unless_the_table_changed_past_its_rows() {
     assert!(fresh.due() && !fresh.spaced(), "after a pass of an hour");
 }
 
-/// Verifies: [DESIGN] RULES.md D473, statistics on demand: a table
-/// changed past the share of its rows whose statistics no plan read
-/// is not gathered by the maintenance job, though asked to now it is;
-/// read by a plan, its next due pass is made, and the pass clears the
-/// mark. MC/DC of the gate: read (made) against not read (not made),
-/// `now` (made) against not.
+/// Verifies: [DESIGN] RULES.md D473, statistics on demand. A table
+/// changed past the share of its rows whose statistics no plan read is
+/// not gathered by the maintenance job, though asked to now it is. Read by
+/// a plan, its next due pass is made, and the pass clears the mark. MC/DC
+/// of the gate takes read (made) against not read (not made), and `now`
+/// (made) against not.
 #[test]
 fn statistics_no_plan_reads_are_not_gathered() {
     let table = table_of(1_000);
     table.gather().unwrap();
-    // Spaced from the last pass at once: only the gate holds a pass back.
+    // Spaced from the last pass at once, so only the gate holds a pass
+    // back.
     let spaced = || table.gathered.earliest.store(0, std::sync::atomic::Ordering::Relaxed);
     spaced();
     table.gathered.changed(500);
@@ -206,9 +206,9 @@ fn statistics_no_plan_reads_are_not_gathered() {
     assert!(table.gather_if_due(true), "asked to now");
 }
 
-/// Verifies: [DESIGN] RULES.md D473: a planning reading statistics
-/// marks them read once, and plans reading them again leave the mark
-/// set; a pass clears it and the next reading sets it again.
+/// Verifies: [DESIGN] RULES.md D473. A planning reading statistics marks
+/// them read once, and plans reading them again leave the mark set. A pass
+/// clears it and the next reading sets it again.
 #[test]
 fn statistics_read_again_keep_their_mark() {
     let table = table_of(100);

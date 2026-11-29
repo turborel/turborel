@@ -63,15 +63,14 @@ fn groups_of(batches: &[Batch], coded: bool) -> String {
     format!("{:?}", table.finished().unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D1161: rows grouped by their codes make the
-/// groups their texts make, in the same order, each of its first row and
-/// its texts: batches of one dictionary, then of another that orders its
-/// entries otherwise (the memo made anew, so the first row of the other,
-/// R and F, makes a group of its own where the place of its codes held
-/// that of N and F), nulls of either column in a group of their own, a
-/// null's place apart from its column's first entry's (N and O after a
-/// null and O), and two entries equal as keys, a text and the same with
-/// trailing spaces, in one group.
+/// Verifies: [DESIGN] (RULES.md D1161) Rows grouped by their codes make the
+/// groups their texts make, in the same order, each of its first row and its
+/// texts: batches of one dictionary, then of another that orders its entries
+/// otherwise (the memo made anew, so the first row of the other, R and F, makes
+/// a group of its own where the place of its codes held that of N and F), nulls
+/// of either column in a group of their own, a null's place apart from its
+/// column's first entry's (N and O after a null and O), and two entries equal as
+/// keys, a text and the same with trailing spaces, in one group.
 #[test]
 fn rows_grouped_by_their_codes_make_the_groups_of_their_texts() {
     let (flags, other, status) = (dictionary(&["N", "R", "A"]), dictionary(&["R", "N", "A  ", "A"]), dictionary(&["F", "O"]));
@@ -100,11 +99,11 @@ fn rows_grouped_by_their_codes_make_the_groups_of_their_texts() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D1161, the fallbacks: a grouping by a
-/// column that is not coded, of one coded column beside one of integers,
-/// or by dictionaries whose places pass `MOST_PLACES`, is not grouped by
-/// codes, and nothing is put in the table. MC/DC of `ready`: every column
-/// coded and few places (taken) against each alone false.
+/// Verifies: [DESIGN] (RULES.md D1161) The fallbacks. A grouping by a column
+/// that is not coded, of one coded column beside one of integers, or by
+/// dictionaries whose places pass `MOST_PLACES`, is not grouped by codes, and
+/// nothing is put in the table. MC/DC of `ready`: every column coded and few
+/// places (taken) against each alone false.
 #[test]
 fn keys_not_all_coded_or_of_too_many_places_are_grouped_as_before() {
     let seed = Seed::fixed(1);
@@ -139,14 +138,14 @@ fn assert_hashes_read((batch, plain): (&Batch, &Batch), at: &[usize], rows: Opti
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1330: the hash a memo reads for a place
-/// is, entry by entry, the hash its row is given alone and the hash the
-/// same text is given in a vector of texts, so the tables of every morsel
-/// agree on a key's partition: of one column and of two joined in the
-/// key's order, of a null's place in either column, of an empty text, of
-/// texts that differ by trailing spaces (one hash padded, two unpadded)
-/// and of a text longer than the kernels hash in one piece, by a seed
-/// that pads and by one whose first column is grouped unpadded.
+/// Verifies: [DESIGN] (RULES.md D1330) The hash a memo reads for a place is,
+/// entry by entry, the hash its row is given alone and the hash the same text is
+/// given in a vector of texts, so the tables of every morsel agree on a key's
+/// partition: of one column and of two joined in the key's order, of a null's
+/// place in either column, of an empty text, of texts that differ by trailing
+/// spaces (one hash padded, two unpadded) and of a text longer than the kernels
+/// hash in one piece, by a seed that pads and by one whose first column is
+/// grouped unpadded.
 #[test]
 fn a_place_reads_the_hash_its_row_is_given() {
     let long = "u".repeat(300);
@@ -168,13 +167,12 @@ fn a_place_reads_the_hash_its_row_is_given() {
     assert_ne!(hash_at(&unpadded, 0), hash_at(&unpadded, 1), "unpadded, they are");
 }
 
-/// Verifies: [DESIGN] RULES.md D1330, the bound: a memo made anew for
-/// fewer rows than its dictionaries hold entries keeps no hash, so the
-/// few entries those rows meet are hashed alone, and it keeps none of a
-/// dictionary whose entries are themselves codes; the groups are the
-/// same either way. MC/DC of `hashed`: entries no more than the rows and
-/// each dictionary plain (kept) against each alone false, the rows
-/// counted as those given, not the batch's.
+/// Verifies: [DESIGN] (RULES.md D1330) The bound. A memo made anew for fewer
+/// rows than its dictionaries hold entries keeps no hash, so the few entries
+/// those rows meet are hashed alone, and it keeps none of a dictionary whose
+/// entries are themselves codes; the groups are the same either way. MC/DC of
+/// `hashed`: entries no more than the rows and each dictionary plain (kept)
+/// against each alone false, the rows counted as those given, not the batch's.
 #[test]
 fn a_run_of_more_entries_than_rows_given_is_not_hashed_whole() {
     let seed = Seed::fixed(7);

@@ -1,15 +1,16 @@
 //! Map projections of a `<projected cs>` (ISO/IEC 13249-3:2016 (DIS, SC32
 //! N2593) §14.1.9 Description 1d and 1i). Projection and parameter names
-//! are implementation-defined; this module accepts the names of the OGC
+//! are implementation-defined. This module accepts the names of the OGC
 //! coordinate transformation text and of the EPSG dataset, compared
 //! without regard to case, spaces or underscores, and implements each
 //! method as EPSG Guidance Note 7-2 (2019) defines it, forward and
 //! inverse.
 //!
 //! Angular parameters are in the geographic system's angular unit and
-//! relative to its prime meridian; false eastings and northings are in
+//! relative to its prime meridian. False eastings and northings are in
 //! the projected system's linear unit. Missing parameters take the
-//! values of an unprojected origin: zero, and a scale factor of one.
+//! values of an unprojected origin, which are zero and a scale factor of
+//! one.
 
 mod azimuthal;
 mod conic;
@@ -200,8 +201,9 @@ fn method(name: &str, params: &Params) -> Outcome<Method> {
     Ok(found.1.unwrap_or_else(|| polar_variant(params)))
 }
 
-/// The OGC Polar_Stereographic: variant A if its latitude of origin is a
-/// pole, else variant B with that latitude as standard parallel.
+/// The variant of the OGC Polar_Stereographic. It is variant A if its
+/// latitude of origin is a pole, and otherwise variant B with that
+/// latitude as standard parallel.
 fn polar_variant(params: &Params) -> Method {
     if params.parallel1.is_some() || !azimuthal::is_pole(params.lat0) { Method::PolarB } else { Method::PolarA }
 }
@@ -240,16 +242,15 @@ pub fn resolve(name: &str, parameters: &[Parameter], angular: f64, linear: f64) 
 }
 
 impl Projector {
-    /// The projection `name` with `parameters` on `ellipsoid`; angles are
-    /// `angular` radians per unit, lengths `linear` metres per unit.
+    /// The projection `name` with `parameters` on `ellipsoid`. Angles are
+    /// `angular` radians per unit and lengths `linear` metres per unit.
     ///
     /// # Errors
     ///
     /// F15 failed to transform geometry if the projection or a parameter
     /// is unsupported, or the parameters define no projection.
     pub fn new(ellipsoid: &Ellipsoid, name: &str, parameters: &[Parameter], angular: f64, linear: f64) -> Outcome<Projector> {
-        let params = params(parameters, angular, linear)?;
-        let method = method(name, &params)?;
+        let (method, params) = resolve(name, parameters, angular, linear)?;
         Self::prepare(ellipsoid, method, &params)
     }
 

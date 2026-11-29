@@ -14,15 +14,15 @@ use crate::txn::Txn;
 use crate::value::Value;
 
 /// The object rows of `bound`, whose plan kept `kept` reads `reads`, run
-/// in `db` with `values`, after taking their locks as `object_rows` does:
-/// the row its point read finds, if one, held as `exec::row_entries`
-/// holds a plan's rows; or the plan's rows, once point operations are
-/// off.
+/// in `db` with `values`, after taking their locks as `object_rows` does.
+/// They are the row its point read finds, if one, held as
+/// `exec::row_entries` holds a plan's rows. Once point operations are off
+/// they are the plan's rows.
 ///
 /// # Errors
 ///
-/// A lock is not granted; as `PointRead::entry`, `Kept::opened` or
-/// `row_entries`.
+/// A lock is not granted; else as `PointRead::entry`, `Kept::opened` or
+/// `row_entries` fails.
 pub(super) fn object_row(
     st: &Arc<State>,
     tx: &Txn,

@@ -11,8 +11,8 @@ fn number(n: i128) -> Value {
 }
 
 /// Verifies: [X3.135-1986 §5.11 GR1, GR2] a comparison with a subquery
-/// of no quantifier compares with its one row: of no row it is unknown;
-/// of more than one row it is a cardinality violation, SQLCODE -811; an
+/// of no quantifier compares with its one row. Of no row it is unknown.
+/// Of more than one row it is a cardinality violation, SQLCODE -811. An
 /// error reading the rows is the comparison's.
 #[test]
 fn a_comparison_of_no_quantifier_takes_one_row() {

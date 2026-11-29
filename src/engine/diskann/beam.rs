@@ -1,19 +1,20 @@
-//! \[DESIGN\] BeamSearch [DiskANN, NeurIPS 2019 §3.3]: "we fetch the
-//! neighborhoods of a small number, W (say 4, 8), of the closest points
-//! in L \ V in one shot, and update L to be the top L candidates in L
-//! along with all the neighbors retrieved in this step." The W pages are
-//! asked of the buffer pool together (`BufferPool::ahead_pages`), read by
-//! the database's read-ahead job where one serves the pool. Candidates are
-//! ordered by the compressed codes' distances [§3.1], or by full vectors
-//! until the index has codes; each node expanded brings its full vector
-//! with its edges, and the result is re-ranked by those [§3.5].
+//! \[DESIGN\] BeamSearch [DiskANN, NeurIPS 2019 §3.3]. In the paper's
+//! words, "we fetch the neighborhoods of a small number, W (say 4, 8), of
+//! the closest points in L \ V in one shot, and update L to be the top L
+//! candidates in L along with all the neighbors retrieved in this step."
+//! The W pages are asked of the buffer pool together
+//! (`BufferPool::ahead_pages`). The database's read-ahead job reads them
+//! where one serves the pool. Candidates are ordered by the compressed
+//! codes' distances [§3.1], or by full vectors until the index has codes.
+//! Each node expanded brings its stored vector with its edges, and the
+//! result is re-ranked by those [§3.5].
 //!
-//! Beyond the paper are a row filter, searched in-filter (filtered nodes are
-//! traversed, only accepted ones returned, the list doubled while fewer
-//! than k are found); and a radius, every node within it returned, the
-//! list doubled while at least half of it was within the radius. The list
-//! is also grown by the share of tombstoned nodes, which fill places in
-//! it but are never returned.
+//! Two things are beyond the paper. A row filter is searched in-filter.
+//! Filtered nodes are traversed, only accepted ones are returned, and the
+//! list is doubled while fewer than k are found. A radius returns every
+//! node within it, and the list is doubled while at least half of it was
+//! within the radius. The list is also grown by the share of tombstoned
+//! nodes, which fill places in it but are never returned.
 
 use std::sync::atomic::Ordering;
 
@@ -31,7 +32,7 @@ use crate::vector::kernels::squared_norm;
 /// A percentage's whole.
 const PERCENT: usize = 100;
 /// Doublings of the list a filtered or range search makes at most.
-const MOST_ROUNDS: u32 = 16;
+pub(crate) const MOST_ROUNDS: u32 = 16;
 
 /// \[EXTENSION\] What a search asks for.
 #[derive(Clone, Copy, Default)]
@@ -46,18 +47,19 @@ pub struct Search<'a> {
     /// Only rows it accepts are returned (in-filter search). It is called
     /// with no lock held, and must not call back into the index.
     pub filter: Option<&'a (dyn Fn(u64) -> bool + Sync)>,
-    /// The percentage of rows the filter is expected to accept, if known:
-    /// the list starts k × 100 / it long, so a selective filter still
+    /// The percentage of rows the filter is expected to accept, if known.
+    /// The list starts k × 100 / it long, so a selective filter still
     /// finds k.
     pub selectivity: Option<u32>,
     /// Every node within this distance, instead of the k nearest.
     pub radius: Option<f64>,
 }
 
-/// \[EXTENSION\] A result: a node, its row and full-precision distance.
+/// \[EXTENSION\] A result, with its node, its row and its distance by the
+/// stored vector.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {
-    /// The full-precision distance from the query.
+    /// The distance from the query by the stored vector.
     pub distance: f32,
     /// The row id.
     pub row: u64,
@@ -72,10 +74,12 @@ pub struct Candidate {
 /// \[EXTENSION\] What a search did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SearchStats {
-    /// Rounds of W reads [§4.2: "the number of times the search frontier
-    /// is expanded by making W parallel disk reads"], over every round.
+    /// Rounds of W reads, over every round of the list. This is "the
+    /// number of times the search frontier is expanded by making W
+    /// parallel disk reads" [§4.2].
     pub hops: u32,
-    /// Nodes expanded.
+    /// Nodes expanded. A free node a list still named is skipped, so it is
+    /// not counted.
     pub expanded: u32,
     /// Nodes read from pages for expansion.
     pub reads: u32,
@@ -94,8 +98,8 @@ pub(super) struct Expanded {
     pub(super) node: Node,
 }
 
-/// How candidates are ordered: by one query's code distances, and the
-/// bytes of a code, or by full vectors.
+/// How candidates are ordered. It is one query's code distances with the
+/// bytes of a code, or none for full vectors.
 type Guide<'a> = Option<(usize, Box<dyn CodeTable + 'a>)>;
 
 impl DiskAnn {
@@ -104,9 +108,9 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 for a distance that is not finite, or a query of other
-    /// dimensions; -918 if its visited array cannot be reserved; the
-    /// buffer pool's.
+    /// SQLCODE -910 for a distance that is not finite, or for a query of
+    /// other dimensions. SQLCODE -918 if its visited array cannot be
+    /// reserved. The buffer pool's.
     pub fn search(&self, query: &[f32], search: &Search<'_>) -> Result<(Vec<Candidate>, SearchStats)> {
         self.check_dims(query)?;
         let tuning = self.tuning()?;
@@ -151,8 +155,8 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// One BeamSearch from the medoid with list `list` and width `width`:
-    /// every node expanded, by its full distance, nearest first.
+    /// One BeamSearch from the medoid with list `list` and width `width`.
+    /// Gives every node expanded, by its full distance, nearest first.
     pub(super) fn walk(&self, query: &[f32], (list, width): (usize, usize), stats: &mut SearchStats) -> Result<Vec<Expanded>> {
         let mut visited = lock_builtin(&self.inner.visits).pop().unwrap_or_else(Visited::new);
         let result = self.walk_with(query, (list, width), stats, &mut visited);
@@ -203,8 +207,8 @@ impl DiskAnn {
                 let distance = finite(self.inner.plugins.metric.normed(query, (&node.vector, node.norm)), "metric")?;
                 frontier.settle(id, distance);
                 expanded.push(Expanded { distance, id, node });
+                stats.expanded = stats.expanded.saturating_add(1);
             }
-            stats.expanded = stats.expanded.saturating_add(u32::try_from(batch.len()).unwrap_or(0));
             self.guided(&guide, query, &fresh, &mut distances)?;
             fresh.iter().zip(&distances).for_each(|(&n, &d)| frontier.add(d, n));
         }
@@ -229,8 +233,8 @@ impl DiskAnn {
     }
 
     /// The codes of `ids` into `copied`, under the codes' lock only while
-    /// copying, so no plug-in is called under it (R-ERR-4); zeros, and
-    /// their positions in `missing`, for nodes with no code yet.
+    /// copying, so no plug-in is called under it (R-ERR-4). A node with no
+    /// code yet gets zeros, and its position goes in `missing`.
     fn copy_codes(&self, ids: &[u32], width: usize, copied: &mut Vec<u8>, missing: &mut Vec<usize>) -> Result<()> {
         let book = read(&self.inner.book)?;
         for (at, &id) in ids.iter().enumerate() {
@@ -262,17 +266,15 @@ impl DiskAnn {
     }
 
     /// Node `id` from the cache, else its page.
-    fn cached_or_read(&self, id: u32, node: &mut Node) -> Result<bool> {
+    fn cached_or_read(&self, id: u32, node: &mut Node) -> Result<()> {
         if let Some(record) = read(&self.inner.cache)?.get(id) {
-            self.inner.shape.decode(record, node)?;
-            return Ok(true);
+            return self.inner.shape.decode(record, node);
         }
-        self.read_node(id, node)?;
-        Ok(false)
+        self.read_node(id, node)
     }
 
-    /// The nodes of `batch`: cached ones at once, the rest asked of the
-    /// pool together, then read.
+    /// The nodes of `batch`. Cached ones come at once. The rest are asked
+    /// of the pool together and then read.
     fn fetch(&self, batch: &[Entry], ahead: &mut Ahead, stats: &mut SearchStats) -> Result<Vec<(u32, Node)>> {
         let mut out = Vec::with_capacity(batch.len());
         let mut pages = Vec::new();
@@ -302,15 +304,16 @@ impl DiskAnn {
         Ok(out)
     }
 
-    /// The page of node `id`, for callers that read ahead.
+    /// The page of node `id`.
     pub(super) fn page_of(&self, id: u32) -> Result<PageId> {
         self.locate(id).map(|(p, _)| PageId(p))
     }
 }
 
-/// The results of one walk, and whether a longer list is needed: a
-/// search that found fewer than k live and accepted nodes, or a range
-/// search with at least half its list within its radius, so more may be.
+/// The results of one walk, and whether a longer list is needed. It is
+/// needed by a search that found fewer than k live and accepted nodes. It
+/// is needed by a range search with at least half its list within its
+/// radius, as more may be.
 fn select(expanded: Vec<Expanded>, search: &Search<'_>, k: usize, list: usize) -> (Vec<Candidate>, bool) {
     let mut found = Vec::new();
     let within = |e: &Expanded| search.radius.is_none_or(|r| f64::from(e.distance) <= r);

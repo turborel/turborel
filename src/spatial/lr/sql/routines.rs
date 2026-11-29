@@ -1,5 +1,6 @@
-//! The routines of §15, a table of each type's: its constructors,
-//! observers, mutators and methods, and the functions of its text and GML.
+//! The routines of §15, a table of each type's. A table holds the type's
+//! constructors, observers, mutators and methods, and the functions of its
+//! text and GML.
 
 mod distance;
 mod element;
@@ -37,7 +38,7 @@ pub const LATERAL: P = P::Lr(LrKind::LatOffsetExp);
 pub const VERTICAL: P = P::Lr(LrKind::VerOffsetExp);
 /// ST_VectorOffsetExp.
 pub const VECTOR: P = P::Lr(LrKind::VectorOffsetExp);
-/// [§15.1.1] The length of an offset direction: CHARACTER VARYING(10).
+/// [§15.1.1] The length of an offset direction, CHARACTER VARYING(10).
 pub const DIRECTION_LENGTH: u32 = 10;
 
 /// Every routine, each type's in the order §15 defines them.

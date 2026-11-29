@@ -1,9 +1,11 @@
-//! Spatial streaming needs a planner proof that every SQL expression is
-//! non-raising. Merely recognizing a function name is insufficient.
+//! Unit tests of spatial joins read as they are fetched. A join is so read
+//! only once the planner shows that no expression of it raises an error,
+//! and the name of a function alone shows nothing.
 
 use super::*;
 use crate::value::Value;
 
+/// A database of 2,000 points in A.P, indexed, and four regions in A.R.
 fn spatial() -> Database {
     let db = Database::new();
     db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
@@ -20,11 +22,11 @@ fn spatial() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] D15, D85: a proven same-SRID intersection join
-/// streams instead of retaining its entire result before the first fetch.
-/// Both argument orders and non-raising residuals preserve this proof;
-/// every expected pair is still fetched. Without the index, the general
-/// product conservatively checks its spatial calls eagerly.
+/// Verifies: [DESIGN] RULES.md D15, D85. A proven same-SRID intersection join
+/// streams instead of retaining its entire result before the first fetch. Both
+/// argument orders and non-raising residuals preserve this proof; every
+/// expected pair is still fetched. Without the index, the general product
+/// conservatively checks its spatial calls eagerly.
 #[test]
 fn proven_spatial_joins_stream_without_eager_result_spill() {
     let db = spatial();
@@ -56,10 +58,10 @@ fn proven_spatial_joins_stream_without_eager_result_spill() {
     assert!(!lock_builtin(&cursor.rows).as_ref().unwrap().streaming());
 }
 
-/// Verifies: [DESIGN] D15, D38, D85: a same-session write settles a
-/// spatial cursor through its partially fetched output group. Buffered
-/// and unread pairs both retain their original values; the next query
-/// sees the write. No pair is lost or repeated at the group boundary.
+/// Verifies: [DESIGN] RULES.md D15, D38, D85. A same-session write settles a
+/// spatial cursor through its partially fetched output group. Buffered and
+/// unread pairs both retain their original values; the next query sees the
+/// write. No pair is lost or repeated at the group boundary.
 #[test]
 fn a_write_settles_buffered_and_unread_spatial_output() {
     let db = spatial();
@@ -84,9 +86,9 @@ fn a_write_settles_buffered_and_unread_spatial_output() {
     assert!(a.open_cursor(query).unwrap().fetch().unwrap().is_none());
 }
 
-/// Verifies: [DESIGN] D15: an SRID error, raising ON expression or
-/// raising output expression still fails at OPEN, even if an earlier row
-/// could have been returned. Geometry NULLs do not hide later failures.
+/// Verifies: [DESIGN] RULES.md D15. An SRID error, raising ON expression or
+/// raising output expression still fails at OPEN, even if an earlier row could
+/// have been returned. Geometry NULLs do not hide later failures.
 #[test]
 fn unproved_spatial_calls_and_other_errors_still_fail_at_open() {
     let db = spatial();

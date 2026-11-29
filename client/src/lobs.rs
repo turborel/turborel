@@ -1,8 +1,8 @@
-//! \[DESIGN\] Large objects over a connection (RULES.md D45, D79): one a
-//! result sends by its locator [ISO/IEC 9075-2:2023 §4.37.5] read by
-//! ranges, or as a stream (`LobReader`), a chunk a request; a new one
+//! \[DESIGN\] Large objects over a connection (RULES.md D45, D79). One a
+//! result sends by its locator [ISO/IEC 9075-2:2023 §4.37.5] is read by
+//! ranges, or as a stream (`LobReader`), a chunk a request. A new one is
 //! written a piece at a time (`LobWriter`) and sent as a parameter by its
-//! locator; and a locator freed [§14.17] or held [§14.18]. A large object
+//! locator. A locator is freed [§14.17] or held [§14.18]. A large object
 //! a result sends whole is read from the value itself. A locator is valid
 //! until the transaction it was given in ends, a held one until a
 //! rollback.
@@ -17,21 +17,21 @@ use crate::connection::{Connection, Result};
 
 /// \[DESIGN\] The longest value a client sends whole for a large object
 /// parameter, as the server sends one whole by default
-/// (SERVER.LOB_INLINE_BYTES); a longer one an import sends by a locator.
+/// (SERVER.LOB_INLINE_BYTES). An import sends a longer one by a locator.
 pub const LOB_INLINE_OCTETS: usize = 64 * 1024;
 /// \[DESIGN\] The octets a `LobWriter` sends in one Append.
 const APPEND_OCTETS: usize = CHUNK_OCTETS;
 
-/// A failure of the client's own use of a value: `msg`.
+/// A failure of the client's own use of a value, `msg`.
 fn misused(msg: &str) -> Failure {
     Failure::from(&SqlError::new(Code::Data, msg))
 }
 
 impl<S: Read + Write> Connection<S> {
     /// At most a chunk of `lob` from octet `from`, from 0, at most `count`
-    /// of them; of a character large object, its characters if
-    /// `characters`, whole ones. Fewer than asked only at its end, or at a
-    /// chunk's.
+    /// of them. Of a character large object, it is characters if
+    /// `characters`, whole ones. It is fewer than asked only at its end, or
+    /// at a chunk's.
     ///
     /// # Errors
     ///
@@ -57,7 +57,7 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// A connection failure; the server's.
+    /// A connection failure, or the server's.
     pub fn create_lob(&mut self, kind: LobKind) -> Result<LobWriter<'_, S>> {
         match self.lob_request(&LobRequest::Create(kind))? {
             LobReply::Locator(locator) => Ok(LobWriter { connection: self, kind, locator, pending: Vec::new(), octets: 0, chars: 0 }),
@@ -209,14 +209,15 @@ impl<S: Read + Write> LobWriter<'_, S> {
         self.connection.lob_completed(&LobRequest::Append { locator: self.locator, bytes }).map(drop)
     }
 
-    /// The large object written, to send as a parameter by its locator:
-    /// valid until its transaction ends, and used once.
+    /// The large object written, to send as a parameter by its locator. It
+    /// is valid until its transaction ends, and used once.
     ///
     /// # Errors
     ///
-    /// A connection failure; the server's: SQLSTATE 22021 if a character
-    /// one's octets are not UTF-8, checked across the pieces sent, or a
-    /// piece before was refused; 22001 if it is longer than the longest.
+    /// A connection failure, or the server's. That is SQLSTATE 22021 if a
+    /// character one's octets are not UTF-8, checked across the pieces
+    /// sent, or a piece before was refused. It is 22001 if it is longer
+    /// than the longest.
     /// A character one that ends within a character is refused, 22021,
     /// where it is used, as the server cannot know a piece is the last.
     pub fn finish(mut self) -> Result<Lob> {

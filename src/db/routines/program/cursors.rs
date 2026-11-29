@@ -1,7 +1,8 @@
 //! [ISO/IEC 9075-4:2006 draft §12.1 to §12.4, §14.1 GR4, GR5] The local
-//! cursors of a program the session runs: session cursors of names no
-//! `<cursor name>` is (`binder/psm.rs`, `cursor_key`), declared as their compound
-//! statement or FOR statement begins and destroyed as it ends.
+//! cursors of a program the session runs. Each is a session cursor under a
+//! name no `<cursor name>` can be (`binder/psm.rs`, `cursor_key`). It is
+//! declared as its compound statement or FOR statement begins, and
+//! destroyed as that ends.
 
 use super::super::super::dynamic::Name;
 use super::super::super::prepared::Keeping;
@@ -17,8 +18,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if a cursor of the name is declared, as no other
-    /// execution's can be.
+    /// SQLCODE -103 if a cursor of the name is declared already. No other
+    /// execution's cursor can have the name.
     pub(in crate::db) fn declare_local(&self, key: &str, cursor: &Cursor) -> Result<()> {
         let mut inner = self.inner.borrow_mut();
         let name = Name::plain(key);
@@ -38,10 +39,11 @@ impl Session {
     }
 
     /// [§12.2] Opens the local cursor `key`, its specification's values
-    /// those of `frame`: of a program kept, from the specification and plan
-    /// `keeping` keeps, its variables slots (RULES.md D416); read only if
-    /// it is a FOR statement's no statement can name whose body writes
-    /// nothing (`Cursor::read_only`, RULES.md D613).
+    /// those of `frame`. In a program kept it opens from the specification
+    /// and plan `keeping` keeps, with its variables as slots (RULES.md
+    /// D416). It is read only if it is a FOR statement's cursor that no
+    /// statement can name and whose body writes nothing
+    /// (`Cursor::read_only`, RULES.md D613).
     ///
     /// # Errors
     ///
@@ -57,8 +59,8 @@ impl Session {
         self.open_text(cx, &Name::plain(key), (&cursor.text, flags, keeping, cursor.read_only), frame).map(|_| ())
     }
 
-    /// [§12.3] The row the local cursor `key` fetches in `orientation`;
-    /// none past its rows.
+    /// [§12.3] The row the local cursor `key` fetches in `orientation`.
+    /// None past its rows.
     ///
     /// # Errors
     ///

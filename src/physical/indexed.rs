@@ -1,9 +1,10 @@
-//! \[DESIGN\] Index nested-loop joins (RULES.md D35): of a join on equalities
-//! whose right operand reads a table, its left operand's rows each probe an
-//! index of the table for the values of its first columns the equalities give,
-//! rather than the table being read whole into a hash table, when the left's
-//! rows are estimated few enough that their probes cost less than that read,
-//! and would at the most rows the estimate may be wrong by (D386).
+//! \[DESIGN\] Index nested-loop joins (RULES.md D35). A join on equalities
+//! may have a right operand that reads a table. Then each row of its left
+//! operand may probe an index of the table for the values of its first
+//! columns the equalities give, rather than the table being read whole into
+//! a hash table. This is done when the left's rows are estimated few enough
+//! that their probes cost less than that read, and would still at the most
+//! rows the estimate may be wrong by (D386).
 //! An operand reading its table through a projection of its columns, as a
 //! derived table's does, is probed as the table, the join under a projection
 //! giving the operand's columns; and a RIGHT outer join as the LEFT one of its
@@ -14,7 +15,7 @@
 //!
 //! A probe reads only the rows its values select, so the rest of the
 //! condition is evaluated only on the pairs it finds, and the table's own
-//! filter only on its rows they are of: neither may raise an error (D15).
+//! filter only on its rows they are of. So neither may raise an error (D15).
 //! A filter that can is over a guard (`optimizer/raising.rs`), not a
 //! table's scan, and is no such operand. An index holds no key with a
 //! null, so its columns past those probed are NOT NULL, or a row with a
@@ -52,10 +53,11 @@ use crate::value::interval::Interval;
 use crate::value::{Binary, CompOp, DataType, Decimal, Value};
 use routed::Candidate;
 
-/// An index of the table an operand reads that a join's equalities probe:
-/// the table, its filter, the index, and of each of the index's first
-/// columns the place among the equalities of the one that gives its
-/// value; the rows a probe is estimated to find, and its cost.
+/// An index of the table an operand reads that a join's equalities probe.
+/// It holds the table, its filter and the index. For each of the index's
+/// first columns it holds the place among the equalities of the one that
+/// gives its value. It also holds the rows a probe is estimated to find,
+/// and its cost.
 pub(super) struct Probing {
     table: QualifiedName,
     filter: Option<Cond>,
@@ -69,8 +71,8 @@ pub(super) struct Probing {
     /// columns, as a derived table's does, the table's column each of its columns
     /// is, and the names of the table's columns.
     through: Option<(Vec<usize>, Vec<String>)>,
-    /// The table's columns the query uses: the only ones a row found need
-    /// be read of.
+    /// The table's columns the query uses. Only these are read of a row
+    /// found.
     needed: Vec<usize>,
     /// Whether each row found is followed by its id (`LogicalPlan::Scan`).
     located: bool,
@@ -88,10 +90,10 @@ pub(super) struct Probing {
 /// type, so that the index places them among its keys.
 pub(super) type OfKind<'a> = &'a dyn Fn(usize, &DataType) -> bool;
 
-/// \[DESIGN\] Which rows of an index join's left operand it gives: each
-/// with its matches; of a LEFT join, one none matches with nulls too; or,
-/// of a semi join or an antijoin (RULES.md D540), each once, alone, that
-/// one matches, or that none does.
+/// \[DESIGN\] Which rows of an index join's left operand it gives. An inner
+/// join gives each with its matches. A LEFT join also gives, with nulls, one
+/// that none matches. A semi join gives each once, alone, that one matches,
+/// and an antijoin each that none matches (RULES.md D540).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum EquiKind {
     Inner,
@@ -117,9 +119,9 @@ impl EquiKind {
     }
 }
 
-/// A join to plan by probes: its left operand's width, the pairs of a left
-/// and a right column its equalities equate, the rest of its condition,
-/// and which rows of the left it gives.
+/// A join to plan by probes. It holds its left operand's width, the pairs
+/// of a left and a right column its equalities equate, the rest of its
+/// condition, and which rows of the left it gives.
 pub(super) struct Equijoin<'a> {
     pub(super) width: usize,
     pub(super) keys: &'a [(usize, usize)],
@@ -128,12 +130,12 @@ pub(super) struct Equijoin<'a> {
 }
 
 /// `join` as an index nested-loop join of `left`, built, probing as
-/// `probing` says, the probes of `rows` left rows; its condition shown
-/// with the columns of both operands described as `shown` says: the equalities probed,
-/// then what is judged of the pairs found. Of an operand that reads the
-/// table through a projection of its columns, the join is of the table's
-/// rows, its condition renumbered so, under a projection that gives the
-/// operand's columns.
+/// `probing` says, the probes of `rows` left rows. Its condition is shown
+/// with the columns of both operands described as `shown` says. The
+/// equalities probed come first, then what is judged of the pairs found.
+/// An operand may read the table through a projection of its columns. Then
+/// the join is of the table's rows, its condition renumbered so, under a
+/// projection that gives the operand's columns.
 pub(super) fn index_join(mut probing: Probing, join: Equijoin<'_>, (left, rows): (Plan, f64), shown: Shown<'_>) -> Plan {
     let Some((columns, table_names)) = probing.through.take() else { return table_join(probing, join, (left, rows), shown) };
     // A semi join's columns are its left operand's alone, which no
@@ -164,9 +166,9 @@ pub(super) fn index_join(mut probing: Probing, join: Equijoin<'_>, (left, rows):
 /// operand of `rows` rows, built, `right`, on the equalities `swapped`,
 /// each a right column and a left column, and the rest of its condition
 /// `rest`, over the left's `width` columns then the right's, `right_width`
-/// of them, described as `shown` says: as the LEFT index join of `right`
-/// probing the left's table as `probing` says, under a projection that
-/// puts the left's columns first.
+/// of them, described as `shown` says. It is planned as the LEFT index join
+/// of `right` probing the left's table as `probing` says, under a
+/// projection that puts the left's columns first.
 pub(super) fn right_index_join(
     probing: Probing,
     (swapped, rest): (&[(usize, usize)], Vec<Cond>),
@@ -223,10 +225,11 @@ impl PhysicalPlanner<'_> {
     /// equalities `keys`, and `left`'s estimated rows, if it reads a table
     /// one of whose indexes they probe, and the probes are of less regret
     /// than the hash join they replace (`physical/robust.rs`, RULES.md
-    /// D386): at `left`'s estimate and at its pessimistic rows, its bound
-    /// or its estimate times PLANNER.ESTIMATE_MARGIN, each probe against
-    /// `read`, the read of its rows the hash join's right operand would be
-    /// (`access_cost`), and each row of either operand hashed (`HASH_ROW`).
+    /// D386). Regret is weighed at `left`'s estimate and at its pessimistic
+    /// rows, its bound or its estimate times PLANNER.ESTIMATE_MARGIN. Each
+    /// probe is set against `read`, the read of its rows the hash join's
+    /// right operand would be (`access_cost`), and each row of either
+    /// operand hashed (`HASH_ROW`).
     /// `left`'s estimate is that of `built`, its plan, where that reads a
     /// range of an index estimating fewer rows (`indexed/ranged.rs`).
     pub(super) fn probed_instead(
@@ -315,9 +318,9 @@ impl PhysicalPlanner<'_> {
         best
     }
 
-    /// The storage of `table` and the indexes a probe of it may read: of a
-    /// partitioned table, its partitions' and its global ones, unless each
-    /// row found is followed by its id, as `located` says.
+    /// The storage of `table` and the indexes a probe of it may read. Of a
+    /// partitioned table these are its partitions' and its global ones, and
+    /// none if each row found is followed by its id, as `located` says.
     fn candidates(&self, table: &QualifiedName, located: bool) -> Option<(Arc<dyn TableStorage>, Vec<Candidate>)> {
         if self.db.catalog.partitioning().is_partitioned(table) {
             return self.routed_candidates(table).filter(|_| !located);
@@ -325,8 +328,8 @@ impl PhysicalPlanner<'_> {
         Some((Arc::clone(self.db.storage_of(table).ok()?), self.own_candidates(table)))
     }
 
-    /// The indexes of `table`, not partitioned, a probe may read: those
-    /// not being built.
+    /// The indexes of `table`, not partitioned, that a probe may read. These
+    /// are those not being built.
     fn own_candidates(&self, table: &QualifiedName) -> Vec<Candidate> {
         let usable = self.db.catalog.indexes(table).into_iter().filter(|ix| !self.db.building.contains(&ix.name));
         usable
@@ -341,8 +344,8 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The distinct values of `plan`'s column `column`, through the nodes
-    /// over its table (`cardinality/lineage.rs`): as its table's statistics
-    /// count them, else its table's rows, as if a key.
+    /// over its table (`cardinality/lineage.rs`). They are as its table's
+    /// statistics count them, else its table's rows, as if a key.
     pub(super) fn distinct_of(&self, plan: &LogicalPlan, column: usize) -> f64 {
         self.estimating(|e| e.distinct(plan, column))
     }
@@ -350,9 +353,10 @@ impl PhysicalPlanner<'_> {
 
 /// Of the index `ix`, on columns of `columns`, of a method of `kind`, the
 /// place among `keys` of the equality giving each of its first columns
-/// values of its kind, as `of_kind` says, and the types of its columns: if
-/// it gives some, the method answers a probe of them, and the columns past
-/// them are NOT NULL, as an index holds no key with a null.
+/// values of its kind, as `of_kind` says, and the types of its columns.
+/// They are given only if they give some, the method answers a probe of
+/// them, and the columns past them are NOT NULL, as an index holds no key
+/// with a null.
 fn probed_columns(
     ix: &IndexDesc,
     columns: &[ColumnDesc],
@@ -382,9 +386,10 @@ fn probed_columns(
     (probed > 0 && supported && !nullable).then_some((used, types))
 }
 
-/// The cost the planner gave the read of a table `plan` is: of its scan,
-/// or of its index scans, filtered or not, and projected, as a derived table's
-/// columns are, which costs nothing beside the read.
+/// The cost the planner gave the read of a table that `plan` is. That is
+/// the cost of its scan or of its index scans, filtered or not, and
+/// projected as a derived table's columns are. A projection costs nothing
+/// beside the read.
 pub(super) fn access_cost(plan: &Plan) -> Option<f64> {
     match plan {
         Plan::SeqScan { cost, .. } | Plan::IndexScan { cost, .. } => Some(*cost),
@@ -421,9 +426,9 @@ pub(super) fn access_cost(plan: &Plan) -> Option<f64> {
     }
 }
 
-/// How an operand reads a table: the table, its filter, and of a
-/// projection of its columns, each column's place among the table's and
-/// their names (`Probing`).
+/// How an operand reads a table. It holds the table and its filter. Of a
+/// projection of its columns, it also holds each column's place among the
+/// table's, and their names (`Probing`).
 struct Read<'a> {
     table: &'a QualifiedName,
     filter: Option<&'a Cond>,
@@ -440,8 +445,8 @@ pub(super) fn reads_table(plan: &LogicalPlan) -> bool {
 /// How `plan` reads a table, if it is a table's scan, a filter of one that
 /// cannot raise an error, or a projection of the columns of one of these,
 /// as a derived table's is, or of such a projection. A projection of another
-/// expression is not: of an outer join, its value of a row given nulls
-/// would not be null; of an inner, it would be evaluated of fewer rows.
+/// expression is not. Of an outer join, its value of a row given nulls
+/// would not be null. Of an inner join, it would be evaluated of fewer rows.
 fn read_table(plan: &LogicalPlan) -> Option<Read<'_>> {
     match plan {
         LogicalPlan::Scan { table, needed, located, .. } => Some(Read { table, filter: None, through: None, needed, located: *located }),
@@ -480,9 +485,9 @@ fn read_table(plan: &LogicalPlan) -> Option<Read<'_>> {
 }
 
 /// Whether values of type `a` are placed among the keys of a column of
-/// type `b` (`engine/key.rs` `anchor`): of one kind, character strings of
-/// either length, and binary strings, alike; an exact number among
-/// DECFLOAT keys too, which hold it exactly.
+/// type `b` (`engine/key.rs` `anchor`). Values of one kind are, and
+/// character strings of either length are alike, as are binary strings. An
+/// exact number is placed among DECFLOAT keys too, which hold it exactly.
 pub(super) fn alike(a: &DataType, b: &DataType) -> bool {
     family(a) == family(b) || (matches!(a, DataType::Exact { .. }) && matches!(b, DataType::DecFloat { .. }))
 }
@@ -514,8 +519,8 @@ fn family(t: &DataType) -> &'static str {
 }
 
 /// A value of type `t`, to ask an index the pages a probe of it reads,
-/// which do not depend on which value: of each type built in; none of an
-/// extension's.
+/// which do not depend on which value. Each type built in has one, and an
+/// extension's type has none.
 fn sample(t: &DataType) -> Option<Value> {
     let moment = |moment: Moment, zoned: bool| Value::Datetime(Datetime { moment, utc: 0, zone: 0, zoned, precision: 0 });
     match t {
@@ -543,7 +548,7 @@ fn sample(t: &DataType) -> Option<Value> {
     }
 }
 
-// Unit tests: the kinds a probe compares, its sample values, and the cost
+// Unit tests of the kinds a probe compares, its sample values, and the cost
 // of a read (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -551,7 +556,7 @@ mod tests {
     use crate::physical::estimate;
     use crate::value::Spelled;
 
-    /// Verifies: [DESIGN] RULES.md D35: character strings of either length
+    /// Verifies: [DESIGN] RULES.md D35. Character strings of either length
     /// are of one kind, as are binary strings, but exact and approximate
     /// numbers are not; a probe's pages are asked with a value of each type
     /// built in; and only a table's read has a cost to set the probes
@@ -569,7 +574,7 @@ mod tests {
         assert_eq!(access_cost(&Plan::Values { rows: Vec::new(), detail: String::new() }), None);
     }
 
-    /// Verifies: [DESIGN] RULES.md D31: an IN list judged by a set keeps,
+    /// Verifies: [DESIGN] RULES.md D35. An IN list judged by a set keeps,
     /// by the planner's estimate, the share each of its equalities keeps,
     /// summed, of a column or of another expression.
     #[test]

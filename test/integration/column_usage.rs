@@ -1,20 +1,20 @@
 //! The columns the views of usage show of what routines, triggers and
 //! modules reference, each as its base table's Description 1 counts them
 //! [ISO/IEC 9075-11:2006 draft §6.35, §6.54; ISO/IEC 9075-4:2006 draft
-//! §19.1]: an INSERT's column list's and an UPDATE's object columns among
-//! them; and the triggered action column set they are of, which DROP
-//! COLUMN RESTRICT reads [ISO/IEC 9075-2:2023 §11.49 GR5i, §11.23 SR7].
+//! §19.1]. An INSERT's column list's and an UPDATE's object columns are
+//! among them. So is the triggered action column set they are of, which
+//! DROP COLUMN RESTRICT reads [ISO/IEC 9075-2:2023 §11.49 GR5i, §11.23 SR7].
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::{exec, rows};
 
-/// Schema A: tables T (K, N, G) and LOG (WHO, WHAT); procedure BUMP, an
-/// UPDATE of T's N from a subquery of its K where G > 1; procedure FILL,
-/// an INSERT of LOG's WHAT from T's G; function TOP, a query of T's N
-/// alone; trigger TR on UPDATE of T's N, WHEN its old K > 0, inserting
-/// into LOG's WHO T's G where N is the old N; module SHOP, whose RECORD
+/// Schema A with tables T (K, N, G) and LOG (WHO, WHAT). Procedure BUMP is
+/// an UPDATE of T's N from a subquery of its K where G > 1. Procedure FILL
+/// is an INSERT of LOG's WHAT from T's G. Function TOP is a query of T's N
+/// alone. Trigger TR is on UPDATE of T's N, WHEN its old K > 0, and inserts
+/// into LOG's WHO T's G where N is the old N. Module SHOP has RECORD, which
 /// inserts into LOG's WHAT T's G.
 fn referenced() -> Database {
     let db = Database::new();

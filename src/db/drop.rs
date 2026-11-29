@@ -1,19 +1,21 @@
-//! \[EXTENSION\] DROP SCHEMA [ISO/IEC 9075:1992 §11.2], DROP TABLE [§11.18],
-//! DROP VIEW [§11.20], DROP DOMAIN [§11.27] (`db/domains.rs`), DROP
-//! ASSERTION [§11.35] (`db/assertions.rs`), and DROP COLLATION, DROP
-//! SEQUENCE and DROP TYPE [ISO/IEC 9075-2:2023 §11.44, §11.74, §11.59]
-//! (`db/user_types.rs`), and DROP XML SCHEMA (`definitions/xml_schemas.rs`)
-//! and DROP XQUERY MODULE (`definitions/xquery_modules.rs`), in a
-//! transaction (RULES.md D33):
-//! each staged as one change (`Change::Drop`), made again on the definitions
-//! published when it commits, and by recovery.
+//! \[EXTENSION\] Drop statements in a transaction (RULES.md D33). They are
+//! DROP SCHEMA [ISO/IEC 9075:1992 §11.2], DROP TABLE \[§11.18\], DROP VIEW
+//! \[§11.20\], DROP DOMAIN \[§11.27\] (`db/domains.rs`) and DROP ASSERTION
+//! \[§11.35\] (`db/assertions.rs`). From ISO/IEC 9075-2:2023 they are DROP
+//! COLLATION, DROP SEQUENCE and DROP TYPE \[§11.44, §11.74, §11.59\]
+//! (`db/user_types.rs`). They also include DROP XML SCHEMA
+//! (`definitions/xml_schemas.rs`) and DROP XQUERY MODULE
+//! (`definitions/xquery_modules.rs`). Each is staged as one change
+//! (`Change::Drop`), and made again on the definitions published when it
+//! commits, and by recovery.
 //!
-//! A drop takes the lock of each name it drops, or changes the
-//! definitions of, exclusive: the object's; with CASCADE, those of the
-//! views and of the tables whose constraints go with it; and a schema's
-//! own (`QualifiedName::of_schema`), which a table or view defined in it
-//! takes shared, so none is defined in a schema as it is dropped. It is
-//! made on the definitions as they are once it holds them all.
+//! A drop takes an exclusive lock on each name it drops or changes the
+//! definitions of. That is the object's, and with CASCADE those of the
+//! views and of the tables whose constraints go with it. It is also a
+//! schema's own (`QualifiedName::of_schema`). A table or view defined in
+//! the schema takes that one shared, so none is defined in a schema as it
+//! is dropped. The drop is made on the definitions as they are once it
+//! holds every lock.
 //!
 //! \[EXTENSION\] A schema goes with the views, routines and triggers that
 //! map it by XMLMAP (`drop/mapped.rs`).
@@ -34,15 +36,16 @@ use crate::settings::CATALOG_NAME;
 use crate::txn::Txn;
 
 impl State {
-    /// Drops `object`, with what depends on it if `cascade`: what it took
-    /// away.
+    /// Drops `object`, with what depends on it if `cascade`. Returns what
+    /// it took away.
     ///
     /// # Errors
     ///
-    /// As `drop_table`, `drop_view` and `drop_schema` say.
+    /// As each kind's drop says.
     pub(super) fn drop_object(&mut self, object: &DropTarget, cascade: bool) -> Result<Dropped> {
         let dropped = self.drop_one(object, cascade)?;
-        // [EXTENSION] (§4.2) the implicit graph of what is left.
+        // [EXTENSION] (RULES.md D143) The implicit graph is made again of what is
+        // left.
         self.refresh_sys_graphs()?;
         Ok(dropped)
     }
@@ -63,7 +66,7 @@ impl State {
             DropTarget::Module(qn) => self.drop_module(qn, cascade),
             DropTarget::Cast(types) => self.drop_cast(&types.0, &types.1, cascade),
             DropTarget::Ordering(qn) => self.drop_ordering(qn, cascade),
-            DropTarget::Transform(qn, group) => self.drop_transform(qn, group.as_deref(), cascade),
+            DropTarget::Transform(qn, group) => self.drop_transform(qn, group.as_deref()),
             DropTarget::Graph(qn) => {
                 if super::graphs::native::is_sys_graph(qn) {
                     return Err(super::graphs::native::sys_graph_refused(qn));
@@ -80,26 +83,27 @@ impl State {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §11.18] Drops base table `qn`: with the views that
-    /// read it, directly or through others, and the constraints of other
-    /// tables that reference or read it, if `cascade`, and the privileges
-    /// on all of them [GR1]; with its indexes [GR2].
+    /// [ISO/IEC 9075:1992 §11.18] Drops base table `qn` with its indexes
+    /// \[GR2\]. If `cascade`, the views that read it, directly or through
+    /// others, go too, and the constraints of other tables that reference
+    /// or read it, with the privileges on all of them \[GR1\].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if `qn` is not a base table [SR1, SR2] (a declared
-    /// local temporary table is refused before [SR3], `drop_target`), or, not
-    /// `cascade`, a view or a constraint of another table refers to it
-    /// [SR4].
+    /// SQLCODE -103 if `qn` is not a base table \[SR1, SR2\]. A declared
+    /// local temporary table is refused before \[SR3\] (`drop_target`).
+    /// Without `cascade`, SQLCODE -103 if a view or a constraint of another
+    /// table refers to it \[SR4\].
     pub(super) fn drop_table(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         if self.catalog.table(qn).is_none() {
             let (what, clause) = if self.catalog.view(qn).is_some() { ("a view, not a base table", "SR2") } else { ("not defined", "SR1") };
             return Err(rule(format!("[ISO/IEC 9075:1992 §11.18 {clause}] {qn} is {what}")));
         }
-        // [ISO/IEC 9075-2:2023 §11.31 SR6, GR1] its subtables first.
+        // [ISO/IEC 9075-2:2023 §11.31 SR6, GR1] Its subtables go first,
+        // after the pipelines whose source or target it is.
         let mut dropped = self.drop_pipelines_of(qn, cascade)?;
         dropped.absorb(self.drop_subtables(qn, cascade)?);
-        // [EXTENSION] its partitions, which hold its rows (RULES.md D153).
+        // [EXTENSION] Its partitions go, which hold its rows (RULES.md D153).
         dropped.absorb(self.drop_partitions(qn, cascade)?);
         dropped.absorb(self.drop_dependents(qn, cascade, "§11.18 SR4")?);
         let mut catalog = self.catalog.duplicate();
@@ -121,21 +125,22 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.20] Drops view `qn`, with the privileges on
-    /// it [GR1, GR2]: with the views that read it, directly or through
-    /// others, and the constraints that read it, if `cascade`, which the
-    /// privileges revoked from its owner CASCADE take [GR1, §11.37].
+    /// it \[GR1, GR2\]. If `cascade`, the views that read it, directly or
+    /// through others, go too, and the constraints that read it. Those are
+    /// what the privileges revoked from its owner with CASCADE take \[GR1,
+    /// §11.37\].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if `qn` is not a view [SR1, SR2], or, not `cascade`, a
-    /// view or a constraint reads it [SR3].
+    /// SQLCODE -103 if `qn` is not a view \[SR1, SR2\]. Without `cascade`,
+    /// SQLCODE -103 if a view or a constraint reads it \[SR3\].
     pub(super) fn drop_view(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         if self.catalog.view(qn).is_none() {
             let (what, clause) =
                 if self.catalog.table(qn).is_some() { ("a base table, not a view", "SR2") } else { ("not defined", "SR1") };
             return Err(rule(format!("[ISO/IEC 9075:1992 §11.20 {clause}] {qn} is {what}")));
         }
-        // [ISO/IEC 9075-2:2023 §11.33 SR4, GR1] its subviews first.
+        // [ISO/IEC 9075-2:2023 §11.33 SR4, GR1] Its subviews go first.
         let mut dropped = self.drop_subviews(qn, cascade)?;
         dropped.absorb(self.drop_dependents(qn, cascade, "§11.20 SR3")?);
         let mut catalog = self.catalog.duplicate();
@@ -146,9 +151,10 @@ impl State {
         Ok(dropped)
     }
 
-    /// [ISO/IEC 9075-4:2006 draft §9.2 GR1, GR3] The modules `modules` of a
-    /// schema dropped, and those whose descriptors name it, each as DROP
-    /// MODULE ... CASCADE drops it, but those a drop before took.
+    /// [ISO/IEC 9075-4:2006 draft §9.2 GR1, GR3] Drops the modules `modules`
+    /// of a schema dropped, and those whose descriptors name it. Each goes
+    /// as DROP MODULE ... CASCADE drops it, skipping those an earlier drop
+    /// took.
     ///
     /// # Errors
     ///
@@ -163,9 +169,9 @@ impl State {
         Ok(dropped)
     }
 
-    /// The registered XQuery modules and XML Schemas, collations and
+    /// Drops the registered XQuery modules and XML Schemas, collations and
     /// sequence generators of schema `auth`, which nothing of it left
-    /// depends on, dropped.
+    /// depends on.
     ///
     /// # Errors
     ///
@@ -178,22 +184,23 @@ impl State {
         Ok(dropped)
     }
 
-    /// [ISO/IEC 9075:1992 §11.2] Drops schema `auth`: each of its tables,
-    /// then each of its views left, as DROP TABLE and DROP VIEW with
-    /// CASCADE do [GR1, GR2], then its domains, as DROP DOMAIN with CASCADE
-    /// does [GR3], then its assertions [GR4], then its triggers [ISO/IEC
-    /// 9075-2:2023 §11.2 GR9], its routines, \[EXTENSION\] its registered
-    /// XQuery modules and XML Schemas, as DROP XQUERY MODULE and DROP XML
-    /// SCHEMA with CASCADE do, and the rest of what it holds, then the
-    /// schema [GR8].
+    /// [ISO/IEC 9075:1992 §11.2] Drops schema `auth`. First go its tables,
+    /// then its views left, as DROP TABLE and DROP VIEW with CASCADE drop
+    /// them \[GR1, GR2\]. Then go its domains, as DROP DOMAIN with CASCADE
+    /// does \[GR3\], and its assertions \[GR4\]. Then go its triggers
+    /// [ISO/IEC 9075-2:2023 §11.2 GR9] and its routines \[GR10\]. Then go
+    /// \[EXTENSION\] its registered XQuery modules and XML Schemas, as DROP
+    /// XQUERY MODULE and DROP XML SCHEMA with CASCADE do, and the rest of
+    /// what it holds. Last goes the schema \[GR8\].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such schema [SR2] (SQLSTATE 3F000), or,
-    /// not `cascade`, it holds a table, view, domain, assertion, collation,
-    /// sequence generator, user-defined type [SR3], trigger or SQL-invoked
-    /// routine [ISO/IEC 9075-2:2023 §11.2 SR4j, SR4l], or \[EXTENSION\] a
-    /// registered XML Schema or XQuery module.
+    /// SQLCODE -103 if there is no such schema \[SR2\] (SQLSTATE 3F000).
+    /// Without `cascade`, SQLCODE -103 if it holds a table, view, domain,
+    /// assertion, collation, sequence generator, user-defined type \[SR3\],
+    /// trigger or SQL-invoked routine [ISO/IEC 9075-2:2023 §11.2 SR4j,
+    /// SR4l], or \[EXTENSION\] a module, a registered XML Schema or XQuery
+    /// module, or an embedding.
     fn drop_schema(&mut self, auth: &str, cascade: bool) -> Result<Dropped> {
         if !self.catalog.schema_exists(auth) {
             let msg = format!("[ISO/IEC 9075:1992 §11.2 SR2] there is no schema {auth}");
@@ -211,7 +218,7 @@ impl State {
         let types = self.schema_user_types(auth);
         let (triggers, routines) = (self.schema_triggers_of(auth), self.schema_routines_of(auth));
         let (modules, registered) = (self.modules_of_schema(auth), self.schema_registered(auth));
-        // [ISO/IEC 9075-4:2006 draft §9.2 SR1] a module of it named first.
+        // [ISO/IEC 9075-4:2006 draft §9.2 SR1] A module of it is named first.
         let held =
             (modules.iter().find(|m| m.auth == auth).or(tables.first()).or(views.first()).or(domains.first()).or(assertions.first()))
                 .or(collations.first().or(sequences.first()).or(types.first()))
@@ -223,7 +230,7 @@ impl State {
         dropped.absorb(self.drop_named_in(auth, cascade)?);
         dropped.absorb(self.drop_mappers(auth, cascade)?);
         dropped.absorb(self.drop_modules_naming(&modules)?);
-        // A subtable goes with its supertable, maybe before its turn.
+        // A subtable goes with its supertable, maybe before its own turn.
         for table in &tables {
             if self.catalog.table(table).is_some() {
                 dropped.absorb(self.drop_table(table, true)?);
@@ -233,17 +240,17 @@ impl State {
         for view in views.iter().filter(|v| self.catalog.view(v).is_some()).cloned().collect::<Vec<_>>() {
             dropped.absorb(self.drop_view(&view, true)?);
         }
-        // [GR3] its domains.
+        // [GR3] Its domains.
         for domain in &domains {
             dropped.absorb(self.drop_domain(domain, true)?);
         }
-        // [GR4] its assertions left.
+        // [GR4] Its assertions left.
         for assertion in assertions.iter().filter(|a| self.catalog.assertion(a).is_some()).cloned().collect::<Vec<_>>() {
             dropped.absorb(self.drop_assertion(&assertion)?);
         }
-        // [ISO/IEC 9075-2:2023 §11.2 GR9] its triggers left.
+        // [ISO/IEC 9075-2:2023 §11.2 GR9] Its triggers left.
         dropped.absorb(self.drop_triggers(&triggers)?);
-        // [ISO/IEC 9075-2:2023 §11.2 GR10] its routines left.
+        // [ISO/IEC 9075-2:2023 §11.2 GR10] Its routines left.
         dropped.absorb(self.drop_routines(&routines)?);
         dropped.absorb(self.drop_schema_described(auth)?);
         // Its types, once the tables of them are gone.
@@ -255,23 +262,26 @@ impl State {
         Ok(dropped)
     }
 
-    /// \[EXTENSION\] (RULES.md D47) The constraints named in schema `auth`
-    /// of tables and domains of other schemas, dropped with it if
-    /// `cascade`, as ALTER TABLE and ALTER DOMAIN DROP CONSTRAINT drop them,
-    /// a domain constraint's copies with it; and first the schema's own
-    /// property graphs, as DROP PROPERTY GRAPH ... CASCADE drops them.
+    /// \[EXTENSION\] (RULES.md D47) Drops first the schema `auth`'s own
+    /// property graphs, as DROP PROPERTY GRAPH ... CASCADE drops them. Then
+    /// it drops the constraints named in the schema of tables and domains
+    /// of other schemas, as ALTER TABLE and ALTER DOMAIN DROP CONSTRAINT
+    /// drop them. A domain constraint's copies go with it.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if there is one, or a graph.
+    /// Without `cascade`, SQLCODE -103 if there is such a constraint or a
+    /// graph.
     fn drop_named_in(&mut self, auth: &str, cascade: bool) -> Result<Dropped> {
         let graphs = self.schema_graphs(auth);
         if let (Some(graph), false) = (graphs.first(), cascade) {
             return Err(rule(format!("[ISO/IEC 9075:1992 §11.2 SR3] schema {auth} holds {graph}, so it is dropped only with CASCADE")));
         }
-        // [EXTENSION] Its GQL graphs and graph types first, with their tables.
+        // [EXTENSION] Its GQL graphs and graph types go first, with their
+        // tables. What graphs are left is then asked again.
         let mut dropped = self.drop_schema_gql(auth)?;
-        dropped.absorb(self.drop_graphs(&self.schema_graphs(auth))?);
+        let left = self.schema_graphs(auth);
+        dropped.absorb(self.drop_graphs(&left)?);
         let named = |c: &&ConstraintDesc| c.name.auth == auth && c.domain.is_none();
         let of_tables: Vec<(QualifiedName, QualifiedName)> = (self.catalog.tables().into_iter())
             .filter(|t| t.name.auth != auth)
@@ -296,17 +306,18 @@ impl State {
         Ok(dropped)
     }
 
-    /// What depends on `qn`, a table or view dropped, dropped with it if
-    /// `cascade`: the views that read it, directly or through others, and
-    /// the constraints of other tables that reference or read it or them,
-    /// and the assertions that read it or them, with the privileges on the
-    /// views; the triggers on them, and those whose actions name them. The
-    /// names of the views, of the tables changed, of the assertions and of
-    /// the triggers are among what it took away.
+    /// Drops what depends on `qn`, a table or view dropped, if `cascade`.
+    /// That is the views that read it, directly or through others, with the
+    /// privileges on them. It is the constraints of other tables that
+    /// reference or read it or them, and the assertions that read it or
+    /// them. It is the triggers on them and those whose actions name them,
+    /// and likewise the routines and graphs. The names of the views, the
+    /// tables changed, the assertions and the triggers are among what it
+    /// took away.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if anything depends on `qn`, as the
+    /// Without `cascade`, SQLCODE -103 if anything depends on `qn`, as the
     /// Syntax Rule `cited` says.
     pub(super) fn drop_dependents(&mut self, qn: &QualifiedName, cascade: bool, cited: &str) -> Result<Dropped> {
         let views = self.views_reading(qn);
@@ -372,12 +383,17 @@ impl State {
 
 impl Session {
     /// [ISO/IEC 9075:1992 §11.2, §11.18, §11.20, §11.27, §11.35] DROP
-    /// SCHEMA, TABLE, VIEW, DOMAIN, ASSERTION, COLLATION, SEQUENCE or TYPE,
-    /// in transaction `tx`. With CASCADE, the generated columns that name a
-    /// domain, collation or type it drops go first, and the columns of a
-    /// type it drops.
+    /// SCHEMA, TABLE, VIEW, DOMAIN, ASSERTION, COLLATION, SEQUENCE, TYPE or
+    /// any other object, in transaction `tx`. With CASCADE, the generated
+    /// columns that name a domain, collation or type it drops go first, and
+    /// the columns of a type it drops.
+    ///
+    /// # Errors
+    ///
+    /// As `drop_target` and each kind's drop.
     pub(super) fn drop_object(&self, st: &Arc<State>, tx: &Txn, object: &DropObject, behavior: DropBehavior) -> Result<Completion> {
-        // [EXTENSION] IF EXISTS of a graph there is not: nothing to drop.
+        // [EXTENSION] IF EXISTS of a graph or graph type that is not there
+        // drops nothing.
         if let DropObject::Graph(name, true) = object
             && st.catalog.graph(&qualify(name, &self.default_schema())).is_none()
         {
@@ -395,8 +411,8 @@ impl Session {
         }
         let target = self.drop_target(st, object)?;
         let cascade = behavior == DropBehavior::Cascade;
-        // The generated columns that name what goes, with CASCADE, dropped
-        // first (`db/generated/named.rs`).
+        // With CASCADE, the generated columns that name what goes are
+        // dropped first (`db/generated/named.rs`).
         let lost = if cascade { st.generations_dropped(&target) } else { Vec::new() };
         self.dropping_generations(tx, &lost, || {
             let fresh = if lost.is_empty() { Arc::clone(st) } else { self.definitions(self.db.snapshot()?)? };
@@ -405,13 +421,13 @@ impl Session {
     }
 
     /// DROP of `target`, with `cascade` or not, in transaction `tx`, on
-    /// definitions `st`: the columns of a collation it drops reverted
-    /// first, then made once the locks of all it drops or changes are
+    /// definitions `st`. The columns of a collation it drops are reverted
+    /// first. Then it is made once the locks of all it drops or changes are
     /// held, on the definitions then.
     fn drop_reverted(&self, st: &Arc<State>, tx: &Txn, target: &DropTarget, cascade: bool) -> Result<Completion> {
         let reverting = reverting_of(st, target);
         if !reverting.is_empty() {
-            // Refused before a row is copied: a statement undone takes
+            // It is refused before a row is copied. A statement undone takes
             // back its rows, not a table's new definition.
             State::clone(st).drop_object(target, cascade)?;
             for (qn, tables) in reverting {
@@ -429,8 +445,8 @@ impl Session {
             wanted.sort();
             wanted.dedup();
             if wanted.is_empty() {
-                // [EXTENSION] a partition's rows out of the global indexes
-                // over them (RULES.md D157).
+                // [EXTENSION] A partition's rows are taken out of the global
+                // indexes over them (RULES.md D157).
                 if let DropTarget::Table(qn) = target
                     && fresh.catalog.partitioning().of(qn).is_some()
                 {
@@ -452,16 +468,16 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if it does not [§11.2 AR1, §11.18 AR1, §11.20 AR1,
-    /// §11.27 AR1, §11.35 AR1]; -103 if a schema is named in another
-    /// catalog [§11.2 SR2], or a table is a declared local temporary table
-    /// [§11.18 SR3].
+    /// SQLCODE -104 if it does not \[§11.2 AR1, §11.18 AR1, §11.20 AR1,
+    /// §11.27 AR1, §11.35 AR1\]. SQLCODE -103 if a schema is named in
+    /// another catalog \[§11.2 SR2\], or a table is a declared local
+    /// temporary table \[§11.18 SR3\].
     fn drop_target(&self, st: &State, object: &DropObject) -> Result<DropTarget> {
         match object {
             DropObject::Table(table) => {
                 let qn = self.owned(st, table, "ISO/IEC 9075:1992 §11.18 AR1")?;
-                // [§11.18 SR3] of the session's definitions, which hold its
-                // declared tables, as the published ones do not.
+                // [§11.18 SR3] Asked of the session's definitions, which hold
+                // its declared tables, as the published ones do not.
                 if st.catalog.table(&qn).is_some_and(|t| t.temporary.is_some_and(|t| t.kind == TemporaryKind::Declared)) {
                     let msg = format!("[ISO/IEC 9075:1992 §11.18 SR3] {qn} is a declared local temporary table: it goes with the session");
                     return Err(rule(msg).or_at(table.at));
@@ -489,7 +505,7 @@ impl Session {
             DropObject::GraphType(name, _) => Ok(DropTarget::GraphType(self.owned(st, name, "EXTENSION")?)),
             DropObject::GqlGraph(name, _) => Ok(DropTarget::GqlGraph(self.owned(st, name, "EXTENSION")?)),
             DropObject::XmlSchema(name) => self.xml_schema_target(st, name),
-            // [EXTENSION] as of a collation [ISO/IEC 9075-2:2023 §11.44 AR1].
+            // [EXTENSION] Owned as a collation is [ISO/IEC 9075-2:2023 §11.44 AR1].
             DropObject::XQueryModule(name) => Ok(DropTarget::XQueryModule(self.owned(st, name, "EXTENSION")?)),
             DropObject::Extension(name, at) => self.extension_drop_target(name, *at),
             DropObject::Schema { catalog, name, at } => {
@@ -498,7 +514,7 @@ impl Session {
                     let msg = format!("[ISO/IEC 9075:1992 §11.2 SR2] the one catalog is {}, not {other}", ours.trim_end());
                     return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::INVALID_SCHEMA_NAME).or_at(*at));
                 }
-                // [SR2] the schema is there before its owner is asked.
+                // [SR2] The schema must be there before its owner is asked.
                 if st.catalog.schema_exists(name) && !self.owns_schema(st, name) {
                     let msg = format!(
                         "[ISO/IEC 9075:1992 §11.2 AR1] schema {name} is owned by {}, not {}",
@@ -519,7 +535,7 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -103 if it is permanently registered [ISO/IEC 9075-14:2006
-    /// draft §4.2.6]; -104 if the session does not own its schema.
+    /// draft §4.2.6]. SQLCODE -104 if the session does not own its schema.
     fn xml_schema_target(&self, st: &State, name: &TableName) -> Result<DropTarget> {
         let qn = qualify(name, &self.default_schema());
         if crate::catalog::xml_schemas::permanent(&qn).is_some() {

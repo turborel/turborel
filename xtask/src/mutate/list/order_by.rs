@@ -1,11 +1,11 @@
 //! The mutations of sort keys that are value expressions (RULES.md
-//! R-TEST-9): the columns added for the sort left in the result, a key
-//! alike a select item not sorted by its column, SR26b's set function and
-//! partition column misjudged, SR26 d i 9's refusals dropped, a grouped
-//! query's key of a column not dependent on its groups taken, a set
-//! function of HAVING or the window clause passed over, a result's name
-//! not its column, and an updatable cursor's keys not computed or their
-//! columns not followed.
+//! R-TEST-9) cover the columns added for the sort left in the result, a
+//! key alike a select item not sorted by its column, SR26b's set function
+//! and partition column misjudged, SR26 d i 9's refusals dropped, a
+//! grouped query's key of a column not dependent on its groups taken, a
+//! set function of HAVING or the window clause passed over, a result's
+//! name not its column, and an updatable cursor's keys not computed or
+//! their columns not followed.
 
 use super::{Mutation, Package};
 

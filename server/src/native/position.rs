@@ -1,13 +1,15 @@
-//! \[DESIGN\] Read after a commit (RULES.md D194): a Complete that
-//! committed carries the log position of its commit, to a client granted
-//! `commit-position`; a session that sets REPLICATION.READ_AFTER to it,
-//! on a replica following the primary's log, has each statement wait for
-//! the replica to have applied that position before it runs, so it reads
-//! what the commit made. The wait is bounded by STATEMENT.TIMEOUT_MS, or
-//! by `UNBOUNDED_WAIT` where that is 0, and fails past it; it looks again
-//! every `LOOK_EVERY`, as a replica applies its log in steps of the
-//! group's consensus. A Query of a SET statement never waits, so a session
-//! can always change or clear the setting, however far its replica lags.
+//! \[DESIGN\] Read after a commit (RULES.md D194). A Complete that
+//! committed carries the log position of its commit to a client granted
+//! `commit-position`. A session on a replica following the primary's log
+//! may set REPLICATION.READ_AFTER to it. Each statement then waits for the
+//! replica to have applied that position before it runs, so it reads what
+//! the commit made.
+//!
+//! The wait is bounded by STATEMENT.TIMEOUT_MS, or by `UNBOUNDED_WAIT`
+//! where that is 0, and fails past it. It looks again every `LOOK_EVERY`,
+//! as a replica applies its log in steps of the group's consensus. A Query
+//! of a SET statement never waits, so a session can always change or clear
+//! the setting, however far its replica lags.
 
 use std::time::{Duration, Instant};
 
@@ -20,7 +22,7 @@ use crate::settings::read_after;
 /// \[DESIGN\] How often a waiting statement looks at the position applied.
 const LOOK_EVERY: Duration = Duration::from_millis(5);
 /// \[DESIGN\] The longest wait of a session whose STATEMENT.TIMEOUT_MS is
-/// 0: a statement never waits on a replica without bound.
+/// 0, so a statement never waits on a replica without bound.
 const UNBOUNDED_WAIT: Duration = Duration::from_secs(30);
 /// The setting that bounds a statement's work.
 const STATEMENT_TIMEOUT_MS: &str = "STATEMENT.TIMEOUT_MS";
@@ -51,8 +53,8 @@ fn sets(sql: &str) -> bool {
 ///
 /// # Errors
 ///
-/// SQLSTATE `NOT_APPLIED` (SQLCODE -920) if it has not within the bound;
-/// SQLCODE -910 if the database is closed.
+/// SQLSTATE `NOT_APPLIED` (SQLCODE -920) if it has not within the bound,
+/// and SQLCODE -910 if the database is closed.
 pub(super) fn applied(session: &Session, db: &Database, sql: Option<&str>) -> Result<()> {
     let wanted = read_after(session);
     if wanted == 0 || sql.is_some_and(sets) {

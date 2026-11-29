@@ -4,7 +4,12 @@ mod altered;
 mod dynamic;
 mod encodings;
 mod fixtures;
+pub mod held_log;
+pub mod made;
+pub mod refusing;
 mod settings;
+mod shared;
+pub mod texts;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -29,9 +34,11 @@ pub use dynamic::{code_with, dynamic_host, run_with, set_text};
 pub use encodings::{RunLength, Scramble};
 pub use fixtures::{prices, recognized, staff, state};
 pub use settings::{Noted, whole};
+pub use shared::{code_of, opened, serial_then_parallel, settle, stripped, trimmed};
 
-/// Schema D: tables T (btree index on N) and U, each holding 1-3; views V
-/// over T and W over V, X over U, S all of T; P may read T and V.
+/// Schema D with tables T (btree index on N) and U, each holding 1-3. Its
+/// views are V over T, W over V, X over U, and S all of T. P may read T
+/// and V.
 pub fn with_views() -> Database {
     let db = Database::new();
     db.schema(
@@ -73,7 +80,7 @@ pub fn code(s: &Session, sql: &str) -> Code {
     rows(s, sql).expect_err(sql)
 }
 
-/// The query `sql` run to its last row: how many rows it has.
+/// How many rows the query `sql` has, run to its last row.
 pub fn fetched(s: &Session, sql: &str) -> Result<usize, SqlError> {
     let mut cursor = s.open_cursor(sql)?;
     let mut n: usize = 0;
@@ -95,7 +102,7 @@ pub fn serializable(db: &Database) {
     db.set_setting("TRANSACTION.ISOLATION", &Value::Char("SERIALIZABLE".into())).unwrap();
 }
 
-/// `setup` with T at 60 rows and a hash index on ID: rows 4-60 have NAME
+/// `setup` with T at 60 rows and a hash index on ID. Rows 4-60 have NAME
 /// `N` and the ID, null for every 10th, AMT = ID mod 7, and F 0.
 pub fn big() -> Database {
     more_rows(setup())
@@ -126,8 +133,8 @@ pub fn scanned(s: &Session, sql: &str) -> usize {
 }
 
 /// The bytes of `db`'s memory budget its spill areas and their files hold,
-/// as INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows the database's owner:
-/// OWNER, made so if no one is.
+/// as INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows the database's owner.
+/// The owner is OWNER, made so if no one is.
 pub fn spill_bytes(db: &Database) -> usize {
     // Made the first time; refused, as they are, every time after.
     let _ = db.create_user("OWNER", b"x");
@@ -204,7 +211,7 @@ impl Counted {
     }
 }
 
-/// A sink that keeps every event, and its level.
+/// A sink that keeps every event and its level.
 #[derive(Clone, Default)]
 pub struct Kept(Arc<Mutex<Vec<(Level, Event)>>>);
 
@@ -227,8 +234,8 @@ impl Kept {
     }
 }
 
-/// A table's gate: once armed, the first scan to reach its second row says
-/// so, and waits to be told to go on; scans after pass until it is armed
+/// A table's gate. Once armed, the first scan to reach its second row says
+/// so, and waits to be told to go on. Scans after pass until it is armed
 /// again.
 #[derive(Clone)]
 pub struct Gate {
@@ -238,7 +245,7 @@ pub struct Gate {
 }
 
 /// An engine, `gated`, whose tables' scans stop at the second row until
-/// their gate opens: so a test cancels a statement while it reads, at a
+/// their gate opens. So a test cancels a statement while it reads, at a
 /// point it knows, or holds it reading. A test-local plug-in (RULES.md D6).
 struct Gated(Gate);
 
@@ -291,9 +298,9 @@ impl TableStorage for GatedTable {
     }
 }
 
-/// A database whose table X.G, of the gated engine, holds 1, 2 and 3; its
-/// gate, not armed; and the gate's ends: to hear a scan reach its second
-/// row, and to let it go on.
+/// A database whose table X.G, of the gated engine, holds 1, 2 and 3, with
+/// its gate, not armed. It also gives the gate's ends, one to hear a scan
+/// reach its second row and one to let it go on.
 pub fn gated() -> (Database, Gate, Receiver<()>, Sender<()>) {
     let (reached, heard) = channel();
     let (go, wait) = channel();
@@ -310,14 +317,14 @@ pub fn gated() -> (Database, Gate, Receiver<()>, Sender<()>) {
     (db, gate, heard, go)
 }
 
-/// Arms `db`'s gate: the next scan to reach a second row waits at it.
+/// Arms `gate`, so the next scan to reach a second row waits at it.
 pub fn arm(gate: &Gate) {
     gate.armed.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Disarms `gate`, if no scan reached it since it was armed, waking what
-/// waits to hear one did, as a statement that ended before its scan read
-/// its second row leaves it: whether a scan reached it.
+/// Disarms `gate` and tells whether a scan reached it since it was armed.
+/// If none did, as when a statement ended before its scan read its second
+/// row, it wakes what waits to hear of one.
 pub fn disarm(gate: &Gate) -> bool {
     let unreached = gate.armed.swap(false, std::sync::atomic::Ordering::SeqCst);
     if unreached {
@@ -345,7 +352,7 @@ pub fn set_all_rules(db: &Database, enabled: bool) {
     db.with_optimizer(|o| o.rules()).unwrap().into_iter().for_each(|name| set_rule(db, name, enabled));
 }
 
-/// Schema A: distinct type MONEY of NUMERIC(10, 2), and table T of an
+/// Schema A with distinct type MONEY of NUMERIC(10, 2), and table T of an
 /// INTEGER column K and a column P of MONEY.
 pub fn money() -> Database {
     let db = Database::new();
@@ -373,8 +380,8 @@ pub fn both_ways(s: &Session, sql: &str) -> (Vec<String>, Vec<String>) {
     (batched, rows)
 }
 
-/// xorshift64*: a small generator, enough to pick among forms and values:
-/// the random tests' (RULES.md R-TEST-5), from a fixed seed.
+/// The random tests' generator, xorshift64*, run from a fixed seed (RULES.md
+/// R-TEST-5). It is small, and enough to pick among forms and values.
 pub struct Rng(u64);
 
 impl Rng {
@@ -383,6 +390,7 @@ impl Rng {
         Rng(seed.max(1_u64))
     }
 
+    /// The next number of the sequence.
     pub fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12_u32;
         self.0 ^= self.0 << 25_u32;
@@ -400,6 +408,7 @@ impl Rng {
         self.below(100_usize) < percent
     }
 
+    /// One of `items`.
     pub fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
         items[self.below(items.len())]
     }
@@ -431,10 +440,9 @@ pub fn broke(code: i32, state: &str, cited: &str) -> (i32, String, Option<String
 }
 
 /// How many times `until_waiting` looks, a millisecond apart, before it
-/// fails: ten seconds. A statement waits once its thread runs and reaches
-/// its wait, which a loaded machine delays by its scheduling periods, tens
-/// of milliseconds at most; so one not waiting by then never will be, and
-/// the test fails instead of spinning forever.
+/// fails. A statement waits once its thread runs and reaches its wait,
+/// which scheduling may delay. One not waiting after so many looks never
+/// will be, so the test fails instead of spinning forever.
 const WAIT_LOOKS: u32 = 10_000;
 
 /// Waits until `n` statements of `db` wait for a lock or a row, failing

@@ -1,11 +1,11 @@
-//! \[DESIGN\] A row table's scan split into morsels (RULES.md D290): ranges
-//! of row ids, together all of them. A table of the row store is cut
-//! every so many ids, as many as hold the rows asked of a morsel on
-//! average; one that holds groups of frozen rows is cut at the starts of
-//! its groups, so no group is read by two morsels, and its tree's rows
-//! past the last group as a row table's are. The split holds its reader,
-//! the directory of groups as it was when split, and the zones a
-//! condition may match, so each morsel reads what the whole scan would
+//! \[DESIGN\] A row table's scan split into morsels (RULES.md D290). The
+//! morsels are ranges of row ids, together all of them. A table of the row
+//! store is cut every so many ids, as many as hold on average the rows
+//! asked of a morsel. One that holds groups of frozen rows is cut at the
+//! starts of its groups, so no group is read by two morsels. Its tree's
+//! rows past the last group are cut as a row table's are. The split holds
+//! its reader, the directory of groups as it was when split, and the zones
+//! a condition may match. Each morsel so reads what the whole scan would
 //! (`rows/scan.rs`), on any thread.
 
 use std::sync::Arc;
@@ -22,7 +22,7 @@ use crate::txn::TxId;
 pub(super) struct RowSplit {
     table: Arc<RowTable>,
     reader: Reader,
-    /// The columns decoded: those asked for, then the condition's.
+    /// The columns decoded, those asked for, then the condition's.
     columns: Vec<usize>,
     /// How many of `columns` were asked for, the batches' vectors.
     asked: usize,
@@ -60,10 +60,10 @@ impl RowTable {
         Ok(RowSplit { table: self, reader, columns, asked, condition, directory, zones, cuts })
     }
 
-    /// Where morsels of about `rows` rows each begin, after the first: at
-    /// the first group past each `rows` rows of groups, then every so many
-    /// ids of the tree's rows past the groups, as many as hold `rows` rows
-    /// of them on average, up to the next id to be given.
+    /// Where morsels of about `rows` rows each begin, after the first. One
+    /// begins at the first group past each `rows` rows of groups. Then one
+    /// begins every so many ids of the tree's rows past the groups, as many
+    /// as hold `rows` rows of them on average, up to the next id to be given.
     fn cuts(&self, directory: &Directory, rows: usize) -> Vec<RowId> {
         let mut cuts = Vec::new();
         let mut held = 0_usize;
@@ -99,14 +99,13 @@ impl RowSplit {
         (range, asked): ((RowId, Option<RowId>), Vec<usize>),
         given: (&[usize], &[usize]),
     ) -> Batched {
-        let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
-        let part = Arc::new(Directory::part(directory, directory.groups.iter().filter(inside).cloned().collect()));
+        let part = part_within(directory, range);
         let what = (asked, self.condition.clone());
         Batched::within(Arc::clone(&self.table), (self.reader, part), what, self.zones_within(range)).asked(given)
     }
 
-    /// The row ids of morsel `n`: from its first up to, not including, its
-    /// end, if it has one; none past the last.
+    /// The row ids of morsel `n`, from its first up to, not including, its
+    /// end, if it has one. None past the last.
     fn range(&self, n: usize) -> Option<(RowId, Option<RowId>)> {
         let first = if n == 0 { 0 } else { *self.cuts.get(n.checked_sub(1)?)? };
         Some((first, self.cuts.get(n).copied()))
@@ -141,6 +140,13 @@ impl RowSplit {
     }
 }
 
+/// The part of `directory` that holds its groups wholly within `range`, a
+/// morsel's row ids.
+fn part_within(directory: &Arc<Directory>, range: (RowId, Option<RowId>)) -> Arc<Directory> {
+    let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
+    Arc::new(Directory::part(directory, directory.groups.iter().filter(inside).cloned().collect()))
+}
+
 impl Split for RowSplit {
     fn morsels(&self) -> usize {
         self.cuts.len().saturating_add(1)
@@ -149,26 +155,24 @@ impl Split for RowSplit {
     fn morsel(&self, n: usize) -> Rows {
         let Some(range) = self.range(n) else { return Box::new(std::iter::empty()) };
         let Some(directory) = &self.directory else { return self.tree_rows(range) };
-        let inside = |e: &&Arc<super::frozen::Entry>| e.summary.first >= range.0 && range.1.is_none_or(|end| e.summary.last < end);
-        let groups = directory.groups.iter().filter(inside).cloned().collect();
-        let part = Arc::new(Directory::part(directory, groups));
+        let part = part_within(directory, range);
         let what = (self.columns.clone(), self.condition.clone());
         Box::new(Merged::within(Arc::clone(&self.table), (Merging::Seen(self.reader), part), what, range))
     }
 
     /// Of a table of the row store, its tree's records in the morsel's
     /// range decoded straight into vectors, as its scan by batch reads them
-    /// (`rows/scan.rs`); of the column store, its groups within the range
+    /// (`rows/scan.rs`). Of the column store, its groups within the range
     /// read a vector at a time from their chunks, then its tree's rows of
-    /// the range (`frozen/batches.rs`), its columns of `late` as their
+    /// the range (`frozen/batches.rs`), with its columns of `late` as their
     /// places (`frozen/late.rs`).
     fn morsel_batches(&self, n: usize, late: &[usize]) -> Option<Batches> {
         self.morsel_measured(n, (late, &[]))
     }
 
-    /// \[DESIGN\] (RULES.md D1267) As `morsel_batches`, its groups'
-    /// columns of `given.1` measured, late with their octet lengths
-    /// (`frozen/batches/measured.rs`).
+    /// \[DESIGN\] As `morsel_batches`, its groups' columns of `given.1`
+    /// measured, late with their octet lengths (RULES.md D1267,
+    /// `frozen/batches/measured.rs`).
     fn morsel_measured(&self, n: usize, given: (&[usize], &[usize])) -> Option<Batches> {
         let range = self.range(n)?;
         let asked = self.columns.get(..self.asked)?.to_vec();
@@ -178,9 +182,9 @@ impl Split for RowSplit {
         Some(Box::new(self.frozen_batches(directory, (range, asked), given)))
     }
 
-    /// \[DESIGN\] (RULES.md D1266) Of the column store, each batch of the
-    /// morsel's groups with what the scan judged of it
-    /// (`frozen/batches/vetted.rs`); of the row store nothing is said.
+    /// \[DESIGN\] Of the column store, each batch of the morsel's groups
+    /// with what the scan judged of it (RULES.md D1266,
+    /// `frozen/batches/vetted.rs`). Of the row store nothing is said.
     fn morsel_vetted(&self, n: usize, given: (&[usize], &[usize])) -> Option<VettedBatches> {
         let Some(directory) = &self.directory else { return self.morsel_measured(n, given).map(unvetted) };
         let asked = self.columns.get(..self.asked)?.to_vec();

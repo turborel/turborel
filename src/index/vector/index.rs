@@ -1,7 +1,7 @@
 //! \[EXTENSION\] One `Index` over any of the vector engines (DiskANN,
 //! HNSW, IVF), each adapted by its method to `Engine`.
 //!
-//! Its entries are counted (RULES.md D29): the engines count each
+//! Its entries are counted (RULES.md D29). The engines count each
 //! (vector, row) pair, so a row's versions of one vector are one entry
 //! counted twice, and of two vectors, two. A null is not indexed (the
 //! vector design document R10.6), so inserting or removing one changes
@@ -11,9 +11,9 @@
 //! An approximate search (`Index::approximate`, RULES.md D94) asks
 //! the engine with no lock of this layer held. A filter of the query's
 //! condition is called by the engine's search outside its own locks too,
-//! as `RowFilter` requires; its first error ends the search and is
+//! as `RowFilter` requires. Its first error ends the search and is
 //! returned. The candidates are given once a row, nearest first, their
-//! memory reserved of the budget; if it or the engine's search memory
+//! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
 use std::sync::Arc;
@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use super::ask::Ask;
 use super::column::{Column, entry_key, projection, refused};
 use super::options::{Shared, serves, shared_of, unit_radius};
+use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
@@ -30,14 +31,16 @@ use crate::index::{Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, Nea
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED};
+use crate::value::Value;
+use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
 
-/// The version of a vector index's locator (format versions stay 1).
+/// The version of a vector index's locator.
 const LOCATOR_VERSION: u8 = 1;
 /// What a search's candidates reserve their memory as.
 const CANDIDATES: &str = "an approximate search's candidates";
-/// Bytes a candidate costs, near enough: its distance, key and row.
-const CANDIDATE_BYTES: usize = 64;
+/// Bytes a candidate costs, near enough, for its distance, key and row.
+/// The sparse inverted index's candidates cost as much.
+pub(crate) const CANDIDATE_BYTES: usize = 64;
 
 /// \[EXTENSION\] What a vector index method's engine does, in the terms
 /// of `Index`, for `VectorIndex`.
@@ -70,14 +73,14 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn maintain(&self) -> Result<bool>;
     /// Writes what it keeps in memory to its pages, for a checkpoint.
     fn flush(&self) -> Result<()>;
-    /// Frees its pages: it is dropped, and nothing reads it again.
+    /// Frees its pages, because it is dropped and nothing reads it again.
     fn free(&self) -> Result<()>;
     /// Takes the options of `desc` that change in place.
     fn retune(&self, desc: &IndexDesc);
 }
 
-/// An engine and whether its index was dropped: the last reference let
-/// go, a dropped one frees its pages.
+/// An engine and whether its index was dropped. When the last reference
+/// is let go, a dropped one frees its pages.
 pub(crate) struct Held<E: Engine> {
     /// The engine.
     pub(crate) engine: E,
@@ -99,8 +102,8 @@ impl<E: Engine> Held<E> {
 impl<E: Engine> Drop for Held<E> {
     fn drop(&mut self) {
         if self.discarded() {
-            // The last reader has let it go. A failure leaks pages only;
-            // Drop cannot report it.
+            // The last reader has let it go. A failure leaks pages only,
+            // and Drop cannot report it.
             let _ = self.engine.free();
         }
     }
@@ -112,26 +115,32 @@ pub(crate) struct VectorIndex<E: Engine> {
     column: Column,
     /// The metric it orders by, upper case.
     metric: String,
-    /// The metric its engine measures by: `metric`, or of a column
+    /// The metric `measured` names, whose declared properties are
+    /// spot-checked on a sample when the index is built (R8.3).
+    measuring: Arc<dyn VectorMetric>,
+    /// The metric its engine measures by. It is `metric`, or of a column
     /// declared normalized, the one it orders as there (`options.rs`).
     measured: String,
     /// Whether its column is declared normalized.
     normalized: bool,
-    /// Its TARGET_ACCURACY, 0 for none (`Shared::accuracy`); changed in
+    /// Its TARGET_ACCURACY, 0 for none (`Shared::accuracy`), changed in
     /// place by ALTER INDEX.
     accuracy: AtomicU8,
     projection: Arc<dyn KeyProjection>,
 }
 
 impl<E: Engine> VectorIndex<E> {
-    /// An index of `column` ordered by the metric `metric` names and
-    /// measured by `measured`, over `held`, its shared options `shared`.
-    pub(crate) fn new(held: Arc<Held<E>>, column: Column, (metric, measured): (&str, &str), shared: Shared) -> VectorIndex<E> {
+    /// An index of `column` ordered by the metric `by` names first
+    /// and measured by the one it holds, over `held`, its shared options
+    /// `shared`.
+    pub(crate) fn new(held: Arc<Held<E>>, column: Column, by: Measured, shared: Shared) -> VectorIndex<E> {
+        let Measured { metric: measuring, names: (metric, measured) } = by;
         VectorIndex {
             held,
             column,
-            metric: metric.to_owned(),
-            measured: measured.to_owned(),
+            metric,
+            measuring,
+            measured,
             normalized: shared.normalized,
             accuracy: AtomicU8::new(shared.accuracy.unwrap_or(0)),
             projection: projection(),
@@ -142,13 +151,28 @@ impl<E: Engine> VectorIndex<E> {
         &self.held.engine
     }
 
+    /// The declared properties of a metric not built in checked on
+    /// `sample`, the first vectors the index is built of (R8.3). The
+    /// built-in metrics' properties are their tests'.
+    ///
+    /// # Errors
+    ///
+    /// VEC-0021, SQLCODE -910, if one fails.
+    fn spot_checked(&self, sample: &[Value]) -> Result<()> {
+        if crate::vector::is_built_in(self.measuring.name()) {
+            return Ok(());
+        }
+        let views = sample.iter().map(crate::vector::vector).collect::<Result<Vec<_>>>()?;
+        spot_check(&*self.measuring, &views)
+    }
+
     /// The vector of `key`, or none for a null.
     ///
     /// # Errors
     ///
     /// SQLCODE -301 for a vector of a norm other than 1 if the column is
-    /// declared normalized (R13.1); -900 for a key that is no vector of
-    /// the column's shape.
+    /// declared normalized (R13.1), and -900 for a key that is no vector
+    /// of the column's shape.
     fn floats(&self, key: &Key) -> Result<Option<Vec<f32>>> {
         let [value] = key.0.as_slice() else { return Err(refused(E::METHOD, "was given a key of more than one column")) };
         let normalized = || crate::vector::vector(value).map(|v| v.normalized);
@@ -163,8 +187,8 @@ impl<E: Engine> VectorIndex<E> {
     }
 
     /// The radius, of a call of metric `call` and query `q`, in the
-    /// terms of the metric the engine measures by: over a column declared
-    /// normalized, carried to EUCLIDEAN's (`options::unit_radius`);
+    /// terms of the metric the engine measures by. Over a column declared
+    /// normalized it is carried to EUCLIDEAN's (`options::unit_radius`).
     /// EUCLIDEAN's and EUCLIDEAN_SQUARED's differ by a square.
     fn radius(&self, call: &str, radius: f64, q: &[f32]) -> f64 {
         let squared = |m: &str| m.eq_ignore_ascii_case(EUCLIDEAN_SQUARED) || m.eq_ignore_ascii_case(L2_SQUARED);
@@ -213,7 +237,7 @@ impl<E: Engine> VectorIndex<E> {
         }
         match found {
             Ok(found) => Ok(Some(found)),
-            // Its memory refused: the scan, budgeted as it is, reads the
+            // Its memory refused, the scan, budgeted as it is, reads the
             // table instead (D38).
             Err(error) => {
                 if error.code == Code::Resources {
@@ -258,12 +282,33 @@ impl<E: Engine> Index for VectorIndex<E> {
         Ok(false)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
-        let mut vectors = entries.filter_map(|entry| match entry.and_then(|(key, row)| Ok((self.floats(&key)?, row))) {
-            Ok((Some(v), row)) => Some(Ok((v, row))),
-            Ok((None, _)) => None,
-            Err(error) => Some(Err(error)),
-        });
-        self.engine().load(&mut vectors)
+        let mut sample: Vec<Value> = Vec::new();
+        {
+            let mut vectors = entries.filter_map(|entry| {
+                let read = entry.and_then(|(key, row)| {
+                    kept(&key, &mut sample);
+                    Ok((self.floats(&key)?, row))
+                });
+                match read {
+                    Ok((Some(v), row)) => Some(Ok((v, row))),
+                    Ok((None, _)) => None,
+                    Err(error) => Some(Err(error)),
+                }
+            });
+            self.engine().load(&mut vectors)?;
+        }
+        self.spot_checked(&sample)
+    }
+    // A CREATE INDEX build's: inserted one by one, as by default, and its
+    // metric spot-checked as at a load (R8.3).
+    fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
+        let mut sample: Vec<Value> = Vec::new();
+        for entry in entries {
+            let (key, row) = entry?;
+            kept(&key, &mut sample);
+            self.insert(key, row)?;
+        }
+        self.spot_checked(&sample)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         match self.floats(key)? {
@@ -334,8 +379,22 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
 }
 
-/// The locator of the index whose meta page is `meta`, of `column`: its
-/// version, the column's format and dimensions, the page.
+/// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
+/// (R8.3). The check measures every triple, so it stays small.
+const SPOT_SAMPLE: usize = 8;
+
+/// Keeps the vector of `key` in `sample`, while it holds fewer than
+/// `SPOT_SAMPLE`.
+fn kept(key: &Key, sample: &mut Vec<Value>) {
+    if sample.len() < SPOT_SAMPLE
+        && let Some(value) = key.0.first().filter(|v| !v.is_null())
+    {
+        sample.push(value.clone());
+    }
+}
+
+/// The locator of the index whose meta page is `meta`, of `column`. It
+/// holds its version, the column's format and dimensions, and the page.
 pub(crate) fn locator(meta: PageId, column: Column) -> Vec<u8> {
     let mut out = vec![LOCATOR_VERSION, column.element.code()];
     out.put_u32(column.dims);

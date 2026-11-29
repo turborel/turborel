@@ -1,10 +1,9 @@
 //! Serializable reads of distance windows and outer joins through a
 //! geometry index record the widened window they read (D134, D135).
 
-use super::populated;
+use super::{commits_after, populated};
 use crate::common::{rows, serializable};
 use turborel::db::{Database, Session};
-use turborel::error::Code;
 use turborel::params::Params;
 
 /// The serializable database of `populated`, its table WINDOWS of one point
@@ -26,26 +25,11 @@ fn reader(query: &str, shown: &str) -> (Database, Session) {
     (db, a)
 }
 
-/// Whether `a` commits after another session, its snapshot earlier, runs
-/// `write` and commits: false if `a` is refused as not serializable.
-fn commits_after(db: &Database, a: &Session, write: &str) -> bool {
-    let b = db.session("A");
-    b.run(write).unwrap();
-    b.commit().unwrap();
-    match a.commit() {
-        Ok(()) => true,
-        Err(error) => {
-            assert_eq!(error.code, Code::Conflict, "{error:?}");
-            false
-        }
-    }
-}
-
 fn insert(x: f64, y: f64) -> String {
     format!("INSERT INTO SHAPES VALUES (5000, ST_POINT({x}, {y}, 4326))")
 }
 
-/// Verifies: [DESIGN] D29, D134, D135: a distance filter through the
+/// Verifies: [DESIGN] D29, D134, D135. A distance filter through the
 /// geometry index reads the value's envelope widened by the limit, so a
 /// write within the limit, or in the window's corner beyond it, conflicts,
 /// and one beyond the window does not.
@@ -58,9 +42,9 @@ fn distance_reads_record_their_widened_window() {
     }
 }
 
-/// Verifies: [DESIGN] D29, D134, D135: each probe of a LEFT outer join on
+/// Verifies: [DESIGN] D29, D134, D135. Each probe of a LEFT outer join on
 /// a distance reads its outer row's widened window, and a null outer
-/// geometry reads none; a FULL join then reads the whole table for the
+/// geometry reads none. A FULL join then reads the whole table for the
 /// rows no probe matched, so even a write far from every window conflicts.
 #[test]
 fn outer_join_reads_record_their_widened_windows() {

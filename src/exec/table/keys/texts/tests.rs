@@ -23,9 +23,9 @@ fn text_of(g: usize) -> String {
     format!("text {g} {}", "x".repeat(g % 97))
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) a text a lane holds stays where it
-/// was written however many texts follow it, into chunk after chunk, and
-/// every text is read back as it was given.
+/// Verifies: [DESIGN] (RULES.md D1255) A text a lane holds stays where it was
+/// written however many texts follow it, into chunk after chunk, and every text
+/// is read back as it was given.
 #[test]
 fn a_text_written_never_moves() {
     let mut texts = Chunks::default();
@@ -41,11 +41,11 @@ fn a_text_written_never_moves() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) a lane's first chunk has room for a
-/// page, each chunk after it for as much text as the lane holds, and none
-/// for more than the most a chunk is made with. A text longer than that
-/// has a chunk of its own, of its length, and the texts after it go on in
-/// the chunk that was open.
+/// Verifies: [DESIGN] (RULES.md D1255) A lane's first chunk has room for `FIRST`
+/// bytes, each chunk after it for as much text as the lane holds, and none for
+/// more than the most a chunk is made with. A text longer than that has a chunk
+/// of its own, of its length, and the texts after it go on in the chunk that was
+/// open.
 #[test]
 fn a_chunk_has_room_for_what_the_lane_holds_within_its_bounds() {
     let (mut texts, line) = (Chunks::default(), "y".repeat(64));
@@ -67,9 +67,9 @@ fn a_chunk_has_room_for_what_the_lane_holds_within_its_bounds() {
     assert_eq!(place(&long, 2), place(&long, 0).wrapping_add(1), "b follows a in the open chunk");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) groups put in another order keep
-/// their texts where they were written, a null's empty among them, and
-/// each is read at its new place.
+/// Verifies: [DESIGN] (RULES.md D1255) Groups put in another order keep their
+/// texts where they were written, a null's empty among them, and each is read at
+/// its new place.
 #[test]
 fn groups_gathered_keep_their_texts_where_they_are() {
     let mut texts = Chunks::default();
@@ -90,9 +90,9 @@ fn groups_gathered_keep_their_texts_where_they_are() {
     assert_eq!(texts.get(2996), Some(""), "a null's text is empty");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) a lane kept to its first groups
-/// lets go of the chunks past the last text kept, holds the rest as they
-/// were, and goes on taking texts; kept to none it holds nothing.
+/// Verifies: [DESIGN] (RULES.md D1255) A lane kept to its first groups lets go
+/// of the chunks past the last text kept, holds the rest as they were, and goes
+/// on taking texts; kept to none it holds nothing.
 #[test]
 fn a_lane_shortened_lets_its_last_chunks_go() {
     let mut texts = Chunks::default();
@@ -113,11 +113,10 @@ fn a_lane_shortened_lets_its_last_chunks_go() {
     assert_eq!((texts.buffers.len(), texts.held, texts.get(0)), (0, 0, None));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) a lane's texts are given as one
-/// buffer and each text's end in it: the one chunk as it is where the
-/// texts lie in their order in it, nulls among them, and every text
-/// copied once in the groups' order where they lie in several chunks or
-/// in another order.
+/// Verifies: [DESIGN] (RULES.md D1255) A lane's texts are given as one buffer
+/// and each text's end in it: the one chunk as it is where the texts lie in
+/// their order in it, nulls among them, and every text copied once in the
+/// groups' order where they lie in several chunks or in another order.
 #[test]
 fn texts_are_joined_in_one_buffer_in_their_groups_order() {
     let mut one = Chunks::default();
@@ -140,10 +139,10 @@ fn texts_are_joined_in_one_buffer_in_their_groups_order() {
     assert_eq!(whole.get(stops[9]..stops[10]), Some(text_of(10).as_str()));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) texts appended from another lane
-/// at places of it are copied in that order into this lane's chunks, and
-/// the room no text fills is given back, after which the lane goes on
-/// taking texts in a new chunk.
+/// Verifies: [DESIGN] (RULES.md D1255) Texts appended from another lane at
+/// places of it are copied in that order into this lane's chunks, and the room
+/// no text fills is given back, after which the lane goes on taking texts in a
+/// new chunk.
 #[test]
 fn texts_of_another_lane_are_appended_and_spare_room_is_given_back() {
     let mut from = Chunks::default();
@@ -161,10 +160,10 @@ fn texts_of_another_lane_are_appended_and_spare_room_is_given_back() {
     assert_eq!((into.buffers.len(), into.get(4), into.get(1)), (2, Some("more"), Some(text_of(499).as_str())));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) a chunk's room is counted in what
-/// the lane holds as the chunk is made, before a text fills it, and a
-/// lane made with room for a known length of text holds one chunk of that
-/// length, which its texts fill with nothing spare.
+/// Verifies: [DESIGN] (RULES.md D1255) A chunk's room is counted in what the
+/// lane holds as the chunk is made, before a text fills it, and a lane made with
+/// room for a known length of text holds one chunk of that length, which its
+/// texts fill with nothing spare.
 #[test]
 fn the_room_of_a_chunk_is_counted_when_it_is_made() {
     let mut texts = Chunks::default();
@@ -226,14 +225,13 @@ fn mixed(from: usize) -> Vec<Value> {
     keys
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255) text keys, a null, the empty text,
-/// texts that differ by a trailing space and a text longer than a chunk
-/// among them, hold the same groups whichever way their tables go: two
-/// morsels merged whole, split among partitions with their texts left
-/// where they are and merged a partition at a time, written to a spill in
-/// pieces and read back, and given as a column; padded and unpadded. Of
-/// keys compared padded, a text and the same with a trailing space are
-/// one group, given as its first row gave it.
+/// Verifies: [DESIGN] (RULES.md D1255) Text keys, a null, the empty text, texts
+/// that differ by a trailing space and a text longer than a chunk among them,
+/// hold the same groups whichever way their tables go: two morsels merged whole,
+/// split among partitions with their texts left where they are and merged a
+/// partition at a time, written to a spill in pieces and read back, and given as
+/// a column; padded and unpadded. Of keys compared padded, a text and the same
+/// with a trailing space are one group, given as its first row gave it.
 #[test]
 fn text_keys_hold_their_groups_made_merged_spilled_and_read_back() {
     for unpadded in [false, true] {
@@ -278,11 +276,10 @@ fn text_keys_hold_their_groups_made_merged_spilled_and_read_back() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255, D1226) a lane of texts read from a
-/// spill is one chunk of the texts' whole length, and bytes that are no
-/// such lane are refused with SQLCODE -916: texts whose lengths pass
-/// their whole length, or fall short of it, and octets that are not
-/// UTF-8.
+/// Verifies: [DESIGN] (RULES.md D1255, D1226) A lane of texts read from a spill
+/// is one chunk of the texts' whole length, and bytes that are no such lane are
+/// refused with SQLCODE -916: texts whose lengths pass their whole length, or
+/// fall short of it, and octets that are not UTF-8.
 #[test]
 fn texts_read_back_lie_in_one_chunk_and_bytes_that_are_none_are_refused() {
     let mut keys = Keys::new(1);
@@ -314,11 +311,11 @@ fn texts_read_back_lie_in_one_chunk_and_bytes_that_are_none_are_refused() {
     assert_eq!(broken(octets, 0xFF), -916_i32, "octets that are not UTF-8");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1255, D1274) a lane of texts appended to
-/// from another at places of it, and a lane put in the order of those
-/// places, hold each group's text as the other held it, with its trailing
-/// space, and its nulls. A lane that holds no null until one is appended
-/// from another tells that group's null, not the empty text in its place.
+/// Verifies: [DESIGN] (RULES.md D1255, D1274) A lane of texts appended to from
+/// another at places of it, and a lane put in the order of those places, hold
+/// each group's text as the other held it, with its trailing space, and its
+/// nulls. A lane that holds no null until one is appended from another tells
+/// that group's null, not the empty text in its place.
 #[test]
 fn lanes_of_texts_are_appended_and_gathered_as_their_groups_were() {
     let mut scratch = Vec::new();
@@ -348,15 +345,14 @@ fn lanes_of_texts_are_appended_and_gathered_as_their_groups_were() {
     assert!(!into.equal(2, Cell::Text(""), &mut scratch), "a null is not the empty text in its place");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1411) texts appended with their chunks
-/// shared are read where the other lane wrote them, no byte copied, and
-/// no lane writes to a chunk it shares: the lane that wrote it appends
-/// its next text to a chunk of its own, as does the lane that shares it,
-/// and the lane that wrote it, cut back and filled again, leaves the
-/// texts the other reads as they were. Settled with no chunk kept, the
-/// texts are the same, each copied once into a chunk held alone, and the
-/// shared chunk is let go. Kept, by a lane that takes every text the
-/// chunks it shares hold of it, each chunk is charged its whole room.
+/// Verifies: [DESIGN] (RULES.md D1411) Texts appended with their chunks shared
+/// are read where the other lane wrote them, no byte copied, and no lane writes
+/// to a chunk it shares: the lane that wrote it appends its next text to a chunk
+/// of its own, as does the lane that shares it, and the lane that wrote it, cut
+/// back and filled again, leaves the texts the other reads as they were. Settled
+/// with no chunk kept, the texts are the same, each copied once into a chunk
+/// held alone, and the shared chunk is let go. Kept, by a lane that takes every
+/// text the chunks it shares hold of it, each chunk is charged its whole room.
 #[test]
 fn a_chunk_shared_is_never_written_and_settles_to_the_same_texts() {
     let mut from = Chunks::default();

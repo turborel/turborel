@@ -42,9 +42,9 @@ fn code(kind: Kind) -> Code {
     tested.into_iter().find(|(of, _)| kind.is_subtype_of(*of)).map_or(Code::Collection, |(_, code)| code)
 }
 
-/// What the operation of `first` and `second` gives when either is
-/// empty: the other operand for a union or symmetric difference, the
-/// first for a difference, the empty point for an intersection.
+/// What the operation of `first` and `second` gives when either is empty.
+/// A union or symmetric difference gives the other operand, a difference
+/// the first, and an intersection the empty point.
 pub(super) fn of_empty(operation: Operation, first: &Geom, second: &Geom) -> Option<Geom> {
     let empty = || Geom { srid: first.srid, dims: model::Dims::Xy, body: model::Body::Point(Vec::new()) };
     match (first.is_empty(), second.is_empty()) {

@@ -3,14 +3,14 @@
 //! input from the (m + 1)th to the (m + n)th in its order [ISO/IEC
 //! 9075-2:2023 §7.17 GR6, GR7]. Of UNION ALL, whose rows are each
 //! operand's [GR3b iii 3 A], those are among the first m + n of each
-//! operand in that order; of its rows sorted, among each operand's first
-//! m + n sorted by the same keys, its rows' order that of their keys
+//! operand in that order. Of its rows sorted, they are among each operand's
+//! first m + n sorted by the same keys, its rows' order that of their keys
 //! [§10.10 GR1h]. So each operand gets FETCH FIRST m + n ROWS ONLY, over a
 //! sort by the same keys if the rows are sorted, and the OFFSET and FETCH
 //! FIRST above stay to keep the rows they kept.
 //!
 //! Only constant counts move, which are evaluated once whatever the plan,
-//! of ONLY and at least 1, which raises nothing [GR7c]: WITH TIES keeps the
+//! of ONLY and at least 1, which raises nothing [GR7c]. WITH TIES keeps the
 //! peers of the last row too [GR7d i], which an operand's own last row
 //! would not tell, and a PERCENT counts the rows of the whole input [GR7b
 //! ii]. Rows peers in the sort keys come in an order the standard leaves
@@ -76,7 +76,7 @@ fn count(e: &Expr) -> Option<usize> {
 }
 
 /// Whether `operand` gives at most `most` rows already, of FETCH FIRST,
-/// over a sort by `keys` if there are any: so the rule has moved its
+/// over a sort by `keys` if there are any. If so the rule has moved its
 /// count there, and moves nothing again.
 fn bounded(operand: &LogicalPlan, most: usize, keys: Option<&[SortKey]>) -> bool {
     let LogicalPlan::Limit { limit, input } = operand else { return false };

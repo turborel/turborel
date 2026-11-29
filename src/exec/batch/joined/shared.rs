@@ -1,12 +1,12 @@
 //! \[DESIGN\] (RULES.md D292, D368) A hash join's right operand built once
-//! for every morsel of a pipeline run in parallel to probe at once: its
-//! rows joined into one batch in the order the operand gives them, each
+//! for every morsel of a pipeline run in parallel to probe at once. Its
+//! rows are joined into one batch in the order the operand gives them, each
 //! morsel's in turn, and put in a join's table (`exec/table/join.rs`),
 //! which no thread writes again. A morsel read by batch probes it a batch
 //! at a time (`probing.rs`), its pairs gathered into batches of the left's
 //! vectors and the right's, each of its kind, a batch of them made as it
-//! is asked for (RULES.md D1151); one read row by row probes
-//! it a row at a time (`each_match`). Either way a probing row's matches
+//! is asked for (RULES.md D1151). One read row by row probes it a row at
+//! a time (`each_match`). Either way a probing row's matches
 //! come in the order the operand gave them.
 //!
 //! \[DESIGN\] (RULES.md D1083) A batch's pairs are held as row numbers of
@@ -52,7 +52,7 @@ pub(in crate::exec) struct SharedTable {
     seed: Seed,
     keyed: bool,
     /// The places among `right`'s vectors of those a probe's batches hold,
-    /// in order; all, if none.
+    /// in order, or all, if none.
     shown: Option<Vec<usize>>,
     /// Of a table built by many threads, each key's runtime filter, if it
     /// has one, made as the table was (RULES.md D1080).
@@ -64,29 +64,28 @@ pub(in crate::exec) struct SharedTable {
     dictionaries: Vec<Option<Arc<Texts>>>,
 }
 
-/// The pairs of a probing batch not yet gathered: of each, its row of the
+/// The pairs of a probing batch not yet gathered, of each its row of the
 /// batch and its built row, or `NO_ROW` of a LEFT join's row none matches.
 type Pairs = (Vec<u32>, Vec<u32>);
 
 /// \[DESIGN\] (RULES.md D1087) The bytes of a table past which a probe
-/// looks first in its key's Bloom filter: 4 MiB, about the third-level
-/// cache a thread has of a processor of several cores, 36 MiB for 8
-/// threads of the build machine, so a larger table is read from memory
-/// at random while a filter of 8 bits a key stays in the second level.
+/// looks first in its key's Bloom filter. That is about the share of the
+/// last-level cache one thread has, so a larger table is read from memory
+/// at random while a filter of 8 bits a key stays in a nearer level.
 const SCREENED_BYTES: usize = 4 << 20;
 
-/// Row `r` as a pick: `NO_ROW` of one past what a pick numbers.
+/// Row `r` as a pick, `NO_ROW` of one past what a pick numbers.
 fn pick(r: usize) -> u32 {
     u32::try_from(r).unwrap_or(NO_ROW)
 }
 
 /// \[DESIGN\] (RULES.md D1080) Each of a table's keys' runtime filter, if
-/// it has one, where they were made as the table was; none where they
+/// it has one, where they were made as the table was, or none where they
 /// are made as they are asked for.
 pub(in crate::exec) type Filters = Option<Vec<Option<Arc<RuntimeFilter>>>>;
 
 /// \[DESIGN\] (RULES.md D1080) What a table built by many threads
-/// (`parallel/build.rs`) is put together of: its rows joined into one
+/// (`parallel/build.rs`) is put together of. They are its rows joined into one
 /// batch, their columns and the width of the operand's rows, each key's
 /// place among the vectors and whether its nulls match, and how its keys
 /// are hashed.
@@ -120,7 +119,7 @@ impl Frame {
         Ok(Frame { right: Arc::new(right), columns, width, places, nulls: keys.iter().map(|k| k.nulls).collect(), seed, keyed })
     }
 
-    /// How its keys are hashed for a hashed table or a runtime filter;
+    /// How its keys are hashed for a hashed table or a runtime filter, or
     /// given as numbers to a direct table if `direct` (RULES.md D601).
     pub(in crate::exec) fn hashing(&self, direct: bool) -> Hashing<'_> {
         Hashing { seed: &self.seed, keyed: self.keyed, direct, kernels: None }
@@ -170,7 +169,7 @@ impl SharedTable {
     }
 
     /// \[DESIGN\] (RULES.md D1080) The table of `frame`'s rows, found by
-    /// `table`, made of them; `made` each of its keys' runtime filters, if
+    /// `table`, made of them, and `made` each of its keys' runtime filters, if
     /// they were made with it.
     pub(in crate::exec) fn framed(frame: Frame, table: JoinTable, made: Filters) -> SharedTable {
         let Frame { right, columns, width, places, nulls, seed, keyed } = frame;
@@ -235,7 +234,7 @@ impl SharedTable {
     /// \[DESIGN\] (RULES.md D1087) Of the probes whose keys' hashes are
     /// `hashes`, the places of those the Bloom filter of its one key may
     /// hold, if its table is past `SCREENED_BYTES` and the filter, made with
-    /// it, still pays; none to look at every probe in the table.
+    /// it, still pays, or none to look at every probe in the table.
     pub(super) fn screened(&self, hashes: &[u64]) -> Option<Vec<u32>> {
         if self.places.len() != 1 || self.table.is_direct() || self.table.bytes() <= SCREENED_BYTES {
             return None;
@@ -308,8 +307,8 @@ impl SharedTable {
     }
 
     /// The columns of the rows of a batch that probed it, of left batches
-    /// of `layout`, columns of rows `width` wide: the left's, then its own
-    /// after them; and the width of the joined rows.
+    /// of `layout`, columns of rows `width` wide, the left's, then its own
+    /// after them, and the width of the joined rows.
     pub(in crate::exec) fn joined_layout(&self, (layout, width): (&[usize], usize)) -> (Vec<usize>, usize) {
         let mut joined = layout.to_vec();
         joined.extend(self.columns.iter().map(|&c| c.saturating_add(width)));
@@ -321,7 +320,7 @@ impl SharedTable {
     ///
     /// # Errors
     ///
-    /// As `each` fails; a column a row lacks, or a value nested deeper
+    /// As `each` fails, or a column a row lacks, or a value nested deeper
     /// than a type may (SQLCODE -910).
     pub(in crate::exec) fn each_match(&self, keys: &[JoinKey], l: &Row, mut each: impl FnMut(&Row) -> Result<()>) -> Result<()> {
         for p in self.matching(keys, l)? {
@@ -330,7 +329,7 @@ impl SharedTable {
         Ok(())
     }
 
-    /// The built rows matching left row `l` on `keys`, in order: their
+    /// The built rows matching left row `l` on `keys`, in order, their
     /// numbers, each made a row as it is read (`row_of`), so a row's
     /// matches hold a number each, not a row.
     ///
@@ -415,7 +414,7 @@ impl SharedTable {
         Ok(true)
     }
 
-    /// The batch of `pairs`, emptied: the left's vectors of `batch` at
+    /// The batch of `pairs`, emptied, of the left's vectors of `batch` at
     /// `left_shown`, or all, gathered at their left rows, then its own
     /// shown at their built rows.
     fn gathered(&self, (batch, left_shown): (&Batch, Option<&[usize]>), pairs: &mut Pairs) -> Kept {

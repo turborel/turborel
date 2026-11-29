@@ -6,7 +6,7 @@ use crate::spill::testing::{Held, areas};
 use crate::value::Decimal;
 use crate::value::types::TypeRegistry;
 
-/// A step of a xorshift generator from `state`: the same cases every run
+/// A step of a xorshift generator from `state`, the same cases every run
 /// (RULES.md R-TEST-5).
 fn next(state: &mut u64) -> u64 {
     *state ^= *state << 13_u32;
@@ -29,7 +29,7 @@ fn int(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// A key's value: null if none.
+/// A key's value, null if none.
 fn value(k: Option<i64>) -> Value {
     k.map_or(Value::Null, int)
 }
@@ -71,7 +71,7 @@ fn current(keys: &[Option<i64>], row: usize) -> Current {
     Current { row, group: u64::try_from(group_of(keys, row)).unwrap(), peers: (from, to), key: value(key) }
 }
 
-/// A bound as the brute force reads it: its kind and offset.
+/// A bound as the brute force reads it, its kind and offset.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum B {
     UnboundedPreceding,
@@ -81,7 +81,7 @@ enum B {
     UnboundedFollowing,
 }
 
-/// What the brute force reads of a case: the keys, the current row, the
+/// What the brute force reads of a case, the keys, the current row, the
 /// units, and the order of the range key.
 struct Case<'a> {
     keys: &'a [Option<i64>],
@@ -105,7 +105,7 @@ fn within(at: i64, target: i64, start: bool) -> bool {
 /// offset `k`, the start if `start`, leaves row `j`.
 fn range_keeps(c: &Case<'_>, (bound, offset, start): (B, i64, bool), j: usize) -> bool {
     // Of a current row whose key is null, a start of NULLS LAST and an end
-    // of NULLS FIRST remove the rows whose key is not; of any other, the
+    // of NULLS FIRST remove the rows whose key is not. Of any other, the
     // others remove the rows whose key is null.
     let null_side = if start { !c.order.nulls_first } else { c.order.nulls_first };
     let (Some(own), Some(theirs)) = (c.keys[c.row], c.keys[j]) else {
@@ -194,10 +194,10 @@ fn bound_of(state: &mut u64) -> B {
     [B::UnboundedPreceding, B::Preceding(k), B::CurrentRow, B::Following(k), B::UnboundedFollowing][below(state, 5)]
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b] the frames the
-/// pointers find row after row are those the General Rules leave of each
-/// row's partition, for ROWS, RANGE and GROUPS, every pair of bounds, every
-/// exclusion, the key ascending or descending and nulls first or last, of
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5b] (Features T611, T612, T620) the
+/// frames the pointers find row after row are those the General Rules leave of
+/// each row's partition, for ROWS, RANGE and GROUPS, every pair of bounds,
+/// every exclusion, the key ascending or descending and nulls first or last, of
 /// partitions held in memory and spilled, 4,000 fixed cases.
 #[test]
 fn frames_are_those_the_rules_leave_7_15() {
@@ -223,9 +223,9 @@ fn frames_are_those_the_rules_leave_7_15() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b ii] each
-/// exclusion takes from the frame what it says and no more: the current
-/// row, its peers, or its peers but itself; a frame of none of them is
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5b ii] (Feature T612) each
+/// exclusion takes from the frame what it says and no more, the current
+/// row, its peers, or its peers but itself. A frame of none of them is
 /// left whole, and what is left is in order, in at most three ranges.
 #[test]
 fn exclusions_cut_the_frame_7_15() {
@@ -238,8 +238,8 @@ fn exclusions_cut_the_frame_7_15() {
     assert_eq!(excluded((5, 5), &current, Exclusion::NoOthers), [EMPTY, EMPTY, EMPTY]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR5b i 1 B I 1] an
-/// offset negative or null is SQLSTATE 22013, of every unit; one of 0 is
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR5b i 1 B I 1] (Features T611, T620) an
+/// offset negative or null is SQLSTATE 22013, of every unit, and one of 0 is
 /// taken.
 #[test]
 fn an_offset_negative_or_null_is_22013_7_15() {

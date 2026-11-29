@@ -1,6 +1,6 @@
-//! The mutations of BIGINT (RULES.md R-TEST-9): its precision, its name
-//! as a type where a domain could be named, its tag in the catalog, and
-//! its code in a descriptor area.
+//! The mutations of BIGINT (RULES.md R-TEST-9) cover its precision, its
+//! name as a type where a domain could be named, its tag in the
+//! catalog, and its code in a descriptor area.
 
 use super::{Mutation, Package};
 

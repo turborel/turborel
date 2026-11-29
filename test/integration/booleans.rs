@@ -1,4 +1,4 @@
-//! BOOLEAN [ISO/IEC 9075-2:2023 §4.6, §5.3, §6.1]: the truth values as
+//! BOOLEAN [ISO/IEC 9075-2:2023 §4.6, §5.3, §6.1] makes the truth values
 //! values, kept in columns, compared, cast, and written as predicates.
 
 use turborel::db::{Database, OpenOptions};
@@ -7,7 +7,7 @@ use turborel::value::{DataType, Value};
 
 use crate::common::{Scratch, code, dynamic_host, exec, os, rows, run_with as run, set_text as text, sorted};
 
-/// Schema A: table T of an INTEGER K and a BOOLEAN B.
+/// Schema A, of table T of an INTEGER K and a BOOLEAN B.
 fn booleans() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, B BOOLEAN)").unwrap();
@@ -34,8 +34,8 @@ fn boolean_literals_are_kept_5_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.29, §6.46] a predicate is a value
-/// where a value is written: in a select list, a VALUES row, an UPDATE's
-/// SET, a CASE result and a CAST operand.
+/// where a value is written, in a select list, a VALUES row, an UPDATE's
+/// SET, a CASE result, a CAST operand and a comparison.
 #[test]
 fn predicates_are_values_6_46() {
     let db = booleans();
@@ -70,11 +70,11 @@ fn booleans_are_cast_6_13() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.5.2, §4.6.2, §9.2 SR3]
 /// a number is assignable to a numeric site alone, and a truth value to a
-/// Boolean one alone: an INSERT or UPDATE of a number into a BOOLEAN
+/// Boolean one alone. An INSERT or UPDATE of a number into a BOOLEAN
 /// column, or of a truth value into an INTEGER one, is SQLCODE -103, as
 /// is GET DIAGNOSTICS of a number into a BOOLEAN target [§23.1 SR1, §9.1
-/// SR3]. A regression test: each was taken, the number to BOOLEAN failing
-/// only as it ran.
+/// SR3]. Regression test (R-TEST-7). Without the fix each was taken, the
+/// number to BOOLEAN failing only as it ran.
 #[test]
 fn numbers_and_truth_values_assigned_apart_4_6_2() {
     let db = booleans();
@@ -160,9 +160,10 @@ fn booleans_are_ordered_grouped_and_keyed_4_6() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1] RULES.md D25: a BOOLEAN column,
-/// and an index on one, are kept, after a crash and after a clean close;
-/// INFORMATION_SCHEMA describes the column as BOOLEAN.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.1] RULES.md D25. A BOOLEAN column,
+/// and an index on one, are kept after the database stops without a close
+/// and after a clean close. INFORMATION_SCHEMA describes the column as
+/// BOOLEAN.
 #[test]
 fn booleans_are_kept() {
     let scratch = Scratch::new("booleans");
@@ -224,7 +225,7 @@ fn booleans_are_described_and_given_20_1() {
     a.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D34: a comparison of a BOOLEAN column with
+/// Verifies: [DESIGN] RULES.md D34. A comparison of a BOOLEAN column with
 /// a truth value, constant or a dynamic parameter, probes an index on it.
 #[test]
 fn a_boolean_index_is_probed_d34() {

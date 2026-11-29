@@ -1,22 +1,22 @@
-//! \[DESIGN\] Delimited text as a `Source` (RULES.md D59): CSV as RFC
-//! 4180 §2 defines it, and tab-separated text, each a record a line,
-//! fields split at a delimiter. Read a line at a time from a buffered
+//! \[DESIGN\] Delimited text as a `Source` (RULES.md D59). It reads CSV as
+//! RFC 4180 §2 defines it, and tab-separated text, each a record a line,
+//! fields split at a delimiter. It is read a line at a time from a buffered
 //! reader, a record at most `max_record` bytes, so a file of any size is
 //! read in bounded memory, and a quote left open is refused at the bound
 //! rather than read to the end of the file.
 //!
-//! CSV [RFC 4180 §2]: a record ends at a line break, CR LF or LF alone,
-//! the last one's optional (rules 1, 2); a header row may come first (rule
-//! 3); a field may be enclosed in double quotes, and must be to hold the
+//! In CSV [RFC 4180 §2] a record ends at a line break, CR LF or LF alone,
+//! the last one's optional (rules 1, 2). A header row may come first (rule
+//! 3). A field may be enclosed in double quotes, and must be to hold the
 //! delimiter, a quote or a line break, a quote in it written twice (rules
 //! 5-7). A quote in a field not enclosed, or anything but the delimiter
-//! after a closing quote, is refused. Tab-separated text has no quoting: a
-//! field holds no tab and no line break.
+//! after a closing quote, is refused. Tab-separated text has no quoting,
+//! so a field holds no tab and no line break.
 //!
 //! A field written as the dialect's text for null, not enclosed in quotes,
-//! is null: by default an empty one, so `,,` is a null, and `,"",` the
-//! empty string. Text is UTF-8; a byte order mark beginning the input is
-//! passed over.
+//! is null. By default that is an empty one, so `,,` is a null, and `,"",`
+//! the empty string. Text is UTF-8. A byte order mark beginning the input
+//! is passed over.
 
 use std::io::{BufRead, Read};
 
@@ -28,7 +28,7 @@ mod cells;
 #[cfg(test)]
 mod tests;
 
-/// \[DESIGN\] The longest record read by default, in bytes: the protocol's
+/// \[DESIGN\] The longest record read by default, in bytes. It is the protocol's
 /// longest body (`turborel_protocol::MAX_BODY`), as a longer record could
 /// not be sent.
 pub const DEFAULT_MAX_RECORD: usize = 16 * 1024 * 1024;
@@ -61,14 +61,14 @@ pub struct Dialect {
 }
 
 impl Dialect {
-    /// [RFC 4180 §2] CSV: fields split at commas, enclosed in quotes as
-    /// they need; no header; an empty field null.
+    /// [RFC 4180 §2] CSV, with fields split at commas, enclosed in quotes
+    /// as they need, no header, and an empty field null.
     pub fn csv() -> Dialect {
         Dialect { delimiter: COMMA, quoted: true, header: false, null: String::new(), max_record: DEFAULT_MAX_RECORD }
     }
 
-    /// Tab-separated text: fields split at tabs, never quoted; no header;
-    /// an empty field null.
+    /// Tab-separated text, with fields split at tabs, never quoted, no
+    /// header, and an empty field null.
     pub fn tsv() -> Dialect {
         Dialect { delimiter: TAB, ..Dialect::csv() }.unquoted()
     }
@@ -123,8 +123,8 @@ impl Dialect {
     }
 }
 
-/// Where a scan of a CSV record is: so whether a line break ends it, or
-/// is in a quoted field.
+/// Where a scan of a CSV record is. It says whether a line break ends it,
+/// or is in a quoted field.
 #[derive(Debug, Clone, Copy)]
 enum Scan {
     /// At a field's beginning.
@@ -133,7 +133,7 @@ enum Scan {
     Plain,
     /// In a quoted field.
     Quoted,
-    /// After a quote in a quoted field: its end, or the first of two.
+    /// After a quote in a quoted field, its end or the first of two.
     QuoteInQuoted,
 }
 
@@ -171,7 +171,7 @@ impl Scan {
     }
 }
 
-/// A field as written: its text, and whether it was enclosed in quotes.
+/// A field as written, its text, and whether it was enclosed in quotes.
 struct Field {
     text: String,
     quoted: bool,
@@ -189,7 +189,7 @@ pub struct Delimited<R: BufRead> {
     records: u64,
     /// Whether a header is still to be read.
     header_pending: bool,
-    /// Whether anything has been read: a byte order mark begins only the
+    /// Whether anything has been read. A byte order mark begins only the
     /// first record.
     started: bool,
     /// Whether the input has ended, or cannot be read on.
@@ -203,7 +203,7 @@ impl<R: BufRead> Delimited<R> {
         Delimited { input, dialect, bytes: Vec::new(), lines: 0, records: 0, header_pending, started: false, done: false }
     }
 
-    /// The next record's fields, and the line it began on; none at the
+    /// The next record's fields, and the line it began on, none at the
     /// end of the input. `record` is its number, for an error.
     fn fields(&mut self, record: u64) -> Result<Option<(Vec<Field>, u64)>, SourceError> {
         let line = self.lines.saturating_add(1);
@@ -221,8 +221,8 @@ impl<R: BufRead> Delimited<R> {
         }
     }
 
-    /// Reads the next record's bytes, its line break taken off: false at
-    /// the end of the input.
+    /// Reads the next record's bytes, its line break taken off. It returns
+    /// false at the end of the input.
     fn raw(&mut self) -> Result<bool, String> {
         self.bytes.clear();
         let mut at = Scan::FieldStart;
@@ -303,8 +303,8 @@ fn split(bytes: &[u8], dialect: &Dialect) -> Result<Vec<Field>, String> {
     }
 }
 
-/// The bytes of a field not enclosed in quotes, to the next delimiter;
-/// `n` its index, for an error.
+/// The bytes of a field not enclosed in quotes, to the next delimiter.
+/// `n` is its index, for an error.
 fn plain(rest: &mut std::iter::Peekable<impl Iterator<Item = u8>>, delimiter: u8, n: usize) -> Result<Vec<u8>, String> {
     let mut written = Vec::new();
     while let Some(b) = rest.next_if(|b| *b != delimiter) {
@@ -317,8 +317,8 @@ fn plain(rest: &mut std::iter::Peekable<impl Iterator<Item = u8>>, delimiter: u8
 }
 
 /// The bytes of a field enclosed in quotes, its opening quote read, to its
-/// closing quote, a quote written twice in it one [RFC 4180 §2 rule 7];
-/// `n` its index, for an error.
+/// closing quote, a quote written twice in it one [RFC 4180 §2 rule 7].
+/// `n` is its index, for an error.
 fn enclosed(rest: &mut std::iter::Peekable<impl Iterator<Item = u8>>, n: usize) -> Result<Vec<u8>, String> {
     let mut written = Vec::new();
     loop {

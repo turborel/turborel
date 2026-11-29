@@ -1,19 +1,22 @@
-//! \[EXTENSION\] A node of a replica group (RULES.md D57): the server's
-//! part of replication, joining the replication crate's driver to the
-//! network. A database replicated is one whose node's settings say so
-//! (REPLICATION.REPLICA, the node's number among REPLICATION.MEMBERS):
-//! before it is opened, `prepare` gives it the group's log storage
-//! (`GroupLogs::in_files`), its journal in the directory's `log/`, over a
-//! driver of Viewstamped Replication joined to the transport of
-//! `replication/net.rs`; opened to follow (`Database::open_following`),
-//! `Prepared::start` joins the driver to it, runs the driver as the
-//! database's jobs `turborel-replica` and `turborel-replica-apply`
-//! (`DriverJob`, RULES.md D1425), has the transport
-//! listen and link to the other members, and registers
-//! INFORMATION_SCHEMA.REPLICAS (`replication/shown.rs`). What the
-//! consensus and the transport do is told as `Event::Replica`
-//! (`Telling`). The database serves as its replica does: as primary of a
-//! view, taking changes; as backup, reads alone (SQLCODE -917).
+//! \[EXTENSION\] A node of a replica group (RULES.md D57). This is the
+//! server's part of replication, which joins the replication crate's driver
+//! to the network. A database is replicated if its node's settings say so,
+//! by REPLICATION.REPLICA, the node's number among REPLICATION.MEMBERS.
+//!
+//! Before the database is opened, `prepare` gives it the group's log
+//! storage (`GroupLogs::in_files`), with its journal in the directory's
+//! `log/`. The storage is over a driver of Viewstamped Replication joined
+//! to the transport of `replication/net.rs`. Once the database is opened to
+//! follow (`Database::open_following`), `Prepared::start` joins the driver
+//! to it. It runs the driver as the database's jobs `turborel-replica` and
+//! `turborel-replica-apply` (`DriverJob`, RULES.md D1425). It has the
+//! transport listen and link to the other members, and registers
+//! INFORMATION_SCHEMA.REPLICAS (`replication/shown.rs`).
+//!
+//! What the consensus and the transport do is told as `Event::Replica`
+//! (`Telling`). The database serves as its replica does. As primary of a
+//! view it takes changes, and as backup it serves reads alone (SQLCODE
+//! -917).
 //!
 //! The node keeps REPLICATION.RETAIN_BYTES of the group's log
 //! (`Retention`), so a backup behind by less catches up from the log, and
@@ -38,7 +41,6 @@ use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::disk::io::OsFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{FileLogOptions, Log, Lsn};
-use turborel::threads::JobHandle;
 use turborel_replication::driver::Retention;
 use turborel_replication::driver::{Blocking, Inbox, Ticks, Watch};
 use turborel_replication::plugin::{Plugged, plugged};
@@ -57,8 +59,8 @@ fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
-/// \[EXTENSION\] A node prepared: its database given the group's log
-/// storage, to be opened to follow, then started.
+/// \[EXTENSION\] A node prepared. Its database is given the group's log
+/// storage, to be opened to follow and then started.
 pub struct Prepared {
     logs: Arc<GroupLogs>,
     transport: Arc<TcpTransport>,
@@ -69,12 +71,11 @@ pub struct Prepared {
     plugged: (Plugged, Arc<Inbox>),
 }
 
-/// \[EXTENSION\] A node started: its driver running as its database's
-/// job, its transport serving.
+/// \[EXTENSION\] A node started, its driver running as its database's
+/// jobs and its transport serving.
 pub struct Replication {
     driver: Arc<Driver>,
     transport: Arc<TcpTransport>,
-    job: JobHandle,
 }
 
 /// The group's log storage, shared with the node that made it.
@@ -95,9 +96,9 @@ impl LogStorage for Shared {
     }
 }
 
-/// What the driver tells, told as the database's events, and kept for
-/// REPLICAS. Called with the driver's lock held: it tells the sink, and
-/// calls nothing of the driver's.
+/// What the driver tells, told as the database's events and kept for
+/// REPLICAS. It is called with the driver's lock held, so it tells the sink
+/// and calls nothing of the driver's (R-ERR-4).
 struct Telling {
     db: Database,
     links: Arc<Links>,
@@ -120,7 +121,7 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::StateInstalled { position: at.0 } });
     }
 
-    /// The epoch, as the replica opens: the links show it; a
+    /// The epoch, as the replica opens, which the links show. A
     /// reconfiguration tells it as an event too.
     fn epoch(&self, epoch: u64, configuration: &Configuration) {
         self.links.reconfigured(epoch, configuration);
@@ -146,22 +147,22 @@ impl Watch for Telling {
     }
 }
 
-/// \[EXTENSION\] Whether `db`'s settings make it a replica:
+/// \[EXTENSION\] Whether `db`'s settings make it a replica, as
 /// REPLICATION.REPLICA is not 0.
 pub fn replicated(db: &Database) -> bool {
     settings::count(db, REPLICA) > 0
 }
 
 /// \[EXTENSION\] Whether a replica reads the setting `name` before its
-/// database is opened, though it is not read as the database opens: the
-/// files it presents to the other members, SERVER.TLS_CERTIFICATE and
-/// SERVER.TLS_KEY.
+/// database is opened, though it is not read as the database opens. These
+/// are the files it presents to the other members, SERVER.TLS_CERTIFICATE
+/// and SERVER.TLS_KEY.
 pub fn read_before_open(name: &str) -> bool {
     name.eq_ignore_ascii_case(TLS_CERTIFICATE) || name.eq_ignore_ascii_case(TLS_KEY)
 }
 
-/// The TLS of the links, as the settings say: none if REPLICATION.TLS is
-/// OFF.
+/// The TLS of the links, as the settings say. It is none if
+/// REPLICATION.TLS is OFF.
 fn security(db: &Database) -> Result<Option<Security>> {
     if settings::text(db, REPLICATION_TLS) == turborel::settings::OFF {
         return Ok(None);
@@ -182,17 +183,17 @@ fn security(db: &Database) -> Result<Option<Security>> {
 }
 
 /// \[EXTENSION\] Prepares `db` as the replica its settings name
-/// (`replicated`), before it is opened from its files in `dir`: its log
-/// storage the group's, a state transfer staged in `dir`'s `transfer/`;
-/// of a `new_group`, made normal at once if the database is created in
-/// `dir`, else made from its journal (`GroupLogs::in_files`). None if it
-/// is not replicated.
+/// (`replicated`), before it is opened from its files in `dir`. Its log
+/// storage becomes the group's, with a state transfer staged in `dir`'s
+/// `transfer/`. A replica of a `new_group` is made normal at once if the
+/// database is created in `dir`, and otherwise made from its journal
+/// (`GroupLogs::in_files`). It is none if `db` is not replicated.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong: the node no member, a member
-/// malformed, TLS's files not named; -915 if TLS's files cannot be
-/// taken; `Database::set_log_storage`'s.
+/// SQLCODE -910 if the settings are wrong, as the node is no member, a
+/// member is malformed, or TLS's files are not named. SQLCODE -915 if TLS's
+/// files cannot be taken. Otherwise as `Database::set_log_storage` fails.
 pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prepared>> {
     if !replicated(db) {
         return Ok(None);
@@ -209,7 +210,7 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
         Arc::new(TcpTransport::new((me, members.clone()), (listen, tick), security(db)?, (Arc::clone(&inbox), Arc::clone(&links)))?);
     transport.remember();
     // A new group's replica is made normal in view 0 (`Vr::new`) as its
-    // database is created; any other is made from its journal, recovering
+    // database is created. Any other is made from its journal, and recovers
     // from the group if that holds nothing.
     let make: Make = Arc::new(|of, replica, recovered| {
         let consensus: Box<dyn turborel_replication::Consensus> = match recovered {
@@ -240,9 +241,9 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
     Ok(Some(Prepared { logs, transport, links, tick, plugged: (plugs, inbox) }))
 }
 
-/// \[EXTENSION\] The transport and state transfer of a node: its host
-/// plug-ins' where they serve them (RULES.md D270), else TCP and the
-/// differences of pages.
+/// \[EXTENSION\] The transport and state transfer of a node. They are its
+/// host plug-ins' where those serve them (RULES.md D270), and otherwise TCP
+/// and the differences of pages.
 fn parts_of(plugs: &Plugged, tcp: &Arc<TcpTransport>, dir: &Path) -> (Arc<dyn turborel_replication::Transport>, Arc<dyn StateTransfer>) {
     let sending: Arc<dyn turborel_replication::Transport> = match &plugs.transport {
         Some(plugin) => Arc::<turborel_replication::plugin::PluginTransport>::clone(plugin),
@@ -257,14 +258,15 @@ fn parts_of(plugs: &Plugged, tcp: &Arc<TcpTransport>, dir: &Path) -> (Arc<dyn tu
 
 impl Prepared {
     /// \[EXTENSION\] Starts the node, its database opened to follow and
-    /// holding the log through `holds` (`Database::open_following`): the
-    /// driver joined to it and run as its job, the transport serving on
-    /// `runtime`, REPLICAS registered.
+    /// holding the log through `holds` (`Database::open_following`). The
+    /// driver is joined to it and run as its jobs, the transport serves on
+    /// `runtime`, and REPLICAS is registered.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database was not opened; -915 if the transport
-    /// cannot listen; the driver's, the job's, the table's.
+    /// SQLCODE -910 if the database was not opened, and -915 if the
+    /// transport cannot listen. Otherwise as the driver, the job or the
+    /// table fails.
     pub fn start(self, db: &Database, runtime: &Handle, holds: Lsn) -> Result<Replication> {
         let driver = self.logs.driver().ok_or_else(|| refused("the database was not opened from its files"))?;
         let (plugs, inbox) = &self.plugged;
@@ -291,7 +293,7 @@ impl Prepared {
         self.transport.serve(runtime, db, db.job_asker(job))?;
         db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);
-        Ok(Replication { driver, transport: self.transport, job })
+        Ok(Replication { driver, transport: self.transport })
     }
 }
 
@@ -301,29 +303,20 @@ impl Replication {
         &self.driver
     }
 
-    /// \[EXTENSION\] Its job.
-    pub fn job(&self) -> JobHandle {
-        self.job
-    }
-
-    /// \[EXTENSION\] Where its transport listens.
-    pub fn listen(&self) -> &str {
-        self.transport.listen()
-    }
-
     /// \[EXTENSION\] Its transport.
     pub fn transport(&self) -> &Arc<TcpTransport> {
         &self.transport
     }
 
-    /// \[EXTENSION\] Stops the node, before `db`, its database, closes:
-    /// its transport ended, its driver halted, and the database deposed,
-    /// so it serves no more and closes as a replica's does, logging
-    /// nothing (`Database::close`). The driver's turn in flight on its
-    /// job's thread is waited for first (`Driver::settle`, RULES.md
-    /// D1225): a promotion, a replay or an opening again it ends after
-    /// the database was deposed would leave it serving or following, and
-    /// its close would then ask the halted log for a checkpoint and fail.
+    /// \[EXTENSION\] Stops the node before `db`, its database, closes. Its
+    /// transport is ended, its driver halted, and the database deposed, so
+    /// it serves no more and closes as a replica's does, logging nothing
+    /// (`Database::close`). The database's work in flight on the driver's
+    /// `turborel-replica-apply` job is waited for first (`Driver::settle`,
+    /// RULES.md D1225, D1425). A promotion, a replay or an opening again
+    /// that ended after the database was deposed would leave it serving or
+    /// following. Its close would then ask the halted log for a checkpoint
+    /// and fail.
     ///
     /// # Errors
     ///
@@ -335,8 +328,8 @@ impl Replication {
     }
 }
 
-/// `configuration` as REPLICATION.MEMBERS names it: `number=host:port`,
-/// by commas.
+/// `configuration` as REPLICATION.MEMBERS names it, `number=host:port`
+/// separated by commas.
 fn members_text(configuration: &[Member]) -> String {
     configuration.iter().map(|m| format!("{}={}", m.id.0, m.address)).collect::<Vec<_>>().join(",")
 }

@@ -1,5 +1,5 @@
-//! The built-in feature-hashing models: determinism, shape, norm, and
-//! that shared words make vectors near.
+//! The built-in feature-hashing models. The tests cover determinism,
+//! shape and norm, and that shared words make vectors near.
 
 use super::*;
 use crate::vector::Vector;

@@ -1,19 +1,13 @@
 //! Topology-networks through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §12]: a network made by ST_InitTopoNet, edited by its procedures and
+//! §12]. A network made by ST_InitTopoNet, edited by its procedures and
 //! functions, checked by its table functions, in a transaction and through
 //! recovery (RULES.md D125).
 
 use turborel::db::{Database, OpenOptions, Session};
 use turborel::error::Code;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, failed, rows};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// The SQLSTATE statement `sql` fails with in `s`.
 fn state(s: &Session, sql: &str) -> String {
@@ -25,7 +19,7 @@ fn read_state(s: &Session, sql: &str) -> String {
     failed(s, sql).sqlstate().as_str().to_owned()
 }
 
-/// The value of function call `call` in `s`, as text: invoked where a
+/// The value of function call `call` in `s`, as text, invoked where a
 /// function that possibly modifies SQL-data may be, a row of an INSERT.
 fn invoked(s: &Session, call: impl AsRef<str>) -> String {
     let call = call.as_ref();
@@ -64,7 +58,7 @@ fn corner(a: &Session) {
     assert_eq!(invoked(a, format!("ST_ADDLINK('N', 2, 3, {})", curve("10 0, 10 10"))), "2");
 }
 
-/// The links of network N as text: identifier, start, end and curve.
+/// The links of network N as text, each its identifier, start, end and curve.
 fn links(a: &Session) -> Vec<String> {
     rows(a, "SELECT LINK_ID, START_NODE, END_NODE, ST_ASTEXT(GEOMETRY) FROM \"N\".ST_LINK ORDER BY LINK_ID").unwrap()
 }
@@ -176,7 +170,7 @@ fn nodes_and_links_are_moved_changed_and_removed() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3, §22] the
 /// exceptions the routines raise through SQL, each in its Description's
-/// order: a null argument, a name no network has, a node or link that is
+/// order. They are a null argument, a name no network has, a node or link that is
 /// not there, a link of the wrong kind, a point off a link, links that do
 /// not meet or meet others, an empty network, mixed systems.
 #[test]
@@ -241,7 +235,7 @@ fn privileges_of_a_network() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.16] a
-/// collection made a network: each curve a link between nodes at its
+/// collection made a network. Each curve is a link between nodes at its
 /// ends, shared where ends meet, each point a node, crossings not noded;
 /// a network not empty, or not there, is refused.
 #[test]
@@ -271,7 +265,7 @@ fn a_network_is_made_of_a_collection() {
     assert_eq!(state(&a, &format!("CALL ST_SPATNETFROMGEOM('V', {g})")), "2FF48");
 }
 
-/// A topology `T` of §11.1 made by hand, of A: its views ST_NODE and
+/// A topology `T` of §11.1 made by hand, of A, with its views ST_NODE and
 /// ST_EDGE over tables of two nodes and one edge between them.
 fn topology(db: &Database, a: &Session) {
     a.commit().unwrap();
@@ -289,7 +283,7 @@ fn topology(db: &Database, a: &Session) {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.14, §12.3.15]
 /// a topology's nodes and edges made a network's nodes and links, of the
-/// same identifiers: with no geometry in a logical network, with theirs in
+/// same identifiers, with no geometry in a logical network, with theirs in
 /// a spatial one; the checks of what is not there, or not empty.
 #[test]
 fn networks_are_made_of_a_topology() {
@@ -322,7 +316,7 @@ fn networks_are_made_of_a_topology() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.18 Description
 /// 2d ii 4 to 6] rows written by the schema's owner past the routines are
-/// found: a curve whose ends are not its nodes', and geometries of two
+/// found, a curve whose ends are not its nodes', and geometries of two
 /// systems.
 #[test]
 fn a_spatial_check_finds_mismatches() {
@@ -382,4 +376,35 @@ fn the_longest_network_name() {
     assert_eq!(rows(&a, sizing).unwrap(), ["128"]);
     a.run(&format!("CALL ST_INITTOPONET('{}')", "M".repeat(128))).unwrap();
     assert_eq!(state(&a, &format!("CALL ST_INITTOPONET('{}')", "M".repeat(129))), "22001");
+}
+
+/// The message of the error of statement `sql` in `s`, which begins
+/// with the rule it cites.
+fn cited(s: &Session, sql: &str) -> String {
+    s.run(sql).unwrap_err().msg
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7
+/// Description 2c i] ST_InitTopoNet refuses a name no schema may have
+/// under the item that creates the schema, as its 2b is of a schema that
+/// exists. Regression test: it cited 2b.
+#[test]
+fn an_invalid_name_to_init_cites_the_schema_it_creates() {
+    let db = database();
+    let a = network(&db);
+    assert_eq!(state(&a, "CALL ST_INITTOPONET('')"), "2FF64");
+    assert!(cited(&a, "CALL ST_INITTOPONET('')").contains("§12.3.7 Description 2c i]"));
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.1, §12.3.17
+/// Description 2b] a name that is no network's is refused under the
+/// clause of the routine called. Regression test: every routine cited
+/// §12.3 alone.
+#[test]
+fn no_network_cites_the_routine_called() {
+    let db = database();
+    let a = network(&db);
+    assert!(cited(&a, "INSERT INTO R VALUES (ST_ADDISONETNODE('NOWHERE', ST_POINT(5, 5)))").contains("§12.3.1 Description 2b]"));
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").msg;
+    assert!(validate.contains("§12.3.17 Description 2b]"));
 }

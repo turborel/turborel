@@ -1,13 +1,13 @@
-//! \[EXTENSION\] Declared local temporary tables [ISO/IEC 9075:1992 §13.11]:
-//! a session's own, named MODULE.T, in no schema of the catalog.
+//! \[EXTENSION\] Declared local temporary tables [ISO/IEC 9075:1992 §13.11].
+//! They are a session's own, named MODULE.T, in no schema of the catalog.
 //!
-//! A session is a module, so the definitions its statements see hold its
+//! A session is a module. So the definitions its statements see hold its
 //! declared tables in a schema MODULE of their own, owned by the session's
-//! authorization identifier, which holds every privilege on them [GR3];
-//! each has an instance, as every temporary table does
+//! authorization identifier, which holds every privilege on them \[GR3\].
+//! Each has an instance, as every temporary table does
 //! (`db/temporary.rs`). No other session sees them, the log keeps nothing
-//! of them, and they go with the session [GR4]. They are in no view of the
-//! Information Schema [GR5] (`State::without_declared`).
+//! of them, and they go with the session \[GR4\]. They are in no view of
+//! the Information Schema \[GR5\] (`State::without_declared`).
 
 use std::slice;
 use std::sync::{Arc, Weak};
@@ -15,7 +15,7 @@ use std::sync::{Arc, Weak};
 use super::constraints::Within;
 use super::schema::constraint_index_name;
 use super::{Completion, Session, State, rule};
-use crate::ast::{PrivilegeDefinition, RevokeStatement, SchemaStatement, TableDefinition};
+use crate::ast::{PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaStatement, TableDefinition};
 use crate::catalog::{Catalog, IndexDesc, QualifiedName, TableDesc, TemporaryKind, module_of_schema};
 use crate::error::{At, Result};
 use crate::lexer::kw;
@@ -23,26 +23,26 @@ use crate::sync::lock_builtin;
 
 impl Session {
     /// [ISO/IEC 9075:1992 §13.11] DECLARE LOCAL TEMPORARY TABLE `t`, on the
-    /// definitions `st`: declared for the rest of the session.
+    /// definitions `st`. The table is declared for the rest of the session.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the session declared a table of its name already
-    /// [SR1], or for a rule its definition breaks [§11.3–§11.9]; -104 for a
-    /// privilege it lacks.
+    /// \[SR1\], or for a rule its definition breaks \[§11.3 to §11.9\].
+    /// SQLCODE -104 for a privilege it lacks.
     pub(super) fn declare_table(&self, st: &Arc<State>, t: &TableDefinition) -> Result<Completion> {
         let qn = QualifiedName { auth: kw::MODULE.to_owned(), ident: t.name.ident.clone() };
         if st.catalog.table(&qn).is_some() {
             return Err(rule(format!("[ISO/IEC 9075:1992 §13.11 SR1] {qn} is declared already")));
         }
         let mut next = State::clone(st);
-        // [§5.4 SR6, SR8b] Its names without a schema's are of the session's
-        // default schema; MODULE.T names a declared table.
+        // [§5.4 SR6, SR8b] Its names without a schema are of the session's
+        // default schema. MODULE.T names a declared table.
         let names = self.default_schema();
         let zone = self.now.get().zone;
         let (mut desc, pending) = next.describe_table((kw::MODULE, &self.auth(), &names, zone, Within::Declared), t, &[], &[])?;
-        // [DESIGN] RULES.md D63: of an identity column, a generator of an
-        // epoch no record replays, as none replays the table.
+        // [DESIGN] RULES.md D63. An identity column gets a generator of an
+        // epoch no record replays, as no record replays the table.
         next.give_epochs(&mut desc, &mut super::sequences::Epochs::fresh())?;
         let mut staged = next.catalog.duplicate();
         in_module(&mut *staged, &self.auth(), vec![desc.clone()]);
@@ -55,13 +55,13 @@ impl Session {
         Ok(Completion::Success)
     }
 
-    /// The rules of a declared table `statement` would break, checked on
-    /// `st`, the definitions with the session's declared tables, before it
-    /// is made on the published ones, which have none: no privilege is
-    /// granted or revoked on one [ISO/IEC 9075:1992 §10.3 SR1], no view
-    /// names one [§11.19 SR5], and a table refers to one only as SQL-92
-    /// lets it [§11.8 SR4, §11.9 SR3]. `object` is what it is of, its names
-    /// of schema `schema`.
+    /// Checks the rules about declared tables that `statement` could break.
+    /// They are checked on `st`, the definitions with the session's
+    /// declared tables, before it is made on the published ones, which have
+    /// none. No privilege is granted or revoked on one [ISO/IEC 9075:1992
+    /// §10.3 SR1], no view names one \[§11.19 SR5\], and a table refers to
+    /// one only as SQL-92 lets it \[§11.8 SR4, §11.9 SR3\]. `object` is what
+    /// it is of, its names of schema `schema`.
     ///
     /// # Errors
     ///
@@ -72,11 +72,14 @@ impl Session {
             return Ok(());
         }
         match statement {
-            SchemaStatement::Grant(PrivilegeDefinition { table, .. }) | SchemaStatement::Revoke(RevokeStatement { table, .. }) => {
+            // Of a table or view alone: a domain's, a character set's and the
+            // rest name no table.
+            SchemaStatement::Grant(PrivilegeDefinition { table, object: PrivilegeObject::Table, .. })
+            | SchemaStatement::Revoke(RevokeStatement { table, object: PrivilegeObject::Table, .. }) => {
                 st.object(object).map(|_| ()).or_at(table.at)
             }
             SchemaStatement::View(v) => st.describe_view((&object.auth, schema), v).map(|_| ()).or_at(v.name.at),
-            // [§11.8 SR4, §11.9 SR3] which tables its constraints refer to.
+            // [§11.8 SR4, §11.9 SR3] Which tables its constraints refer to.
             SchemaStatement::Table(t) => State::clone(st).table_described((schema, self.now.get().zone), t, None).map(|_| ()),
             SchemaStatement::Domain(_)
             | SchemaStatement::Assertion(_)
@@ -103,14 +106,17 @@ impl Session {
             | SchemaStatement::XmlSchema(_)
             | SchemaStatement::XQueryModule(_)
             | SchemaStatement::AlterXQueryModule(_)
+            | SchemaStatement::Grant(_)
+            | SchemaStatement::Revoke(_)
             | SchemaStatement::Role(_) => Ok(()),
         }
     }
 
     /// `st`, with the session's declared local temporary tables in its
-    /// schema MODULE: the catalog made with them the call before, if made
-    /// of the same catalog for the same authorization identifier, so a
-    /// plan kept by the catalog's identity holds (RULES.md D45).
+    /// schema MODULE. The catalog made with them the call before is reused
+    /// if it was made of the same catalog for the same authorization
+    /// identifier, so a plan kept by the catalog's identity holds (RULES.md
+    /// D45).
     pub(super) fn with_declared(&self, st: Arc<State>) -> Arc<State> {
         let mut declared = lock_builtin(&self.temporaries.declared);
         if declared.tables.is_empty() {
@@ -143,9 +149,9 @@ pub(super) struct Declared {
     made: Option<Made>,
 }
 
-/// A catalog made with a session's declared tables (`with_declared`): of
-/// the catalog `under` (whose allocation the `Weak` keeps, so no other
-/// catalog takes its address), its schema MODULE owned by `auth`.
+/// A catalog made with a session's declared tables (`with_declared`). It is
+/// made of the catalog `under`, whose allocation the `Weak` keeps so no
+/// other catalog takes its address, with its schema MODULE owned by `auth`.
 struct Made {
     under: Weak<dyn Catalog>,
     auth: String,
@@ -186,7 +192,7 @@ impl State {
     /// These definitions without the declared local temporary tables, the
     /// session's and those of SQL-server modules, as the Information Schema
     /// shows them [ISO/IEC 9075:1992 §13.11 GR5; ISO/IEC 9075-4:2006 draft
-    /// §12.8]; none if they have none.
+    /// §12.8]. It is `None` if they have none.
     pub(crate) fn without_declared(&self) -> Option<State> {
         if !self.catalog.temporary_tables().iter().any(|t| t.temporary.is_some_and(|t| t.kind == TemporaryKind::Declared)) {
             return None;

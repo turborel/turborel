@@ -1,5 +1,5 @@
-//! `\e`: the statement begun, or a file, edited in the editor the
-//! environment names, then read as if typed (RULES.md D210).
+//! `\e` edits the statement begun, or a file, in the editor the
+//! environment names, then reads it as if typed (RULES.md D210).
 
 use turborel::db::Database;
 use turborel_cli::Outcome;
@@ -14,21 +14,20 @@ fn served() -> (Database, Running) {
     (db, server)
 }
 
-/// Runs `text` as a script, `editor` the editor TURBOREL_EDITOR names:
-/// this program itself, given `args`: `admin --help` prints its usage and
-/// succeeds, leaving the file as it was,
-/// on any platform.
+/// Runs `text` as a script, the editor TURBOREL_EDITOR names being this
+/// program itself, given `args`. Given `admin --help`, it prints its usage
+/// and succeeds, leaving the file as it was, on any platform.
 fn edited(server: &Running, args: &str, text: &str) -> Script {
     let editor = format!("{} {args}", env!("CARGO_BIN_EXE_turborel"));
     let seat = Seat { environment: vec![("TURBOREL_EDITOR", editor)], ..Seat::default() };
     session(server, &["-t", "-A"], text, false, seat)
 }
 
-/// Verifies: [DESIGN] RULES.md D210: `\e` writes the statement begun to a
+/// Verifies: [DESIGN] RULES.md D210. `\e` writes the statement begun to a
 /// file of the client's own, runs the editor on it, and reads back what
 /// the editor left as if typed, its statements run and the rest the
-/// statement begun; with none begun, the last statement run; `\e FILE`
-/// edits FILE and runs it. An editor that fails leaves nothing run, and
+/// statement begun. With none begun, it edits the last statement run.
+/// `\e FILE` edits FILE and runs it. An editor that fails leaves nothing run, and
 /// says how it ended.
 #[test]
 fn the_statement_begun_or_a_file_is_edited_and_run() {

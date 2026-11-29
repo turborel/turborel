@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §11.52] `<attribute definition>`: an attribute's
-//! descriptor, of CREATE TYPE and of ALTER TYPE ADD ATTRIBUTE, with its
-//! observer and mutator [GR5, GR6].
+//! [ISO/IEC 9075-2:2023 §11.52] `<attribute definition>`. It makes an
+//! attribute's descriptor, of CREATE TYPE and of ALTER TYPE ADD ATTRIBUTE,
+//! with its observer and mutator [GR5, GR6].
 
 use super::super::defaults::default_of;
 use super::super::{State, rule};
@@ -11,7 +11,7 @@ use crate::error::{At, Result};
 use crate::value::DataType;
 use crate::value::types::{MAX_TYPE_NESTING, StructuredType, UdtName};
 
-/// The type an attribute is defined in: its name and its proper
+/// The type an attribute is defined in, as its name and its proper
 /// supertypes, the nearest first.
 pub(super) type Owning<'a> = (&'a QualifiedName, &'a [UdtName]);
 
@@ -47,7 +47,7 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.52 GR4] The descriptor of the attribute
     /// `def` of the type `owning`.
     fn attribute_described(&self, owning: Owning<'_>, def: &AttributeDefinition) -> Result<AttributeDesc> {
-        let (qn, supertypes) = owning;
+        let (qn, _) = owning;
         let data_type = self.attribute_type(owning, &def.data_type)?;
         if self.based_deep(&data_type, owning, 0) {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.52 SR5] attribute {} is of a type based on type {qn}", def.name)));
@@ -72,7 +72,6 @@ impl State {
             Ok(RoutineDesc { name: def.name.clone(), specific, execute: Vec::new(), stamps: Stamps::at(self.stamp) })
         };
         let (observer, mutator) = (routine(OBSERVER_SUFFIX)?, routine(MUTATOR_SUFFIX)?);
-        let _ = supertypes;
         Ok(AttributeDesc {
             name: def.name.clone(),
             data_type,
@@ -85,9 +84,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.52 SR3, §6.1 SR44] The declared type `t`
-    /// writes, as the owner of the schema of `owning` names it: REF of the
-    /// type itself the type, with no scope (Feature S026), as no typed
-    /// table of it is there yet.
+    /// writes, as the owner of the schema of `owning` names it. REF of the
+    /// type itself is that reference type, with no scope (Feature S026), as
+    /// no typed table of it is there yet.
     fn attribute_type(&self, (qn, supertypes): Owning<'_>, t: &TypeName) -> Result<DataType> {
         if let TypeName::Reference(referenced, scope) = t
             && qualify(referenced, &qn.auth) == *qn
@@ -113,9 +112,9 @@ impl State {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.2] Whether `t` is based on the type
-    /// `owning`: on it or a type of its subtype family above it, or holds
-    /// a structured type an attribute of which is so based, at most
+    /// [ISO/IEC 9075-2:2023 §4.2.4] Whether `t` is based on the type
+    /// `owning`. It is if it is based on it or on one of its supertypes, or
+    /// holds a structured type an attribute of which is so based, at most
     /// `MAX_TYPE_NESTING` attributes deep.
     pub(super) fn based_deep(&self, t: &DataType, owning: Owning<'_>, depth: usize) -> bool {
         let (qn, supertypes) = owning;
@@ -138,7 +137,7 @@ impl State {
 }
 
 /// The structured types `t` holds, not through a reference type, which
-/// is based on nothing [§4.2]; types nest at most `MAX_TYPE_NESTING` deep.
+/// is based on nothing [§4.2.4]. Types nest at most `MAX_TYPE_NESTING` deep.
 fn structured_in(t: &DataType, into: &mut Vec<StructuredType>, depth: usize) {
     if depth > MAX_TYPE_NESTING {
         return;
@@ -172,7 +171,7 @@ fn structured_in(t: &DataType, into: &mut Vec<StructuredType>, depth: usize) {
 
 /// [ISO/IEC 9075-2:2023 §11.52 SR5] Whether the type `t` writes names the
 /// type `owning`, or one of its supertypes, as itself, an element or a
-/// field: not as a reference type's referenced type.
+/// field. A reference type's referenced type does not count.
 fn names_type(t: &TypeName, (qn, supertypes): Owning<'_>, depth: usize) -> bool {
     if depth > MAX_TYPE_NESTING {
         return false;

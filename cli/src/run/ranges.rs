@@ -1,22 +1,20 @@
-//! \[DESIGN\] A file to import split for `--jobs` (RULES.md D1148): into
-//! contiguous ranges of bytes, about equal, each beginning just after a
-//! line break, the first at the file's first record, so each job imports
-//! a run of whole records of its own, and the jobs' records together are
-//! the file's, each once. A header, if the file has one, is kept apart,
-//! for each job to read first.
+//! \[DESIGN\] A file to import split for `--jobs` (RULES.md D1148). It is
+//! split into contiguous ranges of bytes, about equal. Each begins just
+//! after a line break, the first at the file's first record. So each job
+//! imports a run of whole records of its own, and the jobs' records
+//! together are the file's, each once. A header, if the file has one, is
+//! kept apart, for each job to read first.
 //!
 //! Splitting reads only the header and, from each place a range is to
-//! begin, up to the next line break: the jobs begin at once, and the file
-//! is read in their ranges side by side. Of CSV, a range that would begin
-//! within a quoted field, after a line break the field holds, is found
-//! before any row is committed, by the quotes of each range, counted side
-//! by side and beside the jobs (`jobs.rs`): a range begins within a quoted
-//! field just when the quotes before it are odd in number. That import
-//! fails, as a record split
-//! between two jobs cannot be read whole by either: one job reads the
-//! file whole. The lines and records before a range are counted only
-//! when a record of a job is told, so it is told by its place in the
-//! file, not in its range.
+//! begin, up to the next line break. So the jobs begin at once, and the
+//! file is read in their ranges side by side. In CSV a range may begin
+//! within a quoted field that holds a line break. That is so just when the
+//! quotes before it are odd in number. The quotes of each range are
+//! counted beside the jobs (`jobs.rs`), so it is found before any row is
+//! committed. That import fails, because neither job can read the split
+//! record whole. To import such a file, one job reads it whole. The lines
+//! and records before a range are counted only when a record of a job is
+//! told, so it is told by its place in the file, not in its range.
 
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -24,8 +22,8 @@ use std::io::{self, Read, Seek, SeekFrom};
 const LF: u8 = b'\n';
 /// [RFC 4180 §2 rules 5-7] What encloses a field.
 const QUOTE: u8 = b'"';
-/// \[DESIGN\] The bytes read at a time: a few pages, so the read costs
-/// little beside the bytes looked at.
+/// \[DESIGN\] The bytes read at a time. It is a few pages, so the read
+/// costs little beside the bytes looked at.
 const CHUNK: usize = 64 * 1024;
 
 /// A range of a file one job imports.
@@ -49,7 +47,7 @@ pub struct Before {
 /// A file split for its jobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Split {
-    /// The header's bytes, its line break too; none without one.
+    /// The header's bytes, its line break too, or none without one.
     pub header: Vec<u8>,
     /// How many lines the header has.
     pub header_lines: u64,
@@ -79,13 +77,13 @@ struct Scan {
     /// Whether it is within a quoted field.
     quoted: bool,
     lines: u64,
-    /// The line breaks outside quoted fields: each ends a record.
+    /// The line breaks outside quoted fields, each the end of a record.
     records: u64,
 }
 
 impl Scan {
     /// Reads `bytes` through the first line break outside a quoted field
-    /// if `first`: where it stopped, or none if it read them all.
+    /// if `first`. It returns where it stopped, or none if it read them all.
     fn read(&mut self, bytes: &[u8], first: bool) -> Option<usize> {
         for (n, &b) in bytes.iter().enumerate() {
             if self.quotes && b == QUOTE {
@@ -105,7 +103,7 @@ impl Scan {
 }
 
 /// The header of `input`, read from its start, quotes counted if
-/// `quoted`: its bytes, its line break too, and its lines.
+/// `quoted`. It gives its bytes, its line break too, and its lines.
 fn header<R: Read>(input: &mut R, quoted: bool) -> io::Result<(Vec<u8>, u64)> {
     let (mut buffer, mut scan, mut header) = (vec![0; CHUNK], Scan { quotes: quoted, ..Scan::default() }, Vec::new());
     loop {
@@ -119,8 +117,8 @@ fn header<R: Read>(input: &mut R, quoted: bool) -> io::Result<(Vec<u8>, u64)> {
     }
 }
 
-/// Where the first line to begin at or after `from` of `input` begins:
-/// just after the first line break there; none if there is none.
+/// Where the first line to begin at or after `from` of `input` begins. It
+/// is just after the first line break there, or none if there is none.
 fn line_start<R: Read + Seek>(input: &mut R, from: u64) -> io::Result<Option<u64>> {
     input.seek(SeekFrom::Start(from))?;
     let (mut buffer, mut at) = (vec![0; CHUNK], from);
@@ -148,7 +146,7 @@ fn target(first: u64, len: u64, (k, jobs): (usize, usize)) -> u64 {
 }
 
 /// `input`, a file of `len` bytes written as `written` says, split into
-/// at most `jobs` ranges: none empty, the first beginning after the
+/// at most `jobs` ranges. None is empty, the first beginning after the
 /// header, each other just after a line break, together the file's
 /// records each once. Whether a range begins within a quoted field is
 /// not looked at here (`straddles`).
@@ -197,9 +195,9 @@ pub fn quotes<R: Read + Seek>(input: &mut R, range: Range) -> io::Result<u64> {
     }
 }
 
-/// \[DESIGN\] How many quotes `bytes` holds: counted a block of at most
-/// `u8::MAX` bytes at a time into a byte, which cannot overflow, so the
-/// count runs many bytes to an instruction.
+/// \[DESIGN\] How many quotes `bytes` holds. They are counted a block of
+/// at most `u8::MAX` bytes at a time into a byte, which cannot overflow,
+/// so the count runs many bytes to an instruction.
 fn quotes_in(bytes: &[u8]) -> u64 {
     let block = usize::from(u8::MAX);
     bytes.chunks(block).fold(0_u64, |sum, part| {
@@ -210,7 +208,7 @@ fn quotes_in(bytes: &[u8]) -> u64 {
 
 /// [RFC 4180 §2 rules 5-7] Whether a range after the first begins within
 /// a quoted field, of the ranges' counts of `quotes`, in their order, the
-/// header's quotes even: whether those before one are odd in number.
+/// header's quotes even. It is whether those before one are odd in number.
 pub fn straddles(quotes: &[u64]) -> bool {
     let mut odd = false;
     quotes.split_last().is_some_and(|(_, before)| {

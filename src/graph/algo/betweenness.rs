@@ -1,11 +1,11 @@
 //! \[EXTENSION\] BETWEENNESS (the graph standard's §18,
-//! `GRAPH_ALGO.BETWEENNESS(g [, sample])`): each vertex's betweenness
-//! centrality along directed shortest paths of edges, the sum over the
-//! ordered pairs of other vertices of the share of their shortest paths
-//! that pass through it, by Brandes' algorithm ("A faster algorithm for
-//! betweenness centrality", J. Math. Sociol. 25, 2001): a search from
-//! each source counts its shortest paths to each vertex, then gives each
-//! vertex, in the order of distance from the farthest, its dependency.
+//! `GRAPH_ALGO.BETWEENNESS(g [, sample])`) gives each vertex's betweenness
+//! centrality along directed shortest paths of edges, by Brandes'
+//! algorithm ("A faster algorithm for betweenness centrality", J. Math.
+//! Sociol. 25, 2001). It is the sum over the ordered pairs of other
+//! vertices of the share of their shortest paths that pass through it.
+//! A search from each source counts its shortest paths to each vertex.
+//! It then gives each vertex its dependency, the farthest vertices first.
 //!
 //! Of a sample of k sources, chosen by a seeded sequence (`random.rs`),
 //! the sums are of those sources alone, scaled by n/k, the estimate of
@@ -21,12 +21,12 @@ use super::parallel::folded;
 use super::random::Random;
 use crate::error::Result;
 
-/// \[DESIGN\] The sources of a morsel: each morsel holds a vector of a
-/// float for each vertex, so they are few, yet enough to share out.
+/// \[DESIGN\] The sources of a morsel. Each morsel holds a vector of a
+/// float for each vertex, so morsels are few, yet enough to share out.
 const SOURCES: usize = 64;
 
-/// The arrays a search holds for each vertex: distances, path counts,
-/// dependencies, the order reached and the morsel's sums.
+/// The arrays a search holds for each vertex. They are the distances,
+/// path counts, dependencies, the order reached and the morsel's sums.
 const ARRAYS: usize = 5;
 
 /// A vertex the search has not reached.
@@ -81,8 +81,8 @@ pub fn betweenness<C: Cancel>(g: &Graph<'_>, p: &Betweenness, control: &Control<
     Ok(sums)
 }
 
-/// One morsel's searches: their arrays, kept between sources and reset
-/// where a search reached, and the morsel's sums.
+/// One morsel's searches. Their arrays are kept between sources and
+/// reset where a search reached. The morsel's sums are kept here too.
 struct Search {
     distance: Vec<u32>,
     paths: Vec<f64>,
@@ -122,7 +122,7 @@ impl Search {
     }
 
     /// Gives each predecessor of `w` on its shortest paths its share of
-    /// `w`'s dependency: `w`'s.
+    /// `w`'s dependency, and returns that dependency.
     fn depend(&mut self, g: &Graph<'_>, w: Vertex) -> f64 {
         let (dw, pw, xw) = (get(&self.distance, w), fget(&self.paths, w), fget(&self.dependency, w));
         for &v in g.ins(w).iter().filter(|&&v| get(&self.distance, v).saturating_add(1) == dw) {
@@ -131,8 +131,8 @@ impl Search {
         xw
     }
 
-    /// The breadth-first search from `s`: each vertex's distance and
-    /// number of shortest paths, and the order they were reached in.
+    /// The breadth-first search from `s`. It sets each vertex's distance
+    /// and number of shortest paths, and the order they were reached in.
     fn reach(&mut self, g: &Graph<'_>, s: Vertex) {
         set(&mut self.distance, s, 0);
         fset(&mut self.paths, s, 1.0_f64);

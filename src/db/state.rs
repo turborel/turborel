@@ -1,6 +1,6 @@
-//! \[DESIGN\] The database state: how it is built, from the built-in engines,
-//! methods and rules and any tables a catalog already holds, and the lookups
-//! that rely on the invariant documented on `State`.
+//! \[DESIGN\] The database state. This is how it is built, from the built-in
+//! engines, methods and rules and any tables a catalog already holds, and
+//! the lookups that rely on the invariant documented on `State`.
 
 use crate::memory::{DEFAULT_BUDGET, MemoryBudget};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -41,9 +41,10 @@ use crate::txn::{Beginning, LockWait, Origin, Policy, Reading, TableLock, Transa
 use crate::value::collation::Collation;
 use crate::value::types::TypeRegistry;
 
-/// \[DESIGN\] A snapshot of the database's definitions: its catalog, the
-/// handles to every table's storage and every index, and the registered
-/// engines, methods, functions, rules and cost model (RULES.md D27).
+/// \[DESIGN\] A snapshot of the database's definitions. It holds its
+/// catalog, the handles to every table's storage and every index, and the
+/// registered engines, methods, functions, rules and cost model (RULES.md
+/// D27).
 ///
 /// A snapshot is never changed once published. A statement takes the current
 /// one (`Database::snapshot`) and keeps it to the end, so it sees one set of
@@ -54,12 +55,13 @@ use crate::value::types::TypeRegistry;
 /// handles, each table's lock, and the transaction counter are shared by
 /// every snapshot and guard themselves.
 ///
-/// Invariant: every table in `catalog` has its entries in `storage` and
-/// `locks`, and every index its entry in `indexes`. `schema`, `create_index` and `with_catalog`
-/// keep it, and `storage_of` and `index_of` rely on it.
+/// Its invariant is that every table in `catalog` has its entries in
+/// `storage` and `locks`, and every index its entry in `indexes`.
+/// `schema`, `create_index` and `attach_catalog_objects` keep it, and
+/// `storage_of` and `index_of` rely on it.
 #[derive(Clone)]
 pub struct State {
-    /// Counts the snapshots published: each change of definitions adds one.
+    /// Counts the snapshots published, as each change of definitions adds one.
     pub(crate) generation: u64,
     pub(crate) catalog: Arc<dyn Catalog>,
     pub(crate) engines: HashMap<String, Arc<dyn StorageEngine>>,
@@ -75,12 +77,12 @@ pub struct State {
     pub(crate) methods: HashMap<String, Arc<dyn IndexMethod>>,
     /// Engines chosen for particular tables, overriding `TABLES.ENGINE`.
     pub(super) placement: HashMap<QualifiedName, String>,
-    /// The hash functions registered: a file is read with the one it
-    /// names, and new files checksummed with STORAGE.CHECKSUM's.
+    /// The hash functions registered. A file is read with the one it
+    /// names, and new files are checksummed with STORAGE.CHECKSUM's.
     pub(crate) hashes: Vec<Arc<dyn HashFunction>>,
-    /// The encodings registered: a file is read through those it names,
-    /// and new files encoded through STORAGE.ENCODINGS'; shared with the
-    /// engines, for their tables' (`Host::encodings`).
+    /// The encodings registered. A file is read through those it names,
+    /// and new files are encoded through STORAGE.ENCODINGS'. They are
+    /// shared with the engines, for their tables' (`Host::encodings`).
     pub(crate) encodings: Arc<Encodings>,
     /// Whether the database is kept in a directory, its settings fixed at
     /// creation fixed (`settings::Effect::Creation`).
@@ -91,8 +93,8 @@ pub struct State {
     pub(super) retired: HashMap<QualifiedName, u32>,
     /// \[DESIGN\] The CURRENT_TIMESTAMP of the definition being made, as its
     /// statement ran and its record logged it (`State::define`,
-    /// `State::schema`): the timestamps of each descriptor it makes
-    /// [ISO/IEC 9075-2:2023 §11.60 GR5], the same when the record is
+    /// `State::schema`). It gives the timestamps of each descriptor it
+    /// makes [ISO/IEC 9075-2:2023 §11.60 GR5], the same when the record is
     /// replayed, as no clock is read again.
     pub(super) stamp: crate::value::datetime::Now,
     /// The registry of settings and the database's values (`settings.rs`).
@@ -101,21 +103,21 @@ pub struct State {
     pub(crate) users: Users,
     /// The tables of INFORMATION_SCHEMA whose rows it makes (`system.rs`).
     pub(crate) system: SystemTables,
-    /// Each table's storage, by its name, which is shared: a transaction
-    /// the table joins holds it, so it copies no name (`State::join`).
+    /// Each table's storage, by its name, which is shared. A transaction
+    /// the table joins holds the name, so it copies none (`State::join`).
     pub(crate) storage: Xxh3Map<Arc<QualifiedName>, Arc<dyn TableStorage>>,
     /// Each table's lock, shared by every snapshot that knows the table.
     pub(crate) locks: Xxh3Map<QualifiedName, Arc<TableLock>>,
     pub(crate) indexes: HashMap<String, Arc<dyn Index>>,
     /// Each index's counts of searches, by its name, shared by every
-    /// snapshot that knows the index: kept in step with `indexes` as each
-    /// snapshot is published (`State::published`, RULES.md D522).
+    /// snapshot that knows the index. They are kept in step with `indexes`
+    /// as each snapshot is published (`State::published`, RULES.md D522).
     pub(crate) index_uses: Xxh3Map<String, Arc<crate::index::Uses>>,
-    /// Indexes being built: kept up to date by every write, but not read
+    /// Indexes being built, kept up to date by every write, but not read
     /// until built (`Database::create_index`).
     pub(crate) building: HashSet<String>,
     pub(crate) functions: Registry,
-    /// \[EXTENSION\] The functions a query of XQuery calls by name: the
+    /// \[EXTENSION\] The functions a query of XQuery calls by name, the
     /// built-in ones and those registered (`xquery::Library`).
     pub(crate) xquery_functions: crate::xquery::Library,
     /// The data types beyond the standard registered (RULES.md D53).
@@ -148,8 +150,8 @@ pub struct State {
     /// (`memory.rs`).
     pub(crate) memory: Arc<MemoryBudget>,
     /// The pages of its built-in engine and index methods, if it is kept
-    /// in memory: their pool made when first needed, sized by the setting
-    /// STORAGE.POOL_BYTES then (`engine.rs`).
+    /// in memory. Their pool is made when first needed, sized by the
+    /// setting STORAGE.POOL_BYTES then (`engine.rs`).
     pub(crate) pages: Arc<MemoryPages>,
     /// The sessions' instances of its temporary tables, shared by every
     /// snapshot (`db/temporary.rs`).
@@ -324,7 +326,7 @@ impl State {
         self.origin(kept).begin(beginning)
     }
 
-    /// `kept`, if it is this snapshot's origin of transactions: of its
+    /// `kept`, if it is this snapshot's origin of transactions, of its
     /// coordinator and log, spilling as it says. Else a new one, kept
     /// there. Looking makes no reference to anything every session shares.
     fn origin<'k>(&self, kept: &'k mut Option<Arc<Origin>>) -> &'k Arc<Origin> {
@@ -339,9 +341,9 @@ impl State {
         kept.get_or_insert_with(|| Arc::new(Origin::new(&self.tx, self.log.as_ref(), self.list_space())))
     }
 
-    /// \[DESIGN\] Where a list of this snapshot's spills (RULES.md D38): as
-    /// many bytes held as MEMORY.WORK_BYTES says, in batches of SPILL.BATCH_BYTES's, in
-    /// its work areas.
+    /// \[DESIGN\] Where a list of this snapshot's spills (RULES.md D38). It
+    /// holds as many bytes as MEMORY.WORK_BYTES says, and spills in batches
+    /// of SPILL.BATCH_BYTES's, in its work areas.
     pub(crate) fn list_space(&self) -> UndoSpace {
         let (limit, batch) = (held_bytes(self.settings.get(MEMORY_WORK_BYTES)), batch_bytes(self.settings.get(SPILL_BATCH_BYTES)));
         UndoSpace { limit, batch, areas: Some(Arc::clone(&self.work)), types: self.types.clone() }
@@ -370,11 +372,11 @@ impl State {
         settings::lock_wait(self.settings.get(LOCKS_WAIT))
     }
 
-    /// \[DESIGN\] RULES.md D36: why the setting `name`, fixed when a
-    /// database is created in its directory, is taken no more, if it is
-    /// not: the database was created, or opened, in its directory; or it
-    /// is kept in memory, holding a schema, a table or a log, so that no
-    /// directory will create it (`Database::open_files` refuses it then).
+    /// \[DESIGN\] Why the setting `name`, fixed when a database is created
+    /// in its directory, is taken no more, if it is not (RULES.md D36). The
+    /// database was created, or opened, in its directory. Or it is kept in
+    /// memory, holding a schema, a table or a log, so that no directory
+    /// will create it (`Database::open_files` refuses it then).
     pub(super) fn creation_refused(&self, name: &str) -> Option<String> {
         if self.created {
             return Some(format!("[DESIGN] {name} is fixed when the database is created"));
@@ -412,26 +414,25 @@ impl State {
 /// Read access for plug-ins outside this crate, such as optimizer rules,
 /// which receive the state through `RuleContext`.
 impl State {
-    /// The catalog: every schema, table and index.
+    /// The catalog, of every schema, table and index.
     pub fn catalog(&self) -> &dyn Catalog {
         self.catalog.as_ref()
     }
 
     /// Rows currently stored in a table, \[EXTENSION\] a partitioned one's
-    /// in its partitions: a statistic for cost estimates.
+    /// in its partitions, as a statistic for cost estimates.
     pub fn row_count(&self, table: &QualifiedName) -> Option<usize> {
         self.catalog.partitioning().leaves(table).iter().map(|t| self.storage.get(t).map(|s| s.row_count())).sum()
     }
 
     /// What `table`'s engine knows of its rows, if anything (`stats.rs`),
-    /// with what its indexes count of their keys (`stats/keyed.rs`).
-    /// If nothing, and asking made its gathering due, or this read made
-    /// statistics changed enough wanted, the table is noted for the
-    /// database's maintenance (`db/maintenance.rs`), which gathers them:
-    /// planning never waits for a pass over a table (RULES.md D35, D473),
-    /// but an engine may make a bounded first pass of a table opened as
-    /// it is asked (RULES.md D1092).
-    /// A table no write commits to after the read is gathered so too.
+    /// with what its indexes count of their keys (`stats/keyed.rs`). If it
+    /// knows nothing and asking made its gathering due, or this read made
+    /// statistics wanted, the table is noted for the database's maintenance
+    /// (`db/maintenance.rs`), which gathers them. Planning never waits for
+    /// a pass over a table (RULES.md D35, D473), but an engine may make a
+    /// bounded first pass of a table opened as it is asked (D1092). A table
+    /// no write commits to after the read is gathered so too.
     pub fn statistics(&self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
         let storage = self.storage.get(table)?;
         let wanted = storage.statistics_wanted();
@@ -443,8 +444,8 @@ impl State {
     }
 
     /// `table`'s indexes whose keys are its columns as they are, which
-    /// count their distinct keys (RULES.md D383): none of an expression, a
-    /// collation or being built.
+    /// count their distinct keys (RULES.md D383). None is of an expression
+    /// or a collation, or being built.
     fn key_indexes(&self, table: &QualifiedName) -> Vec<KeyIndex> {
         let usable = |ix: &&crate::catalog::IndexDesc| {
             !ix.columns.is_empty() && ix.expressions.is_empty() && !ix.is_collated() && !self.building.contains(&ix.name)
@@ -456,7 +457,7 @@ impl State {
     /// The distinct keys `index`, of `table`, knows it holds, if it knows
     /// (`Index::distinct_keys`). If it does not, and asking made a count
     /// due, the table is noted for the database's maintenance
-    /// (`db/maintenance.rs`), which counts them: planning never waits for a
+    /// (`db/maintenance.rs`), which counts them. Planning never waits for a
     /// pass over an index (RULES.md D35).
     pub(crate) fn distinct_keys(&self, table: &QualifiedName, index: &dyn Index) -> Option<f64> {
         let keys = index.distinct_keys();

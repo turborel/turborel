@@ -57,12 +57,11 @@ fn sorted(table: &GroupTable) -> Vec<String> {
     rows
 }
 
-/// Verifies: [DESIGN] (RULES.md D1110) the partitions of two morsels'
-/// groups, merged a column at a time into a table each, hold every key
-/// once, of integers and of texts beside them, with its first row the
-/// earlier and its count, sum, least and greatest merged; as merging the
-/// morsels whole gives, and whatever room the morsels' tables were made
-/// with.
+/// Verifies: [DESIGN] (RULES.md D1110) The partitions of two morsels' groups,
+/// merged a column at a time into a table each, hold every key once, of integers
+/// and of texts beside them, with its first row the earlier and its count, sum,
+/// least and greatest merged; as merging the morsels whole gives, and whatever
+/// room the morsels' tables were made with.
 #[test]
 fn partitions_merged_by_columns_hold_what_the_morsels_hold() {
     for text in [false, true] {
@@ -91,12 +90,11 @@ fn partitions_merged_by_columns_hold_what_the_morsels_hold() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1260) a morsel whose rows are each made
-/// a group of their own, none looked for, a key held three times among
-/// them, gives its partitions' tables the groups a morsel grouped in a
-/// table gives them: every key once, its first row the earliest, its
-/// counts and sums merged, of integers and of texts, whole and split
-/// among partitions.
+/// Verifies: [DESIGN] (RULES.md D1260) A morsel whose rows are each made a group
+/// of their own, none looked for, a key held three times among them, gives its
+/// partitions' tables the groups a morsel grouped in a table gives them: every
+/// key once, its first row the earliest, its counts and sums merged, of integers
+/// and of texts, whole and split among partitions.
 #[test]
 fn rows_appended_apart_merge_into_the_groups_a_table_makes() {
     for text in [false, true] {
@@ -149,13 +147,12 @@ fn handed(rows: &[Given], seed: &Seed) -> Made {
     table.frozen().unwrap()
 }
 
-/// Verifies: [DESIGN] (RULES.md D1275, D357) groups merged in one pass
-/// are the groups that finding or making each in turn gives, with the
-/// same numbers, first rows and states: of groups no two of a key, of
-/// groups that share keys among themselves, of groups whose keys the
-/// table already holds, and of groups whose hashes collide, so that a
-/// probe grows past the longest mid-way and the table places the rest,
-/// keys held twice among them, by keyed hashes.
+/// Verifies: [DESIGN] (RULES.md D1275, D357) Groups merged in one pass are the
+/// groups that finding or making each in turn gives, with the same numbers,
+/// first rows and states: of groups no two of a key, of groups that share keys
+/// among themselves, of groups whose keys the table already holds, and of groups
+/// whose hashes collide, so that a probe grows past the longest mid-way and the
+/// table places the rest, keys held twice among them, by keyed hashes.
 #[test]
 fn groups_merged_in_one_pass_are_those_found_or_made_in_turn() {
     let seed = Seed::fixed(0x5EED);
@@ -185,10 +182,10 @@ fn groups_merged_in_one_pass_are_those_found_or_made_in_turn() {
     assert_eq!(merged.len(), keys.len(), "every key once");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1113) groups split by the hashes of
-/// their first lane alone put every group of a value of it in one
-/// partition, in each morsel alike, of integers and of texts, and the
-/// partitions, merged, still hold every key once with its states merged.
+/// Verifies: [DESIGN] (RULES.md D1113) Groups split by the hashes of their first
+/// lane alone put every group of a value of it in one partition, in each morsel
+/// alike, of integers and of texts, and the partitions, merged, still hold every
+/// key once with its states merged.
 #[test]
 fn groups_split_by_a_lane_put_each_of_its_values_in_one_partition() {
     for text in [false, true] {
@@ -214,9 +211,9 @@ fn groups_split_by_a_lane_put_each_of_its_values_in_one_partition() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D1110, D357) a table whose keys' hashes
-/// collide past the longest probe, merged a column at a time, places its
-/// groups by keyed hashes and still holds every key once.
+/// Verifies: [DESIGN] (RULES.md D1110, D357) A table whose keys' hashes collide
+/// past the longest probe, merged a column at a time, places its groups by keyed
+/// hashes and still holds every key once.
 #[test]
 fn colliding_groups_merged_by_columns_turn_the_table_keyed() {
     let seed = Seed::fixed(1);
@@ -232,8 +229,8 @@ fn colliding_groups_merged_by_columns_turn_the_table_keyed() {
     assert_eq!(table.len(), 400);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1111) the groups a condition keeps are
-/// finished as every group is, in their order, and the others not given.
+/// Verifies: [DESIGN] (RULES.md D1111) The groups a condition keeps are finished
+/// as every group is, in their order, and the others not given.
 #[test]
 fn groups_kept_are_finished_alone() {
     let keys: Vec<Vec<Value>> = (0..100).map(|n| vec![exact(n)]).collect();

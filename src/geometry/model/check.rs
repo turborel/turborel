@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6 to §10, §17] What every
-//! geometry value is, checked as one is made and as one is read: finite
-//! ordinates, the counts and closure of each part, curves of a compound
-//! curve end to end, and the representation's limits (RULES.md
+//! geometry value is, checked as one is made and as one is read. It checks
+//! finite ordinates, the counts and closure of each part, curves of a
+//! compound curve end to end, and the representation's limits (RULES.md
 //! D119). Simplicity, validity and planarity are routines'
 //! [§5.1.8, §5.1.10], not the model's.
 
@@ -20,8 +20,8 @@ pub(super) const ELEMENT_TYPE_LENGTH: usize = 30;
 /// [§5.1.68 Description cq] An element tag is at most 64 characters.
 pub(super) const ELEMENT_TAG_LENGTH: usize = 64;
 
-/// The error of a value that is no value of its type: SQLSTATE 2FF02,
-/// invalid argument [§22], the rule `rule` broken.
+/// The error of a value that is no value of its type, SQLSTATE 2FF02,
+/// invalid argument [§22], with the rule `rule` broken.
 pub(crate) fn invalid(rule: &str, detail: &str) -> SqlError {
     failed(SqlState::SPATIAL_INVALID_ARGUMENT, rule, detail)
 }
@@ -101,7 +101,7 @@ impl Walk {
         Ok(count)
     }
 
-    /// A linestring's or a geodesic string's points: none or at least two.
+    /// A linestring's or a geodesic string's points, none or at least two.
     fn line(&mut self, p: &Coords) -> Result<()> {
         if self.coords(p)? == 1 {
             return Err(invalid("§7.2", "a curve of points that is not empty has at least two"));
@@ -123,16 +123,10 @@ impl Walk {
                     return Err(failed(SqlState::SPATIAL_EXACTLY_THREE_POINTS, "§4.2.7", "a circle has three control points"));
                 }
             }
-            Curve::Elliptical(e) => {
-                self.parametric(e.as_ref().map(|e| (&e.placement, e.measures, [e.u_axis, e.v_axis, e.start_angle, e.end_angle])))?;
-            }
-            Curve::Clothoid(c) => {
-                let numbers = |k: &super::Clothoid| [k.scale_factor, k.start_distance, k.end_distance, k.end_distance];
-                self.parametric(c.as_ref().map(|c| (&c.placement, c.measures, numbers(c))))?;
-            }
-            Curve::Spiral(s) => {
-                self.parametric(s.as_ref().map(|s| (&s.placement, s.measures, [s.length, s.start_curvature, s.end_curvature, s.length])))?;
-            }
+            Curve::Elliptical(Some(e)) => self.parametric(&e.placement, e.measures, &[e.u_axis, e.v_axis, e.start_angle, e.end_angle])?,
+            Curve::Clothoid(Some(c)) => self.parametric(&c.placement, c.measures, &[c.scale_factor, c.start_distance, c.end_distance])?,
+            Curve::Spiral(Some(s)) => self.parametric(&s.placement, s.measures, &[s.length, s.start_curvature, s.end_curvature])?,
+            Curve::Elliptical(None) | Curve::Clothoid(None) | Curve::Spiral(None) => {}
             Curve::Nurbs(n) => self.nurbs(n.as_ref())?,
             Curve::Compound(parts) => self.compound(parts, depth)?,
         }
@@ -140,11 +134,10 @@ impl Walk {
     }
 
     /// A curve given by a placement and parameters.
-    fn parametric(&mut self, parts: Option<(&Placement, Option<Measures>, [f64; 4])>) -> Result<()> {
-        let Some((placement, measures, numbers)) = parts else { return Ok(()) };
+    fn parametric(&mut self, placement: &Placement, measures: Option<Measures>, numbers: &[f64]) -> Result<()> {
         self.placement(placement)?;
         self.measures(measures)?;
-        finite(&numbers)
+        finite(numbers)
     }
 
     fn placement(&mut self, p: &Placement) -> Result<()> {
@@ -308,7 +301,12 @@ impl Walk {
 
 /// That every number of `numbers` is finite.
 pub(super) fn finite(numbers: &[f64]) -> Result<()> {
-    if numbers.iter().all(|n| n.is_finite()) {
+    all_finite(numbers.iter().copied())
+}
+
+/// As `finite`, of numbers that need not be gathered in a slice.
+pub(super) fn all_finite(numbers: impl IntoIterator<Item = f64>) -> Result<()> {
+    if numbers.into_iter().all(f64::is_finite) {
         return Ok(());
     }
     Err(failed(SqlState::SPATIAL_POINT_VALUE_NOT_WELL_FORMED, "§5.1.68 Description gd", "an ordinate or a parameter is not finite"))

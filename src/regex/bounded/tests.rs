@@ -1,6 +1,6 @@
 //! Unit tests of the matcher that marks each instruction at each position
-//! (RULES.md D1188): what it finds against what the matcher of threads
-//! finds, and which programs and texts it is given.
+//! (RULES.md D1188). They test what it finds against what the matcher of
+//! threads finds, and which programs and texts it is given.
 
 use super::super::{Matcher, Regex, pike};
 use super::*;
@@ -78,12 +78,12 @@ pub(in crate::regex) const TEXTS: [&str; 19] = [
     "aba",
 ];
 
-/// Verifies: [DESIGN] RULES.md D1188 [F&O 3.1 §5.6]: over each pattern and
+/// Verifies: [DESIGN] RULES.md D1188 [F&O 3.1 §5.6] over each pattern and
 /// text, from the text's start and from each position after, with what its
 /// groups captured and without, the matcher that marks finds what the
-/// matcher of threads finds: the same leftmost match, of the same
+/// matcher of threads finds. It finds the same leftmost match, of the same
 /// preference among alternatives and quantifiers, each group's span the
-/// same, and none where it finds none; what it keeps from one search to
+/// same, and none where it finds none. What it keeps from one search to
 /// the next, its marks among them, changes nothing a later search finds;
 /// and a program anchored at the string's start is tried from there
 /// alone, one anchored at each line's from every start.
@@ -116,7 +116,7 @@ fn it_finds_what_the_matcher_of_threads_finds() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1188, D61: a program with a back-reference
+/// Verifies: [DESIGN] RULES.md D1188, D61 a program with a back-reference
 /// never runs on the matcher that marks, whatever the text, as what a
 /// back-reference matches depends on what was captured; one without runs
 /// on it while its marks are within `MARKS_MOST`, the text's positions
@@ -145,7 +145,7 @@ fn it_is_given_programs_of_no_back_reference_and_texts_within_its_marks() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1188: an instruction at a position is
+/// Verifies: [DESIGN] RULES.md D1188 an instruction at a position is
 /// followed once in a search, so a pattern whose ways to fail grow as a
 /// power of the text's length is given up in a number of steps within the
 /// product of the two; and the marks kept from one start to the next are
@@ -161,7 +161,7 @@ fn it_follows_each_instruction_at_a_position_once() {
     assert_eq!(later_found, Some(vec![Some(4), Some(6), Some(4), Some(5)]));
 }
 
-/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.28 GR9a i]:
+/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.28 GR9a i]
 /// a program has a loop that takes the rest of any text if it ends with a
 /// greedy loop of the wildcard of the flag `s` and then `$` of the whole
 /// string, groups closing around them or not, and of XQuery 1.0's
@@ -194,7 +194,7 @@ fn the_rest_of_a_text_is_taken_without_walking_it() {
     assert_eq!(found(&regex.program, text.as_slice(), (0, 5), true, &mut kept).unwrap(), None, "known to end before the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D1190: a program runs through a greedy
+/// Verifies: [DESIGN] RULES.md D1190 a program runs through a greedy
 /// loop of one instruction that matches a character where the next
 /// character asked for after it, positions kept for groups between or
 /// not, is one that instruction never matches. It does not where the
@@ -242,8 +242,8 @@ fn a_loop_of_a_class_before_a_character_outside_it_is_run_through() {
 }
 
 /// The bits `first` up to `end` of `marks` set one at a time, as the
-/// matcher marks a position at a time: whether none was set before, the
-/// marking stopped at the first that was.
+/// matcher marks a position at a time. It says whether none was set
+/// before, the marking stopped at the first that was.
 fn marked_one_by_one(marks: &mut [u64], first: usize, end: usize) -> bool {
     for bit in first..end {
         let Some(word) = marks.get_mut(bit.div_euclid(WORD)) else { return false };
@@ -257,7 +257,7 @@ fn marked_one_by_one(marks: &mut [u64], first: usize, end: usize) -> bool {
 
 /// Verifies: [DESIGN] (RULES.md D1311) the marks of a run of positions
 /// set a word at a time are those set one position at a time, and say
-/// the same of whether one was set before: of every run of up to 70
+/// the same of whether one was set before. That holds of every run of up to 70
 /// positions within three words and a little past them, begun and ended
 /// at a word's edge and within one, over marks of none set, of every one
 /// set alone, and of a few set here and there.
@@ -281,7 +281,7 @@ fn marks_set_a_word_at_a_time_are_those_set_one_by_one() {
 
 /// Verifies: [DESIGN] (RULES.md D1311, D1188) marked only where two ways
 /// can meet, the matcher that marks still follows each instruction at
-/// each position once at most: over the corpus, a search from every
+/// each position once at most. Over the corpus, a search from every
 /// start follows no more instructions than the program has times the
 /// program and the positions it reads together, the bound of a program
 /// of few ways too (RULES.md D1312); and of a pattern whose ways double at every
@@ -306,15 +306,16 @@ fn marked_where_ways_meet_it_follows_each_instruction_at_a_position_once() {
     }
 }
 
-/// Where each character of `string` begins, and its end: the positions of
-/// a text read by its octets, by the positions of its characters.
+/// Where each character of `string` begins, and its end. These are the
+/// positions of a text read by its octets, by the positions of its
+/// characters.
 fn octet_places(string: &str) -> Vec<usize> {
     string.char_indices().map(|(at, _)| at).chain([string.len()]).collect()
 }
 
 /// Verifies: [DESIGN] (RULES.md D1311) of a text read by its octets the
 /// matcher that marks finds what it finds of the text's characters, each
-/// position that of the same character: through a loop ended by one
+/// position that of the same character. That holds through a loop ended by one
 /// octet and one of a class, in runs longer than a word of marks, of a
 /// run that holds characters of several octets, entered a second way at
 /// a position the first passed, with a match and with none, the search
@@ -406,8 +407,8 @@ fn a_program_of_few_ways_keeps_no_mark_and_finds_the_same() {
 
 /// Verifies: [DESIGN] (RULES.md D1188, D1312) a search reads no character
 /// at or past the last position it is given, so a match that needs one
-/// is not found: of `ab` in the text `ab` cut before its `b` there is
-/// none, of the text whole there is; the same of a class after a
+/// is not found. Of `ab` in the text `ab` cut before its `b` there is
+/// none, of the text whole there is. The same holds of a class after a
 /// character, and of a text read by its octets, whose straight run is
 /// compared at once and whose single characters go by their tables.
 #[test]

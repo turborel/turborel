@@ -1,6 +1,6 @@
-//! The mutations of rekeying (RULES.md R-TEST-9): the formats set at
-//! once told, the log, catalog and pages written in them, and the sweep
-//! that writes again each page behind them.
+//! The mutations of rekeying (RULES.md R-TEST-9) cover the formats set
+//! at once told, the log, catalog and pages written in them, and the
+//! sweep that writes again each page behind them.
 
 use super::{Mutation, Package};
 
@@ -31,7 +31,7 @@ pub const REKEY: [Mutation; 8] = [
         package: Package::Core,
         breaks: "the catalog appends to its file, in the old formats, after they change",
         file: "src/db/catalog_file.rs",
-        original: "        if active.records < compact_after && !active.broken && !self.switch.swap(false, Ordering::AcqRel) {",
+        original: "        if active.records < compact_after && !active.broken && !self.switch.load(Ordering::Acquire) {",
         replacement: "        if active.records < compact_after && !active.broken {",
         integration: &["rekeying::files_follow_the_formats_set_at_once"],
         unit: &[],

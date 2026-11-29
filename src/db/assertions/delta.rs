@@ -2,27 +2,27 @@
 //! the query run over the rows changed [ISO/IEC 9075:1992 §4.10.1, §11.34
 //! GR2] (RULES.md D51).
 //!
-//! - **Joins.** Each scan in turn is made of its table's rows changed, as
-//!   they are now, as constant rows; the others read their tables as they
+//! - Of joins, each scan in turn is made of its table's rows changed, as
+//!   they are now, as constant rows. The others read their tables as they
 //!   are now. A scan of a table the statement did not change is of no row.
-//! - **Groupings.** The groups of the rows changed, as they are now and as
-//!   they were, are made of the table's rows now: the query run with its
+//! - Of groupings, the groups of the rows changed, as they are now and as
+//!   they were, are made of the table's rows now. The query is run with its
 //!   grouping columns not distinct from the keys of those groups.
 //!
 //! The rows changed, or the groups' keys, are held to as many bytes as
-//! MEMORY.WORK_BYTES says, reserved of the memory budget; a change of
+//! MEMORY.WORK_BYTES says, reserved of the memory budget. A change of
 //! more, or one the budget cannot hold, is checked whole, which streams
 //! the tables it reads.
 //!
 //! The query reads as a constraint check reads, serializably at every
-//! level (RULES.md D29): its index probes and scans count as reading their
+//! level (RULES.md D29). Its index probes and scans count as reading their
 //! tables whole, so a row another transaction commits meanwhile that would
 //! make a row of the query with a row changed fails one of the two
 //! transactions at commit, as of a whole check.
 //!
 //! Of a grouping whose set function's argument may be null, whether the
 //! warning of a null eliminated is raised [§6.5 GR1b] depends on every
-//! group: so it is checked whole unless a warning is raised once the
+//! group. So it is checked whole unless a warning is raised once the
 //! groups changed are made, by them or before. Only the first warning is
 //! kept (`Warnings`), so then the whole check could raise none other.
 
@@ -47,8 +47,8 @@ use crate::value::DataType;
 /// The rows a statement changed, or a transaction while an assertion was
 /// deferred, as a check of it reads them.
 pub(super) trait Changes {
-    /// Calls `each` of each row of `table` changed: its id, and the row as
-    /// it was before the change, if it was and is kept.
+    /// Calls `each` of each row of `table` changed, with its id, and the row
+    /// as it was before the change, if it was and is kept.
     ///
     /// # Errors
     ///
@@ -56,7 +56,7 @@ pub(super) trait Changes {
     fn visit(&mut self, table: &QualifiedName, each: &mut dyn FnMut(RowId, Option<&Row>) -> Result<()>) -> Result<()>;
 }
 
-/// The bytes held of the rows changed: up to a limit, reserved of the
+/// The bytes held of the rows changed, up to a limit, reserved of the
 /// memory budget.
 pub(super) struct Held {
     limit: usize,
@@ -73,7 +73,7 @@ impl Held {
     }
 
     /// Whether `more` bytes are held too, within the limit and granted by
-    /// `st`'s budget; if not, none are from now on.
+    /// `st`'s budget. If not, none are from now on.
     pub(super) fn take(&mut self, st: &State, more: usize) -> bool {
         let bytes = self.bytes.saturating_add(more);
         let granted = !self.over
@@ -93,7 +93,7 @@ impl Held {
 
 impl State {
     /// What the rows `changes` holds show of `form`, its rows those of
-    /// `query`: none if only checking it whole tells.
+    /// `query`. Returns none if only checking it whole tells.
     ///
     /// # Errors
     ///
@@ -120,7 +120,7 @@ impl State {
     }
 
     /// Of inner joins `plan`, what each scan in turn shows made of its
-    /// table's rows changed: none if they are past what is held.
+    /// table's rows changed. Returns none if they are past what is held.
     fn joined_seen(self: &Arc<Self>, tx: &Txn, (form, plan): (&Form, &LogicalPlan), changes: &mut dyn Changes) -> Result<Option<Seen>> {
         let scanned = scans(plan);
         let (mut held, mut written) = (Held::new(self), HashMap::<&QualifiedName, Vec<Row>>::new());
@@ -156,9 +156,9 @@ impl State {
     }
 
     /// The keys of the groups of `table`'s rows changed, now and before, of
-    /// the rows passing `steps`, each the values of `keys`, once each: none
-    /// if they are past what is held, or a row before is of other columns
-    /// than the table has now.
+    /// the rows passing `steps`, each the values of `keys`, once each.
+    /// Returns none if they are past what is held, or a row before is of
+    /// other columns than the table has now.
     fn changed_groups(
         &self,
         tx: &Txn,
@@ -217,10 +217,10 @@ impl State {
             .collect()
     }
 
-    /// Takes in `seen` each row `rows`, a form's query made of rows
-    /// changed, gives, as the rows of a table changed are taken in: those
-    /// passing `form`'s steps, and of its argument, whether one is null.
-    /// Of no row passing it stops at the first passing, as EXISTS does.
+    /// Takes in `seen` each row that `rows`, a form's query made of rows
+    /// changed, gives, as the rows of a table changed are taken in. It
+    /// notes those passing `form`'s steps and whether one's argument is
+    /// null. Of no row passing it stops at the first passing, as EXISTS does.
     fn seen_of(self: &Arc<Self>, tx: &Txn, form: &Form, rows: LogicalPlan, seen: &mut Seen) -> Result<()> {
         let (_, _, physical) = plan(self, rows);
         let heard = Heard(tx.stop.warnings());

@@ -1,10 +1,11 @@
 //! The mutations of embedding models and vector pipelines (RULES.md
-//! R-TEST-9): EXECUTE not checked, ON_ERROR's retries and nulls lost, a
-//! model dropped from under what embeds by it, calls not batched, a
-//! pipeline's update dropping the new row's chunks, an async pipeline's
-//! insert naming its embedding, a version not embedded again, an async
-//! generated column kept as its text changes, the queue's counts and the
-//! hint lost, and a nested bracketed comment ending early.
+//! R-TEST-9) cover EXECUTE not checked, ON_ERROR's retries and nulls
+//! lost, a model dropped from under what embeds by it, calls not
+//! batched, a pipeline's update dropping the new row's chunks, an async
+//! pipeline's insert naming its embedding, a version not embedded again,
+//! an async generated column kept as its text changes, the queue's
+//! counts and the hint lost, and a nested bracketed comment ending
+//! early.
 
 use super::{Mutation, Package};
 
@@ -25,7 +26,7 @@ pub const VECTOR_EMBED: [Mutation; 19] = [
         name: "embed-retry-once",
         package: Package::Core,
         breaks: "ON_ERROR = 'RETRY' asks the plug-in once, never again",
-        file: "src/vector/embed/model.rs",
+        file: "src/vector/embed/routines.rs",
         original: "OnError::Retry(more) => more.saturating_add(1),",
         replacement: "OnError::Retry(_) => 1,",
         integration: &["embedding_models::a_models_failures_follow_on_error_r12_4"],

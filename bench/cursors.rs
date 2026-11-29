@@ -1,8 +1,8 @@
-//! How fast cursors give rows: opening a cursor over a
-//! table and fetching its first row, and fetching every row, through the
-//! Rust API and through OPEN and FETCH statements; and a query of a range
-//! of an indexed column, its rows few of the table's. Run with `cargo xtask
-//! bench`, on the harness (RULES.md R-BENCH-1).
+//! How fast cursors give rows. A cursor is opened over a table and its
+//! first row fetched, and every row is fetched, through the Rust API and
+//! through OPEN and FETCH statements. A query of a range of an indexed
+//! column reads rows few of the table's. Run with `cargo xtask bench`, on
+//! the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -27,7 +27,7 @@ use turborel::params::Params;
 use turborel::value::Spelled;
 use turborel::value::{DataType, Value};
 
-/// Rows in the table, and frames: enough for the whole table.
+/// Rows in the table, and frames enough for the whole table.
 const ROWS: u64 = 200_000;
 const FRAMES: usize = 32_768;
 

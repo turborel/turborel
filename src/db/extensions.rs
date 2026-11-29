@@ -1,15 +1,16 @@
 //! \[EXTENSION\] Extensions from other parties as objects of a database
-//! (RULES.md D168-D171): CREATE EXTENSION, ALTER EXTENSION ... UPDATE and
-//! DROP EXTENSION, made on a state as every definition is, logged with
-//! the manifest read and remade by recovery from it.
+//! (RULES.md D168-D171). CREATE EXTENSION, ALTER EXTENSION ... UPDATE and
+//! DROP EXTENSION are made on a state as every definition is. Each is
+//! logged with the manifest read, and recovery remakes it from that.
 //!
 //! An extension's objects are registered in the state that holds it
-//! (`objects.rs`), so a transaction that created one and rolled back
+//! (`objects.rs`). So a transaction that created one and rolled back
 //! leaves no trace, and a state dropped stops the extension's processes.
 //! Its name is the database's, not a schema's, and its lock is a name of
 //! its own (`extension_lock`). What a session does before the statement
-//! is made, finding the package, checking it and creating what it
-//! requires, is `session.rs`'s; the views of extensions are in `system/extensions.rs`.
+//! is made is in `session.rs`. It finds the package, checks it and creates
+//! what it requires. The views of extensions are in
+//! `system/extensions.rs`.
 
 mod dependents;
 mod host;
@@ -34,11 +35,11 @@ use crate::plugin::package::semver::{Range, Version};
 use crate::plugin::{Installed, Manifest};
 use crate::txn::LockMode;
 
-/// The schema an extension's types are resolved in: none, as they are
-/// the same in every schema.
+/// The schema an extension's types are resolved in. It is none, as they
+/// are the same in every schema.
 const RESOLVED_IN: &str = "";
-/// The schema of the names extensions' locks take: no schema's, as it
-/// begins with a space.
+/// The schema of the names extensions' locks take. It is no schema's,
+/// because it begins with a space.
 const LOCKS: &str = " EXTENSIONS";
 
 /// The lock of the extension `name`.
@@ -89,9 +90,9 @@ impl State {
         Ok(Defined { locks, ..Defined::default() })
     }
 
-    /// ALTER EXTENSION `d` UPDATE, as read: its objects made again of its
-    /// new manifest. The scripts of its upgrade run after, as the session's
-    /// statements (`session.rs`).
+    /// ALTER EXTENSION `d` UPDATE, as read. Its objects are made again of
+    /// its new manifest. The scripts of its upgrade run after, as the
+    /// session's statements (`session.rs`).
     ///
     /// # Errors
     ///
@@ -122,7 +123,8 @@ impl State {
         Ok(Defined::default())
     }
 
-    /// That the extension `name` is created at a version `range` takes.
+    /// Checks that the extension `name` is created at a version `range`
+    /// takes.
     fn required(&self, name: &str, range: &str) -> Result<()> {
         let found = self.extensions.get(name).ok_or_else(|| {
             crate::plugin::package::errors::conflict(&format!("it requires extension {name} {range}, which is not created"))
@@ -146,7 +148,7 @@ impl State {
         Ok(installed)
     }
 
-    /// `installed` recorded: in the catalog, in place of any of its name,
+    /// Records `installed` in the catalog, in place of any of its name,
     /// and among the state's extensions.
     fn put_extension(&mut self, installed: &Arc<Installed>, read: &ExtensionRead, explicit: bool) {
         let m = &installed.manifest;
@@ -175,8 +177,8 @@ impl State {
         self.extensions.values().filter(|e| requires(e)).map(|e| e.manifest.name.clone()).collect()
     }
 
-    /// DROP EXTENSION of the lock `qn`: with CASCADE, the extensions that
-    /// require it and what binds only with its objects, dropped too.
+    /// DROP EXTENSION of the lock `qn`. With CASCADE, the extensions that
+    /// require it and what binds only with its objects are dropped too.
     ///
     /// # Errors
     ///
@@ -210,8 +212,8 @@ impl State {
         Ok(dropped)
     }
 
-    /// This state without the extension `name`, if it has one: what binds
-    /// no more there binds only with it.
+    /// This state without the extension `name`, if it has one. What no
+    /// longer binds there binds only with it.
     pub(in crate::db) fn without_extension(&self, name: &str) -> State {
         let mut after = self.clone();
         if let Some(installed) = self.extensions.get(name).cloned() {
@@ -220,7 +222,7 @@ impl State {
         after
     }
 
-    /// `installed` gone: its objects, its descriptor and its place.
+    /// Forgets `installed`, with its objects, its descriptor and its place.
     fn forget_extension(&mut self, installed: &Installed) {
         self.unregister_extension(installed);
         self.retire_manifest_settings(&installed.manifest.name);
@@ -234,8 +236,8 @@ impl State {
         self.extensions = Arc::new(map);
     }
 
-    /// Each extension of the catalog made, as the database opens from an
-    /// image of it: its objects registered, no process started.
+    /// Makes each extension of the catalog, as the database opens from an
+    /// image of it. Its objects are registered, and no process is started.
     ///
     /// # Errors
     ///

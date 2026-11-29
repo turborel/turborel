@@ -1,6 +1,6 @@
-//! NURBS evaluation, ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.7.1: the
+//! NURBS evaluation, ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.7.1. The
 //! knot vector is the knots repeated by multiplicity, its length the
-//! control points plus the degree plus one (D16); control points hold
+//! control points plus the degree plus one (D16). Control points hold
 //! weighted coordinates (D17), so de Boor's algorithm runs on the
 //! homogeneous points (wx, wy, wz, w) and divides once at the end.
 
@@ -11,7 +11,7 @@ use crate::error::Result;
 
 /// The citation of the type's definition.
 const CLAUSE: &str = "§7.7.1";
-/// The largest degree accepted: the WKB degree is one byte (§5.1.68).
+/// The largest degree accepted, because the WKB degree is one byte (§5.1.68).
 pub const MAX_DEGREE: u32 = 255;
 
 /// A validated NURBS curve ready to evaluate.
@@ -66,7 +66,7 @@ impl Spline {
         [hx / weight, hy / weight, hz / weight]
     }
 
-    /// The derivative of the point by `u`: (H' - C w') / w for the
+    /// The derivative of the point by `u`, (H' - C w') / w for the
     /// homogeneous point H = (w C, w).
     pub fn velocity(&self, u: f64) -> V3 {
         let [hx, hy, hz, weight] = self.homogeneous_at(u);
@@ -121,8 +121,9 @@ impl Spline {
     }
 }
 
-/// The derivative spline: control points p (H_(i+1) - H_i) / (t_(i+p+1) - t_(i+1)),
-/// the knot vector without its ends, one degree less.
+/// The derivative spline, one degree less. Its control points are
+/// p (H_(i+1) - H_i) / (t_(i+p+1) - t_(i+1)) and its knot vector is the
+/// knot vector without its ends.
 fn differentiate(degree: usize, knots: &[f64], homogeneous: &[[f64; 4]]) -> Spline {
     let p = f64::from(u32::try_from(degree).unwrap_or(MAX_DEGREE));
     let mut points = Vec::with_capacity(homogeneous.len().saturating_sub(1));
@@ -150,9 +151,9 @@ fn blend(a: [f64; 4], b: [f64; 4], alpha: f64) -> [f64; 4] {
     out
 }
 
-/// The knot vector, values nondecreasing and finite, interior
-/// multiplicities at most the degree and the ends' at most one more
-/// (§7.7.1 D19, D21: clamped ends need degree + 1).
+/// The knot vector, values increasing and finite, interior
+/// multiplicities at most the degree (§7.7.1 D21) and the ends' at most
+/// one more, because clamped ends need degree + 1 (D19).
 fn expand(nurbs: &Nurbs, degree: usize) -> Result<Vec<f64>> {
     let mut knots = Vec::new();
     let last = nurbs.knots.len().saturating_sub(1);
@@ -162,7 +163,7 @@ fn expand(nurbs: &Nurbs, degree: usize) -> Result<Vec<f64>> {
         let end = at == 0 || at == last;
         let limit = if end { degree.saturating_add(1) } else { degree };
         if count == 0 || count > limit || !knot.value.is_finite() || knot.value <= previous {
-            return Err(invalid("its knots must increase, each repeated between once and the degree"));
+            return Err(invalid("its knots must increase, each repeated once to the degree, and an end knot to one more"));
         }
         previous = knot.value;
         knots.extend(std::iter::repeat_n(knot.value, count));

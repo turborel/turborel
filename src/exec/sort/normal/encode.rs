@@ -1,8 +1,8 @@
-//! \[DESIGN\] RULES.md D364: a row's normal key written, field by field, as
-//! `normal.rs` lays it out. A batch's vector of one kind is written a
-//! vector at a time, a value read where it lies; a vector of values, or a
-//! row's values, a value at a time. A value the layout cannot hold, of a
-//! kind not its field's or past its integers' bytes, gives no key, and the
+//! \[DESIGN\] (RULES.md D364) A row's normal key written, field by field, as
+//! `normal.rs` lays it out. A batch's vector of one kind is written a vector
+//! at a time, a value read where it lies. A vector of values, or a row's
+//! values, is written a value at a time. A value the layout cannot hold, of
+//! a kind not its field's or past its integers' bytes, gives no key, and the
 //! sort sorts without them.
 //!
 //! A string longer than its field whose rest is not spaces leaves its row's
@@ -32,7 +32,7 @@ const REST_GREATER: u8 = 2;
 enum Val<'a> {
     /// The null value.
     Null,
-    /// An integer of a kind: exact units at a scale, an instant, an
+    /// An integer of a kind, exact units at a scale, an instant, an
     /// interval's units.
     Int(Ints, i128, u32),
     /// An approximate number.
@@ -46,7 +46,8 @@ enum Val<'a> {
 }
 
 /// Writes into `keys`, a key of `layout.width` bytes after another, the
-/// keys of `batch`'s rows at `rows`, in order; none if a value cannot be.
+/// keys of `batch`'s rows at `rows`, in order, or none if a value cannot
+/// be.
 /// A vector of integers of none null, of the field's scale, is written by
 /// `kernels` at once (`Kernels::normalize_i64`, RULES.md D380).
 pub(in crate::exec::sort) fn encode_batch(
@@ -123,7 +124,7 @@ fn put_ints(
 
 /// Of `column`, a vector of integers of none null, of the scale of `field`
 /// of exact numbers, its units and the base, bytes and inversion
-/// `Kernels::normalize_i64` writes them by; none of another.
+/// `Kernels::normalize_i64` writes them by, or none of another.
 fn at_once<'a>(column: &'a Column, field: &Field) -> Option<AtOnce<'a>> {
     let (Column::Ints(ints), Code::Int { scale, base, bytes }) = (column, field.code) else { return None };
     let fits = ints.nulls.is_none() && ints.scale == scale && field.ints == Ints::Exact && bytes <= size_of::<u64>();
@@ -131,8 +132,8 @@ fn at_once<'a>(column: &'a Column, field: &Field) -> Option<AtOnce<'a>> {
     Some((&ints.units, (i64::try_from(base).ok()?, bytes, field.order.descending)))
 }
 
-/// Writes into `key`, of `layout.width` bytes, the key of `row`; none if
-/// a value cannot be.
+/// Writes into `key`, of `layout.width` bytes, the key of `row`, or none
+/// if a value cannot be.
 pub(in crate::exec::sort) fn encode_row(layout: &Layout, row: &Row, key: &mut [u8]) -> Option<()> {
     for field in layout.fields.iter().rev() {
         put(key, field, val_of(Cell::Value(row.get(field.column)?))?)?;
@@ -140,7 +141,7 @@ pub(in crate::exec::sort) fn encode_row(layout: &Layout, row: &Row, key: &mut [u
     Some(())
 }
 
-/// A cell as a field reads it; none of a value of no normal form.
+/// A cell as a field reads it, or none of a value of no normal form.
 fn val_of(cell: Cell<'_>) -> Option<Val<'_>> {
     Some(match cell {
         Cell::Null => Val::Null,
@@ -173,8 +174,8 @@ fn val_of(cell: Cell<'_>) -> Option<Val<'_>> {
 }
 
 /// Writes `val` as `field` of `key`, every byte after it zero if the
-/// value is longer than the field and not equal to what it holds; none if
-/// it cannot be.
+/// value is longer than the field and not equal to what it holds, or none
+/// if it cannot be.
 fn put(key: &mut [u8], field: &Field, val: Val<'_>) -> Option<()> {
     let end = field.at.checked_add(field.width())?;
     let (head, tail) = key.split_at_mut_checked(end)?;
@@ -184,8 +185,9 @@ fn put(key: &mut [u8], field: &Field, val: Val<'_>) -> Option<()> {
     Some(())
 }
 
-/// Writes `val` as `field` into `slot`, its bytes: whether the value is
-/// longer than them and not equal to what they hold; none if it cannot be.
+/// Writes `val` as `field` into `slot`, its bytes, and returns whether the
+/// value is longer than them and not equal to what they hold, or none if
+/// it cannot be.
 fn put_field(slot: &mut [u8], field: &Field, val: Val<'_>) -> Option<bool> {
     let part = if field.nullable {
         let (head, rest) = slot.split_first_mut()?;
@@ -210,8 +212,8 @@ fn put_field(slot: &mut [u8], field: &Field, val: Val<'_>) -> Option<bool> {
     Some(cut)
 }
 
-/// Writes `val`, not null, into `part`, as `field`'s code says: whether it
-/// is longer than the part holds and not equal to what it holds.
+/// Writes `val`, not null, into `part`, as `field`'s code says, and returns
+/// whether it is longer than the part holds and not equal to what it holds.
 fn value(part: &mut [u8], field: &Field, val: Val<'_>) -> Option<bool> {
     match (val, field.code) {
         (Val::Int(kind, units, scale), Code::Int { scale: to, base, bytes }) => {
@@ -240,7 +242,7 @@ fn value(part: &mut [u8], field: &Field, val: Val<'_>) -> Option<bool> {
         (Val::Text(text), Code::Text { prefix }) => return text_into(part, text, prefix),
         (Val::Binary(octets), Code::Binary { prefix }) => return binary_into(part, octets, prefix),
         // A character string of a key by octets, written as a binary
-        // string of its octets (RULES.md D1185); of any other key it is
+        // string of its octets (RULES.md D1185). Of any other key it is
         // not its field's kind.
         (Val::Text(text), Code::Binary { prefix }) => return if field.octets { binary_into(part, text, prefix) } else { None },
         (Val::Bool(b), Code::Bool) => part.fill(u8::from(b)),
@@ -253,7 +255,7 @@ fn value(part: &mut [u8], field: &Field, val: Val<'_>) -> Option<bool> {
 }
 
 /// Writes `text`'s first `prefix` bytes into `part`, padded with spaces,
-/// and then a byte of what is past them: compared with spaces, as a
+/// and then a byte of what is past them, compared with spaces, as a
 /// comparison pads the shorter string [X3.135-1986 §5.11 GR3], so two
 /// strings whose bytes differ are in their order, and two of equal bytes
 /// both `REST_EQUAL` are equal. UTF-8's bytes are in its characters' order.

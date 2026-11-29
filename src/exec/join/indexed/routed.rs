@@ -1,10 +1,10 @@
 //! \[EXTENSION\] The probes of an index join into a partitioned table
-//! (`physical/indexed/routed.rs`, RULES.md D156): of a global index, its
-//! rows read from the partitions its entries name (D157); of a template's,
-//! each probe routed, as its values are bound, to the partitions that may
-//! hold its rows, as a read fixing those values is pruned
-//! (`State::admitted`), each one's index read and its rows' ids packed
-//! with its id, so they are read from it (`Dispatched`).
+//! (`physical/indexed/routed.rs`, RULES.md D156). Of a global index, its
+//! rows are read from the partitions its entries name (D157). Of a
+//! template's, each probe is routed, as its values are bound, to the
+//! partitions that may hold its rows, as a read fixing those values is
+//! pruned (`State::admitted`), each one's index read and its rows' ids
+//! packed with its id, so they are read from it (`Dispatched`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use crate::logical::{Cond, Expr};
 use crate::storage::TableStorage;
 use crate::value::{CompOp, Value};
 
-/// What an index join reads opened: the table's rows, the index, the shape
+/// What an index join reads opened, the table's rows, the index, the shape
 /// of its keys, and of a template's, the routes of its probes.
 pub(super) type Opened = (Arc<dyn TableStorage>, Arc<dyn Index>, KeyShape, Option<Routes>);
 
@@ -33,10 +33,10 @@ pub(super) struct Routes {
     leaves: HashMap<QualifiedName, (u64, Arc<dyn Index>)>,
 }
 
-/// What an index join of the partitioned table `table` by `index` reads:
+/// What an index join of the partitioned table `table` by `index` reads,
 /// the rows of its partitions, the index probed, or one of them, its key's
-/// shape, and of a template's index, the routes of its probes; none of a
-/// table not partitioned.
+/// shape, and of a template's index, the routes of its probes. It is none
+/// of a table not partitioned.
 ///
 /// # Errors
 ///
@@ -46,7 +46,7 @@ pub(super) fn opened(db: &Db, table: &QualifiedName, index: &str) -> Result<Opti
     if !p.is_partitioned(table) {
         return Ok(None);
     }
-    let storage: Arc<dyn TableStorage> = Arc::new(Dispatched::of(db, table));
+    let storage: Arc<dyn TableStorage> = Arc::new(Dispatched::of(db, table)?);
     if is_global_index(index) {
         let ix = db.catalog.index(index).ok_or_else(|| missing(index))?;
         return Ok(Some((storage, Arc::clone(db.index_of(index)?), ix.key_shape(), None)));

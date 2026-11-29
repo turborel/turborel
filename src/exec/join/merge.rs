@@ -1,11 +1,11 @@
 //! \[DESIGN\] The merge join (`physical/enumerate/methods.rs`, RULES.md
-//! D303): the rows of a product its equality of a column of each operand
+//! D303) gives the rows of a product its equality of a column of each operand
 //! keeps [X3.135-1986 §5.20 GR2b, §5.21 GR2], or of a LEFT outer join
 //! [ISO/IEC 9075:1992 §7.5], of operands each in ascending order of its
 //! key. Each left row is paired with the run of right rows whose key
 //! equals its, a run read once and held while left rows of its key come,
 //! in memory until it outgrows the work area, then in a run of its spill
-//! area (`exec/join/rescan.rs`, RULES.md D38); the rest of the condition
+//! area (`exec/join/rescan.rs`, RULES.md D38). The rest of the condition
 //! is judged of each pair, and of a LEFT join a left row none is kept of
 //! is kept with nulls. A null key matches nothing [X3.135-1986 §5.11 GR2]
 //! wherever its operand's order puts it. The planner merges only keys
@@ -76,7 +76,7 @@ struct MergeJoin {
     current: Option<(Row, Pass, bool)>,
 }
 
-/// The order both operands are in: ascending, nulls placed as implied.
+/// The order both operands are in, ascending, nulls placed as implied.
 fn order() -> SortOrder {
     SortKey::ascending(0).order()
 }

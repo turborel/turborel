@@ -1,8 +1,8 @@
 //! \[DESIGN\] Conditions moved into the operands of outer joins [ISO/IEC
-//! 9075:1992 §7.5 GR1c, GR2-GR5]: a WHERE conjunct into the operand it
-//! preserves, an ON conjunct into the operand that supplies nulls; and an
-//! outer join whose null rows the WHERE clause rejects made the join it is
-//! then.
+//! 9075:1992 §7.5 GR1c, GR2-GR5]. A WHERE conjunct moves into the operand
+//! the join preserves, and an ON conjunct into the operand that supplies
+//! nulls. An outer join whose null rows the WHERE clause rejects is made
+//! the join it is then.
 
 mod rejecting;
 mod within;
@@ -19,37 +19,38 @@ use crate::value::Value;
 pub const PUSH_FILTER_INTO_OUTER_JOIN: &str = "push_filter_into_outer_join";
 
 /// Moves conditions into the operands of an outer join, where they keep the
-/// same rows ([ISO/IEC 9075:1992 §7.5 GR5]: a preserved operand's rows that
-/// match none are kept, with nulls):
+/// same rows. A preserved operand's rows that match none are kept, with
+/// nulls [ISO/IEC 9075:1992 §7.5 GR5].
 ///
 /// * A WHERE conjunct over the preserved operand's columns alone, of a LEFT
 ///   or RIGHT join, keeps the rows of the join made from rows of that
-///   operand it keeps: the same, filtered first; unless the ON condition
-///   can raise an error, as it is then evaluated on fewer rows.
+///   operand it keeps. Those are the same, filtered first. It is not moved
+///   if the ON condition can raise an error, as that is then evaluated on
+///   fewer rows.
 /// * A WHERE conjunct over the other operand's columns alone that is not
 ///   true when they are null keeps none of the rows a preserved operand
-///   gives with nulls: the join is the inner join, or, of a FULL join, the
-///   outer join preserving the other operand. That conjunct is evaluated
+///   gives with nulls. The join is then the inner join, or, of a FULL join,
+///   the outer join preserving the other operand. That conjunct is evaluated
 ///   here once, on nulls. So does a conjunct over both operands' columns
 ///   that is never true while the other's are null, whatever the
 ///   preserved operand's are, as a comparison of a column of each is
 ///   (`outer/rejecting.rs`, RULES.md D1061), and so where the join is an
 ///   operand of the product the WHERE filters (`outer/within.rs`).
 /// * An ON conjunct of a LEFT or RIGHT join over the columns of the operand
-///   that supplies nulls alone: a row of that operand it is not true of
-///   matches no row, as if it were not there.
+///   that supplies nulls alone moves into it. A row of that operand it is
+///   not true of matches no row, as if it were not there.
 ///
 /// Only conditions that cannot raise an error move, as they are then
-/// evaluated on other rows (RULES.md D15); but an ON conjunct that can, of
+/// evaluated on other rows (RULES.md D15). But an ON conjunct that can, of
 /// the columns of the operand that supplies nulls alone, moves onto that
 /// operand over a guard, an EXISTS of the other (`optimizer/raising.rs`),
 /// if every ON conjunct that can raise is such. The ON condition is
 /// applied to every row of the product of the operands [§7.5 GR1c], so
 /// such a conjunct is evaluated on every row of its operand when the other
 /// has a row, and on none when it has none, as over the guard. One of the
-/// preserved operand's columns stays: its operand's rows are all kept, so
-/// no filter of them is its; the join judges it of each of that operand's
-/// rows itself, still on its keys (`physical/join.rs`).
+/// preserved operand's columns stays, as its operand's rows are all kept
+/// and no filter of them is its. The join judges it of each of that
+/// operand's rows itself, still on its keys (`physical/join.rs`).
 pub struct PushFilterIntoOuterJoin;
 
 impl Rule for PushFilterIntoOuterJoin {
@@ -75,7 +76,7 @@ impl Rule for PushFilterIntoOuterJoin {
                 };
                 let join = Join { kind: *kind, on, left, right };
                 // An ON that can raise is applied to every row of the
-                // product [§7.5 GR1c]: the preserved operand is not filtered first.
+                // product [§7.5 GR1c], so the preserved operand is not filtered first.
                 join.simplified(cond).or_else(|| (!on.can_raise()).then(|| join.preserved_pushed(cond)).flatten())
             }
             LogicalPlan::OuterJoin { kind, cond: on, left, right } => Join { kind: *kind, on, left, right }.on_pushed(),
@@ -134,7 +135,7 @@ fn side(c: &Cond, width: usize) -> Option<Side> {
 }
 
 /// Whether `c`, over the columns of one operand alone, is not true when
-/// they are null: false or unknown, evaluated here on a row of nulls. One
+/// they are null. It is false or unknown, evaluated here on a row of nulls. One
 /// whose evaluation fails, or needs a subquery, is not known to be.
 fn rejects_nulls(c: &Cond, width: usize) -> bool {
     let nulls = vec![Value::Null; width];
@@ -143,9 +144,9 @@ fn rejects_nulls(c: &Cond, width: usize) -> bool {
 
 /// The join an outer join of `kind` on `on` is of its operands once the
 /// rows it gives nulls for its left operand, or for its right, as
-/// `rejected` says of each, are known to be kept by no WHERE conjunct: an
-/// outer join of the kind left, or the inner join, the filter over their
-/// product. None if neither is known, so it is as it was.
+/// `rejected` says of each, are known to be kept by no WHERE conjunct. It
+/// is an outer join of the kind left, or the inner join, the filter over
+/// their product. None if neither is known, so it is as it was.
 fn remade(kind: OuterJoin, rejected: (bool, bool), on: Cond, (left, right): (Box<LogicalPlan>, Box<LogicalPlan>)) -> Option<LogicalPlan> {
     let (no_left_nulls, no_right_nulls) = rejected;
     if !no_left_nulls && !no_right_nulls {
@@ -167,8 +168,8 @@ impl Join<'_> {
         self.left.width()
     }
 
-    /// The join `kind` of these operands: an outer join on `on`, or, for
-    /// none, the inner join, the filter over their product.
+    /// The join `kind` of these operands. It is an outer join on `on`, or,
+    /// for none, the inner join, the filter over their product.
     fn of(&self, kind: Option<OuterJoin>, left: LogicalPlan, right: LogicalPlan) -> LogicalPlan {
         let (on, left, right) = (self.on.clone(), Box::new(left), Box::new(right));
         match kind {
@@ -190,7 +191,7 @@ impl Join<'_> {
         // (`rejecting.rs`).
         let bounded = |c: &Cond, s: Side| rejecting::never_true(c, &|column| (column < lw) == (s == Side::Left));
         let rejected = |s: Side| conjuncts.iter().any(|c| (side(c, lw) == Some(s) && rejects_nulls(c, width)) || bounded(c, s));
-        // The operands given nulls: the right by LEFT and FULL, the left by RIGHT and FULL.
+        // LEFT and FULL give the right operand nulls, RIGHT and FULL the left.
         let (left_nulls, right_nulls) = (self.kind.keeps_right(), self.kind.keeps_left());
         let (no_left_nulls, no_right_nulls) = (left_nulls && rejected(Side::Left), right_nulls && rejected(Side::Right));
         let operands = (Box::new(self.left.clone()), Box::new(self.right.clone()));

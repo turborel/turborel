@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The replicated log as the log of a database kept in a
-//! directory (RULES.md D25, D57): a `LogStorage`, given to the database
-//! before it is opened from its files (`Database::set_log_storage`). Its
+//! directory (RULES.md D25, D57). It is a `LogStorage`, given to the
+//! database before it is opened from its files (`Database::set_log_storage`). Its
 //! journal is kept in the core's file log, in the directory's `log/`, of
 //! the database's checksum and encodings, so its files are of the kind the
 //! file manager knows as the log's (`files/classes.rs`), carried by the
@@ -15,16 +15,16 @@ use turborel::log::{FileLog, FileLogOptions, Log};
 
 use crate::{MakeAlone, Member, ReplicaId, ReplicatedLog, Vr, VrOptions};
 
-/// \[EXTENSION\] The one replica of a group of one: "The primary is chosen
+/// \[EXTENSION\] The one replica of a group of one. "The primary is chosen
 /// round-robin, starting with replica 1" [VRR §4].
 pub const ALONE: ReplicaId = ReplicaId(1);
 
 /// \[EXTENSION\] The name of `ReplicatedLogs`, for messages and events.
 pub const STORAGE_NAME: &str = "replicated";
 
-/// \[EXTENSION\] Replicated logs of one replica: their journals in file
-/// logs of the options they are made with, their consensus what they are
-/// given to make.
+/// \[EXTENSION\] Replicated logs of one replica. Their journals are file
+/// logs of the options they are made with, and their consensus is what
+/// they are given to make.
 pub struct ReplicatedLogs {
     options: FileLogOptions,
     make: MakeAlone,
@@ -57,12 +57,12 @@ pub fn vr_alone(options: VrOptions) -> MakeAlone {
 }
 
 /// The directory of the journal at `place`.
-fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
+pub(crate) fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
     place.dir.join("log")
 }
 
 /// `log`, telling the events of `place`, if it has any.
-fn told(log: FileLog, place: &StorePlace<'_>) -> Arc<dyn Log> {
+pub(crate) fn told(log: FileLog, place: &StorePlace<'_>) -> Arc<dyn Log> {
     Arc::new(match place.events {
         Some(events) => log.telling(Arc::clone(events)),
         None => log,
@@ -84,7 +84,7 @@ impl LogStorage for ReplicatedLogs {
             return Ok(None);
         }
         // `place.through` counts in the replicated log's positions, not the
-        // journal's: every segment is checked.
+        // journal's, so every segment is checked.
         let (journal, recovery) =
             FileLog::open(Arc::clone(place.fs), &dir, &place.formats.hashes, &place.formats.encodings, self.options.clone())?;
         let log = ReplicatedLog::open(told(journal, place), &self.make)?;

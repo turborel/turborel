@@ -49,11 +49,11 @@ fn key_of(v: &Value) -> Vec<u8> {
     out
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) a lane holding any value finds it
-/// equal to another exactly as their keys' bytes are equal: 1, 1.0 and
-/// 1.00 alike, -0 as 0, two displacements of one instant alike, texts
-/// without their trailing spaces, a null equal to a null alone, values of
-/// two types never; and gives each group's value as it was first given.
+/// Verifies: [DESIGN] (RULES.md D356) A lane holding any value finds it equal to
+/// another exactly as their keys' bytes are equal: 1, 1.0 and 1.00 alike, -0 as
+/// 0, two displacements of one instant alike, texts without their trailing
+/// spaces, a null equal to a null alone, values of two types never; and gives
+/// each group's value as it was first given.
 #[test]
 fn lanes_equal_as_their_keys_bytes() {
     let values = tried();
@@ -69,10 +69,10 @@ fn lanes_equal_as_their_keys_bytes() {
     }
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) a lane of integers given one of
-/// another scale, or a value of another type, turns into values, its
-/// groups kept and found as before; a lane of nulls first takes the type
-/// of the first value not null.
+/// Verifies: [DESIGN] (RULES.md D356) A lane of integers given one of another
+/// scale, or a value of another type, turns into values, its groups kept and
+/// still found; a lane of nulls first takes the type of the first value not
+/// null.
 #[test]
 fn a_lane_widens_to_values_once() {
     let mut scratch = Vec::new();
@@ -94,9 +94,9 @@ fn a_lane_widens_to_values_once() {
     assert!(ints.equal(0, Cell::Null, &mut scratch) && !ints.equal(1, Cell::Null, &mut scratch));
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) a lane kept to its first groups
-/// gives back the room of the others, texts and values too, and holds the
-/// rest as they were.
+/// Verifies: [DESIGN] (RULES.md D356) A lane kept to its first groups gives back
+/// the room of the others, texts and values too, and holds the rest as they
+/// were.
 #[test]
 fn a_lane_truncated_keeps_its_first_groups() {
     let mut scratch = Vec::new();
@@ -129,16 +129,15 @@ fn ints_of(units: &[Option<i64>], scale: u32) -> Keys {
     keys
 }
 
-/// Verifies: [DESIGN] (RULES.md D1274, D356) a lane of integers finds a
-/// key equal by its words exactly as by its cells. Every group of a lane
-/// of integers of scale 0 and of scale 2, a null among them, is compared
-/// with every row of a batch's column of integers and every group of
-/// another table's lane, of its scale and of the other, and each compare
-/// agrees with that of the same value given as a value, which gives no
-/// word, and with the keys' bytes. So an integer equals one of another
-/// scale that is the same number, and a null equals a null alone, never
-/// the zero that stands in its place. A lane whose first null is its
-/// last group tells that group's null.
+/// Verifies: [DESIGN] (RULES.md D1274, D356) A lane of integers finds a key
+/// equal by its words exactly as by its cells. Every group of a lane of integers
+/// of scale 0 and of scale 2, a null among them, is compared with every row of a
+/// batch's column of integers and every group of another table's lane, of its
+/// scale and of the other, and each compare agrees with that of the same value
+/// given as a value, which gives no word, and with the keys' bytes. So an
+/// integer equals one of another scale that is the same number, and a null
+/// equals a null alone, never the zero that stands in its place. A lane whose
+/// first null is its last group tells that group's null.
 #[test]
 fn integers_are_found_equal_by_their_words_as_by_their_cells() {
     let units = [Some(0), None, Some(100), Some(1), Some(10_000), Some(-7)];
@@ -162,13 +161,13 @@ fn integers_are_found_equal_by_their_words_as_by_their_cells() {
     assert!(last.equal(1, Key::Group(&zero, 0), &mut scratch) && !last.equal(1, Key::Group(&zero, 1), &mut scratch));
 }
 
-/// Verifies: [DESIGN] (RULES.md D1323, D1113) [X3.135-1986 §5.11 GR4]
-/// the hash of a group's key of some of its lanes is the hash of those
-/// values, whichever way a lane reads its own: an integer of no fraction
-/// by its word, a null among them and the least integer of 64 bits; a
-/// number of two fractional digits, a text and a null by their cells.
-/// So a group goes to the partition its values hash to, and an integer
-/// hashes as the same number held with fractional digits.
+/// Verifies: [DESIGN] (RULES.md D1323, D1113) [X3.135-1986 §5.11 GR4] The hash
+/// of a group's key of some of its lanes is the hash of those values, whichever
+/// way a lane reads its own: an integer of no fraction by its word, a null among
+/// them and the least integer of 64 bits; a number of two fractional digits, a
+/// text and a null by their cells. So a group goes to the partition its values
+/// hash to, and an integer hashes as the same number held with fractional
+/// digits.
 #[test]
 fn a_groups_hash_of_its_lanes_is_that_of_their_values() {
     let seed = Seed::fixed(0x5EED);

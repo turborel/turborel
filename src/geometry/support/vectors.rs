@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.2] The routines of
-//! ST_Vector: the constructors, the observers and mutators of x, y, z and
-//! the SRID, ST_Coordinates, ST_Is3D, ST_IsEmpty, ST_Equals, the text,
+//! ST_Vector. They are the constructors, the observers and mutators of x,
+//! y, z and the SRID, ST_Coordinates, ST_Is3D, ST_IsEmpty, ST_Equals, the text,
 //! binary and GML representations, and ST_VectorFromText,
 //! ST_VectorFromWKB and ST_VectorFromGML. ST_OrderingEquals [§17.2.20] is
 //! the function of that name the geometry types share (`ordering.rs`).
@@ -17,10 +17,10 @@ use crate::error::{Result, SqlState};
 use crate::value::Value;
 use crate::value::lob::Lob;
 
-/// ST_MaxVectorAsText, implementation-defined: the GML of a vector whose
-/// srsName is a definition fits it too [§17.2.1 DR2].
+/// ST_MaxVectorAsText, implementation-defined. The GML of a vector whose
+/// srsName is a definition fits it too [§17.2.1 DR 2].
 pub const MAX_VECTOR_AS_TEXT: u32 = 8192;
-/// ST_MaxVectorAsBinary: a header and three doubles.
+/// ST_MaxVectorAsBinary, a header of five octets and three doubles.
 pub const MAX_VECTOR_AS_BINARY: u32 = 29;
 /// ST_MaxVectorAsGML, implementation-defined.
 pub const MAX_VECTOR_AS_GML: u32 = 8192;
@@ -44,9 +44,9 @@ pub(super) static OPS: &[Op] = &[
     Op::constructor(V, &[D, D, D], |a, _| xyz(a, Some(double(a, 2)?), 0)),
     Op::constructor(V, &[D, D, D, I], with_z).called(),
     Op::method("ST_X", &[VECTOR], D, |a, _| Ok(Vector::of(arg(a, 0)?)?.x.map_or(Value::Null, Value::Approx))),
-    Op::method("ST_X", &[VECTOR, D], VECTOR, |a, _| set(a, |v, x| v.x = Some(x))).called(),
+    Op::method("ST_X", &[VECTOR, D], VECTOR, |a, _| set(a, |v, x| v.x = Some(x), "§17.2.3 Description 4a")).called(),
     Op::method("ST_Y", &[VECTOR], D, |a, _| Ok(Vector::of(arg(a, 0)?)?.y.map_or(Value::Null, Value::Approx))),
-    Op::method("ST_Y", &[VECTOR, D], VECTOR, |a, _| set(a, |v, y| v.y = Some(y))).called(),
+    Op::method("ST_Y", &[VECTOR, D], VECTOR, |a, _| set(a, |v, y| v.y = Some(y), "§17.2.4 Description 4a")).called(),
     Op::method("ST_Z", &[VECTOR], D, |a, _| Ok(Vector::of(arg(a, 0)?)?.z.map_or(Value::Null, Value::Approx))),
     Op::method("ST_Z", &[VECTOR, D], VECTOR, set_z).called(),
     Op::method("ST_COORDINATES", &[VECTOR], Ty::DoubleArray(3), coordinates),
@@ -86,9 +86,9 @@ fn null_argument(clause: &str) -> crate::error::SqlError {
     spatial(SqlState::SPATIAL_NULL_ARGUMENT, clause, "null argument")
 }
 
-/// [§17.2.2] ST_Vector(x, y, z, srid), called on null input: x and y
-/// both null or neither, z null exactly when they are; the null value of
-/// a null SRID.
+/// [§17.2.2] ST_Vector(x, y, z, srid), called on null input. Both x and y
+/// are null or neither is, and z is null exactly when they are. A null
+/// SRID gives the null value.
 fn with_z(args: &[Value], _: Systems<'_>) -> Result<Value> {
     let given = |at: usize| arg(args, at).map(|v| !v.is_null());
     let (x, y, z) = (given(0)?, given(1)?, given(2)?);
@@ -111,11 +111,11 @@ fn with_z(args: &[Value], _: Systems<'_>) -> Result<Value> {
     xyz(args, Some(double(args, 2)?), srid)
 }
 
-/// [§17.2.3, §17.2.4] ST_X(DOUBLE PRECISION) and ST_Y(DOUBLE PRECISION):
-/// a null coordinate is a null argument; a null SELF gives null.
-fn set(args: &[Value], put: fn(&mut Vector, f64)) -> Result<Value> {
+/// [§17.2.3, §17.2.4] ST_X(DOUBLE PRECISION) and ST_Y(DOUBLE PRECISION). A
+/// null coordinate is a null argument, and a null SELF gives null.
+fn set(args: &[Value], put: fn(&mut Vector, f64), clause: &str) -> Result<Value> {
     if arg(args, 1)?.is_null() {
-        return Err(null_argument("§17.2.3 Description 4a"));
+        return Err(null_argument(clause));
     }
     if arg(args, 0)?.is_null() {
         return Ok(Value::Null);
@@ -126,8 +126,8 @@ fn set(args: &[Value], put: fn(&mut Vector, f64)) -> Result<Value> {
 }
 
 /// [§17.2.5 Description 4] ST_Z(DOUBLE PRECISION), raising what the
-/// Description says; the Definition's SQL body signals the two
-/// conditions the other way round.
+/// Description says. The Definition's SQL body signals the two conditions
+/// the other way round.
 fn set_z(args: &[Value], _: Systems<'_>) -> Result<Value> {
     let self_null = arg(args, 0)?.is_null();
     let z = if arg(args, 1)?.is_null() { None } else { Some(double(args, 1)?) };
@@ -142,7 +142,7 @@ fn set_z(args: &[Value], _: Systems<'_>) -> Result<Value> {
     Ok(v.map_or(Value::Null, |v| Vector { z, ..v }.value()))
 }
 
-/// [§17.2.6] ST_Coordinates(): the null value of the empty set.
+/// [§17.2.6] ST_Coordinates(), the null value of the empty set.
 fn coordinates(args: &[Value], _: Systems<'_>) -> Result<Value> {
     let v = Vector::of(arg(args, 0)?)?;
     if v.is_empty() {

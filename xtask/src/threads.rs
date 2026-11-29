@@ -1,8 +1,8 @@
-//! RULES.md R-SAFE-5: no thread is started but through the thread manager
-//! (D55): in production code, a thread or a runtime of threads is made
-//! only in the places that make them, each named. A scoped thread is one
-//! too, and so is an import that names a maker of them. Tests may start
-//! their own: a file of tests, a `#[cfg(test)]` module, and a file that a
+//! No thread is started but through the thread manager (RULES.md R-SAFE-5,
+//! D55). In production code a thread or a runtime of threads is made only
+//! in the places that make them, each named. A scoped thread is one too,
+//! and so is an import that names a maker of them. Tests may start their
+//! own, so a file of tests, a `#[cfg(test)]` module, and a file that a
 //! `#[cfg(test)] mod name;` declares, with its own submodules, are not
 //! read (RULES.md D972).
 
@@ -35,12 +35,13 @@ const RUST_SUFFIX: &str = ".rs";
 /// The ends of a crate root's path, whose submodules are beside it.
 const CRATE_ROOTS: [&str; 2] = ["/lib", "/main"];
 
-/// The places that may: the database's jobs' threads, the executor's
-/// workers, a path search's scoped workers, the readers of plug-in processes' pipes, the graph
-/// algorithms' scoped workers, the server's runtime, the command-line
-/// client's thread hearing Ctrl-C, its scoped jobs of an import over
-/// several connections (RULES.md D1148), and the plug-in SDK's reader of a
-/// plug-in's standard input, in the plug-in's own process.
+/// The places that may. They are the database's jobs' threads, the
+/// executor's workers, a path search's scoped workers, the readers of
+/// plug-in processes' pipes, the graph algorithms' scoped workers, the
+/// server's runtime, the command-line client's thread hearing Ctrl-C, its
+/// scoped jobs of an import over several connections (RULES.md D1148), and
+/// the plug-in SDK's reader of a plug-in's standard input, in the
+/// plug-in's own process.
 const MAKERS: &[&str] = &[
     "src/threads/worker.rs",
     "src/threads/pool.rs",
@@ -75,11 +76,13 @@ pub fn check(root: &Path) -> Result<()> {
     }
 }
 
-/// Whether `file` is production code: not of the tests, the benchmarks or
-/// the tools, nor a file of tests.
+/// Whether `file` is production code, so not of the tests, the benchmarks
+/// or the tools, nor a file of tests. The examples of the server and of
+/// the kernels are benchmarks (RULES.md D236, R-BENCH-2).
 fn production(file: &str) -> bool {
     let tests = file.starts_with("test/") || file.contains("/test/") || file.ends_with("/tests.rs") || file.contains("/tests/");
-    !tests && !file.starts_with("bench/") && !file.starts_with("xtask/") && !file.starts_with("support/")
+    let benchmarks = file.starts_with("bench/") || file.starts_with("server/examples/") || file.starts_with("simd/examples/");
+    !tests && !benchmarks && !file.starts_with("xtask/") && !file.starts_with("support/")
 }
 
 /// The lines of `text`, numbered from 1, that start a thread, but within
@@ -118,7 +121,7 @@ fn imports_a_starter(line: &str) -> bool {
 
 /// The files of the modules of tests that `text`, the file `file`,
 /// declares by `#[cfg(test)]` and `mod name;`, their bodies in files of
-/// their own: `name.rs` in the directory of `file`'s submodules.
+/// their own. Each is `name.rs` in the directory of `file`'s submodules.
 fn test_modules(file: &str, text: &str) -> Vec<String> {
     let dir = file.strip_suffix(RUST_SUFFIX).unwrap_or(file);
     let dir = CRATE_ROOTS.iter().find_map(|root| dir.strip_suffix(root)).unwrap_or(dir);
@@ -136,7 +139,7 @@ fn within(file: &str, test: &str) -> bool {
     file == test || test.strip_suffix(RUST_SUFFIX).is_some_and(|dir| file.starts_with(&format!("{dir}/")))
 }
 
-/// How much `line` opens braces: those opened less those closed.
+/// How much `line` opens braces, as those opened less those closed.
 fn braces(line: &str) -> i64 {
     line.chars().fold(0_i64, |n, c| match c {
         '{' => n.saturating_add(1),
@@ -159,10 +162,10 @@ mod tests {
         assert_eq!(starts("fn c() { tokio::spawn(task); }\n"), Vec::<usize>::new(), "a task is no thread");
     }
 
-    /// Verifies: [TOOL] R-SAFE-5 RULES.md D972: a scoped thread is found,
+    /// Verifies: [TOOL] R-SAFE-5 RULES.md D972 a scoped thread is found,
     /// by `std::thread::scope`, by `spawn_scoped` and by an import naming
     /// `spawn`, `Builder` or `scope`; an import of other items is not.
-    /// MC/DC of `imports_a_starter`: an import of `std::thread` naming a
+    /// MC/DC of `imports_a_starter`. An import of `std::thread` naming a
     /// starter is found, one naming none is not, and a starter's name not
     /// in an import of `std::thread` is not.
     #[test]
@@ -177,12 +180,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [TOOL] R-SAFE-5 RULES.md D972: a module of tests a file
+    /// Verifies: [TOOL] R-SAFE-5 RULES.md D972 a module of tests a file
     /// declares in a file of its own is found, beside the file or, of a
     /// crate's root, in its directory; that file and its submodules are of
     /// tests, others not. A module not of tests, or one with a body, is
-    /// not found; the line after one declared so is read, as a regression
-    /// test: it was passed over before the fix.
+    /// not found, and the line after one declared so is still read.
     #[test]
     fn files_of_modules_of_tests_are_told_apart() {
         let text = "mod kept;\n#[cfg(test)]\nmod costs;\nstd::thread::spawn(f);\n#[cfg(test)]\nmod tests {\n}\n";
@@ -196,6 +198,8 @@ mod tests {
 
     /// Verifies: [TOOL] R-SAFE-5 the tests, benchmarks, tools and the
     /// test support are not production code; the library's sources are.
+    /// The server's and the kernels' examples are benchmarks, and the
+    /// example plug-in is production code.
     #[test]
     fn production_code_is_told_apart() {
         for file in [
@@ -203,11 +207,14 @@ mod tests {
             "server/test/main.rs",
             "src/engine/hash/tests.rs",
             "bench/scaling.rs",
+            "server/examples/network/workloads.rs",
+            "simd/examples/kernels.rs",
             "xtask/src/main.rs",
             "support/src/server.rs",
         ] {
             assert!(!production(file), "{file}");
         }
         assert!(production("src/db/maintenance.rs") && production("server/src/server.rs"));
+        assert!(production("plugin/examples/echo.rs"));
     }
 }

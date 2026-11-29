@@ -1,13 +1,14 @@
-//! The mutations of replication (RULES.md R-TEST-9, D57): Viewstamped
-//! Replication's commit, acknowledgement, view change, windows, state
-//! transfer and recovery, in the crate `turborel-replication`, whose
-//! tests, the simulator's sweeps among them, must catch each.
+//! The mutations of replication (RULES.md R-TEST-9, D57) cover
+//! Viewstamped Replication's commit, acknowledgement, view change,
+//! windows, state transfer and recovery, in the crate
+//! `turborel-replication`, whose tests, the simulator's sweeps among
+//! them, must catch each.
 
 use super::{Mutation, Package};
 
 /// The recovery of a replica whose journal was lost, step by step.
 const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from_the_primary";
-/// The simulator's sweep of groups reconfigured through faults: what
+/// The simulator's sweep of groups reconfigured through faults, which
 /// catches an epoch entered or left wrongly.
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 
@@ -16,7 +17,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-ack-before-durable",
         package: Package::Replication,
-        breaks: "VR: a backup acknowledges a record before its journal holds it durably",
+        breaks: "a backup of VR acknowledges a record before its journal holds it durably",
         file: "replication/src/vr/normal.rs",
         original: "                self.persist(m.op, m.record, out);\n            }",
         replacement: "                self.persist(m.op, m.record, out);\n                let early = Message::PrepareOk(PrepareOk { view: self.view, op: m.op, replica: self.me, beat: 0 });\n                self.send(self.primary_of(self.view), &early, out);\n            }",
@@ -26,7 +27,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-commit-short-of-quorum",
         package: Package::Replication,
-        breaks: "VR: the primary commits a record one holder short of a quorum",
+        breaks: "the primary of VR commits a record one holder short of a quorum",
         file: "replication/src/vr/normal.rs",
         original: "            if holders < self.quorum() {",
         replacement: "            if holders.saturating_add(1) < self.quorum() {",
@@ -39,7 +40,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-earlier-view-taken",
         package: Package::Replication,
-        breaks: "VR: a backup takes a PREPARE or COMMIT of the view before its own",
+        breaks: "a backup of VR takes a PREPARE or COMMIT of the view before its own",
         file: "replication/src/vr/normal.rs",
         original: "        if view < self.view {\n            return false;\n        }",
         replacement: "        if view.saturating_add(1) < self.view {\n            return false;\n        }",
@@ -49,7 +50,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-view-change-oldest-log",
         package: Package::Replication,
-        breaks: "VR: a new primary takes the oldest log offered, not the latest",
+        breaks: "a new primary of VR takes the oldest log offered, not the latest",
         file: "replication/src/vr/view_change.rs",
         original: ".max_by_key(|c| (c.normal_view, c.op))",
         replacement: ".min_by_key(|c| (c.normal_view, c.op))",
@@ -59,7 +60,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-window-past-commit-installed",
         package: Package::Replication,
-        breaks: "VR: a window beginning past the replica's commit-number is installed, its records between unverified",
+        breaks: "a window of VR beginning past the replica's commit-number is installed, its records between unverified",
         file: "replication/src/vr/view_change.rs",
         original: "        if self.op() < after || self.commit < after {",
         replacement: "        if self.op() < after {",
@@ -69,7 +70,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-window-not-skipped",
         package: Package::Replication,
-        breaks: "VR: a window installed from before this one's first position is not skipped through it",
+        breaks: "a window of VR installed from before this one's first position is not skipped through it",
         file: "replication/src/vr/view_change.rs",
         original: "        if after >= first {",
         replacement: "        if after >= first || after < first {",
@@ -79,7 +80,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-need-state-unasked",
         package: Package::Replication,
-        breaks: "VR: a NEEDSTATE answering an older GETSTATE moves the replica",
+        breaks: "a NEEDSTATE of VR answering an older GETSTATE moves the replica",
         file: "replication/src/vr/transfer.rs",
         original: "        if m.view != self.view || self.status == Status::ViewChange || self.asked != Some(m.op) {",
         replacement: "        if m.view != self.view || self.status == Status::ViewChange {",
@@ -89,7 +90,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-retain-past-commit",
         package: Package::Replication,
-        breaks: "VR: retention lets records go past the commit-number",
+        breaks: "retention in VR lets records go past the commit-number",
         file: "replication/src/vr.rs",
         original: "        let through = through.min(self.commit);",
         replacement: "        let through = through.max(self.commit);",
@@ -99,7 +100,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-recovering-takes-messages",
         package: Package::Replication,
-        breaks: "VR: a replica recovering takes every message but its recovery's",
+        breaks: "a replica of VR recovering takes every message but its recovery's",
         file: "replication/src/vr.rs",
         original: "        if self.status == Status::Recovering && !of_recovery {",
         replacement: "        if self.status == Status::Recovering && of_recovery {",
@@ -109,7 +110,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-recovery-nonce-ignored",
         package: Package::Replication,
-        breaks: "VR: a RECOVERYRESPONSE of another nonce counts",
+        breaks: "a RECOVERYRESPONSE of VR of another nonce counts",
         file: "replication/src/vr/recovery.rs",
         original: "        if self.status != Status::Recovering || m.nonce != self.recovering.nonce || epoch < self.epoch {",
         replacement: "        if self.status != Status::Recovering || epoch < self.epoch {",
@@ -119,7 +120,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-epoch-entered-uncommitted",
         package: Package::Replication,
-        breaks: "VR: an epoch is entered at a mark not yet committed",
+        breaks: "a replica of VR enters an epoch at a mark not yet committed",
         file: "replication/src/vr/reconfigure.rs",
         original: "            if at > self.commit {\n                return;\n            }",
         replacement: "            if at > self.op() {\n                return;\n            }",
@@ -129,7 +130,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-leaving-removed-short",
         package: Package::Replication,
-        breaks: "VR: a replica leaving is removed before a quorum of the new members is normal in the epoch",
+        breaks: "a replica of VR leaving is removed before a quorum of the new members is normal in the epoch",
         file: "replication/src/vr/reconfigure.rs",
         original: "        if self.started.len() >= self.quorum() || m.commit > self.epoch_began {",
         replacement: "        if !self.started.is_empty() || m.commit > self.epoch_began {",
@@ -139,7 +140,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-behind-epoch-votes",
         package: Package::Replication,
-        breaks: "VR: a replica behind its epoch takes part in its view changes, with the epoch before's log",
+        breaks: "a replica of VR behind its epoch takes part in its view changes, with the epoch before's log",
         file: "replication/src/vr/view_change.rs",
         original: "        if self.behind_epoch() {\n            if view > self.view {",
         replacement: "        if self.behind_epoch() && false {\n            if view > self.view {",
@@ -149,7 +150,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "transfer-export-change-ignored",
         package: Package::Replication,
-        breaks: "state transfer: a piece of another export than the fetch began with is taken",
+        breaks: "a state transfer takes a piece of another export than the fetch began with",
         file: "replication/src/transfer.rs",
         original: "            PIECE_OF if self.image.is_some() && self.export != Some(export) => self.restart()?,",
         replacement: "            PIECE_OF if self.image.is_some() && self.export != Some(export) && false => self.restart()?,",
@@ -169,7 +170,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-highest-number-given-again",
         package: Package::Replication,
-        breaks: "VR: a reconfiguration gives again the highest member number the group gave (RULES.md D1421)",
+        breaks: "a reconfiguration of VR gives again the highest member number the group gave (RULES.md D1421)",
         file: "replication/src/vr/reconfigure.rs",
         original: "!self.members.contains(&m.id) && m.id.0 <= self.highest);",
         replacement: "!self.members.contains(&m.id) && m.id.0 < self.highest);",
@@ -179,7 +180,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-leaving-waits-to-hear-a-quorum",
         package: Package::Replication,
-        breaks: "VR: a replica leaving, cut off from most new members, is never removed though a record of the epoch committed",
+        breaks: "a replica of VR leaving, cut off from most new members, is never removed though a record of the epoch committed",
         file: "replication/src/vr/reconfigure.rs",
         original: "if self.started.len() >= self.quorum() || m.commit > self.epoch_began {",
         replacement: "if self.started.len() >= self.quorum() {",
@@ -189,7 +190,7 @@ pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-backup-joins-while-hearing",
         package: Package::Replication,
-        breaks: "VR: a backup still hearing its primary joins another's view change (RULES.md D1417)",
+        breaks: "a backup of VR still hearing its primary joins another's view change (RULES.md D1417)",
         file: "replication/src/vr/view_change.rs",
         original: "            if self.follows(starter) {",
         replacement: "            if self.follows(starter) && false {",

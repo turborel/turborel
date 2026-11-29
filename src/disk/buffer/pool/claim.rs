@@ -157,7 +157,9 @@ impl BufferPool {
             // `all_held`). Either way all are tried again.
             let Some(index) = self.eviction.victim(&evictable) else {
                 let declined = (0..self.frames.len()).any(evictable);
-                if !((tried.latched || declined) && busy.wait(self.work())) {
+                if (tried.latched || declined) && busy.wait(self.work()) {
+                    self.counters.held_waits.fetch_add(1, Ordering::Relaxed);
+                } else {
                     all_held(self.frames.len(), &mut waited, UNDO_WAITS)?;
                 }
                 tried = Tried::default();

@@ -3,22 +3,21 @@
 //! JSON_OBJECTAGG and JSON_ARRAYAGG [§10.11], `<JSON aggregate
 //! function>`, by their General Rules, of inputs already evaluated.
 //!
-//! This file holds what they share: the `<JSON constructor null clause>`,
-//! a `<JSON input expression>`'s value made the SQL/JSON item a member is
-//! bound to or an element is [§6.34 GR2d ii 1 F, GR3c ii 1 B, GR4b ii 1
-//! B, §10.11 GR4b ii 2 D, GR5f ii 2], a `<JSON name>`'s value made a key
-//! [§6.34 GR2d ii 1 C, D], the limits on members and elements, and the
-//! JSON text of the item made, serialized to the type returned [§6.34
-//! GR5a, §10.11 GR6b]. JSON_OBJECT is in `construct/object.rs`,
+//! This file holds what they share. That is the `<JSON constructor null
+//! clause>`, a `<JSON input expression>`'s value made the SQL/JSON item a
+//! member is bound to or an element is [§6.34 GR2d ii 1 F, GR3c ii 1 B,
+//! GR4b ii 1 B, §10.11 GR4b ii 2 D, GR5f ii 2], a `<JSON name>`'s value
+//! made a key [§6.34 GR2d ii 1 C, D], and the limits on members and
+//! elements. The item made is serialized to the type returned [§6.34
+//! GR5a, §10.11 GR6b], or is the result itself of RETURNING JSON [§6.34
+//! GR5b, §10.11 GR6a]. JSON_OBJECT is in `construct/object.rs`,
 //! JSON_ARRAY in `construct/array.rs`, the aggregates in
 //! `construct/aggregate.rs`.
 //!
-//! \[DESIGN\] turborel has no JSON type (Feature T801): no input is of one
-//! \[GR2d ii 1 F II\], and the type returned is a character string type,
-//! FORMAT JSON, so \[GR5a\] applies and the result is JSON text. A
-//! `<JSON input expression>` FORMAT JSON is a string, its JSON text
-//! (Feature T803). Every exception condition is raised: none of these
-//! has an ON ERROR clause.
+//! An input of the JSON type (Feature T801) is its item \[GR2d ii 1 F
+//! II\]. A `<JSON input expression>` FORMAT JSON is a string, its JSON
+//! text (Feature T803). Every exception condition is raised, since none
+//! of these has an ON ERROR clause.
 
 mod aggregate;
 mod array;
@@ -88,14 +87,15 @@ const INPUT_TEXT: &str = "an input of an SQL/JSON constructor function";
 const NAME_TEXT: &str = "a JSON name";
 
 /// [§6.34 GR2d ii 1 F, GR3c ii 1 B, GR4b ii 1 B, §10.11 GR4b ii 2 D, GR5f
-/// ii 2] The SQL/JSON item `input` is: \[I\] the SQL/JSON null of the null
-/// value; \[III\] FORMAT JSON, the item its JSON text is, parsed under
-/// `keys` [§9.42]; \[IV 1\] else a character string, a number or a truth
-/// value the scalar it is, a character large object's read whole; \[IV 2\]
-/// a value of another type, a datetime too, cast to `SDT`.
+/// ii 2] The SQL/JSON item `input` is. \[I\] The null value is the SQL/JSON
+/// null. \[II\] A value of the JSON type is its item. \[III\] FORMAT JSON,
+/// it is the item its JSON text is, parsed under `keys` [§9.42]. \[IV 1\] A
+/// character string, a number or a truth value is the scalar it is, a
+/// character large object's read whole. \[IV 2\] A value of another type,
+/// a datetime too, is cast to `SDT`.
 ///
 /// \[DESIGN\] This is not `Item::of_value`'s rule [§9.46 GR11b i 2], which
-/// keeps a datetime a scalar: here it is cast to a string, which a JSON
+/// keeps a datetime a scalar. Here it is cast to a string, which a JSON
 /// text can hold.
 ///
 /// # Errors
@@ -181,8 +181,8 @@ fn not_a_name(name: &Value) -> SqlError {
 }
 
 /// [§6.34 GR2d ii 3, GR3c ii 2, GR4b ii 2, §10.11 GR4b ii 4, GR5g] That
-/// `count`, of members or elements, is at most `most`: else the exception
-/// `state` of the rule `cited`.
+/// `count`, of members or elements, is at most `most`. Else it is the
+/// exception `state` of the rule `cited`.
 ///
 /// # Errors
 ///

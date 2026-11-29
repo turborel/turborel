@@ -33,20 +33,19 @@ written beside EXECUTE or alone. It is a word, not a reserved one.
 ## DESCRIPTION
 
 DEBUG on a procedure or a function lets its holder debug the routine's
-executions in another session: stop them at breakpoints, step through
-their statements, and read the values of their parameters, variables
-and cursors. It
-lets its holder neither invoke the routine nor read its text; EXECUTE
-and ownership do those.
+executions in another session. The holder may stop them at breakpoints,
+step through their statements, and read the values of their parameters,
+variables and cursors. DEBUG lets its holder neither invoke the routine
+nor read its text, which EXECUTE and ownership do.
 
 The owner of the routine's schema holds DEBUG on it by owning it, with
-grant option, as the owner of a domain holds USAGE; it is held by no
+grant option, as the owner of a domain holds USAGE. It is held by no
 grant, so ROUTINE_PRIVILEGES shows no row of it. A grant is kept, and
-revoked, as a grant of EXECUTE is: to a user, a role or PUBLIC, WITH
+revoked, as a grant of EXECUTE is, to a user, a role or PUBLIC, and WITH
 GRANT OPTION if its grantees may grant it in turn. A revoke of DEBUG
-abandons no definition, as none needs it, but a grant made by the grant
-option it takes: with RESTRICT the revoke is then refused, with CASCADE
-that grant goes too.
+abandons no definition, as none needs it. It may abandon a grant made by
+the grant option it takes. With RESTRICT the revoke is then refused,
+and with CASCADE that grant goes too.
 
 ALL PRIVILEGES on a routine grants and revokes EXECUTE alone, the
 privileges the standard defines, so DEBUG is granted and revoked only by
@@ -59,11 +58,11 @@ PRIVILEGE_TYPE DEBUG.
 
 1. The routine exists, and its name designates exactly one routine of
    its routine type, as of [GRANT](grant.md).
-2. The routine is a schema-level routine: of a module's routine no
+2. The routine is a schema-level routine, as of a module's routine no
    privilege is granted.
 3. DEBUG is granted of a routine alone, not of a table, a module or any
    other object.
-4. The grantor holds DEBUG on the routine: by owning it, or granted it.
+4. The grantor holds DEBUG on the routine, by owning it or by a grant.
 
 ## PRIVILEGES
 
@@ -134,7 +133,7 @@ OK
 
 ## STANDARD
 
-DEBUG is turborel's *(extension)*: ISO/IEC 9075-2:2023 §12.3 defines
+DEBUG is Turborel's *(extension)*. ISO/IEC 9075-2:2023 §12.3 defines
 EXECUTE alone of a routine [SR4d]. It is granted and revoked by the
 rules of §12.2 and §12.7 that EXECUTE is.
 

@@ -1,7 +1,7 @@
-//! How fast the block manager appends and reads (RULES.md D30): appends of
-//! several block sizes on one and on several threads, a cursor reading
-//! them back, and appends each followed by a sync. Run with `cargo xtask
-//! bench`, on the harness (RULES.md R-BENCH-1).
+//! How fast the block manager appends and reads (RULES.md D30). Appends
+//! run at several block sizes on one and on several threads, a cursor reads
+//! them back, and appends each followed by a sync run too. Run with `cargo
+//! xtask bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -23,7 +23,7 @@ use turborel::disk::block::{BlockFile, BlockOptions};
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::{Durability, OsFileSystem};
 
-/// Payload sizes: a small record, a page, a large block.
+/// Payload sizes of a small record, a page and a large block.
 const SIZES: [usize; 3] = [64, 4096, 64 * 1024];
 /// Payload bytes appended per run.
 const TOTAL_BYTES: usize = 32 * 1024 * 1024;
@@ -80,7 +80,7 @@ fn append(blocks: &BlockFile, size: usize, count: usize) {
     }
 }
 
-/// Reads every block of `file` with a cursor; the blocks read.
+/// Reads every block of `file` with a cursor, and gives the blocks read.
 fn read_all(file: &BlockFile) -> u64 {
     let mut cursor = file.cursor(file.first());
     let mut payload = Vec::new();

@@ -1,4 +1,4 @@
-//! Tests of a window's row pattern recognition: frames narrowed to their
+//! Tests of a window's row pattern recognition, frames narrowed to their
 //! designated matches, empty matches and empty frames, skip indicators
 //! and SEEK [ISO/IEC 9075-2:2023 §7.15 GR6, §6.10 GR1e].
 
@@ -24,7 +24,7 @@ fn int(n: i128) -> Expr {
     Expr::Const(Value::Exact(Decimal::new(n, 0)))
 }
 
-/// A navigation of the price of `variable`: FINAL if `final_`, back
+/// A navigation of the price of `variable`, FINAL if `final_`, back
 /// `physical` rows from its last row.
 fn price(variable: usize, final_: bool, physical: i128) -> PatternValue {
     let n = Navigated { expr: Expr::Column(PRICE), variable, final_, last: true, logical: int(0), next: false, physical: int(physical) };
@@ -96,12 +96,12 @@ fn windowed(prices: &[i128], matching: &Arc<WindowMatching>, end: Bound) -> Vec<
         .collect()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 D, E II,
-/// §6.10 GR1e] each row's frame is narrowed to its designated match, so
-/// COUNT, SUM and LAST_VALUE read only its rows, and its measure is
-/// evaluated in it; SKIP PAST LAST ROW sets the skip indicators of the
-/// match's other rows, whose frames are empty and measures null, as are
-/// those of a row of no match.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 D, E II, §6.10 GR1e]
+/// (Feature R020) each row's frame is narrowed to its designated match, so
+/// COUNT, SUM and LAST_VALUE read only its rows, and its measure is evaluated
+/// in it. SKIP PAST LAST ROW sets the skip indicators of the match's other
+/// rows, whose frames are empty and measures null, as are those of a row of no
+/// match.
 #[test]
 fn frames_are_narrowed_to_designated_matches_7_15() {
     let given = windowed(&[10, 8, 6, 9, 7], &dips(Skip::PastLastRow, false), Bound::UnboundedFollowing);
@@ -109,7 +109,7 @@ fn frames_are_narrowed_to_designated_matches_7_15() {
     assert_eq!(given, expected.map(String::from).to_vec());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 E I] SKIP TO
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 E I] (Feature R020) SKIP TO
 /// NEXT ROW sets no skip indicator, so a row inside an earlier match has
 /// its own.
 #[test]
@@ -119,8 +119,8 @@ fn skip_to_next_row_skips_no_row_7_15() {
     assert_eq!(given, expected.map(String::from).to_vec());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B II, B III]
-/// INITIAL takes only a match from the frame's first row; SEEK the first
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B II, B III] (Feature R020)
+/// INITIAL takes only a match from the frame's first row, and SEEK the first
 /// match from any of its rows, the frame narrowed to it, and the rows up to
 /// its last skipped.
 #[test]
@@ -132,7 +132,7 @@ fn seek_finds_a_later_match_initial_does_not_7_15() {
     assert_eq!(windowed(&prices, &dips(Skip::PastLastRow, false), Bound::UnboundedFollowing), initial.map(String::from).to_vec());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 A] a match
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 A] (Feature R020) a match
 /// is sought in the row's full frame alone, so it ends at the frame's last
 /// row.
 #[test]
@@ -142,12 +142,12 @@ fn matches_are_sought_within_the_full_frame_7_15() {
     assert_eq!(given, expected.map(String::from).to_vec());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 D, §6.10
-/// GR1e] an empty designated match narrows the frame to no rows, so COUNT
-/// is 0 and SUM and LAST_VALUE null, yet its measure is evaluated in it,
-/// COUNT(*) 0 where a row of no match would give null. MC/DC of the
-/// narrowing's `designated.filter(len > 0)`: a match of a row (row 2) vs an
-/// empty one (rows 1 and 3).
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 D, §6.10 GR1e] (Feature
+/// R020) an empty designated match narrows the frame to no rows, so COUNT is 0
+/// and SUM and LAST_VALUE null, yet its measure is evaluated in it, COUNT(*) 0
+/// where a row of no match would give null. MC/DC of the narrowing's
+/// `designated.filter(len > 0)` is a match of a row (row 2) vs an empty one
+/// (rows 1 and 3).
 #[test]
 fn an_empty_match_narrows_the_frame_to_no_rows_7_15() {
     let given = windowed(&[10, 8, 9], &falls(false), Bound::UnboundedFollowing);
@@ -155,7 +155,7 @@ fn an_empty_match_narrows_the_frame_to_no_rows_7_15() {
     assert_eq!(given, expected.map(String::from).to_vec());
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B, D] a full
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B, D] (Feature R020) a full
 /// frame of no rows has no match, of SEEK or not, though `B*` would match
 /// empty, so its measure is null, not 0.
 #[test]

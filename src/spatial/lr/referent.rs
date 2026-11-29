@@ -4,8 +4,8 @@
 //! offset expressions.
 //!
 //! The three short constructors of ST_Referent [§15.10.2 Descriptions 2,
-//! 4 and 6] are NEW ST_Referent of four arguments with NULL for those
-//! they leave out: `Referent::new`.
+//! 4 and 6] are NEW ST_Referent of four arguments (`Referent::new`) with
+//! NULL for those they leave out.
 
 use super::locate::same_place;
 use super::model::{LatOffsetExp, LrMeasure, PositionExp, Referent, Vector, VectorOffsetExp, VerOffsetExp};
@@ -137,9 +137,10 @@ fn compatible(position: Option<&Geom>, location: Option<&PositionExp>, catalog: 
     })
 }
 
-/// [§15.11.4 Description 4a, §15.12.4 Description 4a] Checks a feature
-/// geometry may be set: not one beside SELF's description. As 4a
-/// precedes 4b, SELF the null value has no description to refuse it.
+/// [§15.11.4 Description 4a, §15.12.4 Description 4a] Checks that a
+/// feature geometry may be set, which it may not beside SELF's
+/// description. As 4a precedes 4b, SELF the null value has no description
+/// to refuse it.
 fn geometry_allowed(description: Option<&String>, given: Option<&Geom>, clause: &str) -> Result<()> {
     if given.is_some() && description.is_some() {
         return Err(failed(
@@ -151,8 +152,8 @@ fn geometry_allowed(description: Option<&String>, given: Option<&Geom>, clause: 
     Ok(())
 }
 
-/// [§15.11.5 Description 4a, §15.12.5 Description 4a] Checks a
-/// description may be set: not one beside SELF's feature geometry.
+/// [§15.11.5 Description 4a, §15.12.5 Description 4a] Checks that a
+/// description may be set, which it may not beside SELF's feature geometry.
 fn description_allowed(geometry: Option<&Geom>, given: Option<&String>, clause: &str) -> Result<()> {
     if given.is_some() && geometry.is_some() {
         return Err(failed(
@@ -198,8 +199,7 @@ impl LatOffsetExp {
         self.geometry.as_ref()
     }
 
-    /// [§15.11.4 Description 4] ST_FeatureGeometry(ST_Geometry). As 4a
-    /// precedes 4b, SELF the null value has no description to refuse.
+    /// [§15.11.4 Description 4] ST_FeatureGeometry(ST_Geometry).
     ///
     /// # Errors
     ///

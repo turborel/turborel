@@ -1,6 +1,6 @@
-//! Unit tests of the routine debugger's messages (RULES.md D1030, D1032):
-//! each read back as written, an Event never ending a request's replies,
-//! and every malformed one refused (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the routine debugger's messages (RULES.md D1030, D1032,
+//! R-TEST-1, R-TEST-2). Each reads back as written, an Event never ends a
+//! request's replies, and every malformed one is refused.
 
 use turborel::catalog::QualifiedName;
 use turborel::debugger::{Action, CursorShown, Event, Frame, Kind, Named, Origin, Paused, Reason};
@@ -37,7 +37,7 @@ fn breakpoint(condition: Option<&str>) -> DebugBreakpoint {
     DebugBreakpoint { number: 1, routine: named("ANN", "RAISE_1"), line: 4, condition: condition.map(str::to_owned) }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030: every Debug request, of each
+/// Verifies: [EXTENSION] RULES.md D1030. Every Debug request, of each
 /// kind, each action and a condition given or not, reads back as written.
 #[test]
 fn debug_requests_read_back_as_written() {
@@ -66,7 +66,7 @@ fn debug_requests_read_back_as_written() {
     assert_eq!(bytes, [b'V', 9, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030, D1032: every Debug reply and
+/// Verifies: [EXTENSION] RULES.md D1030, D1032. Every Debug reply and
 /// every Event reads back as written, a pause with its frames, their
 /// values, cursors and places among them.
 #[test]
@@ -89,7 +89,7 @@ fn debug_replies_and_events_read_back_as_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1032, D393: an Event answers no
+/// Verifies: [EXTENSION] RULES.md D1032, D393. An Event answers no
 /// request, so a reader of a request's replies reads on past one; a Debug
 /// reply ends its request's.
 #[test]
@@ -103,7 +103,7 @@ fn an_event_ends_no_request() {
     assert!(Reply::ends_request(b'V', &body(&debugged)));
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030: a Debug request or reply, or an
+/// Verifies: [EXTENSION] RULES.md D1030. A Debug request or reply, or an
 /// Event, of no kind, of a kind of routine, an action, a pause's reason or
 /// a flag out of range, or cut short or run long, is a connection failure
 /// (SQLSTATE 08006).

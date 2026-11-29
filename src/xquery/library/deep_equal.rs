@@ -1,7 +1,7 @@
 //! `fn:deep-equal` [XQueryFO §15.3.1]: whether two sequences have items
 //! deep-equal in pairs.
 //!
-//! \[DESIGN\] RULES.md D106: two trees are compared by a list of the pairs
+//! \[DESIGN\] RULES.md D106. Two trees are compared by a list of the pairs
 //! of nodes left to compare, each pair's children added to it, so no
 //! comparison recurses, however deep the trees. An element no schema
 //! typed has mixed content [XQueryDM §6.2.3], so its element and text
@@ -19,15 +19,16 @@ use crate::xml::{Atomic, Item, Kind, Node, NodeId, Sequence, Tree};
 /// The functions of [XQueryFO §15.3.1].
 pub(super) const FUNCTIONS: [Builtin; 1] = [Builtin::function("deep-equal", 2, 3, deep_equal)];
 
-/// How two items are compared: by a collation, in the implicit time zone.
+/// How two items are compared, by a collation and in the implicit time
+/// zone.
 struct Comparer {
     collation: Collator,
     zone: i32,
 }
 
 impl Comparer {
-    /// Whether atomic values `a` and `b` are deep-equal: `eq`, or both
-    /// NaN; false if `eq` is not defined for them.
+    /// Whether atomic values `a` and `b` are deep-equal, as `eq` holds or
+    /// both are NaN. It is false if `eq` is not defined for them.
     fn atomic(&self, a: &Atomic, b: &Atomic) -> Result<bool> {
         Ok(value_equal(a, b, &self.collation, self.zone)? == Some(true) || (super::numeric::is_nan(a) && super::numeric::is_nan(b)))
     }
@@ -37,8 +38,8 @@ impl Comparer {
         self.collation.equal(a, b)
     }
 
-    /// Whether nodes `a` and `b` are deep-equal, every pair below them
-    /// compared from a list.
+    /// Whether nodes `first` and `second` are deep-equal, every pair below
+    /// them compared from a list.
     fn nodes(&self, first: &Node, second: &Node) -> bool {
         let (ours, theirs) = (first.tree(), second.tree());
         let mut left = vec![(first.id(), second.id())];
@@ -56,10 +57,10 @@ impl Comparer {
     }
 
     /// Whether node `mine` of `ours` and `other` of `theirs` are deep-equal
-    /// but for their content: of one kind and name; elements of the same
-    /// attributes, each of one name and value, in any order; text,
-    /// comments and processing instructions of the same string value
-    /// [XQueryFO §15.3.1].
+    /// but for their content [XQueryFO §15.3.1]. They must be of one kind
+    /// and name. Elements must have the same attributes, each of one name
+    /// and value, in any order. Text, comments and processing instructions
+    /// must have the same string value.
     fn shallow(&self, (ours, mine): (&Tree, NodeId), (theirs, other): (&Tree, NodeId)) -> bool {
         let named_alike = match (ours.name(mine), theirs.name(other)) {
             (Some(left), Some(right)) => left.same(right),

@@ -1,7 +1,7 @@
 //! \[DESIGN\] The options of how results are written, of the variables
 //! set before a run, and of a run as one transaction (RULES.md D212,
-//! D213, D215, D219); and what the environment names for the session:
-//! the pager, the editor and the history file.
+//! D213, D215, D219). It also holds what the environment names for the
+//! session, the pager, the editor and the history file.
 
 use std::path::PathBuf;
 
@@ -27,8 +27,8 @@ const PATH: &str = "PATH";
 /// What the environment names for a session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Environment {
-    /// The pager, if `TURBOREL_PAGER` or `PAGER` names one; empty for
-    /// none.
+    /// The pager, if `TURBOREL_PAGER` or `PAGER` names one. An empty one
+    /// names none.
     pub pager: Option<String>,
     /// The editor, if `TURBOREL_EDITOR` or `EDITOR` names one.
     pub editor: Option<String>,
@@ -109,9 +109,9 @@ fn assignment(text: &str) -> Result<(String, String), String> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D212, D213: output options set the
-    /// layout, `-v` a variable and its value, empty if no `=`; a wrong
-    /// name or value is refused; other arguments are not these options'.
+    /// Verifies: [DESIGN] RULES.md D212, D213. Output options set the
+    /// layout, and `-v` a variable and its value, empty if no `=`. A wrong
+    /// name or value is refused. Other arguments are not these options'.
     #[test]
     fn output_options_set_the_layout_and_variables() {
         let mut settings = Settings::default();
@@ -130,9 +130,10 @@ mod tests {
         assert!(!option("--host", &mut || given(""), &mut settings).unwrap());
     }
 
-    /// Verifies: [DESIGN] RULES.md D211, D213: the pager is
-    /// `TURBOREL_PAGER`'s, else `PAGER`'s; the history file
-    /// `TURBOREL_HISTORY`'s, else `.turborel_history` in the home.
+    /// Verifies: [DESIGN] RULES.md D211, D213. The pager is
+    /// `TURBOREL_PAGER`'s, else `PAGER`'s. The editor is `EDITOR`'s. The
+    /// history file is `TURBOREL_HISTORY`'s, else `.turborel_history` in
+    /// the home.
     #[test]
     fn the_environment_names_pager_editor_and_history() {
         let env = |name: &str| match name {

@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.40] JSON ( ), `<JSON parse>`: the value of the
+//! [ISO/IEC 9075-2:2023 §6.40] JSON ( ), `<JSON parse>`, the value of the
 //! JSON type a string's JSON text is (Features T801, T802).
 
 use super::Keys;
@@ -45,8 +45,8 @@ impl ScalarFunction for JsonParse {
         Ok(DataType::Json)
     }
 
-    /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here: JSON text, a
-    /// CHARACTER VARYING.
+    /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here. It is JSON text,
+    /// a CHARACTER VARYING.
     fn parameter_type(&self, _position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         Some(ParameterType::Varying)
     }

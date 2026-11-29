@@ -1,12 +1,12 @@
 //! \[DESIGN\] A sparse inverted index's maintenance, on the database's
-//! maintenance thread (`Index::maintain`): its vectors counted, once, for
-//! an index opened; and the dimensions removes left blocks of merged.
+//! maintenance thread (`Index::maintain`). For an index opened, it counts
+//! its vectors once. It merges the blocks removes left in dimensions.
 //!
-//! A dimension is compacted under its stripe lock: its blocks' headers
-//! read first, then runs of adjacent blocks that together fit the block
-//! size made one block, and blocks of another quantization than the one
-//! set stored again (`SparseTree::regroup`); last its bounds narrowed to
-//! its blocks', or taken away with its last block. Inserts only widen a
+//! A dimension is compacted under its stripe lock. Its blocks' headers are
+//! read first. Then runs of adjacent blocks that together fit the block
+//! size are made one block, and blocks of another quantization than the
+//! one set are stored again (`SparseTree::regroup`). Last, its bounds are
+//! narrowed to its blocks', or taken away with its last block. Inserts only widen a
 //! dimension's bounds, so this is what tightens them again.
 
 use std::sync::atomic::Ordering;
@@ -21,7 +21,7 @@ use crate::sync::lock_builtin;
 type Placed = (Vec<u8>, Header);
 
 impl SparseTree {
-    /// Does the work due (`maintenance_due`): whether it did any.
+    /// Does the work due (`maintenance_due`), and gives whether it did any.
     ///
     /// # Errors
     ///

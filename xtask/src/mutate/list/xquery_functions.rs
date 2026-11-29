@@ -1,7 +1,7 @@
-//! Mutations of the library of XQuery 1.0 Functions and Operators: its
-//! decimals and roundings, the promotion of numbers, the casts and
+//! Mutations of the library of XQuery 1.0 Functions and Operators cover
+//! its decimals and roundings, the promotion of numbers, the casts and
 //! equality of atomic values it rests on, the resolution of URIs, the
-//! effective boolean value, and its strings: positions, collations,
+//! effective boolean value, and its strings, positions, collations,
 //! normalization, escaping and XQuery 1.0's regular expressions; dates
 //! in the implicit time zone and their arithmetic, fn:deep-equal, the
 //! functions on sequences and their bounds; the built-in functions and
@@ -259,12 +259,12 @@ pub const XQUERY_FUNCTIONS: [Mutation; 37] = [
         unit: &["xquery::library::sequences::tests::distinct_values_examples"],
     },
     Mutation {
-        name: "xquery-id-document-order",
+        name: "xquery-id-first-element",
         package: Package::Core,
-        breaks: "fn:id gives its elements in the order of its tokens, not document order",
+        breaks: "fn:id gives every element with an ID value wanted, not the first alone",
         file: "src/xquery/library/generate.rs",
-        original: "    found.sort_unstable();\n",
-        replacement: "",
+        original: "hit |= wanted.remove(tree.content(a));",
+        replacement: "hit |= wanted.contains(tree.content(a));",
         integration: &[],
         unit: &["xquery::library::generate::tests::ids"],
     },

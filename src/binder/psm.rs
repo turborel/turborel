@@ -286,7 +286,7 @@ impl ProgramBinder<'_> {
         };
         let (leaf, source) = self.value(&value, at)?;
         let Some(leaf) = self.assigned_leaf(leaf, std::slice::from_ref(&source), &[t])? else {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.5 SR3, §9.2 SR2] a default of {source} is no value of {t}")).or_at(at));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.5 SR3, §9.2 SR3] a default of {source} is no value of {t}")).or_at(at));
         };
         Ok(Initial::Value(leaf))
     }

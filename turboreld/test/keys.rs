@@ -1,7 +1,7 @@
-//! The program's cryptography (RULES.md D26, D48): its files checksummed
-//! with HMAC-SHA-256 keyed by `--checksum-key`, and encrypted with
-//! ChaCha20-Poly1305; a table's rows sealed again by `turboreld ...
-//! reseal`, and a key it named before then retired.
+//! The program's cryptography (RULES.md D26, D48). Its files are
+//! checksummed with HMAC-SHA-256 keyed by `--checksum-key`, and encrypted
+//! with ChaCha20-Poly1305. A table's rows are sealed again by
+//! `turboreld ... reseal`, and a key it named before is then retired.
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -30,7 +30,7 @@ fn config(line: &str) -> Config {
 }
 
 /// Serves `config`, runs each of `queries` as the user X over TCP, each to
-/// be done, then stops: the rows of the last, if it has any.
+/// be done, then stops. It returns the rows of the last, if it has any.
 fn served(config: Config, queries: &[&str]) -> Vec<String> {
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let (tell, told) = mpsc::channel();
@@ -55,16 +55,16 @@ fn key(keys: &Path, name: &str, byte: &str) {
     std::fs::write(keys.join(name), byte.repeat(32)).unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D48: the program registers
-/// ChaCha20-Poly1305, SHA-256, and HMAC-SHA-256 keyed by the key
-/// `--checksum-key` names: a database created with its files checksummed
+/// Verifies: [EXTENSION] RULES.md D26, D48. The program registers
+/// AES-256-GCM, ChaCha20-Poly1305, and HMAC-SHA-256 keyed by the key
+/// `--checksum-key` names. A database created with its files checksummed
 /// by that and encrypted by ChaCha20-Poly1305 under L serves a table
-/// encrypted under K; its encodings changed to L, `reseal` seals its rows
-/// again, and with K's file gone it is served, its rows read. Without
-/// `--checksum-key` it is refused, its files of hash function 12, HMAC-SHA-256, not given;
-/// with a key not there, the program says it cannot register it; reseal
-/// refuses a database kept nowhere, a table not there, and a command line
-/// naming none or two.
+/// encrypted under K. With its encodings changed to L, `reseal` seals its
+/// rows again, and with K's file gone it is served, its rows read. Without
+/// `--checksum-key` it is refused, because hash function 12, HMAC-SHA-256,
+/// is not given. With a key not there, the program says it cannot register
+/// it. `reseal` refuses a database kept nowhere, a table not there, and a
+/// command line naming none or two.
 #[test]
 fn a_key_is_retired_by_resealing_its_table() {
     let scratch = Scratch::new("turboreld-keys");
@@ -110,13 +110,13 @@ fn a_key_is_retired_by_resealing_its_table() {
     retired_by_rekeying(&scratch, &keys, (&base, &server));
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: `turboreld rekey` writes the
+/// Verifies: [EXTENSION] RULES.md D48. `turboreld rekey` writes the
 /// database's files again in the formats STORAGE.ENCODINGS and
-/// STORAGE.CHECKSUM_KEY name now, and says so: the database of
+/// STORAGE.CHECKSUM_KEY name now, and says so. The database of
 /// `a_key_is_retired_by_resealing_its_table`, encrypted and checksummed
 /// under L, its table sealed again under M, is set to M by `--set` as
-/// `rekey` starts, and is then served with L's file gone; rekey refuses
-/// a database kept nowhere.
+/// `rekey` starts. It is then served with L's file gone. `rekey` refuses a
+/// database kept nowhere.
 fn retired_by_rekeying(scratch: &Scratch, keys: &Path, (base, server): (&str, &str)) {
     key(keys, "M", "0c");
     let dir = scratch.path("db");
@@ -137,11 +137,10 @@ fn retired_by_rekeying(scratch: &Scratch, keys: &Path, (base, server): (&str, &s
     assert_eq!(served(config(&by_m), &["SELECT S FROM T"]), ["under K"]);
     let none = turboreld::run_rekey(&config("--memory"), &mut Vec::new()).unwrap_err();
     assert!(none.contains("--dir"), "{none}");
-    {}
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D30: the program registers SHA-512:
-/// a database created with STORAGE.CHECKSUM naming it keeps a row, and
+/// Verifies: [EXTENSION] RULES.md D26, D30. The program registers SHA-512.
+/// A database created with STORAGE.CHECKSUM naming it keeps a row, and
 /// served again, without the setting, reads it back.
 #[test]
 fn a_database_is_checksummed_with_sha_512() {

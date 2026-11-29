@@ -1,6 +1,6 @@
-//! \[EXTENSION\] A database's host plug-ins (RULES.md D229): those
-//! PLUGINS.HOST declares, started before it opens, each object of them
-//! registered as the host would register its own, and the node stopped
+//! \[EXTENSION\] A database's host plug-ins (RULES.md D229). They are
+//! those PLUGINS.HOST declares, started before it opens. Each object of
+//! them is registered as the host would register its own. The node stops
 //! when one fails.
 
 use std::sync::Arc;
@@ -59,8 +59,8 @@ impl Database {
     }
 
     /// \[EXTENSION\] The file system the database's files are opened
-    /// from (RULES.md D251): a host plug-in's, if one is started, else the
-    /// operating system's.
+    /// from (RULES.md D251). It is a host plug-in's, if one is started, and
+    /// else the operating system's.
     ///
     /// # Errors
     ///
@@ -98,10 +98,10 @@ impl Database {
     }
 
     /// \[EXTENSION\] Stops the node for `why`, as a host plug-in's failure
-    /// does (RULES.md D229): every later statement fails with SQLSTATE
+    /// does (RULES.md D229). Every later statement fails with SQLSTATE
     /// 38T11, those asked are told, and the database is recovered as it
     /// next opens. A layer beneath the database whose own plug-in died,
-    /// replication's driver among them, calls it so.
+    /// such as replication's driver, calls it.
     ///
     /// # Errors
     ///

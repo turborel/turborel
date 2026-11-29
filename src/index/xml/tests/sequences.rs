@@ -1,5 +1,5 @@
 //! Tests of values an XML index holds that are not one document node, as
-//! XML(SEQUENCE) holds: every lookup gives their rows.
+//! XML(SEQUENCE) holds. Every lookup gives their rows.
 
 use super::*;
 use crate::xml::{Atomic, AtomicType, Item, Node, NodeId};
@@ -9,8 +9,8 @@ fn of(sequence: &Sequence) -> Key {
     Key(vec![Value::Xml(XmlValue::stored(Lob::of_octets(&encode(sequence))))])
 }
 
-/// Values of no one document node: two documents, an element, an atomic
-/// value, and none; with the rows each is of, from 11.
+/// Values of no one document node, as two documents, an element, an atomic
+/// value, and none, with the rows each is of, from 11.
 fn others() -> Vec<(RowId, Key)> {
     let document = Sequence::document(parse("<book><title>Frogs</title></book>", Syntax::Content, Whitespace::Preserve).unwrap());
     let twice = Sequence::new(document.items().iter().chain(document.items()).cloned().collect());
@@ -21,11 +21,11 @@ fn others() -> Vec<(RowId, Key)> {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106, D15 [ISO/IEC 9075-14:2006 draft
-/// §6.18 GR1a ii 2]: of each method, a value of several items, an element,
+/// §6.18 GR1a ii 2]. Of each method, a value of several items, an element,
 /// an atomic value or none is given by every lookup, a path no value has
-/// too, and of a row asked if it is that row, and counted by its cost, as
-/// a query of it may raise an error its entries do not show; the rows of
-/// such a value are its own; taken back, nothing of it is left.
+/// too, and of a row asked if it is that row, and counted by its cost, as a
+/// query of it may raise an error its entries do not show; the rows of such
+/// a value are its own; taken back, nothing of it is left.
 #[test]
 fn a_value_not_one_document_is_given_by_every_lookup() {
     let titles = path(&[(Axis::Descendant, "title")], Target::Element);
@@ -50,9 +50,9 @@ fn a_value_not_one_document_is_given_by_every_lookup() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: a value added twice, by two
-/// versions of its row, is given until both are taken back; one of
-/// another row of the same octets apart.
+/// Verifies: [EXTENSION] RULES.md D106. A value added twice, by two
+/// versions of its row, is given until both are taken back; one of another
+/// row of the same octets apart.
 #[test]
 fn a_value_not_one_document_is_counted() {
     let index = index(Method::Path);

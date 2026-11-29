@@ -1,10 +1,10 @@
-//! The log's durability as a setting (RULES.md D25, D36): LOG.DURABILITY,
-//! changed while the database is open, holds from the log's next sync,
-//! and each segment of the file log begun after is made as it says; the
-//! first sync after NONE makes every record before it durable, earlier
-//! segments and their directory too; the Strict policy takes the log as
-//! durable as it is now; the value survives the database being opened
-//! again; a log plug-in is told it, and the memory log stays not durable.
+//! The log's durability as a setting (RULES.md D25, D36). LOG.DURABILITY,
+//! changed while the database is open, holds from the log's next sync, and
+//! each segment of the file log begun after is made as it says. The first
+//! sync after NONE makes every record before it durable, earlier segments
+//! and their directory too. The Strict policy takes the log as durable as
+//! it is now. The value survives the database being opened again. A log
+//! plug-in is told it, and the memory log stays not durable.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -44,7 +44,7 @@ fn appended(log: &FileLog, from: usize, to: usize) -> Lsn {
     (from..to).map(|n| log.append(&record(n)).unwrap()).last().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D36: LOG.DURABILITY takes the words of the
+/// Verifies: [DESIGN] RULES.md D36. LOG.DURABILITY takes the words of the
 /// durabilities, in any case, DATA by default, and no other word; each
 /// word names its durability.
 #[test]
@@ -62,13 +62,13 @@ fn log_durability_takes_the_durabilities_words() {
     assert_eq!(refused.err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, file log: its durability changed
-/// while it is open holds at once: under `None` no sync, of a record or of
-/// a segment begun or sealed, and it says it is not durable; raised to
-/// `Full`, the next sync syncs, as `Full`, every segment sealed unsynced
-/// and the current one, so after a failure of the system (each segment
-/// cut to its last sync) every record is there; lowered to `None` again,
-/// it syncs nothing, nor its directory as it truncates.
+/// Verifies: [DESIGN] RULES.md D25, D36, file log. Its durability changed
+/// while it is open holds at once. Under `None` there is no sync, of a
+/// record or of a segment begun or sealed, and it says it is not durable.
+/// Raised to `Full`, the next sync syncs, as `Full`, every segment sealed
+/// unsynced and the current one. So after a failure of the system (each
+/// segment cut to its last sync) every record is there. Lowered to `None`
+/// again, it syncs nothing, nor its directory as it truncates.
 #[test]
 fn a_file_log_syncs_as_its_durability_says_now() {
     let scratch = Scratch::new("log-durability-file");
@@ -105,15 +105,16 @@ fn a_file_log_syncs_as_its_durability_says_now() {
     assert_eq!((synced_with(&faults), faults.injected()), (vec![], 0_usize), "nothing synced");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, file log: the first sync after
+/// Verifies: [DESIGN] RULES.md D25, D36, file log. The first sync after
 /// its durability rises from `None` syncs its directory, where segments
-/// were made unsynced, before claiming any record durable: that sync
-/// failing fails it and every later one. A log that never synced nothing
+/// were made unsynced, before claiming any record durable. If that sync
+/// fails, it fails and so does every later one. A log that always synced
 /// syncs no directory as it syncs. A log opened syncing nothing takes no
-/// older segment as durable: raised, its next sync syncs each.
+/// older segment as durable, so once raised its next sync syncs each.
 ///
-/// MC/DC of whether a sync syncs the directory (an entry made unsynced):
-/// a log made `None`, then raised, against one made `Data`.
+/// MC/DC of whether a sync syncs the directory, that is whether an entry
+/// was made unsynced. A log made `None`, then raised, is set against one
+/// made `Data`.
 #[test]
 fn a_raised_durability_syncs_the_directory_first() {
     let scratch = Scratch::new("log-durability-directory");
@@ -139,8 +140,8 @@ fn a_raised_durability_syncs_the_directory_first() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, a database kept in a directory:
-/// a commit under LOG.DURABILITY NONE is lost by a failure of the system
+/// Verifies: [DESIGN] RULES.md D25, D36, a database kept in a directory.
+/// A commit under LOG.DURABILITY NONE is lost by a failure of the system
 /// (the log cut to its last sync), and the setting, synced as it changed,
 /// survives it, the database opened again under it; raised to DATA, the
 /// next commit, synced, survives one, and the setting with it.
@@ -181,7 +182,7 @@ fn a_change_of_log_durability_holds_from_the_next_sync() {
 }
 
 /// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, D36, a database
-/// kept in a directory: under the Strict policy, a `Forced` engine is
+/// kept in a directory. Under the Strict policy, a `Forced` engine is
 /// written and a `None` engine refused while the file log is durable,
 /// and the other way round once LOG.DURABILITY is NONE, at once; set
 /// FULL by its owner in SQL, as the Operator's Guide shows (`SET DATABASE
@@ -203,11 +204,11 @@ fn strict_takes_the_log_as_durable_as_it_is_now() {
     assert_eq!(written(&db), (None, Some(Code::Policy)), "durable again");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, log plug-ins: a plug-in is told
+/// Verifies: [DESIGN] RULES.md D25, D36, log plug-ins. A plug-in is told
 /// LOG.DURABILITY as the database is given it and at each change, and the
-/// Strict policy takes it as durable as it then says: one over the file
-/// log, passing it on, follows it; one that keeps its own durability
-/// keeps it; the memory log, told it, stays not durable.
+/// Strict policy takes it as durable as it then says. One over the file
+/// log, passing it on, follows it. One that keeps its own durability keeps
+/// it. The memory log, told it, stays not durable.
 #[test]
 fn a_log_plug_in_is_told_the_durability() {
     let scratch = Scratch::new("log-durability-plug-in");
@@ -234,10 +235,10 @@ fn a_log_plug_in_is_told_the_durability() {
     assert!(!memory.capabilities().durable);
 }
 
-/// Verifies: [DESIGN] RULES.md D848: a truncation of a durable file log
-/// syncs its directory only for a removal not yet synced: one whose sync
-/// failed is synced by the next truncation, though it removes nothing,
-/// and once synced a truncation that removes nothing syncs nothing.
+/// Verifies: [DESIGN] RULES.md D848. A truncation of a durable file log
+/// syncs its directory only for a removal not yet synced. One whose sync
+/// failed is synced by the next truncation, though it removes nothing.
+/// Once synced, a truncation that removes nothing syncs nothing.
 #[test]
 fn a_truncation_syncs_the_directory_only_for_removals_not_yet_synced() {
     let scratch = Scratch::new("log-truncation-syncs");
@@ -248,10 +249,11 @@ fn a_truncation_syncs_the_directory_only_for_removals_not_yet_synced() {
     log.sync(last).unwrap();
     let before = segments(&*fs, &dir).len();
     faults.inject(Rule::fail(Op::SyncDir));
-    assert!(log.truncate_before(last).is_err(), "the sync of its removals failed");
+    assert_eq!(log.truncate_before(last).map_err(|e| e.code), Err(Code::Io), "the sync of its removals failed");
     assert!(segments(&*fs, &dir).len() < before, "segments removed");
     assert_eq!(faults.injected(), 1);
-    assert!(log.truncate_before(last).is_err(), "nothing removed, the removals before still unsynced");
+    let again = log.truncate_before(last).map_err(|e| e.code);
+    assert_eq!(again, Err(Code::Io), "nothing removed, the removals before still unsynced");
     assert_eq!(faults.injected(), 2);
     faults.clear();
     log.truncate_before(last).unwrap();

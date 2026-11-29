@@ -42,11 +42,11 @@ fn written(write: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     out
 }
 
-/// Verifies: [EXTENSION] RULES.md D271: a plug-in's transport keeps the
+/// Verifies: [EXTENSION] RULES.md D271. A plug-in's transport keeps the
 /// members OPEN linked, sends a frame as one call, refuses a frame to no
-/// member as -910 (dropped by the driver as lost), brings frames arrived
-/// in whole; once its process ends, every later call fails with that
-/// failure and no call is made.
+/// member as -910 (dropped by the driver as lost), and brings frames
+/// arrived in whole. Once its process ends, every later call fails with
+/// that failure and no call is made.
 #[test]
 fn a_plugin_transport_fails_stop() {
     let (pipe, asked) = scripted(vec![
@@ -69,11 +69,11 @@ fn a_plugin_transport_fails_stop() {
     assert!(t.failed().is_some());
 }
 
-/// Verifies: [EXTENSION] RULES.md D272: a plug-in's journal acknowledges
-/// the records SYNC names, in the order persisted, a record truncated
-/// away among them, as each persist is answered once; one named that was not persisted, or out of order,
-/// breaks the protocol (38T03) and nothing more is acknowledged; a death
-/// mid-persist acknowledges nothing.
+/// Verifies: [EXTENSION] RULES.md D272. A plug-in's journal acknowledges
+/// the records SYNC names, in the order persisted, a record truncated away
+/// among them, as each persist is answered once. One named that was not
+/// persisted, or out of order, breaks the protocol (38T03), and nothing
+/// more is acknowledged. A death mid-persist acknowledges nothing.
 #[test]
 fn a_plugin_journal_acknowledges_only_what_it_was_given() {
     let held = Held { durable: true, state: None, first: 0, records: Vec::new(), marks: Vec::new() };
@@ -100,7 +100,7 @@ fn a_plugin_journal_acknowledges_only_what_it_was_given() {
     assert!(killed.sync().is_err(), "nothing acknowledged after a death mid-append");
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: a plug-in's consensus that fails
+/// Verifies: [EXTENSION] RULES.md D273. A plug-in's consensus that fails
 /// a step answers no output of it and reports its failure, which the
 /// driver halts on.
 #[test]
@@ -116,8 +116,8 @@ fn a_plugin_consensus_that_dies_answers_nothing() {
     assert!(c.describe().contains("D270"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D272: a plug-in's state transfer stages
-/// each chunk only once its digest is checked; a chunk not of its digest
+/// Verifies: [EXTENSION] RULES.md D272. A plug-in's state transfer stages
+/// each chunk only once its digest is checked. A chunk not of its digest
 /// fails the fetch stop, nothing is installed, and the next fetch begins
 /// by clearing what was half staged.
 #[test]

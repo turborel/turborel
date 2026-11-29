@@ -30,10 +30,10 @@ const POOL_BYTES: i128 = 6 << 30;
 const BUDGET_BYTES: i128 = 20 << 30;
 /// The most a grouping or sort holds before it spills.
 const WORK_BYTES: i128 = 8 << 30;
-/// The bytes of the headers of frozen groups the reference runs hold in
-/// memory at most, a 64th of their memory budget of 112 GiB, and the rows
-/// of the reference log, whose headers outgrow it. HITS is given the same
-/// bytes a row, so a scan meets the headers as it does there.
+/// The bytes of the headers of frozen groups a reference run holds in
+/// memory at most, and the rows of the reference log, whose headers
+/// outgrow it. HITS is given the same bytes a row, so a scan meets the
+/// headers as it does there.
 const REFERENCE_HEADERS: (u128, u128) = (1_879_048_192, 99_997_497);
 /// The rows of an execution of the load, a group's by default
 /// (COLUMNSTORE.GROUP_ROWS), so each execution writes one whole group.

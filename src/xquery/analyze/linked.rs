@@ -1,16 +1,17 @@
-//! What every module of a query declares, as its modules are analysed:
-//! one list of the variables and one of the functions of them all [XQuery
-//! §4.11, §4.14, §4.15], so a reference or a call is a place in it
-//! whichever module declares what it names; the static context of each
-//! module the evaluation reads; what each library module analysed exports
-//! to those importing it; and the graph of what each initializing
-//! expression and function body reads and calls, of every module, by which
-//! a circularity is found \[err:XQST0054\].
+//! What every module of a query declares, as its modules are analysed.
+//! There is one list of the variables and one of the functions of them all
+//! [XQuery §4.11, §4.14, §4.15]. So a reference or a call is a place in it,
+//! whichever module declares what it names. This module also keeps the
+//! static context of each module the evaluation reads, and what each
+//! library module analysed exports to those importing it. It keeps the
+//! graph of what each initializing expression and function body reads and
+//! calls, of every module. A circularity is found by that graph
+//! \[err:XQST0054\].
 //!
 //! A library module's functions and variables are given their places
-//! before its prolog is analysed (`Reserved`), so a module importing it
+//! before its prolog is analysed (`Reserved`). So a module importing it
 //! while it is analysed, through a cycle of imports of one namespace
-//! [XQuery §4.11], finds them; the schema types its declarations are of
+//! [XQuery §4.11], finds them. The schema types its declarations are of
 //! are checked once every module is analysed \[err:XQST0036\].
 
 use std::collections::BTreeSet;
@@ -25,15 +26,15 @@ use crate::xml::QName;
 use crate::xml::schema::{Expanded, Schema};
 
 /// \[DESIGN\] How many module imports lead at most from a query's main
-/// module to a library module it imports (RULES.md R-CF-6, D106): each is
+/// module to a library module it imports (RULES.md R-CF-6, D106). Each is
 /// analysed within the analysis of the module importing it. \[XQuery\]
 /// sets no limit, so a chain longer is SQLCODE -900 (D18), as the module
-/// importing it is registered. The value is no measurement: it is past
+/// importing it is registered. The value is no measurement. It is past
 /// the layers of libraries an application builds, and each level holds
 /// only an analysis.
 pub const MAX_IMPORT_DEPTH: usize = 16;
 
-/// A function signature of a module [XQuery §4.15]: the function's
+/// A function signature of a module [XQuery §4.15]. It is the function's
 /// expanded QName, its arity and its place among the query's functions.
 pub(super) type Signature = (QName, usize, usize);
 
@@ -48,9 +49,9 @@ pub(super) struct Reads {
 }
 
 /// What a library module analysed exports to the modules importing it
-/// [XQuery §4.11]: the functions and variables it declares itself, not
-/// those it imports, as imports are not transitive; and the schema types
-/// their declarations name \[err:XQST0036\].
+/// [XQuery §4.11]. They are the functions and variables it declares itself,
+/// not those it imports, as imports are not transitive. They are also the
+/// schema types their declarations name \[err:XQST0036\].
 #[derive(Clone, Default)]
 pub(super) struct Exports {
     /// Its functions' signatures.
@@ -75,8 +76,8 @@ pub(super) struct Linked {
     functions: Vec<Function>,
     /// What each function's body reads and calls.
     calls: Vec<Reads>,
-    /// Each module's static context, as `Plan::context` numbers them: the
-    /// main module's, at 0, made apart.
+    /// Each module's static context, as `Plan::context` numbers them. The
+    /// main module's, at 0, is made apart.
     contexts: Vec<ModuleContext>,
     /// What each library module analysed, or being analysed, exports, by
     /// its name.
@@ -101,7 +102,7 @@ pub(super) struct Reserved {
 }
 
 impl Linked {
-    /// A module begun: its place, as `Plan::context` numbers them.
+    /// A module begun. Gives its place, as `Plan::context` numbers them.
     pub(super) fn begin(&mut self) -> usize {
         let at = self.contexts.len();
         self.contexts.push(ModuleContext { settings: Settings::initial(), schemas: Vec::new() });
@@ -116,7 +117,7 @@ impl Linked {
     }
 
     /// `global` added, of what its initializing expression `read` reads,
-    /// at `reserved` if given a place before: its place.
+    /// at `reserved` if given a place before. Gives its place.
     pub(super) fn global(&mut self, reserved: Option<usize>, global: Global, read: Option<Reads>) -> usize {
         if let Some(at) = reserved
             && let (Some(slot), Some(reads)) = (self.globals.get_mut(at), self.reads.get_mut(at))
@@ -131,7 +132,7 @@ impl Linked {
     }
 
     /// `function` added, its body not yet compiled, at `reserved` if given
-    /// a place before: its place.
+    /// a place before. Gives its place.
     pub(super) fn function(&mut self, reserved: Option<usize>, function: Function) -> usize {
         if let Some(at) = reserved
             && let Some(slot) = self.functions.get_mut(at)
@@ -179,8 +180,9 @@ impl Linked {
 
     /// [XQuery §4.11] The error if importing `name`, being analysed, closes
     /// a cycle of imports whose modules are not all of one namespace
-    /// \[err:XQST0073\]: those from it to the module being analysed. A
-    /// cycle of one namespace is allowed, the module's places reserved.
+    /// \[err:XQST0073\]. The cycle is the modules from it to the module
+    /// being analysed. A cycle of one namespace is allowed, the module's
+    /// places reserved.
     pub(super) fn cycle(&self, name: &str) -> Result<()> {
         let Some(at) = self.open.iter().position(|(n, _)| n == name) else { return Ok(()) };
         let cycle = self.open.get(at..).unwrap_or_default();
@@ -210,9 +212,10 @@ impl Linked {
 
     /// [XQuery §4.11] The error if a module imported declares a function
     /// or variable of a schema type that is none of the importing module's
-    /// in-scope schema types \[err:XQST0036\]: no schema it imports is that
-    /// type's, nor defines a type of that name. Checked once every module
-    /// is analysed, as one of a cycle exports its types once it is.
+    /// in-scope schema types \[err:XQST0036\]. That is when no schema it
+    /// imports is that type's, nor defines a type of that name. Checked once
+    /// every module is analysed, as one of a cycle exports its types once it
+    /// is.
     pub(super) fn checked_types(&self) -> Result<()> {
         for (schemas, name) in &self.types {
             let Some(exports) = self.exports(name) else { continue };
@@ -246,8 +249,8 @@ impl Linked {
     }
 
     /// Whether what `start` reads and calls reads the `target`th global, at
-    /// any remove: a walk of the graph, each global and function once, so
-    /// it ends.
+    /// any remove. It walks the graph, each global and function once, so it
+    /// ends.
     fn reaches(&self, start: &Reads, target: usize) -> bool {
         let (mut seen_globals, mut seen_functions) = (BTreeSet::new(), BTreeSet::new());
         let mut left: Vec<&Reads> = vec![start];

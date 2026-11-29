@@ -15,14 +15,14 @@ fn among() -> Name {
     narrowed(Namespaces::Among(vec![uri("urn:b"), uri("urn:a"), uri("urn:a")]), None, Vec::new()).unwrap()
 }
 
-/// `##other` of target namespace `urn:t`: neither it nor none.
+/// `##other` of target namespace `urn:t`, which is neither it nor none.
 fn other() -> Name {
     narrowed(Namespaces::NotAmong(vec![uri("urn:t"), Namespace::Absent]), None, Vec::new()).unwrap()
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [Schema1 §3.10.4 Wildcard allows
 /// Namespace Name] [XQueryFS §8.3.2]: a name narrowed to a set of
-/// namespaces, or to all but some, matches the QNames of those alone; one
+/// namespaces, or to all but some, matches the QNames of those alone. One
 /// name is within another as each name it matches is.
 #[test]
 fn wildcard_names_admit_their_namespaces_alone() {
@@ -41,8 +41,8 @@ fn wildcard_names_admit_their_namespaces_alone() {
 
 /// Verifies: [EXTENSION] RULES.md D106 [Schema1 §3.10.4 Wildcard allows
 /// Namespace Name] [XQueryFS §8.2.3.1.1]: a name test of a narrowed name
-/// keeps the names both match, none if none; of two all but some, all but
-/// those of either.
+/// keeps the names both match, and none if none. Of two names of all but
+/// some, it keeps all but those of either.
 #[test]
 fn name_tests_of_wildcard_names_keep_what_both_match() {
     let (among, other) = (among(), other());
@@ -62,8 +62,8 @@ fn name_tests_of_wildcard_names_keep_what_both_match() {
 
 /// Verifies: [EXTENSION] RULES.md D106 [Schema1 §3.4.4 Element Locally
 /// Valid (Complex Type) 3.1, 3.2]: an attribute wildcard's name does not
-/// match the names of the attribute uses beside it; a name test of one of
-/// those finds none of the wildcard's, of another its own.
+/// match the names of the attribute uses beside it. A name test of one of
+/// those finds none of the wildcard's, and of another its own.
 #[test]
 fn attribute_wildcards_match_no_declared_name() {
     let code = (Namespace::Absent, Box::<str>::from("code"));

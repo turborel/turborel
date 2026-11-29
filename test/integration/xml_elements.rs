@@ -1,13 +1,14 @@
 //! SQL/XML's element constructors [ISO/IEC 9075-14:2006 draft §6.14,
-//! §6.15]: XMLELEMENT with XMLATTRIBUTES, XMLFOREST, and XMLNAMESPACES
+//! §6.15]. XMLELEMENT with XMLATTRIBUTES, XMLFOREST, and XMLNAMESPACES
 //! [§11.3, §10.12]; content of arrays and multisets mapped [§9.8].
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
+use crate::common::texts::sqlstate_of as state;
 use crate::common::{code, fetched, rows, sorted};
 
-/// Schema A: table E of an INTEGER ID, a VARCHAR(20) NAME, a DECIMAL(7,2)
+/// Schema A holds table E of an INTEGER ID, a VARCHAR(20) NAME, a DECIMAL(7,2)
 /// PAY, a DATE HIRED and a VARBINARY(4) PHOTO, of rows (1, 'Ann <A&B>',
 /// 1200.50, 2020-01-02, X'0FB7') and (2, NULL, NULL, NULL, NULL).
 fn employees() -> Database {
@@ -28,13 +29,8 @@ fn serialized(a: &Session, xml: &str) -> Vec<String> {
     sorted(a, &format!("SELECT ID, XMLSERIALIZE(CONTENT {xml} AS VARCHAR(300)) FROM E"))
 }
 
-/// The SQLSTATE of the error of `sql`.
-fn state(a: &Session, sql: &str) -> SqlState {
-    fetched(a, sql).expect_err(sql).sqlstate()
-}
-
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.14 GR3 to GR6, §10.13, §9.8
-/// GR9] XMLELEMENT: an element of the name, its attributes those of
+/// GR9] XMLELEMENT makes an element of the name, its attributes those of
 /// XMLATTRIBUTES whose values are not null, its content each value mapped
 /// to XML, characters escaped as text, a number, a date and a binary
 /// string in hex; a regular identifier's name in upper case.
@@ -53,7 +49,7 @@ fn xmlelement_6_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.14 SR8, §10.13 GR3, GR4] the
-/// content options: EMPTY ON NULL, implicit, an empty element of content
+/// content options. EMPTY ON NULL, implicit, an empty element of content
 /// all null; NULL ON NULL the null value; ABSENT ON NULL nothing; NIL ON
 /// NULL and NIL ON NO CONTENT an element of xsi:nil="true".
 #[test]
@@ -75,8 +71,8 @@ fn content_options_10_13() {
     assert_eq!(serialized(&a, "XMLELEMENT(NAME \"n\", NAME, 'v' OPTION NULL ON NULL)")[1], "2,<n>v</n>", "not every value is null");
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §6.15 SR3, GR3 to GR7] XMLFOREST:
-/// an element of each value, named by AS or its column, NULL ON NULL
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.15 SR3, GR3 to GR7] XMLFOREST
+/// makes an element of each value, named by AS or its column, NULL ON NULL
 /// implicit, the elements concatenated; the null value if each is.
 #[test]
 fn xmlforest_6_15() {
@@ -93,7 +89,7 @@ fn xmlforest_6_15() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §11.3, §10.12, §6.14 SR1, SR3g,
-/// SR6] [XQuery §3.7.4] XMLNAMESPACES: a prefix's URI the innermost
+/// SR6] [XQuery §3.7.4] Under XMLNAMESPACES, a prefix's URI the innermost
 /// declaration's in scope, an element within another's scope; the
 /// default namespace that of an unprefixed name; NO DEFAULT none; xml,
 /// xs, xsi and sqlxml predeclared; each name's binding declared where it
@@ -117,7 +113,7 @@ fn namespaces_11_3() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.14 SR3 to SR9, §6.15 SR2,
 /// §11.3 SR2 to SR7, §10.12 SR2a ii 2] the names and declarations
-/// refused, SQLCODE -103: a name no QName or of a prefix no declaration
+/// refused, SQLCODE -103, are a name no QName or of a prefix no declaration
 /// binds; an attribute or forest element of no column named by no AS; an
 /// attribute xmlns, of the prefix xmlns, or of XML, or twice; xsi:nil of
 /// an element of content; a declaration of two defaults, a prefix twice,
@@ -170,7 +166,8 @@ const NIL_ELEMENT: &str = r#"<element xmlns:xsi="http://www.w3.org/2001/XMLSchem
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.14 SR7, §6.15 SR2b, §9.8
 /// GR1a, GR7, GR9i, GR9j, GR9k, §10.13 GR4c i 1 B] content of an array or
-/// a multiset: an element `element` of each element, of a null one an element
+/// a multiset is an element `element` of each element, of a null one an
+/// element
 /// marked xsi:nil, its prefix declared; characters escaped, a date and a
 /// timestamp as XML Schema writes them; an array inside one nested so; a
 /// row inside one an element of each field not null, named by §9.1 fully
@@ -216,7 +213,7 @@ fn collections_mapped_9_8() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.10.8, §6.14 SR3c, SR7, §6.15
 /// SR2b] content of a collection based on an XML unmappable type,
 /// XML(SEQUENCE) or a structured type, or of DECFLOAT, which §9.5 does not
-/// map; content of a row type; an attribute of an array: each SQLCODE
+/// map; content of a row type; an attribute of an array; each is SQLCODE
 /// -103.
 #[test]
 fn unmappable_collections_refused_6_14() {
@@ -243,7 +240,7 @@ fn sequence(query: &str) -> String {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.14 GR5, GR6, §10.13 GR4c iv
 /// to ix] [XQuery §3.7.1.3] XMLELEMENT's content of an XML value holding
-/// attribute nodes and atomic values: each attribute an attribute of the
+/// attribute nodes and atomic values. Each attribute is an attribute of the
 /// element, before any other node, after XMLATTRIBUTES' own; each run of
 /// atomic values one text node, their lexical forms a space apart; a text
 /// node its text; an attribute after another node err:XQTY0024, and two

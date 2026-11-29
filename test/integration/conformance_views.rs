@@ -1,8 +1,9 @@
 //! The views of what this implementation supports [ISO/IEC 9075-11:2006
-//! draft §5.52 to §5.57]: SQL_FEATURES shows a feature supported exactly
-//! where CONFORMANCE.md claims it, SQL_PARTS the parts, SQL_PACKAGES none,
-//! SQL_SIZING each limit ISO/IEC 9075-2:2023 Annex B lists as the code
-//! keeps it, and SQL_IMPLEMENTATION_INFO and SQL_SIZING_PROFILES none.
+//! draft §5.52 to §5.57]. SQL_FEATURES shows a feature supported exactly
+//! where CONFORMANCE.md claims it. SQL_PARTS shows the parts, and
+//! SQL_PACKAGES none. SQL_SIZING shows each limit ISO/IEC 9075-2:2023 Annex
+//! B lists as the code keeps it. SQL_IMPLEMENTATION_INFO and
+//! SQL_SIZING_PROFILES show none.
 
 use std::collections::BTreeMap;
 
@@ -97,11 +98,12 @@ fn supported(s: &Session, id: u32) -> String {
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.56, §6.45 Description 3;
 /// ISO/IEC 9075-2:2023 Annex B] SQL_SIZING has a row of each limit Annex
-/// B lists, numbered as it numbers them, of the value the code keeps: a
-/// CHARACTER of that length is valid and one longer is SQLCODE -900, so
-/// for a BINARY, a NUMERIC's precision, a TIME's fractional seconds and
-/// the savepoints of a transaction (3B002 past them); of an item with no
-/// limit 0, of one no feature here needs null.
+/// B lists, numbered as it numbers them, of the value the code keeps. A
+/// CHARACTER of that length is valid and one longer is refused, SQLCODE
+/// -900, and so for a BINARY, a NUMERIC's precision and a TIME's
+/// fractional seconds. A transaction takes as many savepoints as its item
+/// says, and one more is 3B002. An item with no limit is 0, and one no
+/// feature here needs is null.
 #[test]
 fn sizing_items_are_the_limits_kept_5_56() {
     let db = Database::new();

@@ -1,23 +1,26 @@
-//! \[DESIGN\] A frozen row group of the column layout (RULES.md D31): rows
-//! committed before every snapshot, in row id order or sorted by columns
-//! (COLUMNSTORE.ORDER), each column's values
-//! in chunks (`columns.rs`) on pages of their own, or, of the hybrid layout
-//! (COLUMNSTORE.LAYOUT = 'PAX'), a page a range of rows holding a chunk of
-//! each column (`group/pax.rs`); for each chunk, the rows
-//! it holds, its least and greatest values and its nulls, so a scan reads
-//! only the chunks a condition may match (zone maps), and of the columns
-//! COLUMNSTORE.BLOOM names a Bloom filter of each part of it (`bloom.rs`),
-//! and of each column of exact numbers, datetimes or character strings
-//! the imprints of each part, unless COLUMNSTORE.IMPRINTS is OFF
-//! (`imprints.rs`), and of the columns COLUMNSTORE.SKETCH names the codes
-//! of their sketch (`sketch.rs`), on pages of their own too. A group is written
-//! once and never changed: a change of one of its rows is the delta's.
+//! \[DESIGN\] A frozen row group of the column layout (RULES.md D31). It
+//! holds rows committed before every snapshot, in row id order or sorted
+//! by columns (COLUMNSTORE.ORDER). Each column's values are in chunks
+//! (`columns.rs`) on pages of their own. In the hybrid layout
+//! (COLUMNSTORE.LAYOUT = 'PAX') each page holds a chunk of each column for
+//! a range of rows (`group/pax.rs`).
+//!
+//! For each chunk the group keeps the rows it holds, its least and
+//! greatest values and its nulls, so a scan reads only the chunks a
+//! condition may match (zone maps). It also keeps, on pages of their own,
+//! a Bloom filter of each part of the columns COLUMNSTORE.BLOOM names
+//! (`bloom.rs`), the imprints of each part of each column of exact
+//! numbers, datetimes or character strings unless COLUMNSTORE.IMPRINTS is
+//! OFF (`imprints.rs`), and the codes of the sketch of the columns
+//! COLUMNSTORE.SKETCH names (`sketch.rs`). A group is written once and
+//! never changed. A change of one of its rows is the delta's.
 //!
 //! Its row ids are its least and greatest if every id between is its, in
-//! order, else chunks of their own, each id 8 bytes, in its rows' order;
-//! and if they are not in increasing order, its rows' positions by id too,
-//! each an id and its position, 12 bytes, so a row is found by its id.
-//! What describes it, its header, is kept on a chain of pages:
+//! order. If not, they are chunks of their own, each id 8 bytes, in its
+//! rows' order. If they are not in increasing order, its rows' positions
+//! by id are kept too, each an id and its position in 12 bytes, so a row
+//! is found by its id. What describes the group, its header, is kept on a
+//! chain of pages.
 //!
 //! ```text
 //! page:    next page u64 (0 for none) | the header's bytes
@@ -26,6 +29,8 @@
 //!          hybrid, bit 2 if lengths lanes follow the sketches, bit 4 if
 //!          tables of symbols end the header) |
 //!          id runs u32 | each: run | by id runs u32 | each: run |
+//!          each run of by id, or of id if there are none: its least id
+//!          u64 |
 //!          columns u32 | each: runs u32 | each:
 //!          run | nulls u32 | bounds u8 (1 if any) | least | greatest |
 //!          parts u32 | each, of PART_ROWS rows: nulls u32 | bounds u8 |
@@ -48,8 +53,6 @@
 //! Integers are little-endian. Every page passes through the table's
 //! encodings, its page number their context.
 
-#[cfg(test)]
-mod before;
 mod column;
 mod header;
 mod ids;
@@ -96,7 +99,7 @@ fn too_large() -> SqlError {
 }
 
 /// How a group's pages are sealed as they are stored, and opened as they
-/// are read: by the table's encodings, the page's number the context.
+/// are read, by the table's encodings with the page's number as context.
 pub trait Seal {
     /// `content`, as page `page` stores it.
     ///
@@ -105,12 +108,12 @@ pub trait Seal {
     /// An encoding's.
     fn seal(&self, page: u64, content: &[u8]) -> Result<Vec<u8>>;
 
-    /// The content page `page` stores as `stored`: `stored` itself, if
+    /// The content page `page` stores as `stored`. It is `stored` itself if
     /// it passed through no encoding.
     ///
     /// # Errors
     ///
-    /// An encoding's: SQLCODE -916 if `stored` is not what it sealed.
+    /// An encoding's, and SQLCODE -916 if `stored` is not what it sealed.
     fn open<'a>(&self, page: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>>;
 }
 
@@ -134,7 +137,7 @@ pub struct Pages<'a, S> {
     /// them (`columns/imprints.rs`).
     pub imprints: bool,
     /// Where its group's extent starts in its segment, the file, whose
-    /// pages are numbered from there; 0 for pages of a pager file
+    /// pages are numbered from there. It is 0 for pages of a pager file
     /// (RULES.md D1146).
     pub base: u64,
     /// The extent a group is written to, rather than new pages of the
@@ -146,8 +149,8 @@ impl<S: Seal> Pages<'_, S> {
     /// A new page holding `content`, sealed.
     pub(super) fn put(&self, content: &[u8], written: &mut Vec<PageId>) -> Result<PageId> {
         if let Some(sink) = self.sink {
-            // [DESIGN] RULES.md D1146: sealed by its number within the extent.
-            let at = sink.put(&self.sealing.seal(sink.next(), content)?)?;
+            // [DESIGN] RULES.md D1146. It is sealed by its number within the extent.
+            let at = sink.put(&self.sealing.seal(sink.next()?, content)?)?;
             written.push(at);
             return Ok(at);
         }
@@ -161,7 +164,7 @@ impl<S: Seal> Pages<'_, S> {
     ///
     /// # Errors
     ///
-    /// The pool's; the encodings'.
+    /// The pool's, or the encodings'.
     pub fn get(&self, page: PageId) -> Result<Vec<u8>> {
         self.with(page, |content| Ok(content.to_vec()))
     }
@@ -171,20 +174,20 @@ impl<S: Seal> Pages<'_, S> {
     ///
     /// # Errors
     ///
-    /// The pool's; the encodings'; `read`'s.
+    /// The pool's, the encodings', or `read`'s.
     pub fn with<T>(&self, page: PageId, read: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
         self.with_told(page, |content, _| read(content))
     }
 
-    /// As `with`, `read` told whether the content is read in the pool,
-    /// the page having passed through no encoding: it is then read again
-    /// as cheaply, with no copy to keep.
+    /// As `with`, with `read` told whether the content is read in the pool
+    /// because the page passed through no encoding. Such content is read
+    /// again as cheaply, so no copy need be kept.
     fn with_told<T>(&self, page: PageId, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
         self.with_found(page, None, read)
     }
 
-    /// As `with_told`, the page found first in the frame `found` names,
-    /// if one is given (`BufferPool::read_noted`).
+    /// As `with_told`, with the page looked for first in the frame `found`
+    /// names, if one is given (`BufferPool::read_noted`).
     fn with_found<T>(&self, page: PageId, found: Option<&FrameNote>, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
         let id = self.base.saturating_add(page.0);
         let stored = match found {
@@ -200,13 +203,13 @@ impl<S: Seal> Pages<'_, S> {
     ///
     /// # Errors
     ///
-    /// As `with`; SQLCODE -916 if the run is past its page's end.
+    /// As `with`, and SQLCODE -916 if the run is past its page's end.
     pub fn with_run<T>(&self, run: &Run, read: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
         self.with_run_told(run, |bytes, _| read(bytes))
     }
 
-    /// As `with_run`, `read` told whether the bytes are read in the pool
-    /// (`with_told`).
+    /// As `with_run`, with `read` told whether the bytes are read in the
+    /// pool (`with_told`).
     ///
     /// # Errors
     ///
@@ -215,20 +218,21 @@ impl<S: Seal> Pages<'_, S> {
         self.with_run_found(run, None, read)
     }
 
-    /// What `read` makes of the bytes of `zone`'s run, as `with_run`, its
-    /// page found first in the frame the zone notes (RULES.md D1434).
+    /// What `read` makes of the bytes of `zone`'s run, as `with_run`, with
+    /// its page looked for first in the frame the zone notes (RULES.md
+    /// D1434).
     pub(super) fn with_zone<T>(&self, zone: &Zone, read: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
         self.with_run_found(&zone.run, Some(&zone.found), |bytes, _| read(bytes))
     }
 
-    /// As `with_zone`, `read` told whether the bytes are read in the pool
-    /// (`with_told`).
+    /// As `with_zone`, with `read` told whether the bytes are read in the
+    /// pool (`with_told`).
     pub(super) fn with_zone_told<T>(&self, zone: &Zone, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
         self.with_run_found(&zone.run, Some(&zone.found), read)
     }
 
-    /// As `with_run_told`, its page found first in the frame `found`
-    /// names, if one is given.
+    /// As `with_run_told`, with its page looked for first in the frame
+    /// `found` names, if one is given.
     fn with_run_found<T>(&self, run: &Run, found: Option<&FrameNote>, read: impl FnOnce(&[u8], bool) -> Result<T>) -> Result<T> {
         if run.len == 0 {
             return self.with_found(run.page, found, read);
@@ -239,7 +243,7 @@ impl<S: Seal> Pages<'_, S> {
         })
     }
 
-    /// Frees `pages`; one that cannot be is left.
+    /// Frees `pages`. A page that cannot be freed is left.
     pub fn free(&self, pages: &[PageId]) {
         // An extent's pages are its segment's, given up with it.
         if self.sink.is_some() || self.base != 0 {
@@ -260,11 +264,11 @@ pub struct Run {
     pub rows: u32,
     /// The page they are on.
     pub page: PageId,
-    /// Where on it they are, `len` bytes from `at`: of no bytes, the
-    /// whole page, a chunk of a column on a page of its own; of the hybrid
-    /// layout, a page holds a chunk of each column (`pax.rs`).
+    /// Where on the page they begin. A chunk of a column on a page of its
+    /// own takes the whole page, and `at` and `len` are 0. In the hybrid
+    /// layout a page holds a chunk of each column (`pax.rs`).
     pub at: u32,
-    /// Their bytes from `at`; none, the whole page.
+    /// Their bytes from `at`, or 0 for the whole page.
     pub len: u32,
 }
 
@@ -284,22 +288,22 @@ pub struct Zone {
     pub nulls: u32,
     /// Its least and greatest values that are not null, if any.
     pub bounds: Option<(Value, Value)>,
-    /// Of each `PART_ROWS` of its rows, in order, the last fewer, what a
-    /// scan may skip them by: a chunk compressed holds many more rows than
-    /// a scan should skip at once.
+    /// What a scan may skip each `PART_ROWS` of its rows by, in order, the
+    /// last part fewer. A chunk compressed holds many more rows than a scan
+    /// should skip at once.
     pub parts: Vec<Part>,
     /// \[DESIGN\] (RULES.md D1342) The table of symbols its group holds of
-    /// its column, one shared by the column's chunks, which the texts of a
-    /// chunk coded by it are read by (`fsst.rs`); none of a column whose
-    /// group holds none.
+    /// its column, shared by the column's chunks. The texts of a chunk
+    /// coded by it are read by it (`fsst.rs`). None of a column whose group
+    /// holds none.
     pub(in crate::engine::columns) table: Option<Arc<Symbols>>,
     /// \[DESIGN\] (RULES.md D1434) The frame of the pool its page was last
     /// found in, read with the zone as the page is (`Pages::with_zone`).
     pub(in crate::engine::columns) found: FrameNote,
 }
 
-/// \[DESIGN\] The rows of a chunk a scan skips at once at most: 1024, as a
-/// zone of the row store's.
+/// \[DESIGN\] The rows of a chunk a scan skips at once at most. 1024 is
+/// the rows of a zone of the row store's (`rows/zones.rs`).
 pub const PART_ROWS: u32 = 1024;
 
 /// Of `PART_ROWS` rows of a chunk, what a scan may skip them by.
@@ -319,7 +323,8 @@ pub struct Part {
     pub sketch: Option<Filter>,
 }
 
-/// Where a part's Bloom filter is: `len` bytes from `at` of page `page`.
+/// Where a part's Bloom filter, imprints or sketch codes are, `len` bytes
+/// from `at` of page `page`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Filter {
     /// The page.
@@ -330,7 +335,7 @@ pub struct Filter {
     pub len: u32,
 }
 
-/// \[DESIGN\] A frozen row group: its row ids, and its columns' chunks.
+/// \[DESIGN\] A frozen row group, its row ids and its columns' chunks.
 #[derive(Debug, Clone)]
 pub struct Group {
     /// Its least row id.
@@ -339,21 +344,26 @@ pub struct Group {
     pub last: RowId,
     /// How many rows it holds.
     pub rows: u32,
-    /// The chunks of its row ids, in its rows' order; none if they are
+    /// The chunks of its row ids, in its rows' order. None if they are
     /// every id from first to last, in order.
     pub ids: Vec<Run>,
     /// The chunks of its rows' positions by id, if its ids are not in
-    /// increasing order; none if they are.
+    /// increasing order. None if they are.
     pub by_id: Vec<Run>,
+    /// The least id of each chunk of `by_id`, or of `ids` if `by_id` is
+    /// empty, so a row is found by halving them and reading one page.
+    /// None if `ids` is empty.
+    pub keys: Vec<RowId>,
     /// Each column's chunks, in order, of those its header was read for
-    /// (RULES.md D1173, `wanted.rs`): none of a column passed over.
+    /// (RULES.md D1173, `wanted.rs`). None of a column passed over.
     pub columns: Vec<Option<Vec<Zone>>>,
     /// The places of the columns its rows are sorted by, ascending, as
-    /// COLUMNSTORE.ORDER said as it was written; none, in row id order.
+    /// COLUMNSTORE.ORDER said as it was written. None if it is in row id
+    /// order.
     pub order: Vec<usize>,
     /// Whether it was written in the hybrid layout, as COLUMNSTORE.LAYOUT
-    /// said as it was written: a page a range of its rows, a chunk of each
-    /// column on it (`write_pax`).
+    /// said as it was written. Each page then holds a range of its rows,
+    /// a chunk of each column (`pax.rs`).
     pub pax: bool,
     /// Of each column, the edges of its imprints' bins, none if it has no
     /// imprints (`columns/imprints.rs`).
@@ -365,13 +375,13 @@ pub struct Group {
     /// (`columns/sketch.rs`).
     pub sketches: Vec<sketch::Edges>,
     /// Of each column, the chunks of its lengths lane, each row's octet
-    /// length (`lanes.rs`, RULES.md D1319): none of a column that has no
+    /// length (`lanes.rs`, RULES.md D1319). None of a column that has no
     /// lane, or whose chunks its header was read without.
     pub lanes: Vec<Option<Vec<Zone>>>,
     /// The pages of its header.
     pub header: Vec<PageId>,
-    /// Where its pages are read: the file, and the place its page numbers
-    /// count from, of an extent of a segment (RULES.md D1146).
+    /// Where its pages are read. That is the file, and the place its page
+    /// numbers count from in an extent of a segment (RULES.md D1146).
     pub place: (FileId, u64),
 }
 
@@ -385,8 +395,8 @@ impl Group {
         self.edges.iter().any(|e| !e.is_empty())
     }
 
-    /// Every page it is on, each once: chunks of the hybrid layout, and
-    /// filters, share pages.
+    /// Every page it is on, each once, because chunks of the hybrid layout
+    /// and filters share pages.
     ///
     /// # Errors
     ///
@@ -418,81 +428,16 @@ impl Group {
         Ok(out)
     }
 
-    /// Its row ids, in its rows' order.
-    ///
-    /// # Errors
-    ///
-    /// As `Pages::get`; SQLCODE -916 if a page of them is malformed.
-    pub fn row_ids<S: Seal>(&self, pages: &Pages<'_, S>) -> Result<Vec<RowId>> {
-        if self.ids.is_empty() {
-            return Ok((self.first..=self.last).collect());
-        }
-        let mut out = Vec::with_capacity(usize::try_from(self.rows).unwrap_or(0));
-        for run in &self.ids {
-            out.extend(pages.with(run.page, ids_of)?);
-        }
-        Ok(out)
-    }
-
-    /// The position of row `id` in the group, if it is there.
-    ///
-    /// # Errors
-    ///
-    /// As `row_ids`.
-    pub fn position<S: Seal>(&self, pages: &Pages<'_, S>, id: RowId) -> Result<Option<u32>> {
-        if id < self.first || id > self.last {
-            return Ok(None);
-        }
-        if self.ids.is_empty() {
-            return Ok(u32::try_from(id.saturating_sub(self.first)).ok());
-        }
-        if !self.by_id.is_empty() {
-            return self.position_by_id(pages, id);
-        }
-        // The last run whose first id is at most `id`.
-        let mut found = None;
-        for run in &self.ids {
-            let ids = pages.with(run.page, ids_of)?;
-            if ids.first().is_some_and(|&f| f > id) {
-                break;
-            }
-            found = ids.binary_search(&id).ok().map(|at| run.first.saturating_add(u32::try_from(at).unwrap_or(u32::MAX)));
-        }
-        Ok(found)
-    }
-
     /// Whether its rows are in another order than their ids'.
     pub fn sorted(&self) -> bool {
         !self.by_id.is_empty()
-    }
-
-    /// The position of row `id`, found by id, if it is there.
-    fn position_by_id<S: Seal>(&self, pages: &Pages<'_, S>, id: RowId) -> Result<Option<u32>> {
-        for run in &self.by_id {
-            let found = pages.with(run.page, |bytes| {
-                let (entries, rest) = bytes.as_chunks::<BY_ID>();
-                if !rest.is_empty() {
-                    return Err(corrupt("a page of positions by id is not whole"));
-                }
-                let id_of = |e: &[u8; BY_ID]| e.first_chunk::<ID>().map_or(0, |b| u64::from_le_bytes(*b));
-                if entries.last().is_none_or(|e| id_of(e) < id) {
-                    return Ok(None);
-                }
-                let at = entries.binary_search_by_key(&id, id_of).ok().and_then(|n| entries.get(n));
-                Ok(Some(at.and_then(|e| e.last_chunk::<4>()).map(|b| u32::from_le_bytes(*b))))
-            })?;
-            if let Some(found) = found {
-                return Ok(found);
-            }
-        }
-        Ok(None)
     }
 
     /// The value of column `column`, of type `t`, of the row at `position`.
     ///
     /// # Errors
     ///
-    /// As `Pages::get`; SQLCODE -916 if its chunk is malformed.
+    /// As `Pages::get`, and SQLCODE -916 if its chunk is malformed.
     pub fn value<S: Seal>(&self, pages: &Pages<'_, S>, (column, t): (usize, &DataType), position: u32) -> Result<Value> {
         let zones = self.zones(column)?.ok_or_else(|| corrupt("a column is missing"))?;
         // Its chunks are in the order of their rows, so the one holding
@@ -506,32 +451,23 @@ impl Group {
     }
 
     /// \[DESIGN\] (RULES.md D1342) The table of symbols it holds of
-    /// column `column`, which each of the column's chunks holds too: none
-    /// of a column with no chunk coded by one, or whose chunks its header
-    /// was read without.
+    /// column `column`, which each of the column's zones holds too. None of
+    /// a column with no chunk coded by one, or whose chunks its header was
+    /// read without.
     pub(in crate::engine::columns) fn table(&self, column: usize) -> Option<&Arc<Symbols>> {
         self.columns.get(column)?.as_ref()?.first()?.table.as_ref()
     }
 
     /// \[DESIGN\] (RULES.md D1342) The bytes the table of symbols of
     /// column `column` takes in its header, which no chunk of the column
-    /// holds; 0 if it holds none.
+    /// holds. It is 0 if it holds none.
     pub fn table_bytes(&self, column: usize) -> usize {
         self.table(column).map_or(0, |table| table.written())
     }
 }
 
-/// The ids a page of them holds.
-fn ids_of(bytes: &[u8]) -> Result<Vec<RowId>> {
-    let (ids, rest) = bytes.as_chunks::<ID>();
-    if !rest.is_empty() {
-        return Err(corrupt("a page of row ids is not whole"));
-    }
-    Ok(ids.iter().map(|b| u64::from_le_bytes(*b)).collect())
-}
-
-/// Writes `bytes` on a chain of pages; its pages, the first first. On
-/// failure, none is left allocated.
+/// Writes `bytes` on a chain of pages and gives its pages, the first
+/// first. On failure, none is left allocated.
 ///
 /// # Errors
 ///
@@ -546,7 +482,7 @@ pub fn write_chain<S: Seal>(pages: &Pages<'_, S>, bytes: &[u8]) -> Result<Vec<Pa
 }
 
 /// Writes `bytes` on a chain of pages, each page written added to
-/// `written`; its pages, the first first.
+/// `written`, and gives its pages, the first first.
 fn put_chain<S: Seal>(pages: &Pages<'_, S>, bytes: &[u8], written: &mut Vec<PageId>) -> Result<Vec<PageId>> {
     let per_page = pages.capacity.saturating_sub(LINK).max(1);
     let parts: Vec<&[u8]> = bytes.chunks(per_page).collect();
@@ -568,7 +504,7 @@ fn put_chain<S: Seal>(pages: &Pages<'_, S>, bytes: &[u8], written: &mut Vec<Page
 ///
 /// # Errors
 ///
-/// As `Pages::get`; SQLCODE -916 if a page of it is malformed, or it
+/// As `Pages::get`, and SQLCODE -916 if a page of it is malformed, or it
 /// loops.
 pub fn read_chain<S: Seal>(pages: &Pages<'_, S>, first: PageId) -> Result<(Vec<u8>, Vec<PageId>)> {
     let (mut bytes, mut chain) = (Vec::new(), Vec::new());
@@ -586,8 +522,8 @@ pub fn read_chain<S: Seal>(pages: &Pages<'_, S>, first: PageId) -> Result<(Vec<u
     Ok((bytes, chain))
 }
 
-// Unit tests: a group written reads back, by position and by id, dense
-// and not, with nulls and long values; its header after a reopen; and
-// malformed headers refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of a group written and read back, by position and by id,
+// dense and not, with nulls and long values, of its header after a
+// reopen, and of malformed headers refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

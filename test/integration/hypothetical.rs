@@ -1,11 +1,12 @@
 //! The hypothetical set functions [ISO/IEC 9075-2:2023 §10.9, Feature
-//! T612]: RANK, DENSE_RANK, PERCENT_RANK and CUME_DIST WITHIN GROUP of a
-//! group, each against GR9's definition by a window function over the
-//! group's rows and the hypothetical row, of one key and several, in each
-//! direction and null ordering, of ties, nulls and collations; of no
-//! rows; in grouping sets, filtered, prepared and in a view; past the work
-//! area; of values of the groups and outer references; each Syntax Rule;
-//! the names still names; and a constraint of one.
+//! T612]. RANK, DENSE_RANK, PERCENT_RANK and CUME_DIST WITHIN GROUP of a
+//! group are each checked against GR9's definition by a window function
+//! over the group's rows and the hypothetical row. They are of one key and
+//! several, in each direction and null ordering, and of ties, nulls and
+//! collations. Others are of no rows, in grouping sets, filtered, prepared
+//! and in a view, and past the work area. The tests also cover values of
+//! the groups and outer references, each Syntax Rule, the names still
+//! usable as names, and a constraint of one.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -14,8 +15,8 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Counted, both_ways, exec, fetched, rows, sorted};
 use crate::windows::prepared;
 
-/// Schema A: T, of rows in three groups, ties, nulls, and strings unlike
-/// only in case; U, of numbers.
+/// Makes schema A. T holds rows in three groups, with ties, nulls, and
+/// strings unlike only in case. U holds numbers.
 fn ranked_rows() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -42,8 +43,8 @@ fn ordered(a: &Session, sql: &str) -> Vec<String> {
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR9] The window function `f` of the
 /// hypothetical row of `values` among the rows of T of the group's G,
-/// ordered by `keys` in `orders`: the scalar subquery GR9 gives, written
-/// out.
+/// ordered by `keys` in `orders`. It is the scalar subquery GR9 gives,
+/// written out.
 fn window_definition(f: &str, (values, keys): (&[&str], &[&str]), orders: &[&str]) -> String {
     let names: Vec<String> = (1..=keys.len()).map(|i| format!("C{i}")).collect();
     let window: Vec<String> = names.iter().zip(orders).map(|(n, o)| format!("{n} {o}")).collect();
@@ -69,10 +70,10 @@ const FUNCTIONS: [&str; 4] = ["RANK", "DENSE_RANK", "PERCENT_RANK", "CUME_DIST"]
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, §9.23 SR5e to
 /// SR5h] each hypothetical set function of a group is its window
 /// function's value for the hypothetical row in a partition of the
-/// group's rows and it: of a value before all, among ties, between and
-/// after all, and of null, ascending and descending, nulls first and
-/// last, nulls in the rows placed and never eliminated; by batches and
-/// row by row.
+/// group's rows and it. The values are before all, among ties, between,
+/// after all, and null. The orders are ascending and descending, nulls
+/// first and last. Nulls in the rows are placed and never eliminated. Each
+/// is run by batches and row by row.
 #[test]
 fn each_function_is_its_window_definition_10_9() {
     let (_db, a) = ranked_rows();
@@ -99,10 +100,10 @@ fn each_function_is_its_window_definition_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 SR10c, GR9, §10.10
 /// GR2] of several keys a row is placed by the first it differs in, each
-/// in its own direction, as GR9's window orders them; character strings
-/// by the collation of value and key, so of CASE_INSENSITIVE 'b' and 'B'
-/// are peers; a value and key of numbers of different types brought to
-/// the type they have in common.
+/// in its own direction, as GR9's window orders them. Character strings
+/// are ordered by the collation of value and key, so under CASE_INSENSITIVE
+/// 'b' and 'B' are peers. A value and key of numbers of different types
+/// are brought to the type they have in common.
 #[test]
 fn several_keys_collations_and_types_10_9() {
     let (_db, a) = ranked_rows();
@@ -122,12 +123,12 @@ fn several_keys_collations_and_types_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, §7.13 SR17, §10.9
-/// GR4] the hypothetical row of a group of no rows is alone: RANK and
-/// DENSE_RANK 1, PERCENT_RANK 0, CUME_DIST 1; a filter leaves rows out of
-/// the group; of grouping sets, a column a set leaves out is null in the
-/// values as in the select list; a `?` value takes its key's type; a view
-/// of one gives what its query does; calls unlike in their function,
-/// values, keys or filter are computed apart.
+/// GR4] the hypothetical row of a group of no rows is alone. So RANK and
+/// DENSE_RANK are 1, PERCENT_RANK is 0 and CUME_DIST is 1. A filter leaves
+/// rows out of the group. Of grouping sets, a column a set leaves out is
+/// null in the values as in the select list. A `?` value takes its key's
+/// type. A view of one gives what its query does. Calls unlike in their
+/// function, values, keys or filter are computed apart.
 #[test]
 fn empty_groups_grouping_sets_parameters_and_views_10_9() {
     let (_db, a) = ranked_rows();
@@ -146,10 +147,10 @@ fn empty_groups_grouping_sets_parameters_and_views_10_9() {
     a.rollback().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9, RULES.md D38]
-/// groups past the work area, spilled, the distinct rows DENSE_RANK takes
-/// kept in the bag that spills, give what they do in memory and what the
-/// counts of the rows before the hypothetical row give.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR9] RULES.md D38.
+/// Groups past the work area are spilled, and the distinct rows DENSE_RANK
+/// takes are kept in the bag that spills. They give what they do in memory
+/// and what the counts of the rows before the hypothetical row give.
 #[test]
 fn hypothetical_set_functions_past_the_work_area_10_9() {
     let db = Database::new();
@@ -177,13 +178,14 @@ fn hypothetical_set_functions_past_the_work_area_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 SR14, §6.9 SR6] the
-/// values are not aggregated, so of a grouped query they name grouping
-/// columns, and of an ungrouped one none, else SQLCODE -103 as a select
-/// list's column would be; an outer reference among them is a value of
-/// the enclosing row, as GR9's subquery has it; sort keys whose columns
-/// are all outer references make it the enclosing query's, of its groups,
-/// its values of those groups too, and keys of a column of their own query
-/// as well keep it there, an outer reference a value of the enclosing row.
+/// values are not aggregated. So of a grouped query they name grouping
+/// columns, and of an ungrouped one none. Else they are SQLCODE -103, as a
+/// select list's column would be. An outer reference among them is a value
+/// of the enclosing row, as GR9's subquery has it. Sort keys whose columns
+/// are all outer references make the function the enclosing query's, of
+/// its groups, and its values are of those groups too. Keys that also name
+/// a column of their own query keep it there, and an outer reference is a
+/// value of the enclosing row.
 #[test]
 fn values_are_of_the_groups_10_9() {
     let (_db, a) = ranked_rows();
@@ -200,7 +202,7 @@ fn values_are_of_the_groups_10_9() {
     assert_eq!(sorted(&a, keyed), ["1,5", "2,5", "6,1"]);
 }
 
-/// The SQLCODE of the query `sql`, and whether its error cites `rule`.
+/// The code `sql` fails with, and whether its error cites `rule`.
 fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
     let e = fetched(a, sql).expect_err(sql);
     let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
@@ -211,7 +213,7 @@ fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
 /// §9.14 SR3, §6.11 SR1, §9.23 SR8c] a hypothetical set function with a
 /// subquery, EXISTS, a set function or a window function in a value or
 /// key, a nested window function, values unlike its keys in number, a
-/// value and key of incompatible types, an array key, or OVER after it, is
+/// value and key of incompatible types, an array key, or OVER after it is
 /// SQLCODE -103, citing its rule.
 #[test]
 fn hypothetical_set_functions_misused_are_refused_10_9() {
@@ -233,9 +235,9 @@ fn hypothetical_set_functions_misused_are_refused_10_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §5.2, §10.9, §6.10] the rank
-/// names, no key words of SQL-92, are a hypothetical set function only
-/// before values and WITHIN GROUP: a column and a select item may be so
-/// named, and RANK ( ) OVER is the window function still.
+/// names, no key words of ISO/IEC 9075:1992, are a hypothetical set
+/// function only before values and WITHIN GROUP. A column and a select
+/// item may be so named, and RANK ( ) OVER is still the window function.
 #[test]
 fn rank_names_name_columns_5_2() {
     let (_db, a) = ranked_rows();
@@ -249,9 +251,9 @@ fn rank_names_name_columns_5_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16, §10.9 GR9] an
-/// assertion of a hypothetical set function is checked as its query says:
-/// a row placed after the hypothetical row, or of a null key placed last,
-/// changes nothing; one placed before it past the bound is refused.
+/// assertion of a hypothetical set function is checked as its query says.
+/// A row placed after the hypothetical row, or of a null key placed last,
+/// changes nothing. One placed before it past the bound is refused.
 #[test]
 fn constraints_of_hypothetical_set_functions_10_9() {
     let (_db, a) = ranked_rows();

@@ -17,15 +17,15 @@ DROP PROPERTY GRAPH: drop a property graph
 
 ## DESCRIPTION
 
-DROP PROPERTY GRAPH drops a graph and the privileges on it; no row of
-its tables changes. RESTRICT, the default, refuses the drop if a view
+DROP PROPERTY GRAPH drops a graph and the privileges on it, and no row
+of its tables changes. RESTRICT, the default, refuses the drop if a view
 or routine reads the graph, and CASCADE drops those too. IF EXISTS
 *(extension)* drops nothing, and raises nothing, if there is no graph of the name.
 
 A graph goes too with a table it reads, when DROP TABLE drops it with
-CASCADE, and with its schema; RESTRICT refuses either.
+CASCADE, and with its schema. RESTRICT refuses either.
 
-DROP PROPERTY GRAPH runs within the session's transaction: ROLLBACK
+DROP PROPERTY GRAPH runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES
@@ -72,7 +72,7 @@ OK
 
 ## STANDARD
 
-ISO/IEC 9075-16:2023 (SQL/PGQ) defines DROP PROPERTY GRAPH. turborel
+ISO/IEC 9075-16:2023 (SQL/PGQ) defines DROP PROPERTY GRAPH. Turborel
 follows its implementation standard's Mode A (§4.1), whose IF EXISTS
 is an extension, and takes RESTRICT where no `<drop behavior>` is
 written (RULES.md D140).

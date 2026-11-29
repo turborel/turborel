@@ -1,12 +1,12 @@
-//! The mutations of collations (RULES.md R-TEST-9, D60): what keeps an
-//! index of sort keys honest, the order of a key, and how DROP COLLATION,
-//! REVOKE USAGE and DROP SCHEMA revert a collation's columns; and, of a
-//! collation of NO PAD that orders strings as their octets do, each place
-//! its strings are compared in place (D1183), the pair of groupings a
-//! DISTINCT set function makes under one (D1184), the bound a sort of
-//! its first rows by one tells its scan (D1187), a vector of texts MAX
-//! and MIN compare where it lies, the column of each group's best string
-//! (D1290), and its rows of one code passed (D1348).
+//! The mutations of collations (RULES.md R-TEST-9, D60) cover what keeps
+//! an index of sort keys honest, the order of a key, and how DROP
+//! COLLATION, REVOKE USAGE and DROP SCHEMA revert a collation's columns;
+//! and, of a collation of NO PAD that orders strings as their octets do,
+//! each place its strings are compared in place (D1183), the pair of
+//! groupings a DISTINCT set function makes under one (D1184), the bound a
+//! sort of its first rows by one tells its scan (D1187), a vector of
+//! texts MAX and MIN compare where it lies, the column of each group's
+//! best string (D1290), and its rows of one code passed (D1348).
 
 use super::{Mutation, Package};
 
@@ -45,7 +45,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "collated-read-tracked",
         package: Package::Core,
-        breaks: "MVCC reads: a probe of sort keys tells the engine it read what no row's value matches",
+        breaks: "an MVCC read by a probe of sort keys tells the engine it read what no row's value matches",
         file: "src/exec/scan.rs",
         original: "    let probe = if ix.is_collated() { Probe::All } else { probe };",
         replacement: "    let probe = if ix.is_collated() && false { Probe::All } else { probe };",
@@ -55,7 +55,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "collated-index-gate",
         package: Package::Core,
-        breaks: "index choice: a comparison by one collation probes an index of another",
+        breaks: "a comparison by one collation probes an index of another",
         file: "src/physical/probe.rs",
         original: "            (Some(a), Some(b)) => a.behaves_as(b),",
         replacement: "            (Some(_), Some(_)) => true,",
@@ -65,7 +65,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "collated-key",
         package: Package::Core,
-        breaks: "an index's key: a row's key is its values, not their sort keys",
+        breaks: "an index keys a row by its values, not by their sort keys",
         file: "src/catalog/keys.rs",
         original: "    if collations.is_empty() {\n        return Key(values);\n    }",
         replacement: "    if true {\n        return Key(values);\n    }",
@@ -75,7 +75,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "pad-low-tag",
         package: Package::Core,
-        breaks: "a PAD SPACE key: spaces before a character below a space sort as before one above",
+        breaks: "in a PAD SPACE key, spaces before a character below a space sort as before one above",
         file: "src/value/collation/pad.rs",
         original: "        out.push(BEFORE_LOW);",
         replacement: "        out.push(BEFORE_HIGH);",
@@ -85,7 +85,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "collated-foreign-key",
         package: Package::Core,
-        breaks: "a foreign key: a row is matched by its values, not by the column's collation",
+        breaks: "a foreign key matches a row by its values, not by the column's collation",
         file: "src/db/integrity/references.rs",
         original: "        let wanted = self.normal(table, columns, values)?;",
         replacement: "        let wanted = values.to_vec();",
@@ -95,7 +95,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "drop-collation-refused-first",
         package: Package::Core,
-        breaks: "DROP COLLATION: a refusal comes after its columns are reverted",
+        breaks: "DROP COLLATION is refused only after its columns are reverted",
         file: "src/db/drop.rs",
         original: "            State::clone(st).drop_object(target, cascade)?;\n",
         replacement: "",
@@ -105,7 +105,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "drop-collation-doomed",
         package: Package::Core,
-        breaks: "a collation's revert: a failure past its first table leaves the transaction able to commit",
+        breaks: "a collation's revert that fails past its first table leaves the transaction able to commit",
         file: "src/db/collations/revert.rs",
         original: "            tx.doom(\"a collation's columns were reverted on a table before one failed\");\n",
         replacement: "",
@@ -118,7 +118,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "revoke-usage-reverts-impacted",
         package: Package::Core,
-        breaks: "REVOKE USAGE with CASCADE: the impacted columns are not reverted",
+        breaks: "REVOKE USAGE with CASCADE reverts none of the columns it impacts",
         file: "src/db/definitions.rs",
         original: "        self.revert_impacted(tx, statement)?;\n",
         replacement: "",
@@ -128,7 +128,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "revoke-usage-impacted-refused",
         package: Package::Core,
-        breaks: "REVOKE USAGE with RESTRICT: a column impacted is not refused",
+        breaks: "REVOKE USAGE with RESTRICT is not refused of a column it impacts",
         file: "src/db/collations/usage.rs",
         original: "    if let Some(first) = impacted {",
         replacement: "    if let Some(first) = impacted.filter(|_| false) {",
@@ -138,7 +138,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "revoke-usage-fixed-point",
         package: Package::Core,
-        breaks: "REVOKE USAGE: a grant whose grantor lost the grant option stands",
+        breaks: "after REVOKE USAGE a grant whose grantor lost the grant option stands",
         file: "src/db/collations/usage.rs",
         original: "            desc.usage.retain(|u| held.usage_of(sole(&*self.catalog, &u.grantor), &owner).1);",
         replacement: "            desc.usage.retain(|u| held.usage_of(sole(&*self.catalog, &u.grantor), &owner).0);",
@@ -148,7 +148,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "collation-revert-recheck",
         package: Package::Core,
-        breaks: "a collation's revert: a table referencing one reverted is not checked again",
+        breaks: "a collation's revert does not check again a table referencing one reverted",
         file: "src/db/collations/revert.rs",
         original: "            self.recheck_referencing(tx, tables)",
         replacement: "            Ok(())",
@@ -161,7 +161,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "drop-schema-reverts-outside",
         package: Package::Core,
-        breaks: "DROP SCHEMA: the columns of other schemas' tables of its collations are not reverted",
+        breaks: "DROP SCHEMA does not revert the columns of other schemas' tables of its collations",
         file: "src/db/drop.rs",
         original: "            st.schema_collations(auth).into_iter().map(|qn| (qn.clone(), st.tables_of_collation(&qn, Some(auth)))).collect()",
         replacement: "            st.schema_collations(auth).into_iter().map(|qn| (qn, Vec::new())).collect()",
@@ -181,7 +181,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "subquery-run-exact",
         package: Package::Core,
-        breaks: "a subquery's kept rows: strings equal when padded share a run",
+        breaks: "strings equal when padded share a run of a subquery's kept rows",
         file: "src/exec/subquery.rs",
         original: "        Value::Char(s) => NormKey::Char(s.to_string()),",
         replacement: "        Value::Char(_) => v.norm(),",
@@ -191,7 +191,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-zone-range",
         package: Package::Core,
-        breaks: "a scan: a range compared unpadded passes over a zone by its bounds of the padded order (D1183)",
+        breaks: "a scan passes over a zone for a range compared unpadded by its bounds of the padded order (D1183)",
         file: "src/storage/condition.rs",
         original: "        CompOp::Ne | CompOp::Lt | CompOp::Le | CompOp::Gt | CompOp::Ge => true,\n    }\n}\n\n/// Whether a value within `range`, if any, may lie",
         replacement: "        CompOp::Ne | CompOp::Lt | CompOp::Le | CompOp::Gt | CompOp::Ge => {\n            std::str::from_utf8(octets).is_ok_and(|text| within(op, range, &Value::Char(text.into())))\n        }\n    }\n}\n\n/// Whether a value within `range`, if any, may lie",
@@ -211,7 +211,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-judged-padded",
         package: Package::Core,
-        breaks: "a filter over texts: a comparison unpadded is judged padded (D1183)",
+        breaks: "a filter over texts judges a comparison unpadded as padded (D1183)",
         file: "src/exec/batch/judge/texts.rs",
         original: "        Judged::Unpadded(_, op, octets) => Some(keep(&|s| op.holds(s.as_bytes().cmp(octets)))),",
         replacement: "        Judged::Unpadded(_, op, octets) => Some(keep(&|s| op.holds(crate::value::compare_strings(s, std::str::from_utf8(octets).unwrap_or_default())))),",
@@ -221,7 +221,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-scan-padded",
         package: Package::Core,
-        breaks: "a column store's scan: a conjunct unpadded is judged padded of texts and entries (D1183)",
+        breaks: "a column store's scan judges a conjunct unpadded as padded, of texts and entries (D1183)",
         file: "src/engine/columns/judged.rs",
         original: "        Against::Unpadded(octets) => text.as_bytes().cmp(octets),",
         replacement: "        Against::Unpadded(octets) => compare_strings(text, std::str::from_utf8(octets).unwrap_or_default()),",
@@ -231,7 +231,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-symbols-padded",
         package: Package::Core,
-        breaks: "texts coded by symbols: a constant longer than the text is compared padded (D1183)",
+        breaks: "texts coded by symbols are compared padded with a constant longer than the text (D1183)",
         file: "src/engine/columns/fsst.rs",
         original: "        Some(if rest.next().is_some() { Ordering::Less } else { Ordering::Equal })",
         replacement: "        Some(rest.find(|&&k| k != PAD).map_or(Ordering::Equal, |k| PAD.cmp(k)))",
@@ -241,7 +241,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-key-hash",
         package: Package::Core,
-        breaks: "a grouping's table: a column grouped unpadded hashes its strings less their trailing spaces (D1183)",
+        breaks: "a grouping's table hashes the strings of a column grouped unpadded less their trailing spaces (D1183)",
         file: "src/exec/table/hash.rs",
         original: "        if self.is_unpadded(place) { self.whole(cell) } else { self.cell(cell) }",
         replacement: "        if self.is_unpadded(place) && false { self.whole(cell) } else { self.cell(cell) }",
@@ -251,7 +251,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-key-equal",
         package: Package::Core,
-        breaks: "a grouping's table: a column grouped unpadded compares its strings padded (D1183)",
+        breaks: "a grouping's table compares the strings of a column grouped unpadded as padded (D1183)",
         file: "src/exec/table/keys.rs",
         original: "            return mine == theirs;",
         replacement: "            return trimmed(mine) == trimmed(theirs);",
@@ -271,7 +271,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-serial-seed",
         package: Package::Core,
-        breaks: "a grouping by batches on one thread: its seed says no column is unpadded (D1183)",
+        breaks: "a grouping by batches on one thread has a seed that says no column is unpadded (D1183)",
         file: "src/exec/batch/groups.rs",
         original: "    let seed = db.functions.seed().unpadded(&read.unpadded);",
         replacement: "    let seed = db.functions.seed().unpadded(&[]);",
@@ -291,7 +291,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "texts-extreme-tie-replaces",
         package: Package::Core,
-        breaks: "MAX and MIN of a vector of texts: a string equal to the best so far takes its place (D1290)",
+        breaks: "in MAX and MIN of a vector of texts a string equal to the best so far takes its place (D1290)",
         file: EXTREMES,
         original: "order == if self.max { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Less }",
         replacement: "order != if self.max { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater }",
@@ -301,7 +301,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "texts-extreme-every-row",
         package: Package::Core,
-        breaks: "MAX and MIN of a vector of texts read every row of it, not the rows asked (D1290)",
+        breaks: "MAX and MIN of a vector of texts read its first rows, as many as were asked, not the rows asked (D1290)",
         file: EXTREMES,
         original: "let Some(candidate) = texts.get(nth(rows, n)) else { continue };",
         replacement: "let Some(candidate) = texts.get(n) else { continue };",
@@ -311,7 +311,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "texts-extreme-forgets-the-best",
         package: Package::Core,
-        breaks: "MAX and MIN of a vector of texts: its best takes the place of a better one kept before (D1290)",
+        breaks: "MAX and MIN of a vector of texts put its best in the place of a better one kept before (D1290)",
         file: EXTREMES,
         original: "let against = if found.is_some() { found } else { held };",
         replacement: "let against = found;",
@@ -381,7 +381,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "best-strings-merged-of-another-group",
         package: Package::Core,
-        breaks: "two columns of best strings merged: a group takes the string at its own place of the other (D1290)",
+        breaks: "of two columns of best strings merged, a group takes the other's string at its own place (D1290)",
         file: BEST,
         original: "if let Some(candidate) = other.get(index(i)) {",
         replacement: "if let Some(candidate) = other.get(index(g)) {",
@@ -441,7 +441,7 @@ pub const COLLATIONS: [Mutation; 54] = [
     Mutation {
         name: "unpadded-key-trimmed",
         package: Package::Core,
-        breaks: "a sort key made of a vector of texts: the text less its trailing spaces (D1183)",
+        breaks: "a sort key made of a vector of texts is the text less its trailing spaces (D1183)",
         file: "src/exec/batch/expr/calls.rs",
         original: "        return (0..count).map(|n| texts.get(n).map_or(Value::Null, |t| Value::Binary(Binary::of(t.as_bytes())))).collect();",
         replacement: "        return (0..count).map(|n| texts.get(n).map_or(Value::Null, |t| Value::Binary(Binary::of(t.trim_end().as_bytes())))).collect();",

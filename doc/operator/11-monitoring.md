@@ -2,8 +2,8 @@
 
 [Contents](README.md)
 
-A database shows what its sessions do now and what its statements have
-done, in views of the Information Schema. A server's connections are in
+A database shows what its sessions are doing and what its statements
+have done, in views of the Information Schema. A server's connections are in
 CONNECTIONS, and the statements run since the database was opened are in
 STATEMENT_STATISTICS. What each table holds and takes is in
 TABLE_STATISTICS, and how each index is used in INDEX_STATISTICS. All
@@ -36,14 +36,14 @@ the tables on which they hold a privilege, and those tables' indexes.
 ## What each session does
 
 CONNECTIONS has, beside a connection's user, address and state, what its
-session does now:
+session is doing.
 
 | Column | |
 |---|---|
-| STATEMENT_TEXT | the statement it runs, as its client sent it, while its STATE is RUNNING; else NULL |
+| STATEMENT_TEXT | the statement it runs, as its client sent it, while its STATE is RUNNING, or else NULL |
 | STATEMENT_BEGAN | when that statement began |
-| TRANSACTION_BEGAN | when its open transaction began, the start of the statement that began it; NULL with none open |
-| WAITING_ON | LOCK, waiting for a table's lock or a row another transaction changed; IO, waiting for the log's sync of a commit; WORKER, a request waiting for one of SERVER.WORKERS; else NULL |
+| TRANSACTION_BEGAN | when its open transaction began, the start of the statement that began it, or NULL with none open |
+| WAITING_ON | LOCK while it waits for a table's lock or a row another transaction changed, IO while it waits for the log's sync of a commit, WORKER for a request waiting for one of SERVER.WORKERS, or else NULL |
 | LOCK_NAME | the table or row waited for |
 | LOCK_HOLDER | the ID of the connection whose transaction holds it, or NULL if no connection's does |
 
@@ -82,8 +82,8 @@ statement's runs of the same text.
 | BYTES_SPILLED | the bytes their sorts, groupings and joins put in work areas past MEMORY.WORK_BYTES |
 | LAST_RUN | when the last began |
 
-A statement's work is its call; a query's, its opening and every fetch,
-not the time between, which is its client's.
+A statement's work is its call. A query's work is its opening and every
+fetch, not the time between, which is its client's.
 
 ```sql
 CREATE TABLE T (K INTEGER);
@@ -154,7 +154,7 @@ them soon after.
 | Column | |
 |---|---|
 | METHOD_NAME | the index's method |
-| SEARCHES | the searches made of it since the database was opened or it was made: a scan of it, or a probe of an index join |
+| SEARCHES | the searches made of it since the database was opened or it was made, each a scan of it or a probe of an index join |
 | ENTRIES_READ | the entries those searches gave |
 | ENTRY_COUNT | its entries, or NULL if its method does not know them yet |
 | HEIGHT | the levels of its tree, 1 while the root is a leaf, or NULL of a method keeping none |
@@ -198,8 +198,9 @@ OK
 Eight rows are read faster by a scan than through T_K, so the query did
 not search it, and its SEARCHES stays 0.
 
-What the planner's statistics hold of each column, its rows, share
-NULL, distinct values, least and greatest values, most common values and
-histogram, is in COLUMN_STATISTICS
+What the planner's statistics hold of each column is in
+COLUMN_STATISTICS
 ([Column statistics](../sql/07-information-schema.md#column-statistics)).
+That is its rows, its share of NULL, its distinct values, its least and
+greatest values, its most common values and its histogram.
 A user sees there the columns on which they hold a privilege.

@@ -30,11 +30,11 @@ fn rows() -> Run {
     Run::Rows(vec![(1, vec![exact(1), Value::Char("x".into())]), (5, vec![exact(5), Value::Char("y".into())])])
 }
 
-/// Verifies: [DESIGN] (RULES.md D1125, D293) the groups of runs of rows
-/// and of batches, some empty, are given in the order of their first
-/// rows whatever run holds them, a batch's group as the values its
-/// columns hold of it, a null and a text with its trailing space among
-/// them; and a run of a batch gives the same rows when asked for rows.
+/// Verifies: [DESIGN] (RULES.md D1125, D293) The groups of runs of rows and of
+/// batches, some empty, are given in the order of their first rows whatever run
+/// holds them, a batch's group as the values its columns hold of it, a null and
+/// a text with its trailing space among them; and a run of a batch gives the
+/// same rows when asked for rows.
 #[test]
 fn runs_of_rows_and_of_batches_are_given_in_one_order() {
     let empty = Run::Columns(Batch { columns: vec![Column::Ints(Ints::new(Vec::new(), 0, None))], rows: 0 }, Vec::new());
@@ -72,11 +72,10 @@ fn limit() -> Limit {
     Limit::of(&crate::exec::Db::from(db.snapshot().unwrap()))
 }
 
-/// Verifies: [DESIGN] (RULES.md D1220) runs of batches are given as
-/// batches of their groups in the order of their first rows, of two runs
-/// whose groups alternate, across the batches' ends, in vectors of the
-/// columns' types; and runs with rows among them give the same groups in
-/// the same order, gathered.
+/// Verifies: [DESIGN] (RULES.md D1220) Runs of batches are given as batches of
+/// their groups in the order of their first rows, of two runs whose groups
+/// alternate, across the batches' ends, in vectors of the columns' types; and
+/// runs with rows among them give the same groups in the same order, gathered.
 #[test]
 fn runs_of_batches_are_given_as_batches_in_one_order() {
     let numbers = |batches: Batches| -> (Vec<String>, Vec<usize>, bool) {
@@ -99,11 +98,11 @@ fn runs_of_batches_are_given_as_batches_in_one_order() {
     assert_eq!(numbers(batches((Vec::new(), Vec::new()), (&[0], true), &limit()).unwrap()).0, Vec::<String>::new());
 }
 
-/// Verifies: [DESIGN] (RULES.md D1221) runs of batches asked for in any
-/// order are given as they are, each run's batch whole and one after
-/// another, a run of no group giving none, in vectors of the columns'
-/// types; and runs with rows among them are given in the order of their
-/// first rows, gathered, whatever order is asked.
+/// Verifies: [DESIGN] (RULES.md D1221) Runs of batches asked for in any order
+/// are given as they are, each run's batch whole and one after another, a run of
+/// no group giving none, in vectors of the columns' types; and runs with rows
+/// among them are given in the order of their first rows, gathered, whatever
+/// order is asked.
 #[test]
 fn runs_asked_in_any_order_are_handed_over_as_they_are() {
     let numbers = |batches: Batches| -> Vec<Vec<String>> {

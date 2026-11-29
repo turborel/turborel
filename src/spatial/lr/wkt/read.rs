@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14.1 to §15.14.4]
-//! Reading linear referencing well-known text: each production produces
-//! its value through the constructor its Description names, so the
+//! Reading linear referencing well-known text. Each production makes its
+//! value through the constructor its Description names, so the
 //! constructor's exceptions are the text's.
 
 use super::lex::Lexer;
@@ -84,7 +84,10 @@ impl Read<'_, '_> {
                 self.lx.expect(VECTOROFFSETS)?;
                 LrValue::VectorOffsetExp(self.vectors()?)
             }
-            _ => return Err(self.lx.invalid("POSEXP, LINEARELEMENT, LRM or DISEXP expected")),
+            _ => {
+                let expected = "POSEXP, LINEARELEMENT, LRM, DISEXP, MEASURE, LATERALOFFSET, VERTICALOFFSET, VECTOROFFSETS or ( expected";
+                return Err(self.lx.invalid(expected));
+            }
         })
     }
 
@@ -286,13 +289,13 @@ impl Read<'_, '_> {
         let mut parts = LrmParts { id: Some(id), name: Some(name), lrm_type: Some(lrm_type), units: Some(units), constraints: None };
         let mut offsets = OffsetParts::default();
         if self.lx.eat_char(',') {
-            if self.lx.eat(LRMCONSTRAINTS) {
+            let listed = self.lx.eat(LRMCONSTRAINTS);
+            if listed {
                 parts.constraints = Some(self.list(|r| r.lx.text_or_null())?);
-                if !self.lx.eat_char(',') {
-                    return Ok(LrmText::Lrm(Lrm::new_with_offsets(parts, offsets, self.cat.units)?));
-                }
             }
-            offsets = self.offset_attributes()?;
+            if !listed || self.lx.eat_char(',') {
+                offsets = self.offset_attributes()?;
+            }
         }
         Ok(LrmText::Lrm(Lrm::new_with_offsets(parts, offsets, self.cat.units)?))
     }
@@ -345,7 +348,7 @@ impl Read<'_, '_> {
     }
 
     /// [§15.14.4] `[<fid representation>] <referent name>`, after FROM or
-    /// TOWARDS: of two texts, the first is the feature id.
+    /// TOWARDS. Of two texts, the first is the feature id.
     fn referent_names(&mut self) -> Result<(Option<String>, Option<String>)> {
         let first = self.lx.text()?;
         if self.lx.peek() == Some('"') {

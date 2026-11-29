@@ -1,10 +1,12 @@
 //! \[EXTENSION\] A program run with a debugger attached to its host's
-//! session (RULES.md D1005, D1007): as each statement but a compound
+//! session (RULES.md D1005, D1007). As each statement but a compound
 //! statement begins, its frame is shown as it is, and the statement pauses
 //! if a step or a breakpoint stops there.
 //!
-//! With none attached, `Run::debugged` is the host's one look at its flag
-//! and returns: no frame is made, and nothing else is done.
+//! With no debugger in the process, the run makes one relaxed load of a
+//! static and does not call `Run::debugged` (RULES.md D1015). With none
+//! attached to its session, `Run::debugged` looks once at the host's flag
+//! and returns. Either way no frame is made, and nothing else is done.
 
 use std::time::Duration;
 
@@ -19,8 +21,8 @@ use crate::settings::DEBUGGER_PAUSE_TIMEOUT_MS;
 use crate::value::Value;
 
 impl<H: Host> Run<'_, '_, H> {
-    /// The statement `step` looked at by the debugger attached, if one is:
-    /// its frame shown, and paused there if it stops there.
+    /// The statement `step` looked at by the debugger attached, if one is.
+    /// Its frame is shown, and it pauses there if it stops there.
     ///
     /// # Errors
     ///
@@ -79,7 +81,7 @@ impl<H: Host> Run<'_, '_, H> {
 }
 
 /// The text of the routine or trigger `origin` names, as its definition
-/// holds it: what a frame's place is a character of.
+/// holds it, which a frame's place is a character of.
 pub(crate) fn text_of<'c>(catalog: &'c dyn Catalog, origin: &Origin) -> Option<&'c str> {
     match origin.kind {
         Kind::Trigger => catalog.trigger(&origin.name).map(|t| t.text.as_str()),
@@ -101,7 +103,7 @@ pub(crate) fn transition_named(frame: &Params) -> Option<Vec<Named>> {
     Some(named.collect())
 }
 
-/// How long a pause in `st` waits for its debugger: DEBUGGER.PAUSE_TIMEOUT_MS.
+/// How long a pause in `st` waits for its debugger, DEBUGGER.PAUSE_TIMEOUT_MS.
 pub(crate) fn pause_most(st: &State) -> Duration {
     Duration::from_millis(u64::try_from(st.settings.integer(DEBUGGER_PAUSE_TIMEOUT_MS)).unwrap_or_default())
 }

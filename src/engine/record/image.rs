@@ -46,7 +46,7 @@ fn put_field(field: &Field<'_>, (i, data_type): (usize, &DataType), out: &mut Ve
         Field::Inline(bytes) => *bytes,
         Field::Outside(_) => return Err(corrupt(&format!("column {i} is kept out of line"))),
     };
-    // A string's pad: the spaces a CHARACTER column's record leaves out.
+    // A string's pad is the spaces a CHARACTER column's record leaves out.
     let pad = match data_type {
         DataType::Character { length, units } => {
             let text = std::str::from_utf8(bytes).map_err(|_| unfit())?;
@@ -82,6 +82,6 @@ fn put_field(field: &Field<'_>, (i, data_type): (usize, &DataType), out: &mut Ve
     }
 }
 
-// Unit tests: a record's image is its row's (RULES.md R-TEST-1).
+// Unit tests that a record's image is its row's (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,17 +1,17 @@
-//! \[DESIGN\] Notices (RULES.md D187): sent to a client granted `notices`
-//! before the completion of the statement that raised them, in the order
-//! raised. A statement raises one for each SIGNAL of class 01 or 02 of its
+//! \[DESIGN\] Notices (RULES.md D187). They are sent to a client granted
+//! `notices` before the completion of the statement that raised them, in
+//! the order raised. A statement raises one for each SIGNAL of class 01 or 02 of its
 //! routines no handler handled, with the message it set, and one for the
 //! completion condition of class 01 it completed with, unless a SIGNAL
 //! raised that one, named as [ISO/IEC 9075:1992 §22.1 Table 23] names its
 //! subclass. The server raises its own, of class 01 too, as a Reset or a
 //! ChangeUser rolls back the transaction it found active.
 //!
-//! A statement's conditions are one list, told one way: in its Complete,
-//! each as an Error's body, to a client granted `conditions` (D187, for
-//! issue 10's drivers' warnings); else as a Notice each, before its last
-//! reply, to one granted `notices`; else not at all. The server's own,
-//! of no statement, are always a Notice.
+//! A statement's conditions are one list, told one way (D187). A client
+//! granted `conditions` is told them in its Complete, each as an Error's
+//! body. Otherwise a client granted `notices` is told each as a Notice
+//! before the last reply. Any other is not told them. The server's own, of
+//! no statement, are always a Notice.
 
 use turborel::db::Session;
 use turborel::error::SqlState;
@@ -24,7 +24,7 @@ const WARNING_CLASS: &str = "01";
 const NO_DATA_CLASS: &str = "02";
 const SQLCODE_NO_DATA: i32 = 100;
 /// \[DESIGN\] The SQLSTATE of a notice that a Reset or a ChangeUser rolled
-/// back the transaction it found active: a subclass of warning this
+/// back the transaction it found active. It is a subclass of warning this
 /// implementation defines.
 pub(super) const ROLLED_BACK: &str = "01T01";
 
@@ -60,8 +60,8 @@ fn notice(sqlstate: &str, message: String, severity: &str) -> Notice {
 }
 
 /// [ISO/IEC 9075:1992 §22.1, Table 24] `notice`, a condition a statement
-/// completed with, as a Complete carries it: SQLCODE 100 of class 02, 0
-/// of a warning; of a transaction `active` or not.
+/// completed with, as a Complete carries it. Its SQLCODE is 100 of class 02
+/// and 0 of a warning. `active` says whether a transaction is active.
 pub(super) fn condition(notice: Notice, active: bool) -> Failure {
     let sqlcode = if notice.sqlstate.starts_with(NO_DATA_CLASS) { SQLCODE_NO_DATA } else { 0_i32 };
     let Notice { sqlstate, message, diagnostics } = notice;
@@ -75,8 +75,8 @@ pub(super) fn rolled_back(what: &str) -> Reply {
 }
 
 /// The notices of the statement `session` ran, whose last reply is
-/// `last`: each SIGNAL's, taken, then its completion's warning, unless a
-/// SIGNAL's is that one.
+/// `last`. Each SIGNAL's is taken, and then the completion's warning
+/// follows, unless a SIGNAL's is that one.
 pub(super) fn raised(session: &Session, last: &Reply) -> Vec<Notice> {
     let notes = session.canceller().served().take_notes();
     let completed = match last {
@@ -106,9 +106,9 @@ pub(super) fn raised(session: &Session, last: &Reply) -> Vec<Notice> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §22.1 Table 23] RULES.md D187:
-    /// a warning's notice names its subclass as the standard does; one of
-    /// a subclass it does not name says its SQLSTATE.
+    /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §22.1 Table 23] RULES.md D187.
+    /// A warning's notice names its subclass as the standard does. One of a
+    /// subclass it does not name says its SQLSTATE.
     #[test]
     fn a_warning_is_named_by_its_subclass() {
         assert_eq!(named("01004"), "the statement completed with warning: string data, right truncation");

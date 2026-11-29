@@ -1,9 +1,9 @@
-//! State transfer (RULES.md D57): an export crossing in frames, a request
-//! at a time, through the built-in whole-files transfer, and through the
-//! page-difference transfer, which takes only what differs from the
-//! fetcher's own files; the driver fetching one as its consensus asks and
-//! installing it; the simulator's replicas fetching state once behind
-//! what the others retain.
+//! State transfer (RULES.md D57). An export crosses in frames, a request
+//! at a time. It crosses through the built-in whole-files transfer, and
+//! through the page-difference transfer, which takes only what differs
+//! from the fetcher's own files. The simulator's replicas fetch state once
+//! behind what the others retain, their drivers fetching it as their
+//! consensus asks and installing it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,9 +40,10 @@ pub(crate) fn filled(fs: &Arc<dyn FileSystem>, dir: &str, rows: i32) -> Database
 }
 
 /// Drives `fetch` to its end against `serving`, which answers out of
-/// `export` numbered 7: the second answer is lost, the third request is
-/// answered once as of export 8 first, and each answer taken is tried as
-/// another fetch's and after a malformed one; how many requests crossed.
+/// `export` numbered 7. The second answer is lost. The third request is
+/// answered once as of export 8 first. Each answer taken is tried first as
+/// another fetch's and as a malformed one. It returns how many requests
+/// crossed.
 fn crossed(fetch: &mut dyn Fetching, serving: &dyn StateTransfer, export: &mut dyn StateSource) -> u32 {
     let (mut requests, mut lost, mut changed, mut done) = (0_u32, false, false, false);
     while !done {
@@ -74,14 +75,14 @@ fn crossed(fetch: &mut dyn Fetching, serving: &dyn StateTransfer, export: &mut d
     requests
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: the whole-files transfer: a fetch
-/// asks for the manifest, then each file piece by piece, each request
+/// Verifies: [EXTENSION] RULES.md D57. In the whole-files transfer a fetch
+/// asks for the manifest, then each file piece by piece. Each request is
 /// answered out of the export with one frame, both beginning with their
-/// tags; an answer lost is asked for again after a few ticks, and one of
-/// another fetch, or malformed, changes nothing; a piece of another
-/// export restarts the fetch from the manifest; what is fetched has the
-/// export's image, files and bytes, and a following database installs
-/// it; a fetch not done gives no export (SQLCODE -910).
+/// tags. An answer lost is asked for again after a few ticks. One of
+/// another fetch, or malformed, changes nothing. A piece of another export
+/// restarts the fetch from the manifest. What is fetched has the export's
+/// image, files and bytes, and a following database installs it. A fetch
+/// not done gives no export (SQLCODE -910).
 #[test]
 fn whole_files_cross_a_request_at_a_time() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -138,14 +139,14 @@ fn whole(source: &mut dyn StateSource, file: usize) -> Vec<u8> {
     bytes
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: the page-difference transfer: a
+/// Verifies: [EXTENSION] RULES.md D57. In the page-difference transfer a
 /// database behind the export, a copy of the same database at an earlier
 /// checkpoint, fetches the manifest, then each file's summary of block
-/// hashes, and asks only for the runs of blocks that differ from its
-/// own, far fewer than the file's blocks, the rest copied from its own
-/// file; through the same losses as whole files bear; what is fetched is
+/// hashes. It asks only for the runs of blocks that differ from its own,
+/// far fewer than the file's blocks, and copies the rest from its own
+/// file. It bears the same losses as whole files bear. What is fetched is
 /// the export byte for byte, and the database behind installs it, holding
-/// every row; a database with none of the files fetches them whole.
+/// every row. A database with none of the files fetches them whole.
 #[test]
 fn page_differences_fetch_only_what_differs() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -192,10 +193,10 @@ fn page_differences_fetch_only_what_differs() {
     assert_eq!(whole(&mut *whole_fetched, data), whole(&mut *again, data));
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: replicas keeping little of the
+/// Verifies: [EXTENSION] RULES.md D57. Replicas keeping little of the
 /// log, through crashes keeping each down a while, fetch state transfers
 /// of the others and converge all the same, holding what the primary
-/// holds: modelled databases, and real ones kept in files.
+/// holds. This holds of modelled databases, and of real ones kept in files.
 #[test]
 fn replicas_behind_the_log_fetch_state_and_converge() {
     let make: Make = Arc::new(make_vr);

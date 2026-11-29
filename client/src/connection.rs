@@ -1,13 +1,13 @@
-//! \[DESIGN\] A blocking connection to a server (RULES.md D42): one
+//! \[DESIGN\] A blocking connection to a server (RULES.md D42). It runs one
 //! statement at a time, its rows read whole, or given to a `Sink` a batch
 //! at a time (`query_into`). It speaks the protocol over any stream that
 //! reads and writes, so TCP, Unix sockets, named pipes on Windows and TLS
 //! (`tls`, with the feature `tls`) all carry it.
 //!
-//! Every failure is a `Failure`, as the server would report it: the
+//! Every failure is a `Failure`, as the server would report it. It is the
 //! server's own, or one of the connection (SQLCODE -919, SQLSTATE class
-//! 08), after which the connection takes no more. How long it waits on
-//! its server, its `Timeouts` say (`timeouts.rs`).
+//! 08), after which the connection takes no more. Its `Timeouts` say how
+//! long it waits on its server (`timeouts.rs`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -25,7 +25,7 @@ use crate::target::Target;
 use crate::timeouts::{Bound, Limit, TERMINATE_WITHIN, Timeouts, io_failed, limit, tcp_to, uninterrupted};
 use crate::told::{Offer, Told};
 
-/// What a client's errors are: what the server reports, as it reports it.
+/// A client's result. Its error is what the server reports, as it reports it.
 pub type Result<T> = std::result::Result<T, Failure>;
 
 /// What a statement gave.
@@ -38,7 +38,7 @@ pub enum Outcome {
         /// The rows, each a value for each column.
         rows: Vec<Row>,
     },
-    /// Any other statement's completion: its SQLCODE, 0 or 100, and its
+    /// Any other statement's completion, its SQLCODE, 0 or 100, and its
     /// SQLSTATE, a warning's among them.
     Done(Completed),
 }
@@ -54,9 +54,9 @@ pub trait Sink {
 /// What a statement streamed into a sink gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Streamed {
-    /// A query: how many rows went to the sink.
+    /// A query, and how many rows went to the sink.
     Rows(u64),
-    /// Any other statement's completion: its SQLCODE, 0 or 100, and its
+    /// Any other statement's completion, its SQLCODE, 0 or 100, and its
     /// SQLSTATE, a warning's among them.
     Done(Completed),
 }
@@ -66,9 +66,9 @@ pub(crate) fn failed(msg: &str) -> Failure {
     Failure::from(&broken(msg))
 }
 
-/// \[DESIGN\] RULES.md D43: `mechanism` refused over plain TCP, before a
-/// connection is made, if what it sends is secret (SQLSTATE 28000, as the
-/// server refuses it); else nothing.
+/// \[DESIGN\] Refuses `mechanism` over plain TCP, before a connection is
+/// made, if what it sends is secret (RULES.md D43). It fails with SQLSTATE
+/// 28000, as the server refuses it.
 ///
 /// # Errors
 ///
@@ -88,14 +88,14 @@ pub struct Connection<S: Read + Write> {
     pub(crate) authorization: String,
     /// The server's product and version, as Ready gave them.
     pub(crate) server: String,
-    /// The longest body read: `MAX_BODY` unless `set_max_body` says.
+    /// The longest body read, `MAX_BODY` unless `set_max_body` says.
     pub(crate) max_body: u32,
-    /// How its stream's waits are bounded, if it was made here; none of a
-    /// stream given to `open`, bounded by its maker.
+    /// How its stream's waits are bounded, if it was made here. A stream
+    /// given to `open` has none, as its maker bounds it.
     bounded: Option<Limit<S>>,
     /// How long it waits on its server, as it was made.
     timeouts: Timeouts,
-    /// Set once the connection is lost: it takes no more.
+    /// Set once the connection is lost, so it takes no more.
     pub(crate) lost: Option<Failure>,
     /// What cancels its statements, as Ready gave it.
     pub(crate) key: Option<CancelKey>,
@@ -116,8 +116,8 @@ pub struct Connection<S: Read + Write> {
 }
 
 impl<S: Read + Write> std::fmt::Debug for Connection<S> {
-    /// Where it reached, as whom, and whether it is lost: never its
-    /// cancel key.
+    /// Where it reached, as whom, and whether it is lost. It never shows
+    /// its cancel key.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Connection")
             .field("target", &self.reach)
@@ -128,13 +128,13 @@ impl<S: Read + Write> std::fmt::Debug for Connection<S> {
 }
 
 /// Connects to the server at `address` as `user`, authenticated by
-/// `mechanism`, waiting as `Timeouts::default` says: to connect and log
-/// in, `CONNECT_WITHIN` each step; then without limit.
+/// `mechanism`, waiting as `Timeouts::default` says. It waits
+/// `CONNECT_WITHIN` each step to connect and log in, then without limit.
 ///
 /// # Errors
 ///
-/// As `Connection::open`; a connection failure if none can be made, in
-/// time; SQLSTATE 28000, before any is made, for a secret mechanism, as
+/// As `Connection::open`. A connection failure if none can be made, in
+/// time. SQLSTATE 28000, before any is made, for a secret mechanism, as
 /// `Password`, over plain TCP.
 pub fn connect(address: impl ToSocketAddrs, user: &str, mechanism: &mut dyn Mechanism) -> Result<Connection<TcpStream>> {
     in_the_clear(mechanism)?;
@@ -164,7 +164,7 @@ pub fn connect_local(
 
 /// Connects to the server at the named pipe `path`, as `\\.\pipe\turborel`,
 /// on Windows, as `user`, authenticated by `mechanism`, waiting as
-/// `Timeouts::default` says to open it while it is busy; its reads and
+/// `Timeouts::default` says to open it while it is busy. Its reads and
 /// writes, the login's too, are not bounded (`timeouts.rs`).
 ///
 /// # Errors
@@ -182,7 +182,7 @@ pub fn connect_local(path: &std::path::Path, user: &str, mechanism: &mut dyn Mec
 impl<S: Read + Write> Connection<S> {
     /// Opens a connection over `stream` as `user`, authenticated by
     /// `mechanism`. Of a stream given, the caller answers for whether it
-    /// keeps a secret mechanism's bytes, as a password, private: `connect`,
+    /// keeps a secret mechanism's bytes, as a password, private. `connect`,
     /// `connect_local`, `target::connect_to` and `tls::connect` know their
     /// transport, and refuse one over plain TCP. Its waits, Terminate's
     /// too, are as its maker set the stream to, and `open_within` bounds
@@ -190,14 +190,14 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// The server's refusal: SQLSTATE 28000 for credentials refused, 08004
-    /// for a connection refused; a connection failure.
+    /// The server's refusal, SQLSTATE 28000 for credentials refused or
+    /// 08004 for a connection refused. Or a connection failure.
     pub fn open(stream: S, user: &str, mechanism: &mut dyn Mechanism) -> Result<Connection<S>> {
         Connection::open_offering(stream, (user, mechanism), Offer::default())
     }
 
     /// Opens a connection over `stream` as `open` does, asking for what
-    /// `offer` asks (RULES.md D185): the server grants what it serves of
+    /// `offer` asks (RULES.md D185). The server grants what it serves of
     /// it, as `granted` then says.
     ///
     /// # Errors
@@ -217,8 +217,8 @@ impl<S: Read + Write> Connection<S> {
         connection.logged_in(mechanism, offer.compress_from)
     }
 
-    /// A connection over `stream` that takes nothing, lost as it is made:
-    /// what stands in a `Pooled` for the connection it gives back
+    /// A connection over `stream` that takes nothing, lost as it is made.
+    /// It stands in a `Pooled` for the connection it gives back
     /// (`pool.rs`).
     pub(crate) fn stand_in(stream: S) -> Connection<S> {
         let mut connection = Connection::unopened(BufReader::with_capacity(0, stream));
@@ -246,8 +246,8 @@ impl<S: Read + Write> Connection<S> {
         }
     }
 
-    /// It, logged in by `mechanism` once Hello is sent: each challenge
-    /// answered until Ready, requests of at least `compress_from` bytes
+    /// It, logged in by `mechanism` once Hello is sent. Each challenge is
+    /// answered until Ready. Requests of at least `compress_from` bytes are
     /// compressed from then on if compression was granted.
     fn logged_in(mut self, mechanism: &mut dyn Mechanism, compress_from: usize) -> Result<Connection<S>> {
         loop {
@@ -283,7 +283,7 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// Takes Ready's `authorization`, cancel key, capabilities granted and
-    /// server: compressing requests of at least `compress_from` bytes if
+    /// server. It compresses requests of at least `compress_from` bytes if
     /// compression is among them.
     pub(crate) fn ready(&mut self, (authorization, key, granted, server): (String, CancelKey, &[String], String), compress_from: usize) {
         (self.authorization, self.server, self.key) = (authorization, server, Some(key));
@@ -292,7 +292,7 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// Opens a connection over `stream`, as `open`, its waits bounded on
-    /// the stream itself as `timeouts` say: each step of the login by
+    /// the stream itself as `timeouts` say. Each step of the login waits by
     /// `connect`, each after by `read`, and Terminate's answer by `read`,
     /// else `TERMINATE_WITHIN`. A stream of a program's own bounds itself
     /// by implementing `Bound` (RULES.md D394); `set_read_timeout` then
@@ -300,7 +300,7 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// As `open`'s; a connection failure if a wait runs out.
+    /// As `open`'s, or a connection failure if a wait runs out.
     pub fn open_within(stream: S, login: (&str, &mut dyn Mechanism), timeouts: Timeouts) -> Result<Connection<S>>
     where
         S: Bound,
@@ -331,7 +331,7 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// How long each read or write of the server waits from now on, as
-    /// `Timeouts::read`; none, no limit.
+    /// `Timeouts::read`. None is no limit.
     ///
     /// # Errors
     ///
@@ -345,13 +345,13 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// How long each read or write of the server waits, as the connection
-    /// was made or `set_read_timeout` last said; none, no limit.
+    /// was made or `set_read_timeout` last said. None is no limit.
     pub fn read_timeout(&self) -> Option<Duration> {
         self.timeouts.read
     }
 
-    /// Takes replies of at most `bytes` bytes from now on: `MAX_BODY`, the
-    /// protocol's longest, unless this says. A longer one loses the
+    /// Takes replies of at most `bytes` bytes from now on. It is `MAX_BODY`,
+    /// the protocol's longest, unless this says. A longer one loses the
     /// connection (SQLSTATE 08006).
     pub fn set_max_body(&mut self, bytes: u32) {
         self.max_body = bytes;
@@ -363,24 +363,23 @@ impl<S: Read + Write> Connection<S> {
         &self.authorization
     }
 
-    /// The server's product, version and codename, as "turborel 0.0.0
-    /// (alpha)".
+    /// The server's product, version and codename, as Ready gave them.
     pub fn server(&self) -> &str {
         &self.server
     }
 
     /// Whether the session's transaction is active, as the server said
-    /// after the last statement [ISO/IEC 9075:1992 §4.28]: so a client's
+    /// after the last statement [ISO/IEC 9075:1992 §4.28]. So a client's
     /// connection statements may refuse to leave it [§15.1 GR1, §15.3 GR6].
     pub fn in_transaction(&self) -> bool {
         self.active
     }
 
     /// \[EXTENSION\] Whether each statement `query`, `query_into` and
-    /// `execute` run is its own transaction from now on, if `on`: the
+    /// `execute` run is its own transaction from now on, if `on`. The
     /// server commits it once the statement succeeds, or rolls it back
     /// if it fails, within the request, so no COMMIT need be sent
-    /// (RULES.md D45). Off as a connection opens: a transaction begins
+    /// (RULES.md D45). It is off as a connection opens. A transaction begins
     /// with the first statement and lasts until COMMIT or ROLLBACK
     /// [ISO/IEC 9075:1992 §4.28]. A cursor `open_cursor` opens is read
     /// within its transaction, which ends as the cursor does if the server
@@ -395,19 +394,19 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// The SQLSTATE of the warning the last statement completed with, if it
-    /// did [ISO/IEC 9075:1992 §22.1, class 01], as its Complete said: of a
-    /// query too, once all its rows were read, its outcome being its rows.
+    /// did [ISO/IEC 9075:1992 §22.1, class 01], as its Complete said. A
+    /// query has one too, once all its rows were read.
     pub fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
     }
 
-    /// How to reach the server again: so a `Canceller` connects to it.
+    /// How to reach the server again, so a `Canceller` connects to it.
     pub(crate) fn reached_by(mut self, reach: Target) -> Self {
         self.reach = Some(reach);
         self
     }
 
-    /// Where the connection reached its server, and how: none for a
+    /// Where the connection reached its server, and how. It is none for a
     /// connection made over a stream given to `open`. A `Target::Tls` is
     /// a connection TLS secures.
     pub fn target(&self) -> Option<&Target> {
@@ -415,25 +414,26 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// What cancels the statement this connection runs, from another
-    /// thread: none for a connection made over a stream given to `open`,
+    /// thread. It is none for a connection made over a stream given to `open`,
     /// whose server it cannot reach again.
     pub fn canceller(&self) -> Option<Canceller> {
         Some(Canceller { target: self.reach.clone()?, key: self.key? })
     }
 
     /// Runs `sql`, a `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1], in
-    /// the connection's session: a query's rows, or another statement's
-    /// completion; the transaction ended with it under `set_autocommit`.
+    /// the connection's session. It gives a query's rows, or another
+    /// statement's completion. Under `set_autocommit` it ends its
+    /// transaction.
     ///
     /// # Errors
     ///
-    /// The statement's, as the server reports it; a connection failure.
+    /// The statement's, as the server reports it, or a connection failure.
     pub fn query(&mut self, sql: &str) -> Result<Outcome> {
         self.send(&Request::Query { sql: sql.to_owned(), ends: self.autocommit, attributes: self.told.attributes(), multi: false })?;
         self.query_reply()
     }
 
-    /// The reply to a Query sent: a query's rows, or another statement's
+    /// The reply to a Query sent, a query's rows, or another statement's
     /// completion.
     ///
     /// # Errors
@@ -467,7 +467,7 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// As `query`'s; a query's failure after some rows went to `sink`.
+    /// As `query`'s, or a query's failure after some rows went to `sink`.
     pub fn query_into(&mut self, sql: &str, sink: &mut dyn Sink) -> Result<Streamed> {
         self.send(&Request::Query { sql: sql.to_owned(), ends: self.autocommit, attributes: self.told.attributes(), multi: false })?;
         match self.receive()? {
@@ -515,7 +515,7 @@ impl<S: Read + Write> Connection<S> {
     }
 
     /// The rows the server sends, until it says whether the cursor has
-    /// more: the rows, and whether it has.
+    /// more. It gives the rows, and whether it has.
     pub(crate) fn rows(&mut self) -> Result<(Vec<Row>, bool)> {
         let mut rows = Vec::new();
         loop {
@@ -550,7 +550,7 @@ impl<S: Read + Write> Connection<S> {
     /// # Errors
     ///
     /// A connection failure, if Terminate cannot be sent, or the server
-    /// does not close in time, or answers it; the server's error, if it
+    /// does not close in time, or answers it. The server's error, if it
     /// sends one rather than close, as a commit that fails as
     /// SESSION.COMMIT_AT_END ends the session, its transaction rolled back
     /// (SQLSTATE 40002 for a deferred constraint not satisfied).
@@ -578,7 +578,7 @@ impl<S: Read + Write> Connection<S> {
         Ok(())
     }
 
-    /// Whether the connection is lost: it takes no more.
+    /// Whether the connection is lost, so it takes no more.
     pub fn is_lost(&self) -> bool {
         self.lost.is_some()
     }

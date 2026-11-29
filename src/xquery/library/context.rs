@@ -2,7 +2,7 @@
 //! the current date and time, the implicit time zone, the default
 //! collation and the static base URI.
 //!
-//! \[DESIGN\] RULES.md D54: the current date and time is the instant the
+//! \[DESIGN\] RULES.md D54. The current date and time is the instant the
 //! statement read its clock at, the same for every call in it, as
 //! [XQueryFO §16.3] requires of a stable function, in the implicit time
 //! zone.

@@ -1,20 +1,21 @@
 //! Typed tables (Feature S051) and subtables (Feature S081) [ISO/IEC
-//! 9075-2:2023 §4.17.9, §11.3 SR11, AR3, AR4, GR4f, GR4h, GR4i]: a `<typed
-//! table clause>` effectively replaced by the `<table element list>` it
-//! stands for \[SR11i\], its self-referencing column first, then a column of
-//! each attribute of its structured type, its `<column options>` applied,
-//! then its table constraints. The values an INSERT gives a typed table's
-//! self-referencing column, and what an INSERT or UPDATE of one may not do,
-//! are `typed/values.rs`; DROP TABLE of a supertable is `typed/drop.rs`.
+//! 9075-2:2023 §4.17.9, §11.3 SR11, AR3, AR4, GR4f, GR4h, GR4i]. A `<typed
+//! table clause>` is effectively replaced by the `<table element list>` it
+//! stands for \[SR11i\]. Its self-referencing column comes first. Then comes
+//! a column of each attribute of its structured type, with its `<column
+//! options>` applied, and then its table constraints. The values an INSERT
+//! gives a typed table's self-referencing column, and what an INSERT or
+//! UPDATE of one may not do, are in `typed/values.rs`. DROP TABLE of a
+//! supertable is in `typed/drop.rs`.
 //!
 //! \[DESIGN\] A subtable is in its supertable's schema \[SR11d iii\], whose
-//! owner alone defines tables there and holds every privilege on them: the
-//! UNDER privilege on the supertable \[AR3\] and those on the inherited
-//! columns \[GR6\] are that owner's by construction, so neither is
-//! recorded. A table hierarchy is no deeper than its type hierarchy, each
-//! subtable's type a direct subtype of its supertable's \[SR11d ii\], so
-//! the bound on a type hierarchy, `MAX_HIERARCHY_DEPTH` (RULES.md D81),
-//! bounds it too.
+//! owner alone defines tables there and holds every privilege on them. So
+//! the UNDER privilege on the supertable \[AR3\] and those on the inherited
+//! columns \[GR6\] are that owner's by construction, and neither is
+//! recorded. A table hierarchy is no deeper than its type hierarchy, since
+//! each subtable's type is a direct subtype of its supertable's \[SR11d
+//! ii\]. So the bound on a type hierarchy, `MAX_HIERARCHY_DEPTH` (RULES.md
+//! D81), bounds it too.
 
 mod drop;
 mod options;
@@ -47,7 +48,7 @@ pub(super) struct TypedColumn {
     def: ColumnDefinition,
     /// Its supercolumn's default, or its generation.
     kept: Kept,
-    /// Of an originally-defined attribute.
+    /// Whether it is of an originally-defined attribute.
     original: bool,
 }
 
@@ -55,8 +56,8 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.3 SR11i] The `<table element>`s of the
     /// typed table `t`, of `<typed table clause>` `typed`, defined by
     /// `definer`, the tables `earlier` in the same `<schema definition>`
-    /// among those its supertable may be: CD0, CD1 to CDn, then its table
-    /// constraints.
+    /// among those its supertable may be. They are CD0, CD1 to CDn, then its
+    /// table constraints.
     ///
     /// # Errors
     ///
@@ -111,7 +112,7 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.17.9] The maximal supertable of the table
-    /// `qn`: itself, or the last of its proper supertables.
+    /// `qn`, which is itself or the last of its proper supertables.
     fn maximal_table(&self, qn: &QualifiedName, earlier: &[TableDesc]) -> QualifiedName {
         let mut at = qn.clone();
         for _ in 0..MAX_HIERARCHY_DEPTH {
@@ -169,7 +170,8 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.3 SR11c, SR11f] The columns of the typed
     /// table `table` of type `st` that is no subtable, defined by `t`,
-    /// whose type is named at `at`: CD0, then one of each attribute.
+    /// whose type is named at `at`. They are CD0, then one of each
+    /// attribute.
     ///
     /// # Errors
     ///
@@ -204,14 +206,14 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.3 GR4f, GR4h, GR4i] What makes the table
     /// `t` typed, if it is, its names of schema `names`, the tables
-    /// `earlier` in the same `<schema definition>` among its supertables:
-    /// its type, its self-referencing column, the first, and its direct
-    /// supertable; a subtable's column named and generated as its
-    /// supertable's.
+    /// `earlier` in the same `<schema definition>` among its supertables.
+    /// It is its type, its self-referencing column, which is the first, and
+    /// its direct supertable. A subtable's column is named and generated as
+    /// its supertable's.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `typed_elements` did not find what it finds.
+    /// SQLCODE -910 if what `typed_elements` found is not there.
     pub(super) fn typed_desc(&self, names: &str, t: &TableDefinition, earlier: &[TableDesc]) -> Result<Option<TypedDesc>> {
         let Some(typed) = &t.typed else { return Ok(None) };
         let udt = qualify(&typed.udt, names);
@@ -225,51 +227,63 @@ impl State {
         Ok(Some(TypedDesc { udt, self_referencing: name.to_owned(), generation, supertable: None }))
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.17.9] Each proper subtable of `table`, its
-    /// constraints changed, of its columns' nullability again: of its own
-    /// constraints and those it inherits, the nearest supertable first.
+    /// [ISO/IEC 9075-2:2023 §4.17.9] Gives each proper subtable of `table`,
+    /// its constraints changed, the nullability of its columns again. It
+    /// comes of its own constraints and those it inherits, the nearest
+    /// supertable first.
     pub(super) fn renullified(&mut self, table: &QualifiedName) {
         let subtables = crate::catalog::proper_subtables(&*self.catalog, table);
         if subtables.is_empty() {
             return;
         }
+        // One copy of the catalog takes them all. Each reads its supertable
+        // as the copy holds it, changed already.
+        let mut catalog = self.catalog.duplicate();
         for sub in subtables {
-            let Some(mut desc) = self.catalog.table(&sub).cloned() else { continue };
+            let Some(mut desc) = catalog.table(&sub).cloned() else { continue };
             desc.refresh_not_null();
-            self.inherited_nullability(&mut desc, &[]);
-            let mut catalog = self.catalog.duplicate();
+            let sq = desc.typed.as_ref().and_then(|t| t.supertable.clone());
+            if let Some(sup) = sq.and_then(|sq| catalog.table(&sq)) {
+                not_null_as(&mut desc, sup);
+            }
             catalog.replace_table(desc);
-            self.catalog = std::sync::Arc::from(catalog);
         }
+        self.catalog = std::sync::Arc::from(catalog);
     }
 
-    /// [ISO/IEC 9075-2:2023 §4.17.9, §11.3 SR11f iii] Of a subtable
-    /// `desc`, each inherited column known not nullable as its direct
-    /// supercolumn is, of the supertable in the catalog or `earlier` in
-    /// the same `<schema definition>`: no constraint of the subtable's
-    /// own, as every constraint of a supertable is checked of its
+    /// [ISO/IEC 9075-2:2023 §4.17.9, §11.3 SR11f iii] Marks each inherited
+    /// column of the subtable `desc` known not nullable where its direct
+    /// supercolumn is, of the supertable in the catalog or `earlier` in the
+    /// same `<schema definition>`. The subtable takes no constraint of its
+    /// own for it, as every constraint of a supertable is checked of its
     /// subtables' rows.
     pub(super) fn inherited_nullability(&self, desc: &mut TableDesc, earlier: &[TableDesc]) {
         let Some(sq) = desc.typed.as_ref().and_then(|t| t.supertable.clone()) else { return };
         let Some(sup) = self.table_in(&sq, earlier) else { return };
-        for c in &mut desc.columns {
-            if sup.columns.iter().any(|s| s.name == c.name && s.not_null) {
-                c.not_null = true;
-            }
+        not_null_as(desc, &sup);
+    }
+}
+
+/// Marks each column of `desc` not nullable where the column of `sup` of
+/// its name is.
+fn not_null_as(desc: &mut TableDesc, sup: &TableDesc) {
+    for c in &mut desc.columns {
+        if sup.columns.iter().any(|s| s.name == c.name && s.not_null) {
+            c.not_null = true;
         }
     }
 }
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR11d vi, vii, SR11f] The columns of the
 /// subtable `table` of type `st`, of the direct supertable `sup`, whose
-/// type is named at `at`: CD0, named and generated as the supertable's
-/// self-referencing column, then one of each attribute, an inherited
-/// one's default its direct supercolumn's.
+/// type is named at `at`. They are CD0, named and generated as the
+/// supertable's self-referencing column, then one of each attribute. An
+/// inherited attribute's default is its direct supercolumn's.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if `sup` lacks its self-referencing column; the parser's,
-/// if an attribute's default no longer reads.
+/// SQLCODE -910 if `sup` lacks its self-referencing column; any error of
+/// the parser if an attribute's default does not read.
 fn subtable_columns((table, st): (&QualifiedName, &StructuredDesc), sup: &TableDesc, at: usize) -> Result<Vec<TypedColumn>> {
     let name = sup.typed.as_ref().map(|t| t.self_referencing.as_str()).unwrap_or_default();
     let reference = sup.columns.iter().find(|c| c.name == name);
@@ -288,8 +302,8 @@ fn subtable_columns((table, st): (&QualifiedName, &StructuredDesc), sup: &TableD
     Ok(columns)
 }
 
-/// The `<self-referencing column specification>` of `t`, if it has one:
-/// its column's name, its generation, and where it is written.
+/// The `<self-referencing column specification>` of `t`, if it has one. It
+/// gives its column's name, its generation, and where it is written.
 fn self_specification(t: &TableDefinition) -> Option<(&str, RefGeneration, usize)> {
     t.elements.iter().find_map(|e| match e {
         TableElement::SelfReferencing(name, generation, at) => Some((name.as_str(), *generation, *at)),
@@ -303,12 +317,12 @@ fn self_specification(t: &TableDefinition) -> Option<(&str, RefGeneration, usize
 
 /// [ISO/IEC 9075-2:2023 §11.3 GR4f iii] The sequence generator a subtable
 /// family whose maximal supertable is `table`, defined at `at`, draws its
-/// REF values from: ascending from 1 by 1, of NO CYCLE, so no value is
-/// given twice; its epoch still to give (`give_epochs`).
+/// REF values from. It ascends from 1 by 1 with NO CYCLE, so no value is
+/// given twice. Its epoch is still to be given (`give_epochs`).
 ///
 /// # Errors
 ///
-/// As `generator`.
+/// As `generator` fails.
 fn family_generator(table: &QualifiedName, at: usize) -> Result<SequenceDesc> {
     let made = generator(table.clone(), DEFAULT_TYPE, &SequenceOptions::default(), at)?;
     Ok(SequenceDesc { start: 1, minimum: 1, origin: 1, ..made })
@@ -331,10 +345,10 @@ fn generation_refused((name, generation): (&str, RefGeneration), st: &Structured
     ))
 }
 
-/// [ISO/IEC 9075-2:2023 §11.3 SR11c vi] That `t`, of a type whose
+/// [ISO/IEC 9075-2:2023 §11.3 SR11c vi] Checks that `t`, of a type whose
 /// references derive from the attributes `derivational`, has a UNIQUE or
-/// PRIMARY KEY constraint on them in order, and, of UNIQUE, `<column
-/// options>` of each that are NOT NULL.
+/// PRIMARY KEY constraint on them in order. For UNIQUE, the `<column
+/// options>` of each are NOT NULL.
 ///
 /// # Errors
 ///
@@ -406,7 +420,7 @@ fn attribute_column(a: &AttributeDesc, at: usize, default: Option<DefaultOption>
 ///
 /// # Errors
 ///
-/// The parser's, if it no longer reads as one.
+/// Any error of the parser if it does not read as one.
 fn default_option(text: &str) -> Result<DefaultOption> {
     Parser::for_stored(text)?.default_option()
 }

@@ -2,7 +2,7 @@
 //! mutators of a point's coordinates. A point is well formed with x and y
 //! together [§6.1.1 Description 12], so ST_X or ST_Y of the empty point,
 //! which would give it one alone, raises 2FF18. ST_Z and ST_M of a
-//! number give a point without z or m the coordinate; of the empty point
+//! number give a point without z or m the coordinate. Of the empty point
 //! they raise 2FF03, and the null value of a point that is not empty
 //! raises 2FF16 [§6.1.5 Description 4a, 4b].
 

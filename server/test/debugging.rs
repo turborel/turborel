@@ -1,8 +1,8 @@
 //! The routine debugger over the native protocol (RULES.md D1030 to
-//! D1035): its requests refused unless `debugger` was granted, malformed
-//! ones failing the connection, a connection's ID told, and a debugger
-//! attached only to a session it may debug, refused otherwise as of no
-//! such connection.
+//! D1035). Its requests are refused unless `debugger` was granted, and
+//! malformed ones fail the connection. A connection is told its ID. A
+//! debugger attaches only to a session it may debug, and is refused
+//! otherwise as of no such connection.
 
 use std::net::TcpStream;
 use std::thread::JoinHandle;
@@ -41,10 +41,10 @@ fn listed(ann: &mut Connection<TcpStream>, user: &str) -> u64 {
     ids.first().unwrap().trim().parse().unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030, D185: a client that does not ask
+/// Verifies: [EXTENSION] RULES.md D1030, D185. A client that does not ask
 /// for `debugger` is not granted it, and its own client refuses to send a
-/// Debug request (SQLSTATE 08006); a Debug request sent all the same, or
-/// malformed, fails the connection; the first form serves as ever.
+/// Debug request (SQLSTATE 08006). A Debug request sent all the same, or
+/// malformed, fails the connection. The first form serves as ever.
 #[test]
 fn a_debug_request_needs_the_capability_granted() {
     let db = database();
@@ -71,7 +71,7 @@ fn a_debug_request_needs_the_capability_granted() {
     assert_eq!(malformed.refusal().sqlstate, "08006");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1034: Identify tells a connection its
+/// Verifies: [EXTENSION] RULES.md D1034. Identify tells a connection its
 /// own ID, the one CONNECTIONS shows of it.
 #[test]
 fn a_connection_is_told_its_id() {
@@ -83,10 +83,10 @@ fn a_connection_is_told_its_id() {
     assert_ne!(ann.debug_id().unwrap(), bob.debug_id().unwrap());
 }
 
-/// Verifies: [EXTENSION] RULES.md D1031: a debugger attaches to no
+/// Verifies: [EXTENSION] RULES.md D1031. A debugger attaches to no
 /// connection that is not served, nor to another user's, each refused
-/// alike (SQLSTATE 08003), the connection going on; the owner attaches to
-/// any user's, and a user to its own other connection; a second Attach,
+/// alike (SQLSTATE 08003), the connection going on. The owner attaches to
+/// any user's, and a user to its own other connection. A second Attach,
 /// an Attach to its own session, and a call of a connection attached to
 /// none are refused (TBD01).
 #[test]
@@ -119,7 +119,7 @@ const COMES: Duration = Duration::from_secs(20);
 const NONE_COMES: Duration = Duration::from_millis(300);
 
 /// `database`, with ANN's schema holding T (K) and the procedure P, its
-/// lines numbered from its CREATE's: line 4 sets Y, line 5 inserts it.
+/// lines numbered from its CREATE's. Line 4 sets Y, and line 5 inserts it.
 fn defined() -> Database {
     let db = database();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER)").unwrap();
@@ -138,7 +138,7 @@ fn defined() -> Database {
 }
 
 /// `connection` running `sql` on a thread of its own, a statement under
-/// autocommit: its outcome's SQLCODE, once it ends.
+/// autocommit. It gives its outcome's SQLCODE, once it ends.
 fn running(mut connection: Connection<TcpStream>, sql: &'static str) -> JoinHandle<(Connection<TcpStream>, i32)> {
     std::thread::spawn(move || {
         connection.set_autocommit(true);
@@ -161,11 +161,11 @@ fn value(p: &Paused, name: &str) -> String {
     f.parameters.iter().chain(&f.variables).find(|n| n.name == name).map(|n| n.value.to_string()).unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030, D1032, D1033: over two
+/// Verifies: [EXTENSION] RULES.md D1030, D1032, D1033. Over two
 /// connections, a debugger sets a breakpoint by line, hears its target
 /// pause there unasked, with the frame's place and values, reads the
 /// stack again, steps over to the next line, and continues, the target's
-/// CALL then completing; a breakpoint whose condition is false pauses
+/// CALL then completing. A breakpoint whose condition is false pauses
 /// nothing.
 #[test]
 fn a_debugger_drives_another_connections_procedure() {
@@ -199,15 +199,15 @@ fn a_debugger_drives_another_connections_procedure() {
     assert_eq!(code, 0);
     assert_eq!(debugger.debug_breakpoints().unwrap().len(), 1);
     debugger.debug_detach().unwrap();
-    // The target lives until the debugger is done, since a target that
-    // ends detaches its debugger (D1030) and an earlier drop raced the
+    // The target lives until the debugger is done. A target that ends
+    // detaches its debugger (D1030), so an earlier drop would race the
     // debugger's last requests.
     drop(target);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1011, D1030: a target paused past
+/// Verifies: [EXTENSION] RULES.md D1011, D1030. A target paused past
 /// DEBUGGER.PAUSE_TIMEOUT_MS goes on by itself and its debugger hears it
-/// timed out; a target whose connection ends is heard as Ended, and its
+/// timed out. A target whose connection ends is heard as Ended, and its
 /// debugger is then attached to none (TBD01).
 #[test]
 fn a_debugger_hears_a_timeout_and_its_targets_end() {
@@ -229,9 +229,9 @@ fn a_debugger_hears_a_timeout_and_its_targets_end() {
     assert_eq!(state(&debugger.debug_stack().unwrap_err()).0, "TBD01", "detached");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1008, D1031: a user attached to its own
+/// Verifies: [EXTENSION] RULES.md D1008, D1031. A user attached to its own
 /// other connection may set no breakpoint in a routine it neither owns nor
-/// holds DEBUG on (SQLCODE -104); granted DEBUG, it may.
+/// holds DEBUG on (SQLCODE -104). Granted DEBUG, it may.
 #[test]
 fn a_breakpoint_needs_debug_on_its_routine() {
     let db = defined();

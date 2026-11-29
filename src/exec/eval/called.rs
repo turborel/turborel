@@ -1,4 +1,4 @@
-//! Calls of scalar functions in an expression evaluated for a row: their
+//! Calls of scalar functions in an expression evaluated for a row, their
 //! arguments evaluated, or borrowed from the row where they are its own.
 
 use std::borrow::Cow;
@@ -11,8 +11,8 @@ use crate::storage::Row;
 use crate::value::{Value, held};
 
 /// A call of a function that may raise a warning (`ScalarFunction::warns`)
-/// [ISO/IEC 9075:1992 §3.3.4.1]: its result, the warning raised, if any,
-/// as a CAST's is.
+/// [ISO/IEC 9075:1992 §3.3.4.1], with its result and the warning raised,
+/// if any, as a CAST's is.
 pub(super) fn called_warned(function: &ScalarRef, args: &[Expr], row: &Row, subqueries: &dyn Subqueries) -> Result<Value> {
     let values = args.iter().map(|arg| eval(arg, row, subqueries)).collect::<Result<Vec<_>>>()?;
     let (value, warning) = function.0.call_warned(&values, subqueries.temp_lobs())?;
@@ -47,7 +47,7 @@ pub(super) fn called(function: &ScalarRef, args: &[Expr], row: &Row, subqueries:
     }
 }
 
-/// The value of `expr` for `row`: borrowed where it is held (`argument`),
+/// The value of `expr` for `row`, borrowed where it is held (`argument`),
 /// else evaluated. An operand of an operator or a comparison is read so,
 /// with no copy of a value the row, a constant or the statement holds.
 ///
@@ -66,7 +66,7 @@ pub(super) fn operand<'a>(expr: &'a Expr, row: &'a Row, subqueries: &'a dyn Subq
 /// its type and payload shared by concurrent readers. An outer reference
 /// is borrowed where the statement holds it, and so is a slot whose value
 /// is one of its type already, which its cast would give as it is
-/// (RULES.md D910): an element of an array held in a slot is read with no
+/// (RULES.md D910). An element of an array held in a slot is read with no
 /// copy of the array.
 pub(super) fn argument<'a>(expr: &'a Expr, row: &'a Row, subqueries: &'a dyn Subqueries) -> Option<Result<&'a Value>> {
     match expr {

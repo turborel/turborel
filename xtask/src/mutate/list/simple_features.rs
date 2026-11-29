@@ -1,5 +1,5 @@
-//! Mutations of Simple feature access, SQL option [OGC 06-104r4]: the
-//! views GEOMETRY_COLUMNS and SPATIAL_REF_SYS and their unqualified
+//! Mutations of Simple feature access, SQL option [OGC 06-104r4] cover
+//! the views GEOMETRY_COLUMNS and SPATIAL_REF_SYS and their unqualified
 //! names, the routines named without ST_, PolyhedSurface, and the text
 //! and binary forms of OGC 06-103r4, and the text types of §7.2.20 and
 //! their metadata (RULES.md D136, R-TEST-9).

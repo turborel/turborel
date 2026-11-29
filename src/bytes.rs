@@ -20,8 +20,8 @@ pub trait Put {
     fn put_i128(&mut self, v: i128);
     /// The length, as a `u32`, then the bytes. It is for a field a limit
     /// keeps within `u32::MAX` bytes, such as a name or a value of a type
-    /// of a bounded length: a longer one's length would be clamped, so a
-    /// field of no such limit is written by `try_put_bytes`.
+    /// of a bounded length. A longer one's length would be clamped, so a
+    /// field of no such limit is written by `put_counted`.
     fn put_bytes(&mut self, v: &[u8]);
     /// As `put_bytes`, of a field of any length.
     ///
@@ -29,7 +29,7 @@ pub trait Put {
     ///
     /// SQLCODE -900 if it is longer than `u32::MAX` bytes, which no length
     /// written holds. Nothing is written then.
-    fn try_put_bytes(&mut self, v: &[u8]) -> Result<()>;
+    fn put_counted(&mut self, v: &[u8]) -> Result<()>;
     /// As `put_bytes`, of the string's UTF-8.
     fn put_str(&mut self, v: &str);
 }
@@ -51,20 +51,24 @@ impl Put for Vec<u8> {
         self.put_u32(u32::try_from(v.len()).unwrap_or(u32::MAX));
         self.extend_from_slice(v);
     }
-    fn try_put_bytes(&mut self, v: &[u8]) -> Result<()> {
-        let len = u32::try_from(v.len()).map_err(|_| {
-            SqlError::new(
-                Code::Unsupported,
-                format!("[DESIGN] a field of {} bytes is longer than the {} a stored length holds (RULES.md D30)", v.len(), u32::MAX),
-            )
-        })?;
-        self.put_u32(len);
+    fn put_counted(&mut self, v: &[u8]) -> Result<()> {
+        self.put_u32(counted(v.len())?);
         self.extend_from_slice(v);
         Ok(())
     }
     fn put_str(&mut self, v: &str) {
         self.put_bytes(v.as_bytes());
     }
+}
+
+/// The count a field of `len` bytes is written with, if a `u32` holds it.
+fn counted(len: usize) -> Result<u32> {
+    u32::try_from(len).map_err(|_| {
+        SqlError::new(
+            Code::Unsupported,
+            format!("[DESIGN] a field of {len} bytes is longer than the {} a stored length holds (RULES.md D30)", u32::MAX),
+        )
+    })
 }
 
 /// Reads fields from bytes, front to back.
@@ -265,24 +269,5 @@ impl<'a> Reader<'a> {
     }
 }
 
-// Unit tests of fields written (RULES.md R-TEST-1).
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verifies: [DESIGN] RULES.md D30. A field is its length then its
-    /// bytes. One longer than a length holds is refused (SQLCODE -900),
-    /// with nothing written. A regression test: its length was clamped to
-    /// `u32::MAX`, so its last bytes read as the fields after it.
-    #[test]
-    #[cfg(all(unix, target_pointer_width = "64"))]
-    fn a_field_longer_than_its_length_holds_is_refused() {
-        let mut out = vec![7_u8];
-        out.try_put_bytes(b"ab").unwrap();
-        assert_eq!(out, [7, 2, 0, 0, 0, b'a', b'b']);
-        // Zeroed memory is mapped untouched, so the field costs none.
-        let long = vec![0_u8; usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap()];
-        assert_eq!(out.try_put_bytes(&long).unwrap_err().code, Code::Unsupported);
-        assert_eq!(out.len(), 7, "nothing written");
-    }
-}
+mod tests;

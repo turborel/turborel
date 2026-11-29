@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The batches of an operator EXPLAIN ANALYZE counts (RULES.md
-//! D376, D378): its input's, each batch pulled timed and its rows kept
+//! D376, D378). They are its input's, each batch pulled timed and its rows kept
 //! counted at once, so counting costs a batch what it costs a row on the
 //! row path (`exec/counted.rs`), and the batches noted (RULES.md D621).
 
@@ -19,14 +19,14 @@ use crate::txn::TxId;
 ///
 /// # Errors
 ///
-/// As its input's batches; SQLCODE -910 if it is not counted.
+/// As its input's batches. SQLCODE -910 if it is not counted.
 pub(super) fn batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let Plan::Counted(c) = plan else { return Err(broken("a counted operator is not one")) };
     Ok(through(*c, db, |input| Ok((stream::batches_with(input, (db, tx), deferred)?, ())))?.0)
 }
 
 /// The batches `run` gives of `c`'s operator, with what else it gives,
-/// counted as `c`'s: its opening timed, then each batch pulled.
+/// counted as `c`'s, its opening timed, then each batch pulled.
 ///
 /// # Errors
 ///

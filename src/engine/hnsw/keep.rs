@@ -1,8 +1,9 @@
-//! \[DESIGN\] Keeping an HNSW index: its image written (`save`), a bulk
-//! load, its maintenance (the vector design document's §10.6 and R10.10:
-//! tombstones past 20% repaired and dropped; a quantizer trained once
-//! enough rows are in; a long change log folded into a new image), and its
-//! pages freed when it is dropped.
+//! \[DESIGN\] Keeping an HNSW index. This writes its image (`save`), loads
+//! it in bulk, maintains it, and frees its pages when it is dropped.
+//! Maintenance follows the vector design document's §10.6 and R10.10.
+//! Tombstones are repaired and dropped once they exceed a fifth of the
+//! nodes. A quantizer is trained once enough rows are in. A long change
+//! log is folded into a new image.
 
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, RwLockReadGuard};
@@ -20,14 +21,19 @@ use crate::sync::{lock, read, write};
 
 /// \[DESIGN\] Tombstones are dropped past one node in five (R10.10's 20%).
 const DEAD_SHARE: usize = 5;
-/// \[DESIGN\] The log records past which maintenance writes a new image:
-/// at least this many, so a small index does not write one a change.
+/// Whether `graph`'s tombstones exceed R10.10's 20% of its nodes.
+fn tombstones_due(graph: &Graph) -> bool {
+    graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) > graph.len()
+}
+
+/// \[DESIGN\] The fewest log records past which maintenance writes a new
+/// image, so a small index does not write one a change.
 const LOG_LEAST: u64 = 4_096;
 /// \[DESIGN\] Past a quarter of the nodes, the log is folded into an
-/// image: replaying it would cost more than reading them.
+/// image, as replaying it would cost more than reading them.
 const LOG_SHARE: u64 = 4;
-/// \[DESIGN\] The most vectors a codec is trained on: the vector design
-/// document's R7.2 default sample.
+/// \[DESIGN\] The most vectors a codec is trained on, the default sample of
+/// the vector design document's R7.2.
 pub const SAMPLE_MOST: usize = 100_000;
 
 impl Hnsw {
@@ -36,7 +42,7 @@ impl Hnsw {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; the old image and log stand.
+    /// The buffer pool's. The old image and log then stand.
     pub fn save(&self) -> Result<()> {
         let inner = &*self.inner;
         let (graph, codec) = self.codec_bytes()?;
@@ -48,7 +54,7 @@ impl Hnsw {
         ];
         let mut w = ChainWriter::new(&inner.pool, inner.file)?;
         if let Err(error) = image::write(&graph, &codec, &mut w) {
-            // Unpublished pages; a failed free leaks pages only.
+            // Unpublished pages, so a failed free leaks pages only.
             let _ = w.abandon();
             return Err(error);
         }
@@ -63,7 +69,7 @@ impl Hnsw {
         let tail = match fresh {
             Ok(tail) => tail,
             Err(error) => {
-                // As above: the meta page still names the old ones.
+                // As above, as the meta page still names the old ones.
                 let _ = free_pages(&inner.pool, inner.file, &pages);
                 return Err(error);
             }
@@ -74,8 +80,8 @@ impl Hnsw {
     }
 
     /// The graph, read, and its codec's bytes, written by the codec with
-    /// no lock held (R-ERR-4): read again if maintenance changed the
-    /// codec meanwhile.
+    /// no lock held (R-ERR-4). The graph is read again if maintenance
+    /// changed the codec meanwhile.
     fn codec_bytes(&self) -> Result<(RwLockReadGuard<'_, Graph>, Vec<u8>)> {
         let inner = &*self.inner;
         for _ in 0..TRIES {
@@ -113,7 +119,7 @@ impl Hnsw {
         }
     }
 
-    /// Changes the options that change in place: efConstruction,
+    /// Changes the options that change in place. They are efConstruction,
     /// efSearch, extendCandidates, keepPrunedConnections and re-ranking.
     pub fn tune(&self, config: &Config) {
         let t = &self.inner.tuning;
@@ -125,12 +131,12 @@ impl Hnsw {
     }
 
     /// Adds every entry of `entries` to the index, empty, which nothing
-    /// else reads or writes meanwhile; trains its quantizer first if
-    /// there are enough; then writes its image.
+    /// else reads or writes meanwhile. It trains its quantizer first if
+    /// there are enough entries, and then writes its image.
     ///
     /// # Errors
     ///
-    /// As `insert`; the entries' own.
+    /// As `insert`, and the entries' own.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         let inner = &*self.inner;
         let mut flat = Vec::new();
@@ -184,14 +190,14 @@ impl Hnsw {
         Ok(())
     }
 
-    /// Whether maintenance is due: tombstones past a fifth, a quantizer
-    /// to train, or a long log.
+    /// Whether maintenance is due. It is due for tombstones past a fifth of
+    /// the nodes, for a quantizer to train, or for a long log.
     pub fn maintenance_due(&self) -> bool {
         let inner = &*self.inner;
         let Ok(graph) = read(&inner.graph) else { return false };
         let records = lock(&inner.log).map_or(0, |log| log.1);
         let nodes = u64::try_from(graph.len()).unwrap_or(u64::MAX);
-        let dead = graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) >= graph.len();
+        let dead = tombstones_due(&graph);
         let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live >= inner.train_rows;
         dead || untrained || records > LOG_LEAST.max(nodes.checked_div(LOG_SHARE).unwrap_or(0))
     }
@@ -200,7 +206,7 @@ impl Hnsw {
     ///
     /// # Errors
     ///
-    /// As `save`; the quantizer's; a poisoned lock.
+    /// As `save`, the quantizer's, and a poisoned lock.
     pub fn maintain(&self) -> Result<bool> {
         if !self.maintenance_due() {
             return Ok(false);
@@ -215,7 +221,7 @@ impl Hnsw {
                 self.train(&mut copy, &flat)?;
                 changed = true;
             }
-            if copy.dead > 0 && copy.dead.saturating_mul(DEAD_SHARE) >= copy.len() {
+            if tombstones_due(&copy) {
                 let mut s = inner.scratch.take();
                 copy.repair(&inner.metric, &inner.build(), &mut s);
                 inner.scratch.give(s);
@@ -225,7 +231,7 @@ impl Hnsw {
             let swapped = !changed || self.swap(copy, changes)?;
             drop(held);
             if !swapped {
-                // Changed meanwhile: the work is let go, and maintenance
+                // Changed meanwhile, so the work is let go. Maintenance
                 // stays due for the next try, fenced once it has lost
                 // enough.
                 inner.lost.fetch_add(1, Relaxed);
@@ -237,15 +243,15 @@ impl Hnsw {
         Ok(true)
     }
 
-    /// A copy of the graph, its memory reserved of the budget, for
-    /// maintenance to work on with no lock held (R-ERR-4), and its count
-    /// of changes, and the copy's reservation; none if it needs no repair
-    /// or training, only a save.
+    /// A copy of the graph for maintenance to work on with no lock held
+    /// (R-ERR-4), with its count of changes and the copy's reservation of
+    /// the budget. Gives none if it needs no repair or training, only a
+    /// save.
     fn copied(&self) -> Result<Option<(Graph, u64, Reservation)>> {
         let inner = &*self.inner;
         let graph = read(&inner.graph)?;
         let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live >= inner.train_rows;
-        let dead = graph.dead > 0 && graph.dead.saturating_mul(DEAD_SHARE) >= graph.len();
+        let dead = tombstones_due(&graph);
         if !(untrained || dead) {
             return Ok(None);
         }
@@ -256,10 +262,10 @@ impl Hnsw {
         Ok(Some((copy, changes, held)))
     }
 
-    /// Puts `built` in place of the graph if it has had no change since
-    /// `changes`, and no writer is past the fence, in a new epoch: whether
-    /// it did. A writer past the fence may yet link its node's back edges,
-    /// which a renumbered graph would lose.
+    /// Puts `built` in place of the graph, in a new epoch, if the graph has
+    /// had no change since `changes` and no writer is past the fence. Gives
+    /// whether it did. A writer past the fence may yet link its node's back
+    /// edges, which a renumbered graph would lose.
     fn swap(&self, built: Graph, changes: u64) -> Result<bool> {
         let inner = &*self.inner;
         let mut graph = write(&inner.graph)?;
@@ -275,12 +281,12 @@ impl Hnsw {
         Ok(true)
     }
 
-    /// Frees every page it holds: for an index dropped, which nothing
-    /// reads again.
+    /// Frees every page it holds, for an index dropped, which nothing reads
+    /// again.
     ///
     /// # Errors
     ///
-    /// The buffer pool's; some pages may be freed already.
+    /// The buffer pool's. Some pages may be freed already.
     pub fn free(&self) -> Result<()> {
         let inner = &*self.inner;
         let image: PageId = *lock(&inner.image)?;

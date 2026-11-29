@@ -1,11 +1,12 @@
-//! The index nested-loop join (`physical/indexed.rs`, RULES.md D35): the
-//! rows of a product its comparisons keep [X3.135-1986 §5.20 GR2b, §5.21
+//! The index nested-loop join (`physical/indexed.rs`, RULES.md D35) gives
+//! the rows of a product its comparisons keep [X3.135-1986 §5.20 GR2b, §5.21
 //! GR2], or of a LEFT outer join [ISO/IEC 9075:1992 §7.5], each row of
 //! the left operand joined with the rows an index of the right's table
 //! finds for its values, as they are found, those the rest of the
-//! condition is true of kept; of a LEFT join, a left row none is kept of
-//! with nulls. The left is read as it is pulled and nothing is held: its
-//! rows' order is the result's, each row's matches in the index's. The
+//! condition is true of kept. Of a LEFT join, a left row none is kept of
+//! is kept with nulls. The left is read as it is pulled and nothing is
+//! held, so its rows' order is the result's, each row's matches in the
+//! index's. The
 //! statement looks for a cancel before each probe and as each entry is
 //! read (RULES.md D44).
 //! An unordered spatial join can instead buffer a bounded outer input
@@ -124,7 +125,7 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
     }
 }
 
-/// What an index join of `table` by `index` reads: the table's rows, the
+/// What an index join of `table` by `index` reads, the table's rows, the
 /// index, its key's shape, and \[EXTENSION\] of a partitioned table's
 /// template, the routes of its probes (`indexed/routed.rs`).
 fn opened(db: &Db, table: &QualifiedName, index: &str) -> Result<Opened> {
@@ -136,9 +137,9 @@ fn opened(db: &Db, table: &QualifiedName, index: &str) -> Result<Opened> {
     Ok((storage, Arc::clone(db.index_of(index)?), ix, None))
 }
 
-/// `joined` driven by the rows of `left`, as `read` gives them, or, of a spatial join, perhaps
-/// by a scan of its table (`indexed/adaptive.rs`) or a traversal of both
-/// tables' trees (`indexed/paired.rs`).
+/// `joined` driven by the rows of `left`, as `read` gives them, or, of a
+/// spatial join, perhaps by a scan of its table (`indexed/adaptive.rs`) or
+/// a traversal of both tables' trees (`indexed/paired.rs`).
 fn driven(
     mut joined: IndexJoin,
     (spatial, left, read): (Option<Box<Spatial>>, Plan, Reads),
@@ -158,7 +159,7 @@ fn driven(
     }
 }
 
-/// The table an index join probes: its storage, the index, its columns,
+/// The table an index join probes, its storage, the index, its columns,
 /// what every fetch of its rows shares, read as `tx` sees them, the
 /// statement's stop looked at, and whether each row is followed by its id
 /// (`LogicalPlan::Scan`).
@@ -231,7 +232,7 @@ struct IndexJoin {
     prepared: Option<Cond>,
     /// Of a LEFT or FULL join, the nulls of a table row.
     nulls: Option<Vec<Value>>,
-    /// \[DESIGN\] Of a semi join, false, of an antijoin, true: each left
+    /// \[DESIGN\] Of a semi join, false, of an antijoin, true. Each left
     /// row is given alone, at its first match or of none (RULES.md D540).
     first: Option<bool>,
     /// Of a FULL join, the table rows paired, and then those that were not.
@@ -274,7 +275,7 @@ impl IndexJoin {
             let Some(entry) = entries.next() else {
                 self.prepared = None;
                 self.refinement = None;
-                // Its entries read: of an antijoin, kept alone if none was.
+                // Once its entries are read, a left row of an antijoin is kept alone if none was.
                 if let (Some(true), false) = (self.first, found) {
                     return self.project(l).map(Step::Row);
                 }
@@ -299,9 +300,9 @@ impl IndexJoin {
         }
     }
 
-    /// The step of a pair the condition kept, `joined`: the pair; or of a
-    /// semi join its left row, or of an antijoin none, its other entries
-    /// left unread.
+    /// The step of a pair the condition kept, `joined`. It is the pair, or
+    /// of a semi join its left row, or of an antijoin none, its other
+    /// entries left unread.
     fn decided(&mut self, joined: Row) -> Result<Step> {
         let Some(anti) = self.first else { return Ok(Step::Row(joined)) };
         let Some((l, _, _)) = self.current.take() else { return Err(broken("an index semi join lost its left row")) };
@@ -327,7 +328,7 @@ impl IndexJoin {
     }
 
     /// Of a FULL join whose outer rows are all probed, the next table row
-    /// no probe paired; else the end.
+    /// no probe paired, or else the end.
     fn unmatched(&mut self) -> Result<Step> {
         let Some(matched) = self.matched.as_mut() else { return Ok(Step::End) };
         match matched.next(&self.table, &self.runner)? {
@@ -375,7 +376,7 @@ impl Iterator for IndexJoin {
     }
 }
 
-// Unit tests: plans the executor cannot run (RULES.md R-TEST-1, R-ERR-1).
+// Unit tests of plans the executor cannot run (RULES.md R-TEST-1, R-ERR-1).
 #[cfg(test)]
 mod tests {
     use super::*;

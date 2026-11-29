@@ -1,6 +1,7 @@
-//! \[DESIGN\] Node locks shared by the paged tree implementations:
-//! a lock keeps other writers off a node, never readers, who read a node
-//! under the buffer pool's latch for the moment it takes. Each tree
+//! \[DESIGN\] Node locks shared by the R-link tree (`rtree`) and the DiskANN
+//! graph (`diskann`).
+//! A lock keeps other writers off a node, never readers. A reader reads a
+//! node under the buffer pool's latch for the moment it takes. Each user
 //! defines the order in which writers acquire these locks. Held locks
 //! are kept by shard, so writers of different nodes rarely meet.
 
@@ -15,8 +16,8 @@ const SHARDS: u64 = 64;
 
 #[derive(Default)]
 struct Shard {
-    /// The pages locked in this shard: few at a time, as each writer holds
-    /// only a few at a time.
+    /// The pages locked in this shard. They are few, as each writer holds
+    /// only a few at a time, so a vector serves.
     held: Mutex<Vec<PageId>>,
     released: Signal,
 }

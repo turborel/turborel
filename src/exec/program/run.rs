@@ -1,16 +1,16 @@
-//! [ISO/IEC 9075-4:2006 draft Clause 14] The steps of a program executed:
-//! compound statements, the control statements, and the statements a host
-//! runs, each condition one raises offered to the handlers in scope where
-//! it was raised (`conditions.rs`).
+//! [ISO/IEC 9075-4:2006 draft Clause 14] The steps of a program executed,
+//! which are compound statements, the control statements, and the
+//! statements a host runs. Each condition one raises is offered to the
+//! handlers in scope where it was raised (`conditions.rs`).
 //!
 //! A statement list runs its statements in turn. A statement that raises
 //! a condition has it offered there, so a CONTINUE handler's action runs
-//! and the statement after it follows [§14.2 GR3b i]; an EXIT or UNDO
+//! and the statement after it follows [§14.2 GR3b i]. An EXIT or UNDO
 //! handler's leaves the handler's compound statement as LEAVE leaves it. A
 //! statement whose exception no handler handles ends each statement it is
-//! in, unhandled; one that is atomic, a statement that may change data or
+//! in, unhandled. One that is atomic, a statement that may change data or
 //! an ATOMIC compound statement, is undone first [ISO/IEC 9075-2:2023
-//! §4.41.5; Part 4 §4.10.4].
+//! §4.41.5; ISO/IEC 9075-4:2006 draft §4.10.4].
 
 use super::{Host, called, conditions, leaves};
 use crate::ast::{FetchOrientation, HandlerType, SqlStatement};
@@ -23,7 +23,7 @@ use crate::value::{DataType, Value, assign};
 /// How a program ended.
 #[derive(Debug)]
 pub(crate) enum Ended {
-    /// Its statement completed: with the last completion condition no
+    /// Its statement completed, with the last completion condition no
     /// handler handled, if one was raised.
     Completed(Completion),
     /// [ISO/IEC 9075-2:2023 §16.2 GR1] A function's RETURN, of the value.
@@ -45,7 +45,7 @@ pub(super) enum Flow {
 
 /// An exception, as it leaves a statement.
 pub(super) enum Stop {
-    /// Raised by the statement itself: to be offered to the handlers in
+    /// Raised by the statement itself, to be offered to the handlers in
     /// scope where it is.
     Raised(SqlError),
     /// Raised within, and handled by no handler in scope there.
@@ -54,6 +54,23 @@ pub(super) enum Stop {
 
 /// What running a statement gives.
 type Ran = std::result::Result<(Flow, Completion), Stop>;
+
+/// What an iteration of the loop of label `label` that ran as `ran` does
+/// next. It goes on, none, after the next statement, its completion
+/// `completed`, or after ITERATE of its label [§14.8 GR1]. It ends, as
+/// after the loop, on LEAVE of its label [§14.9 GR2]. Any other flow
+/// leaves the loop too, as it is.
+fn iteration(ran: (Flow, Completion), label: usize, completed: &mut Completion) -> Option<(Flow, Completion)> {
+    match ran {
+        (Flow::Next, c) => {
+            *completed = c;
+            None
+        }
+        (Flow::Iterate(l), c) => (l != label).then_some((Flow::Iterate(l), c)),
+        (Flow::Leave(l), c) => Some((if l == label { Flow::Next } else { Flow::Leave(l) }, c)),
+        done @ (Flow::Return(_), _) => Some(done),
+    }
+}
 
 /// A compound statement being executed, and its mark, if it is ATOMIC.
 pub(super) struct Scope<'p, M> {
@@ -69,7 +86,7 @@ pub(super) struct Run<'p, 'h, H: Host> {
     /// The compound statements being executed, the innermost last.
     pub(super) scopes: Vec<Scope<'p, H::Mark>>,
     /// The conditions the handlers being executed handle, the innermost
-    /// last: RESIGNAL resignals the last [§17.3].
+    /// last. RESIGNAL resignals the last [§17.3].
     pub(super) handling: Vec<SqlError>,
     /// How many ATOMIC compound statements, out of scope of the handlers
     /// being executed, are being executed all the same.
@@ -84,8 +101,8 @@ pub(super) struct Run<'p, 'h, H: Host> {
 ///
 /// # Errors
 ///
-/// An exception no handler handles: of a condition declared for no
-/// SQLSTATE value, SQLSTATE 45000 [§17.3 GR6b iii].
+/// An exception no handler handles. Of a condition declared for no
+/// SQLSTATE value it is SQLSTATE 45000 [§17.3 GR6b iii].
 pub(crate) fn run_program<H: Host>(program: &Program, frame: &mut Params, host: &mut H) -> Result<Ended> {
     frame.set_execution(host.execution());
     let mut run = Run { program, host, frame, scopes: Vec::new(), handling: Vec::new(), hidden_atomic: 0, tracked: None };
@@ -98,9 +115,9 @@ pub(crate) fn run_program<H: Host>(program: &Program, frame: &mut Params, host: 
 
 impl<'p, H: Host> Run<'p, '_, H> {
     /// [§14.1 GR3] The statements `steps` run in turn, each condition one
-    /// raises offered where it was raised: the flow of the first that does
-    /// not go on to the next, and the last completion condition no handler
-    /// handled.
+    /// raises offered where it was raised. It gives the flow of the first
+    /// that does not go on to the next, and the last completion condition
+    /// no handler handled.
     pub(super) fn list(&mut self, steps: &'p [Step]) -> Ran {
         let mut completed = Completion::Success;
         for step in steps {
@@ -116,8 +133,8 @@ impl<'p, H: Host> Run<'p, '_, H> {
                 }
                 Err(Stop::Raised(e)) => match (self.offer(e.clone())?, conditions::completed(&e)) {
                     (Some(handled), _) => handled,
-                    // [§17.3 GR6a iii NOTE 28] an unhandled completion
-                    // condition: on without altering the flow of control.
+                    // [§17.3 GR6a iii NOTE 28] An unhandled completion
+                    // condition goes on without altering the flow of control.
                     (None, Some(completion)) => {
                         self.host.noted(&e);
                         completed = completion;
@@ -135,7 +152,7 @@ impl<'p, H: Host> Run<'p, '_, H> {
     }
 
     /// The handler in scope for `condition` activated, if there is one,
-    /// and the flow after it [§14.2 GR3]: none if there is none.
+    /// and the flow after it [§14.2 GR3], or none if there is none.
     fn offer(&mut self, condition: SqlError) -> std::result::Result<Option<Flow>, Stop> {
         let Some((k, handler)) = conditions::appropriate(&self.scopes, &condition) else { return Ok(None) };
         if handler.kind == HandlerType::Undo {
@@ -170,7 +187,7 @@ impl<'p, H: Host> Run<'p, '_, H> {
     /// The statement `step` run, the diagnostics area emptied as it begins
     /// and its condition placed there as it ends.
     fn statement(&mut self, step: &'p Step) -> Ran {
-        // [EXTENSION] RULES.md D1015: one relaxed load of a static with no debugger.
+        // [EXTENSION] RULES.md D1015. With no debugger this is one relaxed load of a static.
         if crate::txn::debuggers_attached() {
             self.debugged(step)?;
         }
@@ -208,12 +225,12 @@ impl<'p, H: Host> Run<'p, '_, H> {
         }
     }
 
-    /// The statement `c` the host runs: as an atomic statement, unless it
+    /// The statement `c` the host runs, as an atomic statement unless it
     /// is not one [ISO/IEC 9075-2:2023 §4.41.5].
     fn contained(&mut self, c: &Contained) -> Result<Completion> {
-        // CALL is not atomic: each statement of the procedure is undone
-        // alone. Nor is a savepoint's statement, ROLLBACK TO going back
-        // past where a mark would be [§17.8 GR3d].
+        // CALL is not atomic, so each statement of the procedure is undone
+        // alone. Nor is a savepoint's statement, as ROLLBACK TO goes back
+        // past where a mark would be [ISO/IEC 9075-2:2023 §17.8 GR3d].
         if matches!(c.statement(), SqlStatement::Call(_) | SqlStatement::Savepoint(_)) {
             return self.host.run(c, self.frame);
         }
@@ -226,7 +243,7 @@ impl<'p, H: Host> Run<'p, '_, H> {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.7 GR2, §17.8 GR2] That no atomic execution
-    /// context is active, for COMMIT or ROLLBACK: none is in an ATOMIC
+    /// context is active, for COMMIT or ROLLBACK. None is in an ATOMIC
     /// compound statement [ISO/IEC 9075-4:2006 draft §14.1 SR6], but the
     /// action of a handler of a compound statement around one runs while
     /// it does.
@@ -238,7 +255,7 @@ impl<'p, H: Host> Run<'p, '_, H> {
         Err(SqlError::new(Code::TransactionState, msg).with_state(SqlState::INVALID_TRANSACTION_TERMINATION))
     }
 
-    /// `f` run as an atomic statement: undone if it fails [ISO/IEC
+    /// `f` run as an atomic statement, undone if it fails [ISO/IEC
     /// 9075-2:2023 §4.41.5].
     fn atomic(&mut self, f: impl FnOnce(&mut Self) -> Result<Completion>) -> Result<Completion> {
         let mark = self.host.mark()?;
@@ -253,7 +270,7 @@ impl<'p, H: Host> Run<'p, '_, H> {
         }
     }
 
-    /// [§14.1] The compound statement `b`: ATOMIC, at a savepoint level of
+    /// [§14.1] The compound statement `b`, ATOMIC, at a savepoint level of
     /// its own, established as it begins and destroyed as it ends [GR1,
     /// GR6].
     fn block(&mut self, b: &'p Block) -> Ran {
@@ -267,10 +284,11 @@ impl<'p, H: Host> Run<'p, '_, H> {
         ran
     }
 
-    /// [§14.1] The compound statement `b`: its variables created, of their
-    /// initial values [§14.4 GR1], its cursors declared, its statements
-    /// run in scope of its handlers; its cursors destroyed after [GR4,
-    /// GR5]. ATOMIC, it is undone if an exception ends it [GR1].
+    /// [§14.1] The compound statement `b`. Its variables are created, of
+    /// their initial values [§14.4 GR1], its cursors declared, and its
+    /// statements run in scope of its handlers. Its cursors are destroyed
+    /// after [GR4, GR5]. If ATOMIC, it is undone if an exception ends it
+    /// [GR1].
     fn block_within(&mut self, b: &'p Block) -> Ran {
         let mark = if b.atomic { self.host.mark().map_err(Stop::Raised)? } else { None };
         if let Err(e) = self.enter(b) {
@@ -297,8 +315,8 @@ impl<'p, H: Host> Run<'p, '_, H> {
             (ran, None) => ran,
         };
         match ran? {
-            (Flow::Leave(label), completion) if label == b.label => Ok((Flow::Next, completion)),
-            done => Ok(done),
+            (Flow::Leave(label), completion) => Ok((if label == b.label { Flow::Next } else { Flow::Leave(label) }, completion)),
+            done @ (Flow::Next | Flow::Iterate(_) | Flow::Return(_), _) => Ok(done),
         }
     }
 
@@ -335,26 +353,26 @@ impl<'p, H: Host> Run<'p, '_, H> {
         local_key(&cursor.key, self.frame.execution())
     }
 
-    /// [§14.6, §14.7] IF, or a CASE statement if `case`: the statements of
-    /// the first branch whose condition is true, else ELSE's; of CASE with
-    /// none, SQLSTATE 20000 [§14.6 GR1b, GR2b].
+    /// [§14.6, §14.7] IF, or a CASE statement if `case`. It runs the
+    /// statements of the first branch whose condition is true, else ELSE's.
+    /// A CASE with none raises SQLSTATE 20000 [§14.6 GR1c].
     fn branches(&mut self, b: &'p Branches, case: bool) -> Ran {
         for (condition, steps) in &b.arms {
             if leaves::truth(self.host, condition, self.frame).map_err(Stop::Raised)? {
                 return self.list(steps);
             }
         }
-        match &b.otherwise {
-            Some(steps) => self.list(steps),
-            None if case => {
-                let msg = "[ISO/IEC 9075-4:2006 draft §14.6 GR1b, GR2b] no WHEN of the CASE statement is true, and it has no ELSE";
-                Err(Stop::Raised(SqlError::new(Code::Data, msg).with_state(SqlState::CASE_NOT_FOUND).or_at(b.at)))
-            }
-            None => Ok((Flow::Next, Completion::Success)),
+        if let Some(steps) = &b.otherwise {
+            return self.list(steps);
         }
+        if !case {
+            return Ok((Flow::Next, Completion::Success));
+        }
+        let msg = "[ISO/IEC 9075-4:2006 draft §14.6 GR1b, GR2b] no WHEN of the CASE statement is true, and it has no ELSE";
+        Err(Stop::Raised(SqlError::new(Code::Data, msg).with_state(SqlState::CASE_NOT_FOUND).or_at(b.at)))
     }
 
-    /// [§14.10 to §14.12] LOOP, WHILE or REPEAT `l`: WHILE's condition read
+    /// [§14.10 to §14.12] LOOP, WHILE or REPEAT `l`. WHILE's condition is read
     /// before each iteration, REPEAT's after, ITERATE's too [§14.8 GR1].
     fn looped(&mut self, l: &'p Looped) -> Ran {
         let mut completed = Completion::Success;
@@ -365,11 +383,8 @@ impl<'p, H: Host> Run<'p, '_, H> {
             {
                 return Ok((Flow::Next, completed));
             }
-            match self.list(&l.statements)? {
-                (Flow::Leave(label), c) if label == l.label => return Ok((Flow::Next, c)),
-                (Flow::Next, c) => completed = c,
-                (Flow::Iterate(label), _) if label == l.label => {}
-                done => return Ok(done),
+            if let Some(done) = iteration(self.list(&l.statements)?, l.label, &mut completed) {
+                return Ok(done);
             }
             if let Repeating::Until(c) = &l.kind
                 && leaves::truth(self.host, c, self.frame).map_err(Stop::Raised)?
@@ -379,9 +394,9 @@ impl<'p, H: Host> Run<'p, '_, H> {
         }
     }
 
-    /// [§14.13] FOR `f`: its cursor declared and opened, and for each row it
-    /// fetches, its columns assigned to the variables and its statements
-    /// run; the cursor destroyed after.
+    /// [§14.13] FOR `f`. Its cursor is declared and opened. For each row it
+    /// fetches, its columns are assigned to the variables and its
+    /// statements run. The cursor is destroyed after.
     fn for_each(&mut self, f: &'p ForEach) -> Ran {
         let cursor = self.cursor_of(f.cursor).map_err(Stop::Raised)?;
         let key = self.key(cursor);
@@ -402,17 +417,14 @@ impl<'p, H: Host> Run<'p, '_, H> {
             for (slot, value) in f.slots.iter().zip(row) {
                 self.frame.set_slot(*slot, value).map_err(Stop::Raised)?;
             }
-            match self.list(&f.statements)? {
-                (Flow::Leave(label), c) if label == f.label => return Ok((Flow::Next, c)),
-                (Flow::Next, c) => completed = c,
-                (Flow::Iterate(label), _) if label == f.label => {}
-                done => return Ok(done),
+            if let Some(done) = iteration(self.list(&f.statements)?, f.label, &mut completed) {
+                return Ok(done);
             }
         }
     }
 
-    /// [§12.2 to §12.4] OPEN, FETCH or CLOSE of a local cursor: FETCH past
-    /// its rows no data, its targets not assigned.
+    /// [§12.2 to §12.4] OPEN, FETCH or CLOSE of a local cursor. FETCH past
+    /// its rows is no data, its targets not assigned.
     fn cursor(&mut self, c: &CursorStep) -> Result<Completion> {
         let cursor = self.cursor_of(c.cursor)?;
         let key = self.key(cursor);

@@ -11,16 +11,16 @@ const BIG: DataType = DataType::Exact { precision: 18, scale: 0, spelled: Spelle
 const ROWS: i64 = 400;
 const NUMBERS: i64 = 40;
 
-/// The number of row `n`: one of `NUMBERS`, 2^40 apart and the least
+/// The number of row `n`, one of `NUMBERS`, 2^40 apart and the least
 /// below zero, so that a dictionary holds them in fewer bits than a frame.
 fn number(n: i64) -> i64 {
     (n.wrapping_mul(7) % NUMBERS).wrapping_mul(1 << 40).wrapping_sub(1 << 45)
 }
 
-/// Verifies: [DESIGN] a dictionary's entries, read as integers in one pass of its
-/// offsets into one allocation, are its numbers, the entry of each row's
-/// code the number of the row, of a chunk of 400 rows of 40 numbers; a
-/// chunk that is not a dictionary gives none.
+/// Verifies: [DESIGN] a dictionary's entries, read as integers in one pass
+/// of its offsets into one allocation, are its numbers. The entry of each
+/// row's code is the number of the row, of a chunk of 400 rows of 40
+/// numbers. A chunk that is not a dictionary gives none.
 #[test]
 fn a_dictionarys_entries_read_as_integers_are_its_numbers() {
     let fields = Fields::of(&BIG, (0..ROWS).map(|n| Value::Exact(Decimal::new(i128::from(number(n)), 0)))).unwrap();

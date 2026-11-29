@@ -1,5 +1,5 @@
 //! The kth computed distance, in a fixed-capacity, budgeted heap.
-//! Rows stay in the ordinary SQL sorter; this heap holds only measures.
+//! Rows stay in the ordinary SQL sorter, and this heap holds only measures.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -102,7 +102,7 @@ mod tests {
     use crate::db::Database;
     use crate::error::Code;
 
-    /// Verifies: [DESIGN] D38, D85: the threshold counts qualifying
+    /// Verifies: [DESIGN] D38, D85. The threshold counts qualifying
     /// distances only, retains ties, updates its kth value without heap
     /// growth, and releases its reservation. Invalid plugin measures fail.
     #[test]
@@ -133,7 +133,7 @@ mod tests {
         assert_eq!(state.memory.reserved(), before);
     }
 
-    /// Verifies: [DESIGN] D38: zero/overflowing counts, an insufficient
+    /// Verifies: [DESIGN] D38. Zero or overflowing counts, an insufficient
     /// operator work area, and an exhausted global budget independently
     /// decline the threshold before any candidate can be emitted.
     #[test]

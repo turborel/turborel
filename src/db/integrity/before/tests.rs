@@ -1,6 +1,6 @@
-//! Unit tests of a table as it was before a statement: its rows found by
-//! their values through lookups made once, as comparing each would find
-//! them, and the rows read for it.
+//! Unit tests of a table as it was before a statement. Its rows are found
+//! by their values through lookups made once, as comparing each would find
+//! them, and the tests count the rows read for it.
 
 use super::*;
 use crate::db::Database;
@@ -8,15 +8,15 @@ use crate::value::{Decimal, Spelled};
 
 /// Rows of the referenced table, of one key on A.
 const ROWS: usize = 200;
-/// Rows of Q as it was in `before`: `ROWS`, and two with a null.
+/// Rows of Q as it was in `before`. These are `ROWS`, and two with a null.
 const ALL: usize = 202;
 
 fn int(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// Q (A, B) as it was: `ROWS` rows (1, B), ids B; then (1, NULL) and
-/// (NULL, 7).
+/// Q (A, B) as it was. It has `ROWS` rows (1, B) of ids B, then (1, NULL)
+/// and (NULL, 7).
 fn before() -> Before {
     let integer = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
     let space = ListSpace::default();
@@ -48,13 +48,13 @@ fn matched(before: &mut Before, values: &[Value]) -> (Vec<RowId>, usize) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR3b i, GR4]; [DESIGN]
-/// RULES.md D38: the rows of a table as it was that referencing values
+/// RULES.md D38. The rows of a table as it was that referencing values
 /// matched, those not null equal, are found through a lookup of the
-/// columns they are not null in, made by one pass over its rows the first
-/// time and read no more after. An approximate number equal to an integer
-/// takes that integer's key. One with a fraction, not exactly of an
-/// INTEGER, compares with each row and finds none. Values all null match
-/// none.
+/// columns they are not null in. The lookup is made by one pass over its
+/// rows the first time, and the rows are read no more after. A value not
+/// exactly of its column's type, such as an approximate number for an
+/// INTEGER, compares with each row and finds the same. Values all null
+/// match none.
 #[test]
 fn lookups_find_what_comparing_each_finds() {
     let mut q = before();
@@ -72,9 +72,9 @@ fn lookups_find_what_comparing_each_finds() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR3b i, GR4]; [DESIGN]
 /// RULES.md D38. A table as it was with a value not exactly of its
-/// column's type (an approximate number with a fraction in an INTEGER
-/// column) makes no lookup of that column. Each row is compared, each
-/// time, finding what equals.
+/// column's type, such as an approximate number in an INTEGER column,
+/// makes no lookup of that column. Each row is compared each time, and
+/// what equals is found.
 #[test]
 fn a_value_not_of_its_type_makes_no_lookup() {
     let mut q = before();
@@ -85,11 +85,11 @@ fn a_value_not_of_its_type_makes_no_lookup() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.8 GR3b, GR4, GR5b];
-/// [DESIGN] RULES.md D38. Regression test (R-TEST-7): MATCH PARTIAL read
+/// [DESIGN] RULES.md D38. Regression test (R-TEST-7). MATCH PARTIAL read
 /// the referenced table as it was once for each matching row of each row
-/// deleted, its rows times theirs. Every row of Q deleted, each of
-/// `ROWS` rows of R matching one and three rows (1, NULL) matching all,
-/// cascading, reads Q as it was a few times over, not once a row; R ends
+/// deleted, its rows times theirs. Here every row of Q is deleted. Each of
+/// `ROWS` rows of R matches one, and three rows (1, NULL) match all. The
+/// cascade reads Q as it was a few times over, not once a row, and R ends
 /// with its row of nulls.
 #[test]
 fn match_partial_reads_the_table_before_a_few_times() {

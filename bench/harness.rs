@@ -11,9 +11,9 @@
 //! keeps and `--compare` compares against.
 //!
 //! Files go to a directory of the system's temporary directory, removed
-//! when the benchmark ends. A benchmark measures, it does not test: timings
-//! depend on the machine, so it has no assertions on them, and it is not
-//! part of `verify` (RULES.md D6).
+//! when the benchmark ends. A benchmark measures and does not test. Its
+//! timings depend on the machine, so it has no assertions on them, and it
+//! is not part of `verify` (RULES.md D6).
 
 #![expect(clippy::print_stdout, reason = "a benchmark reports by printing (RULES.md R-DEV-3)")]
 #![allow(
@@ -58,10 +58,10 @@ pub const SCATTER: u64 = 7919;
 /// Bytes in a mebibyte, for the figures.
 const MIB: f64 = 1024.0 * 1024.0;
 
-/// What a measurement measures: an operation, the unit its rate counts,
-/// the threads it runs on, and the bytes each unit moves (0 if none).
-/// These identify its result, which `cargo xtask bench --compare` matches
-/// with a saved one, so a benchmark names each operation once.
+/// What a measurement measures. It names an operation, the unit its rate
+/// counts, the threads it runs on, and the bytes each unit moves (0 if
+/// none). These identify its result, which `cargo xtask bench --compare`
+/// matches with a saved one, so a benchmark names each operation once.
 pub struct Case {
     operation: String,
     unit: &'static str,
@@ -80,13 +80,13 @@ impl Case {
         Case { threads, ..self }
     }
 
-    /// Each unit moves `bytes` bytes: report MiB/s too.
+    /// Each unit moves `bytes` bytes, so MiB/s is reported too.
     pub fn bytes(self, bytes: usize) -> Case {
         Case { bytes, ..self }
     }
 }
 
-/// One benchmark: its name, its directory, and what it has measured.
+/// One benchmark, with its name, its directory, and what it has measured.
 pub struct Bench {
     name: &'static str,
     dir: PathBuf,
@@ -144,8 +144,8 @@ impl Bench {
         self.measure_fresh(case, || (), |()| run());
     }
 
-    /// Measures `run` on a state `setup` makes anew, untimed, for each run:
-    /// for work that changes what it works on.
+    /// Measures `run` on a state `setup` makes anew, untimed, for each run.
+    /// It is for work that changes what it works on.
     ///
     /// # Panics
     ///
@@ -167,8 +167,8 @@ impl Bench {
         self.report(case, Rates { median: rates[RUNS / 2], low: rates[0], high: rates[RUNS - 1] });
     }
 
-    /// The median rate of `operation` on `threads` threads, if measured:
-    /// for a benchmark that derives figures from its rates.
+    /// The median rate of `operation` on `threads` threads, if measured, for
+    /// a benchmark that derives figures from its rates.
     pub fn rate(&self, operation: &str, threads: usize) -> Option<f64> {
         self.rates.borrow().get(&(operation.to_owned(), threads)).copied()
     }
@@ -231,8 +231,8 @@ pub fn on_threads(threads: usize, work: impl Fn(usize) + Sync) {
     });
 }
 
-/// The `n`th of `0..count` in a scattered order: each once, for `n` in
-/// `0..count`.
+/// The `n`th of `0..count` in a scattered order, which gives each once for
+/// `n` in `0..count`.
 pub fn scatter(n: u64, count: u64) -> u64 {
     n * SCATTER % count
 }
@@ -241,7 +241,7 @@ pub fn scatter(n: u64, count: u64) -> u64 {
 /// CRC-32C rather than the default, for an A/B of the two.
 pub const CHECKSUM_VAR: &str = "TURBOREL_BENCH_CHECKSUM";
 
-/// The checksum the benchmarks' files use: the database's default,
+/// The checksum the benchmarks' files use. It is the database's default,
 /// XXH3-64, or CRC-32C as `CHECKSUM_VAR` asks.
 pub fn crc() -> Arc<dyn HashFunction> {
     if env::var(CHECKSUM_VAR).is_ok_and(|v| v == "CRC") {
@@ -255,10 +255,11 @@ pub fn pool(frames: usize) -> Arc<BufferPool> {
     Arc::new(BufferPool::new(frames, Box::new(Clock::new(frames))).unwrap())
 }
 
-/// Runs a closed-loop workload: each worker starts its next operation
-/// after the previous one finishes. Start is synchronized; samples include
-/// the entire call, including lock waits. This does not model queued load
-/// from an independent arrival process or correct coordinated omission.
+/// Runs a closed-loop workload, each worker starting its next operation
+/// after the previous one finishes. Start is synchronized, and samples
+/// include the entire call, lock waits too. This does not model queued
+/// load from an independent arrival process or correct coordinated
+/// omission.
 pub fn sampled_threads(threads: usize, operations: usize, work: impl Fn(usize, usize) + Sync) -> Vec<std::time::Duration> {
     let start = std::sync::Barrier::new(threads);
     thread::scope(|scope| {

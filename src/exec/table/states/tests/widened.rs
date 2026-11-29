@@ -198,15 +198,15 @@ fn rows_fed_by_runs_are_the_rows_fed_one_at_a_time() {
     });
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1110, D1300) one column of states
-/// fed nothing takes the states two tables send, one after the other,
-/// the second's groups in another order: a table of narrow totals then
-/// one of wide, the other way round, and two of narrow totals whose sums
-/// leave 64 bits in the merge, on either side. After the first it gives
-/// of each group what that table's rows give an accumulator, and after
-/// both what the rows of both in that order give, its result and written
-/// state, of SUM, AVG, MIN and MAX. What a table sends is charged the
-/// width of its form, 16 bytes a group of narrow totals and 24 of wide.
+/// Verifies: [DESIGN] (RULES.md D1308, D1110, D1300) One column of states fed
+/// nothing takes the states two tables send, one after the other, the second's
+/// groups in another order: a table of narrow totals then one of wide, the other
+/// way round, and two of narrow totals whose sums leave 64 bits in the merge, on
+/// either side. After the first it gives of each group what that table's rows
+/// give an accumulator, and after both what the rows of both in that order give,
+/// its result and written state, of SUM, AVG, MIN and MAX. What a table sends is
+/// charged the width of its form, 16 bytes a group of narrow totals and 24 of
+/// wide.
 #[test]
 fn states_sent_in_either_form_merge_in_turn_as_their_rows() {
     with_runner(|runner| {
@@ -239,13 +239,12 @@ fn bits(mut states: States) -> (Vec<u8>, usize) {
     (out, typed.bytes())
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1110) a group merged alone and
-/// the same group merged as a list of one leave a column of states the
-/// same, bit for bit and in the same form: each group of a table of
-/// narrow totals and of one of wide, a group that took no value among
-/// them, merged into each group of a column fed nothing, of a narrow
-/// column and of a wide one, a merge that leaves 64 bits among them, of
-/// SUM, AVG, MIN and MAX.
+/// Verifies: [DESIGN] (RULES.md D1308, D1110) A group merged alone and the same
+/// group merged as a list of one leave a column of states the same, bit for bit
+/// and in the same form: each group of a table of narrow totals and of one of
+/// wide, a group that took no value among them, merged into each group of a
+/// column fed nothing, of a narrow column and of a wide one, a merge that leaves
+/// 64 bits among them, of SUM, AVG, MIN and MAX.
 #[test]
 fn a_group_merged_alone_is_merged_as_a_list_of_one() {
     let targets: [&[&Rows]; 4] = [&[], &[FIT], &[PAST], &[MORE]];
@@ -263,14 +262,13 @@ fn a_group_merged_alone_is_merged_as_a_list_of_one() {
     });
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1280) a part's column of exact
-/// totals is merged whole by a second grouping whichever form holds its
-/// totals. The column that takes the parts starts in the form of the
-/// part it is made of. A narrow part and a wide one merged in turn,
-/// either way round, and two narrow parts whose sums leave 64 bits, the
-/// second's groups each into another group, give of each group what the
-/// function's accumulator gives of the rows of both, of SUM, AVG, MIN
-/// and MAX.
+/// Verifies: [DESIGN] (RULES.md D1308, D1280) A part's column of exact totals is
+/// merged whole by a second grouping whichever form holds its totals. The column
+/// that takes the parts starts in the form of the part it is made of. A narrow
+/// part and a wide one merged in turn, either way round, and two narrow parts
+/// whose sums leave 64 bits, the second's groups each into another group, give
+/// of each group what the function's accumulator gives of the rows of both, of
+/// SUM, AVG, MIN and MAX.
 #[test]
 fn parts_of_either_form_merge_whole_as_their_rows() {
     with_runner(|runner| {
@@ -294,14 +292,13 @@ fn parts_of_either_form_merge_whole_as_their_rows() {
     });
 }
 
-/// Verifies: [DESIGN] (RULES.md D1308, D1256) a result that raises is
-/// raised of a total in either form as its accumulator raises it: a sum
-/// of more digits than an exact number has, of a wide total, and a mean
-/// whose total at its result's scale has more, of a total 64 bits hold.
-/// A column finished for its errors alone raises what finishing its
-/// groups in turn raises, of narrow totals each compared with the bound
-/// under which none raises, and nothing where no group raises, of a
-/// narrow column passed over whole.
+/// Verifies: [DESIGN] (RULES.md D1308, D1256) A result that raises is raised of
+/// a total in either form as its accumulator raises it: a sum of more digits
+/// than an exact number has, of a wide total, and a mean whose total at its
+/// result's scale has more, of a total 64 bits hold. A column finished for its
+/// errors alone raises what finishing its groups in turn raises, of narrow
+/// totals each compared with the bound under which none raises, and nothing
+/// where no group raises, of a narrow column passed over whole.
 #[test]
 fn results_that_raise_are_raised_of_totals_in_either_form() {
     let most_digits = 6 * 10_i128.pow(37);
@@ -361,18 +358,17 @@ fn lying_as_merged(agg: &AggCall, batches: &[&Rows], runner: &Runner) {
     assert_eq!(typed.counts().is_some(), agg.label == "COUNT", "COUNT's counts alone are given as they lie");
 }
 
-/// Verifies: [DESIGN] (RULES.md D1337, D1308, D1300) a group's result read
-/// at its place of the column a table sends is the result of that state
-/// merged into one fed nothing, and its error where it raises: of COUNT,
-/// and of SUM, AVG, MIN and MAX with narrow totals, with wide ones and
-/// with a column widened midway, a group that took no value among them, a
-/// sum of more digits than a number has and a mean whose total at its
-/// result's scale has more. A column finished at places for its errors
-/// alone raises what the merged states raise, of the first place that
-/// fails, and nothing of places that raise nothing. An approximate sum is
-/// the one column of which this does not hold. It writes no state, so
-/// merged it is refused (SQLCODE -916) where read as it lies it gives a
-/// value, and a reader of states where they lie must not take one.
+/// Verifies: [DESIGN] (RULES.md D1337, D1308, D1300) A group's result read at
+/// its place of the column a table sends is the result of that state merged into
+/// one fed nothing, and its error where it raises: of COUNT, and of SUM, AVG,
+/// MIN and MAX with narrow totals, with wide ones and with a column widened
+/// midway, a group that took no value among them, a sum of more digits than a
+/// number has and a mean whose total at its result's scale has more. A column
+/// finished at places for its errors alone raises what the merged states raise,
+/// of the first place that fails, and nothing of places that raise nothing. An
+/// approximate sum is the one column of which this does not hold. It writes no
+/// state, so merged it is refused (SQLCODE -916) where read as it lies it gives
+/// a value, and a reader of states where they lie must not take one.
 #[test]
 fn a_state_read_where_it_lies_is_the_state_merged_into_one_fed_nothing() {
     let most_digits = 6 * 10_i128.pow(37);

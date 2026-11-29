@@ -7,12 +7,12 @@
 //!
 //! The condition is not evaluated, as the other operand's values are not
 //! known. Its truth values are bounded instead, by the rules that make a
-//! value null and a condition unknown whatever else it reads: a column
-//! of the null operand is null; monadic minus, an arithmetic operator
+//! value null and a condition unknown whatever else it reads. A column
+//! of the null operand is null. Monadic minus, an arithmetic operator
 //! and CAST of a null are null [X3.135-1986 §5.9 GR1; ISO/IEC 9075:1992
-//! §6.10 GR2]; a comparison or LIKE of a null is unknown [X3.135-1986
-//! §5.11 GR2, §5.14 GR2]; IS NULL of one is true; AND, OR, NOT and IS
-//! follow their truth tables [ISO/IEC 9075:1992 §8.12 GR2]; and a CASE
+//! §6.10 GR2]. A comparison or LIKE of a null is unknown [X3.135-1986
+//! §5.11 GR2, §5.14 GR2], and IS NULL of one is true. AND, OR, NOT and IS
+//! follow their truth tables [ISO/IEC 9075:1992 §8.12 GR2]. A CASE
 //! is the result of the first WHEN that can only be true, a WHEN that
 //! cannot be true passed over, else null if every result left is
 //! [§6.9 GR2]. Anything else may be anything.
@@ -54,8 +54,8 @@ impl May {
         May { yes: self.no, no: self.yes, unknown: self.unknown }
     }
 
-    /// It AND `other`: true of two trues, false of any false, unknown of
-    /// an unknown with a true or an unknown.
+    /// It AND `other`. That is true of two trues, false of any false, and
+    /// unknown of an unknown with a true or an unknown.
     fn and(self, other: May) -> May {
         let unknown = (self.unknown && (other.yes || other.unknown)) || (other.unknown && self.yes);
         May { yes: self.yes && other.yes, no: self.no || other.no, unknown }
@@ -69,8 +69,8 @@ impl May {
     }
 }
 
-/// Whether `c` is false or unknown of every row whose columns `nulls` says
-/// are null are so, as the module says.
+/// Whether `c` is false or unknown of every row whose columns `nulls` names
+/// are null, as the module says.
 pub(super) fn never_true(c: &Cond, nulls: &dyn Fn(usize) -> bool) -> bool {
     !truths(c, nulls, 0).yes
 }
@@ -142,7 +142,7 @@ fn is_null(e: &Expr, nulls: &dyn Fn(usize) -> bool, depth: usize) -> bool {
     }
 }
 
-// Unit tests: the truth tables, and which conditions reject a null operand
+// Unit tests of the truth tables, and of which conditions reject a null operand
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

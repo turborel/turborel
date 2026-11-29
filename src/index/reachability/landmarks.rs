@@ -1,30 +1,30 @@
-//! \[DESIGN\] Pruned landmark labelling for reachability (RULES.md D150;
-//! Yano, Akiba, Iwata and Yoshida, "Fast and Scalable Reachability Queries
-//! on Graphs by Pruned Labeling with Landmarks and Paths", CIKM 2013):
-//! each vertex has an out label, the landmarks it reaches, and an in
+//! \[DESIGN\] Pruned landmark labelling for reachability (RULES.md D150,
+//! after Yano, Akiba, Iwata and Yoshida, "Fast and Scalable Reachability
+//! Queries on Graphs by Pruned Labeling with Landmarks and Paths", CIKM
+//! 2013). Each vertex has an out label, the landmarks it reaches, and an in
 //! label, those reaching it, so `s` reaches `t` if and only if `s` is `t`
 //! or their labels share a landmark. Landmarks are numbered by rank, the
 //! vertices ordered by the product of their degrees, highest first, and
 //! a label lists ranks in ascending order, so two are intersected by one
 //! merge.
 //!
-//! It is made of every edge at once (`made`): from each vertex in rank
-//! order, a breadth-first search forward and one backward, pruned at a
-//! vertex whose pair the labels already answer. An edge `a -> b` added
-//! after (`insert`) changes nothing if `a` reached `b`; otherwise `a`
-//! becomes the landmark of every pair it joins: a search backward from
-//! `a` adds it to the out labels of what reaches `a`, one forward from
-//! `b` to the in labels of what `b` reaches, each pruned at a vertex
+//! It is made of every edge at once (`made`). From each vertex in rank
+//! order it runs a breadth-first search forward and one backward, pruned
+//! at a vertex whose pair the labels already answer. An edge `a -> b`
+//! added after (`insert`) changes nothing if `a` reached `b`. Otherwise
+//! `a` becomes the landmark of every pair it joins. A search backward from
+//! `a` adds it to the out labels of what reaches `a`, and one forward from
+//! `b` to the in labels of what `b` reaches. Each is pruned at a vertex
 //! that reached `b`, or that `a` reached, before the edge. The labels are
-//! exact while edges are only added: the backward search runs first, so
+//! exact while edges are only added. The backward search runs first, so
 //! each test reads the labels as they were before the edge. A removal
 //! leaves them claiming pairs no longer joined, so the index drops them
 //! until maintenance makes them again (`reachability.rs`).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-/// \[DESIGN\] Bytes a vertex is counted at beside its key: its number,
-/// its rank, its share of a hash table, and four lists' headers.
+/// \[DESIGN\] Bytes a vertex is counted at beside its key. They are its
+/// number, its rank, its share of a hash table, and four lists' headers.
 const VERTEX_BYTES: usize = 160;
 /// Bytes of an edge, in the lists of both its ends.
 const EDGE_BYTES: usize = 8;
@@ -47,7 +47,7 @@ fn shared(a: &[u32], b: &[u32]) -> bool {
     false
 }
 
-/// Adds `rank` to the ascending list `label`, if it is not in it: whether it was added.
+/// Adds `rank` to the ascending list `label`, if it is not in it, and says whether it was added.
 fn put(label: &mut Vec<u32>, rank: u32) -> bool {
     match label.binary_search(&rank) {
         Ok(_) => false,
@@ -85,7 +85,7 @@ enum Way {
 }
 
 impl Landmarks {
-    /// The number of `key`, given if it has none: ranked after every other.
+    /// The number of `key`, given if it has none, and then ranked after every other.
     fn id(&mut self, key: &[u8]) -> u32 {
         if let Some(&id) = self.ids.get(key) {
             return id;
@@ -117,7 +117,7 @@ impl Landmarks {
         labels.get(usize::try_from(id).unwrap_or(usize::MAX)).map_or(&[], Vec::as_slice)
     }
 
-    /// Adds landmark `rank` to `id`'s label of `way`: whether it was added.
+    /// Adds landmark `rank` to `id`'s label of `way`, and says whether it was added.
     fn mark(&mut self, id: u32, way: Way, rank: u32) -> bool {
         let labels = if way == Way::Forward { &mut self.in_label } else { &mut self.out_label };
         let added = labels.get_mut(usize::try_from(id).unwrap_or(usize::MAX)).is_some_and(|l| put(l, rank));
@@ -179,7 +179,7 @@ impl Landmarks {
     }
 
     /// The pruned search of the static labelling from landmark `root` of
-    /// rank `rank`, following `way`: each vertex not yet answered gets the
+    /// rank `rank`, following `way`. Each vertex not yet answered gets the
     /// landmark, and is searched on from.
     fn pruned(&mut self, root: u32, rank: u32, way: Way) {
         let mut seen = HashSet::from([root]);
@@ -196,8 +196,9 @@ impl Landmarks {
     }
 
     /// The search from `from` after an edge `a -> b` is added, adding
-    /// `rank`, `a`'s, to the labels of `way` of each vertex not pruned:
-    /// backward, one that reached `b` before; forward, one `a` reached.
+    /// `rank`, `a`'s, to the labels of `way` of each vertex not pruned.
+    /// Backward prunes one that reached `b` before, and forward one `a`
+    /// reached.
     fn spread(&mut self, (a, b): (u32, u32), from: u32, way: Way) {
         let rank = self.rank.get(usize::try_from(a).unwrap_or(usize::MAX)).copied().unwrap_or(u32::MAX);
         let mut seen = HashSet::from([from]);
@@ -234,7 +235,7 @@ impl Landmarks {
     }
 
     /// Of each of `starts`, whether it reaches one of `ends`, following
-    /// edges backward if `reverse`, each vertex by its key's bytes; a start
+    /// edges backward if `reverse`, each vertex by its key's bytes. A start
     /// of no key known reaches.
     pub(super) fn reaching(&self, starts: &[Option<Vec<u8>>], ends: &[Vec<u8>], reverse: bool) -> Vec<bool> {
         let named: HashSet<&[u8]> = ends.iter().map(Vec::as_slice).collect();

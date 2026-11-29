@@ -1,25 +1,25 @@
-//! The mutations of triggers (RULES.md R-TEST-9): an INSERT's BEFORE
+//! The mutations of triggers (RULES.md R-TEST-9) cover an INSERT's BEFORE
 //! triggers skipped, AFTER triggers never executed, a statement trigger
 //! skipped for no rows, UPDATE OF and WHEN ignored, the order of creation
 //! reversed, generated columns left as a BEFORE trigger found them, a
 //! referential action's, a positioned statement's and a MERGE clause's
 //! BEFORE triggers skipped, the cause's condition lost, the action run as
 //! the user, not the schema's owner, too shallow a nesting limit, a write
-//! through a view that has an INSTEAD OF trigger, its privileges kept
-//! after the trigger is dropped, triggers kept past the drop of a column
-//! they use or of a table they name, a BEFORE trigger reading a generated
-//! column, the TRIGGER privilege unchecked and a triggered action
-//! exception told with no condition left out. Of the INSTEAD OF triggers
-//! that take a change of a view: a MERGE's clauses routed to none, a
-//! clause they take written, its insert's values lost, its generated
-//! columns computed, a view's rows of one row id, a view not updatable
-//! read through a base table, a positioned or nested change written, a
-//! nested insert's or a nested view's columns not mapped, a view WITH
-//! CHECK OPTION over one, a triggered action refused when it changes one,
-//! and a statement of it blind to its action's transition variables or
-//! tables. A MERGE's BEFORE trigger given the source's columns as its old
-//! row. Of the Information Schema: a trigger's place counted across row and
-//! statement triggers, and its condition kept as nothing.
+//! through a view that has an INSTEAD OF trigger, its privileges kept after
+//! the trigger is dropped, triggers kept past the drop of a column they use
+//! or of a table they name, a BEFORE trigger reading a generated column,
+//! the TRIGGER privilege unchecked and a triggered action exception told
+//! with no condition left out. Of the INSTEAD OF triggers that take a
+//! change of a view, a MERGE's clauses routed to none, a clause they take
+//! written, its insert's values lost, its generated columns computed, a
+//! view's rows of one row id, a view not updatable read through a base
+//! table, a positioned or nested change written, a nested insert's or a
+//! nested view's columns not mapped, a view WITH CHECK OPTION over one, a
+//! triggered action refused when it changes one, and a statement of it
+//! blind to its action's transition variables or tables. A MERGE's BEFORE
+//! trigger given the source's columns as its old row. Of the Information
+//! Schema, a trigger's place counted across row and statement triggers, and
+//! its condition kept as nothing.
 //!
 //! An AFTER DELETE of a positioned statement is no separate mutation. It
 //! records its transition through the call that also keeps the row's
@@ -376,8 +376,8 @@ pub const TRIGGERS: [Mutation; 40] = [
         package: Package::Core,
         breaks: "the columns of a view are taken as those of the view under it, as though in the same order",
         file: ROUTED,
-        original: "from_named = from_named.iter().filter_map(|&k| columns.get(k).copied()).collect();",
-        replacement: "from_named = from_named.iter().filter_map(|&k| columns.get(k).map(|_| k)).collect();",
+        original: "from_named = from_named.iter().map(|&k| columns.get(k).copied()).collect::<Option<_>>()?;",
+        replacement: "from_named = from_named.iter().map(|&k| columns.get(k).map(|_| k)).collect::<Option<_>>()?;",
         integration: &[NESTED],
         unit: &[],
     },

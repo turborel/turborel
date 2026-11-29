@@ -1,6 +1,7 @@
 //! \[EXTENSION\] The rows of several inputs, each in the order of its
-//! keys, merged in that order (RULES.md D156): a row of each input held,
-//! the least given and the next of its input read in its place. A limit
+//! keys, merged in that order (RULES.md D156). A row of each input is
+//! held, and the least is given and the next of its input read in its
+//! place. A limit
 //! over it reads no more of each input than the rows it gives need.
 
 use std::cmp::Ordering;

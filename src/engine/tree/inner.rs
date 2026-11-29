@@ -1,13 +1,13 @@
-//! \[DESIGN\] (RULES.md D502) Copies of inner nodes, kept per thread: a
+//! \[DESIGN\] Copies of inner nodes, kept per thread (RULES.md D502). A
 //! descent reads an inner node from its copy while the node's frame is at
-//! the version the copy was taken at (`disk/buffer/versions.rs`), and so
+//! the version the copy was taken at (`disk/buffer/versions.rs`). So it
 //! takes no latch and writes no shared word on the way down. Leis et al.,
 //! "The ART of Practical Synchronization", 2016, section 3, validate a
 //! node's version the same way, there over the node itself.
 //!
 //! A copy read is exactly the node's content now, as the version moves on
-//! before any change, so a descent from it goes where one through the
-//! latch would. A leaf is not copied here: a read of one takes its latch,
+//! before any change. So a descent from it goes where one through the
+//! latch would. A leaf is not copied here. A read of one takes its latch,
 //! unless the thread reads it often and finds it unchanged (`leaves.rs`).
 //!
 //! Each copy keeps the node's header as parsed beside it (RULES.md D840),
@@ -15,7 +15,7 @@
 //! leaf's copy does (D808).
 //!
 //! A thread keeps 256 copies, found by their page, across all the trees it
-//! reads; the one to give way is chosen by a clock bit set as a descent
+//! reads. The one to give way is chosen by a clock bit set as a descent
 //! reads it (RULES.md D807).
 
 use std::cell::RefCell;
@@ -31,11 +31,11 @@ use crate::error::Result;
 use crate::hash::xxhash::{Xxh3BuildHasher, Xxh3Map};
 
 /// \[DESIGN\] The copies a thread keeps, across every tree it reads (RULES.md
-/// D807): the roots and the levels below them of the tables a transaction
-/// mix reads together, at most 2 MiB of 8 KiB pages.
+/// D807). They hold the roots and the levels below them of the tables a
+/// transaction mix reads together, at most 2 MiB of 8 KiB pages.
 pub(super) const KEPT: usize = 256;
-/// \[DESIGN\] The most levels a descent through the copies goes down: a
-/// tree of 4 KiB pages holding four entries a node is no taller over
+/// \[DESIGN\] The most levels a descent through the copies goes down. A
+/// tree of four entries a node, the fewest a node holds, is no taller over
 /// 2^32 pages. A taller one is descended node by node.
 const LEVELS: usize = 16;
 
@@ -79,9 +79,9 @@ impl Copies {
     }
 
     /// Keeps `bytes`, page `id` of `file` read with `stamp`, at the page's
-    /// place, or a free one, or the victim's; into the bytes of the copy
-    /// it replaces when no descent holds them, so a page read again
-    /// allocates nothing.
+    /// place, or a free one, or the victim's. It writes into the bytes of
+    /// the copy it replaces when no descent holds them, so a page read
+    /// again allocates nothing.
     fn put(&mut self, (file, id, stamp): (FileId, u64, Stamp), bytes: &[u8], parsed: Parsed) {
         let found = self.at.get(&(file, id)).copied();
         if found.is_none() && self.kept.len() < KEPT {
@@ -107,16 +107,16 @@ thread_local! {
     static COPIES: RefCell<Copies> = RefCell::default();
 }
 
-/// A node's page as a descent reads it: latched in its frame, or a copy
-/// and its header as parsed.
+/// A node's page as a descent reads it, latched in its frame or as a copy
+/// with its header as parsed.
 pub(super) enum Read<'p> {
     Held(PageRef<'p>, Stamp),
     Copied(Rc<[u8]>, Parsed),
 }
 
 impl Read<'_> {
-    /// The node it holds: a copy's from its header as parsed, with no
-    /// check made again; one latched parsed.
+    /// The node it holds. A copy's is made from its header as parsed, with
+    /// no check made again. A latched one is parsed.
     ///
     /// # Errors
     ///
@@ -139,8 +139,9 @@ impl Deref for Read<'_> {
     }
 }
 
-/// Page `id` of `file` in `pool`: from a copy still current, if `copied`
-/// and the thread keeps one; else latched, as `read_tallied` reads it.
+/// Page `id` of `file` in `pool`, from a copy still current if `copied`
+/// and the thread keeps one. Otherwise it is read latched, as
+/// `read_tallied` reads it.
 #[cfg(test)]
 pub(super) fn read<'p>(pool: &'p BufferPool, (file, id): (FileId, u64), tally: Option<&Tally>, copied: bool) -> Result<Read<'p>> {
     if let Some((bytes, parsed)) = copied.then(|| current(pool, file, id)).flatten() {
@@ -150,8 +151,8 @@ pub(super) fn read<'p>(pool: &'p BufferPool, (file, id): (FileId, u64), tally: O
     Ok(Read::Held(page, stamp))
 }
 
-/// The thread's copy of page `id` of `file`, if it is still current; its
-/// clock bit set.
+/// The thread's copy of page `id` of `file`, if it is still current, with
+/// its clock bit set.
 fn current(pool: &BufferPool, file: FileId, id: u64) -> Option<(Rc<[u8]>, Parsed)> {
     COPIES.with(|copies| {
         let mut copies = copies.try_borrow_mut().ok()?;
@@ -161,8 +162,8 @@ fn current(pool: &BufferPool, file: FileId, id: u64) -> Option<(Rc<[u8]>, Parsed
 }
 
 impl Copies {
-    /// Its copy of page `id` of `file`, if it is still current; its clock
-    /// bit set.
+    /// Its copy of page `id` of `file`, if it is still current, with its
+    /// clock bit set.
     fn current(&mut self, pool: &BufferPool, (file, id): (FileId, u64)) -> Option<&Copy> {
         let Copies { kept, at, .. } = self;
         let copy = kept.get_mut(*at.get(&(file, id))?).filter(|c| pool.unchanged(file, id, c.stamp))?;
@@ -171,10 +172,12 @@ impl Copies {
     }
 }
 
-/// As `read`, of a page that may be a leaf if `leaf`: then from the
-/// thread's copy of the leaf, if it has one still current (`leaves.rs`,
-/// RULES.md D858). `hash` is the page's (`BufferPool::page_hash`), made
-/// once for the leaf's place and the pool's (D951).
+/// Page `id` of `file` as a descent reads it. If `leaf`, the page may be a
+/// leaf and is read from the thread's copy of the leaf when one is still
+/// current (`leaves.rs`, RULES.md D858). Else, if `copied`, it is read from
+/// the thread's copy of an inner node. Else it is read latched. `hash` is
+/// the page's (`BufferPool::page_hash`), made once for the leaf's place and
+/// the pool's (D951).
 pub(super) fn read_at<'p>(
     pool: &'p BufferPool,
     (file, id, hash): (FileId, u64, u64),
@@ -191,12 +194,12 @@ pub(super) fn read_at<'p>(
     Ok(Read::Held(page, stamp))
 }
 
-/// \[DESIGN\] (RULES.md D955) The child of inner node `id` of `file`
-/// whose range holds `key`, and the node's level, read from the thread's
-/// copy of the node where it is kept, with no node made of it
-/// (`node/lean.rs`) and no count of the copy's holders moved: none if the
-/// thread keeps no copy still current, or the copy is no inner node in
-/// its tree whose range holds `key`.
+/// \[DESIGN\] The child of inner node `id` of `file` whose range holds
+/// `key`, and the node's level (RULES.md D955). It is read from the
+/// thread's copy of the node, with no node made of it (`node/lean.rs`) and
+/// no count of the copy's holders moved. It is none if the thread keeps no
+/// copy still current, or the copy is no inner node whose range holds
+/// `key`.
 fn child_in_copy(pool: &BufferPool, (file, id): (FileId, u64), key: &[u8]) -> Option<(u64, u8)> {
     COPIES.with(|copies| {
         let mut copies = copies.try_borrow_mut().ok()?;
@@ -205,16 +208,16 @@ fn child_in_copy(pool: &BufferPool, (file, id): (FileId, u64), key: &[u8]) -> Op
 }
 
 impl BLinkTree {
-    /// \[DESIGN\] (RULES.md D955) The leaf `key` is in, found through the
-    /// thread's copies of the inner nodes alone, from the root down: each
-    /// copy still its node's content, an inner node in the tree whose
-    /// range holds `key`, at the level its parent says. So the leaf is
-    /// the one a descent that latched each node now would reach, and its
-    /// range begins before `key`. A root with no copy is given itself, as
-    /// it may be a leaf, which the caller checks. None where a copy is
-    /// missing or does not hold `key`'s range, as past a split not yet
-    /// posted; the caller descends then. The caller is in the tree's
-    /// epoch, so the page given is not freed under it.
+    /// \[DESIGN\] The leaf `key` is in, found through the thread's copies of
+    /// the inner nodes alone, from the root down (RULES.md D955). Each copy
+    /// used is still its node's content, an inner node whose range holds
+    /// `key`, at the level its parent says. So the leaf is the one a descent
+    /// that latched each node now would reach, and its range begins before
+    /// `key`. A root with no copy is given itself, as it may be a leaf,
+    /// which the caller checks. It is none where a copy is missing or does
+    /// not hold `key`'s range, as past a split not yet posted, and the
+    /// caller then descends. The caller is in the tree's epoch, so the page
+    /// given is not freed under it.
     pub(super) fn leaf_by_copies(&self, _within: Within<'_>, key: &[u8]) -> Option<u64> {
         let root = self.root.load(Ordering::Acquire);
         let (mut id, mut above) = (root, None::<u8>);
@@ -233,8 +236,8 @@ impl BLinkTree {
 }
 
 /// Keeps a copy of `read`, page `id` of `file`, an inner node read
-/// latched, whose header parsed is `parsed`; one kept already of the page
-/// gives way to it, else the one the clock finds unused (D807).
+/// latched, whose header parsed is `parsed`. A copy kept already of the
+/// page gives way to it, else the one the clock finds unused (D807).
 pub(super) fn keep(read: &Read<'_>, (file, id): (FileId, u64), parsed: Parsed) {
     let Read::Held(page, stamp) = read else { return };
     COPIES.with(|copies| {

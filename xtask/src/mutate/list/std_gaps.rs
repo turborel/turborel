@@ -1,8 +1,8 @@
-//! The mutations of the gaps a benchmark's workloads found (RULES.md
-//! R-TEST-9, D330 to D336): LOCALTIME and LOCALTIMESTAMP, ABS, MOD, the
-//! trigonometric and logarithm functions, a prepared CALL's output
-//! dynamic parameters, the database's counts of transactions ended, and
-//! a statement cancelled once its client is gone.
+//! The mutations of RULES.md D330 to D336 (R-TEST-9) cover LOCALTIME
+//! and LOCALTIMESTAMP, ABS, MOD, the trigonometric and logarithm
+//! functions, a prepared CALL's output dynamic parameters, the
+//! database's counts of transactions ended, and a statement cancelled
+//! once its client is gone.
 
 use super::{Mutation, Package};
 

@@ -1,56 +1,24 @@
-//! \[EXTENSION\] ALTER TABLE … RENAME COLUMN … TO … (RULES.md D83): a
+//! \[EXTENSION\] ALTER TABLE … RENAME COLUMN … TO … (RULES.md D83). A
 //! column given a new name in place, its values, keys, indexes and
 //! privileges kept, the periods and table options that name it changed
 //! with it; refused while a text that reads the table names it.
 
-use turborel::db::{Database, Session};
-use turborel::error::{Code, SqlError};
+use turborel::db::Database;
+use turborel::error::Code;
 
-use crate::common::{Scratch, rows};
-
-/// A database of schema A.
-fn database() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
-    db
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The error `sql` fails with in `s`, rolled back.
-fn refused(s: &Session, sql: &str) -> SqlError {
-    let e = s.run(sql).err().unwrap_or_else(|| panic!("{sql} succeeded"));
-    s.rollback().unwrap();
-    e
-}
-
-/// Asserts `sql` fails in `s` by Syntax Rule, its message holding `cited`.
-fn refused_by(s: &Session, sql: &str, cited: &str) {
-    let e = refused(s, sql);
-    assert_eq!(e.code, Code::SyntaxRule, "{sql}: {e}");
-    assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
-
-/// The rows of `sql` in `s`.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
-}
+use crate::common::refusing::refused_by_rule as refused_by;
+use crate::common::refusing::undone as refused;
+use crate::common::{Scratch, committed_each, query, rows, schema_a};
 
 /// Verifies: [EXTENSION] RULES.md D83. A column renamed keeps its values,
 /// place, key, index, NOT NULL, default and privileges; the Information
 /// Schema shows its new name, and the old one names no column.
 #[test]
 fn a_column_renamed_keeps_all_but_its_name() {
-    let db = database();
+    let db = schema_a();
     let s = db.session("A");
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE T (ID INTEGER PRIMARY KEY, NAME VARCHAR(10) DEFAULT 'none' NOT NULL, N INTEGER)",
@@ -58,8 +26,8 @@ fn a_column_renamed_keeps_all_but_its_name() {
             "GRANT SELECT, UPDATE (NAME), REFERENCES (NAME) ON T TO B",
         ],
     );
-    ok(&s, &["CREATE INDEX T_N ON T (N)"]);
-    ok(&s, &["ALTER TABLE T RENAME COLUMN NAME TO LABEL", "ALTER TABLE T RENAME ID TO \"key\""]);
+    committed_each(&s, &["CREATE INDEX T_N ON T (N)"]);
+    committed_each(&s, &["ALTER TABLE T RENAME COLUMN NAME TO LABEL", "ALTER TABLE T RENAME ID TO \"key\""]);
     assert_eq!(query(&s, "SELECT \"key\", LABEL, N FROM T ORDER BY 1"), ["1,one,10", "2,two,20"]);
     assert_eq!(rows(&s, "SELECT NAME FROM T"), Err(Code::SyntaxRule));
     s.rollback().unwrap();
@@ -67,7 +35,7 @@ fn a_column_renamed_keeps_all_but_its_name() {
     assert_eq!(e.code, Code::Constraint, "{e}");
     let e = refused(&s, "INSERT INTO T (\"key\", LABEL) VALUES (3, NULL)");
     assert_eq!(e.code, Code::Constraint, "{e}");
-    ok(&s, &["INSERT INTO T (\"key\") VALUES (3)"]);
+    committed_each(&s, &["INSERT INTO T (\"key\") VALUES (3)"]);
     assert_eq!(query(&s, "SELECT LABEL FROM T WHERE \"key\" = 3"), ["none"]);
     let columns = query(&s, "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'T' ORDER BY ORDINAL_POSITION");
     assert_eq!(columns, ["key", "LABEL", "N"]);
@@ -79,7 +47,7 @@ fn a_column_renamed_keeps_all_but_its_name() {
     );
     assert_eq!(privileges, ["LABEL,REFERENCES", "LABEL,UPDATE"]);
     b.commit().unwrap();
-    ok(&b, &["UPDATE A.T SET LABEL = 'uno' WHERE N = 10"]);
+    committed_each(&b, &["UPDATE A.T SET LABEL = 'uno' WHERE N = 10"]);
     refused(&b, "UPDATE A.T SET N = 0");
 }
 
@@ -89,9 +57,9 @@ fn a_column_renamed_keeps_all_but_its_name() {
 /// table's columns and a system-versioned table's are not renamed.
 #[test]
 fn a_rename_names_one_column_anew() {
-    let db = database();
+    let db = schema_a();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE T (A INTEGER, B INTEGER, F DATE NOT NULL, U DATE NOT NULL, PERIOD FOR P (F, U))",
@@ -116,9 +84,9 @@ fn a_rename_names_one_column_anew() {
 /// columns, COLUMNSTORE.ORDER, names it anew.
 #[test]
 fn periods_and_options_follow_the_column() {
-    let db = database();
+    let db = schema_a();
     let s = db.session("A");
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE TABLE T (ID INTEGER, F DATE NOT NULL, U DATE NOT NULL, PERIOD FOR P (F, U), \
@@ -133,7 +101,7 @@ fn periods_and_options_follow_the_column() {
     assert_eq!(e.code, Code::Constraint, "{e}");
     let e = refused(&s, "INSERT INTO T VALUES (1, DATE '2020-06-01', DATE '2020-07-01')");
     assert_eq!(e.code, Code::Constraint, "{e}");
-    ok(&s, &["UPDATE T FOR PORTION OF P FROM DATE '2020-03-01' TO DATE '2020-04-01' SET ID = 1"]);
+    committed_each(&s, &["UPDATE T FOR PORTION OF P FROM DATE '2020-03-01' TO DATE '2020-04-01' SET ID = 1"]);
     assert_eq!(query(&s, "SELECT COUNT(*) FROM T WHERE P CONTAINS DATE '2020-03-15'"), ["1"]);
     let order =
         query(&s, "SELECT OPTION_VALUE FROM INFORMATION_SCHEMA.TABLE_OPTIONS WHERE TABLE_NAME = 'T' AND OPTION_NAME = 'COLUMNSTORE.ORDER'");
@@ -147,9 +115,12 @@ fn periods_and_options_follow_the_column() {
 /// names neither does not.
 #[test]
 fn a_text_naming_the_column_refuses_its_rename() {
-    let db = database();
+    let db = schema_a();
     let s = db.session("A");
-    ok(&s, &["CREATE TABLE T (A INTEGER, B INTEGER, C INTEGER)", "CREATE TABLE LOG (N INTEGER)", "CREATE TABLE O (D INTEGER, Z INTEGER)"]);
+    committed_each(
+        &s,
+        &["CREATE TABLE T (A INTEGER, B INTEGER, C INTEGER)", "CREATE TABLE LOG (N INTEGER)", "CREATE TABLE O (D INTEGER, Z INTEGER)"],
+    );
     let refusing = [
         ("CREATE VIEW V1 AS SELECT A FROM T", "DROP VIEW V1 CASCADE", "view A.V1"),
         ("CREATE VIEW V2 AS SELECT * FROM T", "DROP VIEW V2 CASCADE", "view A.V2"),
@@ -167,17 +138,17 @@ fn a_text_naming_the_column_refuses_its_rename() {
         ("ALTER TABLE T ADD COLUMN G INTEGER GENERATED ALWAYS AS (A + 1)", "ALTER TABLE T DROP COLUMN G CASCADE", "column G"),
     ];
     for (create, drop, what) in refusing {
-        ok(&s, &[create]);
+        committed_each(&s, &[create]);
         refused_by(&s, "ALTER TABLE T RENAME COLUMN A TO Z", what);
-        ok(&s, &[drop]);
+        committed_each(&s, &[drop]);
     }
     // The new name, an outer reference now, which would name the column
     // once renamed.
-    ok(&s, &["CREATE VIEW NEW_NAME AS SELECT D FROM O WHERE EXISTS (SELECT 1 FROM T WHERE T.B = Z)"]);
+    committed_each(&s, &["CREATE VIEW NEW_NAME AS SELECT D FROM O WHERE EXISTS (SELECT 1 FROM T WHERE T.B = Z)"]);
     refused_by(&s, "ALTER TABLE T RENAME COLUMN A TO Z", "view A.NEW_NAME");
-    ok(&s, &["DROP VIEW NEW_NAME CASCADE"]);
+    committed_each(&s, &["DROP VIEW NEW_NAME CASCADE"]);
     // Naming other columns alone, and COUNT(*), refuse nothing.
-    ok(
+    committed_each(
         &s,
         &[
             "CREATE VIEW OTHER AS SELECT B, COUNT(*) AS N FROM T GROUP BY B",
@@ -200,31 +171,31 @@ fn a_rename_is_transactional_and_durable() {
         let db = Database::open(&dir).unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
         let s = db.session("A");
-        ok(&s, &["CREATE TABLE T (A INTEGER, B INTEGER)", "INSERT INTO T VALUES (1, 2)"]);
+        committed_each(&s, &["CREATE TABLE T (A INTEGER, B INTEGER)", "INSERT INTO T VALUES (1, 2)"]);
         s.run("ALTER TABLE T RENAME COLUMN A TO X").unwrap();
         assert_eq!(query(&s, "SELECT X FROM T"), ["1"]);
         s.rollback().unwrap();
         assert_eq!(query(&s, "SELECT A FROM T"), ["1"]);
-        ok(&s, &["ALTER TABLE T RENAME COLUMN B TO Y"]);
+        committed_each(&s, &["ALTER TABLE T RENAME COLUMN B TO Y"]);
     }
     let db = Database::open(&dir).unwrap();
     let s = db.session("A");
     assert_eq!(query(&s, "SELECT A, Y FROM T"), ["1,2"]);
-    ok(&s, &["INSERT INTO T (Y) VALUES (5)"]);
+    committed_each(&s, &["INSERT INTO T (Y) VALUES (5)"]);
     assert_eq!(query(&s, "SELECT COUNT(*) FROM T WHERE Y = 5"), ["1"]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D83, D45. A statement prepared before
-/// the rename is prepared again as it runs after: of the old name, it is
+/// the rename is prepared again as it runs after. Of the old name, it is
 /// refused; of the column's place alone, it reads the column.
 #[test]
 fn a_prepared_statement_sees_the_new_name() {
-    let db = database();
+    let db = schema_a();
     let s = db.session("A");
-    ok(&s, &["CREATE TABLE T (A INTEGER, B INTEGER)", "INSERT INTO T VALUES (1, 2)"]);
+    committed_each(&s, &["CREATE TABLE T (A INTEGER, B INTEGER)", "INSERT INTO T VALUES (1, 2)"]);
     let by_name = s.prepare("SELECT A FROM T").unwrap();
     let by_star = s.prepare("SELECT * FROM T").unwrap();
-    ok(&s, &["ALTER TABLE T RENAME COLUMN A TO X"]);
+    committed_each(&s, &["ALTER TABLE T RENAME COLUMN A TO X"]);
     let e = s.open_prepared(&by_name, &[]).err().map(|e| e.code);
     assert_eq!(e, Some(Code::SyntaxRule));
     s.rollback().unwrap();

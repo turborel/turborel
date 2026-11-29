@@ -1,9 +1,9 @@
 //! \[DESIGN\] Connecting as `Settings` say, to one of several servers
-//! (RULES.md D201): each host tried in the order given, or in an order
-//! chosen at random for each connection under `LoadBalance::Random`, and
-//! each address a host's name resolves to in turn, every step within the
-//! connect timeout. A server reached, logged in to and of the role the
-//! settings ask (`role.rs`) is kept; another is left and the next tried.
+//! (RULES.md D201). Each host is tried in the order given, or in an order
+//! chosen at random for each connection under `LoadBalance::Random`. Each
+//! address a host's name resolves to is tried in turn, every step within
+//! the connect timeout. A server reached, logged in to and of the role the
+//! settings ask (`role.rs`) is kept. Another is left and the next tried.
 //! No server kept, the failure says why each was not.
 
 use std::collections::hash_map::RandomState;
@@ -33,14 +33,14 @@ const INCREMENT: u64 = 1_442_695_040_888_963_407;
 /// bits of a linear congruential generator being the weakest.
 const DRAW_SHIFT: u32 = 33;
 
-/// A seed of the system's randomness, by the standard library alone: a
-/// hasher of random keys, finished over nothing.
+/// A seed of the system's randomness, by the standard library alone. It
+/// is a hasher of random keys, finished over nothing.
 fn seed() -> u64 {
     RandomState::new().build_hasher().finish()
 }
 
 /// `items` in an order drawn from `seed` (Fisher and Yates, as Durstenfeld
-/// gives it): each order as likely, for a seed drawn at random.
+/// gives it). Each order is as likely, for a seed drawn at random.
 pub(crate) fn shuffle<T>(items: &mut [T], seed: u64) {
     let mut state = seed;
     for i in (1..items.len()).rev() {
@@ -62,7 +62,7 @@ enum Proof {
 }
 
 impl Proof {
-    /// Whether it binds its exchange to a TLS channel: SCRAM alone.
+    /// Whether it binds its exchange to a TLS channel, as SCRAM alone does.
     fn binds(&self) -> bool {
         match self {
             Proof::Trust(_) | Proof::Certificate(_) => false,
@@ -85,7 +85,7 @@ impl Proof {
     }
 }
 
-/// Why the server at `at` was not kept: `failure`.
+/// Why the server at `at` was not kept, `failure`.
 fn why(at: &str, failure: &Failure) -> String {
     format!("{at}: {}", failure.message)
 }
@@ -97,7 +97,7 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// The one server's failure, if there was one; else SQLSTATE 08001,
+    /// The one server's failure, if there was one. Else SQLSTATE 08001,
     /// saying why each was not kept, of the last one's SQLSTATE where
     /// that was a refusal of the user (class 28). SQLSTATE 28000 before
     /// any connection, for a channel binding required by a mechanism that
@@ -126,7 +126,8 @@ impl Settings {
         crate::tls::modes::config(self.tls_mode, &self.tls)
     }
 
-    /// None: without the feature `tls`, only `disable` and `prefer`.
+    /// None, as without the feature `tls` only `disable` and `prefer` are
+    /// taken.
     #[cfg(not(feature = "tls"))]
     fn tls_config(&self) -> Result<Option<()>> {
         match self.tls_mode {
@@ -137,7 +138,7 @@ impl Settings {
         }
     }
 
-    /// The targets of `host`, each named: its local socket, or each
+    /// The targets of `host`, each named. That is its local socket, or each
     /// address its name resolves to, over TLS as `tls` says, the server's
     /// certificate of the name `server_name`, else the host's.
     #[cfg(feature = "tls")]
@@ -193,7 +194,7 @@ impl Settings {
     }
 
     /// A connection to `host` over `target`, logged in and of the role
-    /// asked; under `TlsMode::Prefer`, over plain TCP if TLS cannot be
+    /// asked. Under `TlsMode::Prefer` it is over plain TCP if TLS cannot be
     /// begun.
     fn attempt(&self, host: &Host, target: &Target) -> Result<Connected> {
         let timeouts = Timeouts { connect: self.connect_timeout, read: None };
@@ -212,7 +213,7 @@ impl Settings {
         Ok(connection)
     }
 
-    /// What a connection of the settings asks for as it opens: every
+    /// What a connection of the settings asks for as it opens. That is every
     /// capability but compression, and the program's name, if given, as
     /// the connection attribute APPLICATION (RULES.md D191, D202).
     fn offer(&self) -> Offer {
@@ -239,7 +240,7 @@ impl Settings {
     }
 }
 
-/// Each address `name` resolves to at `port`, named; or why none.
+/// Each address `name` resolves to at `port`, named, or why none.
 fn addresses(name: &str, port: u16) -> Vec<(String, Result<SocketAddr>)> {
     match (name, port).to_socket_addrs() {
         Ok(found) => found.map(|a| (format!("{name} ({a})"), Ok(a))).collect(),
@@ -270,9 +271,9 @@ mod tests {
     use super::*;
     use crate::connection::failed;
 
-    /// Verifies: [DESIGN] RULES.md D201: hosts ordered at random are each
+    /// Verifies: [DESIGN] RULES.md D201. Hosts ordered at random are each
     /// host once, in an order the seed decides, the same for the same
-    /// seed; different seeds give different orders; one host or none
+    /// seed. Different seeds give different orders. One host or none
     /// stays as it is.
     #[test]
     fn hosts_are_shuffled_by_their_seed() {
@@ -295,9 +296,9 @@ mod tests {
         assert_ne!(seed(), seed(), "each seed the system's own");
     }
 
-    /// Verifies: [DESIGN] RULES.md D201: of one server tried, its own
-    /// failure is given; of several, SQLSTATE 08001 names each and why,
-    /// or 28000 where the last refused the user; of none, 08001.
+    /// Verifies: [DESIGN] RULES.md D201. Of one server tried, its own
+    /// failure is given. Of several, SQLSTATE 08001 names each and why,
+    /// or 28000 where the last refused the user. Of none, 08001.
     #[test]
     fn no_server_kept_says_why_each_was_not() {
         let lost = failed("[DESIGN] cannot connect");

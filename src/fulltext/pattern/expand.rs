@@ -4,12 +4,13 @@
 //! by an index, as the terms come from tables (`Terms`).
 //!
 //! - BROADER, NARROWER, SYNONYM and RELATED TERM OF a term give it and its
-//!   terms [§6.11.5 DR6, §6.12.5 DR6, §6.13.5 DR5, §6.15.5 DR5]; PREFERRED
-//!   and TOP give the term only when it has none [§6.14.5 DR5, §6.16.5
-//!   DR4]. A thesaurus or a term the tables do not hold has no terms.
+//!   terms [§6.11.5 Description 6, §6.12.5 Description 6, §6.13.5
+//!   Description 5, §6.15.5 Description 5]. PREFERRED and TOP give the term
+//!   only when it has none [§6.14.5 Description 5, §6.16.5 Description 4].
+//!   A thesaurus or a term the tables do not hold has no terms.
 //! - As a primary, the expansion becomes the OR of its terms, built as a
-//!   balanced tree so it nests at most `EXPANSION_DEPTH` more; in a
-//!   proximity or a context condition, a list of them [§5.3.1 Description
+//!   balanced tree so it nests at most `EXPANSION_DEPTH` more. In a
+//!   proximity or a context condition it becomes a list of them [§5.3.1 Description
 //!   5f, 5g].
 //! - A term is cut into words and normalized as a document is, each word
 //!   matched as written, in the language of the term it expands.
@@ -18,16 +19,16 @@ use crate::error::{Code, Result, SqlError};
 use crate::fulltext::pattern::literal::term_literal;
 use crate::fulltext::pattern::{Argument, Context, Expansion, Literal, MAX_DEPTH, Part, Pattern, Proximity, Relation, Thesaurus};
 
-/// The most a balanced OR of any count of terms adds to a pattern's depth:
-/// one level for each bit of the count.
+/// The most a balanced OR of any count of terms adds to a pattern's depth.
+/// It is one level for each bit of the count.
 pub(super) const EXPANSION_DEPTH: usize = 64;
 
-/// The terms of a thesaurus [§8]: what a thesaurus expansion expands to.
+/// The terms of a thesaurus [§8], what a thesaurus expansion expands to.
 ///
-/// The contract: `terms` gives the terms related to `term` by `relation`
+/// By the contract `terms` gives the terms related to `term` by `relation`
 /// in the thesaurus named `thesaurus`, `term` not among them, each as a
 /// word or a phrase separated by blanks, for `levels` levels of BROADER or
-/// NARROWER, or all levels when none [§6.11.5 DR4, DR5, §6.12.5]. It gives
+/// NARROWER, or all levels when none [§6.11.5 Description 4, 5, §6.12.5]. It gives
 /// none for a thesaurus or a term it does not hold, and raises only for a
 /// failure reading them.
 pub trait Terms {
@@ -83,8 +84,8 @@ fn expand(pattern: &Pattern, terms: &dyn Terms, depth: usize) -> Result<Pattern>
     })
 }
 
-/// The argument `argument` expanded: a thesaurus expansion becomes the list
-/// of its terms.
+/// The argument `argument` expanded. A thesaurus expansion becomes the
+/// list of its terms.
 fn argument(argument: &Argument, terms: &dyn Terms) -> Result<Argument> {
     match argument {
         Argument::Expansion(Expansion::Thesaurus(thesaurus)) => Ok(Argument::List(expansion(thesaurus, terms)?)),
@@ -116,10 +117,10 @@ fn expansion(thesaurus: &Thesaurus, terms: &dyn Terms) -> Result<Vec<Literal>> {
     Ok(out)
 }
 
-/// The words of `literal` as a thesaurus holds a term: its words, as
-/// written, separated by blanks. In a language read as bigrams the pairs
-/// of a run are joined back into it, `東京 京都` into `東京都` (RULES.md
-/// D323).
+/// The words of `literal` as a thesaurus holds a term. They are written
+/// as they are, separated by blanks. In a language read as bigrams the
+/// pairs of a run are joined back into it, `東京 京都` into `東京都`
+/// (RULES.md D329).
 fn term_text(literal: &Literal) -> String {
     let words: Vec<String> = literal
         .parts
@@ -148,16 +149,16 @@ fn term_text(literal: &Literal) -> String {
     out
 }
 
-/// What `word` adds after `before` if it is the next pair of its run: its
-/// part past the longest start of it, short of the whole, that ends
-/// `before`.
+/// What `word` adds after `before` if it is the next pair of its run. It
+/// is its part past the longest start of it, short of the whole, that
+/// ends `before`.
 fn overlap<'w>(before: &str, word: &'w str) -> Option<&'w str> {
     let starts: Vec<usize> = word.char_indices().map(|(at, _)| at).skip(1).collect();
     starts.into_iter().rev().find(|at| word.get(..*at).is_some_and(|start| before.ends_with(start))).and_then(|at| word.get(at..))
 }
 
 /// The OR of `literals`, as a balanced tree, so it nests no deeper than
-/// `EXPANSION_DEPTH`; `start` if there are none, though an expansion
+/// `EXPANSION_DEPTH`. It is `start` if there are none, though an expansion
 /// always gives at least one.
 fn any_of(mut literals: Vec<Literal>, start: &Literal) -> Pattern {
     if literals.len() <= 1 {

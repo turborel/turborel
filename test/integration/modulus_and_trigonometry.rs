@@ -1,8 +1,9 @@
 //! The numeric value functions of Features T441, T622, T623 and T624
-//! [ISO/IEC 9075-2:2023 §6.31]: ABS and MOD, the trigonometric functions,
-//! LOG and LOG10, of exact, approximate and DECFLOAT operands; their result
-//! types; nulls; the exceptions 22003 and 22012; each Syntax Rule; and the
-//! names still columns' where no "(" follows.
+//! [ISO/IEC 9075-2:2023 §6.31]. The tests cover ABS and MOD, the
+//! trigonometric functions, LOG and LOG10, of exact, approximate and
+//! DECFLOAT operands. They cover their result types, nulls, the exceptions
+//! 22003 and 22012, and each Syntax Rule. The names are still columns'
+//! where no "(" follows.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
@@ -37,8 +38,8 @@ fn state_of(a: &Session, items: &str) -> Option<SqlState> {
     fetched(a, &format!("SELECT {items} FROM T")).expect_err(items).state
 }
 
-/// The declared type of each of `items`, as a view of them describes it:
-/// its DATA_TYPE, then its precision and scale where it has them.
+/// The declared type of each of `items`, as a view of them describes it.
+/// That is its DATA_TYPE, then its precision and scale where it has them.
 fn types_of(a: &Session, items: &str) -> Vec<String> {
     a.run(&format!("CREATE VIEW V AS SELECT {items} FROM T")).unwrap();
     let described = "SELECT DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE FROM INFORMATION_SCHEMA.COLUMNS \
@@ -49,8 +50,8 @@ fn types_of(a: &Session, items: &str) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR11, GR8] ABS of a number is of
-/// its declared type: N of N not below 0, −N of N below it, of exact,
-/// approximate and DECFLOAT numbers; null of null. −N is a value of the
+/// its declared type. It is N of N not below 0 and −N of N below it, of
+/// exact, approximate and DECFLOAT numbers. It is null of null. −N is a value of the
 /// type, of a SMALLINT of −32768 or −99999 too, as an exact type is of a
 /// decimal precision, so GR8c's 22003 is never raised.
 #[test]
@@ -128,10 +129,10 @@ fn trigonometric_functions_6_31() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR14, SR15, GR11] LOG of a base
-/// and an argument, LOG10 of an argument as LOG of 10: powers of the base
-/// whole numbers; DOUBLE PRECISION, or DECFLOAT(34) of a DECFLOAT operand
-/// (IV141, IV142); null of a null operand; an argument of 0 or below, or a
-/// base of 0 or below or of 1, raises 22003.
+/// and an argument, and LOG10 of an argument as LOG of 10. Powers of the
+/// base give whole numbers. The result is DOUBLE PRECISION, or DECFLOAT(34)
+/// of a DECFLOAT operand (IV141, IV142). It is null of a null operand. An
+/// argument of 0 or below, or a base of 0 or below or of 1, raises 22003.
 #[test]
 fn logarithms_6_31() {
     let (_db, a) = one();

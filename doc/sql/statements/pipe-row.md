@@ -21,8 +21,9 @@ PIPE and ROW are read as words, not key words.
 PIPE ROW gives the result of the polymorphic table function whose
 start, fulfill or finish component procedure runs it a row. The row is
 the DATA of each item of the intermediate result row type's descriptor
-area, which the component is passed the name of: the proper result
-columns, then of each table parameter of PASS THROUGH a surrogate.
+area, which the component is passed the name of. Those items are the
+proper result columns, then a surrogate of each table parameter of PASS
+THROUGH.
 
 A surrogate is a value the component read by [FETCH](fetch.md) from its
 table's cursor, its last column. The result row then has that table's

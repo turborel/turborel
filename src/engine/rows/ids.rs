@@ -6,12 +6,13 @@
 //! inserting at once fill different leaves. A session runs on one thread
 //! at a time, so a thread stands for it.
 //!
-//! Ids stay unique and are never given twice; they increase within a
+//! Ids stay unique and are never given twice. They increase within a
 //! thread's block, not across threads. Ids a block leaves unused are never
-//! given. A thread that has ended leaves its block behind; a shard of the
+//! given. A thread that has ended leaves its block behind. A shard of the
 //! blocks holding `KEPT` forgets them all as another is taken, so threads
 //! that come and go cost a bounded amount, and their blocks' unused ids
 //! are skipped.
+//!
 //! The meta page records the ids that may have been given, a reservation
 //! moved past each block as it is taken, so ids go on past them when the
 //! table is opened again.
@@ -28,7 +29,7 @@ use crate::hash::xxhash::{Xxh3BuildHasher, Xxh3Map};
 use crate::storage::RowId;
 use crate::sync::{lock, lock_builtin};
 
-/// Ids a thread takes at a time: more than a leaf holds, so threads
+/// Ids a thread takes at a time, more than a leaf holds, so threads
 /// inserting at once work in different leaves.
 pub(super) const BLOCK: u64 = 4096;
 /// Shards of the blocks, so threads taking ids rarely meet.
@@ -36,7 +37,7 @@ const SHARDS: u64 = 64;
 /// The most blocks a shard keeps before forgetting them all.
 const KEPT: usize = 64;
 
-/// The ids left in a thread's block: `next` up to `end`, not included.
+/// The ids left in a thread's block, `next` up to `end`, not included.
 #[derive(Clone, Copy)]
 struct Block {
     next: RowId,
@@ -46,9 +47,9 @@ struct Block {
 /// \[DESIGN\] The blocks of row ids the threads inserting into a table hold.
 pub(super) struct IdBlocks {
     shards: Vec<Mutex<Xxh3Map<ThreadId, Block>>>,
-    /// Whether a block was taken since they were last forgotten: none
-    /// held, forgetting them all locks no shard, as recovery asks once for
-    /// every row it writes.
+    /// Whether a block was taken since they were last forgotten. While none
+    /// is held, forgetting them all locks no shard, as recovery asks once
+    /// for every row it writes.
     taken: AtomicBool,
 }
 
@@ -61,14 +62,14 @@ impl IdBlocks {
         usize::try_from(Xxh3BuildHasher::default().hash_one(thread) % SHARDS).ok().and_then(|i| self.shards.get(i))
     }
 
-    /// The calling thread's next id; when its block is used up, `take`
+    /// The calling thread's next id. When its block is used up, `take`
     /// gives the first id of a new block of `BLOCK`.
     pub(super) fn next(&self, take: impl FnOnce() -> Result<RowId>) -> Result<RowId> {
         let thread = thread::current().id();
         let Some(shard) = self.shard(thread) else { return take() };
         let mut blocks = lock_builtin(shard);
-        // Its block moved on where it is held: one look into the shard for
-        // an id, and another only as a block is taken.
+        // Its block is moved on where it is held, so an id costs one look
+        // into the shard, and another only as a block is taken.
         if let Some(block) = blocks.get_mut(&thread).filter(|b| b.next < b.end) {
             let id = block.next;
             block.next = id.saturating_add(1);
@@ -84,8 +85,8 @@ impl IdBlocks {
         Ok(start)
     }
 
-    /// Forgets every block, so ids are next taken past those given so far:
-    /// a row restored under an id may lie in a block.
+    /// Forgets every block, so ids are next taken past those given so far,
+    /// as a row restored under an id may lie in a block.
     pub(super) fn clear(&self) {
         if !self.taken.swap(false, Ordering::AcqRel) {
             return;
@@ -96,7 +97,7 @@ impl IdBlocks {
     }
 }
 
-/// A row id as a key: big-endian, so keys sort as ids.
+/// A row id as a key, big-endian so keys sort as ids.
 pub(super) fn key(id: RowId) -> [u8; KEY] {
     id.to_be_bytes()
 }
@@ -163,8 +164,8 @@ impl RowTable {
         })
     }
 
-    /// What its meta page names, the row ids below `reserved` reserved,
-    /// `rows` its count of rows as last saved (`rows/counted.rs`).
+    /// What its meta page names, with the row ids below `reserved` reserved
+    /// and `rows` its count of rows as last saved (`rows/counted.rs`).
     fn meta_with(&self, reserved: u64, rows: u64) -> Meta {
         Meta {
             tree: self.tree.meta(),

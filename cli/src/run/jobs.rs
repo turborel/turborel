@@ -1,14 +1,14 @@
-//! \[DESIGN\] `--jobs N` (RULES.md D1148): one file imported over N
-//! connections at once, each its own import of a contiguous range of the
-//! file (`ranges.rs`), on a thread of its own, so the server loads the
+//! \[DESIGN\] `--jobs N` (RULES.md D1148). One file is imported over N
+//! connections at once. Each is its own import of a contiguous range of
+//! the file (`ranges.rs`), on a thread of its own, so the server loads the
 //! ranges side by side. Each job reads the file's header first, if it has
-//! one, then its range; each record it tells is told by its place in the
+//! one, then its range. Each record it tells is told by its place in the
 //! file. The rows said are the jobs' together. A job that fails stops the
-//! others at their next record, each committing nothing more; the import
+//! others at their next record, each committing nothing more. The import
 //! is told as the first of them in the file's order that failed of
 //! itself, with the rows every job committed and rolled back. Ctrl-C
-//! cancels each job's statement, and stops each at its next record: the
-//! import is told once, as cancelled.
+//! cancels each job's statement, and stops each at its next record. The
+//! import is then told once, as cancelled.
 //!
 //! The jobs connect to the server the command line names, each proved as
 //! the first connection was, a password typed for it not asked for again.
@@ -36,8 +36,8 @@ use super::{Next, Shell, Statements};
 const STDIN: &str = "/dev/stdin";
 /// What each job's thread is named, its number after.
 const THREAD: &str = "turborel-import";
-/// \[DESIGN\] The bytes each job reads from its range at a time: large
-/// enough that a read's cost is shared by many records.
+/// \[DESIGN\] The bytes each job reads from its range at a time. It is
+/// large enough that a read's cost is shared by many records.
 const READ_BYTES: usize = 1024 * 1024;
 /// Why a job stopped that did not fail of itself.
 const STOPPED: &str = "[DESIGN] stopped, as another job of the import failed";
@@ -45,7 +45,7 @@ const STOPPED: &str = "[DESIGN] stopped, as another job of the import failed";
 const CANCELLED: &str = "[DESIGN] cancelled, as Ctrl-C was pressed";
 
 /// Whether the file's ranges may be read as they are, told once their
-/// quotes are counted, beside the jobs (`counted`): or why not.
+/// quotes are counted, beside the jobs (`counted`), or why not.
 #[derive(Default)]
 struct Verdict {
     told: Mutex<Option<Result<(), String>>>,
@@ -72,7 +72,7 @@ impl Verdict {
 }
 
 /// A source a job reads, which gives no record once another job failed,
-/// or Ctrl-C was pressed; nor, until the verdict on the ranges is told,
+/// or Ctrl-C was pressed. Nor does it give, until the verdict on the ranges is told,
 /// the record whose reading would commit its first batch (`gate`).
 struct Stoppable<'a, R: Source> {
     source: R,
@@ -93,7 +93,7 @@ fn failed(message: &str) -> SourceError {
 }
 
 impl<R: Source> Stoppable<'_, R> {
-    /// Fails if Ctrl-C was pressed, or another job failed; waits for the
+    /// Fails if Ctrl-C was pressed, or another job failed. It waits for the
     /// verdict before a record its gate holds, failing as it says.
     fn go_on(&mut self) -> Result<(), SourceError> {
         if self.pressed.is_some_and(|(interrupts, before)| interrupts.presses() != before) {
@@ -109,7 +109,7 @@ impl<R: Source> Stoppable<'_, R> {
         Ok(())
     }
 
-    /// Waits for the verdict, failing as it says; then holds no record.
+    /// Waits for the verdict, failing as it says. Then it holds no record.
     fn passed(&mut self) -> Result<(), SourceError> {
         if let Some((verdict, _)) = self.gate.take() {
             verdict.wait().map_err(|why| failed(&why))?;
@@ -117,8 +117,8 @@ impl<R: Source> Stoppable<'_, R> {
         Ok(())
     }
 
-    /// `read`, a record given or the end: the end only once the verdict
-    /// is told, as an import's last batch commits at the end.
+    /// `read`, a record given or the end. It gives the end only once the
+    /// verdict is told, as an import's last batch commits at the end.
     fn given<T>(&mut self, read: Result<Option<T>, SourceError>) -> Result<Option<T>, SourceError> {
         match read? {
             Some(record) => {
@@ -152,14 +152,14 @@ impl<R: Source> Source for Stoppable<'_, R> {
     }
 }
 
-/// A job: its range, and the connection it imports over.
+/// A job, its range, and the connection it imports over.
 struct Job {
     range: Range,
     connection: Connected,
 }
 
-/// What a job did: what it imported, or why it stopped; the rows it
-/// skipped, placed in the file; and whether it stopped for another's
+/// What a job did. That is what it imported, or why it stopped, the rows
+/// it skipped, placed in the file, and whether it stopped for another's
 /// failure.
 struct Done {
     result: Result<Imported, ImportError>,
@@ -167,7 +167,7 @@ struct Done {
     stopped: bool,
 }
 
-/// What a job is given besides its own: the file, its split, how it is
+/// What a job is given besides its own. That is the file, its split, how it is
 /// written and where its rows go, and what stops it.
 struct Shared<'a> {
     path: &'a Path,
@@ -180,9 +180,9 @@ struct Shared<'a> {
     verdict: Option<&'a Verdict>,
 }
 
-/// `position`, of a job's records, as of the file's: after the records
-/// and lines `before` its range, its header's lines, `header_lines`, read
-/// again by the job, not counted twice.
+/// `position`, of a job's records, as of the file's. It is after the
+/// records and lines `before` its range. Its header's lines,
+/// `header_lines`, read again by the job, are not counted twice.
 fn placed(position: Position, before: Before, header_lines: u64) -> Position {
     let line = position.line.map(|l| l.saturating_sub(header_lines).saturating_add(before.lines));
     Position { record: position.record.saturating_add(before.records), line }
@@ -193,8 +193,8 @@ fn unbegun(msg: String) -> ImportError {
     ImportError { position: None, cause: Cause::Input(msg), committed: 0, rolled_back: 0 }
 }
 
-/// Imports `job`'s range: what it did, its records told by their place in
-/// the range, and its connection back.
+/// Imports `job`'s range. It returns what it did, its records told by their
+/// place in the range, and its connection back.
 fn run(mut job: Job, shared: &Shared<'_>) -> (Done, Connected) {
     let unread = |e: std::io::Error| unbegun(format!("cannot read: {e}"));
     let opened = File::open(shared.path).and_then(|mut f| f.seek(SeekFrom::Start(job.range.start)).map(|_| f)).map_err(unread);
@@ -203,9 +203,9 @@ fn run(mut job: Job, shared: &Shared<'_>) -> (Done, Connected) {
             let range = file.take(job.range.end.saturating_sub(job.range.start));
             let input = BufReader::with_capacity(READ_BYTES, Cursor::new(shared.split.header.clone()).chain(range));
             let source = Delimited::new(input, shared.dialect.clone());
-            // [DESIGN] RULES.md D1148: a batch commits as its last record
-            // is read, so the record before which nothing has committed is
-            // held until the verdict; of a batch of all, the end.
+            // [DESIGN] A batch commits as its last record is read (RULES.md
+            // D1148). So the record before which nothing has committed is
+            // held until the verdict. Of a batch of all, the end is held.
             let at = shared.into.batch.checked_sub(1).unwrap_or(u64::MAX);
             let gate = shared.verdict.map(|verdict| (verdict, at));
             let mut source = Stoppable { source, stop: shared.stop, pressed: shared.pressed, gate, read: 0, stopped: false };
@@ -224,7 +224,7 @@ fn run(mut job: Job, shared: &Shared<'_>) -> (Done, Connected) {
 /// The records `done` tells, each job's of its range, told by their place
 /// in the file at `path`, read as `written` says, its ranges those of
 /// `split`. The lines and records before a range are counted only if a
-/// job after the first tells one; if the file cannot be read for them,
+/// job after the first tells one. If the file cannot be read for them,
 /// each is told by its place in its range.
 fn place(done: &mut [Done], path: &Path, split: &Split, written: Written) {
     let tells = |d: &Done| !d.rejected.is_empty() || d.result.as_ref().is_err_and(|e| e.position.is_some());
@@ -242,8 +242,8 @@ fn place(done: &mut [Done], path: &Path, split: &Split, written: Written) {
     }
 }
 
-/// Runs `jobs`, each on a thread of its own: what each did, in their
-/// order, and their connections.
+/// Runs `jobs`, each on a thread of its own. It returns what each did, in
+/// their order, and their connections.
 fn run_all(jobs: Vec<Job>, shared: &Shared<'_>) -> Vec<(Done, Option<Connected>)> {
     std::thread::scope(|scope| {
         if let Some(verdict) = shared.verdict {
@@ -276,7 +276,7 @@ fn run_all(jobs: Vec<Job>, shared: &Shared<'_>) -> Vec<(Done, Option<Connected>)
     })
 }
 
-/// What the jobs `done` did together: the rows they imported and skipped,
+/// What the jobs `done` did together. That is the rows they imported and skipped,
 /// or the first failure of itself, in the file's order, with every job's
 /// rows committed and rolled back.
 fn together(done: &[Done]) -> Result<Imported, ImportError> {
@@ -326,17 +326,17 @@ fn quotes_of(path: &Path, ranges: &[Range]) -> Result<Vec<u64>, String> {
 }
 
 /// Whether the `ranges` of the file at `path` may be imported as they
-/// are: none after the first beginning within a quoted field.
+/// are, as none after the first begins within a quoted field.
 ///
 /// # Errors
 ///
-/// `STRADDLES` if one does; the file cannot be read.
+/// `STRADDLES` if one does, or the file cannot be read.
 fn counted(path: &Path, ranges: &[Range]) -> Result<(), String> {
     if ranges::straddles(&quotes_of(path, ranges)?) { Err(ranges::STRADDLES.to_owned()) } else { Ok(()) }
 }
 
 /// The import of `done`, refused for `why` as its ranges cannot be read
-/// as they are: a job begun within a quoted field read what is no record,
+/// as they are. A job begun within a quoted field read what is no record,
 /// so the jobs' failures are not told, only their rows committed and
 /// rolled back.
 fn refused(done: &[Done], why: &str) -> ImportError {
@@ -379,7 +379,7 @@ fn written(dialect: &Dialect) -> Written {
 impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     /// Imports the rows of the file at `path` into the table `into`
     /// names, read as `dialect` says, over `jobs` connections at once,
-    /// each of its own range of the file: what was imported said, or the
+    /// each of its own range of the file. What was imported is said, or the
     /// failure told.
     pub(super) fn import_jobs(&mut self, path: &Path, into: &Import, dialect: &Dialect, jobs: usize) -> Next {
         let shown = path.display().to_string();
@@ -416,7 +416,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
         }
         place(&mut done, path, &split, written(dialect));
         for connection in connections.into_iter().flatten() {
-            // The import is done; a session that does not end cleanly is
+            // The import is done. A session that does not end cleanly is
             // the server's to end.
             let _ = connection.terminate();
         }
@@ -434,7 +434,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
 mod tests {
     use super::*;
 
-    /// A job's outcome: imported `rows`, or failed having committed them,
+    /// A job's outcome, imported `rows`, or failed having committed them,
     /// stopped by another's failure if `stopped`.
     fn done(rows: u64, failed: Option<&str>, stopped: bool) -> Done {
         let result = match failed {
@@ -444,8 +444,8 @@ mod tests {
         Done { result, rejected: Vec::new(), stopped }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1148: the rows of an import's jobs are
-    /// summed, those skipped too; a failure is the first, in the file's
+    /// Verifies: [DESIGN] RULES.md D1148. The rows of an import's jobs are
+    /// summed, those skipped too. A failure is the first, in the file's
     /// order, of a job that failed of itself, not one stopped for it, with
     /// every job's rows committed and rolled back.
     #[test]
@@ -456,8 +456,8 @@ mod tests {
         assert_eq!((failed.committed, failed.rolled_back), (9, 4));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1148: a job's record is told by its
-    /// place in the file: after the records and lines before its range,
+    /// Verifies: [DESIGN] RULES.md D1148. A job's record is told by its
+    /// place in the file. It is after the records and lines before its range,
     /// the header it reads again not counted twice.
     #[test]
     fn a_jobs_records_are_placed_in_the_file() {
@@ -466,9 +466,9 @@ mod tests {
         assert_eq!(placed(Position { record: 1, line: None }, before, 0), Position { record: 5, line: None });
     }
 
-    /// Verifies: [DESIGN] RULES.md D46, D1148: a job reads no record once
-    /// Ctrl-C was pressed after it began, failing of itself as cancelled;
-    /// nor once another job failed, stopped for that.
+    /// Verifies: [DESIGN] RULES.md D46, D1148. A job reads no record once
+    /// Ctrl-C was pressed after it began, failing of itself as cancelled.
+    /// Nor does it once another job failed, stopped for that.
     #[test]
     fn a_job_stops_at_ctrl_c_or_another_failing() {
         let (stop, interrupts) = (AtomicBool::new(false), Interrupts::default());
@@ -486,9 +486,10 @@ mod tests {
         assert!(job.stopped);
     }
 
-    /// Verifies: [DESIGN] RULES.md D1148: a job gives the records before
+    /// Verifies: [DESIGN] RULES.md D1148. A job gives the records before
     /// its gate at once, and the one at it, or the end, only once the
-    /// verdict on the ranges is told: failing as it says, else reading on.
+    /// verdict on the ranges is told. It fails as the verdict says, else
+    /// reads on.
     #[test]
     fn a_job_waits_for_the_verdict_before_a_commit() {
         let stop = AtomicBool::new(false);

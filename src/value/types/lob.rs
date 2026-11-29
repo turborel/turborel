@@ -467,7 +467,7 @@ pub(crate) fn put_lob(v: &Value, out: &mut Vec<u8>) -> Result<()> {
         // was written of it is taken back then.
         let start = out.len();
         out.put_u8(IN_ROW);
-        return out.try_put_bytes(bytes).inspect_err(|_| out.truncate(start));
+        return out.put_counted(bytes).inspect_err(|_| out.truncate(start));
     }
     let Some(id) = kept_id(l) else {
         return Err(SqlError::new(

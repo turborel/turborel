@@ -7,7 +7,7 @@ use turborel::db::Session;
 
 use super::{COLUMNS, alike, left, plan, rule, tables};
 
-/// Schema Q's tables, and N of each store: A's rows with no null, its
+/// Schema Q's tables, and N of each store, holding A's rows with no null, its
 /// columns NOT NULL.
 fn with_n() -> Session {
     let (db, s) = tables();
@@ -25,7 +25,7 @@ fn physical(s: &Session, sql: &str) -> String {
     plan(s, sql).split("-- physical:").nth(1).unwrap_or_default().to_owned()
 }
 
-/// Verifies: [X3.135-1986 §5.8 GR1, GR4]; [DESIGN] RULES.md D1172: COUNT,
+/// Verifies: [X3.135-1986 §5.8 GR1, GR4]; [DESIGN] RULES.md D1172. COUNT,
 /// not DISTINCT, of a column declared NOT NULL, through a filter, a
 /// grouping and an inner join, with its filter clause, and of a literal
 /// that is not null, gives the count of rows, alike with the rule off, of

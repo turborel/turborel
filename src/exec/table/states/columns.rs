@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1123) The results of a table's set function
-//! given as a column of a batch, a group a row: COUNT's counts as the
-//! integers they are, every other function's as each group's finished
+//! given as a column of a batch, a group a row. COUNT's counts are the
+//! integers they are, and every other function's is each group's finished
 //! value, so each is the value its accumulator gives of the group.
 
 use super::{States, Typed};

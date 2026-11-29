@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A debugger's requests, run on a worker in its own
-//! session (RULES.md D1030, D1031): Identify tells the connection its ID;
+//! session (RULES.md D1030, D1031). Identify tells the connection its ID.
 //! Attach finds the session of another connection by its ID and attaches
-//! to it; the rest are the database's debugger's calls, refused
-//! (SQLSTATE TBD01) while the connection is attached to none.
+//! to it. The rest are the database's debugger's calls, refused (SQLSTATE
+//! TBD01) while the connection is attached to none.
 
 use turborel::db::{Completion, DebugTarget, Debugger};
 use turborel::debugger::Breakpoint;
@@ -12,9 +12,10 @@ use turborel_protocol::{DebugBreakpoint, DebugReply, DebugRequest, Reply};
 use super::Held;
 use crate::native::debugging::{Debugging, refused};
 
-/// \[EXTENSION\] RULES.md D1031: no connection of ID `id` this session may
-/// debug is served (SQLSTATE 08003), told alike whether none is, or one is
-/// that its user may not see, so a user learns nothing of another's.
+/// \[EXTENSION\] No connection of ID `id` that this session may debug is
+/// served (SQLSTATE 08003, RULES.md D1031). It is told alike whether none
+/// is or one is that its user may not see, so a user learns nothing of
+/// another's.
 fn no_connection(id: u64) -> SqlError {
     let msg = format!("[EXTENSION] no connection {id} is served whose session this one may debug");
     SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_DOES_NOT_EXIST)
@@ -36,8 +37,8 @@ impl Held {
     /// # Errors
     ///
     /// SQLSTATE 08003 if Attach names no connection this session may
-    /// debug; TBD01 if the connection is attached already, or not, or the
-    /// debugger refuses it; as the debugger's call fails.
+    /// debug. TBD01 if the connection is attached already, or not, or the
+    /// debugger refuses it. Otherwise as the debugger's call fails.
     pub(super) fn debug(&mut self, request: DebugRequest) -> Result<Reply> {
         let debugger = match request {
             DebugRequest::Identify => {
@@ -58,7 +59,8 @@ impl Held {
         self.called(&debugger, request)
     }
 
-    /// The call `request` makes of `debugger`, attached.
+    /// The call `request` makes of `debugger`, attached. `debug` answers
+    /// Identify, Attach and Detach itself, so they do nothing here.
     fn called(&self, debugger: &Debugger, request: DebugRequest) -> Result<Reply> {
         match request {
             DebugRequest::Break { kind, routine, line, condition } => {
@@ -74,9 +76,9 @@ impl Held {
         }
     }
 
-    /// \[EXTENSION\] RULES.md D1031: this session attached as the debugger
-    /// of the session of connection `id`: one of its own user's, or any if
-    /// its user sees every session (`Session::may_monitor`).
+    /// \[EXTENSION\] Attaches this session as the debugger of the session
+    /// of connection `id` (RULES.md D1031). That session must be of its own
+    /// user, or any if its user sees every session (`Session::may_monitor`).
     fn attach(&mut self, id: u64) -> Result<()> {
         if self.debugging.is_some() {
             return Err(refused("this connection debugs a session already: detach it first"));

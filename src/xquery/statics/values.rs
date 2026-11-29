@@ -12,8 +12,8 @@ use super::types::{Atom, Item, Occ, Type, prime, quantifier};
 use crate::error::Result;
 use crate::xml::AtomicType;
 
-/// [XQueryFS §7.2.6] `fn:data` of `t`: `data on` each item type of it,
-/// their prime type and quantifiers combined.
+/// [XQueryFS §7.2.6] `fn:data` of `t`. It is `data on` each item type of
+/// it, their prime type and quantifiers combined.
 ///
 /// # Errors
 ///
@@ -34,16 +34,18 @@ pub fn data(t: &Type) -> Result<Type> {
             }
         }
     }
-    // Of no item type: of `none`, as of fn:error, none; else empty.
+    // With no item type, `t` is `none`, as of fn:error, or empty, and so
+    // is its data.
     if first {
         return Ok(if quantifier(t)?.zero() { Type::Empty } else { Type::None });
     }
     Ok(Type::of_prime(items, each.times(quantifier(t)?)))
 }
 
-/// [XQueryFS §7.2.6] `data on` item type `item`: an atomic type itself; a
-/// comment or processing instruction `xs:string`; a text or document node
-/// `xdt:untypedAtomic`; an element or attribute its type's typed value.
+/// [XQueryFS §7.2.6] `data on` item type `item`. An atomic type gives
+/// itself, and a comment or processing instruction `xs:string`. A text or
+/// document node gives `xdt:untypedAtomic`, and an element or attribute
+/// its type's typed value.
 fn data_on(item: &Item) -> Result<Type> {
     Ok(match item {
         Item::Atomic(_) => Type::Item(item.clone()),
@@ -60,9 +62,9 @@ fn data_on(item: &Item) -> Result<Type> {
     })
 }
 
-/// [XQueryFS §7.2.4] The check of `fn:boolean` of `t`: of the empty
+/// [XQueryFS §7.2.4] The check of `fn:boolean` of `t`. It passes the empty
 /// sequence, nodes, or one `xs:boolean`, `xs:string`, `xdt:untypedAtomic`
-/// or number, each alternative of a choice by itself.
+/// or number, and each alternative of a choice by itself.
 ///
 /// # Errors
 ///
@@ -102,8 +104,8 @@ fn has_boolean(t: &Type) -> Result<bool> {
     Ok(items.iter().all(single) && !quantifier(t)?.many())
 }
 
-/// [XQueryFS §7.1.2, §7.2.10] `convert_untypedAtomic(t, to)`: `t` with
-/// each `xdt:untypedAtomic` in it `to`.
+/// [XQueryFS §7.1.2, §7.2.10] `convert_untypedAtomic(t, to)`, which is `t`
+/// with each `xdt:untypedAtomic` in it replaced by `to`.
 ///
 /// # Errors
 ///

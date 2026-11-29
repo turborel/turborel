@@ -2,25 +2,16 @@
 //! defined and executed with [ISO/IEC 9075-2:2023 §11.49 AR1 to AR3,
 //! §12.3, §12.7, §15.21 GR6b].
 
-use turborel::db::{Database, Session};
+use crate::common::texts::texts as rows;
+use turborel::db::Database;
 use turborel::error::Code;
 
-/// Schema A: T (K, N) and L, a log; schema B, owned by B.
+/// Schema A holds T (K, N) and L, a log; schema B, owned by B.
 fn owned() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER) CREATE TABLE L (WHO VARCHAR(10), K INTEGER)").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE M (WHO VARCHAR(10), K INTEGER)").unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.49 AR2, AR3, §12.3] a trigger on
@@ -44,7 +35,7 @@ fn a_trigger_needs_the_trigger_privilege() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §15.21 GR6b, §6.4 GR] a triggered
-/// action runs as the owner of the trigger's schema: CURRENT_USER is that
+/// action runs as the owner of the trigger's schema. CURRENT_USER is that
 /// owner, and the statement's user needs no privilege on what it writes.
 #[test]
 fn an_action_runs_as_the_schema_owner() {
@@ -61,7 +52,7 @@ fn an_action_runs_as_the_schema_owner() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.3, §12.7] ALL PRIVILEGES holds
 /// TRIGGER, TABLE_PRIVILEGES shows it, and REVOKE of it abandons a
-/// trigger that needs it: refused with RESTRICT, dropped with CASCADE.
+/// trigger that needs it. It is refused with RESTRICT, dropped with CASCADE.
 #[test]
 fn revoking_trigger_abandons_the_trigger() {
     let db = owned();

@@ -1,5 +1,5 @@
 //! The mutations of the states of conditions (RULES.md R-TEST-9, D970,
-//! D971): a numeric literal no type holds refused as a limit, not a
+//! D971) cover a numeric literal no type holds refused as a limit, not a
 //! Syntax Rule; its text cast refused as no literal, or its long fraction
 //! as out of range; a path expression's literal refused as a limit; and a
 //! statement prepared given a class of its own.
@@ -75,7 +75,7 @@ pub const CONDITIONS: [Mutation; 6] = [
     Mutation {
         name: "prepared-syntax-class",
         package: Package::Core,
-        breaks: "a statement prepared that breaks a rule is given a class of its own, as SQL-92's 37, not SQL:2023's 42000",
+        breaks: "a statement prepared that breaks a rule is given 07000, a dynamic SQL error, not SQL:2023's 42000",
         file: "src/db/prepared.rs",
         original: "        let made = self.prepared(sql);",
         replacement: "        let made = self.prepared(sql).map_err(|e| if e.sqlstate().is_syntax_or_access() { e.with_state(SqlState::DYNAMIC_SQL_ERROR) } else { e });",

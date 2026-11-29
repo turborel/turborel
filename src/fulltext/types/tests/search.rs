@@ -1,5 +1,5 @@
-//! Unit tests of CONTAINS and RANK: their nulls, errors, documents and
-//! declarations.
+//! Unit tests of CONTAINS and RANK. They cover their nulls, errors,
+//! documents and declarations.
 
 use super::*;
 
@@ -64,10 +64,10 @@ fn rank_scores_matches_one() {
     assert!(matches!(rank.call(&[english(""), text("\"cat\"")]).unwrap(), Value::Approx(x) if x.abs() < f64::EPSILON));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §5.1.2, §5.1.3] the declarations: a
-/// document of FullText or a character string, a pattern of FT_Pattern or
-/// a character string, and an array of thesaurus relations third; INTEGER
-/// and DOUBLE PRECISION; others refused (-103). CONTAINS is no index
+/// Verifies: [ISO/IEC 13249-2:2002 §5.1.2, §5.1.3] the declarations. They
+/// take a document of FullText or a character string, a pattern of
+/// FT_Pattern or a character string, and an array of thesaurus relations
+/// third. They give INTEGER and DOUBLE PRECISION. Others are refused (-103). CONTAINS is no index
 /// predicate but is compared with 1, its errors rechecked, its first two
 /// arguments probed (RULES.md D87), and deterministic; RANK reads its
 /// statement's statistics, the score an index may give greatest first.

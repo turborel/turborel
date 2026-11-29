@@ -30,13 +30,13 @@ as words, not key words.
 A pipeline keeps its target, a table that exists already, in step with
 its source. Each text of the source is cut into chunks as CHUNK_TEXT
 cuts it (by words, at most 256 of them, if CHUNK BY is not written), and
-each chunk is a row of the target: the source row's keys, the chunk's
+each chunk is a row of the target. The row holds the source row's keys, the chunk's
 number from 1, its text, its embedding by the model, and, if a fifth
 column is named after the keys, the model's version tag.
 
 As the pipeline is made, the target's rows are deleted and the chunks
 of every source row inserted. Four triggers on the source, made with it
-and named after it, keep the target after: an insert adds the new row's
+and named after it, keep the target after. An insert adds the new row's
 chunks, a delete removes the old row's, and an update of the text or a
 key does both.
 
@@ -61,7 +61,7 @@ the user owns, and INFORMATION_SCHEMA.EMBEDDING_QUEUE each column the
 queue fills. It shows the distinct texts the column's last round found
 waiting, the rows the queue has embedded, its failed rounds and its last
 error. CREATE VECTOR PIPELINE runs
-within the session's transaction: ROLLBACK undoes it.
+within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -86,7 +86,7 @@ The schemas are its user's, and it holds EXECUTE on the model.
 | 42000 | -102 | The statement is not of the form above |
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own a schema, or may not call the model |
-| 22000 | -802 | CHUNK_TEXT refuses the chunking |
+| 22000 | -301 | CHUNK_TEXT refuses the chunking |
 | 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
@@ -156,7 +156,7 @@ OK
 
 ## STANDARD
 
-An extension: no part of SQL has vector pipelines.
+An extension. No part of SQL has vector pipelines.
 
 ## SEE ALSO
 

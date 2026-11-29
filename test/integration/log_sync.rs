@@ -1,8 +1,8 @@
-//! The log synced at a pace of its own (RULES.md D25, D36, D55): a commit
-//! of LOG.COMMIT_SYNC OFF made durable within LOG.SYNC_AFTER_MS by the job
-//! `turborel-log-sync`, with no other commit, over the file log and a log
-//! plug-in; the job shown, stopped by a close, and its failed sync
-//! stopping the database taking changes.
+//! The log synced at a pace of its own (RULES.md D25, D36, D55). A commit
+//! of LOG.COMMIT_SYNC OFF is made durable within LOG.SYNC_AFTER_MS by the
+//! job `turborel-log-sync`, with no other commit, over the file log and a
+//! log plug-in. The job is shown and stopped by a close, and its failed
+//! sync stops the database taking changes.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -49,7 +49,7 @@ fn unwaited(db: &Database, id: i32) {
     s.commit().unwrap();
 }
 
-/// The position after the last record of `log`: of the last commit.
+/// The position just before the end of `log`, that of its last commit.
 fn last(log: &Watched) -> Lsn {
     Lsn(log.end().0 - 1_u64)
 }
@@ -61,7 +61,7 @@ pub(crate) fn last_segment(dir: &std::path::Path) -> std::path::PathBuf {
     segments.pop().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D55, over the file log: a commit of
+/// Verifies: [DESIGN] RULES.md D25, D55, over the file log. A commit of
 /// LOG.COMMIT_SYNC OFF leaves the log sync job due, no other commit
 /// following; a failure of the system before it runs (the log cut to its
 /// last sync) loses the commit, and after it runs keeps it, recovered.
@@ -94,7 +94,7 @@ fn an_unwaited_commit_is_durable_once_its_job_runs() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D55, D36, over a log plug-in: under
+/// Verifies: [DESIGN] RULES.md D25, D55, D36, over a log plug-in. Under
 /// JOBS.POLICY AUTOMATIC the job's thread, started and told as an event,
 /// syncs the log through a commit of LOG.COMMIT_SYNC OFF once
 /// LOG.SYNC_AFTER_MS passes, with no other commit; INFORMATION_SCHEMA.JOBS
@@ -122,11 +122,11 @@ fn the_job_syncs_on_its_thread_after_its_time() {
     assert_eq!(crate::common::rows(&db.session("OWNER"), shown), Ok(vec!["turborel-log-sync,YES".to_owned()]), "to the owner");
 }
 
-/// Verifies: [DESIGN] RULES.md D55, D25: a close stops and joins the log
-/// sync job's thread, waiting out LOG.SYNC_AFTER_MS, told as an event, and
-/// the close syncs the log itself: the commit it waited for is there when
-/// opened again. A commit that waits syncs, so the job's next round finds
-/// nothing; one unsynced after asks for it again.
+/// Verifies: [DESIGN] RULES.md D55, D25. A close stops and joins the log
+/// sync job's thread while it waits out LOG.SYNC_AFTER_MS, told as an
+/// event. The close syncs the log itself, so every commit is there when
+/// the database is opened again. A commit left unsynced after one that
+/// waited asks for the job again.
 #[test]
 fn a_close_stops_the_job() {
     let scratch = Scratch::new("log-sync-close");
@@ -155,11 +155,11 @@ fn a_close_stops_the_job() {
     again.close().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D55: a sync of the log failing in the
+/// Verifies: [DESIGN] RULES.md D25, D55. A sync of the log failing in the
 /// job stops the database taking changes, as any failed sync of the log
-/// does: the job's error kept and told, the failure kept
-/// (`Database::log_failure`), a change refused (SQLCODE -915) naming it;
-/// reads go on.
+/// does. The job's error is kept and told, and the failure is kept
+/// (`Database::log_failure`). A change is refused (SQLCODE -915) naming
+/// it, and reads go on.
 #[test]
 fn a_failed_sync_in_the_job_stops_changes() {
     let (db, log) = watched(JobPolicy::Manual);
@@ -181,13 +181,13 @@ fn a_failed_sync_in_the_job_stops_changes() {
     assert_eq!(count(&s, "SELECT ID FROM T WHERE ID = 10"), 1_usize, "reads go on");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D25: LOG.SYNC_AFTER_MS is a second by
-/// default; 0 asks for no job, and a commit left unsynced then waits for
-/// another sync: setting it again, a definition logged and synced, is
-/// one. Set to 0 while the job is due, its round syncs nothing. A sync for
-/// another reason (a commit that waits) makes its round sync nothing; a
-/// log set in place of the one its commits were left in is the one it
-/// syncs.
+/// Verifies: [DESIGN] RULES.md D36, D25. LOG.SYNC_AFTER_MS is a second by
+/// default. 0 asks for no job, and a commit left unsynced then waits for
+/// another sync, such as the setting's own definition logged and synced as
+/// it is reset. Set to 0 while the job is due, its round syncs nothing. A
+/// sync for another reason (a commit that waits) makes its round sync
+/// nothing. A log set in place of the one its commits were left in is the
+/// one it syncs.
 #[test]
 fn the_setting_governs_the_job() {
     let (db, log) = watched(JobPolicy::Manual);

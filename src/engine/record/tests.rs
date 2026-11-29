@@ -1,4 +1,4 @@
-//! Unit tests of the record format: rows read back as written, any column
+//! Unit tests of the record format. Rows read back as written, any column
 //! alone, values out of line, and malformed records refused (RULES.md
 //! R-TEST-1, R-TEST-2).
 
@@ -40,11 +40,11 @@ fn shown(row: &Row) -> Vec<String> {
     row.iter().map(|v| format!("{v:?}")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, record format: a row of exact,
+/// Verifies: [DESIGN] RULES.md D31, record format. A row of exact,
 /// approximate and CHARACTER columns, NULLs among them, reads back as
-/// written, whole, column by column, or only the columns asked for (the
-/// others NULL); character strings are stored without their trailing
-/// spaces and read back padded to their column's length.
+/// written. It does so whole, column by column, or as only the columns asked
+/// for, with the others NULL. Character strings are stored without their
+/// trailing spaces and read back padded to their column's length.
 #[test]
 fn rows_read_back_as_written() {
     let format = RecordFormat::new(&types());
@@ -58,7 +58,7 @@ fn rows_read_back_as_written() {
     assert_eq!(some.iter().filter(|v| !v.is_null()).count(), 2);
     assert_eq!((format!("{:?}", some[1]), format!("{:?}", some[3])), (format!("{:?}", row()[1]), format!("{:?}", row()[3])));
     // Header, two bytes of bitmap, six numbers, four ends, and "ab", "é"
-    // and "xyz": no trailing spaces stored.
+    // and "xyz", with no trailing spaces stored.
     assert_eq!(bytes.len(), 1 + 2 + 6 * 8 + 4 * 4 + 2 + 2 + 3);
     let empty = RecordFormat::new(&[]);
     let mut none = Vec::new();
@@ -66,11 +66,11 @@ fn rows_read_back_as_written() {
     assert!(empty.decode(&none).unwrap().is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, record format: an exact value is
-/// stored at its column's scale, a value of a smaller scale scaled up;
-/// one with digits beyond the scale, more digits than 64 bits hold, of
-/// another type, or a row of the wrong number of values, is refused
-/// with SQLCODE -910.
+/// Verifies: [DESIGN] RULES.md D31, record format. An exact value is
+/// stored at its column's scale, and a value of a smaller scale is scaled
+/// up. A value with digits beyond the scale, with more digits than its
+/// column holds, or of another type is refused with SQLCODE -910. So is a
+/// row of the wrong number of values.
 #[test]
 fn values_must_be_of_their_columns_types() {
     let format = RecordFormat::new(&[DataType::Exact { precision: 6, scale: 2, spelled: Spelled::Numeric }]);
@@ -96,14 +96,14 @@ fn spill(format: &RecordFormat, row: &Row, spill: Spill, store: &mut Vec<(usize,
     Ok(bytes)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line: a character
-/// value longer than the threshold is stored out of line, the record
-/// holding a reference (where, how long, and its first 16 bytes, cut at
-/// a character's start); one at the threshold stays in line; reading
-/// the row fetches the value and pads it again, reading other columns
-/// fetches nothing; `outside` lists the references; a reader without a
-/// store is refused with SQLCODE -910, and a fetched value of another
-/// length with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A character
+/// value longer than the threshold is stored out of line. The record holds
+/// a reference, which is where and how long. One at the threshold stays
+/// in line. Reading the row
+/// fetches the value and pads it again. Reading other columns fetches
+/// nothing. `outside` lists the references. A reader without a store is
+/// refused with SQLCODE -910, and a fetched value of another length with
+/// SQLCODE -916.
 #[test]
 fn long_values_go_out_of_line() {
     let format = RecordFormat::new(&[
@@ -116,9 +116,9 @@ fn long_values_go_out_of_line() {
     let mut store = Vec::new();
     let bytes = spill(&format, &row, Spill { threshold: 5, most: 1000 }, &mut store).unwrap();
     assert_eq!(store, [(1, long.as_bytes().to_vec())], "\"short\" is at the threshold, so stays");
-    // Header, bitmap, a number, two ends; the reference: 8 + 4 bytes, and
-    // 16 bytes cut to 8 two-byte characters; then "short".
-    assert_eq!(bytes.len(), 1 + 1 + 8 + 2 * 4 + 12 + 16 + 5);
+    // Header, bitmap, a number and two ends. Then the reference of 8 + 4
+    // bytes, and then "short".
+    assert_eq!(bytes.len(), 1 + 1 + 8 + 2 * 4 + 12 + 5);
     let mut fetch = |r: Reference| Ok(store[usize::try_from(r.at).unwrap()].1.clone());
     assert_eq!(shown(&format.decode_with(&bytes, &mut fetch).unwrap()), shown(&row));
     let mut none = |r: Reference| -> Result<Vec<u8>> { panic!("fetched {r:?}") };
@@ -129,11 +129,11 @@ fn long_values_go_out_of_line() {
     assert_eq!(format.column_with(&bytes, 1, &mut short).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line: a record longer
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A record longer
 /// than the most a row may take has its longest values moved out of
 /// line, longest first, until it fits, though they are under the
-/// threshold; values no longer than a reference are never moved; a row
-/// that cannot fit even so is refused with SQLCODE -900; a store's
+/// threshold. Values no longer than a reference are never moved. A row
+/// that cannot fit even so is refused with SQLCODE -900. A store's
 /// error is the encoding's.
 #[test]
 fn rows_too_long_move_their_longest_values_out() {
@@ -146,19 +146,18 @@ fn rows_too_long_move_their_longest_values_out() {
     store.clear();
     spill(&format, &row, Spill { threshold: 1000, most: 100 }, &mut store).unwrap();
     assert_eq!(store.iter().map(|(c, _)| *c).collect::<Vec<_>>(), [0, 1], "then the next longest; 20 bytes never");
-    let refused = spill(&format, &row, Spill { threshold: 1000, most: 60 }, &mut Vec::new());
+    let refused = spill(&format, &row, Spill { threshold: 1000, most: 30 }, &mut Vec::new());
     assert_eq!(refused.err().map(|e| e.code), Some(Code::Unsupported));
     let failing =
         format.encode_spilling(&row, Spill { threshold: 10, most: 1000 }, &mut Vec::new(), |_, _| Err(SqlError::new(Code::Io, "disk")));
     assert_eq!(failing.err().map(|e| e.code), Some(Code::Io));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line: a value is
-/// measured by the bytes its record holds, whatever its type: a VARCHAR
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A value is
+/// measured by the bytes its record holds, whatever its type. A VARCHAR
 /// value of trailing spaces, kept with them, and a BINARY VARYING value go
-/// out of line past the threshold, and a record they would make longer
-/// than the most a row may take has them moved out; each read back as
-/// written.
+/// out of line past the threshold. A record they would make longer than
+/// the most a row may take has them moved out. Each reads back as written.
 #[test]
 fn values_of_every_varying_type_are_measured() {
     let format = RecordFormat::new(&[DataType::varying(1000), DataType::VarBinary { length: 8000 }]);
@@ -173,24 +172,21 @@ fn values_of_every_varying_type_are_measured() {
     assert!(fitted.len() <= 400, "{} bytes", fitted.len());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line: a malformed
-/// reference (shorter than where and how long, or with a prefix longer
-/// than 16 bytes or than its value) is refused with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A reference is
+/// where the value is and how long, twelve bytes. One shorter or longer is
+/// refused with SQLCODE -916.
 #[test]
 fn malformed_references_are_refused() {
-    assert!(reference(&[0; 11], 0).is_err());
-    assert!(reference(&[0; 12 + 17], 0).is_err());
-    let mut short_value = vec![0; 8];
-    short_value.extend_from_slice(&3_u32.to_le_bytes());
-    short_value.extend_from_slice(b"four");
-    assert_eq!(reference(&short_value, 0).err().map(|e| e.code), Some(Code::Corrupt));
-    assert_eq!(prefix("ab".as_bytes()), b"ab");
+    let code = |field: &[u8]| reference(field, 0).err().map(|e| e.code);
+    assert_eq!(code(&[0; 11]), Some(Code::Corrupt));
+    assert_eq!(code(&[0; 13]), Some(Code::Corrupt));
+    assert!(reference(&[0; 12], 0).is_ok());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, record format: bytes that are not a
-/// record of the format are refused with SQLCODE -916: too short, of
-/// another header, an end past the record, characters that are not
-/// UTF-8 or longer than their column, or a column that does not exist.
+/// Verifies: [DESIGN] RULES.md D31, record format. Bytes that are not a
+/// record of the format are refused with SQLCODE -916. The cases are too
+/// short, of another header, an end past the record, characters that are
+/// not UTF-8 or longer than their column, and a column that does not exist.
 #[test]
 fn malformed_records_are_refused() {
     let format = RecordFormat::new(&[DataType::Exact { precision: 4, scale: 0, spelled: Spelled::Numeric }, DataType::character(2)]);
@@ -216,10 +212,10 @@ fn malformed_records_are_refused() {
     assert_eq!(format.column(&bytes, 2).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D751: of the columns asked for, each is
-/// decoded once however often it is named, its value out of line fetched
-/// once; one named that is not a column of the record is passed over; the
-/// others are NULL.
+/// Verifies: [DESIGN] RULES.md D751. Of the columns asked for, each is
+/// decoded once however often it is named, and its value out of line is
+/// fetched once. One named that is not a column of the record is passed
+/// over. The others are NULL.
 #[test]
 fn columns_asked_for_are_decoded_once() {
     let format = RecordFormat::new(&[DataType::character(100), DataType::character(3)]);
@@ -238,9 +234,9 @@ fn columns_asked_for_are_decoded_once() {
     assert_eq!(shown(&format.decode_columns(&bytes, &[1, 1]).unwrap()), shown(&vec![Value::Null, row[1].clone()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, record format: a record is written
+/// Verifies: [DESIGN] RULES.md D31, record format. A record is written
 /// into the buffer given, after what it holds, so records follow one
-/// another, each read back alone; a row whose value is not of its
+/// another and each reads back alone. A row whose value is not of its
 /// column's type, past columns already written, is refused (SQLCODE
 /// -910) and leaves the buffer as it was.
 #[test]
@@ -260,14 +256,14 @@ fn records_are_appended_and_a_failed_one_leaves_none() {
     assert_eq!(out, before, "nothing of the refused record left");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a record kept whole is written in line
-/// at once (`record/inline.rs`): the bytes of one no value of which goes
-/// out of line are those `encode` writes, after what the buffer holds; one
-/// exactly as long as the most a row may take stays whole, one a byte
-/// longer is measured, and refused as none of its values is long enough
-/// to move out (SQLCODE -900); a value one byte past the
-/// threshold goes out, one at it stays; a value not of its column's type
-/// leaves the buffer as it was.
+/// Verifies: [DESIGN] RULES.md D31. A record kept whole is written in line
+/// at once (`record/inline.rs`). The bytes of a record none of whose values
+/// goes out of line are those `encode` writes, after what the buffer holds.
+/// One exactly as long as the most a row may take stays whole. One a byte
+/// longer is measured, and refused as none of its values is long enough to
+/// move out (SQLCODE -900). A value one byte past the threshold goes out,
+/// and one at it stays. A value not of its column's type leaves the buffer
+/// as it was.
 #[test]
 fn records_kept_whole_are_written_in_line() {
     let format = RecordFormat::new(&types());
@@ -291,10 +287,10 @@ fn records_kept_whole_are_written_in_line() {
     assert_eq!(out, [9_u8], "nothing of the refused record left");
 }
 
-/// Verifies: [DESIGN] RULES.md D862: the columns listed are appended in
-/// the order listed, one named twice given twice, one the record lacks
-/// NULL, after what the row already held; no other column is given; and a
-/// record of another format leaves the row as it was.
+/// Verifies: [DESIGN] RULES.md D862. The columns listed are appended in
+/// the order listed, after what the row already held. One named twice is
+/// given twice, and one the record lacks is NULL. No other column is given.
+/// A record of another format leaves the row as it was.
 #[test]
 fn listed_columns_are_appended_in_their_order() {
     let format = RecordFormat::new(&types());
@@ -307,4 +303,17 @@ fn listed_columns_are_appended_in_their_order() {
     assert_eq!(shown(&out), shown(&expected));
     assert_eq!(format.decode_listed_with(&[9, 9], &[0], &mut not_fetched, &mut out).err().map(|e| e.code), Some(Code::Corrupt));
     assert_eq!(out.len(), 7, "as it was");
+}
+
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A reference holds
+/// its value's length as a `u32`. A value longer than that is refused with
+/// SQLCODE -900 and is not cut to `u32::MAX`. This is a regression test.
+/// The length was cut, so a value past 4 GiB would read back short.
+#[test]
+fn a_value_too_long_for_its_reference_is_refused() {
+    assert_eq!(reference_length(7).unwrap(), 7);
+    assert_eq!(reference_length(usize::try_from(u32::MAX).unwrap()).unwrap(), u32::MAX);
+    if let Some(past) = usize::try_from(u32::MAX).unwrap().checked_add(1) {
+        assert_eq!(reference_length(past).err().map(|e| e.code), Some(Code::Unsupported));
+    }
 }

@@ -1,5 +1,5 @@
-//! \[DESIGN\] An index scan run by morsels (RULES.md D297): the range of
-//! keys its probe reads cut at keys of the index's own (`Index::ranges`),
+//! \[DESIGN\] An index scan run by morsels (RULES.md D297). The range of
+//! keys its probe reads is cut at keys of the index's own (`Index::ranges`),
 //! a B-link tree's at its inner nodes' keys, each part's entries a morsel,
 //! each entry's row read as the scan alone reads it (`exec/scan.rs`). The
 //! parts are in key order, and each morsel's rows in its part's, so the
@@ -29,13 +29,13 @@ struct IndexSplit {
     tx: TxId,
     /// Each part's entries, taken by the morsel that reads it.
     parts: Vec<Mutex<Option<Entries>>>,
-    /// The index's counts (RULES.md D522): the scan's search, counted as
+    /// The index's counts (RULES.md D522). The scan's search is counted as
     /// the scan is dropped, and each part's entries, as the part is.
     uses: Option<Arc<Uses>>,
     _search: Using,
 }
 
-/// What an index scan reads: its table, index, probe, the columns it
+/// What an index scan reads. That is its table, index, probe, the columns it
 /// reads and whether it covers them.
 pub(super) struct Scanned<'a> {
     pub(super) table: &'a QualifiedName,
@@ -46,7 +46,7 @@ pub(super) struct Scanned<'a> {
 }
 
 /// The scan `scanned` split for `tx` into parts of about `rows` rows of
-/// the `est` it is estimated to read, its read recorded; none if its index
+/// the `est` it is estimated to read, its read recorded. It is none if its index
 /// cannot cut its range.
 ///
 /// # Errors
@@ -55,7 +55,7 @@ pub(super) struct Scanned<'a> {
 pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
     let Scanned { table, index, probe, columns, covering } = *scanned;
     let storage: Arc<dyn TableStorage> = if crate::catalog::is_global_index(index) {
-        Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table))
+        Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)?)
     } else {
         Arc::clone(db.storage_of(table)?)
     };

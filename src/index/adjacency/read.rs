@@ -1,10 +1,11 @@
-//! \[DESIGN\] An adjacency index read (RULES.md D34): a vertex's steps and
-//! degree, for path search (`Adjacency`), and the entries of an equality
-//! of the key's first columns, for the planner. A vertex's list is read of
+//! \[DESIGN\] An adjacency index read (RULES.md D34). Path search reads a
+//! vertex's steps and degree (`Adjacency`), and the planner reads the
+//! entries of an equality of the key's first columns. A vertex's list is read of
 //! the compacted adjacency unless the delta marks it, else of the tree
 //! (`delta.rs`). An equality of the source's columns alone is a vertex's
-//! forward list; of fewer, or of the destination's too, a prefix of the
-//! forward entries; of an included column, that prefix, each key checked.
+//! forward list. One of fewer columns, or of the destination's too, is a
+//! prefix of the forward entries. One of an included column is that
+//! prefix, each key checked.
 //! An index keeping reverse entries alone is read whole, each key checked.
 //!
 //! What a search gives holds the index, or the compacted adjacency it
@@ -21,12 +22,12 @@ use super::options::Layout;
 use crate::engine::tree::{BLinkTree, Direction as Order, Scan, scan_of};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::adjacency::{Direction, Step};
-use crate::index::{ColumnComparison, Entries, Key, Probe};
+use crate::index::{ColumnComparison, Entries, Key, MOST_COUNTED, Probe};
 use crate::storage::RowId;
 use crate::value::{CompOp, Value, compare};
 
-/// An index's tree, reached through the index it holds: what a search
-/// reads, so the index outlives the search.
+/// An index's tree, reached through the index it holds. A search reads
+/// it, so the index outlives the search.
 pub struct Held(pub Arc<AdjacencyIndex>);
 
 impl Deref for Held {
@@ -57,8 +58,8 @@ fn refused() -> SqlError {
     SqlError::new(Code::Unsupported, "[EXTENSION] the adjacency index method answers equalities of its key's first columns and every entry")
 }
 
-/// The values a probe compares the key's first columns equal with; none
-/// for every entry.
+/// The values a probe compares the key's first columns equal with, or
+/// none for every entry.
 ///
 /// # Errors
 ///
@@ -76,9 +77,9 @@ fn equalities(probe: &Probe) -> Result<Option<Vec<Value>>> {
 
 /// How the entries of an equality are read.
 enum Plan {
-    /// None: an equality with null.
+    /// None, of an equality with null.
     Nothing,
-    /// A vertex's forward list: of its source's key, exact.
+    /// A vertex's forward list, of its source's key exactly.
     Vertex(Vec<u8>),
     /// The entries beginning with `prefix`, each checked by the probe if
     /// it is given.
@@ -142,11 +143,11 @@ impl Iterator for Compacted {
     }
 }
 
-/// `search`: every entry, those of an equality of the first columns, or,
-/// of comparisons of other columns, those they answer: of equalities of
-/// the destination's columns alone, a vertex's reverse list if it is kept
-/// (\[GS §16 R16.1\] the search walked the other way), else every entry,
-/// each checked.
+/// `search`. It gives every entry, or those of an equality of the first
+/// columns, or those comparisons of other columns answer. Equalities of
+/// the destination's columns alone read a vertex's reverse list if it is
+/// kept, so the search walks the other way (\[GS §16 R16.1\]). Other
+/// comparisons read every entry, each checked.
 pub fn search(index: &Arc<AdjacencyIndex>, probe: &Probe) -> Entries {
     if let Probe::Columns(each) = probe {
         let (prefix, check) = reverse_plan(&index.layout, each, probe);
@@ -168,16 +169,17 @@ pub fn search(index: &Arc<AdjacencyIndex>, probe: &Probe) -> Entries {
                 Box::new(Compacted { csr, layout: Arc::clone(&index.layout), source, at })
             }
             (Ok(None), Ok(_)) => Box::new(entries(Held(Arc::clone(index)), &index.layout, (&tagged(FORWARD, &vertex), None))),
-            (Err(e), _) | (_, Err(e)) => Box::new(std::iter::once(Err(e))),
+            (Err(e), Ok(_) | Err(_)) | (Ok(_), Err(e)) => Box::new(std::iter::once(Err(e))),
         },
         Plan::Scan(prefix, check) => Box::new(entries(Held(Arc::clone(index)), &index.layout, (&prefix, check))),
     }
 }
 
-/// How the entries `each` answers are read in `layout`: of equalities of
-/// the destination's columns, in order, kept reverse, the destination's
-/// reverse entries, unchecked if its bytes alone select them; else every
-/// entry of the first direction kept, each checked by `probe`.
+/// How the entries `each` answers are read in `layout`. Equalities of the
+/// destination's columns, in order, of an index keeping reverse entries,
+/// read the destination's reverse entries, unchecked if its bytes alone
+/// select them. Others read every entry of the first direction kept, each
+/// checked by `probe`.
 fn reverse_plan(layout: &Layout, each: &[ColumnComparison], probe: &Probe) -> (Vec<u8>, Option<Probe>) {
     let destination = layout.source..layout.endpoints();
     let exact = each.len() == destination.len()
@@ -194,8 +196,8 @@ fn reverse_plan(layout: &Layout, each: &[ColumnComparison], probe: &Probe) -> (V
     }
 }
 
-/// The rows with an entry of `tree` under `key`, of `layout`: its vertex's
-/// entries reaching its other end, those of its included columns.
+/// The rows with an entry of `tree` under `key`, of `layout`. They are
+/// its vertex's entries reaching its other end with its included columns.
 ///
 /// # Errors
 ///
@@ -219,13 +221,9 @@ pub fn rows_of<T: Deref<Target = BLinkTree> + Send>(
     }))
 }
 
-/// \[DESIGN\] The most entries an estimate counts, as the btree's: past
-/// them, it is not cheap.
-const MOST_COUNTED: usize = 1_000;
-
 impl AdjacencyIndex {
-    /// `estimate`: a vertex's degree for an equality of its source, else
-    /// the entries counted, up to `MOST_COUNTED`.
+    /// `estimate`. It is a vertex's degree for an equality of its source,
+    /// and otherwise the entries counted, up to `MOST_COUNTED`.
     pub(super) fn estimated(&self, probe: &Probe) -> Option<usize> {
         let equal = equalities(probe).ok()??;
         let (prefix, check) = match plan(&self.layout, &equal) {
@@ -257,8 +255,8 @@ impl AdjacencyIndex {
         self.tree.get(&degree_key(direction, vertex))?.map_or(Ok(0), |v| degree_of(&v))
     }
 
-    /// `Adjacency::steps`: of a vertex's list, kept, its entries, one step
-    /// of those alike but for their included columns, which are adjacent.
+    /// `Adjacency::steps`. A vertex's entries make its steps, and entries
+    /// alike but for their included columns, which are adjacent, make one.
     ///
     /// # Errors
     ///
@@ -302,8 +300,8 @@ impl AdjacencyIndex {
     }
 
     /// Calls `each` with the other end's key bytes and the row of each
-    /// entry of the tree under `vertex` in `direction`: of its list, if
-    /// kept, else of every entry the other way, those reaching it.
+    /// entry of the tree under `vertex` in `direction`. They are of its
+    /// list if it is kept, else of every entry the other way that reaches it.
     ///
     /// # Errors
     ///
@@ -327,8 +325,9 @@ impl AdjacencyIndex {
         Ok(())
     }
 
-    /// `Adjacency::degree`: the entries under `vertex` in `direction`, of
-    /// its compacted adjacency or its degree's key if kept, else counted.
+    /// `Adjacency::degree`, the entries under `vertex` in `direction`. They
+    /// are read of its compacted adjacency or its degree's key if kept,
+    /// and counted otherwise.
     ///
     /// # Errors
     ///

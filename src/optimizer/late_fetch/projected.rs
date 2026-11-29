@@ -1,7 +1,7 @@
 //! \[DESIGN\] A select list's expressions computed after FETCH FIRST
 //! (RULES.md D1306). A query that sorts its rows and keeps the first of
-//! them, `SELECT A, A - 1, COUNT(*) ... ORDER BY 3 DESC FETCH FIRST 10
-//! ROWS ONLY`, computed every expression of its select list of every
+//! them, as `SELECT A, A - 1, COUNT(*) ... ORDER BY 3 DESC FETCH FIRST 10
+//! ROWS ONLY`, would compute every expression of its select list of every
 //! row sorted, though ten rows show them. The rule
 //! `compute_after_fetch_first` computes above the FETCH FIRST each
 //! expression of the select list that gives the same value of the same
@@ -84,7 +84,7 @@ fn place_of(exprs: &[Expr], c: usize) -> Option<usize> {
     exprs.iter().position(|e| if let Expr::Column(own) = e { *own == c } else { false })
 }
 
-// Unit tests: an expression not deterministic that raises nothing, which
+// Unit tests of an expression not deterministic that raises nothing, which
 // no query gives the rule (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -115,8 +115,8 @@ mod tests {
         }
     }
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §4.35.1]; [DESIGN] RULES.md D1306:
-    /// a call in the select list that raises nothing is computed after
+    /// Verifies: [ISO/IEC 9075-2:2023 §4.35.1]; [DESIGN] RULES.md D1306.
+    /// A call in the select list that raises nothing is computed after
     /// the FETCH FIRST if the function is deterministic, the select list
     /// below then of the column alone, and stays below if it is not.
     #[test]

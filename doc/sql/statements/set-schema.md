@@ -18,22 +18,22 @@ a `?`.
 
 ## DESCRIPTION
 
-SET SCHEMA sets the session's default schema: the schema of each name
-written without one in the statements the session runs or prepares
-after it. Its value is a schema's name as it is written in SQL: it is
+SET SCHEMA sets the session's default schema. That is the schema of each
+name written without one in the statements the session runs or prepares
+after it. Its value is a schema's name as it is written in SQL. It is
 trimmed of spaces, and an undelimited name is taken in upper case. It
 may name the catalog too, `CATALOG.SCHEMA`.
 
 A session's default schema is first its authorization identifier.
 
 SET SCHEMA begins no transaction, may run within one, and is not undone
-by ROLLBACK. The schema need not exist: a statement that then names a
+by ROLLBACK. The schema need not exist, and a statement that then names a
 table in it fails as the table is not found.
 
 ## RULES
 
 1. The value is a character string.
-2. Trimmed of spaces, it is a schema name: an identifier, or a catalog's
+2. Trimmed of spaces, it is a schema name. That is an identifier, or a catalog's
    name, a period and an identifier.
 3. A catalog it names is the one catalog, the setting CATALOG.NAME.
 
@@ -100,7 +100,7 @@ turborel: SQLCODE -301 (SQLSTATE 3F000): 'SALES ORDERS' is not a <schema name> [
 ## STANDARD
 
 ISO/IEC 9075:1992 §16.2, and §4.30, by which the default schema is first
-implementation-defined: here, the session's authorization identifier.
+implementation-defined. Here it is the session's authorization identifier.
 SQL-86 has no SET SCHEMA.
 
 ## SEE ALSO

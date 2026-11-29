@@ -1,9 +1,10 @@
 //! \[EXTENSION\] Where a model comes from and what depends on it (the
-//! vector design's §12.1, §16): CREATE, ALTER and DROP EXTERNAL MODEL,
-//! the compatibility alias; CREATE EMBEDDING MODEL FROM BLOB, of a literal
-//! or a parameter, through reopen; a view that calls a model, dropped with
-//! it by CASCADE alone; and DROP ROLE taking the grants of EXECUTE on a
-//! model it held or made, and what they held up.
+//! vector design's §12.1, §16). The tests cover CREATE, ALTER and DROP
+//! EXTERNAL MODEL, the compatibility alias, and CREATE EMBEDDING MODEL FROM
+//! BLOB, of a literal or a parameter, through reopen. They cover a view
+//! that calls a model, dropped with it by CASCADE alone. They cover DROP
+//! ROLE taking the grants of EXECUTE on a model it held or made, and what
+//! they held up.
 
 use turborel::db::{Database, OpenOptions};
 use turborel::error::Code;
@@ -13,7 +14,7 @@ use turborel::value::{Binary, DataType, Value};
 use crate::common::{Scratch, after_crash, exec, rows};
 use crate::embedding_models::counted::{database, prepared, registered, registered_as};
 
-/// Verifies: [EXTENSION] vector design §12.1 compatibility aliases: CREATE
+/// Verifies: [EXTENSION] vector design §12.1 compatibility aliases. CREATE
 /// EXTERNAL MODEL is an embedding model of the plug-in REMOTE, its
 /// LOCATION given the plug-in as ENDPOINT, its MODEL_TYPE EMBEDDINGS and
 /// no other; ALTER and DROP EXTERNAL MODEL alter and drop it.
@@ -45,7 +46,7 @@ fn an_external_model_is_an_embedding_model_of_remote() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EMBEDDING_MODELS").unwrap(), ["1"]);
 }
 
-/// Verifies: [EXTENSION] vector design §12.1 FROM BLOB: a model made FROM
+/// Verifies: [EXTENSION] vector design §12.1 FROM BLOB. A model made FROM
 /// BLOB gives its plug-in the octets, of a binary string literal or a
 /// parameter; a plug-in that reads no model's file refuses them, as a
 /// value not a binary string is refused; the octets survive a crash, the
@@ -83,10 +84,10 @@ fn a_model_from_blob_is_given_its_octets() {
     assert!(options.contains(&"BLOB=[0, 255, 7]".to_owned()) && options.contains(&"BLOB=[1, 2]".to_owned()), "{options:?}");
 }
 
-/// Verifies: [EXTENSION] vector design §12.1: a view that calls a model,
-/// by a literal or a bare name, depends on it: DROP EMBEDDING MODEL
-/// RESTRICT is refused, and CASCADE drops it and the views that read it;
-/// a view that names a plug-in alone does not.
+/// Verifies: [EXTENSION] vector design §12.1. A view that calls a model,
+/// by a literal or a bare name, depends on it. DROP EMBEDDING MODEL
+/// RESTRICT is refused, and CASCADE drops it and the views that read it. A
+/// view that names a plug-in alone does not depend on it.
 #[test]
 fn a_view_that_calls_a_model_depends_on_it() {
     let (db, _) = database();
@@ -108,8 +109,8 @@ fn a_view_that_calls_a_model_depends_on_it() {
 
 /// Verifies: [EXTENSION] vector design §16; [ISO/IEC 9075-2:2023 §12.6
 /// GR1, §12.7 GR8] DROP ROLE takes the grants of EXECUTE on a model made
-/// to the role: a user who held EXECUTE through the role alone holds it
-/// no more, and a user who holds it of their own still does.
+/// to the role. A user who held EXECUTE through the role alone holds it no
+/// more, and a user who holds it of their own still does.
 #[test]
 fn drop_role_takes_its_grants_on_models() {
     let (db, _) = database();

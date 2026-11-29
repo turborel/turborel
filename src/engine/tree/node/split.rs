@@ -1,17 +1,18 @@
 //! \[DESIGN\] A full node split in two (RULES.md D31; Lehman and Yao 1981,
-//! §4): where it splits, by bytes or where a run of inserts goes on
-//! (`node.rs`), and the separator, suffix-truncated for a leaf. Each half
-//! is built with its own prefix, what its first and last keys share.
+//! §4). It covers where a node splits, by bytes or where a run of inserts
+//! goes on (`node.rs`), and the separator, suffix-truncated for a leaf.
+//! Each half is built with its own prefix, what its first and last keys
+//! share.
 
 use super::build::{Shape, built_in, built_size};
 use super::{KeyRef, child_of, corrupt, entry_size};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 
-/// The halves of a split node (§4): the left half, rewritten in its page,
-/// and the right half, in a new page to its right; and the separator, the
-/// left half's high key, which goes to the parent with the right half's
-/// page.
+/// The halves of a split node (§4). The left half is rewritten in its page
+/// and the right half goes to a new page to its right. The separator is
+/// the left half's high key, which goes to the parent with the right
+/// half's page.
 pub(in crate::engine::tree) struct Halves {
     pub(in crate::engine::tree) left: Vec<u8>,
     pub(in crate::engine::tree) right: Vec<u8>,
@@ -19,13 +20,13 @@ pub(in crate::engine::tree) struct Halves {
 }
 
 /// Splits a node of `shape` that would hold `entries`, in key order, too
-/// many for its page; the right half goes to page `new`. Halves are even
+/// many for its page. The right half goes to page `new`. Halves are even
 /// by bytes, unless inserts run in key order through the node and `run`
-/// is the index of the entry added: then the entries before it stay, and
+/// is the index of the entry added. Then the entries before it stay, and
 /// it starts the right half, marked as inserted last there, so the run
 /// goes on (see `node.rs`). Either way the split moves to the nearest
 /// entry at which both halves fit `capacity`, each built with its own
-/// prefix: a key without the prefix the node's keys share takes it from
+/// prefix. A key without the prefix the node's keys share takes it from
 /// the half it joins, whose keys then take their whole length. A run's
 /// split moved left keeps its entry marked in the right half.
 ///
@@ -39,11 +40,11 @@ pub(in crate::engine::tree) fn split(
     (new, capacity): (PageId, usize),
 ) -> Result<Halves> {
     let leaf = shape.level == 0;
-    // A leaf keeps the separator, its highest key; an inner node gives it
-    // up, its child becoming the right half's first.
+    // A leaf keeps the separator, its highest key. An inner node gives it
+    // up, and its child becomes the right half's first.
     let most = entries.len().checked_sub(if leaf { 2 } else { 1 }).ok_or_else(|| corrupt("a node too full has too few entries"))?;
-    // A run starts the right half at the entry added: in a leaf, the one
-    // before it is the separator; in an inner node it goes up.
+    // A run starts the right half at the entry added. In a leaf the one
+    // before it is the separator. In an inner node that one goes up.
     let at_run = run.and_then(|at| at.checked_sub(1)).filter(|&before| before <= most);
     let start = at_run.unwrap_or_else(|| balance(entries).min(most));
     let middle = fitting(shape, entries, (start, most), capacity);
@@ -60,9 +61,9 @@ pub(in crate::engine::tree) fn split(
     Ok(Halves { left, right, separator })
 }
 
-/// The separator of a split at entry `at`: its key, or of a leaf the
-/// shortest key parting it from the next, so the levels above hold short
-/// keys.
+/// The separator of a split at entry `at`. It is the entry's key, or for a
+/// leaf the shortest key parting it from the next, so the levels above
+/// hold short keys.
 fn separator(entries: &[(KeyRef<'_>, &[u8])], at: usize, leaf: bool) -> Vec<u8> {
     let last = entries.get(at).map(|(k, _)| k.to_vec()).unwrap_or_default();
     match (leaf, entries.get(at.saturating_add(1))) {
@@ -81,7 +82,7 @@ fn sizes(shape: &Shape<'_>, entries: &[(KeyRef<'_>, &[u8])], at: usize) -> (usiz
 }
 
 /// The split point nearest `start`, up to `most`, at which both halves fit
-/// `capacity`; `start` if none does.
+/// `capacity`, or `start` if none does.
 fn fitting(shape: &Shape<'_>, entries: &[(KeyRef<'_>, &[u8])], (start, most): (usize, usize), capacity: usize) -> usize {
     let fits = |at: usize| {
         let (left, right) = sizes(shape, entries, at);
@@ -95,10 +96,11 @@ fn fitting(shape: &Shape<'_>, entries: &[(KeyRef<'_>, &[u8])], (start, most): (u
 }
 
 /// \[DESIGN\] Suffix truncation (Bayer and Unterauer, "Prefix B-Trees",
-/// ACM TODS 2(1), 1977): the shortest key at or above `last` and below
-/// `first`, which is above it: a proper prefix of `first` one byte past
-/// their common prefix, if `first` is longer; `last` itself if it is a
-/// prefix of `first`, or no proper prefix of `first` lies between them.
+/// ACM TODS 2(1), 1977). It is the shortest key at or above `last` and
+/// below `first`, which is above `last`. That is the proper prefix of
+/// `first` one byte past their common prefix, if `first` is longer. It is
+/// `last` itself if `last` is a prefix of `first`, or if no proper prefix
+/// of `first` lies between them.
 pub(in crate::engine::tree) fn shortest_between<'k>(last: &'k [u8], first: &'k [u8]) -> &'k [u8] {
     let common = last.iter().zip(first).take_while(|(a, b)| a == b).count();
     if common == last.len() {

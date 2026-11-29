@@ -1,36 +1,18 @@
 //! The curve observers whose results are the types of §16 and §17
 //! through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.3.10, §7.3.13,
 //! §7.3.14, §7.4.7, §7.6.3, §7.6.6, §7.6.7, §7.7.4, §7.7.5, §7.8.3,
-//! §7.9.3]: reference locations and their axis vectors, control points,
+//! §7.9.3]. Reference locations and their axis vectors, control points,
 //! knots, angles and normals (RULES.md D124).
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
-
+use crate::common::made::calling_one as session;
 use crate::common::state;
-
-fn session() -> (Database, Session) {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE ONE (X INTEGER)").unwrap();
-    let a = db.session("A");
-    a.run("INSERT INTO ONE VALUES (1)").unwrap();
-    (db, a)
-}
-
-/// The one row `sql` selects, its values as text.
-fn one(a: &Session, sql: &str) -> String {
-    let query = format!("SELECT {sql} FROM ONE");
-    let mut c = a.open_cursor(&query).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    let row = c.fetch().unwrap_or_else(|e| panic!("{sql}: {e}")).unwrap_or_default();
-    row.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
-}
+use crate::common::texts::selected_one as one;
 
 const PLACED: &str = "REFERENCELOCATION AFFINEPLACEMENT (LOCATION (1 2), REFERENCEDIRECTIONS (VECTOR (0 1), VECTOR (-1 0)))";
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6.3, §7.8.3,
 /// §7.9.3, §17.3] ST_RefLocation of an elliptical curve, a clothoid and
-/// a spiral is an ST_AffinePlacement: its location, a point, and its
+/// a spiral is an ST_AffinePlacement, of its location, a point, and its
 /// reference directions, the curve's axis vectors; an empty curve gives
 /// NULL.
 #[test]

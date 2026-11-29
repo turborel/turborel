@@ -1,11 +1,11 @@
 //! \[DESIGN\] An outer join on keys whose right operand outgrows its work
-//! area, of which no order is asked (RULES.md D38): partitioned as
+//! area, of which no order is asked (RULES.md D38). It is partitioned as
 //! `spilled.rs` partitions it, each pair of partitions joined as
-//! `chunked.rs` joins it, a part of the right at a time; but its rows given
-//! as the left rows probe each part, not written to runs and merged back
+//! `chunked.rs` joins it, a part of the right at a time. But its rows are
+//! given as the left rows probe each part, not written to runs and merged back
 //! into the join's order, so a join of streams reads each of them once
 //! (`exec/batch/joined/outer.rs`). A part's right rows that matched none
-//! come once the left partition has probed it; the left rows of a null key
+//! come once the left partition has probed it. The left rows of a null key
 //! or barred by their own condition, and the right rows of a null key,
 //! last. The pairs come in the order of their partitions.
 
@@ -22,10 +22,10 @@ use crate::error::Result;
 use crate::spill::{Records, SpillRun};
 use crate::storage::Row;
 
-/// A left row's flag, in a run: it matched a right row of a part before
-/// (`chunked.rs`).
+/// A left row's flag, in a run, that it matched a right row of a part
+/// before (`chunked.rs`).
 const MATCHED: u8 = 1;
-/// A left row's flag, in a run: it matched none yet.
+/// A left row's flag, in a run, that it matched none yet.
 const UNMATCHED: u8 = 0;
 
 /// The outer join `spec` says of `left` with a right operand of which
@@ -40,14 +40,14 @@ pub(super) fn joined(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: Spe
     }
 }
 
-/// A pair of partitions to join: the right's, its bytes, and the left's,
+/// A pair of partitions to join, the right's, its bytes, and the left's,
 /// and how many times it was partitioned again.
 type Pending = (Box<dyn SpillRun>, usize, Box<dyn SpillRun>, usize);
 
 /// The rows given last, and whether the left had a row.
 type Last = (Vec<Records>, bool);
 
-/// Both operands partitioned: each pair to join; and the rows given last,
+/// Both operands partitioned, each pair to join, and the rows given last,
 /// the left's alone with nulls and the right's of a null key, after nulls
 /// if kept, and whether the left had a row.
 fn prepared(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: &Spec, work: &mut Work) -> Result<(Vec<Pending>, Last)> {
@@ -60,7 +60,7 @@ fn prepared(left: RowIter, (held, rest): (Vec<Row>, RowIter), spec: &Spec, work:
     Ok((pending, (vec![lonely_left.into_records()?, lonely_right], any_left)))
 }
 
-/// A pair being joined: what is left of its right partition, its left
+/// A pair being joined, what is left of its right partition, its left
 /// partition, the part held, the left rows of this part to read, of each
 /// whether it matched a part before, and the flags written for the next.
 struct Pair {
@@ -88,7 +88,7 @@ struct Streamed {
 
 impl Streamed {
     /// Takes up the next pair, partitioning it again if its right outgrows
-    /// the work area and the depth allows: whether one is left.
+    /// the work area and the depth allows, and returns whether one is left.
     fn take_up(&mut self) -> Result<bool> {
         let Some((right, bytes, probes, depth)) = self.pending.pop() else { return Ok(false) };
         if bytes > self.work.limit() && depth < self.work.depth() {
@@ -116,7 +116,7 @@ impl Streamed {
         Ok(Pair { right, probes, part, left, before, flags })
     }
 
-    /// The next step of the pair being joined: a left row probing its part,
+    /// The next step of the pair being joined, a left row probing its part,
     /// or, the left read, the part's unmatched right rows readied and the
     /// next part taken up, or the pair done.
     fn step(&mut self) -> Result<()> {

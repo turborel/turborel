@@ -1,5 +1,5 @@
 //! Translating positions between linear elements in SQL [ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §15.2.7, §15.2.8]: ST_TranslateToInst
+//! 13249-3:2016 (DIS, SC32 N2593) §15.2.7, §15.2.8]. ST_TranslateToInst
 //! and ST_TranslateToType, of the LRMs and registered columns of the
 //! §21 catalog.
 
@@ -8,7 +8,7 @@ use turborel::value::Value;
 
 use crate::common::{rows, state};
 
-/// Schema A: T of a road along (0 0) to (100 0) and a rail along (0 0)
+/// Schema A holds T of a road along (0 0) to (100 0) and a rail along (0 0)
 /// to (200 0), each a curve element of LRM 1, the rail of type "rail",
 /// in a registered column; LRM 1 defined, absolute, in metres.
 fn database() -> Database {
@@ -16,7 +16,7 @@ fn database() -> Database {
     db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (ID INTEGER, C ST_LRCURVE)").unwrap();
     let a = db.session("A");
-    a.run("CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'posts')").unwrap();
+    a.run("CALL ST_DEFINELRM('KM', 1, 'ACME', 7, 'LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUOM \"metre\"', 'posts')").unwrap();
     let curve = |id: i32, kind: &str, to: i32| {
         format!(
             "NEW ST_LRCurve({id}, 1, ST_LRMeasure(0), {kind}, CAST(NULL AS ST_STARTVALUE ARRAY[2]), \

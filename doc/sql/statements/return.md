@@ -29,8 +29,8 @@ function is of READS SQL DATA.
 
 ## RULES
 
-1. RETURN is the body of a function, or in one: not a statement of its
-   own, nor in the body of a procedure.
+1. RETURN is the body of a function, or in one. It is not a statement
+   of its own, nor in the body of a procedure.
 2. Its value's type is one the result type may store.
 
 ## PRIVILEGES

@@ -1,7 +1,7 @@
 //! The data types of SQL descriptor areas [ISO/IEC 9075:1992 §17.1,
-//! Tables 17-20]: a row of every type put into one and taken from it, each
-//! item's type described and valid; a plug-in's type (RULES.md D53); and
-//! what makes an item's type not valid.
+//! Tables 17-20]. A row of every type is put into one and taken from it,
+//! each item's type described and valid. The tests also cover a plug-in's
+//! type (RULES.md D53) and what makes an item's type not valid.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::Code;
@@ -19,11 +19,12 @@ fn field(s: &Session, n: i64, field: &str, target: &str, p: &mut Params) -> Stri
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.9 GR3, GR7, §17.1 SR2, SR3,
 /// Tables 18-20] a row of every standard type is put into an area DESCRIBE
-/// set, each item's type valid: a value cast to it, INDICATOR 0, DATA the
-/// value; DATA is got into targets of the item's type, a number's of its
-/// name and precision, a DECFLOAT's code 26 [ISO/IEC 9075-2:2023 §20.1
-/// Table 30], a fixed string's of its length, a varying one's of
-/// no shorter length, a datetime's and an interval's of its type.
+/// set, each item's type valid. Each is a value cast to it, INDICATOR 0 and
+/// DATA the value. DATA is got into targets of the item's type. A number's
+/// is of its name and precision, and a DECFLOAT's of code 26 [ISO/IEC
+/// 9075-2:2023 §20.1 Table 30]. A fixed string's is of its length, and a
+/// varying one's of no shorter length. A datetime's and an interval's are
+/// of its type.
 #[test]
 fn a_row_of_every_type_into_a_descriptor_17_9() {
     let db = setup();
@@ -128,8 +129,9 @@ fn a_plug_in_type_described_17_1() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.4 SR14-SR16, §6.2] an
 /// extended name's value is a character string of 128 octets at most
 /// (SQLCODE -103); a parameter written with a colon is embedded SQL's, not
-/// implemented (-900); one not declared breaks §7.3 SR3 (-103); a
-/// descriptor item is a name (-102).
+/// implemented (-900); one not declared breaks X3.135-1986 §7.3 SR3
+/// (-103); a descriptor item is a name (-102), and FETCH takes no GLOBAL
+/// (-102).
 #[test]
 fn names_and_parameters_of_dynamic_sql_5_4() {
     let db = setup();

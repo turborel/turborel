@@ -1,8 +1,8 @@
-//! Writing a row's versions (RULES.md D29, D79): a transaction's insert
-//! and its change over the newest version, checked against what another
-//! wrote, the large objects each names checked as its own and adopted;
-//! a write outside any transaction, committed at once; and the objects a
-//! transaction made, noted so undoing it frees them.
+//! Writing a row's versions (RULES.md D29, D79). A transaction's insert and
+//! its change over the newest version are checked against what another
+//! wrote, and the large objects each names are checked as its own and
+//! adopted. A write outside any transaction is committed at once. The
+//! objects a transaction made are noted so undoing it frees them.
 
 use std::sync::Mutex;
 
@@ -18,7 +18,8 @@ use crate::txn::{NO_TRANSACTION, Timestamp, TxId};
 
 impl RowTable {
     /// Inserts row `id` by `tx`, whose record `framed` holds behind the
-    /// room for its version's header (`version::frame`).
+    /// room for its version's header (`version::frame`). It answers false,
+    /// and inserts nothing, if the tree already holds the id.
     pub(in crate::engine::rows) fn insert_version(&self, tx: TxId, id: RowId, framed: &mut [u8]) -> Result<bool> {
         let maker = if tx == NO_TRANSACTION { Maker::Committed(0) } else { Maker::Open(tx) };
         let version = frame(framed, (maker, None))?;
@@ -41,13 +42,14 @@ impl RowTable {
     }
 
     /// Makes the record `framed` holds behind the room for its version's
-    /// header (`version::frame`) the new version of row `id` by `tx`, or with none,
-    /// deletes it: the version it replaced, for its zone. Outside any
-    /// transaction, the newest is replaced at once, committed, and what it
-    /// held freed, as recovery writes, and none is given back. A write that
-    /// finds the entry it read gone or changed is tried once
-    /// more: a freeze may have taken out the entry of a row frozen, the same
-    /// row then read from its group (`rows/frozen.rs`); else it conflicts.
+    /// header (`version::frame`) the new version of row `id` by `tx`, or
+    /// with none deletes the row. It answers the version it replaced, for
+    /// its zone. Outside any transaction the newest is replaced at once,
+    /// committed, and what it held is freed, as recovery writes, and none is
+    /// given back. A write that finds the entry it read gone or changed is
+    /// tried once more, because a freeze may have taken out the entry of a
+    /// frozen row, which is then read from its group (`rows/frozen.rs`).
+    /// Else it conflicts.
     pub(in crate::engine::rows) fn write_version(
         &self,
         tx: TxId,
@@ -64,8 +66,8 @@ impl RowTable {
         self.try_write(tx, id, framed, past)?.map(Some).ok_or_else(conflict)
     }
 
-    /// `write_version`'s work: the version it replaced, none if the entry
-    /// it read was gone or changed by then.
+    /// `write_version`'s work. It answers the version it replaced, or none
+    /// if the entry it read was gone or changed by then.
     fn try_write(&self, tx: TxId, id: RowId, framed: Option<&mut [u8]>, past: Past) -> Result<Option<Vec<u8>>> {
         let opened = self.open_of(tx)?;
         let open: &Mutex<Open> = &opened;
@@ -136,7 +138,7 @@ impl RowTable {
     /// # Errors
     ///
     /// SQLCODE -911 if another transaction changed the row, or committed a
-    /// change after `past`; -910 if the row is deleted.
+    /// change after `past`, and -910 if the row is deleted.
     fn older_of(&self, (tx, snapshot): (TxId, Timestamp), id: RowId, newest: &[u8], past: Past) -> Result<(Option<Lsn>, Option<Lsn>)> {
         let version = Version::parse(newest)?;
         match self.maker(&version) {
@@ -173,10 +175,10 @@ impl RowTable {
         }
     }
 
-    /// Row `id`'s newest version: its entry in the tree; else, if it is
-    /// frozen, a version holding its frozen values, to change it over, its
-    /// entry to be inserted (`rows/frozen.rs`), with the pages of its values
-    /// out of line; none if neither.
+    /// Row `id`'s newest version. That is its entry in the tree, or else, if
+    /// the row is frozen, a version holding its frozen values to change it
+    /// over, with the pages of its values out of line, and its entry still
+    /// to be inserted (`rows/frozen.rs`). It is none if neither.
     pub(super) fn newest_or_frozen(&self, id: RowId) -> Result<Option<Found>> {
         // Read into the buffer the thread's last write gave back, so an
         // update allocates none for it (RULES.md D874).
@@ -188,8 +190,8 @@ impl RowTable {
         Ok(self.frozen_version(id)?.map(|(version, pages)| (version, Err(pages))))
     }
 
-    /// Outside any transaction: replaces row `id`'s newest version with
-    /// `record`, committed, or removes it; frees the values it held. A
+    /// Outside any transaction, replaces row `id`'s newest version with
+    /// `record`, committed, or removes it, and frees the values it held. A
     /// frozen row keeps its deletion (`rows/frozen.rs`).
     fn write_latest(&self, id: RowId, record: Option<&[u8]>) -> Result<()> {
         let k = key(id);
@@ -224,7 +226,7 @@ impl RowTable {
     }
 
     /// Notes the segments `ids`, made by `tx`, as parts of a directory it
-    /// made: freed with it, never at its commit alone.
+    /// made. They are freed with it, never at its commit alone.
     pub(in crate::engine::rows) fn note_parts(&self, tx: TxId, ids: &[u64]) -> Result<()> {
         let open = self.open_of(tx)?;
         lock_builtin(&open).adopted.extend(ids.iter().copied());
@@ -232,7 +234,7 @@ impl RowTable {
     }
 
     /// Whether `tx` made every object of `ids`, and no version it wrote
-    /// names one yet: one a version names is that row's.
+    /// names one yet. One a version names is that row's.
     pub(in crate::engine::rows) fn made_by(&self, tx: TxId, ids: &[u64]) -> Result<bool> {
         let open = self.open_of(tx)?;
         let open = lock_builtin(&open);
@@ -240,7 +242,7 @@ impl RowTable {
     }
 }
 
-/// \[DESIGN\] The most bytes of a buffer a thread keeps between writes: a
+/// \[DESIGN\] The most bytes of a buffer a thread keeps between writes. A
 /// longer version's is let go, so a thread that once wrote a long row does
 /// not hold its bytes for good.
 const KEPT_BYTES: usize = 64 * 1024;
@@ -267,13 +269,13 @@ pub(super) fn give_back(buffer: Vec<u8>) {
     let _ = SPARE.try_with(|kept| *kept.borrow_mut() = buffer);
 }
 
-// Unit tests: a buffer given back is the next taken (RULES.md R-TEST-1).
+// Unit tests that a buffer given back is the next taken (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D874: the buffer a write gives back is
-    /// the one the thread's next write reads into, its room kept; one
+    /// Verifies: [DESIGN] RULES.md D874. The buffer a write gives back is
+    /// the one the thread's next write reads into, its room kept. One
     /// longer than a thread keeps is let go.
     #[test]
     fn a_buffer_given_back_is_the_next_taken() {

@@ -1,7 +1,7 @@
-//! Mutations of XML Schema Part 1, Structures: the schema component
+//! Mutations of XML Schema Part 1, Structures cover the schema component
 //! constraints a schema is checked against, the assessment of an
 //! element, and the type annotations validation gives and storage keeps;
-//! registered XML Schemas: their names, the documents they read, what
+//! registered XML Schemas, their names, the documents they read, what
 //! depends on them, the permanent ones and how their documents are
 //! logged; the XML types of XMLSCHEMA, XMLVALIDATE and IS VALID, and the
 //! typed values XQuery reads; and XQuery's validate expression (RULES.md
@@ -311,7 +311,7 @@ pub const XML_SCHEMA: [Mutation; 51] = [
     Mutation {
         name: "xquery-validate-in-scope-schema",
         package: Package::Core,
-        breaks: "XQuery's validate finds no registered XML Schema in scope",
+        breaks: "XQuery's validate takes a schema in scope of another namespace than the element's",
         file: "src/xquery/eval/validate.rs",
         original: "        self.module_context().schemas.iter().find(|s| s.namespace == namespace)",
         replacement: "        self.module_context().schemas.iter().find(|s| s.namespace != namespace)",
@@ -433,7 +433,7 @@ pub const XML_SCHEMA: [Mutation; 51] = [
         package: Package::Core,
         breaks: "a permanently registered XML Schema indicated has no components",
         file: "src/db/definitions/xml_schemas/according.rs",
-        original: "            (p.target_namespace.to_owned(), components(p.target_namespace).ok_or_else(not_read)?)",
+        original: "            (p.target_namespace.to_owned(), components(p.target_namespace)?.ok_or_else(not_read)?)",
         replacement: "            (p.target_namespace.to_owned(), return Err(not_read()))",
         integration: &[
             "xml_validate::who_may_validate_by_a_schema_11_6",

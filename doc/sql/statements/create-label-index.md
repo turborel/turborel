@@ -40,7 +40,7 @@ table's key columns.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The graph exists, and an alias written is that of one of its element
    tables of the kind written (GRF-0012).
 3. Each table indexed is a base table, and its user owns the table's
@@ -112,8 +112,8 @@ labelled CITY are found in the bitmaps of the labels, the travellers.
 
 ## STANDARD
 
-The property graph implementation standard has no such statement: it
-is an extension (RULES.md D149).
+The property graph implementation standard has no such statement, so
+it is an extension (RULES.md D149).
 
 ## SEE ALSO
 

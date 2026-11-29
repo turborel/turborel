@@ -1,9 +1,9 @@
 //! \[DESIGN\] An ORDER BY answered by a join's left operand's order, no
-//! sort planned (RULES.md D35, D31): an inner hash join, an index
+//! sort planned (RULES.md D35, D31). An inner hash join, an index
 //! nested-loop join, a LEFT outer join and a product each give their rows
-//! in their left operand's order, in memory, partitioned past the work
-//! area or moved to the spill area, read row by row or a batch at a time;
-//! so do a grouping and a DISTINCT over them.
+//! in their left operand's order. They do in memory, partitioned past the
+//! work area or moved to the spill area, read row by row or a batch at a
+//! time. So do a grouping and a DISTINCT over them.
 
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
@@ -12,8 +12,9 @@ use crate::common::{exec, rows};
 
 /// O, of the column store, its groups sorted by S (COLUMNSTORE.ORDER), so
 /// a scan of it gives S in order; R, of the row store, alike, with an
-/// index of S, so a range of S read through it does: 6000 rows each of K,
-/// a key; G, one of 7; S, a scramble of K, nearly as distinct; B. D, of
+/// index of S, so a range of S read through it does. Each holds 6000 rows
+/// of K, a key; G, one of 7; S, a scramble of K, nearly as distinct; and
+/// B, one of 1000, which the joins match to another row's K. D, of
 /// the row store, and DC, of the column store, two names for G = 1 and one
 /// each for 0, 2 to 5 and a null G.
 fn tables(db: &Database) -> Session {
@@ -44,11 +45,11 @@ fn tables(db: &Database) -> Session {
     a
 }
 
-/// Queries in order of `{t}.S`, their first column, `{t}` O or R: each
-/// reads S < 300 of it, in order, as the left operand of an inner hash
-/// join of a small right operand and of a large one of either store, of
-/// an index nested-loop join, of a LEFT outer join, of a product; grouped
-/// by it over a join or a scan; DISTINCT over a join or a scan.
+/// Queries in order of `{t}.S`, their first column, `{t}` O or R. Each
+/// reads S < 300 of it, in order. It is the left operand of an inner hash
+/// join of a small right operand and of a large one of either store, of an
+/// index nested-loop join, of a LEFT outer join, or of a product. Or it is
+/// grouped by it, or DISTINCT, over a join or a scan.
 const ORDERED: [&str; 12] = [
     "SELECT {t}.S, D.NAME FROM {t}, D WHERE {t}.G = D.G AND {t}.S < 300 ORDER BY {t}.S",
     "SELECT {t}.S, Y.K FROM {t}, R Y WHERE {t}.K = Y.B AND {t}.S < 300 ORDER BY {t}.S",
@@ -75,18 +76,18 @@ fn firsts(s: &Session, sql: &str) -> Vec<i64> {
     rows(s, sql).unwrap().iter().map(|r| r.split(',').next().unwrap_or_default().parse::<i64>().unwrap()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D31, D38 [X3.135-1986 §8.3 GR3b]: an
+/// Verifies: [DESIGN] RULES.md D35, D31, D38 [X3.135-1986 §8.3 GR3b]. An
 /// ORDER BY of a join's left operand's column, that operand read in its
 /// order (a column store table's ordered scan, a row store table's index),
-/// is planned with no sort, and its rows come in that order: of an inner
-/// hash join, its right operand held or partitioned past the work area,
-/// its larger right operand not swapped for the left; of an index
-/// nested-loop join; of a LEFT outer join, its right operand held or moved
-/// to the spill area; of a product; grouped or DISTINCT over a join or a
-/// scan; each read row by row (EXECUTOR.BATCHES OFF) and by batches, and
-/// alike of either table.
+/// is planned with no sort, and its rows come in that order. This holds of
+/// an inner hash join, its right operand held or partitioned past the work
+/// area, its larger right operand not swapped for the left. It holds of an
+/// index nested-loop join, and of a LEFT outer join, its right operand
+/// held or moved to the spill area. It holds of a product, and grouped or
+/// DISTINCT over a join or a scan. Each is read row by row
+/// (EXECUTOR.BATCHES OFF) and by batches, and alike of either table.
 ///
-/// Regression test (R-TEST-7): a grouping or a DISTINCT read by batches
+/// Regression test (R-TEST-7). A grouping or a DISTINCT read by batches
 /// read a column store table's ordered scan, alone or as a join's left
 /// operand, by batches out of its order, so its groups came unsorted
 /// though no sort was planned.

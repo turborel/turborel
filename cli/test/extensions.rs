@@ -1,8 +1,9 @@
 //! Tests of `turborel extension`, the package manager of extensions
-//! (design document §13, RULES.md D260 to D268): packages packed from
-//! projects, signed, given as files, and installed, resolved, locked and
-//! removed in plug-in directories of their own; there is no registry.
+//! (RULES.md D171, D173, D260 to D268). Packages are packed from projects,
+//! signed and given as files. They are installed, resolved, locked and
+//! removed in plug-in directories of their own. There is no registry.
 
+mod installed;
 mod starter;
 
 use std::path::{Path, PathBuf};
@@ -14,8 +15,8 @@ use turborel_client::packages::SigningKey;
 
 use crate::common::Scratch;
 
-/// Runs `args` with paths taken from `cwd`: what it wrote, or why it
-/// failed.
+/// Runs `args` with paths taken from `cwd`. It gives what it wrote, or why
+/// it failed.
 fn ext_in(cwd: &Path, args: &[&str]) -> Result<String, String> {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let mut inv = parse(&args, &|_| None).unwrap().unwrap();
@@ -37,7 +38,8 @@ fn source(root: &Path, name: &str, version: &str, extra: &str) -> PathBuf {
     dir
 }
 
-/// A signing key, written to `root/<name>.key`: its file and public key.
+/// A signing key, written to `root/<name>.key`. It gives its file and
+/// public key.
 fn key(root: &Path, name: &str) -> (PathBuf, String) {
     let key = SigningKey::generate().unwrap();
     let file = root.join(format!("{name}.key"));
@@ -64,7 +66,7 @@ impl Fixture {
         Fixture { scratch, plugins, files, options }
     }
 
-    /// Packs a package into the files' directory: its file.
+    /// Packs a package into the files' directory, and gives its file.
     fn pack(&self, name: &str, version: &str, extra: &str) -> String {
         let src = source(&self.scratch.dir, name, version, extra);
         let out = self.files.join(format!("{}-{version}.tbx", name.to_ascii_lowercase()));
@@ -79,14 +81,13 @@ impl Fixture {
     }
 }
 
-/// Verifies: [EXTENSION] design document §13.1, §13.4, RULES.md D264:
-/// keygen writes a key, never over a file; pack builds a package of a
-/// project signed by it; installed from its file with
-/// PLUGINS.REQUIRE_SIGNED ON and the key trusted, it is unpacked into
-/// `<directory>/<name>/<version>/`, verifies, and is locked as installed
-/// by name; a file changed after fails verify (38T07); an unsigned
-/// package, or one signed by a key not trusted, is refused (38T08); a
-/// package file tampered with is refused (38T07).
+/// Verifies: [EXTENSION] RULES.md D173, D264. Keygen writes a key, never
+/// over a file. Pack builds a package of a project signed by it. Installed
+/// from its file with PLUGINS.REQUIRE_SIGNED ON and the key trusted, it is
+/// unpacked into `<directory>/<name>/<version>/`, verifies, and is locked
+/// as installed by name. A file changed after fails verify (38T07). An
+/// unsigned package, or one signed by a key not trusted, is refused
+/// (38T08). A package file tampered with is refused (38T07).
 #[test]
 fn a_signed_package_is_packed_installed_and_verified() {
     let f = Fixture::new("pack");
@@ -133,14 +134,13 @@ fn a_signed_package_is_packed_installed_and_verified() {
     assert!(on(&["verify"], &strict).unwrap_err().contains("is not what it was when installed"));
 }
 
-/// Verifies: [EXTENSION] design document §13.2, RULES.md D261: install
-/// resolves among the files given, a directory of them, and the packages
-/// installed. A file another given requires is a dependency, the newest
-/// version in range chosen, and a file nothing chosen needs passed over;
-/// why tells which package pulled a dependency in; a newer file of a
-/// package asked for by name moves it on, from what is installed, and
-/// leaves its old dependency to autoremove; remove refuses a package
-/// another requires, naming it.
+/// Verifies: [EXTENSION] RULES.md D171, D261. Install resolves among the
+/// files given, a directory of them, and the packages installed. A file
+/// another given requires is a dependency, and the newest version in range
+/// is chosen. A file nothing chosen needs is passed over. `why` tells which
+/// package pulled a dependency in. A newer file of a package asked for by
+/// name moves it on, from what is installed, and leaves its old dependency
+/// to autoremove. Remove refuses a package another requires, naming it.
 #[test]
 fn install_resolves_among_the_files_given_and_installed() {
     let f = Fixture::new("resolve");
@@ -168,12 +168,12 @@ fn install_resolves_among_the_files_given_and_installed() {
     assert!(f.on(&["remove", "demo"]).unwrap().contains("removed DEMO 2.0.0"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D261: a requirement neither the files
+/// Verifies: [EXTENSION] RULES.md D261. A requirement neither the files
 /// given nor the packages installed meet is refused with SQLSTATE 38T09,
-/// naming it and the package file to add; once that file is given too,
-/// or installed before, the package installs; files that require each
-/// other in a cycle are refused naming it; two files of one version with
-/// other contents, and a directory of no package file, are refused.
+/// naming it and the package file to add. Once that file is given too, or
+/// installed before, the package installs. Files that require each other
+/// in a cycle are refused naming it. Two files of one version with other
+/// contents, and a directory of no package file, are refused.
 #[test]
 fn what_is_missing_is_refused_naming_the_file_to_add() {
     let f = Fixture::new("missing");
@@ -196,13 +196,12 @@ fn what_is_missing_is_refused_naming_the_file_to_add() {
     assert!(cycle.on(&["install"]).unwrap_err().contains("name the package files"));
 }
 
-/// Verifies: [EXTENSION] design document §13.6, RULES.md D262, D267: the
-/// lock exported carries each package's digest and license; install
-/// --lock on another server installs exactly what it names from the
-/// files given and keeps it as that server's lock, and keeps what is
-/// installed already; a file of a locked version whose digest differs is
-/// refused (38T07), and a locked package neither installed nor given is
-/// refused naming it (38T09).
+/// Verifies: [EXTENSION] RULES.md D262, D267. The lock exported carries
+/// each package's digest and license. Install --lock on another server
+/// installs exactly what it names from the files given. It keeps that as
+/// the server's lock, and keeps what is installed already. A file of a
+/// locked version whose digest differs is refused (38T07). A locked
+/// package neither installed nor given is refused naming it (38T09).
 #[test]
 fn the_lock_reproduces_a_set_from_files() {
     let f = Fixture::new("lock");
@@ -232,7 +231,7 @@ fn the_lock_reproduces_a_set_from_files() {
     assert!(third_on(&["install", "--lock", "exported.lock", &files]).unwrap_err().contains("another digest than the lock's"));
 }
 
-/// Verifies: [EXTENSION] design document §13.5: the command line of
+/// Verifies: [EXTENSION] RULES.md D260. The command line of
 /// `turborel extension` takes its verbs, options and settings, from
 /// --set before the environment, and refuses what it does not know, the
 /// registry's settings and commands among them.

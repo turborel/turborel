@@ -24,7 +24,7 @@ CREATE TRANSFORM: define transform groups of a user-defined type
 A transform group names a function that takes a value of a user-defined
 type FROM SQL, to a predefined type, and one that makes a value of the
 type TO SQL from one. A host language or an external routine would
-exchange the type's values through them. turborel has neither, so its
+exchange the type's values through them. Turborel has neither, so its
 values cross to a client whole, and the groups are kept, described and
 chosen by SET TRANSFORM GROUP for the programs that read them.
 

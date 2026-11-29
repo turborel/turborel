@@ -4,14 +4,14 @@
 //! neighbour as its range goes there.
 //!
 //! A table's rows take new ids at the right edge of its tree, so a row
-//! deleted and inserted again leaves the leaf it was in for good. Taking
-//! out only the leaves deletes empty leaves the rest sparse for ever, the
-//! tree's live entries spread over ever more pages. So a delete that
-//! leaves its leaf at most half of `MERGED` of a page full tries to merge
-//! it: if its entries and its right neighbour's fit in `MERGED` of a
-//! page, they all go to the right neighbour, and the leaf is taken out as
-//! an emptied one is (`reclaim.rs`), its range given to the neighbour
-//! that now holds its keys.
+//! deleted and inserted again never returns to its leaf. If only emptied
+//! leaves were taken out, the rest would stay sparse for good, and the
+//! live entries would spread over ever more pages. So a delete that leaves
+//! its leaf at most half of `MERGED` of a page full tries to merge it. If
+//! its entries and its right neighbour's fit in `MERGED` of a page, they
+//! all go to the right neighbour. The leaf is then taken out as an emptied
+//! one is (`reclaim.rs`), and its range goes to the neighbour that now
+//! holds its keys.
 //!
 //! Keys move only right, as in a split. The right neighbour is written
 //! with both leaves' entries before the leaf is marked deleted, under the
@@ -32,8 +32,8 @@ use super::node::{self, HEADER, Node};
 use crate::error::Result;
 
 /// \[DESIGN\] The most of its page a leaf merged into its right neighbour
-/// may fill with the entries of both, as a fraction (RULES.md D814): three
-/// quarters, derived from the node layout. The longest entry takes a
+/// may fill with the entries of both, as a fraction (RULES.md D814). It is
+/// three quarters, derived from the node layout. The longest entry takes a
 /// quarter of a page less two headers (`BLinkTree::max_entry`), so a leaf
 /// merged to three quarters takes any entry next without splitting. A
 /// larger share may leave it to split again at the next insert, and a
@@ -42,25 +42,25 @@ pub(super) const MERGED: (usize, usize) = (3, 4);
 
 /// What a merge of a leaf into its right neighbour makes of the neighbour.
 pub(super) enum Merging {
-    /// Nothing: the leaf is empty, so the neighbour takes only its range.
+    /// Nothing, as the leaf is empty, so the neighbour takes only its range.
     Range,
     /// This content, the entries of both, the neighbour's shape kept.
     Content(Vec<u8>),
-    /// Nothing: the entries of both fill more than `MERGED` of a page.
+    /// Nothing, as the entries of both fill more than `MERGED` of a page.
     Full,
 }
 
 impl BLinkTree {
     /// Whether leaf `node`, after a delete, is sparse enough to try to
-    /// merge into its right neighbour: empty, or at most half of `MERGED`
-    /// of a page full.
+    /// merge into its right neighbour. It is if it is empty, or at most half
+    /// of `MERGED` of a page full.
     pub(super) fn underfull(&self, node: &Node<'_>) -> bool {
         node.len() == 0 || node.live().saturating_mul(2).saturating_mul(MERGED.1) <= self.capacity.saturating_mul(MERGED.0)
     }
 
     /// Whether the entries of `leaf` and `right` may fit in `MERGED` of a
     /// page, by the bytes they take less one header and the leaf's high
-    /// key, without building them: a merge that cannot is not tried.
+    /// key, without building them. A merge that cannot fit is not tried.
     pub(super) fn may_merge(&self, leaf: &Node<'_>, right: &Node<'_>) -> bool {
         let spare = HEADER.saturating_add(leaf.high.map_or(0, <[u8]>::len));
         let least = leaf.live().saturating_add(right.live()).saturating_sub(spare);

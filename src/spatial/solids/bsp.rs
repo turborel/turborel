@@ -1,8 +1,8 @@
 //! \[DESIGN\] Binary space partitions of solids, for point membership
 //! (Thibault and Naylor, "Set Operations on Polyhedra Using Binary Space
 //! Partitioning Trees", 1987). A solid's boundary faces, convex and facing
-//! out, are split by the planes of each other: a piece falling off a
-//! node's front is outside the solid, off its back inside. A piece lying
+//! out, are split by the planes of each other. A piece falling off a
+//! node's front is outside the solid, and one off its back is inside. A piece lying
 //! in a node's plane is classified in both subtrees; where they differ it
 //! is on the boundary, and the subtree saying outside tells which way the
 //! boundary faces. Trees are built and walked with explicit stacks, so no
@@ -27,7 +27,7 @@ pub enum Label {
     OnOpposite,
 }
 
-/// A node: its plane, and its subtrees, None a leaf.
+/// A node's plane and its subtrees, None for a leaf.
 #[derive(Debug)]
 struct Node {
     plane: Rc<Plane>,
@@ -41,7 +41,7 @@ pub struct Tree {
     nodes: Vec<Node>,
 }
 
-/// A slot a subtree is to fill: the root, or a node's front or back.
+/// A slot a subtree is to fill, the root or a node's front or back.
 #[derive(Clone, Copy)]
 enum Slot {
     Root,
@@ -109,7 +109,7 @@ impl Tree {
         out
     }
 
-    /// One step of classifying: down one node, or out of a leaf.
+    /// One step of classifying, down one node or out of a leaf.
     fn step<T: Piece>(&self, task: Task<T>, work: &mut Vec<Task<T>>, out: &mut Vec<(T, Label)>) {
         let Some(node) = task.at.and_then(|at| self.nodes.get(at)) else {
             return Self::settle(task, work, out);
@@ -133,8 +133,9 @@ impl Tree {
         }
     }
 
-    /// A piece out of a leaf of label `task.leaf`: done, or on to the back
-    /// subtree of the node it lay in, or combined with that node's front.
+    /// A piece out of a leaf of label `task.leaf`. It is done, or goes on
+    /// to the back subtree of the node it lay in, or is combined with that
+    /// node's front.
     fn settle<T: Piece>(mut task: Task<T>, work: &mut Vec<Task<T>>, out: &mut Vec<(T, Label)>) {
         let mut label = task.leaf;
         while let Some(frame) = task.frames.pop() {
@@ -152,7 +153,7 @@ impl Tree {
     }
 }
 
-/// A node a piece lay in: classified in the front subtree, then the back.
+/// A node a piece lay in, classified in the front subtree, then the back.
 #[derive(Clone, Copy)]
 struct Frame {
     back: Option<usize>,
@@ -160,8 +161,8 @@ struct Frame {
     front_label: Option<Label>,
 }
 
-/// A piece on its way down: the node it is at, None at a leaf of label
-/// `leaf`, and the nodes it lay in.
+/// A piece on its way down, with the node it is at (None at a leaf of
+/// label `leaf`) and the nodes it lay in.
 struct Task<T> {
     piece: T,
     at: Option<usize>,

@@ -48,7 +48,7 @@ fn ring_on_the_boundary_outside() {
     assert!(!contains(&SQUARE, &SQUARE));
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §5.1.9] a one-point polyline touches
+/// Verifies: [ISO/IEC 13249-3:2016 §5.1.8] a one-point polyline touches
 /// a segment through it and a one-point polyline at its position, and
 /// meets nothing apart from it.
 #[test]

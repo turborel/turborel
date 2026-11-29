@@ -41,6 +41,7 @@ pub const SOURCE_DIRS: &[&str] = &[
     CLIENT_DIR,
     SERVER_DIR,
     "server/test",
+    "server/examples",
     PROGRAM_DIR,
     "turboreld/test",
     CLI_DIR,
@@ -50,25 +51,31 @@ pub const SOURCE_DIRS: &[&str] = &[
     REPLICATION_DIR,
     "replication/test",
     SIMD_DIR,
+    "simd/examples",
     JEMALLOC_DIR,
     "support/src",
     "xtask/src",
 ];
+/// Rust files, relative to the workspace root, that lie in no source
+/// directory.
+pub const SOURCE_FILES: &[&str] = &["jemalloc/build.rs"];
 
 /// The extension of a Rust source file.
 pub const RUST_EXTENSION: &str = "rs";
 /// Deepest directory nesting searched below a source directory (R-CF-6). The
-/// project's deepest is 4 (`src/exec/batch/expr/ints/`); past this, the walk
-/// fails rather than recursing without bound.
+/// project's deepest is 6 (`src/db/routines/program/compiled/change/read/`).
+/// Past this, the walk fails rather than recursing without bound.
 const MAX_DIR_DEPTH: usize = 8;
 
-/// Every `.rs` file under `SOURCE_DIRS`, as sorted `/`-separated paths
-/// relative to `root`, so results are the same on every platform.
+/// Every `.rs` file under `SOURCE_DIRS`, and each of `SOURCE_FILES` that
+/// is there, as sorted `/`-separated paths relative to `root`, so results
+/// are the same on every platform.
 pub fn rust_files(root: &Path) -> Result<Vec<String>> {
     let mut files = Vec::new();
     for dir in SOURCE_DIRS {
         collect(root, &root.join(dir), 0, &mut files)?;
     }
+    files.extend(SOURCE_FILES.iter().filter(|f| root.join(f).is_file()).map(|f| (*f).to_owned()));
     files.sort();
     Ok(files)
 }
@@ -100,8 +107,8 @@ fn collect(root: &Path, dir: &Path, depth: usize, files: &mut Vec<String>) -> Re
 }
 
 /// Adds the files of `extension` under `dir`, `depth` levels below where
-/// the walk began. Symbolic links are not followed: a link to a parent would
-/// list files twice, and a loop of links would never end.
+/// the walk began. Symbolic links are not followed, because a link to a
+/// parent would list files twice, and a loop of links would never end.
 fn collect_with(root: &Path, (dir, depth): (&Path, usize), extension: &str, files: &mut Vec<String>) -> Result<()> {
     if !dir.is_dir() {
         return Ok(());
@@ -132,4 +139,25 @@ fn relative(root: &Path, path: &Path) -> String {
 /// The contents of `file`, relative to `root`.
 pub fn read(root: &Path, file: &str) -> Result<String> {
     fs::read_to_string(root.join(file)).map_err(|e| Error::new(format!("cannot read {file}: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [TOOL] R-SIZE-2, R-SAFE-5 the Rust files of the examples
+    /// of the server and of the kernels, and the allocator's build script,
+    /// are among the project's sources, so the checks read them.
+    #[test]
+    fn examples_and_build_scripts_are_sources() {
+        let root = std::env::temp_dir().join(format!("xtask-files-{}", std::process::id()));
+        for file in ["server/examples/oltp/main.rs", "simd/examples/kernels.rs", "jemalloc/build.rs", "jemalloc/vendor/x.c"] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+        }
+        let found = rust_files(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, ["jemalloc/build.rs", "server/examples/oltp/main.rs", "simd/examples/kernels.rs"]);
+    }
 }

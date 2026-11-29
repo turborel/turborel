@@ -1,7 +1,7 @@
 //! The mutations of CHECK conditions calling registered functions
-//! (RULES.md R-TEST-9, D74, D133): a call not deterministic taken in a
-//! constraint or a generation expression, and ALTER TABLE taking a call
-//! its session's SQL.FUNCTION_CALLS refuses.
+//! (RULES.md R-TEST-9, D74, D133) cover a call not deterministic taken
+//! in a constraint or a generation expression, and ALTER TABLE taking a
+//! call its session's SQL.FUNCTION_CALLS refuses.
 
 use super::{Mutation, Package};
 

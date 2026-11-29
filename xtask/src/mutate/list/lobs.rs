@@ -1,13 +1,12 @@
-//! The mutations of large objects (RULES.md R-TEST-9, D79): a chunk cut
-//! within a character; equality of values of many chunks not read; a
-//! large object ordered; the objects collection, an undo and a commit
-//! free, and those the recovery sweep keeps; a value too long stored; a
-//! piece not UTF-8 taken, an Append's octets not checked as they come, a
-//! refused Append forgotten; a locator kept past its transaction, a held one
-//! not copied, the snapshot of a READ COMMITTED one not pinned; the
-//! server's transaction ended though it sent a locator, and its inline
-//! threshold reversed; LISTAGG and a collated LIKE of a character large
-//! object.
+//! The mutations of large objects (RULES.md R-TEST-9, D79) cover a chunk cut
+//! within a character; equality of values of many chunks not read; a large
+//! object ordered; the objects collection, an undo and a commit free, and
+//! those the recovery sweep keeps; a value too long stored; a piece not
+//! UTF-8 taken, an Append's octets not checked as they come, a refused
+//! Append forgotten; a locator kept past its transaction, a held one not
+//! copied, the snapshot of a READ COMMITTED one not pinned; the server's
+//! transaction ended though it sent a locator, and its inline threshold
+//! reversed; LISTAGG and a collated LIKE of a character large object.
 
 use super::{Mutation, Package};
 

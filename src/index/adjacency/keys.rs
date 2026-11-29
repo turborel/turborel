@@ -1,7 +1,7 @@
 //! \[DESIGN\] The keys of an adjacency index's tree (RULES.md D34), tagged
 //! by their first byte, each endpoint's values encoded as an index key is
 //! (`engine/key.rs`), so equal vertices have equal bytes and no vertex's
-//! bytes begin another's:
+//! bytes begin another's. The tree holds three kinds of key.
 //!
 //! ```text
 //! F source destination row included     forward: the versions holding it
@@ -9,8 +9,8 @@
 //! R destination source row included     reverse: the versions holding it
 //! ```
 //!
-//! An entry's value counts the versions of its row holding it (D29):
-//! empty for one, else four bytes. A degree counts the entries under the
+//! An entry's value counts the versions of its row holding it (D29). It is
+//! empty for one, and four bytes otherwise. A degree counts the entries under the
 //! vertex, eight bytes. A vertex's entries are adjacent, ordered by the
 //! other endpoint, then the row, so versions of one edge differing only in
 //! an included property are adjacent too, and one step is made of them.
@@ -21,6 +21,7 @@ use crate::engine::key::{anchor, decode_front, encode_key};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::adjacency::Direction;
 use crate::index::Key;
+use crate::index::key::after;
 use crate::storage::RowId;
 use crate::value::{DataType, Value};
 
@@ -128,8 +129,8 @@ pub fn degree_key(direction: Direction, vertex: &[u8]) -> Vec<u8> {
     key
 }
 
-/// \[DESIGN\] A load's record of an entry's place in its vertex's degree:
-/// the degree's key, then the entry's other end, row and included
+/// \[DESIGN\] A load's record of an entry's place in its vertex's degree. It
+/// is the degree's key, then the entry's other end, row and included
 /// columns, so the records of one vertex sort together, and those of the
 /// versions of one entry are alike (`load.rs`).
 pub fn degree_record(direction: Direction, (vertex, other): (&[u8], &[u8]), row: RowId, included: &[u8]) -> Vec<u8> {
@@ -156,28 +157,18 @@ pub fn degree_prefix<'a>(record: &'a [u8], layout: &Layout) -> Result<&'a [u8]> 
     record.get(..vertex.len().saturating_add(2)).ok_or_else(corrupt)
 }
 
-/// The bounds of the keys beginning with `prefix`: from it, to the least
-/// key after every key it begins.
+/// The bounds of the keys beginning with `prefix`, from it to the least key
+/// after every key it begins.
 pub fn within(prefix: &[u8]) -> (Bound<Vec<u8>>, Bound<Vec<u8>>) {
-    let upper = match prefix.iter().rposition(|&b| b < u8::MAX) {
-        Some(at) => {
-            let mut next = prefix.get(..=at).unwrap_or_default().to_vec();
-            if let Some(last) = next.last_mut() {
-                *last = last.saturating_add(1);
-            }
-            Bound::Excluded(next)
-        }
-        None => Bound::Unbounded,
-    };
-    (Bound::Included(prefix.to_vec()), upper)
+    (Bound::Included(prefix.to_vec()), after(prefix))
 }
 
 /// The bytes of `values`, of columns of `types`, as a prefix of keys, and
-/// whether the keys it finds are to be checked: each value placed by its
-/// anchor (`engine/key.rs`), the keys checked if one is not the value's
-/// own, and the prefix ended before a value of another kind, which every
-/// key is checked against. None of a null, which no key equals
-/// [X3.135-1986 §5.11 GR2].
+/// whether the keys it finds are to be checked. Each value is placed by its
+/// anchor (`engine/key.rs`), and the keys are checked if an anchor is not
+/// the value's own. The prefix ends before a value of another kind, and
+/// every key is checked against that value. A null gives none, because no
+/// key equals it [X3.135-1986 §5.11 GR2].
 pub fn anchored(values: &[Value], types: &[DataType]) -> Option<(Vec<u8>, bool)> {
     if values.iter().any(Value::is_null) {
         return None;
@@ -191,8 +182,8 @@ pub fn anchored(values: &[Value], types: &[DataType]) -> Option<(Vec<u8>, bool)>
     Some((prefix, checked))
 }
 
-/// An entry's key read back: of its direction, the vertex followed from,
-/// the one reached, the row, and the included columns, each in bytes.
+/// An entry's key read back. It holds its direction, the vertex followed
+/// from, the one reached, the row, and the included columns, each in bytes.
 pub struct Parsed<'a> {
     /// The direction it is followed in.
     pub direction: Direction,
@@ -263,7 +254,7 @@ pub fn decode_all(bytes: &[u8], types: &[DataType]) -> Result<Vec<Value>> {
     if rest.is_empty() { Ok(values) } else { Err(corrupt()) }
 }
 
-/// The versions an entry's value counts: empty for one.
+/// The versions an entry's value counts. An empty value counts one.
 ///
 /// # Errors
 ///

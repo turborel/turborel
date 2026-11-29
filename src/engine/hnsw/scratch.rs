@@ -1,7 +1,7 @@
-//! \[DESIGN\] A search's reusable state: a generation-stamped visited set,
-//! the bounded heaps of candidates and results, and buffers for decoded
-//! vectors. A search takes one from its index's pool and gives it back,
-//! so no hop and no query after the first allocates.
+//! \[DESIGN\] A search's reusable state. It holds a generation-stamped
+//! visited set, the bounded heaps of candidates and results, and buffers
+//! for decoded vectors. A search takes one from its index's pool and gives
+//! it back, so no hop allocates, and no k-NN query after the first.
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
@@ -10,8 +10,9 @@ use std::sync::Mutex;
 use super::view::Hop;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The scratch sets a pool keeps: one a thread searching at
-/// once, near enough; past them, one made for a search is dropped after.
+/// \[DESIGN\] The scratch sets a pool keeps, near enough one for each
+/// thread searching at once. Past them, one made for a search is dropped
+/// after it.
 const POOLED: usize = 64;
 
 /// A node and its distance from what is searched for. Ordered by
@@ -44,8 +45,9 @@ impl PartialEq for Scored {
 
 impl Eq for Scored {}
 
-/// The ids seen in this search: a mark per id, the search's generation in
-/// each it saw, so starting a search clears it by counting, not writing.
+/// The ids seen in this search. There is a mark per id, and the search's
+/// generation is in each it saw. So starting a search clears it by
+/// counting, not by writing.
 #[derive(Debug, Default)]
 pub struct Visited {
     marks: Vec<u32>,
@@ -60,16 +62,16 @@ impl Visited {
         }
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
-            // The generation wrapped: marks of 2^32 searches ago would
+            // The generation wrapped, so marks of 2^32 searches ago would
             // read as this one's.
             self.marks.fill(0);
             self.generation = 1;
         }
     }
 
-    /// Marks `id`, and whether it was not marked yet in this search. An
-    /// id past those begun with, as of a node appended since, grows the
-    /// marks: a search reading the graph a hop at a time sees it too.
+    /// Marks `id`, and gives whether it was not marked yet in this search.
+    /// An id past those begun with, as of a node appended since, grows the
+    /// marks. A search reading the graph a hop at a time sees that node too.
     #[inline]
     pub fn first(&mut self, id: u32) -> bool {
         let generation = self.generation;
@@ -87,8 +89,8 @@ impl Visited {
     }
 }
 
-/// A list an insertion plans: its layer, its ids, and how many of them
-/// the heuristic kept, if known.
+/// A list an insertion plans. It is the layer, the ids, and how many of
+/// them the heuristic kept, if known.
 pub type Planned = (u8, Vec<u32>, Option<usize>);
 
 /// One search's state.
@@ -112,8 +114,6 @@ pub struct Scratch {
     pub entries: Vec<Scored>,
     /// A decoded vector.
     pub a: Vec<f32>,
-    /// Another decoded vector.
-    pub b: Vec<f32>,
     /// Ids being changed, as a node's neighbours.
     pub ids: Vec<u32>,
     /// Ids of a list being written.
@@ -137,31 +137,15 @@ pub struct Scratch {
     /// How many of `chosen` the last selection kept, the rest set aside,
     /// if known.
     pub known: Option<usize>,
-    /// An insertion's planned lists: each layer's chosen ids, top first,
-    /// and how many of them the heuristic kept.
+    /// An insertion's planned lists. Each is a layer's chosen ids, top
+    /// first, and how many of them the heuristic kept.
     pub plan: Vec<Planned>,
-    /// Back edges that found their list full: node and layer.
+    /// Back edges that found their list full, by node and layer.
     pub over: Vec<(u32, u8)>,
     /// A direct read's buffer.
     pub owned: Vec<f32>,
     /// A shared read's copies.
     pub hop: Hop,
-}
-
-impl Scratch {
-    /// Readies it for vectors of `dims` and ids below `n`.
-    pub fn begin(&mut self, dims: usize, n: usize) {
-        self.visited.begin(n);
-        self.candidates.clear();
-        self.results.clear();
-        self.chosen.clear();
-        self.pruned.clear();
-        self.kept.clear();
-        self.entries.clear();
-        self.a.resize(dims, 0.0);
-        self.b.resize(dims, 0.0);
-        self.base.resize(dims, 0.0);
-    }
 }
 
 /// Scratch sets given back, for the next searches.
@@ -190,8 +174,8 @@ impl Pool {
     }
 }
 
-/// Keeps `scored` among the `k` nearest of `results`, a max-heap: the
-/// farthest let go once there are more than `k`.
+/// Keeps `scored` among the `k` nearest of `results`, a max-heap. The
+/// farthest is let go once there are more than `k`.
 #[inline]
 pub fn keep(results: &mut BinaryHeap<Scored>, scored: Scored, k: usize) {
     if results.len() < k {

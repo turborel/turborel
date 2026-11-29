@@ -1,12 +1,12 @@
 //! The table XQuery's functions on strings read,
 //! `src/xquery/library/unicode13.bin`, made from Unicode 13.0's
 //! `UnicodeData.txt`, `CompositionExclusions.txt` and `SpecialCasing.txt`
-//! (RULES.md D3, D106): each character's canonical combining class, its
-//! full canonical and full compatibility decompositions, its full upper
-//! and lower case, and the primary composites \[UAX #15 §1.3\].
+//! (RULES.md D3, D106). It holds each character's canonical combining
+//! class, its full canonical and full compatibility decompositions, its
+//! full upper and lower case, and the primary composites \[UAX #15 §1.3\].
 //!
-//! The layout is the one `src/xquery/library/unicode.rs` reads: a magic,
-//! the count of each section's records, then the sections. Classes are
+//! The layout is the one `src/xquery/library/unicode.rs` reads. It is a
+//! magic, the count of each section's records, then the sections. Classes are
 //! pairs of a code point and its class. A mapping is records of a code
 //! point and its parts' count and place, then the parts. Composites are a
 //! first and second code point and the one they compose to. Each section
@@ -37,7 +37,7 @@ const SPECIAL_CASING: &str = "SpecialCasing.txt";
 const CLASS_FIELD: usize = 3;
 const DECOMPOSITION_FIELD: usize = 5;
 
-/// What `UnicodeData.txt` says of decomposition: each character's class
+/// What `UnicodeData.txt` says of decomposition, each character's class
 /// if not 0, and its one-level mapping, whether of compatibility.
 #[derive(Default)]
 struct Decompositions {
@@ -67,7 +67,7 @@ fn decompositions(text: &str) -> Result<Decompositions> {
     Ok(out)
 }
 
-/// `code` decomposed fully \[UAX #15 §1.3\]: by canonical mappings alone,
+/// `code` decomposed fully \[UAX #15 §1.3\], by canonical mappings alone,
 /// or by compatibility ones too if `compatible`.
 fn full(code: u32, data: &Decompositions, compatible: bool) -> Vec<u32> {
     let (mut done, mut waiting) = (Vec::new(), vec![code]);
@@ -98,9 +98,10 @@ fn exclusions(text: &str) -> Result<BTreeSet<u32>> {
     lines(text).map(|fields| field(&fields, 0).and_then(|f| hex(f.trim()))).collect()
 }
 
-/// The primary composites \[UAX #15 §1.3\]: each character whose one-level
-/// canonical mapping is two characters, but those excluded: listed, of a
-/// non-zero class, or decomposing to a non-starter first.
+/// The primary composites \[UAX #15 §1.3\]. Each is a character whose
+/// one-level canonical mapping is two characters, but those excluded,
+/// which are listed, of a non-zero class, or decomposing to a non-starter
+/// first.
 fn composites(data: &Decompositions, excluded: &BTreeSet<u32>) -> BTreeMap<(u32, u32), u32> {
     let class = |c: u32| data.classes.get(&c).copied().unwrap_or(0);
     data.mappings
@@ -113,7 +114,7 @@ fn composites(data: &Decompositions, excluded: &BTreeSet<u32>) -> BTreeMap<(u32,
         .collect()
 }
 
-/// `map` as a mapping section: its records, its parts, and how many.
+/// `map` as a mapping section, its records, its parts, and how many.
 fn mapping_sections(map: &BTreeMap<u32, Vec<u32>>) -> Result<(Vec<u8>, Vec<u8>, usize)> {
     let (mut records, mut parts, mut held) = (Vec::new(), Vec::new(), 0_usize);
     for (&code, mapped) in map {

@@ -1,8 +1,8 @@
-//! Rows inserted together (RULES.md D530): an INSERT of many rows puts
+//! Rows inserted together (RULES.md D530). An INSERT of many rows puts
 //! them in its table a batch at a time, logged as one record a batch, its
-//! index entries in key order. What it does is as if each row were
-//! inserted alone: its constraints checked, its failure undoing all of it,
-//! a rollback taking every row back; and a crash keeps the batches
+//! index entries in the rows' order. What it does is as if each row were
+//! inserted alone. Its constraints are checked, its failure undoes all of
+//! it, and a rollback takes every row back. A crash keeps the batches
 //! committed and none other, rows and index entries alike.
 
 use std::path::Path;
@@ -18,9 +18,9 @@ use crate::common::{Scratch, contents, count, exec, reopened_after_crash, rows};
 /// More rows than a batch holds, so a statement inserts more than one.
 const MANY: usize = 10_000;
 
-/// The schema A: N, the digits; T, with a PRIMARY KEY, a NOT NULL column,
-/// a CHECK and an index of a column whose values come in no order; and
-/// `using`, an engine clause, for its store.
+/// The schema A, of N, the digits, and T, with a PRIMARY KEY, a NOT NULL
+/// column, a CHECK and an index of a column whose values come in no order.
+/// `using` is an engine clause for T's store.
 fn schema(db: &Database, using: &str) {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let s = db.session("A");
@@ -33,8 +33,8 @@ fn schema(db: &Database, using: &str) {
     s.commit().unwrap();
 }
 
-/// An INSERT of `MANY` rows of T, their keys from `from`: W a scramble of
-/// the key, so its index is written out of key order.
+/// An INSERT of `MANY` rows of T, their keys from `from`. W is a scramble
+/// of the key, so its index is written out of key order.
 fn insert_many(from: usize) -> String {
     format!(
         "INSERT INTO T SELECT {from} + a.D * 1000 + b.D * 100 + c.D * 10 + d.D, 'v' || CAST(d.D AS VARCHAR(2)), \
@@ -47,12 +47,12 @@ fn found(s: &Session) -> (usize, usize) {
     (count(s, "SELECT K FROM T WHERE W >= 0"), count(s, "SELECT K FROM T"))
 }
 
-/// Verifies: [X3.135-1986 §8.7 GR1c, §4.5]; [EXTENSION] RULES.md D530:
-/// the rows of an INSERT of a query and of many rows of values go in a
-/// batch at a time, each found by a scan and through each index; a
+/// Verifies: [X3.135-1986 §8.7 GR1c, §4.5]; [EXTENSION] RULES.md D530.
+/// The rows of an INSERT of a query and of many rows of values go in a
+/// batch at a time, each found by a scan and through each index. A
 /// duplicate key, within the rows or against one there, a null in a NOT
 /// NULL column and a CHECK false each fail the statement, every row of it
-/// undone; a rollback takes every row back. Of each store.
+/// undone. A rollback takes every row back. Of each store.
 #[test]
 fn rows_inserted_together_are_as_if_inserted_one_at_a_time() {
     for using in ["", "USING columnstore"] {
@@ -79,10 +79,10 @@ fn rows_inserted_together_are_as_if_inserted_one_at_a_time() {
     }
 }
 
-/// The load of `dir`'s database: two INSERTs of `MANY` rows committed,
-/// then a third left open as it crashes. Its contents once the two are
-/// committed, and its session, kept until it is reopened: a session
-/// dropped first would commit the third.
+/// The load of `dir`'s database, two INSERTs of `MANY` rows committed,
+/// then a third left open as it crashes. Gives its contents once the two
+/// are committed, and its session, kept until it is reopened, since a
+/// session dropped first would commit the third.
 fn load_crashing(dir: &Path, using: &str, checkpoint: bool) -> (Database, Session, Vec<String>) {
     let (crashed, _) = reopened_after_crash(dir);
     schema(&crashed, using);
@@ -99,11 +99,11 @@ fn load_crashing(dir: &Path, using: &str, checkpoint: bool) -> (Database, Sessio
     (crashed, s, committed)
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D530: a load crashed with a batch's
+/// Verifies: [DESIGN] RULES.md D25, D530. A load crashed with a batch's
 /// transaction open is recovered to its batches committed, their rows and
-/// index entries, and none of the open one's, whose keys are free again;
-/// recovered twice, from the log alone and from a checkpoint and the log
-/// after it; of each store.
+/// index entries, and none of the open one's, whose keys are free again.
+/// It is recovered twice, from the log alone and from a checkpoint and the
+/// log after it. Of each store.
 #[test]
 fn a_load_crashed_midway_keeps_its_committed_batches() {
     for (using, checkpoint) in [("", false), ("", true), ("USING columnstore", false), ("USING columnstore", true)] {
@@ -136,13 +136,12 @@ fn given(keys: std::ops::Range<i128>) -> Vec<Vec<Value>> {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §17.9 GR5a, §13.8]; [EXTENSION] RULES.md
-/// D530: a prepared INSERT of one row of dynamic parameters executed once
+/// D530. A prepared INSERT of one row of dynamic parameters executed once
 /// for many rows inserts each as its own execution would, each value cast
-/// to its parameter's type, found by a scan
-/// and through each index; a duplicate key or a CHECK false among them
-/// fails it whole; a row of the wrong degree is refused, as is an
-/// execution for no rows, and one of a statement of any other form. Of
-/// each store.
+/// to its parameter's type, found by a scan and through each index. A
+/// duplicate key or a CHECK false among them fails it whole. A row of the
+/// wrong degree is refused, as is an execution for no rows, and one of a
+/// statement of any other form. Of each store.
 #[test]
 fn a_prepared_insert_given_many_rows_inserts_each() {
     for using in ["", "USING columnstore"] {
@@ -214,13 +213,14 @@ fn keyed(using: &str, each: i64) -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D34, D35, D530: rows inserted together leave
-/// the planner's statistics as inserting them one at a time does: each
-/// plan's estimates, of an index's keys and ranges and of the columns,
+/// Verifies: [DESIGN] RULES.md D34, D35, D530. Rows inserted together leave
+/// the planner's statistics as inserting them one at a time does. Each
+/// plan's estimates, of an index's keys and ranges and of the columns, are
 /// equal. Of each store.
-/// Regression test (R-TEST-7): the entries of a batch went into each index
-/// sorted by key, which left its pages shaped otherwise, and an estimate
-/// read from them low.
+///
+/// Regression test (R-TEST-7). Without the fix the entries of a batch went
+/// into each index sorted by key, which left its pages shaped otherwise,
+/// and an estimate read from them low.
 #[test]
 fn rows_inserted_together_are_estimated_as_one_at_a_time() {
     for using in ["", "USING columnstore"] {

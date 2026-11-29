@@ -2,7 +2,7 @@
 //! thread that takes it, of a built operand of more rows than a morsel
 //! holds. A hashed table's slot is the high bits of a hash, so the rows
 //! whose hashes share their `PART_BITS` highest bits own a run of slots
-//! next to each other and no other row is placed among them: each such
+//! next to each other and no other row is placed among them. Each such
 //! part is a table of its own, its directory, its rows and their hashes,
 //! made of its rows alone, and a probe finds its part by those bits. A
 //! direct table (RULES.md D601) is parted likewise by the high bits of a
@@ -11,7 +11,7 @@
 //!
 //! The rows are first sorted by part, a run of them at a time
 //! (`Parted`), each run by one thread, a counting sort that keeps the
-//! rows of a part in the order they were built; a part is then made of
+//! rows of a part in the order they were built. A part is then made of
 //! every run's rows of it, the runs in order, so a slot's rows, and a
 //! key's, are in the order built, as the table made by one thread holds
 //! them (`placed.rs`), and a probe finds the same rows in the same order
@@ -22,22 +22,22 @@ use super::{MIN_SLOTS, Part, placed};
 use crate::storage::mask::index;
 
 /// \[DESIGN\] The highest bits of a hash, or of a place in a span, that
-/// say its part: 6, so a table has `BUILD_PARTS` parts.
+/// say its part, 6, so a table has `BUILD_PARTS` parts.
 const PART_BITS: u32 = 6;
 
-/// \[DESIGN\] The parts a table built by many threads is made in: as many
-/// as a parallel grouping's partitions (`parallel/probe.rs`), enough that
-/// each thread of any degree takes several, a power of two, as a part is
-/// the high bits of a slot.
+/// \[DESIGN\] The parts a table built by many threads is made in. They are
+/// as many as the partitions of rows grouped row by row
+/// (`parallel/probe.rs`), enough that each thread of any degree takes
+/// several, a power of two, as a part is the high bits of a slot.
 pub(in crate::exec) const BUILD_PARTS: usize = 1 << PART_BITS;
 
 /// How a table made in parts places its rows.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::exec) enum Parting {
-    /// A hashed table's: how far a hash is turned to give its slot, and
+    /// A hashed table's, by how far a hash is turned to give its slot, and
     /// how many of a slot's bits place it within its part.
     Hashed { shift: u32, within: u32 },
-    /// A direct table's: its least key, the places of its span, and how
+    /// A direct table's, by its least key, the places of its span, and how
     /// many of a place's bits place it within its part.
     Dense { least: i64, width: usize, within: u32 },
 }
@@ -51,7 +51,7 @@ pub(in crate::exec) enum BuiltPart {
     Dense(DensePart),
 }
 
-/// A run of a build's rows sorted by part: each with its hash, or of a
+/// A run of a build's rows sorted by part, each with its hash, or of a
 /// direct table its key's place in the span.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct Parted {
@@ -92,8 +92,8 @@ impl Parting {
         }
     }
 
-    /// The part of a row and what places it within the part: of a hashed
-    /// table, of its hash `word`, the hash; of a direct one, of its key's
+    /// The part of a row and what places it within the part. Of a hashed
+    /// table, of its hash `word`, it is the hash. Of a direct one, of its key's
     /// number `word`, the key's place in the span, none of a null's.
     fn placed(&self, word: u64) -> Option<(usize, u64)> {
         match self {
@@ -169,7 +169,7 @@ impl Parted {
     }
 }
 
-// Unit tests: a table made in parts against the table one thread makes
+// Unit tests of a table made in parts against the table one thread makes
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -195,11 +195,10 @@ mod tests {
         JoinTable::of_parts(&parting, parts, &runs)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080: a hashed table made in parts
-    /// finds of every hash the rows the table one thread makes finds, in
-    /// the order built, whatever the runs its rows were sorted in: a hash
-    /// of many rows spread over runs, a slot sorted, a miss never found, a
-    /// hash none holds.
+    /// Verifies: [DESIGN] (RULES.md D1080) A hashed table made in parts finds of
+    /// every hash the rows the table one thread makes finds, in the order built,
+    /// whatever the runs its rows were sorted in: a hash of many rows spread
+    /// over runs, a slot sorted, a miss never found, a hash none holds.
     #[test]
     fn a_hashed_table_in_parts_finds_what_one_thread_s_finds() {
         let hash = crate::hash::murmur::fmix64;
@@ -218,10 +217,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080, D601: a direct table made in
-    /// parts finds of every key the rows the one a thread makes finds, in
-    /// the order built: keys negative, a key of many rows, a null's rows
-    /// kept apart, a key out of the span and a fraction none.
+    /// Verifies: [DESIGN] (RULES.md D1080, D601) A direct table made in parts
+    /// finds of every key the rows the one a thread makes finds, in the order
+    /// built: keys negative, a key of many rows, a null's rows kept apart, a key
+    /// out of the span and a fraction none.
     #[test]
     fn a_direct_table_in_parts_finds_what_one_thread_s_finds() {
         let bits = |k: i64| f64::from(i32::try_from(k).unwrap()).to_bits();
@@ -242,11 +241,11 @@ mod tests {
         assert_eq!(alone.candidates(NULL_NUMBER).count(), 3);
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080 (MC/DC): runs' keys make a direct
-    /// table as one thread's would. Decision: every number is whole, there
-    /// is a key, and the span is at most `DENSE_SPAN` times the keys. Each
-    /// alone makes the table hashed: a fraction in one run, runs of nulls
-    /// and misses alone, and a span one place too wide.
+    /// Verifies: [DESIGN] (RULES.md D1080) (MC/DC) Runs' keys make a direct
+    /// table as one thread's would. Decision: every number is whole, there is a
+    /// key, and the span is at most `DENSE_SPAN` times the keys. Each alone
+    /// makes the table hashed: a fraction in one run, runs of nulls and misses
+    /// alone, and a span one place too wide.
     #[test]
     fn runs_say_together_whether_a_table_is_direct() {
         /// What runs of numbers, none a miss, say together.
@@ -262,9 +261,9 @@ mod tests {
         assert!(!Parting::of(None, 2).direct(), "no numbers asked");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080: a hashed table has `MIN_SLOTS`
-    /// slots a part at least, and two a row; a direct one parts of a
-    /// power of two places that cover its span.
+    /// Verifies: [DESIGN] (RULES.md D1080) A hashed table has `MIN_SLOTS` slots
+    /// a part at least, and two a row; a direct one parts of a power of two
+    /// places that cover its span.
     #[test]
     fn a_parting_sizes_its_parts() {
         let sized = |keyed: usize| match Parting::of(None, keyed) {
@@ -280,8 +279,8 @@ mod tests {
         assert_eq!((least, width, within), (0, 1_000, 4), "64 parts of 16 places");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1080: keys given as numbers are hashed
-    /// as a hashed table hashes them of their vector, a null's as a null.
+    /// Verifies: [DESIGN] (RULES.md D1080) Keys given as numbers are hashed as a
+    /// hashed table hashes them of their vector, a null's as a null.
     #[test]
     fn numbers_are_hashed_as_their_vectors_keys() {
         use super::super::{Hashing, KeyHashes};

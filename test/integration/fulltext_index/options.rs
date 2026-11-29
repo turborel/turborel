@@ -1,6 +1,6 @@
-//! The options of a full-text index (RULES.md D41, D86): listed, checked,
-//! changed in place or by building the index again, and kept as it is
-//! built again; and the columns it refuses.
+//! The options of a full-text index (RULES.md D41, D86). They are listed,
+//! checked, changed in place or by building the index again, and kept as
+//! it is built again. The tests also cover the columns it refuses.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -8,15 +8,15 @@ use turborel::error::Code;
 use super::{TEXTS, documents, found, probed};
 use crate::common::{exec, rows};
 
-/// The options of DOCS_BODY, as INDEX_OPTIONS lists them: name, value,
-/// source.
+/// The options of DOCS_BODY, as INDEX_OPTIONS lists them, by name, value
+/// and source.
 fn listed(db: &Database) -> Vec<String> {
     let sql = "SELECT OPTION_NAME, OPTION_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.INDEX_OPTIONS \
                WHERE INDEX_NAME = 'DOCS_BODY' ORDER BY OPTION_NAME";
     rows(&db.session("S"), sql).unwrap().into_iter().map(|r| r.replace(' ', "")).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D86: a full-text index has the
+/// Verifies: [EXTENSION] RULES.md D41, D86. A full-text index has the
 /// options FULLTEXT.B, FULLTEXT.K1, FULLTEXT.LANGUAGE, FULLTEXT.RANKING
 /// (D87) and FULLTEXT.STOP_WORDS, of their defaults unless WITH gives them; ALTER
 /// INDEX changes them; a value out of range, a language not known or an
@@ -51,11 +51,11 @@ fn its_options_are_listed_set_and_checked() {
     assert_eq!(found(&s, "lazy"), ["1", "2"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D86: FULLTEXT.STOP_WORDS and
-/// FULLTEXT.LANGUAGE build the index again, as its entries follow them: a
+/// Verifies: [EXTENSION] RULES.md D41, D86. FULLTEXT.STOP_WORDS and
+/// FULLTEXT.LANGUAGE build the index again, as its entries follow them. A
 /// list of the user's, NONE and the language NONE each give the rows a
-/// scan gives, whatever the index posts; a word the index takes for a
-/// stop word it holds no places of, so a search of it reads the table.
+/// scan gives, whatever the index posts. The index holds no places of a
+/// word it takes for a stop word, so a search of it reads the table.
 #[test]
 fn stop_words_and_language_build_it_again() {
     let db = Database::new();
@@ -75,7 +75,7 @@ fn stop_words_and_language_build_it_again() {
     assert!(listed.contains(&"FULLTEXT.LANGUAGE,NONE,INDEX".to_owned()), "{listed:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D86: a full-text index is of one
+/// Verifies: [EXTENSION] RULES.md D86. A full-text index is of one
 /// character string column, not of a number, two columns, or a collated
 /// column, whose key is its collation's, not its text (SQLCODE -103 or
 /// -900).

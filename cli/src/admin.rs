@@ -2,17 +2,17 @@
 //! administration from the command line, each command one or two
 //! statements the server already runs, over a session the connection
 //! options open as any other. What they show is the Information Schema's
-//! (`SERVER`, `CONNECTIONS`, `SETTINGS`, `HOST_PLUGINS`); what they change, the operator
-//! statements END CONNECTION, CANCEL CONNECTION and SET DATABASE, and
-//! CREATE SCHEMA, DROP SCHEMA and ALTER USER. Dropping a schema asks
-//! first, unless `--yes` is given; without a terminal to ask at, it is
-//! refused.
+//! (`SERVER`, `CONNECTIONS`, `SETTINGS`, `HOST_PLUGINS`). What they change
+//! goes by the operator statements END CONNECTION, CANCEL CONNECTION and
+//! SET DATABASE, and by CREATE SCHEMA, DROP SCHEMA and ALTER USER.
+//! Dropping a schema asks first, unless `--yes` is given. Without a
+//! terminal to ask at, it is refused.
 //!
 //! `ping` sends the protocol's Ping, which the server answers with no
-//! worker and no statement; a server that does not take it is sent a
-//! statement that reads nothing. `tls` names new files for the server to take for the next
-//! connection; files named again, changed in place, are taken when
-//! `turboreld` is sent SIGHUP.
+//! worker and no statement. A server that does not take it is sent a
+//! statement that reads nothing. `tls` names new files for the server to
+//! take for the next connection. Files named again, changed in place, are
+//! taken when `turboreld` is sent SIGHUP.
 
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
@@ -156,15 +156,17 @@ pub type Confirm<'a> = &'a mut dyn FnMut(&str) -> io::Result<bool>;
 pub struct Console<'a> {
     /// Where results go.
     pub out: &'a mut dyn Write,
-    /// What asks a question, typed `y` or not; none without a terminal.
+    /// What asks a question, typed `y` or not, none without a terminal.
     pub confirm: Option<Confirm<'a>>,
-    /// What reads a password typed; none without a terminal.
+    /// What reads a password typed, none without a terminal.
     pub secret: Option<Secret<'a>>,
 }
 
-/// The pattern `pattern` of a setting's name, as LIKE takes it.
+/// The pattern `pattern` of a setting's name, as LIKE takes it. The escape
+/// character, `%` and `_` stand for themselves when escaped [ISO/IEC
+/// 9075-2:2023 §8.5 GR3b], so the escape character is escaped first.
 fn setting_pattern(pattern: &str) -> String {
-    pattern.to_uppercase().replace('%', "\\%").replace('_', "\\_").replace('*', "%").replace('?', "_")
+    pattern.to_uppercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_").replace('*', "%").replace('?', "_")
 }
 
 /// Runs `command` over `connection`, its results to `console`.
@@ -290,6 +292,7 @@ fn password<S: Statements + ?Sized>(
 mod tests {
     use super::*;
 
+    /// The command `words` name, in a session of the user X.
     fn invocation(words: &str) -> Result<Admin, String> {
         let crate::args::Command::Run(options) = crate::args::parse(&["-U".to_owned(), "X".to_owned()], &|_| None)? else {
             return Err("a run".to_owned());
@@ -298,8 +301,8 @@ mod tests {
         Invocation::new(*options, &words).map(|i| i.command)
     }
 
-    /// Verifies: [DESIGN] RULES.md D218: the commands that take an ID, a
-    /// name or files are read with them; one missing or wrong is refused.
+    /// Verifies: [DESIGN] RULES.md D218. The commands that take an ID, a
+    /// name or files are read with them. One missing or wrong is refused.
     #[test]
     fn commands_with_arguments_are_read() {
         assert_eq!(invocation("ping"), Ok(Admin::Ping));
@@ -316,8 +319,8 @@ mod tests {
         assert!(invocation("tls c.pem").is_err());
     }
 
-    /// Verifies: [DESIGN] RULES.md D218: the commands without arguments
-    /// are read; an unknown one is refused.
+    /// Verifies: [DESIGN] RULES.md D218. The commands without arguments
+    /// are read. An unknown one is refused.
     #[test]
     fn commands_without_arguments_are_read() {
         assert!(invocation("frobnicate").is_err());
@@ -329,11 +332,14 @@ mod tests {
         assert_eq!(invocation("host-plugins"), Ok(Admin::HostPlugins));
     }
 
-    /// Verifies: [DESIGN] RULES.md D218: a setting's pattern is upper case,
-    /// `*` and `?` its wild cards, `%` and `_` themselves.
+    /// Verifies: [DESIGN] RULES.md D218. A setting's pattern is upper case,
+    /// `*` and `?` its wild cards, and `%`, `_` and `\` themselves.
+    /// Regression test (R-TEST-7). A `\` was left as the escape character,
+    /// so it escaped the character after it.
     #[test]
     fn setting_patterns_are_like_patterns() {
         assert_eq!(setting_pattern("server.tls_*"), "SERVER.TLS\\_%");
         assert_eq!(setting_pattern("a?%"), "A_\\%");
+        assert_eq!(setting_pattern("a\\*"), "A\\\\%");
     }
 }

@@ -16,13 +16,13 @@ pub enum SequenceType {
 /// How many items a sequence type allows [XQuery Appendix A.1 \[120\]].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Occurrence {
-    /// No indicator: exactly one.
+    /// No indicator, exactly one.
     One,
-    /// `?`: zero or one.
+    /// `?`, zero or one.
     Optional,
-    /// `*`: zero or more.
+    /// `*`, zero or more.
     Any,
-    /// `+`: one or more.
+    /// `+`, one or more.
     Many,
 }
 
@@ -37,7 +37,7 @@ pub enum ItemType {
     Atomic(QName),
 }
 
-/// `SingleType` [XQuery Appendix A.1 \[117\]]: an atomic type, and whether
+/// `SingleType` [XQuery Appendix A.1 \[117\]], an atomic type and whether
 /// `?` allows the empty sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SingleType {
@@ -50,10 +50,10 @@ pub struct SingleType {
 /// `KindTest` [XQuery Appendix A.1 \[123\]] [XQuery §2.5.4].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KindTest {
-    /// `DocumentTest` \[125\]: `document-node(` its element test, if any
-    /// `)`.
+    /// `DocumentTest` \[125\], `document-node(` with its element test, if
+    /// any, and `)`.
     Document(Option<DocumentTest>),
-    /// `ElementTest` \[133\]: `element(` its arguments, if any `)`.
+    /// `ElementTest` \[133\], `element(` with its arguments, if any, and `)`.
     Element(Option<ElementTest>),
     /// `AttributeTest` \[129\].
     Attribute(Option<AttributeTest>),
@@ -75,9 +75,9 @@ pub enum KindTest {
 /// by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DocumentTest {
-    /// An `ElementTest`: its arguments, if any.
+    /// An `ElementTest`, with its arguments, if any.
     Element(Option<ElementTest>),
-    /// A `SchemaElementTest`: its element declaration.
+    /// A `SchemaElementTest`, with its element declaration.
     SchemaElement(QName),
 }
 
@@ -88,7 +88,7 @@ pub struct ElementTest {
     pub name: NameOrWildcard,
     /// The `TypeName` \[139\], if given.
     pub type_name: Option<QName>,
-    /// Whether `?` follows the type name: the element may be nilled.
+    /// Whether `?` follows the type name, so the element may be nilled.
     pub nillable: bool,
 }
 
@@ -135,8 +135,8 @@ pub enum NameTest {
     Name(QName),
     /// `*`.
     Any,
-    /// `NCName:*`: any local name, of the prefix's namespace.
+    /// `NCName:*`, any local name of the prefix's namespace.
     Prefix(String),
-    /// `*:NCName`: the local name, of any namespace.
+    /// `*:NCName`, the local name in any namespace.
     Local(String),
 }

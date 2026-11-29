@@ -15,7 +15,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::spatial::Bounds;
 
-/// The byte before a frame that is there.
+/// The byte that says a frame follows.
 const FRAMED: u8 = 1;
 
 fn put_f64(out: &mut Vec<u8>, x: f64) {

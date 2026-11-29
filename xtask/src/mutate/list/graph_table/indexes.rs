@@ -1,4 +1,4 @@
-//! The mutations of the graph indexes (RULES.md R-TEST-9, D149, D150): of
+//! The mutations of the graph indexes (RULES.md R-TEST-9, D149, D150). Of
 //! the reachability labels, an edge added and an edge taken back; of the
 //! pruning, the starts that are ends and the way edges are followed; of
 //! the label bitmaps, a negated label; of the label numbering, its
@@ -74,8 +74,8 @@ pub const GRAPH_INDEXES: [Mutation; 8] = [
         package: Package::Core,
         breaks: "maintenance never numbers the rows again, however many numbers are of rows gone",
         file: "src/index/labels/numbered.rs",
-        original: "            (Some(made), _) => made.dead > LEAST_DEAD",
-        replacement: "            (Some(made), _) => made.dead > usize::MAX - 1 + 0 * LEAST_DEAD",
+        original: "            (Some(made), None | Some(_)) => made.dead > LEAST_DEAD",
+        replacement: "            (Some(made), None | Some(_)) => made.dead > usize::MAX - 1 + 0 * LEAST_DEAD",
         integration: &[],
         unit: &["index::labels::tests::maintenance_numbers_the_rows_again_once_many_are_gone"],
     },

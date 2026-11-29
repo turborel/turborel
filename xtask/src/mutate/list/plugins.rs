@@ -1,9 +1,10 @@
-//! The mutations of external plug-ins (RULES.md R-TEST-9, D167 to D173):
-//! a program's errors, the directories and the owner that bound what runs,
-//! batching, determinism, the limit on a message, EXPLAIN's plug-in calls
-//! and DROP RESTRICT, then the packages' versions, digests, signatures,
-//! resolution and lock. The plug-in kinds, the SDK, and the package files,
-//! starter and licenses of `turborel extension` have files of their own.
+//! The mutations of external plug-ins (RULES.md R-TEST-9, D167 to D173)
+//! cover a program's errors, the directories and the owner that bound what
+//! runs, batching, determinism, the limit on a message, EXPLAIN's plug-in
+//! calls and DROP RESTRICT, then the packages' versions, digests,
+//! signatures, resolution and lock. The plug-in kinds, the SDK, and the
+//! package files, starter and licenses of `turborel extension` have files
+//! of their own.
 
 use super::{Mutation, Package};
 

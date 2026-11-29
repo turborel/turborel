@@ -20,46 +20,50 @@ Each name is a character string literal.
 
 ## DESCRIPTION
 
-CONNECT makes a connection to a server, and makes it current: the
+CONNECT makes a connection to a server, and makes it current. The
 statements that follow run there, in a session of its own, until SET
 CONNECTION or DISCONNECT. The connection current before stays, dormant,
 its session and what it holds kept.
 
 CONNECT, [SET CONNECTION](set-connection.md) and
-[DISCONNECT](disconnect.md) are the SQL-agent's: the client runs them
-itself, as SQL-92 has the SQL-agent do. A program embedding turborel
-runs them through the client library's agent; a session of an embedded
+[DISCONNECT](disconnect.md) are the SQL-agent's. The client runs them
+itself, as SQL-92 has the SQL-agent do. A program embedding Turborel
+runs them through the client library's agent. A session of an embedded
 database refuses them.
 
-The `<SQL-server name>` is the server's address: `'host:port'`,
-`'host'` for the default port 7422, an IPv6 address in brackets, or, on
-Unix, the path of a socket beginning `/`, or, on Windows, the name of
-a named pipe beginning `\\`, as `'\\.\pipe\turborel'`. A TCP
-connection is secured by TLS as the client's first is. DEFAULT is the
-server the client's command line names.
+The `<SQL-server name>` is the server's address. It is one of these:
 
-The `<connection name>` names the connection, for SET CONNECTION and
-DISCONNECT, an identifier; without AS, the connection is named as its
-address, which must then be an identifier: `'localhost'` may be,
-`'localhost:7492'` may not. DEFAULT makes the default connection, of no
-name, which the client makes as it starts.
+- `'host:port'`, or `'host'` for the default port 7422
+- an IPv6 address in brackets
+- on Unix, the path of a socket, beginning `/`
+- on Windows, the name of a named pipe, beginning `\\`, as
+  `'\\.\pipe\turborel'`
 
-The `<user name>` is who connects; without USER, the user the command
-line names. Each connection proves its user as the command line says:
-a password typed is asked for again.
+A TCP connection is secured by TLS as the client's first is. DEFAULT is
+the server the client's command line names.
+
+The `<connection name>` names the connection for SET CONNECTION and
+DISCONNECT, and is an identifier. Without AS, the connection is named
+as its address, which must then be an identifier. So `'localhost'` may
+be, and `'localhost:7492'` may not. DEFAULT makes the default
+connection, of no name, which the client makes as it starts.
+
+The `<user name>` is who connects. Without USER, it is the user the
+command line names. Each connection proves its user as the command line
+says, so a password typed is asked for again.
 
 ## RULES
 
-1. The current connection has no transaction active: COMMIT or
+1. The current connection has no transaction active. COMMIT or
    ROLLBACK first. No transaction spans two servers.
-2. The user name is an authorization identifier; the connection name an
-   identifier.
+2. The user name is an authorization identifier, and the connection
+   name an identifier.
 3. No connection of the name is established.
 4. The server can be reached, and accepts the connection.
 
 ## PRIVILEGES
 
-The server's: the user proves who it is, as the server asks.
+Those the server asks. The user proves who it is, as the server asks.
 
 ## ERRORS
 
@@ -76,8 +80,8 @@ The server's: the user proves who it is, as the server asks.
 
 ## EXAMPLES
 
-In the client, connected as ANN to one server, and BOB a user of another
-at port 7492:
+The client is connected as ANN to one server, and BOB is a user of
+another at port 7492.
 
 ```sql
 VALUES CURRENT_USER;
@@ -102,8 +106,8 @@ turborel: SQLCODE -900 (SQLSTATE 0A001): the current connection's transaction is
 ```
 
 The VALUES began a transaction on OWNERDB, so it must end before
-another connection is made current. Connections refused, none current
-in a transaction:
+another connection is made current. These connections are refused, with
+none current in a transaction:
 
 ```sql
 CONNECT TO 'localhost:7492' AS 'OWNERDB';
@@ -129,7 +133,8 @@ The text of an error the system gives, as "Connection refused (os error
 ## STANDARD
 
 ISO/IEC 9075:1992 §15.1. What a `<SQL-server name>` names is
-implementation-defined: here, an address. SQL-86 has no connections.
+implementation-defined, and here it is an address. SQL-86 has no
+connections.
 
 ## SEE ALSO
 

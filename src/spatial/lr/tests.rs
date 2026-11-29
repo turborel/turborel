@@ -1,8 +1,10 @@
 //! Unit tests of linear referencing [ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §15]: the types (`tests/types.rs`), the constructors, observers
-//! and mutators (`tests/build.rs`), the stored form and the text and GML
-//! representations (`tests/formats.rs`), and locating and translating
-//! positions (`tests/locating.rs`), with the values they share.
+//! N2593) §15]. They test the types (`tests/types.rs`), the constructors,
+//! observers and mutators (`tests/build.rs`), the stored form and the text
+//! and GML representations (`tests/formats.rs`, `tests/readers.rs`,
+//! `tests/truncated.rs`), and locating and translating positions
+//! (`tests/locating.rs`, `tests/paths.rs`). This file holds the values
+//! they share.
 
 use super::*;
 use crate::error::SqlState;
@@ -17,7 +19,7 @@ mod readers;
 mod truncated;
 mod types;
 
-/// Reference systems naming none: every sample is of SRID 0.
+/// Reference systems naming none, as every sample is of SRID 0.
 struct NoSrs;
 
 impl Srs for NoSrs {

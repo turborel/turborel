@@ -1,14 +1,15 @@
 //! \[DESIGN\] The buffer a row's record is encoded into, kept by its thread
-//! (RULES.md D875). A write encodes its row behind the room for its
-//! version's header (D846), gives the bytes to the tree, which copies
-//! them into the leaf, and has no more use for them. The buffer goes back
-//! to its thread as the write lets it go, and the thread's next write
-//! encodes into it, so a row written allocates no buffer for its record.
+//! as the buffer a write reads into is (RULES.md D874). A write encodes its
+//! row behind the room for its version's header (D846), gives the bytes to
+//! the tree, which copies them into the leaf, and has no more use for
+//! them. The buffer goes back to its thread as the write lets it go, and
+//! the thread's next write encodes into it, so a row written allocates no
+//! buffer for its record.
 
 use std::cell::Cell;
 use std::ops::{Deref, DerefMut};
 
-/// \[DESIGN\] The longest buffer a thread keeps: a record in line is
+/// \[DESIGN\] The longest buffer a thread keeps. A record in line is
 /// shorter than a page, and one longer, sealed or of many long values, is
 /// not held for the writes after it.
 const MOST_KEPT: usize = 1 << 16;
@@ -60,14 +61,14 @@ impl Drop for Framed {
     }
 }
 
-// Unit tests: the buffer goes back to its thread (RULES.md R-TEST-1).
+// Unit tests that the buffer goes back to its thread (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::{Framed, MOST_KEPT};
 
-    /// Verifies: [DESIGN] RULES.md D875: a record's buffer let go is the
-    /// one the thread's next write encodes into, emptied; two held at once
-    /// are two buffers; and one longer than a thread keeps is not kept.
+    /// Verifies: [DESIGN] RULES.md D874, D846, a record's buffer. One let go
+    /// is the one the thread's next write encodes into, emptied. Two held at
+    /// once are two buffers. One longer than a thread keeps is not kept.
     #[test]
     fn a_buffer_let_go_is_the_next_writes() {
         let mut first = Framed::of(Framed::buffer());

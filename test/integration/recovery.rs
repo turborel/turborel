@@ -1,4 +1,4 @@
-//! Recovery on start (RULES.md D25): a database rebuilt
+//! Recovery on start (RULES.md D25). A database rebuilt
 //! from its log after a crash holds exactly what was committed, with its
 //! definitions, indexes and constraints; engines that keep their own data
 //! have uncommitted changes undone; and recovery refuses what it cannot do.
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use turborel::catalog::TableDesc;
-use turborel::db::{Database, OpenOptions, Opened};
+use turborel::db::{Database, OpenOptions, Opened, Standby};
 use turborel::disk::block::{BlockFile, BlockOptions};
 use turborel::disk::io::OsFileSystem;
 use turborel::error::{Code, Result};
@@ -20,9 +20,9 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Counted, MemoryTable, Scratch, after_crash, rows, sorted};
 use crate::logs::{self, BuiltIn};
 
-/// Verifies: [X3.135-1986 §4.16, §8.2 GR3, §8.9]; [DESIGN] RULES.md D25,
-/// recovery: after a crash, a database rebuilt from its file log holds the
-/// committed transactions' rows and only those: not a rolled-back one's,
+/// Verifies: [X3.135-1986 §4.16, §8.2 GR3, §8.9]; [DESIGN] RULES.md D25
+/// (recovery). After a crash, a database rebuilt from its file log holds the
+/// committed transactions' rows and only those, not a rolled-back one's,
 /// not a failed statement's, not those of a transaction still open at the
 /// crash; its `<schema>`, index and UNIQUE constraint are back, the index
 /// rebuilt from the rows; new transactions take ids past the log's; and
@@ -34,7 +34,7 @@ fn a_crashed_database_recovers_what_was_committed() {
     logs::a_crashed_database_recovers_what_was_committed(&BuiltIn(FileLogOptions::default()), &scratch.path("log"));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, recovery: tables are recovered into the
+/// Verifies: [DESIGN] RULES.md D25 (recovery). Tables are recovered into the
 /// engines they were placed in, which must be registered before recovery
 /// (SQLCODE -910 otherwise).
 #[test]
@@ -55,7 +55,7 @@ fn tables_return_to_their_engines() {
     assert!(tables.lock().unwrap().contains_key("T"), "A.T was created in engine \"shared\"");
 }
 
-/// An engine whose tables outlive a database: every database it is
+/// An engine whose tables outlive a database. Every database it is
 /// registered with shares them, as a file-backed engine's would be, found
 /// again by name after a crash.
 struct Shared {
@@ -111,9 +111,9 @@ impl TableStorage for SharedTable {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, recovery: a `Forced` engine keeps its
+/// Verifies: [DESIGN] RULES.md D25 (recovery). A `Forced` engine keeps its
 /// own data, and the changes of a transaction open at the crash, which it
-/// holds, are undone from their before-images: a row it inserted removed,
+/// holds, are undone from their before-images, a row it inserted removed,
 /// a row it updated put back; the changes that stand are redone into it,
 /// as one of a commit in doubt was never told it, which changes nothing
 /// of a row it holds already.
@@ -135,7 +135,7 @@ fn a_forced_engine_has_uncommitted_changes_undone() {
     s.commit().unwrap();
     s.run("INSERT INTO T VALUES (2, 'open')").unwrap();
     s.run("UPDATE T SET V = 'open' WHERE K = 1").unwrap();
-    // The crash: the engine's tables hold the open transaction's changes.
+    // At the crash, the engine's tables hold the open transaction's changes.
     let back = Database::new();
     back.register_engine(Box::new(Shared { persistence: Persistence::Forced, tables })).unwrap();
     let report = back.recover(log).unwrap();
@@ -143,7 +143,36 @@ fn a_forced_engine_has_uncommitted_changes_undone() {
     assert_eq!(sorted(&back.session("A"), "SELECT K, V FROM T"), ["1,kept"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, recovery: a database that already holds
+/// Verifies: [DESIGN] RULES.md D57. What a table keeps outside its
+/// database's directory and log is by default as its persistence says. A
+/// database a group keeps, promoted, makes a logged or scratch table of an
+/// engine, and refuses a forced or external one (SQLCODE -900, SQLSTATE
+/// TBR02), which no state transfer carries. A database that holds an
+/// external table is not promoted.
+#[test]
+fn a_replicated_database_makes_tables_its_log_and_files_carry() {
+    use Persistence::{External, Forced, Logged, None as Unkept};
+    for (persistence, kept) in [(Logged, false), (Forced, true), (External, true), (Unkept, false)] {
+        let db = Database::new();
+        db.register_engine(Box::new(Shared::new(persistence))).unwrap();
+        db.set_transaction_policy(turborel::txn::Policy::Permissive).unwrap();
+        db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+        db.place_table("A.T", "shared").unwrap();
+        db.promote(Arc::new(MemoryLog::new())).unwrap();
+        let made = db.session("A").run("CREATE TABLE T (K INTEGER)");
+        let refused = made.err().map(|e| (e.code, e.sqlstate().as_str().to_owned()));
+        assert_eq!(refused, kept.then(|| (Code::Unsupported, "TBR02".to_owned())), "{persistence:?}");
+    }
+    let holding = Database::new();
+    holding.register_engine(Box::new(Shared::new(External))).unwrap();
+    holding.set_transaction_policy(turborel::txn::Policy::Permissive).unwrap();
+    holding.place_table("A.T", "shared").unwrap();
+    holding.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
+    let refused = holding.promote(Arc::new(MemoryLog::new())).unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate().as_str()), (Code::Unsupported, "TBR02"), "{refused}");
+}
+
+/// Verifies: [DESIGN] RULES.md D25 (recovery). A database that already holds
 /// a schema is refused (SQLCODE -910), as is a log holding a malformed
 /// record (SQLCODE -916).
 #[test]
@@ -155,9 +184,9 @@ fn recovery_refuses_what_it_cannot_do() {
     assert_eq!(Database::new().recover(Arc::new(log)).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, D38: the row
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D25, D38. The row
 /// changes recovery reads past MEMORY.WORK_BYTES are written to spill areas and
-/// read back to undo, redo and mend the indexes: committed changes stand,
+/// read back to undo, redo and mend the indexes. Committed changes stand,
 /// the open transaction's are undone, newest first, and the index holds
 /// one entry a row,
 /// under its key now.
@@ -184,8 +213,8 @@ fn recovery_reads_its_changes_a_segment_at_a_time() {
     s.commit().unwrap();
     s.run("UPDATE T SET V = 'u' WHERE K < 1500").unwrap();
     s.commit().unwrap();
-    // Still open at the crash: its session kept, as the files are reopened.
-    // Each of its rows changed twice: undone newest first.
+    // Still open at the crash, its session kept, as the files are reopened.
+    // Each of its rows changed twice, undone newest first.
     open_tx.run("UPDATE T SET V = 'open' WHERE K >= 1500").unwrap();
     open_tx.run("UPDATE T SET V = 'again' WHERE K >= 1500").unwrap();
     // Its changes in the pages the checkpoint holds, for recovery to undo.
@@ -204,13 +233,13 @@ fn recovery_reads_its_changes_a_segment_at_a_time() {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D40, recovery from a damaged or torn
-/// log: a database whose log is damaged in its middle, a record failing its
+/// log. A database whose log is damaged in its middle, a record failing its
 /// checksum before valid ones, is refused as it opens (SQLCODE -916), its
 /// log unchanged; one whose last record a crash tore is recovered, the
 /// torn record cut, and the bytes cut are reported (`RecoveryReport::cut`)
 /// and told in the `opened` event.
 ///
-/// Regression test (R-TEST-7): the damaged log was cut at the damage,
+/// Regression test (R-TEST-7). The damaged log was cut at the damage,
 /// committed records after it lost, and no report or event said so.
 #[test]
 fn a_damaged_log_is_refused_and_a_torn_one_reported() {
@@ -255,7 +284,7 @@ fn a_damaged_log_is_refused_and_a_torn_one_reported() {
     drop((s, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D814, D25: a table whose leaves were merged
+/// Verifies: [DESIGN] RULES.md D814, D25. A table whose leaves were merged
 /// recovers what was committed. Four rows in five deleted leave every
 /// leaf sparse, so their garbage collected merges them, some before the
 /// last checkpoint and some after it, redone from the log; rows inserted

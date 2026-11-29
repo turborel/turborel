@@ -3,7 +3,7 @@ name = "xtask"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Project checks for turborel, run as `cargo xtask <command>` (RULES.md R-TOOL-1)"
+description = "Project checks for turborel, run as cargo xtask."
 publish = false
 
 # No dependencies: the tool is std-only, so it is simple to review and to

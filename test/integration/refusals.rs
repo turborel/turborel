@@ -1,4 +1,4 @@
-//! Valid SQL-92 this implementation does not take: refused as valid but
+//! Valid SQL-92 this implementation does not take. It is refused as valid but
 //! not implemented (SQLCODE -900, RULES.md D18), of character sets other
 //! than SQL_TEXT, collations and translations never (D32); each read in
 //! full first, so SQL that breaks a Format is a syntax error still, as is
@@ -66,7 +66,7 @@ fn other_character_sets_and_translations_are_never_implemented() {
 
 /// Verifies: [EXTENSION] RULES.md D32 [ISO/IEC 9075:1992 §10.4 SR3,
 /// §21.3.23] the one character set, SQL_TEXT, named, alone or of
-/// INFORMATION_SCHEMA, is taken: of a column, a literal, an identifier and
+/// INFORMATION_SCHEMA, is taken, of a column, a literal, an identifier and
 /// a schema.
 #[test]
 fn sql_text_is_taken_by_name() {
@@ -124,7 +124,7 @@ fn null_default_and_colon_parameters() {
 
 /// Verifies: [EXTENSION] RULES.md D18 [ISO/IEC 9075:1992 §5.3, §5.4, §10.1,
 /// §11.28-§11.32, §17] each refused construct written wrong is a syntax
-/// error (SQLCODE -102), not refused as valid: its Format is read in full;
+/// error (SQLCODE -102), not refused as valid. Its Format is read in full;
 /// so is an interval, a time zone or a name qualified by its catalog
 /// written wrong [§6.1, §6.14, §6.15, §16.5].
 #[test]

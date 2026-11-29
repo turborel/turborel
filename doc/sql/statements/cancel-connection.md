@@ -17,16 +17,16 @@ CANCEL CONNECTION: cancel what a connection of the server runs *(extension)*
 ## DESCRIPTION
 
 CANCEL CONNECTION cancels the statement that the connection of the
-`<connection identifier>` runs, as its client's own cancel does: that
+`<connection identifier>` runs, as its client's own cancel does. That
 statement fails (SQLCODE -920, SQLSTATE TB920) and is undone, and its
 session, its transaction among it, goes on. A connection running
 nothing is not changed. The identifier is the connection's ID in
 INFORMATION_SCHEMA.CONNECTIONS.
 
-It changes no definition and is not logged: it may run in a
+It changes no definition and is not logged, so it may run in a
 transaction, which goes on.
 
-CANCEL is not a key word: it stays a name everywhere else.
+CANCEL is not a key word, and it stays a name everywhere else.
 
 ## RULES
 

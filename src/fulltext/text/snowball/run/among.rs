@@ -1,8 +1,9 @@
 //! \[DESIGN\] `substring` and `among` of a Snowball program (RULES.md
-//! D320): the longest of an among's strings at the cursor whose routine,
-//! if it names one, succeeds after it, as the runtime's `find_among` and
-//! `find_among_b` find it (`python/snowballstemmer/basestemmer.py`); then
-//! the command that string chooses.
+//! D320). They find the longest of an among's strings at the cursor whose
+//! routine, if it names one, succeeds after it. The runtime's `find_among`
+//! and `find_among_b` find it the same way
+//! (`python/snowballstemmer/basestemmer.py`). Then the command that string
+//! chooses runs.
 //!
 //! The strings at the cursor are each a prefix of the longest, backward a
 //! suffix, so trying them longest first is trying the runtime's chain of
@@ -39,7 +40,7 @@ impl Machine<'_> {
         Ok(None)
     }
 
-    /// `substring`: the among's string found, failing if none is.
+    /// `substring`. It finds the among's string, and fails if none is found.
     pub(super) fn substring(&mut self, among: usize) -> Signal {
         let found = self.find(among)?;
         let slot = self.matched.get_mut(among).ok_or(Halt)?;
@@ -47,8 +48,9 @@ impl Machine<'_> {
         Ok(found.is_some())
     }
 
-    /// `among`: the command its string at the cursor chooses, found now or
-    /// by its `substring`; failing if no string matches.
+    /// `among`. It runs the command its string at the cursor chooses. The
+    /// string is found now or by its `substring`. It fails if no string
+    /// matches.
     pub(super) fn among(&mut self, among: usize, substring: bool) -> Signal {
         let found = if substring { Some(self.matched.get(among).copied().flatten().ok_or(Halt)?) } else { self.find(among)? };
         let program = self.program;

@@ -38,7 +38,7 @@ fn schema_types_and_derivation() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §2.5.4.2]
 /// RULES.md D106: a value of a user-defined atomic type matches the
 /// built-in types above the one its type restricts, as a value of that
-/// type would, and no others; a value of a built-in type matches the
+/// type would, and no others. A value of a built-in type matches the
 /// same.
 #[test]
 fn values_of_user_defined_types_match_built_in_types() {

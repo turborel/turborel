@@ -8,22 +8,22 @@
 //! §13), nodes (§14), sequences (§15) and the context (§16). Casting
 //! (§17) is `xml::cast`.
 //!
-//! Each `fn:` function is a `Builtin`, a row of its section's table: its
-//! local name, the numbers of arguments it takes and its body, which the
-//! library of the evaluation (`functions::Library`) makes the built-in
-//! functions of, one `XQueryFunction` of each arity. A body is called with
-//! the dynamic context of the call (`functions::Context`) and its
+//! Each `fn:` function is a `Builtin`, a row of its section's table. A row
+//! holds its local name, the numbers of arguments it takes and its body.
+//! The library of the evaluation (`functions::Library`) makes the built-in
+//! functions of them, one `XQueryFunction` of each arity. A body is called
+//! with the dynamic context of the call (`functions::Context`) and its
 //! arguments' values. It applies the function conversion rules [XQuery
-//! §3.1.5] to its arguments itself: each is atomized where its parameter
-//! is atomic, an untyped value cast to the parameter's type, a number
-//! promoted, so the parameters it declares are each `item()*`. Each `op:`
-//! operator is a plain function of `op`, named after it, that the
-//! evaluation of XQuery's operators calls [XQuery Appendix B.2].
+//! §3.1.5] to its arguments itself. Each is atomized where its parameter
+//! is atomic, an untyped value is cast to the parameter's type, and a
+//! number is promoted. So the parameters it declares are each `item()*`.
+//! Each `op:` operator is a plain function of `op`, named after it, that
+//! the evaluation of XQuery's operators calls [XQuery Appendix B.2].
 //!
-//! \[DESIGN\] RULES.md D106: no function recurses on a tree: each walks it
+//! \[DESIGN\] RULES.md D106. No function recurses on a tree. Each walks it
 //! by its links. A string or sequence a function would make past
 //! `MAX_STRING` or `MAX_ITEMS` is SQLCODE -900 (D18), so no call holds
-//! more than an XML value may; a function whose work grows faster than
+//! more than an XML value may. A function whose work grows faster than
 //! its arguments looks whether the statement was cancelled as it goes
 //! (D44).
 
@@ -53,7 +53,7 @@ mod rounding;
 mod sequences;
 mod strings;
 mod substrings;
-mod unicode;
+pub(crate) mod unicode;
 mod uri;
 
 pub mod op;
@@ -62,7 +62,7 @@ pub use booleans::effective_boolean_value;
 pub use comparison::{value_comparison, value_equal, value_order};
 pub use decimal::{DIVISION_SCALE, Decimal, MAX_DIGITS, Rounding};
 pub use deep_equal::sequences_deep_equal;
-pub(crate) use normalize::{Form, normalized};
+pub use normalize::{Form, normalized};
 
 use super::functions::Context;
 use crate::error::Result;
@@ -71,18 +71,18 @@ use crate::xml::{MAX_NODES, MAX_TEXT, Sequence};
 /// [XQueryFO §1.2] The namespace of the errors, prefix `err`.
 pub const ERR_NAMESPACE: &str = "http://www.w3.org/2005/xqt-errors";
 
-/// \[DESIGN\] The most octets of a string a function makes: a tree's text
-/// (RULES.md D106).
+/// \[DESIGN\] The most octets of a string a function makes, as many as a
+/// tree's text may hold (RULES.md D106).
 pub const MAX_STRING: usize = MAX_TEXT;
-/// \[DESIGN\] The most items of a sequence a function makes: a tree's
-/// nodes (RULES.md D106).
+/// \[DESIGN\] The most items of a sequence a function makes, as many as a
+/// tree may have nodes (RULES.md D106).
 pub const MAX_ITEMS: usize = MAX_NODES;
 
-/// The body of a built-in function: its value of its arguments in the
-/// dynamic context of its call.
+/// The body of a built-in function. It gives its value of its arguments
+/// in the dynamic context of its call.
 pub(super) type Body = fn(&Context<'_>, &[Sequence]) -> Result<Sequence>;
 
-/// A built-in function of the namespace `fn`: a row of a section's table.
+/// A built-in function of the namespace `fn`, a row of a section's table.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Builtin {
     /// Its local name.

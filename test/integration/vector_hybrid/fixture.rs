@@ -12,12 +12,12 @@ pub const FILLER: u32 = 1000;
 /// The filler rows.
 pub const FILLERS: u32 = 2000;
 
-/// Readies `db` for the tests: background work run only when asked.
+/// Readies `db` for the tests, its background work run only when asked.
 pub fn register(db: &Database) {
     db.set_job_policy(JobPolicy::Manual).unwrap();
 }
 
-/// The documents of `documents`: a text and its embedding, ID from 1.
+/// The documents of `documents`, each a text and its embedding, ID from 1.
 pub const DOCUMENTS: [(&str, [f64; 4]); 5] = [
     ("refund policy for damaged items", [1.0, 0.0, 0.0, 0.0]),
     ("shipping times and delivery", [0.9, 0.1, 0.0, 0.0]),
@@ -33,7 +33,7 @@ fn unit(seed: u32) -> f64 {
     f64::from(x ^ (x >> 12)) / 4_294_967_296.0
 }
 
-/// The embedding of filler row `k`: each its own, of a negative first
+/// The embedding of filler row `k`, each its own, of a negative first
 /// dimension, so farther by COSINE from the first document's than any
 /// document's.
 fn filler_vector(k: u32) -> [f64; 4] {
@@ -48,7 +48,7 @@ pub fn literal(v: &[f64]) -> String {
 }
 
 /// Schema S's table DOCS (ID INTEGER PRIMARY KEY, BODY VARCHAR(400), EMB
-/// VECTOR(4)): `DOCUMENTS`, then `FILLERS` rows from ID `FILLER` of words
+/// VECTOR(4)). `DOCUMENTS`, then `FILLERS` rows from ID `FILLER` of words
 /// no test looks for and embeddings far from every document's, so an
 /// index read costs less than a scan; and `index`, a statement making an
 /// index of it, if any. Its session takes calls of registered functions.

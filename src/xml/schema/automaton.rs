@@ -2,19 +2,20 @@
 //! §3.9.4, Appendix H], checked for Unique Particle Attribution and
 //! Element Declarations Consistent [Schema1 §3.8.6].
 //!
-//! A content model is transcribed as Appendix H describes: each particle
+//! A content model is transcribed as Appendix H describes. Each particle
 //! of an element declaration or a wildcard is a position (Glushkov's
-//! construction, which needs no epsilon transitions), numeric occurrence
-//! ranges are unfolded into copies of their particle, then the automaton
-//! is made deterministic by the subset construction, its transitions
+//! construction, which needs no epsilon transitions). Numeric occurrence
+//! ranges are unfolded into copies of their particle. Then the automaton
+//! is made deterministic by the subset construction. Its transitions are
 //! labelled by particle, so the copies of one particle are one label. A
 //! state from which two different particles that overlap may be taken
-//! breaks Unique Particle Attribution. An all group is no automaton: its
-//! particles are each taken at most once, in any order [Schema1 §3.8.4].
+//! breaks Unique Particle Attribution. An all group is no automaton, as
+//! its particles are each taken at most once, in any order [Schema1
+//! §3.8.4].
 //!
-//! \[DESIGN\] RULES.md D18: a content model of more than `MAX_POSITIONS`
-//! positions once unfolded, or whose automaton has more than `MAX_STATES`
-//! states, is SQLCODE -900. `{n,m}` unfolds into `n` copies and `m-n`
+//! \[DESIGN\] A content model of more than `MAX_POSITIONS` positions once
+//! unfolded, or whose automaton has more than `MAX_STATES` states, is
+//! SQLCODE -900 (RULES.md D18). `{n,m}` unfolds into `n` copies and `m-n`
 //! nested optional ones, `{n,unbounded}` into `n` copies the last of which
 //! repeats, so a range costs its bound in positions but no more follow
 //! edges than a sequence of as many particles.
@@ -26,20 +27,24 @@ use super::{MAX_DEPTH, beyond, invalid};
 use crate::error::Result;
 
 /// \[DESIGN\] How many positions a content model has at most once its
-/// occurrence ranges are unfolded (RULES.md D18): a bound on the memory
-/// and time of its automaton, past the content models of the schemas
-/// applications write; `maxOccurs` of 1,000 on one element is within it.
+/// occurrence ranges are unfolded (RULES.md D18). It bounds the memory and
+/// time of its automaton, and is past the content models of the schemas
+/// applications write. A `maxOccurs` of 1,000 on one element is within it.
 pub const MAX_POSITIONS: usize = 4096;
 /// \[DESIGN\] How many states a content model's automaton has at most
 /// (RULES.md D18), as the subset construction may make many from few
 /// positions.
 pub const MAX_STATES: usize = 16384;
 
+/// The message of a content model past `MAX_POSITIONS` once its occurrence
+/// ranges are unfolded.
+const UNFOLDED: &str = "a content model has too many particles once its occurrences are unfolded";
+
 /// A state of an automaton.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StateId(pub usize);
 
-/// A particle of an element declaration or a wildcard: a label of the
+/// A particle of an element declaration or a wildcard, a label of the
 /// automaton.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Leaf {
@@ -49,9 +54,9 @@ pub enum Leaf {
     Wildcard(Wildcard),
 }
 
-/// A state: whether the content may end in it, and the particle each of
-/// its transitions takes, in the order of the particles, with the state
-/// it goes to.
+/// A state. It holds whether the content may end in it, and the particle
+/// each of its transitions takes, in the order of the particles, with the
+/// state it goes to.
 #[derive(Debug, Clone, Default)]
 pub struct State {
     /// Whether the content may end here.
@@ -63,22 +68,22 @@ pub struct State {
 /// The automaton of a content model.
 #[derive(Debug, Clone)]
 pub enum Automaton {
-    /// A deterministic automaton: its particles, its states, the first
-    /// the initial one, and the particles an element name may match.
+    /// A deterministic automaton, with its particles, its states, the
+    /// first the initial one, and the particles an element name may match.
     Dfa {
         /// The particles, by label.
         leaves: Vec<Leaf>,
         /// The states.
         states: Vec<State>,
         /// For each element name, the labels of the element declaration
-        /// particles it may match: the declaration's name, and those of
-        /// the members of its substitution group [Schema1 §3.9.4 clause
-        /// 2.3.3].
+        /// particles it may match. A particle matches the declaration's
+        /// name and those of the members of its substitution group
+        /// [Schema1 §3.9.4 clause 2.3.3].
         names: BTreeMap<Expanded, Vec<usize>>,
     },
-    /// An all group: its element declarations, each with its {min
+    /// An all group, with its element declarations, each with its {min
     /// occurs}, any of which may come once, in any order [Schema1 §3.8.4
-    /// clause 3]; and whether the group itself may be absent.
+    /// clause 3]. It also holds whether the group itself may be absent.
     All {
         /// The particles.
         leaves: Vec<(ElementId, u64)>,
@@ -87,7 +92,7 @@ pub enum Automaton {
     },
 }
 
-/// A fragment of the position automaton: its first and last positions,
+/// A fragment of the position automaton, with its first and last positions,
 /// and whether it matches the empty sequence.
 #[derive(Debug, Clone, Default)]
 struct Frag {
@@ -114,7 +119,7 @@ impl Glushkov {
     /// A new position of label `label`.
     fn position(&mut self, label: usize) -> Result<usize> {
         if self.labels.len() >= MAX_POSITIONS {
-            return Err(beyond("a content model has too many particles once its occurrences are unfolded"));
+            return Err(beyond(UNFOLDED));
         }
         self.labels.push(label);
         self.follow.push(Vec::new());
@@ -130,7 +135,7 @@ impl Glushkov {
         }
     }
 
-    /// The label of the particle at `key`, `term`.
+    /// The label of the particle at `key`, `leaf`, made if new.
     fn label(&mut self, key: (Option<usize>, usize), leaf: Leaf) -> usize {
         if let Some(&l) = self.keys.get(&key) {
             return l;
@@ -162,6 +167,9 @@ impl Glushkov {
             return Err(beyond("a content model nests too deeply"));
         }
         let required = if p.max.is_none() { p.min.max(1) } else { p.min };
+        if usize::try_from(required).map_or(true, |n| n > MAX_POSITIONS) {
+            return Err(beyond(UNFOLDED));
+        }
         let mut frag = Frag { nullable: true, ..Frag::default() };
         let mut count = 0u64;
         while count < required {
@@ -191,7 +199,7 @@ impl Glushkov {
     /// `n` nested optional copies of `p`'s term: `(t (t ...)?)?`.
     fn optional_copies(&mut self, schema: &Schema, p: &Particle, key: (Option<usize>, usize), (n, depth): (u64, usize)) -> Result<Frag> {
         if usize::try_from(n).map_or(true, |n| n > MAX_POSITIONS) {
-            return Err(beyond("a content model has too many particles once its occurrences are unfolded"));
+            return Err(beyond(UNFOLDED));
         }
         let mut rest = Frag { nullable: true, ..Frag::default() };
         for _ in 0..n {
@@ -259,7 +267,8 @@ pub fn compile(schema: &Schema, p: &Particle) -> Result<Automaton> {
     }
     let mut g = Glushkov::default();
     let root = g.particle(schema, p, (None, 0), 0)?;
-    let names = names(schema, &g.leaves);
+    let label_names = label_names(schema, &g.leaves);
+    let names = names(&label_names);
     let mut last = vec![false; g.labels.len()];
     for &q in &root.last {
         if let Some(l) = last.get_mut(q) {
@@ -273,7 +282,7 @@ pub fn compile(schema: &Schema, p: &Particle) -> Result<Automaton> {
     let mut dfa = Subsets { last, sets: HashMap::new(), states: vec![start], pending: vec![(StateId(0), first)] };
     while let Some((state, candidates)) = dfa.pending.pop() {
         let by_label = group_by_label(&g.labels, &candidates);
-        unique(schema, &g.leaves, &by_label)?;
+        unique(&g.leaves, &label_names, &by_label)?;
         for (label, positions) in by_label {
             let to = target(&mut dfa, positions, &g.follow)?;
             if let Some(s) = dfa.states.get_mut(state.0) {
@@ -337,22 +346,23 @@ fn group_by_label(labels: &[usize], candidates: &[usize]) -> BTreeMap<usize, Vec
     out
 }
 
-/// [Schema1 §3.8.6 cos-nonambig, Appendix H] Whether the particles that
-/// may be taken next, `by_label`'s labels, overlap no two of them: no
-/// element name either matches, and no wildcard allows the namespace of
-/// one or overlaps another.
+/// [Schema1 §3.8.6 cos-nonambig, Appendix H] Whether no two of the
+/// particles that may be taken next, `by_label`'s labels, overlap. No
+/// element name may match two, and no wildcard may allow the namespace of
+/// an element's name or overlap another wildcard. `label_names` are the
+/// names each label may match.
 ///
 /// # Errors
 ///
 /// SQLSTATE 22000 if two overlap.
-fn unique(schema: &Schema, leaves: &[Leaf], by_label: &BTreeMap<usize, Vec<usize>>) -> Result<()> {
+fn unique(leaves: &[Leaf], label_names: &[Vec<&Expanded>], by_label: &BTreeMap<usize, Vec<usize>>) -> Result<()> {
     let ambiguous = || invalid("[Schema1 §3.8.6 cos-nonambig]", "a content model has two particles that compete for one element");
     let mut seen: BTreeMap<&Expanded, usize> = BTreeMap::new();
     let mut wildcards: Vec<&Wildcard> = Vec::new();
     for &label in by_label.keys() {
         match leaves.get(label) {
-            Some(Leaf::Element(e)) => {
-                for name in group_names(schema, *e) {
+            Some(Leaf::Element(_)) => {
+                for &name in label_names.get(label).into_iter().flatten() {
                     if seen.insert(name, label).is_some_and(|other| other != label) {
                         return Err(ambiguous());
                     }
@@ -373,17 +383,17 @@ fn unique(schema: &Schema, leaves: &[Leaf], by_label: &BTreeMap<usize, Vec<usize
     Ok(())
 }
 
-/// The names element declaration `e` may match in a content model: its
-/// own, and those of its substitution group's members [Schema1 §3.3.6,
+/// The names element declaration `e` may match in a content model, its
+/// own and those of its substitution group's members [Schema1 §3.3.6,
 /// §3.9.4 clause 2.3.3].
 pub fn group_names(schema: &Schema, e: ElementId) -> Vec<&Expanded> {
     substitution_group(schema, e).into_iter().filter_map(|m| schema.element(m)).map(|d| &d.name).collect()
 }
 
 /// [Schema1 §3.3.6] The substitution group of top-level element
-/// declaration `e`: it, and every top-level declaration whose chain of
-/// substitution group affiliations reaches it within `MAX_CHAIN`; of a
-/// local declaration, it alone.
+/// declaration `e`. It is `e` and every top-level declaration whose chain
+/// of substitution group affiliations reaches `e` within `MAX_CHAIN`. Of a
+/// local declaration it is `e` alone.
 pub fn substitution_group(schema: &Schema, e: ElementId) -> Vec<ElementId> {
     let mut out = vec![e];
     if schema.element(e).is_none_or(|d| d.scope != super::component::Scope::Global) {
@@ -403,23 +413,34 @@ pub fn substitution_group(schema: &Schema, e: ElementId) -> Vec<ElementId> {
     out
 }
 
-/// For each element name, the labels of `leaves` it may match.
-fn names(schema: &Schema, leaves: &[Leaf]) -> BTreeMap<Expanded, Vec<usize>> {
+/// The names each label of `leaves` may match, found once for every
+/// state of the automaton to check, as `group_names` scans the schema's
+/// top-level declarations. A wildcard's are none.
+fn label_names<'s>(schema: &'s Schema, leaves: &[Leaf]) -> Vec<Vec<&'s Expanded>> {
+    leaves
+        .iter()
+        .map(|leaf| match leaf {
+            Leaf::Element(e) => group_names(schema, *e),
+            Leaf::Wildcard(_) => Vec::new(),
+        })
+        .collect()
+}
+
+/// For each element name, the labels it may match, of `label_names`.
+fn names(label_names: &[Vec<&Expanded>]) -> BTreeMap<Expanded, Vec<usize>> {
     let mut out: BTreeMap<Expanded, Vec<usize>> = BTreeMap::new();
-    for (label, leaf) in leaves.iter().enumerate() {
-        if let Leaf::Element(e) = leaf {
-            for name in group_names(schema, *e) {
-                out.entry(name.clone()).or_default().push(label);
-            }
+    for (label, names) in label_names.iter().enumerate() {
+        for &name in names {
+            out.entry(name.clone()).or_default().push(label);
         }
     }
     out
 }
 
 /// The automaton of `p` if its term is an all group [Schema1 §3.8.4
-/// clause 3]: its particles, which must be element declarations each of
-/// {max occurs} 0 or 1 [Schema1 §3.8.6 cos-all-limited.2], none
-/// overlapping another.
+/// clause 3]. Its particles must be element declarations, each of {max
+/// occurs} 0 or 1 [Schema1 §3.8.6 cos-all-limited.2], none overlapping
+/// another.
 ///
 /// # Errors
 ///
@@ -455,7 +476,7 @@ fn all_group(schema: &Schema, p: &Particle) -> Result<Option<Automaton>> {
 impl Automaton {
     /// The initial state.
     #[must_use]
-    pub fn start(&self) -> StateId {
+    pub fn start() -> StateId {
         StateId(0)
     }
 
@@ -468,7 +489,7 @@ impl Automaton {
         }
     }
 
-    /// The transition from `state` an element of name `name` takes: the
+    /// The transition from `state` an element of name `name` takes, the
     /// particle matched and the state it goes to [Schema1 §3.9.4]. An
     /// element declaration particle whose name, or a member of whose
     /// substitution group, is `name` is taken before a wildcard, of which
@@ -485,16 +506,5 @@ impl Automaton {
             })
         })?;
         Some((leaves.get(found.0)?, found.1))
-    }
-
-    /// The particles that may come next from `state`, for messages.
-    #[must_use]
-    pub fn expected(&self, state: StateId) -> Vec<&Leaf> {
-        match self {
-            Automaton::Dfa { leaves, states, .. } => {
-                states.get(state.0).map(|s| s.edges.iter().filter_map(|(l, _)| leaves.get(*l)).collect()).unwrap_or_default()
-            }
-            Automaton::All { .. } => Vec::new(),
-        }
     }
 }

@@ -1,6 +1,6 @@
 //! The outer rows a LEFT or FULL traversal kept no pair of, each with
 //! the nulls of a probed row [ISO/IEC 9075:1992 §7.5 GR3, GR4] (RULES.md
-//! D138): every row of the outer table, as the statement reads it, that
+//! D138). They are every row of the outer table, as the statement reads it, that
 //! the operand's filter is true of and whose id no pair recorded. A row
 //! of a null geometry is in no tree, and one of an empty geometry pairs
 //! only with rows the condition is not true of, so both are among them.
@@ -25,7 +25,7 @@ impl Rest {
     }
 
     /// The next outer row no pair kept, with nulls, as the join gives its
-    /// rows; none once the table is read.
+    /// rows, or none once the table is read.
     pub(super) fn next(&mut self, traversal: &Traversal, join: &IndexJoin) -> Result<Option<Row>> {
         let outer = &traversal.outer;
         let rows = self.rows.get_or_insert_with(|| {

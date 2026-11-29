@@ -15,38 +15,40 @@ use crate::value::{CompOp, Value};
 /// A value a spatial window's probe reads after the outer geometry.
 #[derive(Debug, Clone)]
 pub enum Supplied {
-    /// A constant: a relate's pattern, a distance's limit or unit scale.
+    /// A constant, such as a relate's pattern, a distance's limit or a unit
+    /// scale.
     Constant(Value),
     /// A column of the outer row, a distance's limit.
     Outer(usize),
 }
 
 /// The values a spatial window's probe reads after the outer geometry,
-/// boxed apart so a probe of none stays as small as one was (D135).
+/// boxed apart so a probe of none stays small (D135).
 #[derive(Debug, Clone)]
 pub struct Fields(pub Box<[Supplied]>);
 
 /// The rows an index join keeps that match none (`Plan::IndexJoin`).
 #[derive(Debug, Clone)]
 pub enum Preserved {
-    /// None: an inner join.
+    /// None, as of an inner join.
     Inner,
-    /// Each outer row no table row matches, with nulls: a LEFT outer join
-    /// [ISO/IEC 9075:1992 §7.5].
+    /// Each outer row no table row matches, with nulls, as of a LEFT outer
+    /// join [ISO/IEC 9075:1992 §7.5].
     Outer,
-    /// Those, then each table row no outer row matched: a FULL outer join.
+    /// Those, then each table row no outer row matched, as of a FULL outer
+    /// join.
     Both(Box<Unmatched>),
-    /// \[DESIGN\] Each outer row once, alone, at its first match: a semi
-    /// join (RULES.md D540).
+    /// \[DESIGN\] Each outer row once, alone, at its first match, as of a
+    /// semi join (RULES.md D540).
     Semi,
-    /// \[DESIGN\] Each outer row no table row matches, alone: an
+    /// \[DESIGN\] Each outer row no table row matches, alone, as of an
     /// antijoin.
     Anti,
 }
 
-/// Of a FULL outer index join, which table rows the probes left are kept:
-/// those its own filter is true of, over the pair's columns, after nulls
-/// for the outer row's `width` columns.
+/// Which table rows the probes of a FULL outer index join left are kept.
+/// They are those its own filter is true of, over the pair's columns,
+/// after nulls for the outer row's `width` columns.
 #[derive(Debug, Clone)]
 pub struct Unmatched {
     /// The table's filter, over the pair's columns.
@@ -56,8 +58,8 @@ pub struct Unmatched {
 }
 
 /// How a spatial index join may read its tables beyond a probe for each
-/// outer row (D85, D138), boxed apart so a join of probes alone stays as
-/// small as one was. Either is admitted only for two columns of one SRID
+/// outer row (D85, D138), boxed apart so a join of probes alone stays
+/// small. Either is admitted only for two columns of one SRID
 /// under a windowed relationship, so the join raises no error of its own.
 #[derive(Debug, Clone)]
 pub enum Spatial {
@@ -66,16 +68,18 @@ pub enum Spatial {
     /// area (`exec/join/indexed/adaptive.rs`).
     Adaptive,
     /// A traversal of the outer table's R-tree and the probed table's
-    /// together, pairing the entries whose envelopes meet; probes if
-    /// either tree cannot be read so (`exec/join/indexed/paired.rs`).
+    /// together, pairing the entries whose envelopes meet. It probes
+    /// instead if either tree cannot be read so
+    /// (`exec/join/indexed/paired.rs`).
     Paired(Box<Paired>),
 }
 
-/// The outer table of a synchronized traversal: the table its operand
-/// reads, the R-tree on its geometry column, the operand's filter over
-/// the table's columns, the table's column each of the operand's is if
-/// it reads them through a projection, the columns the query reads, and
-/// whether each row is followed by its id (`LogicalPlan::Scan`).
+/// The outer table of a synchronized traversal. It holds the table its
+/// operand reads, the R-tree on its geometry column, and the operand's
+/// filter over the table's columns. It also holds the table's column each
+/// of the operand's is if it reads them through a projection, the columns
+/// the query reads, and whether each row is followed by its id
+/// (`LogicalPlan::Scan`).
 #[derive(Debug, Clone)]
 pub struct Paired {
     /// The table.
@@ -105,13 +109,14 @@ pub struct JoinComparison {
 }
 
 /// \[DESIGN\] A bound of the index key's column after an equality prefix
-/// that an outer row gives (RULES.md D776): the key column compares by
-/// `op` with the value of outer column `outer`, or with `shift` of it, an
-/// expression over that value alone as column 0 that raises nothing, as
-/// `D_NEXT_O_ID - 20` is.
+/// that an outer row gives (RULES.md D776). The key column compares by
+/// `op` with the value of outer column `outer`, or with `shift` of it.
+/// That is an expression over the value alone as column 0 that raises
+/// nothing, as `NEXT_ID - 20` is.
 #[derive(Debug, Clone)]
 pub struct OuterBound {
-    /// The operator, the key column on its left: `>`, `>=`, `<` or `<=`.
+    /// The operator, the key column on its left. It is `>`, `>=`, `<` or
+    /// `<=`.
     pub op: CompOp,
     /// Position within the outer row, from zero.
     pub outer: usize,
@@ -125,8 +130,8 @@ impl OuterBound {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the outer column is missing; as `exec::eval` if
-    /// its expression raises, which planning made sure it cannot.
+    /// SQLCODE -910 if the outer column is missing. As `exec::eval` if its
+    /// expression raises, which planning made sure it cannot.
     fn bound(&self, row: &[Value]) -> Result<Option<(CompOp, Value)>> {
         let value =
             row.get(self.outer).cloned().ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] an index join's outer column is missing"))?;
@@ -209,7 +214,7 @@ impl JoinProbe {
                 if geometry.is_null() {
                     return Ok(None);
                 }
-                // A null beside it is the index's to judge: a distance of a
+                // A null beside it is the index's to judge. A distance of a
                 // null limit may still raise, so every entry may be read.
                 let value = if let Some(beside) = beside {
                     let read = |s: &Supplied| match s {
@@ -229,7 +234,8 @@ impl JoinProbe {
 
 /// The probe of the keys whose first columns equal the outer columns
 /// `equal` of `row` and whose next column lies within `bounds` of it, the
-/// lower first if two, as `value` reads a column; none if a value is null.
+/// lower first if two, as `value` reads a column. It is none if a value is
+/// null.
 ///
 /// # Errors
 ///
@@ -247,7 +253,7 @@ fn ranged(equal: &[usize], bounds: &[OuterBound], value: impl Fn(usize) -> Resul
     let mut each = found.into_iter();
     match (each.next(), each.next()) {
         (Some(low), Some(high)) => Ok(Some(Probe::Range { equal: values, low: Box::new(low), high: Box::new(high) })),
-        (one, None) => Ok(Some(Probe::Prefix { equal: values, then: one })),
+        (one @ (Some(_) | None), None) => Ok(Some(Probe::Prefix { equal: values, then: one })),
         (None, Some(_)) => Err(SqlError::new(Code::Api, "[DESIGN] an index join's bounds are out of order")),
     }
 }
@@ -289,7 +295,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] D85: a spatial join binds the chosen outer
+    /// Verifies: [DESIGN] D85. A spatial join binds the chosen outer
     /// geometry without changing either argument position. An unrelated
     /// NULL is harmless, a NULL operand rejects the pair, and a missing
     /// outer column reports the same -910 as comparison probes.
@@ -311,8 +317,8 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] D135: a window's probe reads its constants and
-    /// outer columns after the geometry, as a ROW; a null geometry probes
+    /// Verifies: [DESIGN] D135. A window's probe reads its constants and
+    /// outer columns after the geometry, as a ROW. A null geometry probes
     /// nothing, a null beside it is left to the index, and a missing outer
     /// column reports -910.
     #[test]

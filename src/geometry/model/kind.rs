@@ -1,6 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2, §5.1.68 Table 15] The
-//! geometry type hierarchy: the 27 types of §4.2, their supertypes, which
-//! are instantiable, and the names and codes their values are written by.
+//! geometry type hierarchy. It holds the 27 types of §4.2, their
+//! supertypes, which are instantiable, and the names and codes their
+//! values are written by.
 
 /// [§4.2] A type of the geometry type hierarchy. ST_Geometry, ST_Curve,
 /// ST_Surface and ST_Solid are not instantiable; every type is NOT FINAL.
@@ -96,9 +97,9 @@ pub const ALL: [Kind; KINDS] = [
     Kind::MultiPolygon,
 ];
 
-/// [§4.2] The longest chain from a type to ST_Geometry, ST_Triangle's and
-/// ST_TIN's and the multi types' below their collections: a walk up the
-/// hierarchy takes at most this many steps (RULES.md R-CF-6).
+/// [§4.2] The longest chain from a type to ST_Geometry, which is
+/// ST_Triangle's. A walk up the hierarchy takes at most this many steps
+/// (RULES.md R-CF-6).
 pub const MAX_HIERARCHY_DEPTH: usize = 4;
 
 // ---------------------------------------------------------------------------
@@ -150,13 +151,13 @@ pub const WKB_CLOTHOID: u32 = 22;
 pub const WKB_SPIRALCURVE: u32 = 23;
 /// `<wkbcompoundsurface>`.
 pub const WKB_COMPOUNDSURFACE: u32 = 24;
-/// `<wkbbrepsolidz>` less 1000: ST_BRepSolid is written with Z alone.
+/// `<wkbbrepsolidz>` less 1000, as ST_BRepSolid is written with Z alone.
 pub const WKB_BREPSOLID: u32 = 25;
 /// `<wkbaffineplacement>`, of ST_AffinePlacement [§17.3].
 pub const WKB_AFFINEPLACEMENT: u32 = 102;
 /// [Annex C] The deprecated codes of ST_CircularString, ST_CompoundCurve,
 /// ST_CurvePolygon, ST_MultiCurve and ST_MultiSurface, read and never
-/// written: 1000001 to 1000005 in that order.
+/// written. They are 1000001 to 1000005 in that order.
 pub const WKB_DEPRECATED_BASE: u32 = 1_000_000;
 
 impl Kind {
@@ -199,14 +200,14 @@ impl Kind {
         false
     }
 
-    /// [§4.2] Whether values of it are made: all but ST_Geometry,
+    /// [§4.2] Whether values of it are made. All are but ST_Geometry,
     /// ST_Curve, ST_Surface and ST_Solid.
     pub const fn is_instantiable(self) -> bool {
         !matches!(self, Kind::Geometry | Kind::Curve | Kind::Surface | Kind::Solid)
     }
 
-    /// The type's name as the standard spells it, which ST_GeometryType
-    /// gives [§5.1.4]: `ST_Point`.
+    /// The type's name as the standard spells it, such as `ST_Point`, which
+    /// ST_GeometryType gives [§5.1.4].
     pub const fn sql_name(self) -> &'static str {
         match self {
             Kind::Geometry => "ST_Geometry",
@@ -239,8 +240,8 @@ impl Kind {
         }
     }
 
-    /// The type's name as an SQL `<identifier>` folds it, by which a
-    /// `<data type>` names it: `ST_POINT`.
+    /// The type's name as an SQL `<identifier>` folds it, such as
+    /// `ST_POINT`, by which a `<data type>` names it.
     pub const fn type_name(self) -> &'static str {
         match self {
             Kind::Geometry => "ST_GEOMETRY",
@@ -351,8 +352,8 @@ impl Kind {
     }
 
     /// [§4.2] The dimension of every value of it that is not empty
-    /// [§5.1.2]: 0 of a point, 1 of a curve, 2 of a surface, 3 of a solid;
-    /// none of a collection, whose elements decide it.
+    /// [§5.1.2]. It is 0 of a point, 1 of a curve, 2 of a surface and 3 of
+    /// a solid. None of a collection, whose elements decide it.
     pub const fn dimension(self) -> Option<i16> {
         match self {
             Kind::Point => Some(0),

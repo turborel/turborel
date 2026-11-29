@@ -1,12 +1,12 @@
-//! What the diagnostics area calls each statement: COMMAND_FUNCTION's and
-//! DYNAMIC_FUNCTION's identifier [ISO/IEC 9075:1992 §18.1 GR1c, GR1d,
+//! What the diagnostics area calls each statement. That is COMMAND_FUNCTION's
+//! and DYNAMIC_FUNCTION's identifier [ISO/IEC 9075:1992 §18.1 GR1c, GR1d,
 //! Table 22], and COMMAND_FUNCTION_CODE's and DYNAMIC_FUNCTION_CODE's code
 //! [ISO/IEC 9075-2:2023 §23.1 GR2d, GR2e, Table 39].
 //!
 //! Each identifier is SQL-92's, where Table 22 gives one, and each code is
-//! SQL:2023's, so a code tells apart statements one identifier names: the
-//! three SELECTs, and a positioned DELETE or UPDATE prepared from one of a
-//! dynamic cursor. A statement Table 22 has no row for takes Table 39's
+//! SQL:2023's, so a code tells apart statements one identifier names. Those
+//! are the three SELECTs, and a positioned DELETE or UPDATE prepared from one
+//! of a dynamic cursor. A statement Table 22 has no row for takes Table 39's
 //! identifier. A statement of this implementation takes its first words
 //! and a negative code of its own (IE005, IV190, IV212).
 
@@ -321,10 +321,9 @@ pub(in crate::db) const DROP_EMBEDDING_MODEL: Command = command("DROP EMBEDDING 
 pub(in crate::db) const CREATE_VECTOR_PIPELINE: Command = command("CREATE VECTOR PIPELINE", -20);
 /// \[EXTENSION\] DROP VECTOR PIPELINE.
 pub(in crate::db) const DROP_VECTOR_PIPELINE: Command = command("DROP VECTOR PIPELINE", -21);
-/// \[EXTENSION\] CREATE PROPERTY GRAPH (RULES.md D140): -27 to
-/// -29 for property graphs, past the codes -17 to -21 of the vector
-/// statements and -22 to -26 of XML's; the graph query language's take
-/// -30 and on.
+/// \[EXTENSION\] CREATE PROPERTY GRAPH (RULES.md D140). Property graphs
+/// take -27 to -29, past the codes -17 to -21 of the vector statements and
+/// -22 to -26 of XML's. The graph query language's take -30 and on.
 pub(in crate::db) const CREATE_PROPERTY_GRAPH: Command = command("CREATE PROPERTY GRAPH", -27);
 /// \[EXTENSION\] ALTER PROPERTY GRAPH.
 pub(in crate::db) const ALTER_PROPERTY_GRAPH: Command = command("ALTER PROPERTY GRAPH", -28);
@@ -351,8 +350,8 @@ pub(in crate::db) const CREATE_XQUERY_MODULE: Command = command("CREATE XQUERY M
 pub(in crate::db) const DROP_XQUERY_MODULE: Command = command("DROP XQUERY MODULE", -25);
 /// \[EXTENSION\] ALTER XQUERY MODULE (RULES.md D106).
 pub(in crate::db) const ALTER_XQUERY_MODULE: Command = command("ALTER XQUERY MODULE", -26);
-/// \[EXTENSION\] BACKUP DATABASE (RULES.md D160): -35 to -37 for the
-/// statements of backups, past GQL's.
+/// \[EXTENSION\] BACKUP DATABASE (RULES.md D160). The statements of backups
+/// take -35 to -37, past GQL's. Extensions take -38 to -40.
 pub(in crate::db) const BACKUP_DATABASE: Command = command("BACKUP DATABASE", -35);
 /// \[EXTENSION\] CREATE RESTORE POINT (RULES.md D164).
 pub(in crate::db) const CREATE_RESTORE_POINT: Command = command("CREATE RESTORE POINT", -36);

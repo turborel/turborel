@@ -2,13 +2,13 @@
 //! `fn:data`, `fn:base-uri` and `fn:document-uri`, each a function of the
 //! data model's accessor of its name [XQueryDM §5].
 //!
-//! \[DESIGN\] RULES.md D106: a tree keeps no base URI and no document URI
-//! of its own, as XMLPARSE and the constructors give it none: a document
+//! \[DESIGN\] RULES.md D106. A tree keeps no base URI and no document URI
+//! of its own, as XMLPARSE and the constructors give it none. A document
 //! read from a string has none [Infoset §1]. So a node's base URI is what
 //! the `xml:base` attributes of its element and that element's ancestors
-//! make, by which \[Infoset\] computes the property [Infoset §1], each
-//! resolved against the one above it, none if none has one; a document
-//! node's document URI is none.
+//! make, as \[Infoset\] computes the property [Infoset §1]. Each is
+//! resolved against the one above it, and there is none if none has one.
+//! A document node's document URI is none.
 
 use super::super::functions::Context;
 use super::Builtin;
@@ -122,7 +122,7 @@ pub(super) fn base_of(node: &Node) -> Option<String> {
 /// err:FONC0001 if no argument is given and there is no context item;
 /// err:FOTY0011 if it is not a node.
 fn base_uri(focus: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    let Some(node) = optional_node(&or_context_node(args, 0, focus)?)? else { return Ok(Sequence::empty()) };
+    let Some(node) = optional_node(&*or_context_node(args, 0, focus)?)? else { return Ok(Sequence::empty()) };
     Ok(optional(base_of(&node).map(|uri| Atomic::new(AtomicType::AnyUri, uri))))
 }
 

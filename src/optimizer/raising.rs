@@ -11,12 +11,12 @@ use crate::logical::{Cond, LogicalPlan, Subquery, and_all, cond_columns, map_con
 pub const PUSH_RAISING_FILTER_INTO_PRODUCT: &str = "push_raising_filter_into_product";
 
 /// A filter over a chain of products, some of whose conjuncts can raise an
-/// error, each reading the columns of one operand of the chain alone: each
+/// error, each reading the columns of one operand of the chain alone. Each
 /// such conjunct is moved onto its operand, over a product of it with a
 /// guard, a row of no columns if every other operand has a row, else
 /// none (an EXISTS of each, over one row of none). The conjunct is then
 /// evaluated on every row of its operand exactly when the chain's product
-/// has rows, as over that product: there each row of the operand is in
+/// has rows, as over that product. There each row of the operand is in
 /// some row of the product if, and only if, every other operand has a row
 /// [X3.135-1986 §5.20 GR2b]. Of an operand that is empty, the conjunct is
 /// evaluated on no row, as over the empty product. The conjuncts that
@@ -38,8 +38,8 @@ impl Rule for PushRaisingFilterIntoProduct {
         }
         let mut operands = Vec::new();
         operands_of(input, &mut operands);
-        // A guard has no columns: an operand of none is one, whose
-        // conjuncts were moved already. An outer reference slot would be
+        // A guard has no columns, so an operand of none is one, whose
+        // conjuncts are moved already. An outer reference slot would be
         // left unfilled in the guard's subquery.
         if operands.iter().any(|o| o.width() == 0 || plan_has_outer(o)) {
             return None;
@@ -107,7 +107,7 @@ fn replaced(plan: &LogicalPlan, moved: &mut impl Iterator<Item = Option<LogicalP
     moved.next().flatten()
 }
 
-/// Whether `plan` is an operand moved by the rule: a product of it with a
+/// Whether `plan` is an operand moved by the rule, a product of it with a
 /// guard of no columns, under its conjuncts. Join ordering takes it as one
 /// operand (`physical/order.rs`).
 pub(crate) fn is_guarded(plan: &LogicalPlan) -> bool {
@@ -116,7 +116,7 @@ pub(crate) fn is_guarded(plan: &LogicalPlan) -> bool {
     right.width() == 0
 }
 
-// Unit tests: which conjuncts move, and the plans the rule refuses
+// Unit tests of which conjuncts move, and the plans the rule refuses
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -153,10 +153,10 @@ mod tests {
         PushRaisingFilterIntoProduct.apply(&LogicalPlan::Filter { cond, input: Box::new(input) }, &RuleContext { db: &st, seen: &seen })
     }
 
-    /// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D15: a
+    /// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D15. A
     /// conjunct that can raise an error and reads one operand of three
     /// moves onto it, over a guard of the other two, and the equality of
-    /// two operands stays over the product; one reading two operands, or
+    /// two operands stays over the product. One reading two operands, or
     /// none, an operand of no columns or one with an outer reference slot,
     /// and a filter that cannot raise or is not over a product, are left.
     #[test]

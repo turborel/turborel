@@ -1,8 +1,8 @@
 //! The mutations of plug-in settings and of BUFFER EVICTION (RULES.md
-//! R-TEST-9, D280 to D284): a manifest's settings checked, declared,
-//! retired and kept from SQL, the values a call runs with and when they
-//! are sent, a program's writes, and the policy a host plug-in pushes to
-//! the pool's evictor.
+//! R-TEST-9, D280 to D284) cover a manifest's settings checked,
+//! declared, retired and kept from SQL, the values a call runs with and
+//! when they are sent, a program's writes, and the policy a host plug-in
+//! pushes to the pool's evictor.
 
 use super::super::{Mutation, Package};
 

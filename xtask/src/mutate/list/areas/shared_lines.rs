@@ -1,6 +1,6 @@
 //! The mutations of what keeps transactions off each other's cache lines
-//! (RULES.md R-TEST-9, D782-D784): a value alone on its lines, a reader's
-//! commit taking no lock of the statuses' map, and a table's open
+//! (RULES.md R-TEST-9, D782-D784) cover a value alone on its lines, a
+//! reader's commit taking no lock of the statuses' map, and a table's open
 //! transactions in shards; a transaction's id on its thread's stripe, and
 //! its session's kept origin replaced as its setting changes (D844); and a
 //! commit taking a table's shared lists only for what it left there (D870);
@@ -19,7 +19,7 @@ const FOUND: &str = "src/engine/rows/mvcc/found.rs";
 const KEPT_OF: &str = "engine::rows::mvcc::found::tests::bookkeeping_kept_is_of_its_transaction_and_table_while_open";
 
 /// The shared lines' mutations, in the order they run.
-pub const SHARED_LINES: [Mutation; 13] = [
+pub const SHARED_LINES: [Mutation; 12] = [
     Mutation {
         name: "alone-unaligned",
         package: Package::Core,
@@ -47,16 +47,6 @@ pub const SHARED_LINES: [Mutation; 13] = [
         file: OPENS,
         original: "const SHARDS: u64 = 32;",
         replacement: "const SHARDS: u64 = 1;",
-        integration: &[],
-        unit: &["engine::rows::mvcc::opens::tests::open_transactions_are_kept_in_shards_of_their_own"],
-    },
-    Mutation {
-        name: "opens-count-unkept",
-        package: Package::Core,
-        breaks: "a table counted with no transaction open while one is, its versions undone released under a reader",
-        file: OPENS,
-        original: "        map.entry(tx).or_insert_with(|| Arc::new(Opened::new(made())));\n        shard.len.store(map.len(), Ordering::SeqCst);",
-        replacement: "        map.entry(tx).or_insert_with(|| Arc::new(Opened::new(made())));",
         integration: &[],
         unit: &["engine::rows::mvcc::opens::tests::open_transactions_are_kept_in_shards_of_their_own"],
     },

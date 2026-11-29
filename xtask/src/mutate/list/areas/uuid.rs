@@ -1,6 +1,6 @@
-//! The mutations of UUID (RULES.md R-TEST-9, D180 to D183): its order,
-//! text and casts, its literal and registration, and the bits and order
-//! of the UUIDs UUID_V4 and UUID_V7 make.
+//! The mutations of UUID (RULES.md R-TEST-9, D180 to D183) cover its
+//! order, text and casts, its literal and registration, and the bits
+//! and order of the UUIDs UUID_V4 and UUID_V7 make.
 
 use super::super::{Mutation, Package};
 

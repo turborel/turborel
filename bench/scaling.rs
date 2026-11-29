@@ -1,10 +1,10 @@
-//! How throughput scales with threads (RULES.md D29), on the
-//! row store (D31): each workload runs at several thread counts, on a
-//! database of its own for each run, and reports transactions per second
-//! and the speedup over one thread. The graph algorithms PAGERANK, WCC
-//! and TRIANGLE_COUNT are measured on one thread and on four too, on a
-//! graph of a million edges (`scaling/graph_algo.rs`). Run with `cargo xtask bench`, on the
-//! harness (RULES.md R-BENCH-1).
+//! How throughput scales with threads (RULES.md D29), on the row store
+//! (D31). Each workload runs at several thread counts, on a database of
+//! its own for each run, and reports transactions per second and the
+//! speedup over one thread. The graph algorithms PAGERANK, WCC and
+//! TRIANGLE_COUNT are measured on one thread and on four too, on a graph
+//! of a million edges (`scaling/graph_algo.rs`). Run with `cargo xtask
+//! bench`, on the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -45,8 +45,9 @@ const OWN_ROWS: usize = 1_000;
 /// Frames in each database's buffer pool.
 const FRAMES: usize = 16_384;
 
-/// One workload: how to build its database, how many transactions each
-/// thread runs, and one transaction of thread `thread` numbered `n`.
+/// One workload. It says how to build its database, how many transactions
+/// each thread runs, and what one transaction of thread `thread` numbered
+/// `n` does.
 struct Workload {
     name: &'static str,
     setup: fn(&Bench, &Cell<usize>) -> Database,
@@ -79,8 +80,8 @@ fn main() {
     graph_algo::workloads(&bench);
 }
 
-/// Runs `workload` on `threads` threads, each on a session of its own;
-/// the transactions run.
+/// Runs `workload` on `threads` threads, each on a session of its own, and
+/// gives the transactions run.
 fn run(db: &Database, workload: &Workload, threads: usize) -> u64 {
     on_threads(threads, |t| {
         let s = db.session("B");
@@ -171,7 +172,7 @@ fn update_setup(bench: &Bench, made: &Cell<usize>) -> Database {
     db
 }
 
-/// Adds 1 to one of the thread's own rows of U, by key, and commits: no
+/// Adds 1 to one of the thread's own rows of U, by key, and commits, so no
 /// two threads write one row. A transaction refused (SQLCODE -911) is run
 /// again, as a client would.
 fn update_own_rows(s: &Session, thread: usize, n: usize) {
@@ -183,7 +184,7 @@ fn update_own_rows(s: &Session, thread: usize, n: usize) {
     }
 }
 
-/// `tables_setup`, logging to a new file log: every commit syncs its
+/// `tables_setup`, logging to a new file log, so every commit syncs its
 /// record, grouped with those of other threads.
 fn logged_setup(bench: &Bench, made: &Cell<usize>) -> Database {
     let db = tables_setup(bench, made);

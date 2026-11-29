@@ -507,7 +507,7 @@ impl Binder<'_> {
                     // [ISO/IEC 9075-2:2023 §9.2 GR2] by an appropriate cast.
                     self.assigned((e, &t), &a.element)?.ok_or_else(|| {
                         rule(format!(
-                            "[ISO/IEC 9075-2:2023 §14.15 SR11a, §9.2 SR2] a {t} value is not assigned to an element of {}",
+                            "[ISO/IEC 9075-2:2023 §14.15 SR11a, §9.2 SR3] a {t} value is not assigned to an element of {}",
                             col.data_type
                         ))
                     })?

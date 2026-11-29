@@ -1,27 +1,31 @@
-//! \[DESIGN\] A filter over a stream's batches (RULES.md D31): the conjuncts
-//! it can judge over a batch's vectors, by the rules a row's judgment uses
-//! (`exec/eval.rs`), each keeping the rows it is true of; and the rest, judged
-//! of the rows they keep, each made a row. Judged so: a column compared with a
-//! constant; a column IS NULL or IS NOT NULL; a column IN, or NOT IN, a list
-//! of constants; a column compared with a constant unpadded, as a collation
-//! of NO PAD that orders strings as their octets do compares them, the
-//! column's text read in place (RULES.md D1183); a column LIKE a constant pattern, split once, or LIKE a
-//! column's pattern, or ESCAPE a column's character, each pattern split once
-//! for the statement (`judge/likes.rs`); and any other conjunct of columns
-//! the batch holds, no subquery in it, compiled once and evaluated a vector
-//! at a time into truth values (`expr.rs`, RULES.md D362), as `A > B`, `-B >
-//! C`, `B * 2 > C` and `CASE ... END = 1`. Of a filter that cannot raise,
-//! such a conjunct whose evaluation gives none of a batch is judged a row at a
-//! time of the rows kept. A filter that can raise an error is judged over
-//! vectors only if all of it can be, each conjunct of every row given, so it
-//! is judged of every row the filter row by row would judge it of; one of
-//! whose conjuncts gives none of a batch, as one that would raise does, has
-//! the batch judged whole a row at a time, so every row it would raise for
-//! still does; and a filter of which some cannot be is judged so of every
-//! batch. A
-//! batch whose judgment raises an error is judged again a row at a time, in
-//! order, to give the rows before its failing one first, as a filter read row
-//! by row does, for an EXISTS that stops at one of them (RULES.md D15).
+//! \[DESIGN\] A filter over a stream's batches (RULES.md D31). The
+//! conjuncts it can judge over a batch's vectors are judged by the rules a
+//! row's judgment uses (`exec/eval.rs`), each keeping the rows it is true
+//! of. The rest are judged of the rows they keep, each made a row.
+//!
+//! Judged over vectors are a column compared with a constant, a column IS
+//! NULL or IS NOT NULL, and a column IN, or NOT IN, a list of constants. So
+//! is a column compared with a constant unpadded, as a collation of NO PAD
+//! that orders strings as their octets do compares them, the column's text
+//! read in place (RULES.md D1183). So is a column LIKE a constant pattern,
+//! split once, or LIKE a column's pattern, or ESCAPE a column's character,
+//! each pattern split once for the statement (`judge/likes.rs`). Any other
+//! conjunct of columns the batch holds, with no subquery in it, is
+//! compiled once and evaluated a vector at a time into truth values
+//! (`expr.rs`, RULES.md D362), as `A > B`, `-B > C`, `B * 2 > C` and
+//! `CASE ... END = 1`.
+//!
+//! Of a filter that cannot raise, a conjunct whose evaluation gives none
+//! of a batch is judged a row at a time of the rows kept. A filter that
+//! can raise an error is judged over vectors only if all of it can be,
+//! each conjunct of every row given, as the filter row by row would judge
+//! it. If one of its conjuncts gives none of a batch, the batch is judged
+//! whole a row at a time, so every row it would raise for still does. A
+//! filter of which some conjunct cannot be judged so is judged a row at a
+//! time of every batch. A batch whose judgment raises an error is judged
+//! again a row at a time, in order. So the rows before its failing one
+//! come first, as row by row, for an EXISTS that stops at one of them
+//! (RULES.md D15).
 //!
 //! \[DESIGN\] (RULES.md D1266) The first filter over a scan told its
 //! conjuncts judges of each batch the rows the scan kept alone, and passes
@@ -55,10 +59,10 @@ pub(super) enum Judged {
     /// [X3.135-1986 §5.15] the column IS NULL, or, if the flag, IS NOT NULL.
     IsNull(usize, bool),
     /// [X3.135-1986 §5.13] the column IN the constants, or, if the flag,
-    /// NOT IN them: a long list by its set, made once (`logical/sets.rs`).
+    /// NOT IN them, a long list by its set, made once (`logical/sets.rs`).
     In(usize, Arc<InSet>, bool),
-    /// [X3.135-1986 §5.14] the column LIKE a constant pattern, split once;
-    /// none if a null pattern or escape makes it unknown of every row.
+    /// [X3.135-1986 §5.14] the column LIKE a constant pattern, split once,
+    /// or none if a null pattern or escape makes it unknown of every row.
     Like(usize, Option<LikePattern>),
     /// [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) the column compared
     /// with a constant's octets unpadded, a prefix the less.
@@ -67,7 +71,7 @@ pub(super) enum Judged {
     /// column's or a constant, ESCAPE one if given (`judge/likes.rs`).
     LikeOf(usize, Operand, Option<Operand>),
     /// \[DESIGN\] (RULES.md D362) any other conjunct, compiled for
-    /// vectors, its truth values evaluated a vector at a time; and the
+    /// vectors, its truth values evaluated a vector at a time, and the
     /// conjunct, judged a row at a time of a batch of which that gives
     /// none.
     Truth(Arc<Program>, Box<Cond>),
@@ -78,11 +82,12 @@ pub(super) enum Judged {
 
 impl Judged {
     /// The rows of `over`, rows of `batch`, or of all, it is true of,
-    /// ascending: of integers, approximate numbers, datetimes, truth values
-    /// and dictionary texts by a kernel of `kernels` (`judge/ints.rs`,
-    /// `judge/kinds.rs`); of another conjunct by its program (`expr.rs`);
-    /// none if that gives none, or it is a LIKE of a pattern not a constant
-    /// that raises an error of one; such a LIKE matched by `subqueries`.
+    /// ascending. Integers, approximate numbers, datetimes, truth values and
+    /// dictionary texts are judged by a kernel of `kernels` (`judge/ints.rs`,
+    /// `judge/kinds.rs`), and another conjunct by its program (`expr.rs`).
+    /// It is none if that gives none, or it is a LIKE of a pattern not a
+    /// constant that raises an error of one. Such a LIKE is matched by
+    /// `subqueries`.
     fn kept(&self, batch: &Batch, over: Option<&[u32]>, subqueries: &dyn Subqueries, kernels: &dyn Kernels) -> Option<Vec<u32>> {
         let at = match self {
             Judged::Compare(at, ..) | Judged::IsNull(at, _) | Judged::In(at, ..) | Judged::Like(at, _) | Judged::Unpadded(at, ..) => *at,
@@ -99,7 +104,8 @@ impl Judged {
             Some(Column::Datetimes(column)) => kinds::datetimes(self, column, over, kernels),
             Some(Column::Bools(column)) => kinds::bools(self, column, over, kernels),
             Some(Column::Texts(column)) => texts::kept(self, column, over, kernels),
-            // Of a column its scan measured, by its lengths where they tell it (RULES.md D1267).
+            // Of a column its scan measured, by its lengths where they tell
+            // it (RULES.md D1267).
             Some(Column::Late(late)) => measured::kept(self, late, over),
             Some(Column::Values(_) | Column::Nulls(_)) | None => None,
         };
@@ -108,8 +114,8 @@ impl Judged {
         }
         let vector = batch.values(at);
         let over = places(over, batch.rows);
-        // A large object is read to be compared, which may fail: judged a
-        // row at a time (`exec/eval.rs`).
+        // A large object is read to be compared, which may fail, so it is
+        // judged a row at a time (`exec/eval.rs`).
         if over.iter().any(|&r| matches!(vector.get(r), Some(Value::Lob(_)))) {
             return None;
         }
@@ -122,8 +128,8 @@ impl Judged {
             Judged::Compare(_, op, constant) => compared(v, *op, constant) == Truth::True,
             // [X3.135-1986 §5.15 GR2-GR4] never unknown.
             Judged::IsNull(_, not) => v.is_null() != *not,
-            // [X3.135-1986 §5.13 GR2, §5.18] an OR of equalities: true if one
-            // is; NOT of it true only if every one is false.
+            // [X3.135-1986 §5.13 GR2, §5.18] An OR of equalities is true if
+            // one is, and NOT of it only if every one is false.
             Judged::In(_, set, not) => set.truth(v) == wanted(*not),
             // [X3.135-1986 §5.14 GR4, GR5] unknown of a null.
             Judged::Like(_, pattern) => {
@@ -153,8 +159,8 @@ fn places(over: Option<&[u32]>, all: usize) -> Vec<usize> {
     over.map_or_else(|| (0..all).collect(), |rows| rows.iter().map(|&r| index(r)).collect())
 }
 
-/// How a filter judges a scan's batches: its conjuncts judged over the
-/// vectors; the rest of it judged a row at a time, each row made of the
+/// How a filter judges a scan's batches, its conjuncts judged over the
+/// vectors and the rest of it judged a row at a time, each row made of the
 /// columns the batches hold, as wide as the last of them.
 #[derive(Clone)]
 pub(in crate::exec) struct Judging {
@@ -170,12 +176,12 @@ pub(in crate::exec) struct Judging {
     /// \[DESIGN\] (RULES.md D1127) Of a filter holding a scalar subquery
     /// that reads nothing of its rows, how the filter judges with each
     /// such subquery the constant it gives, made as its first row is
-    /// judged (`judge/bound.rs`); none of a filter holding no such
+    /// judged (`judge/bound.rs`), or none of a filter holding no such
     /// subquery.
     late: Option<OnceLock<Box<Judging>>>,
     /// \[DESIGN\] (RULES.md D1266) Of the first filter over a scan told
     /// its conjuncts, the bit of each of `judged` among those told
-    /// (`placed`), in their order; of any other filter, none.
+    /// (`placed`), in their order, or of any other filter none.
     told: Vec<u64>,
     /// What that scan says of each batch, of the stream this judges
     /// (`judge/vetted.rs`).
@@ -193,7 +199,7 @@ impl Judging {
     }
 
     /// \[DESIGN\] (RULES.md D1127) The filter with its subqueries of no
-    /// outer reference made constants, held in `late`: made the first
+    /// outer reference made constants, held in `late`. It is made the first
     /// time it is asked for, as the filter's first row is judged.
     fn bound<'j>(&self, late: &'j OnceLock<Box<Judging>>, runner: &Runner) -> Result<&'j Judging> {
         if let Some(made) = late.get() {
@@ -204,10 +210,10 @@ impl Judging {
     }
 
     /// The rows of `batch` the filter keeps, of those at `rows`, which a
-    /// filter before kept, or of all: those its conjuncts judged over
+    /// filter before kept, or of all. They are those its conjuncts judged over
     /// vectors keep, then of those, those the rest keeps. A filter that
     /// cannot raise passes each conjunct the rows the one before kept, a
-    /// selection chained (RULES.md D354); one that can judges each of every
+    /// selection chained (RULES.md D354). One that can judges each of every
     /// row given, as row by row it would be (RULES.md D15), the rows each
     /// keeps a mask, the masks joined.
     pub(super) fn kept_of(&self, batch: &Batch, rows: Option<&[u32]>, runner: &Runner) -> Result<Sel> {
@@ -232,8 +238,8 @@ impl Judging {
             let over = kept.as_deref().or(rows);
             kept = Some(match judged.kept(batch, over, runner, runner.kernels()) {
                 Some(true_of) => true_of,
-                // None given over vectors: the conjunct judged a row at a
-                // time of the rows kept; or the batch judged whole so.
+                // None given over vectors, so the conjunct is judged a row at a
+                // time of the rows kept, or the batch is judged whole so.
                 None => match judged {
                     Judged::Truth(_, conjunct) => self.by_rows(conjunct, batch, &places(over, batch.rows), runner)?,
                     Judged::Compare(..)
@@ -263,7 +269,7 @@ impl Judging {
         }
     }
 
-    /// `kept_of` of a filter that can raise an error: each conjunct judged
+    /// `kept_of` of a filter that can raise an error. Each conjunct is judged
     /// of every row given, the rows it keeps a mask, the masks joined.
     fn kept_raising(&self, batch: &Batch, rows: Option<&[u32]>, runner: &Runner) -> Result<Sel> {
         let mut all: Option<Mask> = None;
@@ -297,11 +303,11 @@ impl Judging {
 
     /// The rows of `batch` at `rows`, or of all, the whole filter keeps,
     /// judged a row at a time in order up to the first that raises an
-    /// error, and that error: what the filter gives read row by row. A
+    /// error, and that error, as the filter gives them read row by row. A
     /// batch whose judgment failed is judged again so, and gives the rows
     /// before its failing one before the failure, so that a reader that
     /// stops at one of them, as EXISTS does (RULES.md D15), sees the error
-    /// as it would row by row: not at all.
+    /// as it would row by row, which is not at all.
     pub(super) fn in_order_of(&self, batch: &Batch, rows: Option<&[u32]>, runner: &Runner) -> (Sel, Option<SqlError>) {
         // A subquery that raises an error is run by the first row judged,
         // which then raises it among its own, in their order.
@@ -341,7 +347,7 @@ impl Judging {
 }
 
 /// The conjuncts of `cond` judged over a batch of `columns`, and the rest,
-/// judged a row at a time: all of it if it can raise an error and not all
+/// judged a row at a time. That is all of it if it can raise an error and not all
 /// of it is judged over vectors, as every row must see raised what it
 /// would be.
 fn split(cond: &Cond, columns: &[usize]) -> (Vec<Judged>, Option<Cond>) {
@@ -365,7 +371,7 @@ fn placed(cond: &Cond, columns: &[usize]) -> (Vec<(Judged, u64)>, Option<Cond>) 
     if cond.can_raise() && !rest.is_empty() {
         return (Vec::new(), Some(cond.clone()));
     }
-    // A LIKE last: it costs more a row than the rest, which may leave it
+    // A LIKE last, as it costs more a row than the rest, which may leave it
     // fewer.
     judged.sort_by_key(|(j, _)| matches!(j, Judged::Like(..) | Judged::LikeOf(..)));
     (judged, rest.into_iter().reduce(|a, b| Cond::And(Box::new(a), Box::new(b))))
@@ -411,7 +417,7 @@ fn gather(cond: &Cond, columns: &[usize], (judged, rest): (&mut Vec<Judged>, &mu
 }
 
 /// \[DESIGN\] (RULES.md D354) The OR `cond` judged over vectors, if each of
-/// its disjuncts is one conjunct judged so: its disjuncts gathered on a
+/// its disjuncts is one conjunct judged so, its disjuncts gathered on a
 /// stack of their own, as an OR is as long as its statement's (RULES.md
 /// R-CF-6).
 fn disjoined(cond: &Cond, columns: &[usize]) -> Option<Judged> {
@@ -425,7 +431,7 @@ fn disjoined(cond: &Cond, columns: &[usize]) -> Option<Judged> {
         let (mut judged, mut rest) = (Vec::new(), Vec::new());
         gather(at, columns, (&mut judged, &mut rest));
         let ([one], true) = (judged.as_mut_slice(), rest.is_empty()) else { return None };
-        // One of a program: the OR whole is one program, its disjuncts
+        // One of a program, so the OR whole is one program, its disjuncts
         // its nodes.
         if matches!(one, Judged::Truth(..)) {
             return None;
@@ -436,8 +442,9 @@ fn disjoined(cond: &Cond, columns: &[usize]) -> Option<Judged> {
 }
 
 /// Of a LIKE of column `c`, `pattern`, `escape`, how it is judged over a
-/// batch of `columns`: of a constant pattern and escape, if any, split
-/// once; of a column's or a constant, matched a row at a time; else none.
+/// batch of `columns`. Of a constant pattern and escape, if any, it is
+/// split once. Of a column's or a constant it is matched a row at a time.
+/// Else it is none.
 fn liked((c, pattern, escape): (usize, &Expr, Option<&Expr>), columns: &[usize]) -> Option<Judged> {
     let place = columns.iter().position(|&x| x == c)?;
     let constant = match escape {
@@ -445,7 +452,7 @@ fn liked((c, pattern, escape): (usize, &Expr, Option<&Expr>), columns: &[usize])
         Some(Expr::Const(e)) => Some(Some(e)),
         Some(_) => None,
     };
-    // Constants that may raise, with no partitioning, are rest: judged a
+    // Constants that may raise, with no partitioning, are rest, judged a
     // row at a time, as every batch would be.
     if let (Expr::Const(p), Some(e)) = (pattern, constant) {
         return constant_pattern(p, e).map(|split| Judged::Like(place, split));
@@ -462,7 +469,7 @@ fn liked((c, pattern, escape): (usize, &Expr, Option<&Expr>), columns: &[usize])
     Some(Judged::LikeOf(place, operand(pattern)?, escape))
 }
 
-/// The column and constants of `cond`, if it is IN a list of them: its
+/// The column and constants of `cond`, if it is IN a list of them, its
 /// set, or one made of the OR of their equalities.
 fn listed(cond: &Cond) -> Option<(usize, Arc<InSet>)> {
     if let Cond::In(Expr::Column(c), set) = cond {
@@ -471,7 +478,7 @@ fn listed(cond: &Cond) -> Option<(usize, Arc<InSet>)> {
     in_list(cond).map(|(c, list)| (c, Arc::new(InSet::of(list))))
 }
 
-/// The truth an IN keeps of a row: true, or, if `not`, false, as NOT of
+/// The truth an IN keeps of a row, true, or, if `not`, false, as NOT of
 /// it is then true.
 fn wanted(not: bool) -> Truth {
     if not { Truth::False } else { Truth::True }
@@ -485,7 +492,7 @@ fn vectored(cond: &Cond, columns: &[usize]) -> Option<Judged> {
     program.vectored().then(|| Judged::Truth(program, Box::new(cond.clone())))
 }
 
-// Unit tests: which conjuncts of a filter are judged over vectors, and
+// Unit tests of which conjuncts of a filter are judged over vectors, and
 // what each keeps (RULES.md R-TEST-1).
 mod bound;
 mod calls;

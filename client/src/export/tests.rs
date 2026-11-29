@@ -56,11 +56,11 @@ fn written(layout: &mut dyn Layout, rows: &[Row], lobs: &mut dyn Lobs) -> io::Re
     Ok(out)
 }
 
-/// Verifies: [DESIGN] [RFC 4180 §2] RULES.md D195, D975: a CSV field is
+/// Verifies: [DESIGN] [RFC 4180 §2] RULES.md D195, D975. A CSV field is
 /// quoted where it holds a comma, a quote, a line break or spaces at
-/// either end, its quotes doubled; an empty string quoted, a null empty;
-/// a binary string in upper case hexits, two to each; text refuses a
-/// field it cannot hold.
+/// either end, its quotes doubled. An empty string is quoted, and a null
+/// is empty. A binary string is written in upper case hexits, two to each.
+/// Text refuses a field it cannot hold.
 #[test]
 fn delimited_fields_read_back_as_written() {
     let csv = Delimited::csv();
@@ -84,11 +84,11 @@ fn delimited_fields_read_back_as_written() {
     assert_eq!(String::from_utf8(out).unwrap(), "K\r\n,\"\",01FF\r\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D975: a large object sent by its locator
-/// is written as its value, a chunk at a time: a character one's text in
-/// quotes, its quotes doubled, a chunk that ends within a character
-/// carried to the next; a binary one in hexits; one within a row read
-/// whole; text refuses a chunk that holds the delimiter.
+/// Verifies: [DESIGN] RULES.md D975. A large object sent by its locator
+/// is written as its value, a chunk at a time. A character one's text goes
+/// in quotes, its quotes doubled, and a chunk that ends within a character
+/// is carried to the next. A binary one goes in hexits. One within a row
+/// is read whole. Text refuses a chunk that holds the delimiter.
 #[test]
 fn located_large_objects_are_written_as_their_values() {
     let text = "a\"é,".repeat(5);
@@ -104,9 +104,9 @@ fn located_large_objects_are_written_as_their_values() {
     assert!(refused.unwrap_err().to_string().contains("text cannot hold it"));
 }
 
-/// Verifies: [DESIGN] RULES.md D975: native rows write each large object
+/// Verifies: [DESIGN] RULES.md D975. Native rows write each large object
 /// sent by its locator numbered in the file, its octets in Lob Data
-/// replies after its Rows reply, however deep it is; `read_native` gives
+/// replies after its Rows reply, however deep it is. `read_native` gives
 /// each its value, held whole.
 #[test]
 fn native_rows_carry_large_objects_after_their_rows() {
@@ -129,10 +129,10 @@ fn native_rows_carry_large_objects_after_their_rows() {
     assert!(read_native(&mut &cut[..]).is_err(), "cut short");
 }
 
-/// Verifies: [DESIGN] RULES.md D975: an export fetches as many rows at a
+/// Verifies: [DESIGN] RULES.md D975. An export fetches as many rows at a
 /// time as a reply's longest body holds of large objects sent whole at
-/// their longest; a column of a large object type, or of a composite type
-/// of one, may hold one, any other none.
+/// their longest. A column of a large object type, or of a composite type
+/// of one, may hold one, and any other none.
 #[test]
 fn an_export_batches_only_what_may_hold_large_objects() {
     let inline = u32::try_from(LOB_INLINE_OCTETS).unwrap();

@@ -8,14 +8,10 @@ use crate::ast::{ColumnDefinition, DropBehavior};
 use crate::catalog::{ConstraintDesc, ConstraintKind, QualifiedName, TableDesc};
 use crate::db::State;
 use crate::db::constraints::{Described, Within};
-use crate::error::{Code, Result, SqlError};
+use crate::db::rule;
+use crate::error::Result;
 use crate::logical::cond_columns;
 use crate::settings::Kind;
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.11] `desc` with the column `def` added last,
@@ -24,10 +20,10 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a rule it breaks: its name is a column's [§11.4
-    /// SR1], or a constraint's, or it is a second identity column [ISO/IEC
-    /// 9075-2:2023 §11.11 SR3], or the table is a referenceable one [SR2];
-    /// -104 for a foreign key it may not make.
+    /// SQLCODE -103 for a rule it breaks. Its name may be a column's [§11.4
+    /// SR1], or a constraint's, or it may be a second identity column
+    /// [ISO/IEC 9075-2:2023 §11.11 SR3], or the table a referenceable one
+    /// [SR2]. SQLCODE -104 for a foreign key it may not make.
     pub(in crate::db) fn add_column(&self, (desc, names, zone): (&TableDesc, &str, i16), def: &ColumnDefinition) -> Result<TableDesc> {
         if desc.column(&def.name).is_some() {
             return Err(rule(format!("[ISO/IEC 9075:1992 §11.4 SR1] {} already has a column {}", desc.name, def.name)));
@@ -65,9 +61,10 @@ impl State {
         next.generation = desc.generation.saturating_add(1);
         Ok(next)
     }
+
     /// [ISO/IEC 9075:1992 §11.15 SR3; ISO/IEC 9075-2:2023 §11.23 SR3] That
-    /// `column` of `desc` may be dropped: named by no table option, of a
-    /// table of no structured type, and not its only column.
+    /// `column` of `desc` may be dropped. No table option names it, the table
+    /// is of no structured type, and it is not the table's only column.
     fn droppable(&self, desc: &TableDesc, column: &str) -> Result<()> {
         self.unnamed_by_options(desc, column)?;
         // [ISO/IEC 9075-2:2023 §11.23 SR3] its columns are its type's.
@@ -172,7 +169,7 @@ impl State {
     }
 
     /// The definitions with `next`, a table with a column dropped, in place
-    /// of the table: a CHECK that reads the table refers to the column if
+    /// of the table. A CHECK that reads the table refers to the column if
     /// it binds there no more.
     pub(in crate::db) fn without_column(&self, next: &TableDesc) -> State {
         let mut without = self.clone();
@@ -183,9 +180,9 @@ impl State {
     }
 
     /// Whether constraint `c` of `table` refers to its column `at`, and
-    /// whether it refers to no other column [§11.15 SR4]: a CHECK with a
-    /// subquery, which reads other columns, if it binds no more in
-    /// `without`.
+    /// whether it refers to no other column [§11.15 SR4]. A CHECK with a
+    /// subquery reads other columns, and refers to it if it binds no more
+    /// in `without`.
     fn refers_to(&self, without: &State, table: &TableDesc, c: &ConstraintDesc, at: usize) -> Result<(bool, bool)> {
         if let ConstraintKind::Check { text, names, reads, horizon } = &c.kind
             && !reads.is_empty()
@@ -197,7 +194,7 @@ impl State {
     }
 
     /// The columns of `table` constraint `c` refers to, and whether it is
-    /// a constraint of them alone [§11.15 SR4]: a foreign key refers to the
+    /// a constraint of them alone [§11.15 SR4]. A foreign key refers to the
     /// columns it references too.
     fn columns_of(&self, table: &TableDesc, c: &ConstraintDesc) -> Result<(Vec<usize>, bool)> {
         Ok(match &c.kind {
@@ -225,8 +222,8 @@ impl State {
 }
 
 /// Whether constraint `c` of table `other` refers to the column at `at` of
-/// `table` [§11.15 SR4]: a foreign key to it, or a CHECK that reads the
-/// table and binds no more in `without`, seeing one column fewer of it.
+/// `table` [§11.15 SR4]. A foreign key to it does, and so does a CHECK that
+/// reads the table and binds no more in `without`, seeing one column fewer.
 fn refers_from(without: &State, (table, at): (&TableDesc, usize), (other, c): (&QualifiedName, &ConstraintDesc)) -> bool {
     match &c.kind {
         ConstraintKind::ForeignKey(fk) => fk.table == table.name && fk.referenced.contains(&at),
@@ -238,8 +235,9 @@ fn refers_from(without: &State, (table, at): (&TableDesc, usize), (other, c): (&
 }
 
 /// `c`, a constraint kept, its columns of `table` renumbered as `reshape`
-/// says: its own if it is `own`, one of `table`'s, and those it references
-/// in `table`. A CHECK names its columns, so keeps its text.
+/// says. Its own are renumbered if it is `own`, one of `table`'s, and so are
+/// those it references in `table`. A CHECK names its columns, so it keeps its
+/// text.
 fn renumbered(c: &ConstraintDesc, table: &TableDesc, reshape: Reshape, own: bool) -> ConstraintDesc {
     let moved = |columns: &[usize]| reshape.columns(columns).unwrap_or_else(|| columns.to_vec());
     let kind = match &c.kind {

@@ -4,21 +4,23 @@
 //! pattern's orientation reversed with it, and each path found reversed
 //! again, so its rows are the same.
 //!
-//! Either way gives the same paths if its selector keeps every path of a
-//! (start, end) partition or every shortest one (none, ALL SHORTEST,
-//! SHORTEST k GROUP) and no COST is read; no limit truncates, none caps a
-//! partition's paths and DETERMINISTIC_PATHS is not asked for, each of
-//! which depends on the order paths are found in; each prefilter reads
-//! its own element alone, and no multiset alternation keeps the branches
-//! it took. A hint of [GS §16 R16.8] decides first: GRAPH_START names
-//! the end the search starts from, GRAPH_DIRECTION (e, REVERSE) of an
-//! edge variable of the pattern starts it from the last vertex. Else, if
-//! both its end vertices are filtered and the graph's statistics are
-//! known (`stats/graph.rs`), it starts from the end of fewer candidate
-//! vertices times the fan-out of its first step from them: of each end,
+//! Either way gives the same paths if five things hold. Its selector
+//! keeps every path of a (start, end) partition or every shortest one
+//! (none, ALL SHORTEST, SHORTEST k GROUP), and no COST is read. No limit
+//! truncates, none caps a partition's paths, and DETERMINISTIC_PATHS is
+//! not asked for, since each depends on the order paths are found in.
+//! Each prefilter reads its own element alone. No multiset alternation
+//! keeps the branches it took.
+//!
+//! A hint of [GS §16 R16.8] decides first. GRAPH_START names the end the
+//! search starts from, and GRAPH_DIRECTION (e, REVERSE) of an edge
+//! variable of the pattern starts it from the last vertex. Else, if both
+//! its end vertices are filtered and the graph's statistics are known
+//! (`stats/graph.rs`), it starts from the end of fewer candidate vertices
+//! times the fan-out of its first step from them. An end's candidates are
 //! the rows of the vertex tables it may bind, each by the share its
-//! filter keeps, and the edges per vertex of the edge tables next to it,
-//! the way the pattern leaves it.
+//! filter keeps. Its fan-out is the edges per vertex of the edge tables
+//! next to it, the way the pattern leaves it.
 
 use crate::db::State;
 use crate::graph::binding::PathBinding;
@@ -31,7 +33,7 @@ use crate::physical::estimate::{Known, selectivity};
 use crate::stats::graph::{Direction, GraphStatistics};
 
 /// Of each path pattern of `graph`, the pattern searched, and whether it
-/// is reversed: from its last vertex.
+/// is reversed, which is searched from its last vertex.
 pub(super) fn oriented(db: &State, graph: &GraphMatch, options: &SearchOptions) -> Vec<(PathShape, bool)> {
     let mut stats: Option<GraphStatistics> = None;
     graph
@@ -56,8 +58,8 @@ fn empty(graph: &GraphMatch) -> GraphStatistics {
     GraphStatistics { graph: graph.graph.clone(), elements: Vec::new(), transitions: Vec::new() }
 }
 
-/// `bindings` as the pattern written finds them: each reversed, if
-/// found by the reversed pattern.
+/// `bindings` as the pattern written finds them, each reversed if found
+/// by the reversed pattern.
 pub(super) fn forward(bindings: Vec<PathBinding>, reversed: bool) -> Vec<PathBinding> {
     if !reversed {
         return bindings;
@@ -102,8 +104,8 @@ fn ends(shape: &PatternShape) -> Option<(&TestShape, &TestShape)> {
     Some((first, last))
 }
 
-/// The end a hint of `graph` starts `path` from: true for its last
-/// vertex, false for its first; none if no hint names one.
+/// The end a hint of `graph` starts `path` from. It is true for its last
+/// vertex, false for its first, and none if no hint names one.
 fn hint(graph: &GraphMatch, path: &PathShape, (first, last): (&TestShape, &TestShape)) -> Option<bool> {
     let name = |t: &TestShape| graph.vars.get(t.shape).map(|v| v.name.as_str());
     if let Some((start, _)) = &graph.hints.start {
@@ -131,8 +133,8 @@ fn edge_names<'g>(graph: &'g GraphMatch, shape: &PatternShape, out: &mut Vec<&'g
     }
 }
 
-/// Whether searching `path` from its last vertex is estimated cheaper:
-/// both ends filtered, and of fewer candidates times fan-out.
+/// Whether searching `path` from its last vertex is estimated cheaper,
+/// which needs both ends filtered and fewer candidates times fan-out.
 fn cheaper_from_last(db: &State, graph: &GraphMatch, stats: &GraphStatistics, path: &PathShape, ends: (&TestShape, &TestShape)) -> bool {
     let (first, last) = ends;
     if first.filter.is_none() || last.filter.is_none() {
@@ -166,9 +168,9 @@ fn first_edge(shape: &PatternShape, backward: bool) -> Option<(&TestShape, Orien
     }
 }
 
-/// The vertices end test `end` of `graph` may start at: of each vertex
-/// table it may bind, its rows by the share its filter keeps; none if a
-/// table's statistics are not known.
+/// The vertices end test `end` of `graph` may start at. Of each vertex
+/// table it may bind, they are its rows by the share its filter keeps.
+/// It is none if a table's statistics are not known.
 fn candidates(db: &State, graph: &GraphMatch, end: &TestShape) -> Option<f64> {
     let var = graph.vars.get(end.shape)?;
     let filter = end.filter.and_then(|k| graph.prefilters.get(k)).map(|p| &p.cond);
@@ -186,8 +188,8 @@ fn candidates(db: &State, graph: &GraphMatch, end: &TestShape) -> Option<f64> {
 }
 
 /// `cond`, over the match row, over the columns of an element table
-/// instead, the variable's columns from `offset` each `columns` gives;
-/// none if it reads another column, or one not a column of the table.
+/// instead, the variable's columns from `offset` each `columns` gives.
+/// It is none if it reads another column, or one not a column of the table.
 fn over_table(cond: &Cond, offset: usize, columns: &[Expr]) -> Option<Cond> {
     let mut read = Vec::new();
     cond_columns(cond, &mut read);
@@ -202,8 +204,9 @@ fn over_table(cond: &Cond, offset: usize, columns: &[Expr]) -> Option<Cond> {
 }
 
 /// The edges per vertex of a step along edge test `edge` the way
-/// `orientation` allows: of each edge table it may bind, its fan-out at
-/// the end it is left from, each way summed; none if one is not known.
+/// `orientation` allows. Of each edge table it may bind, it is the
+/// fan-out at the end the step leaves from, each way summed. It is none
+/// if one is not known.
 fn fan_out(graph: &GraphMatch, stats: &GraphStatistics, edge: &TestShape, orientation: Orientation) -> Option<f64> {
     let var = graph.vars.get(edge.shape)?;
     let mut total = 0.0_f64;
@@ -220,15 +223,15 @@ fn fan_out(graph: &GraphMatch, stats: &GraphStatistics, edge: &TestShape, orient
     Some(total)
 }
 
-/// `path` searched from its last vertex `last`: its pattern reversed, and
-/// its starts the vertex tables `last` may bind.
+/// `path` searched from its last vertex `last`, so its pattern is
+/// reversed and its starts are the vertex tables `last` may bind.
 fn reversed(graph: &GraphMatch, path: &PathShape, last: &TestShape) -> PathShape {
     let starts = graph.vars.get(last.shape).map(|v| v.tables.iter().map(|(t, _)| *t).collect()).unwrap_or_default();
     PathShape { pattern: flipped(&path.pattern), starts, ..path.clone() }
 }
 
-/// `shape` matched from its end: its parts in the reverse order, each
-/// edge pattern's orientation reversed.
+/// `shape` matched from its end, with its parts in the reverse order and
+/// each edge pattern's orientation reversed.
 pub(super) fn flipped(shape: &PatternShape) -> PatternShape {
     match shape {
         PatternShape::Vertex(t) => PatternShape::Vertex(t.clone()),
@@ -241,7 +244,7 @@ pub(super) fn flipped(shape: &PatternShape) -> PatternShape {
     }
 }
 
-// Unit tests: a pattern reversed and a path reversed back (RULES.md
+// Unit tests of a pattern reversed and a path reversed back (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

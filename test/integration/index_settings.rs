@@ -1,4 +1,4 @@
-//! Index settings (RULES.md D34, D41): CREATE, DROP and ALTER INDEX, with
+//! Index settings (RULES.md D34, D41). They are CREATE, DROP and ALTER INDEX, with
 //! the options an index method declares for its indexes, and those other
 //! plug-ins declare for every index, listed in INFORMATION_SCHEMA.INDEXES
 //! and INDEX_OPTIONS.
@@ -14,7 +14,8 @@ use crate::common::{Scratch, exec, os, rows};
 use crate::table_settings::{Calls, Noted, noted, whole};
 
 /// The indexes of table T of schema S, as INDEXES lists them, and their
-/// options, as INDEX_OPTIONS does: index, method, option, value, source.
+/// options, as INDEX_OPTIONS does, by index, method, option, value and
+/// source.
 fn indexes(db: &Database) -> (Vec<String>, Vec<String>) {
     let s = db.session("S");
     let trim = |rows: Vec<String>| rows.into_iter().map(|r| r.replace(' ', "")).collect::<Vec<_>>();
@@ -43,14 +44,14 @@ fn indexed() -> (Database, Calls) {
     (db, calls)
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, D41: CREATE INDEX makes an index on
+/// Verifies: [EXTENSION] RULES.md D34, D41. CREATE INDEX makes an index on
 /// columns of a table, of the B-link tree's method unless USING names
-/// another, in any case, WITH options of the method's, which the method's
-/// index is made with (`IndexMethod::create_on`); the planner probes it,
+/// another. Its WITH options are the method's, and the method's index is
+/// made with them (`IndexMethod::create_on`). The planner probes it,
 /// INDEXES and INDEX_OPTIONS list it, and DROP INDEX takes it away. They
 /// run outside a transaction (SQLCODE -917), by the owner of the table's
-/// schema (-104); a table, column, method, index or option not there, a name
-/// taken, an option twice, a value not of its kind, or an index of a
+/// schema (-104). A table, column, method, index or option not there, a
+/// name taken, an option twice, a value not of its kind, or an index of a
 /// UNIQUE constraint dropped is a Syntax Rule broken (-103).
 #[test]
 fn indexes_are_created_and_dropped_in_sql() {
@@ -96,11 +97,13 @@ fn indexes_are_created_and_dropped_in_sql() {
     assert_eq!(indexes(&db).0, ["T_KV,noted,NO,K,V"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: ALTER INDEX ... SET changes an
-/// index option made to change in place, the index told; one fixed when
-/// the index is made, by building the index again with it; DEFAULT makes an option its default again; only the owner of the
-/// table's schema alters it (-104). A database kept in a directory has the
-/// options once opened again.
+/// Verifies: [EXTENSION] RULES.md D41. ALTER INDEX ... SET changes an
+/// index option made to change in place, and the index is told. It
+/// changes one fixed when the index is made by building the index again
+/// with it. DEFAULT makes an option its default again. Only the owner of
+/// the table's schema alters it (-104), and an option or index not there
+/// is refused (-103). A database kept in a directory has the options once
+/// opened again.
 #[test]
 fn index_options_change_in_place_and_survive_the_database_closing() {
     let scratch = Scratch::new("index-options");
@@ -136,7 +139,7 @@ fn index_options_change_in_place_and_survive_the_database_closing() {
 /// Verifies: [EXTENSION] RULES.md D41, D66 [ISO/IEC 9075-2:2023 §11.7] the
 /// index of a UNIQUE NULLS NOT DISTINCT constraint built again by ALTER
 /// INDEX holds the keys with a null as the old one did, while rows are
-/// written and after: a second null is refused (SQLCODE -201), and a null
+/// written and after. A second null is refused (SQLCODE -201), and a null
 /// deleted is gone from it.
 #[test]
 fn a_key_of_nulls_not_distinct_built_again_holds_its_nulls() {
@@ -155,13 +158,13 @@ fn a_key_of_nulls_not_distinct_built_again_holds_its_nulls() {
     assert_eq!(exec(&s, "INSERT INTO T VALUES (NULL, 4)"), Err(Code::Constraint), "the null written after");
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D27: an index built again for an
+/// Verifies: [EXTENSION] RULES.md D41, D27. An index built again for an
 /// option fixed when it is made is built while transactions write its
-/// table, as CREATE INDEX builds one: a transaction that wrote the table
-/// before is refused at its commit (SQLCODE -911), to run again; the index
-/// keeps its name, and the planner probes it, for the rows it had and those
-/// written since; the index of a UNIQUE constraint built again enforces it
-/// still. Only the index is listed, never the one being built.
+/// table, as CREATE INDEX builds one. A transaction that wrote the table
+/// before is refused at its commit (SQLCODE -911), to run again. The index
+/// keeps its name, and the planner probes it, for the rows it had and
+/// those written since. The index of a UNIQUE constraint built again
+/// enforces it still. Only the index is listed, never the one being built.
 #[test]
 fn an_index_is_built_again_while_its_table_is_written() {
     let (db, calls) = indexed();
@@ -187,10 +190,10 @@ fn an_index_is_built_again_while_its_table_is_written() {
     assert_eq!(shown, ["index T ", "index T  / SHAPE=TALL", "index T  / SHAPE=TALL"], "each built again with its options");
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D27: an index of a table whose
+/// Verifies: [EXTENSION] RULES.md D41, D27. An index of a table whose
 /// engine leaves concurrency to the coordinator, so keeps no versions, is
 /// built again under its table's exclusive lock, as CREATE INDEX builds
-/// one: with the option given, in its place and name, holding every row.
+/// one. It has the option given, its place and name, and every row.
 #[test]
 fn an_index_of_a_locked_table_is_built_again_under_its_lock() {
     let (db, calls) = noted();
@@ -215,9 +218,10 @@ fn an_index_of_a_locked_table_is_built_again_under_its_lock() {
     assert_eq!(rows(&s, "SELECT K FROM T WHERE V = 'v1' ORDER BY K"), Ok(["1", "11", "21", "31"].map(String::from).to_vec()));
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: an index is built again under a
-/// working name, "<name> (rebuilt)"; if another index has that name, it is
-/// not built again (SQLCODE -910), and stays as it was.
+/// Verifies: [EXTENSION] RULES.md D41. An index is built again under a
+/// working name, "<name> (rebuilt)". If another index has that name, it
+/// is not built again (SQLCODE -910) and stays as it was. Once that name is
+/// free, it is built again.
 #[test]
 fn an_index_is_not_built_again_over_another() {
     let (db, _) = indexed();
@@ -232,8 +236,8 @@ fn an_index_is_not_built_again_over_another() {
     exec(&s, "ALTER INDEX T_V SET (SHAPE = TALL)").unwrap();
 }
 
-/// The options of index `index` of table S.T, with who declared each:
-/// option, declarer, value and source.
+/// The options of index `index` in schema S, with who declared each. Each
+/// row is option, declarer, value and source.
 fn declared(db: &Database, index: &str) -> Vec<String> {
     let sql = format!(
         "SELECT OPTION_NAME, DECLARED_BY, OPTION_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.INDEX_OPTIONS \
@@ -242,8 +246,8 @@ fn declared(db: &Database, index: &str) -> Vec<String> {
     rows(&db.session("S"), &sql).unwrap().into_iter().map(|r| r.replace(' ', "")).collect()
 }
 
-/// The options "audit" declares for every index: AUDIT.LEVEL, changed in
-/// place, and AUDIT.TRAIL, fixed when the index is made.
+/// The options "audit" declares for every index. AUDIT.LEVEL changes in
+/// place, and AUDIT.TRAIL is fixed when the index is made.
 fn audit_options() -> [TableOption; 2] {
     [
         TableOption::new(("AUDIT.LEVEL", Kind::Integer { min: 0, max: 3 }, whole(1)), Rebuild::No, "How closely."),
@@ -251,12 +255,13 @@ fn audit_options() -> [TableOption; 2] {
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, `Database::declare_index_option`: a
+/// Verifies: [EXTENSION] RULES.md D41, `Database::declare_index_option`. A
 /// plug-in declares options of every index, of any method, set and changed
-/// as a method's own are: the method's index is made with them
-/// (`IndexMethod::create_on`) and told of a change made in place, and
-/// built again for one fixed when it is made; INDEX_OPTIONS lists who declared
-/// each. An option is declared once, by a method or by a plug-in.
+/// as a method's own are. The method's index is made with them
+/// (`IndexMethod::create_on`), told of a change made in place, and built
+/// again for one fixed when it is made. INDEX_OPTIONS lists who declared
+/// each. An index option is declared once, by a method or by a plug-in,
+/// though a table option may share its name.
 #[test]
 fn plug_ins_declare_options_of_every_index() {
     let (db, calls) = indexed();
@@ -301,11 +306,11 @@ impl IndexMethod for Auditing {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D25: an index whose option no
-/// plug-in declares once the database is opened again is made with it,
-/// kept as it was recorded and listed as NOT DECLARED; it is not set again until
-/// declared, and then is taken of its kind; a declaration its value is not
-/// of is refused.
+/// Verifies: [EXTENSION] RULES.md D41, D25. An index whose option no
+/// plug-in declares once the database is opened again is made with it.
+/// The option is kept as it was recorded, its declarer listed as null. It
+/// cannot be set again until it is declared, and then it is taken of its
+/// kind. A declaration its value is not of is refused.
 #[test]
 fn an_index_option_declared_later_is_kept_as_written() {
     let scratch = Scratch::new("index-options-later");

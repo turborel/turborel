@@ -1,10 +1,10 @@
-//! [ISO/IEC 9075-4:2006 draft Clause 14, §17.2, §17.3] A program run:
-//! the steps of a bound SQL control statement (`logical/program.rs`)
+//! [ISO/IEC 9075-4:2006 draft Clause 14, §17.2, §17.3] A program run. The
+//! steps of a bound SQL control statement (`logical/program.rs`) are
 //! executed over its frame, in a host (RULES.md D76).
 //!
 //! A host is where the program runs. The session's runs a procedure a CALL
 //! invokes, a triggered action, a function that may change data and a
-//! control statement executed directly: its statements are the session's,
+//! control statement executed directly. Its statements are the session's,
 //! its local cursors the session's cursors, its diagnostics area the
 //! session's, and each statement that changes data is undone alone if it
 //! fails (`db/routines/program.rs`). The executor's runs a function a query
@@ -17,11 +17,11 @@
 //! compound statement's first and of each its specific handler before its
 //! general one [§14.2 GR1, SR8] (`program/conditions.rs`). A CONTINUE
 //! handler's action runs and the statement after the one that raised it
-//! follows; an EXIT handler's runs and its compound statement is left; an
+//! follows. An EXIT handler's runs and its compound statement is left. An
 //! UNDO handler's runs once that compound statement's changes are undone
-//! [§14.2 GR3]. A condition no handler handles ends the program, if it is
-//! an exception; a completion condition is the program's completion, and
-//! the statement after the one that raised it follows.
+//! [§14.2 GR3]. An exception no handler handles ends the program. A
+//! completion condition no handler handles is the program's completion,
+//! and the statement after the one that raised it follows.
 //!
 //! A CALL bound with the program, in a function's body, runs the
 //! procedure's program in the same host, its parameters a frame of their
@@ -47,10 +47,10 @@ use crate::logical::{Contained, Cursor, Leaf, Step};
 use crate::params::Params;
 use crate::storage::Row;
 
-/// \[DESIGN\] Where a program runs: what its statements, cursors, marks and
-/// diagnostics area are.
+/// \[DESIGN\] Where a program runs, which gives what its statements,
+/// cursors, marks and diagnostics area are.
 pub(crate) trait Host {
-    /// A place to undo to: of a host whose statements change nothing, none.
+    /// A place to undo to, or none of a host whose statements change nothing.
     type Mark;
 
     /// The rows the leaf `leaf` gives over `frame`, at most `limit` if
@@ -66,12 +66,12 @@ pub(crate) trait Host {
 
     /// \[DESIGN\] [ISO/IEC 9075-4:2006 draft §17.3 GR6a iii] The completion
     /// condition `e` raised, a SIGNAL of class 01 or 02 no handler handled,
-    /// for the session's client to be told of (RULES.md D187). Default: a
+    /// for the session's client to be told of (RULES.md D187). By default a
     /// host of no session tells no one.
     fn noted(&self, _e: &SqlError) {}
 
     /// Whether the program's statement has been cancelled, or has run past
-    /// its time: checked as each iterated statement repeats (RULES.md D44).
+    /// its time, checked as each iterated statement repeats (RULES.md D44).
     ///
     /// # Errors
     ///
@@ -79,7 +79,7 @@ pub(crate) trait Host {
     fn interrupted(&self) -> Result<()>;
 
     /// Runs the statement `c` with the frame `frame`, its variables those
-    /// in scope where it is: its completion.
+    /// in scope where it is, and returns its completion.
     ///
     /// # Errors
     ///
@@ -102,15 +102,15 @@ pub(crate) trait Host {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 24000 if it is open; its query's.
+    /// SQLSTATE 24000 if it is open, or its query's.
     fn open(&mut self, key: &str, cursor: &Cursor, frame: &mut Params) -> Result<()>;
 
-    /// [§12.3] The row the cursor `key` fetches in `orientation`; none past
+    /// [§12.3] The row the cursor `key` fetches in `orientation`, or none past
     /// its rows.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 24000 if it is not open; the position's.
+    /// SQLSTATE 24000 if it is not open, or the position's.
     fn fetch(&mut self, key: &str, orientation: &FetchOrientation, frame: &Params) -> Result<Option<Row>>;
 
     /// [§12.4] Closes the cursor `key`.
@@ -138,16 +138,16 @@ pub(crate) trait Host {
     /// SQLCODE -914 if a change could not be undone.
     fn undo(&mut self, mark: Self::Mark, failure: &SqlError) -> Result<()>;
 
-    /// `mark` released: what it marked stays.
+    /// `mark` released, so what it marked stays.
     fn release(&mut self, mark: Self::Mark);
 
-    /// [ISO/IEC 9075-4:2006 draft §14.1 GR1; ISO/IEC 9075-2:2023 §9.18
-    /// GR7] A new savepoint level established: of an ATOMIC compound
+    /// [ISO/IEC 9075-4:2006 draft §14.1 GR1, ISO/IEC 9075-2:2023 §9.18
+    /// GR7] A new savepoint level established, of an ATOMIC compound
     /// statement if `atomic`, else of a procedure of NEW SAVEPOINT LEVEL
     /// the program calls.
     fn open_level(&mut self, atomic: bool);
 
-    /// [§14.1 GR6; §9.18 GR15] The current savepoint level destroyed, with
+    /// [§14.1 GR6, §9.18 GR15] The current savepoint level destroyed, with
     /// its savepoints.
     fn close_level(&mut self);
 
@@ -166,13 +166,13 @@ pub(crate) trait Host {
 
     /// \[EXTENSION\] The link of the debugger attached to the session the
     /// program runs in, and the state it runs in, if one is (RULES.md
-    /// D1005). Default: a host of no session has none.
+    /// D1005). By default a host of no session has none.
     fn debugged(&self) -> Option<(std::sync::Arc<crate::debugger::Link>, std::sync::Arc<crate::db::State>)> {
         None
     }
 
     /// \[EXTENSION\] Whether the local cursor `key` is open, as a debugger
-    /// shows it. Default: not.
+    /// shows it. By default it is not.
     fn cursor_open(&self, _key: &str) -> bool {
         false
     }

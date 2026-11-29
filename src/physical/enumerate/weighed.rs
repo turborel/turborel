@@ -1,12 +1,12 @@
 //! \[DESIGN\] What a hash join and a sort cost in the enumeration beyond
-//! their rows (RULES.md D651 to D653): the bytes the operator holds past
-//! its grant, spilled and read back (`cost/spill.rs`); the threads of the
-//! part a hash join runs in sharing its work (`cost/parallel.rs`); and the
-//! probing rows its runtime filter drops before they are hashed
+//! their rows (RULES.md D651 to D653). The bytes the operator holds past
+//! its grant are spilled and read back (`cost/spill.rs`). The threads of
+//! the part a hash join runs in share its work (`cost/parallel.rs`). Its
+//! runtime filter drops probing rows before they are hashed
 //! (`cost/runtime.rs`). Each relation carries the rows its read would give
-//! a parallel part, its stream's, and the bytes each of its rows holds, and
-//! a set of relations the most rows of one's stream and the sum of their
-//! bytes, as the pipeline of joins over them reads and holds them.
+//! a parallel part, its stream's, and the bytes each of its rows holds. A
+//! set of relations carries the most rows of one's stream and the sum of
+//! their bytes, as the pipeline of joins over them reads and holds them.
 
 #[cfg(test)]
 mod tests;
@@ -63,15 +63,15 @@ impl Model {
         members(s).filter_map(|r| self.rels.get(r)).map(|r| r.bytes).sum()
     }
 
-    /// The cost of sorting `rows` rows of the join of `s`: compared, and
-    /// past the grant written and merged (RULES.md D651).
+    /// The cost of sorting `rows` rows of the join of `s`. They are compared,
+    /// and past the grant written and merged (RULES.md D651).
     pub(super) fn sorted(&self, s: Set, rows: f64) -> f64 {
         self.cost.sort_held(rows, self.bytes(s))
     }
 
     /// The share of the probing rows of `probing` a runtime filter of the
-    /// built `built`, giving `rows` rows, keeps: of each class of the
-    /// inner joins' equalities with members on both sides, the built side's
+    /// built `built`, giving `rows` rows, keeps. Of each class of the inner
+    /// joins' equalities with members on both sides, it is the built side's
     /// least distinct, at most its rows, over the probing side's.
     fn filter_kept(&self, (built, rows): (Set, f64), probing: Set) -> f64 {
         let least = |members: &[(usize, f64)], s: Set| {
@@ -91,14 +91,14 @@ impl Model {
 impl Space<'_> {
     /// The cost of a hash join of the left `l` and the right `r`, a join
     /// of `kind`, the right's best plan costing `read`, linear in the
-    /// left's rows: the right read, its part's threads sharing the read if
-    /// it is one relation; each row of both hashed, shared by its part's
-    /// threads, those of the probing operand, the larger, after its runtime
-    /// filter; past the grant both operands spilled, or of an inner join
-    /// or a LEFT one its left probing, of a part run on threads, the
-    /// probing side, the left's plan costing `probe` if it probes, read
-    /// again in passes where that costs less (RULES.md D1240); and a
-    /// part's start.
+    /// left's rows. The right is read, and its part's threads share the read
+    /// if it is one relation. Each row of both is hashed, shared by its
+    /// part's threads, and those of the probing operand, the larger, after
+    /// its runtime filter. Past the grant both operands are spilled. Of a
+    /// part run on threads, an inner join or a LEFT one its left probing
+    /// may instead read its probing side again in passes where that costs
+    /// less (RULES.md D1240). The left's plan costs `probe` if it probes. A
+    /// part's start is added.
     pub(super) fn hash_linear(&self, (left, right): (&Entry, &Entry), (l, r): (Set, Set), (kind, read, probe): (Kind, f64, f64)) -> Linear {
         let (m, w) = (self.model, &self.model.cost);
         let probes_left = left.rows >= right.rows;

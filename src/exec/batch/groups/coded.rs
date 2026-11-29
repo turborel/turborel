@@ -10,13 +10,13 @@
 //! and a group's text is copied once, as it is made. The memo holds while
 //! the batches come of the same dictionaries, and is made anew when one
 //! differs. A grouping by a column that is not coded, or of more places
-//! than `MOST_PLACES`, is grouped as before.
+//! than `MOST_PLACES`, is grouped by its hashed keys.
 //!
 //! \[DESIGN\] (RULES.md D1330) A memo made anew hashes its dictionaries'
 //! entries in one pass of the kernel, where they are no more than the
 //! rows given, and the first row of a place reads its key's hash there,
 //! the hash its row would be given. Of more entries than rows, each such
-//! row is hashed alone, as before.
+//! row is hashed alone.
 
 use std::sync::Arc;
 
@@ -25,12 +25,12 @@ use crate::kernels::Kernels;
 use crate::storage::sel::nth;
 use crate::storage::{Batch, Column, Texts};
 
-/// \[DESIGN\] The most places a memo holds, a group's number each: 65,536
-/// of four bytes, 256 KiB, an eighth of the 2 MiB a performance core of the
-/// benchmark machine caches next to it, so the memo stays there beside the
-/// batch's vectors. A dictionary of a chunk holds at most the chunk's
-/// distinct values, so a grouping by one or two columns of few values, the
-/// case this is for, takes a small part of it.
+/// \[DESIGN\] The most places a memo holds, a group's number each. They
+/// are 65,536 of four bytes, 256 KiB, a small part of what a core caches
+/// next to it, so the memo stays there beside the batch's vectors. A
+/// dictionary of a chunk holds at most the chunk's distinct values, so a
+/// grouping by one or two columns of few values, the case this is for,
+/// takes a small part of it.
 const MOST_PLACES: usize = 1 << 16;
 
 /// No group yet, in a memo's place.
@@ -45,7 +45,7 @@ pub(super) struct Memo {
     groups: Vec<u32>,
     /// \[DESIGN\] (RULES.md D1330) Of each column, its entries' hashes
     /// and a null's after them, where the entries were hashed in one pass
-    /// as the memo was made anew; else none.
+    /// as the memo was made anew, else none.
     hashes: Vec<Vec<u64>>,
     /// Of the batch being grouped, each row's place, made a column at a
     /// time (RULES.md D1120).
@@ -63,8 +63,8 @@ fn coded(column: Option<&Column>) -> Option<&Texts> {
 
 impl Memo {
     /// Readies it for the rows `rows`, or all, of `batch`, grouped by its
-    /// columns `at`, each row placed: whether every column is coded and
-    /// their places are few enough. Made anew, its entries are hashed as
+    /// columns `at`, each row placed. It returns whether every column is coded
+    /// and their places are few enough. Made anew, its entries are hashed as
     /// `how` says, if they are few enough for the rows (`hashed`).
     pub(super) fn ready(&mut self, batch: &Batch, at: &[usize], rows: Option<&[u32]>, how: How<'_>) -> bool {
         let ready = self.holds(batch, at, (rows.map_or(batch.rows, <[u32]>::len), how));
@@ -110,7 +110,7 @@ impl Memo {
     /// \[DESIGN\] (RULES.md D1330) Hashes each dictionary's entries in
     /// one pass of the kernel, made anew for a batch of `given` rows, if
     /// the entries are no more than those rows and each dictionary holds
-    /// its texts as its own; else keeps no hash, and each first row of a
+    /// its texts as its own. Else it keeps no hash, and each first row of a
     /// place is hashed alone. The bound is derived, no constant. Every
     /// place the batch meets is hashed once by either path, at most a
     /// place a row, and a text's hash costs the kernel no more than it
@@ -132,9 +132,9 @@ impl Memo {
     }
 
     /// \[DESIGN\] (RULES.md D1120) Makes the place of each row of `rows`,
-    /// or all, of `batch`'s columns `at`, ready for them: a column at a
-    /// time, each its codes read in one loop, a null's place past its
-    /// dictionary's codes; past the memo's places of a code past them.
+    /// or all, of `batch`'s columns `at`, ready for them. It goes a column
+    /// at a time, each its codes read in one loop, a null's place past its
+    /// dictionary's codes, and past the memo's places of a code past them.
     fn placed(&mut self, batch: &Batch, at: &[usize], rows: Option<&[u32]>) {
         let count = rows.map_or(batch.rows, <[u32]>::len);
         self.places.clear();
@@ -167,7 +167,7 @@ impl Memo {
 
     /// \[DESIGN\] (RULES.md D1330) The hash of the key whose codes are
     /// `place`, of `seed`, read of its columns' entries' hashes and
-    /// joined in the key's order, as `hash_rows` joins a row's: none of
+    /// joined in the key's order, as `hash_rows` joins a row's. It is none of
     /// no place, or where the entries were not hashed, for `hash_of` to
     /// make of the row.
     pub(super) fn hash(&self, place: Option<usize>, seed: &Seed) -> Option<u64> {
@@ -199,7 +199,7 @@ impl Memo {
     }
 }
 
-/// How a key is hashed: by a grouping's seed and the kernels.
+/// How a key is hashed, by a grouping's seed and the kernels.
 type How<'a> = (&'a Seed, &'a dyn Kernels);
 
 /// The hash of the key of row `r` of `batch`'s columns `at`, of `seed`,
@@ -213,7 +213,7 @@ pub(super) fn hash_of(batch: &Batch, (at, r): (&[usize], usize), (seed, kernels)
 /// Groups the rows `rows`, or all, of `batch` by its columns `at` into
 /// `table` by their codes, as `Memo` says, each its first row numbered
 /// from `first`, hashed of `seed`, a key's hash read of its run's entries'
-/// where the memo made them (RULES.md D1330): false, nothing done, if
+/// where the memo made them (RULES.md D1330). It returns false, nothing done, if
 /// they are not all coded or their places are too many.
 pub(super) fn grouped(
     (table, memo): (&mut GroupTable, &mut Memo),

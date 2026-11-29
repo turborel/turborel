@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.12, §11.3.13]
-//! ST_AddEdgeNewFaces and ST_AddEdgeModFace: an edge added between two
-//! nodes, splitting the face it runs through if it closes a ring.
+//! ST_AddEdgeNewFaces and ST_AddEdgeModFace. An edge is added between two
+//! nodes, and it splits the face it runs through if it closes a ring.
 //!
 //! The new edge runs through one face, found from the edges at its start
 //! node. Once its next edges and those at its nodes are set from the
 //! stars, the rings on its two sides are traced. One ring on both sides
-//! means it split nothing. Two rings mean it closed a ring of edges: a
-//! ring that turns counterclockwise bounds a new face, one that turns
+//! means it split nothing. Two rings mean it closed a ring of edges. A
+//! ring that turns counterclockwise bounds a new face. One that turns
 //! clockwise keeps the outside, which is the face that was split. What
 //! else lay in that face, holes and isolated nodes, goes to whichever new
 //! face holds it.
@@ -26,8 +26,8 @@ pub enum Faces {
     Modify,
 }
 
-/// One side of a new edge after it is added: its ring and the face it
-/// gets.
+/// One side of a new edge after it is added, with its ring and the way
+/// the ring turns.
 struct Part {
     /// The ring of signed edges.
     ring: Vec<i32>,
@@ -39,8 +39,8 @@ struct Part {
 
 impl Topology {
     /// [§11.3.12, §11.3.13] An edge of `curve` added from node `start` to
-    /// node `end`, the face it splits replaced as `faces` says; its
-    /// identifier.
+    /// node `end`, the face it splits replaced as `faces` says. It returns
+    /// the edge's identifier.
     ///
     /// # Errors
     ///
@@ -48,26 +48,28 @@ impl Topology {
     /// 2FF33; 2FF34 (geometry crosses a node); 2FF35 (geometry crosses an
     /// edge); 2FF27 (coincident edge); 2FF10.
     pub fn add_edge(&mut self, start: i32, end: i32, curve: &Geom, faces: Faces) -> Result<i32> {
-        let rule = match faces {
-            Faces::New => "§11.3.12 Description 2h",
-            Faces::Modify => "§11.3.13 Description 2h",
+        let clause = match faces {
+            Faces::New => "§11.3.12",
+            Faces::Modify => "§11.3.13",
         };
-        self.same_srid(curve, "§11.3.12 Description 3")?;
-        let line = simple_line(curve, "§11.3.12 Description 2g")?;
+        let rule = format!("{clause} Description 2h");
+        self.same_srid(curve, &format!("{clause} Description 3"))?;
+        let line = simple_line(curve, &format!("{clause} Description 2g"))?;
         self.node(start, &format!("{rule} i"))?;
         self.node(end, &format!("{rule} ii"))?;
-        let (p1, p2) = self.ends_at(&line, (start, end), &format!("{rule} iii"))?;
+        let (p1, p2) = self.ends_at(&line, (start, end), (&format!("{rule} iii"), &format!("{rule} iv")))?;
         self.no_isolated_node_on(&line, &format!("{rule} v"))?;
-        self.coincident(&line, (start, end), &format!("{rule} vii"))?;
+        self.coincident(&line, (start, end), &rule)?;
         self.meets_no_edge(&line, (None, &[p1, p2]), (&format!("{rule} vi"), SqlState::SPATIAL_GEOMETRY_CROSSES_AN_EDGE))?;
         self.insert_edge((start, end), curve, faces)
     }
 
     /// [§11.3.12 Description 2h vii, viii] That no edge joins the two nodes
-    /// along the same curve, either way. Reading: an edge along the same
-    /// points meets the new curve along its length, which the check of
-    /// crossings refuses too, so this one, first in the text's order of
-    /// the two that apply, is made before it.
+    /// along the same curve, either way. Such an edge also meets the new
+    /// curve along its length, which the check of crossings refuses. This
+    /// check is made first, although the text lists it after that one, so
+    /// the error names the coincident edge. An edge the same way is item
+    /// vii of `rule`, and one the other way item viii.
     fn coincident(&self, line: &[Point], (start, end): (i32, i32), rule: &str) -> Result<()> {
         for (id, e) in &self.edges {
             let joins = (e.start == start && e.end == end) || (e.start == end && e.end == start);
@@ -75,12 +77,14 @@ impl Topology {
                 continue;
             }
             let mut other = line_of(&e.geometry)?;
-            if e.start != start {
+            let reversed = e.start != start;
+            if reversed {
                 other.reverse();
             }
             let same = other.len() == line.len() && other.iter().zip(line).all(|(a, b)| super::predicates::same(*a, *b));
             if same {
-                return Err(fault(rule, SqlState::SPATIAL_COINCIDENT_EDGE, &format!("edge {id} joins the nodes along the same curve")));
+                let item = format!("{rule} {}", if reversed { "viii" } else { "vii" });
+                return Err(fault(&item, SqlState::SPATIAL_COINCIDENT_EDGE, &format!("edge {id} joins the nodes along the same curve")));
             }
         }
         Ok(())
@@ -122,8 +126,8 @@ impl Topology {
     /// left one first.
     fn split(&mut self, face: i32, parts: [Part; 2], faces: Faces) -> Result<()> {
         let [left, right] = parts;
-        // The side that keeps the outside: the one that turns clockwise,
-        // else the right one.
+        // The side that turns clockwise keeps the outside. If neither or
+        // both do, the right side keeps it.
         let (inner, outer) = if !left.bounds && right.bounds { (right, left) } else { (left, right) };
         let (inner_face, outer_face) = self.split_ids(face, faces)?;
         self.assign(&inner.ring, inner_face)?;
@@ -141,9 +145,9 @@ impl Topology {
         self.refresh_mbr(&[inner_face, outer_face])
     }
 
-    /// The faces of the inner and the outer side of a split of `face`: a new
-    /// face inside, and outside the face itself, unless two new faces
-    /// replace it [§11.3.12 Description 2h ix 3C]. The universal face is
+    /// The faces of the inner and the outer side of a split of `face`. The
+    /// inside gets a new face. The outside keeps the face itself, unless two
+    /// new faces replace it [§11.3.12 Description 2h ix 3C]. The universal face is
     /// never replaced. When both sides bound area, the left one is new.
     fn split_ids(&self, face: i32, faces: Faces) -> Result<(i32, i32)> {
         let first = self.new_face_id()?;

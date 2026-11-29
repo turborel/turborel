@@ -1,9 +1,9 @@
 //! \[DESIGN\] A delimited record split straight into `Cells` (RULES.md
-//! D1148): each field's text appended to its column as it is found, a
-//! quoted one's doubled quotes taken as one, a field written as the
-//! dialect's null text, not in quotes, null; so the fields are those
+//! D1148). Each field's text is appended to its column as it is found. A
+//! quoted one's doubled quotes are taken as one, and a field written as the
+//! dialect's null text, not in quotes, is null. So the fields are those
 //! `split` gives, but no string is made of one. The record is checked to
-//! be UTF-8 once, whole: a delimiter and a quote are ASCII, so each field
+//! be UTF-8 once, whole. A delimiter and a quote are ASCII, so each field
 //! cut from it at one is UTF-8 too. A record that is wrong in any way is
 //! split again by `split`, so its failure is told in the same words.
 
@@ -44,7 +44,7 @@ fn plain(bytes: &[u8], dialect: &Dialect, cells: &mut Cells) {
 }
 
 /// Appends the fields of `bytes`, each perhaps enclosed in quotes
-/// [RFC 4180 §2 rules 5-7], to `cells`: false if one is written wrong.
+/// [RFC 4180 §2 rules 5-7], to `cells`. It is false if one is written wrong.
 fn quoted(bytes: &[u8], dialect: &Dialect, cells: &mut Cells) -> bool {
     let mut rest = bytes;
     loop {
@@ -64,8 +64,8 @@ fn quoted(bytes: &[u8], dialect: &Dialect, cells: &mut Cells) -> bool {
 }
 
 /// Appends the field not enclosed in quotes `rest` begins with, to the
-/// next delimiter, to `cells`: what follows it, or none if it holds a
-/// quote.
+/// next delimiter, to `cells`. It returns what follows it, or none if it
+/// holds a quote.
 fn unenclosed<'a>(rest: &'a [u8], dialect: &Dialect, cells: &mut Cells) -> Option<&'a [u8]> {
     let end = rest.iter().position(|b| *b == dialect.delimiter).unwrap_or(rest.len());
     let (field, after) = rest.split_at_checked(end)?;
@@ -83,7 +83,8 @@ fn unenclosed<'a>(rest: &'a [u8], dialect: &Dialect, cells: &mut Cells) -> Optio
 
 /// Appends the field enclosed in quotes whose text `inside` begins, its
 /// opening quote passed, to `cells`, a quote written twice one [RFC 4180
-/// §2 rule 7]: what follows its closing quote, or none if it has none.
+/// §2 rule 7]. It returns what follows its closing quote, or none if it
+/// has none.
 fn enclosed<'a>(mut inside: &'a [u8], cells: &mut Cells) -> Option<&'a [u8]> {
     loop {
         let at = inside.iter().position(|b| *b == QUOTE)?;

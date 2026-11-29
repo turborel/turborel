@@ -1,59 +1,63 @@
 //! \[EXTENSION\] The forms of an assertion's conjuncts that a statement's
 //! change checks [ISO/IEC 9075:1992 §11.34 GR2] (RULES.md D51), found in
-//! its bound query; `changes.rs` checks them.
+//! its bound query. `changes.rs` checks them.
 //!
 //! A form is of the rows of one table T that pass a chain of steps
-//! (`Step`), taken from T up: the filters of the query's WHERE and of a
-//! view merged into it, and the projection of a view that is not
-//! (`binder/views.rs`). A filter's condition is of the row alone, as
-//! changes.rs says. So is each expression of a projection; a step above it
-//! is rewritten over T's row, each column the expression for it, and those
-//! of its expressions that can raise an error are evaluated on each row it
+//! (`Step`), taken from T up. The steps are the filters of the query's
+//! WHERE and of a view merged into it, and the projection of a view that is
+//! not (`binder/views.rs`). A filter's condition is of the row alone, as
+//! changes.rs says. So is each expression of a projection. A step above it
+//! is rewritten over T's row, each column the expression for it. Those of
+//! its expressions that can raise an error are evaluated on each row it
 //! projects, as it evaluates them all (RULES.md D15). A filter above another
 //! sees only the rows that one keeps (`optimizer::MergeFilters`), so a row
 //! stops at the first step that does not keep it.
 //!
 //! A set function's argument `x` is of the row alone too. Where it is null
 //! in a row passing, the whole check raises a warning, a null eliminated
-//! [§6.5 GR1b]; whether it does depends on every row, so a form whose `x`
+//! [§6.5 GR1b]. Whether it does depends on every row. So a form whose `x`
 //! may be null keeps it (`Form::nulls`), and changes.rs takes the change as
 //! the whole check only where a row of it, the nulls kept, or a warning
-//! already raised settles the warning. `x` is
-//! never null if it is a column of a NOT NULL or PRIMARY KEY constraint not
-//! deferrable, whose checks come before an assertion's at a statement's
-//! end; one a conjunct of a filter is not true of when null (a comparison,
-//! IS NOT NULL, LIKE or IN of it, or of arithmetic of it); a constant not
-//! null; or arithmetic of those.
+//! already raised settles the warning. `x` is never null if it is one of
+//! these.
 //!
-//! - `NOT EXISTS (SELECT ... FROM T ...)`: no row passes (`Kind::NoRow`).
-//! - `(SELECT COUNT(*) FROM T ...) op k`, `k` a constant, either side: the
-//!   count of rows passing (`Kind::Count`); and COUNT(x), `x IS NOT NULL` a
-//!   step, which evaluates `x` as COUNT does.
-//! - COUNT(DISTINCT x) `op k`: the count of the values of `x` of the rows
-//!   passing, `x IS NOT NULL` a step (`Kind::Distinct`), values the same
-//!   as DISTINCT takes them [§6.5 GR2].
-//! - `MAX(x) < k` or `<= k`, `MIN(x) > k` or `>= k`: the greatest or least
-//!   by the comparison rules [§6.5 GR2b iii], so false exactly when a row
-//!   passing has `x op k` false: `NOT (x op k)` a step (`Kind::Bound`).
-//! - `MAX(x) > k` or `>= k`, `MIN(x) < k` or `<= k`: true if a row passing
-//!   has `x op k` true (`Kind::Reach`).
-//! - `MAX(x) = k`: `MAX(x) <= k AND MAX(x) >= k`, the same truth, unknown
-//!   both of no row [§8.2 GR1a, §8.12 GR2]; so two forms, MIN alike.
-//! - `MAX(x) <> k`: true if a row passing has `x > k`; or, a row only added,
-//!   each `x < k`, the greatest stays on its side of k (`Kind::Apart`).
-//!   MIN alike, the sides turned.
+//! - A column of a NOT NULL or PRIMARY KEY constraint not deferrable, whose
+//!   checks come before an assertion's at a statement's end.
+//! - A column a conjunct of a filter is not true of when null, such as a
+//!   comparison, IS NOT NULL, LIKE or IN of it, or of arithmetic of it.
+//! - A constant not null, or arithmetic of those.
+//!
+//! The forms are these.
+//!
+//! - `NOT EXISTS (SELECT ... FROM T ...)` says no row passes (`Kind::NoRow`).
+//! - `(SELECT COUNT(*) FROM T ...) op k`, `k` a constant, either side, is
+//!   of the count of rows passing (`Kind::Count`). So is COUNT(x), with `x
+//!   IS NOT NULL` a step, which evaluates `x` as COUNT does.
+//! - COUNT(DISTINCT x) `op k` is of the count of the values of `x` of the
+//!   rows passing, `x IS NOT NULL` a step (`Kind::Distinct`). Values are the
+//!   same as DISTINCT takes them [§6.5 GR2].
+//! - `MAX(x) < k` or `<= k`, `MIN(x) > k` or `>= k`. The greatest or least
+//!   is by the comparison rules [§6.5 GR2b iii]. So it is false exactly when
+//!   a row passing has `x op k` false, and `NOT (x op k)` is a step
+//!   (`Kind::Bound`).
+//! - `MAX(x) > k` or `>= k`, `MIN(x) < k` or `<= k` is true if a row
+//!   passing has `x op k` true (`Kind::Reach`).
+//! - `MAX(x) = k` is `MAX(x) <= k AND MAX(x) >= k`, the same truth, unknown
+//!   both of no row [§8.2 GR1a, §8.12 GR2]. So it is two forms, MIN alike.
+//! - `MAX(x) <> k` is true if a row passing has `x > k`. If rows are only
+//!   added, each `x < k`, the greatest stays on its side of k
+//!   (`Kind::Apart`). MIN is alike, the sides turned.
+//! - `SUM(x) op k`, `AVG(x) op k`, `x` exact numbers, not DISTINCT, and of
+//!   AVG `k` exact. Their value, and whether SUM's overflows [GR2b iv],
+//!   depend on every row. So they are judged of totals kept of them
+//!   (`Kind::Total`, `kept.rs`). Approximate numbers, whose sum depends on
+//!   the order added, have no form, and nor does a set function a plug-in
+//!   replaced.
 //!
 //! DISTINCT changes no greatest or least [GR2], so MAX and MIN may have it.
-//! - `SUM(x) op k`, `AVG(x) op k`, `x` exact numbers, not DISTINCT, and of
-//!   AVG `k` exact: their value, and whether SUM's overflows [GR2b iv],
-//!   depend on every row, so they are judged of totals kept of them
-//!   (`Kind::Total`, `kept.rs`). Of approximate numbers, whose sum
-//!   depends on the order added, there is no form; nor of a set function
-//!   a plug-in replaced.
-//!
 //! The rows of no row passing, and of MAX or MIN bounded, may be those of a
-//! query too, not of one table: inner joins, or a grouping of one table's
-//! rows (`queried.rs`).
+//! query too, not of one table. They may be inner joins, or a grouping of
+//! one table's rows (`queried.rs`).
 
 use crate::catalog::{Catalog, ConstraintKind, QualifiedName};
 use crate::functions::{Registry, Standard};
@@ -79,7 +83,7 @@ pub(super) enum Source {
     /// The rows of a table, each passing the form's steps as it is changed.
     Table(QualifiedName),
     /// The rows of a query, of no row passing or MAX or MIN bounded, each
-    /// it gives passing the form's steps: run over the rows changed.
+    /// it gives passing the form's steps. It is run over the rows changed.
     Query(Box<Query>),
 }
 
@@ -96,10 +100,10 @@ impl Source {
 /// What a row of the table passes, in order, to be one of a form's.
 #[derive(Debug, Clone)]
 pub(super) enum Step {
-    /// A filter: the row passes if the condition is true of it.
+    /// A filter. The row passes if the condition is true of it.
     Keep(Cond),
-    /// A projection's expressions that can raise an error, each evaluated;
-    /// the row passes if none does.
+    /// A projection's expressions that can raise an error, each evaluated.
+    /// The row passes if none does.
     Compute(Vec<Expr>),
 }
 
@@ -116,27 +120,28 @@ impl Step {
 /// What the conjunct says of the rows passing.
 #[derive(Debug, Clone)]
 pub(super) enum Kind {
-    /// None does: false at the first that does, as EXISTS stops there.
+    /// None does. It is false at the first that does, as EXISTS stops there.
     NoRow,
     /// None does, each evaluated, as a set function reads every row.
     Bound,
-    /// Their count compares with a constant, `k` by `op`, the count first:
-    /// judged of the count kept (`kept.rs`).
+    /// Their count compares with a constant, `k` by `op`, the count first.
+    /// It is judged of the count kept (`kept.rs`).
     Count(CompOp, Expr),
     /// It is true if the condition is true of one of them.
     Reach(Cond),
     /// The count of the distinct values of the expression compares so
     /// with a constant, as `Count`.
     Distinct(Safe, Expr),
-    /// The greatest or least is not equal to a constant: true if `beyond`
-    /// is true of one of them, and kept by rows added of `within` true.
+    /// The greatest or least is not equal to a constant. It is true if
+    /// `beyond` is true of one of them, and kept by rows added of `within`
+    /// true.
     Apart { beyond: Cond, within: Cond },
-    /// SUM or AVG of exact numbers compares so with a constant: judged of
-    /// the totals kept of it, with the change's (`kept.rs`).
+    /// SUM or AVG of exact numbers compares so with a constant. It is judged
+    /// of the totals kept of it, with the change's (`kept.rs`).
     Total(Totalled),
 }
 
-/// A SUM or AVG of exact numbers compared with a constant: the set
+/// A SUM or AVG of exact numbers compared with a constant. It is the set
 /// function, called as the query calls it, of its argument `x`, compared
 /// with `k` by `op`, the set function first.
 #[derive(Clone)]
@@ -158,16 +163,16 @@ impl std::fmt::Debug for Totalled {
 /// The changes of a count that cannot make its comparison false.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Safe {
-    /// None that adds to it: of `<` and `<=`.
+    /// None that adds to it, of `<` and `<=`.
     Fewer,
-    /// None that takes from it: of `>` and `>=`.
+    /// None that takes from it, of `>` and `>=`.
     More,
-    /// None that changes it: of `=` and `<>`.
+    /// None that changes it, of `=` and `<>`.
     Same,
 }
 
-/// What finding the forms takes of the database: its functions, and its
-/// catalog, for the constraints of a column.
+/// What finding the forms takes of the database, its functions, and its
+/// catalog for the constraints of a column.
 pub(super) struct Known<'a> {
     pub(super) functions: &'a Registry,
     pub(super) catalog: &'a dyn Catalog,
@@ -188,7 +193,8 @@ pub(super) fn forms_of(plan: &LogicalPlan, known: &Known<'_>) -> Option<Vec<Form
     forms.map(|f| f.into_iter().flatten().collect())
 }
 
-/// The forms of the conjunct `c`, if it has: one, or two of `MAX(x) = k`.
+/// The forms of the conjunct `c`, if it has any. It has one, or two of
+/// `MAX(x) = k`.
 fn form_of(c: &Cond, known: &Known<'_>) -> Option<Vec<Form>> {
     match c {
         Cond::Not(inner) => {
@@ -214,8 +220,8 @@ fn form_of(c: &Cond, known: &Known<'_>) -> Option<Vec<Form>> {
     }
 }
 
-/// `NOT EXISTS (SELECT ... FROM T WHERE p)`, or of a query's rows: of
-/// `s`, the subquery.
+/// `NOT EXISTS (SELECT ... FROM T WHERE p)`, or of a query's rows, of `s`,
+/// the subquery.
 fn exists_form(s: &Subquery, known: &Known<'_>) -> Option<Form> {
     let rows = if let LogicalPlan::Project { exprs, input } = &s.plan {
         // The select list of EXISTS, which raises nothing.
@@ -234,7 +240,7 @@ fn exists_form(s: &Subquery, known: &Known<'_>) -> Option<Form> {
 }
 
 /// `(SELECT f(x) FROM T WHERE p) op k`, `f` the standard COUNT, MAX, MIN,
-/// SUM or AVG, or MAX or MIN bounded of a query's rows: of `s`, the
+/// SUM or AVG, or MAX or MIN bounded of a query's rows. It is of `s`, the
 /// subquery, `op`, the comparison with it first, and `k`.
 fn aggregate_form(s: &Subquery, (op, k): (CompOp, &Expr), known: &Known<'_>) -> Option<Vec<Form>> {
     let LogicalPlan::Project { exprs, input } = &s.plan else { return None };
@@ -249,7 +255,7 @@ fn aggregate_form(s: &Subquery, (op, k): (CompOp, &Expr), known: &Known<'_>) -> 
     }
 }
 
-/// `(SELECT f(x) FROM T WHERE p) op k` of the rows `passing` finds: of
+/// `(SELECT f(x) FROM T WHERE p) op k` of the rows `passing` finds. It is of
 /// `function`, called as `agg`, `op` and `k`, as `aggregate_form` says.
 fn table_aggregate_form(
     passing: Passing,
@@ -285,9 +291,9 @@ fn table_aggregate_form(
         (Standard::Max, CompOp::Ne) => vec![form(None, Kind::Apart { beyond: compared(CompOp::Gt), within: compared(CompOp::Lt) })],
         (Standard::Min, CompOp::Ne) => vec![form(None, Kind::Apart { beyond: compared(CompOp::Lt), within: compared(CompOp::Gt) })],
         (Standard::Sum | Standard::Avg, _) => {
-            // Of exact numbers, each value once: approximate ones depend on
-            // the order added, DISTINCT on every value's others. AVG's
-            // bound exact, so which side of it a change moves the mean to
+            // Of exact numbers, each value once. Approximate ones depend on
+            // the order added, and DISTINCT on every value's others. AVG's
+            // bound is exact, so which side of it a change moves the mean to
             // is exact too (`kept::moves`).
             let exact_bound = matches!(k, Expr::Const(crate::value::Value::Exact(_)));
             let exact =
@@ -299,8 +305,8 @@ fn table_aggregate_form(
 }
 
 /// `MAX(x) < k` or `<= k`, `MIN(x) > k` or `>= k`, of the rows of a query,
-/// `rows`: `NOT (x op k)` a step of each row it gives, as of a table's
-/// (`Kind::Bound`). Of `function`, called as `agg`, `op` and `k`.
+/// `rows`. `NOT (x op k)` is a step of each row it gives, as of a table's
+/// (`Kind::Bound`). It is of `function`, called as `agg`, `op` and `k`.
 fn query_bound_form(
     rows: &LogicalPlan,
     (function, agg): (Standard, &AggCall),
@@ -325,9 +331,9 @@ fn safe(op: CompOp) -> Safe {
     }
 }
 
-/// The rows of a plan, as `passing` finds them: the table, the steps a row
-/// of it passes, and, below a projection, each column of the plan as an
-/// expression over the table's row.
+/// The rows of a plan, as `passing` finds them. They are the table, the
+/// steps a row of it passes, and, below a projection, each column of the
+/// plan as an expression over the table's row.
 pub(super) struct Passing {
     pub(super) table: QualifiedName,
     pub(super) steps: Vec<Step>,
@@ -407,7 +413,7 @@ pub(super) fn never_null(x: &Expr, (table, steps): (&QualifiedName, &[Step]), ca
     }
 }
 
-/// Whether column `at` of `table` holds no null at a statement's end: a
+/// Whether column `at` of `table` holds no null at a statement's end, as a
 /// NOT NULL or PRIMARY KEY constraint not deferrable is on it [ISO/IEC
 /// 9075:1992 §4.10.1, §11.7 SR3a].
 pub(super) fn declared(table: &QualifiedName, at: usize, catalog: &dyn Catalog) -> bool {
@@ -436,17 +442,17 @@ fn rejected(at: usize, steps: &[Step]) -> bool {
     })
 }
 
-/// Whether `c` is not true of a row whose column `at` is null: it is
+/// Whether `c` is not true of a row whose column `at` is null, so it is
 /// unknown, or IS NOT NULL false [ISO/IEC 9075:1992 §8.2 GR1a, §8.4 SR4,
 /// §8.5 GR1, GR2, §8.6 GR3].
 pub(super) fn rejects(c: &Cond, at: usize) -> bool {
     match c {
-        // [ISO/IEC 9075-2:2023 §4.6.1] a null BOOLEAN value is Unknown.
+        // [ISO/IEC 9075-2:2023 §4.6.1] A null BOOLEAN value is Unknown.
         Cond::IsNull(e, true) | Cond::Like(e, ..) | Cond::In(e, _) | Cond::Value(e) => strict(e, at),
         Cond::Compare(a, _, b) => strict(a, at) || strict(b, at),
         Cond::Is(inner, Truth::True, false) => rejects(inner, at),
         Cond::And(a, b) => rejects(a, at) || rejects(b, at),
-        // [ISO/IEC 9075-2:2023 §8.15 GR1] never Unknown: a null is
+        // [ISO/IEC 9075-2:2023 §8.15 GR1] Never Unknown, since a null is
         // distinct from a value and not from a null.
         Cond::IsNull(_, false)
         | Cond::Distinct(..)
@@ -461,8 +467,8 @@ pub(super) fn rejects(c: &Cond, at: usize) -> bool {
     }
 }
 
-/// Whether `e` is null whenever column `at` is: the column, or arithmetic
-/// of it [ISO/IEC 9075:1992 §6.12 GR1].
+/// Whether `e` is null whenever column `at` is. That is the column, or
+/// arithmetic of it [ISO/IEC 9075:1992 §6.12 GR1].
 fn strict(e: &Expr, at: usize) -> bool {
     match e {
         Expr::Column(column) => *column == at,
@@ -518,7 +524,7 @@ pub(super) fn row_expr(e: &Expr) -> bool {
     }
 }
 
-// Unit tests: the forms found of an assertion's bound query, and the
+// Unit tests of the forms found of an assertion's bound query, and the
 // shapes of none (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

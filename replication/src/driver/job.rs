@@ -83,9 +83,11 @@ impl DriverJob {
         db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, remake, next }))
     }
 
-    /// The driver started again if it failed and it is time to try, else
-    /// how long until it is; none if it did not fail. A try that fails, or
-    /// one that starts it, waits twice as long before the next.
+    /// The driver started again if it failed and it is time to try. Else it
+    /// gives how long until it is, and none if the driver did not fail. A
+    /// try that fails, or one that starts it, waits twice as long before
+    /// the next. The wait goes back to one interval once the driver has run
+    /// `MOST_WAITS` intervals unfailed.
     fn started_again(&self, remake: &Remake) -> Result<Option<Duration>> {
         let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
         let now = Instant::now();

@@ -7,8 +7,9 @@ use turborel::db::{Database, Session};
 use turborel::error::Code;
 
 use crate::common::Scratch;
+use crate::common::texts::texts as rows;
 
-/// Schema A: T (K, P) of rows (1, 10) and (2, 20); function F (X) = X + 1,
+/// Schema A holds T (K, P) of rows (1, 10) and (2, 20); function F (X) = X + 1,
 /// deterministic, of CONTAINS SQL.
 fn defined() -> Database {
     let db = Database::new();
@@ -18,16 +19,6 @@ fn defined() -> Database {
     a.run("CREATE FUNCTION F (X INTEGER) RETURNS INTEGER DETERMINISTIC CONTAINS SQL RETURN X + 1").unwrap();
     a.commit().unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// The SQLCODE class of `sql` run in `s`, which fails.
@@ -179,7 +170,7 @@ fn a_schema_takes_its_routines_11_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 GR3, §4.35.2] a routine is kept
-/// with the definitions: after stopping without a checkpoint, by its
+/// with the definitions, after stopping without a checkpoint, by its
 /// logged definition, and after a checkpoint, by the snapshot, with its
 /// grants; and its drop too.
 #[test]

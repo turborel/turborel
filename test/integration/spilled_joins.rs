@@ -1,5 +1,5 @@
 //! \[DESIGN\] Hash joins run in parallel whose built operand outgrows the
-//! grant (RULES.md D1240): built in parts and probed in passes, each
+//! grant (RULES.md D1240). Built in parts and probed in passes, each
 //! probing row in one pass, so an inner join, a LEFT join, a semi join
 //! and an antijoin give the rows the plan run alone gives; and of a grant
 //! so small the passes would be too many, given way to the plan run
@@ -86,7 +86,7 @@ const QUERIES: [&str; 6] = [
 
 /// Verifies: [DESIGN] (RULES.md D1240) hash joins run in parallel whose
 /// built operand outgrows the grant, of each kind, give the rows they give
-/// run alone, by batch and row by row: built in passes at a grant a few
+/// run alone, by batch and row by row. They are built in passes at a grant a few
 /// times smaller than the operand, given way at the smallest, and of
 /// either nothing left held of the budget's spill areas once each ends.
 #[test]
@@ -109,7 +109,7 @@ fn joins_built_past_the_grant_give_their_rows() {
 /// Verifies: [DESIGN] (RULES.md D1240, D366, D1241) a join built in
 /// passes whose probing side is a scan of the column store, its columns
 /// no step reads given late, gives the rows the join run alone gives and
-/// the rows it gives within the grant: each pass's batches decoded once,
+/// the rows it gives within the grant. Each pass's batches decoded once,
 /// as the first pass's, and left late for a sort of the first rows to
 /// decode, its scan told that sort's bound.
 #[test]

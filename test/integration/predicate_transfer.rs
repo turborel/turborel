@@ -1,9 +1,9 @@
-//! \[DESIGN\] Predicate transfer (RULES.md D665-D668): a chain of inner hash
+//! \[DESIGN\] Predicate transfer (RULES.md D665-D668). A chain of inner hash
 //! joins whose tables are read first, each filtered by Bloom filters of the
 //! join keys of the others, gives the rows, in the order, it gives without
 //! the phase; over random rows of fixed seeds, with nulls, empty tables
 //! and keys of mixed scales, alone and in parallel, held and past its work
-//! area; a chain that could raise an error is planned as it was.
+//! area; a chain that could raise an error is planned without the phase.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -12,7 +12,7 @@ use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, exec, failed};
-use crate::join_order_workload::imdb;
+use crate::join_order_workload::films;
 
 /// Rows of F, of DA and of DB.
 const FACTS: usize = 30_000;
@@ -21,7 +21,7 @@ const BS: usize = 1_000;
 /// Rows each INSERT writes.
 const PER_INSERT: usize = 1_000;
 
-/// Schema P: F, facts of the column store, A a key of DA's, B of DB's or
+/// Schema P holds F, facts of the column store, A a key of DA's, B of DB's or
 /// null, V a value of 10,000; DA, one row of each A, D its key as a decimal
 /// of another scale; DB, one row of each B; E, empty. Of random rows of
 /// `seed`, their statistics gathered.
@@ -63,7 +63,7 @@ fn insert(s: &Session, table: &str, rows: &[String]) {
     }
 }
 
-/// Chains of joins whose probe side's condition is selective: of three
+/// Chains of joins whose probe side's condition is selective. They are of three
 /// tables and of four, a key of another scale, a text key, a key with
 /// nulls, an empty table, a selective dimension, and LEFT joins, the
 /// selective table preserved and supplying nulls.
@@ -98,9 +98,9 @@ fn chains_agree(p: &Session, (how, sorted): (&str, bool)) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D665, D668 (R-TEST-5): over random rows of
+/// Verifies: [DESIGN] RULES.md D665, D668 (R-TEST-5). Over random rows of
 /// fixed seeds, every chain gives with the phase the rows, in the order,
-/// it gives without: nulls match none, 7 and 7.00 match, an empty table
+/// it gives without. Nulls match none, 7 and 7.00 match, an empty table
 /// empties the chain; alone, at degree 4, row by row, its leaves held and,
 /// the same rows, past a work area of 64 KiB.
 #[test]
@@ -126,7 +126,7 @@ fn transferred(s: &Session, sql: &str) -> bool {
     s.explain(sql, &Params::new()).unwrap().contains("PredicateTransfer")
 }
 
-/// Verifies: [DESIGN] RULES.md D665, D667 (MC/DC): a chain whose probe
+/// Verifies: [DESIGN] RULES.md D665, D667 (MC/DC). A chain whose probe
 /// side's condition is selective is planned with a phase; with the
 /// setting OFF, under a limit of no sort, of a chain that could raise an
 /// error, and of two tables of no selective condition, none.
@@ -144,9 +144,9 @@ fn a_phase_is_planned_where_it_pays() {
     assert!(!transferred(&p, "SELECT F.K FROM F JOIN DB ON F.B = DB.B"), "nothing selective");
 }
 
-/// Verifies: [DESIGN] RULES.md D665, D15: a chain one of whose conditions
+/// Verifies: [DESIGN] RULES.md D665, D15. A chain one of whose conditions
 /// can raise is joined as planned, and raises as it does without the
-/// phase, of a row a filter would drop: `10 / (DB.Y - 7)` of a DB row of
+/// phase, of a row a filter would drop, here `10 / (DB.Y - 7)` of a DB row of
 /// Y = 7.
 #[test]
 fn a_chain_that_can_raise_raises() {
@@ -159,13 +159,13 @@ fn a_chain_that_can_raise_raises() {
     assert_eq!(on, Code::Data);
 }
 
-/// Verifies: [DESIGN] RULES.md D665, D308: each of the join-order
+/// Verifies: [DESIGN] RULES.md D665, D308. Each of the join-order
 /// workload's 100 queries gives the same rows with the phase and without.
 #[test]
 fn the_join_order_workload_agrees_with_transfer() {
-    let db = imdb::load(300);
+    let db = films::load(300);
     let s = db.session("IMDB");
-    for (name, sql) in imdb::queries() {
+    for (name, sql) in films::queries() {
         let on = rows(&s, sql);
         exec(&s, "SET PLANNER.PREDICATE_TRANSFER = 'OFF'").unwrap();
         assert_eq!(rows(&s, sql), on, "{name}");

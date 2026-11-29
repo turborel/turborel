@@ -1,9 +1,9 @@
 //! The mutations of loads by column into tables of keys and indexes
-//! (RULES.md R-TEST-9, D1235): a row not alone under a unique key noted,
-//! each entry's alone told back in its row's place, a run of keys kept to
-//! the leaf that covers them, a foreign key's missing parent refusing the
-//! group, an open load's group pending to a key check, and recovery's
-//! entries of a group taken back and made again.
+//! (RULES.md R-TEST-9, D1235) cover a row not alone under a unique key
+//! noted, each entry's alone told back in its row's place, a run of keys
+//! kept to the leaf that covers them, a foreign key's missing parent
+//! refusing the group, an open load's group pending to a key check, and
+//! recovery's entries of a group taken back and made again.
 
 use super::super::{Mutation, Package};
 

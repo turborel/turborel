@@ -1,11 +1,12 @@
-//! How fast groupings run on one thread (RULES.md D31, D356): on GR, a row
-//! store table of 1,000,000 rows, and GRC, a column store one of the same
-//! rows, grouped by 10, 1,000 and 200,000 values of an integer, by two
-//! columns, by a text of 1,000 values, by a column one row in eight of
-//! which is null, each with COUNT(*) and SUM; by 1,000 groups with every
-//! built-in set function on integers, decimals, doubles and texts; and
-//! DISTINCT of 200,000 values and of two columns. Run alone with `ONLY_VAR`
-//! of `analytics.rs` set to `grouping`, at EXECUTOR.DEGREE 1.
+//! How fast groupings run on one thread (RULES.md D31, D356). GR is a row
+//! store table of 1,000,000 rows, and GRC is a column store one of the
+//! same rows. Each is grouped by 10, 1,000 and 200,000 values of an
+//! integer, by two columns, by a text of 1,000 values, and by a column
+//! that is null one row in eight, each with COUNT(*) and SUM. It is also
+//! grouped into 1,000 groups with every built-in set function on
+//! integers, decimals, doubles and texts, and DISTINCT of 200,000 values
+//! and of two columns is taken. Run alone with `ONLY_VAR` of
+//! `analytics.rs` set to `grouping`, at EXECUTOR.DEGREE 1.
 
 use super::harness::{Bench, Case};
 use turborel::db::{Database, Session};
@@ -33,9 +34,9 @@ const QUERIES: [(&str, &str); 11] = [
     ("GROUP BY 200,000 groups, past 4 MiB", "SELECT H, COUNT(*), SUM(A) FROM {t} GROUP BY H"),
 ];
 
-/// GR and GRC, filled: K the key, L of 10 values, M of 1,000, J of 37, H
-/// of 200,000, A an integer, E a decimal, X a double, T a text of 1,000
-/// values, N of 100 values, null one row in eight.
+/// GR and GRC, filled. K is the key, L of 10 values, M of 1,000, J of 37,
+/// H of 200,000, A an integer, E a decimal, X a double, T a text of 1,000
+/// values, and N of 100 values, null one row in eight.
 fn database() -> (Database, Session) {
     let db = Database::new();
     let columns = "K INTEGER PRIMARY KEY, L INTEGER, M INTEGER, J INTEGER, H INTEGER, A INTEGER, E DECIMAL(9,2), X DOUBLE PRECISION, T VARCHAR(12), N INTEGER";

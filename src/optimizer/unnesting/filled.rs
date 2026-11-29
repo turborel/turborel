@@ -36,10 +36,10 @@ fn equality_not_false(c: &Cond) -> Option<(usize, usize)> {
     Some((*a, *b))
 }
 
-/// Whether column `column` of `plan`'s rows is known to hold no null: a
-/// table's column declared so, through the operators that pass a column
-/// on as it is and add no row of nulls; `depth` operators down, past
-/// `MAX_JUDGED_DEPTH` not known (RULES.md R-CF-6).
+/// Whether column `column` of `plan`'s rows is known to hold no null. It is
+/// a table's column declared so, through the operators that pass a column
+/// on as it is and add no row of nulls, `depth` operators down. Past
+/// `MAX_JUDGED_DEPTH` it is not known (RULES.md R-CF-6).
 pub(in crate::optimizer) fn never_null(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {
         return false;

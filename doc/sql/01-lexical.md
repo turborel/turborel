@@ -5,21 +5,21 @@
 ## Characters
 
 SQL text is Unicode. Its characters are those of the one character set,
-SQL_TEXT, which holds every Unicode character; a character string holds
+SQL_TEXT, which holds every Unicode character. A character string holds
 any of them. A line ends with a newline, `\n` or `\r\n`.
 
 Key words, operators and punctuation are written in the characters of
-ASCII; identifiers and string literals may hold any character.
+ASCII. Identifiers and string literals may hold any character.
 
 ## Tokens and separators
 
-SQL text is a sequence of tokens: key words, identifiers, literals,
-operators and punctuation. A separator, one or more spaces, newlines or
-comments, goes between two tokens that would otherwise run together:
-a key word, an identifier or a number is followed by a separator or by
-a delimiter, as `(`, `,`, `'` or an operator.
+SQL text is a sequence of tokens, which are key words, identifiers,
+literals, operators and punctuation. A separator, one or more spaces,
+newlines or comments, goes between two tokens that would otherwise run
+together. So a key word, an identifier or a number is followed by a
+separator or by a delimiter, as `(`, `,`, `'` or an operator.
 
-A tab is not a separator: SQL-92's separators are the space character,
+A tab is not a separator, as SQL-92's separators are the space character,
 newlines and comments alone.
 
 ```sql
@@ -35,7 +35,7 @@ turborel: SQLCODE -101 (SQLSTATE 42000): character '@' cannot start a <token> [X
 ```
 
 The operators and delimiters are `( ) , . ; ' " + - * / = < > <= >= <>
-|| ?` and `:`. Not equal is written `<>`: `!=` is not SQL. The distance
+|| ?` and `:`. Not equal is written `<>`, as `!=` is not SQL. The distance
 operators of vectors, `<-> <=> <#> <+> <~> <%>`, are delimiters too
 ([Vectors](14-vectors.md#distances)).
 
@@ -43,16 +43,16 @@ operators of vectors, `<-> <=> <#> <+> <~> <%>`, are delimiters too
 
 An identifier names a table, a column, a schema or another object.
 
-A **regular identifier** is a letter, then letters, digits and
+A regular identifier is a letter, then letters, digits and
 underscores, at most 128 of them. It is taken in upper case, whatever
-case it is written in: `staff`, `Staff` and `STAFF` are one name,
+case it is written in, so `staff`, `Staff` and `STAFF` are one name,
 STAFF. A key word is not a regular identifier.
 
-A **delimited identifier** is written in double quotes, a double quote
+A delimited identifier is written in double quotes, a double quote
 in it written twice. It is taken as written, its case kept, and may be
-a key word or hold any character: `"select"`,
-`"Mixed Case"`. A delimited identifier of upper case letters, digits and
-underscores is the regular one: `"STAFF"` is STAFF.
+a key word or hold any character, as `"select"` and `"Mixed Case"`. A
+delimited identifier of upper case letters, digits and underscores is
+the regular one, so `"STAFF"` is STAFF.
 
 ```sql
 CREATE TABLE "select" ("Mixed Case" INTEGER, abc INTEGER);
@@ -71,8 +71,9 @@ turborel: SQLCODE -102 (SQLSTATE 42000): expected an <identifier>, found VALUE (
 ```
 
 A name of an object in a schema may be qualified by the schema's,
-`ANN.STAFF`, and a schema's by the catalog's; a column's by its
-table's, or a correlation name's, `S.NAME`. See [Names](03-names.md).
+`ANN.STAFF`, and a schema's by the catalog's. A column's may be
+qualified by its table's, or a correlation name's, `S.NAME`
+([Names](03-names.md)).
 
 ## Literals
 
@@ -90,13 +91,14 @@ table's, or a correlation name's, `S.NAME`. See [Names](03-names.md).
 | Interval | `INTERVAL '1-6' YEAR TO MONTH`, `INTERVAL -'3' DAY` | INTERVAL of its qualifier |
 
 A quote in a character string is written twice. A string may be written
-in parts, each quoted, separated by a separator holding a newline: the
-parts are one string. A character string may begin with an introducer
+in parts, each quoted, separated by a separator holding a newline, and
+the parts are one string. A character string may begin with an introducer
 naming its character set, `_SQL_TEXT'text'`, of SQL_TEXT alone. A
 binary string holds an even number of hexits, spaces among them passed
 over, and may be written in parts as a character string may. The
-letters X, N and E may be written in either case. SQL-92's bit string
-literal, `B'1010'`, is gone, as SQL:2023 has none.
+letters X, N and E may be written in either case. There is no bit
+string literal, as SQL:2023 has none, so SQL-92's `B'1010'` is not
+read.
 
 An exact number holds at most 38 digits, and an approximate number is
 within the range of DOUBLE PRECISION. A literal of more digits, or
@@ -167,7 +169,7 @@ SELECT NAME   -- the name alone
   FROM STAFF;
 ```
 
-A comment is a separator. It needs the newline that ends it; the client
+A comment is a separator. It needs the newline that ends it, and the client
 ends one that the end of its input cuts short.
 
 A bracketed comment, of SQL:2023's Feature T351, begins with `/*` and
@@ -187,19 +189,20 @@ comment alone.
 
 ## Key words
 
-The key words are SQL-92's reserved words, in any case: `select` is
+The key words are SQL-92's reserved words, in any case, so `select` is
 SELECT. None is an identifier, so a column named as one, VALUE or
 POSITION, is written delimited, `"VALUE"`. A few words are key words
-only where a statement writes them, and identifiers everywhere else:
-SQL-92's non-reserved words that Turborel reads, as SERIALIZABLE and
-COMMITTED, and INDEX, PASSWORD, DATABASE and OWNER, of Turborel's
-extensions.
+only where a statement writes them, and identifiers everywhere else.
+They are SQL-92's non-reserved words that Turborel reads, as
+SERIALIZABLE and COMMITTED, and INDEX, PASSWORD, DATABASE and OWNER,
+of Turborel's extensions.
+
 `SET DATABASE` followed by a setting's name is
-[SET DATABASE](statements/set-database.md); otherwise, as in
+[SET DATABASE](statements/set-database.md). Otherwise, as in
 `SET DATABASE = 1`, DATABASE is the name of the setting
 [SET](statements/set-setting.md) sets.
 [Key Words](../appendix/b-key-words.md) lists them all.
 
-The standard: ISO/IEC 9075:1992 §5.1–§5.3; X3.135-1986 §5.1–§5.3; ISO/IEC
-9075-2:2023 §5.3 for underscores, binary string literals and boolean
-literals.
+The standard is ISO/IEC 9075:1992 §5.1 to §5.3 and X3.135-1986 §5.1 to
+§5.3. Underscores, binary string literals and boolean literals are
+ISO/IEC 9075-2:2023 §5.3.

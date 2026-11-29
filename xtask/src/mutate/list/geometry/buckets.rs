@@ -1,6 +1,6 @@
-//! The mutations of bucketed edge intersection (RULES.md R-TEST-9, D85):
-//! a probe finding no filed edges in the cells it covers, and an edge
-//! touching the overlap's border left unfiled.
+//! The mutations of bucketed edge intersection (RULES.md R-TEST-9, D85)
+//! cover a probe finding no filed edges in the cells it covers, and an
+//! edge touching the overlap's border left unfiled.
 
 use super::{Mutation, Package};
 

@@ -1,8 +1,8 @@
 //! Subordinate SQL item descriptor areas [ISO/IEC 9075-2:2023 §20.1 SR4,
-//! SR5, §20.4, §20.5, §20.9 GR7, §20.11, §20.12]: a row's fields and an
-//! array's element described WITH NESTING, LEVEL, DEGREE and CARDINALITY
-//! got and set, and the values of rows and arrays read INTO and written
-//! USING a descriptor through them.
+//! SR5, §20.4, §20.5, §20.9 GR7, §20.11, §20.12]. A row's fields and an
+//! array's element are described WITH NESTING. LEVEL, DEGREE and
+//! CARDINALITY are got and set. The values of rows and arrays are read INTO
+//! and written USING a descriptor through them.
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ fn whole(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Schema APP: table T of an INTEGER K, R ROW(X INTEGER, Y VARCHAR(5))
+/// Schema APP with table T of an INTEGER K, R ROW(X INTEGER, Y VARCHAR(5))
 /// and A INTEGER ARRAY[3], holding (1, (2, 'b'), [3, 4]).
 fn nested() -> (Database, Session) {
     let db = Database::new();
@@ -69,11 +69,11 @@ fn items(s: &Session, count: i64) -> Vec<String> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.9 GR7, §20.1 SR4, SR5, Table 30]
 /// DESCRIBE WITH NESTING gives each item its subordinate items in
-/// preorder: a row's fields, of LEVEL one more, named, and an array's
-/// element, unnamed; TYPE ROW 19 with DEGREE its fields, ARRAY 50 with
-/// CARDINALITY its maximum cardinality; COUNT all, TOP_LEVEL_COUNT those
-/// of LEVEL 0. WITHOUT NESTING, as when neither is written, gives the
-/// top level alone.
+/// preorder. A row's fields are of LEVEL one more, and named. An array's
+/// element is unnamed. TYPE ROW 19 has DEGREE its fields, and ARRAY 50 has
+/// CARDINALITY its maximum cardinality. COUNT counts all, and
+/// TOP_LEVEL_COUNT those of LEVEL 0. WITHOUT NESTING, as when neither is
+/// written, gives the top level alone.
 #[test]
 fn described_with_nesting_20_9() {
     let (_db, s) = nested();
@@ -90,9 +90,10 @@ fn described_with_nesting_20_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.9 GR7c iii 2 A, §9.5 SR3g] a field's
-/// item is named as its field, UNNAMED 1 if the name is implementation-
-/// dependent (UV077): of a row made of values, or one of fields named
-/// differently brought together by UNION; UNNAMED 0 if declared.
+/// item is named as its field. It is UNNAMED 1 if the name is
+/// implementation-dependent (UV077). That is so of a row made of values, or
+/// of one of fields named differently brought together by UNION. It is
+/// UNNAMED 0 if declared.
 #[test]
 fn field_names_described_20_9() {
     let (_db, s) = nested();
@@ -136,11 +137,12 @@ fn read_into_subordinate_items_20_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.5 GR4b] LEVEL is set only as the
-/// items before it allow. MC/DC of each rule: the first item's LEVEL 1
-/// against 0 [i]; one more than the item before's after an INTEGER
-/// against after a ROW [ii 1]; two more [ii 2]; less, closing a row of
-/// DEGREE 2 after one field against after both [ii 3 A]; a field of a row
-/// all of whose fields are before it [ii 3 B]. Each refusal is 0700E.
+/// items before it allow, with MC/DC of each rule. The first item's LEVEL
+/// is 1 against 0 [i]. A LEVEL one more than the item before's is set after
+/// a ROW against after an INTEGER [ii 1], and two more is refused [ii 2]. A
+/// LEVEL less, closing a row of DEGREE 2, is set after both fields against
+/// after one [ii 3 A]. A field of a row all of whose fields are before it
+/// is refused [ii 3 B]. Each refusal is 0700E.
 #[test]
 fn level_set_20_5() {
     let (_db, s) = nested();

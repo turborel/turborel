@@ -1,12 +1,12 @@
 //! \[DESIGN\] (RULES.md D368) Whether a probing row's key and a built
 //! row's match, compared in their vectors where both are of a kind the
-//! join compares in place: integers by their units, rescaled to the
-//! larger scale, a units' overflow meaning no match, as its value is
-//! larger than any the other vector holds; texts less their trailing
-//! spaces [X3.135-1986 §5.11 GR5]; approximate numbers by their values,
-//! on a key whose nulls match nothing; datetimes of one type by their
-//! instants. Any other pair, or a null on either side, is compared as
-//! values (`value::key_equal`), as the join compared every key before.
+//! join compares in place. Integers compare by their units, rescaled to
+//! the larger scale, a units' overflow meaning no match, as its value is
+//! larger than any the other vector holds. Texts compare less their
+//! trailing spaces [X3.135-1986 §5.11 GR5]. Approximate numbers compare
+//! by their values, on a key whose nulls match nothing. Datetimes of one
+//! type compare by their instants. Any other pair, or a null on either
+//! side, is compared as values (`value::key_equal`).
 
 use crate::error::Result;
 use crate::storage::{Batch, Column, Ints};
@@ -16,7 +16,7 @@ use crate::value::key_equal;
 const RADIX: i64 = 10;
 
 /// Whether the key of row `r` of `probe`, of its columns at `left`, and
-/// that of row `p` of `built`, of its columns at `right`, match: equal, or
+/// that of row `p` of `built`, of its columns at `right`, match, as equal or,
 /// on a key whose `nulls` says so, not distinct [ISO/IEC 9075-2:2023
 /// §8.15].
 ///
@@ -42,7 +42,7 @@ pub(in crate::exec) fn keys_equal(
 }
 
 /// Whether row `row` of `probe` and row `at` of `built` match, compared
-/// in place; none if they are not of kinds compared so, or either is null.
+/// in place. It is none if they are not of kinds compared so, or either is null.
 fn cells_equal((probe, row): (&Column, usize), (built, at): (&Column, usize), nulls: bool) -> Option<bool> {
     match probe {
         Column::Ints(ints) => {
@@ -70,7 +70,7 @@ fn cells_equal((probe, row): (&Column, usize), (built, at): (&Column, usize), nu
 }
 
 /// Whether row `row` of `probe` and row `at` of `built` are equal
-/// numbers; none if either is null.
+/// numbers. It is none if either is null.
 fn units_equal((probe, row): (&Ints, usize), (built, at): (&Ints, usize)) -> Option<bool> {
     let mine = *probe.units.get(row).filter(|_| !probe.is_null(row))?;
     let theirs = *built.units.get(at).filter(|_| !built.is_null(at))?;

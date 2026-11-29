@@ -25,8 +25,9 @@ fn buffer_of_a_point() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §5.1.30] a line's buffer is one
-/// surface around it, with round ends and an outer corner; a polygon's grows outward and keeps its hole when
-/// the distance is small and fills it when large.
+/// surface around it, with round ends and an outer corner. A polygon's
+/// grows outward, keeps its hole when the distance is small and fills it
+/// when large.
 #[test]
 fn buffer_of_lines_and_polygons() {
     let line = wkt("LINESTRING (0 0, 10 0, 10 10)");
@@ -70,10 +71,10 @@ fn convex_hulls() {
     same_set(&convex_hull(&wkt("POLYGON ((0 0, 4 0, 2 1, 4 4, 0 4, 0 0))")), "POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))");
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §4.2.2, §5.1.17] boundaries: none for
-/// points and closed curves, the ends of an open curve, the mod 2 ends
-/// of a multicurve (the worked example), the rings of a polygon, and a
-/// collection's through its graph.
+/// Verifies: [ISO/IEC 13249-3:2016 §4.2.2, §5.1.17] points and closed
+/// curves have no boundary. An open curve's is its ends, a multicurve's
+/// its mod 2 ends, a polygon's its rings, and a collection's is found
+/// through its graph.
 #[test]
 fn boundaries() {
     assert_eq!(boundary(&wkt("POINT (1 1)")).unwrap(), Geometry::Empty);

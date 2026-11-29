@@ -118,10 +118,13 @@ longitude and latitude in degrees, and `(100, 200)` metres on a map or
 millimetres on a machine's bed. Values compared with each other must be
 of one coordinate system, and an SRID labels which.
 
-Turborel stores the SRID as given. It does not look it up, check the
-coordinates' range, swap axes or transform coordinates, and SRID 0 does
-not mean WGS 84. Giving a value SRID 4326 does not correct axes the
-wrong way round, and ST_SETSRID does not reproject. Of longitude and
+Turborel stores the SRID as given. Storing a value does not look its
+SRID up, check the coordinates' range, swap axes or transform the
+coordinates, and SRID 0 does not mean WGS 84. Giving a value SRID 4326
+does not correct axes the wrong way round, and ST_SETSRID does not
+reproject. ST_TRANSFORM does, between the systems of the view
+ST_INFORMTN_SCHEMA.ST_SPATIAL_REFERENCE_SYSTEMS, as
+[Transform](../sql/10-spatial.md#transform) tells. Of longitude and
 latitude, a distance is in degrees, intersection is tested in the plane,
 and a window across the antimeridian is two windows.
 
@@ -406,8 +409,9 @@ SELECT D.CUSTOMER, Z.NAME AS SERVED_BY FROM DELIVERIES D JOIN ZONES Z
 ```
 
 Of a point, intersection is being inside or on the boundary. A route
-that crosses an area intersects it too, and ST_CONTAINS and ST_WITHIN
-are not implemented. The planner may probe either table's index with
+that crosses an area intersects it too. ST_WITHIN and ST_CONTAINS ask
+whether one shape lies inside another, and ST_TOUCHES whether they meet
+only at their boundaries. The planner may probe either table's index with
 the other's shapes, as both columns are of SRID 0.
 
 A report of each area's orders keeps the areas with none. The status is
@@ -511,9 +515,10 @@ polygons of valid topology, which an import does not check.
 
 A courier waits at `(400, 300)`. ST_DISTANCE gives the straight-line
 distance in the grid's metres, not the way by road. The depots within
-600 metres, the edge included, are found by a WHERE that reads every
-row, as no index serves a distance filter. The CAST rounds the report
-and not the test:
+600 metres, the edge included, are found by a WHERE that compares the
+distance with `<=`. The index on LOCATION finds the candidates within
+that radius of the point's rectangle, and each is measured exactly.
+The CAST rounds the report and not the test:
 
 ```sql
 SELECT NAME, CAST(ST_DISTANCE(LOCATION, ST_POINT(400, 300)) AS DECIMAL(8, 1)) AS METRES FROM DEPOTS
@@ -550,12 +555,12 @@ SELECT NAME, ST_DISTANCE(LOCATION, ST_POINT(400, 300)) AS METRES FROM DEPOTS
 (2 rows)
 ```
 
-The index is used where the order is ascending with NULLS LAST, the
-point a constant or a parameter, and FETCH FIRST a number known when the
-query is planned. OFFSET may be given. A descending order, NULLS FIRST,
-WITH TIES, PERCENT, an empty or NULL point, a point of another SRID, or a
-filter that may raise an error, reads the table and sorts it, with the
-same rows.
+The index is used where the order is by the distance with NULLS LAST,
+the point a constant or a parameter, and FETCH FIRST a number known when
+the query is planned. OFFSET and WITH TIES may be given, and a
+descending order reads the farthest rows first. NULLS FIRST, PERCENT, an
+empty or NULL point, a point of another SRID, or a filter that may raise
+an error, reads the table and sorts it, with the same rows.
 
 The ready orders within 100 metres of the Canal route are measured from
 the whole line, not its start. Of the new customer, with no address, the

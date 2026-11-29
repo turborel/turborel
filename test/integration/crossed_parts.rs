@@ -1,5 +1,5 @@
 //! \[DESIGN\] A grouping over another that crosses its partitions
-//! (RULES.md D1133): it groups by a set function's result of the first,
+//! (RULES.md D1133). It groups by a set function's result of the first,
 //! or by an expression a projection between the two computes, and counts.
 //! Each partition's thread groups its own groups of the first again, the
 //! statement's thread merges the counts, and the part gives the groups
@@ -13,8 +13,8 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 
 /// Tables C, of the column store in groups of 2048, and R, of the row
-/// store, alike: K, a key; G, one of 900; N, null for every 13th: so a
-/// grouping by G makes many groups, of few counts each.
+/// store, alike. K is a key, G one of 900, and N null for every 13th. So
+/// a grouping by G makes many groups, of few rows each.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -77,11 +77,12 @@ fn crossed_part(shown: &str) -> bool {
     })
 }
 
-/// Verifies: [X3.135-1986 §5.22 GR2] (RULES.md D1133) a grouping by a
-/// count of another's groups, or by an expression of it, counting, runs
-/// as one part and gives the groups, in the order, it gives alone: of the
-/// count itself, of a CAST and a CASE of it, as a LEFT join's count is
-/// written, under a HAVING condition, and of COUNT of a column.
+/// Verifies: [X3.135-1986 §5.22 GR2] (RULES.md D1133) a grouping by a set
+/// function's result of another's groups, or by an expression of it,
+/// counting, runs as one part and gives the groups it gives alone, in its
+/// order. The cases are a count, a CAST and a CASE of a sum, as a LEFT
+/// join's count is written, a count under a HAVING condition, and an
+/// expression of a count grouped with a COUNT of a column.
 #[test]
 fn a_count_of_counts_is_merged_across_partitions() {
     let (_db, a) = tables();
@@ -121,8 +122,8 @@ fn other_set_functions_stay_above_and_a_raising_projection_gives_way() {
 /// Verifies: [EXTENSION] (RULES.md D1133, D378) EXPLAIN ANALYZE of a
 /// grouping crossing the partitions of another, projections counted
 /// between the two, runs the part and gives the rows the query gives,
-/// each projection counted with a row a group of the first: of one
-/// projection and of two.
+/// each projection counted with a row a group of the first. So it is of
+/// one projection and of two.
 #[test]
 fn an_analyzed_crossing_counts_its_projections() {
     let (_db, a) = tables();

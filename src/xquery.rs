@@ -4,35 +4,36 @@
 //! names [§2.2], cited by its section, `[XQuery §3.2]`, or its grammar's
 //! productions, `[XQuery Appendix A.1 [68]]`.
 //!
-//! A query's text has its line ends normalized [XQuery Appendix A.2.3]
-//! and is read by a lexer (`xquery/lexer.rs`) whose tokens the parser
-//! (`xquery/parser.rs`) asks for one at a time, so the lexer reads each
-//! part of the text in the state the grammar puts it in: expressions,
-//! where whitespace and comments separate tokens [Appendix A.2.4.1], or
-//! the direct constructors' tags, attribute values and content, where
+//! A query's text has its line ends normalized [XQuery Appendix A.2.3].
+//! A lexer (`xquery/lexer.rs`) reads it, and the parser
+//! (`xquery/parser.rs`) asks it for one token at a time. So the lexer reads
+//! each part of the text in the state the grammar puts it in. In
+//! expressions whitespace and comments separate tokens [Appendix A.2.4.1].
+//! In the direct constructors' tags, attribute values and content,
 //! whitespace is explicit and comments are text [Appendix A.2.4.2]. The
-//! tree (`xquery/ast.rs`) is the grammar's, production by production, and
+//! tree (`xquery/ast.rs`) is the grammar's, production by production. It
 //! writes itself back as text (`xquery/display.rs`) that parses to the
 //! same tree.
 //!
-//! \[DESIGN\] RULES.md D106: the parser descends recursively, one level
+//! \[DESIGN\] RULES.md D106. The parser descends recursively, one level
 //! each expression and direct element constructor nested in another, and
 //! refuses a query nested deeper than `MAX_NESTING`. A chain of operators
 //! of one precedence is one node of the tree, so a long chain makes no
 //! deep tree.
 //!
-//! The parser raises what the text alone shows: syntax errors
+//! The parser raises what the text alone shows. That is syntax errors
 //! \[err:XPST0003\], and the static errors of the prolog and the direct
 //! constructors that need no static context (`ErrorCode`). A module is then
 //! analysed in its static context (`xquery/analyze.rs`) [XQuery §2.2.3.1]
-//! into a plan (`xquery/plan.rs`), typed statically if the Static Typing
-//! Feature is in effect (`xquery/statics.rs`) [XQuery §5.2.3], which is
-//! evaluated (`xquery/eval.rs`) [XQuery §2.2.3.2]; its types are `xquery/types.rs`'s, its collations
-//! `xquery/collation.rs`'s, the functions it calls a library of
-//! `XQueryFunction`s (`xquery/functions.rs`). A compiled query is a
-//! `Query`. turborel supports the Module Feature [XQuery §5.2.5]: a
-//! library module is a registered XQuery module, analysed as it is
-//! registered (`library_module`) and with each query that imports it.
+//! into a plan (`xquery/plan.rs`). The plan is typed statically if the
+//! Static Typing Feature is in effect (`xquery/statics.rs`) [XQuery §5.2.3],
+//! and then evaluated (`xquery/eval.rs`) [XQuery §2.2.3.2]. Its types are
+//! `xquery/types.rs`'s and its collations `xquery/collation.rs`'s. The
+//! functions it calls are a library of `XQueryFunction`s
+//! (`xquery/functions.rs`). A compiled query is a `Query`. turborel
+//! supports the Module Feature [XQuery §5.2.5]. A library module is a
+//! registered XQuery module, analysed as it is registered
+//! (`library_module`) and with each query that imports it.
 
 mod analyze;
 mod ast;
@@ -81,14 +82,14 @@ use crate::xml::Version;
 /// at most in a query, so the parser's recursion, and every walk of the
 /// tree it makes, is bounded (RULES.md R-CF-6, D106). \[XQuery\] sets no
 /// limit, so a query nested deeper is SQLCODE -900 (D18). The value is
-/// no measurement: it is past the nesting of the queries an application
+/// not measured. It is past the nesting of the queries an application
 /// writes, and the deepest query of each shape parses within half of a
 /// thread's default stack.
 pub const MAX_NESTING: usize = 64;
 
 /// The module `text` is, read by the lexical rules of XML `version`
-/// [XQuery Appendix A.2]: its names are `NCName`s of that version's
-/// Namespaces in XML, its characters that version's `Char`s, its line
+/// [XQuery Appendix A.2]. Its names are `NCName`s of that version's
+/// Namespaces in XML, its characters that version's `Char`s, and its line
 /// ends normalized as that version normalizes them. XMLQUERY reads by
 /// XML 1.1's rules, as turborel supports Feature X211 [ISO/IEC
 /// 9075-14:2006 draft §6.18 GR2a].
@@ -119,7 +120,7 @@ impl Query {
     ///
     /// SQLSTATE 10000, XQuery error, of a static error \[XQuery\] raises
     /// [§6.18 GR3]; SQLCODE -900 of a query nested deeper than
-    /// `MAX_NESTING`, or valid XQuery turborel does not process yet.
+    /// `MAX_NESTING`, or of one past turborel's other limits.
     pub fn compile(text: &str, env: &Environment<'_>) -> Result<Query> {
         let module = parse(text, Version::V11)?;
         analyze::compile(&module, env).map(Query)

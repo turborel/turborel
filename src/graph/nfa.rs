@@ -1,16 +1,16 @@
-//! \[DESIGN\] A path pattern compiled to an automaton [GS §14 step 5]: a
-//! Thompson construction whose transitions test the vertex the path is
-//! at or follow an edge, so a search walks the product of the graph and
-//! its states [GS §15]. Union forks; multiset alternation forks too,
+//! \[DESIGN\] A path pattern compiled to an automaton [GS §14 step 5]. It
+//! is a Thompson construction whose transitions test the vertex the path
+//! is at or follow an edge, so a search walks the product of the graph and
+//! its states [GS §15]. Union forks. Multiset alternation forks too,
 //! marking the branch taken, since its duplicates are kept [GS §6.7]. A
-//! quantifier with a bound past one keeps a counter, never unrolled, so
-//! a large bound costs no more states than a small one; `*`, `+`, `?`
-//! are written out without one. The forks' epsilon closure is computed
-//! once, at compile time.
+//! quantifier with a bound past one keeps a counter and is never unrolled,
+//! so a large bound costs no more states than a small one. The quantifiers
+//! `*`, `+` and `?` are written out without one. The forks' epsilon
+//! closure is computed once, at compile time.
 //!
 //! Scopes are the path, each parenthesized pattern, each quantifier and
 //! each of its iterations. A scope holds the registers of the bindings a
-//! prefilter in it reads, or a repeated variable joins on [GS §6.4]; a
+//! prefilter in it reads, or a repeated variable joins on [GS §6.4]. A
 //! restricted scope notes where it began, so its restrictor is checked
 //! as the path grows [GS §7.1].
 
@@ -27,8 +27,8 @@ use registers::Registers;
 /// once per level, cannot exhaust the stack (RULES.md R-CF-6).
 pub(super) const MAX_DEPTH: usize = 256;
 
-/// \[DESIGN\] The most instructions an automaton has: a pattern's size
-/// times the copies `+` makes of its body, nested.
+/// \[DESIGN\] The most instructions an automaton has. Its size is a
+/// pattern's size times the copies `+` makes of its body, nested.
 pub(super) const MAX_INSTRUCTIONS: usize = 1 << 20;
 
 /// One instruction of an automaton.
@@ -42,15 +42,15 @@ pub(super) enum Instr {
     Split(Vec<usize>),
     /// Marks branch `tag` of a multiset alternation taken.
     Tag { tag: u32, next: usize },
-    /// Scope `scope` begins: its registers cleared, its start noted.
+    /// Scope `scope` begins, its registers cleared and its start noted.
     Enter { scope: usize, next: usize },
-    /// Scope `scope` ends: its prefilter tested.
+    /// Scope `scope` ends and its prefilter is tested.
     Leave { scope: usize, next: usize },
     /// A counted quantifier begins, its counter 0.
     Init { counter: usize, next: usize },
-    /// Between iterations: another if fewer than `max`, out if `min` done.
+    /// Between iterations, another if fewer than `max`, out if `min` are done.
     Loop { counter: usize, min: u32, max: Option<u32>, body: usize, exit: usize },
-    /// An iteration ends: its counter counted, up to `cap`.
+    /// An iteration ends and its counter counts it, up to `cap`.
     Count { counter: usize, cap: u32, next: usize },
     /// The pattern is matched.
     Accept,
@@ -76,8 +76,8 @@ pub(super) struct Test {
 }
 
 /// \[GS §6.8\] An element pattern's prefilter reading a variable bound
-/// after it: each element the pattern binds is kept, with what it reads
-/// bound so far, in `register`, and tested as the variables it waits
+/// after it. Each element the pattern binds is kept, with what it reads
+/// bound so far, in `register`. It is tested as the variables it waits
 /// for are bound (RULES.md D142).
 #[derive(Clone, Debug)]
 pub(super) struct Pending {
@@ -217,8 +217,8 @@ impl Numbering {
         Node::Element { test: self.tests.len().saturating_sub(1), edge }
     }
 
-    /// A quantified pattern numbered: its scope, its iterations' and,
-    /// unless written out, its counter.
+    /// A quantified pattern numbered, with its scope, its iterations' scope
+    /// and, unless it is written out, its counter.
     fn quantified(&mut self, q: &super::program::Quantified, scope: usize, depth: usize) -> Result<Node> {
         let outer = self.scope(Some(scope), ScopeKind::Quantifier { bounded: q.max.is_some() }, Restrictor::Walk, None);
         let body_scope = self.scope(Some(outer), ScopeKind::Iteration, Restrictor::Walk, None);
@@ -231,8 +231,8 @@ impl Numbering {
     }
 }
 
-/// Whether a quantifier of `min` and `max` is written out, needing no
-/// counter: `*`, `+`, `?` and `{1}`.
+/// Whether a quantifier of `min` and `max` is written out and needs no
+/// counter, as `*`, `+`, `?`, `{0}` and `{1}` are.
 fn unrolled(min: u32, max: Option<u32>) -> bool {
     match max {
         None => min <= 1,
@@ -425,7 +425,7 @@ impl fmt::Display for Nfa {
 }
 
 impl Nfa {
-    /// A test as EXPLAIN shows it: its variable, labels and prefilter.
+    /// A test as EXPLAIN shows it, its variable, labels and prefilter.
     fn describe(&self, test: usize) -> String {
         let Some(t) = self.tests.get(test) else { return String::new() };
         let var = t.var.map_or_else(|| "_".to_owned(), |v| format!("v{v}"));

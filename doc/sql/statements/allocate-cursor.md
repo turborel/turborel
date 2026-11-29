@@ -21,28 +21,29 @@ The `<extended statement name>` is [PREPARE](prepare.md)'s.
 ## DESCRIPTION
 
 ALLOCATE CURSOR allocates a cursor for a query prepared under an
-extended statement name: [OPEN](open.md) runs the query, with values for
-its dynamic parameters, [FETCH](fetch.md) reads its rows, into targets
-or an SQL descriptor area, [CLOSE](close.md) closes it; a positioned
+extended statement name. [OPEN](open.md) runs the query, with values for
+its dynamic parameters. [FETCH](fetch.md) reads its rows, into targets
+or an SQL descriptor area, and [CLOSE](close.md) closes it. A positioned
 [UPDATE](update.md) or [DELETE](delete.md) changes the row it is on. Each
 names the cursor by its extended name, as ALLOCATE does. INSENSITIVE,
 SCROLL and the query's FOR clause are taken as of a cursor declared
 ([DECLARE CURSOR](declare-cursor.md)).
 
-The cursor's name is the value of a parameter, a character string, its
-leading and trailing spaces dropped, which is itself an identifier: of
-the session, LOCAL if neither GLOBAL nor LOCAL is written, LOCAL and
-GLOBAL names apart, and apart from the names of cursors declared. It is
-kept until the statement is deallocated
-([DEALLOCATE PREPARE](deallocate-prepare.md)) or prepared again, or the
-session ends; COMMIT and ROLLBACK close it, as any cursor.
+The cursor's name is the value of a parameter, a character string. Its
+leading and trailing spaces are dropped, and what is left is itself an
+identifier. The name is of the session, LOCAL if neither GLOBAL nor
+LOCAL is written. LOCAL and GLOBAL names are apart, and both are apart
+from the names of cursors declared. The name is kept until the
+statement is deallocated ([DEALLOCATE PREPARE](deallocate-prepare.md))
+or prepared again, or the session ends. COMMIT and ROLLBACK close the
+cursor, as they close any cursor.
 
-A statement prepared may change a row through the cursor by its name:
+A statement prepared may change a row through the cursor by its name.
 `DELETE WHERE CURRENT OF RICH`, prepared, deletes the row of the cursor
-whose value is RICH; written without a table, it is of the table the
+whose value is RICH. Written without a table, it is of the table the
 cursor reads.
 
-ALLOCATE CURSOR runs only in a program that embeds turborel, as PREPARE
+ALLOCATE CURSOR runs only in a program that embeds Turborel, as PREPARE
 does. It begins a transaction if none is active.
 
 ## RULES
@@ -95,9 +96,9 @@ ALLOCATE 'RICH' CURSOR FOR GLOBAL STMT    -103 (42000): an <extended statement n
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §17.13, of the names of §5.4; the dynamic OPEN, FETCH,
-CLOSE and positioned DELETE and UPDATE of §17.14 to §17.18, and the
-positioned DELETE and UPDATE prepared of §17.19 and §17.20. SQL-92 makes
+ISO/IEC 9075:1992 §17.13, of the names of §5.4. The dynamic OPEN,
+FETCH, CLOSE and positioned DELETE and UPDATE are §17.14 to §17.18, and
+the positioned DELETE and UPDATE prepared §17.19 and §17.20. SQL-92 makes
 none of them a `<directly executable statement>` [§20.1]. SQL-86 has no
 dynamic SQL.
 

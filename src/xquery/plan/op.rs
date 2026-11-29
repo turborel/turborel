@@ -1,6 +1,7 @@
-//! The operations of a plan [XQuery §3]: one for each kind of expression,
-//! its names resolved, its abbreviations expanded [XQuery §3.2.4], the
-//! implicit operations of the rest made by the evaluation of each.
+//! The operations of a plan [XQuery §3]. There is one for each kind of
+//! expression, its names resolved and its abbreviations expanded [XQuery
+//! §3.2.4]. The evaluation of each makes the rest of its implicit
+//! operations.
 
 use std::sync::Arc;
 
@@ -28,14 +29,14 @@ pub enum Op {
     ContextItem,
     /// A path [XQuery §3.2].
     Path(Box<PathOp>),
-    /// A filter expression: its primary expression and predicates [XQuery
-    /// §3.3.2].
+    /// A filter expression, of its primary expression and predicates
+    /// [XQuery §3.3.2].
     Filter(Box<Op>, Vec<Op>),
     /// `to` [XQuery §3.3.1].
     Range(Box<[Op; 2]>),
     /// A chain of additive or multiplicative operators [XQuery §3.4].
     Arithmetic(Box<Op>, Vec<(Arith, Op)>),
-    /// A unary operator: whether it negates, and its operand [XQuery §3.4].
+    /// A unary operator, of whether it negates and its operand [XQuery §3.4].
     Unary(bool, Box<Op>),
     /// `union` [XQuery §3.3.3].
     Union(Vec<Op>),
@@ -47,7 +48,7 @@ pub enum Op {
     And(Vec<Op>),
     /// `or`.
     Or(Vec<Op>),
-    /// `if`: its test, then and else [XQuery §3.10].
+    /// `if`, of its test, then and else [XQuery §3.10].
     If(Box<[Op; 3]>),
     /// A FLWOR expression [XQuery §3.8].
     Flwor(Box<FlworOp>),
@@ -65,13 +66,13 @@ pub enum Op {
     Cast(Box<Op>, CastTarget),
     /// A function call [XQuery §3.1.5].
     Call(Box<CallOp>),
-    /// `validate` [XQuery §3.13]: its mode and its operand.
+    /// `validate` [XQuery §3.13], of its mode and its operand.
     Validate(Mode, Box<Op>),
     /// A direct element constructor [XQuery §3.7.1].
     Element(Box<DirectElement>),
     /// A computed element constructor [XQuery §3.7.3.1].
     ComputedElement(Box<ComputedElement>),
-    /// A computed attribute constructor: its name and content [XQuery
+    /// A computed attribute constructor, of its name and content [XQuery
     /// §3.7.3.2].
     Attribute(Box<NameOp>, Option<Box<Op>>),
     /// `document` [XQuery §3.7.3.3].
@@ -104,7 +105,7 @@ pub enum Arith {
     Modulo,
 }
 
-/// A path [XQuery §3.2]: where it starts, then its steps.
+/// A path [XQuery §3.2], of where it starts and then its steps.
 #[derive(Debug)]
 pub struct PathOp {
     /// Where it starts.
@@ -118,14 +119,14 @@ pub struct PathOp {
 pub enum PathStart {
     /// The context item.
     Context,
-    /// `/`: the root of the context node's tree, a document node.
+    /// `/`, the root of the context node's tree, a document node.
     Root,
 }
 
 /// A step of a path [XQuery §3.2.1].
 #[derive(Debug)]
 pub enum StepOp {
-    /// An axis step: its axis, node test and predicates.
+    /// An axis step, of its axis, node test and predicates.
     Axis(Axis, StepTest, Vec<Op>),
     /// A filter expression, evaluated with each node as its focus.
     Filter(Op, Vec<Op>),
@@ -186,7 +187,7 @@ impl Axis {
 /// A node test, resolved [XQuery §3.2.1.2].
 #[derive(Debug)]
 pub enum StepTest {
-    /// A name test: the namespace, and the local name, none for any.
+    /// A name test, of the namespace and the local name, none for any.
     Name(Namespace, Option<Box<str>>),
     /// A kind test.
     Kind(NodeKind),
@@ -197,9 +198,9 @@ pub enum StepTest {
 pub enum Namespace {
     /// Any, of `*` and `*:NCName`.
     Any,
-    /// None.
+    /// No namespace.
     Absent,
-    /// This one.
+    /// The namespace of this URI.
     Uri(Box<str>),
 }
 
@@ -250,10 +251,10 @@ pub struct FlworOp {
 /// A variable a FLWOR expression binds [XQuery §3.8.1].
 #[derive(Debug)]
 pub enum Clause {
-    /// `for`: its slot, its positional variable's, its declared type and
+    /// `for`, of its slot, its positional variable's, its declared type and
     /// its binding sequence.
     For(usize, Option<usize>, Option<SeqType>, Op),
-    /// `let`: its slot, declared type and value.
+    /// `let`, of its slot, declared type and value.
     Let(usize, Option<SeqType>, Op),
 }
 
@@ -275,7 +276,7 @@ pub struct OrderKey {
 pub struct QuantifiedOp {
     /// Whether it is `every`.
     pub(in crate::xquery) every: bool,
-    /// Its variables: each slot, declared type and binding sequence.
+    /// Its variables, each a slot, declared type and binding sequence.
     pub(in crate::xquery) bindings: Vec<(usize, Option<SeqType>, Op)>,
     /// Its test.
     pub(in crate::xquery) test: Op,
@@ -286,7 +287,7 @@ pub struct QuantifiedOp {
 pub struct TypeswitchOp {
     /// Its operand.
     pub(in crate::xquery) operand: Op,
-    /// Its case clauses: each variable's slot, type and result.
+    /// Its case clauses, each a variable's slot, type and result.
     pub(in crate::xquery) cases: Vec<(Option<usize>, SeqType, Op)>,
     /// Its default clause's variable's slot and result.
     pub(in crate::xquery) default: (Option<usize>, Op),
@@ -295,7 +296,7 @@ pub struct TypeswitchOp {
 /// The target type of a cast [XQuery §3.12.3].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CastTarget {
-    /// The atomic type: a built-in one, or the one a user-defined type
+    /// The atomic type, a built-in one or the one a user-defined type
     /// restricts.
     pub(in crate::xquery) to: AtomicType,
     /// Whether `?` allows the empty sequence.
@@ -343,7 +344,7 @@ pub struct DirectElement {
     /// overriding, which an element made standing alone declares too
     /// [XQuery §3.7.4].
     pub(in crate::xquery) inherited: Vec<Binding>,
-    /// Its attributes: each name and value's parts [XQuery §3.7.1.1].
+    /// Its attributes, each a name and value's parts [XQuery §3.7.1.1].
     pub(in crate::xquery) attributes: Vec<(QName, Vec<Part>)>,
     /// Its content [XQuery §3.7.1.3].
     pub(in crate::xquery) content: Vec<Content>,
@@ -367,8 +368,8 @@ pub enum Content {
     Element(DirectElement),
     /// A nested direct comment constructor.
     Comment(Box<str>),
-    /// A nested direct processing instruction constructor: its target and
-    /// content.
+    /// A nested direct processing instruction constructor, of its target
+    /// and content.
     Pi(Box<str>, Box<str>),
     /// An enclosed expression.
     Enclosed(Op),
@@ -410,8 +411,28 @@ pub struct StaticNames {
 /// A processing instruction constructor [XQuery §3.7.2, §3.7.3.5].
 #[derive(Debug)]
 pub struct PiOp {
-    /// Its target, or the name expression of one.
-    pub(in crate::xquery) target: Result<Box<str>, Op>,
-    /// Its content expression, or the content of a direct one.
-    pub(in crate::xquery) content: Result<Box<str>, Option<Op>>,
+    /// Its target.
+    pub(in crate::xquery) target: PiTarget,
+    /// Its content.
+    pub(in crate::xquery) content: PiContent,
+}
+
+/// The target of a processing instruction constructor [XQuery §3.7.2,
+/// §3.7.3.5].
+#[derive(Debug)]
+pub enum PiTarget {
+    /// An NCName, as written.
+    Name(Box<str>),
+    /// A name expression.
+    Computed(Op),
+}
+
+/// The content of a processing instruction constructor [XQuery §3.7.2,
+/// §3.7.3.5].
+#[derive(Debug)]
+pub enum PiContent {
+    /// A direct constructor's, as written.
+    Direct(Box<str>),
+    /// A computed constructor's content expression, if it has one.
+    Computed(Option<Op>),
 }

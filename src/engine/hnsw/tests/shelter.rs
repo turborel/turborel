@@ -1,7 +1,7 @@
 //! The guard that keeps every node's last incoming edge on layer 0
-//! (RULES.md D97), term by term: `Graph::shelter`, the new node's link
-//! when no candidate can give up its place, repair's guard of live nodes
-//! alone, and compaction's relinking of a node no path reaches.
+//! (RULES.md D97), term by term. The tests cover `Graph::shelter`, the new
+//! node's link when no candidate can give up its place, repair's guard of
+//! live nodes alone, and compaction's relinking of a node no path reaches.
 
 use super::*;
 use crate::engine::hnsw::graph::{Graph, Store};
@@ -24,10 +24,10 @@ fn live(n: u16) -> Graph {
     line(&(0..n).map(|x| (f32::from(x), true)).collect::<Vec<_>>())
 }
 
-/// Verifies: [DESIGN] RULES.md D97: a candidate the choice keeps is not
-/// held again, though no other list leads to it. MC/DC of `shelter`'s
-/// first condition, the candidate among those chosen: with it false,
-/// the candidates kept would be added again, or left with no place.
+/// Verifies: [DESIGN] (RULES.md D97) A candidate the choice keeps is not
+/// held again, though no other list leads to it. This is MC/DC of
+/// `shelter`'s first condition, the candidate among those chosen. With it
+/// false, the candidates kept would be added again, or left with no place.
 #[test]
 fn a_candidate_kept_is_not_held_again() {
     let mut graph = live(3);
@@ -37,10 +37,10 @@ fn a_candidate_kept_is_not_held_again() {
     assert_eq!(ids, [1, 2]);
 }
 
-/// Verifies: [DESIGN] RULES.md D97: a candidate let go of that another
-/// list leads to is let go of. MC/DC of `shelter`'s second condition,
-/// another edge into the candidate: with it false, the candidate would
-/// be held with no place left for it.
+/// Verifies: [DESIGN] (RULES.md D97) A candidate let go of that another
+/// list leads to is let go of. This is MC/DC of `shelter`'s second
+/// condition, another edge into the candidate. With it false, the
+/// candidate would be held with no place left for it.
 #[test]
 fn a_candidate_another_list_leads_to_is_let_go() {
     let mut graph = live(5);
@@ -51,9 +51,9 @@ fn a_candidate_another_list_leads_to_is_let_go() {
     assert_eq!(ids, [2, 4]);
 }
 
-/// Verifies: [DESIGN] RULES.md D97: a candidate let go of that no other
-/// list leads to stays, in place of the farthest chosen that another
-/// list leads to; an edge from its own neighbour does not count.
+/// Verifies: [DESIGN] (RULES.md D97) A candidate let go of that no other
+/// list leads to stays, in place of the farthest chosen that another list
+/// leads to. An edge from its own neighbour does not count.
 #[test]
 fn a_last_incoming_edge_is_kept_in_place_of_the_farthest() {
     let mut graph = live(5);
@@ -69,9 +69,10 @@ fn a_last_incoming_edge_is_kept_in_place_of_the_farthest() {
     assert_eq!(paired, [2, 1], "a pair holding only each other is not cut off");
 }
 
-/// Verifies: [DESIGN] RULES.md D97: a back edge's reselection holds a
-/// tombstone too, a waypoint until repair. MC/DC of `shelter`'s third
-/// condition, `live_only`: with it true, the tombstone would be let go.
+/// Verifies: [DESIGN] (RULES.md D97) A back edge's reselection holds a
+/// tombstone too, a waypoint until repair. This is MC/DC of `shelter`'s
+/// third condition, `live_only`. With it true, the tombstone would be let
+/// go.
 #[test]
 fn a_back_edge_holds_a_tombstone() {
     let mut graph = line(&[(0.0, true), (1.0, false), (2.0, true), (3.0, true)]);
@@ -82,9 +83,9 @@ fn a_back_edge_holds_a_tombstone() {
     assert_eq!(ids, [2, 1]);
 }
 
-/// Verifies: [DESIGN] RULES.md D97: repair's guard holds live nodes
-/// alone, letting go of a tombstone. MC/DC of `shelter`'s fourth
-/// condition, the candidate a tombstone: with it false, the live node
+/// Verifies: [DESIGN] (RULES.md D97) Repair's guard holds live nodes
+/// alone, and lets go of a tombstone. This is MC/DC of `shelter`'s fourth
+/// condition, the candidate a tombstone. With it false, the live node
 /// would be let go, and with it true for every candidate, both would.
 #[test]
 fn repair_holds_live_nodes_alone() {
@@ -96,7 +97,7 @@ fn repair_holds_live_nodes_alone() {
     assert_eq!(ids, [3, 2]);
 }
 
-/// Verifies: [DESIGN] RULES.md D97: when no candidate chosen can give
+/// Verifies: [DESIGN] (RULES.md D97) When no candidate chosen can give
 /// up its place, the new node links to the one let go of, in place of
 /// the last of its list another list leads to.
 #[test]
@@ -113,7 +114,7 @@ fn the_new_node_links_to_a_node_no_place_was_left_for() {
     assert_eq!((graph.incoming(2), graph.incoming(5)), (1, 1));
 }
 
-/// Verifies: [DESIGN] RULES.md D97: repair's relink keeps a live node
+/// Verifies: [DESIGN] (RULES.md D97) Repair's relink keeps a live node
 /// its last incoming edge, which the heuristic lets go of, and lets go
 /// of the tombstone.
 #[test]
@@ -127,7 +128,7 @@ fn repair_keeps_a_live_nodes_last_incoming_edge() {
     assert!(list.contains(&2) && !list.contains(&1), "{list:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D97: a node reached only through a
+/// Verifies: [DESIGN] (RULES.md D97) A node reached only through a
 /// tombstone, cut off as compaction drops the tombstone's edges, is
 /// linked again from a neighbour it links to.
 #[test]

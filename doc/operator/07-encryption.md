@@ -5,48 +5,49 @@
 ## Keys
 
 An encryption key is 32 bytes, written as 64 hexadecimal digits in a
-file of the key directory `--keys` names, the file's name the key's:
+file of the key directory `--keys` names. The file's name is the key's.
 
 ```
 $ mkdir keys && openssl rand -hex 32 > keys/MASTER
 $ turboreld --dir db --keys keys --set STORAGE.ENCODINGS=LZ4,AES-256-GCM:MASTER
 ```
 
-STORAGE.ENCODINGS passes every file through its encodings in order:
-here LZ4 compression, then AES-256-GCM encryption by the key MASTER.
-Set as the database is made, as here, its data, log and catalog hold no
-plaintext. A database encrypted is opened only with its keys:
+STORAGE.ENCODINGS passes every file through its encodings in order, here
+LZ4 compression and then AES-256-GCM encryption by the key MASTER. When
+it is set as the database is made, as here, the database's data, log and
+catalog hold no plaintext. An encrypted database is opened only with its
+keys.
 
 ```
 turboreld: cannot open db: SQLCODE -910 (SQLSTATE TB910): the keyring (none: give turboreld --keys DIR) has no key MASTER
 ```
 
-Keep the keys apart from the database, and safe: without them, the
+Keep the keys apart from the database, and safe. Without them, the
 database cannot be read by anyone, its operator included.
 
-While anything of the database is encrypted, its files, a table or its
-spill areas, the diagnostics tell no statement's text: a slow statement is told by who
-ran it and its time alone ([Diagnostics](08-diagnostics.md)).
+While anything of the database is encrypted, whether its files, a table
+or its spill areas, the diagnostics tell no statement's text. A slow
+statement is told by who ran it and its time alone
+([Diagnostics](08-diagnostics.md)).
 
 ## Ciphers
 
-Two encryptions are served, each named with its key, wherever an
-encoding is named:
+Two encryptions are served, each named with its key wherever an encoding
+is named.
 
 | Encoding | Where it is fast |
 |---|---|
 | `AES-256-GCM:KEY` | on processors with AES instructions, as most servers' are |
 | `ChaCha20-Poly1305:KEY` | in software, on processors without them |
 
-Each authenticates what it encrypts, and where it is kept: data
-changed, moved or encrypted by another key is refused as damaged
-(SQLCODE -916). One key may serve both: each derives keys of its own
-from it.
+Each authenticates what it encrypts, and where it is kept. Data changed,
+moved or encrypted by another key is refused as damaged (SQLCODE -916).
+One key may serve both, as each derives keys of its own from it.
 
 ## Table encodings
 
 A table's rows may pass through encodings of their own, compressed or
-encrypted, set as the table is made or altered:
+encrypted, set as the table is made or altered.
 
 ```sql
 CREATE TABLE SECRET (S VARCHAR(40)) WITH (ENCODINGS = 'AES-256-GCM:MASTER');
@@ -60,60 +61,61 @@ are its values.
 
 ## Retiring a key
 
-A change of a table's ENCODINGS is made in place: rows written after
-pass through the new encodings, while rows written before keep theirs,
-and their key. To retire a key, name another key in the table's
-ENCODINGS:
+A change of a table's ENCODINGS is made in place. Rows written after pass
+through the new encodings, while rows written before keep theirs, and
+their key. To retire a key, first name another key in the table's
+ENCODINGS.
 
 ```sql
 ALTER TABLE S.SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
 COMMIT;
 ```
 
-then seal the table's rows again, by its schema's owner, while the
-server runs:
+Then the table's rows are sealed again by its schema's owner, while the
+server runs.
 
 ```sql
 ALTER TABLE S.SECRET RESEAL;
 COMMIT;
 ```
 
-or, the server stopped:
+With the server stopped, `turboreld` seals them instead.
 
 ```
 $ turboreld --dir db --keys keys reseal S.SECRET
 S.SECRET sealed again
 ```
 
-Either copies the table's rows anew through the encodings it names now,
-and makes its indexes anew ([ALTER TABLE](../sql/statements/alter-table.md));
-`reseal` commits, and closes the database, which checkpoints it.
-Committed, the rows need the old key no more once a checkpoint follows
+Either copies the table's rows anew through the encodings it names, and
+makes its indexes anew ([ALTER TABLE](../sql/statements/alter-table.md)).
+`reseal` commits, and closes the database, which checkpoints it. Once
+committed, the rows need the old key no more after a checkpoint follows
 (CHECKPOINT.AFTER_CHANGES, CHECKPOINT.AFTER_BYTES, or the database
 closed). Once each table that named the old key is sealed again, and
 checkpointed, its file may leave the key directory.
 
 ## The files' formats
 
-STORAGE.ENCODINGS is changed on a running server, by the database's
-owner, or as it starts:
+STORAGE.ENCODINGS is changed on a running server by the database's
+owner, or as the server starts.
 
 ```sql
 SET DATABASE STORAGE.ENCODINGS = 'LZ4,AES-256-GCM:SPARE';
 ```
 
-From then on the log writes a new segment, the catalog a new file, and
-the data file each page it writes again, through the new encodings;
-what was written before is read through its own, every file naming
-them, so the old key stays in the key directory meanwhile. The job
-`turborel-rekey` then writes the data file's other pages again, from
-the first to the last, reading STORAGE.REKEY_BYTES_PER_SECOND of the
-file a second (8 MiB by default; 0 pauses it), and takes a checkpoint
-once none is left, which drops the log's old segments. Every file is
-then in the new formats, told once as `formats_settled`
-([Diagnostics](08-diagnostics.md)), and the old key may leave the key
-directory. INFORMATION_SCHEMA.FILE_FORMATS shows the owner what is
-still behind meanwhile:
+After the change, the log writes a new segment, the catalog a new file,
+and the data file each page it writes again, through the new encodings.
+What was written before is read through its own, as every file names
+them, so the old key stays in the key directory meanwhile.
+
+The job `turborel-rekey` then writes the data file's other pages again,
+from the first to the last. It reads STORAGE.REKEY_BYTES_PER_SECOND of
+the file a second, 8 MiB by default, and 0 pauses it. Once no page is
+left it takes a checkpoint, which drops the log's old segments. Every
+file is then in the new formats, which the diagnostics tell once as
+`formats_settled` ([Diagnostics](08-diagnostics.md)), and the old key may
+leave the key directory. INFORMATION_SCHEMA.FILE_FORMATS shows the owner
+what is still behind meanwhile.
 
 ```sql
 SELECT KIND, IS_SETTLED, BEHIND FROM INFORMATION_SCHEMA.FILE_FORMATS;
@@ -129,27 +131,27 @@ SELECT KIND, IS_SETTLED, BEHIND FROM INFORMATION_SCHEMA.FILE_FORMATS;
 ```
 
 BEHIND counts the pages of the data file not yet looked at, the log's
-segments in other formats, and the catalog's file if it is. A crash, or
-the database closed, leaves the pages written again as they are; the
-job goes on from the first page as the database opens, looking at the
-pages written again without writing them. On a database no server
-holds, `turboreld rekey` does it all at once:
+segments in other formats, and the catalog's file if it is behind. A
+crash, or the database closed, leaves the pages written again as they
+are. The job goes on from the first page as the database opens, looking
+at the pages written again without writing them. On a database no server
+holds, `turboreld rekey` does it all at once.
 
 ```
 $ turboreld --dir db --keys keys --set STORAGE.ENCODINGS=LZ4,AES-256-GCM:SPARE rekey
 the files are written in the encodings LZ4,AES-256-GCM:SPARE, the checksum's own key
 ```
 
-A table's own encodings (ENCODINGS, above) are the table's: its rows
+A table's own encodings (ENCODINGS, above) are the table's, and its rows
 are sealed again by `reseal`, not by the sweep. A plug-in's own files,
 under `plugins/`, and a replica's journal are not written again.
 
 ## Checksums
 
 Every block and page of the database's files carries a checksum, of the
-hash function STORAGE.CHECKSUM names as the database is made: by
-default XXH3_64, which finds damage, not a forger. Three
-cryptographic ones are served:
+hash function STORAGE.CHECKSUM names as the database is made. The
+default is XXH3_64, which finds damage, not a forger. Three
+cryptographic ones are served.
 
 | STORAGE.CHECKSUM | What it stops |
 |---|---|
@@ -165,24 +167,24 @@ A database checksummed with HMAC-SHA-256 is opened only with
 `--checksum-key` naming a key of the key directory. Without one, it is
 refused, its hash function not given (SQLCODE -910, `checksummed with
 hash function 12 (HMAC-SHA-256), which is not given`). Each file names
-the key its checksums were made with, which the key directory must
-hold: a key missing from it refuses the file (SQLCODE -910), and one
-whose bytes changed fails the checksums, so the database is refused as
-damaged (SQLCODE -916). The key checksums are made with from now on is
-changed as the encodings are:
+the key its checksums were made with, which the key directory must hold.
+A key missing from it refuses the file (SQLCODE -910). A key whose bytes
+changed fails the checksums, so the database is refused as damaged
+(SQLCODE -916). The key that checksums are made with is changed as the
+encodings are.
 
 ```sql
 SET DATABASE STORAGE.CHECKSUM_KEY = 'SPARE';
 ```
 
-and the old key is needed until `turborel-rekey` has written every page
-checksummed with it again ([The files' formats](#the-files-formats)).
-An encryption authenticates what it encrypts already: the checksum
+The old key is needed until `turborel-rekey` has written every page
+checksummed with it again ([The files' formats](#the-files-formats)). An
+encryption authenticates what it encrypts already, so the checksum
 matters most to files not encrypted.
 
 ### Hash functions
 
-The hash functions built in, any of which STORAGE.CHECKSUM may name:
+STORAGE.CHECKSUM may name any of the hash functions built in.
 
 | Name | Digest | |
 |---|---|---|
@@ -199,19 +201,18 @@ $ turboreld --dir db --set STORAGE.CHECKSUM=CRC-32/ISCSI
 The engine's hash tables, Bloom filters, hash partitions and sketches
 hash by xxHash too, its values the reference implementation's on every
 machine, so a file hashed on one reads on any other. XXH3's loops over
-long inputs are kernels too: `turboreld` registers those of the crate
-`turborel-simd`, which run them on SSE2, AVX2, AVX-512 or NEON,
-whichever the processor has, to the same values. EXECUTOR.KERNELS =
-'PORTABLE' sets them aside for a session's statements in the executor;
-a column store table keeps the kernels registered, which it takes as it
-opens:
+long inputs are kernels too. `turboreld` registers those of the crate
+`turborel-simd`, which run them on SSE2, AVX2, AVX-512 or NEON, whichever
+the processor has, to the same values. EXECUTOR.KERNELS = 'PORTABLE' sets
+them aside for a session's statements in the executor. A column store
+table keeps the kernels registered, which it takes as it opens.
 
 ```sql
 SET EXECUTOR.KERNELS = 'PORTABLE';
 ```
 
 xxHash is Yann Collet's, under the BSD 2-Clause license, which a binary
-distribution of Turborel reproduces:
+distribution of Turborel reproduces.
 
 ```
 xxHash - Extremely Fast Hash algorithm

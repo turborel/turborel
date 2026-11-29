@@ -1,14 +1,14 @@
 //! \[EXTENSION\] EXPLAIN ANALYZE of a data change statement (RULES.md
-//! D622): INSERT, UPDATE, DELETE and MERGE run for real in the session's
-//! transaction, which may roll them back, each showing the rows it
-//! changed above the plan of the rows it read, each operator counted.
+//! D622). INSERT, UPDATE, DELETE and MERGE run for real in the session's
+//! transaction, which may roll them back. Each shows the rows it changed
+//! above the plan of the rows it read, each operator counted.
 
 use turborel::params::Params;
 
 use super::{analyzed, database, direct_lines, op};
 use crate::common::{exec, rows};
 
-/// Verifies: [EXTENSION] RULES.md D622: EXPLAIN ANALYZE UPDATE, as a
+/// Verifies: [EXTENSION] RULES.md D622. EXPLAIN ANALYZE UPDATE, as a
 /// direct statement, changes the rows in the session's transaction, its
 /// first line the rows it changed, the plan of its object rows below it
 /// counted, its last line the rows changed; and a rollback undoes it.
@@ -26,7 +26,7 @@ fn an_update_runs_in_the_transaction_and_shows_its_plan() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM S WHERE X = 9").unwrap(), ["0"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D622: through the library, a DELETE's
+/// Verifies: [EXTENSION] RULES.md D622. Through the library, a DELETE's
 /// first operator is the statement, its rows those it deleted, and its
 /// object rows' scan below it; an INSERT of a query's rows counts the
 /// query; a MERGE its joined rows; each kept until rolled back.
@@ -49,7 +49,7 @@ fn each_data_change_counts_its_rows_and_its_plan() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM S").unwrap(), ["100"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D622, D621: an UPDATE that finds its
+/// Verifies: [EXTENSION] RULES.md D622, D621. An UPDATE that finds its
 /// rows by an index shows the index's reads.
 #[test]
 fn an_update_by_an_index_shows_its_reads() {
@@ -61,7 +61,7 @@ fn an_update_by_an_index_shows_its_reads() {
     assert!(scan.notes.leaves >= 1 && a.text.contains("entries=1"), "{}", a.text);
 }
 
-/// Verifies: [EXTENSION] RULES.md D622, D15: a data change that raises
+/// Verifies: [EXTENSION] RULES.md D622, D15. A data change that raises
 /// makes EXPLAIN ANALYZE raise the same exception and change nothing, by
 /// the library and as a direct statement; and a statement that changes no
 /// row shows none changed.

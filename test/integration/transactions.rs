@@ -43,7 +43,7 @@ fn committed_changes_survive_a_rollback_8_2() {
     assert_eq!(count(&s, "SELECT ID FROM T"), 4); // committed changes cannot be cancelled [X3.135-1986 §4.16]
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 F, §14.4 F]: WORK, which
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 F, §14.4 F]. WORK, which
 /// SQL-86 requires [X3.135-1986 §8.2 F, §8.9 F], is optional after COMMIT
 /// and ROLLBACK; nothing else may follow them.
 #[test]
@@ -58,9 +58,9 @@ fn commit_and_rollback_take_work_or_not_14_3_14_4() {
     assert_eq!(exec(&s, "COMMIT TRANSACTION"), Err(Code::Syntax));
 }
 
-/// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] index undo: on the row
+/// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] index undo, on the row
 /// store, which undoes its own changes, and on an engine whose changes the
-/// coordinator's undo log undoes (`Undo::Log`): updates, deletes and inserts
+/// coordinator's undo log undoes (`Undo::Log`). Updates, deletes and inserts
 /// are cancelled, and every index agrees with the table again.
 #[test]
 fn rollback_restores_rows_and_indexes() {
@@ -88,12 +88,12 @@ fn a_failed_statement_is_undone_7_3_gr3b() {
     for db in [setup(), crate::common::locking_setup()] {
         let s = db.session("APP");
         s.run("INSERT INTO T (ID) VALUES (10)").unwrap();
-        // Sets every ID to 5: violates UNIQUE, so the whole statement is undone...
+        // Sets every ID to 5, which violates UNIQUE, so the whole statement is undone...
         assert_eq!(exec(&s, "UPDATE T SET ID = 5"), Err(Code::Constraint));
         assert_eq!(rows(&s, "SELECT ID FROM T ORDER BY 1"), Ok(vec!["1".into(), "2".into(), "3".into(), "10".into()]));
         // ...but the transaction and its earlier changes continue.
         assert!(s.transaction().is_some());
-        // UNIQUE is checked after the statement [X3.135-1986 §4.5]: passing through
+        // UNIQUE is checked after the statement [X3.135-1986 §4.5]. Passing through
         // duplicate keys while it runs is fine.
         assert_eq!(exec(&s, "UPDATE T SET ID = ID + 1"), Ok(Completion::Success));
         assert_eq!(rows(&s, "SELECT ID FROM T ORDER BY 1"), Ok(vec!["2".into(), "3".into(), "4".into(), "11".into()]));
@@ -108,14 +108,14 @@ fn isolation_between_sessions_4_16() {
     let db = crate::common::locking_setup();
     let a = db.session("APP");
     let b = db.session("APP");
-    // A's uncommitted insert is invisible to B: B's read is refused, not served stale.
+    // A's uncommitted insert is invisible to B. B's read is refused, not served stale.
     a.run("INSERT INTO T (ID) VALUES (10)").unwrap();
     assert_eq!(b.open_cursor("SELECT ID FROM T").err().map(|e| e.code), Some(Code::Conflict));
     // B's failed statement left B's transaction usable.
     assert_eq!(count(&b, "SELECT ID FROM U"), 2);
     a.commit().unwrap();
     assert_eq!(count(&b, "SELECT ID FROM T"), 4);
-    // Now B holds a read lock on T until it ends: A cannot change T...
+    // Now B holds a read lock on T until it ends, so A cannot change T...
     assert_eq!(exec(&a, "DELETE FROM T WHERE ID = 10"), Err(Code::Conflict));
     // ...so B's reads are reproducible within its transaction.
     assert_eq!(count(&b, "SELECT ID FROM T"), 4);
@@ -131,9 +131,9 @@ fn isolation_between_sessions_4_16() {
 /// model leaves no borrow behind, so a session dropped afterwards still ends
 /// its transaction and releases its locks.
 ///
-/// Regression test: `optimizer_mut()`
-/// returned a guard, and a session dropped while it was held kept its
-/// transaction forever. The closure-style accessors make that unwritable.
+/// Regression test. `optimizer_mut()` once returned a guard, and a session
+/// dropped while it was held kept its transaction forever. The closure-style
+/// accessors make that unwritable.
 #[test]
 fn a_session_dropped_after_optimizer_changes_ends_its_transaction() {
     let db = setup();
@@ -151,7 +151,7 @@ fn a_session_dropped_after_optimizer_changes_ends_its_transaction() {
 #[test]
 fn session_end_7_1_gr2() {
     let db = setup();
-    // Default: commit when the session ends.
+    // By default, the session's end commits.
     db.session("APP").run("INSERT INTO T (ID) VALUES (10)").unwrap();
     assert_eq!(count(&db.session("APP"), "SELECT ID FROM T"), 4);
     db.set_session_end(SessionEnd::Rollback).unwrap();
@@ -251,7 +251,7 @@ fn two_phase_commit_across_engines() {
     let db = setup();
     let fail_validate = Arc::new(AtomicBool::new(false));
     db.register_engine(Box::new(NativeEngine { fail_validate: fail_validate.clone() })).unwrap();
-    // One schema, two engines: LOG keeps its own undo, ACCT uses the coordinator's.
+    // One schema, two engines. LOG keeps its own undo, ACCT uses the coordinator's.
     db.place_table("N.LOG", "native").unwrap();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION N
@@ -263,13 +263,13 @@ fn two_phase_commit_across_engines() {
     n.run("INSERT INTO LOG VALUES ('FIRST')").unwrap();
     n.run("INSERT INTO ACCT VALUES (1, 100)").unwrap();
     // Statement atomicity through the engine's own savepoint, and through the
-    // coordinator's undo log for the UNIQUE index: the duplicate is undone.
+    // coordinator's undo log for the UNIQUE index, the duplicate undone.
     assert_eq!(n.run("INSERT INTO LOG VALUES ('FIRST')").map_err(|e| e.code), Err(Code::Constraint));
     assert_eq!(count(&n, "SELECT MSG FROM LOG"), 1);
     n.commit().unwrap();
 
     // One transaction writes to both engines. LOG cannot validate, so
-    // neither commits: ACCT's change is rolled back as well.
+    // neither commits, and ACCT's change is rolled back as well.
     n.run("INSERT INTO LOG VALUES ('SECOND')").unwrap();
     exec(&n, "UPDATE ACCT SET BAL = BAL - 30").unwrap();
     fail_validate.store(true, Ordering::SeqCst);
@@ -348,12 +348,11 @@ impl TableStorage for BeginFailsTable {
     }
 }
 
-/// Verifies: [DESIGN] two-phase commit: an engine joins a transaction only once
+/// Verifies: [DESIGN] two-phase commit. An engine joins a transaction only once
 /// its `begin` succeeded, so a failed begin leaves it out of commit and rollback.
 ///
-/// Regression test: the table was recorded
-/// as written before `begin`, so commit and rollback reached an engine that
-/// had never begun the transaction.
+/// Regression test. The table was once recorded as written before `begin`, so
+/// commit and rollback reached an engine that had never begun the transaction.
 #[test]
 fn an_engine_whose_begin_failed_is_not_asked_to_end_the_transaction() {
     let db = setup();
@@ -369,9 +368,9 @@ fn an_engine_whose_begin_failed_is_not_asked_to_end_the_transaction() {
     assert_eq!(later_calls.load(Ordering::SeqCst), 0);
 }
 
-/// An engine whose undo always fails: with `Undo::Native` its `rollback_to`
-/// and `rollback`, with `Undo::Log` its `delete`, which the coordinator uses
-/// to undo an insert.
+/// An engine whose undo always fails. With `Undo::Native` it is its
+/// `rollback_to` and `rollback`, with `Undo::Log` its `delete`, which the
+/// coordinator uses to undo an insert.
 struct UndoFails {
     undo: Undo,
 }
@@ -430,13 +429,12 @@ fn with_failing_undo(undo: Undo) -> Database {
     db
 }
 
-/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D19: when a failed
+/// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D19. When a failed
 /// statement cannot be undone, the statement reports SQLCODE -914 naming its
 /// own failure, the table is damaged and refused afterwards, and other tables
 /// are unaffected. Both kinds of undo, the coordinator's log and an engine's own.
 ///
-/// Regression test: undo failures were
-/// dropped, leaving a half-undone table with nothing reported.
+/// Regression test. Undo failures were once dropped, leaving a half-undone table with nothing reported.
 #[test]
 fn a_statement_whose_undo_fails_damages_its_table() {
     for undo in [Undo::Log, Undo::Native] {
@@ -452,11 +450,11 @@ fn a_statement_whose_undo_fails_damages_its_table() {
     }
 }
 
-/// Verifies: [X3.135-1986 §8.9 GR1, GR3]; [DESIGN] RULES.md D19: a ROLLBACK
+/// Verifies: [X3.135-1986 §8.9 GR1, GR3]; [DESIGN] RULES.md D19. A ROLLBACK
 /// that cannot undo a change reports SQLCODE -914 and still ends the
 /// transaction; the table is damaged.
 ///
-/// Regression test: undo failures were dropped, with nothing reported.
+/// Regression test. Undo failures were once dropped, with nothing reported.
 #[test]
 fn a_rollback_whose_undo_fails_is_reported_and_ends_the_transaction() {
     let db = with_failing_undo(Undo::Native);
@@ -506,7 +504,7 @@ impl TableStorage for AppendOnlyTable {
 }
 
 /// Verifies: [X3.135-1986 §3.4]; [DESIGN] transaction `Policy`. Strict refuses
-/// writes an engine cannot undo. Permissive allows them, which §3.4 permits: "An
+/// writes an engine cannot undo. Permissive allows them, which §3.4 permits, "An
 /// implementation remains conforming even if it provides user options to process
 /// ... conforming SQL language in a nonconforming manner."
 #[test]
@@ -516,11 +514,11 @@ fn policy_for_engines_that_cannot_undo() {
     db.use_engine("append_only").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE EVENTS (E INT)").unwrap();
     let s = db.session("A");
-    // Strict (the default): writes are refused, reads are fine.
+    // Strict (the default). Writes are refused, reads are fine.
     assert_eq!(s.run("INSERT INTO EVENTS VALUES (1)").map_err(|e| e.code), Err(Code::Policy));
     assert_eq!(count(&s, "SELECT E FROM EVENTS"), 0);
     drop(s);
-    // Permissive [X3.135-1986 §3.4]: allowed, and a rollback cannot take it back.
+    // Permissive [X3.135-1986 §3.4]. Allowed, and a rollback cannot take it back.
     db.set_transaction_policy(Policy::Permissive).unwrap();
     let s = db.session("A");
     s.run("INSERT INTO EVENTS VALUES (1)").unwrap();
@@ -531,7 +529,7 @@ fn policy_for_engines_that_cannot_undo() {
 /// An engine that isolates transactions itself, but not serializably.
 struct Snapshotting;
 
-/// Its tables: `MemoryTable`s that declare so.
+/// Its tables are `MemoryTable`s that declare so.
 struct SnapshottingTable(MemoryTable);
 
 impl StorageEngine for Snapshotting {
@@ -570,10 +568,10 @@ impl TableStorage for SnapshottingTable {
     }
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29, transaction policy:
-/// under `Strict`, a table whose engine isolates transactions but not
-/// serializably is refused for reading and for writing (SQLCODE -912);
-/// under `Permissive` it is used.
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] RULES.md D29 (transaction policy).
+/// Under `Strict`, a table whose engine isolates transactions but not
+/// serializably is refused for reading and for writing (SQLCODE -912); under
+/// `Permissive` it is used.
 #[test]
 fn strict_refuses_an_engine_that_is_not_serializable() {
     let db = Database::new();

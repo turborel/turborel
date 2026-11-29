@@ -51,7 +51,7 @@ use crate::txn::TxId;
 /// The columns of a left operand's batches and the keys it is joined on.
 type Keyed<'a> = (&'a [usize], &'a [JoinKey]);
 
-/// What a semi join that builds its left gives: its batches, or, its
+/// What a semi join that builds its left gives, its batches, or, its
 /// left past the work area, what the join that builds its right is made
 /// of and the left's batches, those read first.
 pub(super) enum Read {
@@ -59,12 +59,12 @@ pub(super) enum Read {
     GaveWay(Box<Parts>, Batches),
 }
 
-/// Whether the semi join `s` builds its left: planned so.
+/// Whether the semi join `s` builds its left, as planned.
 pub(super) fn builds_left(s: &SemiJoin) -> bool {
     s.method == SemiMethod::BuildLeft
 }
 
-/// A left operand held: its rows as one batch, their table by key, and
+/// A left operand held, its rows as one batch, their table by key, and
 /// of each whether a right row matched it.
 struct HeldLeft {
     batch: Arc<Batch>,
@@ -80,13 +80,13 @@ struct HeldLeft {
     marks: Vec<AtomicBool>,
 }
 
-/// A left operand read: held, or past the work area, its batches.
+/// A left operand read, held, or past the work area, its batches.
 enum LeftRead {
     Held(Box<HeldLeft>),
     Rest(Batches),
 }
 
-/// What marks the held rows: they, the place of each key's right column
+/// What marks the held rows, they, the place of each key's right column
 /// in a right batch, and how a pair is matched.
 struct Marking {
     held: Arc<HeldLeft>,
@@ -100,7 +100,7 @@ struct Marking {
 ///
 /// # Errors
 ///
-/// An operand's; a key or a column of the condition a batch lacks
+/// An operand's, or a key or a column of the condition a batch lacks
 /// (SQLCODE -910).
 pub(super) fn batches(s: SemiJoin, (left_columns, deferred): (&[usize], &Deferred), (db, tx): (&Db, TxId)) -> Result<Read> {
     let SemiJoin { anti, left, right, keys, cond, widths, .. } = s;
@@ -130,7 +130,7 @@ pub(super) fn batches(s: SemiJoin, (left_columns, deferred): (&[usize], &Deferre
 /// The left operand `left` read and held, its key columns of `keys` at
 /// `places` of its batches of the vectors of `columns`, a null matching a
 /// null as `nulls` says of each, its scans told `told`, while it holds no
-/// more than `work`'s bytes; past them, its batches, those read first. A
+/// more than `work`'s bytes, and past them its batches, those read first. A
 /// pipeline run in parallel is held by the threads that read it, if it
 /// does not give way (`parallel/held.rs`, RULES.md D1115).
 fn read_left(
@@ -182,7 +182,7 @@ fn read_left(
 
 impl HeldLeft {
     /// The rows of `batch` held, none marked, in a table by their keys,
-    /// the columns at `places`: of one key of whole numbers dense in
+    /// the columns at `places`. Of one key of whole numbers dense in
     /// their span a direct table if the database builds them (RULES.md
     /// D601), else hashed.
     fn of(batch: Batch, (places, nulls): (Vec<usize>, Vec<bool>), db: &Db) -> Result<HeldLeft> {
@@ -284,7 +284,7 @@ impl Marking {
 }
 
 /// Reads `right`, each of its rows marking as `marking` says, its scans
-/// told `filters`: a pipeline run in parallel by its morsels on the
+/// told `filters`, a pipeline run in parallel by its morsels on the
 /// part's threads, or, if it gives way, as any other operand, by the
 /// statement's thread.
 fn marked(right: Plan, marking: Marking, filters: Vec<Told>, (db, tx): (&Db, TxId)) -> Result<()> {
@@ -314,7 +314,7 @@ fn serial(right: Plan, marking: &Marking, filters: Vec<Told>, (db, tx): (&Db, Tx
     marking.all(batches, (db, tx))
 }
 
-/// The held rows given: those marked, or of an antijoin those not, in
+/// The held rows given, those marked, or of an antijoin those not, in
 /// their order, a batch of them at a time.
 struct Given {
     held: Arc<HeldLeft>,

@@ -24,7 +24,11 @@ enum In {
     Code,
     Quote,
     Ident,
-    Comment,
+    /// A `<simple comment>`, to the end of its line.
+    Line,
+    /// A `<bracketed comment>`, of this many levels nested [ISO/IEC
+    /// 9075-2:2023 §5.2 SR11].
+    Block(usize),
 }
 
 /// The words of `sql`, in upper case, outside its literals, delimited
@@ -41,22 +45,29 @@ pub fn words(sql: &str) -> Vec<(usize, String)> {
             continue;
         }
         found.extend(word.take());
-        state = match (state, c) {
-            (In::Code, '\'') => In::Quote,
-            (In::Code, '"') => In::Ident,
-            (In::Code, '-') => {
-                if chars.peek().is_some_and(|(_, n)| *n == '-') {
-                    In::Comment
-                } else {
-                    In::Code
-                }
-            }
-            (In::Quote, '\'') | (In::Ident, '"') | (In::Comment, '\n') => In::Code,
-            (In::Code | In::Quote | In::Ident | In::Comment, _) => state,
-        };
+        let (next, pair) = step(state, c, chars.peek().map(|(_, n)| *n));
+        if pair {
+            chars.next();
+        }
+        state = next;
     }
     found.extend(word);
     found
+}
+
+/// What is read after `c`, then `after` if there is more, in `state`, and
+/// whether `c` and `after` are one pair, `--`, `/*` or `*/`, both taken.
+fn step(state: In, c: char, after: Option<char>) -> (In, bool) {
+    match (state, c, after) {
+        (In::Code, '\'', _) => (In::Quote, false),
+        (In::Code, '"', _) => (In::Ident, false),
+        (In::Code, '-', Some('-')) => (In::Line, true),
+        (In::Code, '/', Some('*')) => (In::Block(1), true),
+        (In::Block(depth), '/', Some('*')) => (In::Block(depth.saturating_add(1)), true),
+        (In::Block(depth), '*', Some('/')) => (if depth > 1 { In::Block(depth.saturating_sub(1)) } else { In::Code }, true),
+        (In::Quote, '\'', _) | (In::Ident, '"', _) | (In::Line, '\n', _) => (In::Code, false),
+        (In::Code | In::Quote | In::Ident | In::Line | In::Block(_), _, _) => (state, false),
+    }
 }
 
 /// The first word of `sql`, in upper case, if it has one.
@@ -64,8 +75,8 @@ pub fn first(sql: &str) -> Option<String> {
     words(sql).into_iter().next().map(|(_, w)| w)
 }
 
-/// \[DESIGN\] RULES.md D219: whether `sql` is an UPDATE or DELETE without
-/// WHERE, which changes every row of its table.
+/// \[DESIGN\] Whether `sql` is an UPDATE or DELETE without WHERE, which
+/// changes every row of its table (RULES.md D219).
 pub fn unbounded_change(sql: &str) -> bool {
     let all = words(sql);
     let changes = all.first().is_some_and(|(_, w)| w == UPDATE || w == DELETE);
@@ -76,7 +87,7 @@ pub fn unbounded_change(sql: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D219; [ISO/IEC 9075:1992 §5.2, §5.3] a
+    /// Verifies: [DESIGN] RULES.md D219; [ISO/IEC 9075:1992 §5.2, §5.3]. A
     /// statement's words are read in upper case outside literals,
     /// delimited identifiers and comments.
     #[test]
@@ -89,10 +100,10 @@ mod tests {
         assert_eq!(first("a-b"), Some("A".to_owned()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D219: UPDATE and DELETE without WHERE
-    /// change every row; with WHERE, or another statement, do not; a WHERE
-    /// in a literal is none. MC/DC of `changes && !where`: UPDATE without
-    /// WHERE, UPDATE with it, a SELECT without it.
+    /// Verifies: [DESIGN] RULES.md D219. UPDATE and DELETE without WHERE
+    /// change every row. With WHERE, or another statement, they do not. A
+    /// WHERE in a literal is none. MC/DC of `changes && !where` takes
+    /// UPDATE without WHERE, UPDATE with it, and a SELECT without it.
     #[test]
     fn changes_of_every_row_are_found() {
         assert!(unbounded_change("UPDATE T SET A = 1"));
@@ -102,5 +113,19 @@ mod tests {
         assert!(!unbounded_change("DELETE FROM T WHERE CURRENT OF C"));
         assert!(!unbounded_change("SELECT * FROM T"));
         assert!(unbounded_change("UPDATE T SET A = 'WHERE'"));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D219 [ISO/IEC 9075-2:2023 §5.2 SR11,
+    /// SR12]. A WHERE in a bracketed comment, nested or not, is no WHERE,
+    /// and the words after the comment are read. Regression test
+    /// (R-TEST-7). A bracketed comment was read as code, so a WHERE in one
+    /// let an UPDATE of every row through SAFE_UPDATES.
+    #[test]
+    fn a_bracketed_comment_holds_no_words() {
+        assert!(unbounded_change("UPDATE T SET A = 1 /* WHERE B = 2 */"));
+        assert!(unbounded_change("DELETE /* a /* nested */ WHERE */ FROM T"));
+        assert!(!unbounded_change("DELETE /* c */ FROM T WHERE A = 1"));
+        let found: Vec<String> = words("a/*b*/c / d */ e").into_iter().map(|(_, w)| w).collect();
+        assert_eq!(found, ["A", "C", "D", "E"]);
     }
 }

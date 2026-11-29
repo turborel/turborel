@@ -1,6 +1,6 @@
 //! CAST with FORMAT [ISO/IEC 9075-2:2023 §6.13, §9.50-§9.52; Feature
-//! T839]: a datetime to a character string as a datetime template writes
-//! it, and a character string to a datetime as one reads it.
+//! T839]. A datetime is cast to a character string as a datetime template
+//! writes it, and a character string to a datetime as one reads it.
 
 use std::sync::Arc;
 
@@ -29,11 +29,12 @@ fn state(s: &Session, sql: &str) -> Option<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR5e, GR6e; §9.50
-/// GR4, GR5] a datetime is written field by field as the template says:
-/// the year's last digits, a 12-hour clock and P.M., the day of the year,
-/// the second of the day, the fraction truncated to the template's digits,
-/// the displacement signed; a value without time zone in the session's
-/// displacement; padded to a fixed length, and null of null.
+/// GR4, GR5] a datetime is written field by field as the template says.
+/// The fields are the year's last digits, a 12-hour clock and P.M., the
+/// day of the year, the second of the day, the fraction truncated to the
+/// template's digits, and the displacement signed. A value without time
+/// zone is in the session's displacement. The result is padded to a fixed
+/// length, and null of null.
 #[test]
 fn datetimes_are_formatted_9_50() {
     let db = formatted();
@@ -51,11 +52,12 @@ fn datetimes_are_formatted_9_50() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR14-GR18; §9.51
-/// GR4-GR12] a string is read as the template says: delimited fields of
-/// fewer digits, a short year after the current year's first digits, the
-/// current month and day 1 when unwritten, a day of the year, a 12-hour
-/// clock, a displacement with a space for its sign, 0 if none is written;
-/// a value without time zone in the session's displacement; null of null.
+/// GR4-GR12] a string is read as the template says. It reads delimited
+/// fields of fewer digits, and a short year after the current year's first
+/// digits. The current month and day 1 stand when unwritten. It reads a
+/// day of the year, a 12-hour clock, and a displacement with a space for
+/// its sign, 0 if none is written. A value without time zone is in the
+/// session's displacement, and null is of null.
 #[test]
 fn strings_are_read_9_51() {
     let db = formatted();
@@ -110,9 +112,9 @@ fn strings_refused_9_51() {
 /// SR3; §9.52 SR2-SR12] a FORMAT is only of a datetime to a character
 /// string or back, so not of NULL nor a `?`; of a string type no shorter
 /// than the template's minimum length; of a template whose fields are
-/// written in upper case, go together, and are of the datetime type: each
-/// refused as the statement is bound, SQLCODE -103; a template that is no
-/// `<character string literal>` is a syntax error.
+/// written in upper case, go together, and are of the datetime type. Each
+/// other is refused as the statement is bound, SQLCODE -103. A template
+/// that is no `<character string literal>` is a syntax error.
 #[test]
 fn formats_refused_6_13() {
     let db = formatted();

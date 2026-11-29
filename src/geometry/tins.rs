@@ -1,10 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.2, §8.6.3, §17.1.2 to
-//! §17.1.6] The routines of TINs and their elements: the ST_TINElement
-//! constructors, observers and mutators, the ST_TIN constructors of
-//! triangles and of elements, which the constrained Delaunay
-//! triangulation of `crate::spatial::curves::tin` builds, and
-//! ST_TINElements, its observer and its mutator (RULES.md
-//! D124).
+//! §17.1.6] The routines of TINs and their elements. They are the
+//! ST_TINElement constructors, observers and mutators, the ST_TIN
+//! constructors of triangles and of elements, and ST_TINElements, its
+//! observer and its mutator. The constrained Delaunay triangulation of
+//! `crate::spatial::curves::tin` builds a TIN of elements (RULES.md D124).
 
 use std::sync::Arc;
 
@@ -40,8 +39,8 @@ pub enum TinRoutine {
     /// [§8.6.3] ST_TINElements() and ST_TINElements(elements,
     /// triangulate).
     Elements,
-    /// [§17.1.7] ST_IsEmpty() of an element, a method alone: the
-    /// geometry types' ST_IsEmpty has its name as a function
+    /// [§17.1.7] ST_IsEmpty() of an element, a method only. The geometry
+    /// types' ST_IsEmpty holds the name as a function
     /// (`binder/structured.rs`).
     IsEmpty,
 }
@@ -69,8 +68,9 @@ const MUTATOR: usize = 2;
 /// the form of triangles.
 const MAX_SIDE_AT: usize = 2;
 
-/// ST_TIN's parameter `position`: (triangles, elements, max) or
-/// (elements, max), then the SRID. The arrays are taken as they are given.
+/// The type of ST_TIN's parameter `position`. The parameters are
+/// (triangles, elements, max) or (elements, max), then the SRID. The arrays
+/// are taken as they are given.
 fn tin_parameter(position: usize, known: &[Option<DataType>]) -> Option<DataType> {
     let triangles = matches!(known.get(1), Some(Some(DataType::Array(_))));
     let at = if triangles { position } else { position.saturating_add(1) };
@@ -187,6 +187,20 @@ impl TinRoutine {
         parts.to_value()
     }
 
+    /// [Description 4a of §17.1.3 to §17.1.6] The clause a mutator of an
+    /// element breaks when its new value is null. The mutators are not
+    /// null-call, so the null value raises rather than gives null.
+    fn null_new_value(self, args: &[Value]) -> Option<&'static str> {
+        let clause = match self {
+            Self::ElementType => "§17.1.3 Description 4a",
+            Self::ElementId => "§17.1.4 Description 4a",
+            Self::ElementTag => "§17.1.5 Description 4a",
+            Self::ElementGeometry => "§17.1.6 Description 4a",
+            Self::Element | Self::Tin | Self::Elements | Self::IsEmpty => return None,
+        };
+        (args.len() == MUTATOR && args.get(1).is_some_and(Value::is_null)).then_some(clause)
+    }
+
     fn name_of(self) -> &'static str {
         match self {
             Self::Element => "ST_TINELEMENT",
@@ -203,7 +217,9 @@ impl TinRoutine {
 
 /// The tree's element of `parts`.
 ///
-/// [§8.6.2 Description 4] An element of a TIN has a type and a geometry.
+/// [§8.6.3 Description 5] Which element types are taken and what each
+/// requires is implementation-defined. An element of a TIN needs a known
+/// type and a geometry.
 fn tree_element(parts: &Parts) -> Result<(Element, Geometry)> {
     let kind = parts
         .element_type
@@ -240,10 +256,10 @@ fn tin(triangles: Option<Vec<Value>>, elements: &[Value], max_side: f64, srid: i
     Ok(to_geom(&Geometry { dims, body }, srid)?.to_value())
 }
 
-/// [§8.6.3 Description 4] ST_TINElements(elements, triangulate): `g`
-/// with `elements`, its triangles those of their triangulation within
-/// its maximum side length if `triangulate` is 1 and there are any, and
-/// its own else.
+/// [§8.6.3 Description 4] ST_TINElements(elements, triangulate), `g` with
+/// `elements`. If `triangulate` is 1 and there are elements, its triangles
+/// are those of their triangulation within its maximum side length.
+/// Otherwise it keeps its own triangles.
 fn with_elements(g: &Geom, elements: &[Value], again: bool) -> Result<Value> {
     let parts = elements.iter().filter(|v| !v.is_null()).map(Parts::of_value).collect::<Result<Vec<_>>>()?;
     if parts.iter().any(|p| p.geometry.as_ref().is_some_and(|e| e.srid != g.srid)) {
@@ -299,6 +315,9 @@ impl ScalarFunction for TinRoutine {
     }
 
     fn call(&self, args: &[Value]) -> Result<Value> {
+        if let Some(clause) = self.null_new_value(args) {
+            return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, clause, "null argument"));
+        }
         if args.iter().any(Value::is_null) {
             return Ok(Value::Null);
         }
@@ -315,6 +334,11 @@ impl ScalarFunction for TinRoutine {
                 let g = geometry(args.first(), name)?;
                 if args.len() == WITHOUT_ID {
                     return with_elements(&g, &items(args.get(1), name)?, integer(args.get(MUTATOR), name)? == 1);
+                }
+                // [§8.6.3 Description 2a] The elements of the empty set are
+                // the null value.
+                if g.is_empty() {
+                    return Ok(Value::Null);
                 }
                 let ModelBody::Surface(ModelSurface::Tin(t)) = &g.body else { return Err(signature(self.name_of())) };
                 let all = t.elements.iter().map(|e| Parts::of_model(e, &g).to_value()).collect::<Result<Vec<_>>>()?;

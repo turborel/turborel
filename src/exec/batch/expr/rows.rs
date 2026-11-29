@@ -1,5 +1,5 @@
 //! \[DESIGN\] The parts of an expression no node takes, evaluated a row at
-//! a time (RULES.md D362): each row of the rows given made of its
+//! a time (RULES.md D362). Each row of the rows given is made of its
 //! program's inputs, and evaluated as a row's projection evaluates it
 //! (`exec::eval`, `eval_cond`), in a statement that hears its warnings
 //! apart (`Quiet`). A row that raises an error, or any warning, gives
@@ -19,8 +19,8 @@ use crate::logical::{Cond, Expr, Invocation, Subquery, Truth};
 use crate::storage::{Bools, Column, Mask};
 use crate::value::Value;
 
-/// \[DESIGN\] A statement's evaluation whose warnings are heard apart:
-/// everything else its own.
+/// \[DESIGN\] A statement's evaluation whose warnings are heard apart.
+/// Everything else is its own.
 struct Quiet<'s> {
     statement: &'s dyn Subqueries,
     heard: Warnings,
@@ -80,7 +80,7 @@ impl Subqueries for Quiet<'_> {
 }
 
 /// Each row of `cx`, a row of its inputs' values, given to `f` in
-/// `statement`, in order: none if one fails or raises a warning.
+/// `statement`, in order, or none if one fails or raises a warning.
 fn each<T>(cx: &Cx<'_>, f: impl Fn(&Vec<Value>, &dyn Subqueries) -> Result<T>) -> Option<Vec<T>> {
     let quiet = Quiet { statement: cx.statement, heard: Warnings::default() };
     let inputs: Vec<&[Value]> = cx.inputs.iter().map(|c| c.values()).collect();

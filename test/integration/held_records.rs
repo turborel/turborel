@@ -1,6 +1,6 @@
 //! A transaction's log records held until it commits (RULES.md D25,
-//! D470): a checkpoint taken while transactions hold records writes them
-//! first, so a crash after it recovers exactly what committed; a
+//! D470). A checkpoint taken while transactions hold records writes them
+//! first, so a crash after it recovers exactly what committed. A
 //! transaction holding more than a run's worth writes them as it goes,
 //! and recovers the same.
 
@@ -16,7 +16,7 @@ use turborel::log::Log;
 use crate::common::{Scratch, Watched, after_crash, number, rows, small_pool, sorted};
 
 /// A log storage giving one log, which a test keeps across a crash and
-/// has refuse appends: the database's directory holds no log of its own.
+/// makes refuse appends. The database's directory holds no log of its own.
 struct Given(Arc<Watched>);
 
 impl LogStorage for Given {
@@ -56,7 +56,7 @@ fn open(dir: &Path) -> (Database, Opened) {
     (db, opened)
 }
 
-/// Schema APP: T with a UNIQUE key, 100 rows.
+/// Makes schema APP with table T of a UNIQUE key and 100 rows.
 fn define(db: &Database) {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(10))").unwrap();
     let s = db.session("APP");
@@ -66,13 +66,13 @@ fn define(db: &Database) {
     s.commit().unwrap();
 }
 
-/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470, a
-/// checkpoint taken mid-transaction: the records each open transaction
-/// held are written before it, so after a crash a transaction that
-/// committed after it has its changes from both sides of it; one rolled
-/// back after it, and one open at the crash, have none; changes rolled
+/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470. A
+/// checkpoint is taken mid-transaction. The records each open transaction
+/// held are written before it. So after a crash a transaction that
+/// committed after it has its changes from both sides of it. One rolled
+/// back after it, and one open at the crash, have none. Changes rolled
 /// back to a savepoint taken before it, and a statement undone after it,
-/// are undone; and the image holds no change twice.
+/// are undone. The image holds no change twice.
 #[test]
 fn a_checkpoint_mid_transaction_recovers_what_committed() {
     let scratch = Scratch::new("held-checkpoint");
@@ -89,7 +89,8 @@ fn a_checkpoint_mid_transaction_recovers_what_committed() {
     saved.run("UPDATE T SET V = 'undone' WHERE K >= 20 AND K < 30").unwrap();
     crashed.checkpoint().unwrap();
     spans.run("INSERT INTO T VALUES (1001, 'after')").unwrap();
-    assert!(spans.run("UPDATE T SET K = 1000 WHERE K = 1001").is_err(), "UNIQUE: the statement is undone");
+    let undone = spans.run("UPDATE T SET K = 1000 WHERE K = 1001").map(|_| ()).map_err(|e| e.code);
+    assert_eq!(undone, Err(Code::Constraint), "UNIQUE: the statement is undone");
     spans.commit().unwrap();
     rolled.rollback().unwrap();
     saved.run("ROLLBACK TO SAVEPOINT S").unwrap();
@@ -110,10 +111,10 @@ fn a_checkpoint_mid_transaction_recovers_what_committed() {
     drop((db, spans, rolled, open_tx, saved, crashed));
 }
 
-/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470, a
+/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470. A
 /// transaction holding more than a run's worth of records writes them as
-/// it goes: after a crash, one that committed has every row; one rolled
-/// back after writing has none; a statement undone after its first
+/// it goes. After a crash, one that committed has every row. One rolled
+/// back after writing has none. A statement undone after its first
 /// records were written is undone, and the rest of its transaction kept.
 #[test]
 fn a_large_transaction_writes_as_it_goes_and_recovers() {
@@ -131,7 +132,8 @@ fn a_large_transaction_writes_as_it_goes_and_recovers() {
     rolled.run("UPDATE T SET V = 'rolled'").unwrap();
     rolled.rollback().unwrap();
     // One statement past a run's worth, failing at its last row.
-    assert!(s.run("UPDATE T SET K = CASE WHEN K = 1499 THEN 10000 ELSE K + 10000 END").is_err(), "UNIQUE");
+    let failed = s.run("UPDATE T SET K = CASE WHEN K = 1499 THEN 10000 ELSE K + 10000 END").map(|_| ()).map_err(|e| e.code);
+    assert_eq!(failed, Err(Code::Constraint), "UNIQUE");
     s.run("INSERT INTO T VALUES (5000, 'after')").unwrap();
     s.commit().unwrap();
     let expected = sorted(&s, "SELECT K, V FROM T WHERE K < 3 OR K >= 1498");
@@ -145,13 +147,13 @@ fn a_large_transaction_writes_as_it_goes_and_recovers() {
     drop((db, t, s, rolled, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D470, a transaction whose records are
-/// written open, past what it holds or by the checkpoint, a checkpoint
-/// taken before its commit record: after a crash, each row it changed
-/// reads as it committed, a row of a transaction open at the crash as it
-/// was, and each is updated and deleted again; for each seed of how its
-/// records were written and whether it changes a row after the
-/// checkpoint.
+/// Verifies: [DESIGN] RULES.md D25, D470. A transaction's records are
+/// written while it is open, past what it holds or by the checkpoint, and
+/// a checkpoint is taken before its commit record. After a crash, each row
+/// it changed reads as it committed, and a row of a transaction open at
+/// the crash reads as it was. Each is then updated and deleted again. The
+/// seeds vary how its records were written and whether it changes a row
+/// after the checkpoint.
 #[test]
 fn a_change_spanning_a_checkpoint_is_written_again_after_recovery() {
     for seed in 0_u64..4 {
@@ -165,7 +167,7 @@ fn a_change_spanning_a_checkpoint_is_written_again_after_recovery() {
         }
         s.commit().unwrap();
         let (spans, open_tx) = (crashed.session("APP"), crashed.session("APP"));
-        // Past a run's worth when the seed is odd: written as it goes.
+        // Past a run's worth when the seed is odd, so written as it goes.
         let upto = if seed % 2 == 1 { 1_100 } else { 10 };
         spans.run(&format!("UPDATE T SET V = 'spans' WHERE K < {upto}")).unwrap();
         open_tx.run("UPDATE T SET V = 'open' WHERE K = 1150").unwrap();
@@ -189,16 +191,18 @@ fn a_change_spanning_a_checkpoint_is_written_again_after_recovery() {
     }
 }
 
-/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470, D1250,
-/// transactions updating rows and rolling back as checkpoints are taken,
-/// beside a transaction open since before them, from whose first record
-/// the log is kept; then every row updated and committed, a checkpoint,
-/// a crash: recovery reads the log from the open transaction's first
-/// record and finds no record of a transaction rolled back without its
-/// abort record, so each row reads as committed last. Regression test
-/// (R-TEST-7): a checkpoint taking the gate as a rollback left it wrote
-/// the records the transaction still held, and recovery put those rows
-/// back as the records found them, over the commit.
+/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470, D1250.
+/// Transactions update rows and roll back as checkpoints are taken. A
+/// transaction open since before them keeps the log from its first record.
+/// Then every row is updated and committed, a checkpoint is taken, and the
+/// database crashes. Recovery reads the log from the open transaction's
+/// first record. It finds no record of a transaction rolled back without
+/// its abort record, so each row reads as committed last.
+///
+/// Regression test (R-TEST-7). A checkpoint that took the gate as a
+/// rollback left it wrote the records the transaction still held.
+/// Recovery put those rows back as the records found them, over the
+/// commit.
 #[test]
 fn rollbacks_beside_checkpoints_leave_what_is_committed_after() {
     let scratch = Scratch::new("held-rollbacks");
@@ -243,18 +247,20 @@ fn rollbacks_beside_checkpoints_leave_what_is_committed_after() {
     drop((db, s, open_tx, crashed));
 }
 
-/// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D1250, D1258, a
-/// transaction whose record a checkpoint wrote, rolled back while its log
-/// refuses the abort record: its change is undone, and the database
-/// stops, taking no change of the next writer of its row and no
-/// checkpoint (SQLCODE -915, naming the abort record) though the log
-/// takes appends again, reads going on; after a crash, recovery, reading
-/// the log from the first record of a transaction open since before,
-/// reads every row as committed and nothing of either transaction, and
-/// the database takes changes again. Regression test (R-TEST-7): the
-/// failed append was ignored, so the records stood in the log with no
-/// end, the next writer of the row committed after them, a checkpoint
-/// held its commit, and recovery put the row back over it.
+/// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D1250, D1258. A
+/// checkpoint writes a transaction's record, and the transaction rolls
+/// back while its log refuses the abort record. Its change is undone, and
+/// the database stops. It takes no change of the next writer of the row
+/// and no checkpoint (SQLCODE -915, naming the abort record), though the
+/// log takes appends again. Reads go on. After a crash, recovery reads the
+/// log from the first record of a transaction open since before. It reads
+/// every row as committed and nothing of either transaction, and the
+/// database takes changes again.
+///
+/// Regression test (R-TEST-7). The failed append was ignored, so the
+/// records stood in the log with no end. The next writer of the row
+/// committed after them, a checkpoint held its commit, and recovery put
+/// the row back over it.
 #[test]
 fn a_refused_abort_record_stops_the_database() {
     let scratch = Scratch::new("held-abort-refused");

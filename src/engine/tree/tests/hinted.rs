@@ -1,5 +1,5 @@
 //! Unit tests of reads from the leaf noted for a row (RULES.md D500,
-//! `near.rs`, `hints.rs`): a hint at the row's leaf, at a leaf split since,
+//! `near.rs`, `hints.rs`). A hint at the row's leaf, at a leaf split since,
 //! taken out, freed, or given to another tree, and at another leaf of the
 //! tree; each finds what a descent finds, and only a leaf of the tree that
 //! holds the key's range answers.
@@ -27,11 +27,11 @@ fn read_noted(tree: &BLinkTree, k: u64, leaf: PageId) -> (bool, bool) {
     (found, tree.counts().hinted > before)
 }
 
-/// Verifies: [DESIGN] RULES.md D500: a table's tree notes the leaf each
-/// row is written into, the right half of a split if it went there, and
-/// a read with no leaf to start from takes it
-/// from the note, with no descent; a tree that is not a table's ignores
-/// notes, and a row noted with no leaf descends.
+/// Verifies: [DESIGN] RULES.md D500. A table's tree notes the leaf each
+/// row is written into, the right half of a split if it went there. A
+/// read with no leaf to start from takes the leaf from the note, with no
+/// descent. A tree that is not a table's ignores notes, and a row noted
+/// with no leaf descends.
 #[test]
 fn a_row_read_starts_at_the_leaf_noted_for_it() {
     let (tree, _scratch) = rows("hinted-rows", 0);
@@ -51,7 +51,7 @@ fn a_row_read_starts_at_the_leaf_noted_for_it() {
     assert_eq!(read_noted(&plain, 5, leaf_of(&plain, 5)), (true, false), "not a table's tree");
 }
 
-/// Verifies: [DESIGN] RULES.md D500, Lehman and Yao §4: a leaf noted
+/// Verifies: [DESIGN] RULES.md D500, Lehman and Yao §4. A leaf noted
 /// before it split leads right to the key's leaf within four links; past
 /// them, or noted at a leaf right of the key's, whose first key is above
 /// it, the read descends.
@@ -88,7 +88,7 @@ fn leaf_hops(tree: &BLinkTree, leaf: PageId, k: u64) -> usize {
     std::iter::successors(Some(leaf), next).take_while(|&at| at != target).count()
 }
 
-/// Verifies: [DESIGN] RULES.md D500, `reclaim.rs`: a noted leaf taken out
+/// Verifies: [DESIGN] RULES.md D500, `reclaim.rs`. A noted leaf taken out
 /// of the tree is not trusted; once its page is freed, it is not read; once
 /// the page is given to another tree, holding the same keys, it names that
 /// tree and is not trusted. Each read finds what a descent finds.
@@ -118,7 +118,7 @@ fn a_noted_leaf_gone_is_not_trusted() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D502: a descent keeps copies of the inner
+/// Verifies: [DESIGN] RULES.md D502. A descent keeps copies of the inner
 /// nodes it reads and reads them again from the copies, finding what it
 /// found through their latches; a split of a leaf changes its parent, so
 /// the copy taken before is not current, and a read gives the node as its
@@ -148,8 +148,8 @@ fn descents_read_inner_nodes_from_current_copies() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D500, D446: a replace from the leaf a
-/// `get_near` left starts there, with no descent: from the leaf of the key
+/// Verifies: [DESIGN] RULES.md D500, D446. A replace from the leaf a
+/// `get_near` left starts there, with no descent. From the leaf of the key
 /// read before, the write moves right to the key's own leaf; it compares
 /// the value under the leaf's lock; and with no leaf left, or a leaf
 /// right of the key's, it descends.
@@ -180,7 +180,7 @@ fn a_replace_starts_at_the_leaf_a_read_left() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D853: a read of a table's row for a write
+/// Verifies: [DESIGN] RULES.md D853. A read of a table's row for a write
 /// takes it from the leaf noted for the row, with no descent and no path,
 /// and the write over it starts at that leaf; a row absent from the range
 /// of the leaf noted is none; a leaf noted that split since leads right to
@@ -216,12 +216,12 @@ fn a_read_for_a_write_starts_at_the_leaf_noted() {
     assert!(descended.path.stack.last().is_some(), "a descent, its path kept");
 }
 
-/// Verifies: [DESIGN] RULES.md D500, D31: reads of rows far apart through
+/// Verifies: [DESIGN] RULES.md D500, D31. Reads of rows far apart through
 /// one `Near`, each answered by the leaf noted for its row, stop trying
 /// the leaf of the read before once it has missed eight times in a row,
-/// and read no page but the one noted from then on. Regression test
-/// (R-TEST-7): a hint that answered cleared the misses, so every such
-/// read tried the last leaf and its neighbour first, for ever.
+/// and read no page but the one noted from then on. This is a
+/// regression test (R-TEST-7). A hint that answers must not clear the
+/// misses, or every such read tries the last leaf and its neighbour first.
 #[test]
 fn reads_far_apart_stop_trying_the_leaf_of_the_read_before() {
     let (tree, _scratch) = rows("far-apart", 2_000);

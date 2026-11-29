@@ -19,10 +19,10 @@ a `?`.
 
 ## DESCRIPTION
 
-SET SESSION AUTHORIZATION sets the session's authorization identifier:
+SET SESSION AUTHORIZATION sets the session's authorization identifier,
 whom its statements run as. The privileges of the new identifier are
 those its statements then have, and USER, CURRENT_USER and SESSION_USER
-give it. Its value is an identifier as it is written in SQL: it is
+give it. Its value is an identifier as it is written in SQL. It is
 trimmed of spaces, and an undelimited name is taken in upper case.
 
 A session begun by the database's owner may set any authorization
@@ -32,14 +32,14 @@ began can set its own identifier back.
 
 SET SESSION AUTHORIZATION begins no transaction. The session's default
 schema stays as it was. It removes the session's current role (see
-[SET ROLE](set-role.md)), and its value names no role: a session's user
+[SET ROLE](set-role.md)), and its value names no role, as a session's user
 is a user identifier.
 
 ## RULES
 
 1. The value is a character string.
 2. No transaction is active.
-3. Trimmed of spaces, the value is an authorization identifier: one
+3. Trimmed of spaces, the value is an authorization identifier. It is one
    identifier, regular or delimited, and not a key word.
 4. The session was begun by the database's owner, or the value is the
    identifier the session began with.
@@ -100,7 +100,7 @@ turborel: SQLCODE -104 (SQLSTATE 28000): '1A' is not an <authorization identifie
 ```
 
 ANN, granted the role CLERK, sets it, then runs as BOB, which removes the
-role; a role's name is refused:
+role. A role's name is refused:
 
 ```sql
 SET ROLE 'CLERK';
@@ -124,8 +124,9 @@ turborel: SQLCODE -104 (SQLSTATE 28000): CLERK is a role's name, not a user iden
 ## STANDARD
 
 ISO/IEC 9075:1992 §16.4. Who may set another authorization identifier,
-and what restrictions apply, is implementation-defined [GR4]: here, a
-session begun by the database's owner sets any; any other, only its own.
+and what restrictions apply, is implementation-defined [GR4]. Here a
+session begun by the database's owner sets any, and any other only its
+own.
 SQL-86 has no SET SESSION AUTHORIZATION. That it removes the current
 role, and takes no role's name, is ISO/IEC 9075-2:2023 §19.2 GR5, GR8.
 

@@ -394,6 +394,15 @@ impl SqlState {
     /// [ISO/IEC 9075-2:2023 §8.5 GR4d i 1] Data exception: invalid escape
     /// octet.
     pub const INVALID_ESCAPE_OCTET: SqlState = SqlState(*b"2200D");
+    /// [ISO/IEC 9075-2:2023 §8.6 GR2] Data exception: invalid regular
+    /// expression.
+    pub const INVALID_REGULAR_EXPRESSION: SqlState = SqlState(*b"2201B");
+    /// [ISO/IEC 9075-2:2023 §8.6 GR3b] Data exception: invalid use of
+    /// escape character.
+    pub const INVALID_USE_OF_ESCAPE_CHARACTER: SqlState = SqlState(*b"2200C");
+    /// [ISO/IEC 9075-2:2023 §8.6 GR3c] Data exception: escape character
+    /// conflict.
+    pub const ESCAPE_CHARACTER_CONFLICT: SqlState = SqlState(*b"2200B");
     /// Data exception: invalid datetime format.
     pub const INVALID_DATETIME_FORMAT: SqlState = SqlState(*b"22007");
     /// Data exception: datetime field overflow.
@@ -519,6 +528,10 @@ impl SqlState {
     /// \[EXTENSION\] A restore's recovery target was not met in the
     /// records it had (SQLCODE -910, RULES.md D164).
     pub const RECOVERY_TARGET_NOT_REACHED: SqlState = SqlState(*b"TBB02");
+    /// \[EXTENSION\] A table keeping state outside its database's directory
+    /// and log, which no state transfer carries, in a replicated database
+    /// (SQLCODE -900, RULES.md D57).
+    pub const KEPT_ELSEWHERE: SqlState = SqlState(*b"TBR02");
     /// \[EXTENSION\] A debugger's request its target's state does not
     /// allow: attached already, not paused, no such breakpoint (SQLCODE
     /// -910, RULES.md D1013).

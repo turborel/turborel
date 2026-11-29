@@ -1,7 +1,7 @@
-//! \[EXTENSION\] The end of a transaction with its request's statement:
-//! committed after its completion, rolled back after its failure, and of
-//! a completion told before the end, the wait for what it rests on
-//! (RULES.md D850).
+//! \[EXTENSION\] The end of a transaction with its request's statement.
+//! It is committed after the statement's completion and rolled back after
+//! its failure. A completion told before the end waits for what it rests
+//! on (RULES.md D850).
 
 use turborel_protocol::{Failure, Reply};
 
@@ -9,11 +9,12 @@ use super::Held;
 
 impl Held {
     /// \[EXTENSION\] `last`, the reply of a statement whose request ends the
-    /// transaction with it, once it is ended: committed after a
-    /// completion, the commit's failure in its place if it fails; rolled
-    /// back after a failure, the rollback's failure in its place if that
-    /// fails, the tables then damaged (RULES.md D19). A query's cursor
-    /// left open, its rows not all sent, keeps the transaction.
+    /// transaction with it, once it is ended. It is committed after a
+    /// completion, and the commit's failure takes its place if it fails. It
+    /// is rolled back after a failure, and the rollback's failure takes its
+    /// place if that fails, the tables then damaged (RULES.md D19). A
+    /// query's cursor left open, its rows not all sent, keeps the
+    /// transaction.
     pub(super) fn ended(&mut self, last: Reply) -> Reply {
         let outcome = match &last {
             Reply::Complete(_) => self.session.commit(),
@@ -39,9 +40,10 @@ impl Held {
         }
     }
 
-    /// \[DESIGN\] RULES.md D850: `last`, told before its transaction ends
-    /// though its statement ran to be told at the end: once what it rests
-    /// on is durable, the failure of that wait in its place.
+    /// \[DESIGN\] `last`, told before its transaction ends though its
+    /// statement ran to be told at the end (RULES.md D850). It is given once
+    /// what it rests on is durable, and the failure of that wait takes its
+    /// place.
     pub(super) fn settled(&self, last: Reply) -> Reply {
         match self.session.settle_told() {
             Ok(()) => last,

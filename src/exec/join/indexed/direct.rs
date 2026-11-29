@@ -1,7 +1,7 @@
 //! \[DESIGN\] An index join whose probe fixes a whole unique key, run as
 //! nested probes of that key (RULES.md D932). Each row of its left operand
 //! finds one row of the table at most, so its probe is read as a point
-//! read reads (D881): the index is probed by the whole key with nothing
+//! read reads (D881). The index is probed by the whole key with nothing
 //! boxed (`Index::key_probe`), and the row found is read of the columns
 //! the statement reads alone (`TableStorage::get_listed`) into a row kept
 //! for the run. The pair is made in a row kept for the run too, the left
@@ -16,7 +16,7 @@
 //! each of the type of the key column it is compared with, or a constant
 //! that column's type takes unchanged, so each value is one of its
 //! column's, and only of an index that is unique, as the read stops at a
-//! key's first row (D1040); any other join is the executor's.
+//! key's first row (D1040). Any other join is the executor's.
 
 use std::sync::Arc;
 
@@ -47,7 +47,7 @@ pub(in crate::exec) struct Direct {
     cond: Option<Cond>,
 }
 
-/// What a column of a join's left operand gives: a value of a type, or a
+/// What a column of a join's left operand gives, a value of a type or a
 /// constant.
 #[derive(Debug, Clone)]
 pub(in crate::exec) enum Given {
@@ -57,8 +57,8 @@ pub(in crate::exec) enum Given {
 
 impl Given {
     /// Whether a key column of `data_type` takes what it gives as it is,
-    /// as a point read places it: a value of that type, or a constant the
-    /// type's cast leaves unchanged.
+    /// as a point read places it. It is a value of that type, or a constant
+    /// the type's cast leaves unchanged.
     fn placed_as_is(&self, data_type: &DataType) -> bool {
         let constant = match self {
             Given::Typed(given) => return given == data_type,
@@ -72,7 +72,7 @@ impl Given {
     }
 }
 
-/// What one run of such a join keeps from pair to pair: the key's values
+/// What one run of such a join keeps from pair to pair, the key's values
 /// and the pair.
 #[derive(Default)]
 pub(in crate::exec) struct Pairing {
@@ -134,8 +134,8 @@ impl Direct {
 
     /// The pair of the left row `left`, whose values it takes, and the
     /// table's row of its key, in `pairing`, if `at`'s transaction sees
-    /// one and the rest of the condition is true of the pair: whether
-    /// there is one.
+    /// one and the rest of the condition is true of the pair, and returns
+    /// whether there is one.
     ///
     /// # Errors
     ///
@@ -174,8 +174,8 @@ impl Pairing {
     }
 }
 
-/// The table such a join probes: its index's key, of its columns as they
-/// are, the columns read of a row found, those the statement reads and
+/// The table such a join probes. It holds its index's key, of its columns
+/// as they are, the columns read of a row found, those the statement reads and
 /// the key's, and where the key's and the statement's are among them.
 #[derive(Debug, Clone)]
 struct Probed {
@@ -189,11 +189,11 @@ struct Probed {
 
 impl Probed {
     /// Reads into `listed` the columns read of the row `at`'s transaction
-    /// sees under the whole key `key`: whether it sees one. The read is
-    /// told to the table and its search and entries counted for the index
-    /// as a probe of the join tells and counts them, and no more: the
-    /// rows an index join's probes read are not counted as the
-    /// statement's rows read, here as there.
+    /// sees under the whole key `key`, and returns whether it sees one. The
+    /// read is told to the table, and its search and entries are counted
+    /// for the index as a probe of the join tells and counts them. The
+    /// rows an index join's probes read are not counted as the statement's
+    /// rows read, here as there.
     fn read(&self, at: &RangeAt<'_>, key: &[Value], (near, listed, bytes): (&mut Near, &mut Row, &mut Vec<u8>)) -> Result<bool> {
         let (st, tx) = (at.st, at.tx);
         let (storage, index) = (st.storage_of(&self.table)?, st.index_of(&self.index)?);
@@ -208,7 +208,7 @@ impl Probed {
         storage.read_by_condition(tx, &told)?;
         let notes = noted::noting();
         let (mut found, mut entries, mut fetched) = (false, 0_u64, 0_usize);
-        // The row of an entry, if its version seen has the key: whether
+        // The row of an entry, if its version seen has the key, and whether
         // the next entry is wanted.
         let mut row = |id: RowId, entry: Option<&EncodedEntry<'_>>| {
             looked()?;

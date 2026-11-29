@@ -46,7 +46,7 @@ fn canonical_text() {
     );
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67 at, §16.1.21]
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67 rule at, §16.1.21]
 /// Angles read in degrees, gradians or radians, with or without ANGLE.
 #[test]
 fn angles_in_every_unit() {
@@ -63,8 +63,9 @@ fn angles_in_every_unit() {
     }
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67 ai ak ao at]
-/// Mixed dimensions raise 2FF25, missing measures 2FF84, bad text 2FF22.
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67 rules ai, ak,
+/// ao, at] Mixed dimensions raise 2FF25, missing measures 2FF84 and bad
+/// text 2FF22.
 #[test]
 fn errors_carry_their_states() {
     let clothoid =
@@ -124,7 +125,7 @@ fn lenient_forms() {
 /// Verifies: [EXTENSION] [OGC 06-103r4 §7.2.2] A triangle, polyhedral
 /// surface and TIN in Simple feature access's text are the values of
 /// their text of ISO/IEC 13249-3, and `write_simple` writes that form,
-/// read back alike; a TIN's elements are not written there.
+/// read back alike. A TIN's elements are not written there.
 #[test]
 fn simple_feature_access_forms_read_as_the_standards() {
     use crate::spatial::formats::wkt::write_simple;

@@ -17,9 +17,9 @@ fn binary_state(bytes: &[u8]) -> String {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.2.22] a text
-/// that is no `<vector text representation>` is 2FF22: another key word,
-/// no parentheses, a coordinate that is no number, or too many of them;
-/// `VECTOR Z EMPTY` is the empty vector.
+/// that is no `<vector text representation>` is 2FF22. Such a text has
+/// another key word, no parentheses, a coordinate that is no number, or too
+/// many of them. `VECTOR Z EMPTY` is the empty vector.
 #[test]
 fn vector_texts_that_are_none_17_2_22() {
     for text in ["POINT (1 2)", "VECTOR 1 2", "VECTOR (1 2", "VECTOR [1 2]", "VECTOR (1 x)", "VECTOR (1 2 3 4)", "VECTOR"] {
@@ -32,7 +32,7 @@ fn vector_texts_that_are_none_17_2_22() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.2.1
 /// Description 6, §17.2.12, §17.2.14] a vector of x without y, or y
-/// without x, is not well formed (2FF02); a number too long to show
+/// without x, is not well formed (2FF02). A number too long to show
 /// plainly is shown in exponent form, and reads back exactly.
 #[test]
 fn vectors_not_well_formed_are_not_written_17_2_1() {
@@ -47,9 +47,9 @@ fn vectors_not_well_formed_are_not_written_17_2_1() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.2.23] bytes that
-/// are no `<well-known binary representation>` of a vector are 2FF23: no
-/// byte order, a type code of no vector, a length not the code's, or a
-/// coordinate not finite; a header alone is the empty vector.
+/// are no `<well-known binary representation>` of a vector are 2FF23. Such
+/// bytes have no byte order, a type code of no vector, a length not the
+/// code's, or a coordinate not finite. A header alone is the empty vector.
 #[test]
 fn vector_binaries_that_are_none_17_2_23() {
     let mut nan = vec![1_u8, 101, 0, 0, 0];

@@ -1,5 +1,5 @@
 //! The inverse geodesic problem over its hard cases (Karney 2013 §3 to
-//! §5): points nearly antipodal, points a few millimetres apart, points
+//! §5). They are points nearly antipodal, points a few millimetres apart, points
 //! near a pole and on one meridian, on WGS 84, a flatter ellipsoid and a
 //! sphere. Each solution is checked against the direct problem, which
 //! takes the first point along its azimuth and distance to the second.
@@ -45,8 +45,8 @@ fn check(g: &Geodesic, name: &str) {
 /// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] the
 /// geodetic distance between points is the shortest geodesic's, on
 /// WGS 84, on an ellipsoid ten times flatter and on a sphere, for points
-/// nearly antipodal, millimetres apart, near a pole and on one meridian:
-/// each solution's azimuth and distance lead from the first point to the
+/// nearly antipodal, millimetres apart, near a pole and on one meridian.
+/// Each solution's azimuth and distance lead from the first point to the
 /// second, and it is as long either way.
 #[test]
 fn inverse_solutions_lead_to_their_ends() {

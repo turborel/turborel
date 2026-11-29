@@ -1,15 +1,16 @@
 //! \[EXTENSION\] A dropped table's pages freed (`TableStorage::discard`,
-//! ISO/IEC 9075:1992 §11.18 GR2): when the last reference to it goes, so no
-//! reader of an earlier snapshot reads a page given to another use.
+//! \[ISO/IEC 9075:1992 §11.18 GR2\]). They are freed when the last reference
+//! to it goes, so no reader of an earlier snapshot reads a page given to
+//! another use.
 //!
-//! Freed: the pages of the values each version of each row keeps out of
-//! line, the newest in the tree and the older in the undo store; its
-//! frozen row groups' pages and their directory's; its zone maps' pages;
-//! the page its statistics are saved in (`rows/stats/saved.rs`);
-//! then the tree's pages, and the table's meta page. A failure cannot be reported
-//! from a `drop`: the pages are then lost to the file, which costs space
-//! only. Versions a crash left in the pages name older ones the undo store
-//! no longer has (`rows/recovery.rs`); those are not followed.
+//! The pages freed are those of the values each version of each row keeps
+//! out of line, the newest in the tree and the older in the undo store. Then
+//! come its frozen row groups' pages and their directory's, its zone maps'
+//! pages, and the page its statistics are saved in (`rows/stats/saved.rs`).
+//! Last come the tree's pages and the table's meta page. A failure cannot be
+//! reported from a `drop`, so the pages are then lost to the file, which
+//! costs space only. Versions a crash left in the pages name older ones the
+//! undo store no longer has (`rows/recovery.rs`). Those are not followed.
 
 use std::ops::Bound;
 use std::sync::atomic::Ordering;
@@ -24,6 +25,7 @@ use crate::error::Result;
 impl Drop for RowTable {
     fn drop(&mut self) {
         if self.discarded.load(Ordering::Acquire) {
+            // A drop cannot fail, and pages not freed cost space only.
             let _ = self.free_all();
         }
     }
@@ -45,8 +47,8 @@ impl RowTable {
                 bytes = older;
             }
         }
-        // Its groups' pages go with the last reader of them; its segments
-        // once a checkpoint without it is committed (RULES.md D1146).
+        // Its groups' pages go with the last reader of them, and its
+        // segments once a checkpoint without it is committed (RULES.md D1146).
         self.retire_all()?;
         self.frozen.extents.dropped();
         if self.frozen.stored() != 0 {

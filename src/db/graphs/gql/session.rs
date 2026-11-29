@@ -1,11 +1,12 @@
 //! \[EXTENSION\] GQL's session and transaction statements, run as SQL's
-//! (graph standard §9, RULES.md D144): SESSION SET SCHEMA is SET SCHEMA,
-//! SESSION SET GRAPH sets GQL.GRAPH, SESSION SET TIME ZONE sets
-//! SESSION.TIME_ZONE; SESSION RESET takes the session's defaults again;
-//! SESSION CLOSE rolls back and resets, the connection staying open to
-//! the client. START TRANSACTION sets the next transaction's access mode,
-//! as a transaction begins with its first statement; COMMIT and ROLLBACK
-//! are SQL's.
+//! (graph standard §9, RULES.md D144).
+//!
+//! SESSION SET SCHEMA is SET SCHEMA. SESSION SET GRAPH sets GQL.GRAPH, and
+//! SESSION SET TIME ZONE sets SESSION.TIME_ZONE. SESSION RESET takes the
+//! session's defaults again. SESSION CLOSE rolls back and resets, and the
+//! connection stays open to the client. START TRANSACTION sets the next
+//! transaction's access mode, as a transaction begins with its first
+//! statement. COMMIT and ROLLBACK are SQL's.
 
 use super::GRAPH;
 use crate::ast::{GqlReset, GqlSession, GqlTransaction};

@@ -1,5 +1,5 @@
 //! Simple feature access, SQL option [OGC 06-104r4], in its "SQL with
-//! Geometry Types" environment: the views GEOMETRY_COLUMNS and
+//! Geometry Types" environment. It covers the views GEOMETRY_COLUMNS and
 //! SPATIAL_REF_SYS [§7.1], its routines by their names without ST_
 //! [§7.2], PolyhedSurface [§7.2.14] and the text and binary forms of OGC
 //! 06-103r4 (RULES.md D136).
@@ -28,7 +28,7 @@ fn run(s: &Session, all: &[&str]) {
     }
 }
 
-/// The columns of a view of SF_INFORMTN_SCHEMA: name, type, nullable.
+/// The columns of a view of SF_INFORMTN_SCHEMA, each its name, type and nullability.
 fn described(s: &Session, view: &str) -> Vec<String> {
     let sql = format!(
         "SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS \
@@ -43,7 +43,7 @@ const COLUMNS: &str = "SELECT F_TABLE_SCHEMA, F_TABLE_NAME, F_GEOMETRY_COLUMN, G
 /// Verifies: [OGC 06-104r4 §7.1.3.2, §7.1.3.3, Table 4] GEOMETRY_COLUMNS
 /// lists each column of a geometry type of a table or view, typed by a
 /// name with ST_ or without, of an SRID or none, or registered with a
-/// system defined: its feature table its geometry table, no storage type
+/// system defined. Its feature table is its geometry table, no storage type
 /// or MAX_PPR, the type's code of Table 4 or of OGC 06-103r4's Table 7,
 /// none of a type neither codes, with 1000 and COORD_DIMENSION 3 in a
 /// geocentric system, and the SRID registered, else the type's, else 0;

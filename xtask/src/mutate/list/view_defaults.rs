@@ -1,9 +1,9 @@
 //! The mutations of the defaults of a view's columns (RULES.md R-TEST-9),
 //! each a column's counterpart column's default [ISO/IEC 9075-2:2023 §11.5
-//! GR3d]: a projection, a grouping column, a join's second operand or a
-//! scan's row id given the wrong counterpart, an updatable view's columns
-//! none, a domain's default lost, and each place a row of a view an
-//! INSTEAD OF trigger takes is given its defaults left null.
+//! GR3d] cover a projection, a grouping column, a join's second operand or
+//! a scan's row id given the wrong counterpart, an updatable view's
+//! columns none, a domain's default lost, and each place a row of a view
+//! an INSTEAD OF trigger takes is given its defaults left null.
 
 use super::{Mutation, Package};
 

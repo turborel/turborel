@@ -1,16 +1,16 @@
-//! \[DESIGN\] RULES.md D38, D364: a spilled sort's runs, and their merge. A
+//! \[DESIGN\] (RULES.md D38, D364) A spilled sort's runs, and their merge. A
 //! run is written as chunks of its rows, each a record, their vectors and
 //! their normal keys beside them (`chunk.rs`). The merge reads each run a
 //! batch of records at a time (`SpillRun::into_batches`), each chunk's
 //! vectors once, and gives the runs' next rows in order by a tree of losers
 //! (`merge/losers.rs`). Two rows of keys of one layout are ordered by their
 //! keys' bytes, and only if those are equal and may hide a difference, by
-//! the rows' values where they lie in their vectors; rows of keys of two
-//! layouts, or of none, by their values. A row is made of its values only
-//! when it is given. A pass that writes a run again writes the rows merged
-//! as chunks of as many rows as its runs' first chunks held, the most of
-//! them, with their keys. A tie goes to the earlier run, so the merge is
-//! stable, and its order is the one comparing the rows whole gives
+//! the rows' values where they lie in their vectors. Rows of keys of two
+//! layouts, or of none, are ordered by their values. A row is made of its
+//! values only when it is given. A pass that writes a run again writes the
+//! rows merged as chunks of as many rows as its runs' first chunks held, the
+//! most of them, with their keys. A tie goes to the earlier run, so the
+//! merge is stable, and its order is the one comparing the rows whole gives
 //! (`compare_rows`).
 
 mod losers;
@@ -27,7 +27,7 @@ use crate::storage::Row;
 use crate::value::types::TypeRegistry;
 use losers::Losers;
 
-/// What a merge orders rows by: the keys, the types beyond the
+/// What a merge orders rows by, the keys, the types beyond the
 /// standard its rows' values may be of, to decode them, and the sources
 /// of what they name.
 pub(super) struct Order {
@@ -54,7 +54,7 @@ fn short() -> SqlError {
 ///
 /// # Errors
 ///
-/// The runs' own; SQLCODE -916 of a record not a chunk.
+/// The runs' own, or SQLCODE -916 of a record not a chunk.
 pub(super) fn merge(order: &Arc<Order>, runs: Vec<Box<dyn SpillRun>>) -> Result<Merge> {
     let mut sources = Vec::with_capacity(runs.len());
     let mut each = 0_usize;
@@ -73,7 +73,7 @@ fn empty() -> Chunk {
     Chunk { layout: 0, truncates: false, width: 0, keys: Vec::new(), batch: crate::storage::Batch { columns: Vec::new(), rows: 0 } }
 }
 
-/// A run being merged: its batches of records, the one being read and
+/// A run being merged, its batches of records, the one being read and
 /// its next record's place in it, and the chunk being read and its next
 /// row's place in it.
 struct Source {
@@ -85,7 +85,7 @@ struct Source {
 }
 
 impl Source {
-    /// Its next row, where it lies; none once it has given every one.
+    /// Its next row, where it lies, or none once it has given every one.
     fn head(&self) -> Option<(&Chunk, usize)> {
         (self.at < self.chunk.batch.rows).then_some((&*self.chunk, self.at))
     }
@@ -130,7 +130,7 @@ fn before(keys: &[SortKey], sources: &[Source], a: usize, b: usize) -> bool {
 }
 
 /// The order of row `ax` of chunk `x` and row `ay` of `y` under `keys`
-/// [X3.135-1986 §8.3 GR3b]: by their keys, if of one layout, and by their
+/// [X3.135-1986 §8.3 GR3b], by their keys, if of one layout, and by their
 /// values if those are equal and may hide a difference, or of no layout.
 fn compared(keys: &[SortKey], (x, ax): (&Chunk, usize), (y, ay): (&Chunk, usize)) -> Ordering {
     if x.layout != 0 && x.layout == y.layout {
@@ -142,7 +142,7 @@ fn compared(keys: &[SortKey], (x, ax): (&Chunk, usize), (y, ay): (&Chunk, usize)
     compare_cells(keys, (&x.batch, ax), (&y.batch, ay))
 }
 
-/// Runs being merged: each one's next row a leaf of the tree of losers;
+/// Runs being merged, each one's next row a leaf of the tree of losers,
 /// and the rows of a chunk a pass writes.
 pub(super) struct Merge {
     order: Arc<Order>,
@@ -152,7 +152,7 @@ pub(super) struct Merge {
 }
 
 impl Merge {
-    /// The next row's chunk and place, and the source past it; none once
+    /// The next row's chunk and place, and the source past it, or none once
     /// every run has given every row.
     fn taken(&mut self) -> Result<Option<(Arc<Chunk>, usize)>> {
         let winner = self.losers.winner();
@@ -166,7 +166,7 @@ impl Merge {
     }
 
     /// Writes the rows, merged, to `run`, as chunks of as many rows as its
-    /// runs' first chunks held, the most of them: none made of its values.
+    /// runs' first chunks held, the most of them, none made of its values.
     ///
     /// # Errors
     ///
@@ -184,7 +184,7 @@ impl Merge {
 }
 
 /// Writes `pending`, if any, to `run` as a chunk, made in `out`, naming
-/// what `lobs` holds, with their keys if all are of one layout; then none
+/// what `lobs` holds, with their keys if all are of one layout. Then none
 /// are pending.
 fn written(pending: &mut Vec<(Arc<Chunk>, usize)>, run: &mut dyn SpillRun, (out, lobs): (&mut Vec<u8>, &SpilledLobs)) -> Result<()> {
     let Some((first, _)) = pending.first() else { return Ok(()) };
@@ -193,7 +193,7 @@ fn written(pending: &mut Vec<(Arc<Chunk>, usize)>, run: &mut dyn SpillRun, (out,
     let bytes: Vec<u8> = if alike { pending.iter().flat_map(|(c, at)| c.key(*at).iter().copied()).collect() } else { Vec::new() };
     let keys = if alike { Keys { layout, truncates, width, bytes: &bytes } } else { Keys::default() };
     let rows: Vec<Pick<'_>> = pending.iter().map(|(c, at)| (&c.batch, *at)).collect();
-    put_chunk(keys, &rows, out, lobs);
+    put_chunk(keys, &rows, out, lobs)?;
     run.push(out)?;
     pending.clear();
     Ok(())
@@ -249,13 +249,13 @@ mod tests {
                 }
                 Keys { layout: number, truncates: layout.truncates, width: layout.width, bytes: &bytes }
             });
-            put_chunk(keys, &picks, &mut out, &SpilledLobs::new());
+            put_chunk(keys, &picks, &mut out, &SpilledLobs::new()).unwrap();
             run.push(&out).unwrap();
         }
     }
 
     /// Runs of `rows`, `each` to a run, each sorted by `keys`, stably, and
-    /// written as a spilled sort writes them: with keys of one open layout
+    /// written as a spilled sort writes them, with keys of one open layout
     /// if the rows have one, every third run of none, and the second of
     /// one of its own.
     fn runs(keys: &[SortKey], rows: &[Row], each: usize) -> Vec<Box<dyn SpillRun>> {
@@ -275,7 +275,7 @@ mod tests {
     }
 
     /// `rows` sorted by `keys` in runs of `each`, merged in one pass, and in
-    /// passes of two runs at a time; and as comparing them whole, stably.
+    /// passes of two runs at a time, and as comparing them whole, stably.
     fn merged(keys: &[SortKey], rows: &[Row], each: usize) -> (Vec<Row>, Vec<Row>, Vec<Row>) {
         let order = Arc::new(Order::new(keys, TypeRegistry::default(), SpilledLobs::new()));
         let once = merge(&order, runs(keys, rows, each)).unwrap().collect::<Result<Vec<Row>>>().unwrap();
@@ -300,15 +300,15 @@ mod tests {
         (once, twice, whole)
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, D364 [X3.135-1986 §8.3 GR3b]: runs
+    /// Verifies: [DESIGN] (RULES.md D38, D364) [X3.135-1986 §8.3 GR3b] runs
     /// of chunks of vectors merged by a tree of losers, by their rows' keys
     /// of one layout, of two, or of none, in one pass or in several, each
     /// writing chunks again, give the rows in the order comparing them
-    /// whole gives, stably: ASC and DESC, nulls among them
-    /// first or last [ISO/IEC 9075-2:2023 §10.10 GR1e ii], of integers,
-    /// ties broken by the next key; of strings longer than their keys hold,
-    /// alike in them; of binary strings long, short and empty; of exact
-    /// numbers past 64 bits; of no key, the runs' order kept.
+    /// whole gives, stably. They do so ASC and DESC, nulls among them first
+    /// or last [ISO/IEC 9075-2:2023 §10.10 GR1e ii], of integers, ties
+    /// broken by the next key, and of strings longer than their keys hold,
+    /// alike in them. They do so of binary strings long, short and empty,
+    /// of exact numbers past 64 bits, and of no key, the runs' order kept.
     #[test]
     fn merged_by_keys_as_compared_whole() {
         let int = |n: i128| Value::Exact(Decimal::new(n, 0_u32));
@@ -342,7 +342,7 @@ mod tests {
         assert_eq!(format!("{once:?} {twice:?}"), format!("{whole:?} {whole:?}"), "no key");
     }
 
-    /// Verifies: [DESIGN] RULES.md D38: a record not a chunk, or a chunk
+    /// Verifies: [DESIGN] (RULES.md D38) a record not a chunk, or a chunk
     /// cut short, fails the merge as its run is read (SQLCODE -916).
     #[test]
     fn records_broken() {
@@ -353,7 +353,7 @@ mod tests {
         short.push(&[1_u8, 2_u8]).unwrap();
         assert_eq!(merge(&order, vec![short]).err().map(|e| e.code), Some(Code::Corrupt));
         let batch = vectors(&[vec![Value::Char("a string longer than a prefix".into())]]);
-        put_chunk(Keys::default(), &[(&batch, 0_usize)], &mut out, &SpilledLobs::new());
+        put_chunk(Keys::default(), &[(&batch, 0_usize)], &mut out, &SpilledLobs::new()).unwrap();
         out.truncate(out.len() - 3);
         let mut cut = area.run().unwrap();
         cut.push(&out).unwrap();

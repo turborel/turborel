@@ -1,12 +1,12 @@
-//! Unit tests of the automaton made as texts are read (RULES.md D1188):
-//! the end it finds against the matcher of threads', which programs have
-//! one, and what a searcher that keeps it finds.
+//! Unit tests of the automaton made as texts are read (RULES.md D1188).
+//! They test the end it finds against the matcher of threads', which
+//! programs have one, and what a searcher that keeps it finds.
 
 use super::super::bounded::tests::{PATTERNS, TEXTS};
 use super::super::{Regex, pike};
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D1188 [F&O 3.1 §5.6]: over each pattern
+/// Verifies: [DESIGN] RULES.md D1188 [F&O 3.1 §5.6] over each pattern
 /// that has an automaton and each text, from each position, one automaton
 /// kept across all the texts, the end it finds is the end of the match
 /// the matcher of threads finds, and none where that finds none; asked
@@ -45,7 +45,7 @@ fn it_ends_where_the_matcher_of_threads_does() {
     assert!(with >= 24, "most of the patterns have an automaton: {with}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.28 GR9a i]:
+/// Verifies: [DESIGN] RULES.md D1188 [ISO/IEC 9075-2:2023 §9.28 GR9a i]
 /// a program with `^` or `$` of each line or with a back-reference has
 /// no automaton, and a searcher of it finds what a search of each text
 /// alone finds; one of the whole string's `^` and `$` has one, and so
@@ -65,10 +65,10 @@ fn programs_that_ask_more_of_a_position_have_none() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1188: an automaton past `OCTETS_MOST`
+/// Verifies: [DESIGN] RULES.md D1188 an automaton past `OCTETS_MOST`
 /// octets of states gives up, the searcher drops it, and the search goes on
-/// without it to the same answers; robustness: a state number past the
-/// states is no state.
+/// without it to the same answers. For robustness, a state number past
+/// the states is no state.
 #[test]
 fn past_its_states_it_gives_up_and_the_search_goes_on() {
     // Each count of `a` before the end is a state of its own.
@@ -93,9 +93,9 @@ fn past_its_states_it_gives_up_and_the_search_goes_on() {
     assert!(!Dfa::default().accepts(7));
 }
 
-/// Verifies: [DESIGN] RULES.md D1188: a state's threads are cut at the
+/// Verifies: [DESIGN] RULES.md D1188 a state's threads are cut at the
 /// first that matches, and the forks left to try behind it are dropped
-/// with them, so they are not followed at the next position judged: after
+/// with them, so they are not followed at the next position judged. After
 /// a text that matches by its first alternative, a text with no match
 /// still has none.
 #[test]
@@ -108,7 +108,7 @@ fn the_ways_left_behind_a_match_are_dropped() {
     assert_eq!(automaton.scan(&regex.program, text("y").as_slice(), 0, false).unwrap(), Scan::None);
 }
 
-/// Verifies: [DESIGN] RULES.md D1188: a searcher asks its automaton
+/// Verifies: [DESIGN] RULES.md D1188 a searcher asks its automaton
 /// before a search for captures while at least half of the last window
 /// of such searches found no match, and not while fewer did, the answers
 /// the same either way; a search that asks only whether there is a match
@@ -121,22 +121,21 @@ fn a_searcher_asks_its_automaton_while_half_its_texts_have_no_match() {
     let regex = Regex::new("^a+(b)$", "").unwrap();
     let mut searcher = regex.searcher();
     let (yes, no): (Vec<char>, Vec<char>) = ("aab".chars().collect(), "aac".chars().collect());
-    let asks = |s: &super::super::Searcher<'_>| format!("{:?}", s.found).contains("asks: true");
-    assert!(asks(&searcher), "at first");
+    assert!(searcher.asks_first(), "at first");
     for _ in 0..64_usize {
         assert!(searcher.is_match_in(yes.as_slice()).unwrap());
         assert_eq!(searcher.find_in(yes.as_slice(), 0).unwrap(), regex.find_in(yes.as_slice(), 0).unwrap());
     }
-    assert!(!asks(&searcher), "after a window of matches");
+    assert!(!searcher.asks_first(), "after a window of matches");
     for _ in 0..64_usize {
         assert_eq!(searcher.find_in(no.as_slice(), 0).unwrap(), None);
     }
-    assert!(asks(&searcher), "after a window of none");
+    assert!(searcher.asks_first(), "after a window of none");
     for n in 0..64_usize {
         let text = if n % 2 == 0 { &yes } else { &no };
         assert_eq!(searcher.find_in(text.as_slice(), 0).unwrap(), regex.find_in(text.as_slice(), 0).unwrap());
     }
-    assert!(asks(&searcher), "after a window of half and half");
+    assert!(searcher.asks_first(), "after a window of half and half");
 }
 
 /// Verifies: [DESIGN] (RULES.md D1312) a scan stops where nothing can
@@ -168,7 +167,7 @@ fn a_scan_that_can_match_nothing_more_stops() {
 
 /// Verifies: [DESIGN] (RULES.md D1345) the automaton of a program that
 /// tells no character past ASCII from another keeps one step of them
-/// all: after a text of such characters of two, three and four octets
+/// all. After a text of such characters of two, three and four octets
 /// it has kept that step, and a text of others past ASCII ends where the
 /// matcher of threads ends. One that tells them apart keeps none, and
 /// after `é` it still finds no match of `ü`.

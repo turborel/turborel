@@ -27,11 +27,11 @@ fn attribute(name: QName, value: &str) -> Specified {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.13 GR4c iv to ix] [XQuery
-/// §3.7.3.1, §3.7.1.3] an element of the name, standing alone: its
-/// attributes those given; its children copies of the content's nodes, a
-/// document node's children in its place; adjacent atomic values one
-/// text node a space apart, even of zero-length strings; adjacent text
-/// one; no text node empty.
+/// §3.7.3.1, §3.7.1.3] an element of the name stands alone. Its
+/// attributes are those given. Its children are copies of the content's
+/// nodes, with a document node's children in its place. Adjacent atomic
+/// values are one text node a space apart, even of zero-length strings.
+/// Adjacent text is one node, and no text node is empty.
 #[test]
 fn an_element_of_its_content() {
     let a = content("<b x='1'>t</b><!--c--><?p d?>");
@@ -48,8 +48,8 @@ fn an_element_of_its_content() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.13 GR4c viii] [XQuery
 /// §3.7.1.3] an attribute node of the content is the element's if no
-/// other node is before it, else err:XQTY0024; two attributes of one
-/// expanded name err:XQDY0025, each SQLSTATE 10000.
+/// other node is before it, else err:XQTY0024. Two attributes of one
+/// expanded name are err:XQDY0025. Each error is SQLSTATE 10000.
 #[test]
 fn attributes_of_the_content() {
     let mut b = Builder::parentless();
@@ -69,11 +69,11 @@ fn attributes_of_the_content() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.13 GR4c viii] [XQuery §3.7.4]
-/// an element's bindings are those its names
-/// need: its own prefix, or the default namespace; each attribute's
-/// prefix, one made for an attribute in a namespace with none; a prefix
-/// of a binding to another URI changed to one made; none for `xml` or a
-/// name in no namespace.
+/// an element's bindings are those its names need. That is its own prefix
+/// or the default namespace, and each attribute's prefix, one made for an
+/// attribute in a namespace with none. A prefix bound to another URI is
+/// changed to one made. There is none for `xml` or a name in no
+/// namespace.
 #[test]
 fn bindings_its_names_need() {
     let e = element(name(Some("p"), Some("u"), "a"), vec![attribute(name(Some("p"), Some("w"), "x"), "1")], &[]).unwrap();
@@ -90,10 +90,10 @@ fn bindings_its_names_need() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.13 GR4c viii] [XQuery
-/// §3.7.1.3] [XQueryDM §6.2.1] an element copied into
-/// another keeps its names' namespaces, its declarations written where
-/// its parent's do not bind them; one in no namespace under a default
-/// namespace undeclares it.
+/// §3.7.1.3] [XQueryDM §6.2.1] an element copied into another keeps its
+/// names' namespaces, its declarations written where its parent's do not
+/// bind them. One in no namespace under a default namespace undeclares
+/// it.
 #[test]
 fn copies_keep_their_namespaces() {
     let inner = element(name(Some("p"), Some("u"), "b"), Vec::new(), &[]).unwrap();

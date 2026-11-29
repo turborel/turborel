@@ -3,25 +3,27 @@
 //! the statement's end [ISO/IEC 9075:1992 §10.6 GR3].
 //!
 //! A row inserted is not changed again by an INSERT that activates no
-//! trigger and makes no referential action, so its NOT NULL constraints
+//! trigger and makes no referential action. So its NOT NULL constraints
 //! and CHECKs without a subquery hold of it at the statement's end if they
-//! hold of it as it goes in; and its key, of a UNIQUE constraint whose
-//! unique index of exactly its columns found its key's only entry as it
-//! went in (`Index::insert_alone`), is no duplicate. Such a row needs no note; any
-//! other is noted, and checked at the end as every row was. A statement,
-//! or a table, for which that does not hold has every row noted: one whose
-//! changes a trigger or a delta table reads, one with a constraint
-//! deferred, a foreign key, an edge's endpoints or a UNIQUE of a period,
-//! one of a family of typed tables, and one an assertion or a CHECK with a
-//! subquery may read. Rows given by column are checked before they go in,
-//! a foreign key's distinct keys each looked up once (RULES.md D1235).
+//! hold of it as it goes in. Its key of a UNIQUE constraint is no duplicate
+//! if the constraint's unique index of exactly its columns found the key's
+//! only entry as the row went in (`Index::insert_alone`). Such a row needs
+//! no note. Any other is noted, and checked at the end as every row was.
+//!
+//! Some statements and tables have every row noted, because that does not
+//! hold of them. These are a statement whose changes a trigger or a delta
+//! table reads, and a table with a constraint deferred, a foreign key, an
+//! edge's endpoints or a UNIQUE of a period. So are a table of a family of
+//! typed tables, and one an assertion or a CHECK with a subquery may read.
+//! Rows given by column are checked before they go in, and a foreign key's
+//! distinct keys are each looked up once (RULES.md D1235).
 
 use std::collections::{HashMap, HashSet};
 
 use super::Effects;
 use crate::catalog::{ConstraintDesc, ConstraintKind, ForeignKey, QualifiedName, TableDesc};
 use crate::db::State;
-use crate::error::{Code, Result, Subject};
+use crate::error::{Code, Result};
 use crate::exec::{Heard, eval_cond};
 use crate::logical::{Cond, Truth, cond_columns};
 use crate::storage::Row;
@@ -46,15 +48,16 @@ pub(in crate::db) struct RowsChecked<'s> {
 
 impl State {
     /// The checks of `table`'s rows inserted by a statement that did
-    /// `effects`, made as each goes in; none if each is to be noted.
+    /// `effects`, made as each goes in. They are none if each row is to be
+    /// noted.
     pub(in crate::db) fn rows_checked<'s>(&'s self, table: &QualifiedName, effects: &Effects<'_>) -> Option<RowsChecked<'s>> {
         self.rows_checked_as(table, effects, false)
     }
 
-    /// \[DESIGN\] RULES.md D1235: as `rows_checked`, of rows given by
-    /// column, checked before they go in (`RowsChecked::hold_by_column`):
-    /// a foreign key too, to another table, its referenced columns those
-    /// of an index, with no period.
+    /// \[DESIGN\] As `rows_checked`, of rows given by column, checked before
+    /// they go in (`RowsChecked::hold_by_column`, RULES.md D1235). These
+    /// checks take a foreign key too, if it is to another table, with its
+    /// referenced columns those of an index, and with no period.
     pub(in crate::db) fn rows_checked_by_column<'s>(&'s self, table: &QualifiedName, effects: &Effects<'_>) -> Option<RowsChecked<'s>> {
         self.rows_checked_as(table, effects, true)
     }
@@ -102,7 +105,7 @@ impl State {
 
     /// Whether foreign key `fk` of `table` references another table, of
     /// no subtable, through an index of exactly its referenced columns,
-    /// with no period: so its keys are each looked up in it.
+    /// with no period. If so, its keys are each looked up in it.
     fn looked_up(&self, table: &QualifiedName, fk: &ForeignKey) -> bool {
         let other = fk.table != *table && self.family(&fk.table).iter().all(|t| t == &fk.table);
         let exact = |ix: &&crate::catalog::IndexDesc| {
@@ -118,7 +121,7 @@ fn reads(a: &ConstraintDesc, table: &QualifiedName) -> bool {
 }
 
 impl RowsChecked<'_> {
-    /// That `row`, about to go in, satisfies the table's NOT NULL
+    /// Checks that `row`, about to go in, satisfies the table's NOT NULL
     /// constraints and CHECKs, as `State::check` finds them.
     ///
     /// # Errors
@@ -127,26 +130,20 @@ impl RowsChecked<'_> {
     /// for one it breaks [ISO/IEC 9075:1992 §18.1 GR3f].
     pub(in crate::db) fn check(&mut self, (st, tx): (&State, &Txn), row: &Row) -> Result<()> {
         for &c in &self.rows {
-            st.check_row_values(tx, (self.desc, c), row, &mut self.bound).map_err(|e| {
-                if e.code == Code::Constraint && e.about_nothing() {
-                    e.about(Subject::constraint(c.name.parts(), self.desc.name.parts()))
-                } else {
-                    e
-                }
-            })?;
+            st.check_row_values(tx, (self.desc, c), row, &mut self.bound).map_err(|e| super::broken(e, (self.desc, c)))?;
         }
         Ok(())
     }
 
-    /// \[DESIGN\] RULES.md D1148: whether every row of `columns`, the
-    /// table's columns each by its records, satisfies its NOT NULL
-    /// constraints and CHECKs, each by the columns it reads alone: a NOT
-    /// NULL by its column's nulls, a CHECK of each row by the values of the
-    /// columns it reads, the others null; and its foreign keys, each
-    /// distinct key of the rows looked up once (`foreign_hold`). False if
-    /// one is broken, so the rows go in as rows, which tells how. A
-    /// UNIQUE constraint is checked as the rows' entries go in, as of rows
-    /// inserted together (RULES.md D1235).
+    /// \[DESIGN\] Whether every row of `columns`, the table's columns each
+    /// by its records, satisfies its constraints (RULES.md D1148). Each NOT
+    /// NULL and CHECK is checked by the columns it reads alone. A NOT NULL
+    /// is checked by its column's nulls. A CHECK is checked of each row by
+    /// the values of the columns it reads, the others null. Each distinct
+    /// key of the rows is looked up once for its foreign keys
+    /// (`foreign_hold`). It is false if one is broken, so the rows go in as
+    /// rows, which tells how. A UNIQUE constraint is checked as the rows'
+    /// entries go in, as of rows inserted together (RULES.md D1235).
     ///
     /// # Errors
     ///
@@ -171,11 +168,11 @@ impl RowsChecked<'_> {
     /// Whether every row of `columns` matches a row its foreign keys
     /// reference, as `State::check` finds it, each distinct key of the
     /// rows looked up once, in a row of its columns alone, the others
-    /// null; false if one matches none.
+    /// null. It is false if one matches none.
     ///
     /// # Errors
     ///
-    /// As the lookup, but a constraint broken.
+    /// As the lookup, but for a constraint broken.
     fn foreign_hold(&mut self, (st, tx): (&State, &Txn), columns: &[Records]) -> Result<bool> {
         for &c in &self.foreign {
             let ConstraintKind::ForeignKey(fk) = &c.kind else { continue };
@@ -198,9 +195,9 @@ impl RowsChecked<'_> {
         Ok(true)
     }
 
-    /// Whether a row gone in needs a note for the statement's end: the
-    /// table has UNIQUE constraints, and its key was not `alone`, the only
-    /// entry of its unique indexes'.
+    /// Whether a row gone in needs a note for the statement's end. It does
+    /// if the table has UNIQUE constraints and its key was not `alone`, the
+    /// only entry of its unique indexes.
     pub(in crate::db) fn needs_note(&self, alone: bool) -> bool {
         self.unique && !alone
     }
@@ -211,15 +208,15 @@ impl RowsChecked<'_> {
 ///
 /// # Errors
 ///
-/// The lookup's error, but a constraint broken.
+/// The lookup's error, but for a constraint broken.
 fn found(checked: Result<()>) -> Result<bool> {
     let Err(e) = checked else { return Ok(true) };
     if e.code == Code::Constraint { Ok(false) } else { Err(e) }
 }
 
-/// Whether the `fields` of `columns` of `desc`, each a record or none
-/// for a null, decoded, are written into `row` at their columns: not if
-/// one does not decode.
+/// Whether the `fields` of `columns` of `desc`, each a record or none for
+/// a null, are decoded and written into `row` at their columns. They are
+/// not if one does not decode.
 fn decoded_into(desc: &TableDesc, (columns, fields): (&[usize], &[Option<&[u8]>]), row: &mut Row) -> bool {
     for (&at, field) in columns.iter().zip(fields) {
         let (Some(column), Some(slot)) = (desc.columns.get(at), row.get_mut(at)) else { return false };

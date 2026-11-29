@@ -1,12 +1,12 @@
 //! \[DESIGN\] CASE over vectors (RULES.md D363), NULLIF and COALESCE
-//! among them [ISO/IEC 9075:1992 §6.9]: the rows given split by each
+//! among them [ISO/IEC 9075:1992 §6.9]. The rows given are split by each
 //! WHEN's condition, the rows it is true of taking its result, the rest
 //! going on to the next WHEN, the ELSE taking those none is true of
 //! [GR2]. Each WHEN and each result is evaluated of its own rows alone,
 //! their input vectors gathered for them, so a result no row takes, or a
 //! WHEN no row reaches, is never evaluated and raises nothing, as a row's
 //! evaluation does not evaluate it. The results are scattered back into
-//! one vector, in the rows' order: of integers of one scale, of
+//! one vector, in the rows' order. It is of integers of one scale, of
 //! approximate numbers, of character strings, if every result is, else
 //! of values, each the value its result gave.
 
@@ -20,7 +20,7 @@ use crate::value::Value;
 /// values.
 type Piece = (Vec<u32>, Vector<'static>);
 
-/// The CASE of `whens` and `otherwise` of every row of `cx`: none if a
+/// The CASE of `whens` and `otherwise` of every row of `cx`, or none if a
 /// row's evaluation would raise.
 pub(super) fn case<'a>((whens, otherwise): (&[(Node, Node)], &Node), cx: &Cx<'a>) -> Option<Vector<'a>> {
     let all: Vec<u32> = (0..cx.count).map(|n| u32::try_from(n).unwrap_or(u32::MAX)).collect();
@@ -53,7 +53,7 @@ pub(super) fn case<'a>((whens, otherwise): (&[(Node, Node)], &Node), cx: &Cx<'a>
 }
 
 /// The vector of `node` of the rows at `places` of those `cx` holds, its
-/// inputs gathered for them unless they are all; owned.
+/// inputs gathered for them unless they are all, owned.
 fn within(node: &Node, places: &[u32], cx: &Cx<'_>) -> Option<Vector<'static>> {
     if places.len() == cx.count {
         return evaluated(node, cx).map(owned);

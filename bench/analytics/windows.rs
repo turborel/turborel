@@ -1,22 +1,22 @@
 //! How fast window functions run over batches (RULES.md D560), of every
-//! frame type, on V, a row store table, and VC, a column store one, of the
-//! same rows: 2,000,000 unless `ROWS_VAR` says otherwise. A rank of one
-//! partition and of 1,000; set functions of frames that grow, of ROWS,
-//! RANGE and GROUPS that move, with exclusions; LAG; a value function;
-//! approximate numbers summed in order; COUNT of 200,000 small partitions.
-//! Each window's values are summed by the query, so the rows are not
-//! fetched one by one. Each runs at EXECUTOR.DEGREE 1 and 6. Run with
-//! `cargo xtask bench`, on the harness (RULES.md R-BENCH-1); with
-//! `ONLY_VAR` of `analytics.rs` set to `windows`, these alone;
-//! `STORE_VAR` of `rows` or `columns` runs one table's alone, and
-//! `DEGREE_VAR` one degree's, so a run stays short.
+//! frame type. V is a row store table and VC a column store one of the
+//! same rows, 2,000,000 unless `ROWS_VAR` says otherwise. The cases are a
+//! rank of one partition and of 1,000, set functions of frames that grow,
+//! of ROWS, RANGE and GROUPS that move, with exclusions, LAG, a value
+//! function, approximate numbers summed in order, and COUNT of 200,000
+//! small partitions. Each window's values are summed by the query, so the
+//! rows are not fetched one by one. Each runs at each degree of `DEGREES`.
+//! Run with `cargo xtask bench`, on the harness (RULES.md R-BENCH-1), or
+//! with `ONLY_VAR` of `analytics.rs` set to `windows` for these alone.
+//! `STORE_VAR` of `rows` or `columns` runs one table alone, and
+//! `DEGREE_VAR` one degree, so a run stays short.
 
 use super::harness::{Bench, Case};
 use turborel::db::{Database, Session};
 
 /// The variable giving the rows of V and VC.
 const ROWS_VAR: &str = "TURBOREL_BENCH_WINDOWS_ROWS";
-/// The variable naming the one table run: `rows` for V, `columns` for VC.
+/// The variable naming the one table run, `rows` for V or `columns` for VC.
 const STORE_VAR: &str = "TURBOREL_BENCH_WINDOWS_STORE";
 /// The variable naming the one degree run.
 const DEGREE_VAR: &str = "TURBOREL_BENCH_WINDOWS_DEGREE";
@@ -53,7 +53,7 @@ fn rows() -> u64 {
     std::env::var(ROWS_VAR).ok().and_then(|v| v.parse().ok()).unwrap_or(ROWS)
 }
 
-/// The tables run, each with its label: both unless `STORE_VAR` names one.
+/// The tables run, each with its label, both unless `STORE_VAR` names one.
 fn tables() -> Vec<(&'static str, &'static str)> {
     let store = std::env::var(STORE_VAR).unwrap_or_default();
     [("V", "", "rows"), ("VC", " (columnstore)", "columns")]
@@ -63,13 +63,13 @@ fn tables() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// The degrees run: both unless `DEGREE_VAR` names one.
+/// The degrees run, both unless `DEGREE_VAR` names one.
 fn degrees() -> Vec<usize> {
     let one: Option<usize> = std::env::var(DEGREE_VAR).ok().and_then(|v| v.parse().ok());
     DEGREES.into_iter().filter(|d| one.is_none_or(|o| o == *d)).collect()
 }
 
-/// Schema B: V and VC, filled with `n` rows.
+/// Schema B with V and VC, filled with `n` rows.
 fn database(n: u64) -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -92,7 +92,7 @@ fn database(n: u64) -> (Database, Session) {
     (db, s)
 }
 
-/// Runs `sql`, its rows each fetched, then commits: `n`, the rows read.
+/// Runs `sql`, its rows each fetched, then commits, and gives `n`, the rows read.
 fn fetched(s: &Session, sql: &str, n: u64) -> u64 {
     let mut cursor = s.open_cursor(sql).unwrap();
     while cursor.fetch().unwrap().is_some() {}

@@ -1,11 +1,11 @@
-//! \[DESIGN\] Of the zones (see the module's documentation), how the
-//! maintenance thread sums them up and settles them, and how they rest
-//! after a pass over them: a zone stale summed up from its rows' newest
-//! versions once no reader may read an older one, one unsettled alone
-//! settled from its rows' newest versions, and, once every zone due was looked at, no zone due
-//! for `REST`, so writes going on cost a pass a second. A zone due again
-//! soon after it was looked at is hot, and waits longer before it is
-//! looked at again, up to `MOST_WAIT` (RULES.md D771).
+//! \[DESIGN\] How the maintenance thread sums the zones up and settles
+//! them, and how they rest after a pass over them. A stale zone is summed
+//! up from its rows' newest versions once no reader may read an older one.
+//! A zone unsettled alone is settled from its rows' newest versions. Once
+//! every zone due was looked at, no zone is due for `REST`, so writes going
+//! on cost one pass each `REST`. A zone due again soon after it was looked
+//! at is hot, and waits longer before it is looked at again, up to
+//! `MOST_WAIT` (RULES.md D771).
 
 use std::ops::Bound;
 use std::sync::atomic::Ordering as AtomicOrdering;
@@ -21,8 +21,8 @@ use crate::sync::lock_builtin;
 use crate::txn::Timestamp;
 
 /// \[DESIGN\] How long a table's zones, each summed up or settled, are
-/// not due again, so writes going on cost the maintenance thread a pass
-/// over the zones they changed a second, not one a write.
+/// not due again, so writes going on cost the maintenance thread one pass
+/// over the zones they changed each `REST`, not one a write.
 pub(super) const REST: Duration = Duration::from_secs(1);
 
 /// \[DESIGN\] The longest a hot zone waits after it was looked at, so a
@@ -31,8 +31,8 @@ pub(super) const REST: Duration = Duration::from_secs(1);
 pub(super) const MOST_WAIT: Duration = Duration::from_secs(32);
 
 /// \[DESIGN\] A zone looked at again within this many of its waits since
-/// it was last, `REST` at least, is hot: due again about as soon as its
-/// wait let it be.
+/// it was last, `REST` at least, is hot. It was due again about as soon as
+/// its wait let it be.
 pub(super) const HOT: u64 = 4;
 
 /// The nanoseconds of `d`.
@@ -47,10 +47,9 @@ impl Zone {
         self.looked.is_none_or(|looked| elapsed >= looked.saturating_add(self.wait))
     }
 
-    /// Notes it looked at, `elapsed` nanoseconds after the zones were
-    /// made: its wait doubled, from `REST` to `MOST_WAIT`, if it is hot;
-    /// else none, so a zone written now and then is looked at a `REST`
-    /// after.
+    /// Notes it looked at, `elapsed` nanoseconds after the zones were made.
+    /// If it is hot its wait doubles, from `REST` to `MOST_WAIT`. Else it
+    /// has none, so a zone written now and then is looked at a `REST` after.
     pub(super) fn looked_at(&mut self, elapsed: u64) {
         let window = self.wait.max(nanos(REST)).saturating_mul(HOT);
         let hot = self.looked.is_some_and(|looked| elapsed.saturating_sub(looked) < window);
@@ -78,11 +77,11 @@ impl Zones {
         nanos(self.born.elapsed())
     }
 
-    /// Notes `looked` more zones looked at, of `zones`: whether every zone
-    /// has been since the zones last rested, as a pass over them is then
-    /// done, though as many as `MOST_SUMMED` were due again in it. Zones
-    /// writes keep stale, their rows' older versions readable as each is
-    /// summed up, are then summed up once a `REST`, not over and over.
+    /// Notes `looked` more zones looked at, of `zones`, and answers whether
+    /// every zone has been since the zones last rested. A pass over them is
+    /// then done, though as many as `MOST_SUMMED` were due again in it. So
+    /// zones that writes keep stale, their rows' older versions readable as
+    /// each is summed up, are summed up once a `REST`, not over and over.
     fn swept(&self, looked: usize, zones: usize) -> bool {
         let swept = self.swept.fetch_add(looked, AtomicOrdering::AcqRel).saturating_add(looked);
         swept >= zones
@@ -90,8 +89,8 @@ impl Zones {
 
     /// The next zones due, `MOST_SUMMED` at most, from where the last sum
     /// up left off, past those still waiting at `clock` nanoseconds after
-    /// the zones were made, if given: each with its changes, and its loose
-    /// columns. The zones rest if those are all, or once every zone has
+    /// the zones were made, if given. Each comes with its changes and its
+    /// loose columns. The zones rest if those are all, or once every zone has
     /// been looked at since they last rested (`swept`).
     fn due_zones(&self, clock: Option<u64>) -> Vec<(usize, u64, u64)> {
         let zones = self.slots.len();
@@ -120,22 +119,23 @@ impl Zones {
 
 impl RowTable {
     /// Sums up again some of the zones stale or not known, or unsettled,
-    /// of the versions of their rows a reader at or after `horizon` may
-    /// read, from where the last left off: whether one is now up to date,
-    /// or settled. One whose rows have versions a reader may still read
-    /// besides their newest is left as it is, stale, to be summed up once
-    /// none does; one of a commit too recent stays unsettled. One unsettled
-    /// alone is settled from its rows' newest versions, its bounds kept
-    /// (`RowTable::settled_of`); one stale summed up of its loose columns
-    /// alone (`zones/loose.rs`). Once every zone due was looked at, or every
-    /// zone since they last rested, the zones rest (`REST`). A zone still
+    /// from where the last left off, of the versions of their rows a reader
+    /// at or after `horizon` may read. It answers whether one is now up to
+    /// date, or settled. A zone whose rows have versions a reader may still
+    /// read besides their newest is left stale, to be summed up once none
+    /// does. One of a commit too recent stays unsettled. One unsettled alone
+    /// is settled from its rows' newest versions, its bounds kept
+    /// (`RowTable::settled_of`). One stale is summed up of its loose columns
+    /// alone (`zones/loose.rs`). The zones rest (`REST`) once every zone due
+    /// was looked at, or every zone since they last rested. A zone still
     /// waiting after it was last looked at is passed over, unless `now`.
     pub(in crate::engine::rows) fn sum_zones(&self, horizon: Timestamp, now: bool) -> Result<bool> {
         self.sum_zones_at(horizon, (!now).then(|| self.zones.elapsed()))
     }
 
     /// `sum_zones` at `clock` nanoseconds after the zones were made, the
-    /// zones still waiting then passed over; every zone due, if not given.
+    /// zones still waiting then passed over. With no clock, every zone due
+    /// is summed.
     pub(in crate::engine::rows) fn sum_zones_at(&self, horizon: Timestamp, clock: Option<u64>) -> Result<bool> {
         let due = self.zones.due_zones(clock);
         let looked = clock.unwrap_or_else(|| self.zones.elapsed());
@@ -150,8 +150,8 @@ impl RowTable {
             let Some(slot) = self.zones.slots.get(at) else { continue };
             let mut zone = lock_builtin(&slot.zone);
             zone.looked_at(looked);
-            // A write meanwhile: summed again later. None, a zone not stale
-            // is not stale still.
+            // A write came meanwhile, so it is summed again later. Skipping
+            // it leaves a zone not stale as it was.
             if zone.changes != changes {
                 continue;
             }
@@ -177,13 +177,13 @@ impl RowTable {
     }
 
     /// The zone of the rows of zone `at`, of its columns `loose`, summed up
-    /// from their newest versions, each column decoded by itself, if every
-    /// one is committed at or before `horizon`, or the table's latest
-    /// collection if later, so no reader reads an older
-    /// version; none if one is not, the zone left as wide as the writes
-    /// widened it, to be narrowed once the horizon has passed them. No
-    /// older version is read back (RULES.md D770). What the newest versions
-    /// show of their visibility, too.
+    /// from their newest versions, each column decoded by itself. It is
+    /// summed only if every one is committed at or before `horizon`, or the
+    /// table's latest collection if later, so no reader reads an older
+    /// version. It is none if one is not, and the zone is left as wide as
+    /// the writes widened it, to be narrowed once the horizon has passed
+    /// them. No older version is read back (RULES.md D770). It holds what
+    /// the newest versions show of their visibility, too.
     fn zone_of(&self, at: usize, horizon: Timestamp, loose: u64) -> Result<Option<Zone>> {
         let first = u64::try_from(at).unwrap_or(u64::MAX).saturating_mul(ZONE_ROWS);
         let (low, high) = (key(first), key(first.saturating_add(ZONE_ROWS)));

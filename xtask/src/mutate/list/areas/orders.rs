@@ -1,10 +1,10 @@
 //! The mutations of streamed groupings and row goals (RULES.md R-TEST-9,
-//! D550 to D552): a grouping by a collation kept hashed, a batch's runs
-//! cut by their keys, set functions that cannot raise letting FETCH FIRST
-//! stop, a row goal passed through a filter, and none passed to the input
-//! of a sort that reads it whole (D1218), and a sort of a grouping's input
-//! weighed by the rows of the plan built (D1208), by their groups, with
-//! each form priced as it would run, and by least regret (D1278).
+//! D550 to D552) cover a grouping by a collation kept hashed, a batch's
+//! runs cut by their keys, set functions that cannot raise letting FETCH
+//! FIRST stop, a row goal passed through a filter, and none passed to the
+//! input of a sort that reads it whole (D1218), and a sort of a grouping's
+//! input weighed by the rows of the plan built (D1208), by their groups,
+//! with each form priced as it would run, and by least regret (D1278).
 
 use super::super::{Mutation, Package};
 

@@ -4,8 +4,8 @@
 use super::{bank, rows};
 
 /// Verifies: [EXTENSION] [GS §5 R5.1] ELEMENT_ID is an element's table
-/// and key as canonical JSON text; VERTEX_ID and EDGE_ID the same as a
-/// JSON value.
+/// and key as canonical JSON text. VERTEX_ID and EDGE_ID give the same as
+/// a JSON value.
 #[test]
 fn element_identities_5() {
     let (_db, s) = bank();
@@ -15,7 +15,7 @@ fn element_identities_5() {
 }
 
 /// Verifies: [EXTENSION] [GS §5 R5.2] SAME of two variables bound to one
-/// element, ALL_DIFFERENT of none bound to one: of the 11 paths of two
+/// element, ALL_DIFFERENT of none bound to one. Of the 11 paths of two
 /// transfers, none returns to its start.
 #[test]
 fn same_and_all_different_5() {
@@ -31,8 +31,8 @@ fn same_and_all_different_5() {
 }
 
 /// Verifies: [EXTENSION] [GS §5 R5.3] IS SOURCE OF and IS DESTINATION OF
-/// of a directed edge followed either way, and IS DIRECTED; an
-/// undirected edge has no source.
+/// of a directed edge followed either way, and IS DIRECTED. An undirected
+/// edge has no source.
 #[test]
 fn endpoints_and_direction_5() {
     let (_db, s) = bank();
@@ -64,7 +64,7 @@ fn labels_and_properties_5() {
 }
 
 /// Verifies: [EXTENSION] [GS §6.9] PATH_LENGTH, VERTICES, EDGES and the
-/// restrictor tests of each trail from Dave to Aretha; PATH_TO_JSON of
+/// restrictor tests of each trail from Dave to Aretha, and PATH_TO_JSON of
 /// the shortest.
 #[test]
 fn path_functions_6_9() {
@@ -96,7 +96,7 @@ fn group_aggregates_4_4() {
     assert_eq!(rows(&s, q), ["4,31,4,10,4", "5,43,6,10,4"]);
 }
 
-/// Verifies: [EXTENSION] [GS §8 R8.4] `v.*` gives every property of `v`,
+/// Verifies: [EXTENSION] [GS §8 R8.2] `v.*` gives every property of `v`,
 /// named by each.
 #[test]
 fn all_properties_8() {

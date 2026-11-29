@@ -4,20 +4,18 @@
 //! few its table gives, so what a thread gathers of one is charged a batch
 //! at a time (`Tally`), and a morsel that outgrows the grant is given up,
 //! what it was charged given back (`Taken::Past`). What reads the part
-//! then does what it does of rows past its grant: a stream reads the rest
+//! then does what it does of rows past its grant. A stream reads the rest
 //! of that morsel's own read, a row or a batch at a time, holding none
-//! (`Gathered::Past`, `Flow`), so no morsel is read twice; a
-//! sort writes it to its runs; a window's or a set operation's partitions
-//! put it in their lists, which spill; a join's build gives way to the
-//! plan run alone.
+//! (`Gathered::Past`, `Flow`), so no morsel is read twice. A sort writes
+//! it to its runs. A window's or a set operation's partitions put it in
+//! their lists, which spill. A join's build gives way to the plan run
+//! alone.
 //!
 //! A morsel's rows gathered are charged until whoever reads them has
 //! taken them, so every morsel gathered and not yet read, as many as run
 //! ahead of the reader (`parallel/run.rs`), is held within the grant. A
 //! stream's are held within the rows its morsels scan too (`Ahead`, RULES.md
 //! D1153), so a result read at a client's pace holds a few morsels' rows.
-//! Before, each was held whole outside it, and a join whose keys each
-//! matched thousands of rows made tens of millions of rows of a morsel.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,15 +30,15 @@ use crate::storage::sel::kept_count;
 use crate::storage::{Row, Sel};
 use crate::txn::Stop;
 
-/// What a thread made of a morsel: all of it, with the bytes it holds of
-/// the grant, or nothing, the morsel past the grant.
+/// What a thread made of a morsel. That is all of it, with the bytes it
+/// holds of the grant, or nothing, the morsel past the grant.
 pub(super) enum Taken<T> {
     Whole(T, usize),
     Past,
 }
 
-/// What a thread gathered of a stream's morsel: all of it, with the bytes
-/// it holds of the grant; or, past the grant or the rows ahead of the
+/// What a thread gathered of a stream's morsel. That is all of it, with
+/// the bytes it holds of the grant, or, past the grant or the rows ahead of the
 /// reader, the items it gathered, charged no more, and the rest of the
 /// morsel's read, for the reader to read as it is given. A split's part
 /// is read once (an index scan's entries are taken by the morsel that
@@ -51,13 +49,13 @@ pub(super) enum Gathered<T> {
 }
 
 /// \[DESIGN\] (RULES.md D1153) The rows a stream's morsels gathered and
-/// not yet read hold at most, shared by the threads gathering them: as
-/// many as the morsels a run takes past the one its reader waits for
+/// not yet read hold at most, shared by the threads gathering them. They
+/// are as many as the morsels a run takes past the one its reader waits for
 /// (`run::window`) scan, so a morsel that gives no more rows than it
 /// scans is gathered whole, and one whose joins multiply them is read
 /// by the reader as it is given. What waits for a reader, a client
 /// taking a result at its pace, so holds rows of a few morsels, however
-/// many its joins make and whatever MEMORY.WORK_BYTES grants; a grant
+/// many its joins make and whatever MEMORY.WORK_BYTES grants. A grant
 /// is for what must hold its input, a build, a sort or a grouping.
 #[derive(Clone)]
 pub(super) struct Ahead {
@@ -72,7 +70,7 @@ impl Ahead {
         Ahead { most: window(degree).saturating_mul(rows.max(1)), held: Arc::new(AtomicUsize::new(0)) }
     }
 
-    /// Holds `rows` more: whether they fit.
+    /// Holds `rows` more, and returns whether they fit.
     fn take(&self, rows: usize) -> bool {
         let held = self.held.fetch_add(rows, Ordering::AcqRel).saturating_add(rows);
         held <= self.most
@@ -111,14 +109,14 @@ impl Tally {
         Arc::new(Tally { limit: limit.clone(), ahead: ahead.cloned(), taken, rows, past })
     }
 
-    /// Charges `bytes` more: whether the grant holds them. Once it does
-    /// not, the morsel is past it.
+    /// Charges `bytes` more, and returns whether the grant holds them. Once it
+    /// does not, the morsel is past it.
     pub(super) fn add(&self, bytes: usize) -> bool {
         self.added(bytes, 0)
     }
 
-    /// Charges `bytes` and `rows` more: whether the grant holds the bytes
-    /// and the rows ahead of the reader the rows. Once they do not, the
+    /// Charges `bytes` and `rows` more, and returns whether the grant holds the
+    /// bytes and the rows ahead of the reader the rows. Once they do not, the
     /// morsel is past them.
     fn added(&self, bytes: usize, rows: usize) -> bool {
         if let Some(ahead) = &self.ahead {
@@ -144,8 +142,8 @@ impl Tally {
     }
 
     /// Charges the morsel `bytes` in all, what it holds once made, in
-    /// place of what it was charged while read: whether the grant holds
-    /// them.
+    /// place of what it was charged while read, and returns whether the
+    /// grant holds them.
     pub(super) fn settle(&self, bytes: usize) -> bool {
         let taken = self.taken.swap(0, Ordering::AcqRel);
         if bytes <= taken {
@@ -157,7 +155,7 @@ impl Tally {
         self.add(bytes.saturating_sub(taken))
     }
 
-    /// `made` of the morsel, with the bytes it is charged; or, of a
+    /// `made` of the morsel, with the bytes it is charged, or, of a
     /// morsel past the grant, nothing, its bytes given back.
     pub(super) fn taken<T>(&self, made: T) -> Taken<T> {
         if self.past() {
@@ -177,16 +175,15 @@ impl Tally {
     }
 }
 
-/// \[DESIGN\] The rows charged to a grant at once: a batch's worth, as a
+/// \[DESIGN\] The rows charged to a grant at once, a batch's worth, as a
 /// morsel read by batch is charged a batch at a time, so a thread looks
 /// at the grant shared by every thread once a batch, not once a row.
 const CHARGED_ROWS: usize = crate::storage::BATCH_ROWS;
 
-/// Items of `inner` charged to a tally, every `every` of them at once,
-/// their bytes as `bytes` counts them and their rows as `rows` does, and
-/// what is left once they end;
-/// ended after the item of the first charge the grant does not hold,
-/// which the tally then says (`Tally::past`).
+/// Items of `inner` charged to a tally, every `every` of them at once, their
+/// bytes as `bytes` counts them and their rows as `rows` does, and what is left
+/// once they end. They end after the item of the first charge the grant does
+/// not hold, which the tally then says (`Tally::past`).
 struct Charged<T> {
     inner: Box<dyn Iterator<Item = Result<T>> + Send>,
     tally: Arc<Tally>,
@@ -199,7 +196,8 @@ struct Charged<T> {
 }
 
 impl<T> Charged<T> {
-    /// Charges what was given since the last charge: whether it fits.
+    /// Charges what was given since the last charge, and returns whether it
+    /// fits.
     fn charged(&mut self) -> bool {
         let (_, bytes, rows) = std::mem::take(&mut self.since);
         (bytes == 0 && rows == 0) || self.tally.added(bytes, rows)
@@ -230,7 +228,7 @@ impl<T> Iterator for Charged<T> {
 }
 
 /// `batches`, each charged to `tally` as it is given, the bytes of its
-/// vectors; ended at the first the grant does not hold, which `tally`
+/// vectors. They end at the first the grant does not hold, which `tally`
 /// then says (`Tally::past`).
 pub(super) fn charged_batches(batches: Batches, tally: &Arc<Tally>) -> Batches {
     Box::new(batches_charged(batches, tally))
@@ -252,8 +250,8 @@ fn one_row(_: &Row) -> usize {
     1
 }
 
-/// `rows`, charged to `tally` as they are given, `CHARGED_ROWS` at a time;
-/// ended at the first charge the grant does not hold, which `tally` then
+/// `rows`, charged to `tally` as they are given, `CHARGED_ROWS` at a time.
+/// They end at the first charge the grant does not hold, which `tally` then
 /// says (`Tally::past`).
 pub(super) fn charged_rows(rows: RowIter, tally: &Arc<Tally>) -> RowIter {
     Box::new(rows_charged(rows, tally))
@@ -265,8 +263,8 @@ fn rows_charged(rows: RowIter, tally: &Arc<Tally>) -> Charged<Row> {
     Charged { inner: rows, tally: Arc::clone(tally), bytes: row_bytes, rows: one_row, every: CHARGED_ROWS, since, ended: false }
 }
 
-/// The items a morsel's thread gathered, and the rest of its read: none
-/// left of one within its tally, all it did not read of one past it.
+/// The items a morsel's thread gathered, and the rest of its read. None
+/// is left of one within its tally, and all it did not read of one past it.
 pub(super) type Gather<T> = (Vec<T>, Box<dyn Iterator<Item = Result<T>> + Send>);
 
 /// What `charged` gives, gathered until it ends, and the rest of its read.
@@ -302,7 +300,7 @@ pub(super) fn gather_batches(batches: Batches, tally: &Arc<Tally>) -> Result<Gat
     gather(batches_charged(batches, tally))
 }
 
-/// What a stream's morsel `gathered` of `tally` is: whole, or past it with
+/// What a stream's morsel `gathered` of `tally` is, whole or past it with
 /// the rest of its read.
 fn gathered<T>((items, rest): Gather<T>, tally: &Tally) -> Gathered<T> {
     match tally.taken(()) {
@@ -347,16 +345,16 @@ impl Flow<Kept> {
     }
 }
 
-/// What a flow gives now: a morsel gathered, or one read as it is given.
+/// What a flow gives now, a morsel gathered or one read as it is given.
 enum Now<T> {
     Whole(std::vec::IntoIter<T>),
     Alone(Box<dyn Iterator<Item = Result<T>> + Send>),
 }
 
 /// \[DESIGN\] (RULES.md D1150) A pipeline's rows, or batches, given a
-/// morsel's at a time, in order: a morsel a thread gathered within the
-/// grant, its bytes given back once it is read; of one past the grant,
-/// what its thread gathered and then the rest of its read, read here as
+/// morsel's at a time, in order. A morsel a thread gathered within the
+/// grant has its bytes given back once it is read. Of one past the grant
+/// it gives what its thread gathered and then the rest of its read, read here as
 /// it is given, a row or a batch at a time, the threads gathering those
 /// after it meanwhile. The statement's cancellation is looked at as
 /// each morsel is taken up (RULES.md D44).
@@ -382,7 +380,7 @@ impl<T: Send + 'static> Flow<T> {
         Flow { morsels, now, held: (0, 0), limit, ahead, rows, stop, ended: false }
     }
 
-    /// Takes up the next morsel: whether there is one.
+    /// Takes up the next morsel, and returns whether there is one.
     fn taken_up(&mut self) -> Result<bool> {
         let (bytes, rows) = std::mem::take(&mut self.held);
         self.limit.give(bytes);
@@ -417,7 +415,8 @@ impl<T: Send + 'static> Iterator for Flow<T> {
             match item {
                 Some(Ok(item)) => return Some(Ok(item)),
                 Some(Err(e)) => {
-                    // A failed morsel ends its run: a cursor cut short stays failed.
+                    // A failed morsel ends its run, so a cursor cut short stays
+                    // failed.
                     self.ended = true;
                     return Some(Err(e));
                 }
@@ -435,7 +434,7 @@ impl<T: Send + 'static> Iterator for Flow<T> {
     }
 }
 
-// Unit tests: a morsel gathered within its grant (RULES.md R-TEST-1,
+// Unit tests of a morsel gathered within its grant (RULES.md R-TEST-1,
 // R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -504,13 +503,11 @@ mod tests {
         (rows, whole, whole || (limit.held() == built && ahead.held.load(Ordering::Acquire) == 0))
     }
 
-    /// Verifies: [DESIGN] RULES.md D1150, D1153, D38: a morsel whose join
-    /// makes a hundred rows of each of its own is gathered whole if its
-    /// rows fit the part's grant and the rows ahead of the reader, and is
-    /// given up once they outgrow either, what it was charged given back,
-    /// its rows still every one, those gathered and the rest of its read,
-    /// by batch and row by row; before, it was held whole whatever the
-    /// grant, and a grant of 64 MiB held it whatever its rows.
+    /// Verifies: [DESIGN] (RULES.md D1150, D1153, D38) A morsel whose join makes
+    /// a hundred rows of each of its own is gathered whole if its rows fit the
+    /// part's grant and the rows ahead of the reader, and is given up once they
+    /// outgrow either, what it was charged given back, its rows still every one,
+    /// those gathered and the rest of its read, by batch and row by row.
     ///
     /// Decision: the morsel's rows fit the grant, or not; they fit the rows
     /// ahead, or not; it is read by batch, or row by row.

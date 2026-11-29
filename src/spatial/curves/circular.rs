@@ -1,10 +1,10 @@
 //! The other representations of circular arcs and circles, ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §7.3 and §7.4: control points with
-//! bulges and bulge normals (§7.3.1 D13, ISO 19107 ArcByBulge, where the
-//! arc's midpoint is the chord's midpoint plus bulge times normal),
-//! center, radius and angles (D14, D15), center, radius and normal
-//! (§7.4.2), and the observers that recover them from a single arc.
-//! Every result is in the three-point form the types store.
+//! 13249-3:2016 (DIS, SC32 N2593) §7.3 and §7.4. They are control points
+//! with bulges and bulge normals (§7.3.1 D13, ISO 19107 ArcByBulge, where
+//! the arc's midpoint is the chord's midpoint plus bulge times normal),
+//! center, radius and angles (D14, D15), and center, radius and normal
+//! (§7.4.2). The observers here recover them from a single arc. Every
+//! result is in the three-point form the types store.
 
 use super::arc::{Circle, arc};
 use super::fault::{Fault, fault};
@@ -14,13 +14,14 @@ use crate::error::Result;
 use std::f64::consts::TAU;
 
 /// Normals farther than this cosine from perpendicular to their chord
-/// are refused: 10⁻⁹, an implementation-defined tolerance.
+/// are refused. The value 10⁻⁹ is an implementation-defined tolerance.
 const PERPENDICULAR: f64 = 1e-9;
 /// A third of a turn, to place a circle's three control points.
 const THIRD_TURN: f64 = TAU / 3.0;
 
 /// The point array of ST_CircularString(points, bulges, normals),
-/// §7.3.2 D16: each arc's middle point is (a + b)/2 + bulge × normal.
+/// derived as §7.3.2 D16 allows. Each arc's middle point is
+/// (a + b)/2 + bulge × normal.
 ///
 /// # Errors
 ///
@@ -59,7 +60,8 @@ fn middle(a: Coord, b: Coord, bulge: f64, normal: V3) -> Result<Coord> {
 /// The point array of ST_CircularString(center, radius, start, end),
 /// angles in radians counterclockwise from the x axis, swept up from
 /// start to end when start is the smaller and down otherwise (§7.3.1
-/// D14, D15). The points have the center's z and m.
+/// D14, D15). The points have the center's z and m. The SQL constructor
+/// takes a 2D center only (D14). A GML arc by center point may have z.
 ///
 /// # Errors
 ///
@@ -78,10 +80,10 @@ pub fn from_center(center: Coord, radius: f64, start: f64, end: f64) -> Result<V
     Ok(vec![at(start), at(HALF.mul_add(sweep, start)), at(end)])
 }
 
-/// The control points of ST_Circle(center, radius, normal), §7.4.2
-/// D16: a third of a turn apart, turning counterclockwise about the
-/// normal. A circle of 2D points lies in the xy plane, counterclockwise
-/// unless the normal's z is negative.
+/// The control points of ST_Circle(center, radius, normal), derived as
+/// §7.4.2 D16 allows. They lie a third of a turn apart, turning
+/// counterclockwise about the normal. A circle of 2D points lies in the
+/// xy plane, counterclockwise unless the normal's z is negative.
 ///
 /// # Errors
 ///
@@ -133,10 +135,10 @@ pub fn single(points: &[Coord]) -> Result<Option<[Coord; 3]>> {
         .map_err(|_| fault(Fault::MultipleSegments, "§7.3.9", "the circular string has more than one arc"))
 }
 
-/// ST_Bulge and ST_BulgeNormal of an arc a → b → c: the offset of its
+/// ST_Bulge and ST_BulgeNormal of an arc a → b → c, the offset of its
 /// midpoint from its chord's. In 2D the normal is the chord's left unit
 /// perpendicular and the bulge is signed, positive for an arc bulging
-/// left; in 3D the normal points at the midpoint and the bulge is not
+/// left. In 3D the normal points at the midpoint and the bulge is not
 /// negative. A straight segment has bulge zero.
 pub fn bulge(points: [Coord; 3], space: bool) -> (f64, V3) {
     let [a, _, c] = points;
@@ -152,8 +154,8 @@ pub fn bulge(points: [Coord; 3], space: bool) -> (f64, V3) {
     if size > 0.0 { (size, scale(offset, 1.0 / size)) } else { (0.0, perpendicular(scale(chord, 1.0 / norm(chord)))) }
 }
 
-/// The point halfway along the arc, its m between the end points'; a
-/// straight segment's middle.
+/// The point halfway along the arc, its m between the end points'. For a
+/// straight segment it is the segment's middle.
 pub fn midpoint(points: [Coord; 3]) -> Coord {
     let [a, b, c] = points;
     let m = HALF * (a.m + c.m);
@@ -163,8 +165,8 @@ pub fn midpoint(points: [Coord; 3]) -> Coord {
     }
 }
 
-/// ST_Center and ST_Radius: the circle through the points, none for
-/// collinear points, whose arc has no center (§7.3.1 D8b).
+/// ST_Center and ST_Radius, the circle through the points. Collinear
+/// points have none, because their arc has no center (§7.3.1 D8b).
 pub fn center(points: [Coord; 3]) -> Option<(Coord, f64)> {
     let [a, b, c] = points;
     arc(a.space(), b.space(), c.space()).map(|(circle, _, _)| (Coord::at(circle.center, 0.0), circle.radius))
@@ -183,7 +185,7 @@ pub fn angles(points: [Coord; 3]) -> Option<(f64, f64)> {
     Some((start, start + sweep))
 }
 
-/// ST_Normal of a circle: the unit normal about which its points turn.
+/// ST_Normal of a circle, the unit normal about which its points turn.
 pub fn normal(points: [Coord; 3]) -> Option<V3> {
     let [a, b, c] = points;
     arc(a.space(), b.space(), c.space()).map(|(circle, _, _)| circle.normal())

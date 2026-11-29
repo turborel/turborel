@@ -133,7 +133,7 @@ fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<
         // string too (RULES.md D53), which §9.3 would not bring together
         // with it. So too into a column of the JSON type, a character
         // string's JSON text being assignable to it [ISO/IEC 9075-2:2023
-        // §9.2 SR2q] (RULES.md D89).
+        // §4.8.2] (RULES.md D89).
         let kept = object.as_ref().filter(|t| matches!(t, DataType::Extension(_) | DataType::Json));
         let data_type = if let Some(kept) = kept {
             kept.clone()

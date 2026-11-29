@@ -1,15 +1,13 @@
-//! \[DESIGN\] PathSearch-BiBFS [GS §15]: ANY SHORTEST with both ends
-//! bound, by breadth-first searches from the start forwards and from the
-//! end backwards over the product of the graph and the automaton, each
-//! level taken from the smaller frontier, until they meet.
+//! \[DESIGN\] PathSearch-BiBFS [GS §15] finds ANY SHORTEST with both ends
+//! bound. It runs breadth-first searches from the start forwards and from
+//! the end backwards over the product of the graph and the automaton. Each
+//! level is taken from the smaller frontier, until they meet.
 //!
 //! The automaton is run backwards, so its states must be instructions
-//! alone: a pattern with no registers, counters or restrictors. A state
+//! alone. So the pattern has no registers, counters or restrictors. A state
 //! is a vertex and an instruction waiting to follow an edge, or the end.
 //! The walk found is spelled out again forwards, along its elements, to
 //! give its letters.
-
-use std::collections::HashMap;
 
 use super::states::Context;
 use crate::error::Result;
@@ -18,14 +16,15 @@ use crate::graph::limits::Meter;
 use crate::graph::nfa::Instr;
 use crate::graph::run::{Runner, Thread};
 use crate::graph::view::{ElementId, Hop};
+use crate::hash::xxhash::Xxh3Map;
 
-/// A state: a vertex and an instruction.
+/// A state, a vertex and an instruction.
 type State = (ElementId, usize);
 
-/// One side's search: each state's distance and the step it was reached by.
+/// One side's search, each state's distance and the step it was reached by.
 #[derive(Default)]
 struct Side {
-    seen: HashMap<State, (usize, Option<(State, ElementId)>)>,
+    seen: Xxh3Map<State, (usize, Option<(State, ElementId)>)>,
     frontier: Vec<State>,
 }
 
@@ -41,11 +40,11 @@ impl Side {
     }
 }
 
-/// For each instruction an edge's leads to: the edge instructions it may
-/// follow, whatever the vertex's tests.
-fn reverse(runner: &Runner<'_>) -> HashMap<usize, Vec<usize>> {
+/// For each instruction an edge instruction leads to, the edge
+/// instructions it may come after, whatever the vertex's tests.
+fn reverse(runner: &Runner<'_>) -> Xxh3Map<usize, Vec<usize>> {
     let nfa = runner.nfa;
-    let mut before: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut before: Xxh3Map<usize, Vec<usize>> = Xxh3Map::default();
     for (pc, instr) in nfa.instrs.iter().enumerate() {
         if let Instr::Edge { next, .. } = instr {
             for target in reach_ignoring_tests(nfa, *next) {
@@ -85,7 +84,7 @@ fn reach_ignoring_tests(nfa: &crate::graph::nfa::Nfa, pc: usize) -> Vec<usize> {
     out
 }
 
-/// The forward level of `side`: each state's steps along its edges.
+/// The forward level of `side`, each state's steps along its edges.
 fn forward(runner: &mut Runner<'_>, side: &mut Side, distance: usize, meter: &mut Meter) -> Result<()> {
     for (vertex, pc) in std::mem::take(&mut side.frontier) {
         meter.check()?;
@@ -102,10 +101,10 @@ fn forward(runner: &mut Runner<'_>, side: &mut Side, distance: usize, meter: &mu
     Ok(())
 }
 
-/// The backward level of `side`: the states each state's is reached from.
+/// The backward level of `side`, the states each of its states is reached from.
 fn backward(
     runner: &mut Runner<'_>,
-    before: &HashMap<usize, Vec<usize>>,
+    before: &Xxh3Map<usize, Vec<usize>>,
     side: &mut Side,
     distance: usize,
     meter: &mut Meter,
@@ -154,16 +153,22 @@ pub(super) fn bidirectional(ctx: &Context<'_>, (start, end): (ElementId, Element
     let accept = ctx.nfa.instrs.iter().position(|i| matches!(i, Instr::Accept)).unwrap_or(0);
     behind.reach((end, accept), None, 0, meter)?;
     let (mut forwards, mut backwards) = (0_usize, 0_usize);
+    // Each level ends with no meeting yet, so a meeting found after it is
+    // of a state the side just grown reached new. Those are its frontier.
+    // At first that is the forward side's whole start.
+    let mut grew_ahead = true;
     loop {
+        let (new, other) = if grew_ahead { (&ahead, &behind) } else { (&behind, &ahead) };
         let meet =
-            ahead.seen.iter().filter_map(|(state, (d, _))| behind.seen.get(state).map(|(b, _)| (d.saturating_add(*b), *state))).min();
+            new.frontier.iter().filter_map(|state| Some((new.seen.get(state)?.0.saturating_add(other.seen.get(state)?.0), *state))).min();
         if let Some((_, state)) = meet {
             return spell(&mut runner, (&ahead, &behind), state);
         }
         if ahead.frontier.is_empty() || behind.frontier.is_empty() || !meter.length(forwards.saturating_add(backwards).saturating_add(1))? {
             return Ok(Vec::new());
         }
-        if ahead.frontier.len() <= behind.frontier.len() {
+        grew_ahead = ahead.frontier.len() <= behind.frontier.len();
+        if grew_ahead {
             forwards = forwards.saturating_add(1);
             forward(&mut runner, &mut ahead, forwards, meter)?;
         } else {
@@ -202,7 +207,8 @@ fn spell(runner: &mut Runner<'_>, (ahead, behind): (&Side, &Side), state: State)
 }
 
 /// Spells the letters of `steps` from `threads` into `letters`, trying
-/// each way of binding them, depth first: whether one ends accepted.
+/// each way of binding them, depth first. It says whether one ends
+/// accepted.
 fn along(
     runner: &mut Runner<'_>,
     notes: &mut Notes,

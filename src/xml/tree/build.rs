@@ -1,6 +1,6 @@
-//! A tree built in document order [XQueryDM §6]: a document node, then
-//! each element as its start tag is read, its attributes with it, then
-//! its children, closed when its end tag is. Adjacent text is one text
+//! A tree built in document order [XQueryDM §6]. A document node comes
+//! first, then each element as its start tag is read, its attributes with
+//! it, then its children, closed when its end tag is. Adjacent text is one text
 //! node, and no text node is empty [XQueryDM §6.7.3].
 
 mod copy;
@@ -26,7 +26,7 @@ pub struct Specified {
     pub is_idrefs: bool,
 }
 
-/// An element being started: its name, the namespace bindings it
+/// An element being started, as its name, the namespace bindings it
 /// declares and its attributes, none of them a namespace declaration
 /// [XQueryDM §6.2.3].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +39,7 @@ pub struct ElementStart {
     pub attributes: Vec<Specified>,
 }
 
-/// An open node: a document or element node whose children are being
+/// An open node, a document or element node whose children are being
 /// read, and its last child so far.
 #[derive(Debug, Clone, Copy)]
 struct Open {
@@ -57,8 +57,8 @@ pub struct Builder {
     annotated: HashMap<Annotation, u32>,
     /// The octets of the names interned and the bindings added so far.
     names_text: usize,
-    /// How many nodes are open before any element is: one, the document
-    /// node, or none for a tree whose root has no parent.
+    /// How many nodes are open before any element is. That is one, the
+    /// document node, or none for a tree whose root has no parent.
     base: usize,
 }
 
@@ -97,15 +97,15 @@ impl Builder {
     }
 
     /// A tree with no node yet, whose first node is its root and has no
-    /// parent: an element, attribute, text, comment or processing
-    /// instruction node standing alone [XQueryDM §6.2.1, §6.3.1].
+    /// parent. That root is an element, attribute, text, comment or
+    /// processing instruction node standing alone [XQueryDM §6.2.1, §6.3.1].
     #[must_use]
     pub fn parentless() -> Builder {
         Builder { tree: Tree::default(), open: Vec::new(), interned: HashMap::new(), annotated: HashMap::new(), names_text: 0, base: 0 }
     }
 
-    /// How many elements are open: how deep the node whose children are
-    /// being read is below the root, or the document node.
+    /// How many elements are open, which is how deep the node whose
+    /// children are being read is below the root, or the document node.
     #[must_use]
     pub fn depth(&self) -> usize {
         self.open.len().saturating_sub(self.base)
@@ -117,7 +117,7 @@ impl Builder {
             return Ok(at);
         }
         let at = link(self.tree.names.len())?;
-        let octets = name.local.len().saturating_add(name.prefix.as_ref().map_or(0, |p| p.len()));
+        let octets = name.octets();
         self.text_grows(octets)?;
         self.names_text = self.names_text.saturating_add(octets);
         self.tree.names.push(name.clone());
@@ -152,7 +152,7 @@ impl Builder {
     }
 
     /// A node of `kind` added as the last child of the open node, or, for
-    /// an attribute, after its element; its index.
+    /// an attribute, after its element, and its index.
     fn add(&mut self, kind: Kind, name: u32, text: std::ops::Range<u32>) -> Result<u32> {
         self.room_for(1)?;
         let at = link(self.tree.nodes.len())?;
@@ -181,8 +181,8 @@ impl Builder {
         Ok(at)
     }
 
-    /// `child` linked as the last child of `open`: its first child if it
-    /// has none, else its last child's next sibling.
+    /// `child` linked as the last child of `open`. It is its first child if
+    /// it has none, else its last child's next sibling.
     fn link_child(&mut self, open: Open, child: u32) {
         let first = open.last_child == NONE;
         let before = if first { open.node } else { open.last_child };
@@ -250,11 +250,11 @@ impl Builder {
         Ok(())
     }
 
-    /// `text` added to the open node's children: to its last child if
-    /// that is a text node, so adjacent text is one node, and nothing if
-    /// it is empty [XQueryDM §6.7.3]; or, of a tree with no node yet, a
-    /// text node standing alone, which may be empty [XQueryDM §6.7.1]
-    /// [XQuery §3.7.3.4].
+    /// `text` added to the open node's children [XQueryDM §6.7.3]. It joins
+    /// the last child if that is a text node, so adjacent text is one node,
+    /// and empty text adds nothing. A tree with no node yet gets a text node
+    /// standing alone, which may be empty [XQueryDM §6.7.1] [XQuery
+    /// §3.7.3.4].
     ///
     /// # Errors
     ///
@@ -339,7 +339,7 @@ impl Builder {
             at
         } else {
             let at = link(self.tree.annotations.len())?;
-            let octets = annotation.name.local.len().saturating_add(annotation.name.uri.as_ref().map_or(0, |u| u.len()));
+            let octets = annotation.name.octets();
             self.text_grows(octets)?;
             self.names_text = self.names_text.saturating_add(octets);
             self.tree.annotations.push(annotation.clone());
@@ -358,7 +358,8 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 if an element is still open, which no parse leads to.
+    /// SQLCODE -900 if an element is still open, which no parse leads to,
+    /// or if no node was added.
     pub fn finish(self) -> Result<Tree> {
         if self.open.len() != self.base || self.tree.nodes.is_empty() {
             return Err(beyond("an element was started and not closed, or no node was added"));

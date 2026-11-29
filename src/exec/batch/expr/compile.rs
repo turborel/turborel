@@ -1,6 +1,6 @@
 //! \[DESIGN\] An expression compiled into nodes over vectors (RULES.md
-//! D362), once for its operator: each operator of a value expression or
-//! a search condition its node, a constant LIKE pattern split once
+//! D362), once for its operator. Each operator of a value expression or
+//! a search condition becomes its node, a constant LIKE pattern split once
 //! (`constant_pattern`). What reads its statement beside its row (a
 //! subquery, a routine invoked, NEXT VALUE FOR, a CAST to a domain, a
 //! function that reads its statement or gives many rows' values at once)
@@ -68,7 +68,7 @@ pub(super) fn condition(c: &Cond, depth: usize) -> Node {
 }
 
 /// The LIKE of `x`, a constant `pattern` and `escape` if any, that
-/// cannot raise an error, its pattern split once; none of any other,
+/// cannot raise an error, its pattern split once, or none of any other,
 /// matched a row's values at a time.
 fn liked((x, pattern, escape): (&Expr, &Expr, Option<&Expr>), depth: usize) -> Option<Node> {
     let Expr::Const(pattern) = pattern else { return None };

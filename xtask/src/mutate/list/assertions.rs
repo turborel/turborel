@@ -1,5 +1,5 @@
-//! The mutations of assertions (RULES.md R-TEST-9): the rows and counts
-//! an assertion checks, its snapshot, deferral and kept totals.
+//! The mutations of assertions (RULES.md R-TEST-9) cover the rows and
+//! counts an assertion checks, its snapshot, deferral and kept totals.
 
 use super::{Mutation, Package};
 
@@ -8,7 +8,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-row",
         package: Package::Core,
-        breaks: "assertions checked from changes: a row changed to break NOT EXISTS passes",
+        breaks: "a row changed to break NOT EXISTS passes an assertion checked from changes",
         file: "src/db/assertions/changes.rs",
         original: "        self.passing.now = self.passing.now || is_in;",
         replacement: "        self.passing.now = false;",
@@ -22,7 +22,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-count",
         package: Package::Core,
-        breaks: "assertions of a count kept: a count raised past its bound passes",
+        breaks: "a count raised past its bound passes an assertion of a count kept",
         file: "src/db/assertions/kept.rs",
         original: "            Kind::Count(op, k) => Some(compared(number(after.counted), *op, k, tx)?),",
         replacement: "            Kind::Count(op, k) => Some(compared(number(0), *op, k, tx)?),",
@@ -35,7 +35,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-snapshot",
         package: Package::Core,
-        breaks: "assertions checked from changes: a greatest held from a change below one snapshot",
+        breaks: "an assertion checked from changes holds a greatest from a change below one snapshot",
         file: "src/db/assertions/changes.rs",
         original: "let verdict = seen.verdict(&form.kind, tx.one_snapshot());",
         replacement: "let verdict = seen.verdict(&form.kind, true);",
@@ -45,7 +45,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-count-replaced",
         package: Package::Core,
-        breaks: "assertions checked from changes: a COUNT a plug-in replaced held as the standard one",
+        breaks: "an assertion checked from changes holds a COUNT a plug-in replaced as the standard one",
         file: "src/functions/registry.rs",
         original: "is_some_and(|s| std::ptr::addr_eq(Arc::as_ptr(&f.0), Arc::as_ptr(&s.0)));",
         replacement: "is_some_and(|s| s.0.name() == f.0.name());",
@@ -55,7 +55,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-never-null",
         package: Package::Core,
-        breaks: "assertions checked from changes: a set function of a value that may be null held from a change, its warning lost",
+        breaks: "an assertion checked from changes holds a set function of a value that may be null from a change, its warning lost",
         file: "src/db/assertions/forms.rs",
         original: "    let nulls = (!never_null(&x, (&table, &steps), known.catalog)).then(|| (steps.len(), x.clone()));",
         replacement: "    let nulls = None::<(usize, Expr)>;",
@@ -65,7 +65,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-reach",
         package: Package::Core,
-        breaks: "assertions checked from changes: a greatest moved below its bound passes",
+        breaks: "a greatest moved below its bound passes an assertion checked from changes",
         file: "src/db/assertions/changes.rs",
         original: "Kind::Reach(_) => self.reached || (one_snapshot && !self.passing.now && !self.passing.before),",
         replacement: "Kind::Reach(_) => true,",
@@ -78,7 +78,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-compute",
         package: Package::Core,
-        breaks: "assertions checked from changes: a view's column that raises is not evaluated",
+        breaks: "an assertion checked from changes does not evaluate a view's column that raises",
         file: "src/db/assertions/forms.rs",
         original: "                if !raising.is_empty() {",
         replacement: "                if raising.is_empty() {",
@@ -88,7 +88,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-steps-order",
         package: Package::Core,
-        breaks: "assertions checked from changes: a query's filter judges rows its view's filter left out",
+        breaks: "an assertion checked from changes judges by a query's filter rows its view's filter left out",
         file: "src/db/assertions/forms.rs",
         original: "                steps.reverse();",
         replacement: "                steps.rotate_left(0);",
@@ -98,7 +98,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-conjuncts",
         package: Package::Core,
-        breaks: "assertions checked from changes: the conjuncts after a false one are not evaluated",
+        breaks: "an assertion checked from changes does not evaluate the conjuncts after a false one",
         file: "src/db/assertions/changes.rs",
         original: "            let kept_here = kept.as_ref().filter(|_| keeps(form));",
         replacement: "            if verdict == Verdict::Broken { break; } let kept_here = kept.as_ref().filter(|_| keeps(form));",
@@ -108,7 +108,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-deferred-row",
         package: Package::Core,
-        breaks: "deferred assertions checked from their rows: a row written to break NOT EXISTS passes",
+        breaks: "a row written to break NOT EXISTS passes a deferred assertion checked from its rows",
         file: "src/db/assertions/changes.rs",
         original: "            if passes(&form.steps, &now, tx)? {",
         replacement: "            if passes(&form.steps, &now, tx)? && false {",
@@ -118,7 +118,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-apart",
         package: Package::Core,
-        breaks: "assertions checked from changes: a greatest moved onto the bound it must not equal passes",
+        breaks: "a greatest moved onto the bound it must not equal passes an assertion checked from changes",
         file: "src/db/assertions/changes.rs",
         original: "Kind::Apart { .. } => self.reached || (one_snapshot && !self.passing.before && !self.outside),",
         replacement: "Kind::Apart { .. } => self.reached || one_snapshot,",
@@ -131,7 +131,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-distinct-value",
         package: Package::Core,
-        breaks: "assertions checked from changes: a row whose distinct value changed counted as keeping it",
+        breaks: "an assertion checked from changes counts a row whose distinct value changed as keeping it",
         file: "src/db/assertions/changes.rs",
         original: "let kept = is_in && was_in && value(now)? == value(before)?;",
         replacement: "let kept = is_in && was_in;",
@@ -141,7 +141,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-null-unseen",
         package: Package::Core,
-        breaks: "assertions checked from changes: a set function of a value that may be null, of a query's rows, held from a change of no null, its warning lost",
+        breaks: "an assertion checked from changes holds a set function of a value that may be null, of a query's rows, from a change of no null, its warning lost",
         file: "src/db/assertions/changes.rs",
         original: "                if tx.stop.warnings().raised() {",
         replacement: "                if true {",
@@ -151,7 +151,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-deferred-quiet",
         package: Package::Core,
-        breaks: "deferred assertions checked from their rows: steps that raise, or an argument that may be null, stopped at a broken row",
+        breaks: "a deferred assertion whose steps raise or whose argument may be null is checked from its rows and stops at a broken row",
         file: "src/db/assertions/changes.rs",
         original: "            f.nulls.is_none() && !raising",
         replacement: "            true",
@@ -161,7 +161,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-join-one-scan",
         package: Package::Core,
-        breaks: "assertions of a join checked from changes: a row changed of a table but the first scanned joins nothing",
+        breaks: "an assertion of a join checked from changes joins nothing of a row changed of a table but the first scanned",
         file: "src/db/assertions/delta.rs",
         original: "        for (at, table) in scanned.iter().enumerate() {",
         replacement: "        for (at, table) in scanned.iter().enumerate().take(1) {",
@@ -171,7 +171,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-group-left",
         package: Package::Core,
-        breaks: "assertions of a grouping checked from changes: the group a row leaves is not made again",
+        breaks: "an assertion of a grouping checked from changes does not make again the group a row leaves",
         file: "src/db/assertions/delta.rs",
         original: "            for row in [now.as_ref(), before].into_iter().flatten() {",
         replacement: "            for row in [now.as_ref(), None].into_iter().flatten() {",
@@ -181,7 +181,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-group-null",
         package: Package::Core,
-        breaks: "assertions of a grouping checked from changes: a null eliminated in a group not changed, its warning lost",
+        breaks: "an assertion of a grouping checked from changes loses the warning of a null eliminated in a group not changed",
         file: "src/db/assertions/delta.rs",
         original: "Ok((!nullable || tx.stop.warnings().raised()).then_some(seen))",
         replacement: "Ok(Some(seen))",
@@ -191,7 +191,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "assertion-deferred-first-image",
         package: Package::Core,
-        breaks: "deferred assertions of a count: a row changed twice counted from each image, not from its first",
+        breaks: "a deferred assertion of a count counts a row changed twice from each image, not from its first",
         file: "src/db/assertions/changes.rs",
         original: "        if ids.insert(id) && self.held.take(st, more) {",
         replacement: "        if (ids.insert(id) || before.is_some()) && self.held.take(st, more) {",
@@ -211,7 +211,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "totals-unrecorded",
         package: Package::Core,
-        breaks: "assertions of kept totals: two transactions moving a sum toward its bound both commit",
+        breaks: "two transactions moving a sum toward the bound of an assertion's kept totals both commit",
         file: "src/db/assertions/kept.rs",
         original: "                Register::Moving(mv)",
         replacement: "                Register::Nothing",
@@ -221,7 +221,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "totals-every-way",
         package: Package::Core,
-        breaks: "assertions of kept totals: transactions moving a value opposite ways conflict",
+        breaks: "transactions moving a value of an assertion's kept totals opposite ways conflict",
         file: "src/db/assertions/kept.rs",
         original: "                Register::Moving(mv)",
         replacement: "                Register::Form",
@@ -231,7 +231,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "totals-of-no-value",
         package: Package::Core,
-        breaks: "assertions of kept totals: a SUM of no value judged as zero, not null",
+        breaks: "an assertion's kept totals judge a SUM of no value as zero, not null",
         file: "src/db/assertions/kept.rs",
         original: "    if after.counted == 0 {",
         replacement: "    if after.counted < 0 {",
@@ -241,7 +241,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "totals-before-lost",
         package: Package::Core,
-        breaks: "assertions of kept totals: a row updated or deleted is not taken from the totals",
+        breaks: "a row updated or deleted is not taken from an assertion's kept totals",
         file: "src/db/assertions/kept.rs",
         original: "                delta = delta.minus(row_totals(form, before, tx)?)?;",
         replacement: "                delta = delta.minus(Totals::default())?;",
@@ -251,7 +251,7 @@ pub const ASSERTIONS: [Mutation; 28] = [
     Mutation {
         name: "totals-made-shared",
         package: Package::Core,
-        breaks: "assertions of kept totals: made while another transaction holds a change of what they count",
+        breaks: "an assertion's kept totals are made while another transaction holds a change of what they count",
         file: "src/db/assertions.rs",
         original: "        let held = if built.is_some() { LockMode::Exclusive } else { LockMode::Shared };",
         replacement: "        let held = if built.is_none() { LockMode::Exclusive } else { LockMode::Shared };",
@@ -283,15 +283,15 @@ pub const ASSERTIONS: [Mutation; 28] = [
         package: Package::Core,
         breaks: "an assertion made again of its name counts the rows waiting for its checks twice",
         file: "src/db/definitions.rs",
-        original: "                    self.deferral.borrow_mut().forget(a, next.list_space())?;",
-        replacement: "                    drop(next.list_space());",
+        original: "            self.deferral.borrow_mut().forget(a, next.list_space())?;",
+        replacement: "            drop(next.list_space());",
         integration: &["assertion_forms::a_deferred_assertion_made_again_is_checked_as_it_is_14_3"],
         unit: &[],
     },
     Mutation {
         name: "count-unrecorded",
         package: Package::Core,
-        breaks: "assertions of a count kept: two transactions adding toward its bound both commit",
+        breaks: "two transactions adding toward the bound of an assertion's kept count both commit",
         file: "src/db/assertions/kept.rs",
         original: "            Kind::Count(op, _) => Register::of(*op, false, moved(form, &delta)),",
         replacement: "            Kind::Count(op, _) => Register::of(*op, false, Move::Still),",

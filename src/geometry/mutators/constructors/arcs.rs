@@ -90,6 +90,9 @@ fn derived(kind: Kind, given: &[Value]) -> Result<(Vec<Coord>, Dims, i32)> {
     match given {
         [at, radius, start, end] => {
             let (c, dims, of) = center(at)?;
+            if dims.has_z() {
+                return Err(invalid("§7.3.1 Description 14", "a circular string of a center and angles is only 2D"));
+            }
             let points = circular::from_center(c, number(radius)?, support::angle_radians(start)?, support::angle_radians(end)?)?;
             Ok((points, dims, of))
         }

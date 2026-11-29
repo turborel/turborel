@@ -1,14 +1,16 @@
-//! \[EXTENSION\] Domains [ISO/IEC 9075:1992 §11.21–§11.27]: their columns,
-//! their constraints, and the statements that define, change and drop them.
+//! \[EXTENSION\] Domains [ISO/IEC 9075:1992 §11.21–§11.27]. This module
+//! holds their columns, their constraints, and the statements that define,
+//! change and drop them.
 //!
 //! A column of a domain takes the domain's data type, and its default if
-//! it has none of its own [§11.5 GR2b]; the column keeps the domain's name
-//! and a copy of its default (`ColumnDomain`), changed as the domain is. A
-//! domain constraint holds of every column of the domain [§11.21 GR5,
-//! GR6]: so each column carries a copy of it, a CHECK of its table with
-//! VALUE the column, which names the domain constraint it copies
-//! (`ConstraintDesc::domain`); ALTER DOMAIN adds or drops the copies, and
-//! DROP DOMAIN leaves them as the table's own constraints [§11.27 GR1c].
+//! it has none of its own \[§11.5 GR2b\]. The column keeps the domain's
+//! name and a copy of its default (`ColumnDomain`), changed as the domain
+//! is. A domain constraint holds of every column of the domain \[§11.21
+//! GR5, GR6\]. So each column carries a copy of it. The copy is a CHECK of
+//! its table with VALUE the column, and names the domain constraint it
+//! copies (`ConstraintDesc::domain`). ALTER DOMAIN adds or drops the
+//! copies. DROP DOMAIN leaves them as the table's own constraints \[§11.27
+//! GR1c\].
 
 mod value;
 
@@ -31,8 +33,9 @@ use crate::lexer::{Tok, delim, kw, lex};
 use crate::txn::LockMode;
 use crate::value::DataType;
 
-/// The text of a domain constraint `text` on column `column`: each VALUE
-/// the column, a `<delimited identifier>` [ISO/IEC 9075:1992 §11.21 GR5].
+/// The text of a domain constraint `text` on column `column`. Each VALUE
+/// becomes the column, written as a `<delimited identifier>` [ISO/IEC
+/// 9075:1992 §11.21 GR5].
 fn on_column(text: &str, column: &str) -> String {
     let Ok(tokens) = lex(text) else { return text.to_owned() };
     let chars: Vec<char> = text.chars().collect();
@@ -48,14 +51,14 @@ fn on_column(text: &str, column: &str) -> String {
     out
 }
 
-/// The copy on column `column` of `table` of domain constraint `dc`: a
-/// CHECK of the table, its name implementation-dependent, naming `dc`, its
-/// names of the schema `dc`'s are of.
+/// The copy on column `column` of `table` of domain constraint `dc`. It is
+/// a CHECK of the table, its name implementation-dependent, naming `dc`.
+/// Its names are of the schema `dc`'s are of.
 fn copy_of(dc: &ConstraintDesc, table: &QualifiedName, column: &str) -> ConstraintDesc {
     let name = QualifiedName { auth: table.auth.clone(), ident: format!("{} ON {}.{column}", dc.name.ident, table.ident) };
     let kind = match &dc.kind {
-        // [ISO/IEC 9075-2:2023 §4.35.2] of the domain constraint's subject
-        // routines.
+        // [ISO/IEC 9075-2:2023 §4.35.2] The horizon keeps the domain
+        // constraint's subject routines.
         ConstraintKind::Check { text, names, horizon, .. } => {
             let horizon = horizon.of_widths(Vec::new());
             ConstraintKind::Check { text: on_column(text, column), names: names.clone(), reads: Vec::new(), horizon }
@@ -78,8 +81,8 @@ pub(super) fn casts_to(text: &str, schema: &str, domain: &QualifiedName) -> bool
         .any(|i| target(&toks, i).is_some_and(|at| names(&toks, at, (schema, domain))))
 }
 
-/// The place of the `<cast target>` of the CAST at `at` in `toks`: the
-/// token after its outermost AS.
+/// The place of the `<cast target>` of the CAST at `at` in `toks`. It is
+/// the token after its outermost AS.
 fn target(toks: &[&Tok], at: usize) -> Option<usize> {
     let mut depth = 0_usize;
     for (j, t) in toks.iter().enumerate().skip(at.saturating_add(1)) {
@@ -108,9 +111,9 @@ fn names(toks: &[&Tok], at: usize, (schema, domain): (&str, &QualifiedName)) -> 
 }
 
 impl State {
-    /// [ISO/IEC 9075:1992 §11.21 SR4] That domain `qn` is in usage by none
-    /// of `constraints`, its own: none CASTs to it, nor to a domain one of
-    /// whose constraints it is in usage by, however far.
+    /// [ISO/IEC 9075:1992 §11.21 SR4] Checks that domain `qn` is in usage
+    /// by none of `constraints`, its own. None may CAST to it, nor to a
+    /// domain one of whose constraints it is in usage by, however far.
     ///
     /// # Errors
     ///
@@ -141,8 +144,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if no such domain is; -104 if the schema's owner holds
-    /// no USAGE on it.
+    /// SQLCODE -103 if no such domain is. SQLCODE -104 if the schema's
+    /// owner holds no USAGE on it.
     pub(super) fn column_type(&self, schema: &str, of: &TypeName) -> Result<(DataType, Option<ColumnDomain>)> {
         let (t, domain) = self.resolve_type(of, (schema, sole(&*self.catalog, owner_of(&*self.catalog, schema))))?;
         Ok((t, domain.map(|d| ColumnDomain { name: d.name.clone(), default: d.default.clone() })))
@@ -153,7 +156,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if no such domain is; -104 if `who` holds no USAGE.
+    /// SQLCODE -103 if no such domain is. SQLCODE -104 if `who` holds no
+    /// USAGE.
     pub(crate) fn usable_domain(&self, qn: &QualifiedName, who: Who<'_>) -> Result<&DomainDesc> {
         let domain = self.catalog.domain(qn).ok_or_else(|| rule(format!("[ISO/IEC 9075:1992 §11.4 SR4] there is no domain {qn}")))?;
         if !domain.usage_of(who, owner_of(&*self.catalog, &qn.auth)).0 {
@@ -182,14 +186,16 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a Syntax Rule it breaks: no schema, a domain of its
-    /// name [SR1], a constraint's name taken, or its constraints' rules.
+    /// SQLCODE -103 for a Syntax Rule it breaks. That may be no schema, a
+    /// domain or type of its name \[SR1\], a constraint's name taken, or its
+    /// constraints' rules.
     pub(super) fn create_domain(&mut self, (schema, zone): (&str, i16), d: &DomainDefinition) -> Result<Defined> {
         self.make_domain((schema, zone), d, true)
     }
 
-    /// `create_domain`'s work: its constraints `bound`, or, in a `<schema
-    /// definition>`, left to bind once its tables are made (`bind_domains`).
+    /// `create_domain`'s work. Its constraints are bound if `bound`. In a
+    /// `<schema definition>` they are left to bind once its tables are made
+    /// (`bind_domains`).
     pub(super) fn make_domain(&mut self, (schema, zone): (&str, i16), d: &DomainDefinition, bound: bool) -> Result<Defined> {
         let qn = qualify(&d.name, schema);
         if !self.catalog.schema_exists(&qn.auth) {
@@ -201,7 +207,7 @@ impl State {
             return Err(rule(msg).or_at(d.name.at));
         }
         let data_type = self.domain_type(&d.data_type, schema)?;
-        let default = d.default.as_ref().map(|o| default_of(&data_type.clone(), o, zone)).transpose().or_at(d.name.at)?;
+        let default = d.default.as_ref().map(|o| default_of(&data_type, o, zone)).transpose().or_at(d.name.at)?;
         let mut constraints = Vec::new();
         for c in &d.constraints {
             let made = self.domain_constraint((&qn, schema), data_type.clone(), (c, &constraints), bound)?;
@@ -209,7 +215,8 @@ impl State {
         }
         self.not_in_own_usage(&qn, &constraints).or_at(d.name.at)?;
         let collation = self.declared_collation(schema, (data_type.clone(), None), d.collate.as_ref()).or_at(d.name.at)?;
-        // Its collation made, not reverted meanwhile (`db/collations/revert.rs`).
+        // A collation made that it is of is locked, so it is not reverted
+        // meanwhile (`db/collations/revert.rs`).
         let reads = constraints.iter().flat_map(|c| reads_of(c).to_vec()).chain(collation.clone().filter(is_made)).collect::<Vec<_>>();
         let mut catalog = self.catalog.duplicate();
         catalog.put_domain(DomainDesc { name: qn, data_type, default, constraints, usage: Vec::new(), collation });
@@ -219,14 +226,15 @@ impl State {
 
     /// [ISO/IEC 9075:1992 §11.21 SR6, §11.9, §10.6] The descriptor of
     /// domain constraint `c` of domain `domain` of type `data_type`, its
-    /// names of schema `names`, after those `earlier`: named as written, or
-    /// `<domain>_CHECK<k>`; its condition bound over a column VALUE of the
-    /// type, as a CHECK's is.
+    /// names of schema `names`, after those `earlier`. It is named as
+    /// written, or `<domain>_CHECK<k>`. Its condition is bound over a column
+    /// VALUE of the type, as a CHECK's is, if `bound`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if its name is taken, or the condition breaks a rule
-    /// of a CHECK's; -104 for a privilege the schema's owner lacks.
+    /// SQLCODE -103 if it is no CHECK, if its name is taken or in another
+    /// schema, or if the condition breaks a rule of a CHECK's. SQLCODE -104
+    /// for a privilege the schema's owner lacks.
     fn domain_constraint(
         &self,
         (domain, names): (&QualifiedName, &str),
@@ -238,14 +246,14 @@ impl State {
             return Err(rule("[ISO/IEC 9075:1992 §11.21] a domain constraint is a CHECK".to_owned()));
         };
         let k = earlier.len().saturating_add(1);
-        // [§5.4 SR8] Written without a schema, of the schema of its names:
-        // the session's default one, or the <schema definition>'s.
+        // [§5.4 SR8] Written without a schema, it is of the schema of its
+        // names, the session's default one or the <schema definition>'s.
         let name = c.name.as_ref().map_or_else(
             || QualifiedName { auth: domain.auth.clone(), ident: format!("{}_CHECK{k}", domain.ident) },
             |n| qualify(n, names),
         );
         // [§10.6 SR1] In a <schema definition>, whose domains' constraints
-        // are bound once its tables are, of its schema alone.
+        // are bound once its tables are, it must be of its schema.
         if !bound && name.auth != domain.auth {
             return Err(rule(format!("[ISO/IEC 9075:1992 §10.6 SR1] constraint {name} is not in schema {}", domain.auth)).or_at(c.at));
         }
@@ -270,13 +278,14 @@ impl State {
         })
     }
 
-    /// [ISO/IEC 9075:1992 §11.1 GR3] The constraints of the domains of
-    /// schema `schema`, made by its `<schema definition>` before its tables,
-    /// bound now that they are: so one may read a table the schema makes.
+    /// [ISO/IEC 9075:1992 §11.1 GR3] Binds the constraints of the domains
+    /// of schema `schema` now that its tables are made. Its `<schema
+    /// definition>` made the domains before its tables, so a constraint may
+    /// read a table the schema makes.
     ///
     /// # Errors
     ///
-    /// A condition breaks a rule of a CHECK's.
+    /// SQLCODE -103 if a condition breaks a rule of a CHECK's.
     pub(super) fn bind_domains(&mut self, schema: &str) -> Result<()> {
         let mut domains: Vec<DomainDesc> = self.catalog.domains().into_iter().filter(|d| d.name.auth == schema).cloned().collect();
         for d in &mut domains {
@@ -312,9 +321,9 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such domain [§11.22 SR1], it has no
-    /// default to drop [§11.24 SR2], no constraint of the name to drop
-    /// [§11.26 SR3], or a constraint added breaks a rule.
+    /// SQLCODE -103 if there is no such domain \[§11.22 SR1\], if it has no
+    /// default to drop \[§11.24 SR2\] or no constraint of the name to drop
+    /// \[§11.26 SR3\], or if a constraint added breaks a rule.
     pub(super) fn alter_domain(&mut self, (schema, zone): (&str, i16), a: &AlterDomain) -> Result<Defined> {
         let qn = qualify(&a.name, schema);
         let mut domain = self
@@ -327,11 +336,12 @@ impl State {
         let mut validate = Vec::new();
         match &a.action {
             AlterDomainAction::SetDefault(o) => {
-                domain.default = Some(default_of(&domain.data_type.clone(), o, zone).or_at(a.name.at)?);
+                domain.default = Some(default_of(&domain.data_type, o, zone).or_at(a.name.at)?);
                 columns_of(&mut tables, &qn).for_each(|c| set_domain_default(c, domain.default.clone()));
             }
             AlterDomainAction::DropDefault => {
-                // [§11.24 GR2] each column with none of its own takes it.
+                // [§11.24 GR2] Each column with no default of its own takes
+                // it.
                 let Some(dropped) = domain.default.take() else {
                     return Err(rule(format!("[ISO/IEC 9075:1992 §11.24 SR2] domain {qn} has no default")));
                 };
@@ -365,10 +375,10 @@ impl State {
 }
 
 impl State {
-    /// [ISO/IEC 9075:1992 §11.25] ALTER DOMAIN ADD `c`, its names of
-    /// schema `schema`: added to `domain` [GR1], and copied onto each of
-    /// its columns of `tables` [§11.21 GR5, GR6]; the tables whose rows are
-    /// to be checked.
+    /// [ISO/IEC 9075:1992 §11.25] ALTER DOMAIN ADD `c`, its names of schema
+    /// `schema`. It is added to `domain` \[GR1\], and copied onto each of its
+    /// columns of `tables` \[§11.21 GR5, GR6\]. Returns the tables whose
+    /// rows are to be checked.
     fn add_domain_constraint(
         &self,
         (domain, schema): (&mut DomainDesc, &str),
@@ -401,7 +411,7 @@ fn columns_of<'a>(tables: &'a mut [TableDesc], qn: &'a QualifiedName) -> impl It
     tables.iter_mut().flat_map(|t| t.columns.iter_mut()).filter(move |c| of_domain(c, qn))
 }
 
-/// Column `c`'s copy of its domain's default made `default`.
+/// Makes column `c`'s copy of its domain's default `default`.
 fn set_domain_default(c: &mut ColumnDesc, default: Option<crate::catalog::ColumnDefault>) {
     if let Some(d) = c.domain.as_mut() {
         d.default = default;
@@ -410,19 +420,20 @@ fn set_domain_default(c: &mut ColumnDesc, default: Option<crate::catalog::Column
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.27] Drops domain `qn`. Each column of it
-    /// keeps its data type, and takes its default if it has none of its
-    /// own [GR1a, GR1b]; each copy of a domain constraint on it becomes a
-    /// constraint of its table, where the domain's owner could add it, and
-    /// goes otherwise [GR1c]; with CASCADE, the views, constraints and
+    /// keeps its data type, and takes its default if it has none of its own
+    /// \[GR1a, GR1b\]. Each copy of a domain constraint on it becomes a
+    /// constraint of its table where the domain's owner could add it, and
+    /// goes otherwise \[GR1c\]. With CASCADE, the views, constraints and
     /// assertions that CAST to it go, as the revoke of USAGE on it takes
-    /// them [GR2; §11.37 SR13–SR15, GR5], the generated columns that do
-    /// gone already (`db/generated/named.rs`).
+    /// them \[GR2; §11.37 SR13–SR15, GR5\]. The generated columns that do
+    /// are gone already (`db/generated/named.rs`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such domain [SR1], or, not `cascade`, a
-    /// column, view, constraint, assertion or generated column uses it
-    /// [SR2]; -910 if, with `cascade`, a generated column still does.
+    /// SQLCODE -103 if there is no such domain \[SR1\]. Without `cascade`,
+    /// SQLCODE -103 if a column, view, constraint, assertion or generated
+    /// column uses it \[SR2\]. SQLCODE -910 if, with `cascade`, a generated
+    /// column still does.
     pub(super) fn drop_domain(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         let domain =
             self.catalog.domain(qn).cloned().ok_or_else(|| rule(format!("[ISO/IEC 9075:1992 §11.27 SR1] there is no domain {qn}")))?;
@@ -434,6 +445,7 @@ impl State {
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let mut dropped = Dropped::default();
         let mut catalog = self.catalog.duplicate();
+        let own: Vec<QualifiedName> = domain.constraints.iter().map(|c| c.name.clone()).collect();
         for t in self.catalog.tables().into_iter().filter(|t| t.columns.iter().any(|c| of_domain(c, qn)) || casts_any(t, qn)) {
             let mut next = t.clone();
             for c in next.columns.iter_mut().filter(|c| of_domain(c, qn)) {
@@ -442,15 +454,16 @@ impl State {
                 }
                 c.domain = None;
             }
-            // [GR1c ii] the owner of the table's schema may add a constraint.
+            // [GR1c ii] The domain's owner may add a constraint to a table
+            // of a schema it owns.
             let kept = owner_of(&*self.catalog, &t.name.auth) == owner;
-            let own: Vec<QualifiedName> = domain.constraints.iter().map(|c| c.name.clone()).collect();
             next.constraints.retain(|c| (kept || !c.domain.as_ref().is_some_and(|d| own.contains(d))) && !casts_check(c, qn));
             next.constraints.iter_mut().filter(|c| c.domain.as_ref().is_some_and(|d| own.contains(d))).for_each(|c| c.domain = None);
             dropped.names.push(t.name.clone());
             catalog.replace_table(next);
         }
-        for other in self.catalog.domains().into_iter().filter(|d| d.name != *qn) {
+        let casting = |d: &&DomainDesc| d.name != *qn && d.constraints.iter().any(|c| casts_check(c, qn));
+        for other in self.catalog.domains().into_iter().filter(casting) {
             let mut next = other.clone();
             next.constraints.retain(|c| !casts_check(c, qn));
             catalog.put_domain(next);
@@ -461,7 +474,7 @@ impl State {
         }
         catalog.remove_domain(qn);
         self.catalog = Arc::from(catalog);
-        // [GR2] the views that CAST to it, and those that read them.
+        // [GR2] The views that CAST to it go, and those that read them.
         for view in
             self.catalog.views().into_iter().filter(|v| casts_to(&v.query, &v.names, qn)).map(|v| v.name.clone()).collect::<Vec<_>>()
         {
@@ -474,9 +487,9 @@ impl State {
     }
 
     /// What uses domain `qn` [ISO/IEC 9075:1992 §11.27 SR2; ISO/IEC
-    /// 9075-2:2023 §11.40 SR2a]: each column of it, each view, constraint
-    /// and assertion that CASTs to it, and each generated column whose
-    /// generation expression does, as named.
+    /// 9075-2:2023 §11.40 SR2a], as named. That is each column of it, each
+    /// view, constraint and assertion that CASTs to it, and each generated
+    /// column whose generation expression does.
     fn domain_users(&self, qn: &QualifiedName) -> Vec<String> {
         let mut users = Vec::new();
         for t in self.catalog.tables() {
@@ -506,11 +519,12 @@ fn casts_any(t: &TableDesc, qn: &QualifiedName) -> bool {
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.21; ISO/IEC 9075-2:2023 §11.43, §11.72,
-    /// §11.51] The collations, sequence generators, user-defined types and
-    /// domains of `<schema>` `s`, owned by `owner`, its datetimes of `zone`
-    /// where they write no displacement, made first, which its tables' columns may be of; each
-    /// sequence generator's epoch from `epochs`: a failing `<schema>` is
-    /// discarded whole (`Database::change`).
+    /// §11.51] Makes first the collations, sequence generators, user-defined
+    /// types and domains of `<schema>` `s`, owned by `owner`, as its
+    /// tables' columns may be of them. Its datetimes are of `zone` where
+    /// they write no displacement. Each sequence generator takes its epoch
+    /// from `epochs`. A failing `<schema>` is discarded whole
+    /// (`Database::change`).
     pub(super) fn schema_domains(&mut self, s: &Schema, (owner, zone): (&str, i16), epochs: &mut Epochs) -> Result<()> {
         if s.domains.is_empty() && s.collations.is_empty() && s.sequences.is_empty() && s.types.is_empty() {
             return Ok(());

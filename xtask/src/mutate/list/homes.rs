@@ -1,8 +1,8 @@
 //! The mutations of a connection's home (RULES.md R-TEST-9, D767-D769,
-//! D842): its requests run on one thread, a home that retired, failed or
-//! was closed takes no request and gives its place back, and a home waits
-//! on a client that thinks, its permit given up, the idle time counted
-//! from the last reply.
+//! D842) cover its requests run on one thread, a home that retired,
+//! failed or was closed takes no request and gives its place back, and a
+//! home waits on a client that thinks, its permit given up, the idle time
+//! counted from the last reply.
 
 use super::{Mutation, Package};
 

@@ -1,0 +1,569 @@
+//! \[DESIGN\] The rows of one table as an engine keeps them, the
+//! `TableStorage` each `StorageEngine` makes, and the contract every
+//! engine keeps (RULES.md R-SAFE-3).
+
+use std::sync::Arc;
+
+use super::{
+    Batches, Condition, Conjunction, Counts, DEFAULT_FETCH_COST, Garbage, Loading, LobLog, Near, Newest, Patch, Pieces, Region, Removed,
+    Row, RowId, Rows, ScanOrder, Split, TableSizes, VettedBatches, batches_of, cost_of, unvetted,
+};
+use crate::catalog::TableDesc;
+use crate::error::{Code, Result, SqlError};
+use crate::log::Lsn;
+use crate::stats::Statistics;
+use crate::txn::{NO_TRANSACTION, ReadMode, Timestamp, TxCapabilities, TxId};
+
+/// \[DESIGN\] The rows of one table. Row ids identify rows within the table.
+///
+/// Contract (RULES.md R-SAFE-3; checked for the built-in engines by `test/integration/contracts.rs`):
+/// * `insert` returns an id that no live row has and that no deleted row ever had, so the undo log's `restore`
+///   can never collide with a newer row.
+/// * `get` returns exactly the live row with that id; `scan` yields every live row once, with its id, in an
+///   order of the engine's choosing; `row_count` is the number of live rows; `count`'s counts sum to the rows
+///   `scan_batches` gives. An engine that cannot read a row (an I/O error, a corrupt page) says so with an
+///   error, from `get` or as the scan's next item, never by leaving the row out.
+/// * `update` and `delete` change a live row and fail, changing nothing, for an id that is not live. `restore`
+///   makes a deleted row live again under its old id.
+/// * An engine declaring `Concurrency::Coordinator` may ignore `tx`.
+/// * Costs are finite and not negative.
+/// * Undo (`rollback_to`, `rollback`) reports any failure (RULES.md D19), and `commit` does not fail after a
+///   successful `validate`.
+/// * An engine declaring `Concurrency::Engine` shows transaction `tx` the rows committed at timestamps before
+///   `tx`, and its own changes; it refuses a write to a row another open transaction wrote; `newest` names that
+///   transaction and stamps the newest committed version, and `write_newest` writes over that version only
+///   while its stamp is the one given (SQLCODE -911 otherwise); and if it declares itself serializable, refuses
+///   at `validate` a transaction that read what a transaction committed meanwhile changed (SQLCODE -911), of
+///   the reads it was told are checked (`read_mode`).
+/// * Methods may be called from several threads at once (`Send + Sync`); an implementation guards its state.
+/// * No method may call back into the `Database` or its sessions (RULES.md R-ERR-4); the `Database` docs say
+///   what happens if one does.
+pub trait TableStorage: Send + Sync {
+    /// Adds `row` and returns its new id.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot store the row; the statement fails.
+    fn insert(&self, tx: TxId, row: Row) -> Result<RowId>;
+
+    /// \[EXTENSION\] Its side of a load, if it writes a load's rows straight as frozen groups (RULES.md D533).
+    fn loading(&self) -> Option<&dyn Loading> {
+        None
+    }
+    /// \[DESIGN\] As `insert` of a copy of `row`, which an engine storing rows encoded need not make: rows inserted together are
+    /// still held by their statement (RULES.md D531). Default: `insert` of a clone.
+    ///
+    /// # Errors
+    ///
+    /// As `insert`.
+    fn insert_from(&self, tx: TxId, row: &Row) -> Result<RowId> {
+        self.insert(tx, row.clone())
+    }
+    /// \[DESIGN\] Pins the table for the calling thread until the pin is dropped, so its reads and writes of the table meanwhile
+    /// enter no epoch of their own (`BLinkTree::pin`, RULES.md D857): for a statement, never held while the thread waits for a
+    /// client, and never sent to another thread. Default: none, of an engine with nothing to pin.
+    fn pin(&self) -> Option<crate::engine::tree::Pinned<'_>> {
+        None
+    }
+    /// Replaces the live row `id` with `row`.
+    ///
+    /// # Errors
+    ///
+    /// No live row has that id, or the engine cannot store the row.
+    fn update(&self, tx: TxId, id: RowId, row: Row) -> Result<()>;
+    /// \[DESIGN\] As `update` with `row`, or `delete` with none: the row replaced, as `tx` saw it, which
+    /// an engine may find as it writes (RULES.md D417). Default: the row read, then written.
+    ///
+    /// # Errors
+    ///
+    /// As `update` and `delete`; SQLCODE -910 if there is no such row.
+    fn replace(&self, tx: TxId, id: RowId, row: Option<&Row>) -> Result<Row> {
+        let old = self.get(tx, id)?.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no row {id}")))?;
+        row.map_or_else(|| self.delete(tx, id), |row| self.update(tx, id, row.clone())).map(|()| old)
+    }
+    /// \[DESIGN\] As `replace`, of a caller that reads only the columns `read` of the row replaced: those hold their values, the
+    /// others null (RULES.md D875). With a `patch`, `row` holds the values of its columns set alone, the row keeps every other as it
+    /// is, and its image is given (D916). Default: `replace`, every column read, of a row patched read whole (`Patch::whole`).
+    ///
+    /// # Errors
+    ///
+    /// As `replace`.
+    fn replace_set(&self, tx: TxId, id: RowId, row: Option<&Row>, (patch, _read): (Option<Patch<'_>>, &[usize])) -> Result<Row> {
+        super::rows::replace_whole(self, (tx, id), row, patch)
+    }
+    /// Removes the live row `id`.
+    ///
+    /// # Errors
+    ///
+    /// No live row has that id, or the engine cannot remove it.
+    fn delete(&self, tx: TxId, id: RowId) -> Result<()>;
+    /// Put a deleted row back under its old id. The coordinator's undo log
+    /// uses this, so an engine with `Undo::Log` must support it.
+    ///
+    /// # Errors
+    ///
+    /// The row cannot be put back; the coordinator then marks the table damaged.
+    fn restore(&self, tx: TxId, id: RowId, row: Row) -> Result<()>;
+    /// The live row `id`, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot read the row.
+    fn get(&self, tx: TxId, id: RowId) -> Result<Option<Row>>;
+    /// \[DESIGN\] As `get`, of a statement that reads only `columns` of the row: a row of the table's degree, those columns' values in
+    /// their places, the others' whatever the engine has at hand, nulls if it read none. An engine that keeps columns apart reads only
+    /// theirs. Default: `get`.
+    ///
+    /// # Errors
+    ///
+    /// As `get`.
+    fn get_columns(&self, tx: TxId, id: RowId, _columns: &[usize]) -> Result<Option<Row>> {
+        self.get(tx, id)
+    }
+    /// \[DESIGN\] As `get`, or `get_columns` of `columns` if named, `near`
+    /// kept from read to read of a scan, for the engine. Default: those.
+    ///
+    /// # Errors
+    ///
+    /// As `get`.
+    fn get_near(&self, tx: TxId, id: RowId, columns: Option<&[usize]>, _near: &mut Near) -> Result<Option<Row>> {
+        columns.map_or_else(|| self.get(tx, id), |columns| self.get_columns(tx, id, columns))
+    }
+    /// \[DESIGN\] As `get_near` of `columns`, their values alone, in their order, appended to the row held beside `near`: whether
+    /// the row is there, the row held as it was if not (RULES.md D862). Default: `get_near`'s row, its columns picked out.
+    ///
+    /// # Errors
+    ///
+    /// As `get`.
+    fn get_listed(&self, tx: TxId, id: RowId, columns: &[usize], (near, out): (&mut Near, &mut Row)) -> Result<bool> {
+        Ok(super::rows::listed(self.get_near(tx, id, Some(columns), near)?, columns, out))
+    }
+    /// Every live row, once each, with its id. The rows have every column at its position, but only those in `columns` need hold their
+    /// value: the others may hold anything (a column layout leaves them NULL), and callers do not read them (RULES.md D31). A row the
+    /// engine cannot read is an error item, after which the scan may end. The scan holds what it reads (`self`), so it can outlive the call
+    /// that started it: a cursor reads its rows as it is fetched from.
+    fn scan(self: Arc<Self>, tx: TxId, columns: &[usize]) -> Rows;
+    /// As `scan`, for a statement that keeps only rows `conditions` all match, and checks every row itself: an engine may leave
+    /// out rows that do not match, and, checking serializability, count only those that do as read. Default: `scan`.
+    fn scan_where(self: Arc<Self>, tx: TxId, columns: &[usize], _conditions: &Conjunction) -> Rows {
+        self.scan(tx, columns)
+    }
+    /// \[DESIGN\] The rows `scan_where` gives, or `scan` with no `conditions`, in no particular order, a batch of up to `BATCH_ROWS` of
+    /// them at a time: the values of `columns`, a vector for each, in the order asked (RULES.md D31), of `_late` late if it can (D361).
+    /// Default: `scan_where`'s rows, gathered, none late.
+    fn scan_batches(self: Arc<Self>, tx: TxId, columns: &[usize], conditions: Option<&Conjunction>, _late: &[usize]) -> Batches {
+        super::batch::scanned(self, tx, columns, conditions)
+    }
+    /// \[DESIGN\] (RULES.md D1266, D1267) As `scan_batches` of the columns and conditions `what`, those of `asked.0` late and those of
+    /// `asked.1` measured if it can (late with their octet lengths, undecoded), each batch with what its scan judged of it. Default: none.
+    fn scan_vetted(self: Arc<Self>, tx: TxId, what: (&[usize], Option<&Conjunction>), asked: (&[usize], &[usize])) -> VettedBatches {
+        unvetted(self.scan_batches(tx, what.0, what.1, asked.0))
+    }
+    /// \[DESIGN\] The rows `scan_where` gives, or `scan` with no `conditions`, split into morsels of about `rows` rows each, for workers to
+    /// read at once (RULES.md D290); none if it cannot split them, or failed to, its scan then raising what failed. Default: none.
+    fn split(self: Arc<Self>, _tx: TxId, _columns: &[usize], _conditions: Option<&Conjunction>, _rows: usize) -> Option<Arc<dyn Split>> {
+        None
+    }
+    /// \[DESIGN\] The columns, by their places, in whose order `scan_ordered` gives its rows, any first of them (RULES.md D31). Default: none.
+    fn ordered_by(&self) -> Vec<usize> {
+        Vec::new()
+    }
+    /// \[DESIGN\] The rows `scan_where` gives, or `scan` with no `conditions`, in the order of the columns `keys`, the first of
+    /// `ordered_by`, each ascending as ORDER BY sorts it [X3.135-1986 §8.3 GR3b], or each descending if `backward`, nulls as it puts them,
+    /// ties in no particular order; none if it cannot give them so. Of `most`, no more than the first `most` rows are read, so it may leave
+    /// out any after them, as FETCH FIRST asks (`exec/limit.rs`). Default: none.
+    fn scan_ordered(
+        self: Arc<Self>,
+        _tx: TxId,
+        _columns: &[usize],
+        _order: ScanOrder<'_>,
+        _conditions: Option<&Conjunction>,
+    ) -> Option<Rows> {
+        None
+    }
+    /// \[DESIGN\] The rows `scan_ordered` gives, by batch, of `columns`;
+    /// none if it gives none. Default: its rows, gathered.
+    fn scan_ordered_batches(
+        self: Arc<Self>,
+        tx: TxId,
+        columns: &[usize],
+        order: ScanOrder<'_>,
+        conditions: Option<&Conjunction>,
+    ) -> Option<Batches> {
+        self.scan_ordered(tx, columns, order, conditions).map(|rows| batches_of(rows, columns))
+    }
+    /// \[DESIGN\] Whether `scan_batches` gives its rows without making each, so a statement given rows a few at a time, a cursor's,
+    /// reads them by batch too, a batch read ahead of what it is given. Default: false, its batches being its rows gathered.
+    fn reads_by_batch(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] (RULES.md D351) Counts that sum to the rows `scan_batches` gives `tx` with no conditions, read once asked for,
+    /// the read noted as the scan's. None if it cannot count faster. Default none.
+    fn count(self: Arc<Self>, _tx: TxId) -> Option<Counts> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1181) The rows `scan_batches` gives `tx` of `columns` with no conditions, rows it holds whole as their
+    /// summaries (`Piece::Whole`), the rest by batch, read once asked for, the read noted as the scan's. Default none.
+    fn summarized(self: Arc<Self>, _tx: TxId, _columns: &[usize]) -> Option<Pieces> {
+        None
+    }
+    /// \[DESIGN\] Whether it keeps its rows by column, so a serial scan by
+    /// batch outruns workers making rows (RULES.md D291). Default: false.
+    fn keeps_columns(&self) -> bool {
+        false
+    }
+    /// Used by the planner as a statistic.
+    fn row_count(&self) -> usize;
+    /// \[DESIGN\] Its bytes, its `columns`' if asked (TABLE_STATISTICS, COLUMN_STORAGE, D522, D1165). Default: none.
+    fn sizes(&self, _columns: bool) -> Option<TableSizes> {
+        None
+    }
+    /// `tx` is about to read, by `get`, the rows an index chose by `condition`: its result depends on every row the condition
+    /// matches, which an engine checking serializability must count as read, rows added or changed to match meanwhile too
+    /// (phantoms). Default: nothing, for an engine whose isolation is the coordinator's.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot record the read; the statement fails.
+    fn read_by_condition(&self, _tx: TxId, _condition: &Condition) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] As `read_by_condition`, of the rows a spatial index chose by their envelopes (RULES.md D134). Default: a read
+    /// of the whole table, never narrower than the region.
+    ///
+    /// # Errors
+    ///
+    /// As `read_by_condition`.
+    fn read_by_region(&self, tx: TxId, _region: &Region) -> Result<()> {
+        self.read_by_condition(tx, &Condition { columns: Vec::new(), probe: crate::index::Probe::All })
+    }
+    /// The newest state of row `id` and any change to it not yet committed, whichever transaction made them, for checking
+    /// UNIQUE [X3.135-1986 §6.4 GR2] against rows `tx` may not see. Default: the row as `tx` sees it, for an engine whose
+    /// isolation is the coordinator's, where no other transaction's change is pending.
+    ///
+    /// # Errors
+    ///
+    /// As `get`.
+    fn newest(&self, tx: TxId, id: RowId) -> Result<Newest> {
+        Ok(Newest::of(self.get(tx, id)?))
+    }
+    /// \[DESIGN\] Of `newest`, the writer and the stamp alone, read with no older version (RULES.md D747). Default: `newest`'s.
+    ///
+    /// # Errors
+    ///
+    /// As `get`.
+    fn newest_writer(&self, tx: TxId, id: RowId) -> Result<(Option<TxId>, Timestamp)> {
+        self.newest(tx, id).map(|newest| (newest.writer, newest.stamp))
+    }
+
+    /// \[EXTENSION\] As `update` with `row`, or `delete` with none, of the
+    /// newest committed version of row `id`, whose stamp `newest` gave as `seen`, though it committed after `tx`'s snapshot: how a
+    /// statement reading at a snapshot of its own [ISO/IEC 9075:1992 §4.28] changes a row another transaction changed meanwhile, its
+    /// search condition checked by the caller against that version (RULES.md D29). Default: `update` or `delete`, for an engine whose
+    /// isolation is the coordinator's, where no version is newer than the transaction sees; an engine declaring `Concurrency::Engine`
+    /// implements it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -911 if another open transaction changed the row, or its
+    /// newest committed version's stamp is not `seen`; as `update`.
+    fn write_newest(&self, tx: TxId, id: RowId, row: Option<&Row>, _seen: Timestamp) -> Result<()> {
+        row.map_or_else(|| self.delete(tx, id), |row| self.update(tx, id, row.clone()))
+    }
+    /// \[DESIGN\] RULES.md D443: notes that the version `tx`'s write of row `id` replaced shares the entries of
+    /// each index whose key reads only columns of `unchanged`: those columns, which `gc` gives back. Default: none.
+    fn keep_entries(&self, _tx: TxId, _id: RowId, _unchanged: u64) -> u64 {
+        0
+    }
+
+    // ----- Cost model. Units: 1.0 = reading one whole row in sequence. -----
+
+    /// Cost of reading every row when the query needs only `columns`.
+    /// Default: a row store reads whole rows whatever columns are needed.
+    fn scan_cost(&self, _columns: &[usize]) -> f64 {
+        cost_of(self.row_count())
+    }
+    /// \[DESIGN\] The share of its rows a scan told `conditions`
+    /// (`scan_where`) reads, from what the engine keeps of them, such as
+    /// the least and greatest values of blocks of rows (RULES.md D31); the
+    /// planner scales `scan_cost` by it, and estimates the scan's filter to
+    /// keep no more rows than it reads. Default: 1, every row.
+    fn scan_share(&self, _conditions: &Conjunction) -> f64 {
+        1.0_f64
+    }
+    /// Cost of one `get` by row id of `columns` of its columns (RULES.md D1097). Default: a random read in a row store, whatever is read.
+    fn fetch_cost(&self, _columns: usize) -> f64 {
+        DEFAULT_FETCH_COST
+    }
+    /// Cost more of a page the buffer pool missed than of one it holds, of
+    /// each an index's probe misses (`Index::probe_missed`). Default: none.
+    fn miss_cost(&self) -> f64 {
+        0.0_f64
+    }
+    /// What the engine knows of its rows, for the planner's estimates
+    /// (`stats.rs`): each engine answers what its layout tells it. Default:
+    /// nothing, and the planner assumes its defaults.
+    fn statistics(&self) -> Option<Arc<dyn Statistics>> {
+        None
+    }
+    /// The passes that gathered them, for the database to note when one was made (COLUMN_STATISTICS, RULES.md D991). Default: none.
+    fn statistics_passes(&self) -> u64 {
+        0
+    }
+    /// Gathers the statistics `statistics` gives anew, now. Default: nothing to gather.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot read its rows; the statistics are left as they were.
+    fn analyze(&self) -> Result<()> {
+        Ok(())
+    }
+
+    // ----- Transactions (see txn.rs). The defaults suit an engine that lets
+    // the coordinator do undo and locking. An engine declaring `Undo::Native`
+    // or `Concurrency::Engine` implements these. -----
+
+    /// What the engine does for transactions itself. Default: nothing; the
+    /// coordinator keeps the undo log and the locks.
+    fn capabilities(&self) -> TxCapabilities {
+        TxCapabilities::default()
+    }
+    /// Transaction `tx` joins this table: at its first write, or, for an
+    /// engine declaring `Concurrency::Engine`, at its first read. `tx` is its
+    /// start timestamp; it reads at `snapshot`, seeing what committed at or
+    /// before it, every such commit having ended (RULES.md D29). Only a table
+    /// whose `begin` succeeded is asked to `validate`, `commit` or `rollback`.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot take part in the transaction; the statement fails.
+    fn begin(&self, _tx: TxId, _snapshot: Timestamp) -> Result<()> {
+        Ok(())
+    }
+    /// \[EXTENSION\] How `tx` reads from now, at a level below SERIALIZABLE [ISO/IEC 9075:1992 §4.28] (RULES.md D29): as of
+    /// `mode.snapshot`, later than or the same as the one before, and, unless `mode.checked`, with what it reads not checked at `validate`;
+    /// a write to a row committed after the snapshot is refused still, so no update is lost. Told once `tx` has begun here, and whenever
+    /// the mode changes. Default: nothing, for an engine that reads at the snapshot `tx` began at and checks every read, as SERIALIZABLE,
+    /// which shows none of the phenomena a weaker level would [§14.1 GR5].
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot change how `tx` reads; the statement fails.
+    fn read_mode(&self, _tx: TxId, _mode: ReadMode) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D34) Whether every reader sees row `id`'s one version, whose index entries are then all there are of it: an
+    /// index-only scan takes the row's indexed values from an entry of it without reading the row. True only once nothing a reader may
+    /// still see of the row differs, and false from before a write of it is made, and before its index entries are, so a reader that finds
+    /// an entry of a version it may not see finds it false. No read of the row is noted: the scan's of its condition (`read_by_condition`),
+    /// which every entry it finds matches, covers it. Default: false, every row read.
+    fn visible_to_all(&self, _id: RowId) -> bool {
+        false
+    }
+    /// \[DESIGN\] (RULES.md D34, D35, D1233) The share of its rows `visible_to_all` says true of once collection and the horizon
+    /// have passed every write made so far: the planner's, pricing the reads an index-only scan saves, the same just after a
+    /// write as once settled. Default: none, for an engine that says it of none.
+    fn settled_share(&self) -> Option<f64> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D34) An entry of a version of row `id` that `gc`'s `removed` could not take back now is (`txn/owed.rs`).
+    /// Default: nothing.
+    fn taken_back(&self, _id: RowId) {}
+    /// \[DESIGN\] (RULES.md D29) `tx`'s writes here from now on keep what
+    /// every snapshot reads of the table: rows folded into one that holds
+    /// what they held together, as a compaction of the totals an assertion
+    /// keeps (`db/assertions/kept.rs`). No other transaction's commit is
+    /// refused for reading what they rewrite, and what `tx` reads is not
+    /// checked. Only the database's own work asks this, of tables no
+    /// statement writes. Default: nothing, its writes checked as any.
+    ///
+    /// # Errors
+    ///
+    /// `tx` has not begun here.
+    fn preserving(&self, _tx: TxId) -> Result<()> {
+        Ok(())
+    }
+    /// Mark a point that `rollback_to` can return to (statement atomicity).
+    fn savepoint(&self, _tx: TxId) -> u64 {
+        0
+    }
+    /// Undo the changes `tx` made after `savepoint`.
+    ///
+    /// # Errors
+    ///
+    /// Any failure to undo. The coordinator then marks the table damaged and
+    /// refuses every later statement on it (SQLCODE -914), because its
+    /// contents are no longer a state any transaction produced.
+    fn rollback_to(&self, _tx: TxId, _savepoint: u64) -> Result<()> {
+        Ok(())
+    }
+    /// Commit, phase 1: `tx` is to commit at timestamp `at`, later than every timestamp given out before it. The engine checks what its
+    /// isolation needs (RULES.md D29): that `tx` committing at `at` keeps what its concurrency control promises. That is all a
+    /// `Persistence::Logged` or `None` engine promises here: its changes are as durable as the log's commit record, written after this
+    /// (RULES.md D25), and its `commit` has nothing left that could fail. An engine that keeps its own durability (`Forced`, `External`)
+    /// promises too that its `commit` will succeed, as a participant of a two-phase commit prepares. Until `commit` or `rollback`, the
+    /// changes of `tx` are committing at `at`: a transaction that started after `at` must not read past them as if they were not there.
+    ///
+    /// # Errors
+    ///
+    /// The engine refuses: SQLCODE -911 for a conflict with another
+    /// transaction; any other error if it cannot promise to commit, as only
+    /// an engine keeping its own durability may. The transaction is rolled
+    /// back in every engine.
+    fn validate(&self, _tx: TxId, _at: Timestamp) -> Result<()> {
+        Ok(())
+    }
+    /// Commit, phase 2: the changes of `tx` become committed at timestamp
+    /// `at`, the same in every engine. Must not fail after a successful
+    /// `validate`. A transaction that wrote nothing commits at its snapshot,
+    /// with no `validate` before: it read one committed state.
+    fn commit(&self, _tx: TxId, _at: Timestamp) {}
+    /// \[DESIGN\] After `commit`, the locks of `tx` released, and before a
+    /// checkpoint: writes in place what it made committed (RULES.md D440).
+    fn settle(&self, _tx: TxId) {}
+    /// The log position before which every change of this table is
+    /// durable in the engine itself, as of its last checkpoint: recovery
+    /// redoes and undoes from there (RULES.md D25, `db/recovery.rs`).
+    /// Default: 0, the engine keeping nothing, as memory.
+    fn durable_through(&self) -> Lsn {
+        Lsn(0)
+    }
+    /// \[DESIGN\] Whether it keeps state outside its database's directory and log, which no state transfer carries (RULES.md D57).
+    /// By default it is as its persistence says (`Persistence::kept_elsewhere`). A logged table whose engine keeps its rows
+    /// elsewhere says yes.
+    fn kept_elsewhere(&self) -> bool {
+        self.capabilities().persistence.kept_elsewhere()
+    }
+    /// The rows of the versions superseded by commits at or before `as_of` not yet collected, whose index entries
+    /// `gc` would take back, with their ids and what their successors kept (RULES.md D443), read as pulled: what a
+    /// checkpoint logs, so recovery takes them back if a crash lost the collection (`db/checkpoint.rs`); the
+    /// table's collection held back meanwhile. Default: none, for an engine keeping no versions.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot read a version; the checkpoint fails.
+    fn garbage(self: Arc<Self>, _as_of: Timestamp) -> Garbage {
+        Box::new(std::iter::empty())
+    }
+    /// What finds this table again when the database is opened
+    /// (`StorageEngine::open_table`), kept in the catalog; meaningful only to the engine. Default: nothing.
+    fn locator(&self) -> Vec<u8> {
+        Vec::new()
+    }
+    /// \[EXTENSION\] The table was dropped [ISO/IEC 9075:1992 §11.18 GR2]:
+    /// once the last reference to it goes, it is not read or written again,
+    /// and may then release its storage. Until then, readers of earlier
+    /// snapshots may still read it. Default: nothing, for a table that holds only memory.
+    fn discard(&self) {}
+    /// \[EXTENSION\] The table's options that change in place
+    /// (`Rebuild::No`) changed: `desc` holds them now (RULES.md D41).
+    /// Called once the change is published, never with a change that needs
+    /// a rebuild; such options tune the storage and change no result, so a
+    /// table that cannot take one at once may take it when it is next made or opened. Default: nothing, for a table with no such options.
+    fn reconfigure(&self, _desc: &TableDesc) {}
+    /// Makes row `id` hold `row`, or be absent if `None`, whatever it holds
+    /// now: how recovery replays and undoes logged changes, so applying the
+    /// same change twice is as applying it once. Default: through `get`, `update`, `restore` and `delete`, outside any transaction.
+    ///
+    /// # Errors
+    ///
+    /// The engine's, if it cannot store or remove the row.
+    fn apply(&self, id: RowId, row: Option<Row>) -> Result<()> {
+        super::rows::applied(self, id, row)
+    }
+    /// Garbage collection of versions: removes the versions of rows that no transaction reading at or after
+    /// `horizon` can read, and gives each removed version's row, with its id and what its successor kept, to
+    /// `removed` as it goes, so their index entries are removed too (one each: `Index`), none held all together.
+    /// `removed` says whether every entry was: of a row whose entries are not, `visible_to_all` is false until
+    /// each is (`taken_back`). Called after a transaction that joined the table ends. Default: nothing, for an
+    /// engine that keeps no versions.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot read or remove them; they stay for a later call.
+    fn gc(&self, _horizon: Timestamp, _removed: Removed<'_>) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] Whether a transaction's end collects it at `horizon` now, or leaves it for later (RULES.md D451).
+    fn collection_due(&self, _horizon: Timestamp) -> bool {
+        true
+    }
+    /// Whether versions of it await collection (`gc`): by the end of a transaction that wrote it once a batch is due,
+    /// or by the maintenance job's pass (RULES.md D920). Default: none.
+    fn uncollected(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] Whether work is due that the engine leaves to the database's maintenance thread (`maintain`), so no
+    /// transaction's end waits for it: asked after each `gc`, so it should be quick. Default: none.
+    fn maintenance_due(&self) -> bool {
+        false
+    }
+    /// Whether its statistics are due and a plan read them since their last pass (RULES.md D473). Default: no.
+    fn statistics_wanted(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] Does some of the work due (`maintenance_due`), of rows committed at or before `horizon`, before every snapshot; on the
+    /// database's maintenance thread, or, `now`, when it is asked to (`Database::maintain`), work it spaces in time done at once; never two
+    /// calls at once: whether it did any, for it to be called again.
+    ///
+    /// # Errors
+    ///
+    /// The engine cannot do it; it is tried again later.
+    fn maintain(&self, _horizon: Timestamp, _now: bool) -> Result<bool> {
+        Ok(false)
+    }
+    /// Every version a new index needs an entry for, with its row id, `columns` holding its values as for `scan`, among those made by
+    /// transactions committed at or before `as_of`: each committed version a transaction reading at or after `horizon` may still read, and
+    /// each version `gc` will report removed that none can. An index holds one entry per version, which `gc` takes back (`Index`), so it
+    /// must have been given one. Default: the rows as read outside any transaction, for an engine that keeps no versions.
+    fn versions(self: Arc<Self>, _horizon: Timestamp, _as_of: Timestamp, columns: &[usize]) -> Rows {
+        self.scan(NO_TRANSACTION, columns)
+    }
+    /// \[DESIGN\] Makes each large object of `row`, about to be inserted by `tx`, or to replace row `replacing`, one the table keeps for it
+    /// (RULES.md D79): by default, as it is. An engine keeping large objects copies one it does not keep for that row into objects of its
+    /// own, handing `log` each object's id and body with what keeps it, a chunk at a time, to keep and log at once.
+    ///
+    /// # Errors
+    /// As reading `row`'s large objects, or keeping or logging one, fails.
+    fn keep_lobs(&self, _tx: TxId, _replacing: Option<RowId>, _row: &mut Row, _log: LobLog<'_>) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] Keeps object `id` of `body` as the log recorded it (`keep_lobs`), if it does not hold it, as recovery replays it
+    /// (RULES.md D25, D79).
+    ///
+    /// # Errors
+    /// As writing it fails; SQLCODE -910 of an engine that keeps none.
+    fn apply_lob(&self, id: u64, _body: &[u8]) -> Result<()> {
+        Err(SqlError::new(Code::Api, format!("[DESIGN] the table keeps no large object, and is given object {id} of the log")))
+    }
+    /// \[DESIGN\] Notes the objects `ids` as awaiting collection when the checkpoint recovery began from was taken (`stale_lobs`).
+    ///
+    /// # Errors
+    /// As the engine fails to note them, SQLCODE -910 for a poisoned lock (R-ERR-4).
+    fn note_stale_lobs(&self, _ids: &[u64]) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] Ends recovery: frees the large objects it left that no row's newest version names (RULES.md D79).
+    ///
+    /// # Errors
+    /// As reading a row fails.
+    fn recovered(&self) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] The large objects awaiting collection, which a crash would leave kept: a checkpoint logs them, for recovery from it to
+    /// free (RULES.md D79).
+    ///
+    /// # Errors
+    /// As reading the garbage back fails.
+    fn stale_lobs(&self) -> Result<Vec<u64>> {
+        Ok(Vec::new())
+    }
+    /// Undo every change `tx` made that the engine keeps itself, and forget the transaction. Also called after a failed `validate`.
+    ///
+    /// # Errors
+    ///
+    /// Any failure to undo, with the consequence described at `rollback_to`.
+    fn rollback(&self, _tx: TxId) -> Result<()> {
+        Ok(())
+    }
+}

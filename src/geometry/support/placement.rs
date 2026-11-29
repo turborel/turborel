@@ -1,13 +1,13 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.3] The routines of
-//! ST_AffinePlacement: the constructor function, whose value is the empty
-//! set, the constructor of a location and reference directions, their
+//! ST_AffinePlacement. They are the constructor function, whose value is
+//! the empty set, the constructor of a location and reference directions, their
 //! observers and mutators, ST_InDimension, ST_OutDimension, ST_Transform
 //! and ST_IsEmpty.
 //!
 //! ST_Transform(ST_Point) maps a point of the parameter space, its first
 //! ST_InDimension coordinates, to the location plus each coordinate times
-//! its reference direction: a point of the location's SRID and
-//! dimensions [§17.3.7].
+//! its reference direction. The result is a point of the location's SRID
+//! and dimensions [§17.3.7].
 
 use super::Support::{AffinePlacement as P, Vector as V};
 use super::arrays::{vector_coord_dim, vector_srid};
@@ -58,8 +58,8 @@ pub(super) static OPS: &[Op] = &[
     Op::method("ST_ISEMPTY", &[PLACEMENT], Ty::Integer, |a, _| Ok(int(i64::from(Placement::of(arg(a, 0)?)? == Placement::default())))),
 ];
 
-/// A mutator called on null input: a null argument is 2FF03, a null SELF
-/// gives the null value.
+/// A mutator called on null input. A null argument is 2FF03, and a null
+/// SELF gives the null value.
 fn mutate(args: &[Value], clause: &str, change: fn(&mut Placement, &[Value]) -> Result<()>) -> Result<Value> {
     if arg(args, 1)?.is_null() {
         return Err(spatial(SqlState::SPATIAL_NULL_ARGUMENT, clause, "null argument"));
@@ -72,7 +72,7 @@ fn mutate(args: &[Value], clause: &str, change: fn(&mut Placement, &[Value]) -> 
     Ok(p.value())
 }
 
-/// 2FF10 or 2FF25: the location and the directions differ in SRID or in
+/// 2FF10 or 2FF25, if the location and the directions differ in SRID or in
 /// coordinate dimension [§17.3.3 Description 4d, §17.3.4 Description 4c, 4d].
 fn check(location: &Geom, directions: &[Vector]) -> Result<()> {
     if directions.is_empty() {

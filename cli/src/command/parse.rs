@@ -12,6 +12,10 @@ use crate::vars::truth;
 pub const AUTO: &str = "auto";
 /// The interval `\watch` waits between runs unless one is given.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
+/// [ISO/IEC 9075-2:2023 §5.3] What encloses a character string literal.
+const QUOTE: char = '\'';
+/// [ISO/IEC 9075-2:2023 §5.2] What encloses a delimited identifier.
+const DOUBLE_QUOTE: char = '"';
 
 /// The command `name` names, of `args` and `rest`, the line after the
 /// name, as typed.
@@ -134,14 +138,26 @@ fn format(args: Vec<String>) -> Option<(String, Option<String>)> {
 }
 
 /// `\export`'s arguments, a query in parentheses kept whole, as typed,
-/// then the rest.
+/// then the rest. A parenthesis within a string or a delimited identifier
+/// is part of it, not of the query's nesting.
 fn export(rest: &str, args: Vec<String>) -> Vec<String> {
     let Some(inner) = rest.trim_start().strip_prefix('(') else { return args };
-    let mut depth = 1_usize;
+    let (mut depth, mut quote) = (1_usize, None);
     for (at, c) in inner.char_indices() {
+        // A doubled quote closes and opens again, so it stays within.
+        if let Some(open) = quote {
+            if c == open {
+                quote = None;
+            }
+            continue;
+        }
         depth = match c {
             '(' => depth.saturating_add(1),
             ')' => depth.saturating_sub(1),
+            QUOTE | DOUBLE_QUOTE => {
+                quote = Some(c);
+                depth
+            }
             _ => depth,
         };
         if depth == 0 {

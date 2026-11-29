@@ -1,6 +1,6 @@
-//! Mutations of the Information Schema's short name views: that they are
-//! there, and that each column reads its view's column of the same
-//! meaning (RULES.md R-TEST-9, D37).
+//! Mutations of the Information Schema's short name views check that
+//! they are there, and that each column reads its view's column of the
+//! same meaning (RULES.md R-TEST-9, D37).
 
 use super::{Mutation, Package};
 

@@ -1,19 +1,19 @@
 //! \[DESIGN\] The bytes a row table takes, as TABLE_STATISTICS and
 //! COLUMN_STORAGE show them (`TableStorage::sizes`, RULES.md D522, D1165).
-//! Its frozen groups' pages are counted (`rows/frozen.rs`), each group's
-//! from its header, held or read and then let go (`frozen/held.rs`,
-//! RULES.md D1314), and so are its tree's
-//! (`BLinkTree::pages`), its nodes above the leaves read; the pages of its
-//! long values, its zones and its statistics are not.
+//! Its frozen groups' pages are counted (`rows/frozen.rs`). Each group's
+//! come from its header, held or read and then let go (`frozen/held.rs`,
+//! RULES.md D1314). Its tree's pages are counted too (`BLinkTree::pages`),
+//! which reads its nodes above the leaves. The pages of its long values,
+//! its zones and its statistics are not counted.
 //!
-//! Of each column, if asked, the chunks of each encoding, each chunk's
-//! kind and bytes read from the chunk itself (`columns/encoded.rs`), so
-//! every group shows them, whichever build wrote it: the rows they hold,
-//! their bytes and the bytes of the pages they take, and with the bytes
-//! of chunks coded by a table of symbols their group's table, once a
-//! group (RULES.md D1342); and of the rows of
-//! its tree their number, no bytes: a tree keeps each row whole, so no
-//! column of it takes bytes of its own, and the tree's are the table's.
+//! Each column, if asked, shows the chunks of each encoding. Each chunk's
+//! kind and bytes are read from the chunk itself (`columns/encoded.rs`), so
+//! every group shows them, whichever build wrote it. A column shows the
+//! rows they hold, their bytes, and the bytes of the pages they take. The
+//! bytes of chunks coded by a table of symbols include their group's
+//! table, once a group (RULES.md D1342). The rows of the tree show their
+//! number and no bytes. A tree keeps each row whole, so no column of it
+//! takes bytes of its own, and the tree's bytes are the table's.
 //!
 //! Every sum is checked. One past what a count holds (`BIGINT`) is none,
 //! never a bound reached and shown as bytes.
@@ -27,7 +27,7 @@ use crate::error::Result;
 use crate::storage::{ColumnSizes, TableSizes, TableStorage};
 
 impl RowTable {
-    /// Its bytes, and its columns' if `by_column`; none if a group, a chunk
+    /// Its bytes, and its columns' if `by_column`. None if a group, a chunk
     /// or a node of its tree cannot be read, or its bytes pass a count's.
     pub(super) fn measured(&self, by_column: bool) -> Option<TableSizes> {
         let directory = self.frozen.directory().ok()?;
@@ -39,20 +39,17 @@ impl RowTable {
             // Read for every column and held by none (RULES.md D1314).
             let group = self.group_passed(entry).ok()?;
             let pages = self.pages_for(&group).ok()?;
-            // [DESIGN] RULES.md D1146: an extent's own bytes, else its pages'.
+            // [DESIGN] RULES.md D1146. An extent's own bytes, else its pages'.
             let bytes = entry.summary.extent.map(|p| p.length);
             frozen = within(frozen.checked_add(bytes.or_else(|| u64::try_from(group.pages().ok()?.len()).ok()?.checked_mul(page))?))?;
             for column in (0..group.columns.len()).filter(|_| by_column) {
                 add_column(&mut held, (&group, column), (&pages, page))?;
             }
         }
-        if !by_column {
-            return Some(TableSizes {
-                bytes: within(frozen.checked_add(self.tree.pages().ok()?.checked_mul(page)?))?,
-                ..TableSizes::default()
-            });
-        }
         let bytes = within(frozen.checked_add(self.tree.pages().ok()?.checked_mul(page)?))?;
+        if !by_column {
+            return Some(TableSizes { bytes, ..TableSizes::default() });
+        }
         let in_tree = u64::try_from(self.row_count()).ok()?.saturating_sub(directory.rows());
         let mut columns: Vec<ColumnSizes> = held.into_values().collect();
         if in_tree > 0 {
@@ -121,12 +118,11 @@ fn add<S: Seal>(
     Ok(())
 }
 
-/// \[DESIGN\] (RULES.md D1342) Adds the `bytes` of the table of symbols a
-/// group holds of the column at `column`, if any, to the bytes of the
-/// encoding its chunks coded by it show: the table is theirs, written
-/// once a group in its header, so their bytes without it would read a
-/// table a group short. The header's pages are no column's, so the bytes
-/// of pages gain nothing.
+/// \[DESIGN\] Adds the `bytes` of the table of symbols a group holds of the
+/// column at `column`, if any, to the bytes of the encoding of the chunks
+/// it codes (RULES.md D1342). The table is theirs, written once a group in
+/// its header, so their bytes without it would be a table a group short.
+/// The header's pages are no column's, so the bytes of pages gain nothing.
 fn add_table(columns: &mut Held, column: usize, bytes: usize) {
     if bytes == 0 {
         return;

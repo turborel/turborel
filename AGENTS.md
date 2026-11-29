@@ -28,7 +28,6 @@ cargo xtask coverage             # coverage report and floor check alone
 cargo xtask trace '§8.6'         # which tests verify a clause
 cargo xtask file-length          # the R-SIZE-2 check alone
 cargo xtask lint-audit [--write] # lint baseline counts (R-DEV-2)
-cargo xtask bench [NAME] [--save LABEL] [--compare LABEL]
 cargo xtask mutate [NAME]        # break each listed mechanism, expect its tests to fail (R-TEST-9)
 cargo xtask features [--from DIR]
                                  # SQL_FEATURES' rows, from CONFORMANCE.md's claims (D37)
@@ -40,9 +39,8 @@ cargo xtask simulate [--seeds N] [--from S] [--plan NAME] [--databases]
 Windows, and coverage on Linux (D21). Coverage floors are in
 `xtask/src/baseline.rs` and only rise (R-COV-2).
 
-Benchmarks never run in `verify`. A performance claim cites
-`cargo xtask bench NAME --save before` on the old code, then
-`--compare before` on the change (R-BENCH-2).
+Benchmarks never run in `verify`. A performance claim is measured
+against the code before the change (R-BENCH-2).
 
 Project automation is Rust in `xtask/`, never shell scripts (D7, R-TOOL-1).
 
@@ -52,12 +50,14 @@ Project automation is Rust in `xtask/`, never shell scripts (D7, R-TOOL-1).
 |---|---|---|
 | `src/` | `turborel` | the database as a library, std only |
 | `protocol/` | `turborel-protocol` | the wire protocol's messages and codec, no I/O |
+| `plugin/` | `turborel-plugin` | the plug-in SDK, for programs that serve external plug-ins |
 | `client/` | `turborel-client` | a blocking connection to a server |
 | `server/` | `turborel-server` | the server as a library, on tokio |
 | `turboreld/` | `turboreld` | the server program |
 | `cli/` | `turborel-cli` | the command-line client `turborel` |
 | `lz4/` | `turborel-lz4` | LZ4 compression plug-in |
 | `aes/` | `turborel-aes` | encryption and checksum plug-ins |
+| `simd/` | `turborel-simd` | kernels on vector instructions, chosen at run time |
 | `replication/` | `turborel-replication` | Viewstamped Replication and its extension points, std only |
 | `jemalloc/` | `turborel-jemalloc` | the server program's default allocator, over jemalloc's vendored C |
 | `support/` | `turborel-test-support` | fixtures the crates' tests share |
@@ -83,6 +83,9 @@ its submodules in `foo/`.
 | `stats.rs` | planner statistics |
 | `exec.rs` | execution of physical plans |
 | `spill.rs` | where operators past their work area put rows (`Spill`) |
+| `kernels.rs` | the loops an executor's batches run on (D354) |
+| `noted.rs` | what EXPLAIN ANALYZE notes of an operator |
+| `pattern.rs` | row pattern recognition |
 | `db.rs` | the database, extension points, sessions |
 | `txn.rs` | the transaction coordinator |
 | `log.rs` | the write-ahead log (`Log`) |
@@ -91,12 +94,21 @@ its submodules in `foo/`.
 | `storage.rs` | storage engine traits (`StorageEngine`, `TableStorage`) |
 | `engine.rs` | the built-in engines |
 | `index.rs` | index methods (`IndexMethod`, `Index`) |
+| `partition.rs` | partition strategies (D154) |
 | `disk.rs` | file I/O, blocks, pages, buffer pool, encodings |
 | `hash.rs` | hash functions (`HashFunction`) |
 | `value.rs` | data types, values, arithmetic, comparison |
 | `functions.rs` | scalar and aggregate functions |
 | `regex.rs` | XQuery regular expressions, the matcher LIKE_REGEX and the regex functions use (D61) |
 | `json.rs` | SQL/JSON items, JSON text, the SQL/JSON path language, and the rules of the query operators, IS JSON and the constructors (D84) |
+| `xml.rs`, `xquery.rs` | SQL/XML values, and the XQuery that XMLQUERY evaluates |
+| `fulltext.rs` | full text cut into words, sentences and paragraphs |
+| `geometry.rs`, `spatial.rs` | geometry values and their formats, and the bounds spatial searches prune by |
+| `vector.rs` | the VECTOR type |
+| `graph.rs` | path search over property graphs, and the graph algorithms |
+| `plugin.rs` | external plug-ins, run as processes (D167 to D173) |
+| `backup.rs` | backups, the archived log and point-in-time recovery (D160 to D166) |
+| `debugger.rs` | the routine debugger (D1003 to D1012) |
 | `settings.rs` | the settings registry (D36) |
 | `memory.rs` | the memory budget (D38) |
 | `diagnostics.rs` | typed events to a pluggable sink (D40) |
@@ -112,8 +124,9 @@ its submodules in `foo/`.
 `verify` treats every lint warning as an error. RULES.md §3 and §4 have
 the full list.
 
-- No `unsafe` (R-SAFE-1), but in `simd/`, each block after a feature check,
-  and in `jemalloc/`, each block one call of jemalloc.
+- No `unsafe` (R-SAFE-1), except in `simd/`, where each block follows a
+  feature check, and in `jemalloc/`, where each block is one call of
+  jemalloc.
 - No panics in production code. That covers `unwrap`, `expect`, `panic!`,
   `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing and
   `process::exit` (R-ERR-1).
@@ -143,10 +156,10 @@ the full list.
 ## Tests
 
 Every test has a `/// Verifies:` paragraph starting with a tag `verify`
-accepts (R-TRACE-1). The tags are `[X3.135-1986 §…]`, `[EXTENSION]`,
-`[DESIGN]` and `[TOOL] R-…`. A SQL-92 test starts with one of these and
-then cites its clause, for example
-`/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2] ...`.
+accepts (R-TRACE-1). The tags are `[X3.135-1986 §…]`, `[ISO/IEC 9075…]`,
+`[ISO/IEC 13249…]`, `[OGC 06-10…]`, `[EXTENSION]`, `[DESIGN]` and
+`[TOOL] R-…`. A test of a standard's clause starts with the clause, for
+example `/// Verifies: [ISO/IEC 9075:1992 §11.34 GR2] ...`.
 
 Tests are deterministic, with no clock, randomness or network beyond
 loopback (R-TEST-5). Fixtures shared by modules go in `common.rs` or
@@ -155,9 +168,9 @@ loopback (R-TEST-5). Fixtures shared by modules go in `common.rs` or
 ## Citing the standards
 
 Check every citation against the standard's text before writing it. Never
-cite from memory. The texts are kept locally (`fipspub127.txt`,
-`sql1992.txt`) and are never committed. Committed documents never say
-whether a standard's text is at hand.
+cite from memory. The texts sit in the checkout's root as files git
+ignores, and are never committed. Committed documents never say whether a
+standard's text is at hand.
 
 Code never cites TODO.md, and `verify` refuses it (R-DOC-5).
 
@@ -173,8 +186,9 @@ A finished feature updates these in the same change:
 - CONFORMANCE.md, for a clause implemented or changed (R-TRACE-3)
 - TODO.md, which only holds open work
 - [doc/](doc/README.md), for anything users or operators see (R-DOC-8)
-- README.md, where a new area of capability gets one short line in "What it has" and a
-  feature of an area already named at most a few words in its line (R-DOC-9)
+- README.md, where a new area of capability gets one short line in "What
+  it has", and a feature of an area already named gets at most a few words
+  in its line (R-DOC-9)
 
 For the manual, search `doc/` for what changed, check each claim against
 the code, and run every example and paste its real output. A new statement

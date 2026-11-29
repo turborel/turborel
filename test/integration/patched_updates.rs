@@ -22,24 +22,24 @@ use crate::common::{MemoryTable, RunLength, Scramble, Scratch, after_crash, byte
 /// What makes a table's rows patched or not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// Rows of the row store, every value in line: patched.
+    /// Rows of the row store, every value in line, so patched.
     Plain,
-    /// Values past 16 bytes kept out of line: a record holding one, or
+    /// Values past 16 bytes kept out of line. A record holding one, or
     /// that would, is written whole.
     OutOfLine,
-    /// Rows sealed through an encoding: written whole.
+    /// Rows sealed through an encoding, so written whole.
     Sealed,
-    /// A large object column: written whole.
+    /// A large object column, so written whole.
     Lob,
-    /// The column store: a row frozen is written whole.
+    /// The column store. A row frozen is written whole.
     Columns,
-    /// A system-time period, whose stamp the write puts: read whole.
+    /// A system-time period, whose stamp the write puts, so read whole.
     SystemTime,
     /// A CHECK constraint, which reads a column of the row written that
-    /// no UPDATE here reads: read whole.
+    /// no UPDATE here reads, so read whole.
     Checked,
     /// A generated column of two columns, of which an UPDATE may set one
-    /// and read neither, the other a column no index keys: read whole.
+    /// and read neither, the other a column no index keys, so read whole.
     Generated,
 }
 
@@ -109,7 +109,7 @@ const PROCEDURES: [&str; 13] = [
        END",
 ];
 
-/// Rows of T as the cases begin: row K holds A = K + 100, B = K + 200.
+/// Rows of T as the cases begin. Row K holds A = K + 100, B = K + 200.
 const ROWS: i64 = 12;
 
 /// A database with the test encodings, T of `kind`, its rows, its indexes
@@ -153,7 +153,7 @@ fn session(db: &Database, compiled: bool) -> Session {
 }
 
 /// The UPDATEs of the cases, a transaction each list. Every column is
-/// set, to a value, to null and back: the first column, a key; columns in
+/// set, to a value, to null and back. The cases cover the first column, a key; columns in
 /// the middle, of fixed width and of varying; the last column; a varying
 /// column grown and shrunk; and several at once. Each procedure is called
 /// often enough for its plan to be kept and its change written straight.
@@ -200,7 +200,7 @@ fn committed() -> Vec<Vec<String>> {
     all
 }
 
-/// Runs each list of `script` in `s` and commits it: what each call gave.
+/// Runs each list of `script` in `s` and commits it, and gives what each call gave.
 fn run(s: &Session, script: &[Vec<String>]) -> Vec<String> {
     let mut gave = Vec::new();
     for transaction in script {
@@ -212,7 +212,7 @@ fn run(s: &Session, script: &[Vec<String>]) -> Vec<String> {
     gave
 }
 
-/// T as `s` reads it: its rows, then the keys some values of A and of B
+/// T as `s` reads it. That is its rows, then the keys some values of A and of B
 /// are found under, so each index answers for the entries it holds.
 fn contents(s: &Session, kind: Kind) -> Vec<String> {
     let generated = if kind == Kind::Generated { ", G" } else { "" };
@@ -228,7 +228,7 @@ fn contents(s: &Session, kind: Kind) -> Vec<String> {
     all
 }
 
-/// What the cases leave of T of `kind`, compiled or not, in `dir`: what
+/// What the cases leave of T of `kind`, compiled or not, in `dir`. That is what
 /// each call gave and the rows after, the entries of its indexes, and its
 /// log. A transaction of them rolled back between leaves the rows as they
 /// were.
@@ -249,7 +249,7 @@ fn left(dir: &std::path::Path, (kind, compiled): (Kind, bool)) -> (Vec<String>, 
 }
 
 /// Verifies: [DESIGN] RULES.md D915, D916, D917, D918, D841;
-/// [X3.135-1986 §8.12 GR3]: the same UPDATEs written as patches of their
+/// [X3.135-1986 §8.12 GR3]. The same UPDATEs written as patches of their
 /// rows' records and written whole by the general path give the same
 /// outcomes and leave the same rows, the same entries in each index and
 /// the same log, byte for byte. Of every type of column, a value made
@@ -258,8 +258,8 @@ fn left(dir: &std::path::Path, (kind, compiled): (Kind, bool)) -> (Vec<String>, 
 /// grown and shrunk; several at once; a NOT NULL column refused null and
 /// a key refused a duplicate; a SET value of a column it does not set; a
 /// column read back through a CASE over an argument; and a transaction of
-/// them rolled back. And of each table
-/// whose rows are not patched, which falls back to the write it had: a
+/// them rolled back. The same holds of each table
+/// whose rows are not patched, which falls back to the whole write. These are a
 /// value out of line before or after, rows sealed, a large object column,
 /// the column store's frozen rows, a system-time period, a CHECK of a
 /// column no UPDATE reads, and a generated column of one.
@@ -286,7 +286,7 @@ fn updates_written_as_patches_leave_what_whole_updates_leave() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D25; [X3.135-1986 §4.16]: recovery
+/// Verifies: [DESIGN] RULES.md D916, D25; [X3.135-1986 §4.16]. Recovery
 /// after a crash replays the records of UPDATEs written as patches. Those
 /// committed after the last checkpoint are done again, and those of a
 /// transaction open at the crash are undone, every column they did not
@@ -328,7 +328,7 @@ fn recovery_replays_updates_written_as_patches() {
     assert_eq!(db.damaged_tables().unwrap(), vec![]);
     let s = session(&db, true);
     assert_eq!(contents(&s, Kind::Plain), expected);
-    // Its records hold as the rows it finds: patched again, they read the same.
+    // Its records hold as the rows it finds, so patched again they read the same.
     run(&s, &[vec!["CALL SETA(9, 109)".to_owned(), "CALL BUMPB(10)".to_owned(), "CALL SETV(11, 'after')".to_owned()]]);
     assert_eq!(
         rows(&s, "SELECT A, B, V FROM T WHERE K IN (9, 10, 11) ORDER BY K"),
@@ -350,10 +350,10 @@ fn beside_the_log(dir: &std::path::Path) -> Vec<u8> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D30: a table told to seal its rows
+/// Verifies: [DESIGN] RULES.md D916, D30. A table told to seal its rows
 /// after they were written is patched no more. A row written plain, then
 /// updated by a compiled point UPDATE, is stored sealed as every row
-/// written from then on is, here compressed by runs: the run of one
+/// written from then on is, here compressed by runs. The run of one
 /// letter it is given is nowhere in the table's files as it is, where the
 /// run a row was given before the option was set still is, and the row
 /// reads back whole.
@@ -383,7 +383,7 @@ fn a_row_of_a_table_sealed_since_is_written_sealed() {
 }
 
 /// What sessions at `level` see of a row patched by another, compiled or
-/// not: the row read before the patch commits, after it commits in the
+/// not. They are the row read before the patch commits, after it commits in the
 /// transaction that read it before, and in the next; then what a writer
 /// that waited for an open patch of its row gave once the patch
 /// committed, and the row after.
@@ -425,8 +425,8 @@ fn seen_at(level: &str, compiled: bool) -> Vec<String> {
     seen
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D917, D29; [ISO/IEC 9075:1992 §4.28]:
-/// a row patched is seen as a row written whole is. At READ COMMITTED and
+/// Verifies: [DESIGN] RULES.md D916, D917, D29; [ISO/IEC 9075:1992 §4.28].
+/// A row patched is seen as a row written whole is. At READ COMMITTED and
 /// at SERIALIZABLE, another transaction reads the row before while the
 /// patch is open; once it commits, READ COMMITTED reads the row after
 /// and SERIALIZABLE the one of its snapshot, until its next transaction.
@@ -460,11 +460,11 @@ const FOLDC: &str = "CREATE PROCEDURE FOLDC (IN KK INTEGER) MODIFIES SQL DATA
      UPDATE T SET V = CAST(N AS VARCHAR(4)) || COALESCE(M, '-') WHERE K = KK;
    END";
 
-/// Verifies: [DESIGN] RULES.md D917, D933: set functions folded over the
+/// Verifies: [DESIGN] RULES.md D917, D933. Set functions folded over the
 /// row a point UPDATE wrote as a patch count and compare the values of
 /// the columns their arguments read, though the UPDATE neither sets them
 /// nor keys an index by them, as the interpreter does; and of a column
-/// made null they count none. A regression test: the patch read of its
+/// made null they count none. A regression test. The patch read of its
 /// row the columns of the select list over the functions' values, taken
 /// as the row's, so COUNT(C) counted the null of a column not read.
 #[test]
@@ -485,7 +485,7 @@ fn set_functions_folded_over_a_patched_row_read_the_columns_it_does_not_set() {
 }
 
 /// Verifies: [DESIGN] RULES.md D916, the default
-/// `TableStorage::replace_set`: an engine that is not the row store,
+/// `TableStorage::replace_set`. An engine that is not the row store,
 /// told the columns an update sets and given a row that holds their
 /// values alone, reads the row whole, gives it those values and writes
 /// it whole, every other column kept; told no columns, it writes the row

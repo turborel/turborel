@@ -1,13 +1,13 @@
 //! The SQL dynamic statements of a polymorphic table function's component
-//! procedures [ISO/IEC 9075-2:2023 §20.6, §20.13, §20.28, §5.4 SR11]
-//! (Features B207, B209): FETCH from a PTF cursor into a PTF descriptor
+//! procedures [ISO/IEC 9075-2:2023 §20.6, §20.20, §20.28, §5.4 SR11]
+//! (Features B207, B209). FETCH from a PTF cursor into a PTF descriptor
 //! area, COPY DESCRIPTOR of a whole area and of an item's DATA or NAME,
 //! and each refused as its rules say.
 
 use turborel::db::{Database, Session};
 use turborel::error::SqlError;
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
+/// Schema A holds T (K, N), rows (1, 10), (2, 20), (3, 30).
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -44,7 +44,7 @@ fn fulfilled(a: &Session, name: &str, body: &str) -> Result<Vec<String>, String>
     run().map_err(|e| e.sqlstate().as_str().to_owned())
 }
 
-/// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §20.13 GR3, §20.6
+/// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §20.20 GR5, §20.6
 /// GR6a, GR7] a fulfill component procedure fetches each row of its PTF
 /// cursor into the cursor row type descriptor area and reads it there;
 /// copies an item's DATA to the intermediate result row type descriptor
@@ -52,7 +52,7 @@ fn fulfilled(a: &Session, name: &str, body: &str) -> Result<Vec<String>, String>
 /// refuses a whole area copied to one of fewer items than it holds
 /// (07009).
 #[test]
-fn fetched_into_and_copied_between_descriptor_areas_20_13() {
+fn fetched_into_and_copied_between_descriptor_areas_20_20() {
     let db = defined();
     let a = db.session("A");
     let read = "L: LOOP FETCH NEXT FROM PTF CU INTO SQL DESCRIPTOR PTF CR; IF DONE THEN LEAVE L; END IF; \
@@ -67,16 +67,19 @@ fn fetched_into_and_copied_between_descriptor_areas_20_13() {
     assert_eq!(fulfilled(&a, "WHOLE", whole), Err("07009".to_owned()), "two items to an area of one");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.13 SR2, GR3, GR4, §5.4
-/// SR11, §20.6 GR7b, GR7e] in a component procedure, each refused: FETCH
-/// other than NEXT, as a PTF cursor is NO SCROLL (SQLCODE -103, 42000);
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.20 GR3, §15.3 GR4,
+/// §20.12 GR3, GR4e, §5.4 SR11, §20.6 GR7b, GR7e] in a component
+/// procedure, the rules refuse FETCH other than NEXT, as a PTF cursor is
+/// NO SCROLL (SQLCODE -103, 42000);
 /// a name of no PTF cursor (34000) or descriptor area (33000), a null name
 /// (34000) and a name not a character string (SQLCODE -103); targets fewer
 /// than the cursor's columns (07002) and a descriptor area not describing them
-/// (07008); a copied item of no item of the source, or to no item of the
+/// (07002); a copied item of no item of the source, or to no item of the
 /// target (07009).
+/// Regression test. The area not describing them was refused with
+/// 07008, the count error, though GR4e raises 07002.
 #[test]
-fn component_statements_refused_20_13() {
+fn component_statements_refused_20_20() {
     let db = defined();
     let a = db.session("A");
     let refused = |name: &str, body: &str| fulfilled(&a, name, body).unwrap_err();
@@ -86,7 +89,7 @@ fn component_statements_refused_20_13() {
     assert_eq!(refused("NULL_NAME", "FETCH NEXT FROM PTF X INTO K, N;"), "34000");
     assert_eq!(refused("NUMBER_NAME", "SET V = 1; FETCH NEXT FROM PTF V INTO K, N;"), "42000");
     assert_eq!(refused("FEWER", "FETCH NEXT FROM PTF CU INTO K;"), "07002");
-    assert_eq!(refused("UNDESCRIBED", "FETCH NEXT FROM PTF CU INTO SQL DESCRIPTOR PTF RR;"), "07008");
+    assert_eq!(refused("UNDESCRIBED", "FETCH NEXT FROM PTF CU INTO SQL DESCRIPTOR PTF RR;"), "07002");
     assert_eq!(refused("NO_ITEM", "COPY PTF CR VALUE 9 (DATA) TO PTF RR VALUE 1;"), "07009");
     assert_eq!(refused("NO_TARGET", "COPY PTF CR VALUE 1 (DATA) TO PTF RR VALUE 0;"), "07009");
 }

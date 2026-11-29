@@ -1,16 +1,15 @@
-//! The mutations of the defects a review of comments found (RULES.md
-//! R-TEST-9, D1040 to D1046): an index join is read direct only by a
-//! unique index; a filter stays above a projection that is not
-//! deterministic; COPY DESCRIPTOR with TYPE copies a scope; a slow
-//! statement keeps its text while its spills are only compressed; an IVF
-//! directory frees its pages when a write fails; a range join is a plan
-//! of no order; and a learned plan is not weighed as a unique probe. With
-//! them, a call of the client or the server a signal interrupts is made
-//! again (D1047).
+//! The mutations of RULES.md D1040 to D1046 (R-TEST-9). An index join is
+//! read direct only by a unique index; a filter stays above a projection
+//! that is not deterministic; COPY DESCRIPTOR with TYPE copies a scope; a
+//! slow statement keeps its text while its spills are only compressed; an
+//! IVF directory frees its pages when a write fails; a range join is a
+//! plan of no order; and a learned plan is not weighed as a unique probe.
+//! With them, a call of the client or the server a signal interrupts is
+//! made again (D1047).
 
 use super::super::{Mutation, Package};
 
-/// Each fix of the review, taken back, which its test must then fail.
+/// Each mechanism taken away, which its test must then fail.
 pub const REVIEW_FIXES: [Mutation; 9] = [
     Mutation {
         name: "direct-join-by-a-key-not-unique",
@@ -46,9 +45,9 @@ pub const REVIEW_FIXES: [Mutation; 9] = [
         name: "slow-text-withheld-for-a-compression",
         package: Package::Core,
         breaks: "a slow statement loses its text while the spill areas are compressed and nothing is encrypted",
-        file: "src/db/slow.rs",
-        original: "    let text = (!st.spill_encodings().confidential()).then(text);",
-        replacement: "    let text = st.spill_encodings().stages().is_empty().then(text);",
+        file: "src/spill.rs",
+        original: "        self.hidden.store(pipeline.confidential(), Ordering::Relaxed);",
+        replacement: "        self.hidden.store(!pipeline.stages().is_empty(), Ordering::Relaxed);",
         integration: &["diagnostics::a_slow_statement_is_told_with_its_text_while_spills_are_only_compressed"],
         unit: &[],
     },

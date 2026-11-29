@@ -1,20 +1,20 @@
 //! \[DESIGN\] A semi join probing the left's table from the right's rows
-//! (RULES.md D774). A semi join whose left operand reads a large table and
-//! whose right gives a few rows, as `(NO_W_ID, NO_D_ID, NO_O_ID) IN
-//! (SELECT ... FROM UNNEST(...))` does, read the table whole to hash it
-//! or probe it. Its rows are those of the left a right row matches, each
-//! once. So they are the left's rows of the inner join of the right's
-//! rows with the left on the condition, when the right gives one row at
-//! most (`LogicalPlan::one_row_at_most`): a left row then matches once at
-//! most. Of a condition whose conjuncts reading the right are each an
-//! equality of a left and a right column, they are the left's rows of the
-//! inner join of the distinct values of the right's columns compared with
-//! the left: a left row's values then make one row of those that it
-//! matches. That join is planned as any inner join (`physical/join.rs`),
-//! and taken when it probes an index of the left's table from each of its
+//! (RULES.md D774). A semi join's left operand may read a large table
+//! while its right gives a few rows, as `(A, B, C) IN (SELECT ... FROM
+//! UNNEST(...))` does. Hashing or probing it would read the table whole.
+//! Its rows are those of the left a right row matches, each once. So when
+//! the right gives one row at most (`LogicalPlan::one_row_at_most`), they
+//! are the left's rows of the inner join of the right's rows with the left
+//! on the condition, as a left row then matches once at most. A condition
+//! may have conjuncts reading the right that are each an equality of a
+//! left and a right column. Then they are the left's rows of the inner
+//! join of the distinct values of the right's columns compared with the
+//! left, as a left row's values make one row of those that it matches.
+//! That join is planned as any inner join (`physical/join.rs`). It is
+//! taken when it probes an index of the left's table from each of its
 //! rows, the probes priced against the read of the table they replace
-//! (`probed_instead`, D386); else the semi join is hashed as before. Its
-//! rows come in no order of the left's.
+//! (`probed_instead`, D386). Else the semi join is hashed. Its rows come in
+//! no order of the left's.
 
 use super::super::built::Built;
 use super::super::indexed::reads_table;
@@ -27,7 +27,7 @@ impl PhysicalPlanner<'_> {
     /// The semi join of `left` and `right` on `cond` as the join of the
     /// right's rows, or of their distinct values compared, probing an index
     /// of the table `left` reads, if `left` reads one and the probes are
-    /// chosen; none else.
+    /// chosen, and none else.
     pub(super) fn probed_from_right(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan)) -> Option<Built> {
         if !reads_table(left) {
             return None;

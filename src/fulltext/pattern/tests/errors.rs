@@ -122,3 +122,19 @@ fn effectively_empty() {
         assert!(parse(text, Language::English).is_ok(), "{text}");
     }
 }
+
+/// Verifies: [DESIGN] a pattern nesting past what an expanded pattern can
+/// reach is refused by its evaluation with SQLCODE -910, the message
+/// naming that depth, `MAX_DEPTH` and `EXPANSION_DEPTH` together. A
+/// regression test. The message named `MAX_DEPTH` alone.
+#[test]
+fn evaluation_names_the_depth_it_bounds() {
+    let most = MAX_DEPTH.saturating_add(crate::fulltext::pattern::expand::EXPANSION_DEPTH);
+    let mut deep = p(r#""x""#);
+    for _ in 0..=most {
+        deep = Pattern::Not(Box::new(deep));
+    }
+    let e = contains(&deep, "x".chars().map(Ok), Language::English).unwrap_err();
+    assert_eq!(e.code, Code::Api);
+    assert!(e.msg.contains(&format!("at most {most} deep")), "{}", e.msg);
+}

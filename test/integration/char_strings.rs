@@ -1,8 +1,8 @@
 //! Character strings at the lengths where a value stops holding its string
-//! itself and shares a buffer instead (RULES.md D960): what is stored, read,
-//! compared, grouped, found by an index, joined and cut is what the
+//! itself and shares a buffer instead (RULES.md D960). What is stored,
+//! read, compared, grouped, found by an index, joined and cut is what the
 //! standard's rules give of the text, whatever holds it. Each expectation
-//! is made here of a `String`, as values held their text before.
+//! is made here of a Rust `String`.
 
 use std::path::Path;
 
@@ -13,8 +13,8 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Scratch, both_ways, failure, rows};
 
-/// The fixed lengths of F's columns: below, at and past what a value
-/// holds itself, and past what a padded string is built in on the stack.
+/// The fixed lengths of F's columns, below, at and past what a value holds
+/// itself, and past what a padded string is built in on the stack.
 const FIXED: [usize; 4] = [8, INLINE, INLINE + 1, 300];
 
 /// The database kept in `dir`, opened.
@@ -24,8 +24,8 @@ fn on_files(dir: &Path) -> Database {
     db
 }
 
-/// Schema A, kept in `dir`: F, of an ID, a CHARACTER column of each length
-/// of `FIXED` and a CHARACTER VARYING(400).
+/// Schema A, kept in `dir`, of F, of an ID, a CHARACTER column of each
+/// length of `FIXED` and a CHARACTER VARYING(400).
 fn fixed(dir: &Path) -> Database {
     let db = on_files(dir);
     let columns: Vec<String> = FIXED.iter().map(|n| format!("F{n} CHARACTER({n})")).collect();
@@ -34,7 +34,7 @@ fn fixed(dir: &Path) -> Database {
     db
 }
 
-/// The texts stored: of one octet a character and of several, of lengths
+/// The texts stored, of one octet a character and of several, of lengths
 /// around the capacity, with spaces within and at the end.
 fn texts() -> Vec<String> {
     let mut texts: Vec<String> = [0, 1, 7, 8, INLINE - 1, INLINE, INLINE + 1, 2 * INLINE, 299, 300]
@@ -51,7 +51,7 @@ fn int(n: usize) -> Value {
     Value::Exact(Decimal::new(n as i128, 0))
 }
 
-/// `text` as a CHARACTER of `n` characters holds it: padded with spaces.
+/// `text` as a CHARACTER of `n` characters holds it, padded with spaces.
 fn padded(text: &str, n: usize) -> String {
     format!("{text}{}", " ".repeat(n - text.chars().count()))
 }
@@ -69,8 +69,8 @@ fn read(s: &Session, id: usize) -> Vec<String> {
 /// it was given, at every length around what a value holds itself, of
 /// characters of one octet and of several, given as a parameter and as a
 /// literal, after an UPDATE, and once the database is opened again read
-/// by batches and from its record row by row; [§9.2 GR3b ii] one longer than the
-/// column by more than spaces is refused, SQLSTATE 22001.
+/// by batches and from its record row by row. One longer than the column
+/// by more than spaces is refused, SQLSTATE 22001 [§9.2 GR3b ii].
 #[test]
 fn strings_read_back_as_assigned_at_every_length() {
     let scratch = Scratch::new("char-strings");
@@ -124,7 +124,8 @@ fn strings_read_back_as_assigned_at_every_length() {
     }
 }
 
-/// Schema A: T, of a key K and a string V CHARACTER VARYING(100), indexed.
+/// Schema A, of T, of a key K and a string V CHARACTER VARYING(100), and U,
+/// of a CHARACTER VARYING(100) W NOT NULL UNIQUE.
 fn varying() -> Database {
     let db = Database::new();
     db.schema(
@@ -136,9 +137,9 @@ fn varying() -> Database {
 
 /// Verifies: [X3.135-1986 §5.11 GR5] [ISO/IEC 9075:1992 §8.2 GR3a] two
 /// strings that differ in trailing spaces alone, one held in its value and
-/// one in a buffer, are equal: to a comparison, to DISTINCT and GROUP BY,
-/// to a join, to an index's key and to a unique constraint; and strings
-/// of the two forms order by their text, read by batches or by rows.
+/// one in a buffer, are equal to a comparison, to DISTINCT and GROUP BY,
+/// to a join, to an index's key and to a unique constraint. Strings of the
+/// two forms order by their text, read by batches or by rows.
 #[test]
 fn the_forms_compare_group_and_key_as_their_text() {
     let db = varying();
@@ -166,10 +167,11 @@ fn the_forms_compare_group_and_key_as_their_text() {
     a.run(&format!("INSERT INTO U VALUES ('{other}')")).unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.32 GR2] [ISO/IEC 9075:1992 §6.7]
-/// strings concatenated, trimmed, cut, folded and measured give what the
-/// same operations give of their text, where the operands and the result
-/// are each held in a value or in a buffer.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.32 GR2] [ISO/IEC 9075:1992 §6.7,
+/// GR2c] strings concatenated, trimmed, cut, folded and measured give
+/// what the same operations give of their text, where the operands and
+/// the result are each held in a value or in a buffer. UPPER folds the
+/// simple Latin letters alone, so é stays as it is.
 #[test]
 fn string_functions_give_the_same_text_in_either_form() {
     let db = Database::new();
@@ -185,7 +187,7 @@ fn string_functions_give_the_same_text_in_either_form() {
         assert_eq!(value(&format!("'{l}' || '{r}'")), joined, "{left} || {right}");
         assert_eq!(value(&format!("CHAR_LENGTH('{l}' || '{r}')")), joined.chars().count().to_string());
         assert_eq!(value(&format!("OCTET_LENGTH('{l}' || '{r}')")), joined.len().to_string());
-        assert_eq!(value(&format!("UPPER('{l}' || '{r}')")), joined.to_ascii_uppercase());
+        assert_eq!(value(&format!("UPPER('{l}' || '{r}')")), joined.to_uppercase());
         assert_eq!(value(&format!("TRIM(TRAILING FROM '{l}' || '{r}')")), joined.trim_end_matches(' '));
         assert_eq!(value(&format!("'{l}' || '{r}' || '{l}'")), format!("{joined}{l}"));
         let kept: String = joined.chars().skip(1).take(INLINE).collect();

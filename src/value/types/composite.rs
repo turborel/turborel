@@ -309,7 +309,7 @@ pub(crate) fn encode_parts<'t>(parts: &[Value], mut types: impl FnMut(usize) -> 
         }
         let part_type = types(i).ok_or_else(|| mismatch(p, t))?;
         out.put_u8(PRESENT);
-        out.try_put_bytes(&part_type.encode_record(p)?)?;
+        out.put_counted(&part_type.encode_record(p)?)?;
     }
     Ok(out)
 }

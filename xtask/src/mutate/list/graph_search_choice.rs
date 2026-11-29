@@ -1,9 +1,9 @@
 //! The mutations of how a path search is chosen and how it expands a
-//! frontier (RULES.md R-TEST-9, D152): MS-BFS chosen by cost, a start's
-//! estimated reach, workers used when the work pays, a PATH_ALGO hint, a
-//! level's hops asked at once, a frontier's lists read of the compacted
-//! adjacency, and the store's hops of a frontier put back by vertex. None
-//! makes a search run longer than its limits allow.
+//! frontier (RULES.md R-TEST-9, D152) cover MS-BFS chosen by cost, a
+//! start's estimated reach, workers used when the work pays, a PATH_ALGO
+//! hint, a level's hops asked at once, a frontier's lists read of the
+//! compacted adjacency, and the store's hops of a frontier put back by
+//! vertex. None makes a search run longer than its limits allow.
 
 use super::super::{Mutation, Package};
 
@@ -43,7 +43,7 @@ pub const GRAPH_SEARCH_CHOICE: [Mutation; 7] = [
     Mutation {
         name: "graph-choice-hint-ignored",
         package: Package::Core,
-        breaks: "a PATH_ALGO hint is ignored: the algorithm is chosen by cost, and a hint that cannot answer the pattern is not refused",
+        breaks: "a PATH_ALGO hint is ignored, the algorithm chosen by cost, and a hint that cannot answer the pattern is not refused",
         file: "src/graph/search/choice.rs",
         original: "            Some(hint) => hinted(natural, hint, point)?,",
         replacement: "            Some(_) => by_cost(natural, estimate),",

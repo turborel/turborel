@@ -1,13 +1,12 @@
 //! System-versioned tables [ISO/IEC 9075-2:2023 §4.17.2.3, §11.3, §11.27
-//! to §11.30]: the history of one made, as CREATE TABLE WITH SYSTEM
-//! VERSIONING or ALTER TABLE ADD SYSTEM VERSIONING makes the table one,
-//! and dropped with DROP SYSTEM VERSIONING or the table; the system-time
-//! period added with its two columns, or dropped with them.
+//! to §11.30]. A table's history is made as CREATE TABLE WITH SYSTEM
+//! VERSIONING or ALTER TABLE ADD SYSTEM VERSIONING makes the table one. It
+//! is dropped with DROP SYSTEM VERSIONING or with the table. The system-time
+//! period is added with its two columns, and dropped with them.
 //!
 //! \[DESIGN\] A table's historical system rows are kept in its history, a
 //! table of DEFINITION_SCHEMA of its columns and engine, of no constraint
-//! (RULES.md D82): that it has one is what makes the table
-//! system-versioned.
+//! (RULES.md D82). Having one is what makes the table system-versioned.
 
 use std::sync::Arc;
 
@@ -27,15 +26,15 @@ use crate::value::DataType;
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §4.17.2.3] Whether `table` is a
-    /// system-versioned table: it has a history.
+    /// system-versioned table, which is whether it has a history.
     pub(in crate::db) fn versioned(&self, table: &QualifiedName) -> bool {
         self.catalog.table(&history_name(table)).is_some()
     }
 
     /// [ISO/IEC 9075-2:2023 §11.3 GR1c, §11.29 GR1] The history of `base`,
-    /// made in `catalog`, its storage `made`'s if given: of its columns,
-    /// none generated, of its engine and options, a generation after the
-    /// last of its name. What was made.
+    /// made in `catalog`, its storage `made`'s if given. It has `base`'s
+    /// columns, none generated, its engine and options, and a generation
+    /// after the last of its name. Returns what was made.
     ///
     /// # Errors
     ///
@@ -69,8 +68,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.30 GR2] The history of `table`, if it has
-    /// one, dropped from `catalog`, its storage taken into `dropped`: its
-    /// historical system rows deleted.
+    /// one, dropped from `catalog`, its storage taken into `dropped`. So its
+    /// historical system rows are deleted.
     pub(in crate::db) fn drop_history(&mut self, catalog: &mut dyn Catalog, table: &QualifiedName, dropped: &mut Dropped) {
         let history = history_name(table);
         if catalog.table(&history).is_none() {
@@ -85,11 +84,11 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.3 GR1c, §11.4 SR14] Of CREATE TABLE `desc`
     /// WITH SYSTEM VERSIONING, in `catalog`, its history made, `made`'s if
-    /// given. What was made, by the history's name.
+    /// given. Returns what was made, by the history's name.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if a column is of a reference type \[SR14\]; the
+    /// SQLCODE -103 if a column is of a reference type \[SR14\], or the
     /// storage cannot be made.
     pub(in crate::db) fn versioned_table(
         &mut self,
@@ -128,8 +127,8 @@ impl State {
         Ok(())
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.29] ALTER TABLE `qn` ADD SYSTEM VERSIONING:
-    /// its history made, `made`'s if given.
+    /// [ISO/IEC 9075-2:2023 §11.29] ALTER TABLE `qn` ADD SYSTEM VERSIONING.
+    /// Its history is made, `made`'s if given.
     ///
     /// # Errors
     ///
@@ -162,10 +161,11 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.30] ALTER TABLE `qn` DROP SYSTEM
-    /// VERSIONING `behavior`: its history dropped, its historical system
+    /// VERSIONING `behavior`. Its history is dropped, its historical system
     /// rows with it \[GR2\]. The views, table and domain constraints,
     /// assertions, routines and triggers that read it FOR SYSTEM_TIME bind
-    /// no more, and are dropped under CASCADE \[GR3\]. What it took away.
+    /// no more, and are dropped under CASCADE \[GR3\]. Returns what it took
+    /// away.
     ///
     /// # Errors
     ///
@@ -191,11 +191,12 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.27 SR4, GR1] ALTER TABLE `qn` ADD PERIOD FOR
     /// SYSTEM_TIME `def`, its columns `added`, the names they write without
     /// a schema of schema `names`, a datetime without a displacement of
-    /// `zone`'s: ALTER TABLE ADD COLUMN of each \[GR1a, GR1b\], then the
-    /// period's descriptor \[GR1d\]. Its rows take the transaction timestamp
-    /// as their start and the highest value as their end as they are
-    /// copied (`db/ddl.rs`) \[GR1c\]. What it made, the first column's
-    /// storage among its tables, and how its rows change.
+    /// `zone`'s. Each column is added as ALTER TABLE ADD COLUMN adds it
+    /// \[GR1a, GR1b\], then the period's descriptor \[GR1d\]. Its rows take
+    /// the transaction timestamp as their start and the highest value as
+    /// their end as they are copied (`db/ddl.rs`) \[GR1c\]. Returns what it
+    /// made, the first column's storage among its tables, and how its rows
+    /// change.
     ///
     /// # Errors
     ///
@@ -225,11 +226,11 @@ impl State {
         Ok((dropped, built, Some(Reshape::Two(None))))
     }
 
-    /// Each of `actions`, ALTER TABLE `qn` ADD or DROP COLUMN, in turn, the
-    /// first of the storage `made` keeps among its tables, the last of
-    /// `made`'s own; what each made but the last discarded if one fails,
-    /// else kept among the tables of what the last made, whose rows are
-    /// copied once. What they took away, and what they made.
+    /// Each of `actions`, ALTER TABLE `qn` ADD or DROP COLUMN, in turn. The
+    /// first uses the storage `made` keeps among its tables, and the last
+    /// `made`'s own. If one fails, what each made before it is discarded.
+    /// Else it is kept among the tables of what the last made, whose rows are
+    /// copied once. Returns what they took away, and what they made.
     ///
     /// # Errors
     ///
@@ -263,8 +264,8 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.28 GR1] The system-time period of `qn`, its
     /// descriptor dropped (`drop_period`), dropped with its start and end
     /// columns, as ALTER TABLE DROP COLUMN drops each \[GR1a, GR1b\], as
-    /// `behavior` says \[SR2c\]. What it took away, what it made, and how its
-    /// rows change.
+    /// `behavior` says \[SR2c\]. Returns what it took away, what it made, and
+    /// how its rows change.
     ///
     /// # Errors
     ///
@@ -339,11 +340,11 @@ pub(super) fn unversioned(st: &State, qn: &QualifiedName, action: &AlterAction) 
 }
 
 /// [ISO/IEC 9075-2:2023 §11.27 SR4] Of ALTER TABLE `desc` ADD PERIOD FOR
-/// SYSTEM_TIME `def`, its columns `added`: the table has no system-time
-/// period \[SR4a\] and no column SYSTEM_TIME \[SR4b\]; the columns are
-/// given \[SR4c\], one of ROW START, the period's start, then one of ROW
-/// END, its end \[SR4d to SR4f\]; and it is a
-/// persistent base table \[SR2\], not a referenceable one \[SR3\].
+/// SYSTEM_TIME `def`, its columns `added`, the rules of the table and the
+/// columns. The table is a persistent base table \[SR2\], not a
+/// referenceable one \[SR3\]. It has no system-time period \[SR4a\] and no
+/// column SYSTEM_TIME \[SR4b\]. The columns are given \[SR4c\], one of ROW
+/// START, the period's start, then one of ROW END, its end \[SR4d to SR4f\].
 ///
 /// # Errors
 ///
@@ -375,7 +376,7 @@ fn system_period_rules(desc: &TableDesc, def: &PeriodDefinition, added: &[Column
         let msg = format!("the period's columns are {} and {}, those added {} and {}", def.start.0, def.end.0, first.name, second.name);
         return refused("SR4e, SR4f", msg);
     }
-    // [SR4g] Of one type: `period_of` judges the columns added.
+    // [SR4g] That they are of one type is judged by `period_of`.
     Ok(())
 }
 

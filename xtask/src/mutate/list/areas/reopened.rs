@@ -1,5 +1,5 @@
 //! The mutations of a database opened again and a session's end (RULES.md
-//! R-TEST-9, D1413, D1415): a following database opens through the
+//! R-TEST-9, D1413, D1415). A following database opens through the
 //! records its group knows committed, which a driver records in its
 //! journal; a session of a service ended is refused as a connection lost;
 //! and a session's end rolls back a transaction an unrecoverable error
@@ -7,7 +7,7 @@
 
 use super::super::{Mutation, Package};
 
-/// Each fix of issue 72's defects, taken back, which its test must then fail.
+/// Each mechanism taken away, which its test must then fail.
 pub const REOPENED: [Mutation; 5] = [
     Mutation {
         name: "follow-no-committed-at-open",

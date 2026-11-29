@@ -1,5 +1,5 @@
 //! \[DESIGN\] Column sketches of the column store's frozen groups (RULES.md
-//! D525, COLUMNSTORE.SKETCH): a table that keeps them of its texts, and one
+//! D525, COLUMNSTORE.SKETCH). A table that keeps them of its texts, and one
 //! that does not, answer as a table of the row store does, of equalities,
 //! ranges, LIKE prefixes, IN and NOT IN of texts of many values, one value
 //! frequent among them, some ending in spaces, nulls among them, and of a
@@ -33,7 +33,7 @@ const QUERIES: [&str; 14] = [
     "SELECT COUNT(*) FROM {t} WHERE C >= 'HTTP://SITE3' AND C < 'http://site4'",
 ];
 
-/// The values of row `k`: K the key, U a web address of many, every fifth
+/// The values of row `k`. K is the key, U a web address of many, every fifth
 /// one address, every 23rd null, every 13th ending in spaces, and C the
 /// same of a collation ignoring case.
 fn row(k: i64) -> String {
@@ -48,7 +48,7 @@ fn row(k: i64) -> String {
     format!("({k}, {u}, {u})")
 }
 
-/// Schema A of `db`: R of the row store, P of the column store keeping
+/// Schema A of `db` holds R of the row store, P of the column store keeping
 /// sketches of U and C and Q not, each of `ROWS` rows; P's and Q's rows
 /// frozen.
 fn tables(db: &Database) -> Session {
@@ -86,7 +86,7 @@ fn alike(s: &Session, when: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D525, COLUMNSTORE.SKETCH: tables of the
+/// Verifies: [DESIGN] RULES.md D525, COLUMNSTORE.SKETCH. Tables of the
 /// column store with sketches and without answer each query as a table of
 /// the row store, frozen, with rows changed, and their groups written
 /// again; the option is shown as set, its groups written again once it is

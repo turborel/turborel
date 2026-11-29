@@ -7,7 +7,7 @@ use turborel::threads::JobPolicy;
 
 use super::{COLUMNS, alike, left};
 
-/// The tables of schema H, each name after `{P}`: DEPT keyed by ID; EMP
+/// The tables of schema H, each name after `{P}`. DEPT is keyed by ID; EMP
 /// referencing it by DEPT, NOT NULL, and by BOSS, nullable; LATE
 /// referencing it by a deferrable constraint; U of a nullable unique key;
 /// DD of a deferrable one.
@@ -22,7 +22,7 @@ const TABLES: [&str; 5] = [
 /// What makes a table of the column store.
 const COLUMN_STORE: &str = " USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 2048)";
 
-/// Fills the tables of `prefix`: EMP's rows each of a department, some
+/// Fills the tables of `prefix`, EMP's rows each of a department, some
 /// of none's boss, and an employee of no department's code.
 fn fill(s: &Session, prefix: &str) {
     let insert = |table: &str, rows: &str| s.run(&format!("INSERT INTO {prefix}{table} VALUES {rows}")).unwrap();
@@ -50,7 +50,7 @@ fn tables() -> (Database, Session) {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; [ISO/IEC 9075-2:2023
-/// §4.25.3.2, §4.25.3.3]; [DESIGN] RULES.md D375: a LEFT or RIGHT join to
+/// §4.25.3.2, §4.25.3.3]; [DESIGN] RULES.md D375. A LEFT or RIGHT join to
 /// a table on a unique key NOT NULL, unread above, and an inner join on a
 /// referential constraint NOT DEFERRABLE of NOT NULL columns to the
 /// referenced table unfiltered and unread, are removed, the rows alike;
@@ -81,7 +81,7 @@ fn joins_on_keys_are_removed() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.2, §4.25.3.2]; [DESIGN] RULES.md
-/// D375: a join is kept on a nullable unique key, a deferrable one, a
+/// D375. A join is kept on a nullable unique key, a deferrable one, a
 /// deferrable or nullable referential constraint, a column of the joined
 /// table read above, a referenced table filtered, a FULL join, and an ON
 /// that can raise, the rows and errors alike with the rule and without.

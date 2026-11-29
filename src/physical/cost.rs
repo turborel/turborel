@@ -1,6 +1,6 @@
-//! The weights of the cost model the planner cannot get from a plugin, and
-//! what it guesses when statistics do not tell, each a setting's (RULES.md
-//! D36).
+//! \[DESIGN\] The weights of the cost model the planner cannot get from a
+//! plugin, and what it guesses when statistics do not tell, each a
+//! setting's (RULES.md D36).
 
 #[cfg(test)]
 mod alone_tests;
@@ -17,20 +17,20 @@ mod warm_tests;
 use crate::error::{Code, Result, fail};
 
 /// \[DESIGN\] The default cost of one level of an index descent, its page
-/// held by the buffer pool: as much as reading six rows in sequence, a
-/// descent of a tree and a probe begun (`bench/kept.rs`, its weights).
+/// held by the buffer pool. It is as much as reading six rows in sequence,
+/// a descent of a tree and a probe begun (`bench/kept.rs`, its weights).
 pub const DEFAULT_INDEX_DESCENT: f64 = 6.0;
 /// \[DESIGN\] The cost of a row a hash join hashes, built into its table
 /// or probing it, in rows of a scan (`bench/kept.rs`, its weights).
 pub(super) const HASH_ROW: f64 = 0.5;
-/// \[DESIGN\] The default cost of one comparison in a sort: a tenth of reading
-/// one row, since it touches no storage.
+/// \[DESIGN\] The default cost of one comparison in a sort, a tenth of
+/// reading one row, since it touches no storage.
 pub const DEFAULT_SORT_COMPARE: f64 = 0.1;
-/// \[DESIGN\] The default fraction an equality keeps when nothing is known:
+/// \[DESIGN\] The default fraction an equality keeps when nothing is known,
 /// one row in a hundred.
 pub const DEFAULT_EQUAL: f64 = 0.01;
 /// \[DESIGN\] The default fraction an order comparison keeps when nothing
-/// is known: a third.
+/// is known, a third.
 pub const DEFAULT_RANGE: f64 = 1.0 / 3.0;
 /// \[DESIGN\] The default fraction of a column's values null when nothing
 /// is known.
@@ -42,30 +42,30 @@ pub const DEFAULT_NULL: f64 = 0.01;
 pub const DEFAULT_REORDER_GAIN: f64 = 0.9;
 /// \[DESIGN\] The default of how many times its estimate an operand's rows
 /// are taken to be at worst, as a hash join and an index nested-loop join
-/// are weighed (`physical/robust.rs`, RULES.md D386): eight, about the
+/// are weighed (`physical/robust.rs`, RULES.md D386). Eight, about the
 /// median error Leis et al., "How Good Are Query Optimizers, Really?",
 /// 2015, §3, measure of the estimates of joins of three relations.
 pub const DEFAULT_ESTIMATE_MARGIN: f64 = 8.0;
-/// The most an estimate's margin may be: past it every estimate would be
+/// The most an estimate's margin may be. Past it every estimate would be
 /// taken as unbounded.
 pub const MOST_ESTIMATE_MARGIN: f64 = 1_000_000.0;
 
-/// \[DESIGN\] The default of the bytes an operator is taken to be granted:
+/// \[DESIGN\] The default of the bytes an operator is taken to be granted,
 /// MEMORY.WORK_BYTES's default (RULES.md D298).
 pub(crate) const DEFAULT_GRANT_BYTES: f64 = 268_435_456.0;
 
 /// Weights the planner cannot get from a plugin. Units are those of the
-/// storage engines: 1.0 is reading one whole row sequentially.
+/// storage engines, where 1.0 is reading one whole row sequentially.
 ///
-/// Invariant: every weight is finite and not negative, and every fraction
-/// from 0 to 1, the gain below 1, the margin at least 1. A NaN or negative weight would make plan
-/// choice meaningless; results would still be right, because every plan
-/// computes the same answer.
+/// Every weight is finite and not negative, every fraction from 0 to 1,
+/// the gain below 1, and the margin at least 1. A NaN or negative weight
+/// would make plan choice meaningless. Results would still be right,
+/// because every plan computes the same answer.
 #[derive(Debug, Clone)]
 pub struct CostModel {
-    /// Cost per level of an index descent; a descent costs this × log2(rows).
+    /// Cost per level of an index descent. A descent costs this × log2(rows).
     pub index_descent: f64,
-    /// Cost per comparison when sorting; a sort of n rows costs this × n × log2(n).
+    /// Cost per comparison when sorting. A sort of n rows costs this × n × log2(n).
     pub sort_compare: f64,
     /// The fraction an equality keeps when the statistics do not tell.
     pub equal_selectivity: f64,
@@ -79,7 +79,7 @@ pub struct CostModel {
     /// estimated, to be taken.
     pub reorder_gain: f64,
     /// How many times its estimate an operand's rows are taken to be at
-    /// worst, as a join's method is chosen; 1 to trust the estimate.
+    /// worst, as a join's method is chosen, 1 to trust the estimate.
     pub estimate_margin: f64,
     /// \[DESIGN\] (RULES.md D651) The bytes an operator would be granted
     /// as the statement is planned (`cost/spill.rs`).
@@ -110,8 +110,8 @@ impl Default for CostModel {
 }
 
 impl CostModel {
-    /// Checks the invariant: every weight finite and not negative, every
-    /// fraction from 0 to 1, the gain below 1, the margin at least 1.
+    /// Checks that every weight is finite and not negative, every fraction
+    /// from 0 to 1, the gain below 1, and the margin at least 1.
     ///
     /// # Errors
     ///
@@ -144,7 +144,7 @@ impl CostModel {
         Ok(())
     }
 
-    /// The cost of sorting `rows` rows of `bytes` bytes each: comparing
+    /// The cost of sorting `rows` rows of `bytes` bytes each, by comparing
     /// them, and writing and merging runs past the grant (RULES.md D651).
     pub fn sort_held(&self, rows: f64, bytes: f64) -> f64 {
         self.sort(rows) + spill::sort_spilled((rows, bytes), self.grant_bytes)

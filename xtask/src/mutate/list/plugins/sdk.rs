@@ -1,5 +1,5 @@
-//! The mutations of the plug-in SDK, `turborel-plugin`
-//! (RULES.md R-TEST-9, D167 to D170): the frames `serve_on` answers, the
+//! The mutations of the plug-in SDK, `turborel-plugin` (RULES.md
+//! R-TEST-9, D167 to D170) cover the frames `serve_on` answers, the
 //! limits HELLO gives, a batch answered row by row, cancellation, the
 //! answer's limit and an error's SQLSTATE.
 

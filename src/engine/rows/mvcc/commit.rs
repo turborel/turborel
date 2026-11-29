@@ -1,6 +1,6 @@
-//! Validation of a transaction in a table (RULES.md D29, D38): the
+//! Validation of a transaction in a table (RULES.md D29, D38). It is the
 //! two-sided check of its reads and writes against those validated before
-//! and after it. Its commit is `stamps.rs`'s. See `mvcc.rs`.
+//! and after it. Its commit is in `stamps.rs`. See `mvcc.rs`.
 
 use std::mem;
 use std::sync::atomic::Ordering;
@@ -17,10 +17,10 @@ use crate::sync::lock_builtin;
 use crate::txn::{Timestamp, TxId};
 
 impl RowTable {
-    /// Two-sided validation of `tx` at `at` (see the module's
-    /// documentation); none of one whose writes keep what every snapshot
-    /// reads (`TableStorage::preserving`), which no other is checked
-    /// against either.
+    /// Two-sided validation of `tx` at `at`, as `mvcc.rs` describes. A
+    /// transaction whose writes keep what every snapshot reads
+    /// (`TableStorage::preserving`) is not validated, and no other is
+    /// checked against it.
     pub(in crate::engine::rows) fn validate_open(&self, tx: TxId, at: Timestamp) -> Result<()> {
         let mut me = {
             let open = self.open_of(tx)?;
@@ -28,9 +28,9 @@ impl RowTable {
             if open.preserving {
                 return Ok(());
             }
-            // RULES.md D448: with no change and no read recorded here it is
-            // ordered against none, so it is not kept, nor the lock every
-            // commit of the table takes taken.
+            // With no change and no read recorded here it is ordered against
+            // none (RULES.md D448). So it is not kept, and the lock every
+            // commit of the table takes is not taken.
             if open.changes.is_empty() && !open.reads.any() {
                 return Ok(());
             }
@@ -46,16 +46,16 @@ impl RowTable {
             Validated { tx, snapshot, at, reads: mem::take(&mut open.reads), writes, wrote_many, images: None }
         };
         let mut validated = lock_builtin(&self.versions.validated);
-        // RULES.md D448: with no reads here nor in any kept, no order is
-        // missed either way. Either order missed needs the other's commit
-        // after this one's snapshot, so only those are walked.
+        // With no reads here nor in any kept, no order is missed either way
+        // (RULES.md D448). A missed order either way needs the other's
+        // commit after this one's snapshot, so only those are walked.
         let others: &mut [Validated] = if me.reads.any() || validated.readers > 0 { validated.after(me.snapshot) } else { &mut [] };
         for other in others.iter_mut().filter(|v| v.tx != tx) {
             // It committed between this one's snapshot and its commit, and
-            // wrote what this one read: this one missed it.
+            // wrote what this one read. So this one missed it.
             let missed_other = me.snapshot < other.at && other.at < at && self.wrote_any(other, (&me.reads, &me.writes))?;
-            // It commits after this one but read before it, what this one
-            // writes: it missed this one.
+            // It commits after this one, but read what this one writes
+            // before this one committed. So it missed this one.
             let missed_me = other.snapshot < at && at < other.at && self.wrote_any(&mut me, (&other.reads, &other.writes))?;
             if missed_other || missed_me {
                 return Err(SqlError::new(
@@ -64,7 +64,7 @@ impl RowTable {
                 ));
             }
         }
-        // [DESIGN] RULES.md D795: written only when it moves back.
+        // Written only when it moves back (RULES.md D795).
         if at < self.versions.validated_due.load(Ordering::SeqCst) {
             self.versions.validated_due.fetch_min(at, Ordering::SeqCst);
         }
@@ -76,15 +76,16 @@ impl RowTable {
     /// changed, read by id or with the whole table, or a condition or
     /// region read matches the row's version before or after its change,
     /// though the reader never saw it (a phantom). Its images are decoded
-    /// only when the columns read do not answer (RULES.md D444, D448): its
-    /// versions are still there, as the reader, open with a snapshot
-    /// before its commit, holds the horizon before it.
+    /// only when the columns read do not answer (RULES.md D444, D448). Its
+    /// versions are still there, because the reader is open with a
+    /// snapshot before its commit and so holds the horizon before it.
     ///
-    /// A row the reader wrote itself, `own`, is no read of `v`'s change
-    /// (RULES.md D455): the reader held it from its write to its commit,
-    /// so `v` changed it before that write, which the write judged. At
-    /// one snapshot it was refused; at READ COMMITTED it was made over
-    /// `v`'s version, as the reader's own end-of-statement checks read it.
+    /// A row the reader wrote itself, in `own`, is no read of `v`'s change
+    /// (RULES.md D455). The reader held the row from its write to its
+    /// commit, so `v` changed it before that write, and the write judged
+    /// that change. At one snapshot the write was refused. At READ
+    /// COMMITTED it was made over `v`'s version, as the reader's own
+    /// end-of-statement checks read it.
     fn wrote_any(&self, v: &mut Validated, (reads, own): (&Reads, &Xxh3Set<RowId>)) -> Result<bool> {
         if v.wrote_many {
             return Ok(reads.any());
@@ -128,10 +129,11 @@ impl RowTable {
     }
 
     /// The rows of the version of row `id` made by transaction `tx`, open
-    /// or committed at `at`, and of the version before it, unless a
-    /// deletion or none: a condition matching either was answered
-    /// differently by the change. Found going back from the newest; one not
-    /// found is an error, which refuses the transaction validated.
+    /// or committed at `at`, and of the version before it, unless either is
+    /// a deletion or absent. A condition matching either was answered
+    /// differently by the change. They are found going back from the
+    /// newest. A version not found is an error, which refuses the
+    /// transaction being validated.
     fn changed_by(&self, id: RowId, (tx, at): (TxId, Timestamp)) -> Result<[Option<Row>; 2]> {
         let Some(newest) = self.tree.get(&key(id))? else { return Ok([None, None]) };
         let mut bytes = Held::from(newest);
@@ -166,10 +168,10 @@ impl RowTable {
 
 /// \[DESIGN\] The transactions validated in a table that one could still
 /// be ordered against, in the order of their commits, and how many of them
-/// read anything: while none did, one that read nothing is checked against
-/// none (RULES.md D448). Kept in that order, a validation walks only those
-/// committed after its snapshot, and a collection drops those at or before
-/// its horizon from the front, however many a lagging horizon keeps.
+/// read anything. While none did, one that read nothing is checked against
+/// none (RULES.md D448). In commit order a validation walks only those
+/// committed after its snapshot. A collection drops those at or before its
+/// horizon from the front, however many a lagging horizon keeps.
 #[derive(Default)]
 pub(super) struct Certified {
     entries: Vec<Validated>,
@@ -177,8 +179,8 @@ pub(super) struct Certified {
 }
 
 impl Certified {
-    /// Adds `v` in its commit's place: after every one kept committed
-    /// before it, which a validation out of commit order may follow.
+    /// Adds `v` in its commit's place, after every one kept that committed
+    /// at or before it. Validations may come out of commit order.
     pub(super) fn push(&mut self, v: Validated) {
         self.readers = self.readers.saturating_add(usize::from(v.reads.any()));
         let place = self.entries.partition_point(|kept| kept.at <= v.at);
@@ -197,8 +199,8 @@ impl Certified {
         self.readers = self.entries.iter().filter(|v| v.reads.any()).count();
     }
 
-    /// Drops those committed at or before `horizon`: no transaction open
-    /// or to come has a snapshot before them.
+    /// Drops those committed at or before `horizon`. No transaction open or
+    /// to come has a snapshot before them.
     pub(super) fn drop_through(&mut self, horizon: Timestamp) {
         let upto = self.entries.partition_point(|kept| kept.at <= horizon);
         let dropped = self.entries.drain(..upto).filter(|v| v.reads.any()).count();

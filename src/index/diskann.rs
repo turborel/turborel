@@ -1,8 +1,8 @@
-//! \[EXTENSION\] The DiskANN index method, "diskann": an approximate
+//! \[EXTENSION\] The DiskANN index method, "diskann". It is an approximate
 //! nearest-neighbour index of one fixed-dimension vector column, over the
 //! engine in `engine/diskann.rs` [DiskANN, NeurIPS 2019], the vector
 //! design document's DISK NEIGHBOR GRAPH (§10.1, §10.2). Its options are
-//! in `options.rs`; what it shares with the other vector methods, in
+//! in `options.rs`. What it shares with the other vector methods is in
 //! `vector.rs`.
 //!
 //! Its graph's nodes are in the pages of the method's file, its codes and
@@ -10,10 +10,10 @@
 //! A checkpoint writes each index's meta page, then syncs the file, so a
 //! reopened index is as the checkpoint left it, and recovery mends it as
 //! any index (D25). A bulk build (`Index::load`) runs Vamana's two passes
-//! [§2.3], or the merged build past its memory [§3.1]; an index filled
+//! [§2.3], or the merged build past its memory [§3.1]. An index filled
 //! row by row, as CREATE INDEX does while writers go on, grows by
-//! FreshDiskANN's inserts, its codes trained and its hot-node cache made
-//! again by maintenance.
+//! FreshDiskANN's inserts. Maintenance then trains its codes and makes its
+//! hot-node cache again.
 
 pub mod options;
 
@@ -23,15 +23,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use self::options::{Options, options_of};
 use super::vector::{
-    Ask, Column, Engine, Held, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer, located,
-    plain, serves,
+    Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
+    located, plain, serves,
 };
 use super::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
-use crate::engine::diskann::{DiskAnn, Layout, Plugins, Search};
+use crate::engine::diskann::{DiskAnn, Layout, MOST_ROUNDS, Plugins, Search};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -41,16 +41,12 @@ use crate::vector::quantizer::Quantizers;
 
 /// The name of `DiskAnnMethod`.
 pub const DISKANN_METHOD: &str = "diskann";
-/// \[DESIGN\] The most times an in-filtered search doubles its list while
-/// its filter leaves fewer rows than asked, as the engine's own filter.
-const MOST_ROUNDS: u32 = 16;
 /// \[DESIGN\] Dimensions a byte of the built-in PQ's code stands for when
 /// PQ_BYTES is 0, two. The PQ's own default of four leaves a 64-dimension
-/// vector 16 bytes, too coarse to guide a search to the true nearest of a
-/// cluster, whose distances differ little; at two the guided search
-/// reaches 0.99 recall@10 at a list of 80, the codes still an eighth of
-/// FLOAT32 vectors [DiskANN, NeurIPS 2019 §3.1, the compression a choice
-/// of memory].
+/// vector 16 bytes. That is too coarse to guide a search to the true
+/// nearest of a cluster, whose distances differ little. At two the codes
+/// are still an eighth of FLOAT32 vectors [DiskANN, NeurIPS 2019 §3.1, the
+/// compression a choice of memory].
 const DIMS_PER_CODE_BYTE: u32 = 2;
 
 /// \[EXTENSION\] The DiskANN index method, in one pager file.
@@ -67,9 +63,9 @@ impl DiskAnnMethod {
     /// Creates its budgeted memory file lazily, when the first index is
     /// made. A database attaches its memory budget before using it. Its
     /// pool is a database's default pool, not the 2 MiB of other methods
-    /// in memory, as a node is read from its page at every hop, and a
-    /// pool smaller than the graph misses on most hops, each miss a
-    /// checksum of the page.
+    /// in memory. A node is read from its page at every hop, and a pool
+    /// smaller than the graph misses on most hops, each miss a checksum of
+    /// the page.
     pub fn in_memory() -> DiskAnnMethod {
         DiskAnnMethod { place: Place::sharing(MemoryPages::new(crate::db::POOL_BYTES)) }
     }
@@ -78,13 +74,13 @@ impl DiskAnnMethod {
         DiskAnnMethod { place: Place::sharing(memory) }
     }
 
-    /// Ordering by the metrics `metrics` gives: the database's.
+    /// Ordering by the metrics `metrics` gives, the database's.
     #[must_use]
     pub fn with_metrics(self, metrics: Metrics) -> DiskAnnMethod {
         DiskAnnMethod { place: self.place.with_metrics(metrics) }
     }
 
-    /// Compressing by the quantizers `quantizers` gives: the database's.
+    /// Compressing by the quantizers `quantizers` gives, the database's.
     #[must_use]
     pub fn with_quantizers(self, quantizers: Quantizers) -> DiskAnnMethod {
         DiskAnnMethod { place: self.place.with_quantizers(quantizers) }
@@ -92,12 +88,11 @@ impl DiskAnnMethod {
 
     /// The plug-ins of an index of `column` with options `o`, and the
     /// names of the metric it orders by and of the one it measures by.
-    fn plugins(&self, o: &Options, column: Column) -> Result<(Plugins, (String, String))> {
+    fn plugins(&self, o: &Options, column: Column) -> Result<(Plugins, Measured)> {
         let m = self.place.metric((&o.metric, true, o.shared.normalized), column)?;
-        let metric = m.metric;
-        let quantizer = self.place.quantizer(&o.quantizer)?.map(|q| disk_quantizer(q, Arc::clone(&metric), code_bytes(o, column)));
-        let plugins = Plugins { metric: disk_metric(&metric, column), quantizer };
-        Ok((plugins, m.names))
+        let quantizer = self.place.quantizer(&o.quantizer)?.map(|q| disk_quantizer(q, Arc::clone(&m.metric), code_bytes(o, column)));
+        let plugins = Plugins { metric: disk_metric(&m.metric, column), quantizer };
+        Ok((plugins, m))
     }
 
     /// An index of `columns` as `desc` describes, made anew or, of a
@@ -119,7 +114,7 @@ impl DiskAnnMethod {
         }
         let held = Held::new(DiskEngine { ann, rerank: AtomicBool::new(o.rerank) });
         self.place.keep(&held);
-        Ok(Box::new(VectorIndex::new(held, column, (&metric.0, &metric.1), o.shared)))
+        Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
 }
 
@@ -141,7 +136,7 @@ impl IndexMethod for DiskAnnMethod {
         self.place.attach(host);
         Ok(())
     }
-    /// No comparison: vectors have no order (R3.11).
+    /// No comparison, because vectors have no order (R3.11).
     fn supports(&self, _op: CompOp) -> bool {
         false
     }
@@ -165,9 +160,10 @@ impl IndexMethod for DiskAnnMethod {
     }
 }
 
-/// The bytes of a code of an index of `column` with options `o`, PQ_BYTES,
-/// or, if 0 and the quantizer is the built-in PQ, a byte for each
-/// `DIMS_PER_CODE_BYTE` dimensions; else 0, the quantizer's default.
+/// The bytes of a code of an index of `column` with options `o`. They are
+/// PQ_BYTES if set. If it is 0 and the quantizer is the built-in PQ, they
+/// are a byte for each `DIMS_PER_CODE_BYTE` dimensions. Otherwise they are
+/// 0, the quantizer's default.
 fn code_bytes(o: &Options, column: Column) -> usize {
     if o.shared.code_bytes != 0 || o.quantizer != options::PQ {
         return o.shared.code_bytes;
@@ -184,7 +180,7 @@ pub(crate) struct DiskEngine {
 impl DiskEngine {
     /// The rows `filter` admits of a search widened until it finds
     /// `ask.wanted` of them, its list doubled each time, as the engine's
-    /// own filter does; each row asked of once. The engine's filter must
+    /// own filter does. Each row is asked of once. The engine's filter must
     /// be `Sync`, which a filter reading the table is not, so it is asked
     /// here, after each search, with no lock held.
     fn filtered(&self, query: &[f32], (ask, list): (&Ask, usize), filter: &mut dyn FnMut(u64) -> bool) -> Result<Vec<(f32, u64)>> {
@@ -249,7 +245,8 @@ impl Engine for DiskEngine {
             return self.filtered(query, (ask, list), filter);
         }
         // RERANK ON gives the executor the whole list to order again by
-        // the SQL distance; OFF the rows asked alone, in the index's order.
+        // the SQL distance. OFF gives the rows asked alone, in the index's
+        // order.
         let results = if self.rerank.load(Ordering::Relaxed) { list.max(ask.wanted) } else { ask.wanted };
         let s = Search {
             results,
@@ -303,8 +300,8 @@ mod tests {
     /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.1] With PQ_BYTES 0
     /// the built-in PQ's codes of a 64-dimension column are 32 bytes, half
     /// the dimensions, not the PQ's own default of 16, too coarse to guide
-    /// a search on dense clusters; PQ_BYTES set is taken as set; another
-    /// quantizer keeps its own default (0); and the option says so.
+    /// a search on dense clusters. PQ_BYTES set is taken as set. Another
+    /// quantizer keeps its own default (0). The option's help says so.
     #[test]
     fn diskann_codes_default_to_half_the_dimensions() {
         let column = Column { dims: 64, element: Element::Float32 };
@@ -322,8 +319,8 @@ mod tests {
     /// Verifies: [DESIGN] A DiskANN method in memory pools its pages in a
     /// database's default pool, not the 2 MiB of the other methods in
     /// memory. Its searches read a node's page at every hop, and a pool
-    /// smaller than the graph missed on most of them, each miss a
-    /// checksum of the page (a 20000-node build took 80 s, not 17).
+    /// smaller than the graph would miss on most of them, each miss a
+    /// checksum of the page.
     #[test]
     fn diskann_in_memory_pools_as_a_database() {
         let (pool, _) = DiskAnnMethod::in_memory().place.files().unwrap();

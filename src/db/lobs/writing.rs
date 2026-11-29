@@ -1,12 +1,12 @@
 //! A large object a client makes a piece at a time through its locator
-//! (RULES.md D79): its octets kept a chunk at a time among the database's
-//! temporary large objects as they come, so a value much larger than
-//! memory is made in little more than a chunk; and the values a client
-//! sends by their locators, found.
+//! (RULES.md D79). Its octets are kept a chunk at a time among the
+//! database's temporary large objects as they come, so a value much larger
+//! than memory is made in little more than a chunk. This module also finds
+//! the values a client sends by their locators.
 
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::Value;
-use crate::value::lob::{CHUNK_OCTETS, Lob, LobKind, MAX_LOB_LENGTH, Part, TempLobs, TempWriter};
+use crate::value::lob::{CHUNK_OCTETS, Lob, LobKind, MAX_LOB_LENGTH, Part, TempLobs, TempWriter, count_chars};
 
 /// A large object being made.
 pub(super) struct Appender {
@@ -25,8 +25,8 @@ pub(super) struct Appender {
     refused: Option<SqlError>,
 }
 
-/// [ISO/IEC 9075-2:2023 §4.2.1] SQLSTATE 22021: a character large
-/// object's octets are not UTF-8, the form of its character set.
+/// [ISO/IEC 9075-2:2023 §4.2.1] SQLSTATE 22021, raised when a character
+/// large object's octets are not UTF-8, the form of its character set.
 fn not_utf8() -> SqlError {
     SqlError::new(Code::Data, "[ISO/IEC 9075-2:2023 §4.2.1] a character large object's octets are not UTF-8")
         .with_state(SqlState::CHARACTER_NOT_IN_REPERTOIRE)
@@ -41,8 +41,9 @@ fn characters(bytes: &[u8]) -> Result<usize> {
     std::str::from_utf8(bytes).map(|s| s.chars().count()).map_err(|_| not_utf8())
 }
 
-/// How many octets of `bytes` from `from` are UTF-8, a character cut at
-/// their end, whose octets may come in the next Append, passed over.
+/// How many octets of `bytes` are UTF-8, checked from `from`. A character
+/// cut at their end, whose octets may come in the next Append, is passed
+/// over.
 ///
 /// # Errors
 ///
@@ -72,9 +73,9 @@ impl Appender {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 22001 past the longest large object; 22021 if a character
-    /// one is not UTF-8; an Append's before, if one was refused; writing a
-    /// chunk's.
+    /// SQLSTATE 22001 past the longest large object. SQLSTATE 22021 if a
+    /// character one is not UTF-8. The error of an earlier Append, if one
+    /// was refused. Those of writing a chunk.
     pub(super) fn append(&mut self, bytes: &[u8], temp: &dyn TempLobs) -> Result<()> {
         if let Some(e) = &self.refused {
             return Err(e.clone());
@@ -110,7 +111,9 @@ impl Appender {
             };
             let chunk: Vec<u8> = self.pending.drain(..cut).collect();
             self.valid = self.valid.saturating_sub(cut);
-            let chars = if self.kind == LobKind::Character { characters(&chunk)? } else { chunk.len() };
+            // The chunk was checked as UTF-8 as it came, so its characters
+            // are counted without checking it again.
+            let chars = if self.kind == LobKind::Character { count_chars(&chunk) } else { u64::try_from(chunk.len()).unwrap_or(u64::MAX) };
             let chars = u32::try_from(chars).map_err(|_| SqlError::new(Code::Api, "[DESIGN] a chunk of more than a chunk's characters"))?;
             let writer = match self.writer.as_mut() {
                 Some(w) => w,
@@ -121,12 +124,14 @@ impl Appender {
         Ok(())
     }
 
-    /// The large object made, the chunks written then what came after.
+    /// The large object made, of the chunks written and then what came
+    /// after.
     ///
     /// # Errors
     ///
-    /// An Append's, if one was refused; SQLSTATE 22021 if a character
-    /// large object ends within a character; ending the chunks' writing's.
+    /// The error of an Append, if one was refused. SQLSTATE 22021 if a
+    /// character large object ends within a character. Those of ending the
+    /// chunks' writing.
     pub(super) fn finish(&mut self) -> Result<Lob> {
         if let Some(e) = &self.refused {
             return Err(e.clone());
@@ -146,8 +151,8 @@ impl Appender {
     }
 }
 
-/// `v`, each large object in it held by a locator the value `located`
-/// finds of it, in arrays and rows too.
+/// `v`, with each large object in it held by a locator made the value
+/// `located` finds of it, in arrays and rows too.
 ///
 /// # Errors
 ///

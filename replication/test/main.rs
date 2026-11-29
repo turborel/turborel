@@ -21,6 +21,7 @@ mod common;
 mod contract;
 mod databases;
 mod driver;
+mod engines;
 mod frames;
 mod lease;
 mod liveness;

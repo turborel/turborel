@@ -1,9 +1,9 @@
-//! The contract of a backup target (RULES.md D166, `backup/target.rs`),
+//! The contract of a backup target (RULES.md D166, `src/backup/target.rs`),
 //! checked for every built-in one. An object exists once its upload is
-//! finished, and never before, is never replaced, is read in ranges, is
-//! listed by prefix, sorted, without uploads, and is removed, or not
-//! there, and names are checked. A database opens targets by their locations'
-//! schemes, a provider registered among them.
+//! finished, and never before. It is never replaced, is read in ranges,
+//! is listed by prefix, sorted, without uploads, and is removed, or not
+//! there. Names are checked. A database opens targets by their
+//! locations' schemes, a provider registered among them.
 
 use std::sync::Arc;
 
@@ -48,7 +48,7 @@ fn keeps_the_contract(target: &dyn BackupTarget) {
     assert_eq!(target.finish(9_999).unwrap_err().code, Code::Api);
 }
 
-/// Verifies: [EXTENSION] RULES.md D166: the built-in directory target keeps
+/// Verifies: [EXTENSION] RULES.md D166. The built-in directory target keeps
 /// the contract, and holds no upload's file once it is finished or
 /// abandoned.
 #[test]
@@ -71,7 +71,7 @@ fn walk(dir: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D166: the built-in memory target keeps the
+/// Verifies: [EXTENSION] RULES.md D166. The built-in memory target keeps the
 /// contract.
 #[test]
 fn a_memory_target_keeps_the_contract() {
@@ -90,7 +90,7 @@ impl TargetProvider for Provider {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D166: a database opens a location of no
+/// Verifies: [EXTENSION] RULES.md D166. A database opens a location of no
 /// scheme, or of `dir:`, as a directory; `memory:` as one store for the
 /// database's life; a registered provider's scheme through it; and refuses
 /// a scheme no provider has, or an empty location.

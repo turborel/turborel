@@ -1,6 +1,6 @@
 //! An application-time period added by ALTER TABLE [ISO/IEC 9075-2:2023
-//! §11.27] or dropped [§11.28]: its descriptor, and its period constraint
-//! added, the table's rows checked by it, or dropped.
+//! §11.27] or dropped [§11.28]. Its descriptor is added or dropped, and its
+//! period constraint with it. An added constraint checks the table's rows.
 
 use std::sync::Arc;
 
@@ -17,10 +17,11 @@ use crate::txn::Txn;
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.27] Adds the application-time period `def`
-    /// to base table `qn`, its names of schema `names`: its period
-    /// constraint, CHECK (start < end), added as ALTER TABLE ADD CONSTRAINT
-    /// adds one, so the table's rows are judged by it \[GR2b\], then the
-    /// period's descriptor \[GR2c\]. Of `made` and `tx` as `add_constraint`.
+    /// to base table `qn`, its names of schema `names`. Its period
+    /// constraint, CHECK (start < end), is added as ALTER TABLE ADD CONSTRAINT
+    /// adds one, so the table's rows are judged by it \[GR2b\]. Then the
+    /// period's descriptor is added \[GR2c\]. `made` and `tx` are as for
+    /// `add_constraint`.
     ///
     /// # Errors
     ///
@@ -66,19 +67,20 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.28] Drops the period `name` of base table
-    /// `qn` as `behavior` says: its descriptor \[GR2b\]; what references
-    /// it, a view, a table or domain constraint, an assertion, a routine
-    /// or a trigger that bound before and binds no more, refusing it under
-    /// RESTRICT \[SR2d, SR3d\] and dropped under CASCADE \[GR1d, GR2f\]; then its
-    /// period constraint, as ALTER TABLE DROP CONSTRAINT CASCADE drops it
-    /// \[GR2c\]. What it took away.
+    /// `qn` as `behavior` says, the application-time period or SYSTEM_TIME.
+    /// Its descriptor goes first \[GR2b\]. What references it, a view, a
+    /// table or domain constraint, an assertion, a routine or a trigger that
+    /// bound before and binds no more, refuses the drop under RESTRICT
+    /// \[SR2d, SR3d\] and is dropped under CASCADE \[GR1d, GR2f\]. Then its
+    /// period constraint is dropped as ALTER TABLE DROP CONSTRAINT CASCADE
+    /// drops it \[GR2c\]. Returns what it took away.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the table has no such period [SR2b, SR3a], or, under
-    /// RESTRICT, something references it [SR3d i to vi]; or a generation
-    /// expression does, whatever the behavior [SR3d vii] (CONFORMANCE.md,
-    /// Readings of ambiguous text).
+    /// RESTRICT, something references it [SR2d i to vi, SR3d i to vi]. Also
+    /// if a generation expression does, whatever the behavior [SR2d vii,
+    /// SR3d vii] (CONFORMANCE.md, Readings of ambiguous text).
     pub(in crate::db) fn drop_period(&mut self, qn: &QualifiedName, name: &PeriodName, behavior: DropBehavior) -> Result<Dropped> {
         let table = self.base_table(qn)?;
         let Some(at) = table.periods.iter().position(|p| p.name == name.name()) else {
@@ -89,13 +91,14 @@ impl State {
         let mut desc = self.base_table(qn)?;
         let before = self.clone();
         let removed = desc.periods.remove(at);
-        // [SR3d vii] GR2f drops no generated column, so none may reference
-        // it under CASCADE either.
+        // [SR2d vii, SR3d vii] GR1d and GR2f drop no generated column, so
+        // none may reference it under CASCADE either.
+        let generated = if *name == PeriodName::SystemTime { "SR2d vii" } else { "SR3d vii" };
         for (k, c) in desc.columns.iter().enumerate() {
             let Some(g) = c.generation() else { continue };
             if bind_generation(self, &desc, (k, g)).is_err() {
                 return Err(rule(format!(
-                    "[ISO/IEC 9075-2:2023 §11.28 SR3d vii] the generation expression of column {} of {qn} references period {}",
+                    "[ISO/IEC 9075-2:2023 §11.28 {generated}] the generation expression of column {} of {qn} references period {}",
                     c.name, removed.name
                 )));
             }
@@ -117,9 +120,10 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.28 SR3d ii, GR2f iii] The constraints whose
     /// search conditions reference the period at `at` of `desc`, base table
-    /// `qn`: its unique constraints WITHOUT OVERLAPS of it, and the foreign
-    /// keys of a period that is it, of `qn` or referencing it; dropped as
-    /// ALTER TABLE DROP CONSTRAINT CASCADE drops them under CASCADE.
+    /// `qn`. These are its unique constraints WITHOUT OVERLAPS of it, and the
+    /// foreign keys of a period that is it, of `qn` or referencing it. Under
+    /// CASCADE they are dropped as ALTER TABLE DROP CONSTRAINT CASCADE drops
+    /// them.
     ///
     /// # Errors
     ///

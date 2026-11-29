@@ -1,10 +1,10 @@
 //! Mutations of hybrid search and of the inverted index's approximate
-//! search (RULES.md R-TEST-9, D94, D99, D100, D85): the sparse candidates'
-//! distances, radius and metric, the hybrid index's two parts, the
-//! planner's position of a column in its key, RANK's index, CONTAINS of
-//! the text part, a sparse radius in WHERE, HYBRID_SEARCH's fusion,
-//! dynamic parameters and best chunk, and an index embedding its text by
-//! a MODEL, and its QUERY_TEXT.
+//! search (RULES.md R-TEST-9, D94, D99, D100, D85) cover the sparse
+//! candidates' distances, radius and metric, the hybrid index's two parts,
+//! the planner's position of a column in its key, RANK's index, CONTAINS
+//! of the text part, a sparse radius in WHERE, HYBRID_SEARCH's fusion,
+//! dynamic parameters and best chunk, and an index embedding its text by a
+//! MODEL, and its QUERY_TEXT.
 
 use super::{Mutation, Package};
 
@@ -246,8 +246,8 @@ pub const VECTOR_HYBRID: [Mutation; 30] = [
         package: Package::Core,
         breaks: "a database opening drops the READY indexes of a MODEL, not those left half made",
         file: "src/db/index_statements/hybrid_settled.rs",
-        original: "is_some_and(|state| state != STATES[0])",
-        replacement: "is_some_and(|state| state == STATES[0])",
+        original: "is_some_and(|state| state != READY)",
+        replacement: "is_some_and(|state| state == READY)",
         integration: &["vector_hybrid::crash::a_crash_between_the_steps_leaves_no_half_index_11_1"],
         unit: &[],
     },

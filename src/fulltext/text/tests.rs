@@ -1,5 +1,5 @@
-//! Unit tests of the tokenizer: words, sentences, paragraphs, places,
-//! normalization, stop words and streaming.
+//! Unit tests of the tokenizer. They cover words, sentences, paragraphs,
+//! places, normalization, stop words and streaming.
 
 mod english;
 mod languages;
@@ -68,8 +68,8 @@ fn connector_joins_two_runs() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §4.1] an apostrophe joins two letters
-/// and nothing else: MC/DC of the letter before (`5'a`) and the letter
-/// after (`a'5`), and the right quote U+2019 written as U+0027.
+/// and nothing else. The cases are MC/DC of the letter before (`5'a`) and
+/// the letter after (`a'5`), and the right quote U+2019 written as U+0027.
 #[test]
 fn apostrophe_joins_two_letters() {
     assert_eq!(words("don't rock'n'roll"), ["don't", "rock'n'roll"]);
@@ -102,7 +102,7 @@ fn offsets_and_lengths_count_characters() {
     assert_eq!(found[1].word, "resume");
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §5.1.5 DR7-DR9] ordinals count every
+/// Verifies: [ISO/IEC 13249-2:2002 §5.1.5 Description 7-9] ordinals count every
 /// word from 1, stop words too.
 #[test]
 fn ordinals_count_stop_words() {
@@ -344,7 +344,7 @@ fn stop_words_contain() {
     assert!(!words.contains(Language::English, "the"));
 }
 
-/// Verifies: [ISO/IEC 13249-2:2002 §4.4.2, §5.1.5 DR7] tokens are marked
+/// Verifies: [ISO/IEC 13249-2:2002 §4.4.2, §5.1.5 Description 7] tokens are marked
 /// by the stop words given, ordinals unchanged; `tokenize` is the
 /// language's list.
 #[test]

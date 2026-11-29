@@ -1,5 +1,6 @@
-//! Mutations of topology-geometry (RULES.md R-TEST-9): its engine and its
-//! routines through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11].
+//! Mutations of topology-geometry (RULES.md R-TEST-9) cover its engine
+//! and its routines through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
+//! §11].
 
 use super::{Mutation, Package};
 
@@ -19,7 +20,7 @@ pub const SPATIAL_TOPOLOGY: [Mutation; 16] = [
     Mutation {
         name: "topology-split-sides",
         package: Package::Core,
-        breaks: "a face split takes its first ring as the bounded side whichever way it turns",
+        breaks: "a face split takes its right ring as the bounded side whichever way it turns",
         file: "src/spatial/topology/insert.rs",
         original: "let (inner, outer) = if !left.bounds && right.bounds { (right, left) } else { (left, right) };",
         replacement: "let (inner, outer) = (right, left);",
@@ -91,8 +92,8 @@ pub const SPATIAL_TOPOLOGY: [Mutation; 16] = [
         package: Package::Core,
         breaks: "noding leaves two segments that cross inside both uncut",
         file: "src/spatial/topology/noding.rs",
-        original: "if opposite(orient(a0, a1, b0), orient(a0, a1, b1)) && opposite(orient(b0, b1, a0), orient(b0, b1, a1)) {",
-        replacement: "if opposite(orient(a0, a1, b0), orient(a0, a1, b1)) && opposite(orient(b0, b1, a0), orient(b0, b1, a0)) {",
+        original: "if proper(orient(a0, a1, b0), orient(a0, a1, b1)) && proper(orient(b0, b1, a0), orient(b0, b1, a1)) {",
+        replacement: "if proper(orient(a0, a1, b0), orient(a0, a1, b1)) && proper(orient(b0, b1, a0), orient(b0, b1, a0)) {",
         integration: &["spatial_topology::create_from_a_collection"],
         unit: &["spatial::topology::tests::build::create_from_a_collection"],
     },

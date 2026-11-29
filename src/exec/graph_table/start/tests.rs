@@ -22,11 +22,11 @@ fn spelled(shape: &PatternShape) -> String {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D151: a pattern reversed is its parts in
-/// the reverse order, within a quantifier and a group too, each edge
-/// pattern's orientation reversed, an undirected one kept; its first and
-/// last vertex tests are its ends, and its first edge from either end is
-/// found, its orientation as walked from there.
+/// Verifies: [DESIGN] RULES.md D151. A pattern reversed is its parts in
+/// the reverse order, within a quantifier and a group too, with each edge
+/// pattern's orientation reversed and an undirected one kept. Its first
+/// and last vertex tests are its ends. Its first edge from either end is
+/// found, with its orientation as walked from there.
 #[test]
 fn a_pattern_is_reversed() {
     let inner = PatternShape::Concat(vec![PatternShape::Edge(test(1), Orientation::RIGHT), PatternShape::Vertex(test(2))]);
@@ -46,10 +46,10 @@ fn a_pattern_is_reversed() {
     assert_eq!(first_edge(&pattern, true).map(|(t, o)| (t.shape, o)), Some((4, Orientation::RIGHT)));
 }
 
-/// Verifies: [DESIGN] RULES.md D151: a path found from the end is given
-/// as the pattern written finds it: its elements, their variables and the
-/// branches at each vertex in the reverse order; one found from the
-/// first vertex is given as found.
+/// Verifies: [DESIGN] RULES.md D151. A path found from the end is given
+/// as the pattern written finds it, with its elements, their variables
+/// and the branches at each vertex in the reverse order. One found from
+/// the first vertex is given as found.
 #[test]
 fn a_path_is_reversed_back() {
     let e = |row: u64| ElementId::new(0, row);

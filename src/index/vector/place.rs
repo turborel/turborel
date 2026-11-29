@@ -1,9 +1,10 @@
-//! \[EXTENSION\] Where a vector index method keeps its indexes: the
-//! registered file of the database's buffer pool, or a budgeted file in
-//! memory, as the R-tree's (RULES.md D72); the memory budget its engines
-//! reserve of (D38); the metrics and quantizers its options name, the
-//! database's; and the indexes it made, for its checkpoint to write
-//! what each keeps in memory before the file is synced.
+//! \[EXTENSION\] Where a vector index method keeps its indexes. They are
+//! in the registered file of the database's buffer pool, or a budgeted
+//! file in memory, as the R-tree's are (RULES.md D72). The place also
+//! holds the memory budget its engines reserve of (D38), the database's
+//! metrics and quantizers its options name, and the indexes it made, for
+//! its checkpoint to write what each keeps in memory before the file is
+//! synced.
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -16,6 +17,7 @@ use crate::disk::io::Durability;
 use crate::engine::hnsw;
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
+use crate::index::counted::Files;
 use crate::memory::{Host, MemoryBudget};
 use crate::sync::lock_builtin;
 use crate::vector::metric::{Metrics, VectorMetric, built_in_metrics, metric_named};
@@ -48,8 +50,7 @@ pub(crate) const NO_QUANTIZER: &str = "NONE";
 
 /// A vector index method's place.
 pub(crate) struct Place<E: Engine> {
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    memory: Arc<MemoryPages>,
+    files: Files,
     metrics: Metrics,
     quantizers: Quantizers,
     made: Mutex<Vec<Weak<Held<E>>>>,
@@ -58,7 +59,7 @@ pub(crate) struct Place<E: Engine> {
 impl<E: Engine> Place<E> {
     /// In the registered file of `pool`.
     pub(crate) fn new(pool: Arc<BufferPool>, file: FileId) -> Place<E> {
-        Self::with(Some((pool, file)), MemoryPages::new(0))
+        Self::with(Files::new(pool, file))
     }
 
     /// In a budgeted file in memory, made when the first index is.
@@ -68,17 +69,11 @@ impl<E: Engine> Place<E> {
 
     /// In the file in memory the database's built-in methods share.
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> Place<E> {
-        Self::with(None, memory)
+        Self::with(Files::sharing(memory))
     }
 
-    fn with(files: Option<(Arc<BufferPool>, FileId)>, memory: Arc<MemoryPages>) -> Place<E> {
-        Place {
-            files: Mutex::new(files),
-            memory,
-            metrics: built_in_metrics(),
-            quantizers: built_in_quantizers(),
-            made: Mutex::new(Vec::new()),
-        }
+    fn with(files: Files) -> Place<E> {
+        Place { files, metrics: built_in_metrics(), quantizers: built_in_quantizers(), made: Mutex::new(Vec::new()) }
     }
 
     /// Of the metrics `metrics` gives.
@@ -93,7 +88,7 @@ impl<E: Engine> Place<E> {
 
     /// Takes the database's memory budget.
     pub(crate) fn attach(&self, host: &Host) {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
     }
 
     /// The pool and file its indexes' pages are in.
@@ -102,30 +97,24 @@ impl<E: Engine> Place<E> {
     ///
     /// SQLCODE -918 if the file in memory cannot be made.
     pub(crate) fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
+        self.files.get()
     }
 
     /// The memory budget its engines reserve of.
     pub(crate) fn budget(&self) -> Arc<MemoryBudget> {
-        self.memory.budget()
+        self.files.budget()
     }
 
     /// The metric an index of `column` ordered by the metric named `name`
-    /// measures by, if it may order by it: one measuring the column's
-    /// format; of a column declared `normalized`, the metric it orders as
-    /// there (`MetricProperties::normalized_as`, `options.rs`); and of a
-    /// graph index (`graph`), SYMMETRIC and NON_NEGATIVE (the vector design
-    /// document R8.2).
+    /// measures by, if it may order by it. The metric measures the
+    /// column's format. Of a column declared `normalized` it is the metric
+    /// it orders as there (`MetricProperties::normalized_as`, `options.rs`).
+    /// Of a graph index (`graph`) it is SYMMETRIC and NON_NEGATIVE (the
+    /// vector design document R8.2).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a metric the database does not know; -900 for
+    /// SQLCODE -103 for a metric the database does not know, and -900 for
     /// one the index may not take.
     pub(crate) fn metric(&self, (name, graph, normalized): (&str, bool, bool), column: Column) -> Result<Measured> {
         let declared = metric_named(&self.metrics, name)
@@ -145,8 +134,8 @@ impl<E: Engine> Place<E> {
         Ok(Measured { names: (declared.name().to_owned(), metric.name().to_owned()), metric })
     }
 
-    /// The name of the metric named `name`, as the metric gives it: an
-    /// alias's metric's, if the database knows one.
+    /// The name of the metric named `name`, as the metric gives it, so an
+    /// alias gives its metric's, if the database knows one.
     pub(crate) fn metric_name(&self, name: &str) -> Option<String> {
         metric_named(&self.metrics, name).map(|m| m.name().to_owned())
     }
@@ -166,17 +155,17 @@ impl<E: Engine> Place<E> {
     }
 
     /// HNSW's or IVF's metric and quantizer of an index of `column` as
-    /// `o` names them, with codes of its code bytes; of a graph index
-    /// (`graph`), the metric as `metric` requires.
+    /// `o` names them, with codes of its code bytes. Of a graph index
+    /// (`graph`) the metric is as `metric` requires.
     ///
     /// # Errors
     ///
     /// As `metric` and `quantizer`.
-    pub(crate) fn codec_plugins(&self, o: &Named<'_>, column: Column, graph: bool) -> Result<(CodecPlugins, (String, String))> {
+    pub(crate) fn codec_plugins(&self, o: &Named<'_>, column: Column, graph: bool) -> Result<(CodecPlugins, Measured)> {
         let m = self.metric((o.metric, graph, o.shared.normalized), column)?;
         let measure = hnsw::Metric::new(m.metric.name(), super::distance(&m.metric, column)).with_norms(super::normed(&m.metric));
         let quantizer = self.quantizer(o.quantizer)?.map(|q| super::codec_quantizer(q, o.shared.code_bytes));
-        Ok(((measure, quantizer), m.names))
+        Ok(((measure, quantizer), m))
     }
 
     /// Keeps `held`, made or opened, for checkpoints.
@@ -190,17 +179,16 @@ impl<E: Engine> Place<E> {
     ///
     /// # Errors
     ///
-    /// An engine's; the buffer pool's.
+    /// An engine's, and the buffer pool's.
     pub(crate) fn checkpoint(&self) -> Result<()> {
-        // Taken out of the lock first: flushing writes pages, and holds no
-        // lock of the method's meanwhile (R-ERR-4).
+        // Taken out of the lock first, because flushing writes pages and
+        // holds no lock of the method's meanwhile (R-ERR-4).
         let held: Vec<Arc<Held<E>>> = lock_builtin(&self.made).iter().filter_map(Weak::upgrade).collect();
         for h in held.iter().filter(|h| !h.discarded()) {
             h.engine.flush()?;
         }
         drop(held);
-        let files = lock_builtin(&self.files).clone();
-        match files {
+        match self.files.made() {
             Some((pool, file)) => pool.sync(file, Durability::Full),
             None => Ok(()),
         }

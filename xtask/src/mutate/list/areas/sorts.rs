@@ -1,11 +1,11 @@
-//! The mutations of sorts by normal keys (RULES.md R-TEST-9, D364, D365):
-//! a string's padding, a null's byte under DESC, the bytes after a string
-//! longer than its key, the place that keeps a sort stable, a digit a radix
-//! sort skips, the tree of losers' tie, the number of a run's own layout,
-//! the peers a top-N passes over, and a held sort's look for a cancel in
-//! each fetch; and of a sort by a column's octets read in place (D1185),
-//! the key read above that keeps it made, the field its strings are
-//! written in, and each place its strings are compared whole.
+//! The mutations of sorts by normal keys (RULES.md R-TEST-9, D364, D365)
+//! cover a string's padding, a null's byte under DESC, the bytes after a
+//! string longer than its key, the place that keeps a sort stable, a digit
+//! a radix sort skips, the tree of losers' tie, the number of a run's own
+//! layout, the peers a top-N passes over, and a held sort's look for a
+//! cancel in each fetch; and of a sort by a column's octets read in place
+//! (D1185), the key read above that keeps it made, the field its strings
+//! are written in, and each place its strings are compared whole.
 
 use super::super::{Mutation, Package};
 
@@ -51,7 +51,7 @@ pub const SORTS: [Mutation; 25] = [
     Mutation {
         name: "sort-place-dropped",
         package: Package::Core,
-        breaks: "a comparison sort of short keys breaks ties by no place, so is not stable",
+        breaks: "a comparison sort of short keys breaks ties by place reversed, so rows of equal keys come last first",
         file: "src/exec/sort/normal/order.rs",
         original: "    pairs.sort_unstable();",
         replacement: "    pairs.sort_unstable_by_key(|p| std::cmp::Reverse(p.1));\n    pairs.sort_by_key(|p| p.0);",
@@ -75,7 +75,7 @@ pub const SORTS: [Mutation; 25] = [
         file: "src/exec/sort/merge.rs",
         original: "Some((x, Some(y))) => compared(keys, x, y).then(a.cmp(&b)).is_lt(),",
         replacement: "Some((x, Some(y))) => compared(keys, x, y).then(b.cmp(&a)).is_lt(),",
-        integration: &["spilled_sorts::"],
+        integration: &["spilled_sorts::spilled_sorts_give_the_rows_held_sorts_give"],
         unit: &["exec::sort::merge::tests::merged_by_keys_as_compared_whole"],
     },
     Mutation {
@@ -101,12 +101,16 @@ pub const SORTS: [Mutation; 25] = [
     Mutation {
         name: "sort-top-bound-raised-away",
         package: Package::Core,
-        breaks: "a top-N's bound widens instead of narrowing, so a scan may pass over a group holding one of the first rows",
+        breaks: "a top-N's bound widens instead of narrowing, so it holds the first value it is given and the scan passes over fewer groups",
         file: "src/storage/condition/threshold.rs",
         original: "let past = if self.descending { Ordering::Greater } else { Ordering::Less };",
         replacement: "let past = if self.descending { Ordering::Less } else { Ordering::Greater };",
         integration: &[],
-        unit: &["storage::condition", "exec::sort::top::tests::a_top_raises_its_bound_to_its_greatest_held"],
+        unit: &[
+            "storage::condition::threshold::tests::a_threshold_narrows_and_passes_over_ranges_past_it",
+            "storage::condition::threshold::tests::a_shared_threshold_is_the_last_of_the_first_offered",
+            "exec::sort::top::tests::a_top_raises_its_bound_to_its_greatest_held",
+        ],
     },
     Mutation {
         name: "sort-top-bound-untold",
@@ -125,13 +129,17 @@ pub const SORTS: [Mutation; 25] = [
         file: "src/kernels/portable/normal.rs",
         original: "let flip = if invert { u8::MAX } else { 0 };",
         replacement: "let flip = if invert { 0 } else { 0 };",
-        integration: &["kernels::", "normal_sorts::"],
+        integration: &[
+            "kernels::portable_kernels_keep_the_contract",
+            "normal_sorts::normal_sorts_give_what_rows_give",
+            "normal_sorts::first_rows_of_batches_are_those_of_rows",
+        ],
         unit: &[],
     },
     Mutation {
         name: "sort-cancel-unlooked",
         package: Package::Core,
-        breaks: "a sort held in memory never looks for a cancel as it gives its rows",
+        breaks: "a sort held in memory looks for a cancel only at the first row of each fetch, never once every so many rows it gives",
         file: "src/exec/sort.rs",
         original: "at.is_multiple_of(every.max(1))",
         replacement: "at == usize::MAX",

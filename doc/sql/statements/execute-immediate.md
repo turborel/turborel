@@ -19,14 +19,15 @@ EXECUTE IMMEDIATE: prepare a statement and run it at once
 EXECUTE IMMEDIATE prepares the statement its operand holds, as text, as
 [PREPARE](prepare.md) does, runs it, as [EXECUTE](execute.md) does, and
 forgets it. The statement is one a program may prepare, but no query,
-and has no dynamic parameter: nothing gives it values, nor takes its
+and has no dynamic parameter, as nothing gives it values or takes its
 rows.
 
-The operand is a character string: a parameter's value, in a program,
-or a literal, so EXECUTE IMMEDIATE runs in direct SQL, and the client,
-as well. It is a statement of its own: the diagnostics area names
-EXECUTE IMMEDIATE, and the statement prepared as its DYNAMIC_FUNCTION;
-it begins a transaction if the statement prepared does.
+The operand is a character string. It is a parameter's value, in a
+program, or a literal, so EXECUTE IMMEDIATE runs in direct SQL, and the
+client, as well. It is a statement of its own. The diagnostics area
+names EXECUTE IMMEDIATE, and the statement prepared as its
+DYNAMIC_FUNCTION. It begins a transaction if the statement prepared
+does.
 
 ## RULES
 
@@ -91,7 +92,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): an <SQL statement variable> is a charac
 ## STANDARD
 
 ISO/IEC 9075:1992 §17.11. SQL-92 makes it no `<directly executable
-statement>` [§20.1]: direct SQL takes it as a statement of this
+statement>` [§20.1], and direct SQL takes it as a statement of this
 implementation's. SQL-86 has no dynamic SQL.
 
 ## SEE ALSO

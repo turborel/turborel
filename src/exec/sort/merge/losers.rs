@@ -1,8 +1,8 @@
-//! \[DESIGN\] RULES.md D364: a tree of losers (Knuth, The Art of Computer
-//! Programming, vol. 3, §5.4.1; Graefe, "Implementing Sorting in Database
+//! \[DESIGN\] (RULES.md D364) A tree of losers (Knuth, The Art of Computer
+//! Programming, vol. 3, §5.4.1, and Graefe, "Implementing Sorting in Database
 //! Systems", 2006), which merges k sources with about log k comparisons
 //! for each row given and no sift of a heap. Each inner node keeps the
-//! source that lost the match played there; the winner of the whole tree
+//! source that lost the match played there. The winner of the whole tree
 //! is kept apart. When the winner's source moves to its next row, only
 //! the matches on its path to the root are played again. The comparison
 //! is the caller's. It must be a total order, so a tie must be broken,
@@ -13,7 +13,7 @@ const FANOUT: usize = 2;
 
 /// A tree of losers over the sources `0..k`.
 pub(super) struct Losers {
-    /// The loser of the match at each inner node, from 1; node 0 unused.
+    /// The loser of the match at each inner node, from 1, node 0 unused.
     tree: Vec<usize>,
     /// The source whose row goes first.
     winner: usize,
@@ -65,7 +65,7 @@ impl Losers {
     }
 }
 
-// Unit tests: the tree against a sort, ties to the earlier source
+// Unit tests of the tree against a sort, ties to the earlier source
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -92,7 +92,7 @@ mod tests {
         out
     }
 
-    /// Verifies: [DESIGN] RULES.md D364: a tree of losers of 1 to 9 sources,
+    /// Verifies: [DESIGN] (RULES.md D364) a tree of losers of 1 to 9 sources,
     /// of equal values among them and of sources empty, merges them as a
     /// stable sort of every value by its source would, each tie going to
     /// the earlier source.

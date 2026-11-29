@@ -1,12 +1,12 @@
-//! The mutations of direct range reads (RULES.md R-TEST-9, D930): a kept
+//! The mutations of direct range reads (RULES.md R-TEST-9, D930). A kept
 //! plan is read direct only while the setting asks for it; a row is kept
-//! only if the version read has its entry's key; the range read is told
-//! to the table; FETCH FIRST stops at its count; a set function passes
-//! over a null; a column given twice is copied, not moved; a cursor of a
-//! long range is left to the executor (D931); and a join by a whole
-//! unique key pairs no left row with a null key, and keeps only the pairs
-//! the rest of its condition is true of (D932); and the set functions of a
-//! query over a delta table are fed each row the change wrote (D933).
+//! only if the version read has its entry's key; the range read is told to
+//! the table; FETCH FIRST stops at its count; a set function passes over a
+//! null; a column given twice is copied, not moved; a cursor of a long
+//! range is left to the executor (D931); and a join by a whole unique key
+//! pairs no left row with a null key, and keeps only the pairs the rest of
+//! its condition is true of (D932); and the set functions of a query over
+//! a delta table are fed each row the change wrote (D933).
 
 use super::super::{Mutation, Package};
 
@@ -235,7 +235,7 @@ pub const RANGE_READS: [Mutation; 23] = [
     Mutation {
         name: "index-only-priced-by-the-window",
         package: Package::Core,
-        breaks: "an index-only read is priced by the zones settled now, none just after a write (RULES.md D1233)",
+        breaks: "an index-only read is priced as though no zone were settled, as just after a write",
         file: "src/engine/rows.rs",
         original: "        Some(1.0_f64)",
         replacement: "        Some(0.0_f64)",

@@ -1,5 +1,5 @@
 //! The mutations of exact orientation by floating-point expansions
-//! (RULES.md R-TEST-9, D85): a sign taken from a leading term that
+//! (RULES.md R-TEST-9, D85) cover a sign taken from a leading term that
 //! cancelled, a zero factor no longer deciding its product, and a rounded
 //! difference accepted as exact.
 

@@ -1,15 +1,15 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5 to §10; ISO/IEC 9075-2:2023
-//! §9.18, §9.19] The methods of the geometry types, a table of them for
-//! each type: the methods its descriptor declares, original or
+//! §9.18, §9.19] The methods of the geometry types. The table holds, for
+//! each type, the methods its descriptor declares, original or
 //! overriding, each with the routine that runs it. A method invocation
 //! `v.m(args)` binds to the subject routine its declared type's type
-//! precedence list finds first [§9.18 SR10b], and runs, of that method
-//! and those that override it, the one the value's most specific type
-//! finds first [§9.18 GR3b]; `(v AS T).m(args)` runs the one T finds
+//! precedence list finds first [§9.18 SR10b]. Of that method and those
+//! that override it, it runs the one the value's most specific type finds
+//! first [§9.18 GR3b]. `(v AS T).m(args)` runs the one T finds
 //! [GR3b ii 1 D I] (RULES.md D120).
 //!
-//! A worker adding a method adds its row here; one overriding a method
-//! adds a row of its own type whose routine is its own.
+//! A new method adds its row here. A method that overrides another adds a
+//! row of its own type whose routine is its own.
 
 use std::sync::Arc;
 
@@ -81,7 +81,7 @@ macro_rules! routine {
     }};
 }
 
-/// The table: of each type, the methods it declares.
+/// The table of the methods each type declares.
 pub static METHODS: [Method; 300] = [
     // [§5.1.1] ST_Geometry.
     // [§5.1.55] The cast methods of ST_Geometry.
@@ -186,7 +186,7 @@ pub static METHODS: [Method; 300] = [
     // [§10.6.1] ST_MultiPolygon.
     overriding(Kind::MultiPolygon, "ST_GEOMETRIES", 0, routine!(CollectionFunction::Geometries(Kind::MultiPolygon))),
     overriding(Kind::MultiPolygon, "ST_GEOMETRIES", 1, routine!(CollectionFunction::Geometries(Kind::MultiPolygon))),
-    // [§5.1.13, §5.1.15, §5.1.57, §5.1.61] ST_Geometry, of the formats and measures.
+    // [§5.1.13, §5.1.15, §5.1.61] ST_Geometry, of GML and measures.
     original(Kind::Geometry, "ST_ASGML", 0, routine!(AsGml)),
     original(Kind::Geometry, "ST_LOCATEALONG", 1, routine!(Observed(MeasureMethod::LocateAlong))),
     original(Kind::Geometry, "ST_LOCATEBETWEEN", 2, routine!(Observed(MeasureMethod::LocateBetween))),
@@ -351,6 +351,7 @@ pub static METHODS: [Method; 300] = [
     original(Kind::MultiSurface, "ST_3DPERIMETER", 1, routine!(SolidFunction::Perimeter)),
     original(Kind::MultiSurface, "ST_3DCENTROID", 0, routine!(SolidFunction::Centroid)),
     original(Kind::MultiSurface, "ST_3DPOINTONSURF", 0, routine!(SolidFunction::PointOnSurf)),
+    // [§8.6.5] ST_TIN in table form (`solids/table.rs`).
     original(Kind::Tin, "ST_TINTABLE", 12, routine!(TinFromTable)),
     // [§5.1.2 to §5.1.28] The observers of ST_Geometry's dimensions and extent.
     original(Kind::Geometry, "ST_DIMENSION", 0, routine!(Observed(Property::Dimension))),
@@ -434,16 +435,16 @@ fn declared_by(kind: Kind, name: &str, arity: usize) -> Option<&'static Method> 
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR10b, §9.6] The subject routine of `name`
-/// of `arity` invoked of a value of declared type `kind`: the method that
-/// the first type of its type precedence list declaring one declares,
-/// `kind` then each supertype in turn.
+/// of `arity` invoked of a value of declared type `kind`. It is the method
+/// declared by the first type of its type precedence list that declares
+/// one, trying `kind` and then each supertype in turn.
 pub fn subject_method(kind: Kind, name: &str, arity: usize) -> Option<&'static Method> {
     std::iter::successors(Some(kind), |k| k.supertype()).find_map(|k| declared_by(k, name, arity))
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 GR3b iv C] The methods that may be run for
-/// the subject routine `subject`: it and those of its name and arity that
-/// a subtype of its type declares, as overriding it.
+/// the subject routine `subject`. They are `subject` and the methods of
+/// its name and arity that a subtype of its type declares to override it.
 pub fn overriding_set(subject: &Method) -> Vec<&'static Method> {
     METHODS.iter().filter(|m| m.name == subject.name && m.arity == subject.arity && m.of.is_subtype_of(subject.of)).collect()
 }
@@ -456,8 +457,8 @@ pub fn run_method<'m>(set: &[&'m Method], kind: Kind) -> Option<&'m Method> {
 
 /// [ISO/IEC 9075-2:2023 §9.18 GR3b] A method invocation that runs, of
 /// those of its overriding set, the routine of the method the subject's
-/// type selects: the most specific type of SELF's value, or the type a
-/// `<generalized expression>` names, `fixed`.
+/// type selects. That type is the most specific type of SELF's value, or
+/// `fixed`, the type a `<generalized expression>` names.
 #[derive(Debug)]
 pub struct Dispatched {
     /// The method's name.
@@ -484,7 +485,7 @@ impl Dispatched {
         let methods: Vec<&Method> = self.set.iter().map(|(m, _)| *m).collect();
         let chosen = run_method(&methods, kind).and_then(|m| self.set.iter().find(|(n, _)| std::ptr::eq(*n, m)));
         chosen.map(|(_, r)| r).ok_or_else(|| {
-            SqlError::new(crate::error::Code::Corrupt, format!("a value of {} has no method {}", kind.sql_name(), self.name))
+            SqlError::new(crate::error::Code::Corrupt, format!("[DESIGN] a value of {} has no method {}", kind.sql_name(), self.name))
         })
     }
 }

@@ -1,7 +1,7 @@
 //! The mutations of index entries taken back by the scan that meets them
-//! (RULES.md R-TEST-9, D837): what tells a read its row is gone, and what
-//! keeps an entry a snapshot may still read; and of a scan priced by a
-//! sample of its zones (D838).
+//! (RULES.md R-TEST-9, D837) cover what tells a read its row is gone, and
+//! what keeps an entry a snapshot may still read; and of a scan priced by
+//! a sample of its zones (D838).
 
 use super::{Mutation, Package};
 

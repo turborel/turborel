@@ -1,9 +1,9 @@
 //! The canonical `<spatial reference system>` text of a coordinate system,
 //! as ST_AsWKTSRS returns it (ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §14.1.3 Description 2): key words upper case, `<left bracket>` and
-//! `<right bracket>` delimiters, no spaces outside names, and each number
-//! the shortest decimal that reads back to the same value, so reading the
-//! text gives back an equal model. \[EXTENSION\] items are written only
+//! §14.1.3 Description 2). Key words are upper case, the delimiters are
+//! `<left bracket>` and `<right bracket>`, there are no spaces outside
+//! names, and each number is the shortest decimal that reads back to the
+//! same value. So reading the text gives back an equal model. \[EXTENSION\] items are written only
 //! when the model has them.
 
 use std::fmt::Write as _;

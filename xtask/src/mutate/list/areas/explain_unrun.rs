@@ -1,11 +1,12 @@
 //! The mutations of EXPLAIN of a data change without ANALYZE (RULES.md
-//! R-TEST-9, D980 to D984): EXPLAIN not read before a data change, or its
-//! change planned as a query; a row of values planned; a view's INSTEAD OF
-//! trigger passed over; an undeclared cursor taken; an index maintained by
-//! an UPDATE of no column its key reads, or one not maintained under a
-//! BEFORE row trigger; an action of an UPDATE of no referenced column, or
-//! a cascade's table not followed; a trigger's column list not read; and
-//! the point path's read, its setting and the procedures' setting.
+//! R-TEST-9, D980 to D984) cover EXPLAIN not read before a data change, or
+//! its change planned as a query; a row of values planned; a view's
+//! INSTEAD OF trigger passed over; an undeclared cursor taken; an index
+//! maintained by an UPDATE of no column its key reads, or one not
+//! maintained under a BEFORE row trigger; an action of an UPDATE of no
+//! referenced column, or a cascade's table not followed; a trigger's
+//! column list not read; and the point path's read, its setting and the
+//! procedures' setting.
 
 use super::super::{Mutation, Package};
 

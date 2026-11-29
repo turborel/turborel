@@ -11,7 +11,7 @@
 //! result is finished of the Made's column at the entry's place, with
 //! no state made, and the results that may raise are finished there for
 //! their errors alone (`Typed::checked_at`). A column of approximate
-//! sums writes no state and its merge is refused, a part's column gives
+//! sums writes no state and its merge is refused. A part's column gives
 //! its part and no result, and carried and written states are not
 //! columns of this kind. Of each of those the states are merged into
 //! states fed nothing as a table merges them, a set function at a time,
@@ -34,7 +34,7 @@ type Run<'a> = (&'a Sent, &'a [u32]);
 impl Sent {
     /// \[DESIGN\] (RULES.md D1337) Its column of states, if the result
     /// of `agg` of a group that lies in it is finished of the column
-    /// where the group lies: a column of counts, of exact totals or of
+    /// where the group lies. That is a column of counts, of exact totals or of
     /// best strings, of a function that is no part of another.
     fn read_in_place(&self, agg: &AggCall) -> Option<&Typed> {
         let Sent::Typed(typed) = self else { return None };
@@ -53,13 +53,13 @@ impl Sent {
     }
 
     /// The states of `agg` a table holds of groups made each of one
-    /// group alone: those at the places of each of `runs`, run after
+    /// group alone, those at the places of each of `runs`, run after
     /// run, the groups numbered by `groups` in that order. A test of the
     /// columns reads them too, as what a group read in place must give.
     ///
     /// # Errors
     ///
-    /// As `Accumulator::merge`; SQLCODE -916 of a state never written.
+    /// As `Accumulator::merge`. SQLCODE -916 of a state never written.
     pub(super) fn placed(agg: &AggCall, runs: &[Run<'_>], groups: &[u32]) -> Result<States> {
         let mut states = States::of(agg);
         states.grow_by(groups.len());
@@ -75,7 +75,7 @@ impl Sent {
 
     /// The results of `agg` of the groups at the places of each of
     /// `runs`, numbered by `groups`, as a column, a group a row in that
-    /// order: counts as the integers they are, as a table gives them.
+    /// order, counts as the integers they are, as a table gives them.
     ///
     /// # Errors
     ///

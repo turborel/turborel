@@ -10,19 +10,19 @@
 //! row of each such run is looked up.
 //!
 //! A column tells by its vector where it holds integers, datetimes,
-//! the codes of a dictionary or character strings: two rows of one word,
+//! the codes of a dictionary or character strings. Two rows of one word,
 //! or of the same octets, are of one value, and two nulls are of one
 //! group [ISO/IEC 9075-2:2023 §7.13 GR2]. Two rows that differ so may
 //! still be of one group, as two strings that differ by trailing spaces
-//! are; they are two runs, and the table finds them one group. Of any
-//! other column no run is told and every row is looked up, as before.
+//! are. They are two runs, and the table finds them one group. Of any
+//! other column no run is told and every row is looked up.
 
 use crate::storage::sel::nth;
 use crate::storage::{Batch, Column, Mask, Texts};
 
 /// Where each run of rows alike in every column of `groups` ends among
 /// the rows `rows` of `batch`, or all, counted in the order given, the
-/// last their count: none of no row, of no column, or of a column that
+/// last their count. It is none of no row, of no column, or of a column that
 /// tells no run by its vector.
 pub(super) fn ends(batch: &Batch, groups: &[usize], rows: Option<&[u32]>) -> Option<Vec<usize>> {
     let count = rows.map_or(batch.rows, <[u32]>::len);
@@ -50,14 +50,10 @@ pub(super) fn ends(batch: &Batch, groups: &[usize], rows: Option<&[u32]>) -> Opt
 }
 
 /// \[DESIGN\] (RULES.md D1436) The rows a run holds on average at
-/// least, of a batch whose ends are gathered on a branch per row. A
-/// branch the processor predicts costs about what the branch-free
-/// gathering's store and add do, a cycle a row, and the branch is
-/// mispredicted about once a run, at its end, which costs some 15 to 20
-/// cycles on current cores. From 16 rows a run that penalty costs about
-/// a cycle a row or less, so the branch costs no more than the store. A
-/// sweep at 1, 4, 8, 16 and never found 16 as fast as never (RULES.md
-/// D1436).
+/// least, of a batch whose ends are gathered on a branch per row. The
+/// branch is mispredicted about once a run, at its end. From this many
+/// rows a run, that miss costs a row no more than the branch-free store
+/// and add do.
 const BRANCHED_RUN: usize = 16;
 
 /// \[DESIGN\] (RULES.md D1436) Where each run ends of the rows whose
@@ -94,10 +90,10 @@ fn ends_of(begins: &[bool]) -> Vec<usize> {
 
 /// Marks in `begins` each row given, of `rows` or all, whose word of
 /// `words` is unlike that of the row given before it, a null alike a
-/// null alone: none if a row given lies past the words.
+/// null alone, or none if a row given lies past the words.
 fn marked<T: PartialEq>((words, nulls): (&[T], Option<&Mask>), rows: Option<&[u32]>, begins: &mut [bool]) -> Option<()> {
     if rows.is_none() && nulls.is_none() {
-        // Every row, none null: each word against the one before it.
+        // Every row, none null, each word against the one before it.
         if words.len() != begins.len() {
             return None;
         }
@@ -121,7 +117,7 @@ fn marked<T: PartialEq>((words, nulls): (&[T], Option<&Mask>), rows: Option<&[u3
 }
 
 /// As `marked`, of the character strings of `texts`, each held as its
-/// own text: a row is unlike the row given before it unless both are
+/// own text. A row is unlike the row given before it unless both are
 /// null or their octets are the same.
 fn marked_texts(texts: &Texts, rows: Option<&[u32]>, begins: &mut [bool]) -> Option<()> {
     if texts.nulls.is_none() {
@@ -144,7 +140,7 @@ fn marked_texts(texts: &Texts, rows: Option<&[u32]>, begins: &mut [bool]) -> Opt
 }
 
 /// As `marked_texts`, of strings none of which is null, of the rows
-/// `rows` or all: each string's octets, the part of `octets` between
+/// `rows` or all, each string's octets, the part of `octets` between
 /// the end before its own in `ends` and its own, against those of the
 /// string given before it, their lengths first, so two empty strings
 /// and two strings of unlike lengths are told with no octet read, and no
@@ -163,7 +159,7 @@ fn marked_octets((octets, ends): (&[u8], &[usize]), rows: Option<&[u32]>, begins
     Some(())
 }
 
-// Unit tests: the runs told of each kind of vector, of selected rows and
+// Unit tests of the runs told of each kind of vector, of selected rows and
 // of nulls, and none told of a vector that tells none (RULES.md
 // R-TEST-1).
 #[cfg(test)]

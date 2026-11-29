@@ -3,12 +3,12 @@
 //! two operands of different types promoted to one [XQueryFO §6.2]
 //! [XQuery Appendix B.1].
 //!
-//! \[DESIGN\] RULES.md D106: an integer or decimal is reckoned with by
-//! `Decimal`, of any digits up to `MAX_DIGITS`, a result past them
-//! err:FOAR0002 [XQueryFO §6.2]; a float or double by IEEE 754 arithmetic,
-//! a float's result rounded to single precision, an overflow infinity, as
-//! [XQueryFO §6.2] allows. An untyped operand is a double, as the
-//! arithmetic operators cast it [XQuery §3.4].
+//! \[DESIGN\] RULES.md D106. An integer or decimal is reckoned with by
+//! `Decimal`, of any digits up to `MAX_DIGITS`, and a result past them is
+//! err:FOAR0002 [XQueryFO §6.2]. A float or double is reckoned with by
+//! IEEE 754 arithmetic. A float's result is rounded to single precision,
+//! and an overflow is an infinity, as [XQueryFO §6.2] allows. An untyped
+//! operand is a double, as the arithmetic operators cast it [XQuery §3.4].
 
 use std::cmp::Ordering;
 use std::num::FpCategory;
@@ -39,7 +39,7 @@ fn overflow() -> crate::error::SqlError {
 }
 
 /// `d` if it is within `MAX_DIGITS`.
-fn bounded(d: Decimal) -> Result<Decimal> {
+fn bounded(d: &Decimal) -> Result<&Decimal> {
     if d.is_too_long() { Err(overflow()) } else { Ok(d) }
 }
 
@@ -90,8 +90,8 @@ impl Number {
     /// err:FOAR0002 of an integer or decimal past `MAX_DIGITS`.
     pub fn atomic(&self) -> Result<Atomic> {
         Ok(match self {
-            Number::Integer(d) => Atomic::new(AtomicType::Integer, bounded(d.clone())?.text()),
-            Number::Decimal(d) => Atomic::new(AtomicType::Decimal, bounded(d.clone())?.text()),
+            Number::Integer(d) => Atomic::new(AtomicType::Integer, bounded(d)?.text()),
+            Number::Decimal(d) => Atomic::new(AtomicType::Decimal, bounded(d)?.text()),
             Number::Float(x) => Atomic::new(AtomicType::Float, real_text(*x, true)),
             Number::Double(x) => Atomic::new(AtomicType::Double, real_text(*x, false)),
         })
@@ -206,13 +206,19 @@ fn by_zero() -> crate::error::SqlError {
     error(ErrorCode::FOAR0001, "a divisor is zero [XQueryFO §6.2.4]")
 }
 
-/// `a` `op` `b`, promoted to one type [XQueryFO §6.2]: of two integers an
-/// integer, but a decimal of `op:numeric-divide` [XQueryFO §6.2.4].
+/// `a` `op` `b`, promoted to one type [XQueryFO §6.2].
 fn arithmetic(op: Arithmetic, a: &Atomic, b: &Atomic) -> Result<Number> {
     let (left, right) = promote(Number::of(a)?, Number::of(b)?);
+    promoted_arithmetic(op, left, right)
+}
+
+/// `left` `op` `right`, numbers of one type [XQueryFO §6.2]: of two
+/// integers an integer, but a decimal of `op:numeric-divide` [XQueryFO
+/// §6.2.4].
+fn promoted_arithmetic(op: Arithmetic, left: Number, right: Number) -> Result<Number> {
     for operand in [&left, &right] {
         if let Number::Integer(digits) | Number::Decimal(digits) = operand {
-            bounded(digits.clone())?;
+            bounded(digits)?;
         }
     }
     Ok(match (left, right) {
@@ -277,7 +283,7 @@ pub fn numeric_integer_divide(a: &Atomic, b: &Atomic) -> Result<Atomic> {
     let integer = match promote(Number::of(a)?, Number::of(b)?) {
         (Number::Float(dividend), Number::Float(divisor)) => real_integer_divide(dividend, divisor, true)?,
         (Number::Double(dividend), Number::Double(divisor)) => real_integer_divide(dividend, divisor, false)?,
-        (dividend, divisor) => match arithmetic(Arithmetic::IntegerDivide, &dividend.atomic()?, &divisor.atomic()?)? {
+        (dividend, divisor) => match promoted_arithmetic(Arithmetic::IntegerDivide, dividend, divisor)? {
             Number::Integer(d) | Number::Decimal(d) => d,
             Number::Float(_) | Number::Double(_) => return Err(wrong_type("numbers of one type", "they are not")),
         },
@@ -285,8 +291,8 @@ pub fn numeric_integer_divide(a: &Atomic, b: &Atomic) -> Result<Atomic> {
     Number::Integer(integer).atomic()
 }
 
-/// [XQueryFO §6.2.5] `x idiv y` of floats, if `single`, or doubles: their
-/// quotient, of that precision, truncated.
+/// [XQueryFO §6.2.5] `x idiv y` of floats, if `single_precision`, or of
+/// doubles. It is their quotient, of that precision, truncated.
 fn real_integer_divide(x: f64, y: f64, single_precision: bool) -> Result<Decimal> {
     if y.classify() == FpCategory::Zero {
         return Err(by_zero());
@@ -357,26 +363,6 @@ pub fn numeric_order(a: &Atomic, b: &Atomic) -> Result<Option<Ordering>> {
 /// err:XPTY0004 of an operand that is no number.
 pub fn numeric_equal(a: &Atomic, b: &Atomic) -> Result<bool> {
     Ok(numeric_order(a, b)? == Some(Ordering::Equal))
-}
-
-/// [XQueryFO §6.3.2] `op:numeric-less-than`: whether `a` is less than
-/// `b`; false if either is NaN.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no number.
-pub fn numeric_less_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(numeric_order(a, b)? == Some(Ordering::Less))
-}
-
-/// [XQueryFO §6.3.3] `op:numeric-greater-than`: whether `a` is greater
-/// than `b`; false if either is NaN.
-///
-/// # Errors
-///
-/// err:XPTY0004 of an operand that is no number.
-pub fn numeric_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
-    Ok(numeric_order(a, b)? == Some(Ordering::Greater))
 }
 
 #[cfg(test)]

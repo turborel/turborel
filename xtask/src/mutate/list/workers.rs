@@ -1,14 +1,14 @@
 //! The mutations of who takes a parallel run's morsels (RULES.md
-//! R-TEST-9, D1246): the pool's workers taking as many of a run's morsels
-//! at once as its degree, its reader's thread one more; a job served by
-//! every worker of the pool; and a thread's next job numbered on from its
-//! last, not served by the same workers; and of a grouping's morsels
-//! handed whole (D1247): the statement thread's table never taken to the
-//! partitions for its groups, and a morsel handed whole after morsels no
-//! longer are; and of a run's lead past its window (D1262): a lead taken
-//! whatever the bytes held ahead, and a result's bytes held after the
-//! reader was given it; and of the lead of the runs over a grouping's
-//! partitions (D1282): a lead that reaches every morsel, and a
+//! R-TEST-9, D1246) cover the pool's workers taking as many of a run's
+//! morsels at once as its degree, its reader's thread one more; a job
+//! served by every worker of the pool; and a thread's next job numbered
+//! on from its last, not served by the same workers; and of a grouping's
+//! morsels handed whole (D1247), the statement thread's table never taken
+//! to the partitions for its groups, and a morsel handed whole after
+//! morsels no longer are; and of a run's lead past its window (D1262), a
+//! lead taken whatever the bytes held ahead, and a result's bytes held
+//! after the reader was given it; and of the lead of the runs over a
+//! grouping's partitions (D1282), a lead that reaches every morsel, and a
 //! statement's runs led by every partition.
 
 use super::{Mutation, Package};

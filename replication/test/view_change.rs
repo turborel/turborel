@@ -33,10 +33,10 @@ fn outcomes(outputs: &[Output]) -> Vec<(u64, Option<bool>)> {
     outputs.iter().filter_map(|o| if let Output::Outcome { at, kept } = o { Some((at.0, *kept)) } else { None }).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 steps 1-5] backups that hear
-/// nothing from their primary start a view change; the next primary takes
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 steps 1-5]. Backups that hear
+/// nothing from their primary start a view change. The next primary takes
 /// the log of the DOVIEWCHANGEs, starts the view, has the log it took over
-/// committed and delivered to its database, and only then serves; a record
+/// committed and delivered to its database, and only then serves. A record
 /// committed in the old view keeps its position.
 #[test]
 fn backups_fail_over_to_the_next_primary() {
@@ -52,9 +52,9 @@ fn backups_fail_over_to_the_next_primary() {
     assert_eq!(group.node(THREE).journal.records(), &[record("a"), record("b")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2, §5.2] a deposed primary that
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2, §5.2]. A deposed primary that
 /// hears from a later view stops serving, fetches the view's log, and its
-/// record not committed, replaced there, is resolved as not kept; it then
+/// record not committed, replaced there, is resolved as not kept. It then
 /// holds and delivers the new view's log.
 #[test]
 fn a_replaced_record_is_resolved_as_not_kept() {
@@ -74,7 +74,7 @@ fn a_replaced_record_is_resolved_as_not_kept() {
     assert_eq!(one.applied, vec![record("a"), record("y")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 step 3] a record its backups
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 step 3]. A record its backups
 /// held durably, though the deposed primary never learned it committed,
 /// survives the view change and is resolved as kept.
 #[test]
@@ -95,7 +95,7 @@ fn a_record_the_quorum_held_is_kept() {
     assert_eq!(outcomes(&group.node(ONE).outputs), vec![(2, Some(true))]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §5.2] a replica whose STARTVIEW was
+/// Verifies: [DESIGN] RULES.md D57 [VRR §5.2]. A replica whose STARTVIEW was
 /// lost learns of the view from its primary's PREPARE, fetches its log
 /// (GETSTATE, NEWSTATE) and is normal in it.
 #[test]
@@ -126,7 +126,7 @@ fn a_lost_start_view_is_made_up_by_state_transfer() {
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.2] "A view change may not
 /// succeed, e.g., because the new primary fails. In this case the replicas
-/// will start a further view change, with yet another primary": of five,
+/// will start a further view change, with yet another primary". Of five,
 /// with the primaries of views 0 and 1 down, view 2's serves.
 #[test]
 fn a_failed_view_change_moves_to_the_next_view() {
@@ -142,8 +142,8 @@ fn a_failed_view_change_moves_to_the_next_view() {
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.3] "If nodes record their state
 /// on disk before sending messages, a node will be able to rejoin the
-/// system as soon as it has reinitialized its state by reading from disk":
-/// a backup that lost writes not yet durable rejoins in its view and is
+/// system as soon as it has reinitialized its state by reading from disk".
+/// A backup that lost writes not yet durable rejoins in its view and is
 /// sent them again.
 #[test]
 fn a_backup_made_again_rejoins_its_view() {
@@ -162,9 +162,9 @@ fn a_backup_made_again_rejoins_its_view() {
     assert_eq!(group.node(THREE).applied, vec![record("a")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 a primary made again never serves in its
+/// Verifies: [DESIGN] RULES.md D57. A primary made again never serves in its
 /// old view, whose records its backups may have committed without its own
-/// copy: it waits in a view change, and rejoins the next view as a backup.
+/// copy. It waits in a view change, and rejoins the next view as a backup.
 #[test]
 fn a_primary_made_again_does_not_serve_its_old_view() {
     let mut group = serving(3);
@@ -185,7 +185,7 @@ fn a_primary_made_again_does_not_serve_its_old_view() {
     assert_eq!(served(&one.outputs), vec![0], "only before the crash");
 }
 
-/// Verifies: [DESIGN] RULES.md D57 a group of one, made again, changes view
+/// Verifies: [DESIGN] RULES.md D57. A group of one, made again, changes view
 /// alone, delivers its log to its database and serves again.
 #[test]
 fn a_group_of_one_serves_again_after_a_crash() {
@@ -199,12 +199,12 @@ fn a_group_of_one_serves_again_after_a_crash() {
     assert_eq!(one.applied, vec![record("a")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D57 robustness: a state that is malformed,
+/// Verifies: [DESIGN] RULES.md D57. Robustness. A state that is malformed,
 /// of another format, or names a normal view after its view, is corruption
-/// (SQLCODE -916); a state well formed restarts in its view.
+/// (SQLCODE -916). A state well formed restarts in its view.
 #[test]
 fn a_damaged_state_is_refused() {
-    // The state: its format, the epoch, the position it began at, the
+    // The state holds its format, the epoch, the position it began at, the
     // view, the normal view, the commit-number, then the configuration,
     // empty here, the highest member number given, 0, then whether the
     // replica was removed.
@@ -247,7 +247,7 @@ fn a_damaged_state_is_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] "If the sender is behind, the
-/// receiver drops the message": a PREPARE, COMMIT, STARTVIEWCHANGE,
+/// receiver drops the message". A PREPARE, COMMIT, STARTVIEWCHANGE,
 /// DOVIEWCHANGE or STARTVIEW of an earlier view changes nothing.
 #[test]
 fn messages_of_earlier_views_are_dropped() {
@@ -267,12 +267,11 @@ fn messages_of_earlier_views_are_dropped() {
     start.extend_from_slice(&ONE.0.to_le_bytes());
     assert_eq!(group.step(THREE, Input::Received { from: ONE, frame: start }), Vec::new());
     assert_eq!(group.node(THREE).journal.records(), &[record("a")]);
-    let _ = vr.name();
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 step 3]: the new primary
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2 step 3]. The new primary
 /// takes the log of the DOVIEWCHANGE with the latest normal view, and
-/// among those the longest: a record the old primary and one backup
+/// among those the longest. A record the old primary and one backup
 /// held, the other backup not, survives the view change in the log the
 /// backup holding it takes over as primary, and reaches the other.
 #[test]

@@ -2,19 +2,16 @@
 //! of it (RULES.md D406).
 //!
 //! The text of a procedure is read once while it stays the same, not at
-//! each CALL. Its body, a control statement, is bound once as a program
-//! and kept with what it was bound with, as a prepared statement's plan
-//! is kept (`prepared/plans.rs`, `Key`): a CALL that finds any of it
-//! changed binds the body again. A binding that reads the statement's
-//! instant holds it, and is not kept. Each INSERT, searched UPDATE and
-//! searched DELETE of a program kept keeps its own plan the same way,
-//! its SQL parameters and variables slots each execution fills, as does
-//! the one a SELECT ... INTO reads as its delta table (RULES.md D792), and
-//! the SELECT ... INTO's query over that table its own (D793); each leaf
-//! that is one probe of a unique key keeps its physical plan, and each
-//! other leaf over the frame's slots learns one (`kept/leaves.rs`,
-//! RULES.md D408, D414). Each local cursor keeps its specification and
-//! plan as a prepared cursor does, opened from them (RULES.md D416).
+//! each CALL. Its body, a control statement, is bound once as a program.
+//! The program is kept with what it was bound with, as a prepared
+//! statement's plan is kept (`prepared/plans.rs`, `Key`). A CALL that
+//! finds any of that changed binds the body again. A binding that reads
+//! the statement's instant holds it, and is not kept.
+//!
+//! The statements of a kept program keep their own plans the same way,
+//! with slots for the SQL parameters and variables (RULES.md D792, D793).
+//! Its leaves keep or learn physical plans (`kept/leaves.rs`, D408, D414).
+//! Its local cursors keep their specifications and plans (D416).
 
 mod leaves;
 
@@ -37,7 +34,7 @@ pub(in crate::db) use leaves::{KeptRuns, LeafPlans, point_of};
 /// The procedures a session keeps the bodies of, by specific name, and
 /// the prepared CALLs it runs straight (`direct.rs`).
 #[derive(Debug, Default)]
-pub(in crate::db) struct KeptRoutines(HashMap<QualifiedName, Arc<KeptRoutine>>, pub(super) super::direct::KeptCalls);
+pub(in crate::db) struct KeptRoutines(pub(super) HashMap<QualifiedName, Arc<KeptRoutine>>, pub(super) super::direct::KeptCalls);
 
 /// A procedure's text, read, and its body's program once bound.
 #[derive(Debug)]
@@ -56,19 +53,19 @@ pub(in crate::db) struct KeptRoutine {
 pub(in crate::db) struct KeptProgram {
     pub(in crate::db) program: Arc<Program>,
     plans: Arc<[Plans]>,
-    /// The query of each, if a SELECT ... INTO of a delta table, its plans
-    /// and the rows it reads (RULES.md D793).
+    /// The query of each that is a SELECT ... INTO of a delta table, with
+    /// its plans and the rows it reads (RULES.md D793).
     queries: Arc<[DeltaQuery]>,
     /// The plans its local cursors keep, by their number (RULES.md D416).
     cursors: Arc<[Plans]>,
     /// The plans its leaves keep (`kept/leaves.rs`).
     pub(in crate::db) leaves: Arc<KeptLeaves>,
     /// The address of each of its statements, with its place among them,
-    /// in the order of the addresses: a statement run is found by its
+    /// in the order of the addresses. A statement run is found by its
     /// address, not by walking the program each time.
     places: Arc<[(usize, usize)]>,
-    /// Its body compiled as it is first run so (RULES.md D841); none if
-    /// it is not compiled.
+    /// Its body, compiled as it is first run compiled (RULES.md D841).
+    /// None if it is not compiled.
     compiled: Arc<OnceLock<Option<Compiled>>>,
 }
 
@@ -85,7 +82,7 @@ impl KeptProgram {
         KeptProgram { program, plans, queries, cursors, leaves: Arc::default(), places: places.into(), compiled: Arc::default() }
     }
 
-    /// Its body compiled, compiled the first time it is asked for; none if
+    /// Its body compiled, compiled the first time it is asked for. None if
     /// it is not compiled (RULES.md D841).
     pub(in crate::db) fn compiled(&self) -> Option<&Compiled> {
         self.compiled.get_or_init(|| Compiled::of(&self.program)).as_ref()
@@ -124,13 +121,14 @@ impl KeptRoutine {
         self.definition.new_savepoint_level
     }
 
-    /// Its program, kept with what holds now for `session` in `st`; else
-    /// as `bind` binds it, and whether that binding holds a value it read,
-    /// kept if it holds none.
+    /// Its program, if kept with what holds now for `session` in `st`.
+    /// Else the program `bind` binds. `bind` also gives whether that
+    /// binding holds a value it read, and the program is kept if it holds
+    /// none.
     ///
     /// # Errors
     ///
-    /// The binding's; SQLCODE -910 if a lock is poisoned.
+    /// The binding's. SQLCODE -910 if a lock is poisoned.
     pub(in crate::db) fn program(
         &self,
         (st, session): (&State, &Session),
@@ -157,13 +155,15 @@ impl KeptRoutine {
 }
 
 impl Session {
-    /// The procedure `desc`, its text read: as kept while its text stays
-    /// the same, else read again and kept.
+    /// The procedure `desc`, its text read. It is the one kept while its
+    /// text stays the same, else it is read again and kept. As one is kept,
+    /// those whose routines `st` no longer has, or has with another text,
+    /// are forgotten, so a session keeps no more than its routines.
     ///
     /// # Errors
     ///
     /// As `binder::definition_of`.
-    pub(in crate::db) fn kept_routine(&self, desc: &SqlRoutineDesc) -> Result<Arc<KeptRoutine>> {
+    pub(in crate::db) fn kept_routine(&self, st: &State, desc: &SqlRoutineDesc) -> Result<Arc<KeptRoutine>> {
         let found = self.inner.borrow().routines.0.get(&desc.specific).cloned();
         if let Some(kept) = found.filter(|k| k.text == desc.text && k.module == desc.module) {
             return Ok(kept);
@@ -173,7 +173,9 @@ impl Session {
         let origin = Origin { kind, name: desc.specific.clone(), shown: desc.name.clone() };
         let (text, module) = (desc.text.clone(), desc.module.clone());
         let kept = Arc::new(KeptRoutine { text, module, definition, program: Mutex::new(None), origin });
-        self.inner.borrow_mut().routines.0.insert(desc.specific.clone(), Arc::clone(&kept));
+        let kept_ones = &mut self.inner.borrow_mut().routines.0;
+        kept_ones.retain(|specific, k| st.catalog.routine(specific).is_some_and(|now| now.text == k.text));
+        kept_ones.insert(desc.specific.clone(), Arc::clone(&kept));
         Ok(kept)
     }
 }

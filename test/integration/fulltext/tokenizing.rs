@@ -1,7 +1,7 @@
 //! The FullText methods that tokenize [ISO/IEC 13249-2:2002 (CD, SC32
-//! N0640) §5.1.4-§5.1.8] through SQL: called as methods of a FULLTEXT
-//! column, their arrays read by CARDINALITY, element reference and
-//! UNNEST; their nulls and refused calls.
+//! N0640) §5.1.4-§5.1.8] through SQL. They are called as methods of a
+//! FULLTEXT column, and their arrays are read by CARDINALITY, element
+//! reference and UNNEST. The tests cover their nulls and refused calls.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -9,7 +9,8 @@ use turborel::error::Code;
 use super::documents;
 use crate::common::rows;
 
-/// DOCS of three rows: an English sentence pair, a value in NONE, NULL.
+/// DOCS of three rows. They are English sentences in two paragraphs, a
+/// value in NONE, and NULL.
 fn three(db: &Database) -> Session {
     documents(
         db,

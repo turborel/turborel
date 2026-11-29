@@ -1,26 +1,26 @@
-//! \[DESIGN\] Of the zones (see the module's documentation), what holds
-//! them (RULES.md D860): a sequence that only grows, read with no lock.
-//! Every write to a table finds its row's zone, every commit the zones of
-//! the versions it superseded, and every entry an index-only scan reads
-//! its zone's flag; behind a lock shared by readers each of those wrote
-//! the lock's word, one cache line passed between every session using the
-//! table. Here a zone is found by loads alone.
+//! \[DESIGN\] What holds the zones (RULES.md D860). It is a sequence that
+//! only grows, read with no lock. Every write to a table finds its row's
+//! zone, every commit the zones of the versions it superseded, and every
+//! entry an index-only scan reads its zone's flag. Behind a lock shared by
+//! readers each of those would write the lock's word, and one cache line
+//! would pass between every session using the table. Here a zone is found
+//! by loads alone.
 //!
 //! The items are kept in chunks, each twice as long as the one before, so
-//! none ever moves: a reference to one stays good as the sequence grows,
-//! and a table of few rows keeps a few. A chunk is made whole, of items
-//! not yet given; an item is given once it is filled and the length moved
-//! past it. Growing is its callers' to do one at a time.
+//! none ever moves. A reference to one stays good as the sequence grows,
+//! and a table of few rows keeps few. A chunk is made whole, of items not
+//! yet given. An item is given once it is filled and the length moved past
+//! it. Its callers grow it one at a time.
 
 use std::array;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// The items of the first chunk: a table of up to this many zones keeps
+/// The items of the first chunk. A table of up to this many zones keeps
 /// one small chunk of them.
 const FIRST: usize = 8;
-/// The chunks, each twice the one before: more items than a table has
-/// blocks of row ids to give.
+/// The chunks, each twice the one before. They hold more items than a table
+/// has blocks of row ids to give.
 const CHUNKS: usize = 48;
 
 /// \[DESIGN\] A sequence of `T` that only grows, read with no lock.
@@ -36,9 +36,9 @@ impl<T> Default for Grown<T> {
     }
 }
 
-/// The chunk item `at` lies in, where in it, and how long the chunk is:
-/// chunk `k` holds the `FIRST << k` items after those of the chunks
-/// before it, `FIRST` times one less than two to the `k` of them.
+/// The chunk item `at` lies in, where in it, and how long the chunk is.
+/// Chunk `k` holds the `FIRST << k` items after those of the chunks before
+/// it, which number `FIRST` times one less than two to the `k`.
 fn place(at: usize) -> Option<(usize, usize, usize)> {
     let chunk = at.checked_div(FIRST)?.checked_add(1)?.ilog2();
     let size = FIRST.checked_shl(chunk)?;
@@ -61,14 +61,15 @@ impl<T: Default> Grown<T> {
         self.chunks.get(chunk)?.get()?.get(within)
     }
 
-    /// Its first `len` items, in order: of a length read once, so a pass
+    /// Its first `len` items, in order, of a length read once. So a pass
     /// over them and what it does past them agree on where they end.
     pub(super) fn first(&self, len: usize) -> impl Iterator<Item = &T> {
         self.chunks.iter().map_while(OnceLock::get).flat_map(|chunk| chunk.iter()).take(len.min(self.len()))
     }
 
-    /// Adds an item, filled by `fill` before any reader finds it: whether
-    /// it did, not past the last chunk. Called by one thread at a time.
+    /// Adds an item, filled by `fill` before any reader finds it. It
+    /// answers whether it did, which it cannot past the last chunk. One
+    /// thread at a time calls it.
     pub(super) fn push(&self, fill: impl FnOnce(&T)) -> bool {
         let at = self.len.load(Ordering::Acquire);
         let Some((chunk, within, size)) = place(at) else { return false };
@@ -81,7 +82,7 @@ impl<T: Default> Grown<T> {
     }
 }
 
-// Unit tests: items are found where they were added, as the chunks grow
+// Unit tests that items are found where they were added, as the chunks grow
 // (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -89,11 +90,11 @@ mod tests {
 
     use super::{FIRST, Grown, place};
 
-    /// Verifies: [DESIGN] RULES.md D860: each item added is found at its
+    /// Verifies: [DESIGN] RULES.md D860. Each item added is found at its
     /// place with what it was filled with, across the chunks' boundaries,
-    /// none past the length; a reference taken before the sequence grew
-    /// reads the same item after; and a pass over the first items stops at
-    /// the length asked.
+    /// and none past the length. A reference taken before the sequence grew
+    /// reads the same item after. A pass over the first items stops at the
+    /// length asked.
     #[test]
     fn items_are_found_where_they_were_added() {
         let grown: Grown<AtomicUsize> = Grown::default();
@@ -114,9 +115,10 @@ mod tests {
         assert_eq!(grown.first(usize::MAX).count(), 1000);
     }
 
-    /// Verifies: [DESIGN] RULES.md D860: an item's chunk, its place in it
-    /// and the chunk's length at the boundaries: the last of a chunk, and
-    /// the first of the next, each chunk twice as long as the one before.
+    /// Verifies: [DESIGN] RULES.md D860. An item's chunk, its place in it
+    /// and the chunk's length are right at the boundaries, the last of a
+    /// chunk and the first of the next. Each chunk is twice as long as the
+    /// one before.
     #[test]
     fn a_chunk_is_twice_the_one_before() {
         assert_eq!(place(FIRST - 1), Some((0, FIRST - 1, FIRST)));
@@ -125,9 +127,9 @@ mod tests {
         assert_eq!(place(3 * FIRST), Some((2, 0, 4 * FIRST)));
     }
 
-    /// The length of `grown` as a reader finds it, each item below it
-    /// checked filled with its place and one: the last by its place, and
-    /// all of them by a pass.
+    /// The length of `grown` as a reader finds it. Each item below it is
+    /// checked to be filled with its place plus one, the last by its place
+    /// and all of them by a pass.
     fn read_filled(grown: &Grown<AtomicUsize>) -> usize {
         let len = grown.len();
         if let Some(last) = len.checked_sub(1) {
@@ -146,10 +148,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D860: readers and a thread adding items
-    /// at once: every item a reader finds below the length it read is
-    /// filled, the one at its place, and a pass over the first items gives
-    /// that many, each filled, while the sequence grows past its chunks.
+    /// Verifies: [DESIGN] RULES.md D860. Readers run while a thread adds
+    /// items. Every item a reader finds below the length it read is filled,
+    /// the one at its place. A pass over the first items gives that many,
+    /// each filled, while the sequence grows past its chunks.
     #[test]
     fn readers_find_only_items_filled_as_the_sequence_grows() {
         const ITEMS: usize = 20_000;

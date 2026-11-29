@@ -1,6 +1,6 @@
 //! Groupings and DISTINCT streamed, their rows in the order of their keys
 //! (RULES.md D550, D551, `physical/streamed.rs`, `exec/group/streamed.rs`,
-//! `exec/batch/groups/streamed.rs`): each query's rows, in their order,
+//! `exec/batch/groups/streamed.rs`). Each query's rows, in their order,
 //! alike with PLANNER.STREAMED_GROUPING on and off, read by batches and
 //! row by row, on the row store and the column store; and the plans EXPLAIN
 //! shows of them.
@@ -15,7 +15,7 @@ use crate::common::{exec, rows};
 const ROWS: i64 = 3000;
 
 /// T of the row store, keyed by K, an index on G, and C of the column store
-/// kept in the order of G, alike in their rows, of schema A: G of 40
+/// kept in the order of G, alike in their rows, of schema A. G is of 40
 /// values and nulls, X of 7 and nulls, S of strings alike but for case and
 /// trailing spaces, Y approximate.
 fn tables() -> (Database, Session) {
@@ -38,7 +38,7 @@ fn tables() -> (Database, Session) {
         a.commit().unwrap();
     }
     // A table of the row store keeps zones from the first plan that weighs
-    // an index-only read of it (RULES.md D868): asked, then settled.
+    // an index-only read of it (RULES.md D868). Asked, then settled.
     assert_ne!(plan(&a, "SELECT K, COUNT(*) FROM T GROUP BY K"), "");
     db.maintain().unwrap();
     (db, a)
@@ -58,7 +58,7 @@ fn plan(a: &Session, sql: &str) -> String {
     shown.split("-- physical:").nth(1).unwrap_or(&shown).to_owned()
 }
 
-/// The rows of `sql` in each way: streamed groupings allowed and not, each
+/// The rows of `sql` in each way, streamed groupings allowed and not, each
 /// by batches and row by row.
 fn each_way(a: &Session, sql: &str) -> Vec<Vec<String>> {
     let mut found = Vec::new();
@@ -75,7 +75,7 @@ fn each_way(a: &Session, sql: &str) -> Vec<Vec<String>> {
 }
 
 /// Whether the rows found each way, as `each_way` finds them, are alike
-/// streamed and not, by batches and row by row apart: of strings alike but
+/// streamed and not, by batches and row by row apart. That covers strings alike but
 /// for trailing spaces, which DISTINCT or a group shows is
 /// implementation-dependent, and the two ways of reading may show either
 /// [X3.135-1986 §5.25 GR2].
@@ -111,9 +111,9 @@ const UNORDERED: &[&str] = &[
 ];
 
 /// Verifies: [X3.135-1986 §5.22 GR2, §5.25 GR2] [ISO/IEC 9075-2:2023 §7.13
-/// GR2a, §10.9 GR4, GR7b i] [DESIGN] RULES.md D550, D551: a grouping or
+/// GR2a, §10.9 GR4, GR7b i] [DESIGN] RULES.md D550, D551. A grouping or
 /// DISTINCT gives the same rows, in the same order where one is asked,
-/// streamed or hashed, read by batches or row by row: of nulls, of strings
+/// streamed or hashed, read by batches or row by row. It does so of nulls, of strings
 /// alike but for case or trailing spaces, by a collation, of no rows, of
 /// the empty grouping set, of groups made before any row, of DISTINCT set
 /// functions and filtered ones, under FETCH FIRST and OFFSET; on the row
@@ -139,7 +139,7 @@ fn streamed_and_hashed_alike() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D550: EXPLAIN shows a grouping streamed over
+/// Verifies: [DESIGN] RULES.md D550. EXPLAIN shows a grouping streamed over
 /// a read in its keys' order, a column store's kept in it or an index's
 /// covering it, and over a sort of a DISTINCT's rows under an ORDER BY of
 /// them, where they are nearly all distinct; and hashed when the setting is
@@ -169,7 +169,7 @@ fn explain_shows_streamed_groupings() {
     assert!(!plan(&a, "SELECT G, COUNT(*), SUM(X) FROM C GROUP BY G").contains("streamed"));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7] [DESIGN] RULES.md D551: a
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7] [DESIGN] RULES.md D551. A
 /// streamed grouping under FETCH FIRST gives its groups as its input is
 /// read, so the read stops once they are given, by batches and row by row.
 #[test]
@@ -195,8 +195,8 @@ fn from_grouping(shown: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5b, GR7] [DESIGN] RULES.md
-/// D1218, D552: a sort of a grouping's results under FETCH FIRST reads
-/// every group, so the grouping is planned as with no FETCH FIRST: of a
+/// D1218, D552. A sort of a grouping's results under FETCH FIRST reads
+/// every group, so the grouping is planned as with no FETCH FIRST. That holds of a
 /// table kept in the order of its key, where its parts may run in
 /// parallel, hashed in a part, not streamed on one thread for the few
 /// rows asked, under a HAVING condition too; and a grouping whose own
@@ -258,7 +258,7 @@ fn wide() -> (Database, Session) {
     (db, a)
 }
 
-/// Verifies: [DESIGN] RULES.md D1278, D1208, D550: a grouping under an
+/// Verifies: [DESIGN] RULES.md D1278, D1208, D550. A grouping under an
 /// ORDER BY of its key is weighed as each form would run. Of a table kept
 /// by column, grouped by an expression counted to give a group of most
 /// rows, the hashed grouping is a part its threads share, where a sort of
@@ -267,9 +267,9 @@ fn wide() -> (Database, Session) {
 /// a FETCH FIRST too; and the rows are those the plan of one thread gives.
 /// Of that table joined to a few rows and grouped by their few names,
 /// where the sort of the joined rows would be a part as well, the rows
-/// are hashed in the part and the groups sorted, as before.
+/// are hashed in the part and the groups sorted, as in the first case.
 ///
-/// Regression test: both forms were once priced as run on one thread, and
+/// Regression test. Both forms were once priced as run on one thread, and
 /// the grouping was streamed over a sort of every row on the statement's
 /// thread, where its threads would have hashed them.
 #[test]

@@ -1,9 +1,9 @@
 //! \[EXTENSION\] A statement of a triggered action run alone, as a plain
 //! action's statements are, looked at by the debugger attached to the
-//! session (RULES.md D1014): as it begins, a frame of the trigger is pushed,
-//! showing where it begins and the transition variables, and it pauses
-//! there if a step or a breakpoint stops there. A control statement is a
-//! program, whose own frame does that (`exec/program/debug.rs`).
+//! session (RULES.md D1014). As it begins, a frame of the trigger is pushed,
+//! showing where it begins and the transition variables. It pauses there if
+//! a step or a breakpoint stops there. A control statement is a program,
+//! whose own frame does that (`exec/program/debug.rs`).
 
 use super::super::{Session, State};
 use crate::catalog::TriggerDesc;
@@ -14,8 +14,8 @@ use crate::params::Params;
 
 impl Session {
     /// The statement of `t`'s action beginning at `at`, run with `params`
-    /// in `st`, looked at by the debugger attached: its frame, kept while
-    /// it runs, if one is attached.
+    /// in `st`, looked at by the debugger attached. It gives the
+    /// statement's frame, kept while it runs, if a debugger is attached.
     ///
     /// # Errors
     ///

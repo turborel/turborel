@@ -1,11 +1,11 @@
 //! The mutations of the grouping columns computed after the grouping
-//! (RULES.md R-TEST-9, D1305): a column computed after the grouping
+//! (RULES.md R-TEST-9, D1305) cover a column computed after the grouping
 //! though its expression may raise, is not deterministic, reads a column
 //! whose values a group may tell apart, a column of another node or one
 //! of the operand an outer join extends with nulls, with a group made
 //! before any row or with no column kept, the projection below losing a
 //! column a set function reads, and a select list that may raise merged;
-//! and of the select list computed after FETCH FIRST (D1306): an
+//! and of the select list computed after FETCH FIRST (D1306), an
 //! expression moved that may raise or that the sort reads, the sort's
 //! keys left where they were, and the columns the expressions read not
 //! handed on.

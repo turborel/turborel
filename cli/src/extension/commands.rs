@@ -1,11 +1,11 @@
-//! \[EXTENSION\] The commands that change the plug-in directory (design
-//! document §13.3, §13.6, RULES.md D261, D262): install, remove,
-//! autoremove, and the lock's export.
+//! \[EXTENSION\] The commands that change the plug-in directory (RULES.md
+//! D171, D261, D262). They are install, remove, autoremove, and the lock's
+//! export.
 //!
-//! Install resolves the whole set again: every package the files given
-//! ask for by name, those already asked for by name, and what they
-//! require, chosen among the files given and the packages installed, the
-//! versions locked kept where they still fit. What is chosen is checked
+//! Install resolves the whole set again. The set is every package the
+//! files given ask for by name, those already asked for by name, and what
+//! they require. It is chosen among the files given and the packages
+//! installed, the versions locked kept where they still fit. What is chosen is checked
 //! and unpacked, its license told, and the lock is written as the set
 //! chosen. With `--lock`, install takes exactly what a lock names, each
 //! from a package installed or a file given whose digest is the one
@@ -87,8 +87,8 @@ fn settle(
     let explicit_pins: Vec<(String, Version)> =
         pinned.iter().filter(|(n, _)| lock.get(n).is_some_and(|l| l.wanted.is_some())).cloned().collect();
     let request = |pins: &[(String, Version)]| Request { roots: roots.clone(), pinned: pins.to_vec(), turborel: this_release() };
-    // The versions locked are kept if they fit; if not, those of the
-    // packages asked for by name alone.
+    // The versions locked are kept if they fit. If not, only those of the
+    // packages asked for by name are kept.
     let chosen = resolve(&source, &request(pinned)).or_else(|_| resolve(&source, &request(&explicit_pins))).map_err(|e| e.to_string())?;
     let mut next = Lock::default();
     for c in &chosen {
@@ -122,7 +122,7 @@ fn take(
             (dir, *digest)
         }
         Origin::Installed(dir) => {
-            let digest = locked.map_or_else(|| digest_of_installed(dir), |l| l.digest);
+            let digest = locked.map_or_else(|| digest_of_installed(dir), |l| Ok(l.digest))?;
             (dir.clone(), digest)
         }
     };
@@ -130,7 +130,7 @@ fn take(
     if how == Installed::Explicit || locked.is_none_or(|l| l.wanted.is_none()) {
         mark(&dir, how).map_err(|e| e.to_string())?;
     }
-    let license = license_of(&dir);
+    let license = license_of(&dir)?;
     Ok(Locked {
         name: c.name.clone(),
         version: c.version.clone(),
@@ -141,15 +141,31 @@ fn take(
     })
 }
 
-/// What stands for the digest of a package installed with no file given:
-/// the digest of its digests file, which names every file's.
-fn digest_of_installed(dir: &Path) -> [u8; 32] {
-    Crypto.sha256(&std::fs::read(dir.join(DIGESTS_FILE)).unwrap_or_default())
+/// What stands for the digest of a package installed with no file given.
+/// It is the digest of its digests file, which names every file's. A
+/// package put in place by hand has none, as `verify_installed` takes it,
+/// and stands for the digest of nothing.
+///
+/// # Errors
+///
+/// Its digests file is there and cannot be read.
+fn digest_of_installed(dir: &Path) -> Result<[u8; 32], String> {
+    let file = dir.join(DIGESTS_FILE);
+    match std::fs::read(&file) {
+        Ok(bytes) => Ok(Crypto.sha256(&bytes)),
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Ok(Crypto.sha256(&[]))
+            } else {
+                Err(format!("cannot read {}: {e}", file.display()))
+            }
+        }
+    }
 }
 
-/// Installs exactly what `lock` names: each package installed already
-/// checked, the others from the files `given`, each file's digest the one
-/// locked; then keeps `lock` as the lock.
+/// Installs exactly what `lock` names. Each package installed already is
+/// checked. The others come from the files `given`, each file's digest the
+/// one locked. Then it keeps `lock` as the lock.
 fn reproduce(cx: &Context, lock: &Lock, given: &[Given], out: &mut dyn Write) -> Result<(), String> {
     for p in &lock.packages {
         let how = if p.wanted.is_some() { Installed::Explicit } else { Installed::Dependency };
@@ -178,7 +194,7 @@ fn dependants(cx: &Context, lock: &Lock, name: &str) -> Result<Vec<String>, Stri
     let mut found = Vec::new();
     for p in &lock.packages {
         if let Some(present) = installed::find(cx, &p.name, &p.version)?
-            && present.requires().iter().any(|(n, _)| n == name)
+            && present.requires()?.iter().any(|(n, _)| n == name)
         {
             found.push(format!("{} {}", p.name, p.version));
         }
@@ -213,8 +229,8 @@ fn take_away(cx: &Context, name: &str, version: &Version, out: &mut dyn Write) -
     say(out, &format!("removed {name} {version}"))
 }
 
-/// Removes what nothing asked for by name requires: the packages locked
-/// as dependencies no package requires now, those installed as
+/// Removes what nothing asked for by name requires. That is the packages
+/// locked as dependencies no package requires now, those installed as
 /// dependencies and not locked, and every version of a package locked
 /// other than the one locked.
 ///
@@ -228,7 +244,7 @@ pub(super) fn autoremove(cx: &Context, out: &mut dyn Write) -> Result<(), String
     while let Some(name) = needed.get(at).cloned() {
         at = at.saturating_add(1);
         let Some(p) = lock.get(&name) else { continue };
-        for (required, _) in installed::find(cx, &p.name, &p.version)?.map(|i| i.requires()).unwrap_or_default() {
+        for (required, _) in installed::find(cx, &p.name, &p.version)?.map(|i| i.requires()).transpose()?.unwrap_or_default() {
             if !needed.contains(&required) {
                 needed.push(required);
             }

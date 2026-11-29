@@ -1,7 +1,7 @@
 //! Unit tests of what zone maintenance costs (`zones/loose.rs`,
-//! `zones/summed.rs`): a zone summed up in its loose columns alone, a hot
-//! zone waiting longer each time, resting zones left alone unless asked
-//! now, and bounds holding every row under writes, deletions and updates
+//! `zones/summed.rs`). A zone is summed up in its loose columns alone, a
+//! hot zone waits longer each time, resting zones are left alone unless
+//! asked now, and bounds hold every row under writes, deletions and updates
 //! summed up meanwhile.
 
 use std::collections::BTreeMap;
@@ -33,7 +33,8 @@ fn pair(a: i128, b: i128) -> Row {
     vec![int(a), int(b)]
 }
 
-/// A table of `PAIRS`, of a row `(n, n)` for each `n` of `values`: the ids.
+/// A table of `PAIRS`, of a row `(n, n)` for each `n` of `values`, and the
+/// ids.
 fn pairs(values: std::ops::Range<i128>) -> (Arc<RowTable>, Vec<RowId>) {
     let table = Arc::new(warmed(RowTable::create(&files(), &PAIRS, TableOptions::default()).unwrap()));
     let ids = values.map(|n| table.insert(NO_TRANSACTION, pair(n, n)).unwrap()).collect();
@@ -60,13 +61,13 @@ fn span(least: i128, greatest: i128) -> (String, String) {
     (int(least).to_string(), int(greatest).to_string())
 }
 
-/// Verifies: [DESIGN] RULES.md D770, zone maps: a write loosens only the
+/// Verifies: [DESIGN] RULES.md D770, zone maps. A write loosens only the
 /// column whose bound it may leave unreached, and a sum up narrows that
 /// column alone, keeping the other's bounds as they were, though wider
-/// than the rows; a zone loose in every column, as one not known, is
+/// than the rows. A zone loose in every column, as one not known, is
 /// summed up whole.
 ///
-/// Regression test (R-TEST-7): a zone stale for one column was summed up
+/// Regression test (R-TEST-7). A zone stale for one column was summed up
 /// in every column kept, each version of its rows decoded whole, so a
 /// table whose writes kept one column's bound moving paid for all.
 #[test]
@@ -74,13 +75,13 @@ fn a_zone_is_summed_up_in_its_loose_columns_alone() {
     let (table, ids) = pairs(0..100);
     summed(&table);
     assert_eq!(with_zone(&table, ids[0], |zone| zone.loose), 0);
-    // The second column's greatest shrunk: it alone loose.
+    // The second column's greatest shrunk, so it alone is loose.
     table.begin(10, 1).unwrap();
     table.update(10, ids[99], pair(99, 50)).unwrap();
     table.validate(10, 2).unwrap();
     table.commit(10, 2);
     assert_eq!(with_zone(&table, ids[0], |zone| zone.loose), bit(1), "the first column kept");
-    // Wider than its rows, as a zone may be: left so if not loose.
+    // Wider than its rows, as a zone may be, and left so if not loose.
     with_zone(&table, ids[0], |zone| zone.bounds[0] = Some((int(-1000), int(1000))));
     summed(&table);
     assert_eq!(bounds(&table, ids[0], 1), Some(span(0, 98)), "the loose column narrowed");
@@ -93,12 +94,12 @@ fn a_zone_is_summed_up_in_its_loose_columns_alone() {
     assert_eq!(bounds(&table, ids[0], 1), Some(span(0, 98)));
 }
 
-/// Verifies: [DESIGN] RULES.md D771, zone maps: a zone looked at again
+/// Verifies: [DESIGN] RULES.md D771, zone maps. A zone looked at again
 /// within `HOT` of its waits, `REST` at least, is hot, and waits twice as
-/// long each time, from `REST` up to `MOST_WAIT`; one looked at after a
-/// longer quiet waits not at all; a zone is ready once its wait is over.
-/// MC/DC of the zone being hot: never looked at (not hot), looked at
-/// within the window (hot) against past it (not hot).
+/// long each time, from `REST` up to `MOST_WAIT`. One looked at after a
+/// longer quiet waits not at all. A zone is ready once its wait is over.
+/// MC/DC of the zone being hot covers never looked at (not hot), and
+/// looked at within the window (hot) against past it (not hot).
 #[test]
 fn a_hot_zone_waits_twice_as_long_each_time() {
     let (rest, most) = (nanos(REST), nanos(MOST_WAIT));
@@ -117,9 +118,9 @@ fn a_hot_zone_waits_twice_as_long_each_time() {
     assert_eq!(zone.wait, 0, "looked at after a quiet: not hot");
 }
 
-/// Verifies: [DESIGN] RULES.md D771, zone maps: zones written without
+/// Verifies: [DESIGN] RULES.md D771, zone maps. Zones written without
 /// pause are not summed up at every pass, but at passes further and
-/// further apart as each waits twice as long, though due at each; the
+/// further apart as each waits twice as long, though due at each. The
 /// maintenance thread asked to do every table's maintenance now sums them
 /// all up.
 #[test]
@@ -149,11 +150,11 @@ fn a_hot_table_is_not_summed_up_at_every_pass() {
     assert!(!table.zones.due(), "every zone summed up now");
 }
 
-/// Verifies: [DESIGN] RULES.md D772, zone maps: a table's maintenance
+/// Verifies: [DESIGN] RULES.md D772, zone maps. A table's maintenance
 /// called while its zones rest, as for another table's work or an
-/// index's, sums none up; called to do it now, it does.
+/// index's, sums none up. Called to do it now, it does.
 ///
-/// Regression test (R-TEST-7): maintenance asked for anything else summed
+/// Regression test (R-TEST-7). Maintenance asked for anything else summed
 /// up a table's zones as often as it was called, resting or not.
 #[test]
 fn resting_zones_are_summed_up_only_now() {
@@ -170,8 +171,8 @@ fn resting_zones_are_summed_up_only_now() {
     assert_eq!(bounds(&table, ids[0], 1), Some(span(0, 8)));
 }
 
-/// The row `n` of the `writer`'s rows written in round `round`: values
-/// moving out and in, on bounds and inside them.
+/// The row `n` of the `writer`'s rows written in round `round`. Its values
+/// move out and in, on bounds and inside them.
 fn written(writer: i128, round: i128, n: i128) -> Row {
     let a = (n.wrapping_mul(7919).wrapping_add(round.wrapping_mul(31))).rem_euclid(5000);
     pair(a.wrapping_add(writer.wrapping_mul(10_000)), a.wrapping_neg())
@@ -218,9 +219,9 @@ fn assert_narrow(table: &RowTable, rows: &[(RowId, Row)]) {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D770, zone maps under writes summed up
-/// meanwhile: two writers update, delete and insert rows of their own,
+/// meanwhile. Two writers update, delete and insert rows of their own,
 /// moving values past bounds and back inside, as a third thread sums the
-/// zones up without pause; every row is then held by its zone, in each
+/// zones up without pause. Every row is then held by its zone, in each
 /// column, and once summed up with no writer left each zone is as narrow
 /// as its rows.
 #[test]
@@ -270,7 +271,7 @@ fn share_of(zones: &Zones, n: i128) -> f64 {
     zones.share(&Conjunction::of(Condition { columns: vec![0], probe }))
 }
 
-/// Verifies: [DESIGN] RULES.md D838, D839: a scan's share of a sample of
+/// Verifies: [DESIGN] RULES.md D838, D839. A scan's share of a sample of
 /// the zones is never less than one zone of the sample, as the zones
 /// passed over may hold the rows asked for, of a value in a zone the
 /// sample passes over, as of one in a zone it reads. Of every zone looked

@@ -1,12 +1,12 @@
 //! \[DESIGN\] A load's committed rows outlive the database's end (RULES.md
-//! D25, D36, D533, D1143, D1146): of a table of the row store, and of the
-//! column store loading through its tree or straight to groups, on pages
-//! or, of a table of no index, as extents of segments, by one session and
-//! by several at once, each load's last batch short of a group. A
-//! clean close keeps every committed row, whatever LOG.DURABILITY is; so
-//! does a crash after a checkpoint; a crash with no checkpoint keeps
-//! every commit synced, under DATA and FULL, and under NONE either all of
-//! a load's rows or none.
+//! D25, D36, D533, D1143, D1146). The tables are of the row store, and of
+//! the column store loading through its tree or straight to groups, on
+//! pages or, of a table of no index, as extents of segments. They are
+//! loaded by one session and by several at once, each load's last batch
+//! short of a group. A clean close keeps every committed row, whatever
+//! LOG.DURABILITY is, and so does a crash after a checkpoint. A crash with
+//! no checkpoint keeps every commit synced under DATA and FULL, and under
+//! NONE either all of a load's rows or none.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,12 +21,12 @@ use crate::common::{Scratch, count};
 use crate::faults::{Faults, FaultyFs};
 use crate::log_sync::last_segment;
 
-/// The rows each session loads: two batches of a group each, then one
+/// The rows each session loads, two batches of a group each, then one
 /// short of a group.
 const ROWS: i64 = 9_192;
 
-/// The tables loaded: of the row store, and of the column store in groups
-/// of 4096 rows through its tree or straight to groups, the last of no
+/// The tables loaded, of the row store, and of the column store in groups
+/// of 4096 rows through its tree or straight to groups. The last has no
 /// index, so its groups go to segments.
 const TABLES: [&str; 4] = [
     "CREATE TABLE T (K INTEGER PRIMARY KEY, A INTEGER NOT NULL)",
@@ -49,7 +49,7 @@ enum End {
     CheckpointCrashed,
     /// A failure of the system, the log cut to its last sync.
     Crashed,
-    /// As `Crashed`, each segment's unsynced extents torn: half of what
+    /// As `Crashed`, each segment's unsynced extents torn, half of what
     /// was written past its last sync kept.
     CrashedTorn,
 }
@@ -92,8 +92,8 @@ fn kept(db: &Database, streams: i64) -> Vec<usize> {
 }
 
 /// Loads T, of `table`, by `streams` sessions under `durability`, ends the
-/// database as `end` says and opens it again; how many of each load's
-/// rows it then holds.
+/// database as `end` says and opens it again. Gives how many of each
+/// load's rows it then holds.
 fn after(table: &str, streams: i64, durability: &str, end: End) -> Vec<usize> {
     let scratch = Scratch::new("bulk-durable");
     let dir = scratch.path("db");
@@ -120,8 +120,8 @@ fn after(table: &str, streams: i64, durability: &str, end: End) -> Vec<usize> {
 }
 
 /// Cuts each segment of the database in `dir` to its last sync, as a
-/// failure of the system leaves it; if `torn`, half of what was written
-/// past it kept, a torn extent at its end.
+/// failure of the system leaves it. If `torn`, half of what was written
+/// past it is kept, a torn extent at its end.
 pub(crate) fn crashed_segments(faults: &Faults, dir: &Path, torn: bool) {
     let Ok(listed) = std::fs::read_dir(dir.join("groups")) else { return };
     for path in listed.map(|e| e.unwrap().path()) {
@@ -137,16 +137,16 @@ pub(crate) fn crashed_segments(faults: &Faults, dir: &Path, torn: bool) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, D533, D1143, D1146: every
+/// Verifies: [DESIGN] RULES.md D25, D36, D533, D1143, D1146. Every
 /// committed row of a load, of each kind of table and by one session or
 /// several, is kept by a clean close, with a checkpoint before or not, and
-/// by a crash after a checkpoint, under each LOG.DURABILITY; by a crash
-/// with none, its segments cut to their syncs or torn, under DATA and
-/// FULL; under NONE, all of a load's rows or none.
+/// by a crash after a checkpoint, under each LOG.DURABILITY. It is kept by
+/// a crash with none, its segments cut to their syncs or torn, under DATA
+/// and FULL. Under NONE all of a load's rows are kept or none.
 ///
-/// Decision `image.clean && oldest >= log.end()` at reopen: the groups of
-/// loads stored as made by a transaction open kept (D1143), else a clean
-/// close loses a load's groups written since they last settled.
+/// The decision `image.clean && oldest >= log.end()` at reopen keeps the
+/// groups of loads stored as made by a transaction open (D1143). Without
+/// it a clean close loses a load's groups written since they last settled.
 #[test]
 fn a_loads_committed_rows_outlive_the_end_of_the_database() {
     let ends = [End::Closed, End::CheckpointClosed, End::CheckpointCrashed, End::Crashed, End::CrashedTorn];

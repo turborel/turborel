@@ -1,11 +1,11 @@
-//! How much of a column store table its filters skip (RULES.md D510-D514,
-//! D525): of HITS, a table of web page visits, its rows frozen,
-//! its URL sketched, counts and sums by selective ranges of a scattered
-//! integer, ranges of dates in the rows' order, prefixes of LIKE, equals,
-//! ranges and IN lists of texts, IN lists of numbers and the
-//! combinations of these; then the same after a few rows of every group
-//! are updated, so the tree shadows them; and rows fetched through an
-//! index (RULES.md R-BENCH-1). `ROWS_VAR` sets its rows.
+//! How much of a column store table its filters skip (RULES.md D510 to D512,
+//! D525). HITS is a table of web page visits, its rows frozen and its URL
+//! sketched. Its queries count and sum by selective ranges of a scattered
+//! integer, by ranges of dates in the rows' order, by prefixes of LIKE, by
+//! equals, ranges and IN lists of texts, by IN lists of numbers, and by
+//! combinations of these. They run again after a few rows of every group
+//! are updated, so the tree shadows them. Rows are also fetched through an
+//! index (RULES.md R-BENCH-1). `ROWS_VAR` sets the rows.
 
 use super::harness::{Bench, Case, scatter};
 use turborel::db::{Database, Session};
@@ -21,7 +21,7 @@ const PER_INSERT: u64 = 2_000;
 const REPEATS: u64 = 3;
 /// Days of HITS' dates.
 const DAYS: u64 = 365;
-/// HITS' options: a sketch of its URL.
+/// HITS' options, a sketch of its URL.
 const SKETCHED: &str = "WITH (COLUMNSTORE.SKETCH = 'URL')";
 
 /// The rows of HITS.
@@ -38,11 +38,12 @@ fn database(rows: u64) -> Database {
 }
 
 /// Schema B with HITS, in the column store, of `options`, its rows
-/// written and none frozen: K its key, in order; EDATE a date, in the
-/// rows' order; COUNTER a counter of 100, mostly in order; USERID
-/// scattered, each row's own; REGION one of 10,000, scattered; WIDTH one
-/// of 20; URL a text of 500 sites and 100,000 pages; PHRASE empty in nine
-/// rows of ten, else one of 1,000. Background work runs only when asked.
+/// written and none frozen. K is its key, in order. EDATE is a date, in
+/// the rows' order. COUNTER is a counter of 100, mostly in order. USERID
+/// is scattered, each row's own. REGION is one of 10,000, scattered, and
+/// WIDTH one of 20. URL is a text of 500 sites and 100,000 pages. PHRASE
+/// is empty in nine rows of ten, else one of 1,000. Background work runs
+/// only when asked.
 fn filled(rows: u64, options: &str) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();

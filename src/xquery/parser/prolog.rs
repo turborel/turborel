@@ -47,7 +47,7 @@ impl Parser {
     }
 
     /// `VersionDecl` [XQuery Appendix A.1 \[2\]], which `xquery version`
-    /// begins: version 1.0 \[err:XQST0031\], and an encoding that is an
+    /// begins. The version is 1.0 \[err:XQST0031\], and an encoding is an
     /// `EncName` [XML 1.0 §4.3.3 \[81\]] \[err:XQST0087\] [XQuery §4.1].
     fn version_decl(&mut self) -> Result<VersionDecl> {
         let rule = "a version declaration is 'xquery version', a string literal, 'encoding' and a string literal if declared, then ';' [XQuery Appendix A.1 [2]]";
@@ -89,7 +89,7 @@ impl Parser {
         Ok(ModuleDecl { prefix, uri })
     }
 
-    /// `Prolog` [XQuery Appendix A.1 \[6\]]: setters, namespace
+    /// `Prolog` [XQuery Appendix A.1 \[6\]]. It has setters, namespace
     /// declarations and imports, then variable, function and option
     /// declarations, each followed by its `Separator` \[9\].
     fn prolog(&mut self, mut declared: Declared) -> Result<Prolog> {
@@ -135,9 +135,9 @@ impl Parser {
     }
 
     /// Adds the prefix `prefix`, bound to `uri` at `at`, to those
-    /// `declared`: each prefix once \[err:XQST0033\], never `xml` or
-    /// `xmlns`, and no prefix bound to `xml`'s namespace \[err:XQST0070\]
-    /// [XQuery §4.12].
+    /// `declared`. Each prefix is declared once \[err:XQST0033\], never
+    /// `xml` or `xmlns`, and no prefix is bound to `xml`'s namespace
+    /// \[err:XQST0070\] [XQuery §4.12].
     fn declare_prefix(&self, declared: &mut Declared, prefix: &str, uri: &str, at: usize) -> Result<()> {
         let place = self.lexer.place(at);
         if prefix == XML_PREFIX || prefix == XMLNS_PREFIX || uri == XML_NAMESPACE {
@@ -174,8 +174,8 @@ fn once(setup: &Setup) -> Option<(&'static str, ErrorCode)> {
     }
 }
 
-/// Whether `name` is an `EncName` [XML 1.0 §4.3.3 \[81\]]: a Latin letter,
-/// then Latin letters, digits, `.`, `_` and `-`.
+/// Whether `name` is an `EncName` [XML 1.0 §4.3.3 \[81\]], a Latin letter
+/// and then Latin letters, digits, `.`, `_` and `-`.
 fn is_enc_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))

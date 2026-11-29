@@ -1,22 +1,22 @@
 //! \[DESIGN\] What a spatial conjunct costs beyond the rows it reads, and
 //! how many rows a spatial probe's window finds, by the geometry column's
-//! statistics (RULES.md D137):
+//! statistics (RULES.md D137).
 //!
-//! * a window's rows are the share of the column's envelopes its grid
+//! * A window's rows are the share of the column's envelopes its grid
 //!   estimates the window to meet (`stats::EnvelopeStats::meeting`), so a
-//!   broad window is estimated without reading the tree; a window the grid
+//!   broad window is estimated without reading the tree. A window the grid
 //!   puts at no more than `COUNTED_ROWS` is counted by the index, exactly,
-//!   as cheaply;
-//! * each row a path reads evaluates the windowed conjuncts, a call each
-//!   and the column's geometry decoded, a vertex at a time, so a scan pays
-//!   it of every row and a probe of the rows it finds; the exact test of a
+//!   as cheaply.
+//! * Each row a path reads evaluates the windowed conjuncts, a call each
+//!   and the column's geometry decoded, a vertex at a time. So a scan pays
+//!   it of every row and a probe of the rows it finds. The exact test of a
 //!   row whose envelope meets the window, the same on either path, is not
-//!   priced;
-//! * a probe's rows lie near each other in the table as far as the column
+//!   priced.
+//! * A probe's rows lie near each other in the table as far as the column
 //!   measures clustered, and each of those costs `CLUSTERED_ROWS` rows of
 //!   a scan instead of a fetch.
 //!
-//! These choose a plan; none of them skips a row or certifies a result.
+//! These choose a plan. None of them skips a row or certifies a result.
 
 use crate::geometry::Geometry;
 use crate::logical::Cond;
@@ -27,25 +27,26 @@ use crate::spatial::window::{self, Radius};
 use crate::value::Value;
 
 /// \[DESIGN\] What a spatial call on a row costs beyond its vertices, in
-/// rows of a scan: the call made, its value's header read and its
-/// envelope compared. Measured, a point decoded in 40 ns against a row
-/// scanned in 229 ns (`bench/geometry_fetch.rs`, its weights).
+/// rows of a scan. It is the call made, its value's header read and its
+/// envelope compared, measured against a row scanned
+/// (`bench/geometry_fetch.rs`, its weights).
 const CALL_ROWS: f64 = 0.2;
 /// \[DESIGN\] What a vertex of the column's value costs a call, in rows
-/// of a scan: decoded. Measured, 6.2 ns a vertex of a polygon of 129
+/// of a scan, to be decoded, measured on a polygon's vertices
 /// (`bench/geometry_fetch.rs`, its weights).
 const VERTEX_ROWS: f64 = 0.03;
 /// \[DESIGN\] What a row fetched next to the one before costs, in rows of
-/// a scan: an entry at a time, its leaf found by the hint the last fetch
-/// left, as an index-only scan's entry costs (`ENTRY_SCAN_ROWS`).
+/// a scan. It is read an entry at a time, its leaf found by the hint the
+/// last fetch left, as an index-only scan's entry costs (`ENTRY_SCAN_ROWS`).
 const CLUSTERED_ROWS: f64 = 2.0;
 /// \[DESIGN\] The rows up to which the index's own count of a window is
-/// taken: the R-tree counts that many entries exactly before it would
-/// estimate (`index/rtree.rs`, `MOST_COUNTED`).
-const COUNTED_ROWS: f64 = 1000.0;
+/// taken. The R-tree counts that many entries exactly before it would
+/// estimate (`index::MOST_COUNTED`).
+const COUNTED_ROWS: f64 = crate::index::MOST_COUNTED_ROWS;
 
-/// What a geometry column's statistics tell of a spatial probe: the rows
-/// its window meets, and how closely rows near in space lie in the table.
+/// What a geometry column's statistics tell of a spatial probe. They tell
+/// the rows its window meets, and how closely rows near in space lie in the
+/// table.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Stated {
     pub(super) rows: f64,
@@ -53,8 +54,8 @@ pub(super) struct Stated {
 }
 
 impl Stated {
-    /// The rows a probe is taken to find by the statistics: none of a
-    /// window few enough rows meet that the index counts them.
+    /// The rows a probe is taken to find by the statistics. There are none
+    /// of a window few enough rows meet that the index counts them.
     pub(super) fn rows(stated: Option<&Stated>) -> Option<f64> {
         stated.map(|s| s.rows).filter(|rows| *rows > COUNTED_ROWS)
     }
@@ -62,8 +63,8 @@ impl Stated {
 
 /// What the statistics tell of the probe `value` of a windowed conjunct,
 /// with `beside` its geometry, on `column`, of SRID `srid`, in a table of
-/// `all` rows: none if they do not know the column's envelopes, or the
-/// window is no rectangle the statistics can place.
+/// `all` rows. There is none if they do not know the column's envelopes,
+/// or if the window is no rectangle the statistics can place.
 pub(super) fn stated(value: &Value, beside: &Beside<'_>, (column, srid): (usize, i32), (known, all): (Known<'_>, f64)) -> Option<Stated> {
     let stats = known.stats?;
     let envelopes = stats.envelopes(column)?;
@@ -72,9 +73,10 @@ pub(super) fn stated(value: &Value, beside: &Beside<'_>, (column, srid): (usize,
     Some(Stated { rows: all * present * envelopes.meeting(window), clustering: envelopes.clustering() })
 }
 
-/// The window a probe's value searches: its geometry's envelope, grown by
-/// a distance's radius; none of a geometry of another SRID, an empty one,
-/// or a radius of no rows or of all, which the index answers itself.
+/// The window a probe's value searches. It is its geometry's envelope,
+/// grown by a distance's radius. There is none of a geometry of another
+/// SRID, an empty one, or a radius of no rows or of all, which the index
+/// answers itself.
 fn window_of(value: &Value, beside: &Beside<'_>, srid: i32) -> Option<Bounds> {
     let (geometry, radius) = match beside {
         Beside::Nothing => (value, None),
@@ -102,8 +104,8 @@ pub(super) struct Evaluation {
     pub(super) vertices: f64,
 }
 
-/// What evaluating the windowed spatial conjuncts of `conds` costs a row:
-/// a call each, and a vertex of the column's values, on average. A
+/// What evaluating the windowed spatial conjuncts of `conds` costs a row.
+/// It is a call each, and a vertex of the column's values, on average. A
 /// conjunct of a column whose envelopes the statistics do not know is not
 /// priced, as before they are gathered.
 pub(super) fn evaluation(conds: &[Cond], known: Known<'_>) -> Evaluation {
@@ -118,10 +120,10 @@ pub(super) fn evaluation(conds: &[Cond], known: Known<'_>) -> Evaluation {
     evaluation
 }
 
-/// The share of a table access's rows a filter on `conds` keeps: the
-/// conjunction's (`estimate::conjunction`), but of the windowed spatial conjuncts together
-/// the share `windowed` the spatial probe priced is taken to keep, so the
-/// filter's estimate is the probe's and not a guess.
+/// The share of a table access's rows a filter on `conds` keeps. It is the
+/// conjunction's (`estimate::conjunction`), but the windowed spatial
+/// conjuncts together are taken to keep the share `windowed` the spatial
+/// probe priced, so the filter's estimate is the probe's and not a guess.
 pub(super) fn kept(conds: &[Cond], known: Known<'_>, windowed: Option<f64>) -> f64 {
     let is_windowed = |c: &&Cond| windowed.is_some() && recognized(c).is_some_and(|found| found.split().is_some());
     let (spatial, rest): (Vec<&Cond>, Vec<&Cond>) = conds.iter().partition(is_windowed);
@@ -137,8 +139,8 @@ pub(super) fn clustered_saving(est: f64, clustering: f64, (fetch, row): (f64, f6
     est * clustering.clamp(0.0, 1.0) * (fetch - CLUSTERED_ROWS * row).max(0.0_f64)
 }
 
-/// What EXPLAIN shows of a spatial probe priced against a scan: its rows
-/// and where they were estimated, the vertices a row's evaluation tests,
+/// What EXPLAIN shows of a spatial probe priced against a scan. It shows
+/// its rows and where they were estimated, the vertices a row's evaluation tests,
 /// the clustering, and the two costs.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Priced {

@@ -1,25 +1,25 @@
 //! \[DESIGN\] Whether an expression can raise an exception condition, judged
 //! by the declared types of the columns it reads (RULES.md D373, D15).
 //! `Expr::can_raise` takes every arithmetic operator and CAST as able to
-//! raise. Of exact numbers whose declared precision and scale bound the
-//! result within `MAX_EXACT_PRECISION` digits, none can: a sum or
-//! difference of `(p1, s1)` and `(p2, s2)` has at most
-//! `max(p1 - s1, p2 - s2) + 1` digits before the point and `max(s1, s2)`
-//! after [X3.135-1986 §5.9 SR4b], a product `p1 + p2` digits in all
-//! [SR4c], and an exact result raises only past those digits [GR6a]. A
-//! quotient by a constant not zero, at least 1 in magnitude, keeps the
-//! dividend's digits before the point, and its scale leaves room for
-//! them (RULES.md D697) [GR6b]. A CAST that widens
-//! cannot raise either: to an exact type of no fewer digits before the
-//! point [ISO/IEC 9075:1992 §6.10 GR3a ii], or to a character string type
-//! at least as long as the longest literal of its operand's values [GR5a
-//! iv, GR5b iii 4]. Anything else is judged as `Expr::can_raise` judges it,
-//! and a column of no known type as of no exact type.
+//! raise. But exact numbers whose declared precision and scale bound the
+//! result within `MAX_EXACT_PRECISION` digits cannot. A sum or difference
+//! of `(p1, s1)` and `(p2, s2)` has at most `max(p1 - s1, p2 - s2) + 1`
+//! digits before the point and `max(s1, s2)` after [X3.135-1986 §5.9 SR4b].
+//! A product has `p1 + p2` digits in all [SR4c]. An exact result raises
+//! only past those digits [GR6a]. A quotient by a constant not zero, at
+//! least 1 in magnitude, keeps the dividend's digits before the point, and
+//! its scale leaves room for them (RULES.md D697) [GR6b]. A CAST that
+//! widens cannot raise either. It widens to an exact type of no fewer
+//! digits before the point [ISO/IEC 9075:1992 §6.10 GR3a ii], or to a
+//! character string type at least as long as the longest literal of its
+//! operand's values [GR5a iv, GR5b iii 4]. Anything else is judged as
+//! `Expr::can_raise` judges it, and a column of no known type as of no
+//! exact type.
 //!
 //! A column a grouping computes has the bound its set function gives it
-//! (`raises/totals.rs`, RULES.md D1060), and a subquery is judged by
-//! whoever asks, who may know its plan better than `Subquery::can_raise`
-//! does (`Judge`).
+//! (`raises/totals.rs`, RULES.md D1060). A subquery is judged by whoever
+//! asks, who may know its plan better than `Subquery::can_raise` does
+//! (`Judge`).
 
 mod totals;
 
@@ -33,13 +33,13 @@ use crate::value::{ArithOp, DataType, Decimal, MAX_EXACT_PRECISION, Value, bound
 /// known.
 pub type Types<'a> = &'a dyn Fn(usize) -> Option<DataType>;
 
-/// \[DESIGN\] RULES.md R-CF-6: the deepest expression or plan judged; one
+/// \[DESIGN\] (RULES.md R-CF-6) The deepest expression or plan judged. One
 /// deeper is taken as able to raise, or of no known type.
 pub const MAX_JUDGED_DEPTH: usize = 256;
 
-/// The characters of an exact number's literal beyond its digits: a sign,
-/// a period and the 0 before it of a number of no digit before the point
-/// (`value/cast.rs`).
+/// The characters of an exact number's literal beyond its digits. They are
+/// a sign, a period, and the 0 before it of a number of no digit before the
+/// point (`value/cast.rs`).
 const LITERAL_EXTRA: u32 = 3;
 
 /// What a judgment reads beside the expression it judges.
@@ -55,8 +55,9 @@ pub struct Judge<'a> {
     pub subquery: &'a dyn Fn(&Subquery, bool) -> bool,
 }
 
-/// How a subquery is judged where no more is known of it, of one row
-/// taken as raising, of any as its plan raises (`Subquery::can_raise`).
+/// How a subquery is judged where no more is known of it. One of one row
+/// is taken as raising, and one of any rows as its plan raises
+/// (`Subquery::can_raise`).
 fn subquery_raises(s: &Subquery, one: bool) -> bool {
     one || s.can_raise()
 }
@@ -78,8 +79,8 @@ pub fn cond_can_raise_judged(c: &Cond, judge: &Judge<'_>) -> bool {
 }
 
 /// Whether evaluating `c` can raise an exception condition, its columns of
-/// the declared types `types` gives: as `Cond::can_raise` judges it, each
-/// expression judged by `can_raise_typed`.
+/// the declared types `types` gives. It is judged as `Cond::can_raise`
+/// judges it, each expression judged by `can_raise_typed`.
 pub fn cond_can_raise_typed(c: &Cond, types: Types<'_>) -> bool {
     cond_raises(c, &Judge { types, subquery: &subquery_raises }, 0)
 }
@@ -169,9 +170,9 @@ fn arith_safe((a, op, b): (&Expr, ArithOp, &Expr), types: Types<'_>, depth: usiz
 }
 
 /// Whether a quotient of an exact dividend by the constant `divisor`
-/// always fits, as the module says: of a divisor at least 1 in magnitude
-/// its integer digits are at most the dividend's, and its scale is as
-/// many fewer as they need (`Decimal::checked_div`).
+/// always fits, as the module says. Of a divisor at least 1 in magnitude,
+/// its integer digits are at most the dividend's, and its scale is as many
+/// fewer as they need (`Decimal::checked_div`).
 fn quotient_fits(divisor: Decimal) -> bool {
     divisor.units.unsigned_abs() >= magnitude(divisor.scale)
 }
@@ -203,9 +204,10 @@ fn string_within(x: &Expr, types: Types<'_>) -> Option<(u32, crate::value::CharU
 }
 
 /// The precision and scale `e`'s exact values are within, if it is of an
-/// exact type whose values the module's rules bound: a column of one, an
-/// exact constant, a negation, or a sum, difference or product within
-/// `MAX_EXACT_PRECISION` digits; a CAST to one; or a CASE of such results.
+/// exact type whose values the module's rules bound. Such an expression is
+/// a column of one, an exact constant, a negation, a sum, difference or
+/// product within `MAX_EXACT_PRECISION` digits, a CAST to one, or a CASE of
+/// such results.
 fn exact_shape(e: &Expr, types: Types<'_>, depth: usize) -> Option<(u32, u32)> {
     if depth > MAX_JUDGED_DEPTH {
         return None;
@@ -240,9 +242,10 @@ fn exact_shape(e: &Expr, types: Types<'_>, depth: usize) -> Option<(u32, u32)> {
 }
 
 /// The precision and scale the values of a CASE of `results` are within,
-/// one of which it gives [ISO/IEC 9075:1992 §6.9 GR2]: the most digits
-/// before the point and the most after it of any, a null constant apart,
-/// which bounds nothing; none if a result is not bounded, or all are null.
+/// one of which it gives [ISO/IEC 9075:1992 §6.9 GR2]. They are the most
+/// digits before the point and the most after it of any, a null constant
+/// apart, which bounds nothing. There are none if a result is not bounded,
+/// or all are null.
 fn case_shape<'a>(results: impl Iterator<Item = &'a Expr>, types: Types<'_>, depth: usize) -> Option<(u32, u32)> {
     let mut widest = None;
     for result in results.filter(|r| !matches!(r, Expr::Const(Value::Null))) {
@@ -254,16 +257,16 @@ fn case_shape<'a>(results: impl Iterator<Item = &'a Expr>, types: Types<'_>, dep
 }
 
 /// The precision and scale of `a op b`'s values, if exact and within
-/// `MAX_EXACT_PRECISION` digits: of a sum or difference, or a product.
+/// `MAX_EXACT_PRECISION` digits, of a sum, a difference or a product.
 fn arith_shape((a, op, b): (&Expr, ArithOp, &Expr), types: Types<'_>, depth: usize) -> Option<(u32, u32)> {
     let ((pa, sa), (pb, sb)) = (exact_shape(a, types, depth)?, exact_shape(b, types, depth)?);
     let (precision, scale) = bound_of(op, (pa, sa), (pb, sb))?;
     (precision <= MAX_EXACT_PRECISION).then_some((precision, scale))
 }
 
-/// The declared type of column `column` of `plan`'s rows, if known: of a
-/// base table's column, through filters, products, outer joins and
-/// projections of columns, or of a table value constructor's.
+/// The declared type of column `column` of `plan`'s rows, if known. It is
+/// known of a base table's column, through filters, products, outer joins
+/// and projections of columns, and of a table value constructor's.
 pub fn plan_column_type(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog) -> Option<DataType> {
     column_type(plan, column, catalog, 0)
 }
@@ -317,8 +320,8 @@ fn column_type(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog, depth: 
 }
 
 /// Whether a CAST of `x` to `to` can raise an exception or completion
-/// condition: of a constant, if casting it does [ISO/IEC 9075:1992 §6.10
-/// GR2-GR5]; of any other value, as its value is not known, it can.
+/// condition. A constant can if casting it does [ISO/IEC 9075:1992 §6.10
+/// GR2-GR5]. Any other value can, because its value is not known.
 pub(super) fn cast_raises(x: &Expr, to: &DataType) -> bool {
     let Expr::Const(v) = x else { return true };
     !matches!(crate::value::cast_warned(v.clone(), to), Ok((_, None)))

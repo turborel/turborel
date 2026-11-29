@@ -1,8 +1,9 @@
-//! \[DESIGN\] A Snowball program parsed (RULES.md D320): its commands,
-//! arithmetic expressions, groupings and amongs, every name resolved to
-//! the place of what it names. A command's direction is not kept, as the
-//! machine knows it as it runs (`run.rs`): a routine runs only in the
-//! direction it was defined for, so it is the direction of its caller.
+//! \[DESIGN\] A Snowball program parsed (RULES.md D320). It holds the
+//! commands, arithmetic expressions, groupings and amongs, every name
+//! resolved to the place of what it names. A command's direction is not
+//! kept, as the machine knows it as it runs (`run.rs`). A routine runs
+//! only in the direction it was defined for, and that is also its
+//! caller's direction.
 
 use std::collections::HashMap;
 
@@ -55,7 +56,7 @@ pub(super) enum Assignment {
     Divide,
 }
 
-/// A string a command takes: a literal, or a string variable's value.
+/// A string a command takes. It is a literal or a string variable's value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Text {
     Literal(Vec<char>),
@@ -141,7 +142,7 @@ pub(super) struct Entry {
     pub action: Option<usize>,
 }
 
-/// An among: its strings, and the commands they choose.
+/// An among. It holds its strings and the commands they choose.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct Among {
     pub entries: Vec<Entry>,
@@ -152,7 +153,7 @@ pub(super) struct Among {
     pub actions: Vec<Command>,
 }
 
-/// A routine: its body and whether it was defined backward.
+/// A routine. It holds its body and whether it was defined backward.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Routine {
     pub body: Command,

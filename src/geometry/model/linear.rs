@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.6] A value's linear
-//! form, which planar algorithms take: points, linestrings and polygons
-//! and their collections, of the value's dimensions. A triangle is its
+//! form, which planar algorithms take. It is made of points, linestrings
+//! and polygons and their collections, of the value's dimensions. A triangle is its
 //! polygon, a polyhedral surface, a TIN or a compound surface the
 //! multipolygon of its patches, a compound curve the linestring of its
 //! curves, a curve polygon the polygon of its rings, a multicurve and a
@@ -16,9 +16,9 @@ use crate::error::Result;
 use crate::geometry::MAX_DEPTH;
 
 /// \[DESIGN\] The linestring a curve of another interpolation than a
-/// linestring's is approximated by, its first point its start and its last
-/// its end: ST_CurveToLine of the curve engines at their default
-/// tolerance (RULES.md D124).
+/// linestring's is approximated by. Its first point is the curve's start
+/// and its last the curve's end. It is ST_CurveToLine of the curve engines
+/// at their default tolerance (RULES.md D124).
 pub const CURVE_LINEARIZER: fn(&Curve, Dims) -> Result<Coords> = crate::spatial::curves::adapt::linearizer;
 
 pub(super) fn of(g: &Geom) -> Result<Geom> {
@@ -90,7 +90,7 @@ fn every_polygon(surfaces: &[Surface], dims: Dims, depth: usize) -> Result<Vec<R
     Ok(all)
 }
 
-/// A surface's polygons: one, or a collection's.
+/// A surface's polygons, one or a collection's.
 enum Polygons {
     One(Rings),
     Many(Vec<Rings>),

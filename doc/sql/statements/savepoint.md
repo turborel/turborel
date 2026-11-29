@@ -28,11 +28,11 @@ A savepoint is established at the session's current savepoint level. A
 session has a level of its own, and a new one is established, current
 until it ends, as each of these runs:
 
-1. a function;
-2. a procedure defined NEW SAVEPOINT LEVEL (see
-   [CREATE PROCEDURE](create-procedure.md));
-3. an ATOMIC compound statement (see [BEGIN](begin.md));
-4. a trigger's action.
+1. a function
+2. a procedure defined NEW SAVEPOINT LEVEL
+   ([CREATE PROCEDURE](create-procedure.md))
+3. an ATOMIC compound statement ([BEGIN](begin.md))
+4. a trigger's action
 
 As a level ends, its savepoints are destroyed, and what was changed
 since each stays. A procedure of OLD SAVEPOINT LEVEL, the default, runs

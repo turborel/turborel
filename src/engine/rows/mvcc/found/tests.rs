@@ -1,5 +1,5 @@
-//! Unit tests of the bookkeeping a thread keeps (RULES.md D871, R-TEST-1):
-//! which table lock a read or a write takes, which no API shows.
+//! Unit tests of the bookkeeping a thread keeps (RULES.md D871, R-TEST-1).
+//! They show which table lock a read or a write takes, which no API shows.
 
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -17,10 +17,10 @@ fn row(text: &str) -> Vec<Value> {
     vec![Value::Char(text.into())]
 }
 
-/// Verifies: [DESIGN] RULES.md D871: once a thread has found a
+/// Verifies: [DESIGN] RULES.md D871. Once a thread has found a
 /// transaction's bookkeeping in a table, its next read, write and
-/// savepoint there take no lock of the table's map of open transactions:
-/// they return though another holds every shard of it.
+/// savepoint there take no lock of the table's map of open transactions.
+/// They return though another holds every shard of it.
 #[test]
 fn bookkeeping_is_found_again_without_the_tables_map() {
     let scratch = Scratch::new("unit-found-again");
@@ -47,11 +47,11 @@ fn bookkeeping_is_found_again_without_the_tables_map() {
     assert_eq!(changes.ok(), Some(1), "the thread waited on the table's map");
 }
 
-/// Verifies: [DESIGN] RULES.md D871: what a thread keeps is given only to
+/// Verifies: [DESIGN] RULES.md D871. What a thread keeps is given only to
 /// the transaction it is of, in the table it is of, while it is open
-/// there. MC/DC of giving it: (same transaction, same table, open) given,
-/// against another table, another transaction, and the transaction ended,
-/// each refused or found anew.
+/// there. MC/DC of giving it pairs (same transaction, same table, open),
+/// given, against another table, another transaction, and the transaction
+/// ended, each refused or found anew.
 #[test]
 fn bookkeeping_kept_is_of_its_transaction_and_table_while_open() {
     let (first, second) = (Scratch::new("unit-found-first"), Scratch::new("unit-found-second"));
@@ -70,13 +70,14 @@ fn bookkeeping_kept_is_of_its_transaction_and_table_while_open() {
     assert_eq!(table.savepoint(10), 1);
 }
 
-/// Verifies: [DESIGN] RULES.md D954: a transaction whose reads are not
+/// Verifies: [DESIGN] RULES.md D954. A transaction whose reads are not
 /// checked reads with no lock of its bookkeeping taken, at the snapshot
-/// last given it, which never goes back, and records nothing; one whose
-/// reads are checked records each under the lock. MC/DC of the lock:
-/// (not checked) none taken, the read returning while another holds it,
-/// against (checked), the read recorded; and of what is noted as its mode
-/// changes: checked, not checked, checked again, and preserving.
+/// last given it, which never goes back, and records nothing. One whose
+/// reads are checked records each read under the lock. MC/DC of the lock
+/// pairs (not checked), with none taken and the read returning while
+/// another holds it, against (checked), with the read recorded. MC/DC of
+/// what is noted as its mode changes covers checked, not checked, checked
+/// again, and preserving.
 #[test]
 fn a_read_not_checked_takes_no_lock_of_its_bookkeeping() {
     let scratch = Scratch::new("unit-found-unchecked");

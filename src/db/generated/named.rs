@@ -8,10 +8,10 @@
 //! expression loses its required privileges \[§12.7 GR12h iv\], which name
 //! only EXECUTE, so a domain or collation dropped, or USAGE on it revoked,
 //! would leave an expression that no longer binds. Such a column is lost
-//! too: refused with RESTRICT, as what a revoke abandons is \[ISO/IEC
-//! 9075:1992 §11.37 SR18\], and with CASCADE dropped first, as ALTER TABLE
-//! DROP COLUMN CASCADE drops a lost column \[GR12z\], each logged apart.
-//! The statement's own change then finds none, and refuses if it does.
+//! too. RESTRICT refuses it, as what a revoke abandons is refused \[ISO/IEC
+//! 9075:1992 §11.37 SR18\]. CASCADE drops it first, as ALTER TABLE DROP
+//! COLUMN CASCADE drops a lost column \[GR12z\], each logged apart. The
+//! statement's own change then finds none, and refuses if it does.
 
 use super::super::collations::collates;
 use super::super::domains::casts_to;
@@ -64,8 +64,8 @@ impl State {
         columns
     }
 
-    /// That no generation expression names `named`, which goes: each that
-    /// did was dropped first (`Session::dropping_generations`).
+    /// Checks that no generation expression names `named`, which goes. Each
+    /// that did was dropped first (`Session::dropping_generations`).
     ///
     /// # Errors
     ///
@@ -77,14 +77,14 @@ impl State {
         }
     }
 
-    /// The generated columns DROP of `target` with CASCADE drops first:
-    /// those that name the domain or collation it drops, or, of a schema,
-    /// those of other schemas' tables that name its domains or collations,
-    /// as its own tables go with it [ISO/IEC 9075:1992 §11.2 GR1, GR3,
-    /// GR5]. And the columns a type it drops loses, of a type based on it
-    /// or whose generation expressions reference it [ISO/IEC 9075-2:2023
-    /// §12.7 GR12h], as revoking every privilege on it loses them [§11.59
-    /// GR7]. And those that invoke a routine it drops [§11.62 GR1].
+    /// The generated columns DROP of `target` with CASCADE drops first. These
+    /// are those that name the domain or collation it drops. Of a schema, they
+    /// are those of other schemas' tables that name its domains or collations,
+    /// as its own tables go with it [ISO/IEC 9075:1992 §11.2 GR1, GR3, GR5].
+    /// And the columns a type it drops loses, of a type based on it or whose
+    /// generation expressions reference it [ISO/IEC 9075-2:2023 §12.7 GR12h],
+    /// as revoking every privilege on it loses them [§11.59 GR7]. And those
+    /// that invoke a routine it drops [§11.62 GR1].
     pub(in crate::db) fn generations_dropped(&self, target: &DropTarget) -> Vec<Column> {
         match target {
             DropTarget::Domain(qn) => self.generations_naming(Named::Domain(qn), &|_| true),
@@ -127,7 +127,7 @@ impl State {
             // [ISO/IEC 9075-2:2023 §11.62 GR1] Those that invoke it, or a
             // routine that does.
             DropTarget::Routine(specific) => self.columns_invoking(std::slice::from_ref(specific)),
-            // [ISO/IEC 9075-4:2006 draft §9.22 GR1] those that invoke a
+            // [ISO/IEC 9075-4:2006 draft §9.22 GR1] Those that invoke a
             // routine of it.
             DropTarget::Module(qn) => {
                 let own: Vec<QualifiedName> = self
@@ -143,10 +143,10 @@ impl State {
     }
 
     /// The generated columns REVOKE `r` by `auth`, its names in schema
-    /// `schema`, loses: of USAGE on a domain or collation, those of the
-    /// tables of each schema whose owner it leaves without USAGE that name
-    /// it; of a privilege on a type or its routine, the columns it loses
-    /// (`State::type_columns_revoked`).
+    /// `schema`, loses. Of USAGE on a domain or collation, these are those
+    /// that name it, of the tables of each schema whose owner it leaves
+    /// without USAGE. Of a privilege on a type or its routine, they are the
+    /// columns it loses (`State::type_columns_revoked`).
     ///
     /// # Errors
     ///
@@ -177,9 +177,9 @@ impl State {
 }
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.23 SR4] That `columns`, which a statement
-    /// drops as ALTER TABLE DROP COLUMN CASCADE drops each, leave each of
-    /// their tables a column.
+    /// [ISO/IEC 9075-2:2023 §11.23 SR4] Checks that `columns`, which a
+    /// statement drops as ALTER TABLE DROP COLUMN CASCADE drops each, leave
+    /// each of their tables a column.
     fn none_emptied(&self, columns: &[Column]) -> Result<()> {
         for (qn, _) in columns {
             let Some(t) = self.catalog.table(qn) else { continue };

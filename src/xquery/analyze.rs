@@ -12,13 +12,13 @@
 //! The Static Typing Feature [XQuery §5.2.3] is in effect if the statement
 //! asks for it (`Environment::static_typing`) or the prolog declares the
 //! option `static-typing` of turborel's namespace of options
-//! (`OPTION_NAMESPACE`) [XQuery §4.16]: the plan is then typed statically
+//! (`OPTION_NAMESPACE`) [XQuery §4.16]. The plan is then typed statically
 //! (`xquery/statics.rs`) and every type error raised as it is analysed.
 //! Else the static types assigned are implementation-dependent, `item()*`
 //! of each expression, and a type error is raised as the query is
 //! evaluated [XQuery §2.2.3.2].
 //!
-//! \[DESIGN\] RULES.md R-CF-6, D106: the analysis recurses as the tree
+//! \[DESIGN\] RULES.md R-CF-6, D106. The analysis recurses as the tree
 //! nests, which the parser bounds by `xquery::MAX_NESTING`, and as modules
 //! import modules, which `MAX_IMPORT_DEPTH` bounds.
 
@@ -56,8 +56,9 @@ use scope::{Namespaces, PREDECLARED, Scope};
 pub const OPTION_NAMESPACE: &str = "urn:turborel:option";
 
 /// \[EXTENSION\] The option of `OPTION_NAMESPACE` that puts the Static
-/// Typing Feature in effect for its query [XQuery §5.2.3, §4.16]: of the
-/// value `on`; of `off` none, as an option suppresses no static error.
+/// Typing Feature in effect for its query [XQuery §5.2.3, §4.16]. The
+/// value `on` puts it in effect. The value `off` does nothing, as an
+/// option suppresses no static error.
 pub const STATIC_TYPING_OPTION: &str = "static-typing";
 
 /// \[DESIGN\] Implementation-defined [XQuery Appendix C.1]: the default
@@ -111,12 +112,12 @@ pub struct Environment<'a> {
 /// [ISO/IEC 9075-14:2006 draft §10.20 SR2e] A registered XML Schema the
 /// current user may use, among the in-scope schema definitions.
 ///
-/// \[DESIGN\] Implementation-defined, RULES.md D106: of each target
-/// namespace, the one XMLVALIDATE's data-driven validation chooses, of the
-/// least name, the permanently registered one of a namespace no other has,
-/// chosen as the statement is bound. A validate expression takes, as its
-/// effective schema [XQuery §3.13], the one of the namespace of the
-/// element it validates, or none.
+/// \[DESIGN\] Implementation-defined, RULES.md D106. Each target namespace
+/// has one, the one XMLVALIDATE's data-driven validation chooses. That is
+/// the one of the least name, or the permanently registered one of a
+/// namespace no other has, chosen as the statement is bound. A validate
+/// expression takes as its effective schema [XQuery §3.13] the one of the
+/// namespace of the element it validates, or none.
 #[derive(Debug, Clone)]
 pub struct InScopeSchema {
     /// Its target namespace URI, the zero-length string of none.

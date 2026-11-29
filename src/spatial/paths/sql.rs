@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1, §13.1.2]
 //! ST_ShortestUndPath and ST_ShortestDirPath, table functions written in
-//! Rust (RULES.md D125). The table and columns they name
-//! are known as the invocation is bound, a literal or a parameter, and are
-//! read by a query of the invoker's privileges; the start and end points
-//! may be any values.
+//! Rust (RULES.md D125, D130). The table and columns they name are known
+//! as the invocation is bound, each a literal or a parameter. They are
+//! read by a query of the invoker's privileges. The start and end points
+//! may be any expressions.
 //!
 //! Readings. The table's name is read as a `<table name>` [Description
-//! 2a], so it folds as SQL text does; a column's name is the name the
+//! 2a], so it folds as SQL text does. A column's name is the name the
 //! catalog holds, as a value of SQL_IDENTIFIER is, so it does not fold. A
 //! path's nodes are the start and end points of its curve, compared in x
 //! and y as ST_Equals compares points. A row whose identifier, geometry,
@@ -16,7 +16,7 @@
 //! path weighs its curve's length in the coordinates' own unit, which is
 //! the system's linear unit where it has one [Description 6]. Of
 //! ST_ShortestDirPath, a path is walked from the end of its curve that is
-//! its start point to the other; a start point at neither end is 2FF02.
+//! its start point to the other. A start point at neither end is 2FF02.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -39,9 +39,9 @@ use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 /// A routine of §13.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortestPath {
-    /// [§13.1.1] ST_ShortestUndPath: each path walked either way.
+    /// [§13.1.1] ST_ShortestUndPath, each path walked either way.
     Undirected,
-    /// [§13.1.2] ST_ShortestDirPath: each path walked from its start point.
+    /// [§13.1.2] ST_ShortestDirPath, each path walked from its start point.
     Directed,
 }
 
@@ -50,16 +50,16 @@ pub fn tables() -> Vec<Arc<dyn TableFunction>> {
     [ShortestPath::Undirected, ShortestPath::Directed].into_iter().map(|r| -> Arc<dyn TableFunction> { Arc::new(r) }).collect()
 }
 
-/// [§13.1.1 Definitional Rule 2] DT1's implementation-defined length: a
-/// name of three identifiers, each delimited with its quotes doubled, and
-/// two periods.
+/// [§13.1.1 Definitional Rule 2] DT1's implementation-defined length. It
+/// holds a name of three identifiers, each delimited with its quotes
+/// doubled, and two periods.
 pub const TABLE_NAME_LENGTH: usize = 3 * (2 * MAX_IDENTIFIER_LENGTH + 2) + 2;
 
 /// [Definitional Rule 3] DT2's length, not less than 128.
 pub const COLUMN_NAME_LENGTH: usize = MAX_IDENTIFIER_LENGTH;
 
 /// [§13.1.1] The fewest arguments of ST_ShortestUndPath, of its form of
-/// no weight column; ST_ShortestDirPath takes one more, a start point
+/// no weight column. ST_ShortestDirPath takes one more, a start point
 /// column. Each takes one more again with a weight column.
 const UNDIRECTED_LEAST: usize = 5;
 
@@ -82,7 +82,7 @@ impl ShortestPath {
     }
 
     /// How many names it takes with `count` arguments, and whether one is
-    /// of a weight column; none if it takes no such count.
+    /// of a weight column. It is none if it takes no such count.
     fn names(self, count: usize) -> Option<(usize, bool)> {
         let least = match self {
             Self::Undirected => UNDIRECTED_LEAST,
@@ -93,7 +93,7 @@ impl ShortestPath {
     }
 }
 
-/// An exception of SQL/MM Spatial: `state` of the rule `rule`.
+/// An exception of SQL/MM Spatial, `state` of the rule `rule`.
 fn fault(rule: &str, state: SqlState, detail: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) {rule}] {detail}")).with_state(state)
 }
@@ -150,8 +150,8 @@ impl TableFunction for ShortestPath {
         vec![("SHORTEST_PATH".to_owned(), DataType::array(INTEGER, MAX_ARRAY_CARDINALITY)), ("TOTAL_WEIGHT".to_owned(), DOUBLE)]
     }
 
-    /// The query of the paths' rows: the identifier, the geometry, then
-    /// the start point and the weight where they are named.
+    /// The query of the paths' rows. It reads the identifier, the
+    /// geometry, then the start point and the weight where they are named.
     fn reads(&self, known: &[Option<&Value>]) -> Result<Vec<String>> {
         let (names, _) = self.names(known.len()).unwrap_or_default();
         let rule = format!("{} 2a", self.rule());
@@ -203,7 +203,7 @@ impl TableFunction for ShortestPath {
 fn result_row(ids: Vec<i32>, total: f64) -> Result<Vec<Value>> {
     if ids.len() > usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX) {
         let msg = format!(
-            "[ISO/IEC 9075-2:2023 §9.2 GR3] a shortest path of {} paths is longer than an array of {MAX_ARRAY_CARDINALITY}",
+            "[ISO/IEC 9075-2:2023 §9.2 GR3b xxii 2B] a shortest path of {} paths is longer than an array of {MAX_ARRAY_CARDINALITY}",
             ids.len()
         );
         return Err(SqlError::new(Code::Data, msg).with_state(SqlState::ARRAY_DATA_RIGHT_TRUNCATION));
@@ -224,8 +224,8 @@ struct Shape {
 }
 
 impl Shape {
-    /// The item of the Description that describes argument `k`: of its
-    /// form of a weight column, Description 2, else 3.
+    /// The item of the Description that describes argument `k`. It is of
+    /// Description 2 for the form of a weight column, else of 3.
     fn item(self, k: usize) -> String {
         let section = if self.weighted { "2" } else { "3" };
         format!("{} {section}{}", self.rule, LETTERS.get(k).copied().unwrap_or_default())
@@ -249,8 +249,8 @@ fn point_key(g: &Geom) -> Option<[u64; 2]> {
     Some(key(*c.first()?, *c.get(1)?))
 }
 
-/// One path of the table: its identifier, the keys of the nodes it is
-/// walked from and to, and its weight.
+/// One path of the table. It holds its identifier, the keys of the nodes
+/// it is walked from and to, and its weight.
 type PathRow = (i32, [u64; 2], [u64; 2], f64);
 
 /// The graph of the paths of `rows`, and each node's number by its key.
@@ -258,7 +258,7 @@ type PathRow = (i32, [u64; 2], [u64; 2], f64);
 /// # Errors
 ///
 /// SQLSTATE 2FF05 (duplicate value) if two rows have one identifier
-/// [Description 7]; as `path_of`.
+/// [Description 7], and as `path_of`.
 fn graph_of(rows: &[Vec<Value>], shape: Shape) -> Result<(Graph, BTreeMap<[u64; 2], usize>)> {
     let mut ids = BTreeSet::new();
     let mut paths = Vec::new();
@@ -307,14 +307,16 @@ fn identifier(v: Option<&Value>, shape: Shape) -> Result<Option<i32>> {
     }
 }
 
-/// [Description 8] The path of row `row`, of identifier `id`; none if any
-/// of its values is null or its geometry is no curve, or an empty one.
+/// [Description 8] The path of row `row`, of identifier `id`. It is none
+/// if any of its values is null or its geometry is no curve, or an empty
+/// one.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF02 (invalid argument) of a geometry that is no geometry
 /// value, a start point at neither end of the curve, or a weight that is
-/// no number, negative or infinite; a curve's that is not well formed.
+/// no number, negative or infinite. A curve that is not well formed
+/// raises its own exception.
 fn path_of(id: Option<i32>, row: &[Value], shape: Shape) -> Result<Option<PathRow>> {
     // The positions of the arguments naming the geometry, start point and
     // weight columns.
@@ -337,14 +339,17 @@ fn path_of(id: Option<i32>, row: &[Value], shape: Shape) -> Result<Option<PathRo
             return Err(shape.invalid(start, "a path's start point is at neither end of its curve"));
         }
     }
-    let weight = if shape.weighted {
+    let (weight, weighed_by) = if shape.weighted {
         let Some(stored_weight) = row.last().filter(|value| !value.is_null()) else { return Ok(None) };
-        stored_weight.as_f64().ok_or_else(|| shape.invalid(weight_at, "a path's weight is no number"))?
+        (stored_weight.as_f64().ok_or_else(|| shape.invalid(weight_at, "a path's weight is no number"))?, weight_at)
     } else {
-        path_length(&traced, Metric::Plane, &Planar)?
+        // [Description 5] Without a weight column a path weighs its
+        // geometry's length, so a length past the range cites the
+        // geometry column [Description 3c].
+        (path_length(&traced, Metric::Plane, &Planar)?, geometry)
     };
     if !(weight.is_finite() && weight >= 0.0_f64) {
-        return Err(shape.invalid(weight_at, "a path's weight is negative or not finite"));
+        return Err(shape.invalid(weighed_by, "a path's weight is negative or not finite"));
     }
     Ok(Some((id, from, to, weight)))
 }

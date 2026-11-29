@@ -1,4 +1,4 @@
-//! System tables [ISO/IEC 9075:1992 §21]: the tables of INFORMATION_SCHEMA
+//! System tables [ISO/IEC 9075:1992 §21]. The tables of INFORMATION_SCHEMA
 //! whose rows the database makes as a statement reads them, the settings
 //! first (RULES.md D37).
 
@@ -18,10 +18,10 @@ fn word(s: &str) -> Value {
 
 const LOCKS_WAIT: &str = "SELECT SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'LOCKS.WAIT'";
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D36:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D36.
 /// INFORMATION_SCHEMA.SETTINGS shows a text setting's value whole, up to
 /// 1024 characters, as long as a path the server's settings take; its
-/// default too. Regression test (R-TEST-7): a value was cut to 256.
+/// default too. Regression test (R-TEST-7). A value was cut to 256.
 #[test]
 fn a_settings_value_is_shown_whole() {
     use turborel::settings::{Definition, Effect, Kind};
@@ -43,7 +43,7 @@ fn a_settings_value_is_shown_whole() {
     assert_eq!(rows(&db.session("APP"), lengths), expected(&["1024,1000"]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1, §21.2.1]:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1, §21.2.1].
 /// INFORMATION_SCHEMA.SETTINGS has a row for every setting, with the value
 /// the reading session sees and where it comes from, its default, kind,
 /// whether a session may set it and when a change takes effect; any user
@@ -76,7 +76,7 @@ fn settings_are_a_system_table_21_1() {
     assert!(plan.contains("System INFORMATION_SCHEMA.SETTINGS"), "{plan}");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1, §21.2.1, §11.9 AR1]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1, §21.2.1, §11.9 AR1]. A
 /// system table cannot be updated, no privilege but SELECT being granted on
 /// it; INFORMATION_SCHEMA is the database's, so no `<schema>` makes it; a
 /// CHECK, which needs REFERENCES, does not read one; a view may, its rows
@@ -110,7 +110,7 @@ fn system_tables_are_read_only_21_1() {
     assert_eq!(code(&s, "SELECT * FROM INFORMATION_SCHEMA.NO_SUCH"), Code::SyntaxRule);
 }
 
-/// A plug-in's system table: one row, the name of the user reading it, or
+/// A plug-in's system table, of one row, the name of the user reading it, or
 /// a row given that may break the contract.
 struct Readers(Option<Row>);
 
@@ -134,7 +134,7 @@ impl SystemTable for Readers {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D37, `SystemTable`: a plug-in adds a system
+/// Verifies: [DESIGN] RULES.md D37 (`SystemTable`). A plug-in adds a system
 /// table, which a statement reads as its user sees it, its values padded to
 /// its columns; one that gives a row of the wrong degree, a null for a NOT
 /// NULL column, or a value too long, is refused with SQLCODE -910.

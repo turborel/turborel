@@ -1,5 +1,5 @@
 //! The `<search or cycle clause>` of a recursive query [ISO/IEC
-//! 9075-2:2023 §7.18, Feature T133; RULES.md D70]: a cycle marked and its
+//! 9075-2:2023 §7.18, Feature T133; RULES.md D70]. A cycle marked and its
 //! path ended, DEPTH FIRST and BREADTH FIRST sequences, both clauses
 //! together, the expansion's reading of the recursive operand, and each
 //! Syntax Rule refused.
@@ -37,7 +37,7 @@ fn cited(s: &Session, sql: &str) -> String {
     rule
 }
 
-/// Schema A: E (A, B), the arcs of a graph of the cycle 1, 2, 3 and the
+/// Schema A holds E (A, B), the arcs of a graph of the cycle 1, 2, 3 and the
 /// arc 3, 4; and W (X), of the row 2. Its session takes at most 100
 /// iterations of a recursive query, so one that would not end fails fast.
 fn graph() -> (Database, Session) {
@@ -92,7 +92,7 @@ fn a_cycle_is_marked_and_ends_its_path_7_18() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.18 SR5c i, SR8; §9.14
-/// SR3] [DESIGN] RULES.md D70: DEPTH FIRST's sequence column is the path of
+/// SR3] [DESIGN] RULES.md D70. DEPTH FIRST's sequence column is the path of
 /// rows of the columns BY names from the anchor's; an array, it is ordered
 /// by no operation (SQLCODE -103). It grows past the anchor's one row, to
 /// 20 rows of 20 iterations, as an array of the greatest maximum
@@ -112,7 +112,7 @@ fn depth_first_is_the_path_7_18() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.18 SR5c ii, SR8] [DESIGN]
-/// RULES.md D70: BREADTH FIRST's sequence column is a row of the level,
+/// RULES.md D70. BREADTH FIRST's sequence column is a row of the level,
 /// from 0, and the columns BY names, ordered level by level; the level is
 /// INTEGER, so it passes 9. Of a UNION, which takes no array, a walk of an
 /// acyclic graph is each row once.
@@ -169,7 +169,7 @@ fn the_recursive_operand_is_read_as_written_7_18() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR3j xi, SR3k] an
 /// element with a `<search or cycle clause>` is expandable (SQLCODE -103
-/// otherwise): recursive, in a WITH RECURSIVE list and of one; referencing
+/// otherwise). Recursive, in a WITH RECURSIVE list and of one; referencing
 /// no other query of its list; its query a UNION, not one within a WITH
 /// of its own, whose first operand does not reference it and whose second
 /// is a `<query specification>`.
@@ -191,12 +191,12 @@ fn an_element_not_expandable_is_refused_7_17() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.18 SR4, SR5a, SR5b, SR6a,
 /// SR6b, SR7c i] each rule on the columns the clauses name refused
-/// (SQLCODE -103): the recursive operand reads the element in its FROM
+/// (SQLCODE -103). The recursive operand reads the element in its FROM
 /// clause, not only within a derived table or as a table of a schema; the
 /// sequence column is no column of the element; the columns BY and CYCLE
 /// name are its columns, none twice. MC/DC of SR6b, the cycle mark and
-/// path columns apart and neither the element's: each of the three
-/// conditions false alone. MC/DC of SR7c i: the sequence column the cycle
+/// path columns apart and neither the element's, each of the three
+/// conditions false alone. MC/DC of SR7c i, the sequence column the cycle
 /// mark column alone, the path column alone, and neither.
 #[test]
 fn the_columns_named_are_refused_by_their_rules_7_18() {
@@ -228,10 +228,10 @@ fn the_columns_named_are_refused_by_their_rules_7_18() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.18 SR6c] the mark values
 /// are two literals of one type, character strings of length 1 or
-/// Boolean, not equal (SQLCODE -103 otherwise): no number, column or
+/// Boolean, not equal (SQLCODE -103 otherwise). No number, column or
 /// UNKNOWN, no string of two characters, not a string and a Boolean.
-/// MC/DC of two strings: 'Y' and 'N' taken; 'YY', then 'NN', of length 2
-/// alone; 'Y' and 'Y' equal alone. Of two Booleans: TRUE and FALSE taken,
+/// MC/DC of two strings. 'Y' and 'N' taken; 'YY', then 'NN', of length 2
+/// alone; 'Y' and 'Y' equal alone. Of two Booleans, TRUE and FALSE taken,
 /// TRUE and TRUE equal.
 #[test]
 fn the_mark_values_are_refused_by_their_rules_7_18() {

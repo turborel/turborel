@@ -1,7 +1,7 @@
-//! The bench's random draws: SplitMix64 (Steele, Lea and Flood, OOPSLA
-//! 2014) from a fixed seed, so a run makes the same data and the same
-//! transactions each time, and the draws a TPROC-C-style terminal and loader
-//! make from it: a whole number in a range, NURand, and the strings of
+//! The bench's random draws. They come from SplitMix64 (Steele, Lea and
+//! Flood, OOPSLA 2014) of a fixed seed, so a run makes the same data and
+//! the same transactions each time. The order-entry terminal and loader
+//! draw from it a whole number in a range, NURand, and the strings of
 //! letters and digits the tables are filled with.
 
 /// SplitMix64's increment, the golden ratio's 64-bit fraction.

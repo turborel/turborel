@@ -1,19 +1,18 @@
-//! A join-order workload over an IMDB-shaped schema (RULES.md D308): 100
-//! queries of the project's own (`workload.sql`), each a star or a chain
-//! of 4 to 17 tables joined by their foreign keys, with selective filters
-//! and MIN of a few columns, over a database generated in the shape of
-//! the public IMDB data. The joins benchmark times them
-//! (`bench/joins.rs`); the integration tests check that every query gives
+//! A join-order workload over a generated movie database (RULES.md D308).
+//! It has 100 queries of the project's own (`workload.sql`), each a star or
+//! a chain of 4 to 17 tables joined by their foreign keys, with selective
+//! filters and MIN of a few columns. The joins benchmark times them
+//! (`bench/joins.rs`). The integration tests check that every query gives
 //! the same rows however its joins are ordered
 //! (`test/integration/join_order_workload.rs`).
 //!
 //! The data is made from a fixed seed, so every run reads the same rows.
-//! Its sizes follow IMDB's ratios to the number of titles, and it is
-//! skewed and correlated as IMDB is, which is what makes the benchmark's
-//! estimates hard: the rows of the fact tables pick their movie and their
-//! person with a strong skew toward a few; each title has a theme, which
-//! the values of its rows in every table follow, so predicates on two
-//! tables of one movie are correlated; and each string column takes, most of
+//! Its sizes follow a public movie catalogue's ratios to the number of
+//! titles. It is skewed and correlated as that catalogue is, which makes
+//! the estimates hard. The rows of the fact tables pick their movie and
+//! their person with a strong skew toward a few. Each title has a theme,
+//! which the values of its rows in every table follow, so predicates on two
+//! tables of one movie are correlated. Each string column takes, most of
 //! the time, a value of those the queries compare it with, skewed toward
 //! the first, so the queries find rows.
 
@@ -91,9 +90,9 @@ enum Col {
     Str(usize),
 }
 
-/// A table to make: its name, its rows per hundred titles (or its fixed
-/// rows, of a table of kinds), and its columns, each with the percent of
-/// its values that are null.
+/// A table to make. It has a name, its rows per hundred titles (or its
+/// fixed rows, of a table of kinds), and its columns, each with the percent
+/// of its values that are null.
 struct Table {
     name: &'static str,
     per_hundred: u64,
@@ -357,7 +356,7 @@ impl Rng {
         self.next().checked_rem(n).unwrap_or(0)
     }
 
-    /// A number in `0..n` skewed toward 0: the least of three.
+    /// A number in `0..n` skewed toward 0, the least of three.
     fn skewed(&mut self, n: u64) -> u64 {
         self.below(n).min(self.below(n)).min(self.below(n))
     }
@@ -368,7 +367,7 @@ impl Rng {
     }
 }
 
-/// The values the queries compare each `table.column` with: of `=`, IN,
+/// The values the queries compare each `table.column` with, of `=`, IN,
 /// LIKE (its wildcards made plain), < and >.
 fn vocabulary() -> HashMap<String, Vec<String>> {
     let mut found: HashMap<String, Vec<String>> = HashMap::new();
@@ -447,7 +446,7 @@ fn tokens(sql: &str) -> Vec<String> {
     out
 }
 
-/// Makes the database of `titles` titles: its schema, its rows, its
+/// Makes the database of `titles` titles, with its schema, its rows, its
 /// indexes and its statistics.
 pub fn load(titles: u64) -> Database {
     let db = Database::new();
@@ -486,8 +485,8 @@ pub fn load(titles: u64) -> Database {
     db
 }
 
-/// What a row is made from: the generator, the queries' values, the rows
-/// of each table made so far, and each title's theme.
+/// What a row is made from. It holds the generator, the queries' values,
+/// the rows of each table made so far, and each title's theme.
 type Made<'a> = (&'a mut Rng, &'a HashMap<String, Vec<String>>, &'a HashMap<&'a str, u64>, &'a [u64]);
 
 /// A row of `table`, the `id`th, of the theme `theme`, as SQL text. A row
@@ -523,9 +522,10 @@ fn row(table: &Table, (id, mut theme): (u64, u64), (rng, vocabulary, counts, the
     format!("({})", out.join(", "))
 }
 
-/// A string of at most `length` characters: of a table of kinds, its
-/// `id`th of `words`, else made up; else, `WORDS` times in a hundred, one of `words`
-/// near the theme's, padded as a LIKE pattern finds it, else made up.
+/// A string of at most `length` characters. Of a table of kinds it is its
+/// `id`th of `words`, else made up. Otherwise it is, `WORDS` times in a
+/// hundred, one of `words` near the theme's, padded as a LIKE pattern finds
+/// it, and else made up.
 fn string((words, length): (&[&String], usize), (id, theme): (u64, u64), rng: &mut Rng, fixed: bool) -> String {
     let made = format!("v{}x{}", theme, rng.below(1000));
     let count = words.len() as u64;

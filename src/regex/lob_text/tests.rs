@@ -20,7 +20,7 @@ fn first_chunk_chars(lob: &Lob) -> usize {
     usize::try_from(s.source.directory().unwrap().chunks()[0].chars).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D79: each character of a character large
+/// Verifies: [DESIGN] RULES.md D79 each character of a character large
 /// object of characters of 1 to 4 octets is read where it is, forward,
 /// backward and across a chunk's end, and none past its end.
 #[test]
@@ -43,7 +43,7 @@ fn each_character_is_read_where_it_is() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D61, D79: a match crossing a chunk's end,
+/// Verifies: [DESIGN] RULES.md D61, D79 a match crossing a chunk's end,
 /// of characters of 1 to 4 octets, is found where it is in the string.
 #[test]
 fn a_match_crosses_a_chunks_end() {
@@ -63,7 +63,7 @@ fn a_match_crosses_a_chunks_end() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D61, D79 [F&O 3.1 §5.6.1.4]: a
+/// Verifies: [DESIGN] RULES.md D61, D79 [F&O 3.1 §5.6.1.4] a
 /// back-reference to a capture before a chunk's end matches its repeat
 /// after it, as it does in the string, and under the flag `i` a case
 /// variant; one that does not repeat it matches nothing.
@@ -86,7 +86,7 @@ fn a_back_reference_reaches_across_a_chunks_end() {
     assert_eq!(exact.find_in(&t, 0).unwrap(), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D79: the octet each character begins at,
+/// Verifies: [DESIGN] RULES.md D79 the octet each character begins at,
 /// and the character beginning at or after each octet, around a chunk's
 /// end, are those of the string.
 #[test]
@@ -109,7 +109,7 @@ fn octets_and_characters_around_a_chunks_end() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a value of a slice beginning within a
+/// Verifies: [DESIGN] RULES.md D79 a value of a slice beginning within a
 /// chunk, a part held inline longer than a chunk, and a short one, is
 /// read character by character as the string they make.
 #[test]
@@ -136,7 +136,7 @@ fn slices_and_parts_held_inline() {
     assert_eq!(r.find_in(&t, 0).unwrap(), r.find_at(&chars, 0).unwrap());
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a search of a value of four chunks
+/// Verifies: [DESIGN] RULES.md D79 a search of a value of four chunks
 /// that finds nothing reads each chunk about once, holding two at most,
 /// and a back-reference going back across a chunk's end reads neither
 /// again and again.

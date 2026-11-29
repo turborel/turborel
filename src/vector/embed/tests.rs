@@ -1,6 +1,6 @@
-//! Unit tests of embedding: chunking (`vector/chunk.rs`), the built-in
-//! models, the routines, and models of the catalog bound to their
-//! plug-ins.
+//! Unit tests of embedding. They cover chunking (`vector/chunk.rs`), the
+//! built-in models, the routines, and models of the catalog bound to
+//! their plug-ins.
 
 mod bind;
 mod chunk;
@@ -50,4 +50,39 @@ fn the_registry_names_its_models() {
     let shape = models.named(HASH_DENSE).unwrap().unwrap().shape();
     assert_eq!(shape, ModelShape { dims: HASH_DENSE_DIMS, element: Element::Float32, layout: Layout::Dense });
     assert!(shape.data_type().is_ok());
+}
+
+/// A model whose answers may vary, as a remote one's may.
+struct Varying;
+
+impl Embedder for Varying {
+    fn name(&self) -> &'static str {
+        "VARYING"
+    }
+    fn shape(&self) -> ModelShape {
+        ModelShape { dims: 2, element: Element::Float32, layout: Layout::Dense }
+    }
+    fn deterministic(&self) -> bool {
+        false
+    }
+    fn embed(&self, texts: &[&str]) -> Result<Vec<Vector>> {
+        texts.iter().map(|_| Vector::dense(Element::Float32, vec![1.0_f64, 0.0_f64])).collect()
+    }
+}
+
+/// Verifies: [EXTENSION] (§12.1, RULES.md D169) the registry is
+/// deterministic only while every model it can find is, an extension's
+/// model held by a state among them. Regression test: only the models
+/// registered were asked, so EMBED of a varying model of an extension was
+/// taken as deterministic.
+#[test]
+fn an_extension_model_that_varies_is_not_deterministic() {
+    let models = Embedders::built_in();
+    assert!(models.deterministic());
+    let held: Arc<dyn Embedder> = Arc::new(Varying);
+    models.add_extension(&held);
+    assert!(models.named("varying").unwrap().is_some());
+    assert!(!models.deterministic());
+    drop(held);
+    assert!(models.deterministic(), "a model no state holds is gone");
 }

@@ -8,9 +8,8 @@
 //! of the statement. The counts are the partition's own, so the
 //! partitions that go wide, and when, follow from the Mades each wave
 //! holds and their order alone. Which morsels a wave holds may differ
-//! from run to run as before. The groups, their order
-//! and each set function's result do not, as a wide partition holds what
-//! the table would.
+//! from run to run. The groups, their order and each set function's
+//! result do not, as a wide partition holds what the table would.
 //!
 //! Between waves a wide partition is kept as it is, its Mades adopted and
 //! its table of its own frozen. The first rows of a sort are picked of a
@@ -31,58 +30,40 @@ use crate::exec::table::{Adopted, FINE, GroupTable, Made, WaveRun, Wide};
 use crate::exec::{Runner, broken};
 
 /// \[DESIGN\] (RULES.md D1300) The groups a partition's table holds at
-/// most before the partition goes wide. A merge into a table costs the
-/// same a group for tables of 4,096 groups up to this many, on one
-/// thread and on eight at once, of keys of integers and of texts, and
-/// more past it, as the slots and the keys a held row is compared with
-/// leave the second-level cache. Slots for this many groups are half a
-/// mebibyte.
+/// most before the partition goes wide. Past this many the slots and
+/// the keys a held row is compared with leave the second-level cache.
 pub(super) const WIDE: usize = 1 << 15;
 
 /// \[DESIGN\] (RULES.md D1301) The groups and rows a sub-part of a wide
 /// partition holds, or about, while a wave's rows are looked up in it.
-/// Slots for this many are 32,768 words, a quarter of a mebibyte, and
-/// the rows looked up beside them as much, so a sub-part's lookups stay
-/// within a second-level cache of a mebibyte, the least of the
-/// processors a server runs on. Merges of keys of texts, a third of
-/// them held already, into partitions of two million groups cost least
-/// a group at this size among 4,096, 16,384, 65,536 and 262,144, and
-/// merges of integer keys all new cost the same at each.
+/// Its slots and the rows looked up beside them fit a second-level
+/// cache of a mebibyte. The decision gives the sweep that chose it.
 pub(super) const SUB: usize = 1 << 14;
 
 /// \[DESIGN\] (RULES.md D1302) The most entries in a thousand, of those
 /// a wave has handed a partition so far, that may have met a group the
 /// partition held already for it to go wide as a partition of entries
-/// mostly new. Of eight groupings of a hundred million rows, counted a
-/// partition as its table passed `WIDE`, the four of entries mostly new
-/// had seen at most 57 in a thousand meet a held group, and the others
-/// at least 192. This is the middle of the two.
+/// mostly new. It lies between the shares of the groupings the decision
+/// counted on either side.
 pub(super) const MET: usize = 125;
 
 /// \[DESIGN\] (RULES.md D1302) The groups a partition is on course to
 /// hold once the wave is merged from which it goes wide whatever share
-/// of its entries met a held group. Of the same eight groupings, the
-/// partitions that ran faster as tables were on course for 115,000
-/// groups at most, and those that ran faster wide for 329,000 at least,
-/// one among them a fifth of whose entries had met a held group.
-/// This is the middle of the two in the logarithm, about 194,000, as
-/// three times 65,536.
+/// of its entries met a held group. It is three times 65,536, the
+/// middle in the logarithm of the counts the decision gives.
 pub(super) const COURSE: usize = 3 << 16;
 
 /// \[DESIGN\] (RULES.md D1409) The entries a wave must have handed a
 /// partition, over two Mades or more, before it may go wide ahead of
-/// passing `WIDE` groups. Its count of entries that met a held group is
-/// then told apart from `MET`'s share, carried to `WIDE` in proportion,
-/// four standard deviations from either side's nearest grouping, those
-/// of 57 and 192 in a thousand at `WIDE`. The held side binds, at
-/// 16 x 0.192 / 0.067 squared, or 684, times `WIDE` over the sample, so
-/// the sample is the square root of 684 times 32,768, or 4,735.
+/// passing `WIDE` groups. At this many its count of entries that met a
+/// held group, carried to `WIDE` in proportion, is told apart from
+/// `MET`'s share by four standard deviations. The decision derives it.
 pub(super) const SAMPLE: usize = 4_736;
 
-/// When a grouping's partitions go wide: past how many groups a table of
-/// one holds, whether whatever reads them, of how many of a wave's
-/// entries met a held group or on course for how many groups, and how
-/// many times a wave was merged into a wide one, which a test reads.
+/// When a grouping's partitions go wide. It holds past how many groups
+/// a table of one goes wide, whether it does so whatever reads it, and
+/// the bounds on a wave's entries met and on the groups it is on course
+/// for. It counts the waves merged into a wide partition for a test.
 #[derive(Clone)]
 pub(in crate::exec::parallel::grouped) struct Widen {
     pub(in crate::exec::parallel::grouped) past: usize,
@@ -92,19 +73,18 @@ pub(in crate::exec::parallel::grouped) struct Widen {
     every: bool,
     /// \[DESIGN\] (RULES.md D1302) The most entries in a thousand of a
     /// wave's that may have met a held group for a partition to go
-    /// wide by its entries: `MET` of a statement's, and a thousand, so
-    /// whatever share met one, as a test asks of groupings whose
-    /// entries mostly do.
+    /// wide by its entries. A statement's is `MET`. A test's may be a
+    /// thousand, so any share goes wide.
     met: usize,
     /// \[DESIGN\] (RULES.md D1302) The groups a partition is on
-    /// course to hold from which it goes wide whatever its entries met:
+    /// course to hold from which it goes wide whatever its entries met,
     /// `COURSE` of a statement's.
     course: usize,
     /// \[DESIGN\] (RULES.md D1301) The groups and rows a sub-part of a
     /// wide partition holds, or about.
     sub: usize,
     /// \[DESIGN\] (RULES.md D1409) The entries a partition is handed
-    /// before it may go wide ahead of passing `past`: `SAMPLE` of a
+    /// before it may go wide ahead of passing `past`, `SAMPLE` of a
     /// statement's.
     sample: usize,
     pub(in crate::exec::parallel::grouped) merged: Arc<AtomicUsize>,
@@ -117,12 +97,13 @@ pub(in crate::exec::parallel::grouped) struct Widen {
 const THOUSAND: usize = 1000;
 
 /// \[DESIGN\] (RULES.md D1302) What a partition has counted of a wave
-/// while it merges it as a table: the groups it held when the wave
-/// began, the entries the wave hands it in all, those handed so far,
-/// the groups they made and the Mades they came in. An entry is what a
-/// Made holds for the partition to look up once (`Made::groups_of`): a
-/// group of a morsel's table, a row handed on ungrouped (RULES.md
-/// D1260), or a run of rows of one key (RULES.md D1323).
+/// while it merges it as a table. That is the groups it held when the
+/// wave began, the entries the wave hands it in all, those handed so
+/// far, the groups they made and the Mades they came in. An entry is
+/// what a Made holds for the partition to look up once
+/// (`Made::groups_of`). It is a group of a morsel's table, a row handed
+/// on ungrouped (RULES.md D1260), or a run of rows of one key (RULES.md
+/// D1323).
 #[derive(Clone, Copy)]
 struct Counted {
     began: usize,
@@ -242,8 +223,8 @@ pub(super) fn fine_of(grouping: &Grouping) -> u32 {
     if lies(grouping) { FINE } else { 0 }
 }
 
-/// A partition's groups between waves, as they go to another thread: a
-/// table's frozen, or a wide partition's.
+/// A partition's groups between waves, as they go to another thread. A
+/// table's are frozen, and a wide partition's kept as they lie.
 pub(super) enum Kept {
     Table(Made),
     Wide(Adopted),
@@ -319,10 +300,10 @@ pub(super) fn kept_of(grouping: &Grouping, merged: Merging, runner: &Runner) -> 
 /// partition's, partition `p` of each Made of `rest`, in their order,
 /// until it goes wide or they end. Once it holds more groups than
 /// `widen` says, a Made merged, it goes wide if what it has counted of
-/// the wave says so (`Widen::goes_wide`): the entries handed so far are
-/// counted as their Mades are merged, the groups they made are those
-/// the table holds more than it held when the wave began, and `handed`
-/// is the entries the wave hands it in all. A table past that many
+/// the wave says so (`Widen::goes_wide`). The entries handed so far are
+/// counted as their Mades are merged. The groups they made are those
+/// the table holds more than it held when the wave began. `handed` is
+/// the entries the wave hands it in all. A table past that many
 /// groups that does not go wide stays a table, is judged again after
 /// each Made, and is given room once for the rest of the wave's
 /// entries. A table not past that many goes wide ahead of them if a
@@ -367,7 +348,7 @@ fn merged_while_a_table<'a>(
 ///
 /// # Errors
 ///
-/// As `Accumulator::merge`; a sum past 128 bits.
+/// As `Accumulator::merge`, or a sum past 128 bits.
 pub(super) fn thawed_and_merged(
     grouping: &Grouping,
     (frozen, p): (&Frozen, usize),

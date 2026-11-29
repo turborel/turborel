@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The column store's decoding (RULES.md D352, D353): a
+//! \[EXTENSION\] The column store's decoding (RULES.md D352, D353). A
 //! table of the column store whose chunks are frames of reference of odd
 //! widths, dictionaries of numbers and of texts, runs, decimals and texts
 //! coded by a table of symbols reads every value as a table of the row
@@ -12,10 +12,10 @@ use crate::common::sorted;
 /// The rows of each table.
 const ROWS: i64 = 6000;
 
-/// Row `k`'s values: a frame of 19 bits, one of 60 of 18 digits, a dictionary of 40
-/// numbers far apart, runs, a decimal of two digits or an exception, a
-/// CHARACTER text of 25 values and a VARCHAR text of each row; every
-/// 13th value but K's null.
+/// Row `k`'s values. A is a frame of 19 bits and B one of numbers of 18
+/// digits. D is a dictionary of 40 numbers far apart, R runs, P a decimal
+/// of two digits or an exception, T a CHARACTER text of 25 values and U a
+/// VARCHAR text of each row. Every 13th value but K's is null.
 fn row(k: i64) -> String {
     let null = |v: String| if k % 13 == 6 { "NULL".to_owned() } else { v };
     let p = match k % 101 {
@@ -47,7 +47,7 @@ const QUERIES: [&str; 6] = [
     "SELECT K, D, R FROM {t} WHERE D > 0 AND R < 5",
 ];
 
-/// Verifies: [EXTENSION] RULES.md D352, D353, decoding: a table of the
+/// Verifies: [EXTENSION] RULES.md D352, D353, decoding. A table of the
 /// column store, frozen, of integers in frames of odd widths, of 18
 /// digits, in a dictionary and in runs, of approximate numbers as
 /// decimals and exceptions (-0, the greatest, the least denormal, a

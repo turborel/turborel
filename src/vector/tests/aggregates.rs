@@ -11,7 +11,7 @@ fn run(of: Aggregate, values: &[Value]) -> Result<Value> {
     acc.finish()
 }
 
-/// Verifies: [EXTENSION] §6.5's set functions element by element:
+/// Verifies: [EXTENSION] §6.5's set functions element by element, with
 /// VECTOR_SUM and VECTOR_AVG of the wider format (R6.9), VECTOR_MIN and
 /// VECTOR_MAX keeping a shared format, sparse values counting their
 /// unstored dimensions as zero and staying sparse (R6.10), null for no
@@ -40,10 +40,8 @@ fn set_functions_are_element_wise() {
     assert_eq!(aggregates().len(), 5);
 }
 
-/// Verifies: [EXTENSION] §7.1 VECTOR_QUANTIZE_PARAMS: the scale and zero
-/// point mapping the values' least to -128 and greatest to 127, so that
-/// VECTOR_QUANTIZE and VECTOR_DEQUANTIZE with them round-trip to within
-/// a step.
+/// Verifies: [EXTENSION] §7.1 VECTOR_QUANTIZE_PARAMS gives the scale and
+/// zero point mapping the values' least to -128 and greatest to 127.
 #[test]
 fn quantize_params_span_the_range() {
     let rows = [dense(Element::Float32, &[-1.0_f64, 0.5_f64]), dense(Element::Float32, &[1.55_f64, 0.0_f64])];

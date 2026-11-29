@@ -1,20 +1,20 @@
 //! The mutations of the texts a scan makes and of those it does not
-//! (RULES.md R-TEST-9): a run's texts gathered into one vector and
+//! (RULES.md R-TEST-9) cover a run's texts gathered into one vector and
 //! judged once, each end on a character's boundary, texts coded by
 //! symbols decoded straight into it, and a vector made a string only
 //! where its octets are judged (D1252); texts decoded through a block
-//! (D1317); a run's rows given codes once a
-//! chunk shares entries, a dictionary's entries whole or those its rows
-//! read, each once a chunk, one value one entry, and a LIKE searched in
-//! the entries where they are no more than the rows asked (D1316); and a
-//! column given measured, its lengths of its codes, its entries and its
-//! nulls, of VARCHAR alone, left late at the stream's end, gathered with
-//! its nulls, asked for where no filter reads its text, and the one
-//! comparison its lengths tell, in the filter and in the scan (D1267);
-//! and a lengths lane, written of VARCHAR alone and of no hybrid group,
-//! each length a record's, read back with its column, its pages the
-//! group's, and the comparison with the empty string judged, proved and
-//! passed over by it (D1319).
+//! (D1317); a run's rows given codes once a chunk shares entries, a
+//! dictionary's entries whole or those its rows read, each once a chunk,
+//! one value one entry, and a LIKE searched in the entries where they
+//! are no more than the rows asked (D1316); and a column given measured,
+//! its lengths of its codes, its entries and its nulls, of VARCHAR
+//! alone, left late at the stream's end, gathered with its nulls, asked
+//! for where no filter reads its text, and the one comparison its
+//! lengths tell, in the filter and in the scan (D1267); and a lengths
+//! lane, written of VARCHAR alone and of no hybrid group, each length a
+//! record's, read back with its column, its pages the group's, and the
+//! comparison with the empty string judged, proved and passed over by it
+//! (D1319).
 
 use super::super::{Mutation, Package};
 

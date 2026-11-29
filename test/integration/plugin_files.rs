@@ -1,4 +1,4 @@
-//! Plug-ins' shadowed directories (RULES.md D56): what a plug-in writes,
+//! Plug-ins' shadowed directories (RULES.md D56). What a plug-in writes,
 //! makes and removes in a directory it declares shadowed reaches its files
 //! at the database's checkpoints, so after a crash the directory is as the
 //! last checkpoint left it; a directory kept as written is written at
@@ -27,7 +27,7 @@ const NAME: &str = "shadowing";
 /// The plug-in's file whose presence fails its checkpoints.
 const REFUSE: &str = "refuse";
 
-/// A plug-in engine whose directory is declared shadowed: at each
+/// A plug-in engine whose directory is declared shadowed. At each
 /// checkpoint it writes, to its file `state`, the position the checkpoint
 /// holds the log through and the value of its setting SHADOWING.DEPTH it
 /// was told (RULES.md D36), then fails if its file `refuse` is there. Its
@@ -120,8 +120,8 @@ fn on_disk(path: &Path) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
-/// Verifies: [DESIGN] RULES.md D56, D30, a plug-in's shadowed directory:
-/// what it writes, makes and removes there is read back at once, but
+/// Verifies: [DESIGN] RULES.md D56, D30 (a plug-in's shadowed directory).
+/// What it writes, makes and removes there is read back at once, but
 /// reaches the disk only at a checkpoint; a crash loses what was done
 /// after the last checkpoint and keeps what was done before, the
 /// directory as that checkpoint left it, what the plug-in wrote as its
@@ -181,7 +181,7 @@ fn a_crash_leaves_a_shadowed_directory_as_the_last_checkpoint() {
 
 /// Verifies: [DESIGN] RULES.md D56, D30, a plug-in's capture that fails
 /// gives up what was held, and the checkpoint fails; a crash between the
-/// seal of a plug-in's shadowed directory and its commit: a checkpoint whose
+/// seal of a plug-in's shadowed directory and its commit. A checkpoint whose
 /// commit fails before the commit block is durable leaves the files as the
 /// checkpoint before; one that fails after it, as the file is copied
 /// into, has the copy made as the database opens again, the files as that
@@ -206,7 +206,7 @@ fn a_crash_between_seal_and_commit() {
     let mine = dir.join("plugins").join(NAME);
     assert_eq!(on_disk(&mine.join("file")).unwrap(), b"one");
     drop(db);
-    // The crash: what no sync covered lost, the commit block among it.
+    // The crash loses what no sync covered, the commit block among it.
     for side in ["file.shadow0", "file.shadow1"].map(|name| mine.join(name)).iter().filter(|p| p.exists()) {
         faults.cut_to_synced(side);
     }
@@ -225,7 +225,7 @@ fn a_crash_between_seal_and_commit() {
     assert_eq!(got(&host, "file").unwrap(), b"four", "the copy made again as it opened");
 }
 
-/// Verifies: [DESIGN] RULES.md D56, declarations: a directory declared
+/// Verifies: [DESIGN] RULES.md D56 (declarations). A directory declared
 /// otherwise than before, or shadowed once given as written, is refused,
 /// as a name that is no directory's, with SQLCODE -910; a database in
 /// memory keeps a shadowed directory as written.

@@ -1,8 +1,9 @@
 //! The mutations of a filter passing over what its scan judged exactly
-//! (RULES.md R-TEST-9, D1266): which conjuncts a scan says it judged
-//! exactly of a run, what it says of the rows gathered of several runs
-//! and of a run given whole, that its word goes with one batch and no
-//! other, which filter hears it, and which conjunct each told place is.
+//! (RULES.md R-TEST-9, D1266) cover which conjuncts a scan says it
+//! judged exactly of a run, what it says of the rows gathered of
+//! several runs and of a run given whole, that its word goes with one
+//! batch and no other, which filter hears it, and which conjunct each
+//! told place is.
 
 use super::super::{Mutation, Package};
 

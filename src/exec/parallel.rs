@@ -3,26 +3,26 @@
 //! Parallelism: A NUMA-Aware Query Evaluation Framework for the Many-Core
 //! Age" (2014). A part of a plan the planner marked (`physical/parallel.rs`)
 //! runs on the database's workers (`threads/pool.rs`) and the statement's
-//! own thread: a pipeline's tables split into morsels, each morsel taken
-//! through the pipeline's steps by whichever thread takes it
-//! (`parallel/pipeline.rs`), and the operator ending the pipeline, if any,
+//! own thread. A pipeline's tables are split into morsels, each morsel
+//! taken through the pipeline's steps by whichever thread takes it
+//! (`parallel/pipeline.rs`). The operator ending the pipeline, if any, is
 //! made of each morsel's part, then of each partition's, on the threads
-//! too: a grouping or DISTINCT (`parallel/grouped.rs`), a sort
+//! too. It may be a grouping or DISTINCT (`parallel/grouped.rs`), a sort
 //! (`parallel/sorted.rs`), window functions, EXCEPT and INTERSECT
 //! (`parallel/partitioned.rs`), and a hash join's built operand
 //! (`parallel/probe.rs`). No operator passes rows to another between
 //! threads, as a morsel's rows go through its pipeline on one.
 //!
-//! Every part gives the rows the plan alone gives, in its order: a
-//! pipeline's morsels in the order of their numbers, an operator's groups
-//! or rows by their first row's or their keys' order, so a statement's
+//! Every part gives the rows the plan alone gives, in its order. A
+//! pipeline gives its morsels in the order of their numbers, an operator its
+//! groups or rows by their first row's or their keys' order, so a statement's
 //! result does not depend on its degree. Every thread reads as the
 //! statement's transaction does, in its snapshot and with its own writes
-//! (RULES.md D29); each morsel looks at its cancellation (RULES.md D44);
-//! the first error in the order of the rows is the one raised, and none
+//! (RULES.md D29). Each morsel looks at its cancellation (RULES.md D44).
+//! The first error in the order of the rows is the one raised, and none
 //! after it is read. A part holds no more than one work grant, split among
 //! its partitions (RULES.md D38, D298). A sort that would hold more spills
-//! its runs, and a window's or a set operation's partition its rows; a
+//! its runs, and a window's or a set operation's partition its rows. A
 //! grouping or a join's built operand that would hold more gives way to
 //! the plan run alone, which spills, reading its rows again in the
 //! statement's snapshot, as does a part of a table its engine cannot
@@ -67,6 +67,12 @@ use crate::spill::Grant;
 use crate::storage::Row;
 use crate::txn::{Stop, TxId};
 
+/// \[DESIGN\] The low bits of a row's number its place in its morsel
+/// takes, its morsel's number above them, more than any morsel's rows
+/// need. A partitioned part's rows and a grouping's groups are numbered
+/// so, and merge into the order the plan run alone gives them.
+const PLACE_BITS: u32 = 32;
+
 /// What a part holds, or that it gave way to the plan run alone.
 pub(in crate::exec) enum Held<T> {
     Kept(T),
@@ -74,8 +80,8 @@ pub(in crate::exec) enum Held<T> {
 }
 
 /// \[DESIGN\] The bytes a part holds, charged to one work grant of the
-/// statement's (RULES.md D38, D298), shared by the threads charging it:
-/// a copy charges the same grant, so each thread reading a morsel holds
+/// statement's (RULES.md D38, D298), shared by the threads charging it.
+/// A copy charges the same grant, so each thread reading a morsel holds
 /// one (`parallel/charged.rs`).
 #[derive(Clone)]
 struct Limit {
@@ -101,13 +107,13 @@ impl Limit {
         self.most
     }
 
-    /// Charges `bytes`: whether they fit.
+    /// Charges `bytes`, and returns whether they fit.
     fn take(&self, bytes: usize) -> bool {
         let held = self.held.fetch_add(bytes, Ordering::AcqRel).saturating_add(bytes);
         held <= self.most
     }
 
-    /// Gives back `bytes` it was charged, no longer held.
+    /// Gives back `bytes` it was charged that are not held any more.
     fn give(&self, bytes: usize) {
         let mut seen = self.held.load(Ordering::Acquire);
         while let Err(now) = self.held.compare_exchange_weak(seen, seen.saturating_sub(bytes), Ordering::AcqRel, Ordering::Acquire) {
@@ -122,7 +128,7 @@ impl Limit {
 
     /// Whether what it held before a part's morsels, `from`, and the
     /// `grown` bytes of the `done` morsels of `count` its reader has taken,
-    /// counted as much again for each morsel left, would fit: a part that
+    /// counted as much again for each morsel left, would fit. So a part that
     /// will pass its grant gives way after its first morsels, not after its
     /// last. The bytes of morsels gathered ahead of the reader are not
     /// counted, as how many there are depends on how fast each thread is
@@ -140,11 +146,11 @@ impl Limit {
     }
 }
 
-/// A part run in parallel: of each, its rows, or that it gave way.
+/// A part run in parallel, giving its rows or that it gave way.
 type Runs = fn(&Plan, (&Db, TxId), usize) -> Result<Held<RowIter>>;
 
-/// The rows of `plan`, a part run in parallel, read as `tx` sees them; of
-/// one that gave way, those of its plan run alone. Never inlined into
+/// The rows of `plan`, a part run in parallel, read as `tx` sees them. Of
+/// one that gave way they are those of its plan run alone. Never inlined into
 /// `execute`, whose frame every level of a plan adds to the stack
 /// (RULES.md R-CF-6).
 #[inline(never)]
@@ -175,8 +181,8 @@ pub(super) fn parallel(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 
 /// \[DESIGN\] (RULES.md D1124) The first rows a sort by `keys` asks,
 /// `most` of them, of `input`, if that is a grouping by hash run in
-/// parallel, or a projection of columns over one, and no peers are asked: each
-/// partition's thread takes its first rows from its table's columns, and
+/// parallel, or a projection of columns over one, and no peers are asked.
+/// Each partition's thread takes its first rows from its table's columns, and
 /// the statement's thread sorts those (`grouped/top.rs`). A part that
 /// gives way is grouped alone, its rows projected and sorted. None of any
 /// other input, which the sort reads as it does.
@@ -197,7 +203,7 @@ pub(super) fn top_groups(
 }
 
 /// The rows of the stream `plan`, its morsels taken by up to `degree`
-/// threads, given in order: each morsel's gathered within the part's
+/// threads, given in order. Each morsel's are gathered within the part's
 /// grant, or read by the reader as it is given if it outgrows it
 /// (`parallel/charged.rs`, RULES.md D1150).
 fn streamed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
@@ -243,7 +249,8 @@ impl Iterator for Streamed {
                 Ok(Some(rows)) => self.rows = rows.into_iter(),
                 Ok(None) => return None,
                 Err(e) => {
-                    // A failed morsel ends its run: a cursor cut short stays failed.
+                    // A failed morsel ends its run, so a cursor cut short stays
+                    // failed.
                     self.ended = true;
                     return Some(Err(e));
                 }
@@ -252,20 +259,20 @@ impl Iterator for Streamed {
     }
 }
 
-// Unit tests: whether a part will pass its grant (RULES.md R-TEST-1).
+// Unit tests of whether a part will pass its grant (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::Limit;
     use crate::db::Database;
     use crate::exec::Db;
 
-    /// Verifies: [DESIGN] RULES.md D1155: whether a part will pass its
-    /// grant is told by the morsels its reader has taken. Morsels gathered
-    /// ahead of it, all charged, do not count as the first read one's,
-    /// while the read ones, of which the rest would pass the grant, do.
+    /// Verifies: [DESIGN] (RULES.md D1155) Whether a part will pass its grant is
+    /// told by the morsels its reader has taken. Morsels gathered ahead of it,
+    /// all charged, do not count as the first read one's, while the read ones,
+    /// of which the rest would pass the grant, do.
     ///
-    /// Decision: the morsels read would fit, or not; others are held, or
-    /// not.
+    /// Decision: the morsels read would fit, or not, and others are held,
+    /// or not.
     #[test]
     fn a_part_is_on_course_by_the_morsels_read() {
         let db = Database::new();

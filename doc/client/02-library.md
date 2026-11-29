@@ -2,15 +2,15 @@
 
 [Contents](README.md)
 
-The crate `turborel-client` connects a Rust program to a turborel
-server, over the native protocol: blocking, on the standard library
-alone; over TLS with its feature `tls`, trusting the platform's
-certificate authorities too with `system-roots`; and proving a password by
-SCRAM-SHA-256, or SCRAM-SHA-256-PLUS over TLS, with its feature `scram`. A program that embeds the
-database uses the crate `turborel` instead, and its `Database` and
-`Session` ([The Embedded Library](03-embedding.md)). Settings read from
-outside the program, several servers, TLS by mode, pipelines, pools and
-the SCRAM key cache are in [Settings, Pipelines and
+The crate `turborel-client` connects a Rust program to a Turborel
+server, over the native protocol. It blocks, and needs the standard
+library alone. Its feature `tls` connects over TLS, and `system-roots`
+trusts the platform's certificate authorities too. Its feature `scram`
+proves a password by SCRAM-SHA-256, or by SCRAM-SHA-256-PLUS over TLS. A
+program that embeds the database uses the crate `turborel` instead, and
+its `Database` and `Session` ([The Embedded Library](03-embedding.md)).
+Settings read from outside the program, several servers, TLS by mode,
+pipelines, pools and the SCRAM key cache are in [Settings, Pipelines and
 Pools](02-library-connections.md).
 
 ## Connecting
@@ -21,22 +21,22 @@ Windows, a named pipe, as `\\.\pipe\turborel`), and
 not. Each takes the user to connect as and a `Mechanism` that proves it:
 
 - `scram::Scram`, of a password, by SCRAM-SHA-256, with the feature
-  `scram`: what a password should be proved by. The password never
-  travels; the connection is refused (SQLSTATE 08006) unless the server
-  proves it knows the user's verifier. Its exchange overheard lets the
-  password be guessed at leisure, so it is used only over TLS, a Unix
-  socket or a named pipe, unless `Scram::in_the_clear` says otherwise,
-  for a server whose SERVER.SCRAM_WITHOUT_TLS is ON. Over TLS, by
-  `tls::connect` or `connect_to`, it is SCRAM-SHA-256-PLUS, bound to the
-  connection, over TLS 1.3 by `tls-exporter`, over TLS 1.2 by the
-  certificate the server presented, so a server in the middle cannot
-  relay it; a program that opens a TLS stream of its own and gives it to
-  `Connection::open` binds it first, by `Mechanism::bind` with
-  `tls::channel`.
+  `scram`. It is what a password should be proved by. The password never
+  travels, and the connection is refused (SQLSTATE 08006) unless the
+  server proves it knows the user's verifier. An exchange overheard lets
+  the password be guessed at leisure, so it is used only over TLS, a
+  Unix socket or a named pipe, unless `Scram::in_the_clear` says
+  otherwise, for a server whose SERVER.SCRAM_WITHOUT_TLS is ON. Over
+  TLS, by `tls::connect` or `connect_to`, it is SCRAM-SHA-256-PLUS,
+  bound to the connection, over TLS 1.3 by `tls-exporter` and over TLS
+  1.2 by the certificate the server presented, so a server in the middle
+  cannot relay it. A program that opens a TLS stream of its own and
+  gives it to `Connection::open` binds it first, by `Mechanism::bind`
+  with `tls::channel`.
 - `Password`, of a password, sent whole, only over TLS, a Unix socket or
   a named pipe.
-- `Certificate`, which proves the user by the certificate presented
-  over TLS: `tls::presenting` makes a TLS that trusts the PEM file of
+- `Certificate`, which proves the user by the certificate presented over
+  TLS. `tls::presenting` makes a TLS that trusts the PEM file of
   authorities given and presents the certificate chain and key of two
   more.
 - `Trust`, which asks the server to trust the user as it names itself,
@@ -44,14 +44,16 @@ not. Each takes the user to connect as and a `Mechanism` that proves it:
   setting SERVER.TRUST_LOCAL is ON, not its default.
 
 To a server over plain TCP, `connect` and `connect_to` refuse
-`Password`, and `Scram`, before they connect (SQLSTATE 28000); of a
-stream given to `Connection::open` the caller answers for its privacy.
+`Password`, and `Scram`, before they connect (SQLSTATE 28000). For a
+stream given to `Connection::open`, the caller answers for its privacy.
+
 A client's TLS trusts the authorities of the files it is given alone,
-unless the platform's are asked for: `tls::roots` takes those of a file,
-the platform's, or both, for `tls::config` or `tls::presenting_to`; the
-platform's only with the feature `system-roots`, which takes the crate
-rustls-native-certs. They are the store's of the platform, or those of
-the files SSL_CERT_FILE and SSL_CERT_DIR name instead, if either is set.
+unless the platform's are asked for. `tls::roots` takes those of a file,
+the platform's, or both, for `tls::config` or `tls::presenting_to`. It
+takes the platform's only with the feature `system-roots`, which takes
+the crate rustls-native-certs. They are the store's of the platform, or
+those of the files SSL_CERT_FILE and SSL_CERT_DIR name instead, if
+either is set.
 
 ```rust
 use turborel_client::scram::Scram;
@@ -82,23 +84,26 @@ stream given to `Connection::open` waits as its maker set it.
 
 ## Timeouts
 
-`timeouts::Timeouts` says how long a connection waits on its server:
-`connect`, to connect, begin TLS, and for each step of the login, 30
-seconds by default (`CONNECT_WITHIN`); `read`, for each read or write of
-a request or reply after, no limit by default, as a statement may run
-as long as it must. `connect`, `connect_local`, `tls::connect` and
-`connect_to` wait as the default says; `target::connect_to_within` takes
-`Timeouts` of its own, and `set_read_timeout` changes a connection's
-read timeout. A wait that runs out loses the connection (SQLSTATE
-08006), saying the server did not answer in time. A connection over a
-stream given to `Connection::open` waits as its maker set the stream to,
-`terminate` too. `Connection::open_within` takes a stream of any type
-that implements `timeouts::Bound`, a program's own too, and bounds it as
-its `Timeouts` say, `terminate` as above, and `set_read_timeout` then
-works on it as on a connection the library makes.
-A named pipe, on Windows, is bounded only as it is opened, while it is
-busy: its reads and writes, of the login too, wait as long as they must,
-as the standard library sets no limit on them.
+`timeouts::Timeouts` says how long a connection waits on its server.
+`connect` is the wait to connect, begin TLS, and for each step of the
+login, 30 seconds by default (`CONNECT_WITHIN`). `read` is the wait for
+each read or write of a request or reply after that, with no limit by
+default, as a statement may run as long as it must. `connect`,
+`connect_local`, `tls::connect` and `connect_to` wait as the default
+says. `target::connect_to_within` takes `Timeouts` of its own, and
+`set_read_timeout` changes a connection's read timeout. A wait that runs
+out loses the connection (SQLSTATE 08006), saying the server did not
+answer in time.
+
+A connection over a stream given to `Connection::open` waits as its
+maker set the stream to, and so does `terminate`.
+`Connection::open_within` takes a stream of any type that implements
+`timeouts::Bound`, a program's own too, and bounds it as its `Timeouts`
+say, `terminate` as above. `set_read_timeout` then works on it as on a
+connection the library makes. A named pipe, on Windows, is bounded only
+as it is opened, while it is busy. Its reads and writes, of the login
+too, wait as long as they must, as the standard library sets no limit on
+them.
 
 ```rust
 use std::time::Duration;
@@ -109,9 +114,9 @@ let within = Timeouts { connect: Some(Duration::from_secs(5)), read: Some(Durati
 let mut conn = connect_to_within(&Target::Tcp("127.0.0.1:7422".parse()?), "ANN", &mut Trust, within)?;
 ```
 
-A reply is taken up to `MAX_BODY`, 16 MiB, the protocol's longest;
-`set_max_body` takes replies of at most as many bytes as it says, a
-longer one losing the connection.
+A reply is taken up to `MAX_BODY`, 16 MiB, the protocol's longest.
+`set_max_body` takes replies of at most as many bytes as it says, and a
+longer one loses the connection.
 
 A reply whose frame is whole but holds a value the client cannot take,
 as damaged JSON or a truth byte other than 0 or 1, fails its statement
@@ -123,13 +128,13 @@ connection (SQLSTATE 08006).
 
 ## Running statements
 
-`query` runs one statement, and gives its outcome: a query's columns
-and rows, `Outcome::Rows`, or another statement's completion,
+`query` runs one statement, and gives its outcome. That is a query's
+columns and rows, `Outcome::Rows`, or another statement's completion,
 `Outcome::Done`, of its SQLCODE and SQLSTATE. A statement that fails
-gives a `Failure`, of its SQLCODE, SQLSTATE, message, the rule it
-cites apart, and its position in the statement. `query_into` gives a
-query's rows to a `Sink` a batch at a time, as they come, rather than
-all at once.
+gives a `Failure`, of its SQLCODE, SQLSTATE, message, the rule it cites
+apart, and its position in the statement. `query_into` gives a query's
+rows to a `Sink` a batch at a time, as they come, rather than all at
+once.
 
 ```rust
 match conn.query("SELECT ID, NAME FROM STAFF WHERE ID < 3 ORDER BY ID")? {
@@ -145,28 +150,31 @@ match conn.query("SELECT * FROM NOPE") {
 }
 ```
 
-A value is a `turborel::value::Value`: `Exact` of a `Decimal`, `Approx`,
-`Char`, `Bits`, `Datetime`, `Interval`, `Extension` of a plug-in's
-type, or `Null`. `in_transaction` says whether the session's
-transaction is active, as the server said after the last statement. `canceller` gives what cancels the statement running
-from another thread: `cancel` gives up after `CANCEL_WITHIN`, 10 seconds,
-if the server does not answer; `cancel_within` takes a limit of its own.
+A value is a `turborel::value::Value`. Its kinds are `Exact` of a
+`Decimal`, `Approx`, `DecFloat`, `Char`, `Binary`, `Bool`, `Datetime`,
+`Interval`, `Lob`, `Array`, `Multiset`, `Row`, `Structured`,
+`Reference`, `Json`, `Xml`, `Extension` of a plug-in's type, and `Null`.
+`in_transaction` says whether the session's transaction is active, as
+the server said after the last statement. `canceller` gives what cancels
+the statement running from another thread. `cancel` gives up after
+`CANCEL_WITHIN`, 10 seconds, if the server does not answer, and
+`cancel_within` takes a limit of its own.
 
 A transaction begins with the first statement and lasts until COMMIT or
 ROLLBACK, as SQL-92 has it. `set_autocommit(true)` makes each statement
-`query`, `query_into` or `execute` runs its own transaction instead: the
+`query`, `query_into` or `execute` runs its own transaction instead. The
 server commits it as the statement succeeds, or rolls it back as it
 fails, within the same request, so no COMMIT is sent. A cursor
 `open_cursor` opens is read within its transaction either way.
 
 ## Prepared statements
 
-`prepare` prepares a statement once, its dynamic parameters written
-`?`; `execute` runs it with values for them, as many times as wanted.
-`inputs` gives the type each `?` takes that `execute` gives a value
-for, `columns` a query's columns. `open_cursor` runs a prepared query
-and gives its first rows, `fetch` the next batch, `close` ends it;
-`deallocate` lets the statement go.
+`prepare` prepares a statement once, its dynamic parameters written `?`.
+`execute` runs it with values for them, as many times as wanted.
+`inputs` gives the type each `?` takes that `execute` gives a value for,
+and `columns` gives a query's columns. `open_cursor` runs a prepared
+query and gives its first rows, `fetch` gives the next batch, and
+`close` ends it. `deallocate` lets the statement go.
 
 ```rust
 let by_id = conn.prepare("SELECT NAME FROM STAFF WHERE ID = ?")?;
@@ -214,11 +222,11 @@ let typed = conn.prepare("VALUES (CAST(1 AS INTEGER), CAST(2.5 AS DECIMAL(9,2)))
 
 A prepared statement stays valid across transactions. A query, an
 INSERT, and a searched or positioned UPDATE or DELETE keep their plan
-between executions, each execution putting its values in it; the plan
-is made again when the definitions, a setting, or the session's schema,
-user or time zone changed since, and at each execution if it holds the
-statement's instant, as [The Embedded Library](03-embedding.md#prepared-statements)
-tells.
+between executions, each execution putting its values in it. The plan is
+made again when the definitions, a setting, or the session's schema,
+user or time zone changed since. It is made at each execution if it
+holds the statement's instant, as [The Embedded
+Library](03-embedding.md#prepared-statements) tells.
 
 ## Large objects
 
@@ -269,11 +277,11 @@ them ([Copying and exporting](#copying-and-exporting)).
 
 ## XML values
 
-An XML value comes as a `Value::Xml`, its serialization: `text` gives it,
-and `sequence` parses it for its nodes. To send one as a parameter of an
-XML type, make it of its text with `XmlValue::serialized`. A value the
-server cannot serialize, such as an attribute standing alone, fails the
-fetch with SQLSTATE 2200W.
+An XML value comes as a `Value::Xml`, its serialization. `text` gives
+it, and `sequence` parses it for its nodes. To send one as a parameter
+of an XML type, make it of its text with `XmlValue::serialized`. A value
+the server cannot serialize, such as an attribute standing alone, fails
+the fetch with SQLSTATE 2200W.
 
 ```rust
 use turborel::value::xml::XmlValue;
@@ -314,10 +322,10 @@ if let Outcome::Rows { rows, .. } = conn.query("SELECT ID FROM TICKETS")? {
 ## Importing
 
 `import::import` inserts the rows of a `Source` into a table over a
-connection, as the command-line client's `--import` does ([The
-turborel Command](01-turborel.md#importing)). A `Source` is any type
-that gives `headings`, its fields' names, and types if it knows them,
-or none; then each `record`, a value for each field and where it
+connection, as the command-line client's `--import` does ([The turborel
+Command](01-turborel.md#importing)). A `Source` is any type that gives
+`headings`, its fields' names, and their types if it knows them, or
+none. It then gives each `record`, a value for each field and where it
 began, its record number and line, until it gives none. It holds a
 record at a time, so a source of any size is read in bounded memory.
 `Delimited` reads CSV (`Dialect::csv`) and tab-separated text
@@ -325,12 +333,12 @@ record at a time, so a source of any size is read in bounded memory.
 text for null as its `Dialect` says.
 
 `Import` names the table, how many rows are committed at a time
-(`batch`, `DEFAULT_BATCH` 1000, 0 for all at once), and whether a row
+(`batch`, `DEFAULT_BATCH` 1000, or 0 for all at once), and whether a row
 that fails is skipped (`skip`), each given to the closure passed. The
-connection's session must have no transaction active. A row that
-fails ends the import with an `ImportError`: where its record began,
+connection's session must have no transaction active. A row that fails
+ends the import with an `ImportError`. It tells where its record began,
 why (`Cause::Input`, the source's, or `Cause::Sql`, a `Failure`), how
-many rows were committed and how many of the batch rolled back.
+many rows were committed and how many of the batch were rolled back.
 
 A field for a binary string column, a BLOB's among them, is read as the
 octets its hexits write, two to each, of either case, so what an export
@@ -352,15 +360,16 @@ let done = import(&mut conn, &mut source, &Import::into("STAFF"), &mut |skipped|
 
 ## What a connection asks for
 
-A connection asks the server for capabilities as it opens, and the server
-grants those it serves ([The Native Protocol](05-protocol.md)). `connect`
-asks for every one but compression. `Connection::open_offering` takes an
-`Offer` of its own: `Offer::none()` asks for none, `compressed()` adds
-compression, and `attribute(name, value)` adds a connection attribute,
-which the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES, the
-one named `application` in CONNECTIONS too. `granted` gives what was
-granted. A method that needs a capability not granted fails before it
-sends anything.
+A connection asks the server for capabilities as it opens, and the
+server grants those it serves ([The Native Protocol](05-protocol.md)).
+`connect` asks for every one but compression.
+`Connection::open_offering` takes an `Offer` of its own. `Offer::none()`
+asks for none, and `compressed()` adds compression. `attribute(name,
+value)` adds a connection attribute, which the server shows in
+INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES, and the one named
+`application` in CONNECTIONS too. `granted` gives what was granted. A
+method that needs a capability not granted fails before it sends
+anything.
 
 ## What the server tells
 
@@ -377,17 +386,20 @@ warnings come in the completion instead, and `conditions` gives the last
 statement's, each a `Failure` of its SQLSTATE, SQLCODE and message.
 
 The last statement's completion tells more, each part as granted.
-`rows_affected` gives the rows an INSERT, UPDATE, DELETE or MERGE
-changed, as GET DIAGNOSTICS ROW_COUNT gives them, or the rows a query
-returned. `last_generated` gives the identity values an INSERT
-generated, in the order of its rows, as SQL writes them; none of a
-trigger's statements, and none of a MERGE. `server_time` gives the
-server's time for the statement in microseconds, from when a worker
-began it until its completion was ready, a cursor's summed over its
-fetches, with the time its request waited for a worker and the time it
-waited for locks. `commit_position` gives the log position of the last
-commit, for a replica's session to read after
-([Replication](../operator/09-replication.md)).
+
+- `rows_affected` gives the rows an INSERT, UPDATE, DELETE or MERGE
+  changed, as GET DIAGNOSTICS ROW_COUNT gives them, or the rows a query
+  returned.
+- `last_generated` gives the identity values an INSERT generated, in the
+  order of its rows, as SQL writes them. It gives none of a trigger's
+  statements, and none of a MERGE.
+- `server_time` gives the server's time for the statement in
+  microseconds, from when a worker began it until its completion was
+  ready, a cursor's summed over its fetches. It gives with it the time
+  its request waited for a worker and the time it waited for locks.
+- `commit_position` gives the log position of the last commit, for a
+  replica's session to read after
+  ([Replication](../operator/09-replication.md)).
 
 ```rust
 conn.set_autocommit(true);
@@ -513,11 +525,11 @@ let rows = conn.export("SELECT ID, PHOTO FROM BADGES ORDER BY ID", &mut csv, Exp
 
 ## The SQL-agent
 
-`agent::Agent` holds a program's connections, each named, one current,
-and runs [CONNECT](../sql/statements/connect.md), [SET
+`agent::Agent` holds a program's connections, each named, one of them
+current. It runs [CONNECT](../sql/statements/connect.md), [SET
 CONNECTION](../sql/statements/set-connection.md) and
 [DISCONNECT](../sql/statements/disconnect.md) itself, as SQL-92's
-SQL-agent does; every other statement goes to the current connection.
-A `Connector` the program gives makes the connections CONNECT asks for,
-to the address it names, as the user it names. The command-line client
-is built on it.
+SQL-agent does, and every other statement goes to the current
+connection. A `Connector` the program gives makes the connections
+CONNECT asks for, to the address it names, as the user it names. The
+command-line client is built on it.

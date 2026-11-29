@@ -9,9 +9,9 @@ fn bounds(text: &str) -> ([f64; 2], [f64; 2]) {
 }
 
 /// Verifies: [DESIGN] RULES.md D85 a geodesic string's box holds the
-/// great circle between its points: past the antimeridian it spans every
-/// longitude; north or south of the equator it reaches the arc's vertex;
-/// of two points the same, whose great circle is none, it reaches the
+/// great circle between its points. Past the antimeridian it spans every
+/// longitude. North or south of the equator it reaches the arc's vertex.
+/// Of two points the same, whose great circle is none, it reaches the
 /// pole on their side.
 #[test]
 fn geodesic_boxes_hold_their_arcs() {
@@ -23,7 +23,7 @@ fn geodesic_boxes_hold_their_arcs() {
 }
 
 /// Verifies: [DESIGN] RULES.md D85 a rational NURBS curve's box holds its
-/// control points and their weighted places; a multisurface's and a
+/// control points and their weighted places. A multisurface's and a
 /// solid's hold each of their patches.
 #[test]
 fn nurbs_collection_and_solid_boxes() {

@@ -2,9 +2,9 @@
 //! D370). A left row is kept if its key is among the right's, so of each
 //! equality of a left column and a right one the left keeps one in as many
 //! as its distinct values outnumber the right's, the right's counted of
-//! its rows as they are, filtered, by Cardenas' formula: the containment
-//! of the smaller set of values in the larger every join estimate here
-//! assumes. Of several equalities the least share is taken, as each must
+//! its rows as they are, filtered, by Cardenas' formula. This is the
+//! containment of the smaller set of values in the larger every join
+//! estimate here assumes. Of several equalities the least share is taken, as each must
 //! hold. A condition of no equality keeps the share of left rows the pairs
 //! it keeps would reach, at most all. An antijoin keeps the rest, at least
 //! one row of a left operand that has one. A mark join gives each of its

@@ -400,8 +400,9 @@ EXPLAIN SELECT C.ID, P.SKU FROM CATALOGS AS C, XMLTABLE('/catalog/product[tag = 
 XML_VALUE keys a value first, for a value sought at a path given in
 part. XML_PRIMARY keeps each node whole, and answers a query of a path
 and its steps' predicates from the index alone, without reading the
-documents. It suits large documents queried for a few of their nodes,
-and takes about twice the space:
+documents. It keeps each node twice, in document order and by its path
+and value, so it costs more space than XML_PATH. It suits large
+documents queried for a few of their nodes:
 
 ```sql
 COMMIT;

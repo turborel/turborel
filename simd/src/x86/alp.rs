@@ -1,16 +1,16 @@
 //! \[DESIGN\] Decimals made approximate numbers on AVX2 and AVX-512
 //! (RULES.md D353, D570): each n, of magnitude below 2^51, made an `f64`
 //! by adding its bits to those of 2^52 + 2^51 and taking that number away,
-//! then multiplied by its chunk's factors or divided by its power, four or
-//! eight a step: the portable body's operations in its order, no fused
-//! multiply, so every value is bit for bit the portable one's. A function
+//! then multiplied by its chunk's factors, four or eight a step. These are
+//! the portable body's operations in its order, with no fused multiply, so
+//! every value is bit for bit the portable one's. A function
 //! of a set is called only by an `Isa` of it, made only where the
 //! processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
-    __m256d, __m512d, _mm256_add_epi64, _mm256_castpd_si256, _mm256_castsi256_pd, _mm256_div_pd, _mm256_loadu_si256, _mm256_mul_pd,
-    _mm256_set1_epi64x, _mm256_set1_pd, _mm256_storeu_si256, _mm256_sub_pd, _mm512_add_epi64, _mm512_castpd_si512, _mm512_castsi512_pd,
-    _mm512_div_pd, _mm512_loadu_si512, _mm512_mul_pd, _mm512_set1_epi64, _mm512_set1_pd, _mm512_storeu_si512, _mm512_sub_pd,
+    __m256d, __m512d, _mm256_add_epi64, _mm256_castpd_si256, _mm256_castsi256_pd, _mm256_loadu_si256, _mm256_mul_pd, _mm256_set1_epi64x,
+    _mm256_set1_pd, _mm256_storeu_si256, _mm256_sub_pd, _mm512_add_epi64, _mm512_castpd_si512, _mm512_castsi512_pd, _mm512_loadu_si512,
+    _mm512_mul_pd, _mm512_set1_epi64, _mm512_set1_pd, _mm512_storeu_si512, _mm512_sub_pd,
 };
 
 use turborel::kernels::{AlpScale, portable};
@@ -30,10 +30,8 @@ pub(super) fn decode_avx2(words: &mut [i64], scale: AlpScale) {
 /// Of `n`, made an `f64` as the magic number makes it, its value by `scale`.
 #[target_feature(enable = "avx2")]
 fn scaled_avx2(n: __m256d, scale: AlpScale) -> __m256d {
-    match scale {
-        AlpScale::Factored(power, fraction) => _mm256_mul_pd(_mm256_mul_pd(n, _mm256_set1_pd(power)), _mm256_set1_pd(fraction)),
-        AlpScale::Divided(power) => _mm256_div_pd(n, _mm256_set1_pd(power)),
-    }
+    let AlpScale::Factored(power, fraction) = scale;
+    _mm256_mul_pd(_mm256_mul_pd(n, _mm256_set1_pd(power)), _mm256_set1_pd(fraction))
 }
 
 /// `decode_avx2`'s loop.
@@ -62,10 +60,8 @@ pub(super) fn decode_avx512(words: &mut [i64], scale: AlpScale) {
 /// Of `n`, made an `f64` as the magic number makes it, its value by `scale`.
 #[target_feature(enable = "avx512f")]
 fn scaled_avx512(n: __m512d, scale: AlpScale) -> __m512d {
-    match scale {
-        AlpScale::Factored(power, fraction) => _mm512_mul_pd(_mm512_mul_pd(n, _mm512_set1_pd(power)), _mm512_set1_pd(fraction)),
-        AlpScale::Divided(power) => _mm512_div_pd(n, _mm512_set1_pd(power)),
-    }
+    let AlpScale::Factored(power, fraction) = scale;
+    _mm512_mul_pd(_mm512_mul_pd(n, _mm512_set1_pd(power)), _mm512_set1_pd(fraction))
 }
 
 /// `decode_avx512`'s loop.

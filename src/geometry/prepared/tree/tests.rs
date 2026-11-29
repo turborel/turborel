@@ -7,8 +7,8 @@ use crate::geometry::prepared::cells;
 use crate::geometry::shape::MULTIPOLYGON;
 use crate::geometry::tests::common::dense_ring;
 
-/// A comb: a base with `teeth` teeth whose centres all share one height,
-/// the case alternate-axis splits leave in wide leaves.
+/// A comb. It is a base with `teeth` teeth whose centres all share one
+/// height. Alternate-axis splits leave this case in wide leaves.
 fn comb(teeth: u32) -> Shape {
     let mut ring = vec![[0.0_f64, 0.0_f64]];
     for t in 0..teeth {
@@ -59,7 +59,7 @@ fn found(tree: &EdgeTree, window: Window) -> Vec<[u64; 4]> {
     sorted(edges)
 }
 
-/// Verifies: [DESIGN] D85: the hierarchy returns each edge whose
+/// Verifies: [DESIGN] D85. The hierarchy returns each edge whose
 /// envelope meets a closed window once, and no other, for combs, stars,
 /// holes and parts, over windows from whole envelopes down to single
 /// points on vertices; a visitor that stops ends the walk.
@@ -94,7 +94,7 @@ fn windows_find_exactly_the_edges_whose_envelopes_meet_them() {
     }
 }
 
-/// Verifies: [DESIGN] D38: the hierarchy reserves its edges and nodes,
+/// Verifies: [DESIGN] D38. The hierarchy reserves its edges and nodes,
 /// gives them back when dropped, and is declined when the budget refuses.
 #[test]
 fn hierarchies_hold_their_room_until_dropped() {
@@ -113,7 +113,7 @@ fn scanned(point: Point, shape: &Shape) -> f64 {
     separated(&Shape::Point(Some(point)), shape)
 }
 
-/// Verifies: [DESIGN] D85: the nearest-edge search returns, to the bit,
+/// Verifies: [DESIGN] D85. The nearest-edge search returns, to the bit,
 /// the minimum a scan of every edge takes, for points inside, on, near and
 /// far from combs, stars, holes and parts, at integer, fractional, tiny and
 /// huge scales.

@@ -1,8 +1,9 @@
-//! Documents in many languages through SQL (RULES.md D320 to D329):
-//! FULLTEXT values naming their language, searched by CONTAINS with and
+//! Documents in many languages through SQL (RULES.md D320 to D329). FULLTEXT
+//! values name their language. They are searched by CONTAINS with and
 //! without a full-text index, ranked by RANK, and tokenized by their
-//! methods; words stemmed by Snowball, elisions taken off, Turkish case
-//! folded, and Chinese, Japanese and Thai read as character bigrams.
+//! methods. Words are stemmed by Snowball, elisions are taken off, Turkish
+//! case is folded, and Chinese, Japanese and Thai are read as character
+//! bigrams.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -74,11 +75,12 @@ const CASES: [(&str, &[&str]); 19] = [
 
 /// Verifies: [ISO/IEC 13249-2:2002 §4.2.3.4, §4.4, §4.5, §5.1.2,
 /// §5.3.1 Description 3c] [EXTENSION] (RULES.md D320 to D324, D329)
-/// CONTAINS finds each document by its words read in its own language:
-/// stems by Snowball, an elided article taken off, accents kept, Turkish
-/// dotted and dotless I apart, character bigrams of Japanese, Chinese and Thai,
-/// a single ideograph found in the bigrams holding it; alike with a
-/// full-text index of documents in many languages, which it reads.
+/// CONTAINS finds each document by its words read in its own language.
+/// Stems are by Snowball, an elided article is taken off, accents are kept,
+/// and Turkish dotted and dotless I are apart. Japanese, Chinese and Thai
+/// are read as character bigrams, and a single ideograph is found in the
+/// bigrams holding it. It finds the same with a full-text index of
+/// documents in many languages, which it reads.
 #[test]
 fn contains_finds_words_in_each_language() {
     let db = Database::new();
@@ -100,8 +102,9 @@ fn contains_finds_words_in_each_language() {
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.4, §5.1.5, §5.1.7] [EXTENSION]
 /// (RULES.md D321 to D323) Tokenize, TokenizeAndStem and
-/// TokenizePosition read a value in its language: French elisions and
-/// stop words, German stems, and Japanese bigrams at their characters.
+/// TokenizePosition read a value in its language. They give French
+/// elisions and stop words, German stems, and Japanese bigrams at their
+/// characters.
 #[test]
 fn tokenizing_methods_read_each_language() {
     let db = Database::new();
@@ -166,7 +169,7 @@ fn thesauri_expand_each_language() {
     assert_eq!(expanded("capitale"), ["3", "4"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D327: TEXT_MATCHES reads both its
+/// Verifies: [EXTENSION] RULES.md D327. TEXT_MATCHES reads both its
 /// strings in the FULLTEXT.LANGUAGE of the index of the document's
 /// column, alike by the index and by a scan, so a French elision is
 /// taken off; with no index, in ENGLISH, where it is not.

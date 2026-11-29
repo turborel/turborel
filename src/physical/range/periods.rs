@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §8.20] A `<period predicate>` of two periods each
 //! a `<period reference>`, or of one and a point in time, as the
 //! comparisons of their bounds it is made of (RULES.md D581). Such a
-//! predicate is True exactly when each comparison is: a comparison of a
+//! predicate is True exactly when each comparison is. A comparison of a
 //! null bound is Unknown, not True, and the predicate is then False, not
-//! True [GR4], so as a conjunct of a join's condition, whose pairs are kept
+//! True [GR4]. So as a conjunct of a join's condition, whose pairs are kept
 //! only when it is True, it may be replaced by them. Its bounds are
 //! columns of its operands by then (`optimizer/hoisting.rs`), so its
 //! comparisons are a range join's (`physical/range.rs`) or a hash join's
@@ -32,9 +32,9 @@ fn compared(a: &Expr, op: CompOp, b: &Expr) -> Cond {
 }
 
 /// The comparisons `c` is made of, if it is a `<period predicate>` whose
-/// function judges it so (`ScalarFunction::period_operator`): of periods
-/// from S1 to E1 and from S2 to E2, [GR4b iv to ix]; of a point in time P
-/// after CONTAINS, [GR4a v 2].
+/// function judges it so (`ScalarFunction::period_operator`). Of periods
+/// from S1 to E1 and from S2 to E2 they are those of [GR4b iv to ix]. Of a
+/// point in time P after CONTAINS they are those of [GR4a v 2].
 fn expanded(c: &Cond) -> Option<Vec<Cond>> {
     use CompOp::{Eq, Ge, Gt, Le, Lt};
     let Cond::Value(Expr::Call(function, args)) = c else { return None };

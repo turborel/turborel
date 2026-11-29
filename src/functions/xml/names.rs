@@ -95,7 +95,7 @@ impl ScalarFunction for NameToIdentifier {
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(name) = text(one(self.name(), args)?)? else { return Ok(Value::Null) };
-        within(self.name(), delimited(&identifier_of(name)))
+        within(self.name(), delimited(&identifier_of(name)?))
     }
 }
 

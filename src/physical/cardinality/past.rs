@@ -6,10 +6,9 @@
 //! share in them. It keeps an equality's, or, of a column growing with
 //! insertion, the share of every row written since the pass
 //! (`stats/selectivity.rs`, RULES.md D381), which grows with each write
-//! until the next pass. A stock level's lines of its district's last
-//! twenty orders, or a delivery's oldest new orders once the oldest of the
-//! pass are delivered, lie there. Every choice fed by the estimate swung
-//! with it, the join's method (D890), its order, its hash table's size,
+//! until the next pass. The lines of a region's newest orders, or its
+//! oldest open orders once those the pass saw are closed, lie there. Every
+//! choice fed by the estimate swings with it, the join's method (D890), its order, its hash table's size,
 //! and whether a grouping over it runs on several threads. An index whose
 //! first columns the conjuncts hold equal, and whose next they bound past
 //! that value, estimates the range as its tree is now (`index/blink.rs`),
@@ -29,7 +28,7 @@ use crate::stats::Statistics;
 use crate::storage::cost_of;
 use crate::value::{CompOp, Value, compare};
 
-/// The bounds the conjuncts put on one column: each a comparison and its
+/// The bounds the conjuncts put on one column, each a comparison and its
 /// value, the lower one above, the upper below.
 #[derive(Default)]
 struct Bounds {
@@ -110,7 +109,7 @@ fn constant(c: &Cond, column: usize, op: CompOp) -> Option<Value> {
     (at == column && turned == op && !value.is_null()).then(|| value.clone())
 }
 
-// Unit tests: which conjuncts ask a range past the statistics, and its
+// Unit tests of which conjuncts ask a range past the statistics, and its
 // probe (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -135,12 +134,12 @@ mod tests {
         Cond::Compare(Expr::Column(column), op, Expr::Const(int(n)))
     }
 
-    /// Verifies: [DESIGN] RULES.md D891: conjuncts holding an index's first
+    /// Verifies: [DESIGN] RULES.md D891. Conjuncts holding an index's first
     /// columns equal and bounding its next past the greatest value the
     /// statistics saw ask that range of it, a bound written either way
-    /// round; a range within what they saw, one with no lower bound, and
-    /// one of no equal column first ask none. MC/DC of the conjunct's
-    /// three conditions: its column, its operator, and a value not null.
+    /// round. A range within what they saw, one with no lower bound, and one
+    /// of no equal column first ask none. MC/DC of the conjunct's three
+    /// conditions, its column, its operator, and a value not null.
     #[test]
     fn a_range_past_the_statistics_is_probed_of_its_index() {
         let (key, saw) = ([0_usize, 1, 2], Saw);

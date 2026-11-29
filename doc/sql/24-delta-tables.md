@@ -136,9 +136,9 @@ A delta table is the one table reference of the FROM clause of a query
 specification, which is one of these:
 
 - the query a cursor opens, directly, prepared or declared, or that a
-  SELECT INTO reads, in a routine too;
-- the query of an element of a WITH clause of such a query;
-- the query of an INSERT.
+  SELECT INTO reads, in a routine too
+- the query of an element of a WITH clause of such a query
+- the query of an INSERT
 
 A delta table is also a MERGE's source. Each element of a WITH clause has
 at most one. Their statements run in the order the elements are written,

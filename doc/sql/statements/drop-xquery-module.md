@@ -25,18 +25,18 @@ depends on it, and so on through each that depends on that. So does a
 view, a CHECK, a domain's constraint, an assertion, a trigger or a
 routine whose query imports one of them. With RESTRICT the drop is
 refused while anything depends on the one named. With CASCADE each that
-does is dropped too: of modules of one namespace that import one another
-([ALTER XQUERY MODULE](alter-xquery-module.md)), the whole cycle.
+does is dropped too. Of modules of one namespace that import one another
+([ALTER XQUERY MODULE](alter-xquery-module.md)), the whole cycle is.
 
 A generated column whose query imports one of them keeps it from being
 dropped, even with CASCADE, as dropping it would change no value of the
-column: drop or alter that first.
+column. Drop or alter that first.
 
 DROP SCHEMA with CASCADE drops the registered XQuery modules of the
 schema, as this statement with CASCADE does. Dropping a registered XML
 Schema with CASCADE drops the modules that import it.
 
-DROP XQUERY MODULE runs within the session's transaction: ROLLBACK
+DROP XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES
@@ -79,7 +79,7 @@ LOUD_LIB went with NOTES_LIB, as it imports it.
 
 An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
-modules to the implementation; this statement is turborel's. See
+modules to the implementation, and this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

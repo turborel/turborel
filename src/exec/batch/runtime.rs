@@ -1,26 +1,28 @@
 //! \[DESIGN\] (RULES.md D369) Where a hash join's runtime filters judge
-//! the rows of its left operand. A join told its filters to its left
-//! operand's stream, each of a column of its rows; each operator takes
+//! the rows of its left operand. A join tells its filters to its left
+//! operand's stream, each of a column of its rows. Each operator takes
 //! them down to its scan through those that pass a column on as it is and
-//! raise no error: a filter whose condition cannot raise and reads no
-//! subquery, a projection of columns, the column it passes on mapped to
-//! the one it is of, if none of its expressions can raise by the declared
-//! types of the columns it reads (`typed.rs`, RULES.md D1062), and an inner
-//! hash join, to both its operands (RULES.md D600): its left of the
-//! left's columns, or of the left key a right key equals, and its right,
-//! as it builds it, of the right's columns, or of the right key a left
-//! key equals. A filter moved across an equality judges exact numbers
-//! alone, whose equality is their value's. A part hoisted under its
-//! guard (RULES.md D373) is such a projection over a product, so a
-//! filter never reaches the operand the guard asks has a row. Any other
-//! operator, as an aggregation, an outer join, a LIMIT or one that can
-//! raise, judges them of the batches it gives, right above it, as a row
-//! below it a filter dropped could have raised an error row by row
+//! raise no error. Those are a filter whose condition cannot raise and
+//! reads no subquery, and a projection of columns, the column it passes on
+//! mapped to the one it is of, if none of its expressions can raise by the
+//! declared types of the columns it reads (`typed.rs`, RULES.md D1062).
+//! An inner hash join takes them to both its operands (RULES.md D600). It
+//! takes them to its left of the left's columns, or of the left key a
+//! right key equals. It takes them to its right, as it builds it, of the
+//! right's columns, or of the right key a left key equals. A filter moved
+//! across an equality judges exact numbers alone, whose equality is their
+//! value's. A part hoisted under its guard (RULES.md D373) is such a
+//! projection over a product, so a filter never reaches the operand the
+//! guard asks has a row.
+//!
+//! Any other operator, as an aggregation, an outer join, a LIMIT or one
+//! that can raise, judges them of the batches it gives, right above it.
+//! A row below it a filter dropped could have raised an error row by row
 //! (RULES.md D15). An analyzed plan's count of an operator's rows passes
 //! them on, so it counts the rows the operator gives as it runs. A scan
 //! in no order is told a filter's range and its keys as conjuncts
-//! (`stream::scan_of`, RULES.md D1294), and judges its rows by it right as
-//! it gives each batch, before any column it gives late is decoded.
+//! (`stream::scan_of`, RULES.md D1294). It judges its rows by them as it
+//! gives each batch, before any column it gives late is decoded.
 
 use std::sync::Arc;
 
@@ -42,7 +44,7 @@ pub(in crate::exec) fn wanted(db: &State) -> bool {
     if let crate::value::Value::Char(s) = db.settings.get(crate::settings::EXECUTOR_RUNTIME_FILTERS) { s != "OFF" } else { true }
 }
 
-/// A runtime filter told a stream: of the column of its rows' it judges.
+/// A runtime filter told a stream, of the column of its rows' it judges.
 #[derive(Debug, Clone)]
 pub(in crate::exec) struct Told {
     pub(in crate::exec) filter: Arc<RuntimeFilter>,
@@ -76,7 +78,7 @@ impl Told {
 /// The column of the rows of `plan`'s input a filter of its column
 /// `column` judges, if its operator takes the filter down to it, as the
 /// module's documentation says, and whether it crossed an equality of
-/// keys to it; of a scan, that column of its table. Of an inner hash
+/// keys to it, or of a scan, that column of its table. Of an inner hash
 /// join, its left operand's: the column itself, or the left key a right
 /// key of it equals (`built_side` gives the right operand's).
 fn passed(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
@@ -133,10 +135,11 @@ fn passed(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
 
 /// \[DESIGN\] (RULES.md D600) Of an operator run row by row whose rows a
 /// stream gathers (`told.rs`), the column of its input a filter of its
-/// column `column` judges, and whether it crossed an equality: an index
-/// scan's, its table's; an inner index join's, of its left's columns; an
-/// inner merge join's, of its left's columns or the left key its right
-/// key equals; a grouping's, the input column of a grouping column. A
+/// column `column` judges, and whether it crossed an equality. An index
+/// scan's is its table's. An inner index join's is of its left's columns.
+/// An inner merge join's is of its left's columns or the left key its
+/// right key equals. A grouping's is the input column of a grouping
+/// column. A
 /// join passes none if the rest of its condition can raise (RULES.md
 /// D15).
 fn row_by_row(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
@@ -195,7 +198,7 @@ fn moved(exprs: &[Expr], column: usize) -> Option<usize> {
 }
 
 /// Of `told`, the filters a projection by `exprs` takes down to its input,
-/// each of the column it moves: those of columns moved as they are.
+/// each of the column it moves, those of columns moved as they are.
 pub(super) fn projected(exprs: &[Expr], told: &[Told]) -> Vec<Told> {
     told.iter().filter_map(|t| moved(exprs, t.column).map(|column| t.to((column, false)))).collect()
 }
@@ -216,7 +219,7 @@ pub(in crate::exec) fn taken(plan: &Plan, told: &[Told], db: &State) -> (Vec<Tol
 
 /// \[DESIGN\] (RULES.md D600) Of `told`, the filters an inner hash join
 /// `plan` tells its right operand as it builds it, each of a column of
-/// the right's rows: one of the right's own columns, or the right key
+/// the right's rows, one of the right's own columns, or the right key
 /// equal to a left key it judges. A row of the right it drops matches
 /// only left rows whose joined rows the filter drops.
 pub(in crate::exec) fn built_side(plan: &Plan, told: &[Told], db: &State) -> Vec<Told> {
@@ -271,10 +274,10 @@ pub(super) fn reaches(plan: &Plan, column: usize, db: &State) -> bool {
 }
 
 /// \[DESIGN\] (RULES.md D600) The column of the right operand of the
-/// semi join `s` a filter of its column `column` judges as it builds it:
+/// semi join `s` a filter of its column `column` judges as it builds it,
 /// the right key a left key equals. A right row the filter drops matches
 /// only left rows it drops. Of an antijoin none, as a right row of a null
-/// key it drops would change what NOT IN finds of every left row; of a
+/// key it drops would change what NOT IN finds of every left row. Of a
 /// semi join whose condition can raise none (RULES.md D15).
 fn semi_built(s: &SemiJoin, column: usize) -> Option<(usize, bool)> {
     if s.anti || !matches!(s.method, SemiMethod::Hash) || raises(s.cond.as_ref()) {
@@ -283,7 +286,7 @@ fn semi_built(s: &SemiJoin, column: usize) -> Option<(usize, bool)> {
     s.keys.iter().find(|k| k.left == column).map(|k| (k.right, true))
 }
 
-/// The right operand of the join `plan`: a hash join's, a merge join's or
+/// The right operand of the join `plan`, a hash join's, a merge join's or
 /// a semi join's.
 fn join_right(plan: &Plan) -> Option<&Plan> {
     if let Plan::HashJoin { right, .. } = plan {
@@ -335,7 +338,7 @@ fn below(plan: &Plan) -> Option<&Plan> {
 
 /// \[DESIGN\] (RULES.md D389) What a filter judges, its range and its
 /// Bloom filter if it `blooms`, of a scan if `at_scan`, or above an
-/// operator: none if neither. A scan judges the range among its
+/// operator, or none if neither. A scan judges the range among its
 /// conjuncts, so the filter does not again.
 fn asked((blooms, at_scan): (bool, bool)) -> Option<(bool, bool)> {
     (blooms || !at_scan).then_some((!at_scan, blooms))
@@ -373,7 +376,7 @@ pub(in crate::exec) fn applied(batches: Batches, told: Vec<Told>, columns: &[usi
 /// above an operator, and the warning of a null eliminated by a set
 /// function [ISO/IEC 9075-2:2023 §10.9 GR4b] raised if a row a filter
 /// dropped holds a null in a column at a place of `args`, which the set
-/// functions take: the grouping warns as it would of every row.
+/// functions take. The grouping warns as it would of every row.
 pub(super) fn applied_warning(
     batches: Batches,
     told: Vec<Told>,
@@ -405,7 +408,7 @@ fn dropped_null(batch: &Batch, args: &[usize], (given, kept): (&[usize], Option<
     given.iter().filter(dropped).any(|&r| args.iter().any(|&c| batch.cell(c, r).is_null()))
 }
 
-// Unit tests: what a filter judges where (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of what a filter judges where (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,10 +418,10 @@ mod tests {
     use crate::physical::JoinKey;
     use crate::storage::{Batch, Column, Ints};
 
-    /// Verifies: [DESIGN] RULES.md D389 (MC/DC): of a scan, the range,
-    /// among its conjuncts, is not judged again, and the Bloom filter is
-    /// if there is one; above an operator, the range and the Bloom filter
-    /// if any; of a scan and no Bloom filter, nothing.
+    /// Verifies: [DESIGN] (RULES.md D389) (MC/DC) Of a scan, the range, among
+    /// its conjuncts, is not judged again, and the Bloom filter is if there is
+    /// one; above an operator, the range and the Bloom filter if any; of a scan
+    /// and no Bloom filter, nothing.
     #[test]
     fn a_scan_judges_its_range_once() {
         assert_eq!(asked((true, true)), Some((false, true)), "a scan");
@@ -457,11 +460,11 @@ mod tests {
         told.iter().map(|t| (t.column, t.moved)).collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D600 (MC/DC): an inner hash join of T
-    /// and U on T.K = U.B takes a filter of T.K to its left as it is and
-    /// to its right as U.B, moved; of U.B to its left as T.K, moved, and
-    /// to its right as it is; of U.K, no key, to its right alone, judged
-    /// above it too; of T.A to its left alone; each reaches a scan.
+    /// Verifies: [DESIGN] (RULES.md D600) (MC/DC) An inner hash join of T and U
+    /// on T.K = U.B takes a filter of T.K to its left as it is and to its right
+    /// as U.B, moved; of U.B to its left as T.K, moved, and to its right as it
+    /// is; of U.K, no key, to its right alone, judged above it too; of T.A to
+    /// its left alone; each reaches a scan.
     #[test]
     fn a_hash_join_tells_both_operands_by_its_keys() {
         let db = Database::new();

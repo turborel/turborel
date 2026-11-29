@@ -1,18 +1,18 @@
-//! \[DESIGN\] A group's shadow bits (RULES.md D510): of each row id in its
-//! range, or each block of ids if the range is wider than `MOST_BITS`,
-//! whether the tree may have an entry for it. Kept in memory alone, a
-//! superset of the entries there are. A scan reads the tree over the
+//! \[DESIGN\] A group's shadow bits (RULES.md D510). They say, of each row
+//! id in its range, or each block of ids if the range is wider than
+//! `MOST_BITS`, whether the tree may have an entry for it. They are kept in
+//! memory alone, a superset of the entries there are. A scan reads the tree over the
 //! group's range only at the ids whose bits are set, and not at all if
 //! none is, so a group no write touched costs no tree read
 //! (`batches.rs`).
 //!
 //! A writer sets the bit of a row it writes after its entry is written,
-//! as it finds the group in the directory (`RowTable::mark_shadow`); a
+//! as it finds the group in the directory (`RowTable::mark_shadow`). A
 //! group published marks the entries the tree holds in its range after it
-//! is in the directory, but those of the rows it froze, taken out later
-//! (`freeze.rs`). Either the writer finds the group, or the group's mark
-//! finds the writer's entry. Bits are never cleared: a rewrite makes a new
-//! group, whose bits are marked as it is published. A table opened marks
+//! is in the directory, all but those of the rows it froze, which are taken
+//! out later (`freeze.rs`). Either the writer finds the group, or the
+//! group's mark finds the writer's entry. Bits are never cleared. A rewrite
+//! makes a new group, whose bits are marked as it is published. A table opened marks
 //! its groups' bits from one scan of the tree over their ranges.
 //!
 //! A group is in the directory before its mark has read the tree, so a
@@ -35,11 +35,11 @@ use crate::engine::tree::Direction;
 use crate::error::Result;
 use crate::storage::RowId;
 
-/// \[DESIGN\] The most bits a group keeps: one a row of a group of
+/// \[DESIGN\] The most bits a group keeps. That is one a row of a group of
 /// `DEFAULT_GROUP_ROWS`, 8 KiB, allocated only once one is set.
 const MOST_BITS: u64 = 1 << 16;
 /// \[DESIGN\] The most ranges of set bits a scan reads the tree over one
-/// by one; past it, over the group's range whole.
+/// by one. Past it, the scan reads over the group's range whole.
 pub(super) const MOST_RANGES: usize = 64;
 /// Bits of a word.
 const WORD: u64 = 64;
@@ -148,8 +148,8 @@ impl ShadowBits {
 
 impl RowTable {
     /// Sets the shadow bit of row `id`, its entry in the tree just
-    /// written, if a group's range holds it; a row past every group's
-    /// costs a load alone.
+    /// written, if a group's range holds it. A row past every group's range
+    /// costs one atomic load alone.
     pub(in crate::engine::rows) fn mark_shadow(&self, id: RowId) {
         if id >= self.frozen.groups_end.load(Ordering::SeqCst) {
             return;
@@ -172,17 +172,17 @@ impl RowTable {
         if self.frozen.trust_bits.load(Ordering::Acquire) { entry.shadow.ranges() } else { vec![(entry.summary.first, entry.summary.last)] }
     }
 
-    /// Whether scans trust the shadow bits: off, they read the tree over
-    /// every group's range whole, as a test compares.
+    /// Whether scans trust the shadow bits. Off, they read the tree over
+    /// every group's range whole, which a test compares against.
     #[cfg(test)]
     pub(in crate::engine::rows) fn trust_shadow_bits(&self, on: bool) {
         self.frozen.trust_bits.store(on, Ordering::Release);
     }
 
-    /// Marks the bits of `entry`, a group just put in the directory, of
-    /// every entry the tree holds in its range but those of `frozen`, the
-    /// rows it froze as they were, in order, to be taken out; its bits are
-    /// then settled.
+    /// Marks the bits of `entry`, a group just put in the directory, for
+    /// every entry the tree holds in its range. It leaves out those of
+    /// `frozen`, the rows it froze as they were, in order, to be taken out.
+    /// Its bits are then settled.
     pub(super) fn mark_published(&self, entry: &Entry, frozen: &[(RowId, Vec<u8>)]) -> Result<()> {
         let (low, high) = (key(entry.summary.first), key(entry.summary.last));
         for found in self.tree.scan(Bound::Included(&low[..]), Bound::Included(&high[..]), Direction::Forward) {
@@ -197,9 +197,9 @@ impl RowTable {
         Ok(())
     }
 
-    /// Marks the bits of every group of the directory just loaded, of each
-    /// entry the tree holds in a group's range, in one scan over them;
-    /// their bits are then settled.
+    /// Marks the bits of every group of the directory just loaded, for each
+    /// entry the tree holds in a group's range, in one scan over them.
+    /// Their bits are then settled.
     pub(super) fn mark_opened(&self) -> Result<()> {
         let directory = self.frozen.directory()?;
         let (Some(first), Some(last)) = (directory.groups.first(), directory.groups.last()) else { return Ok(()) };
@@ -215,15 +215,15 @@ impl RowTable {
     }
 }
 
-// Unit tests: bits set, read and joined into ranges, over narrow and
+// Unit tests of bits set, read and joined into ranges, over narrow and
 // wide ranges of ids (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D510, shadow bits: none set at first;
-    /// a mark in the range sets its row's bit alone, one outside it none;
-    /// set bits next to each other join into ranges.
+    /// Verifies: [DESIGN] RULES.md D510, shadow bits. None is set at first.
+    /// A mark in the range sets its row's bit alone, and one outside it
+    /// none. Set bits next to each other join into ranges.
     #[test]
     fn marks_and_ranges() {
         let bits = ShadowBits::new(100, 199);
@@ -238,8 +238,8 @@ mod tests {
         assert_eq!(bits.ranges(), vec![(105, 107), (150, 150), (199, 199)]);
     }
 
-    /// Verifies: [DESIGN] RULES.md D510, shadow bits: a range wider than
-    /// the most bits gives a bit to a block of ids, its range whole.
+    /// Verifies: [DESIGN] RULES.md D510, shadow bits. A range wider than
+    /// the most bits gives a bit to a block of ids, and its range is whole.
     #[test]
     fn wide_ranges_take_blocks() {
         let bits = ShadowBits::new(0, (1 << 20) - 1);
@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(bits.ranges(), vec![(32, 47)]);
     }
 
-    /// Verifies: [DESIGN] RULES.md D510, shadow bits: past the most
+    /// Verifies: [DESIGN] RULES.md D510, shadow bits. Past the most
     /// ranges, the group's range is read whole.
     #[test]
     fn many_ranges_read_whole() {

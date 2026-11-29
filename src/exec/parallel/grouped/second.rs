@@ -3,10 +3,10 @@
 //! groups of the first grouping are given as one batch, a group a row,
 //! its keys' lanes and its set functions' results the columns
 //! (`table/given.rs`), in the order of their first rows. The second
-//! grouping reads that batch as a grouping by batch reads a scan's: its
-//! keys hashed a vector at a time, each row's group found or made by its
-//! key in the vectors, and each set function's states fed the rows in one
-//! loop. No row of values is made of a group of the first, no key's bytes,
+//! grouping reads that batch as a grouping by batch reads a scan's. Its
+//! keys are hashed a vector at a time, each row's group found or made by
+//! its key in the vectors, and each set function's states fed the rows in
+//! one loop. No row of values is made of a group of the first, no key's bytes,
 //! and no accumulator a group where a column holds the states. A group of
 //! the second is numbered by its first group of the first, and each set
 //! function takes its values in the first's order, as
@@ -21,7 +21,7 @@
 //! holds counts or exact totals (`table/merged.rs`). Its own states are
 //! a column of the same kind, and the first's are added to them slot by
 //! slot. No part is made a value. A part kept as accumulators is given
-//! as its value and merged by an accumulator, as before.
+//! as its value and merged by an accumulator.
 //!
 //! \[DESIGN\] (RULES.md D1391) A second grouping by no column whose set
 //! functions are each COUNT(*) or COUNT of one of the first's grouping
@@ -44,7 +44,7 @@ use crate::storage::{Batch, Row};
 
 /// [X3.135-1986 §5.22 GR2] The groups `read` and `aggs` make of `first`,
 /// a partition's groups of the first grouping in the order of their
-/// first rows, keyed by hashes of `seed`: each numbered by its first
+/// first rows, keyed by hashes of `seed`. Each is numbered by its first
 /// group of the first, in that order, in their table, for its reader to
 /// finish or to write.
 ///
@@ -79,15 +79,15 @@ fn taken(table: &mut GroupTable, (batch, firsts): (&Batch, &[u64]), read: &Read,
 }
 
 /// \[DESIGN\] (RULES.md D1324) As `regrouped`, of a pair with the side
-/// `side`: `first`, a partition's groups of the first grouping, holds no
-/// set function, and its groups are put in the order of their first rows
+/// `side`. Here `first`, a partition's groups of the first grouping, holds
+/// no set function, and its groups are put in the order of their first rows
 /// if they are not in it. Each set function that merges a part takes its
 /// states of the side group of each group made, the others are fed the
 /// first's groups.
 ///
 /// # Errors
 ///
-/// As a set function fails; SQLCODE -910 if a group has no side group.
+/// As a set function fails. SQLCODE -910 if a group has no side group.
 pub(super) fn regrouped_sided(first: GroupTable, aggs: (&Read, &[AggCall]), run: (&Runner, &Seed), side: &Side) -> Result<GroupTable> {
     let mut table = regrouped_unsided(first, aggs, run, side)?;
     table.merge_side(side.tables(), side.from())?;
@@ -95,7 +95,7 @@ pub(super) fn regrouped_sided(first: GroupTable, aggs: (&Read, &[AggCall]), run:
 }
 
 /// \[DESIGN\] (RULES.md D1324, D1326) As `regrouped_sided`, the set
-/// functions that merge a part left as no row made them: of a sub-part
+/// functions that merge a part left as no row made them. Of a sub-part
 /// of a partition, whose second groups the other sub-parts make too, the
 /// side is taken once, by the table they are merged into
 /// (`Outer::merged_seconds`).

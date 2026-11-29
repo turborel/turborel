@@ -1,11 +1,11 @@
-//! Tests of the item methods that cast, lax and strict: each kind of item
-//! each takes and refuses, and the exceptions of the casts.
+//! Tests of the item methods that cast, lax and strict. They cover each
+//! kind of item each takes and refuses, and the exceptions of the casts.
 
 use crate::json::Item;
 use crate::json::path::eval::tests::{error, gives, json, state, value};
 use crate::json::path::parse_path;
 use crate::value::Value;
-use crate::value::datetime::{Clocked, Datetime, Moment};
+use crate::value::datetime::{Clocked, Datetime, Moment, Now};
 
 /// The value `path` gives of the item that is the date 2024-01-02.
 fn of_a_date(path: &str) -> crate::error::Result<Vec<Item>> {
@@ -180,6 +180,32 @@ fn timestamp_and_timestamp_tz_cast_strings() {
     gives("lax $.timestamp_tz().type()", "[\"2024-01-02 03:04:05+00:00\"]", r#"["timestamp with time zone"]"#);
     assert_eq!(state("lax $.timestamp()", "\"2024-01-02\""), "22018");
     assert_eq!(state("lax $.timestamp_tz()", "\"2024-13-02 00:00:00+00:00\""), "22018");
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XVII, XIX]
+/// [ISO/IEC 9075:1992 §6.10 GR10a, GR11a] `time_tz()` and `timestamp_tz()`
+/// of a string that writes no displacement take the SQL-session's, as the
+/// path was parsed; one written is kept. A regression test: such a string
+/// was once taken in UTC.
+#[test]
+fn time_tz_and_timestamp_tz_take_the_session_zone() {
+    let now = Clocked::from(Now { utc: 0, zone: 120 });
+    let context = json("[\"12:00:00\", \"2024-01-02 03:04:05\", \"12:00:00-01:00\"]");
+    let mut got = Vec::new();
+    for text in ["lax $[0].time_tz()", "lax $[1].timestamp_tz()", "lax $[2].time_tz()"] {
+        let items = parse_path(text, now).unwrap().evaluate(&context, &[]).unwrap();
+        let [Item::Scalar(scalar)] = items.as_slice() else { panic!("{text} gave {items:?}") };
+        let d = datetime(scalar.value());
+        got.push((d.zoned, d.zone, d.to_string()));
+    }
+    assert_eq!(
+        got,
+        [
+            (true, 120_i16, "12:00:00+02:00".to_owned()),
+            (true, 120_i16, "2024-01-02 03:04:05.000000+02:00".to_owned()),
+            (true, -60_i16, "12:00:00-01:00".to_owned())
+        ]
+    );
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XVI 1 a,

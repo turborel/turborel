@@ -1,5 +1,5 @@
 //! \[DESIGN\] What a window's frames are found by, of each row of a
-//! partition: its peer group's number, its range key and its calls'
+//! partition, its peer group's number, its range key and its calls'
 //! arguments, held as rows are (`exec/held.rs`), and read by place by
 //! readers each of their own segment. Every reader moves forward only, so
 //! several read one partition spilled without reading a segment back for
@@ -13,7 +13,7 @@ use crate::spill::{ListItem, Located, SpilledLobs, record_room, row_bytes};
 use crate::storage::Row;
 use crate::value::types::TypeRegistry;
 
-/// One row of a partition, as its frames are found: the number of its
+/// One row of a partition, as its frames are found, the number of its
 /// peer group in the partition, from 0, then the values its window's
 /// calls read (`exec/window.rs`).
 #[derive(Debug, Clone)]
@@ -54,12 +54,12 @@ pub(in crate::exec) struct Reader {
 }
 
 impl Reader {
-    /// The `place`th of `held`: in memory, or of its segment, read back
+    /// The `place`th of `held`, in memory, or of its segment, read back
     /// once it is not the one it read last.
     ///
     /// # Errors
     ///
-    /// The spill area's, reading the segment; SQLCODE -910 past the last.
+    /// The spill area's, reading the segment, or SQLCODE -910 past the last.
     pub(in crate::exec) fn get<'a>(&'a mut self, held: &'a mut HeldRows<Placed>, place: usize) -> Result<&'a Placed> {
         let spilled = match held.locate(place) {
             None => return Err(broken("a window's row past its partition's last")),

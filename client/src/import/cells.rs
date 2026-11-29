@@ -1,8 +1,8 @@
 //! \[DESIGN\] A batch of records' fields by column, as text (RULES.md
-//! D1148): what a `Source` that splits its records itself appends each
-//! field to, so no value, and no string, is made of a field. Each column
-//! keeps its cells' text end to end, where each ends, and a bit for each
-//! null, as CopyColumns carries them; its buffers are kept from batch to
+//! D1148). A `Source` that splits its records itself appends each field to
+//! it, so no value, and no string, is made of a field. Each column keeps
+//! its cells' text end to end, where each ends, and a bit for each null,
+//! as CopyColumns carries them. Its buffers are kept from batch to
 //! batch, so a long import allocates no more once the first batch is
 //! sent.
 
@@ -13,7 +13,7 @@ use turborel::storage::lanes::{Lane, Lanes};
 use crate::connection::Result;
 use crate::copy::Copying;
 
-/// The bytes CopyColumns spends on a cell besides its text: its end.
+/// The bytes CopyColumns spends on a cell besides its text, its end.
 const END_BYTES: usize = 4;
 /// The null bits a byte holds.
 const BITS: usize = 8;
@@ -38,7 +38,7 @@ impl Cells {
         Cells { lanes: Lanes { rows: 0, columns: vec![Lane::default(); columns] }, field: 0, bytes: 0 }
     }
 
-    /// Begins a record: its first field the next appended.
+    /// Begins a record, its first field the next appended.
     pub(super) fn begin(&mut self) {
         self.field = 0;
     }
@@ -67,8 +67,8 @@ impl Cells {
 
     /// Appends `bytes`, UTF-8 as a whole field is, to the field under way.
     pub(crate) fn piece(&mut self, bytes: &[u8]) {
-        // A field past the last column is counted, not kept: the record is
-        // refused for its count of fields.
+        // A field past the last column is counted, not kept, and the record
+        // is refused for its count of fields.
         if let Some(lane) = self.lanes.columns.get_mut(self.field) {
             lane.bytes.extend_from_slice(bytes);
             self.bytes = self.bytes.saturating_add(bytes.len());
@@ -79,7 +79,7 @@ impl Cells {
     pub(crate) fn end(&mut self) {
         if let Some(lane) = self.lanes.columns.get_mut(self.field) {
             // A chunk is sent long before its text is 4 GiB, so the end
-            // fits; were it not to, the server refuses the column.
+            // fits. Were it not to, the server refuses the column.
             lane.ends.push(u32::try_from(lane.bytes.len()).unwrap_or(u32::MAX));
             self.bytes = self.bytes.saturating_add(END_BYTES);
         }
@@ -91,7 +91,7 @@ impl Cells {
         self.field
     }
 
-    /// Ends the record under way, a row of the batch: it has a field for
+    /// Ends the record under way, a row of the batch. It has a field for
     /// each column.
     pub(super) fn row(&mut self) {
         self.lanes.rows = self.lanes.rows.saturating_add(1);
@@ -154,7 +154,7 @@ mod tests {
         (bytes[0], bytes[turborel_protocol::HEADER..].to_vec())
     }
 
-    /// Verifies: [DESIGN] RULES.md D1148: the cells of a batch go as a
+    /// Verifies: [DESIGN] RULES.md D1148. The cells of a batch go as a
     /// CopyColumns the server takes, read back as they were, a null among
     /// them past a byte of null bits; one whose column has a byte of null
     /// bits too few, or too many, is refused.

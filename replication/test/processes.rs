@@ -1,13 +1,12 @@
 //! Replication's host kinds served by a real process (RULES.md D270 to
-//! D272): the example plug-in's transport LOOP and journal KEPT
-//! (`plugin/examples/plugin_example/replication.rs`), declared by
-//! PLUGINS.HOST and reached as a node reaches them (`plugin::plugged`).
-//! What the simulator's stand-ins cannot show is shown here: a program
-//! that ends having written part of a message, one that ends having
-//! written part of a record, and a state transfer, SHIPPED, that ends
-//! mid-chunk. A consensus has no example program, as one would need a
-//! whole protocol: the simulator's stand-ins serve it through the real
-//! bridges (`plugged.rs`).
+//! D272). They are the example plug-in's transport LOOP, journal KEPT and
+//! state transfer SHIPPED (`plugin/examples/plugin_example/replication.rs`),
+//! declared by PLUGINS.HOST and reached as a node reaches them
+//! (`plugin::plugged`). Here is shown what the simulator's stand-ins cannot
+//! show. A program ends having written part of a message, or part of a
+//! record, and a state transfer ends mid-chunk. A consensus has no example
+//! program, as one would need a whole protocol. The simulator's stand-ins
+//! serve it through the real bridges (`plugged.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +19,7 @@ use turborel_replication::{Lsn, Member, ReplicaId, StateTransfer, Transport, sta
 use turborel_test_support::Scratch;
 
 /// The example's program, as the workspace's build made it.
-fn program() -> PathBuf {
+pub(crate) fn program() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let debug = exe.parent().and_then(Path::parent).unwrap();
     let built = debug.join("examples").join(format!("plugin_example{}", std::env::consts::EXE_SUFFIX));
@@ -54,8 +53,8 @@ fn node(scratch: &Scratch, dir: &Path) -> (Database, Plugged) {
     (db, plugs)
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D271: a transport whose process
-/// ends mid-message gives no part of one: the call fails, the node stops,
+/// Verifies: [EXTENSION] RULES.md D270, D271. A transport whose process
+/// ends mid-message gives no part of one. The call fails, the node stops,
 /// and every later call fails.
 #[test]
 fn a_transport_killed_mid_message_stops_the_node() {
@@ -73,8 +72,8 @@ fn a_transport_killed_mid_message_stops_the_node() {
     assert!(transport.receive().is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D272: a journal's record is
-/// acknowledged only once SYNC names it; a process ended mid-append
+/// Verifies: [EXTENSION] RULES.md D270, D272. A journal's record is
+/// acknowledged only once SYNC names it. A process ended mid-append
 /// acknowledges nothing more, and the journal opened again holds only
 /// what was named, its torn entry left out.
 #[test]
@@ -96,7 +95,7 @@ fn a_journal_killed_mid_append_acknowledges_only_what_was_durable() {
     assert_eq!(held.records, [b"kept".to_vec()]);
 }
 
-/// An export held in memory: an image and files of the bytes given.
+/// An export held in memory, an image and files of the bytes given.
 struct Held {
     files: Vec<ExportedFile>,
     bytes: Vec<Vec<u8>>,
@@ -136,7 +135,7 @@ impl StateSource for Held {
 /// `transfer` fetching `source` from itself, a request answered at a time,
 /// and the image and files it staged, read back.
 fn fetch_through(transfer: &PluginTransfer, source: &mut Held) -> Result<Vec<Vec<u8>>> {
-    let unanswered = || SqlError::new(Code::Api, "the transfer gave no request, or SHIPPED no answer");
+    let unanswered = || SqlError::new(Code::Api, "[DESIGN] RULES.md D57: the transfer gave no request, or SHIPPED no answer");
     let mut fetching = transfer.begin(ReplicaId(2))?;
     loop {
         let request = fetching.request().ok_or_else(unanswered)?;
@@ -157,9 +156,9 @@ fn fetch_through(transfer: &PluginTransfer, source: &mut Held) -> Result<Vec<Vec
     Ok(files)
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D272: a state transfer whose
-/// process ends mid-chunk stops the node, its staging left part written;
-/// the node started again clears it as the next fetch begins, and that
+/// Verifies: [EXTENSION] RULES.md D270, D272. A state transfer whose
+/// process ends mid-chunk stops the node, its staging left part written.
+/// The node started again clears it as the next fetch begins, and that
 /// fetch stages every file whole, as the export holds them.
 #[test]
 fn a_transfer_killed_mid_chunk_stops_the_node_and_the_next_fetch_starts_clean() {

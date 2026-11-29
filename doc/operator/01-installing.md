@@ -4,17 +4,17 @@
 
 ## Platforms
 
-Turborel runs on Linux, macOS and Windows: each is built and tested on
-every change. What only one platform has is refused, saying so,
-elsewhere: Unix sockets are of Linux and macOS alone, named pipes of
-Windows.
+Turborel runs on Linux, macOS and Windows, and each is built and tested
+on every change. What only one platform has is refused elsewhere, with a
+message that says so. Unix sockets are of Linux and macOS alone, and
+named pipes of Windows alone.
 
 ## The latest alpha
 
 Each change on main that passes every check is built for Linux
 (x86-64), macOS (Apple silicon) and Windows (x86-64), and published as
 the pre-release [nightly](https://github.com/turborel/turborel/releases/tag/nightly).
-Each build replaces the one before, so its files keep their addresses:
+Each build replaces the one before, so its files keep their addresses.
 
 | Platform | File |
 |---|---|
@@ -29,20 +29,49 @@ describes. As an alpha, a build may not open a database another made
 ### The container image
 
 The nightly is also a container image, `ghcr.io/turborel/turborel:nightly`,
-for Linux on x86-64 and arm64. It holds `turboreld` and `turborel` and
-nothing else. The data lives in `/var/lib/turborel`; keep it on a volume.
+for Linux on x86-64 and arm64. It holds `turboreld`, `turborel` and the
+license, and nothing else. It runs as user 65532. The data lives in
+`/var/lib/turborel`, which should be kept on a volume.
+
+A new database has no users, so its owner is made first. The image has
+no shell. The password is given on standard input, which `docker run -i`
+passes through.
 
 ```
-docker run -d -p 7422:7422 -v turborel:/var/lib/turborel ghcr.io/turborel/turborel:nightly
+printf '%s\n' "$PASSWORD" | docker run -i --rm -v turborel:/var/lib/turborel \
+    ghcr.io/turborel/turborel:nightly --dir /var/lib/turborel/data user add ann --owner
+```
+
+A client outside the container sends its password only over TLS
+([Users and Authentication](05-users.md#passwords)). The server is given
+a certificate and its key from a directory mounted read-only.
+
+```
+docker run -d -p 7422:7422 -v turborel:/var/lib/turborel -v /etc/turborel/tls:/tls:ro \
+    ghcr.io/turborel/turborel:nightly --dir /var/lib/turborel/data --set SERVER.HOST=0.0.0.0 \
+    --set SERVER.TLS=REQUIRED --set SERVER.TLS_CERTIFICATE=/tls/cert.pem --set SERVER.TLS_KEY=/tls/key.pem
+turborel -h localhost -U ann --tls /etc/turborel/tls/ca.pem
+```
+
+A client inside the container needs no TLS. It reaches the server over a
+Unix socket.
+
+```
+docker run -d --name turborel -v turborel:/var/lib/turborel ghcr.io/turborel/turborel:nightly \
+    --dir /var/lib/turborel/data --set SERVER.SOCKET=/var/lib/turborel/socket
+docker exec -it turborel turborel --socket /var/lib/turborel/socket -U ann
 ```
 
 Arguments after the image name go to `turboreld`
-([Running the Server](02-turboreld.md)). To stay on one build, use its
-tag `sha-<commit>` instead of `nightly`.
+([Running the Server](02-turboreld.md)), and they replace the image's
+own, so `--dir` is always given. To stay on one build, use its tag
+`sha-<commit>` instead of `nightly`. Each image build on main is started
+and queried before it is published.
 
 ## Building from source
 
-Turborel is built with Rust's cargo, of Rust 1.89 or later:
+Turborel is built with Rust's cargo. Its crates need Rust 1.89 or later,
+and `rust-toolchain.toml` names the toolchain a checkout builds with.
 
 ```
 git clone https://github.com/turborel/turborel.git
@@ -50,17 +79,19 @@ cd turborel
 cargo build --release -p turboreld -p turborel-cli
 ```
 
-The tests run with `cargo test --workspace`; `cargo xtask verify` runs
-every check a change must pass.
+The tests run with `cargo test --workspace`, and `cargo xtask verify`
+runs every check a change must pass.
 
 `turboreld` allocates memory through jemalloc, whose source is in the
 repository, on every platform but Windows' MSVC target, where it uses the
-system's allocator. Building it there needs a C compiler, `sh` and make
-(GNU make on the BSDs) besides Rust. An operator may build it on another
-allocator instead, with at most one of the features `mimalloc`,
-`snmalloc` or `rpmalloc`, which need a C compiler (C++ for `snmalloc`),
-or on the system's allocator with `--no-default-features`. None changes
-anything else the server does:
+system's allocator. Building jemalloc needs a C compiler, `sh` and make
+(GNU make on the BSDs) besides Rust.
+
+An operator may build the server on another allocator instead, with at
+most one of the features `mimalloc`, `snmalloc` or `rpmalloc`. These need
+a C compiler, and `snmalloc` needs C++. The server may also be built on
+the system's allocator with `--no-default-features`. None of these
+changes anything else the server does.
 
 ```
 cargo build --release -p turboreld --features mimalloc
@@ -75,20 +106,20 @@ wait about ten seconds before they go back to the system.
 
 ## What is installed
 
-Two programs, in `target/release`:
+Two programs are built, in `target/release`.
 
 | Program | What it is |
 |---|---|
-| `turboreld` | the server: serves a database to many clients at once, and manages its users |
+| `turboreld` | the server, which serves a database to many clients at once and manages its users |
 | `turborel` | the command-line client |
 
-Each is one file, with nothing else to install: copy them where
-programs are kept, as `/usr/local/bin`. Each prints its release:
+Each is one file, with nothing else to install. Copy them where programs
+are kept, as `/usr/local/bin`. Each prints its release.
 
 ```
 $ turboreld --version
 turborel 0.0.0 (alpha)
 ```
 
-A program may instead embed the database: the crate `turborel` is the
-database as a library, `turborel-client` the client library.
+A program may instead embed the database. The crate `turborel` is the
+database as a library, and `turborel-client` is the client library.

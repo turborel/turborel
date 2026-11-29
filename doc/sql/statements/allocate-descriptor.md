@@ -21,17 +21,18 @@ ALLOCATE DESCRIPTOR: allocate an SQL descriptor area
 
 An SQL descriptor area describes the dynamic parameters or the columns
 of a statement prepared, one item descriptor area for each, and holds
-their values: [DESCRIBE](describe.md) fills one,
-[GET DESCRIPTOR](get-descriptor.md) reads it,
-[SET DESCRIPTOR](set-descriptor.md) sets it, and [EXECUTE](execute.md)
+their values. [DESCRIBE](describe.md) fills one,
+[GET DESCRIPTOR](get-descriptor.md) reads it, and
+[SET DESCRIPTOR](set-descriptor.md) sets it. [EXECUTE](execute.md)
 and [FETCH](fetch.md) take values from it and put values in it.
 
 ALLOCATE DESCRIPTOR allocates one, of as many item descriptor areas as
-WITH MAX says, 100 if it says none, each undefined, and COUNT 0. Its
-name is the value of a literal or a parameter, a character string, its
-leading and trailing spaces dropped, which is itself an identifier: of
-the session, LOCAL if neither GLOBAL nor LOCAL is written, LOCAL and
-GLOBAL names apart. It is kept until
+WITH MAX says, or 100 if it says none. Each is undefined, and COUNT is
+0. The area's name is the value of a literal or a parameter, a
+character string. Its leading and trailing spaces are dropped, and what
+is left is itself an identifier. The name is of the session, LOCAL if
+neither GLOBAL nor LOCAL is written, and LOCAL and GLOBAL names are
+apart. The area is kept until
 [DEALLOCATE DESCRIPTOR](deallocate-descriptor.md), or the end of the
 session, across transactions. A session holds 64 at once.
 
@@ -81,8 +82,8 @@ OK
 ## STANDARD
 
 ISO/IEC 9075:1992 §17.2, of the descriptor areas of §17.1 and the names
-of §5.4. SQL-92 makes it no `<directly executable statement>` [§20.1]:
-direct SQL takes it as a statement of this implementation's. SQL-86 has
+of §5.4. SQL-92 makes it no `<directly executable statement>` [§20.1],
+and direct SQL takes it as a statement of this implementation's. SQL-86 has
 no dynamic SQL.
 
 ## SEE ALSO

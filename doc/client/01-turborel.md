@@ -8,7 +8,7 @@
 turborel [options]
 ```
 
-`turborel` connects to a Turborel server and runs SQL there: typed,
+`turborel` connects to a Turborel server and runs SQL there, typed,
 given on its command line, or read from files. It shows a query's rows
 as a table as they come, and each statement's outcome.
 
@@ -16,30 +16,30 @@ as a table as they come, and each statement's outcome.
 
 | Option | Meaning |
 |---|---|
-| `-h`, `--host HOST` | the server's host; 127.0.0.1 by default |
-| `-p`, `--port PORT` | its port; 7422 by default |
-| `--socket PATH` | the server's Unix socket instead; on Windows its named pipe, as `\\.\pipe\turborel` |
+| `-h`, `--host HOST` | the server's host, localhost by default |
+| `-p`, `--port PORT` | its port, 7422 by default |
+| `--socket PATH` | the server's Unix socket instead, or on Windows its named pipe, as `\\.\pipe\turborel` |
 | `--tls FILE` | connect over TLS, trusting the certificates of the PEM file FILE |
 | `--tls-system-roots` | connect over TLS, trusting the platform's certificate authorities too, or alone without `--tls` |
-| `--server-name NAME` | the name the server's certificate is checked against; the host by default |
+| `--server-name NAME` | the name the server's certificate is checked against, the host by default |
 | `--certificate FILE` | over TLS, present the certificate chain of the PEM file FILE |
 | `--key FILE` | the private key of that certificate, in the PEM file FILE |
-| `-U`, `--user NAME` | who connects; the user of the environment by default |
+| `-U`, `--user NAME` | who connects, the user of the environment by default |
 | `-W`, `--password` | prove it by a password, typed without its echo |
-| `-c`, `--command SQL` | run SQL's statements; more than once for more |
-| `-f`, `--file FILE` | run FILE's statements; more than once for more |
+| `-c`, `--command SQL` | run SQL's statements, more than once for more |
+| `-f`, `--file FILE` | run FILE's statements, more than once for more |
 | `--stop-on-error` | end the run at the first statement that fails |
-| `--null TEXT` | show a null value as TEXT, and import a field written TEXT as null; nothing by default |
-| `--import FILE` | insert FILE's rows into the table `--table` names; more than once for more, in turn with `-c` and `-f` ([Importing](#importing)) |
+| `--null TEXT` | show a null value as TEXT, and import a field written TEXT as null, by default nothing |
+| `--import FILE` | insert FILE's rows into the table `--table` names, more than once for more, in turn with `-c` and `-f` ([Importing](#importing)) |
 | `--table NAME` | the table rows are imported into |
 | `--format FORMAT` | how an imported file is written: `csv`, the default, or `tsv` |
 | `--header` | an imported file's first line names the columns of its fields |
-| `--delimiter CHAR` | the character between an imported file's fields; a comma for `csv`, a tab for `tsv` by default |
-| `--batch ROWS` | commit each ROWS rows imported; 1000 by default, 0 for all at once |
+| `--delimiter CHAR` | the character between an imported file's fields, by default a comma for `csv` and a tab for `tsv` |
+| `--batch ROWS` | commit each ROWS rows imported, 1000 by default, or 0 for all at once |
 | `--skip-bad-rows` | tell a row that fails to import, and import the rest |
-| `--jobs N` | import each file over N connections at once, each a contiguous range of it; 1 by default ([Importing](#importing)) |
-| `--connect-timeout SECONDS` | wait at most SECONDS to connect, begin TLS and for each step of the login; 30 by default, 0 for no limit |
-| `--read-timeout SECONDS` | wait at most SECONDS for each reply of the server; 0, no limit, by default, as a statement may run long |
+| `--jobs N` | import each file over N connections at once, each a contiguous range of it, 1 by default ([Importing](#importing)) |
+| `--connect-timeout SECONDS` | wait at most SECONDS to connect, begin TLS and for each step of the login, 30 by default, or 0 for no limit |
+| `--read-timeout SECONDS` | wait at most SECONDS for each reply of the server, by default 0 for no limit, as a statement may run long |
 | `-v`, `--set NAME=VALUE` | set a variable before the first statement ([Variables](05-turborel-commands.md#variables)) |
 | `-1`, `--single-transaction` | run every statement in one transaction, committed if all succeed, rolled back if any fails |
 | `-e`, `--echo` | write each statement before it runs |
@@ -49,8 +49,8 @@ as a table as they come, and each statement's outcome.
 | `-B`, `--tab-separated` | write rows tab-separated, after a line of the columns' names, without a count |
 | `--csv`, `--html`, `--json` | write rows as CSV, an HTML table, or a JSON array |
 | `--style STYLE` | `aligned`, `wrapped`, `unaligned`, `csv`, `html`, `json` or `tabs` |
-| `--border N` | 0, 1 or 2 lines about aligned rows; 1 by default |
-| `-F`, `--separator TEXT` | what is between unaligned values; `\|` by default |
+| `--border N` | 0, 1 or 2 lines about aligned rows, 1 by default |
+| `-F`, `--separator TEXT` | what is between unaligned values, `\|` by default |
 | `-t`, `--tuples-only` | write the rows alone, without the columns' names or the count |
 | `-x`, `--expanded` | write each row as lines of a column's name and value |
 | `--auto-expanded` | expand only a row wider than the screen |
@@ -60,44 +60,47 @@ as a table as they come, and each statement's outcome.
 A password may be given in the environment variable TURBOREL_PASSWORD
 instead of typed. The client proves it by SCRAM-SHA-256, never sending
 it, and takes the server only once the server has proved it knows the
-user's verifier; over TLS the exchange is bound to the connection,
-SCRAM-SHA-256-PLUS, so a server in the middle cannot relay
-it ([Passwords](../operator/05-users.md#passwords)). It
-does so only over TLS, a Unix socket or a named pipe: over plain TCP the
-client refuses to begin, and connects to nothing (SQLSTATE 28000). Over
-a named pipe, `--read-timeout` does not apply: once the pipe is open,
-the client waits on it as long as it must.
+user's verifier. Over TLS the exchange is bound to the connection, as
+SCRAM-SHA-256-PLUS, so a server in the middle cannot relay it
+([Passwords](../operator/05-users.md#passwords)).
+
+The client proves a password only over TLS, a Unix socket or a named
+pipe. Over plain TCP it refuses to begin, and connects to nothing
+(SQLSTATE 28000). Over a named pipe, `--read-timeout` does not apply,
+and once the pipe is open the client waits on it as long as it must.
 
 Over TLS the client trusts the authorities of the file `--tls` names,
-and only them, unless `--tls-system-roots` asks for the platform's too:
-the keychain's on macOS, the system store's on Windows, the system's
-bundle elsewhere; or instead those of the files the environment's
-SSL_CERT_FILE and SSL_CERT_DIR name, if either is set. They are never
-trusted unless asked for: a platform trusts many authorities, any of
-which could certify a server of any name, where a server of one's own is
-usually certified by an authority of one's own. A platform's store that
-cannot be read, or holds no certificate, is a failure that says so:
+and only them, unless `--tls-system-roots` asks for the platform's too.
+These are the keychain's on macOS, the system store's on Windows, and
+the system's bundle elsewhere. If the environment sets SSL_CERT_FILE or
+SSL_CERT_DIR, the authorities of the files they name are taken instead.
+
+The platform's authorities are never trusted unless asked for. A
+platform trusts many authorities, any of which could certify a server of
+any name, while a server of one's own is usually certified by an
+authority of one's own. A platform's store that cannot be read, or holds
+no certificate, is a failure that says so.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): cannot trust the platform's certificate authorities: it holds none
 ```
 
-Without a password, a certificate presented, `--certificate` and
-`--key`, both, with `--tls` or `--tls-system-roots`, proves the user
+Without a password, a certificate presented by `--certificate` and
+`--key` together, with `--tls` or `--tls-system-roots`, proves the user
 its common name names, to a server that asks for one
-([Certificates](../operator/05-users.md#certificates)).
-With a password, the password proves the user, the certificate presented
-still. Without either, the client asks the server to trust it as the
-user it names, which a server does only of a client of its own machine,
-and only if its setting SERVER.TRUST_LOCAL is ON; it is OFF by default.
+([Certificates](../operator/05-users.md#certificates)). With a password,
+the password proves the user, and the certificate is still presented.
+Without either, the client asks the server to trust it as the user it
+names. A server does so only for a client of its own machine, and only
+if its setting SERVER.TRUST_LOCAL is ON. It is OFF by default.
 
 ## Typed sessions
 
 Without `-c` or `-f`, the client reads statements from its standard
 input. Typed at a terminal, it begins with a banner, of its release and
-the server's, and prompts for each statement: `turborel>`, and
+the server's. It prompts for each statement with `turborel>`, and with
 `turborel-` for a line that goes on with one begun. A statement runs
-once a semicolon ends it; the end of input, Ctrl-D (on Windows Ctrl-Z
+once a semicolon ends it. The end of input, Ctrl-D (on Windows Ctrl-Z
 then Enter), quits.
 
 ```
@@ -105,7 +108,7 @@ turborel 0.0.0 (alpha), the command-line client
 Copyright 2026, Turborel Inc.
 Distributed under the BSD-2-Clause Plus Patent License.
 
-Connected to turborel 0.0.0 (alpha) at 127.0.0.1:7422, as ANN.
+Connected to turborel 0.0.0 (alpha) at localhost:7422, as ANN.
 End each statement with a semicolon; end of input (Ctrl-D) quits.
 
 turborel> SELECT ID, NAME
@@ -119,17 +122,17 @@ turborel-  WHERE ID < 3;
 turborel>
 ```
 
-A statement's outcome is shown after it: its rows, or `OK`, or a warning
-or error with its SQLCODE, SQLSTATE and message, and where in the
-statement it is:
+A statement's outcome is shown after it. It is the statement's rows, or
+`OK`, or a warning or error with its SQLCODE, SQLSTATE and message, and
+where in the statement it is.
 
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): table ANN.NOPE is not defined [X3.135-1986 §5.4 SR5] (at character 14)
 OK, with a warning: SQLSTATE 01007
 ```
 
-A query that completes with a warning, as a set function that leaves
-out a null does, says so after its count of rows: `(1 row, with a
+A query that completes with a warning, as a set function that leaves out
+a null does, says so after its count of rows, as `(1 row, with a
 warning: SQLSTATE 01003)`.
 
 Lines are typed with the client's own line editor, kept in a history
@@ -143,7 +146,7 @@ comments do not end a statement.
 ## Running files and commands
 
 `-c` and `-f` run their statements, each in the order given, in one
-session, and then the client ends: `turborel -c "SELECT ..." -f
+session, and then the client ends, as in `turborel -c "SELECT ..." -f
 setup.sql -c "COMMIT"`. Input piped to the client runs the same way,
 without banner or prompts. A statement that fails is told, and the run
 goes on, unless `--stop-on-error` ends it there.
@@ -162,10 +165,11 @@ $ echo $?
 1
 ```
 
-A transaction a run leaves open is ended as the session ends: committed,
-unless the setting SESSION.COMMIT_AT_END is OFF. A commit that fails then, as
-one of a deferred constraint not satisfied (SQLSTATE 40002), is told,
-the transaction rolled back, and the program exits with 1.
+A transaction a run leaves open is ended as the session ends. It is
+committed, unless the setting SESSION.COMMIT_AT_END is OFF. A commit
+that fails then, as one of a deferred constraint not satisfied (SQLSTATE
+40002), is told, the transaction is rolled back, and the program exits
+with 1.
 
 ## Timing
 
@@ -178,14 +182,14 @@ timed. Commands given with `-c`, files given with `-f` or included with
 time, so a script's output is the same on every run. No option or
 command turns timing on or off.
 
-The client measures elapsed time with a monotonic clock, from starting the
-statement through receiving its outcome and writing any result rows. This
-includes server work, network transfer, formatting and streamed output, so
-a slow terminal or a large result increases it. Writing a failure's
-diagnostic is not included. It is not a measurement of server execution
-alone. Reading SQL input, the initial connection and login, and
-`--import` are outside the measurement. Nanoseconds are the unit shown;
-the clock's precision depends on the platform.
+The client measures elapsed time with a monotonic clock, from starting
+the statement through receiving its outcome and writing any result rows.
+This includes server work, network transfer, formatting and streamed
+output, so a slow terminal or a large result increases it. Writing a
+failure's diagnostic is not included. It is not a measurement of server
+execution alone. Reading SQL input, the initial connection and login,
+and `--import` are outside the measurement. The unit shown is the
+nanosecond, and the clock's precision depends on the platform.
 
 When the server reports the time it spent on a statement, the line
 shows it after the round trip, as in `Time: 9000 ns, server 6000 ns
@@ -197,52 +201,56 @@ the line as the round trip alone.
 
 ## Importing
 
-`--import FILE` inserts the rows of FILE into the table `--table`
-names, in its turn among the statements `-c` and `-f` name. A file is
-CSV, as RFC 4180 writes it, unless `--format tsv` says it is
-tab-separated:
+`--import FILE` inserts the rows of FILE into the table `--table` names,
+in its turn among the statements `-c` and `-f` name. A file is CSV, as
+RFC 4180 writes it, unless `--format tsv` says it is tab-separated. The
+two formats are these.
 
-- **CSV**: a record a line, ended by CR LF or LF, the last one's
-  optional; fields split at commas, or at the character `--delimiter`
-  names, their spaces kept. A field may be enclosed in double quotes,
-  and must be to hold the delimiter, a quote or a line break; a quote in
-  it is written twice. A quote in a field not enclosed, or anything but
-  the delimiter after a closing quote, is refused.
-- **Tab-separated**: a record a line, fields split at tabs, never
-  quoted; a field holds no tab and no line break.
+- CSV has a record a line, ended by CR LF or LF, the last one's ending
+  optional. Fields are split at commas, or at the character
+  `--delimiter` names, their spaces kept. A field may be enclosed in
+  double quotes, and must be to hold the delimiter, a quote or a line
+  break. A quote in it is written twice. A quote in a field not
+  enclosed, or anything but the delimiter after a closing quote, is
+  refused.
+- Tab-separated has a record a line, with fields split at tabs and never
+  quoted. A field holds no tab and no line break.
 
 A field not enclosed in quotes is null if it is written as `--null`
-says: by default an empty field, so `1,,x` has a null between, and
-`1,"",x` the empty string. Text is UTF-8; a byte order mark beginning
-the file is passed over. A record is at most 16 MiB.
+says. By default that is an empty field, so `1,,x` has a null between,
+and `1,"",x` the empty string. Text is UTF-8, and a byte order mark
+beginning the file is passed over. A record is at most 16 MiB.
 
 With `--header`, the first line names the columns the fields go into,
-each name read as an identifier: `name` is the column NAME, `"Name"`
-written in the file as `"""Name"""` the column Name; a column not named
-takes its default. Without it, each record has a field for each column
-of the table, in order. Each value is cast to its column's type, as a
-dynamic parameter's is; a string too long for a character string
-column is refused (SQLSTATE 22001), not cut. A field for a binary string
-column, BINARY, VARBINARY or BLOB, is its octets in hexits, two to each,
-of either case, as `\export` writes them; one that is not is refused
-(SQLSTATE 22018, SQLCODE -301).
+each name read as an identifier. So `name` is the column NAME, and
+`"Name"`, written in the file as `"""Name"""`, is the column Name. A
+column not named takes its default. Without `--header`, each record has
+a field for each column of the table, in order.
+
+Each value is cast to its column's type, as a dynamic parameter's is. A
+string too long for a character string column is refused (SQLSTATE
+22001), not cut. A field for a binary string column, BINARY, VARBINARY
+or BLOB, is its octets in hexits, two to each, of either case, as
+`\export` writes them. One that is not is refused (SQLSTATE 22018,
+SQLCODE -301).
 
 The rows are inserted through one prepared INSERT, `--batch` rows to a
 transaction, each batch committed. Where the server grants it, the
-client sends them by bulk copy instead, a batch to a copy, and by
-column where the server grants `columns` too: each field's text goes
-as it is, and the server parses it into its column's type
+client sends them by bulk copy instead, a batch to a copy. Where the
+server grants `columns` too, it sends them by column. Each field's text
+then goes as it is, and the server parses it into its column's type
 ([Protocol](05-protocol.md#copycolumns-o)).
 
-An import begins with no transaction active: one a statement before it
-left open is refused, as the import would commit it. A row that fails stops the import: the client tells
-the record, the line it began on and why, and how many rows were
-committed before; the batch under way is rolled back. The run then goes
-on, unless `--stop-on-error` ends it. With `--skip-bad-rows`, a row
-that fails, or has too many or too few fields, is told and skipped, and
-the rest are imported; a run with a row skipped exits with 1. A record
-that cannot be read, as one whose quote is never closed, stops the
-import even so.
+An import begins with no transaction active. One a statement before it
+left open is refused, as the import would commit it. A row that fails
+stops the import. The client tells the record, the line it began on and
+why, and how many rows were committed before, and the batch under way is
+rolled back. The run then goes on, unless `--stop-on-error` ends it.
+
+With `--skip-bad-rows`, a row that fails, or has too many or too few
+fields, is told and skipped, and the rest are imported. A run with a row
+skipped exits with 1. A record that cannot be read, as one whose quote
+is never closed, stops the import even so.
 
 A table, and a file with a header, imported into it:
 
@@ -265,8 +273,8 @@ $ turborel -U ann --import staff.csv --table STAFF --header
 OK, 2 rows imported
 ```
 
-A row that fails stops the import, its batch rolled back; told to, the
-client skips it, and imports the rest:
+A row that fails stops the import, and its batch is rolled back. Told
+to, the client skips it, and imports the rest.
 
 ```
 $ cat more.csv
@@ -328,23 +336,22 @@ OK, 4 rows imported
 
 ## Connections
 
-The client connects as it starts, its connection the default one.
+The client connects as it starts, and its connection is the default one.
 [CONNECT](../sql/statements/connect.md), [SET
 CONNECTION](../sql/statements/set-connection.md) and
 [DISCONNECT](../sql/statements/disconnect.md) make others, choose among
-them and end them: the client runs these statements itself, as the
+them and end them. The client runs these statements itself, as the
 SQL-agent. A connection CONNECT makes is to an address, and proves its
-user as the first did, a password typed asked for again.
+user as the first did, a typed password being asked for again.
 
 ## Interrupting a statement
 
-Ctrl-C cancels the statement running: the server stops it, and it
-fails with SQLCODE -920, SQLSTATE TB920, undone as a statement that
-fails is. In a
-typed session the client then prompts again; a run of `-c`, `-f` or
-piped input ends there. Before the client has connected, Ctrl-C ends it.
-A cancel the server does not answer within 10 seconds is given up, and
-Ctrl-C may be pressed again.
+Ctrl-C cancels the statement running. The server stops it, and it fails
+with SQLCODE -920, SQLSTATE TB920, undone as a statement that fails is.
+In a typed session the client then prompts again, and a run of `-c`,
+`-f` or piped input ends there. Before the client has connected, Ctrl-C
+ends it. A cancel the server does not answer within 10 seconds is given
+up, and Ctrl-C may be pressed again.
 
 A server that does not answer within `--read-timeout` loses the
 connection, and the statement fails:
@@ -361,11 +368,11 @@ turborel: SQLCODE -920 (SQLSTATE TB920): the statement was cancelled
 
 `turborel extension COMMAND` manages the packages of extensions in a
 server's plug-in directory, on the server's machine, and needs no
-connection. turborel has no registry. A package is a `.tbx` file the
-operator copies to the machine. It also starts and packs a plug-in's
-project for its author. [Packages](04-plugins-packages.md) describes
-packages and every command, and [Writing a Plug-in](04-plugins-sdk.md)
-walks through a project.
+connection. Turborel has no registry. A package is a `.tbx` file the
+operator copies to the machine. The command also starts and packs a
+plug-in's project for its author. [Packages](04-plugins-packages.md)
+describes packages and every command, and [Writing a
+Plug-in](04-plugins-sdk.md) walks through a project.
 
 ```
 turborel extension install FILE|DIR... [--lock FILE]
@@ -386,9 +393,9 @@ turborel extension keygen --out FILE
 |---|---|
 | `--set NAME=VALUE` | a setting of the server, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS or PLUGINS.REQUIRE_SIGNED |
 | `--lock FILE` | the lock `install` reproduces, from the files given |
-| `--kind KIND` | a kind of object the project of `new` serves; `scalar` if none is given |
-| `--dir DIR` | where `new` writes the project; NAME in lower case by default |
-| `--sdk DIR` | a turborel source tree the project of `new` depends on by path |
+| `--kind KIND` | a kind of object the project of `new` serves, `scalar` if none is given |
+| `--dir DIR` | where `new` writes the project, NAME in lower case by default |
+| `--sdk DIR` | a Turborel source tree the project of `new` depends on by path |
 | `--key FILE` | the signing key of `pack` |
 | `--out FILE` | where `pack` and `keygen` write |
 

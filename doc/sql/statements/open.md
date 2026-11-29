@@ -24,10 +24,10 @@ the `<descriptor name>` [ALLOCATE DESCRIPTOR](allocate-descriptor.md)'s.
 
 ## DESCRIPTION
 
-OPEN runs a cursor's query, with the values its parameters have now,
-and puts the cursor before its first row. It begins a transaction if
-none is active. The cursor stays open until [CLOSE](close.md), or until
-the transaction ends: COMMIT and ROLLBACK close it.
+OPEN runs a cursor's query, with the values its parameters have as it
+runs, and puts the cursor before its first row. It begins a transaction
+if none is active. The cursor stays open until [CLOSE](close.md), or
+until the transaction ends, as COMMIT and ROLLBACK close it.
 
 A cursor a compound statement declares ([BEGIN](begin.md)) is opened by
 this statement within it, in a routine's body, a trigger's action or a
@@ -37,20 +37,20 @@ statement ends.
 
 A dynamic cursor, declared for a statement name or allocated, is opened
 of the query prepared for it, its dynamic parameters given their values
-by the USING clause, as [EXECUTE](execute.md) gives them; a query of
+by the USING clause, as [EXECUTE](execute.md) gives them. A query of
 none needs no USING clause. The diagnostics area names a dynamic OPEN
 `DYNAMIC OPEN`.
 
-OPEN runs only in a program that embeds turborel: see
-[DECLARE CURSOR](declare-cursor.md).
+OPEN runs only in a program that embeds Turborel
+([DECLARE CURSOR](declare-cursor.md)).
 
 ## RULES
 
 1. The cursor is declared, and not open.
 2. Its specification follows the rules of
-   [DECLARE CURSOR](declare-cursor.md); each parameter it names has a
+   [DECLARE CURSOR](declare-cursor.md). Each parameter it names has a
    value, or an indicator that says null.
-3. A USING clause is of a dynamic cursor, whose query is prepared; it
+3. A USING clause is of a dynamic cursor, whose query is prepared. It
    gives a value for each dynamic parameter, as EXECUTE's does.
 
 ## PRIVILEGES
@@ -91,8 +91,8 @@ OPEN D USING FLOOR    -501 (24000): cursor D is already open [X3.135-1986 §8.8 
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.2, and of a dynamic cursor §17.14; X3.135-1986
-§8.8. A local cursor's is ISO/IEC 9075-4:2006 draft §12.2, Feature P002.
+ISO/IEC 9075:1992 §13.2, and of a dynamic cursor §17.14, and
+X3.135-1986 §8.8. A local cursor's is ISO/IEC 9075-4:2006 draft §12.2, Feature P002.
 
 ## SEE ALSO
 

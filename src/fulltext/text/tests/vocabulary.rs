@@ -1,8 +1,9 @@
-//! The stemmers against their word lists (RULES.md D320, D326): of a
-//! language whose vocabulary is Snowball's own, every k-th word of it,
-//! each stemmed as Snowball's stemmer stems it; of the others, the
-//! project's own list, each word with the stem the interpreter gave it,
-//! which the whole vocabularies tie to Snowball's.
+//! The stemmers against their word lists (RULES.md D320, D326). A
+//! language whose vocabulary is Snowball's own is tested on every k-th
+//! word of it, each stemmed as Snowball's stemmer stems it. The others
+//! are tested on the project's own list, each word with the stem the
+//! interpreter gave it. That guards the interpreter against change. Its
+//! agreement with Snowball rests on the run over the whole vocabularies.
 
 use crate::fulltext::text::{Language, stem};
 

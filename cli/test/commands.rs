@@ -1,7 +1,7 @@
-//! Backslash commands of a session that change how it runs and writes:
-//! variables, the statement begun, expanded and aligned output, `\format`,
-//! `\tee`, `\o`, conditionals left open, and each command's refusals
-//! (RULES.md D210 to D216).
+//! Backslash commands of a session that change how it runs and writes
+//! (RULES.md D210 to D216). They cover variables, the statement begun,
+//! expanded and aligned output, `\format`, `\tee`, `\o`, conditionals
+//! left open, and each command's refusals.
 
 use turborel::db::Database;
 use turborel_cli::Outcome;
@@ -19,10 +19,10 @@ fn served() -> (Database, Running) {
     (db, server)
 }
 
-/// Verifies: [DESIGN] RULES.md D210, D212: `\set` alone lists every
-/// variable as a literal; `\set` of a name that is no variable's is
-/// refused; `\unset` removes one, so it is no longer read; `\?` lists
-/// the commands; `\q` ends the run, the lines after it unread.
+/// Verifies: [DESIGN] RULES.md D210, D212. `\set` alone lists every
+/// variable as a literal. `\set` of a name that is no variable's is
+/// refused. `\unset` removes one, so it is no longer read. `\?` lists the
+/// commands. `\q` ends the run, the lines after it unread.
 #[test]
 fn variables_are_listed_set_and_unset() {
     let (_db, server) = served();
@@ -36,9 +36,9 @@ fn variables_are_listed_set_and_unset() {
     assert_eq!(ran.err, "turborel: \\set: \"a-b\" is no variable's name\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D210, D216: `\p` writes the statement
-/// begun, `\r` throws it away, so the line after begins anew; `\g` with
-/// no statement begun and none run is refused; a command no command
+/// Verifies: [DESIGN] RULES.md D210, D216. `\p` writes the statement
+/// begun, and `\r` throws it away, so the line after begins anew. `\g` with
+/// no statement begun and none run is refused. A command no command
 /// names, or given arguments it takes none of, is refused, and the run
 /// goes on.
 #[test]
@@ -55,9 +55,9 @@ fn the_statement_begun_is_printed_and_thrown_away() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D213: `\x` toggles expanded rows, or sets
-/// them on, off or auto; `\a` toggles aligned and unaligned; `\t`
-/// toggles the rows alone; each says what it set, and a value that is
+/// Verifies: [DESIGN] RULES.md D213. `\x` toggles expanded rows, or sets
+/// them on, off or auto. `\a` toggles aligned and unaligned. `\t`
+/// toggles the rows alone. Each says what it set, and a value that is
 /// neither on nor off is refused.
 #[test]
 fn expanded_aligned_and_tuples_are_toggled() {
@@ -73,9 +73,9 @@ fn expanded_aligned_and_tuples_are_toggled() {
     assert_eq!(ran.err, "turborel: \\x takes on or off, not maybe\nturborel: \\x takes on or off\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D213: `\format` alone lists every option
-/// and its value; with an option, shows its value; an option it has not
-/// is refused, naming those it has; a value an option does not take is
+/// Verifies: [DESIGN] RULES.md D213. `\format` alone lists every option
+/// and its value. With an option, it shows its value. An option it has not
+/// is refused, naming those it has. A value an option does not take is
 /// refused.
 #[test]
 fn format_options_are_listed_shown_and_refused() {
@@ -92,10 +92,10 @@ fn format_options_are_listed_shown_and_refused() {
     assert!(told[1].starts_with("turborel: "), "{}", ran.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D216: `\tee` copies results and failures
-/// to its file as they are written, and what `\echo` writes too;
-/// `\notee` stops the copy; a file that cannot be made is refused, as is
-/// one `\o` cannot write to. A regression test (R-TEST-7): what a command
+/// Verifies: [DESIGN] RULES.md D216. `\tee` copies results and failures
+/// to its file as they are written, and what `\echo` writes too.
+/// `\notee` stops the copy. A file that cannot be made is refused, as is
+/// one `\o` cannot write to. A regression test (R-TEST-7). What a command
 /// wrote to the output, as `\echo`, was not copied, though `\tee` copies
 /// all that is written.
 #[test]
@@ -121,9 +121,9 @@ fn tee_copies_output_until_notee() {
     assert!(told[2].starts_with("turborel: \\o: cannot write to "), "{}", ran.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D212, D214: `\if` of a value neither true
-/// nor false is refused and its block opened as false; a block left
-/// open at the end of the input is told; `\elif` of a wrong value is
+/// Verifies: [DESIGN] RULES.md D212, D214. `\if` of a value neither true
+/// nor false is refused and its block opened as false. A block left
+/// open at the end of the input is told. `\elif` of a wrong value is
 /// refused too.
 #[test]
 fn conditionals_refuse_wrong_values_and_open_blocks() {
@@ -139,8 +139,8 @@ fn conditionals_refuse_wrong_values_and_open_blocks() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D215: `\gset` unsets the variable of a
-/// null column, and refuses a prefix that makes no variable's name;
+/// Verifies: [DESIGN] RULES.md D215. `\gset` unsets the variable of a
+/// null column, and refuses a prefix that makes no variable's name.
 /// `\gexec` skips a null value.
 #[test]
 fn gset_and_gexec_handle_nulls_and_wrong_names() {
@@ -154,8 +154,8 @@ fn gset_and_gexec_handle_nulls_and_wrong_names() {
     assert_eq!(ran.err, "turborel: \\gset: \"x-N\" is no variable's name\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D212: with FETCH_COUNT set, a query's rows
-/// are fetched that many at a time through a cursor, all of them shown;
+/// Verifies: [DESIGN] RULES.md D212. With FETCH_COUNT set, a query's rows
+/// are fetched that many at a time through a cursor, all of them shown.
 /// a statement that is no query, or cannot be prepared, runs as it
 /// would without it.
 #[test]
@@ -168,7 +168,7 @@ fn fetch_count_fetches_rows_through_a_cursor() {
     assert!(ran.err.starts_with("turborel: SQLCODE -"), "{}", ran.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D59, D216: `\import` takes its options,
+/// Verifies: [DESIGN] RULES.md D59, D216. `\import` takes its options,
 /// a delimiter, a null text, a batch and skip; one it has not, one
 /// missing its value, and a batch that is no number are refused, nothing
 /// imported.
@@ -202,8 +202,8 @@ fn import_options_are_read_and_refused() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D216, R-CF-6: a file that includes itself
-/// is read at most MAX_INCLUDES deep, then the run stops, saying so; an
+/// Verifies: [DESIGN] RULES.md D216, R-CF-6. A file that includes itself
+/// is read at most MAX_INCLUDES deep, then the run stops, saying so. An
 /// `\export` whose arguments are wrong, or whose query fails, is
 /// refused.
 #[test]
@@ -223,10 +223,10 @@ fn includes_are_bounded_and_exports_refused() {
     assert!(told[1].starts_with("turborel: \\export: "), "{}", exported.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D212, D215: with ECHO set to errors, a
-/// statement that fails is written before its failure, one that succeeds
-/// is not; a query of `\gset` that fails is told so, its variables left
-/// as they were; with `--single-transaction`, a run whose statements all
+/// Verifies: [DESIGN] RULES.md D212, D215. With ECHO set to errors, a
+/// statement that fails is written before its failure, and one that
+/// succeeds is not. A query of `\gset` that fails is told so, its variables
+/// left as they were. With `--single-transaction`, a run whose statements all
 /// succeed is committed at its end.
 #[test]
 fn errors_are_echoed_and_a_single_transaction_commits() {
@@ -244,9 +244,9 @@ fn errors_are_echoed_and_a_single_transaction_commits() {
     assert_eq!(script(&server, &["-t", "-A"], "SELECT COUNT(*) FROM T WHERE K = 3;").out, "1\n", "committed");
 }
 
-/// Verifies: [DESIGN] RULES.md D214, D217, D219: `\c` to a server not
-/// reached is told, the connection before kept; `\d` of a relation
-/// there is not, and `\h` of a statement there is not, are told; the run
+/// Verifies: [DESIGN] RULES.md D214, D217, D219. `\c` to a server not
+/// reached is told, the connection before kept. `\d` of a relation
+/// there is not, and `\h` of a statement there is not, are told. The run
 /// goes on after each.
 #[test]
 fn reconnecting_describing_and_help_say_what_failed() {

@@ -1,4 +1,4 @@
-//! \[DESIGN\] Compressed frames (RULES.md D196): once the capability
+//! \[DESIGN\] Compressed frames (RULES.md D196). Once the capability
 //! `compression` is granted, either side may send any frame of at least a
 //! threshold's bytes compressed, as a frame of kind `z` whose body is the
 //! frame's kind, its body's length, and its body as a zlib stream
@@ -18,11 +18,11 @@ use crate::{HEADER, broken, frame, zlib};
 
 /// The kind of a compressed frame, the same both ways.
 pub const COMPRESSED: u8 = b'z';
-/// \[DESIGN\] The default threshold: a frame shorter than this is never
+/// \[DESIGN\] The default threshold. A frame shorter than this is never
 /// compressed, as the stream's header, its trailer and the time taken
 /// outweigh what it saves.
 pub const DEFAULT_THRESHOLD: usize = 1024;
-/// The bytes a compressed frame's body takes before its stream: the kind
+/// The bytes a compressed frame's body takes before its stream, the kind
 /// and the length.
 const PREFIX: usize = 5;
 
@@ -48,7 +48,7 @@ pub fn compress_frames(out: &mut Vec<u8>, mut frames: &[u8], threshold: usize) {
 }
 
 /// The kind and body of the frame the compressed frame's body `body`
-/// holds: its length at most `max`, inflated no further.
+/// holds. Its length is at most `max`, and it is inflated no further.
 ///
 /// # Errors
 ///

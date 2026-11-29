@@ -1,13 +1,14 @@
-//! The mutations of what SQL:2023 adds to SQL-92 (RULES.md R-TEST-9, D32):
-//! BOOLEAN's truth values read as values and conditions, the set functions
-//! of truth values, an index on a BOOLEAN probed, and a dynamic parameter
-//! counted once however often the parser reads it; underscores in numeric
-//! literals; binary strings, their literals, keys, assignment and CAST;
-//! decimal floating point, its rounding, range, keys and comparison;
-//! varying strings of no written maximum length; a simple CASE's lists
-//! of WHEN operands, and predicates among them; GREATEST and LEAST;
-//! trims and pads; CAST with FORMAT; lengths in octets; the greatest time
-//! zone displacement. Regular expressions' are in `regex.rs`.
+//! The mutations of what SQL:2023 adds to SQL-92 (RULES.md R-TEST-9, D32)
+//! cover BOOLEAN's truth values read as values and conditions, the set
+//! functions of truth values, an index on a BOOLEAN probed, and a dynamic
+//! parameter counted once however often the parser reads it; underscores
+//! in numeric literals; binary strings, their literals, keys, assignment
+//! and CAST; decimal floating point, its rounding, range, keys and
+//! comparison; varying strings of no written maximum length; a simple
+//! CASE's lists of WHEN operands, and predicates among them; GREATEST and
+//! LEAST; trims and pads; CAST with FORMAT; lengths in octets; the
+//! greatest time zone displacement. Regular expressions' are in
+//! `regex.rs`.
 
 use super::{Mutation, Package};
 
@@ -48,7 +49,7 @@ pub const SQL2023: [Mutation; 56] = [
         package: Package::Core,
         breaks: "a truth value is not placed among a BOOLEAN column's values, so an index on one is never probed",
         file: "src/physical/probe.rs",
-        original: "        | (DataType::Boolean, Value::Bool(_))\n",
+        original: "        | (Kind::Boolean, Kind::Boolean)\n",
         replacement: "",
         integration: &["booleans::a_boolean_index_is_probed_d34"],
         unit: &[],
@@ -238,7 +239,7 @@ pub const SQL2023: [Mutation; 56] = [
         package: Package::Core,
         breaks: "a DECFLOAT value is not placed among a DECFLOAT column's values, so an index on one is never probed",
         file: "src/physical/probe.rs",
-        original: "        | (DataType::DecFloat { .. }, Value::DecFloat(_))\n",
+        original: "        | (Kind::DecFloat, Kind::DecFloat)\n",
         replacement: "",
         integration: &["decfloat::a_decfloat_index_is_probed_d34"],
         unit: &[],

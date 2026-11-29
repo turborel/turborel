@@ -1,11 +1,11 @@
-//! How fast prepared statements run: a query of one row by an indexed
-//! key, an UPDATE of one row by it, and an INSERT of one row, each
-//! prepared once and executed many times with new values; beside the
-//! same query as direct SQL text, planned anew each time; a positioned
-//! UPDATE prepared, through a cursor opened on the row; a dynamic
-//! cursor's query opened by the key; and the query in a session that
-//! declared a local temporary table. Run with `cargo xtask bench`, on the
-//! harness (RULES.md R-BENCH-1).
+//! How fast prepared statements run. A query of one row by an indexed
+//! key, an UPDATE of one row by it, and an INSERT of one row are each
+//! prepared once and executed many times with new values. Beside them run
+//! the same query as direct SQL text, planned anew each time, a positioned
+//! UPDATE prepared, through a cursor opened on the row, a dynamic cursor's
+//! query opened by the key, and the query in a session that declared a
+//! local temporary table. Run with `cargo xtask bench`, on the harness
+//! (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -137,8 +137,8 @@ fn inserts(bench: &Bench, s: &Session) {
     });
 }
 
-/// The parameters of the statements in SQL text: TEXT, a statement's;
-/// KV, a key; FK and NM, a FETCH's targets.
+/// The parameters of the statements in SQL text. TEXT is a statement's,
+/// KV a key, and FK and NM a FETCH's targets.
 fn host() -> Params {
     let integer = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
     Params::new()

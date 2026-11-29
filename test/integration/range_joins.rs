@@ -1,4 +1,4 @@
-//! Range joins (RULES.md D580-D582): a join whose condition compares a
+//! Range joins (RULES.md D580-D582). A join whose condition compares a
 //! value of each table by order, a band or an overlap of periods among
 //! them, planned as a sort of one table searched by each row of the other,
 //! gives the rows the nested loop gives [X3.135-1986 §5.20 GR2b, §5.21
@@ -14,7 +14,7 @@ use turborel::params::Params;
 
 use crate::common::{Rng, both_ways, exec, refused, rows, sorted};
 
-/// Schema Q: A of 300 rows and B of 40, each of a compared value with
+/// Schema Q holds A of 300 rows and B of 40, each of a compared value with
 /// repeats and nulls, a key of five values with nulls, and a third value;
 /// C of 6 rows keyed as A; D of 200 rows of two keys.
 fn tables() -> Database {
@@ -72,7 +72,7 @@ fn agree(s: &Session, sql: &str, ranged: bool) -> Vec<String> {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2, §5.11 GR2]; [DESIGN]
-/// RULES.md D580: bands closed and open, one-sided comparisons, bounds
+/// RULES.md D580. Bands closed and open, one-sided comparisons, bounds
 /// of computed values, a band within equal keys and a band with more
 /// conditions give the nested loop's rows in its order, nulls matching
 /// nothing; EXPLAIN shows the range join and what it is sorted on.
@@ -104,7 +104,7 @@ fn bands_give_the_nested_loops_rows_in_its_order() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2]; [DESIGN] RULES.md
-/// D580: of a range join sorting its right operand, each left row's
+/// D580. Of a range join sorting its right operand, each left row's
 /// matches come in the right's order, ties of the sorted value among
 /// them, as the nested loop gives them; a right table with no row, or no
 /// row a bound finds, gives none.
@@ -126,7 +126,7 @@ fn matches_come_in_the_right_operands_order() {
     s.rollback().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5]; [DESIGN] RULES.md D580: a LEFT or
+/// Verifies: [ISO/IEC 9075:1992 §7.5]; [DESIGN] RULES.md D580. A LEFT or
 /// RIGHT outer join on a band keeps each preserved row that matches none
 /// with nulls, a row of a null value among them, as the nested loop
 /// does; a FULL one stays as it is.
@@ -146,7 +146,7 @@ fn outer_joins_keep_their_unmatched_rows() {
     assert!(!physical(&s, full).contains("RangeJoin"));
 }
 
-/// Verifies: [DESIGN] RULES.md D580, D303: a band among the joins of
+/// Verifies: [DESIGN] RULES.md D580, D303. A band among the joins of
 /// three tables is a range join where the enumeration finds it cheapest,
 /// and the rows are those of the greedy order and of the nested loop.
 #[test]
@@ -163,8 +163,8 @@ fn enumeration_costs_range_joins() {
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b]; [ISO/IEC 9075:1992 §7.5]; [DESIGN]
-/// RULES.md D580, D15, D38: a condition that can raise reading both
-/// tables keeps the nested loop, which raises as before; a right operand
+/// RULES.md D580, D15, D38. A condition that can raise reading both
+/// tables keeps the nested loop, which raises its error; a right operand
 /// past the work area is searched a part at a time, the left read again
 /// for each, giving the nested loop's rows, of a LEFT join its unmatched
 /// rows once; and the rows of an ORDER BY over a range join come in its

@@ -104,6 +104,24 @@ fn a_builder_keeps_its_bounds() {
     assert_eq!(Builder::document().end_element().unwrap_err().sqlcode(), -900_i32);
 }
 
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR9] [DESIGN] RULES.md
+/// D106: `MAX_TEXT` counts each name's prefix, namespace URI and local
+/// name, an element's and an annotation's alike. That is a regression
+/// test, for an element's name was counted without its URI and an
+/// annotation's without its prefix.
+#[test]
+fn every_part_of_a_name_counts_toward_max_text() {
+    let long = "u".repeat(MAX_TEXT);
+    let mut named = Builder::document();
+    let start = ElementStart { name: QName { prefix: None, uri: Some(long.as_str().into()), local: "a".into() }, ..element("a", &[]) };
+    assert_eq!(named.start_element(start).unwrap_err().sqlcode(), -900_i32);
+    let mut annotated = Builder::parentless();
+    annotated.start_element(element("a", &[])).unwrap();
+    let name = QName { prefix: Some(long.as_str().into()), uri: None, local: "t".into() };
+    let annotation = Annotation { name, typing: Typing::Mixed };
+    assert_eq!(annotated.annotate(NodeId::ROOT, &annotation, (false, false, false)).unwrap_err().sqlcode(), -900_i32);
+}
+
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR9] [XQueryDM §5.5,
 /// §5.6] an attribute keeps whether it is an ID or an IDREF; a node a
 /// tree does not have has no kind, name, content or flags.
@@ -158,9 +176,10 @@ fn element_start(name: &str) -> ElementStart {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [XQueryDM §3.3.1.2,
-/// §5.15, §6.2.4] the typed value of an annotated element: of a list type
-/// an atomic value of its item type for each item; of empty content, and
-/// of a nilled element, none; of mixed content its string value, untyped.
+/// §5.15, §6.2.4] the typed value of an annotated element. Of a list type
+/// it is an atomic value of its item type for each item. Of empty content,
+/// and of a nilled element, it is none. Of mixed content it is its string
+/// value, untyped.
 #[test]
 fn typed_values_by_annotation() {
     let mut plain = Builder::parentless();
@@ -186,4 +205,20 @@ fn typed_values_by_annotation() {
     let mixed = annotated(&Annotation::any_type(), false);
     assert_eq!(mixed.iter().map(|a| (a.kind, &*a.lexical)).collect::<Vec<_>>(), [(crate::xml::AtomicType::UntypedAtomic, " 1 20 ")]);
     assert!(plain.finish().unwrap().annotation(NodeId::ROOT).is_none());
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [XQueryDM §3.3.1.2]
+/// [Schema2 §2.5.1.2] a list's items are split at XML white space alone,
+/// so a form feed, which XML 1.1 text may hold, is within an item. That
+/// is a regression test, for the items were split at ASCII white space.
+#[test]
+fn list_items_split_at_xml_white_space() {
+    let mut b = Builder::parentless();
+    b.start_element(element_start("e")).unwrap();
+    b.text("a\u{C}b\tc").unwrap();
+    let strings = Annotation { name: QName::local("words"), typing: Typing::List(crate::xml::AtomicType::String.into()) };
+    b.annotate(NodeId::ROOT, &strings, (false, false, false)).unwrap();
+    b.end_element().unwrap();
+    let items = b.finish().unwrap().typed_value(NodeId::ROOT).unwrap();
+    assert_eq!(items.iter().map(|a| &*a.lexical).collect::<Vec<_>>(), ["a\u{C}b", "c"]);
 }

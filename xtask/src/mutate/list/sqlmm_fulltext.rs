@@ -1,7 +1,7 @@
-//! Mutations of SQL/MM Full-Text: the pattern's operators, proximity,
-//! masks, stemming and expansions, the rankings and their bounds, the
-//! errors of a pattern, the index lookup of CONTAINS and the tokenizing
-//! methods (RULES.md R-TEST-9, D87).
+//! Mutations of SQL/MM Full-Text cover the pattern's operators,
+//! proximity, masks, stemming and expansions, the rankings and their
+//! bounds, the errors of a pattern, the index lookup of CONTAINS and
+//! the tokenizing methods (RULES.md R-TEST-9, D87).
 
 use super::{Mutation, Package};
 

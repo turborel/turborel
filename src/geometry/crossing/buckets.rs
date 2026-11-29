@@ -1,21 +1,21 @@
 //! Whether any edge of one set of chains meets any edge of another, by
 //! buckets of a dyadic grid (RULES.md D85). Only the two envelopes' overlap
 //! can hold a meeting point, so the grid covers it alone. The first set's
-//! edges are filed under every cell they may touch; each edge of the
-//! second set is tested only against the edges filed under the cells it
-//! may touch. Both covers are supersets of the cells an edge touches
-//! (`grid.rs`), and two closed segments that meet share a point, so they
-//! share a cell: no meeting pair is skipped, and every test is the exact
-//! segment test the nested loops use. Where the grid cannot be exact the
-//! caller keeps its nested loops.
+//! edges are filed under every cell they may touch. Each edge of the second
+//! set is tested only against the edges filed under the cells it may touch.
+//! Both covers are supersets of the cells an edge touches (`grid.rs`). Two
+//! closed segments that meet share a point, so they share a cell. No
+//! meeting pair is skipped, and every test is the exact segment test the
+//! nested loops use. Where the grid cannot be exact the caller keeps its
+//! nested loops.
 
 use super::segments_intersect;
 use crate::geometry::grid::Grid;
 use crate::geometry::shape::Point;
 use crate::spatial::Bounds;
 
-/// Grid cells per filed edge: enough to separate edges, few enough that
-/// filing them costs less than the pairs it saves.
+/// Grid cells per filed edge. They are enough to separate edges and few
+/// enough that filing them costs less than the pairs it saves.
 const CELLS_PER_EDGE: u32 = 2;
 
 /// Whether an edge of `left` meets an edge of `right`, or none if the
@@ -82,8 +82,8 @@ impl Filed {
     }
 }
 
-/// The first set's edges filed by cell: each cell's edges contiguous, in
-/// the order of the cells, row by row.
+/// The first set's edges filed by cell. Each cell's edges are contiguous,
+/// in the order of the cells, row by row.
 struct Buckets {
     starts: Vec<usize>,
     edges: Vec<(Point, Point)>,
@@ -144,8 +144,8 @@ fn file(grid: &Grid, chains: &[&[Point]], overlap: Bounds, mut put: impl FnMut(u
     Some(())
 }
 
-/// A region with area covering the overlap: the overlap itself, or, where
-/// chains touch along a horizontal or vertical line, a square on it.
+/// A region with area covering the overlap. It is the overlap itself, or a
+/// square on it where chains touch along a horizontal or vertical line.
 fn region(overlap: Bounds) -> Option<Bounds> {
     let ([x0, y0], [x1, y1]) = (overlap.lower(), overlap.upper());
     let (width, height) = (x1 - x0, y1 - y0);

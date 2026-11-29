@@ -8,23 +8,23 @@
 //! each of its groups. A left row then matches one group at most, the
 //! join holds a row a distinct key in place of every right row, and the
 //! grouping above reads a row a left row. That grouping merges what the
-//! groups below computed: MAX the greatest and MIN the least of theirs,
-//! and COUNT their sum, which is 0 of a left row no group matched, as the
-//! count of that row's null was.
+//! groups below computed. MAX takes the greatest and MIN the least of
+//! theirs, and COUNT their sum, which is 0 of a left row no group matched,
+//! as the count of that row's null is.
 //!
 //! The functions are COUNT, MAX and MIN of a column declared to hold no
 //! null, of a table's rows as they are or filtered by a condition that
 //! cannot raise. So the grouping below warns of no null, and the one
 //! above of the null of a left row no group matched, as the function
-//! warned of it before [ISO/IEC 9075-2:2023 §10.9 GR4b], and nothing is
-//! evaluated of a row it was not before that could raise (RULES.md D15).
+//! warns of it unrewritten [ISO/IEC 9075-2:2023 §10.9 GR4b]. Nothing that
+//! could raise is evaluated of a row it was not before (RULES.md D15).
 //! MAX and MIN are taken of exact numbers alone, whose values alike in
 //! one column are one value, so which of them a group keeps shows
 //! nowhere.
 //!
 //! \[DESIGN\] (RULES.md D1117) Of a grouping by columns holding a unique
 //! key of the left operand's table, NOT NULL and of no collation, of a
-//! join equating exact numbers, each group takes one joined row: no two
+//! join equating exact numbers, each group takes one joined row. No two
 //! left rows are alike in the key, and a left row matches one group of
 //! the right operand at most. The grouping above is then a projection of
 //! each joined row, each set function's value the one the group below
@@ -56,9 +56,9 @@ pub const GROUP_BEFORE_OUTER_JOIN: &str = "group_before_outer_join";
 /// module says.
 pub struct GroupBeforeOuterJoin;
 
-/// What the rule reads of a plan it applies to: the join's operands, the
-/// equalities of its condition as a left column and a right one, and the
-/// right operand's columns among them, each once.
+/// What the rule reads of a plan it applies to. It holds the join's
+/// operands, the equalities of its condition as a left column and a right
+/// one, and the right operand's columns among them, each once.
 struct Shape<'a> {
     left: &'a LogicalPlan,
     right: &'a LogicalPlan,
@@ -135,8 +135,8 @@ fn shape_of<'a>(cond: &Cond, left: &'a LogicalPlan, right: &'a LogicalPlan) -> O
     (!pairs.is_empty()).then_some(Shape { left, right, pairs, keys })
 }
 
-/// Which standard set function `a` is, if the rule takes it: one neither
-/// DISTINCT nor filtered, of a column alone.
+/// Which standard set function `a` is, and its column, if the rule takes
+/// it. The rule takes one neither DISTINCT nor filtered, of a column alone.
 fn taken(a: &AggCall, ctx: &RuleContext<'_>) -> Option<(Standard, usize)> {
     let Some(Expr::Column(c)) = &a.arg else { return None };
     let plain = !a.distinct && a.filter.is_none() && a.distribution.is_none();
@@ -145,9 +145,9 @@ fn taken(a: &AggCall, ctx: &RuleContext<'_>) -> Option<(Standard, usize)> {
 }
 
 /// The set function the grouping below computes for `a`, over the right
-/// operand's own columns, if the rule takes `a`: COUNT, or MAX or MIN of
-/// exact numbers, of a column of the right operand's table declared to
-/// hold no null.
+/// operand's own columns, if the rule takes `a`. It takes COUNT, or MAX or
+/// MIN of exact numbers, of a column of the right operand's table declared
+/// to hold no null.
 fn below_of(a: &AggCall, shape: &Shape<'_>, ctx: &RuleContext<'_>) -> Option<AggCall> {
     let (standard, column) = taken(a, ctx)?;
     let own = column.checked_sub(shape.left.width())?;
@@ -165,8 +165,8 @@ fn below_of(a: &AggCall, shape: &Shape<'_>, ctx: &RuleContext<'_>) -> Option<Agg
 }
 
 /// The set function the grouping above computes for `a` of the column
-/// `part`, what the groups below computed for it: MAX and MIN themselves,
-/// and for COUNT the sum.
+/// `part`, what the groups below computed for it. MAX and MIN take
+/// themselves, and COUNT the sum.
 fn above_of(a: &AggCall, part: usize, ctx: &RuleContext<'_>) -> Option<AggCall> {
     let (standard, _) = taken(a, ctx)?;
     let arg = Some(Expr::Column(part));
@@ -201,8 +201,8 @@ fn keyed(shape: &Shape<'_>, (groups, collations): (&[usize], &[Option<CollationR
 }
 
 /// What a set function of one row gives of the column `part`, its value
-/// as the grouping below computed it: itself, or of a left row no group
-/// matched, its null with the warning that a null was eliminated
+/// as the grouping below computed it. Of a left row no group matched it
+/// is the null with the warning that a null was eliminated
 /// [ISO/IEC 9075-2:2023 §10.9 GR4b], which the function of that row's
 /// null raised.
 fn warned(part: usize) -> Expr {
@@ -211,8 +211,8 @@ fn warned(part: usize) -> Expr {
 }
 
 /// `merged`, the grouping above, of `groups` grouping columns, each sum
-/// it computes for a COUNT of `aggs` given as that count: 0 of a group
-/// whose sum is null, no group below matched, and of COUNT's type.
+/// it computes for a COUNT of `aggs` given as that count. It is 0 of a group
+/// whose sum is null, as no group below matched, and of COUNT's type.
 fn counted(merged: LogicalPlan, groups: usize, aggs: &[AggCall], ctx: &RuleContext<'_>) -> LogicalPlan {
     let zero = || Expr::Const(Value::Exact(Decimal::new(0, 0)));
     let mut exprs: Vec<Expr> = (0..groups).map(Expr::Column).collect();
@@ -228,7 +228,7 @@ fn counted(merged: LogicalPlan, groups: usize, aggs: &[AggCall], ctx: &RuleConte
     LogicalPlan::Project { exprs, input: Box::new(merged) }
 }
 
-/// Whether grouping the right operand first pays: its rows less its
+/// Whether grouping the right operand first pays, as its rows less its
 /// distinct keys, as estimated, outnumber the left operand's rows.
 fn pays(shape: &Shape<'_>, ctx: &RuleContext<'_>) -> bool {
     let keyed = LogicalPlan::Aggregate {
@@ -242,7 +242,7 @@ fn pays(shape: &Shape<'_>, ctx: &RuleContext<'_>) -> bool {
     rows(shape.right) - rows(&keyed) > rows(shape.left)
 }
 
-// Unit tests: whether grouping first pays, by one statement's statistics
+// Unit tests of whether grouping first pays, by one statement's statistics
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -250,7 +250,7 @@ mod tests {
     use crate::physical::Seen;
     use crate::physical::seen::ungathered;
 
-    /// Verifies: [DESIGN] RULES.md D1089, D1112: whether grouping the
+    /// Verifies: [DESIGN] RULES.md D1089, D1112. Whether grouping the
     /// right operand first pays is judged by its tables' statistics as the
     /// statement first saw them, the three estimates it weighs alike. Of
     /// R's 1,000 rows of one key and L's 700, a statement that asked before

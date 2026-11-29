@@ -1,8 +1,9 @@
-//! The mutations of TRUNCATE TABLE (RULES.md R-TEST-9, D64): its rules,
-//! the new generation a persistent table's rows go with, the read checked
-//! at commit, a temporary table's restart, the statement's place among the
-//! others, and the constraints checked whole of a table whose rows a
-//! statement wrote again whole or took away at once, ALTER TABLE's too.
+//! The mutations of TRUNCATE TABLE (RULES.md R-TEST-9, D64) cover its
+//! rules, the new generation a persistent table's rows go with, the read
+//! checked at commit, a temporary table's restart, the statement's place
+//! among the others, and the constraints checked whole of a table whose
+//! rows a statement wrote again whole or took away at once, ALTER TABLE's
+//! too.
 
 use super::{Mutation, Package};
 

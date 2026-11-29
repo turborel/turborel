@@ -1,10 +1,10 @@
 //! \[EXTENSION\] VR's messages as frames, and its state as the journal
-//! keeps it: every integer little-endian, a log its length then each
-//! record's length and bytes (`turborel::bytes`), a window after the
-//! position before it (RULES.md D57, log retention), then the
+//! keeps it. Every integer is little-endian (`turborel::bytes`). A log is
+//! its length, then each record's length and bytes, then the
 //! reconfigurations marked among its records, each its position and the
-//! next epoch's members [VRR §7]. Every frame begins with its tag and the
-//! sender's epoch. The fields are [VRR §4]'s, in its order; a frame
+//! next epoch's members [VRR §7]. A log is a window after the position
+//! before it (RULES.md D57, log retention). Every frame begins with its tag
+//! and the sender's epoch. The fields are [VRR §4]'s, in its order. A frame
 //! malformed is refused (SQLCODE -919), and a state malformed is
 //! corruption (-916), never a panic.
 
@@ -20,11 +20,10 @@ use crate::{Configuration, Mark, ReplicaId};
 const FRAME: &str = "replication frame";
 /// What VR's state is called in errors.
 const STATE: &str = "replication state";
-/// \[EXTENSION\] The format of VR's state: never changed while turborel is
-/// alpha (its formats stay at 1).
+/// \[EXTENSION\] The format of VR's state, which stays at 1.
 const STATE_FORMAT: u8 = 1;
 
-/// Tags of the messages, in \[VRR\]'s order; never reused.
+/// Tags of the messages, in \[VRR\]'s order, never reused.
 const PREPARE: u8 = 1;
 const PREPARE_OK: u8 = 2;
 const COMMIT: u8 = 3;
@@ -33,9 +32,9 @@ const DO_VIEW_CHANGE: u8 = 5;
 const START_VIEW: u8 = 6;
 const GET_STATE: u8 = 7;
 const NEW_STATE: u8 = 8;
-/// \[EXTENSION\] NEEDSTATE: the state asked for is behind what the answerer
-/// retains of its log, so the asker fetches a state transfer (RULES.md
-/// D57).
+/// \[EXTENSION\] NEEDSTATE tells that the state asked for is behind what the
+/// answerer retains of its log, so the asker fetches a state transfer
+/// (RULES.md D57).
 const NEED_STATE: u8 = 9;
 const RECOVERY: u8 = 10;
 const RECOVERY_RESPONSE: u8 = 11;
@@ -44,9 +43,9 @@ const EPOCH_STARTED: u8 = 12;
 /// The reconfigurations marked in a log, by position.
 pub(crate) type Marks = BTreeMap<u64, Mark>;
 
-/// ⟨PREPARE v, m, n, k⟩ [VRR §4.1 step 3]: `record` is m, `op` n;
-/// \[EXTENSION\] `mark`, the epoch the record begins and its members if
-/// the record is a reconfiguration [VRR §7].
+/// ⟨PREPARE v, m, n, k⟩ [VRR §4.1 step 3], where `record` is m and `op` is
+/// n. \[EXTENSION\] `mark` is the epoch the record begins and its members,
+/// if the record is a reconfiguration [VRR §7].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Prepare {
     pub(crate) view: u64,
@@ -66,8 +65,8 @@ pub(crate) struct PrepareOk {
     pub(crate) beat: u64,
 }
 
-/// ⟨COMMIT v, k⟩ [VRR §4.1 step 6]. \[DESIGN\] With its beat: the tick
-/// of its primary it was sent at, which a backup's PREPAREOK echoes, so
+/// ⟨COMMIT v, k⟩ [VRR §4.1 step 6]. \[DESIGN\] It carries its beat, the
+/// tick of its primary it was sent at, which a backup's PREPAREOK echoes, so
 /// the primary knows a quorum followed its view then (RULES.md D1417).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Commit {
@@ -84,9 +83,9 @@ pub(crate) struct StartViewChange {
     pub(crate) replica: ReplicaId,
 }
 
-/// ⟨DOVIEWCHANGE v, l, v′, n, k, i⟩ [VRR §4.2 step 2]: `normal_view` is
-/// v′; \[EXTENSION\] `log` the sender's window, after `after` (RULES.md
-/// D57, log retention), `marks` its reconfigurations.
+/// ⟨DOVIEWCHANGE v, l, v′, n, k, i⟩ [VRR §4.2 step 2], where `normal_view`
+/// is v′. \[EXTENSION\] `log` is the sender's window, after `after` (RULES.md
+/// D57, log retention), and `marks` its reconfigurations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DoViewChange {
     pub(crate) view: u64,
@@ -99,7 +98,7 @@ pub(crate) struct DoViewChange {
     pub(crate) replica: ReplicaId,
 }
 
-/// ⟨STARTVIEW v, l, n, k⟩ [VRR §4.2 step 3]; \[EXTENSION\] `log` the
+/// ⟨STARTVIEW v, l, n, k⟩ [VRR §4.2 step 3]. \[EXTENSION\] `log` is the
 /// primary's window, after `after`, `marks` its reconfigurations, and
 /// `configuration` the epoch's members, for a replica behind the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,12 +114,12 @@ pub(crate) struct StartView {
     pub(crate) began: u64,
 }
 
-/// \[EXTENSION\] ⟨NEEDSTATE v, n′⟩: the answer to a GETSTATE for the
-/// position n′, before what the answerer retains, so the asker fetches a
-/// state transfer of its database first (RULES.md D57); `configuration`
-/// the answerer's epoch's members and `began` the position of the mark
-/// it began at, which an asker of an earlier epoch adopts before it
-/// fetches [VRR §7].
+/// \[EXTENSION\] ⟨NEEDSTATE v, n′⟩, the answer to a GETSTATE for the
+/// position n′, before what the answerer retains. So the asker fetches a
+/// state transfer of its database first (RULES.md D57). `configuration` is
+/// the answerer's epoch's members and `began` the position of the mark it
+/// began at, which an asker of an earlier epoch adopts before it fetches
+/// [VRR §7].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NeedState {
     pub(crate) view: u64,
@@ -132,7 +131,7 @@ pub(crate) struct NeedState {
     pub(crate) began: u64,
 }
 
-/// ⟨GETSTATE v, n′, i⟩ [VRR §5.2]: `op` is n′.
+/// ⟨GETSTATE v, n′, i⟩ [VRR §5.2], where `op` is n′.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GetState {
     pub(crate) view: u64,
@@ -140,8 +139,8 @@ pub(crate) struct GetState {
     pub(crate) replica: ReplicaId,
 }
 
-/// ⟨NEWSTATE v, l, n, k⟩ [VRR §5.2]; \[EXTENSION\] with `after`, the n′
-/// of the GETSTATE it answers, after which `log` begins, `marks` its
+/// ⟨NEWSTATE v, l, n, k⟩ [VRR §5.2]. \[EXTENSION\] It carries `after`, the
+/// n′ of the GETSTATE it answers, after which `log` begins, `marks` its
 /// reconfigurations, and `configuration` the epoch's members.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NewState {
@@ -158,16 +157,16 @@ pub(crate) struct NewState {
     pub(crate) began: u64,
 }
 
-/// ⟨RECOVERY i, x⟩ [VRR §4.3]: `nonce` is x.
+/// ⟨RECOVERY i, x⟩ [VRR §4.3], where `nonce` is x.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Recovery {
     pub(crate) replica: ReplicaId,
     pub(crate) nonce: u64,
 }
 
-/// A primary's log as a RECOVERYRESPONSE carries it: l, n and k of
-/// [VRR §4.3]; \[EXTENSION\] `log` its window, after `after`, `marks` its
-/// reconfigurations.
+/// A primary's log as a RECOVERYRESPONSE carries it, the l, n and k of
+/// [VRR §4.3]. \[EXTENSION\] `log` is its window, after `after`, and `marks`
+/// its reconfigurations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PrimaryLog {
     pub(crate) after: u64,
@@ -177,8 +176,8 @@ pub(crate) struct PrimaryLog {
     pub(crate) commit: u64,
 }
 
-/// ⟨RECOVERYRESPONSE v, x, l, n, k, j⟩ [VRR §4.3]: `log` is l, n and k,
-/// which a primary alone gives; \[EXTENSION\] `configuration` the
+/// ⟨RECOVERYRESPONSE v, x, l, n, k, j⟩ [VRR §4.3], where `log` is l, n and
+/// k, which a primary alone gives. \[EXTENSION\] `configuration` is the
 /// answerer's epoch's members, which the recovering replica adopts with
 /// the epoch (RULES.md D57).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,12 +193,13 @@ pub(crate) struct RecoveryResponse {
     pub(crate) log: Option<PrimaryLog>,
 }
 
-/// ⟨EPOCHSTARTED e, i⟩ [VRR §7]: replica `replica` is in the epoch the
-/// frame names, told to the replicas of the old epoch that are no members
-/// of it, and to a replica behind the epoch; `configuration` the epoch's
-/// members, by which one behind reaches the sender, new to it.
-/// \[EXTENSION\] `commit` the sender's commit-number: past the mark the
-/// epoch began at, a quorum of the epoch's members took a record of it.
+/// ⟨EPOCHSTARTED e, i⟩ [VRR §7]. Replica `replica` is in the epoch the
+/// frame names. It is told to the replicas of the old epoch that are no
+/// members of it, and to a replica behind the epoch. `configuration` is the
+/// epoch's members, by which one behind reaches the sender, new to it.
+/// \[EXTENSION\] `commit` is the sender's commit-number. Past the mark the
+/// epoch began at, it shows a quorum of the epoch's members took a record
+/// of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct EpochStarted {
     pub(crate) replica: ReplicaId,
@@ -313,7 +313,7 @@ impl Message {
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 if the frame is malformed: of no tag, ending too soon,
+    /// SQLCODE -919 if the frame is malformed, of no tag, ending too soon,
     /// followed by more bytes, or with an op-number that is not its log's
     /// last position.
     pub(crate) fn decode(frame: &[u8]) -> Result<(u64, Message)> {
@@ -396,7 +396,7 @@ fn recovery_response(r: &mut Reader<'_>) -> Result<Message> {
     Ok(Message::RecoveryResponse(RecoveryResponse { view, nonce, replica, configuration, highest, began, log }))
 }
 
-/// A flag: 0 or 1.
+/// A flag, 0 or 1.
 fn flag(r: &mut Reader<'_>) -> Result<bool> {
     match r.u8()? {
         0 => Ok(false),
@@ -405,8 +405,7 @@ fn flag(r: &mut Reader<'_>) -> Result<bool> {
     }
 }
 
-/// A configuration, or none: a flag, then the configuration if the flag
-/// is set.
+/// A mark, or none, as a flag, then the mark if the flag is set.
 fn put_optional(out: &mut Vec<u8>, mark: Option<&Mark>) {
     out.put_u8(u8::from(mark.is_some()));
     if let Some(mark) = mark {
@@ -428,15 +427,16 @@ fn put_u64s(out: &mut Vec<u8>, tag: u8, epoch: u64, values: &[u64]) {
     }
 }
 
-/// A DOVIEWCHANGE: the tag, the epoch, its numbers, the replica, its log.
+/// A DOVIEWCHANGE, as the tag, the epoch, its numbers, the replica and its
+/// log.
 fn put_do_view_change(out: &mut Vec<u8>, epoch: u64, m: &DoViewChange) {
     put_u64s(out, DO_VIEW_CHANGE, epoch, &[m.view, m.after, m.normal_view, m.op, m.commit]);
     out.put_u32(m.replica.0);
     put_log(out, &m.log, &m.marks);
 }
 
-/// A log: its length, then each record; then its marks, how many, then
-/// each position, the epoch it begins and its configuration.
+/// A log, as its length, then each record, then how many marks, then each
+/// mark's position, the epoch it begins and its configuration.
 fn put_log(out: &mut Vec<u8>, log: &[Vec<u8>], marks: &Marks) {
     out.put_u64(u64::try_from(log.len()).unwrap_or(u64::MAX));
     for record in log {
@@ -474,14 +474,16 @@ fn log_through(r: &mut Reader<'_>, after: u64, op: u64) -> Result<(Vec<Vec<u8>>,
     Ok((log, marks))
 }
 
-/// \[EXTENSION\] What VR keeps durable of its own, beside the records: its
-/// epoch and the epoch's members [VRR §7], its view-number, the latest
-/// view in which its status was normal (v′), and the commit-number it
-/// knew, a lower bound of the one it knows made again (\[DESIGN\] a
-/// departure: [VRR] keeps none, and a replica made again knows committed
-/// only what its log let go; so made again, it delivers what it knew
-/// committed, and takes the log of a replica in a later epoch, whose
-/// mark it holds, as committed through the mark).
+/// \[EXTENSION\] What VR keeps durable of its own, beside the records. It
+/// holds its epoch and the epoch's members [VRR §7], its view-number, the
+/// latest view in which its status was normal (v′), and the commit-number
+/// it knew, a lower bound of the one it knows made again.
+///
+/// \[DESIGN\] The commit-number is a departure. \[VRR\] keeps none, and a
+/// replica made again would know committed only what its log let go. So
+/// made again, it delivers what it knew committed, and takes the log of a
+/// replica in a later epoch, whose mark it holds, as committed through the
+/// mark.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct ViewState {
     /// The epoch.
@@ -496,11 +498,11 @@ pub(crate) struct ViewState {
     pub(crate) view: u64,
     /// The latest view in which its status was normal.
     pub(crate) normal_view: u64,
-    /// The commit-number as the state was written: the records through
-    /// it, written before, are committed, and never cut.
+    /// The commit-number as the state was written. The records through it,
+    /// written before, are committed, and never cut.
     pub(crate) commit: u64,
-    /// Whether the replica was removed from the group: it serves nothing
-    /// from then on, made again or not.
+    /// Whether the replica was removed from the group. If so it serves
+    /// nothing from then on, made again or not.
     pub(crate) removed: bool,
 }
 

@@ -1,14 +1,14 @@
-//! \[DESIGN\] Predicates over vectors, each giving truth values a bit a
-//! row, Unknown null (RULES.md D362). A comparison [X3.135-1986 §5.11] of
-//! exact numbers compares their integers at the greater scale, as
-//! `Decimal::cmp_value` does [GR4]; of approximate numbers by
-//! `f64::partial_cmp`, NaN unknown, as `value::compare` does; of
-//! character strings as `compare_strings` pads them; of datetimes of one
-//! type by their instants, of two unknown [ISO/IEC 9075:1992 §8.2 GR5];
-//! of truth values False below True; and of anything else each row's
-//! values as a row's evaluation compares them (`compared_read`). A null
-//! makes a comparison unknown [GR2]. IS DISTINCT FROM, LIKE of a constant
-//! pattern and IN a list apply their rows' rules to each row's values.
+//! \[DESIGN\] Predicates over vectors, each giving truth values a bit a row,
+//! Unknown null (RULES.md D362). A comparison [X3.135-1986 §5.11] of exact
+//! numbers compares their integers at the greater scale, as
+//! `Decimal::cmp_value` does [GR4]. One of approximate numbers compares by
+//! `f64::partial_cmp`, NaN unknown, as `value::compare` does. Character strings
+//! compare as `compare_strings` pads them. Datetimes of one type compare by
+//! their instants, and of two types are unknown [ISO/IEC 9075:1992 §8.2 GR5].
+//! Truth values put False below True. Anything else compares each row's values
+//! as a row's evaluation compares them (`compared_read`). A null makes a
+//! comparison unknown [GR2]. IS DISTINCT FROM, LIKE of a constant pattern and
+//! IN a list apply their rows' rules to each row's values.
 
 use std::cmp::Ordering;
 
@@ -25,7 +25,7 @@ use crate::value::comparison::compare_strings;
 use crate::value::{CompOp, LikePattern, Value, distinct as value_distinct, pow10};
 
 /// Truth values of `count` rows, of which `nulls` are unknown, and each
-/// other's as `f` judges it: true, false, or none for unknown.
+/// other's as `f` judges it, true, false, or none for unknown.
 fn judged(count: usize, nulls: Option<Mask>, f: impl Fn(usize) -> Option<bool>) -> Bools {
     let words = count.div_ceil(WORD_BITS);
     let (mut bits, mut unknown) = (Vec::with_capacity(words), Vec::with_capacity(words));
@@ -61,7 +61,7 @@ fn nulls_of<'v>(v: &'v Vector<'_>) -> Option<&'v Mask> {
     }
 }
 
-/// "`x op y`" of each of `count` rows: none if a row's would raise.
+/// "`x op y`" of each of `count` rows, or none if a row's would raise.
 pub(super) fn compared(op: CompOp, x: &Vector<'_>, y: &Vector<'_>, count: usize) -> Option<Vector<'static>> {
     if x.is_null_const() || y.is_null_const() {
         return Some(Vector::Const(Value::Null));
@@ -98,7 +98,7 @@ fn decided(t: Truth) -> Option<bool> {
 }
 
 /// [X3.135-1986 §5.11 GR4] "`x op y`" of exact numbers as integers, at
-/// the greater scale in 128 bits: none if a scale's power does not fit.
+/// the greater scale in 128 bits, or none if a scale's power does not fit.
 fn exact_compared(op: CompOp, (x, y): (&Exact<'_>, &Exact<'_>), count: usize, nulls: Option<Mask>) -> Option<Bools> {
     let (sx, sy) = (scale_of(x), scale_of(y));
     let scale = sx.max(sy);
@@ -121,7 +121,7 @@ fn scale_of(e: &Exact<'_>) -> u32 {
 }
 
 /// "`x op y`" of approximate numbers, character strings, datetimes or
-/// truth values, each a column of its kind or a constant: none of any
+/// truth values, each a column of its kind or a constant, or none of any
 /// other operands.
 fn typed(op: CompOp, (x, y): (&Vector<'_>, &Vector<'_>), count: usize, nulls: Option<Mask>) -> Option<Bools> {
     let holds = |ord: Option<Ordering>| ord.map(|o| op.holds(o));
@@ -172,7 +172,7 @@ fn instant(utc: &[i64], n: usize) -> i64 {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.15 GR1] Whether each row's `x` and `y` are
-/// distinct, never unknown: none if a row's would raise.
+/// distinct, never unknown, or none if a row's would raise.
 pub(super) fn distinct(x: &Vector<'_>, y: &Vector<'_>, count: usize) -> Option<Vector<'static>> {
     let (a, b) = (x.seq(), y.seq());
     let made = (0..count).map(|n| value_distinct(a.get(n), b.get(n)).ok()).collect::<Option<Vec<bool>>>()?;
@@ -180,7 +180,7 @@ pub(super) fn distinct(x: &Vector<'_>, y: &Vector<'_>, count: usize) -> Option<V
 }
 
 /// [X3.135-1986 §5.14 GR4, GR5] Whether each row's `x` matches
-/// `pattern`, unknown of a null or of no pattern: none of a value not a
+/// `pattern`, unknown of a null or of no pattern, or none of a value not a
 /// character string, which a row's evaluation reads otherwise. A vector's
 /// text is searched at once by `kernels` for a piece between two `%`s
 /// (`value/like/arena.rs`, RULES.md D1119).
@@ -230,7 +230,7 @@ pub(super) fn liked(x: &Vector<'_>, pattern: Option<&LikePattern>, count: usize,
     Some(bools(judged(count, None, |n| made.get(n).copied().flatten())))
 }
 
-/// [X3.135-1986 §5.13 GR2] Whether each row's `x` is IN `set`: none if a
+/// [X3.135-1986 §5.13 GR2] Whether each row's `x` is IN `set`, or none if a
 /// row's would raise.
 pub(super) fn within(x: &Vector<'_>, set: &InSet, count: usize) -> Option<Vector<'static>> {
     if let Some(Column::Texts(texts)) = x.column()
@@ -244,7 +244,7 @@ pub(super) fn within(x: &Vector<'_>, set: &InSet, count: usize) -> Option<Vector
 }
 
 /// \[DESIGN\] (RULES.md D1126) Whether each of `texts` is IN `set`, a
-/// list of strings, by its text, no value made of it: a dictionary's
+/// list of strings, by its text, no value made of it, a dictionary's
 /// entries each judged once, while they are no more than the rows.
 fn texts_within(texts: &Texts, set: &InSet, count: usize) -> Bools {
     let found = |s: Option<&str>| s.and_then(|s| set.text_truth(s)).and_then(decided);
@@ -261,7 +261,7 @@ fn texts_within(texts: &Texts, set: &InSet, count: usize) -> Bools {
 /// [X3.135-1986 §5.14 GR4, GR5] Whether each row's `x` matches its
 /// `pattern`, ESCAPE its `escape` if given, as a row's evaluation matches
 /// it, the escape judged first (`like_escape`), the patterns split by
-/// `statement`: none if a row's would raise.
+/// `statement`, or none if a row's would raise.
 pub(super) fn liked_of(
     (x, pattern, escape): (&Vector<'_>, &Vector<'_>, Option<&Vector<'_>>),
     (count, statement): (usize, &dyn Subqueries),

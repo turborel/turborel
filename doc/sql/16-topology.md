@@ -5,7 +5,7 @@
 A topology describes a planar graph of nodes, edges and faces. Each edge
 runs from a start node to an end node along a curve. Faces are the areas
 the edges bound, and the universal face, face 0, is everything outside
-them. The graph stays consistent: no two nodes coincide, no edge crosses
+them. The graph stays consistent. No two nodes coincide, no edge crosses
 another or passes through a node, and each edge knows its faces and the
 next edge round each of them. The routines of SQL/MM Spatial §11 build a
 topology and edit it, keeping it so.
@@ -84,8 +84,9 @@ base tables as the schema's owner.
 | `ST_VALIDATETOPOGEO(t)` | table function | The inconsistencies of a topology, as rows (ERROR, PRIMITIVE1, PRIMITIVE2) |
 
 The procedures are called by CALL. The functions that change a topology
-may modify SQL-data, so they are called where such a function may be:
-in a row of an INSERT's VALUES, a SET clause, or a CALL's argument. The
+may modify SQL-data, so they are called where such a function may be.
+That is in a row of an INSERT's VALUES, a SET clause, or a CALL's
+argument. The
 table functions are called as `TABLE(f(args))` in a FROM clause.
 ST_GETFACEGEOMETRY is called in any value expression. The name of the
 topology given to these three is a literal or a parameter, as the views

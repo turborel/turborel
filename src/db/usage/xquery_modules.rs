@@ -1,15 +1,15 @@
-//! \[EXTENSION\] USAGE on a registered XQuery module (RULES.md D106),
-//! granted and revoked by GRANT and REVOKE USAGE ON XQUERY MODULE as
-//! USAGE on a registered XML Schema is (`usage/xml_schemas.rs`), as
-//! ISO/IEC 9075-2:2023 grants and revokes it on a sequence generator
-//! [§12.2, §12.3, §12.7].
+//! \[EXTENSION\] USAGE on a registered XQuery module (RULES.md D106). It is
+//! granted and revoked by GRANT and REVOKE USAGE ON XQUERY MODULE, as USAGE
+//! on a registered XML Schema is (`usage/xml_schemas.rs`), and as ISO/IEC
+//! 9075-2:2023 grants and revokes it on a sequence generator [§12.2, §12.3,
+//! §12.7].
 //!
 //! Its schema's owner holds it with grant option. A revoke takes away the
-//! grants it names, or their grant option, and with them each grant left
-//! with no grantor holding it grantably, abandoned [§12.7 GR9]; and of
+//! grants it names, or their grant option. With them goes each grant left
+//! with no grantor holding it grantably, which is abandoned [§12.7 GR9]. In
 //! each schema whose owner it leaves without USAGE, what imported the
-//! module, abandoned as a view is \[GR12a\] and dropped as DROP XQUERY
-//! MODULE with CASCADE drops it: with RESTRICT, abandoning any is refused.
+//! module is abandoned as a view is \[GR12a\], and dropped as DROP XQUERY
+//! MODULE with CASCADE drops it. With RESTRICT, abandoning any is refused.
 
 use std::sync::Arc;
 
@@ -36,8 +36,9 @@ impl State {
     }
 
     /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §12.2] GRANT USAGE ON XQUERY
-    /// MODULE `p` by `auth`, its names in schema `schema`: granted if
-    /// `auth` holds it grantably, else a warning \[GR9\].
+    /// MODULE `p` by `auth`, its names in schema `schema`. It is granted if
+    /// `auth` holds it grantably, else the statement raises a warning
+    /// \[GR9\].
     ///
     /// # Errors
     ///
@@ -64,25 +65,26 @@ impl State {
     }
 
     /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §12.7] REVOKE USAGE ON XQUERY
-    /// MODULE `r` by `auth`, its names in schema `schema`: the grants
-    /// `auth` made those it names, or their grant option alone, gone, and
-    /// with CASCADE the grants they abandon \[GR9\]; and, of each schema
-    /// whose owner it leaves without USAGE, what imported the module,
-    /// abandoned \[GR12a\] (`State::xquery_module_dependents`) and dropped. A
-    /// warning if `auth` granted it to one it names not \[GR12ai\].
+    /// MODULE `r` by `auth`, its names in schema `schema`. The grants `auth`
+    /// made those it names go, or only their grant option, and with CASCADE
+    /// the grants they abandon \[GR9\]. In each schema whose owner it leaves
+    /// without USAGE, what imported the module is abandoned \[GR12a\]
+    /// (`State::xquery_module_dependents`) and dropped. The statement raises
+    /// a warning if a grantee it names holds no grant of it from `auth`
+    /// \[GR12ai\].
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if it revokes other than USAGE [§12.3 SR4a], or there
     /// is no such registered XQuery module; with RESTRICT, -103 and SQLSTATE
     /// 2B000 if anything is abandoned, and with CASCADE if a generated
-    /// column's query imports it \[GR12q\]; the drops' of what is
-    /// abandoned.
+    /// column's query imports it \[GR12q\]; any error of the drops of what
+    /// is abandoned.
     pub(in crate::db) fn revoke_xquery_module_usage(&mut self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Defined> {
         usage_alone(r.actions.as_deref())?;
         let qn = qualify(&r.table, schema);
         let (mut desc, owner) = self.xquery_module_named(&qn)?;
-        let (lost, not_revoked) = usage_revoked(&*self.catalog, (&mut desc.usage, &owner), auth, r);
+        let (lost, not_revoked) = usage_revoked(&*self.catalog, (&mut desc.usage, (&owner, true)), auth, r);
         let held = &*self.catalog;
         let loses = |s: &str| !desc.usage_of(sole(held, owner_of(held, s)), &owner).0;
         let (abandoned, typed) = self.xquery_module_dependents(std::slice::from_ref(&qn), &loses);

@@ -1,20 +1,20 @@
 //! \[EXTENSION\] Huffman codes for the deflater (RFC 1951 §3.2.2, §3.2.7,
-//! RULES.md D193): code lengths limited to a longest code by
-//! package-merge, which gives the optimal lengths under the limit; the
-//! canonical codes of those lengths; and the run-length coding of a
-//! dynamic block's code lengths.
+//! RULES.md D193). Code lengths are limited to a longest code by
+//! package-merge, which gives the optimal lengths under the limit. The
+//! module makes the canonical codes of those lengths, and the run-length
+//! coding of a dynamic block's code lengths.
 
 use super::super::tables::{MAX_BITS, REPEAT_PREVIOUS, REPEAT_ZERO, REPEAT_ZERO_LONG};
 
-/// An item of package-merge: its weight and the symbols it holds, each
+/// An item of package-merge, its weight and the symbols it holds, each
 /// once for each package it is in.
 type Item = (u64, Vec<u16>);
 
-/// The fewest symbols a code is given: a code of one symbol is complete
+/// The fewest symbols a code is given. A code of one symbol is complete
 /// only for some readers, so a second is added.
 const FEWEST_SYMBOLS: usize = 2;
 
-/// The code lengths of `freqs`, none above `limit`: 0 for a symbol of no
+/// The code lengths of `freqs`, none above `limit`, 0 for a symbol of no
 /// frequency. At least two symbols get a code, so the code is complete.
 pub(crate) fn lengths(freqs: &[u32], limit: usize) -> Vec<u8> {
     package_merge(&pad(freqs.to_vec()), limit)
@@ -40,7 +40,7 @@ fn pad(mut weights: Vec<u32>) -> Vec<u32> {
     weights
 }
 
-/// Package-merge: the lengths minimising the sum of weight times length,
+/// Package-merge, the lengths minimising the sum of weight times length,
 /// none above `limit`, of the weights over 0.
 fn package_merge(weights: &[u32], limit: usize) -> Vec<u8> {
     let mut leaves: Vec<Item> =
@@ -64,8 +64,8 @@ fn package_merge(weights: &[u32], limit: usize) -> Vec<u8> {
     lengths
 }
 
-/// `leaves` and `packages`, each sorted by weight, merged; a leaf before a
-/// package of the same weight.
+/// `leaves` and `packages`, each sorted by weight, merged. A leaf goes
+/// before a package of the same weight.
 fn merge(leaves: &[Item], packages: Vec<Item>) -> Vec<Item> {
     let mut out = Vec::with_capacity(leaves.len().saturating_add(packages.len()));
     let mut leaves = leaves.iter().peekable();
@@ -144,7 +144,8 @@ pub(crate) fn runs(lengths: &[u8]) -> Vec<Run> {
     out
 }
 
-/// A run of `same` zero lengths, or its first part; the lengths it says.
+/// A run of `same` zero lengths, or its first part. It returns the lengths
+/// it says.
 fn zeros(same: usize, out: &mut Vec<Run>) -> usize {
     if same >= ZERO_LONG_RUN.0 {
         let n = same.min(ZERO_LONG_RUN.1);
@@ -159,8 +160,8 @@ fn zeros(same: usize, out: &mut Vec<Run>) -> usize {
     1
 }
 
-/// A run of `same` nonzero `length`s, or its first part: the length once,
-/// then 16 for up to six more.
+/// A run of `same` nonzero `length`s, or its first part. That is the
+/// length once, then 16 for up to six more.
 fn repeats(length: u8, same: usize, out: &mut Vec<Run>) -> usize {
     out.push((u16::from(length), 0, 0));
     let more = same.saturating_sub(1);
@@ -172,7 +173,7 @@ fn repeats(length: u8, same: usize, out: &mut Vec<Run>) -> usize {
     n.saturating_add(1)
 }
 
-/// A run's extra bits: its count less the least its symbol says.
+/// A run's extra bits, its count less the least its symbol says.
 fn extra(n: usize, least: usize) -> u16 {
     u16::try_from(n.saturating_sub(least)).unwrap_or(0)
 }

@@ -1,14 +1,14 @@
 //! \[DESIGN\] An inner hash join of streams, and a LEFT outer join on keys
 //! whose condition beyond them cannot raise an error and whose operands
-//! have no condition of their own (RULES.md D31): the right operand read
-//! first and held as vectors within the work area (`held.rs`); each of the
+//! have no condition of their own (RULES.md D31). The right operand is read
+//! first and held as vectors within the work area (`held.rs`). Each of the
 //! left operand's batches probes it, the condition judged of each pair of
 //! equal keys, of a row of the pair's values, and the right's columns of
 //! the pairs gathered of its vectors. Of a LEFT join, a left row no right
 //! row matches is joined with nulls [ISO/IEC 9075:1992 §7.5 GR4, GR5b].
 //! Past the work area the right operand is built as the row path builds it
-//! (`exec/join.rs`): of a LEFT join, it moves to a table of the spill
-//! area, so every left row probes it in the left's order; of an inner one,
+//! (`exec/join.rs`). Of a LEFT join it moves to a table of the spill
+//! area, so every left row probes it in the left's order. Of an inner one
 //! it is partitioned (`parted.rs`).
 
 use std::sync::Arc;
@@ -36,18 +36,18 @@ pub(super) enum Kind {
     /// The pairs that match.
     Inner,
     /// Those for which the condition, if any, is true, its operands of
-    /// the widths given; and each left row none matches, with nulls.
+    /// the widths given, and each left row none matches, with nulls.
     Left(Option<Cond>, (usize, usize)),
 }
 
 /// The batches of a hash join of `left` and `right` on `keys`, as `kind`
 /// says, the left's columns `deferred` leaves unread given late while the
-/// right is held (RULES.md D361), gathered through the join as places;
-/// the right read of the rows the filters `building` keep (RULES.md D600).
+/// right is held (RULES.md D361), gathered through the join as places,
+/// and the right read of the rows the filters `building` keep (RULES.md D600).
 ///
 /// # Errors
 ///
-/// The right operand's; the spill area's; a key the left's batches lack.
+/// The right operand's, the spill area's, or a key the left's batches lack.
 pub(super) fn probed(
     (left, right, keys): (Plan, Plan, Vec<JoinKey>),
     (kind, deferred, building): (Kind, Deferred, Vec<Told>),
@@ -102,11 +102,11 @@ pub(super) fn probed(
     narrowed((left, rest, keys), (Joined { left_columns, right_columns, kind, scratch, runner: Runner::new(db, tx) }, places), work, db, tx)
 }
 
-/// The batches of an inner hash join of `left` and a right operand past
-/// the work area, `rest`, on `keys`, its pairs kept by `joined`, the keys'
-/// columns at `places` of a left batch: both operands' rows of the columns
-/// their batches hold alone, the keys at their places among them, the
-/// right built of them in `work`, or partitioned.
+/// The batches of an inner hash join of `left` and a right operand past the
+/// work area, `rest`, on `keys`, its pairs kept by `joined`, the keys' columns
+/// at `places` of a left batch. They are both operands' rows of the columns
+/// their batches hold alone, the keys at their places among them, the right
+/// built of them in `work`, or partitioned.
 ///
 /// # Errors
 ///
@@ -149,7 +149,7 @@ fn narrowed(
     }
 }
 
-/// Which pairs a hash join of streams keeps: the columns of its left
+/// Which pairs a hash join of streams keeps, by the columns of its left
 /// operand's rows its batches hold, which rows it gives, and the row a
 /// condition is judged of, of every column of the pair, with what runs its
 /// subqueries.
@@ -164,7 +164,7 @@ pub(super) struct Joined {
 
 impl Joined {
     /// What matches the pairs of a semi join or an antijoin (RULES.md
-    /// D540): their keys, and the condition `cond`, if any, of the pair of
+    /// D540), their keys and the condition `cond`, if any, of the pair of
     /// a left row of `widths.0` columns, its batches' `left_columns`, and
     /// a right row, its batches' `right_columns`.
     pub(super) fn matching(
@@ -178,7 +178,7 @@ impl Joined {
     }
 
     /// Whether left row `r` of `batch` and `right` are a pair the join
-    /// keeps: their keys equal, as `equal` says, and the condition, if
+    /// keeps, their keys equal, as `equal` says, and the condition, if
     /// any, true of them [ISO/IEC 9075:1992 §7.5 GR1c].
     pub(super) fn keeps(&mut self, (batch, r): (&Batch, usize), right: &Row, equal: bool) -> Result<bool> {
         let Kind::Left(Some(cond), (width, _)) = &self.kind else { return Ok(equal) };
@@ -202,7 +202,7 @@ impl Joined {
     }
 }
 
-/// A hash join's right operand: held as vectors, or built as the row path
+/// A hash join's right operand, held as vectors, or built as the row path
 /// builds it.
 enum Holding {
     Vectors(HeldRight),
@@ -210,7 +210,7 @@ enum Holding {
 }
 
 /// Whether `cond` is true of the pair of left row `r` of `batch`, whose
-/// vectors hold `left_columns`, and `right`: of a row of their values made
+/// vectors hold `left_columns`, and `right`, judged of a row of their values made
 /// in `scratch`, the left operand's `width` columns first.
 fn judged(
     cond: &Cond,
@@ -237,7 +237,7 @@ fn judged_of(cond: &Cond, scratch: &mut Row, (batch, r): (&Batch, usize), left_c
     Ok(eval_cond(cond, scratch, runner)? == Truth::True)
 }
 
-/// A hash join's batches: each of its left operand's probing its right,
+/// A hash join's batches, each of its left operand's probing its right,
 /// held.
 struct Probe {
     left: Batches,
@@ -247,7 +247,7 @@ struct Probe {
     /// column.
     places: Vec<JoinKey>,
     out: Out,
-    /// The left batch probing now, the places of its rows kept, and how
+    /// The left batch probing, the places of its rows kept, and how
     /// many of them probed.
     at: Option<(Batch, Vec<usize>, usize)>,
     /// The work area the right operand is built in, held while it is.
@@ -257,9 +257,9 @@ struct Probe {
 impl Probe {
     /// \[DESIGN\] (RULES.md D1154) Probes the right operand with the rows
     /// of `batch` at `rows` from the one at `from`, until a batch of pairs
-    /// is made or they end: how many of them are probed. Held as vectors,
-    /// their keys are hashed a vector at a time first, as the first is
-    /// probed; else row by row. A left batch whose keys each match
+    /// is made or they end, and returns how many of them are probed. Held as
+    /// vectors, their keys are hashed a vector at a time first, as the first
+    /// is probed, else row by row. A left batch whose keys each match
     /// thousands of rows so holds a batch of its pairs and those of one
     /// row, not all of them at once.
     fn probe(&mut self, batch: &Batch, rows: &[usize], from: usize) -> Result<usize> {
@@ -306,13 +306,13 @@ impl Probe {
 /// Adds to `out` the pairs `joined` keeps of each left row of `batch` at
 /// `rows` from the one at `from`, until a batch of pairs is made, and the
 /// rows of `held` of its key, its key columns at `left`, their hashes
-/// `probing`: each row's in the order they were built, and of a LEFT
+/// `probing`, each row's in the order they were built, and of a LEFT
 /// join, a row none matches with nulls [ISO/IEC 9075:1992 §7.5 GR4,
 /// GR5b]. How many of `rows` are probed.
 ///
 /// # Errors
 ///
-/// The condition's; SQLCODE -910 if a value nests deeper than a type may.
+/// The condition's. SQLCODE -910 if a value nests deeper than a type may.
 fn probe_hashed(
     held: &HeldRight,
     (joined, out): (&mut Joined, &mut Out),
@@ -338,7 +338,7 @@ fn probe_hashed(
     Ok(rows.len())
 }
 
-/// Whether the key `values` of `keys` has a bucket, put in `key`: none if
+/// Whether the key `values` of `keys` has a bucket, put in `key`. It has none if
 /// a value is null, as a null equals nothing [X3.135-1986 §5.11 GR2], but
 /// of a key on which a null matches a null [ISO/IEC 9075-2:2023 §8.15].
 ///
@@ -358,7 +358,8 @@ pub(super) fn keyed(keys: &[JoinKey], values: &[Value], key: &mut Vec<Bucket>) -
 
 /// Adds to `out` the pairs `joined` keeps of left row `r` of `batch`, of
 /// key `values`, bucketed as `key`, and the rows of that key of `built`,
-/// their keys' right columns those `places` gives: whether it kept any.
+/// their keys' right columns those `places` gives, and returns whether it
+/// kept any.
 fn probe_built(
     built: &Built,
     (joined, out, places): (&mut Joined, &mut Out, &[JoinKey]),

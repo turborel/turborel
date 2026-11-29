@@ -11,7 +11,7 @@
 //! leaves the join to its probes. The pairs come in the trees' order.
 //!
 //! A serializable read records the whole outer table and, of the probed
-//! table, the hull of the outer tree's envelopes (D134): a row of either
+//! table, the hull of the outer tree's envelopes (D134). A row of either
 //! that would pair with a row of the other meets that hull or is in the
 //! outer table.
 
@@ -89,7 +89,7 @@ impl Traversal {
     }
 
     /// The operand's row of the table's row `row`, if its filter is true
-    /// of it: of a projection, the columns it takes.
+    /// of it. Of a projection it is the columns it takes.
     fn operand(&self, row: Row, runner: &Runner) -> Result<Option<Row>> {
         let kept = match &self.filter {
             Some(filter) => eval_cond(filter, &row, runner)? == Truth::True,
@@ -104,7 +104,7 @@ impl Traversal {
     }
 }
 
-/// Where the join is: pairing, then reading the outer table for the rows
+/// Where the join is, pairing, then reading the outer table for the rows
 /// no pair kept, then the probed table's.
 enum Phase {
     Pairs,

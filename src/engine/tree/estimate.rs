@@ -1,14 +1,14 @@
 //! \[DESIGN\] Where a key lies among a tree's entries, as a share of them,
-//! by one descent (RULES.md D381): at each node the share of its children
-//! left of the child the descent takes, of the share of the tree that
-//! node holds, and at the leaf the share of its entries below the key.
-//! Each child is taken to hold as many entries as its siblings, so the
-//! share is near where nodes are about as full, which a B-tree's are
-//! within a factor of two. The entries between two keys are the
-//! difference of their shares times the tree's entries: an estimate of
-//! any range in a descent to each bound, where counting its entries reads
-//! every leaf it spans. A node split while it is read leaves its keys
-//! moved right out, which shifts the share, never fails it.
+//! by one descent (RULES.md D381). At each inner node the descent adds the
+//! share of its children left of the child it takes, scaled by the share
+//! of the tree that node holds. At the leaf it adds the share of the
+//! leaf's entries below the key. Each child is taken to hold as many
+//! entries as its siblings. A B-tree's nodes are full within a factor of
+//! two, so the share is near. The entries between two keys are the
+//! difference of their shares times the tree's entries. So a range is
+//! estimated by a descent to each bound, where counting its entries would
+//! read every leaf it spans. A node split while it is read leaves out the
+//! keys moved right, which shifts the share but never fails it.
 
 use std::ops::Bound;
 use std::sync::atomic::Ordering;
@@ -22,7 +22,8 @@ use crate::stats::parts::count;
 /// Which side of the keys equal to a bound's the share is taken at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Side {
-    /// Below them: a lower bound including them, an upper bound not.
+    /// Below them, for a lower bound that includes them or an upper bound
+    /// that does not.
     Below,
     /// Above them.
     Above,

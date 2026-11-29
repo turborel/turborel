@@ -1,7 +1,7 @@
-//! Index options replayed from the log (RULES.md D41, D24): ALTER INDEX of
-//! an option changed in place and of one fixed when the index is made,
-//! committed and then recovered by a database not closed, the index made
-//! anew of its table's rows as it is replayed.
+//! Index options replayed from the log (RULES.md D41, D24). ALTER INDEX of
+//! an option changed in place, and of one fixed when the index is made, is
+//! committed and then recovered by a database not closed. The index is
+//! made anew of its table's rows as it is replayed.
 
 use turborel::db::{Database, OpenOptions};
 use turborel::index::BTreeMethod;
@@ -9,7 +9,7 @@ use turborel::index::BTreeMethod;
 use crate::common::{Scratch, exec, os, rows};
 use crate::table_settings::{Calls, Noted};
 
-/// Verifies: [EXTENSION] RULES.md D41, D24: a database not closed replays
+/// Verifies: [EXTENSION] RULES.md D41, D24. A database not closed replays
 /// its log; an ALTER INDEX of an option fixed when the index is made gives
 /// the index made anew of its table's rows, one of an option changed in
 /// place gives it the option told; INDEX_OPTIONS lists both, and the index

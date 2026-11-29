@@ -1,4 +1,4 @@
-//! Unit tests: which kept plans are read where they are kept, and that
+//! Unit tests of which kept plans are read where they are kept, and that
 //! each gives what the executor gives of a copy (RULES.md D903, R-TEST-1,
 //! R-TEST-8).
 
@@ -71,7 +71,7 @@ fn subquery(outer: usize) -> Expr {
 }
 
 /// What `plan` gives in `db`, read where it is and by the executor of a
-/// copy: each its rows or its error, as text.
+/// copy, each its rows or its error, as text.
 fn both(plan: &Plan, db: &Db) -> (String, String) {
     let lent = Lent::of(plan, db).expect("read where it is kept");
     let mut rows = Vec::new();
@@ -83,14 +83,14 @@ fn both(plan: &Plan, db: &Db) -> (String, String) {
     (format!("{:?}", read.map(|()| rows)), format!("{by_executor:?}"))
 }
 
-/// Verifies: [DESIGN] RULES.md D903: a projection of a collection derived
+/// Verifies: [DESIGN] RULES.md D903. A projection of a collection derived
 /// table over one row of no column, read where it is kept, gives the rows
-/// the executor gives of a copy: of arrays of unequal cardinality, the
-/// shorter's elements null past its last, with the ordinal; of a null
-/// collection, none; of a value its slot holds; of a
-/// scalar subquery for each row, of a key found, found again and
-/// missing; and of an expression that raises at its second row, that
-/// error and no row.
+/// the executor gives of a copy. Of arrays of unequal cardinality it gives
+/// the shorter's elements null past its last, with the ordinal. Of a null
+/// collection it gives none. It holds of a value its slot holds, and of a
+/// scalar subquery for each row, of a key found, found again and missing.
+/// Of an expression that raises at its second row it gives that error and
+/// no row.
 #[test]
 fn a_projection_of_an_unnest_is_read_as_the_executor_reads_it() {
     let st = state();
@@ -118,11 +118,11 @@ fn a_projection_of_an_unnest_is_read_as_the_executor_reads_it() {
     assert!(raised.starts_with("Err("), "{raised}");
 }
 
-/// Verifies: [DESIGN] RULES.md D903: any other plan is opened by the
-/// executor. MC/DC pairs of reading a plan where it is kept: a
-/// projection of an expression over an unnest of one row of no column,
-/// read so; of its columns as they are, not; over a row of a column, or
-/// over two rows, not; an unnest alone, a projection of values, not.
+/// Verifies: [DESIGN] RULES.md D903. Any other plan is opened by the
+/// executor. MC/DC pairs of reading a plan where it is kept. A projection
+/// of an expression over an unnest of one row of no column is read so.
+/// One of its columns as they are is not, nor one over a row of a column
+/// or over two rows, nor an unnest alone or a projection of values.
 #[test]
 fn any_other_plan_is_opened_by_the_executor() {
     let db = Db::of(&state());

@@ -23,7 +23,7 @@ use crate::fulltext::{Language, Languages};
 use crate::value::Value;
 
 impl FullTextIndex {
-    /// The languages its documents are in: its own, and those of its
+    /// The languages its documents are in, its own and those of its
     /// FullText values naming another.
     pub(super) fn languages(&self) -> Languages {
         Languages::from_bits(self.languages.load(Ordering::Acquire)).with(self.reading.language)

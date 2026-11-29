@@ -1,16 +1,17 @@
-//! Constructors compiled [XQuery §3.7]: a direct element's namespace
-//! declaration attributes changing the static context within it [XQuery
-//! §3.7.1.2], its names expanded and its attributes' names distinct
-//! \[err:XQST0040\], its literal characters normalized [XQuery §3.7.1.1]
-//! and its boundary whitespace removed by the boundary-space policy
-//! [XQuery §3.7.1.4]; a computed one's name expanded, or the namespaces a
-//! name expression's string is resolved by kept [XQuery §3.7.3.1].
+//! Constructors compiled [XQuery §3.7]. A direct element's namespace
+//! declaration attributes change the static context within it [XQuery
+//! §3.7.1.2]. Its names are expanded and its attributes' names must be
+//! distinct \[err:XQST0040\]. Its literal characters are normalized [XQuery
+//! §3.7.1.1], and its boundary whitespace is removed by the boundary-space
+//! policy [XQuery §3.7.1.4]. A computed constructor's name is expanded, or
+//! the namespaces a name expression's string is resolved by are kept
+//! [XQuery §3.7.3.1].
 
 use std::sync::Arc;
 
 use super::super::ast::{AttributeValuePart, ComputedName, Constructor, DirAttribute, DirContent, DirElement, PiName, boundary_whitespace};
 use super::super::error::{ErrorCode, error};
-use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiOp, StaticNames};
+use super::super::plan::{ComputedElement, Content, DirectElement, NameOp, Op, Part, PiContent, PiOp, PiTarget, StaticNames};
 use super::Analysis;
 use super::scope::{Unprefixed, display};
 use crate::error::Result;
@@ -30,7 +31,8 @@ impl Analysis<'_> {
             Constructor::Element(e) => Op::Element(Box::new(self.direct_element(e)?)),
             Constructor::Comment(text) => Op::DirectComment(text.as_str().into()),
             Constructor::Pi(pi) => {
-                Op::Pi(Box::new(PiOp { target: Ok(pi.target.as_str().into()), content: Ok(pi.contents.as_str().into()) }))
+                let target = PiTarget::Name(pi.target.as_str().into());
+                Op::Pi(Box::new(PiOp { target, content: PiContent::Direct(pi.contents.as_str().into()) }))
             }
             Constructor::Document(content) => Op::Document(Box::new(self.expr(content)?)),
             Constructor::ComputedElement(name, content) => {
@@ -46,18 +48,18 @@ impl Analysis<'_> {
             Constructor::ComputedComment(content) => Op::Comment(Box::new(self.expr(content)?)),
             Constructor::ComputedPi(target, content) => {
                 let target = match target {
-                    PiName::Name(name) => Ok(name.as_str().into()),
-                    PiName::Expr(e) => Err(self.expr(e)?),
+                    PiName::Name(name) => PiTarget::Name(name.as_str().into()),
+                    PiName::Expr(e) => PiTarget::Computed(self.expr(e)?),
                 };
-                let content = Err(content.as_ref().map(|e| self.expr(e)).transpose()?);
+                let content = PiContent::Computed(content.as_ref().map(|e| self.expr(e)).transpose()?);
                 Op::Pi(Box::new(PiOp { target, content }))
             }
         })
     }
 
     /// The name of a computed element or attribute [XQuery §3.7.3.1,
-    /// §3.7.3.2]: a QName expanded \[err:XPST0081\], or a name expression
-    /// and the namespaces its string is resolved by.
+    /// §3.7.3.2]. It is a QName expanded \[err:XPST0081\], or a name
+    /// expression and the namespaces its string is resolved by.
     fn computed_name(&mut self, name: &ComputedName, unprefixed: Unprefixed) -> Result<NameOp> {
         Ok(match name {
             ComputedName::Name(n) => NameOp::Fixed(self.scope.name(n, unprefixed)?),
@@ -107,8 +109,8 @@ impl Analysis<'_> {
     }
 
     /// `binding`, of a namespace declaration attribute, in the static
-    /// context within its element [XQuery §3.7.1.2]: a prefix bound or
-    /// undeclared, or the default element/type namespace set or "none".
+    /// context within its element [XQuery §3.7.1.2]. A prefix is bound or
+    /// undeclared, or the default element/type namespace is set or "none".
     fn declare(&mut self, binding: &Binding) {
         match &binding.prefix {
             Some(prefix) => self.scope.names.prefixes.push((prefix.clone(), binding.uri.clone())),
@@ -117,10 +119,10 @@ impl Analysis<'_> {
         self.scope.names.constructed.push(binding.clone());
     }
 
-    /// The parts of a direct attribute's value [XQuery §3.7.1.1]: each run
-    /// of characters written normalized as a CDATA attribute is [XML
+    /// The parts of a direct attribute's value [XQuery §3.7.1.1]. Each run
+    /// of characters written is normalized as a CDATA attribute is [XML
     /// §3.3.3], each white space character a space, a reference's
-    /// character kept; each enclosed expression compiled.
+    /// character kept. Each enclosed expression is compiled.
     fn attribute_value(&mut self, value: &[AttributeValuePart]) -> Result<Vec<Part>> {
         let mut parts = Vec::new();
         let mut text = String::new();
@@ -142,10 +144,10 @@ impl Analysis<'_> {
         Ok(parts)
     }
 
-    /// A direct element's content [XQuery §3.7.1.3]: its boundary
-    /// whitespace removed unless the boundary-space policy preserves it
-    /// [XQuery §3.7.1.4], references and CDATA sections their characters,
-    /// adjacent characters one text.
+    /// A direct element's content [XQuery §3.7.1.3]. Its boundary
+    /// whitespace is removed unless the boundary-space policy preserves it
+    /// [XQuery §3.7.1.4]. References and CDATA sections give their
+    /// characters, and adjacent characters make one text.
     fn content(&mut self, content: &[DirContent]) -> Result<Vec<Content>> {
         let mut out = Vec::new();
         let mut text = String::new();

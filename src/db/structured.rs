@@ -1,10 +1,10 @@
 //! Structured types and what is defined for user-defined types [ISO/IEC
-//! 9075-2:2023 §11.51 to §11.71, §19.13]: CREATE TYPE of a structured
-//! type, ALTER TYPE, SQL-invoked methods, user-defined casts, orderings
-//! and transforms, their drops, and SET TRANSFORM GROUP, in a transaction
-//! as the other schema statements are (RULES.md D33, D81).
+//! 9075-2:2023 §11.51 to §11.71, §19.13]. This covers CREATE TYPE of a
+//! structured type, ALTER TYPE, SQL-invoked methods, user-defined casts,
+//! orderings and transforms, their drops, and SET TRANSFORM GROUP, in a
+//! transaction as the other schema statements are (RULES.md D33, D81).
 //!
-//! What this module holds is what its submodules share: the names a
+//! This module holds what its submodules share. That is the names a
 //! type's definition takes, the type relations its rules compare by, and
 //! the routine a `<specific routine designator>` names.
 
@@ -32,20 +32,22 @@ use std::sync::Arc;
 
 use super::{State, rule};
 use crate::ast::{MethodKind, PrivilegeObject, RoutineDesignator};
-use crate::catalog::{MethodHost, QualifiedName, SqlRoutineDesc, StructuredDesc, Who, based_on, owner_of, sole, types_in, usage_held};
+use crate::catalog::{
+    MethodHost, QualifiedName, SqlParameter, SqlRoutineDesc, StructuredDesc, Who, based_on, owner_of, sole, types_in, usage_held,
+};
 use crate::error::Result;
 use crate::value::DataType;
 
-/// What a designator names: its name, its kind, its `<data type list>` if
-/// written, and the actions granted or revoked on it, as GRANT and REVOKE
-/// name a routine (`routines/privileges.rs`).
+/// What a designator names. That is its name, its kind, its `<data type
+/// list>` if written, and the actions granted or revoked on it, as GRANT
+/// and REVOKE name a routine (`routines/privileges.rs`).
 pub(in crate::db) type Named<'a> =
     (&'a crate::ast::TableName, PrivilegeObject, Option<&'a [crate::ast::TypeName]>, Option<&'a [crate::ast::Action]>);
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR9b] A method specification as the rules
-/// on duplicates and conflicts compare it: its name, kind, unaugmented
-/// parameter types, and whether it is an attribute's observer or mutator
-/// \[SR8g\], of which none overrides [SR9b xv 5].
+/// on duplicates and conflicts compare it. That is its name, kind,
+/// unaugmented parameter types, and whether it is an attribute's observer
+/// or mutator \[SR8g\], of which none overrides [SR9b xv 5].
 #[derive(Debug, Clone)]
 pub(super) struct Signature {
     /// The `<method name>`.
@@ -59,8 +61,8 @@ pub(super) struct Signature {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR8g, SR9] The method specifications of
-/// `host`'s own: of a structured type its originally-defined attributes'
-/// observers and mutators, then its written ones.
+/// `host`'s own. Of a structured type they are its originally-defined
+/// attributes' observers and mutators, then its written ones.
 pub(super) fn signatures(host: MethodHost<'_>) -> Vec<Signature> {
     let mut all = Vec::new();
     let own = host.structured().into_iter().flat_map(|s| s.attributes.iter().filter(|a| a.defined_by == s.name));
@@ -75,9 +77,9 @@ pub(super) fn signatures(host: MethodHost<'_>) -> Vec<Signature> {
     all
 }
 
-/// [ISO/IEC 9075-2:2023 §4.1.4] Whether the types `a` and `b` are
-/// compatible: of a user-defined or a reference type, the one type; else
-/// comparable.
+/// [ISO/IEC 9075-2:2023 §4.2.4] Whether the types `a` and `b` are
+/// compatible. A user-defined or a reference type is compatible only with
+/// itself, and any other type with those it is comparable with.
 pub(super) fn compatible(a: &DataType, b: &DataType) -> bool {
     match (a, b) {
         (DataType::Structured(x), DataType::Structured(y)) => x.name == y.name,
@@ -92,8 +94,14 @@ pub(super) fn all_compatible(a: &[DataType], b: &[DataType]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| compatible(x, y))
 }
 
-/// [ISO/IEC 9075-2:2023 §4.9.3.1] Whether `a` is a subtype of `b`: a
-/// structured type of it or of a proper subtype; any other the type.
+/// As `all_compatible`, of the types of the parameters `a`.
+pub(super) fn parameters_compatible(a: &[SqlParameter], b: &[DataType]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| compatible(&x.data_type, y))
+}
+
+/// [ISO/IEC 9075-2:2023 §4.9.3.1] Whether `a` is a subtype of `b`. A
+/// structured type is a subtype of itself and of its proper supertypes,
+/// and any other type only of itself.
 pub(super) fn is_subtype(a: &DataType, b: &DataType) -> bool {
     match (a, b) {
         (DataType::Structured(x), DataType::Structured(y)) => x.is_subtype_of(&y.name),
@@ -102,8 +110,8 @@ pub(super) fn is_subtype(a: &DataType, b: &DataType) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.59 SR4f iv, GR3 to GR6] Whether `t` names
-/// the user-defined type `qn`: is based on it, or is a reference type of
-/// it, or holds one.
+/// the user-defined type `qn`, as it is based on it, or is a reference
+/// type of it, or holds one.
 pub(in crate::db) fn names_type(t: &DataType, qn: &QualifiedName) -> bool {
     let mut named = Vec::new();
     types_in(t, &mut named);
@@ -151,7 +159,7 @@ impl State {
     }
 
     /// The timestamp of creation of a routine or a method specification
-    /// made now, as an order: one more than any there is.
+    /// made now, as an order. It is one more than any there is.
     pub(in crate::db) fn next_created(&self) -> u64 {
         let routines = self.catalog.routines().into_iter().map(|r| r.created).max().unwrap_or(0);
         let methods = self.catalog.structured_types().into_iter().flat_map(|t| t.methods.iter().map(|m| m.created)).max().unwrap_or(0);
@@ -160,9 +168,9 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR9b vii, §11.60 SR9u] Whether a
     /// routine or a method specification of its schema has the specific
-    /// name `specific`: an SQL-invoked routine; a distinct type's function
-    /// or method specification; a structured type's observer, mutator or
-    /// constructor function; or the method specification of either.
+    /// name `specific`. It may be an SQL-invoked routine, a distinct type's
+    /// function or method specification, a structured type's observer,
+    /// mutator or constructor function, or its method specification.
     pub(in crate::db) fn specific_in_use(&self, specific: &QualifiedName) -> bool {
         let named = |h: MethodHost<'_>| h.name().auth == specific.auth && host_specifics(h).contains(&specific.ident.as_str());
         self.catalog.routine(specific).is_some()
@@ -177,7 +185,8 @@ impl State {
     pub(in crate::db) fn under_held(&self, desc: &StructuredDesc, who: Who<'_>) -> (bool, bool) {
         let catalog = &*self.catalog;
         let (mut current, mut who, mut first) = (desc, who, true);
-        // Each pass goes up one supertype: no more than it has.
+        // Each pass goes up one supertype, so there are no more passes than it
+        // has supertypes.
         for _ in 0..=desc.supertypes.len() {
             let owner = owner_of(catalog, &current.name.auth);
             if !who.includes(owner) {
@@ -224,9 +233,9 @@ fn qualify_written(d: &RoutineDesignator, schema: &str) -> QualifiedName {
 }
 
 /// The specific names of the routines and method specifications of
-/// `host`: of a structured type its own attributes' observers and
-/// mutators and its constructor function, of a distinct type its two
-/// functions; and its method specifications.
+/// `host`. Of a structured type they are its own attributes' observers and
+/// mutators and its constructor function. Of a distinct type they are its
+/// two functions. Its method specifications follow.
 fn host_specifics(host: MethodHost<'_>) -> Vec<&str> {
     let mut all: Vec<&str> = match host {
         MethodHost::Structured(desc) => {

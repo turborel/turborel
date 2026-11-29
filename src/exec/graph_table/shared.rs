@@ -1,7 +1,8 @@
 //! \[EXTENSION\] What a GRAPH_TABLE's search shares with its prefilters
-//! and costs, which path search may call from its workers: the graph, its
-//! operands' values for the input row, and how an element variable's
-//! columns of the match row are made of the element bound to it.
+//! and costs, which path search may call from its workers. That is the
+//! graph, its operands' values for the input row, and how an element
+//! variable's columns of the match row are made of the element bound to
+//! it.
 
 use std::sync::Arc;
 
@@ -54,15 +55,15 @@ impl Shared {
         Runner::new(&self.db, self.tx)
     }
 
-    /// A match row of no element bound: every variable's columns and slot
-    /// null, then the operands.
+    /// A match row of no element bound, with every variable's columns and
+    /// slot null, then the operands.
     pub(super) fn blank(&self) -> Row {
         let mut row = vec![Value::Null; self.graph.width.saturating_add(self.graph.slots.len())];
         row.extend(self.operands.iter().cloned());
         row
     }
 
-    /// The identity of `element` [GS §5 R5.1]; null if its row is gone.
+    /// The identity of `element` [GS §5 R5.1], or null if its row is gone.
     ///
     /// # Errors
     ///
@@ -75,7 +76,7 @@ impl Shared {
     }
 
     /// Fills the columns of element variable `var` in `row` with those of
-    /// `element`, nulls if it is of no table the variable may bind.
+    /// `element`, or with nulls if it is of no table the variable may bind.
     ///
     /// # Errors
     ///
@@ -109,7 +110,7 @@ impl Shared {
     /// # Errors
     ///
     /// Any error evaluating it.
-    pub(super) fn prefilter(&self, k: usize, bound: &Bound<'_>) -> Result<bool> {
+    pub(super) fn prefilter(self: &Arc<Self>, k: usize, bound: &Bound<'_>) -> Result<bool> {
         let Some(p) = self.graph.prefilters.get(k) else { return Ok(true) };
         let mut row = self.blank();
         if let (Some(own), Some(element)) = (p.own, bound.element()) {
@@ -152,8 +153,8 @@ impl Shared {
     }
 
     /// \[GS §11.1\] PREV or FIRST of element variable `var`, its binding
-    /// then `element`: its identity, or its property numbered `property`;
-    /// null of none.
+    /// then `element`. It is the element's identity, or its property
+    /// numbered `property`, or null if none is bound.
     ///
     /// # Errors
     ///
@@ -171,7 +172,8 @@ impl Shared {
     ///
     /// # Errors
     ///
-    /// Any error evaluating it; SQLSTATE 22W34 of a cost not a number.
+    /// Any error evaluating it. A cost not a number comes back as NaN, which
+    /// the search refuses with SQLSTATE 22W34.
     pub(super) fn cost(&self, path: usize, edge: ElementId) -> Result<f64> {
         let Some(cost) = self.graph.paths.get(path).and_then(|p| p.cost.as_ref()) else { return Ok(1.0) };
         let mut row = self.blank();
@@ -190,10 +192,9 @@ impl Shared {
     /// # Errors
     ///
     /// Any error of the pattern or its prefilters.
-    pub(super) fn within(&self, k: usize, b: &PathBinding) -> Result<bool> {
+    pub(super) fn within(self: &Arc<Self>, k: usize, b: &PathBinding) -> Result<bool> {
         let Some(shape) = self.graph.within.get(k) else { return Ok(false) };
-        let held = Arc::new(self.with_fixed(self.fixed.clone()));
-        let pattern = shape.instantiate(&mut |i| filter(&held, i));
+        let pattern = shape.instantiate(&mut |i| filter(self, i));
         crate::graph::within::within(&pattern, &*self.store, &b.elements)
     }
 }

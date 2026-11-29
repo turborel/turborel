@@ -650,7 +650,7 @@ Snowball's program, and has Snowball's stop words where Snowball has a
 list. Chinese, Japanese, Korean, Thai, Lao, Khmer and Burmese are
 written without spaces between words, so a run of their letters is read
 as its overlapping pairs, each a word. No language is guessed from a
-text; a value without one is in ENGLISH.
+text, and a value without one is in ENGLISH.
 
 | Language | Stemmer | Stop words | Words |
 |---|---|---|---|

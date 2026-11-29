@@ -1,5 +1,5 @@
 //! The mutations of one statement's statistics (RULES.md R-TEST-9,
-//! D1089): each step of a statement's planning reads its tables'
+//! D1089). Each step of a statement's planning reads its tables'
 //! statistics as the statement first asked them.
 
 use super::super::{Mutation, Package};

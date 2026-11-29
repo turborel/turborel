@@ -1,5 +1,5 @@
-//! INFORMATION_SCHEMA.COLUMN_STORAGE (RULES.md D1165): what each column of
-//! each base table takes, by encoding, of either store.
+//! INFORMATION_SCHEMA.COLUMN_STORAGE (RULES.md D1165). It shows what each
+//! column of each base table takes, by encoding, of either store.
 
 use turborel::db::Database;
 use turborel::threads::JobPolicy;
@@ -7,9 +7,9 @@ use turborel::threads::JobPolicy;
 use crate::common::rows;
 
 /// A database whose owner is OWNER, its maintenance run only as a test
-/// asks: C's column store table G, of 4,096 rows in groups of 2,048, its
-/// key K, a text S of three values and a text Z of one; and C's row store
-/// table R of 100 rows.
+/// asks. C's column store table G has 4,096 rows in groups of 2,048, its
+/// key K, a text S of three values and a text Z of one. C's row store
+/// table R has 100 rows.
 fn owned() -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -33,7 +33,7 @@ fn owned() -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md
-/// D1165: a column store's frozen columns are shown by the encoding each
+/// D1165. A column store's frozen columns are shown by the encoding each
 /// chunk got, their chunks, rows, bytes and the pages they take, each
 /// column's rows all the table's, and the lengths lane of a VARCHAR
 /// column beside them as LENGTHS (D1319); its rows still in its tree are ROW, of
@@ -55,7 +55,7 @@ fn a_column_stores_chunks_are_shown_by_encoding() {
                 FROM INFORMATION_SCHEMA.COLUMN_STORAGE WHERE TABLE_NAME = 'G' AND ENCODING NOT IN ('ROW', 'LENGTHS') GROUP BY COLUMN_NAME \
                 ORDER BY COLUMN_NAME";
     assert_eq!(rows(&owner, each).unwrap(), ["K,4096,TRUE,TRUE,TRUE,1", "S,4096,TRUE,TRUE,TRUE,1", "Z,4096,TRUE,TRUE,TRUE,1"], "frozen");
-    // [DESIGN] RULES.md D1319: a VARCHAR column's lengths lane is shown apart, of every row, and an integer has none.
+    // [DESIGN] RULES.md D1319. A VARCHAR column's lengths lane is shown apart, of every row, and an integer has none.
     let lanes = "SELECT COLUMN_NAME, ROW_COUNT, CHUNKS >= 1, BYTES > 0, BYTES <= PAGE_BYTES FROM INFORMATION_SCHEMA.COLUMN_STORAGE \
                  WHERE TABLE_NAME = 'G' AND ENCODING = 'LENGTHS' ORDER BY COLUMN_NAME";
     assert_eq!(rows(&owner, lanes).unwrap(), ["S,4096,TRUE,TRUE,TRUE", "Z,4096,TRUE,TRUE,TRUE"], "lanes");
@@ -72,7 +72,7 @@ fn a_column_stores_chunks_are_shown_by_encoding() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1, §21.2.9]; [DESIGN]
-/// RULES.md D1165: a row store's columns are ROW, their rows counted and
+/// RULES.md D1165. A row store's columns are ROW, their rows counted and
 /// no bytes their own, gathered statistics or not, the tree's the
 /// table's; a user sees the columns it holds a privilege on, none of a
 /// table it holds none on.

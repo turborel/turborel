@@ -17,25 +17,17 @@ use crate::physical::{Kept, Plan};
 pub(in crate::db) enum Run {
     /// By its physical plan.
     Plan(Box<Plan>),
-    /// By its plan kept: as its point read, if it is one, else opened as it
-    /// runs, its correlated subqueries keeping what they settled (RULES.md
-    /// D793).
+    /// By its plan kept. It runs as its point read, if it is one, else it
+    /// is opened as it runs, its correlated subqueries keeping what they
+    /// settled (RULES.md D793).
     Point(Arc<Kept>),
-}
-
-/// How an execution with the values `slots` runs `plan`, a plan kept: by
-/// it, as its point read with the values, if it is one, or else as
-/// `Kept::opened` opens it as it runs (`Stream::run`), so what its
-/// subqueries settled is kept with it (RULES.md D793).
-pub(in crate::db) fn run(plan: &Arc<Kept>, slots: Option<Slots>) -> (Run, Option<Slots>) {
-    (Run::Point(Arc::clone(plan)), slots)
 }
 
 /// `w`, a kept UPDATE or DELETE whose plan kept is `plan`, run with
 /// `slots`. Its object row is found by the plan's point read, if it is
-/// one, or else by the plan as `Kept::opened` opens it; by a plan made
-/// with the values, if one of its probes' values raises (`Kept::places`,
-/// RULES.md D793).
+/// one, or else by the plan as `Kept::opened` opens it. It is found by a
+/// plan made with the values if one of its probes' values raises
+/// (`Kept::places`, RULES.md D793).
 ///
 /// # Errors
 ///
@@ -46,9 +38,9 @@ pub(in crate::db) fn written(
     (plan, reads): (&Arc<Kept>, Arc<[QualifiedName]>),
     slots: Slots,
 ) -> Result<Written> {
-    // [DESIGN] RULES.md D911: a point read's probe is placed once, here.
-    // Placed, each of its values raised nothing, so they place it
-    // (`Kept::places`), and its read looks under the probe so placed.
+    // [DESIGN] A point read's probe is placed once, here (RULES.md D911).
+    // Once placed, none of its values raised, so they place it
+    // (`Kept::places`). Its read looks under the probe so placed.
     if let Some(point) = plan.point(st)
         && let Ok(probe) = point.placed(&slots)
     {
@@ -69,8 +61,8 @@ pub(in crate::db) fn written(
 
 impl super::Keeping<'_> {
     /// \[DESIGN\] Of a kept UPDATE or DELETE, its bound write, if it is
-    /// kept with what holds now: what a compiled program's change looks at
-    /// to learn whether it may run straight on its table (RULES.md D841).
+    /// kept with what holds now. A compiled program's change looks at it to
+    /// learn whether it may run straight on its table (RULES.md D841).
     ///
     /// # Errors
     ///
@@ -80,9 +72,9 @@ impl super::Keeping<'_> {
     }
 
     /// \[DESIGN\] A kept UPDATE or DELETE run with the values `slots`, as
-    /// `write_bound` runs it once it is kept, past its binding: its object
-    /// rows by its plan kept, learned or planned with the values as that
-    /// plan stands (RULES.md D841); none if it is not kept.
+    /// `write_bound` runs it once it is kept, past its binding. Its object
+    /// rows are found by its plan kept, learned or planned with the values
+    /// as that plan stands (RULES.md D841). It is none if it is not kept.
     ///
     /// # Errors
     ///

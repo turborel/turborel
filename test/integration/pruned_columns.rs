@@ -1,5 +1,5 @@
 //! Each operator carrying only the columns read above it (RULES.md
-//! D1167): a column a filter alone reads, or a join's key, given null to
+//! D1167). A column a filter alone reads, or a join's key, given null to
 //! the joins above, and every column read above kept, whether a HAVING,
 //! an ORDER BY, a correlated subquery, a window or a data change delta
 //! table reads it.
@@ -58,7 +58,7 @@ fn physical(s: &Session, sql: &str) -> String {
     plan.split("-- physical:").nth(1).unwrap_or(&plan).to_owned()
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a column its filter alone reads, or
+/// Verifies: [DESIGN] RULES.md D1167. A column its filter alone reads, or
 /// a join's key, is given null to the joins above, which EXPLAIN shows,
 /// and the answers are those of the rows joined; a column read above, by
 /// the grouping or by an expression, is kept.
@@ -86,7 +86,7 @@ fn a_column_no_one_above_reads_is_given_null_to_the_joins() {
     assert_eq!(rows(&s, computed).unwrap(), ["N0,13", "N1,13", "N2,13"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a column read only by a HAVING, by
+/// Verifies: [DESIGN] RULES.md D1167. A column read only by a HAVING, by
 /// an ORDER BY, by a correlated subquery or by a window is kept, and the
 /// answers are those of every column read.
 #[test]
@@ -112,7 +112,7 @@ fn a_column_read_only_above_the_joins_is_kept() {
     assert_eq!(rows(&s, windowed).unwrap(), expected);
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a row changed is written whole, and
+/// Verifies: [DESIGN] RULES.md D1167. A row changed is written whole, and
 /// a data change delta table gives the columns it reads, though the
 /// change's condition alone reads one of them.
 #[test]
@@ -129,7 +129,7 @@ fn a_changed_row_is_written_whole_and_given_back() {
     assert_eq!(rows(&s, "SELECT COUNT(*), MIN(S) FROM B").unwrap(), ["46,part 0 green"]);
 }
 
-/// Stack for the deep plans: half of Rust's default 2 MiB thread stack, as
+/// Stack for the deep plans, half of Rust's default 2 MiB thread stack, as
 /// the nesting test has it.
 const HALF_DEFAULT_STACK: usize = 1024 * 1024;
 
@@ -157,7 +157,7 @@ fn on_half_stack(db: &Database, sql: &str) -> Result<usize, Code> {
     })
 }
 
-/// Verifies: [DESIGN] RULES.md D1206, D404, D1167: in a chain of tables
+/// Verifies: [DESIGN] RULES.md D1206, D404, D1167. In a chain of tables
 /// each joined to the first by one value, the equalities of each pair
 /// that predicate transitivity adds are of one column of each join's
 /// right operand, and the filters of its left operand imply all but one.
@@ -165,7 +165,7 @@ fn on_half_stack(db: &Database, sql: &str) -> Result<usize, Code> {
 /// join is put under a projection for a key no longer read, so the plan
 /// is no deeper for them. The statement gives its one row.
 ///
-/// Regression test: each join once stood under a filter of the
+/// Regression test. Each join once stood under a filter of the
 /// equalities it did not hash, two more calls a level as the chain was
 /// read, and the deepest chain overflowed half the default stack.
 #[test]
@@ -185,11 +185,11 @@ fn a_chain_joined_on_one_value_stands_under_no_filter_of_its_keys() {
     assert_eq!(rows(&s, &sql).unwrap().len(), 1);
 }
 
-/// Verifies: [DESIGN] RULES.md D1167, R-CF-6: the deepest chain of joins
+/// Verifies: [DESIGN] RULES.md D1167, R-CF-6. The deepest chain of joins
 /// the parser accepts is pruned, run and shown within half the default
 /// stack.
 ///
-/// Regression test: the pruning once held a plan's nodes on the stack, and
+/// Regression test. The pruning once held a plan's nodes on the stack, and
 /// a select list of ordered set functions, each a subquery joined,
 /// overflowed it.
 #[test]

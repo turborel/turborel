@@ -1,5 +1,6 @@
-//! `turborel`, the command-line client of the turborel server: `turborel
-//! --help`. All it does is in its library, where tests reach it.
+//! `turborel`, the command-line client of the turborel server, as
+//! `turborel --help` tells. All it does is in its library, where tests
+//! reach it.
 
 #![expect(clippy::print_stdout, clippy::print_stderr, reason = "a program tells its user by printing (RULES.md R-DEV-3)")]
 
@@ -12,8 +13,10 @@ use turborel_cli::admin::{self, Console, Invocation};
 use turborel_cli::{Command, Credentials, Dialer, Input, Interrupts, Io, Lines, Options, Outcome};
 use turborel_client::agent::Agent;
 
-/// The status of a program Ctrl-C ended, as shells give it: 128 and SIGINT.
+/// The status of a program Ctrl-C ended, as shells give it, 128 plus SIGINT.
 const INTERRUPTED: i32 = 130;
+/// What a password is asked for by.
+const PROMPT: &str = "password: ";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -60,7 +63,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Ctrl-C before a statement can be cancelled: the program ends, as it
+/// Ctrl-C before a statement can be cancelled. The program ends, as it
 /// would have.
 #[expect(clippy::exit, reason = "Ctrl-C ends the program as its default would (RULES.md D46)")]
 fn interrupted() {
@@ -89,9 +92,9 @@ fn confirm(question: &str) -> std::io::Result<bool> {
 /// Runs the administrative command `invocation` names (RULES.md D218).
 fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
     let options = &invocation.options;
-    let password = matches!(options.credentials, Credentials::Ask).then(|| secret("password: "));
+    let password = matches!(options.credentials, Credentials::Ask).then(|| secret(PROMPT));
     let connection = turborel_cli::connect(options, || password.unwrap_or_else(|| Err(std::io::Error::other("none was typed"))))?;
-    let dialer = Dialer::new(options.clone(), Box::new(|| secret("password: ")));
+    let dialer = Dialer::new(options.clone(), Box::new(|| secret(PROMPT)));
     let mut agent = Agent::connected(dialer, connection);
     let terminal = std::io::stdin().is_terminal();
     let (mut asking, mut typing) = (confirm, secret);
@@ -100,7 +103,7 @@ fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
     let mut console = Console { out: &mut std::io::stdout().lock(), confirm: asked, secret: typed };
     let done = admin::run(&mut agent, invocation, &mut console);
     let lost = agent.is_lost();
-    // The command's outcome is what is told; the session ends either way.
+    // The command's outcome is what is told. The session ends either way.
     drop(agent.terminate());
     match done {
         Ok(()) => Ok(ExitCode::SUCCESS),
@@ -111,11 +114,11 @@ fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
     }
 }
 
-/// Runs the session `options` ask for: its outcome's exit status
-/// (RULES.md D215).
+/// Runs the session `options` ask for, and returns its outcome's exit
+/// status (RULES.md D215).
 fn session(options: &Options) -> Result<ExitCode, String> {
     // Typed before Ctrl-C is taken, so it ends the program as it would.
-    let password = matches!(options.credentials, Credentials::Ask).then(|| rpassword::prompt_password("password: "));
+    let password = matches!(options.credentials, Credentials::Ask).then(|| secret(PROMPT));
     let interrupts = Interrupts::listen((interrupted, not_cancelled))?;
     // An import's jobs are proved by it too, not asked for it again.
     let typed_once = password.as_ref().and_then(|typed| typed.as_ref().ok()).cloned();
@@ -126,9 +129,9 @@ fn session(options: &Options) -> Result<ExitCode, String> {
     if typed {
         println!("{}", turborel_cli::banner(options, &connection));
     }
-    // Each connection CONNECT makes asks for its own password; an
+    // Each connection CONNECT makes asks for its own password. An
     // import's jobs take the one typed.
-    let dialer = Dialer::new(options.clone(), Box::new(|| rpassword::prompt_password("password: "))).with_typed(typed_once);
+    let dialer = Dialer::new(options.clone(), Box::new(|| secret(PROMPT))).with_typed(typed_once);
     let mut agent = Agent::connected(dialer, connection);
     let mut editor =
         typed.then(|| turborel_cli::line::terminal::LineEditor::open(options.settings.environment.history.as_deref())).flatten();

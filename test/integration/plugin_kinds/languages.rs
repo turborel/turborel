@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Languages of full-text search an extension serves
-//! (RULES.md D328), served by a real process of the example plug-in:
+//! (RULES.md D328), served by a real process of the example plug-in.
 //! TOYZH cuts Chinese by its dictionary, TOYSTEM stems, each named where
 //! a built-in language is.
 
@@ -18,9 +18,9 @@ fn found(s: &Session, pattern: &str) -> Vec<String> {
     rows(s, &format!("SELECT ID FROM ZH WHERE CONTAINS(BODY, '{pattern}') = 1 ORDER BY ID")).unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D328: a column indexed in a served
+/// Verifies: [EXTENSION] RULES.md D328. A column indexed in a served
 /// language is cut by its plug-in, a document a call, its pattern words
-/// alike: a dictionary word is one word, so a word inside it is not found
+/// alike. A dictionary word is one word, so a word inside it is not found
 /// where character bigrams would find it; its stop word is the plug-in's;
 /// TEXT_MATCHES reads the words in the index's language; a FULLTEXT value
 /// and a pattern's language specification name it as a built-in one;
@@ -62,7 +62,7 @@ fn a_served_language_cuts_documents_and_patterns() {
     assert_eq!(state(&s, "VALUES (CONTAINS(FULLTEXT('数据', 'TOYZH'), '\"数据\"'))"), "2FF02", "no extension serves it now");
 }
 
-/// Verifies: [EXTENSION] RULES.md D328: a language serving stems alone
+/// Verifies: [EXTENSION] RULES.md D328. A language serving stems alone
 /// is cut and its stop words taken as its base, NONE, and stems a batch
 /// of words a call; a name no language has is 2FF02.
 #[test]
@@ -75,7 +75,7 @@ fn a_served_language_may_serve_stems_alone() {
     assert_eq!(state(&s, "VALUES (CONTAINS(FULLTEXT('dogs', 'TOYNONE'), '\"dogs\"'))"), "2FF02");
 }
 
-/// Verifies: [EXTENSION] RULES.md D328, D170: a language whose process
+/// Verifies: [EXTENSION] RULES.md D328, D170. A language whose process
 /// crashes fails the statement with 38T01, and the next call starts
 /// another process.
 #[test]

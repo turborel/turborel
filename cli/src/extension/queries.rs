@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The commands that only tell (design document §13.5,
-//! §13.6, RULES.md D267): list, info, license, verify and why.
+//! \[EXTENSION\] The commands that only tell (RULES.md D173, D262, D267).
+//! They are list, info, license, verify and why.
 
 use std::io::Write;
 
@@ -45,8 +45,8 @@ pub(super) fn verify(cx: &Context, out: &mut dyn Write) -> Result<(), String> {
     if failed.is_empty() { Ok(()) } else { Err(failed.join("\n")) }
 }
 
-/// Tells why `typed` is installed: asked for by name, or required by
-/// which packages, each in turn back to one asked for.
+/// Tells why `typed` is installed. It was asked for by name, or required
+/// by the packages it names, each in turn back to one asked for.
 ///
 /// # Errors
 ///
@@ -68,7 +68,7 @@ pub(super) fn why(cx: &Context, typed: &str, out: &mut dyn Write) -> Result<(), 
         }
         for p in &lock.packages {
             let Some(present) = installed::find(cx, &p.name, &p.version)? else { continue };
-            if let Some((_, range)) = present.requires().into_iter().find(|(n, _)| *n == at) {
+            if let Some((_, range)) = present.requires()?.into_iter().find(|(n, _)| *n == at) {
                 say(out, &format!("{indent}{at} is required by {} {} ({range})", p.name, p.version))?;
                 pending.push((p.name.clone(), depth.saturating_add(1)));
             }
@@ -77,8 +77,8 @@ pub(super) fn why(cx: &Context, typed: &str, out: &mut dyn Write) -> Result<(), 
     Ok(())
 }
 
-/// Tells the versions of `typed` installed: how each was, what it
-/// requires, its signer and its license.
+/// Tells the versions of `typed` installed. For each it tells how it was
+/// installed, what it requires, its signer and its license.
 ///
 /// # Errors
 ///
@@ -99,15 +99,15 @@ pub(super) fn info(cx: &Context, typed: &str, out: &mut dyn Write) -> Result<(),
         let requires = if requires.is_empty() { "nothing".to_owned() } else { requires.join(", ") };
         let signer = verify_installed(&p.dir, &Crypto, &cx.trust).map_err(|e| e.to_string())?;
         let signer = signer.as_deref().unwrap_or("no key trusted");
-        let license = installed::license_of(&p.dir).told();
+        let license = installed::license_of(&p.dir)?.told();
         say(out, &format!("  {} installed {how}, requires {requires}, signed by {signer}, {license}", p.version))?;
     }
     Ok(())
 }
 
 /// Writes the license of `typed`, of the version locked or else the
-/// newest installed: the text of its LICENSE FILE, else its expression,
-/// else that it declares none.
+/// newest installed. It is the text of its LICENSE FILE, else its
+/// expression, else that it declares none.
 ///
 /// # Errors
 ///

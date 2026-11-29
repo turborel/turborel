@@ -1,10 +1,10 @@
-//! \[EXTENSION\] A vector's text forms (design document §5.1): a dense
-//! vector as a JSON array, `'[0.12, -0.5, 3.0E-2]'`, BINARY as one byte
-//! (0 to 255) for each 8 dimensions; a sparse one as `'[dims, [indexes],
-//! [values]]'` or the JSON object `'{"dims": d, "indices": [...],
-//! "values": [...]}'`, indexes counted from 0. Numbers are written
-//! shortest first: the fewest digits that read back as the same element
-//! (R5.6).
+//! \[EXTENSION\] A vector's text forms (design document §5.1). A dense
+//! vector is a JSON array, `'[0.12, -0.5, 3.0E-2]'`, and a BINARY one has
+//! a byte (0 to 255) for each 8 dimensions. A sparse vector is
+//! `'[dims, [indexes], [values]]'` or the JSON object
+//! `'{"dims": d, "indices": [...], "values": [...]}'`, its indexes counted
+//! from 0. Each number is written in the fewest digits that read back as
+//! the same element (R5.6).
 
 use super::build::Vector;
 use super::params::Shape;
@@ -124,8 +124,8 @@ impl<'a> Scan<'a> {
 ///
 /// # Errors
 ///
-/// SQLCODE -301, SQLSTATE 22018, if `text` is not one (VEC-0005); 22003
-/// for NaN or infinity (VEC-0007).
+/// SQLCODE -301, SQLSTATE 22018, if `text` is not one (VEC-0005), and
+/// 22003 for NaN or infinity (VEC-0007).
 pub(crate) fn parse(text: &str) -> Result<Parsed> {
     let mut s = Scan { rest: text };
     let parsed = if s.eat('{') { object(&mut s)? } else { array(&mut s)? };
@@ -162,6 +162,17 @@ fn object(s: &mut Scan<'_>) -> Result<Parsed> {
     let (mut dims, mut indices, mut values) = (None, None, None);
     loop {
         let key = s.key()?;
+        // A member given twice is refused, as a repeated index is (R4.1),
+        // rather than the last one silently kept.
+        let given = match key {
+            DIMS_KEY => dims.is_some(),
+            INDICES_KEY => indices.is_some(),
+            VALUES_KEY => values.is_some(),
+            _ => false,
+        };
+        if given {
+            return Err(bad_literal(&format!("the member \"{key}\" given twice")));
+        }
         if key == DIMS_KEY {
             dims = Some(s.whole()?);
         } else if key == INDICES_KEY {
@@ -189,13 +200,14 @@ fn pairs(dims: u32, indices: Vec<u32>, values: Vec<f64>) -> Result<Parsed> {
     Ok(Parsed::Sparse(dims, indices.into_iter().zip(values).collect()))
 }
 
-/// The vector a text form gives a type of shape `shape`: its format the
-/// shape's, else FLOAT32 (R5.1); its layout the shape's, if fixed; its dimension
-/// count the shape's, if fixed (R5.2).
+/// The vector a text form gives a type of shape `shape`. Its format is
+/// the shape's, else FLOAT32 (R5.1). Its layout is the shape's if the
+/// shape fixes one. Its dimension count must be the shape's if the shape
+/// fixes one (R5.2).
 ///
 /// # Errors
 ///
-/// As `parse`; SQLCODE -301 for a dimension count not the shape's, an
+/// As `parse`, and SQLCODE -301 for a dimension count not the shape's, an
 /// element out of its format's range, or a BINARY byte not 0 to 255.
 pub(crate) fn vector(text: &str, shape: Shape) -> Result<Vector> {
     let element = shape.element.unwrap_or(Element::Float32);
@@ -256,8 +268,8 @@ fn joined(items: impl Iterator<Item = String>) -> String {
     format!("[{}]", items.collect::<Vec<_>>().join(","))
 }
 
-/// `v` in its text form: a JSON array, BINARY as bytes, sparse as
-/// `[dims,[indexes],[values]]`.
+/// `v` in its text form. That is a JSON array, of bytes for BINARY, or
+/// `[dims,[indexes],[values]]` for a sparse vector.
 pub(crate) fn write(v: VectorRef<'_>) -> String {
     let values = (0..v.stored()).map(|i| number(v.value(i).unwrap_or_default(), v.element));
     match (v.layout(), v.element) {
@@ -272,14 +284,25 @@ pub(crate) fn write(v: VectorRef<'_>) -> String {
 
 /// `v` in `layout`'s text form, a dense one's values written sparse or
 /// a sparse one's dense (FROM_VECTOR's FORMAT).
-pub(crate) fn write_as(v: VectorRef<'_>, layout: Layout) -> String {
+///
+/// # Errors
+///
+/// SQLCODE -301, SQLSTATE 22003, for a sparse vector written dense with
+/// more dimensions than a dense vector has (R3.4). It is refused before
+/// a value of each dimension is written.
+pub(crate) fn write_as(v: VectorRef<'_>, layout: Layout) -> Result<String> {
     match (v.layout(), layout) {
-        (Layout::Dense, Layout::Dense) | (Layout::Sparse, Layout::Sparse) => write(v),
-        (Layout::Sparse, Layout::Dense) => joined((0..v.dims).map(|d| number(v.at(d).unwrap_or_default(), v.element))),
+        (Layout::Dense, Layout::Dense) | (Layout::Sparse, Layout::Sparse) => Ok(write(v)),
+        (Layout::Sparse, Layout::Dense) => {
+            if let Some(fault) = super::build::dims_fault(v.dims, v.element, Layout::Dense) {
+                return Err(out_of_range(&fault));
+            }
+            Ok(joined((0..v.dims).map(|d| number(v.at(d).unwrap_or_default(), v.element))))
+        }
         (Layout::Dense, Layout::Sparse) => {
             let kept: Vec<(u32, f64)> = (0..v.dims).filter_map(|d| Some((d, v.at(d)?))).filter(|(_, x)| *x != 0.0_f64).collect();
             let indices = joined(kept.iter().map(|(d, _)| d.to_string()));
-            format!("[{},{indices},{}]", v.dims, joined(kept.iter().map(|(_, x)| number(*x, v.element))))
+            Ok(format!("[{},{indices},{}]", v.dims, joined(kept.iter().map(|(_, x)| number(*x, v.element)))))
         }
     }
 }

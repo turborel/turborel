@@ -1,6 +1,6 @@
 //! Sequence types, single types and kind tests, resolved in the static
-//! context [XQuery §2.5.3, §2.5.4, §3.12.3]: their names expanded, each
-//! atomic type and type name one of the in-scope schema types.
+//! context [XQuery §2.5.3, §2.5.4, §3.12.3]. Their names are expanded. Each
+//! atomic type and type name must be one of the in-scope schema types.
 
 use super::super::ast::{
     AttributeTest, DocumentTest, ElementTest, Expr, ItemType, KindTest, Literal, NameOrWildcard, PiTest, QName as Lexical, SequenceType,
@@ -23,9 +23,9 @@ impl Analysis<'_> {
         })
     }
 
-    /// `t` resolved [XQuery §2.5.3]: an atomic type one of the in-scope
-    /// schema types, a built-in one or a simple type definition of the
-    /// atomic variety of an imported schema \[err:XPST0051\].
+    /// `t` resolved [XQuery §2.5.3]. An atomic type must be one of the
+    /// in-scope schema types, a built-in one or a simple type definition of
+    /// the atomic variety of an imported schema \[err:XPST0051\].
     fn item_type(&self, t: &ItemType) -> Result<ItemKind> {
         Ok(match t {
             ItemType::Item => ItemKind::Item,
@@ -42,8 +42,8 @@ impl Analysis<'_> {
         })
     }
 
-    /// The kind test `test` resolved [XQuery §2.5.4]: a schema element or
-    /// attribute test of a declaration of an imported schema
+    /// The kind test `test` resolved [XQuery §2.5.4]. A schema element or
+    /// attribute test is of a declaration of an imported schema
     /// (`analyze/import.rs`) \[err:XPST0008\].
     pub(super) fn kind_test(&self, test: &KindTest) -> Result<NodeKind> {
         Ok(match test {
@@ -63,9 +63,9 @@ impl Analysis<'_> {
         })
     }
 
-    /// An element test resolved [XQuery §2.5.4.3]: its name in the default
-    /// element/type namespace if unprefixed, its type name one of the
-    /// in-scope schema types.
+    /// An element test resolved [XQuery §2.5.4.3]. Its name is in the
+    /// default element/type namespace if unprefixed. Its type name is one of
+    /// the in-scope schema types.
     fn element_test(&self, test: Option<&ElementTest>) -> Result<ElementKind> {
         let Some(test) = test else {
             return Ok(ElementKind { name: None, substitutes: Vec::new(), annotation: None, nillable: true, imports: self.imports() });
@@ -81,7 +81,7 @@ impl Analysis<'_> {
         Ok(ElementKind { name, substitutes: Vec::new(), annotation, nillable, imports: self.imports() })
     }
 
-    /// An attribute test resolved [XQuery §2.5.4.5]: its name in no
+    /// An attribute test resolved [XQuery §2.5.4.5]. Its name is in no
     /// namespace if unprefixed [XQuery §2.5.4].
     fn attribute_test(&self, test: Option<&AttributeTest>) -> Result<AttributeKind> {
         let Some(test) = test else { return Ok(AttributeKind { name: None, annotation: None, imports: self.imports() }) };
@@ -94,7 +94,7 @@ impl Analysis<'_> {
     }
 
     /// The schema type `name` names, one of the in-scope schema types
-    /// [XQuery §2.5.4.3]: a built-in one, or one of an imported schema
+    /// [XQuery §2.5.4.3]. It is a built-in one, or one of an imported schema
     /// \[err:XPST0008\].
     fn type_name(&self, name: &Lexical) -> Result<SchemaType> {
         let expanded = self.scope.name(name, Unprefixed::Element)?;
@@ -104,9 +104,9 @@ impl Analysis<'_> {
     }
 
     /// A cast or, if `castable`, a castable expression of `operand` to
-    /// `t` [XQuery §3.12.3, §3.12.4]: its target an atomic type of the
+    /// `t` [XQuery §3.12.3, §3.12.4]. Its target is an atomic type of the
     /// in-scope schema types, not `xs:NOTATION` nor `xdt:anyAtomicType`
-    /// \[err:XPST0080\]; to `xs:QName`, of a string literal alone.
+    /// \[err:XPST0080\]. A cast to `xs:QName` is of a string literal alone.
     pub(super) fn cast_expr(&mut self, operand: &Expr, t: &SingleType, castable: bool) -> Result<Op> {
         let expanded = self.scope.name(&t.name, Unprefixed::Element)?;
         let target = self.atomic_target(&expanded, t.optional)?;
@@ -119,10 +119,10 @@ impl Analysis<'_> {
 
     /// A cast, or if `castable` a castable expression, of `operand` to
     /// `xs:QName`, or a user-defined type derived from it or `xs:NOTATION`
-    /// [XQuery §3.12.3, §3.12.4, §3.12.5] [XQueryFO §5.1, §17.1.1]: of a
-    /// string literal alone \[err:XPST0083\], evaluated as the query is
-    /// analysed, a user-defined type's facets checked of the name.
-    /// Castable is whether the cast succeeds.
+    /// [XQuery §3.12.3, §3.12.4, §3.12.5] [XQueryFO §5.1, §17.1.1]. The
+    /// operand is a string literal alone \[err:XPST0083\]. It is evaluated
+    /// as the query is analysed, a user-defined type's facets checked of the
+    /// name. Castable is whether the cast succeeds.
     ///
     /// # Errors
     ///
@@ -146,10 +146,10 @@ impl Analysis<'_> {
         resolved.map(Op::Atomic)
     }
 
-    /// The `xs:QName` the literal `text` is [XQueryFO §5.1, §17.1.1]: its
-    /// whitespace collapsed, its prefix resolved by the statically known
-    /// namespaces, none by the default element/type namespace, the prefix
-    /// kept.
+    /// The `xs:QName` the literal `text` is [XQueryFO §5.1, §17.1.1]. Its
+    /// whitespace is collapsed. Its prefix is resolved by the statically
+    /// known namespaces, none by the default element/type namespace, and the
+    /// prefix is kept.
     fn qname_of(&self, text: &str) -> Result<Atomic> {
         let written = text.trim_matches(is_space);
         let Some((prefix, local)) = qname_parts(Version::V11, written) else {
@@ -161,9 +161,10 @@ impl Analysis<'_> {
     }
 
     /// The target type of a cast to the atomic type `name` [XQuery
-    /// §3.12.3]: a built-in one but `xs:NOTATION` and `xdt:anyAtomicType`;
-    /// or a simple type definition of the atomic variety of an imported
-    /// schema, as the built-in type it restricts \[err:XPST0080\].
+    /// §3.12.3]. It is a built-in one but `xs:NOTATION` and
+    /// `xdt:anyAtomicType`, or a simple type definition of the atomic
+    /// variety of an imported schema, as the built-in type it restricts
+    /// \[err:XPST0080\].
     pub(super) fn atomic_target(&self, name: &QName, optional: bool) -> Result<CastTarget> {
         let refused = || error(ErrorCode::XPST0080, &format!("{} is no atomic type a value is cast to [XQuery §3.12.3]", display(name)));
         let found = SchemaType::named(name.uri.as_deref(), &name.local).or_else(|| self.imported_type(name));
@@ -186,12 +187,24 @@ impl Analysis<'_> {
     }
 
     /// Whether `name` of `arity` is a constructor function's [XQuery
-    /// §3.12.5]: of one argument, named by an atomic type of the in-scope
-    /// schema types, a built-in one or one of an imported schema.
+    /// §3.12.5]. That is one of one argument, named by an atomic type of the
+    /// in-scope schema types, a built-in one or one of an imported schema.
+    /// `xs:NOTATION` and `xdt:anyAtomicType` are not instantiable, so they
+    /// have none.
     pub(super) fn constructor(&self, name: &QName, arity: usize) -> bool {
         let built_in = matches!(name.uri.as_deref(), Some(XS_NAMESPACE | XDT_NAMESPACE))
-            && SchemaType::named(name.uri.as_deref(), &name.local).is_some_and(|t| t.is_atomic());
+            && SchemaType::named(name.uri.as_deref(), &name.local).is_some_and(|t| instantiable(&t));
         arity == 1 && (built_in || self.imported_type(name).is_some_and(|t| t.is_atomic()))
+    }
+}
+
+/// Whether the built-in type `t` is atomic and has a constructor function
+/// [XQuery §3.12.5].
+fn instantiable(t: &SchemaType) -> bool {
+    match t {
+        SchemaType::Atomic(a) => !matches!(a.primitive(), Primitive::Notation),
+        SchemaType::Defined(d) => d.atomic(),
+        SchemaType::AnyAtomicType | SchemaType::AnyType | SchemaType::Untyped | SchemaType::AnySimpleType | SchemaType::List(_) => false,
     }
 }
 

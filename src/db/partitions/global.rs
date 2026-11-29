@@ -1,10 +1,10 @@
-//! \[EXTENSION\] Global indexes (RULES.md D157): of a UNIQUE constraint of
-//! a partitioned table whose key lacks a partition key of its tree, one
+//! \[EXTENSION\] Global indexes (RULES.md D157). A UNIQUE constraint of a
+//! partitioned table whose key lacks a partition key of its tree has one
 //! index over the rows of every partition, keyed by the constraint's
 //! columns. Each entry names a row by its partition's id and its id in
-//! the partition, packed into one row id (`packed`). It lives on the
-//! partitioned table, whose storage holds no row, so its structure is
-//! kept, checkpointed and reopened as any index; its entries are written
+//! the partition, packed into one row id (`packed`). The index lives on
+//! the partitioned table, whose storage holds no row. So its structure is
+//! kept, checkpointed and reopened as any index. Its entries are written
 //! with each partition's rows (`txn/write.rs`), recovered with them
 //! (`db/recovery.rs`) and read back through `Dispatched`.
 
@@ -19,7 +19,7 @@ use crate::storage::{RowId, Rows};
 use crate::txn::{Timestamp, Txn};
 
 /// \[DESIGN\] The bits of a packed row id that are the row's id in its
-/// partition; the bits above them are the partition's id.
+/// partition. The bits above them are the partition's id.
 const ROW_BITS: u32 = 40;
 
 /// \[DESIGN\] The least partition id a packed row id cannot hold.
@@ -46,10 +46,10 @@ pub(crate) fn unpacked(id: RowId) -> (u64, RowId) {
     (id >> ROW_BITS, id & ((1 << ROW_BITS) - 1))
 }
 
-/// Whether a template of `owner` of the key `columns` needs a global index:
-/// a partitioned table from `owner` down is partitioned by a key whose
-/// columns it lacks, or by an expression, so two rows of one key may be in
-/// two partitions.
+/// Whether a template of `owner` of the key `columns` needs a global index.
+/// It does if a partitioned table from `owner` down is partitioned by a key
+/// whose columns it lacks, or by an expression. Then two rows of one key
+/// may be in two partitions.
 fn needs_global(catalog: &dyn Catalog, owner: &QualifiedName, columns: &[usize]) -> bool {
     let p = catalog.partitioning();
     let tables = std::iter::once(owner.clone()).chain(p.descendants(owner));
@@ -70,11 +70,11 @@ impl State {
         out
     }
 
-    /// The global indexes of `table`'s tree in `catalog` made again: one a
-    /// UNIQUE template needs made, `made`'s or reopened, else filled from
+    /// Makes the global indexes of `table`'s tree in `catalog` again. One a
+    /// UNIQUE template needs is made, `made`'s or reopened, else filled from
     /// the partitions of the state's tree, of the rows `tx` sees if given
-    /// (`fill_seen`), noted in `built`; one no longer needed dropped. What
-    /// it dropped.
+    /// (`fill_seen`). It is noted in `built`. One no longer needed is
+    /// dropped. It gives what it dropped.
     ///
     /// # Errors
     ///
@@ -92,8 +92,8 @@ impl State {
         let root = p.root(table);
         let owners: Vec<QualifiedName> =
             std::iter::once(root.clone()).chain(p.descendants(&root)).filter(|t| p.is_partitioned(t)).collect();
-        // [DESIGN] A temporary tree's rows are each session's own, few, and
-        // checked across its partitions.
+        // [DESIGN] A temporary tree takes no global index. Its rows are each
+        // session's own and few, and are checked across its partitions.
         let temporary = catalog.table(&root).is_some_and(|d| d.temporary.is_some());
         let mut dropped = Vec::new();
         for owner in &owners {
@@ -119,8 +119,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if its method is not registered; the method's, making
-    /// or filling it.
+    /// SQLCODE -910 if its method is not registered. The method's errors,
+    /// making or filling it.
     fn make_global(
         &mut self,
         catalog: &mut dyn Catalog,
@@ -161,10 +161,10 @@ impl State {
     }
 
     /// Fills `structure`, new, of the global index `ix`, with an entry of
-    /// each row of each partition of the state's tree that `tx` sees, which
-    /// are those every snapshot sees once it commits, as it holds the
-    /// partitioned table's exclusive lock, as a UNIQUE constraint's index
-    /// is filled (`State::unique_index`).
+    /// each row of each partition of the state's tree that `tx` sees. These
+    /// are the rows every snapshot sees once it commits, because it holds
+    /// the partitioned table's exclusive lock. A UNIQUE constraint's index
+    /// is filled the same way (`State::unique_index`).
     ///
     /// # Errors
     ///
@@ -188,7 +188,7 @@ impl State {
 
     /// The versions readers may still see of the rows of each partition
     /// under the global index `ix`'s table, as of `as_of`, each named by
-    /// its packed row id: what fills the index.
+    /// its packed row id. They fill the index.
     ///
     /// # Errors
     ///
@@ -204,8 +204,8 @@ impl State {
         Ok(Box::new(each.into_iter().flatten()))
     }
 
-    /// The entries of the rows of `table`'s partitions, or its own if it
-    /// holds rows, added to the global indexes over them (`index_partition_rows`).
+    /// Adds the entries of the rows of `table`'s partitions, or its own if
+    /// it holds rows, to the global indexes over them (`index_partition_rows`).
     ///
     /// # Errors
     ///
@@ -214,7 +214,7 @@ impl State {
         self.index_partition_rows(tx, &self.catalog.partitioning().leaves(table), true)
     }
 
-    /// As `index_partitions`, the entries taken back.
+    /// As `index_partitions`, but the entries are taken back.
     ///
     /// # Errors
     ///
@@ -223,11 +223,11 @@ impl State {
         self.index_partition_rows(tx, &self.catalog.partitioning().leaves(table), false)
     }
 
-    /// The entries of the rows of `leaves`, as the state's tree places them,
-    /// added to the global indexes over them, or taken back if not `add`,
-    /// each undone if `tx` rolls back: of a table attached, before its rows
-    /// are checked; of one detached, truncated, given new storage or
-    /// dropped, as it goes.
+    /// Adds the entries of the rows of `leaves`, as the state's tree places
+    /// them, to the global indexes over them, or takes them back if not
+    /// `add`. Each is undone if `tx` rolls back. A table attached is added
+    /// before its rows are checked. One detached, truncated, given new
+    /// storage or dropped is taken back as it goes.
     ///
     /// # Errors
     ///

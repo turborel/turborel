@@ -1,10 +1,10 @@
 //! \[EXTENSION\] [GS §16 R16.6] Common sub-pattern elimination (RULES.md
-//! D148): of comma-separated path patterns, one written as an earlier one
+//! D148). Of comma-separated path patterns, one written as an earlier one
 //! is, of the same variables, element patterns, prefilters and starts, is
-//! searched once, its bindings the earlier's. Anonymous element patterns
-//! are alike by their place, as their numbers in each path pattern are.
-//! The matches join each with the other on all their variables, so the
-//! rows are the same.
+//! searched once, and its bindings are the earlier's. Anonymous element
+//! patterns are alike by their place, as their numbers in each path pattern
+//! are. The matches join each with the other on all their variables, so
+//! the rows are the same.
 
 use std::fmt::Write;
 
@@ -73,8 +73,8 @@ fn list(g: &GraphMatch, (tag, parts): (&str, &[PatternShape]), out: &mut String)
     }
 }
 
-/// Element variable `shape` of `g` as the key has it: its number, or `$`
-/// if it is anonymous, as normalization names it.
+/// Element variable `shape` of `g` as the key has it. It is its number, or
+/// `$` if it is anonymous, as normalization names it.
 fn named(g: &GraphMatch, shape: usize) -> String {
     let anonymous = g.vars.get(shape).is_none_or(|v| v.name.starts_with(ANONYMOUS));
     if anonymous { ANONYMOUS.to_string() } else { shape.to_string() }

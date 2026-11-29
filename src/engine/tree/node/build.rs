@@ -1,7 +1,8 @@
-//! \[DESIGN\] Nodes built and changed in place (RULES.md D31, D500): the
-//! header, high key, heap and slots of `node.rs`, the prefix kept once,
-//! each slot's head beside it, and the hints sampled from the heads again
-//! after every change, so a search never reads a hint of another count.
+//! \[DESIGN\] Nodes built and changed in place (RULES.md D31, D500). A node
+//! is the header, high key, heap and slots of `node.rs`, with the prefix
+//! kept once and each slot's head beside it. The hints are sampled from the
+//! heads again after every change that may move one (D864), so a search
+//! never reads a stale hint.
 
 use super::key::{self, KeyRef, head_of};
 use super::{
@@ -16,11 +17,11 @@ use crate::error::Result;
 pub(in crate::engine::tree) struct Shape<'a> {
     /// Its height above the leaves.
     pub(in crate::engine::tree) level: u8,
-    /// Its high key; none for the rightmost node of a level.
+    /// Its high key, none for the rightmost node of a level.
     pub(in crate::engine::tree) high: Option<&'a [u8]>,
     /// Its right neighbour.
     pub(in crate::engine::tree) right: Option<PageId>,
-    /// Its first child; `PageId(0)` in a leaf.
+    /// Its first child, `PageId(0)` in a leaf.
     pub(in crate::engine::tree) first: PageId,
     /// The meta page of its tree.
     pub(in crate::engine::tree) tree: u64,
@@ -49,12 +50,12 @@ pub(in crate::engine::tree) fn build(shape: &Shape<'_>, entries: &[(&[u8], &[u8]
     built_in(0, shape, &keyed, None, None)
 }
 
-/// \[DESIGN\] The most room a node is built with: the largest page, past
-/// which no node's fields reach.
+/// \[DESIGN\] The most room a node is built with. It is the largest page,
+/// past which no node's fields reach.
 const MOST_ROOM: usize = 65_536;
 
-/// The prefix a node holding `entries` keeps: what its first key and its
-/// last share, which every key between them shares.
+/// The prefix a node holding `entries` keeps. It is what its first key and
+/// its last share, which every key between them shares.
 fn prefix_of(entries: &[(KeyRef<'_>, &[u8])]) -> usize {
     let (Some((first, _)), Some((last, _))) = (entries.first(), entries.last()) else { return 0 };
     first.common_with(last)
@@ -63,19 +64,23 @@ fn prefix_of(entries: &[(KeyRef<'_>, &[u8])]) -> usize {
 /// The bytes a node of `entries` and a high key `high` bytes long takes,
 /// built with its own prefix (`prefix_of`).
 pub(in crate::engine::tree) fn built_size(high: usize, entries: &[(KeyRef<'_>, &[u8])]) -> usize {
-    let prefix = prefix_of(entries);
+    size_with(high, prefix_of(entries), entries)
+}
+
+/// The bytes a node of `entries` and a high key `high` bytes long takes,
+/// keeping the first `prefix` bytes its keys share once.
+fn size_with(high: usize, prefix: usize, entries: &[(KeyRef<'_>, &[u8])]) -> usize {
     entries.iter().fold(HEADER.saturating_add(high).saturating_add(prefix), |n, (k, v)| {
         n.saturating_add(super::entry_size(&[], v)).saturating_add(k.len().saturating_sub(prefix))
     })
 }
 
-/// As `build`, of keys as they lie in other nodes, entry `last` marked as
-/// the one inserted last, keeping the first `prefix` bytes its keys share
-/// if given, else its own (`prefix_of`); in a buffer of at least `room`
-/// bytes, its page's, up to the largest page (RULES.md D864). A node
-/// built to its own size was grown by the first entry inserted into it,
-/// its whole content moved to a new buffer; a node its tree writes is
-/// built with its page's room, and takes entries where it is.
+/// As `build`, of keys as they lie in other nodes, with entry `last` marked
+/// as the one inserted last. It keeps the first `prefix` bytes its keys
+/// share if given, else its own (`prefix_of`). The buffer holds at least
+/// `room` bytes, its page's, up to the largest page (RULES.md D864). So the
+/// first entry inserted into a node its tree writes does not move the
+/// node to a new buffer.
 ///
 /// # Errors
 ///
@@ -90,9 +95,7 @@ pub(in crate::engine::tree) fn built_in(
     let high = shape.high.unwrap_or_default();
     let shared = entries.first().map(|(k, _)| k.to_vec()).unwrap_or_default();
     let prefix = shared.get(..prefix.unwrap_or_else(|| prefix_of(entries)).min(shared.len())).unwrap_or_default();
-    let size = entries.iter().fold(HEADER.saturating_add(high.len()).saturating_add(prefix.len()), |n, (k, v)| {
-        n.saturating_add(super::entry_size(&[], v)).saturating_add(k.len().saturating_sub(prefix.len()))
-    });
+    let size = size_with(high.len(), prefix.len(), entries);
     let mut out = Vec::with_capacity(size.max(room.min(MOST_ROOM)));
     out.push(shape.level);
     out.push(if shape.high.is_some() { HAS_HIGH } else { 0 });
@@ -164,8 +167,8 @@ pub(super) fn hint(content: &mut [u8]) -> Result<()> {
     Ok(())
 }
 
-/// A leaf of tree `tree` deleted: no entries, its link `outlink`, its right
-/// neighbour, which took its range (`reclaim.rs`).
+/// A deleted leaf of tree `tree`. It holds no entries, and its link is
+/// `outlink`, its right neighbour, which took its range (`reclaim.rs`).
 ///
 /// # Errors
 ///
@@ -181,8 +184,8 @@ pub(in crate::engine::tree) fn deleted(outlink: PageId, tree: u64) -> Result<Vec
     Ok(content)
 }
 
-/// Makes `right` the right neighbour of the node `content` holds, in place:
-/// a node that has one.
+/// Makes `right` the right neighbour of the node `content` holds, in place.
+/// It is for a node that has one.
 ///
 /// # Errors
 ///
@@ -214,7 +217,7 @@ pub(in crate::engine::tree) fn set_child(content: &mut [u8], at: usize, child: P
 }
 
 /// Writes `value` over the value of entry `at`, no longer than it, in
-/// place: no byte moves, and the node keeps its last insert. The bytes a
+/// place. No byte moves, and the node keeps its last insert. The bytes a
 /// shorter value leaves past its end are garbage, counted as a removed
 /// entry's are, until the node is built again.
 ///
@@ -249,22 +252,22 @@ pub(in crate::engine::tree) fn value_mut(content: &mut [u8], at: usize) -> Resul
 }
 
 /// The bytes the node `node` grows by, besides the entry, as `key` is
-/// inserted: its keys' tails longer by what its prefix loses, if `key`
-/// does not begin with it.
+/// inserted. If `key` does not begin with its prefix, its keys' tails grow
+/// by what the prefix loses.
 pub(in crate::engine::tree) fn grown(node: &Node<'_>, key: &[u8]) -> usize {
     let kept = key::common(node.prefix, key);
     node.len().saturating_mul(node.prefix.len().saturating_sub(kept))
 }
 
 /// The bytes an entry of `key` and `value` takes in the node `node`, its
-/// slot included: its key less what it shares of the node's prefix, which
-/// a key without all of it shortens (`grown`).
+/// slot included. Its key is stored less what it shares of the node's
+/// prefix. A key without all of the prefix shortens it (`grown`).
 pub(in crate::engine::tree) fn stored(node: &Node<'_>, key: &[u8], value: &[u8]) -> usize {
     super::entry_size(key, value).saturating_sub(key::common(node.prefix, key))
 }
 
 /// Whether the node `node`, built again with `key` added, would keep a
-/// longer prefix than it keeps now: the least of what its first key, its
+/// longer prefix than it keeps now. The least of what its first key, its
 /// last and `key` share two by two is what the lowest and highest share.
 ///
 /// # Errors
@@ -278,13 +281,14 @@ pub(in crate::engine::tree) fn lengthens(node: &Node<'_>, key: &[u8]) -> Result<
 }
 
 /// Inserts `(key, value)` as entry `at` of the node `content` holds, in
-/// place: the entry appended to the heap, its slot put in key order, and
-/// marked as the entry inserted last. A key without the node's prefix
-/// first makes the node be built again with the prefix they share.
+/// place. The entry is appended to the heap, its slot put in key order,
+/// and it is marked as the entry inserted last. A key without the node's
+/// prefix first makes the node be built again with the prefix they share.
 ///
-/// [DESIGN] RULES.md D847: the node is parsed once unless built again,
-/// and grown once, the slots moved over the room made, the entry and
-/// its slot written into the gaps left, with nothing put together apart.
+/// \[DESIGN\] The node is parsed once unless built again, and grown once
+/// (RULES.md D847). The slots move over the room made, and the entry and
+/// its slot are written into the gaps left, with nothing put together
+/// apart.
 ///
 /// # Errors
 ///
@@ -329,12 +333,12 @@ fn rebuilt(node: &Node<'_>, kept: usize, room: usize) -> Result<Vec<u8>> {
 }
 
 /// Writes `value`, longer than the value of entry `at` of the node
-/// `content` holds, in its place (RULES.md D864): the entry written again
-/// at the end of the heap with its key's tail, the slots moved past it
-/// once, and its slot led to it. The old entry's bytes are garbage, and
-/// the entry is marked as the one inserted last, as an entry removed and
-/// inserted again leaves them. No slot is taken out or put in and no head
-/// changes, so the hints stay.
+/// `content` holds, in its place (RULES.md D864). The entry is written
+/// again at the end of the heap with its key's tail, the slots move past
+/// it once, and its slot is led to it. The old entry's bytes are garbage,
+/// and the entry is marked as the one inserted last, as an entry removed
+/// and inserted again leaves them. No slot is taken out or put in and no
+/// head changes, so the hints stay.
 ///
 /// # Errors
 ///
@@ -362,7 +366,8 @@ pub(in crate::engine::tree) fn lengthen(content: &mut Vec<u8>, at: usize, value:
     set_u16(content, GARBAGE_AT, garbage)
 }
 
-/// Writes `parts` one after another into `bytes` from `at`: where they end.
+/// Writes `parts` one after another into `bytes` from `at`, and returns
+/// where they end.
 fn put(bytes: &mut [u8], at: usize, parts: &[&[u8]]) -> Result<usize> {
     parts.iter().try_fold(at, |from, part| {
         let to = from.checked_add(part.len()).ok_or_else(|| corrupt("a field runs past its end"))?;
@@ -371,9 +376,9 @@ fn put(bytes: &mut [u8], at: usize, parts: &[&[u8]]) -> Result<usize> {
     })
 }
 
-/// Removes entry `at` of the node `content` holds, in place: its slot
-/// removed, its bytes left in the heap as garbage until the node is built
-/// again.
+/// Removes entry `at` of the node `content` holds, in place. Its slot is
+/// removed, and its bytes stay in the heap as garbage until the node is
+/// built again.
 ///
 /// # Errors
 ///

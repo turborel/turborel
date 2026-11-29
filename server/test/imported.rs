@@ -1,7 +1,7 @@
-//! Import of what the first import tests do not reach: large objects
-//! sent ahead by their locators, headings that are key words or not
-//! identifiers at all, and a bad row of a program's source not skipped
-//! (RULES.md D59).
+//! Import of what the first import tests do not reach (RULES.md D59).
+//! The tests cover large objects sent ahead by their locators, headings
+//! that are key words or not identifiers at all, and a bad row of a
+//! program's source not skipped.
 
 use turborel::db::Database;
 use turborel::value::{Binary, DataType, Decimal, Value};
@@ -42,10 +42,10 @@ fn exact(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.37.5]; [DESIGN] RULES.md D59: a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.37.5]; [DESIGN] RULES.md D59. A
 /// value for a large object column longer than a message holds whole is
 /// sent ahead a piece at a time and given by its locator, character and
-/// binary alike, and reads back whole; a short one, and a null, go as
+/// binary alike, and reads back whole. A short one, and a null, go as
 /// they are.
 #[test]
 fn large_objects_are_imported_by_their_locators() {
@@ -66,9 +66,9 @@ fn large_objects_are_imported_by_their_locators() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §5.2 SR10]; [DESIGN] RULES.md D59: a
+/// Verifies: [ISO/IEC 9075:1992 §5.2 SR10]; [DESIGN] RULES.md D59. A
 /// heading that is a key word names the column of its name in upper
-/// case, as it would were it not reserved; one that is no identifier at
+/// case, as it would were it not reserved. One that is no identifier at
 /// all names the column of its text as written.
 #[test]
 fn headings_name_columns_as_identifiers_or_as_written() {
@@ -82,9 +82,9 @@ fn headings_name_columns_as_identifiers_or_as_written() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a record of a program's source that
+/// Verifies: [DESIGN] RULES.md D59. A record of a program's source that
 /// has too few fields stops an import not told to skip bad rows, saying
-/// the record, its batch rolled back; told to skip, it is reported and
+/// the record, its batch rolled back. Told to skip, it is reported and
 /// the rest imported. A value its column cannot be cast to [ISO/IEC
 /// 9075:1992 §6.10 SR4] stops the import with the server's failure.
 #[test]

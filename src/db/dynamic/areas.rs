@@ -1,9 +1,9 @@
-//! [ISO/IEC 9075:1992 §17.2-§17.5] The statements of SQL descriptor areas:
-//! ALLOCATE, DEALLOCATE, GET and SET DESCRIPTOR; and [§17.9 GR2-GR4]
-//! DESCRIBE's filling of one.
+//! [ISO/IEC 9075:1992 §17.2-§17.5] The statements of SQL descriptor areas.
+//! They are ALLOCATE, DEALLOCATE, GET and SET DESCRIPTOR. DESCRIBE's
+//! filling of one is here too \[§17.9 GR2-GR4\].
 
 use super::descriptor::{Descriptor, Item, code, exact, is_text, matches};
-use super::{Name, dynamic_error, value_of, whole};
+use super::{Name, dynamic_error, field_whole, past_index, value_of, whole};
 use crate::ast::{
     DescriptorItem, ExtendedName, GetDescriptor, HeaderItem, ParameterSpecification, Scope, SetDescriptor, TargetKind, ValueSpecification,
 };
@@ -14,14 +14,15 @@ use crate::params::Params;
 use crate::value::{DEFAULT_DECFLOAT_PRECISION, DEFAULT_EXACT_PRECISION, DOUBLE_PRECISION, DataType, Value, assign};
 
 /// [ISO/IEC 9075:1992 §17.2 SR2] The `<occurrences>` of an SQL descriptor
-/// area allocated without WITH MAX: implementation-defined, greater than 0.
+/// area allocated without WITH MAX. It is implementation-defined and
+/// greater than 0.
 pub(crate) const DEFAULT_OCCURRENCES: i64 = 100;
 /// [ISO/IEC 9075:1992 §17.2 GR3] The most `<occurrences>` an SQL
-/// descriptor area may have: implementation-defined.
+/// descriptor area may have, which is implementation-defined.
 pub(crate) const MAX_OCCURRENCES: i64 = 1_000;
 /// [ISO/IEC 9075:1992 §17.2 GR3] The most SQL descriptor areas a session
-/// has allocated at one time: implementation-defined. One more is valid
-/// SQL beyond a limit (RULES.md D18).
+/// has allocated at one time, which is implementation-defined. One more is
+/// valid SQL beyond a limit (RULES.md D18).
 pub(crate) const MAX_DESCRIPTORS: usize = 64;
 
 /// [ISO/IEC 9075:1992 §17.5 GR4; ISO/IEC 9075-2:2023 §20.5 GR3] The order
@@ -48,11 +49,12 @@ const SET_ORDER: [DescriptorItem; 18] = [
 ];
 
 /// The fractional second's precision TIMESTAMP takes when
-/// DATETIME_INTERVAL_CODE is set [§17.5 GR5i ii], and an interval ending
-/// in SECOND [GR5j i]; the leading field precision of an interval [GR5d,
-/// GR5j].
+/// DATETIME_INTERVAL_CODE is set \[§17.5 GR5i ii\].
 const TIMESTAMP_PRECISION: i64 = 6;
+/// The fractional second's precision of an interval ending in SECOND when
+/// DATETIME_INTERVAL_CODE is set \[§17.5 GR5j i\].
 const SECOND_PRECISION: i64 = 6;
+/// The leading field precision of an interval \[§17.5 GR5d, GR5j\].
 const LEADING_PRECISION: i64 = 2;
 
 /// The Table 20 codes of the `<interval qualifier>`s that end in SECOND
@@ -63,14 +65,16 @@ const TO_SECOND: [i64; 4] = [6, 10, 12, 13];
 /// GR5i ii].
 const TIMESTAMPS: [i64; 2] = [3, 5];
 
-/// [ISO/IEC 9075:1992 §17.3 GR1, §17.4 GR1, §17.5 GR1, §17.9 GR2] No SQL
-/// descriptor area named `name` is allocated, as `rule` says.
+/// [ISO/IEC 9075:1992 §17.3 GR1, §17.4 GR1, §17.5 GR1, §17.9 GR2] The
+/// error that no SQL descriptor area named `name` is allocated, as `rule`
+/// says.
 fn not_allocated(name: &Name, rule: &str) -> SqlError {
     dynamic_error(SqlState::INVALID_DESCRIPTOR_NAME, format!("[ISO/IEC 9075:1992 {rule}] no SQL descriptor area '{name}' is allocated"))
 }
 
-/// [ISO/IEC 9075:1992 §17.4 GR3, §17.5 GR2] `n` is not the number of an
-/// item descriptor area of one of `occurrences`.
+/// [ISO/IEC 9075:1992 §17.4 GR3, §17.5 GR2] The error, as `rule` says, that
+/// `n` is not the number of an item descriptor area of one of
+/// `occurrences`.
 fn bad_index(n: i64, occurrences: i64, rule: &str) -> SqlError {
     dynamic_error(
         SqlState::INVALID_DESCRIPTOR_INDEX,
@@ -79,25 +83,27 @@ fn bad_index(n: i64, occurrences: i64, rule: &str) -> SqlError {
 }
 
 /// [ISO/IEC 9075:1992 §17.4 SR2, SR3; §17.5 SR2, SR3] A value or target of
-/// a field shall be of its type in Table 17: `what` is not.
+/// a field shall be of its type in Table 17. This is the error that `what`
+/// is not, as `rule` says.
 fn wrong_type(rule: &str, what: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075:1992 {rule}, Table 17] {what}"))
 }
 
-/// [ISO/IEC 9075:1992 §17.4 GR2, §17.5 GR5] A DATA value or target whose
-/// type does not match the item descriptor area's (SQLSTATE 22005).
+/// [ISO/IEC 9075:1992 §17.4 GR2, §17.5 GR5] The error of a DATA value or
+/// target whose type `t` does not match the item descriptor area's
+/// (SQLSTATE 22005).
 fn data_mismatch(rule: &str, t: &DataType) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075:1992 {rule}, §17.1 SR2] {t} does not match the type the item describes"))
         .with_state(SqlState::ERROR_IN_ASSIGNMENT)
 }
 
-/// [ISO/IEC 9075:1992 §17.4 GR7] Each value got assigned to its target,
-/// of a type its field's is assigned to [SR2, SR3, GR2].
+/// [ISO/IEC 9075:1992 §17.4 GR7] Assigns each value got to its target, of
+/// a type its field's is assigned to \[SR2, SR3, GR2\].
 fn got_into(got: Vec<(Value, ParameterSpecification)>, params: &mut Params) -> Result<Completion> {
     for (value, target) in got {
         let rule = "ISO/IEC 9075:1992 §17.4 GR7";
-        // [ISO/IEC 9075-2:2023 §20.4 GR4] of a PTF component procedure, a
-        // target its SQL parameter or variable.
+        // [ISO/IEC 9075-2:2023 §20.4 GR4] In a PTF component procedure, a
+        // target is its SQL parameter or variable.
         if target.kind == TargetKind::Routine {
             params.assign_routine((target.qualifier.as_deref(), &target.name), value, rule).or_at(target.at)?;
             continue;
@@ -108,9 +114,10 @@ fn got_into(got: Vec<(Value, ParameterSpecification)>, params: &mut Params) -> R
     Ok(Completion::Success)
 }
 
-/// Whether `t` is of the type Table 17 gives a field that is not DATA: a
-/// character string of at least 128 characters for a name's, else exact
-/// numeric with scale 0; of a target, `target`, or of a value.
+/// Whether `t` is of the type Table 17 gives field `f`, not DATA, for a
+/// target if `target` or else for a value. A name's field is a character
+/// string, of at least 128 characters for a target. Any other is exact
+/// numeric with scale 0.
 fn of_field_type(f: DescriptorItem, t: &DataType, target: bool) -> bool {
     /// [ISO/IEC 9075:1992 §17.1 Table 17] The least length of a field of a
     /// name.
@@ -143,10 +150,10 @@ fn of_field_type(f: DescriptorItem, t: &DataType, target: bool) -> bool {
     }
 }
 
-/// What a descriptor statement reads its operands with: `value` gives
-/// the value of a `<simple value specification>` and its type, and
-/// `catalog` is the name of the one catalog, which a character string's
-/// character set is of.
+/// What a descriptor statement reads its operands with. `value` gives the
+/// value of a `<simple value specification>` and its type. `catalog` is the
+/// name of the one catalog, which a character string's character set is
+/// of.
 pub(crate) struct Operands<'a, V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>> {
     /// The value of a `<simple value specification>`, and its type.
     pub(crate) value: V,
@@ -155,15 +162,16 @@ pub(crate) struct Operands<'a, V: Fn(&ValueSpecification, &Params) -> Result<(Va
 }
 
 impl<V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>> Operands<'_, V> {
-    /// The value of `v`, exact with scale 0, as `rule` says it is, as an
-    /// `i64`: of at most 18 digits, so it fits.
+    /// The value of `v`, exact with scale 0 as `rule` says it is, as an
+    /// `i64`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is not exact with scale 0.
+    /// SQLCODE -103 if it is not exact with scale 0. SQLSTATE 22003 if it
+    /// is past the range of a field (`field_whole`).
     pub(crate) fn whole(&self, v: &ValueSpecification, params: &Params, rule: &str) -> Result<i64> {
         match (self.value)(v, params)? {
-            (Value::Exact(d), DataType::Exact { scale: 0, .. }) => Ok(i64::try_from(d.units).unwrap_or(i64::MAX)),
+            (Value::Exact(d), DataType::Exact { scale: 0, .. }) => field_whole(d.units),
             (_, _) => Err(SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075:1992 {rule}] the value is exact numeric with scale 0"))),
         }
     }
@@ -171,8 +179,8 @@ impl<V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>> Operands<
 
 impl Session {
     /// The name of the SQL descriptor area `name` names, as `rule` checks
-    /// it: of no `<PTF descriptor name>`, as no PTF component procedure
-    /// runs here.
+    /// it. It is of no `<PTF descriptor name>`, as no PTF component
+    /// procedure runs here.
     pub(super) fn descriptor_name(&self, name: &ExtendedName, params: &Params, rule: &str) -> Result<Name> {
         if name.scope == Scope::Ptf {
             return Err(super::no_ptf_area(name));
@@ -193,24 +201,24 @@ impl Session {
         Ok((key, area))
     }
 
-    /// The SQL descriptor area named `key` made `area`.
+    /// Makes the SQL descriptor area named `key` be `area`.
     pub(super) fn put_descriptor(&self, key: Name, area: Descriptor) {
         self.inner.borrow_mut().dynamic.descriptors.insert(key, area);
     }
 
-    /// [ISO/IEC 9075:1992 §17.2] ALLOCATE DESCRIPTOR: an SQL descriptor
-    /// area of `max` item descriptor areas, or `DEFAULT_OCCURRENCES` \[SR2\],
-    /// each undefined \[GR2\].
+    /// [ISO/IEC 9075:1992 §17.2] ALLOCATE DESCRIPTOR. It allocates an SQL
+    /// descriptor area of `max` item descriptor areas, or
+    /// `DEFAULT_OCCURRENCES` \[SR2\], each undefined \[GR2\].
     ///
     /// # Errors
     ///
     /// SQLSTATE 33000 if the name is no `<identifier>` \[GR1\] or one
-    /// allocated \[GR2\]; 07009 if `max` is less than 1 or more than
-    /// `MAX_OCCURRENCES` \[GR3\]; SQLCODE -900 if the session has
+    /// allocated \[GR2\]. SQLSTATE 07009 if `max` is less than 1 or more
+    /// than `MAX_OCCURRENCES` \[GR3\]. SQLCODE -900 if the session has
     /// `MAX_DESCRIPTORS` already.
     pub(super) fn allocate_descriptor(&self, name: &ExtendedName, max: Option<&ValueSpecification>, params: &Params) -> Result<Completion> {
         let key = self.descriptor_name(name, params, "§17.2 GR1")?;
-        let occurrences = max.map_or(Ok(DEFAULT_OCCURRENCES), |v| whole(self, v, params, "§17.2 SR1"))?;
+        let occurrences = max.map_or(Ok(DEFAULT_OCCURRENCES), |v| whole(self, v, params, "§17.2 SR1").map_err(past_index))?;
         let held = self.inner.borrow().dynamic.descriptors.len();
         if self.inner.borrow().dynamic.descriptors.contains_key(&key) {
             return Err(dynamic_error(
@@ -243,31 +251,26 @@ impl Session {
         Ok(Completion::Success)
     }
 
-    /// [ISO/IEC 9075:1992 §17.4] GET DESCRIPTOR: COUNT, or fields of an
-    /// item descriptor area, assigned to their targets \[GR7\].
+    /// [ISO/IEC 9075:1992 §17.4] GET DESCRIPTOR. COUNT, or fields of an
+    /// item descriptor area, are assigned to their targets \[GR7\].
     ///
     /// # Errors
     ///
-    /// SQLSTATE 33000 if no area of the name is allocated \[GR1\]; SQLCODE
-    /// -103 if a target is not of its field's type \[SR2, SR3\]; 22005 if
-    /// DATA's is not the item's [GR2]; 07009 if the item number is not of
-    /// the area's occurrences \[GR3\]; 22002 if DATA is got of a negative
-    /// INDICATOR, not got \[GR5\]; those of assignment.
+    /// SQLSTATE 33000 if no area of the name is allocated \[GR1\]. Otherwise
+    /// as `get_from`.
     pub(super) fn get_descriptor(&self, name: &ExtendedName, info: &GetDescriptor, params: &mut Params) -> Result<Completion> {
         let (_, area) = self.descriptor(name, params, "§17.4 GR1")?;
         let catalog = self.catalog_now()?;
         get_from(&area, info, params, &self.operands(&catalog))
     }
 
-    /// [ISO/IEC 9075:1992 §17.5] SET DESCRIPTOR: COUNT, or fields of an item
-    /// descriptor area, in the order GR4 gives, each set as GR5 says.
+    /// [ISO/IEC 9075:1992 §17.5] SET DESCRIPTOR. It sets COUNT, or fields of
+    /// an item descriptor area in the order GR4 gives, each as GR5 says.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 33000 if no area of the name is allocated \[GR1\]; SQLCODE
-    /// -103 if a value is not of its field's type \[SR2, SR3\]; 07009 if the
-    /// item number is not of the area's occurrences \[GR2\]; 22005 if DATA's
-    /// type does not match the item's \[GR5\].
+    /// SQLSTATE 33000 if no area of the name is allocated \[GR1\]. Otherwise
+    /// as `set_into`.
     pub(super) fn set_descriptor(&self, name: &ExtendedName, info: &SetDescriptor, params: &Params) -> Result<Completion> {
         let (key, mut area) = self.descriptor(name, params, "§17.5 GR1")?;
         let catalog = self.catalog_now()?;
@@ -276,11 +279,11 @@ impl Session {
         Ok(Completion::Success)
     }
 
-    /// [ISO/IEC 9075:1992 §17.9 GR2-GR4] The SQL descriptor area `name`
-    /// names described as `items`: COUNT their number, KEY_TYPE `key_type`
-    /// [ISO/IEC 9075-2:2023 §20.10 GR6d], and they its first item
-    /// descriptor areas, unless it has fewer occurrences; then the warning
-    /// insufficient item descriptor areas (01005).
+    /// [ISO/IEC 9075:1992 §17.9 GR2-GR4] Describes the SQL descriptor area
+    /// `name` names as `items`. COUNT is their number, and KEY_TYPE is
+    /// `key_type` [ISO/IEC 9075-2:2023 §20.10 GR6d]. They are its first item
+    /// descriptor areas, unless it has fewer occurrences. Then the warning
+    /// is insufficient item descriptor areas (01005).
     ///
     /// # Errors
     ///
@@ -300,15 +303,18 @@ impl Session {
 }
 
 /// [ISO/IEC 9075:1992 §17.4; ISO/IEC 9075-2:2023 §20.4] GET DESCRIPTOR
-/// `info` of `area`: COUNT, or fields of an item descriptor area, assigned
-/// to their targets in `params` \[GR7\], its operands read by `read`.
+/// `info` of `area`, its operands read by `read`. COUNT, or fields of an
+/// item descriptor area, are assigned to their targets in `params`
+/// \[GR7\].
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if a target is not of its field's type \[SR2, SR3\];
-/// 22005 if DATA's is not the item's \[GR2\]; 07009 if the item number is
-/// not of the area's occurrences \[GR3\]; 22002 if DATA is got of a
-/// negative INDICATOR, not got \[GR5\]; those of assignment.
+/// SQLCODE -103 if a target is not of its field's type \[SR2, SR3\].
+/// SQLSTATE 22005 if DATA's is not the item's \[GR2\]. SQLSTATE 07009 if
+/// the item number is not of the area's occurrences \[GR3\]. SQLSTATE 22002
+/// if DATA is got of a negative INDICATOR and INDICATOR is not got
+/// \[GR5\]. SQLSTATE 0700C for DATA of a row or an array's element. Those
+/// of assignment.
 pub(crate) fn get_from<V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>>(
     area: &Descriptor,
     info: &GetDescriptor,
@@ -317,13 +323,13 @@ pub(crate) fn get_from<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
 ) -> Result<Completion> {
     let (number, items) = match info {
         GetDescriptor::Header(header) => return got_header(area, header, params),
-        GetDescriptor::Value { number, items } => (read.whole(number, params, "§17.4 SR1")?, items),
+        GetDescriptor::Value { number, items } => (read.whole(number, params, "§17.4 SR1").map_err(past_index)?, items),
     };
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.4 GR3"));
     }
     if number > area.count {
-        // [§17.4 GR4] beyond COUNT: no data.
+        // [§17.4 GR4] An item beyond COUNT is no data.
         return Ok(Completion::NoData);
     }
     let item = area.item(number);
@@ -346,16 +352,16 @@ pub(crate) fn get_from<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
 }
 
 /// [ISO/IEC 9075:1992 §17.4 GR2, GR5, GR7d] The DATA of item `number`,
-/// `item`, of `area` got into a target of type `t`, `indicator` whether
-/// INDICATOR is got with it: none if INDICATOR is negative, when its target
-/// is left as it is.
+/// `item`, of `area` got into a target of type `t`. `indicator` is whether
+/// INDICATOR is got with it. None if INDICATOR is negative, and then its
+/// target is left as it is.
 fn got_data(area: &Descriptor, (number, item): (i64, &Item), (t, indicator): (&DataType, bool), catalog: &str) -> Result<Option<Value>> {
     let represented = area.represented(number, area.occurrences, catalog);
     if !represented.is_some_and(|(described, _)| matches(&described, t, true)) {
         return Err(data_mismatch("§17.4 GR2", t));
     }
-    // [ISO/IEC 9075-2:2023 §20.4 GR5a, GR5b] no DATA of an array's element,
-    // or of a row.
+    // [ISO/IEC 9075-2:2023 §20.4 GR5a, GR5b] An array's element and a row
+    // have no DATA.
     if area.under_collection(number) || item.code() == code::ROW {
         let msg = format!("[ISO/IEC 9075-2:2023 §20.4 GR5a, GR5b] item {number} has no DATA: it is a row, or an array's element");
         return Err(dynamic_error(SqlState::UNDEFINED_DATA_VALUE, msg));
@@ -369,14 +375,16 @@ fn got_data(area: &Descriptor, (number, item): (i64, &Item), (t, indicator): (&D
 }
 
 /// [ISO/IEC 9075:1992 §17.5; ISO/IEC 9075-2:2023 §20.5] SET DESCRIPTOR
-/// `info` of `area`: COUNT, or fields of an item descriptor area, in the
-/// order GR4 gives, each set as GR5 says, its operands read by `read`.
+/// `info` of `area`, its operands read by `read`. It sets COUNT, or fields
+/// of an item descriptor area in the order GR4 gives, each as GR5 says.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if a value is not of its field's type \[SR2, SR3\]; 07009
-/// if the item number is not of the area's occurrences \[GR2\]; 22005 if
-/// DATA's type does not match the item's \[GR5\].
+/// SQLCODE -103 if a value is not of its field's type \[SR2, SR3\].
+/// SQLSTATE 07009 if the item number is not of the area's occurrences
+/// \[GR2\]. SQLSTATE 22005 if DATA's type does not match the item's
+/// \[GR5\]. SQLSTATE 0700D for DATA of a row or an array's element. As
+/// `Descriptor::level_may_be` for LEVEL.
 pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, DataType)>>(
     area: &mut Descriptor,
     info: &SetDescriptor,
@@ -388,40 +396,50 @@ pub(crate) fn set_into<V: Fn(&ValueSpecification, &Params) -> Result<(Value, Dat
             area.count = read.whole(v, params, "§17.5 SR2")?;
             return Ok(());
         }
-        SetDescriptor::Value { number, items } => (read.whole(number, params, "§17.5 SR1")?, items),
+        SetDescriptor::Value { number, items } => (read.whole(number, params, "§17.5 SR1").map_err(past_index)?, items),
     };
     if !(1..=area.occurrences).contains(&number) {
         return Err(bad_index(number, area.occurrences, "§17.5 GR2"));
     }
+    // The item is copied out once, its fields set in order, and put back
+    // before DATA, the last, is set against them.
+    let mut item = area.item(number);
+    let mut changed = false;
     for f in SET_ORDER {
         let Some((_, v)) = items.iter().find(|(set, _)| *set == f) else { continue };
         let (value, t) = (read.value)(v, params)?;
         if f == DescriptorItem::Data {
-            set_data(area, number, (value, &t), read.catalog)?;
-            continue;
+            if changed {
+                area.items.insert(number, std::mem::take(&mut item));
+            }
+            return set_data(area, number, (value, &t), read.catalog);
         }
         if !of_field_type(f, &t, false) {
             return Err(wrong_type("§17.5 SR3", &format!("the value of {} is not of its type", f.name())));
         }
+        // A numeric field holds what an `i64` does, so it is read back exact.
+        let held = if let Value::Exact(d) = &value { Some(field_whole(d.units)?) } else { None };
         if f == DescriptorItem::Level {
-            let Value::Exact(d) = &value else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
-            area.level_may_be(number, i64::try_from(d.units).unwrap_or(i64::MIN))?;
+            let Some(level) = held else { return Err(wrong_type("§17.5 SR3", "the value of LEVEL is not of its type")) };
+            area.level_may_be(number, level)?;
         }
-        let mut item = area.item(number);
         set_field(&mut item, f, value, read.catalog);
+        changed = true;
+    }
+    if changed {
         area.items.insert(number, item);
     }
     Ok(())
 }
 
-/// [ISO/IEC 9075:1992 §17.5 GR5; ISO/IEC 9075-2:2023 §20.5 GR4a] DATA of
-/// item `number` of `area` set to `value`, of type `t`, if its type
-/// matches the one the item represents, of the catalog `catalog`.
+/// [ISO/IEC 9075:1992 §17.5 GR5; ISO/IEC 9075-2:2023 §20.5 GR4a] Sets DATA
+/// of item `number` of `area` to `value`, of type `t`, if its type matches
+/// the one the item represents, of the catalog `catalog`.
 ///
 /// # Errors
 ///
 /// SQLSTATE 0700D if the item is a row or an array's element \[GR4a i,
-/// ii\]; 22005 if the type does not match \[GR4a iii\].
+/// ii\]. SQLSTATE 22005 if the type does not match \[GR4a iii\].
 fn set_data(area: &mut Descriptor, number: i64, (value, t): (Value, &DataType), catalog: &str) -> Result<()> {
     let mut item = area.item(number);
     if area.under_collection(number) || item.code() == code::ROW {
@@ -436,9 +454,9 @@ fn set_data(area: &mut Descriptor, number: i64, (value, t): (Value, &DataType), 
     Ok(())
 }
 
-/// [ISO/IEC 9075:1992 §17.5 GR4, GR5] Field `f`, not DATA, of `item` set
-/// to `value`; then the fields GR5 sets with it, and DATA undefined
-/// \[GR4\].
+/// [ISO/IEC 9075:1992 §17.5 GR4, GR5] Sets field `f`, not DATA, of `item`
+/// to `value`. Then it sets the fields GR5 sets with it, and makes DATA
+/// undefined \[GR4\].
 fn set_field(item: &mut Item, f: DescriptorItem, value: Value, catalog: &str) {
     item.set(f, value);
     item.forget(DescriptorItem::Data);
@@ -450,23 +468,23 @@ fn set_field(item: &mut Item, f: DescriptorItem, value: Value, catalog: &str) {
 }
 
 /// [ISO/IEC 9075:1992 §17.5 GR5a-h; ISO/IEC 9075-2:2023 §20.5 GR4c] TYPE
-/// set: the fields its type takes set as GR5 says, every other but LEVEL
-/// undefined.
+/// set. The fields its type takes are set as GR5 says. Every other but
+/// LEVEL and NAME is made undefined.
 fn set_type(item: &mut Item, catalog: &str) {
-    // [§20.5 GR4c ii] the others' values implementation-dependent (UV113):
-    // NAME, which GR3 sets just before, keeps its own.
+    // [§20.5 GR4c ii] The others' values are implementation-dependent
+    // (UV113). NAME, which GR3 sets just before, keeps its own.
     item.keep_only(&[DescriptorItem::Type, DescriptorItem::Level, DescriptorItem::Name]);
     match item.number(DescriptorItem::Type) {
-        // [ISO/IEC 9075-2:2023 §20.5 GR4c iii 1] of a PTF descriptor area,
-        // the collation the default one of SQL_TEXT; of another, its
-        // collation implementation-dependent (UV113), so the same.
+        // [ISO/IEC 9075-2:2023 §20.5 GR4c iii 1] In a PTF descriptor area
+        // the collation is the default one of SQL_TEXT. In another it is
+        // implementation-dependent (UV113), so it is the same.
         code::CHARACTER | code::VARYING | code::CLOB => {
             item.default_character_set(catalog);
             item.default_collation(catalog);
             item.set_number(DescriptorItem::Length, 1);
         }
-        // [ISO/IEC 9075-2:2023 §20.5 GR4c iii 2 to 4] of a binary string or
-        // a large object locator, LENGTH 1.
+        // [ISO/IEC 9075-2:2023 §20.5 GR4c iii 2 to 4] A binary string or a
+        // large object locator takes LENGTH 1.
         code::BINARY | code::BINARY_VARYING | code::BLOB | code::CLOB_LOCATOR | code::BLOB_LOCATOR => {
             item.set_number(DescriptorItem::Length, 1);
         }
@@ -485,10 +503,10 @@ fn set_type(item: &mut Item, catalog: &str) {
     }
 }
 
-/// [ISO/IEC 9075:1992 §17.5 GR5i, GR5j] DATETIME_INTERVAL_CODE set: of a
-/// datetime, PRECISION 0, or 6 of a TIMESTAMP; of an interval,
-/// DATETIME_INTERVAL_PRECISION 2, and PRECISION 6 if it ends in SECOND,
-/// else 0. DATA undefined.
+/// [ISO/IEC 9075:1992 §17.5 GR5i, GR5j] DATETIME_INTERVAL_CODE set. A
+/// datetime takes PRECISION 0, or 6 for a TIMESTAMP. An interval takes
+/// DATETIME_INTERVAL_PRECISION 2, and PRECISION 6 if it ends in SECOND or
+/// else 0. DATA is left undefined by `set_field`.
 fn set_interval_code(item: &mut Item) {
     let dic = item.number(DescriptorItem::DatetimeIntervalCode);
     match item.number(DescriptorItem::Type) {
@@ -501,9 +519,13 @@ fn set_interval_code(item: &mut Item) {
     }
 }
 
-/// GET DESCRIPTOR's `header` items [ISO/IEC 9075:1992 §17.4], of an area
-/// of `area`, into their targets. SQLCODE -103 if a target is not exact
-/// numeric of scale 0 \[SR2\].
+/// GET DESCRIPTOR's `header` items [ISO/IEC 9075:1992 §17.4] of `area`,
+/// got into their targets.
+///
+/// # Errors
+///
+/// SQLCODE -103 if a target is not exact numeric of scale 0 \[SR2\].
+/// Those of assignment.
 fn got_header(area: &Descriptor, header: &[(ParameterSpecification, HeaderItem)], params: &mut Params) -> Result<Completion> {
     let mut got = Vec::with_capacity(header.len());
     for (target, h) in header {

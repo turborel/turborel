@@ -1,21 +1,22 @@
 //! The item method `datetime()` evaluated [ISO/IEC 9075-2:2023 §9.46
-//! GR11g ii 6 C VII]: a character string read as the unquoted string of a
+//! GR11g ii 6 C VII]. It reads a character string as the unquoted string of a
 //! date, time or timestamp literal [§5.3], tried as a DATE, a TIME WITH
 //! TIME ZONE, a TIME WITHOUT TIME ZONE, a TIMESTAMP WITH TIME ZONE and a
 //! TIMESTAMP WITHOUT TIME ZONE in turn \[GR11g ii 6 C VII 1 c i to v\].
 //!
 //! A string is of a type WITH TIME ZONE if it writes a `<time zone
-//! interval>`, and of one WITHOUT if it does not: the rule tries TIME WITH
+//! interval>`, and of one WITHOUT if it does not. The rule tries TIME WITH
 //! TIME ZONE first, but a literal without a `<time zone interval>` is of a
-//! type without time zone [§5.3 SR34, SR35], so it is not taken to determine a
-//! value of the type with one. Its precision is the digits of its
-//! `<seconds fraction>` [§5.3 SR34, SR35]. A datetime without time zone
-//! is taken in the SQL-session's time zone displacement, as a literal is
-//! and as a template's conversion takes it [§9.51 GR]: \[DESIGN\] the
-//! displacement as the path was parsed, which `Path::zone` keeps, as the
-//! template's conversion keeps it. Of more than 6 digits of a second's
-//! fraction, turborel's most [§6.1 SR40], a string is SQLCODE -900
-//! (RULES.md D18).
+//! type without time zone [§5.3 SR34, SR35], so it is not taken to
+//! determine a value of the type with one. Its precision is the digits of
+//! its `<seconds fraction>` [§5.3 SR34, SR35].
+//!
+//! A datetime without time zone is taken in the SQL-session's time zone
+//! displacement, as a literal is and as a template's conversion takes it
+//! [§9.51 GR]. \[DESIGN\] That is the displacement as the path was parsed,
+//! which `Path::zone` keeps, as the template's conversion keeps it. Of
+//! more than 6 digits of a second's fraction, turborel's most [§6.1 SR40],
+//! a string is SQLCODE -900 (RULES.md D18).
 //!
 //! (UA070) Of several items in error, the first is the exception raised.
 //!
@@ -35,7 +36,7 @@ use crate::value::Value;
 use crate::value::datetime::{Datetime, MAX_TIME_PRECISION, Moment, parse};
 
 /// [§9.46 GR11g ii 6 C VII 1 c i to v] The datetime types a string is
-/// tried as, in order: of which fields, and whether WITH TIME ZONE.
+/// tried as, in order, each its fields and whether WITH TIME ZONE.
 const INTERPRETATIONS: [(Moment, bool); 5] =
     [(Moment::Date, false), (Moment::Time, true), (Moment::Time, false), (Moment::Timestamp, true), (Moment::Timestamp, false)];
 
@@ -62,7 +63,7 @@ pub(super) fn datetime(base: &[Cow<'_, Item>], zone: i16) -> Result<Vec<Item>> {
 }
 
 /// [§9.46 GR11g ii 6 C VII 1 a, b] `datetime()` of `template` of each item
-/// of `base`: the DATETIME VALUE of §9.51's General Rules, of the
+/// of `base`. Each is the DATETIME VALUE of §9.51's General Rules, of the
 /// template's implicit datetime data type.
 ///
 /// # Errors

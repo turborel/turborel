@@ -45,7 +45,7 @@ pub trait Statements {
     /// The statement's failure.
     fn fetch_into(&mut self, sql: &str, rows: u32, sink: &mut dyn Sink) -> Result<Streamed, Failure>;
 
-    /// Describes `sql` without running it, to `sink`: a row of each
+    /// Describes `sql` without running it, to `sink`. It gives a row of each
     /// column of its result, its name and its type, as declared where the
     /// server tells it (RULES.md D396). Fails where nothing prepares it.
     ///
@@ -67,20 +67,20 @@ pub trait Statements {
     fn warning(&self) -> Option<&str>;
 
     /// The time the server reports spending on the last statement, as
-    /// its completion told it (RULES.md D240); none of a server that
-    /// tells none, and the time shown is the round trip alone.
+    /// its completion told it (RULES.md D240). It is none of a server that
+    /// tells none, and the time shown is then the round trip alone.
     fn server_time(&self) -> Option<ServerTime> {
         None
     }
 
     /// Whether the server answers, asked by Ping, which no worker of its
-    /// takes (RULES.md D189); none if the server does not take Ping.
+    /// takes (RULES.md D189). It is none if the server does not take Ping.
     fn ping(&mut self) -> Option<Result<(), Failure>> {
         None
     }
 
     /// The session status `name`, as the server last told it, with no
-    /// round trip (RULES.md D190); none of a server that tells none.
+    /// round trip (RULES.md D190). It is none of a server that tells none.
     fn status(&self, _name: &str) -> Option<String> {
         None
     }
@@ -93,8 +93,8 @@ pub trait Statements {
     }
 
     /// Writes the rows of the query `sql` to `out` by `layout`, as they
-    /// come, each large object as its value (RULES.md D195, D975): how
-    /// many.
+    /// come, each large object as its value, and returns how many
+    /// (RULES.md D195, D975).
     ///
     /// # Errors
     ///
@@ -102,7 +102,7 @@ pub trait Statements {
     fn export(&mut self, sql: &str, out: &mut dyn Write, layout: &mut dyn Layout) -> Result<u64, Failure>;
 
     /// Whether the session's transaction is active, as the server last
-    /// said; false with no connection.
+    /// said. It is false with no connection.
     fn in_transaction(&mut self) -> bool;
 
     /// Whether each statement is its own transaction from now on.
@@ -124,13 +124,13 @@ pub trait Statements {
     /// Why the import stopped, and what of it was kept.
     fn import(&mut self, source: &mut FileSource, how: &Import, rejected: &mut dyn FnMut(Rejected)) -> Result<Imported, ImportError>;
 
-    /// \[DESIGN\] RULES.md D1148: a connection of its own to the server the
-    /// command line names, proved as the first was, for a job of an import
-    /// over several connections at once.
+    /// \[DESIGN\] A connection of its own to the server the command line
+    /// names, proved as the first was, for a job of an import over several
+    /// connections at once (RULES.md D1148).
     ///
     /// # Errors
     ///
-    /// The server cannot be reached, or refuses the connection; SQLCODE
+    /// The server cannot be reached, or refuses the connection. SQLCODE
     /// -900 of what makes no other connection.
     fn spare(&mut self) -> Result<Connected, Failure> {
         Err(Failure::from(&SqlError::new(Code::Unsupported, "[DESIGN] what this run's statements go to makes no other connection")))
@@ -141,7 +141,7 @@ pub trait Statements {
     ///
     /// # Errors
     ///
-    /// The debugger's call's failure, as the server reports it; SQLCODE
+    /// The debugger's call's failure, as the server reports it. SQLCODE
     /// -900 of what serves no debugger.
     fn debug(&mut self, _asked: &DebugCommand, _null: &str) -> Result<String, Failure> {
         Err(Failure::from(&SqlError::new(Code::Unsupported, "[EXTENSION] what this run's statements go to serves no debugger")))
@@ -154,8 +154,8 @@ fn unbegun(failure: Failure) -> ImportError {
 }
 
 /// Runs `sql` over `connection`, a query's rows fetched `rows` at a time
-/// through a cursor, given to `sink`; none if it cannot be prepared or
-/// is no query, so it is run otherwise.
+/// through a cursor, given to `sink`. It is none if it cannot be prepared
+/// or is no query, so it is run otherwise.
 fn fetched<S: Read + Write>(
     connection: &mut Connection<S>,
     sql: &str,
@@ -169,8 +169,8 @@ fn fetched<S: Read + Write>(
         return None;
     }
     sink.columns(statement.columns());
-    // [ISO/IEC 9075-2:2023 §20.7 GR7a] a CALL's output dynamic parameters
-    // come as a row as it is executed, no cursor's.
+    // [ISO/IEC 9075-2:2023 §20.7 GR7a] A CALL's output dynamic parameters
+    // come as a row as it is executed, not a cursor's.
     if is_call(sql) {
         let outcome = connection.execute(&statement, &[]);
         drop(connection.deallocate(statement));
@@ -194,7 +194,7 @@ fn fetched<S: Read + Write>(
         }
         Ok(())
     })();
-    // The rows, or the failure, are the outcome; a failure to free the
+    // The rows, or the failure, are the outcome. A failure to free the
     // statement's number after them changes neither.
     drop(connection.deallocate(statement));
     Some(read.map(|()| Streamed::Rows(count)))
@@ -203,8 +203,8 @@ fn fetched<S: Read + Write>(
 /// The headings of a description's two columns.
 const DESCRIBED: [&str; 2] = ["Column", "Type"];
 
-/// Describes `sql`, prepared over `connection` and never run, to `sink`:
-/// a row of each column, its name and its type as SQL writes it, as it
+/// Describes `sql`, prepared over `connection` and never run, to `sink`.
+/// It gives a row of each column, its name and its type as SQL writes it, as it
 /// was declared where the server tells it (RULES.md D396).
 fn described<S: Read + Write>(connection: &mut Connection<S>, sql: &str, sink: &mut dyn Sink) -> Result<Streamed, Failure> {
     let statement = connection.prepare(sql)?;
@@ -213,7 +213,7 @@ fn described<S: Read + Write>(connection: &mut Connection<S>, sql: &str, sink: &
         .iter()
         .map(|c| vec![Value::Char(c.name.clone().unwrap_or_default().into()), Value::Char(c.type_written().into())])
         .collect();
-    // Nothing of it ran; a failure to free its number changes nothing
+    // Nothing of it ran. A failure to free its number changes nothing
     // described.
     drop(connection.deallocate(statement));
     let widest = |at: usize| {
@@ -242,7 +242,7 @@ pub(super) fn calls_out(sql: &str) -> bool {
     is_call(sql) && sql.contains('?')
 }
 
-/// Whether `sql` is a CALL [ISO/IEC 9075-2:2023 §16.1]: its first word.
+/// Whether `sql` is a CALL [ISO/IEC 9075-2:2023 §16.1], by its first word.
 fn is_call(sql: &str) -> bool {
     let first = sql.trim_start().split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
     first.eq_ignore_ascii_case(CALL)
@@ -252,7 +252,7 @@ fn is_call(sql: &str) -> bool {
 const CALL: &str = "CALL";
 
 /// `timing`, the server's report of a statement's time, as the timing
-/// line shows it: its waits for locks among the whole, and its wait for
+/// line shows it. Its waits for locks are among the whole, and its wait for
 /// a worker before it.
 fn shown(timing: Timing) -> ServerTime {
     let micros = Duration::from_micros;
@@ -266,9 +266,9 @@ fn shown(timing: Timing) -> ServerTime {
 
 /// The notices `connection`'s server sent since they were last taken,
 /// and the warnings among the conditions its last completion carried, as
-/// notices: class 01 alone, as a statement's other conditions, no data
-/// among them, are told by its result, and not the last when the
-/// statement completed with it, which its result names.
+/// notices. They are of class 01 alone, as a statement's other
+/// conditions, no data among them, are told by its result. The last is
+/// left out when the statement completed with it, as its result names it.
 fn noticed<S: Read + Write>(connection: &mut Connection<S>) -> Vec<Notice> {
     let mut all = connection.take_notices();
     let mut conditions = connection.take_conditions();

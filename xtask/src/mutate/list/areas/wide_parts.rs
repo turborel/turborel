@@ -1,7 +1,7 @@
 //! The mutations of when a partition of a grouping goes wide (RULES.md
-//! R-TEST-9, D1302): of entries mostly new, counted over the wave so
-//! far, or on course to hold many groups, and ahead of passing the
-//! count only of a sample mostly new (D1409).
+//! R-TEST-9, D1302). It goes wide of entries mostly new, counted over
+//! the wave so far, or on course to hold many groups, and ahead of
+//! passing the count only of a sample mostly new (D1409).
 
 use super::super::{Mutation, Package};
 

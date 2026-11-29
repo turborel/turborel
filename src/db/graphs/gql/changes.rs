@@ -1,14 +1,15 @@
 //! \[EXTENSION\] SET, REMOVE and DELETE of GQL (graph standard §12.3,
-//! RULES.md D144), of one row of the binding table: each element's
-//! table and row found from its identity.
+//! RULES.md D144), of one row of the binding table. Each element's table
+//! and row are found from its identity.
 //!
-//! A property of a graph over tables is its column, set or made null; a
-//! label is its table's, so SET adds, and REMOVE takes away, only a label
-//! it has, or has not (GRF-0051, GRF-0053). An open graph's element's
-//! labels and properties are its text and its JSON object, rewritten.
-//! DELETE of a vertex with edges fails (R12.1, GRF-0052) unless DETACH,
-//! which deletes the edges first.
+//! A property of a graph over tables is its column, set or made null. A label
+//! is its table's, so SET adds only a label it has, and REMOVE takes away only
+//! one it has not. Else it is refused (GRF-0051, or GRF-0053 of a closed
+//! graph). An open graph's element's labels and properties are its text and its
+//! JSON object, rewritten. DELETE of a vertex with edges fails (R12.1,
+//! GRF-0052) unless DETACH, which deletes the edges first.
 
+use super::LABELS_LENGTH;
 use super::identities::{key_value, table_of};
 use super::modify::Binding;
 use super::writes::{Typed, id_value, params, property_column, props_json, refused, relabeled, typed_for};
@@ -17,7 +18,7 @@ use crate::binder::gql::Graph;
 use crate::catalog::{ElementKind, ElementTableDesc, qualified_identifier};
 use crate::db::Session;
 use crate::error::{Code, Result, SqlError};
-use crate::value::{DataType, Value};
+use crate::value::{DataType, Decimal, Value};
 
 /// The condition on an open graph's row, column `column`, of the element
 /// of identity parameter `param`.
@@ -113,7 +114,7 @@ impl Session {
         Ok(())
     }
 
-    /// Updates the row of `e` of identity `id`: each column of `sets` to
+    /// Updates the row of `e` of identity `id`, each column of `sets` to
     /// its value.
     fn update_row(&self, e: &ElementTableDesc, id: &str, sets: &[(String, Typed, Option<String>)]) -> Result<()> {
         if sets.is_empty() {
@@ -153,7 +154,7 @@ impl Session {
         }
         let labels = relabeled(&now, label, add);
         let table = Session::open_table(&graph.desc.name, kind_of(b, variable));
-        let value = (Value::Char(labels.as_str().into()), DataType::varying(1000));
+        let value = (Value::Char(labels.as_str().into()), DataType::varying(LABELS_LENGTH));
         let row_at = open_row("ID", "GQL_P1");
         self.write(&format!("UPDATE {table} SET \"LABELS\" = GQL_P0 WHERE {row_at}"), &[value.clone(), id_value(&id)])?;
         if let Some(slot) = at.and_then(|i| row.get_mut(i)) {
@@ -175,11 +176,11 @@ impl Session {
             if b.at(variable).is_none() {
                 return Err(SqlError::at(Code::SyntaxRule, *at, format!("[EXTENSION] variable {variable} is not in scope")));
             }
-            let Some(id) = b.id(row, variable).map(str::to_owned) else { continue };
+            let Some(id) = b.id(row, variable) else { continue };
             if graph.open {
-                self.delete_open(graph, &id, kind_of(b, variable), detach)?;
+                self.delete_open(graph, id, kind_of(b, variable), detach)?;
             } else {
-                self.delete_tabled(graph, &id, detach)?;
+                self.delete_tabled(graph, id, detach)?;
             }
         }
         Ok(())
@@ -218,16 +219,16 @@ impl Session {
         self.write(&format!("DELETE FROM {q} WHERE {}", self.keyed(e, &q, "GQL_P0")?), &[id_value(id)])
     }
 
-    /// The edges of `table` `incident` says meet vertex `id`: deleted if
-    /// `detach`, else none may be (R12.1).
+    /// The edges of `table` that `incident` says meet vertex `id`. They are
+    /// deleted if `detach`, and else there may be none (R12.1).
     fn detached(&self, table: &str, incident: &str, (id, detach): (&str, bool)) -> Result<()> {
         if detach {
             return self.write(&format!("DELETE FROM {table} WHERE {incident}"), &[id_value(id)]);
         }
         let (p, _) = params(&[id_value(id)]);
         let (_, rows) = self.read_all(&format!("SELECT COUNT(*) FROM {table} WHERE {incident}"), &p)?;
-        let count = rows.into_iter().next().and_then(|r| r.into_iter().next()).map_or_else(String::new, |v| v.to_string());
-        if count.trim() != "0" {
+        let none = rows.first().and_then(|r| r.first()).is_some_and(|v| matches!(v, Value::Exact(Decimal { units: 0, .. })));
+        if !none {
             return Err(SqlError::new(
                 Code::Constraint,
                 format!("[EXTENSION] GRF-0052 vertex {id} has edges, so DELETE does not delete it, but DETACH DELETE deletes them too"),

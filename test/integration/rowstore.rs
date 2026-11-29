@@ -1,4 +1,4 @@
-//! The row-store layout (RULES.md D31): tables as B-link trees of records
+//! The row-store layout (RULES.md D31). Tables as B-link trees of records
 //! keyed by row id. Statements give the same results on it as on the
 //! memory engine; long values go out of line, by a threshold set per table,
 //! and their pages are freed with their rows; rows too wide are refused;
@@ -25,7 +25,7 @@ use turborel::value::{DataType, Value};
 use crate::common::{Scratch, crc32c, exec, number, rows};
 use turborel::value::Spelled;
 
-/// Where a row store keeps its tables: `pool`'s pager file `file`, older
+/// Where a row store keeps its tables, `pool`'s pager file `file`, older
 /// versions in memory.
 fn files(pool: &Arc<BufferPool>, file: FileId) -> TableFiles {
     TableFiles::new(Arc::clone(pool), file, Arc::new(MemoryLog::new()))
@@ -50,7 +50,7 @@ fn database(store: Option<RowStore>) -> Database {
     db
 }
 
-/// Runs `script` and returns what each statement gave: the rows of a query
+/// Runs `script` and returns what each statement gave, the rows of a query
 /// (starting with SELECT), else the outcome, or the SQLCODE of a failure.
 fn transcript(db: &Database, script: &[&str]) -> Vec<String> {
     let s = db.session("A");
@@ -68,7 +68,7 @@ fn transcript(db: &Database, script: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, row store: a workload of definitions,
+/// Verifies: [DESIGN] RULES.md D31 (row store). A workload of definitions,
 /// inserts (long values among them), searched and positioned updates and
 /// deletes, a UNIQUE violation undone, a rollback, an index, joins,
 /// grouping and ordering gives exactly the results it gives on the memory
@@ -174,7 +174,7 @@ fn shown(row: &Row) -> Vec<String> {
     row.iter().map(ToString::to_string).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line: a value over the
+/// Verifies: [DESIGN] RULES.md D31 (values out of line). A value over the
 /// threshold takes pages of its own, read back whole; one at the threshold
 /// stays in its row; replacing a long value with a short one, or deleting
 /// its row, frees its pages, so the file stops growing; a scan of the other
@@ -224,7 +224,7 @@ fn long_values_go_out_of_line_and_are_freed() {
     assert_eq!(free(), used + 1, "four bytes stay");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, row store: a row too wide for a leaf
+/// Verifies: [DESIGN] RULES.md D31 (row store). A row too wide for a leaf
 /// even with its long values out of line (here 200 numbers, 1,600 bytes,
 /// in 4 KiB pages) is refused with SQLCODE -900, and the statement changes
 /// nothing; a row of many long values fits, all of them out of line.
@@ -248,7 +248,7 @@ fn rows_too_wide_are_refused() {
     assert!(back[0].starts_with(&format!("{} ", "0".repeat(900))) && back[0].contains(&"19".repeat(450)));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, row ids: ids increase and are never
+/// Verifies: [DESIGN] RULES.md D31 (row ids). Ids increase and are never
 /// given again, not after a delete, nor after the table is opened again,
 /// which counts its rows; a row restored under an id past those given
 /// moves the next id past it, and one restored over a live row replaces
@@ -284,7 +284,7 @@ fn row_ids_increase_and_are_never_given_again() {
     assert_eq!(RowTable::open(&files, other, &types, TableOptions::default()).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, row store: threads inserting into one
+/// Verifies: [DESIGN] RULES.md D31 (row store). Threads inserting into one
 /// table at once each get ids of their own, and every row is found; each
 /// thread's ids increase, one after another within its block of 4,096, so
 /// threads fill different leaves (`rows/ids.rs`).

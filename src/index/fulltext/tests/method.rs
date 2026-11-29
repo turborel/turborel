@@ -1,4 +1,4 @@
-//! Unit tests of the fulltext method: what it supports, its options, bulk
+//! Unit tests of the fulltext method. They cover what it supports, its options, bulk
 //! loads, locators on a file pager, threads inserting at once, and a
 //! dropped index's pages (RULES.md R-TEST-1, R-TEST-2).
 
@@ -151,7 +151,8 @@ fn the_method_supports_text_matches_of_its_column() {
 /// Verifies: [EXTENSION] RULES.md D41, its options: FULLTEXT.K1 and
 /// FULLTEXT.B, numbers in range, change in place (`reconfigure`);
 /// FULLTEXT.LANGUAGE by a rebuild, an unknown one refused as a bad
-/// option's value is, SQLCODE -103, naming those known; defaults 1.2, 0.75 and ENGLISH; NULLS NOT DISTINCT refused.
+/// option's value is, SQLCODE -103, naming those known; defaults 1.2,
+/// 0.75 and ENGLISH; NULLS NOT DISTINCT refused.
 #[test]
 fn options_set_the_weights_and_language() {
     let method = FullTextMethod::in_memory();
@@ -215,8 +216,8 @@ fn an_index_opens_by_its_locator() {
     assert_eq!(method.open(&[DataType::Boolean], &locator).err().unwrap().code, Code::Unsupported);
 }
 
-/// The work of thread `t` of `threads_inserting_at_once_lose_no_count`:
-/// its rows' documents inserted, or removed if `remove`.
+/// The work of thread `t` of `threads_inserting_at_once_lose_no_count`.
+/// It inserts its rows' documents, or removes them if `remove`.
 fn changes(index: Arc<FullTextIndex>, t: u64, remove: bool) -> impl FnOnce() + Send {
     move || {
         for row in t.saturating_mul(EACH)..t.saturating_add(1).saturating_mul(EACH) {

@@ -23,14 +23,15 @@ name>` [ALLOCATE DESCRIPTOR](allocate-descriptor.md)'s.
 
 ## DESCRIPTION
 
-DESCRIBE sets an SQL descriptor area to describe a statement prepared:
-DESCRIBE OUTPUT, the default, its columns, of a query, none of another
-statement; DESCRIBE INPUT, its dynamic parameters, the `?`s. COUNT is
-their number, and the first items each describe one, in order: TYPE and
-the fields its type takes, NULLABLE, NAME and UNNAMED, as
-[GET DESCRIPTOR](get-descriptor.md) shows. A dynamic parameter's type is
-the one it takes from where it stands, as [PREPARE](prepare.md) gives it;
-it is nullable, and unnamed.
+DESCRIBE sets an SQL descriptor area to describe a statement prepared.
+DESCRIBE OUTPUT, the default, describes its columns, those of a query,
+and none of another statement. DESCRIBE INPUT describes its dynamic
+parameters, the `?`s. COUNT is their number, and the first items each
+describe one, in order. Each item gives TYPE and the fields its type
+takes, NULLABLE, NAME and UNNAMED, as
+[GET DESCRIPTOR](get-descriptor.md) shows. A dynamic parameter's type
+is the one it takes from where it stands, as [PREPARE](prepare.md)
+gives it. It is nullable, and unnamed.
 
 WITH NESTING, a column or parameter of an array or row type is followed
 by items of its parts, in order, each of LEVEL one more than its own. A
@@ -48,12 +49,12 @@ the rules of functional dependency find ([Functionally dependent
 columns](../06-queries.md#functionally-dependent-columns)).
 
 KEY_TYPE is 1 if a candidate key is within the selected columns of a
-table's PRIMARY KEY, or of grouping columns within one: that key is the
-primary key. Otherwise KEY_TYPE is 2, and the key is the preferred
-candidate key: one within the columns of a UNIQUE of columns NOT NULL,
-or within the grouping columns, else any. Of several, the key is the
-left-most: the one whose first column, in the order the query selects
-them, comes first, and so on. Each column of the key has KEY_MEMBER 1,
+table's PRIMARY KEY, or of grouping columns within one, and that key is
+the primary key. Otherwise KEY_TYPE is 2, and the key is the preferred
+candidate key. That is one within the columns of a UNIQUE of columns
+NOT NULL, or within the grouping columns, or else any. Of several, the
+key is the left-most, the one whose first column, in the order the
+query selects them, comes first, and so on. Each column of the key has KEY_MEMBER 1,
 any other column 0, as do a column's parts and a dynamic parameter.
 DESCRIBE INPUT sets KEY_TYPE 0.
 
@@ -74,14 +75,14 @@ set as its key, of no member.
 
 If they are more than the area's occurrences, COUNT is their number,
 no item is set, and DESCRIBE completes with a warning, SQLSTATE 01005,
-SQLCODE 0: the area is too small.
+SQLCODE 0, as the area is too small.
 
 An area DESCRIBE OUTPUT set is ready for [FETCH](fetch.md) and
-[EXECUTE](execute.md) to put a row's values in; one DESCRIBE INPUT set,
-once its DATA is set ([SET DESCRIPTOR](set-descriptor.md)), to give a
-statement's parameters their values.
+[EXECUTE](execute.md) to put a row's values in. One DESCRIBE INPUT set
+is ready, once its DATA is set ([SET DESCRIPTOR](set-descriptor.md)),
+to give a statement's parameters their values.
 
-DESCRIBE runs only in a program that embeds turborel, as PREPARE does.
+DESCRIBE runs only in a program that embeds Turborel, as PREPARE does.
 It begins a transaction if none is active.
 
 ## RULES

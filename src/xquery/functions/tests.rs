@@ -8,9 +8,9 @@ use crate::error::Code;
 use crate::xml::QName;
 
 /// Verifies: [EXTENSION] [XQuery §3.1.5] [DESIGN] RULES.md R-SAFE-3, D106:
-/// every built-in function keeps the contract of `XQueryFunction`: its
-/// name in the `fn` namespace, its name and arity alone in the library,
-/// found by them.
+/// every built-in function keeps the contract of `XQueryFunction`. Its
+/// name is in the `fn` namespace, and its name and arity are alone in the
+/// library and find it.
 #[test]
 fn every_builtin_keeps_the_contract() {
     let library = Library::builtin();

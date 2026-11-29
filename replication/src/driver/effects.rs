@@ -1,7 +1,8 @@
 //! \[EXTENSION\] What the driver asks its database, carried out in a turn
-//! (RULES.md D57): the records committed delivered, the database promoted
-//! to serve a view, or deposed and opened again; a state transfer fetched
-//! imported (`driver/transfer.rs`).
+//! (RULES.md D57). The records committed are delivered. The database is
+//! promoted to serve a view, or deposed and opened again. A state transfer
+//! fetched is imported (`driver/transfer.rs`). A removed replica's database
+//! is retired.
 
 use std::sync::{Arc, PoisonError};
 use std::thread;
@@ -19,20 +20,20 @@ pub(super) enum Effect {
     Deliver(Lsn),
     /// Serve as primary of the view.
     Serve(u64),
-    /// Stop serving: deposed, and opened again.
+    /// Stop serving, deposed and opened again.
     Stop,
     /// \[EXTENSION\] Answer a state transfer's request, a frame from a
     /// replica, out of the database's export (RULES.md D57).
     Answer(ReplicaId, Vec<u8>),
     /// \[EXTENSION\] Install the state transfer fetched.
     Install,
-    /// \[EXTENSION\] Retire the database: the replica is removed from the
+    /// \[EXTENSION\] Retire the database, as the replica is removed from the
     /// group [VRR §7].
     Retire,
 }
 
 impl Driver {
-    /// \[EXTENSION\] The inputs moved on (`step_inputs`); a failure halts the
+    /// \[EXTENSION\] The inputs moved on (`step_inputs`). A failure halts the
     /// driver, telling who asked.
     ///
     /// # Errors
@@ -53,7 +54,7 @@ impl Driver {
     /// # Errors
     ///
     /// The driver's failure, or the database's replay, promotion while it
-    /// serves, or opening again; the driver then takes nothing.
+    /// serves, or opening again. The driver then takes nothing.
     pub fn carry_out(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         {
             let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
@@ -136,14 +137,14 @@ impl Driver {
         db.replay(&mut records.into_iter().map(Ok))?;
         let mut core = self.core()?;
         core.holds = last;
-        // [DESIGN] RULES.md D1413: what the database recovers through, opened again.
+        // [DESIGN] What the database recovers through, opened again (RULES.md D1413).
         core.delivered = core.delivered.max(last);
         core.journal.delivered(last)?;
         core.step(Input::Applied(last))
     }
 
-    /// The database promoted, serving `view`, once it holds the whole log;
-    /// a promotion that fails as the service ends meanwhile is let go.
+    /// The database promoted, serving `view`, once it holds the whole log. A
+    /// promotion that fails as the service ends meanwhile is let go.
     fn serve(self: &Arc<Self>, db: &dyn Standby, view: u64) -> Result<()> {
         {
             let core = self.core()?;
@@ -176,8 +177,8 @@ impl Driver {
 
     /// The database deposed and opened again in place, the position it then
     /// holds the log through told to the consensus. The export served is
-    /// let go first: the database opened again is not the one it is of,
-    /// and a checkpoint waits on it no more; its fetchers begin again.
+    /// let go first, because the database opened again is not the one it is
+    /// of, and a checkpoint waits on it no more. Its fetchers begin again.
     fn stop(&self, db: &dyn Standby) -> Result<()> {
         self.core()?.source = None;
         db.depose()?;
@@ -189,7 +190,7 @@ impl Driver {
         core.step(Input::Opened(holds))
     }
 
-    /// The database retired, its replica removed; then the removal told,
+    /// The database retired, its replica removed. Then the removal is told,
     /// if the consensus told it meanwhile (RULES.md D1431).
     fn retire(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         db.retire()?;

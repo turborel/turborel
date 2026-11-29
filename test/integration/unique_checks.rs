@@ -1,5 +1,5 @@
-//! UNIQUE checked after a statement [X3.135-1986 §4.5, §6.4 GR2, §8.12]:
-//! the checks an UPDATE makes, counted through an index method.
+//! UNIQUE checked after a statement [X3.135-1986 §4.5, §6.4 GR2, §8.12].
+//! The checks an UPDATE makes, counted through an index method.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -63,7 +63,7 @@ impl Index for CountingIndex {
 }
 
 /// Verifies: [X3.135-1986 §4.5, §6.4 GR2, §8.12] UPDATE enforces
-/// UNIQUE after the statement: keys may pass through duplicates (SET K =
+/// UNIQUE after the statement. Keys may pass through duplicates (SET K =
 /// K + 1) but not end with them, a constraint of two columns checked when
 /// either is assigned; [DESIGN] an UPDATE that assigns no column of a
 /// constraint does not check it, as it leaves every key as it was, nor a
@@ -93,7 +93,7 @@ fn update_checks_the_unique_constraints_it_could_break_8_12() {
     assert_eq!(made("UPDATE T SET V = V + 1"), (Ok(()), 0), "no key assigned");
     assert_eq!(made("UPDATE U SET V = 7 WHERE A = 2"), (Ok(()), 0));
     assert_eq!(made("UPDATE T SET K = K + 1").0, Ok(()), "through duplicates, ending with none");
-    // 2, 3 and 4 to 3, 4 and 5: the entries of 3 and 4 not their keys'
+    // 2, 3 and 4 become 3, 4 and 5. The entries of 3 and 4 not their keys'
     // only ones, the old versions' there; 5's is, and needs no check.
     assert!(made("UPDATE T SET K = K + 1").1 >= 2, "each key of another row's entry checked");
     assert_eq!(made("UPDATE T SET K = 9").0, Err(Code::Constraint));

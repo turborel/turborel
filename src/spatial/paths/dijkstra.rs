@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1] Dijkstra's algorithm
-//! with a binary heap: the least total weight from one node to each node
-//! a path leads to. Weights are not negative, so a node taken from the
-//! heap has its least weight and is settled; a node is pushed again only
-//! when its weight falls, so the search ends after each edge is relaxed
-//! once.
+//! with a binary heap. It finds the least total weight from one node to
+//! each node a path leads to. Weights are not negative, so a node taken
+//! from the heap has its least weight and is settled. A node is pushed
+//! again only when its weight falls, so the search ends after each edge
+//! is relaxed once.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -20,7 +20,7 @@ struct Waiting {
 }
 
 /// The heap gives the greatest first, so a waiting node is greater the
-/// less its weight; the node's number breaks a tie, so the order is total
+/// less its weight. The node's number breaks a tie, so the order is total
 /// and the search the same each time.
 impl Ord for Waiting {
     fn cmp(&self, other: &Self) -> Ordering {

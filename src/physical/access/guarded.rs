@@ -1,6 +1,6 @@
-//! \[DESIGN\] RULES.md D15: the read of a table a filter is of: directly,
-//! its access path; or over the table's read and a guard, read below the
-//! guard.
+//! \[DESIGN\] RULES.md D15. This is the read of a table a filter is of.
+//! Read directly, it is its access path. Read over the table's read and a
+//! guard, it is read below the guard.
 //!
 //! A conjunct that can raise an error, of one operand of a product or of
 //! the operand an outer join gives nulls, is moved onto that operand over
@@ -8,11 +8,11 @@
 //! (`optimizer/raising.rs`, `optimizer/outer.rs`), so it is evaluated on
 //! every row of the operand when they have rows, and on none when one has
 //! none. Of an operand that reads a table, the conjuncts may choose an
-//! index as a filter of the table's would (`access.rs`): a probe leaves out
+//! index as a filter of the table's would (`access.rs`). A probe leaves out
 //! only rows of which no conjunct is true or raises an error, the rows
 //! D15 lets a WHERE clause's index skip. The index's rows are then the
-//! product's operand, and every conjunct but those the index answers,
-//! which raise none, the product's filter: each evaluated, as over the
+//! product's operand. Every conjunct but those the index answers, which
+//! raise none, is the product's filter. Each is evaluated, as over the
 //! guard, on the rows the index gives when the guard has a row, and on
 //! none when it has none. A read of no index leaves the plan as it is.
 
@@ -24,11 +24,11 @@ use crate::physical::estimate::Known;
 use crate::storage::{TableStorage, cost_of};
 
 impl PhysicalPlanner<'_> {
-    /// The read of the table `cond` filters, as `input` reads it: directly,
-    /// its access path, told the columns the node above the filter reads,
-    /// `above`, if known; or, of a product of the table's read, filtered or
-    /// not, and a guard of no columns, an index's read below the guard, if
-    /// its conjuncts choose one. None of another.
+    /// The read of the table `cond` filters, as `input` reads it. Read
+    /// directly, it is its access path, told the columns the node above the
+    /// filter reads, `above`, if known. Of a product of the table's read,
+    /// filtered or not, and a guard of no columns, it is an index's read
+    /// below the guard, if its conjuncts choose one. It is none of another.
     pub(in crate::physical) fn filtered_read(
         &self,
         cond: &Cond,
@@ -55,10 +55,10 @@ impl PhysicalPlanner<'_> {
         self.guarded_access(below, conds, (want, guard))
     }
 
-    /// RULES.md D15: the table read by an index its conjuncts `conds`
-    /// choose, below `guard`, a plan of no columns: a product of the
+    /// The table read by an index its conjuncts `conds` choose, below
+    /// `guard`, a plan of no columns (RULES.md D15). It is a product of the
     /// index's rows and the guard's, under a filter of the conjuncts it
-    /// does not answer (`filtered_read`); none if no index is chosen.
+    /// does not answer (`filtered_read`). It is none if no index is chosen.
     pub(super) fn guarded_access(&self, read: TableRead<'_>, conds: Vec<Cond>, (want, guard): (&[SortKey], &LogicalPlan)) -> Option<Built> {
         // [EXTENSION] a partitioned table's partitions are read by `access`.
         if self.db.catalog.partitioning().is_partitioned(read.table) {
@@ -70,9 +70,9 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The table of `storage` read by its cheapest path, under a filter of
-    /// the conjuncts of `conds` it does not answer; the path, if it reads
-    /// an index and `guard` is given, a product of it and the guard's plan.
-    /// Whether it reads an index.
+    /// the conjuncts of `conds` it does not answer, and whether it reads an
+    /// index. If it reads an index and `guard` is given, the path is a
+    /// product of it and the guard's plan.
     pub(super) fn read_by(
         &self,
         read: TableRead<'_>,
@@ -81,14 +81,14 @@ impl PhysicalPlanner<'_> {
         storage: &dyn TableStorage,
     ) -> (Built, bool) {
         let rows = storage.row_count();
-        // RULES.md D106: an implied filter is no condition of the rows read:
-        // an index may find them by it, and no row is checked by it.
+        // An implied filter is no condition of the rows read (RULES.md D106).
+        // An index may find them by it, and no row is checked by it.
         let (implied, kept): (Vec<Cond>, Vec<Cond>) = conds.into_iter().partition(xml::implied);
         conds = kept;
         let best = self.best_path(read, (&conds, &implied), want);
         let indexed = best.index.is_some();
         // A scan's filter keeps its share of the table's rows, but no more
-        // than the scan reads: the rows its zones or chunks may match.
+        // than the scan reads, the rows its zones or chunks may match.
         let (plan, (found, most)) = match best.index {
             None => {
                 let order = best.order;

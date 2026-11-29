@@ -1,9 +1,9 @@
 //! The mutations of NTILE, LEAD, LAG and the value functions (RULES.md
-//! R-TEST-9): the tiles' sizes, the direction and offset of LEAD and LAG,
-//! the default, the nulls IGNORE NULLS leaves out, the last and nth of a
-//! frame and its ranges, 22014 and 22016, a window function nested in an
-//! argument, the default's compatibility, the constraint rule, and the
-//! names read so only before OVER.
+//! R-TEST-9) cover the tiles' sizes, the direction and offset of LEAD and
+//! LAG, the default, the nulls IGNORE NULLS leaves out, the last and nth
+//! of a frame and its ranges, 22014 and 22016, a window function nested
+//! in an argument, the default's compatibility, the constraint rule, and
+//! the names read so only before OVER.
 
 use super::{Mutation, Package};
 

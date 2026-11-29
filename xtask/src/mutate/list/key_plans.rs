@@ -28,7 +28,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
     Mutation {
         name: "key-plans-range-unbounded",
         package: Package::Core,
-        breaks: "a key's range is priced by its fetches alone, above the scan of its zones, so a stock level scans the newest orders' zones at each call",
+        breaks: "a key's range is priced by its fetches alone, above the scan of its zones, so a range over the newest rows scans their zones at each call",
         file: "src/physical/access/bounded.rs",
         original: "        cost.min(scan + rows * on.evaluation.per_row)\n",
         replacement: "        let _ = (scan, rows);\n        cost\n",
@@ -72,7 +72,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
     Mutation {
         name: "key-plans-range-rows-ignored",
         package: Package::Core,
-        breaks: "a join weighs its probes by the statistics' estimate of its left alone, so a stock level's lines past the last pass, estimated at every line written since, hash a read of the whole of STOCK",
+        breaks: "a join weighs its probes by the statistics' estimate of its left alone, so a range past the last pass, estimated at every row written since, hashes a read of the whole of the table it joins",
         file: "src/physical/indexed/ranged.rs",
         original: "    built.and_then(ranged).map_or(estimated, |rows| estimated.min(rows))\n",
         replacement: "    built.and_then(ranged).map_or(estimated, |rows| estimated.max(rows))\n",
@@ -82,7 +82,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
     Mutation {
         name: "key-plans-past-range-uncapped",
         package: Package::Core,
-        breaks: "a range past the greatest value the statistics saw keeps every row written since, so a stock level's plan made with slots hashes a read of the whole of STOCK and is kept",
+        breaks: "a range past the greatest value the statistics saw keeps every row written since, so a plan made with slots hashes a read of the whole of the table it joins and is kept",
         file: "src/physical/cardinality/past.rs",
         original: "            least = least.min(cost_of(rows) / all.max(1.0_f64));\n",
         replacement: "            least = least.max(cost_of(rows) / all.max(1.0_f64));\n",
@@ -92,7 +92,7 @@ pub const KEY_PLANS: [Mutation; 9] = [
     Mutation {
         name: "key-plans-slot-width-uncapped",
         package: Package::Core,
-        breaks: "a range between two bounds of one slot is weighed by the statistics alone with no values at hand, so a stock level's plan made with none hashes a read of the whole of STOCK",
+        breaks: "a range between two bounds of one slot is weighed by the statistics alone with no values at hand, so a plan made with none hashes a read of the whole of the table it joins",
         file: "src/physical/cardinality/width.rs",
         original: "            least = least.min(width * rows / all.max(1.0_f64));\n",
         replacement: "            least = least.max(width * rows / all.max(1.0_f64));\n",

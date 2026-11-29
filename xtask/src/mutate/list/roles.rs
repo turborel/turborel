@@ -1,14 +1,14 @@
-//! The mutations of roles (RULES.md R-TEST-9, D75). Of the cell: the
+//! The mutations of roles (RULES.md R-TEST-9, D75). Of the cell, the
 //! closure blind to PUBLIC, a user's granted roles enabled without SET
 //! ROLE, the shortcut of no role authorization taken always, SESSION_USER
-//! the cell's. Of SET ROLE: a role not granted taken, one taken in a
-//! transaction. Of the statements: who creates a role not checked, a cycle
+//! the cell's. Of SET ROLE, a role not granted taken, one taken in a
+//! transaction. Of the statements, who creates a role not checked, a cycle
 //! granted, a grant without the admin option, the role dependency graph's
 //! grantor rule turned, RESTRICT not refusing, the settling of USAGE on a
-//! sequence skipped, a dropped role's name kept. Of the log: a definition
+//! sequence skipped, a dropped role's name kept. Of the log, a definition
 //! replayed without its role, the right to create roles replayed as not
-//! given. Of the parser: CURRENT_ROLE read as a column. Of the Information
-//! Schema: a role granted to PUBLIC not enabled, a null current role
+//! given. Of the parser, CURRENT_ROLE read as a column. Of the Information
+//! Schema, a role granted to PUBLIC not enabled, a null current role
 //! enabled, SCHEMATA blind to an enabled role, a role granted to PUBLIC
 //! described with no grantee.
 
@@ -100,8 +100,8 @@ pub const ROLES: [Mutation; 20] = [
         package: Package::Core,
         breaks: "SET ROLE takes a role granted neither to the user nor to PUBLIC",
         file: STATEMENTS,
-        original: "Some(name) if roles.is_role(&name) && granted(&name) => {",
-        replacement: "Some(name) if roles.is_role(&name) => {",
+        original: "        if !(roles.is_role(&name) && granted(&name)) {",
+        replacement: "        if !roles.is_role(&name) {",
         integration: &[SET],
         unit: &[],
     },

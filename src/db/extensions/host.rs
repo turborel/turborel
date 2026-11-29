@@ -1,8 +1,9 @@
 //! \[DESIGN\] What the host gives a database's extensions and asks of
-//! them (RULES.md D170, D173): the settings PLUGINS.* told to the limits
-//! and the keys trusted as they change, the cryptography of packages, and
-//! the authentication mechanisms extensions bring, which the server finds
-//! by name.
+//! them (RULES.md D170, D173). The settings PLUGINS.* are told to the
+//! limits and the keys trusted as they change. The host gives the
+//! cryptography of packages. The server finds by name the authentication
+//! mechanisms, backup targets and partitioning strategies extensions
+//! bring.
 
 use std::sync::Arc;
 
@@ -50,7 +51,7 @@ impl Database {
     }
 
     /// \[EXTENSION\] Registers the cryptography a package's digests and
-    /// signature are checked by (RULES.md D173), as the host gives it: the
+    /// signature are checked by (RULES.md D173), as the host gives it. The
     /// core makes none of its own (D26). Without it a package file is
     /// refused, and a directory installed from one is not loaded.
     ///

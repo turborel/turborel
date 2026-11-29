@@ -3,9 +3,9 @@
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md R-ERR-4: a call into a session already
+/// Verifies: [DESIGN] RULES.md R-ERR-4. A call into a session already
 /// running a call, as a plug-in calling back into it would make, is
-/// refused with SQLCODE -910; once the first call ends the session works.
+/// refused with SQLCODE -910. Once the first call ends the session works.
 #[test]
 fn a_session_refuses_a_call_back_into_itself() {
     let db = Database::new();

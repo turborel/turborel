@@ -1,18 +1,20 @@
 //! \[EXTENSION\] The implicit property graph SYS_GRAPH of a schema's node
-//! and edge tables (§4.2), kept by the database: described again after
-//! every change of definitions, as a graph of TRUSTED MODE whose vertex
-//! tables are the node tables, each keyed by `$NODE_ID` with its own name
-//! as its label, and whose edge tables are the edge tables, each once for
-//! each pair of node tables its edges may join. An edge table with
-//! CONNECTION constraints joins the pairs every one of them allows (an
-//! edge satisfies them all); one with none joins any two node tables of
-//! its schema. Each label's properties are its table's columns but the
-//! pseudo-columns. A schema with no node table has no SYS_GRAPH.
+//! and edge tables (§4.2, RULES.md D143). The database keeps it, and
+//! describes it again after every change of definitions.
+//!
+//! It is a graph of TRUSTED MODE. Its vertex tables are the node tables,
+//! each keyed by `$NODE_ID` with its own name as its label. Its edge
+//! tables are the edge tables, each once for each pair of node tables its
+//! edges may join. An edge table with CONNECTION constraints joins the
+//! pairs every one of them allows, as an edge satisfies them all. One with
+//! none joins any two node tables of its schema. Each label's properties
+//! are its table's columns but the pseudo-columns. A schema with no node
+//! table has no SYS_GRAPH.
 //!
 //! It is described as CREATE PROPERTY GRAPH describes a graph
 //! (`db/graphs/describe.rs`), so its rules and its views are a graph's.
-//! No statement defines, alters or drops it, and a change of its tables
-//! never finds it broken: it is described anew instead.
+//! No statement defines, alters or drops it. A change of its tables never
+//! finds it broken, because it is described anew instead.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -40,9 +42,9 @@ pub(in crate::db) fn sys_graph_refused(name: &QualifiedName) -> SqlError {
 }
 
 impl State {
-    /// SYS_GRAPH of each schema with a node table described anew, its
-    /// grants kept, if its tables changed; and of a schema with none,
-    /// dropped.
+    /// Describes SYS_GRAPH anew of each schema with a node table, its
+    /// grants kept, if its tables changed. Of a schema with none, it drops
+    /// SYS_GRAPH.
     ///
     /// # Errors
     ///
@@ -98,16 +100,16 @@ impl State {
     }
 }
 
-/// Whether an edge of `e` may join a node of `from` to one of `to`: each
-/// of its CONNECTION constraints allows it.
+/// Whether an edge of `e` may join a node of `from` to one of `to`. It may
+/// if each of its CONNECTION constraints allows it.
 fn joins(e: &TableDesc, (from, to): (&QualifiedName, &QualifiedName)) -> bool {
     e.connections().all(|(_, k)| k.allows(from, to))
 }
 
 /// The element table definition of `t`, of alias `alias` if not its name,
-/// keyed by its pseudo-column `key`, of an edge between the node tables
-/// `ends` names, labelled by its name, its properties its columns but the
-/// pseudo-columns.
+/// keyed by its pseudo-column `key`. Of an edge, it is between the node
+/// tables `ends` names. It is labelled by its name, and its properties are
+/// its columns but the pseudo-columns.
 fn element(t: &TableDesc, (alias, ends): (Option<String>, Option<(&String, &String)>), key: &str) -> ElementDefinition {
     let hidden: Vec<String> = t.columns.iter().filter(|c| c.hidden()).map(|c| c.name.clone()).collect();
     let properties = if hidden.len() == t.columns.len() { PropertiesDefinition::None } else { PropertiesDefinition::AllColumns(hidden) };

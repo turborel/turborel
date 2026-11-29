@@ -46,7 +46,7 @@ fn node_identity() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [XQueryDM §2.4] nodes of
 /// a tree are in document order, the root first, an element before its
-/// attributes and children; every node of one tree is on one side of every
+/// attributes and children. Every node of one tree is on one side of every
 /// node of another, the same each time.
 #[test]
 fn document_order_within_and_across_trees() {
@@ -66,8 +66,8 @@ fn document_order_within_and_across_trees() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4c] [XQueryDM §5.15] a
-/// node's typed value: an element's or attribute's string value untyped,
-/// a comment's content a string.
+/// node's typed value is an element's or attribute's string value,
+/// untyped, and a comment's content, a string.
 #[test]
 fn typed_values_of_nodes() {
     let tree = Arc::new(parse("<a x='1'>t<b>u</b><!--c--></a>", Syntax::Document, Whitespace::Preserve).unwrap());

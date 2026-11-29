@@ -1,4 +1,4 @@
-//! Spilled sorts (RULES.md D38): a sort past MEMORY.WORK_BYTES writes its runs
+//! Spilled sorts (RULES.md D38). A sort past MEMORY.WORK_BYTES writes its runs
 //! with each row's prefix of its first key beside it and merges them by
 //! those prefixes, giving the rows of every kind of key, ascending or
 //! descending, nulls among them, in the order, stably, a sort held in
@@ -9,10 +9,10 @@ use turborel::db::{Database, Session};
 use crate::common::{Counted, rows};
 use crate::spilling::{SMALL, bytes};
 
-/// Rows of `X`: many times what the smallest work area holds of them.
+/// Rows of `X`, many times what the smallest work area holds of them.
 const ROWS: usize = 3000;
 
-/// The columns of `X` sorted by, of each kind with prefixes: integers,
+/// The columns of `X` sorted by, of each kind with prefixes. They are integers,
 /// decimals, approximate numbers, strings longer and shorter than a
 /// prefix, datetimes of each type, intervals of each class, and binary
 /// strings longer and shorter than a prefix.
@@ -23,7 +23,7 @@ fn instant(k: usize) -> usize {
     (k * 97) % 900
 }
 
-/// Row `k` of `X`: a value null in some rows of most columns, and values
+/// Row `k` of `X`, a value null in some rows of most columns, and values
 /// repeated, so sorts have ties.
 fn x_row(k: usize) -> String {
     let null = |every: usize, value: String| if k.is_multiple_of(every) { "NULL".to_owned() } else { value };
@@ -80,7 +80,7 @@ fn filled(db: &Database) -> Session {
     s
 }
 
-/// Sorts of `X` by `column`, each way: alone, ties in the order read; of
+/// Sorts of `X` by `column`, each way. It sorts alone, ties in the order read; of
 /// every column, then by `I` the other way.
 fn sorts(column: &str) -> Vec<String> {
     ["ASC", "DESC"]
@@ -93,7 +93,7 @@ fn sorts(column: &str) -> Vec<String> {
 }
 
 /// Verifies: [X3.135-1986 §8.3 GR3b]; [ISO/IEC 9075:1992 §8.2 GR4, GR5,
-/// GR6]; [DESIGN] RULES.md D38: a sort past the smallest MEMORY.WORK_BYTES,
+/// GR6]; [DESIGN] RULES.md D38. A sort past the smallest MEMORY.WORK_BYTES,
 /// merged by its rows' prefixes in passes, gives the rows of a key of every
 /// kind with prefixes, ASC and DESC, nulls last ascending, then by another
 /// key, in the order, stably, the sort held in memory gives, whatever
@@ -118,8 +118,8 @@ fn spilled_sorts_give_the_rows_held_sorts_give() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §8.2 GR5]:
-/// timestamps WITH TIME ZONE sort by their instants in UTC, whatever zone
+/// Verifies: [DESIGN] RULES.md D38 [ISO/IEC 9075:1992 §8.2 GR5].
+/// Timestamps WITH TIME ZONE sort by their instants in UTC, whatever zone
 /// each is written at, held in memory and spilled alike, ties by the next
 /// key.
 #[test]

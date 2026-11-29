@@ -1,7 +1,8 @@
 //! USAGE on a sequence generator [ISO/IEC 9075-2:2023 §12.2, §12.3,
-//! §12.7]: granted, and revoked. Nothing a schema holds needs it, as no
-//! view, constraint or default holds NEXT VALUE FOR [§6.14 SR1]: a revoke
-//! abandons at most the grants of those it leaves with no grant option.
+//! §12.7], granted and revoked. Nothing a schema holds needs it, as no
+//! view, constraint or default holds NEXT VALUE FOR [§6.14 SR1]. So a
+//! revoke abandons at most the grants of those it leaves with no grant
+//! option.
 
 use super::super::definitions::Defined;
 use super::super::usage::usage_alone;
@@ -13,8 +14,8 @@ use crate::error::{Code, Result, SqlError, SqlState};
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §12.2] GRANT USAGE ON SEQUENCE `p` by `auth`,
-    /// its names in schema `schema`: granted if `auth` holds it grantably,
-    /// else a warning \[GR9\].
+    /// its names in schema `schema`. It is granted if `auth` holds it
+    /// grantably, else it completes with a warning \[GR9\].
     ///
     /// # Errors
     ///
@@ -44,10 +45,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.7] REVOKE USAGE ON SEQUENCE `r` by `auth`,
-    /// its names in schema `schema`: the grants `auth` made those it names,
-    /// or their grant option alone, gone, and with CASCADE the grants of
-    /// those it leaves with no grant option, abandoned \[GR9\]. A warning
-    /// if `auth` granted it to one it names not.
+    /// its names in schema `schema`. The grants `auth` made those it names
+    /// go, or their grant option alone. With CASCADE, the grants of those
+    /// it leaves with no grant option are abandoned \[GR9\]. It completes
+    /// with a warning if `auth` granted it to none of one it names.
     ///
     /// # Errors
     ///

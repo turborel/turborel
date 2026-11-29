@@ -6,7 +6,7 @@ use turborel::db::Database;
 
 use super::Client;
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8: the examples of CREATE, ALTER
+/// Verifies: [DESIGN] RULES.md R-DOC-8. The examples of CREATE, ALTER
 /// and DROP EMBEDDING MODEL, and of CREATE and DROP VECTOR PIPELINE, run
 /// as printed, as ANN.
 #[test]

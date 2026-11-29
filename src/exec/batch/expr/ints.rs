@@ -1,22 +1,22 @@
-//! \[DESIGN\] Exact arithmetic over integers of a scale (RULES.md D362):
-//! sums, differences and products of vectors of exact numbers kept as
+//! \[DESIGN\] Exact arithmetic over integers of a scale (RULES.md D362).
+//! It computes sums, differences and products of vectors of exact numbers kept as
 //! integers (`storage::Ints`) and exact constants, at the scale decimals
 //! give each [X3.135-1986 §5.9 SR4b, SR4c] (`Decimal::checked_add`,
-//! `checked_mul`), in `i64` with `overflowing_*` and a flag of the batch:
-//! set by an overflow, or by a result of more than
+//! `checked_mul`), in `i64` with `overflowing_*` and a flag of the batch.
+//! The flag is set by an overflow, or by a result of more than
 //! `NARROW_EXACT_PRECISION` digits, which integers of 64 bits do not
 //! always hold (RULES.md D699). A flag set of a row not null gives none,
 //! and the batch is evaluated a row at a time, in 128 bits, which gives
 //! a result of up to `MAX_EXACT_PRECISION` digits or raises the first
-//! row's error [GR6a]. A null is null of a null [GR1], its
-//! slot 0. A quotient's scale is each value's own (`Decimal::checked_div`),
+//! row's error [GR6a]. A null is null of a null [GR1], its slot 0. A
+//! quotient's scale is each value's own (`Decimal::checked_div`),
 //! which integers of one scale cannot hold, so it is not computed here.
 
 use super::vector::{Vector, either};
 use crate::storage::{Column, Ints, Mask};
 use crate::value::{ArithOp, MAX_EXACT_PRECISION, NARROW_EXACT_PRECISION, Value, pow10};
 
-/// Exact numbers of a vector as integers: a column's, or a constant.
+/// Exact numbers of a vector as integers, a column's or a constant.
 pub(super) enum Exact<'v> {
     Column(&'v Ints),
     Const(i64, u32),
@@ -40,7 +40,7 @@ impl Exact<'_> {
     }
 
     /// Where each of its runs ends, of `count` rows, if it is known as
-    /// runs and none is null: a constant one run.
+    /// runs and none is null, a constant one run.
     fn runs(&self, count: usize) -> Option<Vec<usize>> {
         match self {
             Exact::Column(ints) => ints.runs().map(<[usize]>::to_vec),
@@ -73,12 +73,12 @@ fn bound() -> u64 {
 }
 
 /// `op` of `x` and `y`, `count` rows of each, a sum, difference or
-/// product, at the scale decimals give it: none if a row not null of it
+/// product, at the scale decimals give it, or none if a row not null of it
 /// overflows or reaches the digits no batch holds.
 pub(super) fn arith(op: ArithOp, (x, y): (&Exact<'_>, &Exact<'_>), count: usize) -> Option<Ints> {
     let limit = bound();
     match op {
-        // [X3.135-1986 §5.9 SR4b] at the greater scale.
+        // [X3.135-1986 §5.9 SR4b] At the greater scale.
         ArithOp::Add | ArithOp::Sub => {
             let scale = x.scale().max(y.scale());
             let fx = i64::try_from(pow10(scale.checked_sub(x.scale())?)?).ok()?;
@@ -92,7 +92,7 @@ pub(super) fn arith(op: ArithOp, (x, y): (&Exact<'_>, &Exact<'_>), count: usize)
             };
             computed((x, y), (count, scale), sum)
         }
-        // [X3.135-1986 §5.9 SR4c] at the sum of the scales.
+        // [X3.135-1986 §5.9 SR4c] At the sum of the scales.
         ArithOp::Mul => {
             let scale = x.scale().checked_add(y.scale()).filter(|s| *s <= MAX_EXACT_PRECISION)?;
             let product = move |first: i64, second: i64| {
@@ -106,8 +106,9 @@ pub(super) fn arith(op: ArithOp, (x, y): (&Exact<'_>, &Exact<'_>), count: usize)
 }
 
 /// The integers of scale `scale` that `f` gives of each of `count` rows
-/// of `x` and `y`, with whether it overflowed: none if it did of a row
-/// not null. Null of a null, its slot 0; known as runs if both are.
+/// of `x` and `y`, with whether it overflowed, or none if it did of a row
+/// not null. A null gives a null, its slot 0. It is known as runs if both
+/// are.
 fn computed(
     (left, right): (&Exact<'_>, &Exact<'_>),
     (count, scale): (usize, u32),
@@ -160,7 +161,7 @@ pub(super) fn zeroed(units: &mut [i64], nulls: &Mask) {
     }
 }
 
-/// [X3.135-1986 §5.9 GR4] Each of `ints` negated, of its scale: none if
+/// [X3.135-1986 §5.9 GR4] Each of `ints` negated, of its scale, or none if
 /// one's negation does not fit, which a row's makes past 64 bits.
 pub(super) fn negated(ints: &Ints) -> Option<Ints> {
     let units = ints.units.iter().map(|u| u.checked_neg()).collect::<Option<Vec<i64>>>()?;
@@ -171,7 +172,7 @@ pub(super) fn negated(ints: &Ints) -> Option<Ints> {
     })
 }
 
-// Unit tests: the flag of the batch, its scales, its nulls and runs
+// Unit tests of the flag of the batch, its scales, its nulls and runs
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

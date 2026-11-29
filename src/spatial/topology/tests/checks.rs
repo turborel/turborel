@@ -3,8 +3,9 @@
 use super::*;
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1 to §11.3.3]
-/// the checks of isolated nodes: a node on another, on an edge, in the
-/// wrong face, a node that is not isolated and one that is not there.
+/// the checks of isolated nodes. They refuse a node on another, on an edge
+/// or in the wrong face, a node that is not isolated and one that is not
+/// there.
 #[test]
 fn node_checks() {
     let mut t = square();
@@ -21,7 +22,8 @@ fn node_checks() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.4] the checks
-/// of an isolated edge: its ends, its nodes, what it meets and its face.
+/// of an isolated edge, on its ends, its nodes, what it meets and its
+/// face.
 #[test]
 fn edge_checks() {
     let mut t = square();
@@ -73,4 +75,38 @@ fn empty_topology_checks() {
     let mut faceless = Topology::default();
     faceless.faces.insert(3_i32, Face { mbr: None });
     assert_eq!(state(create(&mut faceless, &pt(1.0, 1.0))), "2FF61");
+}
+
+/// The message of `r`'s error, which begins with the rule it cites.
+fn rule<T: std::fmt::Debug>(r: Result<T>) -> String {
+    r.unwrap_err().msg
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.12, §11.3.13
+/// Description 2g, 2h iv, vii, viii] an edge's errors cite the routine
+/// that raised them, the end node's own item, and item viii for an edge
+/// coincident the other way. Regression test: ST_AddEdgeModFace cited
+/// §11.3.12, the end node item iii, and the reversed edge item vii.
+#[test]
+fn edge_errors_cite_their_items() {
+    let mut t = square();
+    let bowtie = line(&[(0.0_f64, 0.0_f64), (8.0_f64, 8.0_f64), (8.0_f64, 2.0_f64), (2.0_f64, 8.0_f64), (10.0_f64, 10.0_f64)]);
+    assert!(rule(t.add_edge(1, 3, &bowtie, Faces::Modify)).contains("§11.3.13 Description 2g]"));
+    let short = line(&[(0.0_f64, 0.0_f64), (9.0_f64, 9.0_f64)]);
+    assert!(rule(t.add_edge(1, 3, &short, Faces::Modify)).contains("§11.3.13 Description 2h iv]"));
+    let back = line(&[(10.0_f64, 0.0_f64), (0.0_f64, 0.0_f64)]);
+    assert_eq!(state(t.add_edge(2, 1, &back, Faces::New)), "2FF27");
+    assert!(rule(t.add_edge(2, 1, &back, Faces::New)).contains("§11.3.12 Description 2h viii]"));
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.9 Description
+/// 3] ST_ModEdgeSplit refuses a point of another system under its own
+/// clause. Regression test: it cited ST_NewEdgesSplit's §11.3.8.
+#[test]
+fn a_modifying_split_cites_its_own_clause() {
+    let mut t = square();
+    let elsewhere = Geom::new(4326, Dims::Xy, Body::Point(vec![5.0_f64, 0.0_f64])).unwrap();
+    assert_eq!(state(t.split_edge(1, &elsewhere, false)), "2FF10");
+    assert!(rule(t.split_edge(1, &elsewhere, false)).contains("§11.3.9 Description 3]"));
+    assert!(rule(t.split_edge(1, &elsewhere, true)).contains("§11.3.8 Description 3]"));
 }

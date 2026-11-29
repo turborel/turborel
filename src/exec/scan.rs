@@ -1,4 +1,4 @@
-//! The reads of a table's rows: a scan, in its storage's order or in an
+//! The reads of a table's rows. They are a scan, in its storage's order or in an
 //! order asked for, told the simple conditions a filter over it has, and a
 //! probe of an index. A located read follows each row with its id
 //! (`LogicalPlan::Scan`), so a MERGE can change the target row each joined
@@ -24,11 +24,11 @@ use crate::storage::{self, Condition, Conjunction, Row, RowId, ScanOrder, TableS
 use crate::txn::{TxId, checked, counted};
 use crate::value::SortOrder;
 
-/// A table to read: its name, the columns read, and whether each row is
+/// A table to read, with its name, the columns read, and whether each row is
 /// followed by its id.
 type ReadOf<'a> = (&'a QualifiedName, &'a [usize], bool);
 
-/// The row `row` of id `id`, followed by the id if `located`: the last
+/// The row `row` of id `id`, followed by the id if `located` as the last
 /// column of a located read (`storage::located`).
 pub(super) fn read_row(located: bool, (id, mut row): (RowId, Row)) -> Row {
     if located {
@@ -49,11 +49,10 @@ pub(super) fn scanned_plan(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 
 /// The rows of `table`, `columns` read, in the order of the columns
 /// `order`, each descending if `backward`, as ORDER BY sorts them
-/// [X3.135-1986 §8.3 GR3b], only those
-/// `condition` may match if given: as its storage reads them so
-/// (`TableStorage::scan_ordered`), else read and sorted, if it no longer
-/// can, its option changed since the plan was made, the first `most` alone
-/// if only those are asked for.
+/// [X3.135-1986 §8.3 GR3b], only those `condition` may match if given.
+/// They are read so by its storage (`TableStorage::scan_ordered`), or else
+/// read and sorted if it cannot, its option changed since the plan was
+/// made, the first `most` alone if only those are asked for.
 fn ordered_scan(
     (table, columns, located): ReadOf<'_>,
     (order, backward, most): ScanOrder<'_>,
@@ -100,7 +99,7 @@ fn scanned((table, columns, located): ReadOf<'_>, condition: Option<&Conjunction
     }
 }
 
-/// The rows of `input`, under a filter on `cond`: a scan is told the
+/// The rows of `input`, under a filter on `cond`. A scan is told the
 /// conditions, if it has simple ones (`logical::pushed_conjuncts`).
 pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> RowIter {
     match (input, pushed_conjuncts(cond)) {
@@ -116,9 +115,10 @@ pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> Row
     }
 }
 
-/// The rows the index scan `plan` finds, in index order or reversed: of a
-/// covering scan, made of their entries where it may (`entry_row`); of a
-/// scan deciding a conjunct, those it holds of (`decided.rs`). Never
+/// The rows the index scan `plan` finds, in index order or reversed. Of a
+/// covering scan they are made of their entries where it may
+/// (`entry_row`). Of a scan deciding a conjunct they are those it holds of
+/// (`decided.rs`). Never
 /// inlined into `execute`, whose frame every level of a plan adds to the
 /// stack (RULES.md R-CF-6), as are the helpers below.
 #[inline(never)]
@@ -179,7 +179,7 @@ pub(super) fn slotted(probe: Probe, slots: &[ProbeSlot], db: &Db) -> Result<Prob
     Ok(db.probe(&probe, slots)?.into_owned())
 }
 
-/// What an index found: its entries, and how to read their rows.
+/// What an index found, its entries and how to read their rows.
 pub(super) struct Found {
     pub(super) storage: Arc<dyn TableStorage>,
     /// The index's key.
@@ -187,26 +187,26 @@ pub(super) struct Found {
     /// The entries, in index order or reversed, read as they are taken,
     /// counted as the index's (RULES.md D522).
     pub(super) entries: Used<IndexEntries>,
-    /// Present only when entries contain projections of the original keys.
+    /// How the entries project the keys, if they hold projections of them.
     pub(super) projection: Option<Arc<dyn KeyProjection>>,
     /// What the probe read, which callers record before taking an entry.
     pub(super) read: Asked,
     /// What takes back the entries of rows gone for every reader it meets
-    /// (RULES.md D837): none of a global index, whose rows are its
+    /// (RULES.md D837), or none of a global index, whose rows are its
     /// partitions'.
     pub(super) pruning: Option<Pruning>,
 }
 
 /// What an engine is told a probe of `ix` reads, but for a region an index
-/// names (`read.rs`). A key by a sort key is no
-/// value of its columns, so the probe cannot say which rows it chose, and
-/// the engine is told every row with a key: never narrower than the index,
-/// so it may refuse more commits, and never fewer (RULES.md D60).
+/// names (`read.rs`). A key by a sort key is no value of its columns, so
+/// the probe cannot say which rows it chose, and the engine is told every
+/// row with a key. It is never narrower than the index, so it may refuse
+/// more commits, and never fewer (RULES.md D60).
 pub(in crate::exec) fn asked(ix: &KeyShape, probe: Probe) -> Condition {
-    // D34, D106: storage cannot infer which rows a function or an XML
-    // lookup selects. Record a
-    // whole-table read, including nulls, so conflict checks miss no match.
-    // RULES.md D92: nor which an expression's values select.
+    // Storage cannot tell which rows a function or an XML lookup selects
+    // (D34, D106), nor which an expression's values select (RULES.md D92).
+    // So the read is recorded as one of the whole table, nulls too, and
+    // conflict checks miss no match.
     if probe.opaque() || ix.has_expressions() {
         return Condition { columns: Vec::new(), probe: Probe::All };
     }
@@ -216,8 +216,8 @@ pub(in crate::exec) fn asked(ix: &KeyShape, probe: Probe) -> Condition {
 
 /// What `index` finds for `probe`, in index order, or reversed, read as
 /// it is taken, the index told whether the rows found are read
-/// (`Index::search_for`): callers look for a cancel as each entry is read
-/// (RULES.md D44). The rows are chosen by a condition: callers tell the
+/// (`Index::search_for`). Callers look for a cancel as each entry is read
+/// (RULES.md D44). The rows are chosen by a condition, so callers tell the
 /// table's engine (`TableStorage::read_by_condition`).
 pub(super) fn probe_index(
     db: &State,
@@ -249,12 +249,12 @@ pub(super) struct Probed {
 }
 
 /// The index `index` of `table` that `probe` reads, and its table's
-/// storage: [EXTENSION] of a global index, its partitions' rows, each
+/// storage. [EXTENSION] Of a global index it is its partitions' rows, each
 /// read from its partition (RULES.md D157).
 fn probed(db: &State, table: &QualifiedName, index: &str, probe: &Probe) -> Result<Probed> {
     let global = crate::catalog::is_global_index(index);
     let storage: Arc<dyn TableStorage> =
-        if global { Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)) } else { Arc::clone(db.storage_of(table)?) };
+        if global { Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)?) } else { Arc::clone(db.storage_of(table)?) };
     let ix =
         db.catalog.index(index).map(IndexDesc::key_shape).ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no index {index}")))?;
     let uses = db.uses_of(index);
@@ -266,7 +266,7 @@ fn probed(db: &State, table: &QualifiedName, index: &str, probe: &Probe) -> Resu
 
 impl Probed {
     /// Whether its rows are checked in place by their key's values
-    /// (`entries::fetch`): of a key of the columns as they are, by no
+    /// (`entries::fetch`). They are of a key of the columns as they are, by no
     /// sort key, whose entries hold the keys themselves.
     fn plain(&self) -> bool {
         !self.ix.is_collated() && !self.ix.has_expressions() && self.index.key_projection().is_none()
@@ -282,6 +282,6 @@ impl Probed {
     }
 }
 
-// Unit tests: located reads (RULES.md R-TEST-1).
+// Unit tests of located reads (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

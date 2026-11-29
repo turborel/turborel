@@ -20,19 +20,19 @@ pub(crate) const MAX_CODE_LENGTH_BITS: usize = 7;
 /// Literal/length and distance symbols a dynamic header may count.
 pub(crate) const MAX_LITERAL_SYMBOLS: usize = 286;
 pub(crate) const MAX_DISTANCE_SYMBOLS: usize = 30;
-/// The fewest of each a dynamic header counts: HLIT + 257, HDIST + 1,
-/// HCLEN + 4.
+/// The fewest of each a dynamic header counts, as HLIT + 257, HDIST + 1
+/// and HCLEN + 4.
 pub(crate) const MIN_LITERAL_SYMBOLS: usize = 257;
 pub(crate) const MIN_DISTANCE_SYMBOLS: usize = 1;
 pub(crate) const MIN_CODE_LENGTH_SYMBOLS: usize = 4;
 /// The shortest and longest match.
 pub(crate) const MIN_MATCH: usize = 3;
 pub(crate) const MAX_MATCH: usize = 258;
-/// The window: the farthest a distance reaches back.
+/// The window, the farthest a distance reaches back.
 pub(crate) const WINDOW: usize = 32_768;
 
-/// The code length symbols repeating: 16 the previous length 3 to 6
-/// times, 17 a zero 3 to 10 times, 18 a zero 11 to 138 times.
+/// The code length symbols that repeat. 16 repeats the previous length 3
+/// to 6 times, 17 a zero 3 to 10 times, and 18 a zero 11 to 138 times.
 pub(crate) const REPEAT_PREVIOUS: u16 = 16;
 pub(crate) const REPEAT_ZERO: u16 = 17;
 pub(crate) const REPEAT_ZERO_LONG: u16 = 18;
@@ -54,8 +54,8 @@ pub(crate) const DISTANCE_BASE: [u16; 30] = [
 pub(crate) const DISTANCE_EXTRA: [u8; 30] =
     [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 
-/// The fixed literal/length code's lengths (§3.2.6): 8 bits for 0-143,
-/// 9 for 144-255, 7 for 256-279, 8 for 280-287.
+/// The fixed literal/length code's lengths (§3.2.6). They are 8 bits for
+/// 0-143, 9 for 144-255, 7 for 256-279, and 8 for 280-287.
 pub(crate) fn fixed_literal_lengths() -> [u8; LITERALS] {
     let mut lengths = [8_u8; LITERALS];
     for (symbol, length) in lengths.iter_mut().enumerate() {
@@ -68,7 +68,7 @@ pub(crate) fn fixed_literal_lengths() -> [u8; LITERALS] {
     lengths
 }
 
-/// The fixed distance code's lengths: five bits each.
+/// The fixed distance code's lengths, five bits each.
 pub(crate) const FIXED_DISTANCE_LENGTH: u8 = 5;
 
 /// The length symbol of a match `length` long, as an index into

@@ -1,17 +1,16 @@
 //! \[DESIGN\] Index nested-loop joins over a part run in parallel probe on
-//! its threads (RULES.md D1114): the rows they give, their order and the
+//! its threads (RULES.md D1114). The rows they give, their order and the
 //! errors they raise are those of the joins run alone.
 
 use turborel::db::{Database, Session};
-use turborel::params::Params;
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
-use crate::common::{exec, rows};
+use crate::common::serial_then_parallel;
 
 /// Tables B, of the column store, and R, of the row store, alike, of 6000
-/// rows: K, a key; G, one of 40; N, one of 100; and D, of 30000 rows, K
-/// its primary key, V one of 7; an index's probes priced low.
+/// rows. K is a key, G one of 40 and N one of 100. D holds 30000 rows, K
+/// its primary key and V one of 7. An index's probes are priced low.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -35,21 +34,6 @@ fn tables() -> (Database, Session) {
     a.commit().unwrap();
     db.maintain().unwrap();
     (db, a)
-}
-
-/// The rows of a query, or the code it failed with.
-type Rows = Result<Vec<String>, turborel::error::Code>;
-
-/// The rows of `sql` run alone on one thread, its rows run on 4 threads
-/// in morsels of 256 rows, and its plan then.
-fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
-    exec(s, "SET EXECUTOR.DEGREE = 1").unwrap();
-    let alone = rows(s, sql);
-    for set in ["SET EXECUTOR.DEGREE = 4", "SET EXECUTOR.MORSEL_ROWS = 256", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0"] {
-        exec(s, set).unwrap();
-    }
-    let shown = s.physical_plan(sql, &Params::new()).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    (alone, rows(s, sql), shown)
 }
 
 /// Whether `shown`, a plan, has an index nested-loop join with a part run
@@ -76,7 +60,7 @@ fn index_joins_over_a_part_give_their_rows_in_order() {
             "SELECT {t}.K, D.V FROM {t} JOIN D ON D.K = {t}.K WHERE {t}.N < 30 AND EXISTS (SELECT * FROM D AS E WHERE E.K = D.K AND E.V <> {t}.G)",
         ] {
             let sql = shape.replace("{t}", table);
-            let (alone, together, shown) = both(&a, &sql);
+            let (alone, together, shown) = serial_then_parallel(&a, &sql);
             // A scan by batch of the column store stays on the statement's
             // thread (RULES.md D291), so its joins do too.
             assert_eq!(looped(&shown), table == "R", "{sql}\n{shown}");
@@ -86,15 +70,15 @@ fn index_joins_over_a_part_give_their_rows_in_order() {
     }
 }
 
-/// Verifies: [X3.135-1986 §6.3 GR4] (RULES.md D1114, D15) an index join
-/// over a part whose left operand raises for some row raises what it
-/// raises run alone, after the rows before it.
+/// Verifies: [X3.135-1986 §5.9 GR5] (RULES.md D1114, D15) an index join
+/// over a part whose left operand divides by zero for some row raises what
+/// it raises run alone.
 #[test]
 fn an_index_join_over_a_part_raises_as_alone() {
     let (_db, a) = tables();
     let sql = "SELECT L.K, L.X, D.V FROM (SELECT K, 10 / (K - 15000) AS X FROM R WHERE N < 30) AS L JOIN D ON D.K = L.K";
-    let (alone, together, shown) = both(&a, sql);
+    let (alone, together, shown) = serial_then_parallel(&a, sql);
     assert!(looped(&shown), "{shown}");
-    assert!(alone.is_err(), "{alone:?}");
+    assert_eq!(alone, Err(turborel::error::Code::Data), "{shown}");
     assert_eq!(alone, together, "{shown}");
 }

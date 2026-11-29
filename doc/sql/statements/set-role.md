@@ -20,7 +20,7 @@ or, in a statement prepared, a `?`.
 
 SET ROLE sets the session's current role. The session's statements then
 run with the privileges of its user, of the role, and of each role
-applicable for the role: those granted to it, to PUBLIC, and to a role
+applicable for the role. Those are the ones granted to it, to PUBLIC, and to a role
 applicable for it in turn. Until a role is set, the roles granted to a
 user bring it no privileges. NONE removes the current role.
 

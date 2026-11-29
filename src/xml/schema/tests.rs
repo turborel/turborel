@@ -43,8 +43,9 @@ fn lit(s: &str) -> Box<str> {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8] [Schema2 §4.1.5
-/// applicable facets] the facets that apply to a type: by its primitive
-/// type's row, a list's or a union's own; none to `xdt:untypedAtomic`.
+/// applicable facets] the facets that apply to a type. They are by its
+/// primitive type's row, or a list's or a union's own. None apply to
+/// `xdt:untypedAtomic`.
 #[test]
 fn applicable_facets_by_base() {
     let atomic = |t| Variety::Atomic(t);
@@ -117,6 +118,18 @@ fn restriction_of_counts() {
     ]);
     assert!(restricted(five, vec![Facet::Length(5)]).is_ok());
     assert!(restricted(built(AtomicType::Integer), vec![Facet::FractionDigits(0)]).is_ok());
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8] [Schema2 §2.5.2.1,
+/// §4.3.12.4] a restriction's fractionDigits is no more than its base's,
+/// so its value space stays a subset of the base's. Regression: a step
+/// could raise it, and the derived type took values its base refuses.
+#[test]
+fn fraction_digits_never_widen() {
+    let two = of(AtomicType::Decimal, vec![Facet::FractionDigits(2)]);
+    refusals(vec![(two.clone(), vec![Facet::FractionDigits(5)], "§4.3.12.4 fractionDigits valid restriction")]);
+    assert!(restricted(two.clone(), vec![Facet::FractionDigits(2)]).is_ok());
+    assert!(restricted(two, vec![Facet::FractionDigits(1)]).is_ok());
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8d] [Schema2 §4.3.5.5,
@@ -232,8 +245,23 @@ fn unions() {
     assert_eq!(kinds, [AtomicType::PositiveInteger, AtomicType::NmToken, AtomicType::Date]);
 }
 
-/// Verifies: [DESIGN] RULES.md R-CF-6, D18: lists and unions nest at most
-/// `MAX_TYPE_NESTING` deep, a deeper type SQLCODE -900.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [Schema2 §2.5.1.3]
+/// [XQueryFO §10.1.1] a member of a union that meets a limit reading a
+/// literal raises it, rather than counting as a member that does not
+/// validate it. Regression: the year past the limit was read as a string.
+#[test]
+fn union_members_raise_their_limits() {
+    let union =
+        SimpleType::union(vec![Arc::new(SimpleType::built_in(AtomicType::Date)), Arc::new(SimpleType::built_in(AtomicType::String))])
+            .unwrap();
+    assert_eq!(union.validate("2020-01-01").unwrap()[0].kind, AtomicType::Date);
+    assert_eq!(union.validate("soon").unwrap()[0].kind, AtomicType::String);
+    let e = union.validate("10000-01-01").unwrap_err();
+    assert!(e.msg.ends_with("err:FODT0001"), "{e}");
+}
+
+/// Verifies: [DESIGN] RULES.md R-CF-6, D18. Lists and unions nest at most
+/// `MAX_TYPE_NESTING` deep, and a deeper type is SQLCODE -900.
 #[test]
 fn nesting_is_bounded() {
     let mut t = SimpleType::built_in(AtomicType::Int);
@@ -290,7 +318,7 @@ fn casts_as_derived_types() {
     assert_eq!(Primitive::Decimal.schema(), Primitive::Decimal);
 }
 
-/// Verifies: [DESIGN] [XQueryDM §2.6.1, §3.3.1.2] [XQuery §3.12.3] RULES.md D106: a
+/// Verifies: [DESIGN] [XQueryDM §2.6.1, §3.3.1.2] [XQuery §3.12.3] RULES.md D106. A
 /// simple type of a schema annotates the values it validates and casts
 /// with its name, of a string read as a literal or of another value cast,
 /// a list's items with their item type's; a built-in type, or one made

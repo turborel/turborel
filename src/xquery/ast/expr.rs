@@ -1,6 +1,6 @@
-//! Expressions [XQuery §3] [XQuery Appendix A.1 \[31\] to \[93\]]: one
-//! `Expr` for every production from `Expr` down to `PrimaryExpr`, a
-//! production that only passes its one operand on making no node of its
+//! Expressions [XQuery §3] [XQuery Appendix A.1 \[31\] to \[93\]]. One
+//! `Expr` serves every production from `Expr` down to `PrimaryExpr`. A
+//! production that only passes its one operand on makes no node of its
 //! own. An operator chain of one precedence is one node, its operands in
 //! the order written [XQuery Appendix A.4].
 
@@ -30,7 +30,7 @@ pub enum Expr {
     Comparison(Box<Comparison>),
     /// `RangeExpr` \[49\], its two operands [XQuery §3.3.1].
     Range(Box<[Expr; 2]>),
-    /// `AdditiveExpr` \[50\]: its first operand, then each operator and
+    /// `AdditiveExpr` \[50\], its first operand and then each operator with
     /// the operand after it [XQuery §3.4].
     Additive(Box<Expr>, Vec<(AddOp, Expr)>),
     /// `MultiplicativeExpr` \[51\].
@@ -53,12 +53,12 @@ pub enum Expr {
     Unary(Vec<Sign>, Box<Expr>),
     /// `ValidateExpr` \[63\] [XQuery §3.13].
     Validate(Option<ValidationMode>, Box<Expr>),
-    /// `ExtensionExpr` \[65\] [XQuery §3.14]: its pragmas and the
+    /// `ExtensionExpr` \[65\] [XQuery §3.14], its pragmas and the
     /// expression in its braces, if any.
     Extension(Vec<Pragma>, Option<Box<Expr>>),
     /// `PathExpr` \[68\] that is more than one `FilterExpr` [XQuery §3.2].
     Path(Box<Path>),
-    /// `FilterExpr` \[81\] of one or more predicates: its primary
+    /// `FilterExpr` \[81\] of one or more predicates, its primary
     /// expression and its predicates [XQuery §3.3.2].
     Filter(Box<Expr>, Vec<Expr>),
     /// `Literal` \[85\] [XQuery §3.1.1].
@@ -344,14 +344,14 @@ pub enum ValidationMode {
 pub struct Pragma {
     /// Its QName.
     pub name: QName,
-    /// `PragmaContents` \[67\]: every character after the QName to the
+    /// `PragmaContents` \[67\], every character after the QName to the
     /// `#)`, as written.
     pub contents: String,
 }
 
-/// `Literal` [XQuery Appendix A.1 \[85\]]: a numeric literal as written,
-/// its value cast from it as it is evaluated [XQuery §3.1.1], or a string
-/// literal's value.
+/// `Literal` [XQuery Appendix A.1 \[85\]]. A numeric literal is kept as
+/// written, and its value is cast from it as it is evaluated [XQuery §3.1.1].
+/// A string literal is kept as its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Literal {
     /// `IntegerLiteral` \[141\].
@@ -360,18 +360,18 @@ pub enum Literal {
     Decimal(String),
     /// `DoubleLiteral` \[143\].
     Double(String),
-    /// `StringLiteral` \[144\]: its characters, its escapes and references
-    /// replaced.
+    /// `StringLiteral` \[144\], its characters with its escapes and
+    /// references replaced.
     String(String),
 }
 
 /// `PathExpr` [XQuery Appendix A.1 \[68\]] and its `RelativePathExpr`
-/// \[69\]: where it starts, then its steps, each after its separator.
+/// \[69\]. It holds where it starts, then its steps, each after its separator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Path {
     /// What the path starts with.
     pub root: Root,
-    /// Its first step: none only for a `/` alone.
+    /// Its first step. Only a `/` alone has none.
     pub first: Option<StepExpr>,
     /// Each later step, after its separator.
     pub rest: Vec<(Separator, StepExpr)>,
@@ -380,7 +380,7 @@ pub struct Path {
 /// What a path starts with [XQuery §3.2].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
-    /// A step: the path is relative.
+    /// A step, so the path is relative.
     Relative,
     /// `/`, the root of the context node's tree.
     Slash,
@@ -402,7 +402,7 @@ pub enum Separator {
 pub enum StepExpr {
     /// `AxisStep` \[71\].
     Axis(Box<AxisStep>),
-    /// `FilterExpr` \[81\]: a primary expression, and its predicates.
+    /// `FilterExpr` \[81\], a primary expression and its predicates.
     Filter(Expr, Vec<Expr>),
 }
 

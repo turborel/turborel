@@ -39,7 +39,7 @@ fn siblings() -> Vec<(Box<dyn PartitionStrategy>, Vec<PartitionBound>)> {
     out
 }
 
-/// Verifies: [EXTENSION] RULES.md D154: of each built-in strategy, a
+/// Verifies: [EXTENSION] RULES.md D154. Of each built-in strategy, a
 /// DEFAULT is no bound it takes; siblings that do not overlap never both
 /// contain a key, and route gives the one that does; admits is true of
 /// every bound containing a key that meets the restrictions; each method
@@ -75,7 +75,7 @@ fn the_built_in_strategies_keep_the_contract() -> Result<()> {
     Ok(())
 }
 
-/// A strategy of its own: a row's key, an integer, goes to the partition
+/// A strategy of its own. A row's key, an integer, goes to the partition
 /// whose bound, WITH (EVEN 1) or WITH (EVEN 0), says whether it is even.
 #[derive(Debug)]
 struct Parity;
@@ -123,7 +123,7 @@ impl PartitionStrategy for Parity {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D154: a strategy an embedding program
+/// Verifies: [EXTENSION] RULES.md D154. A strategy an embedding program
 /// registers is named by PARTITION BY, routes rows and prunes reads; its
 /// name is taken once.
 #[test]
@@ -140,4 +140,56 @@ fn a_registered_strategy_divides_rows() {
     assert_eq!(sorted(&s, "SELECT K FROM PE"), ["2", "4"]);
     let shown = super::plan(&s, "SELECT K FROM P WHERE K = 3");
     assert!(shown.contains("PO") && !shown.contains("PE"), "{shown}");
+}
+
+/// `Parity`, but its `contains` fails of the key 13 with SQLSTATE 22003.
+#[derive(Debug)]
+struct Unlucky;
+
+impl PartitionStrategy for Unlucky {
+    fn name(&self) -> &'static str {
+        "UNLUCKY"
+    }
+
+    fn check_key(&self, types: &[DataType]) -> Result<()> {
+        Parity.check_key(types)
+    }
+
+    fn bound(&self, types: &[DataType], spec: PartitionBound) -> Result<PartitionBound> {
+        Parity.bound(types, spec)
+    }
+
+    fn overlaps(&self, a: &PartitionBound, b: &PartitionBound) -> Result<bool> {
+        Parity.overlaps(a, b)
+    }
+
+    fn contains(&self, bound: &PartitionBound, key: &[Value]) -> Result<bool> {
+        if key.first().is_some_and(|v| v.to_string() == "13") {
+            return Err(turborel::error::SqlError::new(Code::Data, "UNLUCKY routes no 13"));
+        }
+        Parity.contains(bound, key)
+    }
+
+    fn admits(&self, bound: &PartitionBound, restrictions: &[Option<Restriction>]) -> Result<bool> {
+        Parity.admits(bound, restrictions)
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D154, D155. A regression test. A
+/// strategy's error, as a row written to a partition is checked, or as an
+/// UPDATE's row is checked for a move, is the statement's error. It was
+/// taken as the partition not holding the row, SQLSTATE 23T01.
+#[test]
+fn a_strategy_error_is_not_taken_as_no_partition() {
+    let db = turborel::db::Database::new();
+    db.register_partition_strategy(Box::new(Unlucky)).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION S").unwrap();
+    let s = db.session("S");
+    exec(&s, "CREATE TABLE P (K INTEGER) PARTITION BY UNLUCKY (K)").unwrap();
+    exec(&s, "CREATE TABLE PE PARTITION OF P FOR VALUES WITH (EVEN 1)").unwrap();
+    exec(&s, "CREATE TABLE PO PARTITION OF P FOR VALUES WITH (EVEN 0)").unwrap();
+    assert_eq!(exec(&s, "INSERT INTO PO VALUES (13)"), Err(Code::Data));
+    assert_eq!(exec(&s, "INSERT INTO PE VALUES (3)"), Err(Code::Constraint), "a row the partition does not hold");
+    exec(&s, "INSERT INTO P VALUES (11)").unwrap();
+    assert_eq!(exec(&s, "UPDATE P SET K = 13 WHERE K = 11"), Err(Code::Data));
 }

@@ -1,5 +1,5 @@
 //! Shortest paths through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §13.1]: ST_ShortestUndPath and ST_ShortestDirPath over a table of
+//! §13.1]. ST_ShortestUndPath and ST_ShortestDirPath over a table of
 //! paths named by its name and its columns' names.
 
 use turborel::db::{Database, Session};
@@ -8,7 +8,7 @@ use turborel::value::Value;
 
 use crate::common::{failed, rows};
 
-/// A session of user A with table ROADS: the four sides of the square of
+/// A session of user A with table ROADS. It holds the four sides of the square of
 /// side 10 at the origin, of weight 10 each, and its diagonal from the
 /// origin, of weight 25; each with the point it is walked from, the
 /// second and the diagonal from their ends; and a row of a point, which
@@ -65,7 +65,7 @@ fn undirected_shortest_paths() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.2 Description
-/// 4, 5, 10] the directed shortest paths: each path walked from its start
+/// 4, 5, 10] the directed shortest paths. Each path is walked from its start
 /// point only, the diagonal from its end; no row where no path leads.
 #[test]
 fn directed_shortest_paths() {
@@ -81,7 +81,7 @@ fn directed_shortest_paths() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description
-/// 2, 7, 9; §13.1.2 Description 2] the exceptions: a name that is no
+/// 2, 7, 9; §13.1.2 Description 2] the exceptions. They are a name that is no
 /// table name, a table or column that is not there, a point at no path's
 /// end, a weight that is negative, a start point at neither end, two
 /// paths of one identifier; a table of no rows gives none; a name not
@@ -109,6 +109,19 @@ fn exceptions_of_the_path_functions() {
     let lateral =
         "SELECT * FROM (VALUES ('ROADS')) AS X (N), TABLE(ST_SHORTESTUNDPATH(X.N, 'ID', 'GEOM', ST_POINT(0, 0), ST_POINT(1, 1))) AS P";
     assert_eq!(failed(&a, lateral).code, Code::SyntaxRule);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description
+/// 3c, 5] without a weight column a path's length past the range of
+/// DOUBLE PRECISION is 2FF02 of its geometry column. Regression test: it
+/// cited Description 3d, the start point.
+#[test]
+fn a_length_past_the_range_cites_the_geometry() {
+    let a = roads();
+    a.run("INSERT INTO ROADS VALUES (7, ST_GEOMFROMTEXT('LINESTRING (-1e308 0, 1e308 0)'), 1, ST_POINT(0, 0))").unwrap();
+    let e = failed(&a, "SELECT * FROM TABLE(ST_SHORTESTUNDPATH('ROADS', 'ID', 'GEOM', ST_POINT(0, 0), ST_POINT(10, 10))) AS P");
+    assert_eq!(e.sqlstate().as_str(), "2FF02");
+    assert!(e.msg.contains("§13.1.1 Description 3c]"), "{e:?}");
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.1.3, §13.1.1]

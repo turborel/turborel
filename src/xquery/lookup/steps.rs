@@ -1,29 +1,32 @@
 //! \[EXTENSION\] RULES.md D106: a path's steps taken as an index's
-//! [XQuery §3.2.1], each with the conditions of its node, its predicates
-//! (`conditions.rs`):
+//! [XQuery §3.2.1]. Each step keeps the conditions of its node, which are
+//! its predicates (`conditions.rs`). The steps are taken so.
 //!
-//! - a step of the child, descendant or attribute axis, of a name, `*`,
-//!   or `element()` or `attribute()` of a name or none and of no type, is
-//!   a step of the lookup; `descendant-or-self::node()` (`//`) makes the
-//!   next a descendant step [XQuery §3.2.4], and of the item, a document
-//!   node, `descendant-or-self` of a name is `descendant` of it;
-//! - `self::node()` and `.` are the node before; `self` of a name narrows
-//!   the name the step before tests, none if they differ;
+//! - A step of the child, descendant or attribute axis is a step of the
+//!   lookup when it tests a name, `*`, or `element()` or `attribute()` of a
+//!   name or none and of no type. `descendant-or-self::node()` (`//`) makes
+//!   the next a descendant step [XQuery §3.2.4]. Of the item, a document
+//!   node, `descendant-or-self` of a name is `descendant` of it.
+//! - `self::node()` and `.` are the node before. `self` of a name narrows
+//!   the name the step before tests, and gives none if the names differ.
 //! - `parent` of a node a child or attribute step selects is the node of
-//!   the step before, which has such a child: that step is taken back, a
-//!   condition of the step before, as `a/b/..` is `a[b]`, its name tested
-//!   there [Pal et al. §2.2, §3.1.2];
-//! - as the last step, `ancestor` or `ancestor-or-self` of a name a step
-//!   it reaches tests, or of any name and a step it reaches, selects a
-//!   node whenever the path before does, so the path is the lookup,
-//!   exactly; of another name, and `following`, `following-sibling`,
-//!   `preceding` and `preceding-sibling` of a name or any, a node only if
-//!   an element of that name stands in that relation to a node the path
-//!   before selects: the query's relation (`index::xml::XmlRelated`),
-//!   exactly, which the primary answers by the nodes' ORDPATHs [Pal et al.
-//!   §2.2]; of a kind test, or a last step of the child or descendant axis
-//!   of `text()`, `comment()`, `node()` or `processing-instruction()`, a
-//!   node only if the path before selects one, its lookup, not exactly.
+//!   the step before, which has such a child. That step is taken back as
+//!   a condition of the step before, as `a/b/..` is `a[b]`, and its name
+//!   is tested there [Pal et al. §2.2, §3.1.2].
+//! - A last step of `ancestor` or `ancestor-or-self` selects a node
+//!   whenever the path before does, if a step it reaches tests its name,
+//!   or if it tests any name and reaches a step. Then the path is the
+//!   lookup, exactly.
+//! - A last step of `ancestor` or `ancestor-or-self` of another name, or of
+//!   `following`, `following-sibling`, `preceding` or `preceding-sibling`
+//!   of a name or any, selects a node only if an element of that name stands
+//!   in that relation to a node the path before selects. The query holds
+//!   that relation (`index::xml::XmlRelated`), exactly, and the primary
+//!   answers it by the nodes' ORDPATHs [Pal et al. §2.2].
+//! - A last step of a kind test along `following`, `preceding` or their
+//!   siblings, or of the child or descendant axis and `text()`, `comment()`, `node()` or
+//!   `processing-instruction()`, selects a node only if the path before
+//!   selects one. The path before is its lookup, not exactly.
 
 use super::super::plan::{Axis, Namespace, Op, PathOp, StepOp, StepTest};
 use super::super::types::{ElementKind, NodeKind};
@@ -50,17 +53,17 @@ impl Condition<'_> {
     }
 }
 
-/// A step taken: the lookup's step, and the conditions of its node.
+/// A step taken, which is the lookup's step and the conditions of its node.
 #[derive(Debug)]
 pub(super) struct Taken<'a> {
     pub(super) step: Step,
     pub(super) conditions: Vec<Condition<'a>>,
 }
 
-/// A path taken: the conditions of the item, its steps, what its last
-/// selects, whether a lookup of them selects exactly the nodes the path
-/// does, and the relation of an element to its last node, if a last step
-/// makes one.
+/// A path taken. It holds the conditions of the item, its steps and what
+/// its last selects. It says whether a lookup of them selects exactly the
+/// nodes the path does. It holds the relation of an element to its last
+/// node, if a last step makes one.
 #[derive(Debug)]
 pub(super) struct Twig<'a> {
     pub(super) root: Vec<Condition<'a>>,
@@ -80,9 +83,9 @@ impl<'a> Twig<'a> {
     }
 }
 
-/// A step to take: its axis, its node test and its predicates; whether a
-/// descendant step comes next, of `//` before it; whether it is the
-/// path's last.
+/// A step to take, with its axis, its node test and its predicates. It
+/// says whether a descendant step comes next, because `//` is before it,
+/// and whether it is the path's last.
 #[derive(Clone, Copy)]
 struct Stepping<'s, 'a> {
     axis: Axis,
@@ -92,7 +95,7 @@ struct Stepping<'s, 'a> {
     last: bool,
 }
 
-/// The name a step tests: an expanded QName, or none of any.
+/// The name a step tests, an expanded QName, or none for any name.
 struct Tested(Option<QName>);
 
 /// `path`'s steps taken, from the context item or `/`, which of a value's
@@ -139,8 +142,8 @@ fn taken<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<bool> {
     }
 }
 
-/// A step of the self axis: `self::node()` the node before, its
-/// predicates the node's; `self` of a name narrowing it.
+/// A step of the self axis. `self::node()` is the node before, and its
+/// predicates are the node's. `self` of a name narrows it.
 fn self_step<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>, any_node: bool) -> Option<bool> {
     if !any_node {
         return narrowed(made, stepping).map(|()| false);
@@ -152,10 +155,10 @@ fn self_step<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>, any_node: bool
     Some(stepping.descend)
 }
 
-/// The name a step of `axis` tests by `test`: of a name test, or a kind
-/// test of an element, or along the attribute axis of an attribute, of a
-/// name or none and of no type; none if it is another, or a wildcard of a
-/// part of a name.
+/// The name a step of `axis` tests by `test`. It has one for a name test,
+/// or for a kind test of an element, or along the attribute axis of an
+/// attribute, of a name or none and of no type. It is none for another
+/// test, or for a wildcard of a part of a name.
 fn named(axis: Axis, test: &StepTest) -> Option<Tested> {
     match test {
         StepTest::Name(namespace, local) => match (namespace, local) {
@@ -177,8 +180,8 @@ fn untyped(kind: &ElementKind) -> Option<Tested> {
     (kind.annotation.is_none() && kind.substitutes.is_empty()).then(|| Tested(kind.name.clone()))
 }
 
-/// `made` with a step of the child, descendant or attribute axis taken; a
-/// last one of a kind test of no name the path before's, not exactly.
+/// `made` with a step of the child, descendant or attribute axis taken. A
+/// last one of a kind test of no name takes the path before, not exactly.
 fn forward<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> {
     if made.target == Target::Attribute {
         return None;
@@ -193,7 +196,7 @@ fn forward<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> {
 }
 
 /// A last step of `text()`, `comment()`, `node()` or
-/// `processing-instruction()`, of no predicate: a node it selects is of a
+/// `processing-instruction()`, of no predicate. A node it selects is of a
 /// node the path before selects, so the path before is its lookup, not
 /// exactly.
 fn trailing(made: &mut Twig<'_>, stepping: Stepping<'_, '_>) -> Option<()> {
@@ -205,8 +208,8 @@ fn trailing(made: &mut Twig<'_>, stepping: Stepping<'_, '_>) -> Option<()> {
     Some(())
 }
 
-/// `descendant-or-self` of a name, of the item, a document node, which
-/// is no element: `descendant` of it.
+/// `descendant-or-self` of a name, of the item. The item is a document
+/// node, which is no element, so this is `descendant` of it.
 fn from_item<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> {
     if !made.steps.is_empty() || !made.root.is_empty() || matches!(stepping.test, StepTest::Kind(NodeKind::Any)) {
         return None;
@@ -214,9 +217,9 @@ fn from_item<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> 
     forward(made, Stepping { axis: Axis::Descendant, ..stepping })
 }
 
-/// `self` of a name: the name the step before tests narrowed to it, its
-/// predicates the step's; after `//` of the item, `descendant` of it;
-/// none of the item, of an attribute, or of names apart.
+/// `self` of a name. The name the step before tests is narrowed to it, and
+/// its predicates are the step's. After `//` of the item it is `descendant`
+/// of it. It is none of the item, of an attribute, or of names apart.
 fn narrowed<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> {
     if stepping.descend {
         return from_item(made, Stepping { axis: Axis::Descendant, descend: false, ..stepping });
@@ -241,10 +244,11 @@ fn both(one: Option<QName>, other: Option<QName>) -> Option<Tested> {
     }
 }
 
-/// `parent`: the last step, a child or attribute step, taken back, a
-/// condition of the step before, whose name the parent's test narrows;
-/// none of a descendant step, of the item, or of a step taken back of
-/// more than one condition.
+/// `parent`. The last step, a child or attribute step, is taken back as a
+/// condition of the step before, whose name the parent's test narrows. It
+/// is none after `//`, of the item, or of a step taken back of more than
+/// one condition. After a descendant step only a last `..` of no name and
+/// no predicate is taken, and it changes nothing.
 fn parent<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> {
     if stepping.descend {
         return None;
@@ -279,11 +283,10 @@ fn parent<'a>(made: &mut Twig<'a>, stepping: Stepping<'_, 'a>) -> Option<()> {
     Some(())
 }
 
-/// A last step of `ancestor` or `ancestor-or-self`, of no predicate: of
+/// A last step of `ancestor` or `ancestor-or-self`, of no predicate. Of
 /// `node()`, of a name a step it reaches tests, or of any name and a step
-/// it reaches, the path alone, exactly; of another name, the path and the
-/// condition of the item that an element of that name is below it, not
-/// exactly.
+/// it reaches, it is the path alone, exactly. Otherwise it is the path and
+/// the relation that an element of that name is above its last node.
 fn ancestor(made: &mut Twig<'_>, stepping: Stepping<'_, '_>) -> Option<()> {
     if !stepping.last || stepping.descend || !stepping.own.is_empty() || made.steps.is_empty() {
         return None;
@@ -304,8 +307,8 @@ fn ancestor(made: &mut Twig<'_>, stepping: Stepping<'_, '_>) -> Option<()> {
 }
 
 /// A last step of `following`, `preceding` or their siblings, of no
-/// predicate: of a name or any, the path and its relation; of a kind
-/// test, the path, not exactly.
+/// predicate. Of a name or any it is the path and its relation. Of a kind
+/// test it is the path, not exactly.
 fn elsewhere(made: &mut Twig<'_>, stepping: Stepping<'_, '_>) -> Option<()> {
     if !stepping.last || stepping.descend || !stepping.own.is_empty() || made.steps.is_empty() {
         return None;

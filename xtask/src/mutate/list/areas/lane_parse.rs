@@ -1,9 +1,9 @@
 //! The mutations of a load's lanes parsed into their columns' types
-//! (RULES.md R-TEST-9, D1148): an exact number written straight with a
-//! whole digit more than the precision leaves, one written straight with
-//! more fraction digits than the scale keeps, a string written straight
-//! one character longer than its type, and a CHARACTER's record written
-//! with its trailing spaces.
+//! (RULES.md R-TEST-9, D1148) cover an exact number written straight
+//! with a whole digit more than the precision leaves, one written
+//! straight with more fraction digits than the scale keeps, a string
+//! written straight one character longer than its type, and a
+//! CHARACTER's record written with its trailing spaces.
 
 use super::super::{Mutation, Package};
 

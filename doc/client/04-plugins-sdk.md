@@ -7,7 +7,7 @@ starts a project with `turborel extension new`, builds and tests it with
 cargo, packs it into a package file with `turborel extension pack`, and
 installs that file into a server's plug-in directory. The plug-in is
 written in Rust on the plug-in SDK, the crate `turborel-plugin`
-([Plug-ins](04-plugins.md)). turborel has no registry, so the package
+([Plug-ins](04-plugins.md)). Turborel has no registry, so the package
 file is what the author hands to operators, by whatever means they
 share files.
 
@@ -55,7 +55,7 @@ than once, as `--kind aggregate --kind metric`. It takes `scalar`,
 `index-method`, `credentials`, `diagnostics` and `language`, and the
 project then serves a small object of each ([Kinds of
 Plug-in](04-plugins-kinds.md)). The language cuts text at white space.
-`--sdk DIR` makes the project depend on a turborel source tree at DIR
+`--sdk DIR` makes the project depend on a Turborel source tree at DIR
 by path instead of on the release's crates.
 
 A host plug-in's project asks for host kinds alone, as a manifest
@@ -64,7 +64,8 @@ Plug-ins](04-plugins-host.md)). `--kind` takes `encoding`,
 `hash-function`, `clock`, `log-storage`, `catalog-storage`, `spill`,
 `file-system`, `served-connections`, `listener`, `package-crypto`,
 `keyring`, `background-job`, `replica-transport`, `journal`,
-`state-transfer`, `consensus` and `archive`. A kind that keeps what the
+`state-transfer`, `consensus`, `archive` and
+`buffer-eviction`. A kind that keeps what the
 database relies on starts refusing each call, which stops the node,
 until its author writes it. Its README tells how the node names it in
 PLUGINS.HOST.

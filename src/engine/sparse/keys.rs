@@ -1,6 +1,6 @@
 //! \[DESIGN\] The layout of a sparse inverted index's tree. Every key
 //! starts with a tag byte, so each kind of entry is a range of its own,
-//! and big-endian numbers after it, so bytewise order is numeric order:
+//! and big-endian numbers after it, so bytewise order is numeric order.
 //!
 //! | Key | Value | What |
 //! |---|---|---|
@@ -9,7 +9,7 @@
 //! | `S` dimension(4) | format(1) greatest f32, least f32 | bounds of a dimension's weights |
 //!
 //! A block's key is at most its first row, and below every row of the
-//! next block of its dimension: a posting is put in the block of the
+//! next block of its dimension. A posting is put in the block of the
 //! greatest key at most its row. The tags sort `D` < `P` < `S`, the order
 //! a bulk load writes them in.
 
@@ -116,7 +116,7 @@ pub fn summary_of(key: &[u8]) -> Result<u32> {
     }
 }
 
-/// The value of a dimension's bounds: the greatest and least weights.
+/// The value of a dimension's bounds, the greatest and least weights.
 pub fn summary_value(max: f32, min: f32) -> Vec<u8> {
     let mut value = Vec::with_capacity(SUMMARY_BYTES);
     value.push(SUMMARY_FORMAT);
@@ -161,8 +161,8 @@ pub fn tag_range(tag: u8) -> (Vec<u8>, Vec<u8>) {
     (vec![tag], vec![tag.saturating_add(1)])
 }
 
-/// The least key past every key starting with `key`: itself with a byte
-/// added, as no key extends a full-length one.
+/// The least key past every key starting with `key`. It is `key` with a
+/// byte added, as no key extends a full-length one.
 fn past(key: &[u8]) -> Vec<u8> {
     let mut out = key.to_vec();
     out.push(0);

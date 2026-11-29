@@ -20,19 +20,20 @@ use crate::graph::view::ElementId;
 use crate::logical::{GraphMatch, PathShape};
 use shared::Shared;
 
-/// A path pattern searched: as searched, its bindings, and each one's
-/// choice of the bindings of the path patterns it read, by number.
+/// A path pattern searched. It holds the pattern as searched, its
+/// bindings, and each binding's choice of the bindings of the path
+/// patterns it read, by number.
 pub(super) type Searched = (PathPattern, Vec<PathBinding>, Vec<Vec<(usize, usize)>>);
 
-/// The order the path patterns of `g` are searched in: each after those
-/// its prefilters read, else as written.
+/// The order the path patterns of `g` are searched in. Each comes after
+/// those its prefilters read, else in the order written.
 pub(super) fn order(g: &GraphMatch) -> Vec<usize> {
     let count = g.paths.len();
     let depends: Vec<Vec<usize>> = (0..count).map(|n| g.depends(n)).collect();
     let mut done: Vec<usize> = Vec::with_capacity(count);
     while done.len() < count {
         let ready = (0..count).find(|n| !done.contains(n) && depends.get(*n).is_none_or(|d| d.iter().all(|m| done.contains(m))));
-        // A cycle the binder refuses never comes here; written order then.
+        // The binder refuses a cycle, so one never comes here. Written order breaks it.
         let next = ready.or_else(|| (0..count).find(|n| !done.contains(n)));
         let Some(next) = next else { break };
         done.push(next);
@@ -50,10 +51,10 @@ fn choices(counts: &[usize]) -> Vec<Vec<usize>> {
 }
 
 impl Rows {
-    /// Path pattern `n`, as `path` searches it, from `starts`: of one
-    /// whose prefilters read others' bindings, once for each choice of
-    /// those of `out`; of one written as an earlier one, `earlier`, its
-    /// bindings.
+    /// Path pattern `n`, as `path` searches it, from `starts`. One whose
+    /// prefilters read others' bindings is searched once for each choice
+    /// of those of `out`. One written as an earlier one, `earlier`, takes
+    /// that one's bindings.
     ///
     /// # Errors
     ///

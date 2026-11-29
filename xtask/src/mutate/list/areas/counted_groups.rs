@@ -1,5 +1,5 @@
 //! The mutations of a pair's second grouping by no column counted of the
-//! first's table (RULES.md R-TEST-9, D1391): a null key counted, an
+//! first's table (RULES.md R-TEST-9, D1391) cover a null key counted, an
 //! argument past the grouping columns counted as rows, a set function
 //! that is no COUNT given counts, the group numbered by the last of the
 //! first's, and a partition of no group refused.

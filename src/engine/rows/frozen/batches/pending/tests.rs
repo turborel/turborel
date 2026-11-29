@@ -40,8 +40,8 @@ fn judged_columns_are_held_of_the_rows_kept() {
 
 /// Verifies: [DESIGN] RULES.md D1266 the rows held of several runs are
 /// said to be judged exactly by a conjunct only if every run that gave a
-/// row judged it so: a conjunct one run did not is dropped, a run that
-/// gave no row says nothing either way, and once the rows are taken the
+/// row judged it so. A conjunct one run did not judge so is dropped. A run
+/// that gave no row says nothing either way. Once the rows are taken, the
 /// next run held starts from what it alone judged.
 #[test]
 fn only_the_conjuncts_every_run_judged_exactly_are_kept() {

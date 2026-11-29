@@ -1,4 +1,4 @@
-//! XMLTABLE [ISO/IEC 9075-14:2006 draft §7.1]: the rows of an XQuery row
+//! XMLTABLE [ISO/IEC 9075-14:2006 draft §7.1]. The rows of an XQuery row
 //! pattern, each column of its own pattern, as a table primary of FROM.
 
 use turborel::db::Database;
@@ -6,7 +6,7 @@ use turborel::error::{Code, SqlState};
 
 use crate::common::{fetched, rows};
 
-/// Schema A: table T of an INTEGER K and an XML X, two orders of items.
+/// Schema A holds table T of an INTEGER K and an XML X, two orders of items.
 fn orders() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML)").unwrap();
@@ -22,7 +22,7 @@ fn orders() -> Database {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.1 SR4, GR1] XMLTABLE of each
-/// row of T, lateral: a row for each item of its row pattern, each column
+/// row of T, lateral, gives a row for each item of its row pattern, each column
 /// its pattern's value cast to its type, the column's name its pattern if
 /// it has no PATH, its default of an empty value, else the null value;
 /// FOR ORDINALITY the item's place.
@@ -74,11 +74,11 @@ fn defaults_7_1() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.1 SR4d, SR4e ii 2, ii 8, SR4h]
-/// the syntax rules of XMLTABLE, each SQLCODE -103: two ordinality
+/// the syntax rules of XMLTABLE, each SQLCODE -103. They refuse two ordinality
 /// columns; a passing mechanism of a column not XML(SEQUENCE); a column of
 /// XML(SEQUENCE) of no mechanism and no argument list; a column named
 /// twice; an empty collection the default of a column; and the errors of
-/// its evaluation: an attribute made a document SQLSTATE 10000.
+/// its evaluation, such as an attribute made a document SQLSTATE 10000.
 #[test]
 fn rules_7_1() {
     let a = orders().session("A");

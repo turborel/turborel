@@ -66,6 +66,11 @@ struct Queue {
     dropped: AtomicU64,
     sent: AtomicU64,
     gone: AtomicBool,
+    /// Whether the thread is handing the program a batch it took.
+    sending: AtomicBool,
+    /// Told as the thread ends a batch.
+    #[cfg(feature = "test-hooks")]
+    sent_one: Condvar,
 }
 
 /// A plug-in's sink of events.
@@ -104,6 +109,17 @@ impl PluginDiagnostics {
         Ok(PluginDiagnostics { name, queue })
     }
 
+    /// \[DESIGN\] Returns once every event queued is handed to the
+    /// program, or `within` has passed: whether it was. For a test, which
+    /// would otherwise wait on what the program writes.
+    #[cfg(feature = "test-hooks")]
+    pub fn flush(&self, within: Duration) -> bool {
+        let held = lock_builtin(&self.queue.held);
+        let busy = |h: &mut VecDeque<Told>| !h.is_empty() || self.queue.sending.load(Ordering::Relaxed);
+        let (_held, waited) = self.queue.sent_one.wait_timeout_while(held, within, busy).unwrap_or_else(std::sync::PoisonError::into_inner);
+        !waited.timed_out()
+    }
+
     /// The events sent and dropped so far.
     pub fn counts(&self) -> (u64, u64) {
         (self.queue.sent.load(Ordering::Relaxed), self.queue.dropped.load(Ordering::Relaxed))
@@ -121,6 +137,7 @@ fn send(queue: &Queue, link: &Link, batch: usize) {
                 .wait_timeout_while(held, Duration::from_millis(WAIT_MS), |h| h.is_empty())
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let n = held.len().min(batch);
+            queue.sending.store(n > 0, Ordering::Relaxed);
             held.drain(..n).collect()
         };
         if taken.is_empty() {
@@ -134,6 +151,11 @@ fn send(queue: &Queue, link: &Link, batch: usize) {
             Ok(_) => drop(queue.sent.fetch_add(n, Ordering::Relaxed)),
             Err(_) => drop(queue.dropped.fetch_add(n.saturating_add(dropped), Ordering::Relaxed)),
         }
+        // Under the queue's lock, so a flush waiting sees it at once.
+        let _held = lock_builtin(&queue.held);
+        queue.sending.store(false, Ordering::Relaxed);
+        #[cfg(feature = "test-hooks")]
+        queue.sent_one.notify_all();
     }
 }
 

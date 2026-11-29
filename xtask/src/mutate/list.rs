@@ -8,6 +8,8 @@ mod backup;
 mod bigint;
 mod bounded;
 mod call_floor;
+mod case_folding;
+mod character_sets;
 mod check_rebind;
 mod cli;
 mod client;
@@ -153,12 +155,15 @@ pub use self::{collations::COLLATIONS, fill::FILL, kept::KEPT, readers::READERS,
 pub use self::{reads::READS, shadow::SHADOW, stats::STATS, tailorings::TAILORINGS};
 use super::{Mutation, Package};
 
-/// Every mutation, in the order they run: the core's, then each area's, replication's and the server's last.
+/// Every mutation, in the order they run. The core's come first, then each
+/// area's, then those `areas::late` lists.
 pub fn all() -> Vec<Mutation> {
     areas::core().into_iter().chain(areas::all()).chain(areas::late()).flatten().copied().collect()
 }
 
-/// The core's mutations: transactions, durability, constraints; assertions' are in `assertions.rs`. Rekeying's are in `rekey.rs`, the hash index's in `hash.rs`.
+/// The core's mutations of transactions, durability and constraints.
+/// Assertions' are in `assertions.rs`, rekeying's in `rekey.rs`, and the
+/// hash index's in `hash.rs`.
 pub const MUTATIONS: [Mutation; 13] = [
     Mutation {
         name: "mvcc-snapshot",
@@ -273,8 +278,8 @@ pub const MUTATIONS: [Mutation; 13] = [
         package: Package::Core,
         breaks: "UNIQUE: two rows of one key are let in",
         file: "src/db/integrity/keys.rs",
-        original: "            }\n            if holders > 1 {",
-        replacement: "            }\n            if holders > 2 {",
+        original: "            if self.holders(found, &**self.storage, key, usize::MAX)? > 1 {",
+        replacement: "            if self.holders(found, &**self.storage, key, usize::MAX)? > 2 {",
         integration: &[
             "statements::insert_enforces_unique_and_not_null_4_5",
             "unique_checks::update_checks_the_unique_constraints_it_could_break_8_12",

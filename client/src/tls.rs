@@ -1,9 +1,9 @@
-//! \[DESIGN\] TLS for a client (RULES.md D26, D42), with the feature `tls`:
-//! rustls, its cryptography from aws-lc-rs. The client trusts the
+//! \[DESIGN\] TLS for a client (RULES.md D26, D42), with the feature `tls`.
+//! It is rustls, its cryptography from aws-lc-rs. The client trusts the
 //! certificates it is given, and the platform's certificate authorities
-//! only when asked, with the feature `system-roots` (`roots`); it checks
+//! only when asked, with the feature `system-roots` (`roots`). It checks
 //! the server's certificate against the name it connects to, or as its
-//! `TlsMode` says (`modes`, RULES.md D204); the handshake is done before
+//! `TlsMode` says (`modes`, RULES.md D204). The handshake is done before
 //! Hello, so a server it does not trust is a connection failure (SQLSTATE
 //! 08006) that says why.
 
@@ -49,8 +49,8 @@ pub fn trusting(roots: &Path) -> Result<Arc<ClientConfig>> {
 
 /// A client's TLS that trusts the certificates in the PEM file `roots`,
 /// and presents to the server the certificate chain in the PEM file
-/// `chain`, its own first, its private key in the PEM file `key`: for the
-/// server's mechanism `certificate` (`connection::Certificate`).
+/// `chain`, its own first, its private key in the PEM file `key`. It is
+/// for the server's mechanism `certificate` (`connection::Certificate`).
 ///
 /// # Errors
 ///
@@ -80,7 +80,7 @@ fn unreadable(path: &Path) -> impl Fn(rustls::pki_types::pem::Error) -> Failure 
     move |e| failed(&format!("[DESIGN] cannot read {}: {e}", path.display()))
 }
 
-/// The certificates of the PEM file `roots`, to trust: one at least.
+/// The certificates of the PEM file `roots`, to trust, one at least.
 fn authorities(roots: &Path) -> Result<RootCertStore> {
     let mut store = RootCertStore::empty();
     for certificate in CertificateDer::pem_file_iter(roots).map_err(unreadable(roots))? {
@@ -94,24 +94,24 @@ fn authorities(roots: &Path) -> Result<RootCertStore> {
     Ok(store)
 }
 
-/// The certificate authorities a client trusts: those of the PEM file
-/// `file`, if one is named, and the platform's if `platform` says so; at
-/// least one.
+/// The certificate authorities a client trusts. They are those of the PEM
+/// file `file`, if one is named, and the platform's if `platform` says so,
+/// at least one.
 ///
-/// The platform's are its store's (rustls-native-certs): the keychain's on
-/// macOS, the system store's on Windows, the system's bundle elsewhere; or
-/// instead those of the files the environment's SSL_CERT_FILE and
-/// SSL_CERT_DIR name, if either is set. Those of its certificates rustls
-/// cannot parse are left out; none it can is a failure. Taking them trusts
-/// every authority the platform does, many more than a server's own
-/// usually needs: so only when asked.
+/// The platform's are its store's (rustls-native-certs). That is the
+/// keychain's on macOS, the system store's on Windows, and the system's
+/// bundle elsewhere. Or it is instead those of the files the environment's
+/// SSL_CERT_FILE and SSL_CERT_DIR name, if either is set. Those of its
+/// certificates rustls cannot parse are left out, and none it can parse is
+/// a failure. Taking them trusts every authority the platform does, many
+/// more than a server's own usually needs, so they are taken only when asked.
 ///
 /// # Errors
 ///
 /// A connection failure if `file` cannot be read or holds no certificate
-/// it can trust; if the platform's are asked for and none can be read, or
-/// the client was built without the feature `system-roots`; or if neither
-/// is asked for.
+/// it can trust. Also if the platform's are asked for and none can be
+/// read, or the client was built without the feature `system-roots`. Also
+/// if neither is asked for.
 pub fn roots(file: Option<&Path>, platform: bool) -> Result<RootCertStore> {
     let mut store = match file {
         Some(path) => authorities(path)?,
@@ -126,7 +126,7 @@ pub fn roots(file: Option<&Path>, platform: bool) -> Result<RootCertStore> {
     Ok(store)
 }
 
-/// `store`, the platform's certificate authorities added: one at least.
+/// `store`, the platform's certificate authorities added, one at least.
 #[cfg(feature = "system-roots")]
 fn platform_authorities(store: &mut RootCertStore) -> Result<()> {
     let loaded = rustls_native_certs::load_native_certs();
@@ -139,13 +139,13 @@ fn platform_authorities(store: &mut RootCertStore) -> Result<()> {
     Ok(())
 }
 
-/// Refused: the client was built without the feature `system-roots`.
+/// Refused, as the client was built without the feature `system-roots`.
 #[cfg(not(feature = "system-roots"))]
 fn platform_authorities(_: &mut RootCertStore) -> Result<()> {
     Err(failed("[DESIGN] the platform's certificate authorities are trusted only with the feature `system-roots`"))
 }
 
-/// A client's TLS, its protocol versions chosen, its trust not yet.
+/// A client's TLS, its protocol versions chosen and its trust not yet.
 fn builder() -> Result<rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier>> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let versions = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions();
@@ -162,14 +162,14 @@ pub fn config(store: RootCertStore) -> Result<Arc<ClientConfig>> {
 }
 
 /// Connects over TLS, by `config`, to the server named `name` at
-/// `address`, as `user`, authenticated by `mechanism`; waiting as
+/// `address`, as `user`, authenticated by `mechanism`. It waits as
 /// `Timeouts::default` says, its handshake as a step of its login.
 ///
 /// # Errors
 ///
-/// As `Connection::open`; a connection failure if none can be made, in
-/// time, or the handshake fails: the server's certificate is not trusted,
-/// or not of `name`.
+/// As `Connection::open`. A connection failure if none can be made, in
+/// time, or the handshake fails because the server's certificate is not
+/// trusted, or not of `name`.
 pub fn connect(
     address: impl ToSocketAddrs,
     (name, config): (&str, &Arc<ClientConfig>),
@@ -188,10 +188,10 @@ pub fn connect(
 }
 
 /// What the handshake of `stream` gives a mechanism to bind its channel
-/// to (`Mechanism::bind`): the certificate the server presented, its
-/// chain's first, as DER; and over TLS 1.3 the channel binding
+/// to (`Mechanism::bind`). That is the certificate the server presented,
+/// its chain's first, as DER. Over TLS 1.3 it is also the channel binding
 /// `tls-exporter`, the keying material of the label RFC 9266 §2 gives, a
-/// zero-length context and 32 bytes. Over TLS 1.2 there is none: RFC 9266
+/// zero-length context and 32 bytes. Over TLS 1.2 there is none, because RFC 9266
 /// §2 defines it there only with the extended master secret, which rustls
 /// does not report.
 pub fn channel(stream: &TlsStream) -> TlsChannel {

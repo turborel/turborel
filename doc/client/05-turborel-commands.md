@@ -120,13 +120,13 @@ These variables are the client's own:
 
 | Variable | Means |
 |---|---|
-| AUTOCOMMIT | `on` makes each statement a transaction of its own, committed as it ends; `off` by default |
-| STOP_ON_ERROR | `on` ends a run that is not typed at the first statement that fails; `--stop-on-error` sets it |
-| ECHO | `queries` writes each statement before it runs; `errors` writes a failed statement with its failure; `-e` sets `queries` |
-| QUIET | `on` writes no `OK` after a statement that is not a query; `-q` sets it |
-| SAFE_UPDATES | `on` refuses an UPDATE or DELETE without WHERE before it is sent; `--safe-updates` sets it |
-| FETCH_COUNT | a number of rows; a query's rows are fetched that many at a time by a cursor, rather than all at once |
-| VERBOSITY | `terse` shows a failure's codes and message; `default` adds its rule and character; `verbose` also shows the statement's line, with the place marked |
+| AUTOCOMMIT | `on` makes each statement a transaction of its own, committed as it ends, and `off` is the default |
+| STOP_ON_ERROR | `on` ends a run that is not typed at the first statement that fails, and `--stop-on-error` sets it |
+| ECHO | `queries` writes each statement before it runs, and `errors` writes a failed statement with its failure. `-e` sets `queries` |
+| QUIET | `on` writes no `OK` after a statement that is not a query, and `-q` sets it |
+| SAFE_UPDATES | `on` refuses an UPDATE or DELETE without WHERE before it is sent, and `--safe-updates` sets it |
+| FETCH_COUNT | a number of rows, so that a query's rows are fetched that many at a time by a cursor, rather than all at once |
+| VERBOSITY | `terse` shows a failure's codes and message, `default` adds its rule and character, and `verbose` also shows the statement's line, with the place marked |
 | ROW_COUNT | the rows the last query gave |
 | ERROR | `true` if the last statement failed, else `false` |
 | SQLSTATE | the SQLSTATE of the last statement |
@@ -166,11 +166,11 @@ shows one option, and `\format` alone shows every one.
 
 | Option | Values |
 |---|---|
-| style | `aligned`, the default, makes columns as wide as their types; `wrapped` is aligned with the widest columns narrowed to fit the screen and their values wrapped; `unaligned` puts values between the separator; `csv` is RFC 4180's; `html` is a table; `json` is an array with one object a row; `tabs` is tab-separated, after a line of the columns' names |
-| expanded | `on` writes a heading line for each row, then a line for each column with its name and value; `auto` does so only where a row is wider than the screen; `off` |
-| border | 0 draws no lines between aligned columns, 1 draws them, and 2 adds a frame; 1 by default |
+| style | `aligned`, the default, makes columns as wide as their types. `wrapped` is aligned with the widest columns narrowed to fit the screen and their values wrapped. `unaligned` puts values between the separator. `csv` is RFC 4180's, `html` is a table, and `json` is an array with one object a row. `tabs` is tab-separated, after a line of the columns' names |
+| expanded | `on` writes a heading line for each row, then a line for each column with its name and value. `auto` does so only where a row is wider than the screen, and `off` never does |
+| border | 0 draws no lines between aligned columns, 1 draws them, and 2 adds a frame. 1 is the default |
 | null | what a null is shown as |
-| separator | what is between unaligned values; `\|` by default |
+| separator | what is between unaligned values, `\|` by default |
 | tuples | `on` writes the rows alone, without the names of the columns or the count of rows |
 | footer | `off` writes no count of rows after them |
 | pager | `on`, `off` or `always` ([The pager](#the-pager)) |
@@ -410,7 +410,7 @@ statement begun and `\r` throws it away.
 
 `\delimiter TEXT` ends statements with TEXT rather than a semicolon, so
 a statement may hold semicolons outside literals, as a routine's body
-does; `\delimiter ;` goes back to the semicolon.
+does. `\delimiter ;` goes back to the semicolon.
 
 ```sql
 \delimiter //
@@ -431,7 +431,7 @@ VALUES 1; //
 does ([Importing](01-turborel.md#importing)). Its options are words
 after the file, which are `csv` or `tsv`, `header`, `delimiter C`,
 `null TEXT`, `batch N` and `skip`. Where the server takes a bulk copy,
-the rows go a batch to a copy, each committed as it ends; with `skip`
+the rows go a batch to a copy, each committed as it ends. With `skip`
 they go through one prepared INSERT, so a bad row is passed over.
 
 `\export TABLE FILE`, or `\export (QUERY) FILE`, writes a table's or a
@@ -496,7 +496,7 @@ TLS or a local socket, and never over plain TCP.
 
 ```
 turborel> \conninfo
-Connected to turborel 0.0.0 (alpha) as ANN, at 127.0.0.1:7422.
+Connected to turborel 0.0.0 (alpha) as ANN, at localhost:7422.
 turborel> \c - BOB
 Connected to turborel 0.0.0 (alpha) as BOB, by the connection TURBOREL_1.
 ```
@@ -553,7 +553,7 @@ Schema, and what it changes goes through the operator's statements.
 | `variables PATTERN` | the settings whose names match PATTERN, or every one |
 | `password USER` | sets a user's password, as `\password` does |
 | `create-schema NAME` | creates a schema |
-| `drop-schema NAME` | drops a schema, after asking; `--yes` drops it unasked, and `--cascade` with all it holds |
+| `drop-schema NAME` | drops a schema, after asking. `--yes` drops it unasked, and `--cascade` with all it holds |
 | `version` | the server's product and release |
 | `tls CERTIFICATE KEY` | names the server's certificate chain and key, SET DATABASE, taken for the connections after |
 

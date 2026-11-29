@@ -1,9 +1,10 @@
-//! The triggers that depend on what is dropped: on their subject table,
-//! on a table or view their triggered action names, on a column of their
-//! trigger column list or triggered action column set, or on a constraint
-//! their action binds by [ISO/IEC 9075-2:2023 §11.23, §11.26, §11.31,
-//! §11.33]. Each is dropped with it, as DROP TRIGGER drops it, or, but for
-//! one on the subject table alone, refuses it under RESTRICT.
+//! The triggers that depend on what is dropped [ISO/IEC 9075-2:2023 §11.23,
+//! §11.26, §11.31, §11.33]. A trigger depends on its subject table, on a
+//! table or view its triggered action names, on a column of its trigger
+//! column list or triggered action column set, and on a constraint its
+//! action binds by. Each is dropped with what it depends on, as DROP
+//! TRIGGER drops it. Under RESTRICT each refuses the drop, but for one that
+//! depends on its subject table alone.
 
 use std::sync::Arc;
 
@@ -14,15 +15,15 @@ use crate::catalog::{QualifiedName, TableDesc, TriggerDesc, TriggerEvent};
 use crate::error::Result;
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.31 SR7g, GR4b v, §11.33 SR5c, GR3b v] The
-    /// triggers whose triggered action names one of `gone`, dropped with
-    /// them if `cascade`, and those whose subject table is one of them:
+    /// [ISO/IEC 9075-2:2023 §11.31 SR7g, GR4b v, §11.33 SR5c, GR3b v] Drops
+    /// the triggers whose triggered action names one of `gone`, if
+    /// `cascade`, and those whose subject table is one of them. It gives
     /// what was taken away. `table` says whether the first of `gone` is a
     /// base table, for the rule cited.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if an action names one.
+    /// SQLCODE -103 without `cascade` if an action names one.
     pub(in crate::db) fn drop_triggering(&mut self, gone: &[&QualifiedName], (cascade, table): (bool, bool)) -> Result<Dropped> {
         let naming = |t: &TriggerDesc| t.reads.iter().find(|r| gone.contains(r)).cloned();
         let mut doomed = Vec::new();
@@ -41,15 +42,15 @@ impl State {
         self.drop_triggers(&doomed)
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.23 SR7e, GR1] The triggers that refer to
-    /// the column `at` of `desc`, a column dropped, by their trigger column
-    /// list or triggered action column set, or whose action binds no more
-    /// without it, dropped if `cascade`: what was taken away. The others
-    /// that see the table see one column fewer of it.
+    /// [ISO/IEC 9075-2:2023 §11.23 SR7e, GR1] Drops, if `cascade`, the
+    /// triggers that refer to the column `at` of `desc`, a column dropped,
+    /// by their trigger column list or triggered action column set, or
+    /// whose action binds no more without it. It gives what was taken away.
+    /// The others that see the table see one column fewer of it.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if one refers to it.
+    /// SQLCODE -103 without `cascade` if one refers to it.
     pub(in crate::db) fn drop_column_triggering(&mut self, desc: &TableDesc, at: usize, cascade: bool) -> Result<Dropped> {
         let Some(column) = desc.columns.get(at).map(|c| c.name.clone()) else { return Ok(Dropped::default()) };
         let mut next = desc.clone();
@@ -81,15 +82,14 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.26 SR13f, GR5; §11.28 SR3d vi, GR2f v]
-    /// The triggers on or naming `table` whose action binds no more once
-    /// what `cause` names of it is dropped, a constraint or a period,
-    /// those that depend on it, dropped if `cascade`: what was taken away.
-    /// One depends on it if its action bound in the definitions `before`
-    /// the drop and binds no more.
+    /// Drops, if `cascade`, the triggers on or naming `table` that depend on
+    /// what `cause` names of it, a constraint or a period. It gives what was
+    /// taken away. A trigger depends on it if its action bound in the
+    /// definitions `before` the drop and binds no more.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if one depends on it.
+    /// SQLCODE -103 without `cascade` if one depends on it.
     pub(in crate::db) fn drop_dependent_triggers(
         &mut self,
         before: &State,
@@ -114,8 +114,8 @@ impl State {
         self.catalog.triggers().into_iter().filter(|t| t.name.auth == auth).map(|t| t.name.clone()).collect()
     }
 
-    /// The triggers `names` dropped, as DROP TRIGGER drops them, of those
-    /// still there: what was taken away.
+    /// Drops those of the triggers `names` still there, as DROP TRIGGER
+    /// drops them. It gives what was taken away.
     ///
     /// # Errors
     ///

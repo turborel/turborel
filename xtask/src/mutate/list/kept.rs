@@ -1,5 +1,5 @@
 //! The mutations of prepared statements' kept plans (RULES.md R-TEST-9,
-//! D45): what a plan is kept with, a plan holding the statement's
+//! D45) cover what a plan is kept with, a plan holding the statement's
 //! instant, a physical plan kept with its slots, read where they are at
 //! each execution (`physical/kept.rs`, D610), a write's plan of its object
 //! rows kept so too, a plan learned from executions whose plans keep one
@@ -13,7 +13,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-plan-definitions",
         package: Package::Core,
-        breaks: "kept plans: a prepared statement's plan kept across a change of the catalog",
+        breaks: "a prepared statement's plan kept across a change of the catalog",
         file: "src/db/prepared/plans.rs",
         original: " && std::ptr::addr_eq(Weak::as_ptr(&self.catalog), Arc::as_ptr(&st.catalog));",
         replacement: ";",
@@ -23,7 +23,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-plan-instant",
         package: Package::Core,
-        breaks: "kept plans: a plan holding the statement's instant kept for the next execution",
+        breaks: "a plan holding the statement's instant kept for the next execution",
         file: "src/value/datetime.rs",
         original: "            read.set(true);",
         replacement: "            read.set(false);",
@@ -33,7 +33,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-plan-probe",
         package: Package::Core,
-        breaks: "kept plans: a kept probe's `?` left the null that stood in for its value",
+        breaks: "a kept probe's `?` left the null that stood in for its value",
         file: "src/physical/kept.rs",
         original: "            *at = value;\n            Ok(())",
         replacement: "            drop((at, value));\n            Ok(())",
@@ -43,7 +43,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-plan-fixed",
         package: Package::Core,
-        breaks: "kept plans: a projection or filter over a probe fixing a whole unique key planned at each execution",
+        breaks: "a projection or filter over a probe fixing a whole unique key planned at each execution",
         file: "src/physical/kept.rs",
         original: "        Plan::Project { input, .. } | Plan::Filter { input, .. } | Plan::Limit { input, .. } => keepable(input, st),",
         replacement: "        Plan::Project { .. } | Plan::Filter { .. } | Plan::Limit { .. } => false,",
@@ -56,7 +56,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "learned-high-unslotted",
         package: Package::Core,
-        breaks: "learned plans: a range's upper bound kept as the learning execution's value, not filled",
+        breaks: "a range's upper bound in a learned plan kept as the learning execution's value, not filled",
         file: "src/physical/access/keys.rs",
         original: "        slots.extend(lo_c.slot_at(Place::Low).into_iter().chain(hi_c.slot_at(Place::High)));",
         replacement: "        slots.extend(lo_c.slot_at(Place::Low));",
@@ -66,7 +66,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "learned-shape-unchecked",
         package: Package::Core,
-        breaks: "learned plans: a plan made with slots kept though the plan made with the values has another shape",
+        breaks: "a plan made with slots learned though the plan made with the values has another shape",
         file: "src/db/prepared/plans/learning.rs",
         original: "        let shaped = same_shape(&slotted, custom);",
         replacement: "        let shaped = true;",
@@ -76,7 +76,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "learned-streak-unbroken",
         package: Package::Core,
-        breaks: "learned plans: executions whose plans change shape counted as agreeing in a row",
+        breaks: "executions whose plans change shape counted as agreeing in a row toward a learned plan",
         file: "src/db/prepared/plans/learning.rs",
         original: "        let continued = shaped && self.last.as_deref().is_some_and(|last| same_shape(last, &slotted));",
         replacement: "        let continued = shaped;",
@@ -89,7 +89,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "learned-never-again",
         package: Package::Core,
-        breaks: "learned plans: a plan learned kept however its tables grow",
+        breaks: "a plan learned kept however its tables grow",
         file: "src/db/prepared/plans.rs",
         original: "            Some(Fit::Moved) => Ok(false),",
         replacement: "            Some(Fit::Moved) => Ok(true),",
@@ -99,7 +99,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "learned-shape-operators",
         package: Package::Core,
-        breaks: "learned plans: range probes by other operators taken as one shape",
+        breaks: "range probes by other operators taken as one shape of a learned plan",
         file: "src/physical/kept/shape.rs",
         original: "            equal.len() == equal2.len() && low.0 == low2.0 && high.0 == high2.0",
         replacement: "            equal.len() == equal2.len()",
@@ -109,7 +109,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "learned-slot-coerced",
         package: Package::Core,
-        breaks: "learned plans: a `?`'s value placed in a probe as it falls, so another execution's lands in the wrong comparison",
+        breaks: "a `?`'s value placed in a learned plan's probe as it falls, so another execution's lands in the wrong comparison",
         file: "src/physical/probe.rs",
         original: "        if self.slot.as_ref().is_some_and(|s| !placed_as_is(&s.data_type, column)) {",
         replacement: "        if self.slot.as_ref().is_some_and(|_| false) {",
@@ -119,7 +119,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-write-any-plan",
         package: Package::Core,
-        breaks: "kept plans: a write keeps the plan of its object rows though its paths follow its values",
+        breaks: "a write keeps the plan of its object rows though its paths follow its values",
         file: "src/db/prepared/plans.rs",
         original: "                if !keepable(&plan, self.st) {\n                    return self.learn_write(",
         replacement: "                if false {\n                    return self.learn_write(",
@@ -129,7 +129,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-write-never-kept",
         package: Package::Core,
-        breaks: "kept plans: a write's plan of its object rows made with its slots and never kept, so made again at each execution",
+        breaks: "a write's plan of its object rows made with its slots and never kept, so made again at each execution",
         file: "src/db/prepared/plans.rs",
         original: "                self.keep(|k| k.physical = Physical::Fixed(Arc::clone(&plan), Arc::clone(&reads), None))?;\n                point::written(self.st, w, (&plan, reads), slots)\n            }\n        }",
         replacement: "                point::written(self.st, w, (&plan, reads), slots)\n            }\n        }",
@@ -139,7 +139,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-write-unfilled",
         package: Package::Core,
-        breaks: "kept plans: a write's kept plan of its object rows run with no values for its slots",
+        breaks: "a write's kept plan of its object rows run with no values for its slots",
         file: "src/db/write.rs",
         original: "        Ok(Written { bound, rows, slots: Some(slots) })",
         replacement: "        Ok(Written { bound, rows, slots: None }).map(|w| { drop(slots); w })",
@@ -149,7 +149,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-plan-shared",
         package: Package::Core,
-        breaks: "kept plans: statements prepared alike in two sessions each made their own plan (D610)",
+        breaks: "statements prepared alike in two sessions each made their own plan (D610)",
         file: "src/db/prepared/shared.rs",
         original: ".find(|place| place.alike == alike)",
         replacement: ".find(|_| false)",
@@ -159,7 +159,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-plan-slot-read",
         package: Package::Core,
-        breaks: "kept plans: every slot of a kept plan read as its first (D610)",
+        breaks: "every slot of a kept plan read as its first (D610)",
         file: "src/exec/eval.rs",
         original: "    let Some(value) = subqueries.slot(slot.index) else {",
         replacement: "    let Some(value) = subqueries.slot(0) else {",
@@ -169,7 +169,7 @@ pub const KEPT: [Mutation; 16] = [
     Mutation {
         name: "kept-positioned-slots",
         package: Package::Core,
-        breaks: "kept plans: a kept positioned UPDATE's SET values evaluated with no values for their slots (D610)",
+        breaks: "a kept positioned UPDATE's SET values evaluated with no values for their slots (D610)",
         file: "src/db/cursor.rs",
         original: "Hosted::in_db(Some(self), cx, &w.db(cx.st))",
         replacement: "Hosted::new(Some(self), cx)",

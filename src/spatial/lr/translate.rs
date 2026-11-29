@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.2.7, §15.2.8]
-//! ST_TranslateToInst and ST_TranslateToType: a position along one linear
-//! element as a position along others.
+//! ST_TranslateToInst and ST_TranslateToType, which give a position along
+//! one linear element as a position along others.
 //!
-//! The text leaves when a translation is possible to the implementation.
-//! Implementation-defined choices:
+//! The text leaves when a translation is possible to the implementation,
+//! so these choices are implementation-defined.
 //!
 //! - A translation is possible when the source position is located (an
 //!   ST_LRCurve of the catalog, or SELF if it names SELF) and the target
@@ -14,23 +14,17 @@
 //!   allow offsets; else the translation is not possible.
 //! - ST_TranslateToType takes, of the catalog's elements whose linear
 //!   element type equals the one given, the ST_LRCurves the source place
-//!   lies on, within their tolerance, each in the target LRM or else its
-//!   own default LRM [§15.2.8 Description 2b]. None found is "cannot
-//!   translate".
+//!   lies on, within their tolerance. Each is in the target LRM, or in its
+//!   own default LRM if the target LRM is the null value [§15.2.8
+//!   Description 2b]. None found is "cannot translate".
 //!
-//! A defect of the text: §15.2.8 Description 2 numbers an item "b+1)"
-//! that repeats item c. It is read once.
+//! One defect of the text is read as meant. §15.2.8 Description 2 numbers
+//! an item "b+1)" that repeats item c. It is read once.
 
 use super::locate::{Located, distance_to, locate, locate_on};
 use super::model::{DistanceExp, LinearElement, PositionExp};
-use super::{Catalog, failed, required};
+use super::{Catalog, MAX_ARRAY, failed, required};
 use crate::error::{Result, SqlError, SqlState};
-
-/// [§15.2.8 Definitional Rule 1] ST_MaxPositionExpArrayElements,
-/// implementation-defined: the most position expressions
-/// ST_TranslateToType returns. \[DESIGN\] As many as a catalog's elements
-/// would give past any real use, so the bound is reached only by error.
-pub const MAX_POSITION_EXPS: usize = 1024;
 
 impl LinearElement {
     /// [§15.2.7 Description 2] ST_TranslateToInst(ST_PositionExp,
@@ -71,7 +65,7 @@ impl LinearElement {
     /// # Errors
     ///
     /// SQLSTATE 2FF03 (Description 2a); 2FF87 (Description 2c); 2202F (array data, right
-    /// truncation) past `MAX_POSITION_EXPS`.
+    /// truncation) past `MAX_ARRAY`, ST_MaxPositionExpArrayElements.
     pub fn translate_to_type(
         &self,
         asourcepositionexpression: Option<&PositionExp>,
@@ -89,7 +83,7 @@ impl LinearElement {
         if found.is_empty() {
             return Err(cannot(rule, &format!("no linear element of type {element_type} holds the place")));
         }
-        if found.len() > MAX_POSITION_EXPS {
+        if !u32::try_from(found.len()).is_ok_and(|n| n <= MAX_ARRAY) {
             return Err(failed(
                 SqlState::ARRAY_DATA_RIGHT_TRUNCATION,
                 "§15.2.8 Definitional Rule 1",
@@ -99,8 +93,8 @@ impl LinearElement {
         Ok(found)
     }
 
-    /// The place `source` locates: along SELF if it names SELF and SELF is
-    /// a curve, else along the curve it names.
+    /// The place `source` locates. It is along SELF if it names SELF and
+    /// SELF is a curve, else along the curve it names.
     fn source_place(&self, source: &PositionExp, catalog: &Catalog<'_>) -> Result<Located> {
         let own = self.as_curve().filter(|c| source.element_id == c.base.id && source.element.is_none());
         match own {

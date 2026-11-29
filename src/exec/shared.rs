@@ -1,8 +1,8 @@
 //! \[DESIGN\] (RULES.md D1129) A grouping that a filter's input and the
 //! subqueries of its condition compute alike, computed once. A view or a
 //! WITH query read in a statement and again in a subquery of it is
-//! planned in each place, and each plan was run: the grouping of a table
-//! read twice, grouped twice.
+//! planned in each place, and each plan run alone would group the table
+//! it reads once for each place.
 //!
 //! As a filter is opened, each subquery of its condition that has no
 //! outer reference is planned, as its run would plan it. The groupings by
@@ -16,7 +16,8 @@
 //! there. The subqueries' plans go to the runner that runs them
 //! (`Runner::ready`).
 //!
-//! Nothing is run that was not run before, nor sooner. A reader runs the
+//! Sharing runs nothing the plans alone would not run, nor runs it
+//! sooner. A reader runs the
 //! grouping as it is opened, where its plan ran it, and a place never
 //! opened runs nothing. A grouping that raises an error raises it of
 //! each reader that runs it, and keeps no rows.
@@ -35,7 +36,7 @@ use crate::logical::{Cond, Expr, Subquery};
 use crate::physical::{Plan, Shared};
 use crate::txn::TxId;
 
-/// \[DESIGN\] How deep a plan or a condition is walked (RULES.md R-CF-6):
+/// \[DESIGN\] How deep a plan or a condition is walked (RULES.md R-CF-6),
 /// deeper than any plan the binder makes nests.
 const MAX_DEPTH: usize = 1024;
 
@@ -68,8 +69,8 @@ impl SharedRows {
     }
 }
 
-/// The rows of `plan`, a place a shared subplan is read: those held, or,
-/// of the first reader, those of its subplan, run now and kept. The
+/// The rows of `plan`, a place a shared subplan is read. They are those
+/// held, or, of the first reader, those of its subplan, run then and kept. The
 /// subplan runs with the cell's lock free, as its own operators take
 /// theirs (RULES.md R-ERR-4).
 #[inline(never)]
@@ -87,7 +88,7 @@ pub(super) fn shared(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 }
 
 /// The input of a filter of `cond` and the runner of its subqueries, as
-/// the filter is opened: `input` and a new runner, or, if a grouping is
+/// the filter is opened. They are `input` and a new runner, or, if a grouping is
 /// computed alike in several places of the input and the subqueries of
 /// no outer reference, the input with each a reader of one cell, and a
 /// runner holding those subqueries' plans with theirs.
@@ -103,7 +104,7 @@ pub(super) fn readied(cond: &Cond, mut input: Plan, db: &Db, tx: TxId) -> (Plan,
     for (_, plan) in &mut plans {
         noted(plan, &mut places, 0);
     }
-    let cells: HashMap<String, SharedRows> =
+    let cells: HashMap<Vec<u8>, SharedRows> =
         places.into_iter().filter(|(_, count)| *count > 1).map(|(key, _)| (key, SharedRows::default())).collect();
     if !cells.is_empty() {
         read_once(&mut input, &cells, 0);
@@ -111,15 +112,15 @@ pub(super) fn readied(cond: &Cond, mut input: Plan, db: &Db, tx: TxId) -> (Plan,
             read_once(plan, &cells, 0);
         }
     }
-    // Planned once: the runner runs these, shared or not.
+    // Planned once, as the runner runs these, shared or not.
     for (id, plan) in plans {
         runner.ready(id, plan);
     }
     (input, runner)
 }
 
-/// Adds to `out` the subqueries of `cond` with no outer reference: its
-/// predicates' and its expressions', not those nested in them.
+/// Adds to `out` the subqueries of `cond` with no outer reference, its
+/// predicates' and its expressions', but not those nested in them.
 fn alone<'c>(cond: &'c Cond, out: &mut Vec<&'c Subquery>) {
     out.extend(cond.subqueries().into_iter().filter(|s| s.outer.is_empty()));
     cond.for_each_expr(&mut |e| scalar(e, out, 0));
@@ -138,9 +139,9 @@ fn scalar<'c>(e: &'c Expr, out: &mut Vec<&'c Subquery>, depth: usize) {
 }
 
 /// Counts in `places` each grouping of `plan` that can be shared, by
-/// how it is written out, those within one another too; whether it found
-/// any.
-fn noted(plan: &mut Plan, places: &mut HashMap<String, usize>, depth: usize) -> bool {
+/// how it is written out, those within one another too, and returns
+/// whether it found any.
+fn noted(plan: &mut Plan, places: &mut HashMap<Vec<u8>, usize>, depth: usize) -> bool {
     if depth >= MAX_DEPTH || matches!(plan, Plan::Shared(_)) {
         return false;
     }
@@ -161,7 +162,7 @@ fn noted(plan: &mut Plan, places: &mut HashMap<String, usize>, depth: usize) -> 
 
 /// Makes each grouping of `plan` written as a key of `cells` a reader of
 /// that cell, the outermost of those within one another.
-fn read_once(plan: &mut Plan, cells: &HashMap<String, SharedRows>, depth: usize) {
+fn read_once(plan: &mut Plan, cells: &HashMap<Vec<u8>, SharedRows>, depth: usize) {
     if depth >= MAX_DEPTH || matches!(plan, Plan::Shared(_)) {
         return;
     }
@@ -173,7 +174,7 @@ fn read_once(plan: &mut Plan, cells: &HashMap<String, SharedRows>, depth: usize)
     plan.each_input(&mut |input| read_once(input, cells, depth.saturating_add(1)));
 }
 
-// Unit tests: what is written alike, which places read once, and what a
+// Unit tests of what is written alike, which places read once, and what a
 // reader reads (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

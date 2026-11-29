@@ -1,16 +1,17 @@
-//! [ISO/IEC 9075-2:2023 §11.60, §10.6] SQL-invoked methods: CREATE METHOD,
-//! which gives a method specification its body, and the method a
-//! `<specific routine designator>` of METHOD ... FOR a type designates.
+//! [ISO/IEC 9075-2:2023 §11.60, §10.6] SQL-invoked methods. This covers
+//! CREATE METHOD, which gives a method specification its body, and the
+//! method a `<specific routine designator>` of METHOD ... FOR a type
+//! designates.
 //!
 //! A method's descriptor is an SQL-invoked function's, of its type and
-//! kind, its parameters the augmented list: SELF, of the type, first,
-//! unless it is static [§11.60 SR8b xii]. Its text is the CREATE METHOD
-//! as written, which the binder reads again to bind its body.
+//! kind. Its parameters are the augmented list, with SELF, of the type,
+//! first unless it is static [§11.60 SR8b xii]. Its text is the CREATE
+//! METHOD as written, which the binder reads again to bind its body.
 
 use super::super::definitions::Defined;
 use super::super::{State, rule};
 use super::methods::SELF_NAME;
-use super::{Named, all_compatible};
+use super::{Named, parameters_compatible};
 use crate::ast::{
     MethodDefinition, MethodKind, MethodSignature, ParameterDeclaration, ParameterMode, ParameterType, PrivilegeObject, RoutineDefinition,
     RoutineKind, RoutineType, TableName, TypeName,
@@ -26,9 +27,10 @@ use crate::value::DataType;
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.60] CREATE METHOD `m`, its names in schema
-    /// `schema` if it names none: an SQL-invoked method of the method
-    /// specification it designates [SR8], its body bound as a function's,
-    /// EXECUTE on it its schema's owner's, of `_SYSTEM` [GR1, GR4].
+    /// `schema` if it names none. It makes an SQL-invoked method of the
+    /// method specification it designates [SR8], its body bound as a
+    /// function's. Its schema's owner holds EXECUTE on it, of `_SYSTEM`
+    /// [GR1, GR4].
     ///
     /// # Errors
     ///
@@ -91,26 +93,19 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR8] The type, SELF's type, and the
     /// method specification `signature` designates, its names in schema
-    /// `schema`: of a structured or a distinct type.
+    /// `schema`, of a structured or a distinct type.
     fn method_spec_of(&self, schema: &str, signature: &MethodSignature) -> Result<(QualifiedName, DataType, MethodSpecDesc)> {
         let catalog = &*self.catalog;
-        let MethodSignature::Signature { kind, name, parameters, returns, udt, .. } = signature else {
-            let MethodSignature::Specific(written) = signature else { return Err(rule("[ISO/IEC 9075-2:2023 §11.60 SR8] no method")) };
-            return self.method_of_specific(schema, written);
+        let (kind, name, parameters, returns, udt) = match signature {
+            MethodSignature::Signature { kind, name, parameters, returns, udt, .. } => (kind, name, parameters, returns, udt),
+            MethodSignature::Specific(written) => return self.method_of_specific(schema, written),
         };
         let uq = qualify(udt, schema);
         let host = method_host(catalog, &uq)
             .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §11.60 SR8b ii] there is no user-defined type {uq}")).or_at(udt.at))?;
         let types = self.declared_types(&uq, parameters)?;
-        let found: Vec<&MethodSpecDesc> = host
-            .methods()
-            .iter()
-            .filter(|s| {
-                s.name == name.0
-                    && s.kind == *kind
-                    && all_compatible(&s.parameters.iter().map(|p| p.data_type.clone()).collect::<Vec<_>>(), &types)
-            })
-            .collect();
+        let found: Vec<&MethodSpecDesc> =
+            host.methods().iter().filter(|s| s.name == name.0 && s.kind == *kind && parameters_compatible(&s.parameters, &types)).collect();
         let [spec] = found.as_slice() else {
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §11.60 SR8b iii] type {uq} has no {} method specification {} of those parameters",
@@ -175,9 +170,9 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §10.6 SR3b, SR3c] The SQL-invoked method that
     /// the designator `named`, of a method of the type `udt`, designates,
-    /// its names in schema `schema`, its types named as `auth` may: of its
-    /// kind and name, the one, or the one of the unaugmented parameter
-    /// types of its `<data type list>` [§9.30].
+    /// its names in schema `schema`, its types named as `auth` may. It is
+    /// the one of its kind and name, or the one of the unaugmented
+    /// parameter types of its `<data type list>` [§9.30].
     ///
     /// # Errors
     ///
@@ -198,15 +193,10 @@ impl State {
         if method_host(&*self.catalog, &uq).is_none() {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR3b] there is no user-defined type {uq}")).or_at(udt.at));
         }
-        let types = match parameters {
-            Some(list) => Some(
-                list.iter()
-                    .map(|t| self.data_type_of(t, (&uq.auth, sole(&*self.catalog, auth))))
-                    .collect::<Result<Vec<_>>>()
-                    .or_at(name.at)?,
-            ),
-            None => None,
-        };
+        let types = parameters
+            .map(|list| list.iter().map(|t| self.data_type_of(t, (&uq.auth, sole(&*self.catalog, auth)))).collect::<Result<Vec<_>>>())
+            .transpose()
+            .or_at(name.at)?;
         let of = |r: &&SqlRoutineDesc| r.method.as_ref().is_some_and(|(t, k)| *t == uq && *k == kind) && r.name.ident == name.ident;
         let unaugmented = |r: &SqlRoutineDesc| {
             let all = r.parameter_types();
@@ -227,8 +217,9 @@ impl State {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR9b xiv 9, §11.60 SR8b xii] The augmented
-/// parameter list of `spec`, a method specification of a type: SELF, of
-/// the type `subject`, then its own, but of a static method its own alone.
+/// parameter list of `spec`, a method specification of a type. It is
+/// SELF, of the type `subject`, then its own, but of a static method its
+/// own alone.
 fn augmented(subject: &DataType, spec: &MethodSpecDesc) -> Vec<SqlParameter> {
     let own = spec.parameters.iter().cloned();
     if spec.kind == MethodKind::Static {
@@ -240,7 +231,8 @@ fn augmented(subject: &DataType, spec: &MethodSpecDesc) -> Vec<SqlParameter> {
 }
 
 /// The routine definition the body of the method `m`, named `name`, of
-/// specification `spec`, binds as: a function's, returning what it does.
+/// specification `spec`, binds as. It is a function's, returning what the
+/// method returns.
 fn definition(name: &QualifiedName, spec: &MethodSpecDesc, m: &MethodDefinition) -> RoutineDefinition {
     RoutineDefinition {
         kind: RoutineKind::Function,

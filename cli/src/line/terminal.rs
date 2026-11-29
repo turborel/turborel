@@ -3,8 +3,8 @@
 //! the `stty` program, run with the terminal as its input, while a line
 //! is typed, and put back as it was once the line is read, a guard doing
 //! so even as a panic unwinds. The editor is used only where standard
-//! input and output are terminals and `stty` saves and sets their modes;
-//! elsewhere lines are read whole, as the terminal's own line discipline
+//! input and output are terminals and `stty` saves and sets their modes.
+//! Elsewhere lines are read whole, as the terminal's own line discipline
 //! edits them. The screen's size is what `stty size` says.
 //!
 //! Between lines the terminal is as it was, so Ctrl-C cancels a statement
@@ -45,7 +45,7 @@ pub fn screen() -> Option<Screen> {
     Some(Screen { width: columns.trim().parse().ok()?, height: rows.trim().parse().ok()? })
 }
 
-/// The terminal in raw mode; put back as it was when dropped.
+/// The terminal in raw mode, put back as it was when dropped.
 struct Raw {
     saved: String,
 }
@@ -61,7 +61,7 @@ impl Raw {
 
 impl Drop for Raw {
     fn drop(&mut self) {
-        // The terminal is put back as well as can be; a failure has no one
+        // The terminal is put back as well as can be. A failure has no one
         // left to be told to, as the program is ending or the line done.
         drop(stty(&[self.saved.as_str()]));
     }
@@ -103,9 +103,9 @@ struct Typed<'a> {
 }
 
 /// Edits one line as `typed` says, its keys read from `input` a byte at
-/// a time, as raw mode gives them, and drawn on `out`: the line
-/// submitted, or none at the end of input. Kept apart from the terminal
-/// so the keys of a line can be read from any input.
+/// a time, as raw mode gives them, and drawn on `out`. It gives the line
+/// submitted, or none at the end of input. It is kept apart from the
+/// terminal so the keys of a line can be read from any input.
 fn edit_line(
     typed: &Typed<'_>,
     input: &mut dyn Read,

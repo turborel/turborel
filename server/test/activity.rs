@@ -1,7 +1,7 @@
 //! What INFORMATION_SCHEMA.CONNECTIONS shows of what each connection's
-//! session does now (RULES.md D520): the statement it runs and when it
-//! began, when its transaction began, and what it waits on; and who sees
-//! which connections.
+//! session does now (RULES.md D520). It shows the statement it runs and
+//! when it began, when its transaction began, and what it waits on. The
+//! tests also check who sees which connections.
 
 use std::sync::Arc;
 use std::thread;
@@ -32,11 +32,11 @@ fn owned() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D520, D43: CONNECTIONS shows a connection
-/// running a statement its text and when it began, and one idle neither;
-/// a connection with a transaction open when it began. The database's
-/// owner sees every connection; another user their own alone, until
-/// granted the role MONITOR the owner created.
+/// Verifies: [DESIGN] RULES.md D520, D43. CONNECTIONS shows a connection
+/// running a statement its text and when it began, and one idle neither.
+/// It shows a connection with a transaction open when it began. The
+/// database's owner sees every connection. Another user sees their own
+/// alone, until granted the role MONITOR the owner created.
 #[test]
 fn a_connection_shows_its_statement_and_its_transaction() {
     let db = owned();
@@ -60,9 +60,9 @@ fn a_connection_shows_its_statement_and_its_transaction() {
     x.query("ROLLBACK").unwrap();
 }
 
-/// What `reader` reads of connection `id`'s wait: what it waits on, the
-/// lock's name and its holder; once it waits on `on`, or after `LOOKS`
-/// looks. A request waits for a worker before it runs, so a connection
+/// What `reader` reads of connection `id`'s wait. That is what it waits
+/// on, whether the lock's name holds T, and its holder, read once it waits
+/// on `on`, or after `LOOKS` looks. A request waits for a worker before it runs, so a connection
 /// on its way to a lock may first show WORKER.
 fn wait_of(reader: &turborel::db::Session, id: u64, on: &str) -> String {
     let sql = format!("SELECT WAITING_ON, LOCK_NAME LIKE '%T%', LOCK_HOLDER FROM INFORMATION_SCHEMA.CONNECTIONS WHERE ID = {id}");
@@ -78,7 +78,7 @@ fn wait_of(reader: &turborel::db::Session, id: u64, on: &str) -> String {
     seen
 }
 
-/// Verifies: [DESIGN] RULES.md D520: a connection waiting for a row
+/// Verifies: [DESIGN] RULES.md D520. A connection waiting for a row
 /// another connection's open transaction changed shows the lock and the
 /// connection holding it, and none once it goes on.
 #[test]
@@ -101,8 +101,8 @@ fn a_connection_shows_the_lock_it_waits_on() {
     waiter.query("ROLLBACK").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D520: a request waiting for a worker, the
-/// only one busy, shows WORKER; a lock held by a session no connection
+/// Verifies: [DESIGN] RULES.md D520. A request waiting for a worker, the
+/// only one busy, shows WORKER. A lock held by a session no connection
 /// serves shows no holder.
 #[test]
 fn a_connection_shows_it_waits_for_a_worker() {

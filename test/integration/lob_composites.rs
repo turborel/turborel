@@ -1,7 +1,7 @@
 //! Large objects in rows and arrays compared for equality [ISO/IEC
-//! 9075-2:2023 §8.2 GR1b, §8.15 GR1, §9.11] (RULES.md D79): each place of
-//! a large object read and compared as the equality operations read it,
-//! a null at such a place unknown, and under an explicit collation.
+//! 9075-2:2023 §8.2 GR1b, §8.15 GR1, §9.11] (RULES.md D79). Each place of
+//! a large object is read and compared as the equality operations read it,
+//! a null at such a place is unknown, and so under an explicit collation.
 
 use turborel::db::{Database, Session};
 use turborel::value::lob::Lob;
@@ -9,8 +9,8 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::rows;
 
-/// Schema A: table T of K and a CLOB C, rows (1, 'abc'), (2, 'abd') and
-/// (3, null), the first of many chunks with 'abc' at its head.
+/// Schema A with table T of K and a CLOB C, of rows (1, 'abc'), (2, 'abd')
+/// and (3, null).
 fn lobs() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, C CLOB)").unwrap();
@@ -32,9 +32,9 @@ fn truths(s: &Session, c: &str) -> Vec<String> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR1b i, GR1b ii, §8.15
 /// GR1] a row or an array holding a large object is equal to another
 /// exactly when their large objects are, read as compared, padded with
-/// spaces; a null large object leaves the comparison unknown unless
-/// another field decides it, and IS
-/// DISTINCT FROM takes it as not distinct from a null.
+/// spaces. A null large object leaves the comparison unknown unless
+/// another field decides it, and IS DISTINCT FROM takes it as not distinct
+/// from a null.
 #[test]
 fn rows_and_arrays_of_large_objects_compared_8_2() {
     let (_db, a) = lobs();
@@ -48,7 +48,7 @@ fn rows_and_arrays_of_large_objects_compared_8_2() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.2 GR3, §9.5] equality of a
 /// character large object under an explicit collation compares as it
-/// says: case folded under a case-insensitive collation.
+/// says, case folded under a case-insensitive collation.
 #[test]
 fn large_objects_compared_under_a_collation_8_2() {
     let (_db, a) = lobs();

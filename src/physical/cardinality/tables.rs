@@ -1,16 +1,16 @@
 //! \[DESIGN\] A conjunction over a plan's columns, estimated a table at a
-//! time (RULES.md D370, D382): the conjuncts whose columns all come from
+//! time (RULES.md D370, D382). The conjuncts whose columns all come from
 //! one scan are one conjunction of that table's columns, estimated
 //! together by its statistics (`estimate::conjunction`), so conjuncts
-//! that go together are not taken as independent; each other conjunct,
-//! an equality of two relations' columns among them, by itself
+//! that go together are not taken as independent. Each other conjunct, an
+//! equality of two relations' columns among them, is estimated by itself
 //! (`Estimates::share`). Tables are taken as independent of each other.
 
 use super::Estimates;
 use super::joins::columns_of;
-use super::lineage::Over;
+use super::lineage::{Over, on_table, one_scan};
 use crate::catalog::QualifiedName;
-use crate::logical::{Cond, LogicalPlan, map_cond_columns};
+use crate::logical::{Cond, LogicalPlan};
 use crate::physical::estimate::{Known, conjunction};
 
 /// The conjuncts of one scan, of its table's columns.
@@ -22,7 +22,7 @@ struct OfScan<'p> {
 
 impl Estimates<'_> {
     /// The fraction of the rows the conjuncts `conjuncts`, over `over`'s
-    /// columns, keep: of each scan, its conjuncts together; of the rest,
+    /// columns, keep. Those of each scan are taken together, and the rest
     /// each alone.
     pub(super) fn conjunction(&self, conjuncts: &[Cond], over: Over<'_>) -> f64 {
         let mut scans: Vec<OfScan<'_>> = Vec::new();
@@ -49,18 +49,6 @@ impl Estimates<'_> {
 /// its table, and `c` of that table's columns, if `c` reads columns of
 /// one scan alone.
 fn local<'p>(c: &Cond, over: Over<'p>) -> Option<(&'p LogicalPlan, &'p QualifiedName, Cond)> {
-    let columns = columns_of(c);
-    let mut places = Vec::with_capacity(columns.len());
-    let mut first: Option<(&'p LogicalPlan, &'p QualifiedName)> = None;
-    for &column in &columns {
-        let found = over.origin(column)?;
-        if first.is_some_and(|(scan, _)| !std::ptr::eq(scan, found.scan)) {
-            return None;
-        }
-        first = Some((found.scan, found.table));
-        places.push((column, found.column));
-    }
-    let (scan, table) = first?;
-    let mapped = map_cond_columns(c.clone(), &|col| places.iter().find(|&&(at, _)| at == col).map_or(col, |&(_, place)| place));
-    Some((scan, table, mapped))
+    let (found, places) = one_scan(over, &columns_of(c))?;
+    Some((found.scan, found.table, on_table(c, &places)))
 }

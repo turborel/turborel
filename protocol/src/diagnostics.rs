@@ -1,9 +1,9 @@
-//! \[DESIGN\] Structured failures and notices (RULES.md D186, D187): what a
-//! failure or a notice says beyond its SQLSTATE and message, its severity,
+//! \[DESIGN\] Structured failures and notices (RULES.md D186, D187). This
+//! is what a failure or a notice says beyond its SQLSTATE and message, its severity,
 //! detail, hint and context, and the names of the schema, table, column,
 //! data type and constraint it is about, as the server's `SqlError` names
 //! them (`error::Subject`). An Error carries them in its tail where the
-//! capability `diagnostics` was granted; a Notice always does.
+//! capability `diagnostics` was granted. A Notice always does.
 //!
 //! ```text
 //! notice:     sqlstate, a string of 5; message; tail (severity, detail,
@@ -15,7 +15,8 @@ use turborel::error::{Result, SqlError, Subject};
 
 use crate::tail::{SEVERITY, Tail, put_text};
 
-/// \[DESIGN\] The severity of a statement's failure: the session goes on.
+/// \[DESIGN\] The severity of a statement's failure, after which the
+/// session goes on.
 pub const ERROR: &str = "ERROR";
 /// \[DESIGN\] The severity of a failure that ends the connection.
 pub const FATAL: &str = "FATAL";
@@ -24,8 +25,8 @@ pub const WARNING: &str = "WARNING";
 /// \[DESIGN\] The severity of a notice of the server's own.
 pub const NOTICE: &str = "NOTICE";
 
-/// What a failure or a notice says beyond its SQLSTATE and message: each
-/// none if it says nothing of it.
+/// What a failure or a notice says beyond its SQLSTATE and message. Each
+/// field is none if it says nothing of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Diagnostics {
     /// `ERROR`, `FATAL`, `WARNING` or `NOTICE`.
@@ -35,7 +36,7 @@ pub struct Diagnostics {
     pub detail: Option<String>,
     /// What may be done about it.
     pub hint: Option<String>,
-    /// Where it was raised: the trigger or routine running.
+    /// Where it was raised, the trigger or routine running.
     pub context: Option<String>,
     /// The schema of what it is about.
     pub schema: Option<String>,
@@ -104,7 +105,7 @@ impl Diagnostics {
     }
 
     /// What `e` says beyond its SQLSTATE and message, of severity
-    /// `severity`: what its subject names.
+    /// `severity`, from what its subject names.
     pub fn of(e: &SqlError, severity: &str) -> Diagnostics {
         let mut d = Diagnostics { severity: Some(severity.to_owned()), ..Diagnostics::default() };
         let Some(subject) = e.subject.as_deref() else { return d };
@@ -129,12 +130,12 @@ impl Diagnostics {
     }
 }
 
-/// \[DESIGN\] A notice (RULES.md D187): a completion condition of class 01
-/// a statement raised, or one of the server's own, sent before the
+/// \[DESIGN\] A notice (RULES.md D187). It is a completion condition of
+/// class 01 a statement raised, or one of the server's own, sent before the
 /// statement's completion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
-    /// Its SQLSTATE: five characters.
+    /// Its SQLSTATE, five characters.
     pub sqlstate: String,
     /// What it says, in plain words.
     pub message: String,
@@ -157,7 +158,7 @@ impl Notice {
     }
 }
 
-/// The diagnostics of a tail of diagnostics alone: none if it is empty.
+/// The diagnostics of a tail of diagnostics alone, none if it is empty.
 pub(crate) fn read_diagnostics(r: &mut Reader<'_>) -> Result<Option<Diagnostics>> {
     let (mut tail, mut found) = (Tail::new(), None::<Diagnostics>);
     while let Some(tag) = tail.next(r, &Diagnostics::tags())? {

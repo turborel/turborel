@@ -1,22 +1,22 @@
-//! \[DESIGN\] IVF, the inverted file index: the vector design document's
+//! \[DESIGN\] IVF, the inverted file index, is the vector design document's
 //! NEIGHBOR PARTITIONS (§10.1, §10.4). Seeded k-means centroids divide the
 //! vectors into lists (NLIST, sqrt(N) and at least 16 unless set), each a
 //! chain of pages of (row, vector or code) entries; a search measures the
 //! centroids, then scans the NPROBE nearest lists, widening to more while
 //! a filter leaves fewer than k rows (R9.3). Only the centroids, the
 //! lists' directory and a map from each entry to its page are in memory,
-//! reserved of the database's budget (RULES.md D38); the vectors stay in
+//! reserved of the database's budget (RULES.md D38, D98). The vectors stay in
 //! pages, so an index outgrows memory.
 //!
 //! Until it holds enough rows to train, an index is one list, searched
 //! exactly (R10.5). Maintenance trains it, and trains it again as it
-//! grows fourfold, or past 20% tombstones (R10.10): its lists are written
+//! grows fourfold, or past 20% tombstones (R10.10). Its lists are written
 //! anew from the live entries, then the meta page names them, then the
 //! old pages are freed, so a checkpoint captured meanwhile holds either.
 //! A quantizer, if named, is trained with the first centroids, and the
 //! lists then hold codes, re-ranked at full precision (R7.1).
 //!
-//! Every change is written through to its list's pages: an insert appends
+//! Every change is written through to its list's pages. An insert appends
 //! an entry, a remove lowers its count in place. An entry is assigned the
 //! centroid nearest its stored vector, a code decoded for a quantized
 //! index, so the same vector always finds the same list.
@@ -28,29 +28,30 @@ mod query;
 mod train;
 mod write;
 
-use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, RwLock};
 
 use lists::{Layout, List};
+pub(crate) use query::AUTO_PROBE_SHARE;
 
 use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{ChainReader, ChainWriter, Codec, Metric, Quantizer, free_pages, put_floats, put_varint};
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::{MemoryBudget, Reservation};
 
 /// The meta page's tag, 'I'.
 const META_TAG: u8 = 73;
 /// The meta page's format.
 const META_VERSION: u8 = 1;
-/// \[DESIGN\] The most lists: past 65,536, measuring the centroids costs
+/// \[DESIGN\] The most lists. Past 65,536, measuring the centroids costs
 /// more than scanning the lists saves.
 pub const MAX_LISTS: usize = 65_536;
-/// The least lists an automatic count gives (§10.4: "min 16").
+/// The least lists an automatic count gives, the "min 16" of §10.4.
 pub const MIN_LISTS: usize = 16;
-/// \[DESIGN\] The rows a list needs to train on: below 39 a centroid is
+/// \[DESIGN\] The rows a list needs to train on. Below 39, a centroid is
 /// fit to too few points to stand for its list. An index trains once it
 /// can train `MIN_LISTS`, with as many lists as its rows can train, up to
 /// its target.
@@ -58,10 +59,10 @@ pub const TRAIN_PER_LIST: usize = 39;
 /// \[DESIGN\] An index trained on n live rows trains again at 4n, as its
 /// automatic count of lists, sqrt(N), has then doubled.
 const RETRAIN_GROWTH: u64 = 4;
-/// \[DESIGN\] A map entry's bytes, near enough, for its reservation: key,
-/// place, and the hash map's share.
+/// \[DESIGN\] A map entry's bytes, near enough, for its reservation. They
+/// cover its key, its place and its share of the hash map.
 const LOCATE_BYTES: usize = 32;
-/// The bits of a map entry's place given to the page; the list above.
+/// The bits of a map entry's place given to the page. The list has the bits above.
 const PAGE_BITS: u32 = 48;
 /// The bytes of an `f32`.
 const F32_BYTES: usize = 4;
@@ -71,9 +72,9 @@ const F32_BYTES: usize = 4;
 pub struct Config {
     /// Each vector's dimensions.
     pub dims: usize,
-    /// NLIST: the lists; 0 for sqrt(N), at least `MIN_LISTS`.
+    /// NLIST, the lists. 0 means sqrt(N), at least `MIN_LISTS`.
     pub lists: usize,
-    /// NPROBE: the lists a search scans; 0 for an eighth of them.
+    /// NPROBE, the lists a search scans. 0 means one list in eight.
     pub probes: usize,
     /// The vectors a list's centroid is trained on (the document's
     /// SAMPLE_PER_PARTITION).
@@ -93,7 +94,7 @@ pub struct Ivf {
 /// \[DESIGN\] What a search reads of a state, fixed for the state's life
 /// and shared with it, so a search takes it under the lock and reads its
 /// lists' pages after letting the lock go (R-ERR-4). A state replaced by
-/// training is retired: its pages are freed once the last search reading
+/// training is retired. Its pages are freed once the last search reading
 /// them lets its shape go, never under one.
 struct Shape {
     /// The centroids, `dims` each; none until trained.
@@ -147,18 +148,18 @@ struct State {
     centres: PageId,
     /// The live rows it was trained on; 0 untrained.
     trained_on: u64,
-    /// The lists it was trained for: its lists, or more, set, than its
-    /// rows could train.
+    /// The lists it was trained for. These are its lists, or more if more
+    /// were set than its rows could train.
     target: usize,
     live: u64,
     dead: u64,
     /// Each entry's list and page, by `place_key`.
-    locate: HashMap<u64, u64>,
-    /// Keys two entries share, or whose place the map cannot hold: their
+    locate: Xxh3Map<u64, u64>,
+    /// Keys two entries share, or whose place the map cannot hold. Their
     /// entries are found by scanning their list.
-    collided: HashSet<u64>,
-    /// Its changes: training, working with no lock held, puts its new
-    /// state in place only if none came meanwhile.
+    collided: Xxh3Set<u64>,
+    /// The count of its changes. Training works with no lock held, and puts
+    /// its new state in place only if no change came meanwhile.
     changes: u64,
 }
 
@@ -188,12 +189,13 @@ struct Inner {
 }
 
 impl Ivf {
-    /// An empty index in `file`: one list, untrained.
+    /// An empty index in `file`. It is one list, untrained.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 for no dimensions, or an entry too large for a page;
-    /// the buffer pool's; -918 if the budget refuses.
+    /// SQLCODE -910 for no dimensions, more than `MAX_LISTS` lists, or an
+    /// entry too large for a page. -918 if the budget refuses. The buffer
+    /// pool's errors.
     pub fn create(
         pool: Arc<BufferPool>,
         file: FileId,
@@ -261,8 +263,8 @@ impl Ivf {
         self.inner.dims
     }
 
-    /// Changes the options that change in place: the lists maintenance
-    /// trains, the probes, the sample, re-ranking.
+    /// Changes the options that change in place. These are the lists
+    /// maintenance trains, the probes, the sample and re-ranking.
     pub fn tune(&self, config: &Config) {
         use std::sync::atomic::Ordering::Relaxed;
         let t = &self.inner.tuning;
@@ -286,8 +288,8 @@ struct Parts {
     budget: Arc<MemoryBudget>,
 }
 
-/// An untrained state: one empty list, its directory, no centroids; the
-/// pages made pushed to `made`.
+/// An untrained state of one empty list, its directory and no centroids.
+/// Each page it makes is pushed to `made`.
 fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<PageId>)) -> Result<State> {
     let list = lists::new_list(pool, file)?;
     made.push(list.head);
@@ -306,13 +308,13 @@ fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<Page
         target: 1,
         live: 0,
         dead: 0,
-        locate: HashMap::new(),
-        collided: HashSet::new(),
+        locate: Xxh3Map::default(),
+        collided: Xxh3Set::default(),
         changes: 0,
     })
 }
 
-/// Writes the centroids and codec to new pages: their first page.
+/// Writes the centroids and codec to new pages, and gives their first page.
 fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Option<&Arc<dyn Codec>>) -> Result<PageId> {
     let mut out = Vec::new();
     put_varint(&mut out, u64::try_from(centroids.len()).unwrap_or(u64::MAX));
@@ -360,9 +362,9 @@ fn read_centres(pool: &BufferPool, file: FileId, head: PageId, (dims, quantizer)
     Ok((centroids, codec))
 }
 
-/// The meta page: tag, version, dimensions, seed, the metric's and
-/// quantizer's names, the lists, the rows trained on, the centroids' and
-/// directory's first pages.
+/// The meta page. It holds the tag, version, dimensions and seed, the
+/// metric's and quantizer's names, the lists, the rows trained on, and the
+/// centroids' and directory's first pages.
 fn meta_bytes(config: &Config, (metric, quantizer): (&str, Option<&str>), state: &State) -> Vec<u8> {
     let mut bytes = vec![META_TAG, META_VERSION];
     bytes.put_u32(u32::try_from(config.dims).unwrap_or(u32::MAX));
@@ -392,7 +394,7 @@ fn place_key(row: u64, hash: u64) -> u64 {
     crate::hash::xxhash::xxh3_64_words(&[row, hash], 0)
 }
 
-/// An entry's place: its list and page, packed; none if either is past
+/// An entry's place, its list and page packed. None if either is past
 /// what a place holds.
 fn place(list: usize, page: PageId) -> Option<u64> {
     let list = u64::try_from(list).ok().filter(|l| *l >> (u64::BITS - PAGE_BITS) == 0 && page.0 >> PAGE_BITS == 0)?;

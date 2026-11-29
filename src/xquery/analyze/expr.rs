@@ -1,7 +1,7 @@
-//! Expressions compiled [XQuery §3]: primary expressions, function calls,
-//! and the operators; paths are compiled in `analyze/path.rs`, the
-//! expressions that bind variables in `analyze/flwor.rs` and constructors
-//! in `analyze/construct.rs`.
+//! Expressions compiled [XQuery §3]. This module compiles primary
+//! expressions, function calls and the operators. Paths are compiled in
+//! `analyze/path.rs`, the expressions that bind variables in
+//! `analyze/flwor.rs` and constructors in `analyze/construct.rs`.
 
 use super::super::ast::{AddOp, Comparison, Expr, Literal, MulOp, Pragma, QName as Lexical, Sign, ValidationMode};
 use super::super::error::{ErrorCode, error};
@@ -147,14 +147,14 @@ impl Analysis<'_> {
         Ok(Op::IntersectExcept(first, rest))
     }
 
-    /// A unary expression [XQuery §3.4]: its signs one negation if an odd
-    /// number of them are `-`, else a unary plus.
+    /// A unary expression [XQuery §3.4]. Its signs are one negation if an
+    /// odd number of them are `-`, else a unary plus.
     fn unary(&mut self, signs: &[Sign], operand: &Expr) -> Result<Op> {
         let minus = signs.iter().filter(|s| **s == Sign::Minus).count();
         Ok(Op::Unary(!minus.is_multiple_of(2), Box::new(self.expr(operand)?)))
     }
 
-    /// A validate expression [XQuery §3.13]: of its mode, strict of none.
+    /// A validate expression [XQuery §3.13], of its mode, strict of none.
     fn validate(&mut self, mode: Option<ValidationMode>, operand: &Expr) -> Result<Op> {
         self.validates = true;
         let mode = match mode {
@@ -164,9 +164,9 @@ impl Analysis<'_> {
         Ok(Op::Validate(mode, Box::new(self.expr(operand)?)))
     }
 
-    /// An extension expression [XQuery §3.14]: each pragma's QName
-    /// resolved \[err:XPST0081\]; none recognized, so its expression in
-    /// braces, which it must have \[err:XQST0079\].
+    /// An extension expression [XQuery §3.14]. Each pragma's QName is
+    /// resolved \[err:XPST0081\]. None is recognized, so the result is its
+    /// expression in braces, which it must have \[err:XQST0079\].
     fn extension(&mut self, pragmas: &[Pragma], operand: Option<&Expr>) -> Result<Op> {
         for pragma in pragmas {
             self.scope.name(&pragma.name, Unprefixed::None)?;
@@ -180,8 +180,8 @@ impl Analysis<'_> {
         self.expr(operand)
     }
 
-    /// A variable reference [XQuery §3.1.2]: an unprefixed name in no
-    /// namespace, of a variable in scope \[err:XPST0008\].
+    /// A variable reference [XQuery §3.1.2]. An unprefixed name is in no
+    /// namespace. It names a variable in scope \[err:XPST0008\].
     fn variable_reference(&mut self, name: &Lexical) -> Result<Op> {
         let expanded = self.scope.name(name, Unprefixed::None)?;
         Ok(match self.scope.variable(&expanded)? {
@@ -190,10 +190,10 @@ impl Analysis<'_> {
         })
     }
 
-    /// A function call [XQuery §3.1.5]: an unprefixed name in the default
-    /// function namespace; a function the prolog declares or imports
-    /// [XQuery §4.11], a constructor function [XQuery §3.12.5], or one of
-    /// the library, of its name and arity \[err:XPST0017\].
+    /// A function call [XQuery §3.1.5]. An unprefixed name is in the default
+    /// function namespace. The callee is a function the prolog declares or
+    /// imports [XQuery §4.11], a constructor function [XQuery §3.12.5], or
+    /// one of the library, of its name and arity \[err:XPST0017\].
     fn call(&mut self, name: &Lexical, arguments: &[Expr]) -> Result<Op> {
         let expanded = self.scope.name(name, Unprefixed::Function)?;
         let arity = arguments.len();
@@ -226,9 +226,9 @@ fn literal_op(literal: &Literal) -> Result<Op> {
     literal_value(literal).map(Op::Atomic)
 }
 
-/// The value of `literal` [XQuery §3.1.1]: a numeric literal cast from
+/// The value of `literal` [XQuery §3.1.1]. A numeric literal is cast from
 /// `xdt:untypedAtomic` to `xs:integer`, `xs:decimal` or `xs:double` by
-/// whether it holds "." or an exponent; a string literal an `xs:string`.
+/// whether it holds "." or an exponent. A string literal is an `xs:string`.
 fn literal_value(literal: &Literal) -> Result<Atomic> {
     let (text, to) = match literal {
         Literal::Integer(text) => (text, AtomicType::Integer),

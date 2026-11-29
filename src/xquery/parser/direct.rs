@@ -1,12 +1,12 @@
 //! The direct constructors [XQuery §3.7.1, §3.7.2] [XQuery Appendix A.1
 //! \[95\] to \[108\]], read character by character as their whitespace is
-//! explicit [Appendix A.2.4.2]: no comment is recognized in them, and the
+//! explicit [Appendix A.2.4.2]. No comment is recognized in them, and the
 //! characters of their content are text [Appendix A.1.3, grammar-note:
 //! comments]. Each enclosed expression is read as tokens again.
 //!
 //! The static errors of namespace declaration attributes and of
 //! attributes named alike are raised here where the names as written show
-//! them [XQuery §3.7.1.1, §3.7.1.2]; attributes whose prefixes differ and
+//! them [XQuery §3.7.1.1, §3.7.1.2]. Attributes whose prefixes differ and
 //! are bound to one namespace are told apart only once the static context
 //! resolves them.
 
@@ -59,9 +59,9 @@ enum Direct {
 
 /// A `CommonContent` [XQuery Appendix A.1 \[102\]] read.
 pub(super) enum Common {
-    /// `{{` or `}}`: the brace it stands for, a character as written.
+    /// `{{` or `}}`, as the brace it stands for, a character as written.
     Brace(char),
-    /// A `PredefinedEntityRef` or `CharRef`: the character it stands for.
+    /// A `PredefinedEntityRef` or `CharRef`, as the character it stands for.
     Reference(char),
     /// An `EnclosedExpr` \[29\].
     Enclosed(Expr),
@@ -142,8 +142,8 @@ impl Parser {
     }
 
     /// The next part of an element's content [XQuery Appendix A.1 \[101\]]
-    /// that is no character: none if it was a character, added to
-    /// `chars`.
+    /// that is no character. It is none if the part was a character, which
+    /// is added to `chars`.
     fn content_part(&mut self, chars: &mut String, start: usize) -> Result<Option<DirContent>> {
         let at = self.lexer.position();
         if self.lexer.eat(COMMENT_OPEN) {
@@ -188,8 +188,8 @@ impl Parser {
     }
 
     /// An `EnclosedExpr` [XQuery Appendix A.1 \[29\]] in a constructor's
-    /// content or attribute value, its `{` next: read as tokens, then
-    /// characters again after its `}`.
+    /// content or attribute value, its `{` next. It is read as tokens, and
+    /// characters are read again after its `}`.
     fn raw_enclosed(&mut self) -> Result<Expr> {
         self.lexer.bump();
         self.ahead.clear();
@@ -200,8 +200,8 @@ impl Parser {
     }
 
     /// `DirCommentContents` [XQuery Appendix A.1 \[104\]], after the `<!--`
-    /// at `start`, to its `-->`: no two hyphens together, and no hyphen
-    /// last [XQuery §3.7.2].
+    /// at `start`, to its `-->`. It has no two hyphens together, and no
+    /// hyphen last [XQuery §3.7.2].
     fn dir_comment(&mut self, start: usize) -> Result<String> {
         let mut text = String::new();
         loop {
@@ -221,9 +221,9 @@ impl Parser {
     }
 
     /// `DirPIConstructor` [XQuery Appendix A.1 \[105\]], after the `<?` at
-    /// `start`: its `PITarget` \[152\], an `NCName` other than `xml` in any
-    /// case [XML §2.6 \[17\]] [Namespaces 1.0 §6] [Namespaces 1.1 §7], then whitespace and its
-    /// contents if it has any.
+    /// `start`. It is its `PITarget` \[152\], an `NCName` other than `xml` in
+    /// any case [XML §2.6 \[17\]] [Namespaces 1.0 §6] [Namespaces 1.1 §7],
+    /// then whitespace and its contents if it has any.
     fn dir_pi(&mut self, start: usize) -> Result<DirPi> {
         let at = self.lexer.position();
         let target = self.lexer.ncname().ok_or_else(|| {
@@ -255,8 +255,8 @@ impl Parser {
         self.raw_until(CDATA_CLOSE, start, "a CDATA section is not closed by ']]>' [XQuery Appendix A.1 [107]]")
     }
 
-    /// The characters to the first `close`, which is read past; `why` the
-    /// error if the text ends first, at `start`.
+    /// The characters to the first `close`, which is read past. `why` is
+    /// the error, at `start`, if the text ends first.
     fn raw_until(&mut self, close: &str, start: usize, why: &str) -> Result<String> {
         let mut text = String::new();
         while !self.lexer.eat(close) {

@@ -6,7 +6,7 @@
 //! grouping's table keeps each such function in a column of the same
 //! kind, and the first's column is added to it slot by slot, each state
 //! to the group its group of the first fell in (`states/parts.rs`).
-//! Every other column is given and fed as before.
+//! Every other column is given and fed as any table's is.
 
 use super::states::{States, Typed};
 use super::{GroupTable, Seed};
@@ -43,7 +43,7 @@ impl GroupTable {
     ///
     /// # Errors
     ///
-    /// As `into_batch`, of the set functions whose results are made;
+    /// As `into_batch`, of the set functions whose results are made.
     /// SQLCODE -910 if `from` names a column that is no part's.
     pub(in crate::exec) fn into_parts(self, from: &[Option<usize>]) -> Result<(Batch, Vec<u64>, Vec<Option<Typed>>)> {
         let rows = self.len();
@@ -112,7 +112,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: a second grouping that merges the first's columns of states
+// Unit tests that a second grouping that merges the first's columns of states
 // gives what one fed their parts as values gives (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

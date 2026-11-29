@@ -2,12 +2,13 @@
 //! objects that read or make one (RULES.md D79). An operand is made a large
 //! object of its family. A concatenation is cut to the longest large
 //! object. SUBSTRING takes octets of a character large object. UPPER and
-//! LOWER are made a chunk at a time. The characters before an octet are
-//! counted.
+//! LOWER are made a chunk at a time, each character folded whole. The
+//! characters before an octet are counted.
 
 use crate::error::{Code, Result, SqlState, fail, fail_with};
+use crate::functions::strings::fold::folded_text;
 use crate::value::Value;
-use crate::value::lob::{CHUNK_OCTETS, Lob, LobBuilder, LobKind, MAX_LOB_LENGTH, TempLobs, broken};
+use crate::value::lob::{Lob, LobBuilder, LobKind, MAX_LOB_LENGTH, TempLobs, broken};
 
 /// Whether `b` begins a UTF-8 character.
 fn begins(b: u8) -> bool {
@@ -166,29 +167,26 @@ fn starts_at(reader: &mut crate::value::lob::LobReader<'_>, at: u64) -> Result<b
     Ok(reader.read(at, 1)?.first().is_none_or(|&b| begins(b)))
 }
 
-/// [ISO/IEC 9075-2:2023 §6.33 GR7] `lob`, a character large object, with
-/// each simple Latin letter made upper case if `upper`, else lower case,
-/// as of a character string. It is written a chunk at a time, to `temp`
-/// if it is longer than one.
+/// [ISO/IEC 9075-2:2023 §6.33 GR7d] `lob`, a character large object, with
+/// each character that has a case in upper case if `upper`, else in lower
+/// case, as of a character string (RULES.md D1448). It is written a chunk
+/// at a time, to `temp` if it is longer than one. A folded character may
+/// take more octets, or more characters, than its source, so the result
+/// may be longer.
 ///
 /// # Errors
 ///
-/// As reading or writing a chunk fails. SQLCODE -900 if it is longer than
-/// a chunk and no temporary store is given.
+/// As reading or writing a chunk fails. SQLCODE -910 if it is longer than
+/// a chunk and no temporary store is given, or a piece read is not whole
+/// characters.
 pub(crate) fn fold(lob: &Lob, upper: bool, temp: Option<&dyn TempLobs>) -> Result<Lob> {
     let mut built = LobBuilder::new(LobKind::Character, temp);
-    let mut folded = Vec::with_capacity(CHUNK_OCTETS.min(usize::try_from(lob.octets()).unwrap_or(CHUNK_OCTETS)));
     lob.reader().each(0, lob.octets(), &mut |piece| {
-        // An ASCII letter is one octet, and no octet of another character
-        // is an ASCII one. So a piece folds alone, wherever it is cut.
-        folded.clear();
-        folded.extend(piece.iter().map(|b| if upper { b.to_ascii_uppercase() } else { b.to_ascii_lowercase() }));
-        built.push_bytes(&folded)?;
+        // A chunk is cut between characters (`char_cut`), and a slice of
+        // one too, so each piece folds alone.
+        let text = std::str::from_utf8(piece).map_err(|_| broken("a piece of a character large object is not whole characters"))?;
+        built.push_bytes(folded_text(text, upper)?.as_bytes())?;
         Ok(true)
     })?;
-    let made = built.finish()?;
-    if made.octets() != lob.octets() {
-        return Err(broken("a folded large object is not of its source's length"));
-    }
-    Ok(made)
+    built.finish()
 }

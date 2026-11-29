@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1226) A column of states written to a spill and
-//! read back as it was: its kind, then each group's count, 128-bit total
+//! read back as it was. It holds its kind, then each group's count, 128-bit total
 //! or best value, or the two parts of its approximate sum, by their bits,
 //! and the scale of its integers once one came. Its function and result's
 //! type are the set function's, given again as it is read back. A total
@@ -92,7 +92,7 @@ impl Typed {
     }
 }
 
-// Unit tests: each column of states read back as written (RULES.md
+// Unit tests that each column of states is read back as written (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;

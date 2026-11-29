@@ -1,13 +1,12 @@
 //! The mutations of late materialization (RULES.md R-TEST-9, D360, D361,
-//! D366):
-//! the rows a scan judges intersected with those the tree shadows, texts
-//! coded by symbols compared padded with spaces, a value read alone of a
-//! frame of reference, a comparison true of every value leaving out the
-//! nulls, a late column's places composed through a join, and a judged
-//! column's values held of the rows kept with their nulls, from the
-//! batch's first run, a morsel's columns told late given late (D366), and
-//! a join's keys asked by a scan before its other columns are decoded
-//! (D1294).
+//! D366) cover the rows a scan judges intersected with those the tree
+//! shadows, texts coded by symbols compared padded with spaces, a value
+//! read alone of a frame of reference, a comparison true of every value
+//! leaving out the nulls, a late column's places composed through a join,
+//! and a judged column's values held of the rows kept with their nulls,
+//! from the batch's first run, a morsel's columns told late given late
+//! (D366), and a join's keys asked by a scan before its other columns are
+//! decoded (D1294).
 
 use super::super::{Mutation, Package};
 
@@ -20,7 +19,7 @@ const HELD: &str = "engine::rows::frozen::batches::pending::tests::judged_column
 /// Every query of the tables read late and not.
 const ROWS: &str = "late_columns::late_columns_answer_as_rows";
 
-/// A join's keys asked by a scan: the keys alone, the scan's runs, the
+/// A join's keys asked by a scan, with tests of the keys alone, the scan's runs, the
 /// filter that tells them, and a join's scans counted.
 const KEYS_HOLD: &str = "storage::condition::members::tests::each_form_holds_its_keys";
 const KEYS_STOP: &str = "storage::condition::members::tests::a_scan_stops_asking_once_its_first_runs_kept_too_many";

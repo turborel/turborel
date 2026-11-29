@@ -4,7 +4,7 @@ use turborel::db::Database;
 
 use super::Client;
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D153 to D158: the chapter of
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D153 to D158. The chapter of
 /// partitioned tables runs as printed, as ANN.
 #[test]
 fn the_partitioning_examples_run_as_printed() {

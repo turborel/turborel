@@ -1,6 +1,6 @@
-//! \[DESIGN\] A mark join of a stream (RULES.md D643): its right operand
+//! \[DESIGN\] A mark join of a stream (RULES.md D643). Its right operand is
 //! read and held as the row path holds it (`exec/join/mark.rs`), once the
-//! first left batch is read; each left batch given on whole, its selection
+//! first left batch is read. Each left batch is given on whole, its selection
 //! kept, with one more vector, of each row's mark. Of each kept row only
 //! the values the join's keys and conditions read are taken from the
 //! batch, so no other value is copied.
@@ -53,7 +53,8 @@ pub(super) fn layout(m: &MarkJoin, db: &State) -> Option<(Vec<usize>, usize)> {
 ///
 /// # Errors
 ///
-/// The right operand's; the spill area's; a column the left's batches lack.
+/// The right operand's, the spill area's, or a column the left's batches
+/// lack.
 pub(super) fn mark_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     told_batches(plan, &Deferred::default(), (db, tx))
 }
@@ -77,7 +78,7 @@ pub(super) fn told_batches(plan: Plan, deferred: &Deferred, (db, tx): (&Db, TxId
     Ok(Box::new(MarkProbe { left, right, side: None, marker, places, width, work: Work::of(db, tx) }))
 }
 
-/// A mark join's batches: each of its left operand's batches with marks.
+/// A mark join's batches, each of its left operand's batches with marks.
 struct MarkProbe {
     left: Batches,
     right: Option<RowIter>,

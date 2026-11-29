@@ -1,8 +1,8 @@
 //! The mutations of a commit's stamps from where its writes left its rows
-//! (RULES.md R-TEST-9, D843): the stamp written in place, the leaf trusted
-//! only while the tree's stamp is unchanged, and the entry found from it;
-//! an index fill counted through a commit timestamp, not an id (D844);
-//! and a version framed in its record's buffer (D846).
+//! (RULES.md R-TEST-9, D843) cover the stamp written in place, the leaf
+//! trusted only while the tree's stamp is unchanged, and the entry found
+//! from it; an index fill counted through a commit timestamp, not an id
+//! (D844); and a version framed in its record's buffer (D846).
 
 use super::super::{Mutation, Package};
 

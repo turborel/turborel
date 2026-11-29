@@ -1,5 +1,5 @@
-//! The checks a value of the model passes when it is made: each part of
-//! each type well formed, each refusal its SQLSTATE.
+//! The checks a value of the model passes when it is made. Each part of
+//! each type must be well formed, and each refusal has its SQLSTATE.
 
 use crate::error::SqlState;
 use crate::geometry::model::{

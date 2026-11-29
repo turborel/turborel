@@ -107,8 +107,8 @@ impl State {
         Some(CollationRef { collation: Arc::clone(collation), pad: made.pad })
     }
 
-    /// The collation `c` is by, if not the default: a comparison of it by
-    /// the default stays bare.
+    /// The collation `c` is by, if not the default. A comparison by the
+    /// default stays bare.
     ///
     /// # Errors
     ///
@@ -119,8 +119,9 @@ impl State {
         Ok((!found.is_default()).then_some(found))
     }
 
-    /// `values`, of `columns` of `table`, each by its column's collation:
-    /// its sort key if not the default, so equal by it is equal.
+    /// `values`, of `columns` of `table`, each by its column's collation.
+    /// A value is replaced by its sort key if the collation is not the
+    /// default, so values equal by the collation are equal.
     ///
     /// # Errors
     ///
@@ -135,14 +136,13 @@ impl State {
         Ok(out)
     }
 
-    /// `ix`, on columns of `table`, with what it derives from the table:
-    /// what its key is collated by, and whether it holds keys with a null,
-    /// as the index of a UNIQUE NULLS NOT DISTINCT constraint does, and a
-    /// B-tree index not a constraint's (RULES.md D403). Not another unique
-    /// index on its columns: made and dropped apart from the constraint,
-    /// it would hold them or not as the constraint was when it was made,
-    /// and be read as the constraint is now. Its key's
-    /// expressions are bound over the table's row as it is (`bound_keys`).
+    /// `ix`, on columns of `table`, with what it derives from the table.
+    /// That is what its key is collated by, and whether it holds keys with
+    /// a null. The index of a UNIQUE NULLS NOT DISTINCT constraint holds
+    /// them, and so does a B-tree index not a constraint's (RULES.md D403).
+    /// Another unique index on the same columns does not, because it is
+    /// made and dropped apart from the constraint. Its key's expressions
+    /// are bound over the table's row as it is (`bound_keys`).
     ///
     /// # Errors
     ///
@@ -154,8 +154,9 @@ impl State {
             .iter()
             .map(|&c| table.columns.get(c).map_or(Ok(None), |column| self.column_collation(column)))
             .collect::<Result<Vec<_>>>()?;
-        // [EXTENSION] No key is a plug-in's sort key: keys are made under
-        // the index's locks, where no call is made (RULES.md D221, R-ERR-4).
+        // [EXTENSION] No key is a plug-in's sort key, because keys are made
+        // under the index's locks, where no plug-in is called (RULES.md
+        // D221, R-ERR-4).
         let what = format!("index {}", ix.name);
         collations.iter().flatten().try_for_each(|c| crate::value::collation::character_wise(c, &what))?;
         let collations = if collations.iter().any(Option::is_some) { collations } else { Vec::new() };
@@ -170,13 +171,15 @@ impl State {
         Ok(IndexDesc { collations, nulls, ..ix })
     }
 
-    /// The collation a `<collate clause>` in a schema's definitions,
-    /// or a session's statement, names [§5.4 SR13a, §10.7 SR1]: its name.
+    /// [ISO/IEC 9075-2:2023 §5.4 SR13a, §10.7 SR1] The name of the collation
+    /// a `<collate clause>` names, in a schema's definitions or a session's
+    /// statement.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is none; -104 if `who`, its schema's owner
-    /// alone or the session's cell, holds no USAGE on it [§10.7 AR1].
+    /// SQLCODE -103 if there is none. SQLCODE -104 if `who`, its schema's
+    /// owner alone or the session's cell, holds no USAGE on it \[§10.7
+    /// AR1\].
     pub(crate) fn collation_of(&self, name: &TableName, who: Who<'_>) -> Result<QualifiedName> {
         let qn = collation_name(name);
         if self.collation_named(&qn).is_none() {
@@ -191,13 +194,13 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1 SR3, §11.4] The declared type collation of a
-    /// column or domain of schema `schema`, of type `t` and domain `of`, its
-    /// `<collate clause>` `collate`: that, else its domain's.
+    /// column or domain of schema `schema`, of type `t` and domain `of`. It
+    /// is the one `collate` names, or else its domain's.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is not of a character string, or as
-    /// `collation_of`.
+    /// SQLCODE -103 if a `<collate clause>` is given for a type that is not
+    /// a character string. Otherwise as `collation_of`.
     pub(super) fn declared_collation(
         &self,
         schema: &str,
@@ -222,8 +225,8 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -103 if one of its name exists \[SR3\], or there is no
-    /// collation it comes from \[SR4\]; -104 if `auth` holds no USAGE on
-    /// that one \[AR2\].
+    /// collation it comes from \[SR4\]. SQLCODE -104 if `auth` holds no
+    /// USAGE on that one \[AR2\].
     pub(super) fn create_collation(&mut self, (auth, schema): (&str, &str), c: &CollationDefinition) -> Result<Defined> {
         let name = qualify(&c.name, schema);
         if self.collation_named(&name).is_some() {
@@ -234,22 +237,21 @@ impl State {
         let from = self.collation_of(&c.from, sole(&*self.catalog, auth))?;
         let source = self.collation_named(&from).ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no collation {from}")))?;
         let desc = CollationDesc { name, base: source.collation.name().to_owned(), pad: c.pad.unwrap_or(source.pad), usage: Vec::new() };
-        let mut catalog = self.catalog.duplicate();
-        catalog.put_collation(desc);
-        self.catalog = Arc::from(catalog);
+        self.put_collation(desc);
         Ok(Defined::default())
     }
 
     /// [ISO/IEC 9075-2:2023 §11.44] Drops collation `qn`, whose columns are
-    /// reverted already (`Session::revert_columns`): domains of it revert
-    /// too \[GR2\], and with `cascade`, the views and constraints that name
-    /// it go \[GR3\], the generated columns that do gone already
+    /// reverted already (`Session::revert_columns`). Its domains revert too
+    /// \[GR2\]. With `cascade`, the views and constraints that name it are
+    /// dropped \[GR3\]. The generated columns that name it are gone already
     /// (`db/generated/named.rs`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such collation \[SR2\], or, not `cascade`,
-    /// a view, constraint or generated column names it \[SR4\].
+    /// SQLCODE -103 if there is no such collation \[SR2\]. Without
+    /// `cascade`, SQLCODE -103 if a view, constraint or generated column
+    /// names it \[SR4\].
     pub(super) fn drop_collation(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         self.made_collation(qn)?;
         let abandoned = self.naming_collation(qn, &|_| true);
@@ -273,10 +275,10 @@ impl State {
         Ok(dropped)
     }
 
-    /// What names collation `qn` in its text, of a schema `within` takes:
-    /// a view by its own, a table's or domain's constraint by the table's
-    /// or domain's, an assertion by its own, a generated column by its
-    /// table's (`db/generated/named.rs`).
+    /// What names collation `qn` in its text, in the schemas `within` takes.
+    /// A view is taken by its own schema, a table's or domain's constraint
+    /// by the table's or domain's, an assertion by its own, and a generated
+    /// column by its table's (`db/generated/named.rs`).
     pub(in crate::db) fn naming_collation(&self, qn: &QualifiedName, within: &dyn Fn(&str) -> bool) -> Abandoned {
         let names = |c: &ConstraintDesc| matches!(&c.kind, ConstraintKind::Check { text, .. } if collates(text, qn));
         let mut abandoned = Abandoned::default();
@@ -308,9 +310,9 @@ impl State {
         views
     }
 
-    /// [ISO/IEC 9075:1992 §11.2 GR5; ISO/IEC 9075-2:2023 §11.2 GR5] The
+    /// [ISO/IEC 9075:1992 §11.2 GR5; ISO/IEC 9075-2:2023 §11.2 GR5] Drops the
     /// collations of schema `auth`, which is being dropped, each as DROP
-    /// COLLATION with CASCADE drops it: the columns of other schemas'
+    /// COLLATION with CASCADE drops it. The columns of other schemas'
     /// tables of it are reverted already (`Session::drop_object`).
     pub(super) fn drop_schema_collations(&mut self, auth: &str) -> Result<Dropped> {
         let mut dropped = Dropped::default();
@@ -321,9 +323,8 @@ impl State {
     }
 
     /// The descriptor of the collation `qn`, one a definition made.
-    fn made_collation(&self, qn: &QualifiedName) -> Result<CollationDesc> {
-        let found = self.catalog.collation(qn).cloned();
-        found.ok_or_else(|| {
+    fn made_collation(&self, qn: &QualifiedName) -> Result<&CollationDesc> {
+        self.catalog.collation(qn).ok_or_else(|| {
             SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.7 SR1] no collation {qn} that a definition made"))
         })
     }
@@ -340,9 +341,9 @@ impl State {
         self.collations.iter().map(|(name, c)| (name.clone(), c.version().to_owned())).collect()
     }
 
-    /// That each collation `catalog`'s columns and domains use is of the
-    /// version `kept` says: an index holds the order it was made in, so
-    /// one of another version would miss rows it has.
+    /// Checks that each collation `catalog`'s columns and domains use is of
+    /// the version `kept` says. An index holds the order it was made in, so
+    /// a collation of another version would miss rows it has.
     ///
     /// # Errors
     ///
@@ -383,17 +384,15 @@ fn changed_collation<'u>(kept: &[(String, String)], now: &[(String, String)], us
 /// naming `qn` by its schema, as a collation a definition made is named.
 pub(super) fn collates(text: &str, qn: &QualifiedName) -> bool {
     let Ok(tokens) = lex(text) else { return false };
+    let (auth, ident) = (Tok::Identifier(qn.auth.clone()), Tok::Identifier(qn.ident.clone()));
     tokens.windows(4).any(|w| {
         let [collate, schema, period, name] = w else { return false };
-        collate.tok == Tok::KeyWord(kw::COLLATE)
-            && schema.tok == Tok::Identifier(qn.auth.clone())
-            && period.tok == Tok::Delimiter(delim::PERIOD)
-            && name.tok == Tok::Identifier(qn.ident.clone())
+        collate.tok == Tok::KeyWord(kw::COLLATE) && schema.tok == auth && period.tok == Tok::Delimiter(delim::PERIOD) && name.tok == ident
     })
 }
 
 /// [ISO/IEC 9075-2:2023 §5.4 SR13a] The name a `<collation name>` written
-/// gives: of INFORMATION_SCHEMA if it names no schema.
+/// gives. It is of INFORMATION_SCHEMA if it names no schema.
 fn collation_name(name: &TableName) -> QualifiedName {
     QualifiedName { auth: name.auth.clone().unwrap_or_else(|| INFORMATION_SCHEMA.to_owned()), ident: name.ident.clone() }
 }
@@ -407,10 +406,10 @@ mod tests {
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7] the index of a
     /// UNIQUE NULLS NOT DISTINCT constraint holds the keys with a null, as
     /// no other index derived from the table does. MC/DC of `unique &&
-    /// not distinct`: the constraint's index of NULLS NOT DISTINCT holds
-    /// them (both true); another index on its columns does not (unique
-    /// false); the index of a NULLS DISTINCT constraint does not (not
-    /// distinct false). A hybrid index holds them too.
+    /// not distinct`. The constraint's index of NULLS NOT DISTINCT holds
+    /// them (both true). Another index on its columns does not (unique
+    /// false). The index of a NULLS DISTINCT constraint does not (not
+    /// distinct false). A hybrid index of two columns holds them too.
     #[test]
     fn the_index_of_a_nulls_not_distinct_key_holds_nulls() {
         let column = |name: &str| ColumnDesc {
@@ -461,8 +460,8 @@ mod tests {
         assert!(!st.with_derived(hybrid(vec![1]), &table).unwrap().nulls, "a hybrid index of its text alone");
     }
 
-    /// Verifies: [DESIGN] RULES.md D60: a collation a database uses, of
-    /// another version or gone, is found; one it does not use, or of the
+    /// Verifies: [DESIGN] RULES.md D60. A collation a database uses, of
+    /// another version or gone, is found. One it does not use, or of the
     /// same version, is not.
     #[test]
     fn a_changed_collation_is_found() {

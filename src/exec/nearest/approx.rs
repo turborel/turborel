@@ -1,12 +1,12 @@
 //! \[EXTENSION\] An approximate index's nearest read (the vector design
 //! document R9.2, R9.3, R9.5, R13.2; RULES.md D94). The index gives
-//! candidates under its relaxed contract; each is fetched as the
+//! candidates under its relaxed contract. Each is fetched as the
 //! transaction sees it, checked against the whole WHERE condition, and
 //! measured by the exact SQL distance, its re-rank. The best of them, by
 //! that distance and then by row (R9.5), go to the ordinary sort, which is
 //! stable, so ties keep the row order. If fewer than the rows asked
 //! qualify, the search is asked again twice as wide (R9.3), up to
-//! `MOST_WIDENINGS` times; then the table is read exactly (R9.2), or, of
+//! `MOST_WIDENINGS` times. Then the table is read exactly (R9.2), or, of
 //! VECTOR.APPROX_FALLBACK OFF, the statement is refused. The whole-table
 //! serializable read and cancellation are those of the certified read.
 
@@ -31,7 +31,8 @@ use crate::txn::{TxId, checked};
 use crate::value::{CompOp, Value};
 
 /// \[EXTENSION\] How many times a search that finds too few rows is asked
-/// again, each twice as wide as the last (R9.3): up to 16 times the first.
+/// again, each twice as wide as the last (R9.3), so up to 16 times the
+/// first.
 pub const MOST_WIDENINGS: u32 = 4;
 /// The name the rows kept reserve memory under (RULES.md D38).
 const RESERVATION: &str = "approximate nearest rows";
@@ -40,7 +41,7 @@ const RESERVATION: &str = "approximate nearest rows";
 ///
 /// # Errors
 ///
-/// Those of the index, the table and the condition; SQLCODE -900 if the
+/// Those of the index, the table and the condition, and SQLCODE -900 if the
 /// search finds too few rows, or the index declines, and
 /// VECTOR.APPROX_FALLBACK is OFF.
 pub(super) fn approximate(
@@ -75,8 +76,8 @@ pub(super) fn approximate(
 }
 
 /// \[EXTENSION\] Of a range search (§9.4, R9.1), the distance the
-/// condition keeps rows below or at: a conjunct comparing the measure
-/// with a number, either side.
+/// condition keeps rows below or at, from a conjunct comparing the
+/// measure with a number, either side.
 fn radius(read: &NearestRead) -> Option<f64> {
     let measure = render_expr(&read.measure, &[]);
     let mut found = None;
@@ -148,7 +149,7 @@ impl Searching<'_> {
     }
 }
 
-/// [R13.2] The in-filter: whether a candidate's visible row meets the
+/// [R13.2] The in-filter, which is whether a candidate's visible row meets the
 /// WHERE condition, read and evaluated as the read itself does.
 struct Filter<'s, 'r> {
     search: &'s Searching<'r>,
@@ -169,7 +170,7 @@ impl RowFilter for Filter<'_, '_> {
 
 /// The best rows a search found, by distance and then row (R9.5), at
 /// most twice the rows asked held at once, within MEMORY.WORK_BYTES and
-/// the database's budget; and how many qualified.
+/// the database's budget, and how many qualified.
 struct Kept {
     rows: Vec<(f64, RowId, Row)>,
     qualified: usize,
@@ -178,7 +179,7 @@ struct Kept {
     held: Reservation,
 }
 
-/// The order rows are kept in: distance, then row (R9.5).
+/// The order rows are kept in, by distance, then row (R9.5).
 fn order(a: &(f64, RowId, Row), b: &(f64, RowId, Row)) -> Ordering {
     a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
 }
@@ -189,7 +190,7 @@ impl Kept {
         Some(Kept { rows: Vec::new(), qualified: 0, bytes: 0, limit: Work::ceiling_of(db), held })
     }
 
-    /// Takes a qualifying row; false if it cannot be afforded.
+    /// Takes a qualifying row, or returns false if it cannot be afforded.
     fn add(&mut self, row: (f64, RowId, Row), first: usize) -> bool {
         self.qualified = self.qualified.saturating_add(1);
         self.bytes = self.bytes.saturating_add(row_bytes(&row.2));

@@ -1,11 +1,10 @@
-//! \[DESIGN\] RULES.md D31: a conjunct judged over a vector of exact
-//! numbers as integers (`storage::Ints`), no value made of each: its
-//! constants folded once to the integers' scale, then compared as
-//! integers, as `Decimal::cmp_value` compares them [X3.135-1986 §5.11
-//! GR4], an IN list's kept in order and looked into (`storage::listed`,
-//! RULES.md D1295); a null true of no comparison [§5.11 GR2], of IS NULL
-//! only [§5.15]. A constant not exact, or one too large to scale, is
-//! judged of the values instead.
+//! \[DESIGN\] (RULES.md D31) A conjunct judged over a vector of exact numbers
+//! as integers (`storage::Ints`), no value made of each. Its constants are
+//! folded once to the integers' scale, then compared as integers, as
+//! `Decimal::cmp_value` compares them [X3.135-1986 §5.11 GR4]. An IN list's are
+//! kept in order and looked into (`storage::listed`, RULES.md D1295). A null is
+//! true of no comparison [§5.11 GR2], and of IS NULL only [§5.15]. A constant
+//! not exact, or one too large to scale, is judged of the values instead.
 
 use super::Judged;
 use crate::kernels::Kernels;
@@ -17,8 +16,8 @@ use crate::storage::sel::rows_of;
 use crate::value::{Decimal, Value};
 
 /// The rows of `over`, or of all, that `judged` keeps of `ints`, if it is
-/// judged of integers: a comparison by the kernel `select_i64`, its
-/// constant folded to the column's scale once (`rescaled_bound`); of
+/// judged of integers. A comparison is judged by the kernel `select_i64`,
+/// its constant folded to the column's scale once (`rescaled_bound`). Of
 /// integers known as runs, judged once a run (`Ints::kept_by_runs`).
 pub(super) fn kept(judged: &Judged, ints: &Ints, over: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
     // The rows made only when judged one by one, not by the kernel or by
@@ -47,9 +46,9 @@ pub(super) fn kept(judged: &Judged, ints: &Ints, over: Option<&[u32]>, kernels: 
             }
             Some(out)
         }
-        // [X3.135-1986 §5.13 GR2, §5.18] an OR of equalities; NOT of it:
-        // of exact constants, by their units folded to the vector's
-        // scale once (RULES.md D1295); of a long list of others by its
+        // [X3.135-1986 §5.13 GR2, §5.18] An OR of equalities, or NOT of it.
+        // Of exact constants it goes by their units folded to the vector's
+        // scale once (RULES.md D1295), and of a long list of others by its
         // set, each integer made the number it is.
         Judged::In(_, set, not) => {
             if let Some(listed) = Listed::of(ints.scale, set.values(), *not) {

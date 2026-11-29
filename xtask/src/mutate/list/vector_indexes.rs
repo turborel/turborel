@@ -1,8 +1,7 @@
 //! Mutations of the vector index methods and their engines (RULES.md
-//! R-TEST-9, D94 to D98): DiskANN's pruning,
-//! search lists and consolidation, HNSW's and IVF's searches and
-//! maintenance, the `Index` the three share, and the built-in distances
-//! they serve.
+//! R-TEST-9, D94 to D98) cover DiskANN's pruning, search lists and
+//! consolidation, HNSW's and IVF's searches and maintenance, the
+//! `Index` the three share, and the built-in distances they serve.
 
 use super::{Mutation, Package};
 
@@ -44,8 +43,8 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
         package: Package::Core,
         breaks: "consolidation is due by a count of dead nodes, not their percentage, so tombstones are never freed",
         file: "src/engine/diskann/consolidate.rs",
-        original: "dead > 0 && dead.saturating_mul(PERCENT) >= live.saturating_add(dead).saturating_mul(percent)",
-        replacement: "dead > 0 && dead >= live.saturating_add(dead).saturating_mul(percent)",
+        original: "dead > 0 && dead.saturating_mul(PERCENT) > live.saturating_add(dead).saturating_mul(percent)",
+        replacement: "dead > 0 && dead > live.saturating_add(dead).saturating_mul(percent)",
         integration: &[],
         unit: &["engine::diskann::tests::fresh::consolidation_frees_tombstones_and_keeps_recall"],
     },
@@ -204,8 +203,8 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
         package: Package::Core,
         breaks: "an index's own search list or probes yield to its TARGET_ACCURACY",
         file: "src/index/vector/options.rs",
-        original: "(1..=100).contains(a) && !own_list",
-        replacement: "(1..=100).contains(a)",
+        original: "(1..=PERCENT).contains(a) && !own_list",
+        replacement: "(1..=PERCENT).contains(a)",
         integration: &["vector_indexes::served::ivf_probes_follow_its_target_accuracy_10_4"],
         unit: &["index::vector::options::tests::shared_options_default_and_yield_to_an_own_list"],
     },
@@ -262,7 +261,7 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
     Mutation {
         name: "diskann-rerank",
         package: Package::Core,
-        breaks: "DiskANN's RERANK OFF still gives its whole list, or ON only the rows asked",
+        breaks: "DiskANN's RERANK ON gives the rows asked alone, not its whole list to order again",
         file: "src/index/diskann.rs",
         original: "{ list.max(ask.wanted) } else { ask.wanted }",
         replacement: "{ ask.wanted } else { ask.wanted }",

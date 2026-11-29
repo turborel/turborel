@@ -1,6 +1,6 @@
-//! Mutations of the hash index: its streams holding a discarded index,
-//! a row of a key inserted twice given once, and its table's pages split
-//! and merged (RULES.md R-TEST-9, D34).
+//! Mutations of the hash index cover its streams holding a discarded
+//! index, a row of a key inserted twice given once, and its table's
+//! pages split and merged (RULES.md R-TEST-9, D34).
 
 use super::{Mutation, Package};
 

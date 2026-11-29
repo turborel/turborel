@@ -7,10 +7,10 @@ use super::dependent_keys::with_keys;
 use super::{alike, left, plan};
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.26.1, §6.7 GR1e, §7.17 GR6, GR7];
-/// [DESIGN] RULES.md D1202: a query that keeps the first rows of its
+/// [DESIGN] RULES.md D1202. A query that keeps the first rows of its
 /// groups gives the same rows, in the same order, with the columns its
 /// grouping carries of a table read again by its key for the rows kept,
-/// of either store: columns the grouping columns' key determines, written
+/// of either store. It does so of columns the grouping columns' key determines, written
 /// in GROUP BY or not; with no ORDER BY; of a table whose key is no
 /// grouping column but equal to one; with one column a sort key reads,
 /// which stays carried, and another fetched; with an expression of the
@@ -49,8 +49,8 @@ fn carried_columns_are_fetched_for_the_rows_kept() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7]; [DESIGN] RULES.md D1202,
-/// D15: the rule leaves a query whose carried columns every group needs,
-/// or whose fetch could change a row: one of no FETCH FIRST; of WITH TIES
+/// D15. The rule leaves a query whose carried columns every group needs,
+/// or whose fetch could change a row. It leaves one of no FETCH FIRST; of WITH TIES
 /// and of PERCENT, whose rows kept are not a constant count; whose every
 /// carried column a sort key or a HAVING condition reads; of a table an
 /// outer join extends with nulls, which has no row for some groups; of a

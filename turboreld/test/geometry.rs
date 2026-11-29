@@ -1,4 +1,5 @@
-//! Spatial SQL through the shipped server, including reopen and opaque clients.
+//! Spatial SQL through the shipped server, from clients that know only SQL,
+//! across a restart.
 
 use turborel_client::connection::{self, Trust};
 use turborel_test_support::Scratch;
@@ -6,9 +7,10 @@ use turborel_test_support::client::rows;
 
 use crate::program::{config, running};
 
-/// Verifies: [EXTENSION] D82; [DESIGN] D25, D45: the shipped server
-/// registers GEOMETRY and its functions before opening files, so SQL-only
-/// clients can create geometry data, query it, and read it after restart.
+/// Verifies: [EXTENSION] RULES.md D85; [DESIGN] RULES.md D25, D45. The
+/// shipped server has GEOMETRY and its functions built in, so clients that
+/// know only SQL can create geometry data, query it, and read it after a
+/// restart.
 #[test]
 fn spatial_sql_is_available_in_the_server_and_after_reopen() {
     let scratch = Scratch::new("server-geometry");

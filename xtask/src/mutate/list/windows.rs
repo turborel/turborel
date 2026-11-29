@@ -1,10 +1,10 @@
-//! The mutations of window functions (RULES.md R-TEST-9): the ranks and
-//! peers, each bound of ROWS, RANGE and GROUPS, nulls of RANGE and the
-//! direction of its offset, the exclusion, the pointers begun again for
-//! each partition, the frame that grows, the order a tree of states is
-//! merged in, the clamped day, 22013, the Syntax Rules, the partitioning
-//! collation, the sort of the input, DISTINCT of a grouped query, and the
-//! WINDOW clause read after a table.
+//! The mutations of window functions (RULES.md R-TEST-9) cover the ranks
+//! and peers, each bound of ROWS, RANGE and GROUPS, nulls of RANGE and
+//! the direction of its offset, the exclusion, the pointers begun again
+//! for each partition, the frame that grows, the order a tree of states
+//! is merged in, the clamped day, 22013, the Syntax Rules, the
+//! partitioning collation, the sort of the input, DISTINCT of a grouped
+//! query, and the WINDOW clause read after a table.
 
 use super::{Mutation, Package};
 

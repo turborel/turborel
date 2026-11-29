@@ -15,10 +15,10 @@ fn condition<T: std::fmt::Debug>(outcome: Result<T, super::super::Fault>) -> Con
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §16.1.2 Description 2, 5, 9, 14] the
-/// numeric constructors: radians, the 'R', 'D' and 'G' indicators (F02
+/// numeric constructors. They take radians, the 'R', 'D' and 'G' indicators (F02
 /// for any other), and degrees with minutes and seconds, whose sign
 /// follows a negative degree count; minutes and seconds outside [0, 60)
-/// raise F02, each bound checked (MC/DC: below zero, at sixty).
+/// raise F02, each bound checked for MC/DC below zero and at sixty.
 #[test]
 fn numeric_constructors() {
     close(Angle::new(1.5_f64).radians(), 1.5_f64);
@@ -105,6 +105,18 @@ fn degree_minute_second_strings() {
     for bad in ["", "1 2", "1 2 3 4", "1.5 0 0", "1 60 0", "1 0 60", "a b c"] {
         assert_eq!(condition(Angle::from_string(bad)), Condition::InvalidArgument, "{bad}");
     }
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 §16.1.8 Description 5] seconds that
+/// round to 60 carry into degrees, and degrees the carry takes past the
+/// INTEGER range raise F02. Regression test: the carried degrees were
+/// written past the range.
+#[test]
+fn a_carry_past_the_integer_range_is_refused() {
+    let most = f64::from(i32::MAX);
+    let edge = Angle::from_degrees(most + 59.0_f64 / 60.0_f64 + 59.9_f64 / 3600.0_f64);
+    assert_eq!(edge.degree_component().unwrap(), i32::MAX);
+    assert_eq!(condition(edge.string(0)), Condition::InvalidArgument);
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §16.1.10 to §16.1.13, §16.1.19]

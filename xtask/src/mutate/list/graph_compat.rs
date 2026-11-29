@@ -1,9 +1,9 @@
-//! The mutations of the compatibility syntax of property graphs
-//! (RULES.md R-TEST-9): MATCH in a WHERE clause as GPML and its lowering to a
+//! The mutations of the compatibility syntax of property graphs (RULES.md
+//! R-TEST-9) cover MATCH in a WHERE clause as GPML and its lowering to a
 //! GRAPH_TABLE joined with the FROM clause's tables, Cypher's lengths,
 //! labels, restrictor, abbreviated relationships and clauses, PGQL's one
-//! graph, reachability and path macros, and the frames that take a
-//! query's variables and GRAPH PATH aggregates.
+//! graph, reachability and path macros, and the frames that take a query's
+//! variables and GRAPH PATH aggregates.
 
 use super::{Mutation, Package};
 

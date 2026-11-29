@@ -2,13 +2,13 @@
 
 [Contents](README.md)
 
-JSON_TABLE presents JSON text as a table: a row for each item a path
+JSON_TABLE presents JSON text as a table, a row for each item a path
 finds, and a column for each value taken of the item by a path of its
 own. It is a table reference of the FROM clause, read laterally, so its
 text may be a column of a table before it. Nested columns turn arrays
 within each item into rows of their own, joined to their parent's row
 as a plan says. JSON_VALUE, JSON_QUERY and the path language are in
-[Value Expressions](04-expressions.md#sqljson); the examples here read
+[Value Expressions](04-expressions.md#sqljson). The examples here read
 their table PURCHASES.
 
 ## Syntax
@@ -50,7 +50,7 @@ prepared.
 
 ## Columns
 
-The path after the context is the **row pattern**: each item it finds
+The path after the context is the row pattern, and each item it finds
 is a row. Each column takes its value of that item:
 
 | Column | Value |
@@ -60,7 +60,7 @@ is a row. Each column takes its value of that item:
 | `name type FORMAT JSON [PATH ...]` | what its path finds, as JSON text of its type, a character string type, as JSON_QUERY gives it, with its wrapper and quotes |
 | `name JSON [PATH ...]` | the same, a value of the JSON type |
 
-A column without PATH reads the member of its name: `$."NAME"`, the
+A column without PATH reads the member of its name, `$."NAME"`, the
 name as SQL folds it, so a column `sku` reads the member `SKU`, and a
 column `"sku"` the member `sku`.
 
@@ -113,7 +113,7 @@ ERROR is NULL, or ERROR if the table says ERROR ON ERROR.
 
 The table's own `ERROR ON ERROR` or `EMPTY ON ERROR`, EMPTY if not
 written, says what a data exception of a row pattern does, as of text
-that is no JSON text: EMPTY makes that pattern's table empty, ERROR
+that is no JSON text. EMPTY makes that pattern's table empty, and ERROR
 raises it.
 
 ```sql
@@ -150,14 +150,14 @@ Ada's items, an error ON ERROR makes NULL.
 
 `NESTED PATH` gives the rows of its own path of each row of the columns
 it is nested in, and nests to any depth. Its rows are joined to their
-parent's row: by default each parent's row is kept, null extended if it
-has none (OUTER), and the rows of siblings, two NESTED clauses side by
+parent's row. By default each parent's row is kept, null extended if it
+has none (OUTER). The rows of siblings, two NESTED clauses side by
 side, follow one another, each with the other's columns null (UNION).
 
 `PLAN DEFAULT (INNER)` drops a parent's row of no nested rows, and
 `PLAN DEFAULT (CROSS)` joins each row of a sibling with each of the
 other's. `PLAN ( ... )` says how each pair is joined, every path named
-once: then the row pattern and each NESTED clause are named by AS. A
+once. The row pattern and each NESTED clause are then named by AS. A
 plan joins a path by OUTER or INNER to the path its columns are nested
 in, so `PLAN (R OUTER (I UNION T))` is the default here.
 

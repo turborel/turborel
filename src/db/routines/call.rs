@@ -2,25 +2,29 @@
 //! procedure (Feature T321).
 //!
 //! The subject routine is the procedure of the name that takes the
-//! arguments, the one of fewest parameters, on which the current
+//! arguments and has the fewest parameters, on which the current
 //! authorization identifier holds EXECUTE [§9.18 SR6, SR9]. Each argument
-//! is as its parameter's mode allows [SR9h iii, iv]: a value expression,
-//! NULL or DEFAULT of an input parameter; a target specification of an
-//! output one; a target specification or DEFAULT of one both. A parameter
-//! past the arguments written, or named by none, takes DEFAULT, its
-//! default value (`defaults.rs`) (Features T522 and T523). A target is a
-//! host parameter, an SQL parameter of the procedure whose body the CALL
-//! is, or a column of a BEFORE trigger's new transition variable [§6.4];
-//! or, of a prepared CALL, a `?`, an output dynamic parameter, or one
-//! both input and output, of the parameter's type [§20.7 GR7a, SR5a].
+//! is as its parameter's mode allows [SR9h iii, iv]. An input parameter's
+//! is a value expression, NULL or DEFAULT. An output parameter's is a
+//! target specification. One both input and output takes a target
+//! specification or DEFAULT. A parameter past the arguments written, or
+//! named by none, takes DEFAULT, its default value (`defaults.rs`)
+//! (Features T522 and T523). A target is a host parameter, an SQL
+//! parameter of the procedure whose body the CALL is, or a column of a
+//! BEFORE trigger's new transition variable [§6.4]. In a prepared CALL it
+//! may also be a `?`, an output or input-output dynamic parameter of the
+//! parameter's type [§20.7 GR7a, SR5a].
 //!
-//! The arguments are evaluated, each value of an input parameter assigned
-//! to its type, an output parameter's null [§9.18 GR3, GR4c]. The body's
-//! statement then runs in the context of the procedure (`db/nested.rs`),
-//! as its owner, its parameters its dynamic values (`params/routine.rs`)
-//! [GR6, GR8]. Each output parameter's value is last assigned to its
-//! target [GR10b], a `?`'s its dynamic value. The procedure runs within the CALL statement, so its
-//! statements share its instant [GR6n] (US).
+//! The arguments are evaluated. Each input parameter's value is assigned
+//! to its type, and each output parameter's is null [§9.18 GR3, GR4c]. The
+//! body's statement then runs in the context of the procedure
+//! (`db/nested.rs`), as its owner, with its parameters as its dynamic
+//! values (`params/routine.rs`) [GR6, GR8]. Last, each output parameter's
+//! value is assigned to its target, or is a `?`'s dynamic value [GR10b].
+//!
+//! \[DESIGN\] The procedure runs within the CALL statement, so its
+//! statements share the CALL's instant. GR6n ii would leave a procedure's
+//! statement timestamp not set.
 
 use std::sync::Arc;
 
@@ -53,14 +57,14 @@ const ASSIGNS: &str = "ISO/IEC 9075-2:2023 §9.18 GR4c i";
 pub(crate) struct BoundCall {
     /// The subject routine, as the catalog holds it.
     pub(crate) desc: Arc<SqlRoutineDesc>,
-    /// The value each parameter is given, in order: its argument's, else
-    /// the null value.
+    /// The value each parameter is given, in order. It is its argument's,
+    /// else the null value.
     pub(crate) inputs: Vec<Expr>,
     /// Each output parameter's ordinal position, from 0, and the target
     /// its value is assigned to.
     pub(crate) targets: Vec<(usize, ParameterSpecification)>,
-    /// [ISO/IEC 9075-2:2023 §20.7 GR7a] Each output parameter's ordinal
-    /// position, from 0, whose argument is a `?`, and that `?`'s place
+    /// [ISO/IEC 9075-2:2023 §20.7 GR7a] The ordinal position, from 0, of
+    /// each output parameter whose argument is a `?`, and that `?`'s place
     /// among the statement's.
     pub(crate) dynamic: Vec<(usize, usize)>,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e ii, iii] Each `?` an argument simply
@@ -144,7 +148,7 @@ enum Target {
     /// A `<target specification>` other than a `?`.
     Spec(ParameterSpecification),
     /// [ISO/IEC 9075-2:2023 §6.4, §20.7 GR7a] A `<dynamic parameter
-    /// specification>` of a prepared CALL: its place among the
+    /// specification>` of a prepared CALL, by its place among the
     /// statement's.
     Dynamic(usize),
 }
@@ -166,8 +170,8 @@ struct Outputs {
 }
 
 impl Outputs {
-    /// The output parameter `p`, the `k`-th, from 0, assigned to `t` in
-    /// `cx`, a `?` typed as `p` is [§20.7 SR5a].
+    /// The output parameter `p`, the `k`-th from 0, assigned to `t` in
+    /// `cx`. A `?` is typed as `p` is [§20.7 SR5a].
     fn push(&mut self, cx: Context<'_>, (k, p): (usize, &SqlParameter), t: Target) -> Result<()> {
         match t {
             Target::Spec(spec) => self.targets.push((k, spec)),
@@ -181,8 +185,8 @@ impl Outputs {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR9h iii] The `<target specification>` the
-/// argument `v` is, in `cx`: a host parameter, an SQL parameter of the
-/// procedure whose body it is in, a column of a BEFORE trigger's new
+/// argument `v` is, in `cx`. It may be a host parameter, an SQL parameter
+/// of the procedure whose body it is in, a column of a BEFORE trigger's new
 /// transition variable, or an element of the array either of the last two
 /// holds [§6.4]. None if it is none of them.
 fn target_of(cx: Context<'_>, v: &ValueExpression) -> Option<ParameterSpecification> {
@@ -216,9 +220,9 @@ fn target_of(cx: Context<'_>, v: &ValueExpression) -> Option<ParameterSpecificat
 }
 
 /// [ISO/IEC 9075-2:2023 §6.4] The `<simple value specification>` `v`, the
-/// position of an element of a target array, in `cx`: a `<literal>`, its
-/// sign written against its digits, or an `<SQL parameter reference>` of
-/// the procedure whose body it is in. None if it is neither.
+/// position of an element of a target array, in `cx`. It may be a
+/// `<literal>`, its sign written against its digits, or an `<SQL parameter
+/// reference>` of the procedure whose body it is in. None if it is neither.
 fn position_of(cx: Context<'_>, v: &ValueExpression) -> Option<ElementPosition> {
     if let ValueExpression::Value(ValueSpecification::Literal(l)) = v {
         return Some(ElementPosition::Literal(l.clone()));
@@ -246,16 +250,16 @@ fn no_target<T>(desc: &SqlRoutineDesc, (k, both): (usize, bool), a: &SqlArgument
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.18 SR9h iv, v, §9.2 SR2] The value expression
-/// `v` of the input parameter `p`, bound in `cx`: its type one the
-/// parameter's may take by store assignment, a `?` of the parameter's.
+/// [ISO/IEC 9075-2:2023 §9.18 SR9h iv, v, §9.2 SR3] The value expression
+/// `v` of the input parameter `p`, bound in `cx`. Its type must be one the
+/// parameter's takes by store assignment. A `?` takes the parameter's type.
 fn input(cx: Context<'_>, p: &SqlParameter, v: &ValueExpression) -> Result<Expr> {
     let (bound, t) = bind_argument(cx, v, &p.data_type)?;
     if let Some(assigned) = crate::binder::assigned_argument(cx, (bound, &t), &p.data_type)? {
         return Ok(assigned);
     }
     Err(rule(format!(
-        "[ISO/IEC 9075-2:2023 §9.18 SR9h v, §9.2 SR2] a {t} argument cannot be stored in parameter {} ({})",
+        "[ISO/IEC 9075-2:2023 §9.18 SR9h v, §9.2 SR3] a {t} argument cannot be stored in parameter {} ({})",
         p.name, p.data_type
     )))
 }
@@ -265,9 +269,9 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if no procedure of the name takes its arguments, or an
-    /// argument is not as its parameter's mode allows; -104 without
-    /// EXECUTE on it; an argument's, bound.
+    /// SQLCODE -103 if no procedure of the name takes its arguments, or if
+    /// an argument is not as its parameter's mode allows. -104 without
+    /// EXECUTE on it. An argument's, bound.
     pub(crate) fn bind_call(cx: Context<'_>, call: &CallStatement) -> Result<BoundCall> {
         all_or_none(&call.names)?;
         let desc = resolve_procedure(cx, &call.name, &call.names)?;
@@ -276,7 +280,7 @@ impl State {
         let mut outputs = Outputs::default();
         let (mut inputs, mut questions) = (Vec::new(), Vec::new());
         for (k, (p, place)) in desc.parameters.iter().zip(places).enumerate() {
-            // [§9.18 SR9h i 1 B, 2 B] DEFAULT, of a parameter of no argument.
+            // [§9.18 SR9h i 1 B, 2 B] A parameter of no argument takes DEFAULT.
             let Some(j) = place else {
                 inputs.push(default_input(cx, &desc, p)?);
                 continue;
@@ -288,18 +292,20 @@ impl State {
         let Outputs { targets, dynamic } = outputs;
         let columns: Vec<OutColumn> = targets.iter().filter_map(|(k, _)| desc.parameters.get(*k)).map(out_column).collect();
         let specs: Vec<ParameterSpecification> = targets.iter().map(|(_, t)| t.clone()).collect();
-        // [SR9h iii 4, 5] Each output parameter's type assignable to its target.
+        // [SR9h iii 4, 5] Each output parameter's type must be assignable to
+        // its target.
         check_targets(&columns, &specs, cx.params, "§9.18 SR9h iii", "§9.18 SR9h iii 4")?;
         let scope = Arc::new(RoutineScope::of(&desc, routine_path(&*cx.db.catalog, &desc)));
-        // An output parameter's target that is no `?` is assigned as any CALL assigns it.
+        // An output parameter's target that is no `?` is assigned as any
+        // CALL assigns it, so such a CALL is never given its values straight.
         let each = || inputs.iter().zip(&desc.parameters).map(|(input, p)| Given::of(input, &p.data_type)).collect();
         let given = if targets.is_empty() { each() } else { None };
         Ok(BoundCall { desc, inputs, targets, dynamic, questions, scope, given })
     }
 
     /// Whether `call`, its names in schema `schema`, invokes a procedure
-    /// that possibly modifies SQL-data: one of the name that takes its
-    /// arguments [§9.18 SR9b, SR9d].
+    /// that possibly modifies SQL-data. That is one of the name that takes
+    /// its arguments [§9.18 SR9b, SR9d].
     pub(in crate::db) fn call_modifies(&self, call: &CallStatement, schema: &str) -> bool {
         let name = qualify(&call.name, schema);
         let invoked = |r: &&SqlRoutineDesc| r.kind == RoutineKind::Procedure && takes(r, &call.names);
@@ -309,10 +315,9 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.18 SR9h iii, iv] The value the `k`-th
-/// parameter `p` of `desc`, from 0, is given by its argument `given`, bound in
-/// `cx`, as its mode allows; the target of an output one kept in
-/// `outputs`.
+/// [ISO/IEC 9075-2:2023 §9.18 SR9h iii, iv] The value the `k`-th parameter
+/// `p` of `desc`, from 0, is given by its argument `given`, bound in `cx`
+/// as its mode allows. The target of an output one is kept in `outputs`.
 fn argument(
     cx: Context<'_>,
     (desc, k, p): (&SqlRoutineDesc, usize, &SqlParameter),
@@ -325,7 +330,7 @@ fn argument(
     };
     match (p.mode, given, target) {
         (ParameterMode::In, SqlArgument::Value(v), _) => input(cx, p, v),
-        // [§9.18 GR3b ii] Its default value, its value out assigned to no
+        // [§9.18 GR3b ii] Its default value. Its value out is assigned to no
         // target [SR9h iii 2].
         (ParameterMode::In | ParameterMode::InOut, SqlArgument::Default(_), _) => default_input(cx, desc, p),
         (ParameterMode::In, SqlArgument::Null(_), _) => Ok(Expr::Const(Value::Null)),
@@ -355,8 +360,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// As `bind_call`; an argument's, or its store assignment's [GR4c i];
-    /// SQLCODE -900 past `MAX_NESTING` contexts; the body's; an output
+    /// As `bind_call`. An argument's, or its store assignment's [GR4c i].
+    /// SQLCODE -900 past `MAX_NESTING` contexts. The body's. An output
     /// parameter's, assigned to its target [GR10b].
     pub(in crate::db) fn call_statement(
         &self,
@@ -365,10 +370,10 @@ impl Session {
         params: &mut Params,
         keeping: Option<&Keeping<'_>>,
     ) -> Result<Completion> {
-        // [DESIGN] RULES.md D940: a prepared CALL found kept runs straight.
+        // [DESIGN] RULES.md D940. A prepared CALL found kept runs straight.
         // Its binding is of a procedure of an SQL routine body, kept with
-        // the functions registered as they are now, so none written in
-        // Rust is of its name.
+        // the functions registered as they are now, so no procedure written
+        // in Rust has its name.
         let found = keeping.map(Keeping::plan).transpose()?.flatten();
         let found = if let Some(KeptPlan::Call(bound)) = found { Some(bound) } else { None };
         if let Some(bound) = &found
@@ -390,26 +395,26 @@ impl Session {
         Ok(done)
     }
 
-    /// `call_statement`, of the CALL `bound` binds, its arguments' slots
-    /// filled if `kept`: the arguments evaluated as a row of values, and
-    /// the body run over a frame of its own.
+    /// `call_statement` of the CALL `bound` binds, its arguments' slots
+    /// filled if `kept`. The arguments are evaluated as a row of values, and
+    /// the body runs over a frame of its own.
     fn call_general(&self, cx: StatementContext<'_>, bound: &BoundCall, params: &mut Params, kept: bool) -> Result<Completion> {
         let values = call_values((self, cx), bound, kept.then(|| params.dynamic_values()))?;
         let desc = &bound.desc;
         let mut inner = Params::of_routine(values, Arc::clone(&bound.scope));
-        // Its text read once while it stays the same (RULES.md D406).
-        let routine = self.kept_routine(desc)?;
+        // Its text is read once while it stays the same (RULES.md D406).
+        let routine = self.kept_routine(cx.st, desc)?;
         let body = routine.body()?;
         let owner = owner_of(&*cx.st.catalog, &desc.name.auth).to_owned();
         {
-            // [§9.18 GR7, §11.60 GR3k] at a savepoint level of its own if
-            // NEW SAVEPOINT LEVEL, else at the caller's.
+            // [§9.18 GR7, §11.60 GR3k] It runs at a savepoint level of its
+            // own if NEW SAVEPOINT LEVEL, else at the caller's.
             let level = routine.new_savepoint_level().then_some(Level::Procedure);
             let _pushed = self.push(&desc.name, (owner, desc.schema.clone()), level)?;
             self.run_body(cx, body, &mut inner, &routine)?;
         }
         let out = inner.dynamic_values();
-        // [ISO/IEC 9075-2:2023 §20.7 GR7a] a `?`'s value its output's.
+        // [ISO/IEC 9075-2:2023 §20.7 GR7a] A `?` takes its output's value.
         for (k, index) in &bound.dynamic {
             params.set_dynamic(*index, out.get(*k).cloned().unwrap_or(Value::Null))?;
         }
@@ -426,10 +431,10 @@ impl Session {
 }
 
 impl Session {
-    /// `call`, which its statement keeps no binding of, bound with
-    /// `params`; of a prepared statement, kept, bound with its `?`s slots
-    /// unless the binding holds a value (RULES.md D793), and then whether
-    /// its arguments' slots are to be filled.
+    /// `call`, of which its statement keeps no binding, bound with
+    /// `params`. A prepared statement binds it with its `?`s as slots and
+    /// keeps it, unless the binding holds a value (RULES.md D793). Also
+    /// gives whether its arguments' slots are to be filled.
     ///
     /// # Errors
     ///
@@ -450,12 +455,12 @@ impl Session {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 GR3, GR4] The values of `bound`'s
-/// parameters: each argument's, evaluated as a row of no table is, so its
+/// parameters. Each argument is evaluated as a row of no table is, so its
 /// subqueries run, and assigned to its parameter's type.
 ///
 /// # Errors
 ///
-/// An argument's; its store assignment's, of the parameter [§23.1 GR4q].
+/// An argument's. Its store assignment's, of the parameter [§23.1 GR4q].
 fn call_values((session, cx): (&Session, StatementContext<'_>), bound: &BoundCall, slots: Option<&[Value]>) -> Result<Row> {
     let desc = &bound.desc;
     let types = desc.parameter_types();
@@ -464,8 +469,8 @@ fn call_values((session, cx): (&Session, StatementContext<'_>), bound: &BoundCal
         Some(values) => filled(logical, values)?,
         None => logical,
     };
-    // [ISO/IEC 9075-4:2006 draft §11.2] an argument that invokes a function
-    // that possibly modifies SQL-data evaluated by the session.
+    // [ISO/IEC 9075-4:2006 draft §11.2] An argument that invokes a function
+    // that possibly modifies SQL-data is evaluated by the session.
     let row = if let Some(found) = hosted_rows(&logical, &Hosted::new(Some(session), cx)) {
         found?.into_iter().next().unwrap_or_default()
     } else {

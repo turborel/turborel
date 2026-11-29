@@ -1,4 +1,4 @@
-// Unit tests: values issued as §9.35 says, and reservations (RULES.md
+// Unit tests of values issued as §9.35 says, and of reservations (RULES.md
 // R-TEST-1, R-TEST-2).
 
 use std::cell::RefCell;
@@ -55,9 +55,9 @@ fn a_base_before_the_cycle_9_35() {
     assert_eq!(first_in_cycle(i128::MAX, &seq((1, i128::MAX), 1, 1, false)), Some(i128::MAX));
 }
 
-/// Verifies: [DESIGN] RULES.md D62, the reservations of a counter: the first
+/// Verifies: [DESIGN] RULES.md D62, the reservations of a counter. The first
 /// draw logs where to go on, `FIRST_RESERVED` values on, before issuing a
-/// value; the next draws of the block log nothing; the next block is twice
+/// value. The next draws of the block log nothing; the next block is twice
 /// as long, up to `MOST_RESERVED`.
 #[test]
 fn reservations_double_to_a_limit() {
@@ -85,7 +85,7 @@ fn reservations_double_to_a_limit() {
     assert_eq!(logged.borrow().last().copied(), Some(drawn + 1024));
 }
 
-/// Verifies: [DESIGN] RULES.md D62: a reservation's log failing issues no
+/// Verifies: [DESIGN] RULES.md D62. A reservation's log failing issues no
 /// value, its error given; the next draw reserves again, and issues the
 /// value the failed one would have.
 #[test]
@@ -98,8 +98,8 @@ fn a_failed_reservation_issues_nothing() {
     assert_eq!(counters.next(&s, Some(&ok)).unwrap(), 1);
 }
 
-/// Verifies: [DESIGN] RULES.md D62, a reservation logged near a cycle's end:
-/// where to go on is after the last value issued, so the generator is
+/// Verifies: [DESIGN] RULES.md D62, a reservation logged near a cycle's end.
+/// Where to go on is after the last value issued, so the generator is
 /// exhausted once recovered from it; of CYCLE, past the new cycle's start.
 #[test]
 fn a_reservation_reaches_no_further_than_its_values() {
@@ -110,7 +110,7 @@ fn a_reservation_reaches_no_further_than_its_values() {
     assert_eq!(reach(1, &cycling, 4), 3, "1, 3, 5, then 1 again");
 }
 
-/// Verifies: [DESIGN] RULES.md D62: settling every counter for a checkpoint
+/// Verifies: [DESIGN] RULES.md D62. Settling every counter for a checkpoint
 /// gives each base, by key, and the last epoch; it drops what each
 /// reserved, so the next draw logs anew, a first block again.
 #[test]
@@ -132,7 +132,7 @@ fn a_settled_counter_reserves_anew() {
     assert_eq!(logged.borrow().last(), Some(&(41 + 32)));
 }
 
-/// Verifies: [DESIGN] RULES.md D62, the turn of a counter: a block whose
+/// Verifies: [DESIGN] RULES.md D62, the turn of a counter. A block whose
 /// record is being logged as the counter is settled, or set by a record
 /// replayed, is not taken, as the record may be before the checkpoint's
 /// start; the draw reserves again, logging a second record.
@@ -164,7 +164,7 @@ fn a_block_reserved_across_a_settling_is_not_taken() {
     assert_eq!(logged.borrow().clone(), [33, 33, 33 + 64, 500 + 64]);
 }
 
-/// Verifies: [DESIGN] RULES.md D62: a counter replayed is at the base its
+/// Verifies: [DESIGN] RULES.md D62. A counter replayed is at the base its
 /// record holds, made if it was not, and moves the epochs past its own;
 /// epochs given after are later; pruning keeps only the counters kept.
 #[test]

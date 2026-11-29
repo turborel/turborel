@@ -1,6 +1,6 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18] ST_CreateTopoGeo: a
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18] ST_CreateTopoGeo, a
 //! topology made from a collection of geometry values. The collection's
-//! points, curves and the rings of its surfaces are noded: every curve is
+//! points, curves and the rings of its surfaces are noded. Every curve is
 //! split where it crosses or touches another or passes through a point
 //! [Description 2i v 1]. Each point, each end of a curve and each place
 //! where other than two pieces meet becomes a node; the pieces between
@@ -63,7 +63,7 @@ fn empty(topo: &Topology) -> Result<()> {
     Ok(())
 }
 
-/// [§11.3.18] ST_CreateTopoGeo: `topo`, which has only its universal
+/// [§11.3.18] ST_CreateTopoGeo, `topo`, which has only its universal
 /// face, made the topology of `collection`.
 ///
 /// # Errors

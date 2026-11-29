@@ -1,4 +1,4 @@
-//! The database shared between threads (RULES.md D27): handles that cross
+//! The database shared between threads (RULES.md D27). Handles that cross
 //! threads, sessions running at once, and statements that keep the
 //! definitions they started with while other threads change them.
 
@@ -30,11 +30,11 @@ fn tables_per_thread() -> Database {
     db
 }
 
-/// Verifies: [DESIGN] RULES.md D27: a `Database` may be shared between
+/// Verifies: [DESIGN] RULES.md D27. A `Database` may be shared between
 /// threads, and a `Session` moved to another thread.
 ///
 /// The compiler proves both within its default recursion limit, as a
-/// program using the library has it. Regression: a program's statements
+/// program using the library has it. A regression test. A program's statements
 /// held as parsed, and the buffer pool's job asker holding the database,
 /// together lengthened the proof past that limit, so this did not
 /// compile.
@@ -92,7 +92,7 @@ fn sessions_read_at_once_on_separate_threads() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D27: a statement or open cursor keeps the
+/// Verifies: [DESIGN] RULES.md D27. A statement or open cursor keeps the
 /// definitions it started with; a change made meanwhile on another thread
 /// is seen by the statements that start after it.
 #[test]
@@ -126,7 +126,7 @@ impl turborel::functions::ScalarFunction for Named {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D27: changes of definitions made at once on
+/// Verifies: [DESIGN] RULES.md D27. Changes of definitions made at once on
 /// several threads take turns, so none is lost.
 #[test]
 fn changes_take_turns() {
@@ -155,7 +155,7 @@ fn changes_take_turns() {
     }
 }
 
-/// Verifies: [X3.135-1986 §4.16]; [DESIGN] `LockWait::Wait`: a reader waits
+/// Verifies: [X3.135-1986 §4.16]; [DESIGN] `LockWait::Wait`. A reader waits
 /// for a writer's lock until the writer commits, then sees its row.
 #[test]
 fn a_reader_waits_for_a_writer_to_commit() {
@@ -174,7 +174,7 @@ fn a_reader_waits_for_a_writer_to_commit() {
     assert_eq!(reader.join().unwrap(), 4, "the reader saw the committed row");
 }
 
-/// Verifies: [DESIGN] `LockWait::Wait`: two transactions that each wait for a
+/// Verifies: [DESIGN] `LockWait::Wait`. Two transactions that each wait for a
 /// lock the other holds are a deadlock; exactly one of them is refused with
 /// SQLCODE -911 at once, and once it rolls back the other completes.
 #[test]
@@ -209,7 +209,7 @@ fn a_deadlock_is_refused() {
 /// Verifies: [EXTENSION] `create_index` under `LockWait::Wait` waits for an
 /// open writer of a table whose engine leaves concurrency to the
 /// coordinator, then builds the index under its exclusive lock. (On a
-/// table that keeps versions the build does not wait: a writer it finds
+/// table that keeps versions the build does not wait, as a writer it finds
 /// open cannot commit, `db/indexes.rs`.)
 #[test]
 fn create_index_waits_for_an_open_writer() {
@@ -224,7 +224,7 @@ fn create_index_waits_for_an_open_writer() {
     assert_eq!(rows(&db.session("APP"), "SELECT ID FROM T WHERE ID = 9"), Ok(vec!["9".into()]));
 }
 
-/// Verifies: [DESIGN] `LockMode::Update`: an updatable cursor holds its
+/// Verifies: [DESIGN] `LockMode::Update`. An updatable cursor holds its
 /// table's update lock, which readers share and another read that intends to
 /// write does not; writing through the cursor waits for the readers to end.
 #[test]
@@ -248,9 +248,9 @@ fn reads_that_intend_to_write_take_turns() {
     assert_eq!(rows(&reader, "SELECT NAME FROM T WHERE ID = 1"), Ok(vec!["NEW   ".into()]));
 }
 
-/// Verifies: [DESIGN] `LockMode::Update` under `LockWait::Wait`: searched
+/// Verifies: [DESIGN] `LockMode::Update` under `LockWait::Wait`. Searched
 /// UPDATEs of the same rows, each reading the table before writing it, on
-/// threads at once, take turns rather than deadlock: every one completes.
+/// threads at once, take turns rather than deadlock, and every one completes.
 #[test]
 fn concurrent_updates_do_not_deadlock() {
     let db = crate::common::locking_setup();

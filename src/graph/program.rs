@@ -1,12 +1,12 @@
 //! \[DESIGN\] A path pattern as the binder hands it to path search
-//! [GS §6, §7, §14 steps 3-5]: element tests with label expressions and
-//! prefilters, concatenation, path pattern union and multiset
-//! alternation, quantifiers, parenthesized path patterns with their
-//! restrictors and prefilters, and at its head a selector and a
+//! [GS §6, §7, §14 steps 3-5]. It is made of element tests with label
+//! expressions and prefilters, concatenation, path pattern union and
+//! multiset alternation, quantifiers, and parenthesized path patterns with
+//! their restrictors and prefilters. At its head are a selector and a
 //! restrictor, with a postfilter applied after the selector [GS §6.8
 //! R6.4]. `nfa.rs` compiles it to an automaton.
 //!
-//! A prefilter is a hook of the binder's: it is given the element tested
+//! A prefilter is a hook of the binder's. It is given the element tested
 //! and the bindings of the variables it declared it reads, singletons and
 //! groups [P1 §4.4] and, for the cross-iteration extension, PREV [GS §11.1].
 
@@ -35,7 +35,7 @@ pub enum VarKind {
 }
 
 /// A named element variable of a pattern. Anonymous element patterns
-/// have none [P1 §6.2]: their elements are bound to no variable, which is
+/// have none [P1 §6.2]. Their elements are bound to no variable, which is
 /// what reduction makes of their fresh names [P1 §6.5].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variable {
@@ -50,7 +50,7 @@ pub struct Variable {
 pub enum LabelExpr {
     /// A label.
     Label(LabelId),
-    /// `%`: any label at all.
+    /// `%`, any label at all.
     Wildcard,
     /// `!`.
     Not(Box<LabelExpr>),
@@ -85,7 +85,7 @@ impl fmt::Display for LabelExpr {
     }
 }
 
-/// \[DESIGN\] A prefilter's test, bound by the binder: true keeps the
+/// \[DESIGN\] A prefilter's test, bound by the binder. True keeps the
 /// element or the iteration. It may be called from several threads.
 pub type Predicate = Arc<dyn Fn(&Bound<'_>) -> Result<bool> + Send + Sync>;
 
@@ -95,7 +95,7 @@ pub type Postfilter = Arc<dyn Fn(&PathBinding) -> Result<bool> + Send + Sync>;
 /// \[DESIGN\] The cost of an edge, a COST expression [GS §7.2].
 pub type CostFn = Arc<dyn Fn(ElementId) -> Result<f64> + Send + Sync>;
 
-/// \[GS §6.8\] A prefilter: what it reads and its test.
+/// \[GS §6.8\] A prefilter, what it reads and its test.
 #[derive(Clone)]
 pub struct Filter {
     /// The variables it reads, beside the element it tests.
@@ -147,15 +147,15 @@ pub struct Group {
 /// \[GS §6\] A path pattern expression.
 #[derive(Clone, Debug)]
 pub enum Pattern {
-    /// A node pattern: a test of the vertex the path is at.
+    /// A node pattern, a test of the vertex the path is at.
     Vertex(ElementTest),
-    /// An edge pattern: an edge followed in one of the ways allowed.
+    /// An edge pattern, an edge followed in one of the ways allowed.
     Edge(ElementTest, Orientation),
     /// Its patterns one after another.
     Concat(Vec<Pattern>),
-    /// `|`: path pattern union, of set semantics [GS §6.7].
+    /// `|`, path pattern union, of set semantics [GS §6.7].
     Union(Vec<Pattern>),
-    /// `|+|`: multiset alternation, keeping duplicates [GS §6.7].
+    /// `|+|`, multiset alternation, keeping duplicates [GS §6.7].
     Alternation(Vec<Pattern>),
     /// A quantified pattern [GS §6.5].
     Quantified(Box<Quantified>),
@@ -190,7 +190,7 @@ impl fmt::Display for Restrictor {
 /// \[GS §7.2\] A selector [P1 Fig. 8], with the CHEAPEST extensions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Selector {
-    /// None: every match.
+    /// No selector, so every match.
     All,
     /// `ANY k`; `ANY` is `ANY 1`.
     Any(u64),
@@ -244,12 +244,12 @@ impl fmt::Display for Selector {
 /// \[GS §7.3\] A graph pattern's match mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum MatchMode {
-    /// `REPEATABLE ELEMENTS`: homomorphism.
+    /// `REPEATABLE ELEMENTS`, homomorphism.
     #[default]
     RepeatableElements,
-    /// `DIFFERENT EDGES`: no edge bound twice.
+    /// `DIFFERENT EDGES`, no edge bound twice.
     DifferentEdges,
-    /// `DIFFERENT VERTICES`: no vertex bound twice, an extension.
+    /// `DIFFERENT VERTICES`, no vertex bound twice, an extension.
     DifferentVertices,
 }
 

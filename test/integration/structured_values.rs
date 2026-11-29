@@ -1,5 +1,5 @@
 //! Values of structured types [ISO/IEC 9075-2:2023 §4.8, §6.17 to
-//! §6.24, §8.19, §9.18, §14.15 SR7]: NEW and the constructor, observers
+//! §6.24, §8.19, §9.18, §14.15 SR7]. NEW and the constructor, observers
 //! and mutators, methods of each kind and their dispatch by most specific
 //! type, a static method, IS OF and TREAT, a CAST to a supertype, SET
 //! clauses of attributes, references with DEREF and ->, TREAT of a
@@ -8,16 +8,17 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-use crate::common::rows;
+use crate::common::refusing::refused_citing as refused;
+use crate::common::{committed_each, query};
 
-/// Schema A: PT of X and Y DEFAULT 7, with NORM, the static ORIGIN and a
+/// Schema A holds PT of X and Y DEFAULT 7, with NORM, the static ORIGIN and a
 /// constructor of one integer; PT3 under it of Z, overriding NORM; table
 /// T of a default PT, PT(4), a null and a PT3.
 fn points() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PT AS (X INTEGER, Y INTEGER DEFAULT 7) NOT FINAL METHOD NORM () RETURNS INTEGER CONTAINS SQL, \
@@ -32,31 +33,6 @@ fn points() -> (Database, Session) {
         ],
     );
     (db, a)
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
-}
-
-/// Asserts `sql` in `s`, read by a cursor if a query, is refused with
-/// SQLCODE class `code`, SQLSTATE `state` and a message citing `cited`;
-/// rolls back.
-fn refused(s: &Session, sql: &str, (code, state, cited): (Code, &str, &str)) {
-    let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
-    let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
-    let msg = e.to_string();
-    assert_eq!((e.code, e.sqlstate().as_str()), (code, state), "{sql}: {msg}");
-    assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.17 GR, §6.20, §9.18 GR8] NEW of no
@@ -106,7 +82,7 @@ fn type_predicates_and_treatment_8_19() {
 #[test]
 fn attributes_are_set_by_set_clauses_14_15() {
     let (_db, a) = points();
-    ok(
+    committed_each(
         &a,
         &[
             "UPDATE T SET P.X = 10, P.Y = P.X WHERE K = 1",
@@ -119,7 +95,7 @@ fn attributes_are_set_by_set_clauses_14_15() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.22 to §6.24, §8.2 GR] A reference
-/// scoped to a typed table reaches its row: `->` reads an attribute,
+/// scoped to a typed table reaches its row. `->` reads an attribute,
 /// DEREF gives the row as an instance of its most specific type, `->` a
 /// method invokes it; references compare for equality; of a row that is
 /// gone, the value is null.
@@ -128,7 +104,7 @@ fn references_reach_their_rows_6_22() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED METHOD HELLO () RETURNS CHARACTER VARYING(30) CONTAINS SQL",
@@ -147,18 +123,18 @@ fn references_reach_their_rows_6_22() {
     assert_eq!(query(&a, "SELECT DEREF(OWNER) FROM PETS ORDER BY N"), ["A.PERSON('ANN')", "A.EMP('CAT', 5)"]);
     assert_eq!(query(&a, "SELECT OWNER->HELLO() FROM PETS ORDER BY N"), ["HI ANN", "HI CAT"]);
     assert_eq!(query(&a, "SELECT P.NAME FROM PEOPLE P, PETS WHERE P.ID = OWNER AND N = 2"), ["CAT"]);
-    ok(&a, &["DELETE FROM PEOPLE WHERE NAME = 'ANN'"]);
+    committed_each(&a, &["DELETE FROM PEOPLE WHERE NAME = 'ANN'"]);
     assert_eq!(query(&a, "SELECT OWNER->NAME IS NULL FROM PETS ORDER BY N"), ["TRUE", "FALSE"]);
 }
 
-/// Schema A: PERSON, EMP under it and BOSS under EMP, a table of each in
+/// Schema A holds PERSON, EMP under it and BOSS under EMP, a table of each in
 /// one family, holding ANN, CAT and BIG; LOOSE of references with no
 /// scope to each, numbered 1 to 3.
 fn bosses() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",
@@ -201,7 +177,7 @@ fn references_are_treated_as_subtypes_6_17() {
     assert_eq!(treated("REF(BOSS)", 2), Err("0D000".to_owned()));
     assert_eq!(query(&a, "SELECT TREAT(CAST(NULL AS REF(PERSON)) AS REF(BOSS)) IS NULL FROM LOOSE WHERE N = 1"), ["TRUE"]);
     assert_eq!(query(&a, "SELECT TREAT(OWNER AS REF(EMP) SCOPE STAFF)->PAY FROM LOOSE WHERE N = 2"), ["5"]);
-    ok(&a, &["DELETE FROM PEOPLE WHERE NAME = 'CAT'"]);
+    committed_each(&a, &["DELETE FROM PEOPLE WHERE NAME = 'CAT'"]);
     assert_eq!(treated("REF(PERSON)", 2), not_null.clone());
     assert_eq!(treated("REF(EMP)", 2), Err("0D000".to_owned()));
     let syntax = |cited| (Code::SyntaxRule, "42000", cited);
@@ -218,7 +194,7 @@ fn a_type_named_by_a_reference_type_is_dropped_11_59() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE PERSON AS (NAME CHARACTER VARYING(20)) NOT FINAL REF IS SYSTEM GENERATED",
@@ -228,9 +204,9 @@ fn a_type_named_by_a_reference_type_is_dropped_11_59() {
     );
     let syntax = |cited| (Code::SyntaxRule, "42000", cited);
     refused(&a, "DROP TYPE PERSON RESTRICT", syntax("§11.59 SR4a"));
-    ok(&a, &["ALTER TABLE PETS DROP COLUMN OWNER RESTRICT"]);
+    committed_each(&a, &["ALTER TABLE PETS DROP COLUMN OWNER RESTRICT"]);
     refused(&a, "DROP TYPE PERSON RESTRICT", syntax("§11.59 SR4g"));
-    ok(&a, &["ALTER TABLE PETS ADD COLUMN OWNER REF(PERSON)", "DROP TYPE PERSON CASCADE"]);
+    committed_each(&a, &["ALTER TABLE PETS ADD COLUMN OWNER REF(PERSON)", "DROP TYPE PERSON CASCADE"]);
     assert_eq!(query(&a, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'PETS'"), ["1"]);
     assert_eq!(query(&a, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_SCHEMA = 'A'"), ["0"]);
 }
@@ -242,7 +218,7 @@ fn a_type_named_by_a_reference_type_is_dropped_11_59() {
 #[test]
 fn multisets_of_references_are_unnested_and_dereferenced_4_12_3() {
     let (_db, a) = bosses();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TABLE TEAMS (T INTEGER, MEMBERS REF(PERSON) SCOPE PEOPLE MULTISET)",

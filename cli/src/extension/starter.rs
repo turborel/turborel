@@ -1,9 +1,9 @@
-//! \[EXTENSION\] `turborel extension new` (RULES.md D263): a starter
-//! project of a plug-in on the plug-in SDK, a crate of its own that
-//! builds as it is written, serves an object of each kind asked for,
-//! tests them by the SDK's harness, and packs with `turborel extension
-//! pack`. The project depends on this release's crates by version, or on
-//! a turborel source tree by path with `--sdk`.
+//! \[EXTENSION\] `turborel extension new` (RULES.md D263). It writes a
+//! starter project of a plug-in on the plug-in SDK. The project is a crate
+//! of its own that builds as it is written. It serves an object of each
+//! kind asked for, tests them by the SDK's harness, and packs with
+//! `turborel extension pack`. It depends on this release's crates by
+//! version, or on a turborel source tree by path with `--sdk`.
 
 mod host;
 mod kinds;
@@ -29,7 +29,7 @@ const LICENSE_FILE: &str = "LICENSE";
 /// The directory of the SDK's crate in a turborel source tree.
 const SDK_CRATE: &str = "plugin";
 
-/// A project being written: its name, its crate's, and its objects.
+/// A project being written, its name, its crate's, and its objects.
 struct Starting<'a> {
     /// The package's NAME.
     name: String,
@@ -98,8 +98,8 @@ fn starting<'a>(typed: &str, words: &[String]) -> Result<Starting<'a>, String> {
     Ok(Starting { name: typed.to_ascii_uppercase(), krate: typed.to_ascii_lowercase(), kinds })
 }
 
-/// The project's dependencies on turborel and its SDK: by path into the
-/// source tree of `--sdk`, else by this release's version.
+/// The project's dependencies on turborel and its SDK. They are by path
+/// into the source tree of `--sdk`, else by this release's version.
 fn dependencies(inv: &Invocation) -> Result<String, String> {
     let Some(sdk) = &inv.sdk else {
         let v = turborel::VERSION;

@@ -1,14 +1,13 @@
-//! \[DESIGN\] The product of two streams [X3.135-1986 §5.20 GR2b] by
-//! batches (RULES.md D31): its right operand read first and held as vectors
-//! while it fits the work area (`held.rs`), else as the row path holds it,
-//! in a run of the spill area (`exec/join/rescan.rs`); each of the left
-//! operand's batches paired with it, its rows joined with every right row,
-//! a batch of the pairs made at a time. Held in memory, each left row is
-//! paired with the right's rows in turn, as the row path pairs them, the
-//! right's columns gathered of its vectors. In a run, the run
-//! is read once for each left batch, each right row paired with every row
-//! of the batch, where no order of the left's is asked for (`in_order`);
-//! else once for each left row.
+//! \[DESIGN\] The product of two streams [X3.135-1986 §5.20 GR2b] by batches
+//! (RULES.md D31). Its right operand is read first and held as vectors while it
+//! fits the work area (`held.rs`), else as the row path holds it, in a run of
+//! the spill area (`exec/join/rescan.rs`). Each of the left operand's batches
+//! is paired with it, its rows joined with every right row, a batch of the
+//! pairs made at a time. Held in memory, each left row is paired with the
+//! right's rows in turn, as the row path pairs them, the right's columns
+//! gathered of its vectors. In a run, the run is read once for each left batch,
+//! each right row paired with every row of the batch, where no order of the
+//! left's is asked for (`in_order`), else once for each left row.
 
 use std::sync::Arc;
 
@@ -29,9 +28,9 @@ use crate::txn::TxId;
 ///
 /// # Errors
 ///
-/// The right operand's; the spill area's.
+/// The right operand's, or the spill area's.
 pub(super) fn multiplied((left, right): (Plan, Plan), db: &Db, tx: TxId) -> Result<Batches> {
-    // The left operand made first, in a frame of little more: of a chain of
+    // The left operand made first, in a frame of little more. Of a chain of
     // products, the only one each level adds to the stack (RULES.md
     // R-CF-6).
     let (left_width, ordered) = (stream::layout(&left, db).map_or(0, |l| l.0.len()), in_order(&left));
@@ -62,7 +61,7 @@ fn product_of((left, width, ordered): (Batches, usize, bool), right: Plan, db: &
     Ok(Box::new(Product { left, right: Right::Rows(rescanned), by_batch, current: None, out, ended: false, _work: work }))
 }
 
-/// A product's right operand: held as vectors, of so many rows, or as the
+/// A product's right operand, held as vectors, of so many rows, or as the
 /// row path holds it.
 enum Right {
     Vectors(usize),
@@ -83,7 +82,7 @@ struct Product {
     _work: Work,
 }
 
-/// A left batch being paired: its rows kept, the one being paired, and
+/// A left batch being paired, its rows kept, the one being paired, and
 /// where in the right operand it is.
 struct Current {
     batch: Batch,
@@ -92,7 +91,7 @@ struct Current {
     place: Place,
 }
 
-/// Where in the right operand a left batch's pairing is: the rows held in
+/// Where in the right operand a left batch's pairing is, by the rows held in
 /// memory and the next of them, or the pass of a run.
 enum Place {
     Vectors(usize),
@@ -112,7 +111,7 @@ impl Product {
         Ok(())
     }
 
-    /// Takes up the next left batch, if it has a row kept; ends once the
+    /// Takes up the next left batch, if it has a row kept, and ends once the
     /// left is read.
     fn take(&mut self) -> Result<()> {
         let Some(kept) = self.left.next() else {
@@ -146,13 +145,13 @@ impl Product {
     }
 }
 
-/// A left batch being paired: the batch, its rows kept, and the place
+/// A left batch being paired, the batch, its rows kept, and the place
 /// among them of the one being paired.
 type Left<'c> = (&'c Batch, &'c [usize], &'c mut usize);
 
 /// Pairs the rows of a left batch, from the one being paired, with the
 /// right's `count` rows held as vectors, from the one at `next`, until a
-/// batch is made; whether all are.
+/// batch is made, and returns whether all are.
 fn vectors((batch, rows, at): Left<'_>, next: &mut usize, count: usize, out: &mut Out) -> bool {
     while !out.ready() {
         let Some(&l) = rows.get(*at) else { return true };
@@ -168,8 +167,8 @@ fn vectors((batch, rows, at): Left<'_>, next: &mut usize, count: usize, out: &mu
 }
 
 /// Pairs the rows of a left batch, from the one being paired, with the
-/// right's held `rows`, from the one at `next`, until a batch is made;
-/// whether all are.
+/// right's held `rows`, from the one at `next`, until a batch is made, and
+/// returns whether all are.
 fn held((batch, rows, at): Left<'_>, next: &mut usize, right: &[Row], out: &mut Out) -> bool {
     while !out.ready() {
         let Some(&l) = rows.get(*at) else { return true };
@@ -185,8 +184,8 @@ fn held((batch, rows, at): Left<'_>, next: &mut usize, right: &[Row], out: &mut 
 }
 
 /// Pairs the rows of a left batch with those of `pass`, of the right in a
-/// run: each right row with every row of the batch if `by_batch`; else each
-/// left row with the whole run, `right` read again for the next; until a
+/// run, each right row with every row of the batch if `by_batch`, else each
+/// left row with the whole run, `right` read again for the next, until a
 /// batch is made. Whether all are.
 fn passed((batch, rows, at): Left<'_>, (pass, right): (&mut Pass, &mut Rescanned), by_batch: bool, out: &mut Out) -> Result<bool> {
     while !out.ready() {

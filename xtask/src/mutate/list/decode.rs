@@ -1,14 +1,14 @@
-//! The mutations of the decode kernels (RULES.md R-TEST-9, D352-D353): a
-//! block's value that runs past its word given the wrong rest, ALP's
-//! header bit not written, a decimal kept that its factors do not give
-//! back, an n made an `f64` off by one ulp, the cache of opened chunks
-//! keyed by zone alone, not column too, and a chunk opened never found again;
-//! and of 16-byte fields read as integers (D1287): a field's high half
-//! not tested in the loop, one field cut to 64 bits, a constant past 64
-//! bits read as 0, the chunks' bounds not tested, the chunks before a run
-//! or of no position tested with its own, and a wide column's conjunct
-//! not the scan's; and of D1434, a zone's note of its page's frame left
-//! unwritten, or naming the frame after it.
+//! The mutations of the decode kernels (RULES.md R-TEST-9, D352-D353) cover a
+//! block's value that runs past its word given the wrong rest, ALP's header
+//! bit not written, a decimal kept that its factors do not give back, an n
+//! made an `f64` off by one ulp, the cache of opened chunks keyed by zone
+//! alone, not column too, and a chunk opened never found again; and of
+//! 16-byte fields read as integers (D1287), a field's high half not tested in
+//! the loop, one field cut to 64 bits, a constant past 64 bits read as 0, the
+//! chunks' bounds not tested, the chunks before a run or of no position
+//! tested with its own, and a wide column's conjunct not the scan's; and of
+//! D1434, a zone's note of its page's frame left unwritten, or naming the
+//! frame after it.
 
 use super::super::{Mutation, Package};
 
@@ -53,7 +53,7 @@ pub const DECODE: [Mutation; 18] = [
     Mutation {
         name: "decode-alp-header-bit",
         package: Package::Core,
-        breaks: "an ALP chunk is written without its factors' bit, so it is read by division and its f taken for a count",
+        breaks: "an ALP chunk is written without its factors' bit, so it is refused when it is read",
         file: ALP_FILE,
         original: "    out.push(factors.e | FACTORED);",
         replacement: "    out.push(factors.e);",
@@ -145,8 +145,8 @@ pub const DECODE: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a run of a wide column is judged by the bounds of the chunks it reads alone",
         file: "src/engine/columns/scan.rs",
-        original: "    let touched = |z: &Zone| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from;",
-        replacement: "    let touched = |z: &Zone| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from.min(0);",
+        original: "    let touched = |z: &Zone| touches(z, (from, to));",
+        replacement: "    let touched = |z: &Zone| touches(z, (from.min(0), to));",
         integration: &[],
         unit: &[WIDE_RUNS],
     },

@@ -1,4 +1,4 @@
-//! \[DESIGN\] RULES.md D62: the counters of sequence generators. A counter
+//! \[DESIGN\] The counters of sequence generators (RULES.md D62). A counter
 //! holds a generator's current base value, which no transaction controls
 //! [ISO/IEC 9075-2:2023 §4.29.1], so it lives apart from the definitions,
 //! shared by every snapshot. It is keyed by the generator's name and the
@@ -27,10 +27,10 @@ use crate::sync::lock;
 /// The values the first block a counter reserves holds, and the first after
 /// a checkpoint settles it.
 const FIRST_RESERVED: u64 = 32;
-/// The values a block holds at most: so many may be skipped by a crash.
+/// The values a block holds at most, so as many may be skipped by a crash.
 const MOST_RESERVED: u64 = 1024;
 
-/// A counter's key: its generator's name and epoch.
+/// A counter's key, its generator's name and epoch.
 type Key = (QualifiedName, u64);
 
 /// \[DESIGN\] The counters of a database's sequence generators.
@@ -52,8 +52,8 @@ struct Held {
 /// One generator's counter in one epoch.
 #[derive(Debug)]
 struct Counter {
-    /// The current base value: the next value issued, if it is in the
-    /// cycle. Past the cycle's end, the generator is exhausted.
+    /// The current base value, which is the next value issued if it is in
+    /// the cycle. Past the cycle's end, the generator is exhausted.
     base: i128,
     /// The values that may be issued before another block is reserved.
     left: u64,
@@ -72,7 +72,7 @@ impl Counter {
     }
 }
 
-/// A counter as a checkpoint records it: its key and its base.
+/// A counter as a checkpoint records it, with its key and its base.
 pub(crate) type Settled = (QualifiedName, u64, i128);
 
 impl Counters {
@@ -98,7 +98,7 @@ impl Counters {
         Ok(())
     }
 
-    /// The current base value of `seq`'s counter: its origin if it has
+    /// The current base value of `seq`'s counter, or its origin if it has
     /// drawn none.
     ///
     /// # Errors
@@ -149,8 +149,9 @@ impl Counters {
         }
     }
 
-    /// Settles every counter for a checkpoint: what each reserved dropped,
-    /// so its next value is logged anew. Its base, and the last epoch given.
+    /// Settles every counter for a checkpoint. What each reserved is
+    /// dropped, so its next value is logged anew. It gives each counter's
+    /// base, and the last epoch given.
     ///
     /// # Errors
     ///
@@ -166,7 +167,7 @@ impl Counters {
         Ok((held.epochs, settled))
     }
 
-    /// A counter set as a log record or an image holds it: at `base`, with
+    /// A counter set as a log record or an image holds it, at `base` with
     /// nothing reserved.
     ///
     /// # Errors
@@ -198,39 +199,34 @@ fn poisoned() -> SqlError {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.35 GR3] The value `seq` issues at current base
-/// value `base`, and the base after it: the first of `base` plus a
-/// multiple of the increment within its bounds; else, of CYCLE, the start
-/// of a new cycle, its minimum ascending or its maximum descending.
+/// value `base`, and the base after it. The value is the first of `base`
+/// plus a multiple of the increment within its bounds. Else, of CYCLE, it
+/// is the start of a new cycle, its minimum ascending or its maximum
+/// descending.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2200H, of NO CYCLE, if there is none \[GR3a\].
 fn issue(base: i128, seq: &SequenceDesc) -> Result<(i128, i128)> {
-    let value = match first_in_cycle(base, seq) {
-        Some(value) => value,
-        None if seq.cycle => {
-            if seq.ascending() {
-                seq.minimum
-            } else {
-                seq.maximum
-            }
-        }
-        None => {
-            return fail_with(
-                Code::Data,
-                SqlState::SEQUENCE_GENERATOR_LIMIT_EXCEEDED,
-                format!(
-                    "[ISO/IEC 9075-2:2023 §9.35 GR3a] sequence generator {} has issued every value of its cycle, and is of NO CYCLE",
-                    seq.name
-                ),
-            );
-        }
+    let value = if let Some(value) = first_in_cycle(base, seq) {
+        value
+    } else if seq.cycle {
+        if seq.ascending() { seq.minimum } else { seq.maximum }
+    } else {
+        return fail_with(
+            Code::Data,
+            SqlState::SEQUENCE_GENERATOR_LIMIT_EXCEEDED,
+            format!(
+                "[ISO/IEC 9075-2:2023 §9.35 GR3a] sequence generator {} has issued every value of its cycle, and is of NO CYCLE",
+                seq.name
+            ),
+        );
     };
     Ok((value, value.saturating_add(seq.increment)))
 }
 
 /// Whether `seq` has no value left in its cycle at current base value
-/// `base`: the next is a new cycle's, or none.
+/// `base`, so the next is a new cycle's, or none.
 pub(super) fn exhausted(base: i128, seq: &SequenceDesc) -> bool {
     first_in_cycle(base, seq).is_none()
 }
@@ -247,8 +243,8 @@ fn first_in_cycle(base: i128, seq: &SequenceDesc) -> Option<i128> {
 }
 
 /// Where a crash would go on from once `block` values are issued from
-/// `base`: the base after them, or after the last one issued before the
-/// cycle is exhausted.
+/// `base`. That is the base after them, or after the last one issued
+/// before the cycle is exhausted.
 fn reach(base: i128, seq: &SequenceDesc, block: u64) -> i128 {
     let mut at = base;
     for _ in 0..block {
@@ -260,7 +256,7 @@ fn reach(base: i128, seq: &SequenceDesc, block: u64) -> i128 {
     at
 }
 
-// Unit tests: values issued as §9.35 says, and reservations (RULES.md
+// Unit tests of values issued as §9.35 says, and of reservations (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

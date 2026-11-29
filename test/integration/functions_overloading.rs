@@ -1,7 +1,7 @@
-//! Overloaded scalar function plug-ins `[EXTENSION]` (RULES.md D74), several
-//! registered under one name, each declaring the types of its parameters,
-//! the one a call invokes chosen by its arguments' types, after the
-//! functions of the session's default schema.
+//! Overloaded scalar function plug-ins `[EXTENSION]` (RULES.md D74). Several
+//! are registered under one name, and each declares the types of its
+//! parameters. The types of a call's arguments choose the one it invokes,
+//! after the functions of the session's default schema.
 
 use std::sync::{Arc, Mutex};
 
@@ -101,10 +101,10 @@ fn halves() -> Database {
 
 /// Verifies: [EXTENSION] RULES.md D74 [ISO/IEC 9075-2:2023 §9.18 SR10, §9.6]
 /// two scalar functions of one name, each declaring its parameter types,
-/// both register; a call invokes the one its argument's type chooses, an
-/// exact argument the INTEGER one and an approximate the DOUBLE PRECISION
-/// one; an argument of a CHARACTER type, which neither takes, is refused
-/// with SQLCODE -103.
+/// both register. A call invokes the one its argument's type chooses. An
+/// exact argument chooses the INTEGER one, and an approximate one the
+/// DOUBLE PRECISION one. An argument of a CHARACTER type, which neither
+/// takes, is refused with SQLCODE -103.
 #[test]
 fn a_call_invokes_the_overload_its_arguments_choose() {
     let db = halves();
@@ -161,8 +161,8 @@ fn an_argument_is_stored_in_its_declared_type() {
 
 /// Verifies: [EXTENSION] RULES.md D74 [ISO/IEC 9075:1992 §17.6 GR5;
 /// ISO/IEC 9075-2:2023 §9.6] a `?` argument of the one function of its
-/// name takes that function's parameter type; of two overloads, which a
-/// `?` cannot choose between, the statement is refused as ambiguous with
+/// name takes that function's parameter type. A `?` cannot choose between
+/// two overloads, so then the statement is refused as ambiguous with
 /// SQLCODE -103.
 #[test]
 fn a_dynamic_parameter_takes_the_one_overloads_type() {
@@ -183,9 +183,10 @@ fn a_dynamic_parameter_takes_the_one_overloads_type() {
 
 /// Verifies: [EXTENSION] RULES.md D74 [ISO/IEC 9075-2:2023 §9.18 SR10b,
 /// SR10h iv] an SQL-invoked function of the default schema that takes
-/// the arguments is invoked before a registered one of its name; one that
-/// does not take them, of an approximate argument or of a DATE parameter
-/// given a number, leaves the call to the registered function that does.
+/// the arguments is invoked before a registered one of its name. One that
+/// does not take them leaves the call to the registered function that
+/// does. The cases are an approximate argument, and a DATE parameter given
+/// a number.
 #[test]
 fn a_schema_function_comes_before_a_registered_one() {
     let db = halves();
@@ -203,7 +204,7 @@ fn a_schema_function_comes_before_a_registered_one() {
 /// Verifies: [EXTENSION] RULES.md D74 [ISO/IEC 9075-2:2023 §9.18 SR6, SR10h iv]
 /// an SQL-invoked function of the default schema on which the session
 /// holds no EXECUTE is passed over for a registered function that takes
-/// the arguments; if no registered one takes them, the call is refused
+/// the arguments. If no registered one takes them, the call is refused
 /// with the schema function's SQLCODE -104.
 #[test]
 fn a_function_not_executable_leaves_the_call_to_a_registered_one() {
@@ -270,11 +271,11 @@ impl Accumulator for Counted {
 
 /// Verifies: [EXTENSION] RULES.md D74 a call of a registered aggregate's
 /// name is the aggregate's unless a function of the default schema of the
-/// name has as many parameters as it has arguments: an SQL-invoked
+/// name has as many parameters as it has arguments. An SQL-invoked
 /// function TALLY of two parameters leaves TALLY(ID) to the aggregate,
-/// and is invoked by TALLY(1, 2); one of one parameter takes the name,
-/// so TALLY(ID) of a DATE parameter is refused (SQLCODE -103), as which
-/// it is is told before its argument is bound.
+/// and is invoked by TALLY(1, 2). One of one parameter takes the name, so
+/// TALLY(ID) is refused (SQLCODE -103) when that parameter is a DATE. The
+/// function is chosen before its argument is bound.
 #[test]
 fn a_registered_aggregate_is_hidden_only_by_a_function_of_its_arity() {
     let db = setup();

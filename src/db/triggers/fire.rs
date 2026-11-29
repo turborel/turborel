@@ -1,16 +1,18 @@
-//! [ISO/IEC 9075-2:2023 §15.19, §15.20] The triggers a statement's state
-//! changes activate, executed: its BEFORE triggers as each update
-//! operation has decided its rows, before any is written [§15.8 GR2,
-//! §15.11 GR4, §15.14 GR5], each new row then as its BEFORE row triggers
-//! left it, its generated columns computed again [§15.11 GR6a, §15.14
-//! GR9]; its AFTER triggers once its referential actions are done and its
-//! immediate constraints hold [§9.17 GR17b], over every state change it
-//! made, its referential actions' too.
+//! [ISO/IEC 9075-2:2023 §15.19, §15.20] The execution of the triggers a
+//! statement's state changes activate.
 //!
-//! Triggers execute in the order they were created (Feature T218); a
-//! row-level trigger once for each transition, in the order the rows were
-//! changed (US048), a statement-level one once for its state change, of
-//! no rows too [§15.21 GR4].
+//! Its BEFORE triggers run as each update operation has decided its rows,
+//! before any is written [§15.8 GR2, §15.11 GR4, §15.14 GR5]. Each new row
+//! is then as its BEFORE row triggers left it, with its generated columns
+//! computed again [§15.11 GR6a, §15.14 GR9]. Its AFTER triggers run once
+//! its referential actions are done and its immediate constraints hold
+//! [§9.17 GR17b]. They run over every state change it made, its
+//! referential actions' too.
+//!
+//! Triggers execute in the order they were created (Feature T218). A
+//! row-level trigger runs once for each transition, in the order the rows
+//! were changed (US048). A statement-level one runs once for its state
+//! change, even of no rows [§15.21 GR4].
 //!
 //! A statement of a session in a catalog of no trigger has no state
 //! changes kept, so its writes do no more than they did.
@@ -40,8 +42,8 @@ pub(in crate::db) struct Triggered<'a> {
 }
 
 impl<'a> Triggered<'a> {
-    /// Of a statement of `session` in `st`: none if its catalog has no
-    /// trigger.
+    /// The state changes of a statement of `session` in `st`, or none if
+    /// its catalog has no trigger.
     pub(in crate::db) fn of(session: &'a Session, st: &State) -> Option<Triggered<'a>> {
         if !st.catalog.any_triggers() {
             return None;
@@ -55,16 +57,16 @@ impl<'a> Triggered<'a> {
         Some(Triggered { session, catalog: Arc::clone(&st.catalog), after, changes: StateChanges::new(st.list_space()) })
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.8 GR3, §15.11 GR5, §15.14 GR8] The
-    /// transition `change` of `table`, whose update operation gave values
-    /// to `columns`, of an UPDATE, kept if an AFTER trigger may read it;
-    /// and, of a typed table, its superrow's in each proper supertable,
-    /// of the columns it has [§15.7 GR6, §15.13 GR7, §15.10] (a trigger
-    /// reads the first columns of a row, which are its table's).
+    /// [ISO/IEC 9075-2:2023 §15.8 GR3, §15.11 GR5, §15.14 GR8] Keeps the
+    /// transition `change` of `table` if an AFTER trigger may read it. For
+    /// an UPDATE its update operation gave values to `columns`. For a typed
+    /// table it keeps its superrow's in each proper supertable too, of the
+    /// columns it has [§15.7 GR6, §15.13 GR7, §15.10]. A trigger reads the
+    /// first columns of a row, which are its table's.
     ///
     /// # Errors
     ///
-    /// Its list's, spilled.
+    /// Any error of its list as it spills.
     pub(in crate::db) fn record(&mut self, table: &QualifiedName, columns: &[usize], change: &(RowId, Row, Row)) -> Result<()> {
         let event = event_of(change);
         for of in std::iter::once(table.clone()).chain(tables_above(&*self.catalog, table)) {
@@ -78,9 +80,10 @@ impl<'a> Triggered<'a> {
 
     /// \[EXTENSION\] The transitions of a row an UPDATE moved from the
     /// partition `from`, where it was `old`, to the partition `to`, where
-    /// it is `new`, of id `id` there, giving values to `columns`: of each
-    /// table both are partitions of, an update; of each table only `from`
-    /// is or is of, a deletion, and only `to`, an insertion (RULES.md D155).
+    /// it is `new`, of id `id` there, giving values to `columns`. For each
+    /// table both are partitions of it is an update. For each table only
+    /// `from` is or is of it is a deletion, and for one only `to` is or is
+    /// of it is an insertion (RULES.md D155).
     ///
     /// # Errors
     ///
@@ -135,8 +138,8 @@ impl<'a> Triggered<'a> {
     }
 }
 
-/// The event of a transition: of no old row an insertion, of no new row a
-/// deletion.
+/// The event of a transition. One with no old row is an insertion, and one
+/// with no new row a deletion.
 fn event_of((_, old, new): &(RowId, Row, Row)) -> Event {
     match (old.is_empty(), new.is_empty()) {
         (true, false) | (true, true) => Event::Insert,
@@ -147,10 +150,10 @@ fn event_of((_, old, new): &(RowId, Row, Row)) -> Event {
 
 impl Session {
     /// [ISO/IEC 9075-2:2023 §15.21 GR4] Executes trigger `t` for the state
-    /// change of `transitions`: a row-level trigger for each, the values
-    /// of its transition variables theirs; a statement-level one once.
-    /// Its transition tables are their old and new rows. The new rows as a
-    /// BEFORE row trigger left them, in order.
+    /// change of `transitions`. A row-level trigger runs for each, with the
+    /// values of its transition variables theirs. A statement-level one
+    /// runs once. Its transition tables are their old and new rows. It
+    /// gives the new rows as a BEFORE row trigger left them, in order.
     pub(in crate::db) fn execute_trigger(
         &self,
         cx: StatementContext<'_>,
@@ -194,7 +197,7 @@ fn copied(rows: &mut HeldRows<(RowId, Row, Row)>, st: &State) -> Result<HeldRows
     Ok(copy)
 }
 
-/// `row`, its first `width` columns, those the trigger sees, or the null
+/// The first `width` columns of `row`, those the trigger sees, or the null
 /// value for each if it is empty.
 fn fitted(mut row: Row, width: usize) -> Row {
     if row.is_empty() {
@@ -205,10 +208,11 @@ fn fitted(mut row: Row, width: usize) -> Row {
 }
 
 impl Effects<'_> {
-    /// [ISO/IEC 9075-2:2023 §15.11 GR3b, GR3c, GR4] Of inserting `rows`
-    /// into `table`, in `cx`: of a table with a system-time period, each
-    /// row's start and end given it (`db/write/system_time.rs`); then its
-    /// BEFORE triggers executed. The rows as they left them.
+    /// [ISO/IEC 9075-2:2023 §15.11 GR3b, GR3c, GR4] Readies `rows` to be
+    /// inserted into `table`, in `cx`. In a table with a system-time period
+    /// each row is given its start and end (`db/write/system_time.rs`).
+    /// Then its BEFORE triggers are executed. It gives the rows as they
+    /// left them.
     ///
     /// # Errors
     ///
@@ -220,8 +224,15 @@ impl Effects<'_> {
         rows: HeldRows<Row>,
     ) -> Result<HeldRows<Row>> {
         let stamp = cx.st.stamp_of(cx.tx, table)?;
-        if self.triggered.is_none() && stamp.is_none() {
-            return Ok(rows);
+        if self.triggered.is_none() {
+            let Some(stamp) = stamp else { return Ok(rows) };
+            let mut out = HeldRows::new(cx.st.list_space());
+            for row in rows {
+                let mut row = row?;
+                stamp.put(&mut row);
+                out.push(row)?;
+            }
+            return Ok(out);
         }
         let mut changes = HeldRows::new(cx.st.list_space());
         for row in rows {
@@ -231,13 +242,6 @@ impl Effects<'_> {
             }
             changes.push((0, Row::new(), row))?;
         }
-        if self.triggered.is_none() {
-            let mut out = HeldRows::new(cx.st.list_space());
-            for change in changes {
-                out.push(change?.2)?;
-            }
-            return Ok(out);
-        }
         let mut out = HeldRows::new(cx.st.list_space());
         for change in self.before(cx, (table, Event::Insert, &[]), changes)? {
             out.push(change?.2)?;
@@ -245,9 +249,9 @@ impl Effects<'_> {
         Ok(out)
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.14 GR5] The BEFORE triggers of the changes
-    /// `changes` to `table`, whose update operation gives values to
-    /// `columns`, in `cx`, executed: the changes as they left them.
+    /// [ISO/IEC 9075-2:2023 §15.14 GR5] Executes in `cx` the BEFORE
+    /// triggers of the changes `changes` to `table`, whose update operation
+    /// gives values to `columns`. It gives the changes as they left them.
     ///
     /// # Errors
     ///
@@ -263,8 +267,8 @@ impl Effects<'_> {
         self.before(cx, (table, Event::Update, &names), changes)
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.8 GR2] The BEFORE triggers of deleting
-    /// `rows` of `table`, in `cx`, executed.
+    /// [ISO/IEC 9075-2:2023 §15.8 GR2] Executes in `cx` the BEFORE triggers
+    /// of deleting `rows` of `table`.
     ///
     /// # Errors
     ///
@@ -283,9 +287,9 @@ impl Effects<'_> {
         self.before(cx, (table, Event::Delete, &[]), changes).map(drop)
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.14 GR5] `before_update`, of the one change
-    /// of row `id` of `table` from `old` to `new`: the new row as the
-    /// triggers left it.
+    /// [ISO/IEC 9075-2:2023 §15.14 GR5] `before_update` of the one change
+    /// of row `id` of `table` from `old` to `new`. It gives the new row as
+    /// the triggers left it.
     ///
     /// # Errors
     ///
@@ -305,7 +309,7 @@ impl Effects<'_> {
         Ok(changed.get(0)?.map(|(_, _, altered)| altered).unwrap_or_default())
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.8 GR2] `before_delete`, of the one row `id`
+    /// [ISO/IEC 9075-2:2023 §15.8 GR2] `before_delete` of the one row `id`
     /// of `table`, `old`.
     ///
     /// # Errors
@@ -325,10 +329,10 @@ impl Effects<'_> {
         self.before_delete(cx, table, &mut one)
     }
 
-    /// [ISO/IEC 9075-2:2023 §15.19] The state change of `of` arisen, the
-    /// BEFORE triggers it activates executed for `changes`, its
-    /// transitions: they, as the triggers left their new rows, each one's
-    /// generated columns computed again.
+    /// [ISO/IEC 9075-2:2023 §15.19] Makes the state change of `of` arise and
+    /// executes the BEFORE triggers it activates for `changes`, its
+    /// transitions. It gives the transitions with their new rows as the
+    /// triggers left them, each one's generated columns computed again.
     fn before(
         &mut self,
         cx: StatementContext<'_>,
@@ -337,8 +341,8 @@ impl Effects<'_> {
     ) -> Result<HeldRows<(RowId, Row, Row)>> {
         let Some(t) = &mut self.triggered else { return Ok(changes) };
         let (session, catalog) = (t.session, Arc::clone(&t.catalog));
-        // [§15.7 GR6, §15.13 GR7] the state changes of the proper
-        // supertables of a typed table, of the columns each has.
+        // [§15.7 GR6, §15.13 GR7] The proper supertables of a typed table
+        // have state changes too, of the columns each has.
         let mut tables = vec![(of.0.clone(), of.2.to_vec())];
         for s in tables_above(&*catalog, of.0) {
             let has = |n: &String| catalog.table(&s).is_some_and(|d| d.column(n).is_some());
@@ -365,27 +369,24 @@ impl Effects<'_> {
     }
 }
 
-/// `changes`, each new row's first columns those `news` gives in their
-/// place, if any: those the trigger sees.
+/// `changes`, with the first columns of each new row, those the trigger
+/// sees, replaced by those `news` gives in their place, if any.
 fn altered_rows(st: &State, changes: HeldRows<(RowId, Row, Row)>, news: Vec<Option<Vec<Value>>>) -> Result<HeldRows<(RowId, Row, Row)>> {
     let mut out = HeldRows::new(st.list_space());
     for (change, new) in changes.into_iter().zip(news.into_iter().chain(std::iter::repeat(None))) {
-        let (id, old, was) = change?;
-        let row = match new {
-            Some(seen) if !was.is_empty() => {
-                let mut row = was;
-                row.splice(..seen.len().min(row.len()), seen);
-                row
-            }
-            Some(_) | None => was,
-        };
+        let (id, old, mut row) = change?;
+        if let Some(seen) = new
+            && !row.is_empty()
+        {
+            row.splice(..seen.len().min(row.len()), seen);
+        }
         out.push((id, old, row))?;
     }
     Ok(out)
 }
 
 /// [ISO/IEC 9075-2:2023 §15.11 GR6a, §15.14 GR9] `changes` to `table`,
-/// each new row's generated columns computed again.
+/// with each new row's generated columns computed again.
 fn regenerated(
     cx: StatementContext<'_>,
     table: &QualifiedName,

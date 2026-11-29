@@ -62,7 +62,7 @@ fn catalog_finds_by_id() {
     let lrms = [lrm(1, ABSOLUTE)];
     let feature = LrFeature::new(parts(7, 1), Some("F".to_owned())).unwrap();
     let elements = [LinearElement::Curve(road()), LinearElement::Feature(feature)];
-    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64 };
+    let cat = Catalog { units: &all, lrms: &lrms, elements: &elements, metres_per_unit: 1.0_f64, systems: None };
     assert_eq!(cat.lrm(1).map(|l| l.id), Some(1_i32));
     assert!(cat.lrm(2).is_none());
     assert_eq!(cat.element(7).map(LinearElement::kind), Some(LrKind::LrFeature));
@@ -79,19 +79,20 @@ fn depth_is_bounded() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.5.1 DR1, Annex
-/// A.1] ST_MaxTopologyOrNetworkName is the lesser of ST_MaxTopologyName
-/// and ST_MaxNetworkName, so a directed edge names any topology or network.
+/// A.1] ST_MaxTopologyOrNetworkName is the longer of ST_MaxTopologyName
+/// and ST_MaxNetworkName, so a directed edge names any topology or
+/// network there is.
 #[test]
 fn topology_or_network_name_fits_both() {
     let topology = crate::spatial::topology::sql::MAX_TOPOLOGY_NAME;
     let network = crate::spatial::network::sql::MAX_NETWORK_NAME;
-    let lesser = u32::try_from(topology.min(network)).unwrap();
-    assert_eq!(sql::TOPO_OR_NET_NAME_LENGTH, lesser);
+    let longer = u32::try_from(topology.max(network)).unwrap();
+    assert_eq!(sql::TOPO_OR_NET_NAME_LENGTH, longer);
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, RULES.md D34,
-/// D85] a geometry function sharing a name with a routine of §15 keeps,
-/// wrapped with them, what an index, a plan and a batch read of it: each
+/// D131] a geometry function sharing a name with a routine of §15 keeps,
+/// wrapped with them, what an index, a plan and a batch read of it. Each
 /// is the only function of its name, declaring no parameter types, so
 /// the wrapper stands for it alone.
 #[test]

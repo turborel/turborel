@@ -1,5 +1,5 @@
 //! How a session's last transaction ends as the session ends, its client
-//! gone or terminating it [ISO/IEC 9075:1992 §20.1 GR2a]: as
+//! gone or terminating it [ISO/IEC 9075:1992 §20.1 GR2a]. As
 //! SESSION.COMMIT_AT_END says, but rolled back once an unrecoverable
 //! error failed a statement of it (RULES.md D1415).
 
@@ -39,12 +39,12 @@ fn conflicted(db: &Database) -> Session {
 
 /// Verifies: [ISO/IEC 9075:1992 §20.1 GR2a] "If an unrecoverable error has
 /// occurred ... then a <rollback statement> is performed"; [DESIGN] RULES.md
-/// D1415: a transaction a conflict refused (SQLSTATE TB911) failed a
+/// D1415. A transaction a conflict refused (SQLSTATE TB911) failed a
 /// statement of is rolled back as its session ends, by `Session::end` as a
 /// server ends a session its client terminates and as the session is
 /// dropped, though SESSION.COMMIT_AT_END is ON; one a recoverable error
 /// failed a statement of (a data exception) is still committed. A
-/// regression test: the conflict's transaction was committed, its client
+/// regression test. The conflict's transaction was once committed, its client
 /// having taken it for failed.
 #[test]
 fn a_transaction_a_conflict_failed_is_rolled_back_as_its_session_ends_20_1() {

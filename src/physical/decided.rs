@@ -6,10 +6,10 @@ use super::{Built, PhysicalPlanner};
 use crate::logical::{Cond, LogicalPlan, SortKey};
 
 /// The conjunct an index scan decides of each entry, rather than its
-/// filter (`Plan::IndexScan`): a comparison of a call of the index's
-/// column with a constant, decided of an entry that is one point by the
-/// call's function from the point (`ScalarFunction::point_compared`),
-/// of any other by the call on its row.
+/// filter (`Plan::IndexScan`). It is a comparison of a call of the index's
+/// column with a constant. An entry that is one point decides it by the
+/// call's function from the point (`ScalarFunction::point_compared`), and
+/// any other by the call on its row.
 #[derive(Debug, Clone)]
 pub struct Decided {
     /// The conjunct.
@@ -19,9 +19,9 @@ pub struct Decided {
 }
 
 impl PhysicalPlanner<'_> {
-    /// `input` built for a node reading only `reads` of its rows: a
-    /// filter over a scan is told so (`TableRead::above`); any other
-    /// input is built as it is.
+    /// `input` built for a node reading only `reads` of its rows. A filter
+    /// over a scan is told so (`TableRead::above`), and any other input is
+    /// built as it is.
     pub(super) fn build_input(&self, input: &LogicalPlan, want: &[SortKey], reads: &[usize]) -> Built {
         if let LogicalPlan::Filter { cond, input: scan } = input
             && matches!(**scan, LogicalPlan::Scan { .. })

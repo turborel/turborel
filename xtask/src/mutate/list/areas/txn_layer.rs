@@ -1,12 +1,12 @@
-//! The mutations of the transaction layer (RULES.md R-TEST-9, D440 on):
-//! a commit's one store in the status table, a version committed but not
-//! stamped appended stamped, snapshots at the durable timestamp, a reply
-//! held for what it read past its snapshot, and an exclusive request
+//! The mutations of the transaction layer (RULES.md R-TEST-9, D440 on)
+//! cover a commit's one store in the status table, a version committed but
+//! not stamped appended stamped, snapshots at the durable timestamp, a
+//! reply held for what it read past its snapshot, and an exclusive request
 //! waiting for the shared holds in stripes; and index entries a version
 //! shares with its successor, kept by collection, a checkpoint and a fill;
-//! the validated kept in the order of their commits; and a served
-//! session collecting the tables it wrote itself; and an index fill going
-//! back no further than its table's last collection (D1322).
+//! the validated kept in the order of their commits; and a served session
+//! collecting the tables it wrote itself; and an index fill going back no
+//! further than its table's last collection (D1322).
 
 use super::super::{Mutation, Package};
 
@@ -83,8 +83,8 @@ pub const TXN_LAYER: [Mutation; 22] = [
         package: Package::Core,
         breaks: "an index filled over versions that kept its columns shares entries it counted twice",
         file: "src/db/recovery.rs",
-        original: "                lock.filled(&ix.name, through);",
-        replacement: "                lock.filled(&ix.name, 0);",
+        original: "            self.lock_of(&ix.table)?.filled(&ix.name, through);",
+        replacement: "            self.lock_of(&ix.table)?.filled(&ix.name, 0);",
         integration: &["kept_entries::an_index_built_over_kept_versions_counts_each"],
         unit: &[],
     },
@@ -125,8 +125,8 @@ pub const TXN_LAYER: [Mutation; 22] = [
         file: "src/db/session.rs",
         original: "            if !owed.is_empty() {",
         replacement: "            if owed.is_empty() {",
-        integration: &[],
-        unit: &["db::tests::a_served_session_collects_the_tables_it_wrote"],
+        integration: &["collection::a_session_collects_once_its_reply_is_sent"],
+        unit: &[],
     },
     Mutation {
         name: "writing-never-prepared",

@@ -1,5 +1,5 @@
-//! Unit tests: a registered XQuery module's timestamps (RULES.md
-//! R-TEST-1), which no view shows.
+//! Unit tests of a registered XQuery module's timestamps, which no view
+//! shows (RULES.md R-TEST-1).
 
 use std::sync::Arc;
 
@@ -25,11 +25,11 @@ fn stamps(db: &Database) -> Stamps {
     db.snapshot().unwrap().catalog.xquery_module(&qn).unwrap().stamps
 }
 
-/// Verifies: [EXTENSION] RULES.md D106, D37 (Feature T011): a registered
-/// XQuery module keeps CREATE XQUERY MODULE's CURRENT_TIMESTAMP as both
-/// its timestamps, and ALTER XQUERY MODULE moves the last-altered one to
-/// its own, the creation one kept [ISO/IEC 9075-2:2023 §11.60 GR5, §11.61
-/// GR4]; a standby replaying the log keeps them, its clock a day later.
+/// Verifies: [EXTENSION] RULES.md D106, D37 (Feature T011). A registered
+/// XQuery module keeps CREATE XQUERY MODULE's CURRENT_TIMESTAMP as both its
+/// timestamps. ALTER XQUERY MODULE moves the last-altered one to its own
+/// and keeps the creation one [ISO/IEC 9075-2:2023 §11.60 GR5, §11.61
+/// GR4]. A standby replaying the log keeps them, its clock a day later.
 #[test]
 fn alter_xquery_module_moves_last_altered_alone() {
     let log = Arc::new(MemoryLog::new());

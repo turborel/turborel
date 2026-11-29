@@ -1,7 +1,7 @@
-//! Mutations of SQL/XML's publishing operators: XMLELEMENT, XMLFOREST,
+//! Mutations of SQL/XML's publishing operators cover XMLELEMENT, XMLFOREST,
 //! XMLAGG, XMLCONCAT, XMLCOMMENT, XMLPI and XMLTEXT, XMLNAMESPACES, and the
-//! mappings of SQL identifiers to XML Names and back, and the functions
-//! of Feature X400 that invoke them (RULES.md R-TEST-9, D106).
+//! mappings of SQL identifiers to XML Names and back, and the functions of
+//! Feature X400 that invoke them (RULES.md R-TEST-9, D106).
 
 use super::{Mutation, Package};
 
@@ -82,8 +82,8 @@ pub const XML_PUBLISHING: [Mutation; 22] = [
         package: Package::Core,
         breaks: "an element has two attributes of one name",
         file: "src/xml/element.rs",
-        original: ".any(|b| b.name.same(&a.name))",
-        replacement: ".any(|_| false)",
+        original: "if !seen.insert((a.name.uri.as_deref(), &*a.name.local)) {",
+        replacement: "if !seen.insert((a.name.uri.as_deref(), &*a.name.local)) && false {",
         integration: &[],
         unit: &["xml::element::tests::attributes_of_the_content"],
     },
@@ -202,8 +202,8 @@ pub const XML_PUBLISHING: [Mutation; 22] = [
         package: Package::Core,
         breaks: "XMLNAME_TO_IDENTIFIER gives the identifier's characters, not its delimited identifier",
         file: "src/functions/xml/names.rs",
-        original: "within(self.name(), delimited(&identifier_of(name)))",
-        replacement: "within(self.name(), identifier_of(name))",
+        original: "within(self.name(), delimited(&identifier_of(name)?))",
+        replacement: "within(self.name(), identifier_of(name)?)",
         integration: &["xml_names::xml_names_map_to_identifiers_9_3"],
         unit: &["functions::xml::names::tests::calls_map_names"],
     },

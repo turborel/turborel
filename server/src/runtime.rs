@@ -1,19 +1,20 @@
-//! \[DESIGN\] The server's runtime (RULES.md D42, D55): the one place its
-//! threads are made. Its threads are named `turborel-server-<n>`, so an
-//! operator's tools tell them from the database's own
-//! (`turborel-checkpoint`, `turborel-maintenance`, `turborel-log-sync`,
-//! `turborel-read-ahead`).
-//! Its I/O threads are one for every two processors (`runtime`); its
-//! blocking pool, where statements run, may grow to twice MAX_WORKERS, as
-//! many kept by connections, waiting on a fast client for its next request
-//! or a connection's home (`native/lent.rs`, `native/home.rs`), as running
-//! a statement, MOST_LOGINS for the checks of logins, and
-//! a few spare, but is made only as they need it, and no more than
+//! \[DESIGN\] The server's runtime (RULES.md D42, D55), the one place its
+//! threads are made. They are named `turborel-server-<n>`, so an operator's
+//! tools tell them from the database's own, such as `turborel-checkpoint`.
+//! `turboreld` and the tests' servers are made by it alike.
+//!
+//! Its I/O threads are one for every two processors (`runtime`). Its
+//! blocking pool, where statements run, may grow to twice `MAX_WORKERS`.
+//! Half are kept by connections that wait on a fast client or a
+//! connection's home (`native/lent.rs`, `native/home.rs`), and half run
+//! statements. It also has `MOST_LOGINS` for the checks of logins, and a
+//! few spare. Threads are made only as they are needed. No more than
 //! SERVER.WORKERS statements and SERVER.MAX_LOGINS checks run at once
-//! (`server.rs`, `logins.rs`). `turboreld` and the tests' servers are made
-//! by it alike. The thread writing the diagnostics' lines (`log.rs`) is
-//! made here too, `turborel-server-log`, so a sink set before the runtime
-//! is made, as the database opens, has its writer.
+//! (`limit.rs`, `logins.rs`).
+//!
+//! The thread writing the diagnostics' lines (`log.rs`) is made here too,
+//! as `turborel-server-log`. So a sink set as the database opens, before
+//! the runtime is made, has its writer.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -22,10 +23,11 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::settings::{MAX_WORKERS, MOST_LOGINS};
 
-/// \[DESIGN\] The blocking threads past MAX_WORKERS and MOST_LOGINS: for
-/// the steps of a session that are neither statements nor a login's
-/// checks, as its end, while every worker is busy. Fixed, not a setting
-/// (RULES.md D36): a shape of the runtime, fixed as it is made.
+/// \[DESIGN\] The blocking threads past `MAX_WORKERS` and `MOST_LOGINS`.
+/// They run the steps of a session that are neither statements nor a
+/// login's checks, such as its end, while every worker is busy. It is fixed,
+/// not a setting (RULES.md D36), because it is a shape of the runtime fixed
+/// as it is made.
 const BLOCKING_SPARE: usize = 4;
 
 /// The prefix of the names of the server's threads.
@@ -36,19 +38,19 @@ const LABEL: &str = "turborel-server";
 ///
 /// # Errors
 ///
-/// The thread cannot be made.
+/// The system's error if the thread cannot be made.
 pub(crate) fn writer(work: impl FnOnce() + Send + 'static) -> std::io::Result<std::thread::JoinHandle<()>> {
     std::thread::Builder::new().name(format!("{LABEL}-log")).spawn(work)
 }
 
-/// The server's runtime: I/O threads as many as `io_threads` says, else
-/// half the processors, rounded up. They only move requests and replies,
-/// the blocking pool doing the work, and one for each processor loses a
-/// quarter of what a server gives once clients outnumber them.
+/// The server's runtime. It has as many I/O threads as `io_threads` says,
+/// else half the processors, rounded up. They only move requests and
+/// replies while the blocking pool does the work, so they need fewer
+/// threads than the processors, which the workers use.
 ///
 /// # Errors
 ///
-/// The runtime cannot be made.
+/// The system's error if the runtime cannot be made.
 pub fn runtime(io_threads: Option<usize>) -> std::io::Result<Runtime> {
     let made = Arc::new(AtomicUsize::new(0));
     let mut builder = Builder::new_multi_thread();
@@ -65,7 +67,7 @@ pub fn runtime(io_threads: Option<usize>) -> std::io::Result<Runtime> {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D55: the server's threads, its I/O
+    /// Verifies: [DESIGN] RULES.md D55. The server's threads, its I/O
     /// threads and its blocking pool's, are named as the server's.
     #[test]
     fn its_threads_are_named() {

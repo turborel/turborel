@@ -1,13 +1,16 @@
 //! Property graphs over tables (RULES.md D140), Mode A of the
-//! property graph implementation standard (§4.1): CREATE PROPERTY GRAPH
-//! with its keys, endpoints, labels and properties found or written, each
-//! rule of §4.1 and its conditions of §22, and the Information Schema's
-//! views of graphs (§20). The modules below hold ALTER PROPERTY GRAPH,
-//! what other statements do to graphs, their privileges, and graphs kept
-//! across reopening.
+//! property graph implementation standard (§4.1). This file holds CREATE
+//! PROPERTY GRAPH with its keys, endpoints, labels and properties found or
+//! written, each rule of §4.1 and its conditions of §22, and the
+//! Information Schema's views of graphs (§20). The modules below hold ALTER
+//! PROPERTY GRAPH, what other statements do to graphs, their privileges,
+//! and graphs kept across reopening.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
+
+// The rows of a query, each value cut of its spaces, for this file and its modules.
+use crate::common::stripped as rows;
 
 mod alter;
 mod catalog;
@@ -15,7 +18,7 @@ mod dependents;
 mod privileges;
 mod recovery;
 
-/// The bank of the standard's example (§4.1): schema A of accounts,
+/// The bank of the standard's example (§4.1). Schema A holds accounts,
 /// cities, phones, transfers between accounts, where each account is and
 /// its phones, and a table of notes of no key.
 const BANK_SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION A \
@@ -52,16 +55,6 @@ const BANK: &str = "CREATE PROPERTY GRAPH BANK \
        HAS_PHONE UNDIRECTED SOURCE KEY (ACCT_ID) REFERENCES ACCOUNT \
          DESTINATION KEY (PHONE_ID) REFERENCES PHONE LABEL HAS_PHONE)";
 
-/// The values of `query` in `s`, each row its values joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
 /// The SQLCODE of the error `sql` raises in `s`, and its message, the
 /// transaction rolled back after.
 fn refusal(s: &Session, sql: &str) -> (i32, String) {
@@ -78,12 +71,12 @@ fn refused_with(s: &Session, sql: &str, holds: &str) {
     assert!(msg.contains(holds), "{sql}: {msg} lacks {holds}");
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.2, R4.5, R4.6, §20: the standard's bank
-/// graph is created; each element table, label, property, key column and
-/// endpoint column is in its view of the Information Schema, a key and
-/// an endpoint not written found from the PRIMARY KEY and the one FOREIGN
-/// KEY, DEFAULT LABEL the table's name, ALL COLUMNS each column, and a
-/// label without properties all columns.
+/// Verifies: [EXTENSION] §4.1 R4.2, R4.5, R4.6, §20. The standard's bank
+/// graph is created. Each element table, label, property, key column and
+/// endpoint column is in its view of the Information Schema. A key and an
+/// endpoint not written are found from the PRIMARY KEY and the one FOREIGN
+/// KEY. DEFAULT LABEL is the table's name, ALL COLUMNS is each column, and
+/// a label without properties has all columns.
 #[test]
 fn the_bank_graph_is_described_4_1() {
     let db = bank();
@@ -154,7 +147,7 @@ fn the_bank_graph_is_described_4_1() {
     );
 }
 
-/// Verifies: [EXTENSION] §20 (DDL text retrieval): PROPERTY_GRAPH_DEFINITION
+/// Verifies: [EXTENSION] §20 (DDL text retrieval). PROPERTY_GRAPH_DEFINITION
 /// is a CREATE PROPERTY GRAPH statement of the graph as it is, every key,
 /// endpoint, label and property written, which defines the same graph
 /// when run again.
@@ -182,11 +175,12 @@ fn the_definition_text_defines_the_graph_again_20() {
     assert_eq!(rows(&a, definition), [text]);
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.1, R4.2, §22 GRF-0002, GRF-0003, GRF-0004:
-/// an element table is a base table or view there is; a key not written
-/// is found from a PRIMARY KEY or the one UNIQUE key of NOT NULL columns;
-/// an endpoint not written from the one FOREIGN KEY to its vertex table;
-/// and it names a vertex table of the graph.
+/// Verifies: [EXTENSION] §4.1 R4.1, R4.2, §22 GRF-0002, GRF-0003, GRF-0004.
+/// An element table is a base table or view there is. A key not written
+/// is found from a PRIMARY KEY or the one UNIQUE key of NOT NULL columns.
+/// An endpoint not written is found from the one FOREIGN KEY to its vertex
+/// table, and it names a vertex table of the graph. An alias or a key
+/// column is not written twice.
 #[test]
 fn keys_and_endpoints_are_found_or_refused_4_1() {
     let db = bank();
@@ -221,10 +215,11 @@ fn keys_and_endpoints_are_found_or_refused_4_1() {
     a.run("CREATE PROPERTY GRAPH G VERTEX TABLES (ACCOUNT, ACCOUNT AS OTHER)").unwrap();
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.3: of ENFORCED MODE, the default, a key
+/// Verifies: [EXTENSION] §4.1 R4.3. In ENFORCED MODE, the default, a key
 /// written is a PRIMARY KEY or UNIQUE key of NOT NULL columns and an
-/// endpoint a FOREIGN KEY, so a view, which declares none, is no element
-/// table of it; TRUSTED MODE takes them as written, a view too.
+/// endpoint is a FOREIGN KEY. So a view, which declares none, is no
+/// element table of such a graph. TRUSTED MODE takes keys as written, of a
+/// view too, but a view's key must still be written.
 #[test]
 fn enforced_mode_needs_declared_keys_4_1() {
     let db = bank();
@@ -246,11 +241,12 @@ fn enforced_mode_needs_declared_keys_4_1() {
     );
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.4, R4.5, R5.6, §22 GRF-0011: a label on
+/// Verifies: [EXTENSION] §4.1 R4.4, R4.5, R5.6, §22 GRF-0011. A label on
 /// several element tables has the same property names on each, of types
-/// a union takes; a property of two labels of one table has one
-/// expression; a label or property name is not repeated; an expression is
-/// of one row, so no set function, and is named with AS unless a column.
+/// a union takes. A property of two labels of one table has one
+/// expression. A label or property name is not repeated. An expression is
+/// of one row, so it holds no set function, and it is named with AS unless
+/// it is a column.
 #[test]
 fn labels_and_properties_follow_the_rules_4_1() {
     let db = bank();
@@ -284,11 +280,11 @@ fn labels_and_properties_follow_the_rules_4_1() {
     assert_eq!(rows(&a, properties), ["ACCOUNT,ACCOUNT,ACCT_ID", "ACCOUNT,ACCOUNT,OWNER", "CITY,CITY,PEOPLE"]);
 }
 
-/// Verifies: [EXTENSION] §4.1, R4.7: OR REPLACE replaces a graph, IF NOT
-/// EXISTS leaves one there as it is, not both are written; a graph's name
-/// is of the namespace of its schema's tables and views; DROP PROPERTY
-/// GRAPH IF EXISTS of none does nothing, and of a graph there is not
-/// raises GRF-0001; a graph is of a schema there is.
+/// Verifies: [EXTENSION] §4.1, R4.7. OR REPLACE replaces a graph, and IF
+/// NOT EXISTS leaves one there as it is. The two are not written together.
+/// A graph's name is of the namespace of its schema's tables and views. A
+/// graph is of a schema there is. DROP PROPERTY GRAPH IF EXISTS of none
+/// does nothing, and DROP of a graph there is not raises GRF-0001.
 #[test]
 fn a_graph_is_created_replaced_and_dropped_4_1() {
     let db = bank();
@@ -318,9 +314,9 @@ fn a_graph_is_created_replaced_and_dropped_4_1() {
     assert_eq!(e.code, Code::Syntax);
 }
 
-/// Verifies: [EXTENSION] §4.1, §20: a graph is an element of a `<schema
-/// definition>`, made once its tables are, and SELECT on it granted there;
-/// one named in another schema is refused.
+/// Verifies: [EXTENSION] §4.1, §20. A graph is an element of a `<schema
+/// definition>`, made once its tables are, and SELECT on it is granted
+/// there. One named in another schema is refused.
 #[test]
 fn a_schema_definition_creates_graphs_4_1() {
     let db = Database::new();

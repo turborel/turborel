@@ -1,11 +1,11 @@
 //! \[EXTENSION\] How the planner reads an index whose key parts are
-//! expressions (RULES.md D92). Each distinct expression of a
-//! table's indexes is planned as a column past the table's own, of its
-//! declared type, nullable unless it is never null: an index's key part is that column, and a
-//! query's expression of the same canonical form (`index::expression`)
-//! is a reference to it. The access paths then find, order and price the
-//! index as one on columns. Only the choice of path sees these columns:
-//! the filter a scan keeps, and the conjuncts an index scan shows it
+//! expressions (RULES.md D92). Each distinct expression of a table's
+//! indexes is planned as a column past the table's own, of its declared
+//! type, nullable unless it is never null. An index's key part is that
+//! column, and a query's expression of the same canonical form
+//! (`index::expression`) is a reference to it. The access paths then find,
+//! order and price the index as one on columns. Only the choice of path
+//! sees these columns. The filter a scan keeps, and the conjuncts an index scan shows it
 //! answers, are the query's own. A key part raises nothing of any row, so
 //! a conjunct of one is no conjunct that can raise (RULES.md D15).
 
@@ -21,7 +21,7 @@ use crate::logical::{Cond, Expr, LogicalPlan};
 use crate::storage::TableStorage;
 use crate::value::DataType;
 
-/// A distinct expression of a table's indexes: its canonical form, its
+/// A distinct expression of a table's indexes, with its canonical form, its
 /// text as written, its type and whether it is never null.
 struct Part {
     canonical: String,
@@ -31,7 +31,7 @@ struct Part {
 }
 
 /// The expressions of a table's indexes, each planned as the column at
-/// the table's width and after, in the order the catalog gives them; and
+/// the table's width and after, in the order the catalog gives them, and
 /// the names an access path's description is made of, those of the
 /// table's columns, then each expression's text, if it is shown.
 pub(super) struct Keyed {
@@ -103,8 +103,8 @@ impl Keyed {
         }
     }
 
-    /// `desc` with a column of each expression, and `ix`'s key part of
-    /// each its column.
+    /// `ix`, each key part that is an expression on its column past the
+    /// columns of `desc`.
     fn planned<'a>(&self, desc: &'a TableDesc, ix: &'a IndexDesc) -> Cow<'a, IndexDesc> {
         if ix.expressions.is_empty() {
             return Cow::Borrowed(ix);
@@ -122,7 +122,7 @@ impl Keyed {
 
 impl PhysicalPlanner<'_> {
     /// The storage of `table`, and the table as the access paths plan it
-    /// (`planned`); none if either is missing.
+    /// (`planned`). It is none if either is missing.
     pub(super) fn planned(&self, table: &QualifiedName) -> Option<(&Arc<dyn TableStorage>, Planned<'_>)> {
         Some((self.db.storage_of(table).ok()?, planned(self.db, table)?))
     }
@@ -134,8 +134,8 @@ pub(super) type Planned<'a> = (Cow<'a, TableDesc>, Vec<Cow<'a, IndexDesc>>, Keye
 
 /// The table `table` of `db` as the access paths plan it, a column after
 /// its own for each expression of its indexes, and its indexes, each key
-/// part that is an expression on its column, and the columns planned;
-/// none if there is no table.
+/// part that is an expression on its column, and the columns planned. It
+/// is none if there is no table.
 fn planned<'a>(db: &'a State, table: &QualifiedName) -> Option<Planned<'a>> {
     let desc = db.catalog.table(table)?;
     let keyed = Keyed::of(db, table);
@@ -159,8 +159,8 @@ fn planned<'a>(db: &'a State, table: &QualifiedName) -> Option<Planned<'a>> {
     Some((Cow::Owned(wide), indexes, keyed))
 }
 
-/// The column of `input`'s rows whose order gives the order of `e`: the
-/// column `e` is, or, over a scan of a table, possibly filtered, the column
+/// The column of `input`'s rows whose order gives the order of `e`. It is
+/// the column `e` is, or, over a scan of a table, possibly filtered, the column
 /// planned of an index's key part of `e`'s form (`Keyed`).
 pub(super) fn ordered_by(db: &State, e: &Expr, input: &LogicalPlan) -> Option<usize> {
     if let Expr::Column(c) = e {

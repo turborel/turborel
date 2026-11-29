@@ -1,12 +1,11 @@
-//! The mutations of the statistics of RULES.md D381 to D383 (R-TEST-9):
-//! the common values ignored, a run's repeats counted each, the bounds
-//! kept after rows are written, the sample's count replaced by the
-//! synopses', a rare combination's joint distinct values ignored, an
-//! unseen one's share ignored, a partial sample's bound taken as of a
-//! large table's, a LIKE's rest not counted on the sample, strings not
-//! placed within a bucket, conjuncts multiplied, a LIKE's prefix ignored, an index's
-//! range share lost, an index's joint distinct keys ignored, and a LIKE's
-//! prefix not counted on the sample (D1130).
+//! The mutations of the statistics of RULES.md D381 to D383 (R-TEST-9) cover the
+//! common values ignored, a run's repeats counted each, the bounds kept after rows
+//! are written, the sample's count replaced by the synopses', a rare combination's
+//! joint distinct values ignored, an unseen one's share ignored, a partial sample's
+//! bound taken as of a large table's, a LIKE's rest not counted on the sample,
+//! strings not placed within a bucket, conjuncts multiplied, a LIKE's prefix
+//! ignored, an index's range share lost, an index's joint distinct keys ignored, and
+//! a LIKE's prefix not counted on the sample (D1130).
 
 use super::super::{Mutation, Package};
 

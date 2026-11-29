@@ -1,9 +1,9 @@
-//! \[EXTENSION\] The HNSW index method, "hnsw": an approximate
+//! \[EXTENSION\] The HNSW index method, "hnsw". It is an approximate
 //! nearest-neighbour index of one fixed-dimension vector column, over the
 //! engine in `engine/hnsw.rs` [Malkov and Yashunin, TPAMI 2020], the
 //! vector design document's INMEMORY NEIGHBOR GRAPH (§10.1, §10.4). Its
-//! options are in `options.rs`; what it shares with the other vector
-//! methods, in `vector.rs`.
+//! options are in `options.rs`. What it shares with the other vector
+//! methods is in `vector.rs`.
 //!
 //! Its graph is held in memory reserved of the database's budget
 //! (RULES.md D38, the document's R10.7), and kept in the pages of the
@@ -56,13 +56,13 @@ impl HnswMethod {
         HnswMethod { place: Place::sharing(memory) }
     }
 
-    /// Ordering by the metrics `metrics` gives: the database's.
+    /// Ordering by the metrics `metrics` gives, the database's.
     #[must_use]
     pub fn with_metrics(self, metrics: Metrics) -> HnswMethod {
         HnswMethod { place: self.place.with_metrics(metrics) }
     }
 
-    /// Compressing by the quantizers `quantizers` gives: the database's.
+    /// Compressing by the quantizers `quantizers` gives, the database's.
     #[must_use]
     pub fn with_quantizers(self, quantizers: Quantizers) -> HnswMethod {
         HnswMethod { place: self.place.with_quantizers(quantizers) }
@@ -87,7 +87,7 @@ impl HnswMethod {
         }
         let held = Held::new(HnswEngine { hnsw, ef: AtomicUsize::new(o.config.ef_search), dims: column.width() });
         self.place.keep(&held);
-        Ok(Box::new(VectorIndex::new(held, column, (&metric.0, &metric.1), o.shared)))
+        Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
 }
 
@@ -109,7 +109,7 @@ impl IndexMethod for HnswMethod {
         self.place.attach(host);
         Ok(())
     }
-    /// No comparison: vectors have no order (R3.11).
+    /// No comparison, because vectors have no order (R3.11).
     fn supports(&self, _op: CompOp) -> bool {
         false
     }

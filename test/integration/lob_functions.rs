@@ -1,5 +1,5 @@
 //! The string functions of large objects [ISO/IEC 9075-2:2023 §6.31 to
-//! §6.33, §8.5]: `||`, SUBSTRING, POSITION, TRIM, UPPER, LOWER, OVERLAY and
+//! §6.33, §8.5]. They are `||`, SUBSTRING, POSITION, TRIM, UPPER, LOWER, OVERLAY and
 //! LIKE of a CLOB or a BLOB a table keeps in chunks, read a chunk at a
 //! time, never whole (RULES.md D79); binary TRIM and OVERLAY of binary
 //! strings (Features T022, T312); their result types and refusals.
@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{code, rows};
 
-/// Schema A: table T of an INTEGER K, a CLOB C, a BLOB B, a VARCHAR(20) V
+/// Schema A with table T of an INTEGER K, a CLOB C, a BLOB B, a VARCHAR(20) V
 /// and a VARBINARY(10) X.
 fn lobs() -> Database {
     let db = Database::new();
@@ -29,14 +29,14 @@ fn insert(session: &Session, key: i64, text: &str, octets: &[u8]) {
     session.execute_prepared(&prepared, &values).unwrap();
 }
 
-/// The long text of row 2: 262140 'a's, then '€😀é' across the end of the
+/// The long text of row 2, 262140 'a's, then '€😀é' across the end of the
 /// first chunk, then characters of one to four octets, 600060 in all.
 fn long_text() -> String {
     let mixed: String = ['b', 'é', '€', '😀'].iter().cycle().take(337_917).collect();
     format!("{}€😀é{mixed}", "a".repeat(262_140))
 }
 
-/// The long octets of row 2: 700000 of them, 0 at both ends, X'FFEE'
+/// The long octets of row 2, 700000 of them, 0 at both ends, X'FFEE'
 /// across the end of the first chunk.
 fn long_octets() -> Vec<u8> {
     let mut octets: Vec<u8> = (0..700_000_u32).map(|i| u8::try_from(i % 200 + 1).unwrap()).collect();
@@ -55,8 +55,8 @@ fn filled() -> (Database, Session) {
     (db, a)
 }
 
-/// The first column of the one row of `sql`, a string, whole: a character
-/// string's text, or a binary string's octets as hex.
+/// The first column of the one row of `sql`, a string, whole. It is a
+/// character string's text, or a binary string's octets as hex.
 fn first(s: &Session, sql: &str) -> String {
     let row = s.open_cursor(sql).unwrap().fetch().unwrap().unwrap();
     match row.first().unwrap() {
@@ -93,7 +93,7 @@ fn described(s: &Session, view: &str) -> Vec<String> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.32 SR3b i, SR6a i, GR2, GR3]
 /// `||` of a CLOB and a character string, or of a BLOB and a binary string, is
 /// a large object of their family, of the sum of their lengths, joined without
-/// a copy: lengths and text across a chunk's end; null if either is; a CLOB and
+/// a copy. Lengths and text hold across a chunk's end. It is null if either is; a CLOB and
 /// a BLOB refused (SQLCODE -103).
 #[test]
 fn concatenation_of_large_objects_6_32() {
@@ -181,7 +181,7 @@ fn position_in_large_objects_6_31() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 SR14b ii, SR15a ii, GR12,
 /// GR13] TRIM, LTRIM, RTRIM and BTRIM of a CLOB are CLOBs, its ends read from
-/// each side a chunk at a time: of a trim character not of one character
+/// each side a chunk at a time. A trim character not of one character is
 /// SQLSTATE 22027.
 #[test]
 fn trims_of_character_large_objects_6_33() {
@@ -200,7 +200,7 @@ fn trims_of_character_large_objects_6_33() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 SR22, GR18] binary TRIM of
-/// BINARY, VARBINARY and BLOB (Feature T022): X'00' trimmed if no trim octet is
+/// BINARY, VARBINARY and BLOB (Feature T022). X'00' is trimmed if no trim octet is
 /// written, BINARY VARYING of a binary string, a BLOB of a BLOB read from each
 /// end; a trim octet not of one octet SQLSTATE 22027; a character trim octet
 /// refused (SQLCODE -103).
@@ -229,22 +229,23 @@ fn binary_trims_6_33() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 SR9, GR7] UPPER and LOWER
-/// of a CLOB are CLOBs of its type, folded a chunk at a time into the
+/// of a CLOB are CLOBs of its type, `é` folded to `É` as every character
+/// that has a case is, a chunk at a time into the
 /// database's temporary store; of a BLOB refused (SQLCODE -103).
 #[test]
 fn folds_of_character_large_objects_6_33() {
     let (_db, a) = filled();
     a.run("CREATE VIEW F AS SELECT UPPER(C) AS U FROM T").unwrap();
     assert_eq!(described(&a, "F"), ["U,CHARACTER LARGE OBJECT,1048576"]);
-    let sql = "SELECT CHAR_LENGTH(UPPER(C)), OCTET_LENGTH(LOWER(C)), POSITION('A€😀éB' IN UPPER(C)) FROM T WHERE K = 2";
+    let sql = "SELECT CHAR_LENGTH(UPPER(C)), OCTET_LENGTH(LOWER(C)), POSITION('A€😀ÉB' IN UPPER(C)) FROM T WHERE K = 2";
     assert_eq!(rows(&a, sql).unwrap(), ["600060,1106940,262140"]);
-    assert_eq!(first(&a, "SELECT SUBSTRING(UPPER(C) FROM 600055) FROM T WHERE K = 2"), "😀Bé€😀B");
+    assert_eq!(first(&a, "SELECT SUBSTRING(UPPER(C) FROM 600055) FROM T WHERE K = 2"), "😀BÉ€😀B");
     assert_eq!(first(&a, "SELECT LOWER(UPPER(C)) FROM T WHERE K = 1"), "  a€😀  ");
     assert_eq!(code(&a, "SELECT UPPER(B) FROM T"), Code::SyntaxRule);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 SR17, SR23] OVERLAY
-/// (Feature T312) of character strings, CLOBs and binary strings: SUBSTRING (CV
+/// (Feature T312) of character strings, CLOBs and binary strings is SUBSTRING (CV
 /// FROM 1 FOR SP - 1) || RS || SUBSTRING (CV FROM SP + SL), SL the length of RS
 /// if not written, in octets with USING OCTETS; its type theirs; of SP less
 /// than 1 SQLSTATE 22011; strings of two families, or USING of binary strings,
@@ -291,7 +292,7 @@ fn like_of_character_large_objects_8_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33 SR16c ii, GR14] (IL046)
-/// LPAD and RPAD of a CLOB are CLOBs of 4G characters: padded past a chunk with
+/// LPAD and RPAD of a CLOB are CLOBs of 4G characters, padded past a chunk with
 /// a padding of characters of two widths, repeated and cut, the source joined
 /// after or before it; cut to the total length by characters, across a chunk's
 /// end; the empty string of a length less than 1; null of a null length; of a

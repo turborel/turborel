@@ -1,5 +1,5 @@
-//! \[DESIGN\] A pipeline's morsels read by batch (RULES.md D354): each
-//! morsel's rows read as the serial scan by batch reads them
+//! \[DESIGN\] A pipeline's morsels read by batch (RULES.md D354). Each
+//! morsel's rows are read as the serial scan by batch reads them
 //! (`Split::morsel_batches`), taken through the steps of its pipeline by
 //! the functions the serial stream applies (`exec/batch/shaped.rs`), a
 //! filter judged over the vectors, a projection of their columns, so a
@@ -8,7 +8,7 @@
 //! pipeline fragment whole on one thread. A pipeline whose every branch
 //! is a table's scan whose engine reads by batch, and whose every step is
 //! a filter, a projection or a probe the serial stream reads by batch, is
-//! read so; any other, as an index scan's, row by row
+//! read so. Any other, as an index scan's, is read row by row
 //! (`parallel/pipeline.rs`).
 //! A morsel's batches give the rows, in the order, and raise the error,
 //! that its rows would.
@@ -27,8 +27,8 @@ use crate::exec::batch::{
 use crate::exec::{RowIter, broken};
 use crate::txn::TxId;
 
-/// How a pipeline's morsels are read by batch: each branch's steps over
-/// its batches, and the columns of the rows the batches of every branch
+/// How a pipeline's morsels are read by batch. It holds each branch's steps
+/// over its batches, and the columns of the rows the batches of every branch
 /// hold at its end, and the width of those rows.
 pub(super) struct ByBatch {
     steps: Vec<Vec<Shaped>>,
@@ -131,7 +131,7 @@ fn branch_steps(branch: &Branch) -> Option<(Vec<Shaped>, Vec<usize>, usize)> {
 
 /// \[DESIGN\] (RULES.md D361, D366, D1081) What `branch`'s steps leave
 /// of its scan's columns unread, `above` what whoever reads its rows at
-/// its end leaves of them: its morsels give late the columns no step
+/// its end leaves of them. Its morsels give late the columns no step
 /// reads before then, if a filter or a hash join's probe drops rows on the
 /// way, decoded of the rows kept at the pipeline's end (`morsel_kept`), as
 /// the serial stream does. A probe reads its keys' columns and carries the
@@ -168,11 +168,11 @@ fn deferred_of(branch: &Branch, above: Deferred) -> Deferred {
 impl Pipeline {
     /// \[DESIGN\] (RULES.md D1241) It, read by a sort of which only the
     /// first rows are asked for, whose keys read the columns `keys` of the
-    /// rows at its end, `width` wide: each branch's scan told the bound of
+    /// rows at its end, `width` wide. Each branch's scan is told the bound of
     /// the sort's first key, `bound`, if given and its steps let it reach
     /// the scan (`Deferred::topped`, as the serial stream is told, RULES.md
     /// D379), one bound that every morsel's sort raises and every morsel's
-    /// scan reads; and of `late`, the columns no step and no key reads
+    /// scan reads. If `late`, the columns no step and no key reads
     /// left late past the pipeline's end (`morsel_late`), for each
     /// morsel's sort to decode of the rows it gives alone. A pipeline not
     /// read by batch is left as it is.
@@ -253,7 +253,7 @@ impl Pipeline {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `n` is past its last morsel; a row or a step that
+    /// SQLCODE -910 if `n` is past its last morsel. A row or a step that
     /// fails is an error item after the rows before it.
     pub(super) fn morsel_rows(self: &Arc<Self>, n: usize, (db, tx): (&Db, TxId), runner: crate::exec::Runner) -> Result<RowIter> {
         let Some(by) = &self.batched else { return super::rows::morsel_rows(self, n, runner) };
@@ -261,12 +261,12 @@ impl Pipeline {
     }
 }
 
-// Unit tests: a pipeline whose first filter hears its scan gives the rows
+// Unit tests that a pipeline whose first filter hears its scan gives the rows
 // it gives with the filter deaf (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod vetting;
 
-// Unit tests: the columns a pipeline's morsels give late (RULES.md
+// Unit tests of the columns a pipeline's morsels give late (RULES.md
 // R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -313,10 +313,10 @@ mod tests {
         pipeline.batched.unwrap().late.remove(0)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1081: a pipeline's morsels give late
-    /// the columns of the probing table that no step reads, across a hash
-    /// join's probe: all but the probe's key; not one a filter above the
-    /// probe reads; and none of a pipeline that drops no row.
+    /// Verifies: [DESIGN] (RULES.md D1081) A pipeline's morsels give late the
+    /// columns of the probing table that no step reads, across a hash join's
+    /// probe: all but the probe's key; not one a filter above the probe reads;
+    /// and none of a pipeline that drops no row.
     #[test]
     fn a_probe_carries_the_probing_tables_unread_columns_late() {
         let db = Database::new();
@@ -334,13 +334,12 @@ mod tests {
         assert_eq!(late(&db, &scan("F", vec![0, 1, 2])), Vec::<usize>::new(), "no step drops a row");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1241: a pipeline read by a sort of its
-    /// first rows leaves late past its end the columns neither its filter
-    /// nor the sort's keys read, and its scan is told the bound of the
-    /// first key; asked for no late columns, it gives late what any reader
-    /// of it is given, decoded at its end, the bound told still; and a
-    /// hash join's probing side is told no bound, as the join may drop or
-    /// repeat its rows.
+    /// Verifies: [DESIGN] (RULES.md D1241) A pipeline read by a sort of its
+    /// first rows leaves late past its end the columns neither its filter nor
+    /// the sort's keys read, and its scan is told the bound of the first key;
+    /// asked for no late columns, it gives late what any reader of it is given,
+    /// decoded at its end, the bound told still; and a hash join's probing side
+    /// is told no bound, as the join may drop or repeat its rows.
     #[test]
     fn a_sort_of_first_rows_leaves_its_other_columns_late_and_tells_its_bound() {
         use super::super::batched::deferred_of;

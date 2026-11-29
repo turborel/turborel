@@ -1,5 +1,5 @@
 //! \[DESIGN\] The built-in Cartesian index, "rtree" (D72). Two
-//! approximate-numeric columns are a point (X, Y); four are a rectangle
+//! approximate-numeric columns are a point (X, Y), and four are a rectangle
 //! (min X, min Y, max X, max Y). The key retains every coordinate, so
 //! ordinary SQL comparisons and MVCC key rechecks remain exact. A single
 //! GEOMETRY(srid) column instead stores envelope projections and rechecks
@@ -12,9 +12,10 @@ mod probe;
 
 pub use paired::{Envelopes, KeyPairs};
 
+use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe,
-    RTREE_METHOD, RowIds,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, MOST_COUNTED, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
+    Probe, RTREE_METHOD, RowIds,
 };
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -28,10 +29,9 @@ use crate::memory::{Host, MemoryBudget};
 use crate::spatial::{Bounds, DIMENSIONS};
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::sync::lock_builtin;
 use crate::value::{CompOp, DataType, Value};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
 /// Four coordinates describe two lower and two upper bounds.
 const RECTANGLE_COLUMNS: usize = 4;
@@ -39,20 +39,17 @@ const RECTANGLE_COLUMNS: usize = 4;
 /// geometry column's locator, of the same version, also binds the enforced
 /// reference identifier, told apart by the column's type.
 const LOCATOR_VERSION: u8 = 1;
-/// Bound planning work even when a probe matches most of the index.
-const MOST_COUNTED: usize = 1_000;
 
 /// An R-link index method in one pager file. Its indexes use R* subtree
 /// selection and splits without forced reinsertion (RULES.md D72).
 pub struct RTreeMethod {
-    files: Mutex<Option<(Arc<BufferPool>, FileId)>>,
-    memory: Arc<MemoryPages>,
+    files: Files,
 }
 
 impl RTreeMethod {
     /// Stores its indexes in the registered file of this buffer pool.
     pub fn new(pool: Arc<BufferPool>, file: FileId) -> RTreeMethod {
-        RTreeMethod { files: Mutex::new(Some((pool, file))), memory: MemoryPages::new(0) }
+        RTreeMethod { files: Files::new(pool, file) }
     }
 
     /// Creates its budgeted memory file lazily, when the first index is
@@ -62,7 +59,7 @@ impl RTreeMethod {
     }
 
     pub(crate) fn sharing(memory: Arc<MemoryPages>) -> RTreeMethod {
-        RTreeMethod { files: Mutex::new(None), memory }
+        RTreeMethod { files: Files::sharing(memory) }
     }
 
     /// Temporary instances need the same projection before their pages
@@ -70,16 +67,6 @@ impl RTreeMethod {
     pub(crate) fn projection(columns: &[DataType]) -> Option<Arc<dyn KeyProjection>> {
         let [column] = columns else { return None };
         crate::geometry::fixed_srid(column).map(geometry::projection)
-    }
-
-    fn files(&self) -> Result<(Arc<BufferPool>, FileId)> {
-        let mut files = lock_builtin(&self.files);
-        if let Some((pool, file)) = files.as_ref() {
-            return Ok((Arc::clone(pool), *file));
-        }
-        let (pool, file) = self.memory.file("the pool in memory of the built-in engine and index methods")?;
-        *files = Some((Arc::clone(&pool), file));
-        Ok((pool, file))
     }
 }
 
@@ -93,7 +80,7 @@ impl IndexMethod for RTreeMethod {
         RTREE_METHOD
     }
     fn attach(&self, host: &Host) -> Result<()> {
-        self.memory.use_budget(Arc::clone(&host.memory));
+        self.files.attach(host);
         Ok(())
     }
     fn supports(&self, op: CompOp) -> bool {
@@ -120,8 +107,8 @@ impl IndexMethod for RTreeMethod {
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         let srid = validate(columns)?;
-        let (pool, file) = self.files()?;
-        Ok(Box::new(RTreeIndex::new(RTree::create(pool, file)?, columns.len(), srid, self.memory.budget())))
+        let (pool, file) = self.files.get()?;
+        Ok(Box::new(RTreeIndex::new(RTree::create(pool, file)?, columns.len(), srid, self.files.budget())))
     }
     fn create_on(&self, columns: &[DataType], on: (&TableDesc, &IndexDesc)) -> Result<Box<dyn Index>> {
         if on.1.nulls {
@@ -145,11 +132,11 @@ impl IndexMethod for RTreeMethod {
         }
         let meta = PageId(reader.u64()?);
         reader.finish()?;
-        let (pool, file) = self.files()?;
-        Ok(Some(Box::new(RTreeIndex::new(RTree::open(pool, file, meta)?, width, srid, self.memory.budget()))))
+        let (pool, file) = self.files.get()?;
+        Ok(Some(Box::new(RTreeIndex::new(RTree::open(pool, file, meta)?, width, srid, self.files.budget()))))
     }
     fn checkpoint(&self) -> Result<()> {
-        let (pool, file) = self.files()?;
+        let (pool, file) = self.files.get()?;
         pool.sync(file, Durability::Full)
     }
 }
@@ -237,8 +224,8 @@ impl RTreeIndex {
 impl Drop for RTreeIndex {
     fn drop(&mut self) {
         if self.discarded.load(Ordering::Acquire) {
-            // The last cursor has released the index. Cleanup failure
-            // leaks pages only; Drop cannot report it.
+            // The last cursor has released the index. A failure to free
+            // leaks pages only, and Drop cannot report it.
             let _ = self.tree.free();
         }
     }
@@ -255,7 +242,7 @@ impl Index for RTreeIndex {
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         self.projection.clone()
     }
-    /// Of a geometry window, the window: its search reads no other entry.
+    /// Of a geometry window, the window, because its search reads no other entry.
     /// A numeric index's probes are comparisons, recorded as conditions.
     fn read_region(&self, probe: &Probe) -> Option<Vec<Bounds>> {
         geometry::region(&self.tree, probe, self.srid?)
@@ -273,7 +260,7 @@ impl Index for RTreeIndex {
         // after a successful insertion would break failure atomicity.
         Ok(false)
     }
-    /// Packed bottom-up (`RTree::load`, RULES.md D139).
+    /// Packed by Sort-Tile-Recursive from the root down (`RTree::load`, RULES.md D139).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
         self.load_beside_writers(entries, work)
     }
