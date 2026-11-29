@@ -1,10 +1,11 @@
-//! \[EXTENSION\] A package's license (RULES.md D265 to D268): the SPDX
-//! license expression its manifest's LICENSE writes, checked by the
-//! expression grammar of the SPDX specification alone, and the file of
-//! its text LICENSE FILE names, an entry of the package. A license is
+//! \[EXTENSION\] A package's license (RULES.md D265 to D268). LICENSE
+//! in the manifest writes an SPDX license expression. It is checked by
+//! the expression grammar of the SPDX specification alone. LICENSE FILE
+//! names the file of its text, an entry of the package. A license is
 //! told, never enforced, so a package without one installs.
 //!
-//! The grammar, its operators in upper case as the specification asks:
+//! The grammar follows. Its operators are in upper case, as the
+//! specification asks.
 //!
 //! ```text
 //! license-expression  := or-expression
@@ -63,8 +64,8 @@ impl License {
         self.expression.is_some() || self.file.is_some()
     }
 
-    /// One line telling it: the expression and the file, or that none is
-    /// declared.
+    /// One line telling it. It names the expression and the file, or says
+    /// that none is declared.
     pub fn told(&self) -> String {
         match (&self.expression, &self.file) {
             (Some(e), Some(f)) => format!("license {e} (text in {f})"),
@@ -76,14 +77,14 @@ impl License {
 }
 
 /// The license of the package in `dir`, a package installed or a
-/// plug-in's directory: what its manifest declares, and the text of its
-/// LICENSE FILE. A host that declares plug-ins in its configuration
+/// plug-in's directory. It is what its manifest declares, and the text of
+/// its LICENSE FILE. A host that declares plug-ins in its configuration
 /// shows their licenses by it, as `turborel extension license` does.
 ///
 /// # Errors
 ///
 /// SQLSTATE 38T05 if its manifest cannot be read; the manifest's errors;
-/// SQLCODE -910 of a LICENSE FILE that cannot be read.
+/// SQLCODE -915 of a LICENSE FILE that cannot be read.
 pub fn package_license(dir: &Path) -> Result<License> {
     let file = dir.join(MANIFEST_FILE);
     let text = std::fs::read_to_string(&file)
@@ -103,7 +104,7 @@ enum Token {
     Open,
     /// `)`.
     Close,
-    /// A word: an operator, an idstring, a reference, with any `+`.
+    /// A word. It is an operator, an idstring, or a reference, with any `+`.
     Word(String),
 }
 
@@ -120,7 +121,7 @@ fn tokens(text: &str) -> Vec<Token> {
         .collect()
 }
 
-/// Whether `s` is an idstring: letters, digits, `-` and `.`, at least one.
+/// Whether `s` is an idstring, one or more letters, digits, `-` and `.`.
 fn idstring(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
 }
@@ -235,13 +236,14 @@ pub fn check_expression(text: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D265: expressions of the SPDX
-    /// grammar are taken, identifiers with `+`, LicenseRef- and
-    /// DocumentRef- references, WITH, AND over OR and parentheses; and
-    /// each break of it refused with SQLSTATE 38T06: an operator in
-    /// lower case, two licenses not joined, an operator with no operand, a
-    /// parenthesis not closed or closed twice, WITH of no exception, a
-    /// LicenseRef- of no idstring, and nesting past the bound.
+    /// Verifies: [EXTENSION] RULES.md D265. Expressions of the SPDX
+    /// grammar are taken. They include identifiers with `+`, LicenseRef-
+    /// and DocumentRef- references, WITH, AND over OR and parentheses.
+    /// Each break of it is refused with SQLSTATE 38T06. The breaks are an
+    /// empty text, an operator in lower case, two licenses not joined, an
+    /// operator with no operand, a parenthesis not closed or closed twice,
+    /// WITH of no exception, a LicenseRef- of no idstring, a colon of no
+    /// DocumentRef-, and nesting past the bound.
     #[test]
     fn license_expressions_follow_the_spdx_grammar() {
         let taken = [

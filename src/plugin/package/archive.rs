@@ -1,6 +1,6 @@
-//! \[EXTENSION\] The package file, format 1 (design document §13.1,
-//! VERSIONING.md), turborel's own archive, little-endian as `bytes.rs`
-//! writes:
+//! \[EXTENSION\] The package file, format 1 (RULES.md D173,
+//! VERSIONING.md). It is turborel's own archive, little-endian as
+//! `bytes.rs` writes it.
 //!
 //! ```text
 //! file      := "TBX\0" | format u8 (1) | count u32 | entry...
@@ -38,9 +38,9 @@ pub enum EntryKind {
     Manifest,
     /// An executable its manifest names.
     Executable,
-    /// A document, under `doc/`.
+    /// A document under `doc/`, or the file LICENSE FILE names.
     Doc,
-    /// Any other file.
+    /// A file under `data/`.
     Data,
     /// A script of UPGRADE FROM.
     Upgrade,
@@ -79,7 +79,8 @@ pub struct Entry {
     pub content: Vec<u8>,
 }
 
-/// A package: its entries, the manifest first, and its signature.
+/// A package, its entries and its signature. A package packed from a
+/// project holds the manifest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     /// The entries.
@@ -233,7 +234,7 @@ fn check_entries(package: &Package) -> Result<()> {
     Ok(())
 }
 
-/// The message a package's signature is of: its manifest and each
+/// The message a package's signature is of. It is its manifest and each
 /// entry's path and digest, in order.
 pub fn signed_message(manifest: &[u8], entries: &[(&str, &Digest)]) -> Vec<u8> {
     let mut message = SIGNED_MAGIC.to_vec();

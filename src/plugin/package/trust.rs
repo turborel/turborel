@@ -1,6 +1,6 @@
-//! \[EXTENSION\] What a database trusts of packages (design document
-//! §13.4): the Ed25519 keys of PLUGINS.TRUSTED_KEYS, and whether
-//! PLUGINS.REQUIRE_SIGNED refuses a package no key of them signed.
+//! \[EXTENSION\] What a database trusts of packages (RULES.md D173). It
+//! trusts the Ed25519 keys of PLUGINS.TRUSTED_KEYS. PLUGINS.REQUIRE_SIGNED
+//! says whether a package that none of them signed is refused.
 
 use std::path::Path;
 
@@ -53,14 +53,16 @@ impl Trust {
         self.keys.contains(key)
     }
 
-    /// What `signature`, by `key`, of `message`, if any, says: the signer,
-    /// in hexadecimal, if a key trusted signed it; none if no signature is
-    /// there, or one by a key not trusted, and none is required.
+    /// What the signature of `message` in `signed`, if any, says. It is
+    /// the signer in hexadecimal if a key trusted signed it. It is none
+    /// when no signature is required and there is none, or one by a key
+    /// not trusted.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T08 if a signature does not verify, or none by a key
-    /// trusted is there and one is required; `what` names what is signed.
+    /// SQLSTATE 38T08 if a signature does not verify, or if one is
+    /// required and none by a key trusted is there. The message names
+    /// what is signed by `what`.
     pub fn check(
         &self,
         crypto: &dyn PackageCrypto,
