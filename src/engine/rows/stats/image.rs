@@ -72,8 +72,7 @@ fn count_of(r: &mut Reader<'_>) -> Result<usize> {
 fn put_record(format: &RecordFormat, out: &mut Vec<u8>, row: &Row) -> Result<()> {
     let mut record = Vec::new();
     format.encode(row, &mut record)?;
-    out.put_bytes(&record);
-    Ok(())
+    out.put_counted(&record)
 }
 
 /// Appends what `column` holds but its values.
