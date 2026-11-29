@@ -3817,83 +3817,92 @@ that has run that long.
 
 #### D45. Protocol version 1, and prepared statements
 
-Prepared statements are SQL-92's dynamic SQL [ISO/IEC 9075:1992 §17], which
-drivers expect. `Session::prepare` checks a `<preparable statement>` once
-[§17.6], types each `?` by context [§17.6 GR5] and describes the result.
-Failures to prepare are SQLSTATE 42000, as those of a statement run
-directly are (D971). Unlike SQL's PREPARE it accepts a
-`<comment>`, as drivers send them (D58).
+Prepared statements are SQL-92's dynamic SQL [ISO/IEC 9075:1992 §17],
+which drivers expect. `Session::prepare` checks a
+`<preparable statement>` once [§17.6], types each `?` by its context
+[§17.6 GR5], and describes the result. Failures to prepare are SQLSTATE
+42000, as those of a statement run directly are (D971). Unlike SQL's
+PREPARE, it accepts a `<comment>`, since drivers send them (D58).
 
-A statement keeps its parsed text and bound plan. Each execution fills the
-slots, then rewrites and plans, so access paths follow its values
-(`db/prepared/plans.rs`). A query whose plan is one probe fixing a whole
-unique key, which no value changes (D35), keeps that physical plan too, made
-once with its slots and filled at each execution (`physical/kept.rs`).
+A statement keeps its parsed text and its bound plan. Each execution
+fills the slots, then rewrites and plans, so access paths follow its
+values (`db/prepared/plans.rs`). A query whose plan is one probe fixing a
+whole unique key, which no value changes (D35), keeps that physical plan
+too. It is made once with its slots and filled at each execution
+(`physical/kept.rs`).
 
-Another query learns its physical plan. Planning a short range query costs
-about a seventh of its execution's CPU, measured under sysbench's
-read_only. Each of its first executions plans it twice, with its values,
-which it runs, and with its slots, its paths chosen by its values. Once five
-in a row give both plans one shape (`physical/kept/shape.rs`), the plan with
-slots is kept and filled at each execution. A query whose values keep
-choosing other paths stops learning after twenty and is planned at each
-execution. A table the kept plan reads that gains or loses more rows than
-its statistics are gathered again for has it learn again
-(`db/prepared/plans/learning.rs`). A later value that would choose another
-path, as a range of the whole table would, gets the learned plan, which
-gives the same rows at another cost.
+Any other query learns its physical plan, since planning a short query
+costs a share of its execution worth saving. Each of its first executions
+plans it twice. One plan is made with its values, and that one runs. The
+other is made with its slots, its paths chosen by its values.
 
-A kept plan holds while the
-snapshot's generation, the catalog read, and the session's identity, schema,
-zone and settings are unchanged. Otherwise the statement is rebound against
-current definitions [§17.6 GR10], so a revoked privilege is missing at the
-next execution. A binding that reads a value, such as CURRENT_DATE, is never
-kept.
+- Once `LEARNED_RUNS` (5) executions in a row give both plans one shape
+  (`physical/kept/shape.rs`), the plan with slots is kept and filled at
+  each execution.
+- A query whose values keep choosing other paths stops learning after
+  `MOST_LEARNING_RUNS` (20) executions, and is planned at each execution.
+- A table that the kept plan reads, and that gains or loses more rows
+  than its statistics are gathered again for, makes the query learn again
+  (`db/prepared/plans/learning.rs`).
 
-An INSERT run directly keeps no plan, but its session keeps the table it
-resolved, found through any updatable view, its object columns and its
-privileges checked (`db/write/targets.rs`). It is kept by the table and
-columns the INSERT names as written, with what a kept plan holds with, and
-resolved again once any of that changes. So INSERTs differing in their
-values alone, as texts with their values written in them do, resolve their
-table once. Each still takes its defaults, checks its override and binds
-what it generates. A table resolved through a view that reads the
-statement's instant is not kept, nor one of a triggered action or a
-procedure's body, which sees a table as it was defined.
+A later value that would choose another path, as a range of the whole
+table would, gets the learned plan, which gives the same rows at another
+cost.
 
-A statement keeps the session collation it was prepared under, as §9.15
-applies at PREPARE, so a later SET COLLATION changes no statement prepared
-(D60).
+A kept plan holds while these are unchanged: the snapshot's generation,
+the catalog read, and the session's identity, schema, zone and settings.
+Otherwise the statement is bound again against the current definitions
+[§17.6 GR10], so a revoked privilege is missing at the next execution. A
+binding that reads a value, such as CURRENT_DATE, is never kept.
 
-Prepare, Execute (with a row limit), Fetch, Close and Deallocate are the
-messages, because clients read large results in parts and must stop what
-they start. Complete carries SQLCODE and SQLSTATE so warnings reach the
-client, and Complete and Error end with whether a transaction is active.
+An INSERT run directly keeps no plan. But its session keeps the table it
+resolved, found through any updatable view, with its object columns and
+its privileges checked (`db/write/targets.rs`). That is kept by the table
+and the columns the INSERT names as written, and by what a kept plan
+holds with. It is resolved again once any of that changes. So INSERTs
+that differ only in their values, as texts with their values written in
+them do, resolve their table once. Each still takes its defaults, checks
+its override and binds what it generates. A table resolved through a view
+that reads the statement's instant is not kept, nor is one of a triggered
+action or of a procedure's body, which sees a table as it was defined.
+
+A statement keeps the session collation it was prepared under, since
+§9.15 applies at PREPARE. So a later SET COLLATION changes no statement
+already prepared (D60).
+
+The messages are Prepare, Execute (with a row limit), Fetch, Close and
+Deallocate, since clients read large results in parts and must stop what
+they start. Complete carries SQLCODE and SQLSTATE, so warnings reach the
+client. Complete and Error end with whether a transaction is active.
 Requests may be pipelined. A prepared query's columns come with Prepared
-alone; Execute sends its rows.
+alone, and Execute sends its rows.
 
 Query and Execute carry whether the transaction ends with the statement
-[EXTENSION]: committed as it succeeds, rolled back as it fails, so a
-statement that is its own transaction, as drivers' autocommit has it, is
-one request and one reply, and the server runs each request alone, never
-reading past it for a commit sent with it. The client library sends every
-statement so under `set_autocommit`; a cursor it opens keeps its
-transaction.
+[EXTENSION]. It is committed as the statement succeeds, and rolled back
+as it fails. So a statement that is its own transaction, as drivers'
+autocommit has it, is one request and one reply. The server runs each
+request alone, and never reads past it for a commit sent with it. The
+client library sends every statement so under `set_autocommit`, and a
+cursor it opens keeps its transaction.
 
-Ready gives the product and version only once authenticated, along with a
-random 128-bit key. A connection whose only message is Cancel with that key
-cancels what the session runs (D44). This needs no second writer, which a
-TLS stream can't have. Capabilities are exchanged by Hello and Ready, so
-later ones need no new version.
+Ready gives the product and version only once the client is
+authenticated, together with a random 128-bit key. A connection whose
+only message is Cancel with that key cancels what the session runs
+(D44). This needs no second writer, which a TLS stream cannot have.
+Capabilities are exchanged by Hello and Ready, so later ones need no new
+version.
 
-The protocol stays at version 1 while Turborel is alpha, so a change to
-it is made in place. It carries large objects (D79) and multisets (D80).
-A large object is sent whole, or as its locator with its lengths. A Lob
-request reads a range of one, makes one, appends to it, or frees or
-holds its locator, and a Lob reply gives back the octets read or the new
-locator. A multiset type is tag 22 and its element type; a multiset
-value is tag 22, its cardinality and its elements, never more than its
-maximum cardinality.
+The protocol is version 1. While Turborel's version is 0.y.z, a change to
+the protocol is made in place (VERSIONING.md). It carries large objects
+(D79) and multisets (D80).
+
+- A large object is sent whole, or as its locator with its lengths.
+- A Lob request reads a range of one, makes one, appends to it, or frees
+  or holds its locator. A Lob reply gives back the octets read or the new
+  locator.
+- A multiset type is tag 22 and its element type. A multiset value is tag
+  22, its cardinality and its elements, never more than its maximum
+  cardinality.
 
 #### D46. The command-line client
 
