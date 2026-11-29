@@ -229,13 +229,6 @@ impl<'a> Lowering<'a> {
         self.next.set(n.saturating_add(1));
         format!("{prefix}{n}")
     }
-
-    /// A name of its own for an anonymous variable.
-    pub(crate) fn anonymous(&self) -> String {
-        let n = self.next.get();
-        self.next.set(n.saturating_add(1));
-        format!("$A{n}")
-    }
 }
 
 /// A lowered query, its SQL text and the variables its columns hold.
