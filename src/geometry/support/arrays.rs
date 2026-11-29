@@ -258,6 +258,39 @@ fn not_of_state(kind: Kind) -> SqlState {
     }
 }
 
+/// The subclause of the cast to an array of `kind` [§18.1.8 to §18.1.26].
+fn cast_clause(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Point => "§18.1.8",
+        Kind::Curve => "§18.1.9",
+        Kind::LineString => "§18.1.10",
+        Kind::CircularString => "§18.1.11",
+        Kind::Circle => "§18.1.12",
+        Kind::GeodesicString => "§18.1.13",
+        Kind::EllipticalCurve => "§18.1.14",
+        Kind::NurbsCurve => "§18.1.15",
+        Kind::Clothoid => "§18.1.16",
+        Kind::SpiralCurve => "§18.1.17",
+        Kind::CompoundCurve => "§18.1.18",
+        Kind::Surface => "§18.1.19",
+        Kind::CurvePolygon => "§18.1.20",
+        Kind::Polygon => "§18.1.21",
+        Kind::Triangle => "§18.1.22",
+        Kind::PolyhdrlSurface => "§18.1.23",
+        Kind::Tin => "§18.1.24",
+        Kind::CompoundSurface => "§18.1.25",
+        Kind::BRepSolid => "§18.1.26",
+        Kind::Geometry
+        | Kind::Solid
+        | Kind::GeomCollection
+        | Kind::MultiPoint
+        | Kind::MultiCurve
+        | Kind::MultiLineString
+        | Kind::MultiSurface
+        | Kind::MultiPolygon => "§18.1.8 to §18.1.26",
+    }
+}
+
 /// [§18.1.8 to §18.1.26] ST_ToPointAry and its peers. Each gives the array
 /// once ST_CheckNulls passes it and each element is of type `kind`.
 fn to_array(args: &[Value], kind: Kind) -> Result<Value> {
@@ -266,7 +299,7 @@ fn to_array(args: &[Value], kind: Kind) -> Result<Value> {
         let of = crate::geometry::kind::payload(v).and_then(crate::geometry::most_specific);
         if !of.is_some_and(|k| k.is_subtype_of(kind)) {
             let msg = format!("element is not an {} type", kind.sql_name());
-            return Err(spatial(not_of_state(kind), "§18.1.8 to §18.1.26 Description 2b i", &msg));
+            return Err(spatial(not_of_state(kind), &format!("{} Description 2b i", cast_clause(kind)), &msg));
         }
     }
     Ok(Value::Array(Arc::from(items)))
