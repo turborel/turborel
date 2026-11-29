@@ -249,7 +249,8 @@ fn refusals_10_14() {
     ];
     for (sql, refusal) in cases {
         assert_eq!(refused(&s, sql), refusal, "{sql}");
-        assert!(s.prepare(sql).is_err(), "{sql} is refused as it is prepared");
+        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule));
+        assert_eq!(prepared, Some(refusal), "{sql} is refused as it is prepared");
     }
 }
 
@@ -337,7 +338,8 @@ fn where_written_8_23() {
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("3".to_owned()));
     let mut c = s.open_prepared(&p, &[text("{}"), text("1"), text("9")]).unwrap();
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("9".to_owned()));
-    assert!(s.prepare("VALUES JSON_VALUE('{}', 'lax $B' PASSING ? AS B)").is_err());
+    let untyped = s.prepare("VALUES JSON_VALUE('{}', 'lax $B' PASSING ? AS B)").err().map(|e| e.code);
+    assert_eq!(untyped, Some(Code::SyntaxRule));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.2] JSON_EXISTS, JSON_VALUE

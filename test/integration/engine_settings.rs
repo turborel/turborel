@@ -76,7 +76,8 @@ fn an_engine_reads_its_settings_as_they_are_published() {
     let (stray, untold) = NotedEngine::new("OTHER.DEPTH");
     assert_eq!(other.register_engine(Box::new(stray)).map_err(|e| e.sqlcode()), Err(-910_i32));
     assert_eq!(untold.told(), -1, "not told");
-    assert!(other.setting("OTHER.DEPTH").is_err() && other.place_table("X.T", "noted").is_err(), "not registered");
+    assert_eq!(other.setting("OTHER.DEPTH").map_err(|e| e.sqlcode()).err(), Some(-910_i32), "no such setting");
+    assert_eq!(other.place_table("X.T", "noted").map_err(|e| e.sqlcode()), Err(-910_i32), "no such engine");
 }
 
 /// The bytes of the budget the headers of frozen row groups hold, as

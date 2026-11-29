@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions, Opened};
+use turborel::error::Code;
 use turborel::threads::JobPolicy;
 use turborel::value::Value;
 
@@ -141,7 +142,7 @@ fn a_torn_write_of_the_buffer_leaves_a_prefix() {
         commit(&db, id, false);
     }
     faults.inject(Rule::tear().on("log/segment").times(1));
-    assert!(db.run_due().is_err(), "the buffer's write, torn");
+    assert_eq!(db.run_due().err().map(|e| e.code), Some(Code::Io), "the buffer's write, torn");
     image(&dir, &scratch.path("torn"));
     let kept = recovered(&scratch.path("torn"));
     assert!(kept.len() < 9 && kept == ids(&(1..=i32::try_from(kept.len()).unwrap()).collect::<Vec<_>>()), "a prefix: {kept:?}");

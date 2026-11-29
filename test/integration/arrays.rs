@@ -255,7 +255,7 @@ fn element_assigned_14_15() {
     assert_eq!(failure(a.run("UPDATE T SET A[4] = 7 WHERE K = 2")), (Code::Data, "2202E".to_owned()), "V 3");
     assert_eq!(failure(a.run("UPDATE T SET A[0] = 7 WHERE K = 2")), (Code::Data, "2202E".to_owned()), "V 3");
     assert_eq!(failure(a.run("UPDATE T SET A[1] = 7 WHERE K = 3")), (Code::Data, "2200E".to_owned()), "A");
-    assert!(a.run("UPDATE T SET A[1] = DEFAULT").is_err(), "§6.5 SR3");
+    assert_eq!(failure(a.run("UPDATE T SET A[1] = DEFAULT")).0, Code::SyntaxRule, "§6.5 SR3");
     assert_eq!(failure(a.run("UPDATE T SET K[1] = 7")).0, Code::SyntaxRule, "SR11a");
 }
 

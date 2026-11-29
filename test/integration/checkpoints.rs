@@ -391,12 +391,12 @@ fn a_checkpoint_failing_part_way_loses_nothing() {
     s.run("UPDATE T SET V = 'one' WHERE K < 100").unwrap();
     s.commit().unwrap();
     faults.inject(crate::faults::Rule::fail(crate::faults::Op::Write).on("catalog"));
-    assert!(crashed.checkpoint().is_err(), "the image cannot be recorded");
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the image cannot be recorded");
     faults.clear();
     s.run("UPDATE T SET V = 'two' WHERE K >= 100 AND K < 200").unwrap();
     s.commit().unwrap();
     faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("shadow"));
-    assert!(crashed.checkpoint().is_err(), "the sealed batch cannot be committed");
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "the sealed batch cannot be committed");
     faults.clear();
     s.run("UPDATE T SET V = 'three' WHERE K >= 200 AND K < 300").unwrap();
     s.commit().unwrap();
@@ -434,7 +434,7 @@ fn a_crash_leaves_no_stale_index_entries() {
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert_eq!(db.index_entries("T_V").unwrap(), 1_000, "one a row");
     assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T WHERE V = 'r2'"), Ok(vec!["200".into()]));
-    assert!(db.index_entries("NOPE").is_err());
+    assert_eq!(db.index_entries("NOPE").err().map(|e| e.sqlcode()), Some(-910_i32), "no such index");
     drop((db, s, reader, crashed));
 }
 
@@ -464,7 +464,7 @@ fn only_the_recovered_checkpoints_stale_entries_are_taken_back() {
     assert!(crashed.index_entries("T_V").unwrap() >= 1_020, "the reader's versions keep their entries");
     crashed.checkpoint().unwrap();
     faults.inject(crate::faults::Rule::fail(crate::faults::Op::Write).on("catalog"));
-    assert!(crashed.checkpoint().is_err(), "its image cannot be recorded");
+    assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "its image cannot be recorded");
     faults.clear();
     let (db, opened) = open(&dir, i64::MAX);
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
@@ -494,7 +494,7 @@ fn a_failed_log_sync_stops_checkpoints_until_reopened() {
     assert_eq!(s.commit().err().map(|e| e.code), Some(Code::InDoubt));
     faults.clear();
     assert_eq!(rows(&crashed.session("APP"), "SELECT COUNT(*) FROM T WHERE V = 'kept'"), Ok(vec!["0".into()]), "in doubt");
-    assert!(crashed.log_failure().is_some());
+    assert_eq!(crashed.log_failure().map(|e| e.code), Some(Code::Io), "the sync stopped it");
     assert_eq!(crashed.checkpoint().err().map(|e| e.code), Some(Code::Io), "no checkpoint");
     assert_eq!(crashed.close().err().map(|e| e.code), Some(Code::Io), "no clean close");
     drop((s, crashed));

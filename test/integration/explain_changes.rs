@@ -274,7 +274,7 @@ fn no_row_is_locked_from_a_second_session() {
         one.commit().unwrap();
         assert_eq!(rows(&one, "SELECT V FROM P WHERE K = 3").unwrap(), ["30"]);
         exec(&one, "UPDATE P SET V = 5 WHERE K = 3").unwrap();
-        assert!(exec(&two, "UPDATE P SET V = 31 WHERE K = 3").is_err(), "the row the change wrote is locked");
+        assert_eq!(exec(&two, "UPDATE P SET V = 31 WHERE K = 3").map(drop), Err(Code::Conflict), "the row the change wrote is locked");
         two.rollback().unwrap();
         one.rollback().unwrap();
     }
