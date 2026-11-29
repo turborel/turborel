@@ -22,7 +22,9 @@ const REBIAS: u32 = 112;
 const LEAST_NORMAL: u32 = 113;
 /// The greatest single exponent of a finite half, 30 + `REBIAS`.
 const MOST_FINITE: u32 = 142;
-/// The least single exponent that does not round to a zero half: 2^-25.
+/// The least single exponent whose values may round to a nonzero half.
+/// It is that of 2^-25, half the least subnormal half, which itself ties
+/// to zero.
 const LEAST_SUBNORMAL: u32 = 102;
 /// The exponent at which a single's full mantissa counts 2^-24 units.
 const SUBNORMAL_SHIFT: u32 = 126;
@@ -41,8 +43,8 @@ const HALF_MANTISSA_BITS: u16 = 10;
 /// The value of a half's least subnormal step, 2^-24.
 const HALF_UNIT: f32 = 5.960_464_5e-8_f32;
 
-/// The half nearest `value`, ties to even; an infinity past the greatest
-/// finite half, 65504.
+/// The half nearest `value`, ties to even. Past the greatest finite half,
+/// 65504, it is an infinity.
 pub fn to_half(value: f32) -> u16 {
     let bits = value.to_bits();
     let sign = if bits & SINGLE_SIGN == 0 { 0 } else { HALF_SIGN };
@@ -57,7 +59,7 @@ pub fn to_half(value: f32) -> u16 {
     if exponent >= LEAST_NORMAL {
         let rebased = (exponent.wrapping_sub(REBIAS) << HALF_MANTISSA_BITS) | (mantissa >> DROPPED_BITS);
         // A carry out of the mantissa raises the exponent, as rounding up
-        // to the next binade must; past 30 it makes the infinity.
+        // to the next binade must. Past 30 it makes the infinity.
         let rounded = round_even(rebased, mantissa, DROPPED_BITS);
         return sign | u16::try_from(rounded).unwrap_or(HALF_INFINITY);
     }

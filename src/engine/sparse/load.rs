@@ -2,15 +2,16 @@
 //! empty index nothing else reads or writes meanwhile. Each entry gives a
 //! record of its count and one of each posting, sorted together bytewise
 //! in a work area (`spill::sorted_records`, RULES.md D38), so a load of
-//! more postings than memory holds spills; then the tree is written in key
-//! order (`BLinkTree::load`): the counts, each run of equal records one
-//! count; the blocks, each dimension's postings in rows ascending, filled
-//! to the block size; and last, each dimension's bounds.
+//! more postings than memory holds spills. Then the tree is written in key
+//! order (`BLinkTree::load`). The counts come first, each run of equal
+//! records one count. The blocks come next, each dimension's postings in
+//! rows ascending, filled to the block size. Each dimension's bounds come
+//! last.
 //!
 //! A posting record is the block key's tag, dimension and row, then the
 //! vector's hash and the weight. An entry given twice gives equal records,
 //! written once, as an insert of a vector already counted writes no
-//! postings; two vectors of one row give two postings of it.
+//! postings. Two vectors of one row give two postings of it.
 
 use std::collections::VecDeque;
 use std::iter::Peekable;
@@ -24,16 +25,16 @@ use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 use crate::sync::lock_builtin;
 
-/// The bytes of a posting record: block key, hash, weight.
+/// The bytes of a posting record, for block key, hash and weight.
 const POSTING_RECORD: usize = 33;
 /// The bytes of a weight.
 const WEIGHT_BYTES: usize = 4;
 
-/// A tree entry: its key and value.
+/// A tree entry, its key and value.
 type Entry = (Vec<u8>, Vec<u8>);
 
-/// The records of `row`'s `vector`: its count's, then a posting's for each
-/// dimension it holds.
+/// The records of `row`'s `vector`. Its count's comes first, then a
+/// posting's for each dimension it holds.
 fn records_of(vector: &SparseVector, row: RowId) -> Vec<Vec<u8>> {
     let hash = vector.hash();
     let mut out = Vec::with_capacity(vector.nnz().saturating_add(1));
@@ -111,7 +112,7 @@ impl Loader<'_> {
         self.ready.push_back((record, keys::count_value(count)));
     }
 
-    /// A posting's record: added to its dimension's postings, a block
+    /// Adds a posting's record to its dimension's postings. A block is
     /// written first if they are full and the row is a new one.
     fn posting(&mut self, record: Vec<u8>) -> Result<()> {
         if record == self.last {
@@ -175,13 +176,14 @@ impl Iterator for Loader<'_> {
 
 impl SparseTree {
     /// Adds every entry of `entries`, in any order, to the index, which is
-    /// empty and which nothing else reads or writes until it returns: as
-    /// inserting each would, sorting them in a work area of `work`.
+    /// empty and which nothing else reads or writes until it returns. It
+    /// leaves what inserting each would, sorting them in the work area
+    /// `area` of `areas`.
     ///
     /// # Errors
     ///
-    /// The entries' own; the work area's; the tree's: SQLCODE -910 if the
-    /// index is not empty.
+    /// The entries' own, the work area's, and the tree's, as SQLCODE -910
+    /// if the index is not empty.
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(SparseVector, RowId)>>, (areas, area): (&WorkAreas, Area)) -> Result<()> {
         let mut records = entries.flat_map(|entry| match entry {
             Ok((vector, row)) => records_of(&vector, row).into_iter().map(Ok).collect::<Vec<_>>(),

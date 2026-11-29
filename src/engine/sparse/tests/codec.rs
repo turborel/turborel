@@ -1,5 +1,5 @@
-//! The sparse image of §4.2 and the posting block codec: round trips,
-//! refusals, and the error bound a block keeps.
+//! The sparse image of §4.2 and the posting block codec. These are round
+//! trips, refusals, and the error bound a block keeps.
 
 use super::*;
 use crate::engine::sparse::vector::{FORMAT_BINARY, FORMAT_FLOAT16, FORMAT_FLOAT64, FORMAT_INT8, IMAGE_VERSION, SPARSE_FLAG};
@@ -19,7 +19,7 @@ fn image(format: u8, dims: u32, positions: &[u32], elements: &[u8]) -> Vec<u8> {
 }
 
 /// Verifies: [EXTENSION] (§4.2) A sparse vector's FLOAT32 image round
-/// trips; FLOAT16, FLOAT64 and INT8 images read to the same values; an
+/// trips. FLOAT16, FLOAT64 and INT8 images read to the same values. An
 /// explicit zero is dropped (R4.1).
 #[test]
 fn sparse_images_round_trip_in_every_format() {
@@ -59,7 +59,7 @@ fn malformed_sparse_vectors_are_refused() {
 }
 
 /// Verifies: [DESIGN] Equal vectors hash alike and differing ones differ,
-/// in a value, a position or the dimensions; a dot product sums only the
+/// in a value, a position or the dimensions. A dot product sums only the
 /// positions both hold.
 #[test]
 fn hashes_and_dot_products() {
@@ -74,7 +74,7 @@ fn hashes_and_dot_products() {
 
 /// Verifies: [DESIGN] For every quantization, a block decodes to its rows
 /// exactly, its stored weights each within its header's error of the
-/// weight inserted, its bounds holding every weight inserted; rows far
+/// weight inserted, its bounds holding every weight inserted. Rows far
 /// apart, near 2^64, and repeated rows round trip through bit packing.
 #[test]
 fn blocks_keep_rows_exactly_and_weights_within_their_error() {
@@ -103,8 +103,8 @@ fn blocks_keep_rows_exactly_and_weights_within_their_error() {
 }
 
 /// Verifies: [DESIGN] A block whose bytes are damaged is refused with
-/// SQLCODE -916, never misread: a wrong format, a count of 0, a cut
-/// payload, or a last row not its rows'.
+/// SQLCODE -916, never misread. Such are a wrong format, a count of 0, a
+/// cut payload, or a last row not its rows'.
 #[test]
 fn damaged_blocks_are_refused() {
     let mut p = Postings::single(10, 1.0);
