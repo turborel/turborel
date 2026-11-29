@@ -1,4 +1,4 @@
-//! Authentication: mechanisms by name, exchanges of several steps, and
+//! Authentication by mechanisms named, exchanges of several steps, and
 //! refusals, each with its SQLSTATE.
 
 use std::sync::Arc;
@@ -64,11 +64,11 @@ impl Mechanism for Echoer {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a mechanism of challenge and response
-/// takes as many steps as it needs, each answered by the client; the
+/// Verifies: [DESIGN] RULES.md D42. A mechanism of challenge and response
+/// takes as many steps as it needs, each answered by the client. The
 /// session's authorization identifier is the one it accepts, not the
-/// one the client said; a wrong answer is refused (SQLSTATE 28000), and
-/// the connection closed; a challenge not answered breaks the protocol
+/// one the client said. A wrong answer is refused (SQLSTATE 28000), and
+/// the connection closed. A challenge not answered breaks the protocol
 /// (08006).
 #[test]
 fn a_mechanism_may_challenge_the_client() {
@@ -93,7 +93,7 @@ fn a_mechanism_may_challenge_the_client() {
     assert_eq!(state(&raw.refusal()), ("08006", -919), "a challenge is answered");
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client is refused, the connection
+/// Verifies: [DESIGN] RULES.md D42. A client is refused, the connection
 /// then closed, for a mechanism the server does not serve or a user not
 /// named (SQLSTATE 28000), and for a protocol version it does not speak
 /// (08004).
@@ -120,9 +120,9 @@ fn a_client_is_refused_saying_why() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client whose mechanism has no answer
-/// to a challenge gives the connection up: trust, challenged by a server
-/// whose `trust` is another's.
+/// Verifies: [DESIGN] RULES.md D42. A client whose mechanism has no answer
+/// to a challenge gives the connection up. Here it is trust, challenged by
+/// a server whose `trust` is another's.
 #[test]
 fn a_client_without_an_answer_gives_up() {
     struct Impostor;
@@ -150,8 +150,8 @@ fn a_client_without_an_answer_gives_up() {
     runtime.block_on(serving).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a server has one authenticator for
-/// each mechanism: a second is refused (SQLCODE -910).
+/// Verifies: [DESIGN] RULES.md D42. A server has one authenticator for
+/// each mechanism, so a second is refused (SQLCODE -910).
 #[test]
 fn a_mechanism_has_one_authenticator() {
     let mut server = Server::new(Database::new()).unwrap();
@@ -160,9 +160,10 @@ fn a_mechanism_has_one_authenticator() {
     server.add_authenticator(Arc::new(Echo)).unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §19.2 GR5, §4.42.1.2] a role's name
-/// signs in no session, though an authenticator accepts it: a session's
-/// user is a user's identifier (SQLSTATE 28000); a user's signs in.
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §19.2 GR5, §4.42.1.2] A
+/// role's name signs in no session, though an authenticator accepts it,
+/// because a session's user is a user's identifier (SQLSTATE 28000). A
+/// user's name signs in.
 #[test]
 fn a_role_signs_in_no_session() {
     let db = Database::new();

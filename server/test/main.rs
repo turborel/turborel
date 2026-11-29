@@ -1,8 +1,8 @@
-//! Integration tests of the server: clients connect to a server over
+//! Integration tests of the server. Clients connect to a server over
 //! loopback TCP or a Unix socket (on Windows, a named pipe), through the
-//! public APIs of the server and client crates only. One test binary
-//! (RULES.md D5), one module per area.
-//! Every test traces to its requirements with a `/// Verifies:` line.
+//! public APIs of the server and client crates only. There is one test
+//! binary (RULES.md D5), and one module per area. Every test traces to
+//! its requirements with a `/// Verifies:` line.
 //!
 //! A panic is how a test reports failure, so test code may unwrap, index and
 //! panic (RULES.md R-ERR-1 applies to production code only).

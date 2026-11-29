@@ -1,11 +1,12 @@
-//! The server's settings: the database's own.
+//! The server's settings, which are the database's own.
 
-/// Verifies: [DESIGN] RULES.md D36, D42: the server's settings are the
-/// database's: listed with the others, where it listens taking effect as
-/// it starts and its limits for each statement; a value out of range is
-/// refused (SQLCODE -910); a database served again keeps them declared
-/// once. Its built-in protocol is named "native". SERVER.WORKERS is four
-/// for each processor the system reports, at most `MAX_WORKERS`.
+/// Verifies: [DESIGN] RULES.md D36, D42. The server's settings are the
+/// database's, listed with the others. Where it listens takes effect as
+/// it starts, and its limits for each statement. A value out of range is
+/// refused (SQLCODE -910). A database served again keeps them declared
+/// once. Its built-in protocol is named "native". SERVER.WORKERS is
+/// `WORKERS_PER_PROCESSOR` for each processor the system reports, at most
+/// `MAX_WORKERS`.
 #[test]
 fn the_servers_settings_are_the_databases() {
     use turborel::settings::Effect;
@@ -27,9 +28,9 @@ fn the_servers_settings_are_the_databases() {
     assert_eq!(refused.code, turborel::error::Code::Api);
 }
 
-/// Verifies: [DESIGN] RULES.md D28, D36: a database a server serves waits
+/// Verifies: [DESIGN] RULES.md D28, D36. A database a server serves waits
 /// for a lock or a row another transaction holds, LOCKS.WAIT ON by
-/// default, where one no server serves refuses at once; a value set
+/// default, where one no server serves refuses at once. A value set
 /// stands, and one set to its default is the server's again.
 #[test]
 fn a_served_database_waits_for_locks_by_default() {
@@ -48,10 +49,10 @@ fn a_served_database_waits_for_locks_by_default() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.1, §6.2]; [DESIGN] RULES.md
-/// D36, D42, D43: the owner, connected, configures the running server in
-/// SQL: SET DATABASE of a server's limit takes effect at once, a
-/// connection past it refused (SQLSTATE 08004); TO DEFAULT lifts it again.
-/// Another user may not (SQLCODE -104).
+/// D36, D42, D43. The owner, connected, configures the running server in
+/// SQL. SET DATABASE of a server's limit takes effect at once, and a
+/// connection past it is refused (SQLSTATE 08004). TO DEFAULT lifts it
+/// again. Another user may not (SQLCODE -104).
 #[test]
 fn the_owner_configures_a_running_server() {
     use turborel_client::connection::{self, Trust};
@@ -74,11 +75,11 @@ fn the_owner_configures_a_running_server() {
     bob.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: a setting the server reads as it
+/// Verifies: [DESIGN] RULES.md D36, D42. A setting the server reads as it
 /// starts shows the value it started with, and, once set apart from it,
-/// that it waits for a restart; one read at once shows neither; the
+/// that it waits for a restart. One read at once shows neither. The
 /// longest message is read as each connection is taken. Regression test
-/// (R-TEST-7): the value set showed as if in effect, and the longest
+/// (R-TEST-7). The value set showed as if in effect, and the longest
 /// message as taken for each statement.
 #[test]
 fn a_setting_read_as_the_server_starts_says_a_change_waits() {
@@ -114,9 +115,8 @@ fn effect_words(effect: turborel::settings::Effect) -> &'static str {
     }
 }
 
-/// Appendix C's table and sentences of `listed`, as the page prints them:
-/// the default of SERVER.WORKERS, four for each of the machine's
-/// processors, in words.
+/// Appendix C's table and sentences of `listed`, as the page prints them.
+/// The default of SERVER.WORKERS, four for each processor, is in words.
 fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
     use std::fmt::Write as _;
     let mut table = String::from("| Setting | Default | Values | Takes effect | |\n|---|---|---|---|---|\n");
@@ -143,12 +143,12 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
     format!("{table}\nEach in a sentence:\n\n{sentences}")
 }
 
-/// Verifies: [TOOL] R-DOC-8; [DESIGN] RULES.md D36: Appendix C lists every
+/// Verifies: [TOOL] R-DOC-8; [DESIGN] RULES.md D36. Appendix C lists every
 /// setting the database and its server declare, in the order of their
 /// names, the database's then the server's, each with its default, the
 /// values it takes, when a change takes effect, whether a session sets
-/// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them; and no
-/// setting that is not declared.
+/// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. It
+/// lists no setting that is not declared.
 #[test]
 fn appendix_c_lists_every_setting_as_declared() {
     let db = turborel::db::Database::new();

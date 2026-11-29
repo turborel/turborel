@@ -1,9 +1,9 @@
 //! Large objects over a connection [ISO/IEC 9075-2:2023 §4.37.5] (RULES.md
-//! D45, D79): one at most SERVER.LOB_INLINE_BYTES long sent whole, a
-//! longer one by its locator and read by ranges or as a stream; a value
-//! the client writes a piece at a time sent by its locator; a result that
-//! sends a locator keeping the transaction; the locator freed and held;
-//! and an import's long field sent so.
+//! D45, D79). One at most SERVER.LOB_INLINE_BYTES long is sent whole. A
+//! longer one is sent by its locator and read by ranges or as a stream. A
+//! value the client writes a piece at a time is sent by its locator. A
+//! result that sends a locator keeps the transaction. The locator is freed
+//! and held. An import's long field is sent so too.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -42,11 +42,12 @@ fn insert(c: &mut Connection<TcpStream>, k: i128, lob: Lob) {
     assert_eq!(done(&c.execute(&p, &[Value::Exact(Decimal::new(k, 0)), Value::Lob(lob)]).unwrap()), 0);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5]; [DESIGN] RULES.md D79:
-/// a value the client writes a piece at a time is inserted by its locator; read
-/// back, one of at most SERVER.LOB_INLINE_BYTES comes whole, a longer one by a
-/// locator, read by ranges of octets and of characters and as a stream, valid
-/// until the transaction ends (SQLSTATE 0F001 after).
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.37.5]; [DESIGN] RULES.md D79.
+/// A value the client writes a piece at a time is inserted by its locator.
+/// Read back, one of at most SERVER.LOB_INLINE_BYTES comes whole, and a
+/// longer one by a locator. That one is read by ranges of octets and of
+/// characters and as a stream, valid until the transaction ends (SQLSTATE
+/// 0F001 after).
 #[test]
 fn a_long_value_goes_by_its_locator() {
     let db = database();
@@ -76,10 +77,10 @@ fn a_long_value_goes_by_its_locator() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D79: under autocommit, a statement
+/// Verifies: [DESIGN] RULES.md D45, D79. Under autocommit, a statement
 /// whose result sent a locator keeps its transaction, so the locator is
 /// read; one that sent none ends it. A held locator is valid past the
-/// commit \[§14.18\]; a freed one is not \[§14.17\].
+/// commit \[§14.18\]. A freed one is not \[§14.17\].
 #[test]
 fn a_locator_keeps_its_transaction_until_freed_or_held() {
     let db = database();
@@ -103,7 +104,7 @@ fn a_locator_keeps_its_transaction_until_freed_or_held() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D59, D79: an import's field longer than a
+/// Verifies: [DESIGN] RULES.md D59, D79. An import's field longer than a
 /// value sent whole, for a CLOB column, is sent ahead by a locator, a
 /// piece at a time, and inserted as read.
 #[test]
@@ -123,10 +124,10 @@ fn an_import_sends_a_long_field_by_a_locator() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D45, D79: a value a result sends whole is
+/// Verifies: [DESIGN] RULES.md D45, D79. A value a result sends whole is
 /// read from itself, by ranges of octets or characters, past its end
-/// empty, and streamed; a value the server did not send, or one sent
-/// whole, has no locator to read, free or hold (SQLCODE -301); a BLOB
+/// empty, and streamed. A value the server did not send, or one sent
+/// whole, has no locator to read, free or hold (SQLCODE -301). A BLOB
 /// written in pieces longer than an Append, then flushed, is inserted and
 /// read back whole.
 #[test]
@@ -168,10 +169,11 @@ fn values_sent_whole_and_binary_values_written_in_pieces() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xix 1 A, §14.11 SR16]
-/// RULES.md D390: over a connection, a 4 MiB BLOB and an 80 KB CLOB bound
-/// to the `?`s of the first row of an INSERT's VALUES, beside a second row
-/// of X'0102' and 'short', are stored whole and read back octet for octet.
-/// Regression test: they were cut to two octets and five characters.
+/// RULES.md D390. Over a connection, a 4 MiB BLOB and an 80,000 character
+/// CLOB bound to the `?`s of the first row of an INSERT's VALUES, beside a
+/// second row of X'0102' and 'short', are stored whole and read back octet
+/// for octet. Regression test (R-TEST-7). They were cut to two octets and
+/// five characters.
 #[test]
 fn bound_values_beside_shorter_literals_store_whole() {
     let db = Database::new();
@@ -194,14 +196,14 @@ fn bound_values_beside_shorter_literals_store_whole() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.2.1]; [DESIGN] RULES.md D79, D392: a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.2.1]; [DESIGN] RULES.md D79, D392. A
 /// CLOB written in pieces is checked as each Append comes, across their
 /// boundaries. An octet not UTF-8 makes the finish that sends it fail with
 /// SQLSTATE 22021, and one in an earlier Append fails that write and
 /// every later Append, and the value's use, so no part of it is ever
 /// stored. A value ending within a character is refused, 22021, as it
-/// is used. Regression test: invalid octets were taken, and an Append
-/// refused left the rest to be stored.
+/// is used. Regression test (R-TEST-7). Invalid octets were taken, and an
+/// Append refused left the rest to be stored.
 #[test]
 fn a_character_value_written_in_pieces_must_be_utf8() {
     let db = database();
@@ -228,7 +230,7 @@ fn a_character_value_written_in_pieces_must_be_utf8() {
     c.terminate().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.2.1]; [DESIGN] RULES.md D79, D392: a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.2.1]; [DESIGN] RULES.md D79, D392. A
 /// character of two, three and four octets split between two Appends,
 /// each flushed alone, is taken whole, and the CLOB reads back as written.
 #[test]

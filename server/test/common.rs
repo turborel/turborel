@@ -17,7 +17,7 @@ pub fn over_tls(server: &Running, pki: &Pki, name: &str) -> connection::Result<C
 
 /// The workers a server of `db` shows busy, as its owner `owner` reads
 /// them in INFORMATION_SCHEMA.SERVER through a session of its own,
-/// embedded: no connection to the server, nor a worker of its, taken.
+/// embedded. No connection to the server, nor a worker of its, is taken.
 pub fn busy(db: &turborel::db::Database, owner: &str) -> String {
     let session = db.session(owner);
     let mut cursor = session.open_cursor("SELECT WORKERS_BUSY FROM INFORMATION_SCHEMA.SERVER").unwrap();

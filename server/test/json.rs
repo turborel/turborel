@@ -1,5 +1,5 @@
-//! SQL/JSON over the wire: what a path's exception condition reaches a
-//! client as.
+//! SQL/JSON over the wire, and what a path's exception condition reaches
+//! a client as.
 
 use turborel::db::Database;
 use turborel_server::settings::WORKERS;
@@ -7,10 +7,10 @@ use turborel_server::settings::WORKERS;
 use crate::common::start;
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 B; §9.48 GR5c; §23.1]
-/// the SQLSTATE of a path's exception condition, raised ERROR ON ERROR,
-/// reaches the client with its SQLCODE: 22039 of a strict array accessor
-/// of an object, data exception -301; NULL ON ERROR gives the null value
-/// instead.
+/// The SQLSTATE of a path's exception condition, raised ERROR ON ERROR,
+/// reaches the client with its SQLCODE. A strict array accessor of an
+/// object gives 22039, a data exception, -301. NULL ON ERROR gives the
+/// null value instead.
 #[test]
 fn a_path_exception_reaches_the_client() {
     let db = Database::new();

@@ -1,6 +1,6 @@
-//! Several servers (RULES.md D201, D202): a list tried in order, past an
-//! address no server listens at; a server of the wrong role left; and
-//! connection settings read from a URI.
+//! Several servers (RULES.md D201, D202). A list is tried in order, past
+//! an address no server listens at. A server of the wrong role is left.
+//! Connection settings are read from a URI.
 
 use std::net::{SocketAddr, TcpListener};
 
@@ -19,7 +19,7 @@ fn served() -> (Database, Running) {
     (db, server)
 }
 
-/// An address no server listens at: one the system gave, then gave up.
+/// An address no server listens at, one the system gave, then gave up.
 fn dead() -> SocketAddr {
     TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
 }
@@ -29,10 +29,10 @@ fn settings(uri: &str) -> Settings {
     Settings::resolve_in(&Options::from_uri(uri).unwrap(), |_| None).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D201: of a list of servers, the first that
-/// can be reached is connected to, past an address no server listens at;
-/// the connection remembers where it reached; none reached, the failure
-/// (SQLSTATE 08001) names each address and why.
+/// Verifies: [DESIGN] RULES.md D201. Of a list of servers, the first that
+/// can be reached is connected to, past an address no server listens at.
+/// The connection remembers where it reached. With none reached, the
+/// failure (SQLSTATE 08001) names each address.
 #[test]
 fn a_dead_address_is_passed_for_the_next() {
     let (_db, server) = served();
@@ -45,11 +45,12 @@ fn a_dead_address_is_passed_for_the_next() {
     assert!(none.message.contains(&first.to_string()) && none.message.contains(&second.to_string()), "{}", none.message);
 }
 
-/// Verifies: [DESIGN] RULES.md D201, D57: a server alone takes changes,
-/// so its role is read-write, to any session; a connection asking for a
-/// read-write server keeps it, its session left in no transaction; one
-/// asking for a read-only server leaves it, and of no other is refused;
-/// past it, a list goes on to the next.
+/// Verifies: [DESIGN] RULES.md D201, D57. A server alone takes changes,
+/// so its role is read-write, to any session. A connection asking for a
+/// read-write server keeps it, its session left in no transaction. One
+/// asking for a read-only server leaves it, and with no other is refused
+/// (SQLSTATE 08001). A list goes on past it to the next, and is refused
+/// when none is read-only.
 #[test]
 fn a_server_of_the_wrong_role_is_left() {
     let (_db, server) = served();
@@ -68,8 +69,8 @@ fn a_server_of_the_wrong_role_is_left() {
     assert_eq!(both.sqlstate, "08001");
 }
 
-/// Verifies: [DESIGN] RULES.md D201: servers ordered at random are each
-/// connected to as any is; every connection reaches one of them.
+/// Verifies: [DESIGN] RULES.md D201. Servers ordered at random are each
+/// connected to as any is. Every connection reaches one of them.
 #[test]
 fn servers_ordered_at_random_are_each_reached() {
     let (_a, one) = served();

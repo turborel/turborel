@@ -1,6 +1,6 @@
 //! XML values over a connection [ISO/IEC 9075-14:2006 draft §4.2.3]
-//! (RULES.md D106): sent as their serialization, read back as XML values,
-//! and sent to a prepared statement.
+//! (RULES.md D106). They are sent as their serialization, read back as XML
+//! values, and sent to a prepared statement.
 
 use turborel::db::Database;
 use turborel::value::xml::{Typing, XmlType, XmlValue};
@@ -10,10 +10,10 @@ use turborel_client::connection::Outcome;
 use crate::common::{done, rows, start};
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.2, §10.15] [DESIGN] RULES.md
-/// D42, D106: a column of an XML type is described as its type, with its
-/// modifiers; its values reach the client as their serialization, which
-/// the client holds as XML values; an XML value sent as a prepared
-/// statement's parameter is kept as sent; the null value is null.
+/// D42, D106. A column of an XML type is described as its type, with its
+/// modifiers. Its values reach the client as their serialization, which
+/// the client holds as XML values. An XML value sent as a prepared
+/// statement's parameter is kept as sent. The null value is null.
 #[test]
 fn xml_values_go_both_ways() {
     let db = Database::new();
@@ -37,10 +37,10 @@ fn xml_values_go_both_ways() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3, §6.1 CR2, §6.2 CR1,
-/// §12.5 CR1] [DESIGN] RULES.md D45, D69, D106: an array and a row of XML
+/// §12.5 CR1] [DESIGN] RULES.md D45, D69, D106. An array and a row of XML
 /// values, and a value of a distinct type of XML, reach the client with
-/// each XML value its serialization; the distinct type is described as
-/// its source; an array of XML values sent as a prepared statement's
+/// each XML value its serialization. The distinct type is described as
+/// its source. An array of XML values sent as a prepared statement's
 /// parameter is kept as sent.
 #[test]
 fn xml_inside_other_values_goes_both_ways() {

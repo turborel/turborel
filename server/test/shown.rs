@@ -1,5 +1,5 @@
-//! What a server shows of itself (RULES.md D42, D55): its connections, in
-//! INFORMATION_SCHEMA.CONNECTIONS, and its counts, in
+//! What a server shows of itself (RULES.md D42, D520). It shows its
+//! connections in INFORMATION_SCHEMA.CONNECTIONS, and its counts in
 //! INFORMATION_SCHEMA.SERVER, to the database's owner.
 
 use turborel::db::Database;
@@ -9,11 +9,11 @@ use turborel_server::settings::{MAX_CONNECTIONS, SOCKET};
 
 use crate::common::{pki, rows, secured, start, state};
 
-/// Verifies: [DESIGN] RULES.md D42, D55, D43, D520: a server shows the
+/// Verifies: [DESIGN] RULES.md D42, D43, D520. A server shows the
 /// database's owner each connection it serves, its user, whether it is
-/// secure, and whether it runs a statement; and its counts: workers
-/// running a statement, statements waiting, connections, and those
-/// refused past SERVER.MAX_CONNECTIONS. Another user sees their own
+/// secure, and whether it runs a statement. It shows its counts too. They
+/// are workers running a statement, statements waiting, connections, and
+/// those refused past SERVER.MAX_CONNECTIONS. Another user sees their own
 /// connection alone, and none of the counts.
 #[test]
 fn a_server_shows_its_connections_to_the_owner() {
@@ -33,10 +33,10 @@ fn a_server_shows_its_connections_to_the_owner() {
     assert_eq!(rows(&other.query(counts).unwrap()), Vec::<String>::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D334, D43: INFORMATION_SCHEMA.SERVER shows
+/// Verifies: [DESIGN] RULES.md D334, D43. INFORMATION_SCHEMA.SERVER shows
 /// the database's owner its transactions committed and rolled back since
 /// it was opened, of every session, embedded or served, each counted as
-/// its diagnostics area counts it; `Database::transactions_ended` gives
+/// its diagnostics area counts it. `Database::transactions_ended` gives
 /// the same counts. Another user sees none.
 #[test]
 fn a_server_counts_the_transactions_ended() {
@@ -65,12 +65,12 @@ fn a_server_counts_the_transactions_ended() {
 /// Times a client connects and ends its connection.
 const ENDED: u32 = 300;
 
-/// Verifies: [DESIGN] RULES.md D42, D55: a connection's row of
-/// INFORMATION_SCHEMA.CONNECTIONS goes before its client sees it closed:
-/// once a client has ended its connection, the owner, reading embedded,
+/// Verifies: [DESIGN] RULES.md D42, D520. A connection's row of
+/// INFORMATION_SCHEMA.CONNECTIONS goes before its client sees it closed.
+/// Once a client has ended its connection, the owner, reading embedded,
 /// never finds it listed, nor counted in INFORMATION_SCHEMA.SERVER.
 ///
-/// Regression test (R-TEST-7): the row went only once the connection's
+/// Regression test (R-TEST-7). The row went only once the connection's
 /// task ended, after the socket closed, so it was listed a moment after.
 #[test]
 fn a_connection_its_client_saw_closed_is_not_listed() {
@@ -90,11 +90,12 @@ fn a_connection_its_client_saw_closed_is_not_listed() {
     owner.rollback().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D56, D43: a server's own files are shown to
+/// Verifies: [DESIGN] RULES.md D56, D43. A server's own files are shown to
 /// the database's owner in INFORMATION_SCHEMA.FILES, of KIND SERVER and
-/// no CLASS, not being the database's: its
-/// TLS certificate chain and key, read once as it took TLS and closed;
-/// its Unix socket or, on Windows, named pipe, open while it listens. Another user sees none.
+/// no CLASS, as they are not the database's. They are its TLS certificate
+/// chain and key, read once as it took TLS and closed, and its Unix
+/// socket or, on Windows, named pipe, open while it listens. Another user
+/// sees none.
 #[test]
 fn a_server_shows_its_files_to_the_owner() {
     let pki = pki("shown-files");

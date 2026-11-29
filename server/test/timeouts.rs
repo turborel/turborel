@@ -1,6 +1,6 @@
-//! A client's limits: how long it waits on a server to connect and log
-//! in, for a reply, and for Terminate's close; and the longest reply it
-//! takes.
+//! A client's limits. They are how long it waits on a server to connect
+//! and log in, for a reply, and for Terminate's close, and the longest
+//! reply it takes.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
@@ -13,7 +13,7 @@ use turborel_protocol::{CancelKey, Reply};
 
 use crate::common::{start, state};
 
-/// \[DESIGN\] The limit the tests wait by: short, as nothing is sent.
+/// \[DESIGN\] The limit the tests wait by. It is short, as nothing is sent.
 const SHORT: Duration = Duration::from_millis(100);
 
 /// A server of one connection that reads each message and answers the
@@ -41,11 +41,11 @@ fn stalling(answered: usize) -> SocketAddr {
     address
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a client waits on its server as its
-/// `Timeouts` say: a server that never answers Hello fails the connection
+/// Verifies: [DESIGN] RULES.md D42. A client waits on its server as its
+/// `Timeouts` say. A server that never answers Hello fails the connection
 /// within `connect` (SQLSTATE 08006, saying the server did not answer in
-/// time); one that never answers a statement fails it within `read`, the
-/// connection lost; and Terminate unanswered, nor closed, gives up within
+/// time). One that never answers a statement fails it within `read`, the
+/// connection lost. Terminate unanswered, nor closed, gives up within
 /// `read`. A read timeout changed on a connection takes effect at once.
 #[test]
 fn a_client_waits_as_its_timeouts_say() {
@@ -64,8 +64,8 @@ fn a_client_waits_as_its_timeouts_say() {
     assert!(c.query("VALUES 1").unwrap_err().message.contains("did not answer in time"));
 }
 
-/// Verifies: [DESIGN] RULES.md D42: a connection made over a stream its
-/// program gives is bounded by its maker: its read timeout is not the
+/// Verifies: [DESIGN] RULES.md D42. A connection made over a stream its
+/// program gives is bounded by its maker, so its read timeout is not the
 /// client's to set. A reply longer than the connection takes, as
 /// `set_max_body` says, loses it (SQLSTATE 08006).
 #[test]

@@ -1,11 +1,11 @@
-//! Logins across a reopen (RULES.md D1427): a database following its
-//! primary's log, opened again in place while a login's exchange runs,
-//! between its first message and its last, rejects the login as a
-//! connection to make again (SQLSTATE 08004), never refuses it as a wrong
-//! password (28000), and counts no failure against its address. A login
-//! begun after the reopen is taken. A Hello's login and a ChangeUser's
-//! alike, each driven message by message, so the reopen falls where the
-//! test puts it.
+//! Logins across a reopen (RULES.md D1427). A database following its
+//! primary's log may be opened again in place while a login's exchange
+//! runs, between its first message and its last. It then rejects the
+//! login as a connection to make again (SQLSTATE 08004). It never refuses
+//! it as a wrong password (28000), and counts no failure against its
+//! address. A login begun after the reopen is taken. A Hello's login and a
+//! ChangeUser's are tested alike, each driven message by message, so the
+//! reopen falls where the test puts it.
 
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -33,12 +33,12 @@ use crate::common::{Running, start_with, state};
 const DIR: &str = "/db";
 
 /// The logins in a row `rejected_across_reopens` has rejected before the
-/// one it takes: were they counted as failures, that one would wait 1.6 s
-/// for its turn.
+/// one it takes. Were they counted as failures, that one would wait
+/// `FIRST_DELAY` doubled `ACROSS - 1` times for its turn.
 const ACROSS: u32 = 5;
 
 /// A log storage giving the primary's log, as a replica's driver gives
-/// its own: the database's directory holds no log of its own.
+/// its own. The database's directory holds no log of its own.
 struct Given(Arc<MemoryLog>);
 
 impl LogStorage for Given {
@@ -58,8 +58,8 @@ impl LogStorage for Given {
 
 /// A server of a database following a primary's log, given its records,
 /// which make the user ANN, password "ann's", proved by SCRAM-SHA-256
-/// over plain TCP; checkpointed, so opened again in place it holds ANN
-/// still.
+/// over plain TCP. It is checkpointed, so opened again in place it holds
+/// ANN still.
 fn following() -> (Database, Running) {
     let log = Arc::new(MemoryLog::new());
     let primary = Database::new();
@@ -98,9 +98,9 @@ enum Way {
 }
 
 /// A login to `server` as ANN by SCRAM-SHA-256, begun the `way` given,
-/// `client` making its first message: the connection, the server-first,
-/// and how long the server took to send it, an address's wait for its
-/// turn after failed logins among it.
+/// `client` making its first message. It returns the connection, the
+/// server-first, and how long the server took to send it, an address's
+/// wait for its turn after failed logins among it.
 fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>, Duration) {
     let began = Instant::now();
     let mut raw = server.raw();
@@ -140,7 +140,7 @@ fn answered(raw: &mut Raw, client: &mut Client, server_first: &[u8]) -> Option<R
 }
 
 /// Logs in as ANN, the `way` given, across reopens of a following
-/// database, then after: see `rejected_across_reopens_by_hello`.
+/// database, then after, as `rejected_across_reopens_by_hello` says.
 fn rejected_across_reopens(way: Way) {
     let (db, server) = following();
     for n in 0..ACROSS {
@@ -167,14 +167,14 @@ fn rejected_across_reopens(way: Way) {
     assert_eq!(state(&refused), ("28000", -919), "{way:?}: with no reopen, a wrong password: {}", refused.message);
 }
 
-/// Verifies: [DESIGN] RULES.md D1427, D1413, D43: a Hello's login by
+/// Verifies: [DESIGN] RULES.md D1427, D1413, D43. A Hello's login by
 /// SCRAM-SHA-256 whose database, following, is deposed and opened again
 /// in place between the server-first and the client's proof, a wrong
 /// one, is rejected as a connection (SQLSTATE 08004, SQLCODE -919), the
-/// connection closed after; five in a row count no failure against the
-/// address, so the login after them waits for no turn, and, begun after
-/// the reopen, it is taken as ANN. With no reopen, the same wrong proof
-/// is refused as a wrong password (28000). Regression test (R-TEST-7): a
+/// connection closed after. `ACROSS` in a row count no failure against the
+/// address, so the login after them waits for no turn. Begun after the
+/// reopen, it is taken as ANN. With no reopen, the same wrong proof is
+/// refused as a wrong password (28000). Regression test (R-TEST-7). A
 /// login checked against the users of a database opened again meanwhile
 /// was refused as a wrong password, and counted as a failure of its
 /// address.
@@ -183,12 +183,12 @@ fn rejected_across_reopens_by_hello() {
     rejected_across_reopens(Way::Hello);
 }
 
-/// Verifies: [DESIGN] RULES.md D1427, D189, D43: as
+/// Verifies: [DESIGN] RULES.md D1427, D189, D43. As
 /// `rejected_across_reopens_by_hello`, by a ChangeUser of a connection
-/// logged in first: the ChangeUser whose database is opened again in place
+/// logged in first. The ChangeUser whose database is opened again in place
 /// between its server-first and the proof is rejected (SQLSTATE 08004),
-/// the connection closed after, no failure counted; one begun after the
-/// reopen is taken, Ready as ANN; with no reopen, a wrong proof is refused
+/// the connection closed after, no failure counted. One begun after the
+/// reopen is taken, Ready as ANN. With no reopen, a wrong proof is refused
 /// as a wrong password (28000). Regression test (R-TEST-7), as that one.
 #[test]
 fn rejected_across_reopens_by_change_user() {

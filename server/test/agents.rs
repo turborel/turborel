@@ -1,6 +1,6 @@
-//! The client library's SQL-agent [ISO/IEC 9075:1992 §15] (RULES.md D46):
-//! its connections to servers, made, chosen and ended by the connection
-//! statements, which it runs itself.
+//! The client library's SQL-agent [ISO/IEC 9075:1992 §15] (RULES.md D46).
+//! It holds connections to servers, made, chosen and ended by the
+//! connection statements, which it runs itself.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -13,7 +13,7 @@ use turborel_protocol::Failure;
 
 use crate::common::{Running, start};
 
-/// A connector to the servers it names, by name; a server it does not
+/// A connector to the servers it names, by name. A server it does not
 /// know refuses, 28000.
 struct Named(HashMap<&'static str, SocketAddr>);
 
@@ -45,9 +45,9 @@ fn served() -> (Database, Running) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §15.1 GR8-GR11, §15.3 GR8,
-/// GR9]; [DESIGN] RULES.md D46: an agent begins with no connection, so a
-/// statement has none current (08003); CONNECT makes one current, named,
-/// and a statement runs on it; a server that refuses gives 08004; a
+/// GR9]; [DESIGN] RULES.md D46. An agent begins with no connection, so a
+/// statement has none current (08003). CONNECT makes one current, named,
+/// and a statement runs on it. A server that refuses gives 08004. A
 /// connection name or server not a literal is refused (SQLCODE -103).
 /// Ending a connection whose server is gone is a warning, 01002, and
 /// ending the agent tells the first failure, each connection ended still.

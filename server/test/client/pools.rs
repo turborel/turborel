@@ -1,6 +1,7 @@
-//! Pools of connections (RULES.md D206): bounded under many threads,
-//! waiting at most their limit, each connection given back reset to its
-//! login, one that no longer answers or has lived its time closed.
+//! Pools of connections (RULES.md D206). They are bounded under many
+//! threads and wait at most their limit. Each connection given back is
+//! reset to its login. One that no longer answers, or has lived its time,
+//! is closed.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,9 +34,9 @@ fn pool(server: &Running, max: usize, wait: Duration) -> Pool<Settings> {
     Pool::new(settings, PoolConfig { max, max_idle: max, wait, ..PoolConfig::default() })
 }
 
-/// Verifies: [DESIGN] RULES.md D206: eight threads borrowing from a pool
-/// of three, again and again, each wait for a connection to come back;
-/// never more than three are made, each borrower's statements run, and
+/// Verifies: [DESIGN] RULES.md D206. Eight threads borrowing from a pool
+/// of three, again and again, each wait for a connection to come back.
+/// Never more than three are made, each borrower's statements run, and
 /// as the threads end every connection made is idle.
 #[test]
 fn a_pool_bounds_its_connections_under_threads() {
@@ -62,8 +63,8 @@ fn a_pool_bounds_its_connections_under_threads() {
     assert!(made <= 3 && made == idle, "{made} {idle}");
 }
 
-/// Verifies: [DESIGN] RULES.md D206: a pool whose every connection is
-/// handed out waits its limit, then fails (SQLSTATE 08001); the
+/// Verifies: [DESIGN] RULES.md D206. A pool whose every connection is
+/// handed out waits its limit, then fails (SQLSTATE 08001). The
 /// connection given back is handed out again, none more made.
 #[test]
 fn an_exhausted_pool_waits_its_limit() {
@@ -79,12 +80,12 @@ fn an_exhausted_pool_waits_its_limit() {
     drop(again);
 }
 
-/// Verifies: [DESIGN] RULES.md D206, D189: a connection given back is
-/// reset to its login, by Reset of a server that grants it: its
-/// transaction rolled back, the rows it wrote gone; its prepared
-/// statements destroyed, so the next borrower prepares afresh, more of
-/// them than statements would destroy kept the connection; its schema its
-/// user's again, autocommit off.
+/// Verifies: [DESIGN] RULES.md D206, D189. A connection given back is
+/// reset to its login, by Reset of a server that grants it. Its
+/// transaction is rolled back, and the rows it wrote are gone. Its
+/// prepared statements are destroyed, so the next borrower prepares
+/// afresh. With more of them than statements would destroy, the
+/// connection is kept. Its schema is its user's again, and autocommit off.
 #[test]
 fn a_connection_given_back_is_reset() {
     let (_db, server) = served();
@@ -96,9 +97,9 @@ fn a_connection_given_back_is_reset() {
     given_back_reset(&pool, c);
 }
 
-/// Verifies: [DESIGN] RULES.md D206: of a server that grants neither Ping
+/// Verifies: [DESIGN] RULES.md D206. Of a server that grants neither Ping
 /// nor Reset, a connection is checked by ROLLBACK and reset by statements,
-/// to the same login; with too many statements left prepared, it is
+/// to the same login. With too many statements left prepared, it is
 /// closed rather than kept.
 #[test]
 fn a_connection_granted_nothing_is_reset_by_statements() {
@@ -137,8 +138,8 @@ fn given_back_reset<S: Source>(pool: &Pool<S>, mut c: Pooled<S>) {
     assert_eq!(pool.counts().unwrap(), (1, 0), "the same connection");
 }
 
-/// Verifies: [DESIGN] RULES.md D206: an idle connection its server ended
-/// fails its check as it is handed out, and is closed; a new one is
+/// Verifies: [DESIGN] RULES.md D206. An idle connection its server ended
+/// fails its check as it is handed out, and is closed. A new one is
 /// made in its place.
 #[test]
 fn a_connection_that_no_longer_answers_is_replaced() {
@@ -153,9 +154,9 @@ fn a_connection_that_no_longer_answers_is_replaced() {
     assert_eq!(pool.counts().unwrap(), (1, 0), "the ended one closed, one made");
 }
 
-/// Verifies: [DESIGN] RULES.md D206: a connection that has lived its time
-/// is closed as it comes back; one idle past its limit is closed rather
-/// than handed out; a pool made of a closure connects by it.
+/// Verifies: [DESIGN] RULES.md D206. A connection that has lived its time
+/// is closed as it comes back. One idle past its limit is closed rather
+/// than handed out. A pool made of a closure connects by it.
 #[test]
 fn connections_live_and_idle_within_their_limits() {
     let (_db, server) = served();
