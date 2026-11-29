@@ -323,10 +323,13 @@ impl Builder<'_> {
 
 /// `def`, at place `id`, its datatype annotated with the name its values
 /// are of [XQueryDM §3.3.1.2]. The name is its own, or of an anonymous
-/// one made from its place, as nodes of it are annotated.
+/// one made from its place, as nodes of it are annotated. Its datatype is
+/// moved out first, so it is copied only if shared.
 fn annotated(def: SimpleTypeDef, id: SimpleId) -> SimpleTypeDef {
-    let name = simple_type_name(&def, id);
-    SimpleTypeDef { def: Arc::new(Arc::unwrap_or_clone(Arc::clone(&def.def)).annotated_as(name)), ..def }
+    let annotation = simple_type_name(&def, id);
+    let SimpleTypeDef { name, namespace, base, final_, members, def: datatype, annotation: at } = def;
+    let typed = Arc::new(Arc::unwrap_or_clone(datatype).annotated_as(annotation));
+    SimpleTypeDef { name, namespace, base, final_, members, def: typed, annotation: at }
 }
 
 /// `def` named `name`.
