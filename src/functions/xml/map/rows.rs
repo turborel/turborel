@@ -172,4 +172,10 @@ impl Accumulator for Rows {
         let writer = self.writer.as_ref().map_err(Clone::clone)?.clone();
         Ok(Value::Lob(Lob::of_text(&writer.finish(&self.shape)?)))
     }
+
+    /// As `finish`, the writer moved out, not cloned.
+    fn into_value(self: Box<Self>) -> Result<Value> {
+        let Rows { shape, writer } = *self;
+        Ok(Value::Lob(Lob::of_text(&writer?.finish(&shape)?)))
+    }
 }

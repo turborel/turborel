@@ -50,7 +50,7 @@ pub(super) fn counted(table: &QualifiedName, aggs: &[AggCall], db: &Db, tx: TxId
         let rows = usize::try_from(count?).unwrap_or(usize::MAX);
         states.iter_mut().try_for_each(|state| state.update_rows(rows))
     });
-    Some(fed.and_then(|()| states.iter().map(|s| s.finish()).collect()))
+    Some(fed.and_then(|()| states.into_iter().map(|s| s.into_value()).collect()))
 }
 
 /// The table and columns whose summaries answer the aggregation `read`
@@ -89,7 +89,7 @@ pub(super) fn bounded(table: (&QualifiedName, &[usize]), (read, aggs): (&Read, &
         Piece::Whole { rows, columns } => whole((rows, &columns), (read, aggs), &runner, &mut states),
         Piece::Batch(batch) => fed(&batch, (&read.taken, &runner), None, &mut states),
     });
-    Some(fed.and_then(|()| states.iter().map(|s| s.finish()).collect()))
+    Some(fed.and_then(|()| states.into_iter().map(|s| s.into_value()).collect()))
 }
 
 /// Of a column of rows given whole, its nulls and bounds (`Piece::Whole`).

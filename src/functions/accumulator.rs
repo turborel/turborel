@@ -105,6 +105,16 @@ pub trait Accumulator {
     ///
     /// The result cannot be computed or is out of range.
     fn finish(&self) -> Result<Value>;
+    /// \[DESIGN\] The result, as `finish` gives it, of an accumulator
+    /// finished once and dropped, as a group's is. One that holds what it
+    /// gives may move it out, not clone it. By default `finish`.
+    ///
+    /// # Errors
+    ///
+    /// As `finish`.
+    fn into_value(self: Box<Self>) -> Result<Value> {
+        self.finish()
+    }
     /// \[DESIGN\] (RULES.md D1201) Whether all it keeps is the first
     /// value given, a row of one column, a null in it too, as the value
     /// of a group-invariant column is kept (`functions/any_value.rs`), so

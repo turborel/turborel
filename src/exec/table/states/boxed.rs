@@ -89,6 +89,19 @@ impl Boxed {
         self.accs.get(g).map_or(Ok(Value::Null), |acc| acc.finish())
     }
 
+    /// Each of the first `len` groups' results, the accumulators finished
+    /// once and dropped (`Accumulator::into_value`). A group past those it
+    /// holds is null, as `finish` gives.
+    ///
+    /// # Errors
+    ///
+    /// As `Accumulator::finish`, of the first group that fails.
+    pub(super) fn into_values(self, len: usize) -> Result<Vec<Value>> {
+        let mut values: Vec<Value> = self.accs.into_iter().take(len).map(|acc| acc.into_value()).collect::<Result<_>>()?;
+        values.resize(len, Value::Null);
+        Ok(values)
+    }
+
     /// Keeps the first `len` groups'.
     pub(super) fn truncate(&mut self, len: usize) {
         self.accs.truncate(len);

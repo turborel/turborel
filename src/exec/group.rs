@@ -396,7 +396,7 @@ fn finished(Group { first, values: mut row, states, picks, .. }: Group, aggs: &[
     for (n, (acc, call)) in states.into_iter().zip(aggs).enumerate() {
         match picks.get(n).and_then(Option::as_ref) {
             Some(pick) => row.push(picked_of(sorted.as_deref_mut(), (first, n), call, pick)?),
-            None => row.push(acc.finish()?),
+            None => row.push(acc.into_value()?),
         }
     }
     Ok(row)

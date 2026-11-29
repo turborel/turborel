@@ -81,7 +81,7 @@ impl Sent {
     ///
     /// As `Accumulator::merge` and `Accumulator::finish`.
     pub(in crate::exec::table) fn results_of(agg: &AggCall, runs: &[Run<'_>], groups: &[u32]) -> Result<Column> {
-        let Some(columns) = Sent::in_place(agg, runs) else { return Sent::placed(agg, runs, groups)?.results(groups.len()) };
+        let Some(columns) = Sent::in_place(agg, runs) else { return Sent::placed(agg, runs, groups)?.into_results(groups.len()) };
         if let Some(counts) = columns.iter().map(|typed| typed.counts()).collect::<Option<Vec<&[i64]>>>() {
             let mut units = Vec::with_capacity(groups.len());
             for (held, (_, places)) in counts.iter().zip(runs) {

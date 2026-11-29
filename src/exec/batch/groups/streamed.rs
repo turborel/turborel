@@ -189,7 +189,7 @@ impl Made {
 fn finished(keys: &Keys, states: Vec<Box<dyn Accumulator>>) -> Result<Row> {
     let mut row = keys.values(0);
     for state in states {
-        row.push(state.finish()?);
+        row.push(state.into_value()?);
     }
     Ok(row)
 }

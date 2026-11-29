@@ -61,13 +61,17 @@ fn rows_written_9_10() {
 }
 
 /// The text the set function of `shape` writes of `rows`. Each row is its
-/// table's index and its text.
+/// table's index and its text. It checks that the accumulator finished
+/// once and dropped (`into_value`) gives what `finish` gives.
 fn data(shape: DataShape, rows: &[(i128, &str)]) -> Result<String> {
     let mut acc = XmlMapRows(Arc::new(shape)).accumulator(rows_type());
     for (index, text) in rows {
         acc.update(&Value::Row(vec![Value::Exact(Decimal::new(*index, 0)), Value::Lob(Lob::of_text(text))].into()))?;
     }
-    Ok(text_of(&acc.finish()?))
+    let finished = acc.finish().map(|v| text_of(&v));
+    let moved = acc.into_value().map(|v| text_of(&v));
+    assert_eq!(format!("{finished:?}"), format!("{moved:?}"), "into_value gives what finish gives");
+    finished
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.11 GR12c, §9.13
