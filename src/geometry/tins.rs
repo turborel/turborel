@@ -335,6 +335,11 @@ impl ScalarFunction for TinRoutine {
                 if args.len() == WITHOUT_ID {
                     return with_elements(&g, &items(args.get(1), name)?, integer(args.get(MUTATOR), name)? == 1);
                 }
+                // [§8.6.3 Description 2a] The elements of the empty set are
+                // the null value.
+                if g.is_empty() {
+                    return Ok(Value::Null);
+                }
                 let ModelBody::Surface(ModelSurface::Tin(t)) = &g.body else { return Err(signature(self.name_of())) };
                 let all = t.elements.iter().map(|e| Parts::of_model(e, &g).to_value()).collect::<Result<Vec<_>>>()?;
                 Ok(Value::Array(all.into()))

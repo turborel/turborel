@@ -436,3 +436,12 @@ fn an_element_mutator_refuses_the_null_value() {
         assert_eq!(state(&a, &format!("VALUES {mutator}({SPOTS}, NULL)")), "2FF03", "{mutator}");
     }
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.3 Description
+/// 2a] the elements of an empty TIN are the null value. Regression test.
+/// They were an empty array.
+#[test]
+fn an_empty_tin_has_null_elements() {
+    let (_db, a) = session();
+    assert_eq!(one(&a, "ST_TINFROMTEXT('TIN EMPTY').ST_TINELEMENTS() IS NULL"), "TRUE");
+}
