@@ -7912,9 +7912,13 @@ files it wrote name, and by its name, which STORAGE.ENCODINGS names. Its
 OVERHEAD is the bytes it may add, and CONFIDENTIAL 1 marks it a cipher.
 A page or record written costs one ENCODE call, and one read costs one
 DECODE call, made as the buffer pool writes and reads with no latch
-held. A page the program cannot decode fails its read, as a damaged page
+held.
+
+A page the program cannot decode fails its read, as a damaged page
 does, and the node goes on. An ENCODE that fails stops the node (D249),
-since what was written is then unknown. A HOST HASH FUNCTION gives
+since what was written is then unknown.
+
+A HOST HASH FUNCTION gives
 digests of its LENGTH, 1 to 64 bytes, one call each, and is named by
 STORAGE.CHECKSUM. A digest the program cannot give stops the node, and
 the zeros given in its place are checked against nothing kept.
@@ -7938,9 +7942,13 @@ it answers, so the commits that wait together are made durable together
 in one call. A sync that fails stops the node, and every later sync of
 that log fails too, so a record the program may have lost is never taken
 as durable. The commit whose sync failed is in doubt (08007) until the
-next opening recovers. Recovery opens the log as the program left it
+next opening recovers.
+
+Recovery opens the log as the program left it
 and reads it in pages of BATCH records, 256 if not written, one call a
-page. DURABLE 0 declares a log whose syncs survive no crash. A HOST
+page. DURABLE 0 declares a log whose syncs survive no crash.
+
+A HOST
 CATALOG STORAGE records each image of the catalog in one call, durable
 once answered, and gives the last back as the database opens.
 
@@ -7948,12 +7956,14 @@ once answered, and gives the last back as the database opens.
 
 Every call of a host object either answers or stops the node. A process
 that ends, breaks the protocol, sends too much or outlasts
-PLUGINS.CALL_TIMEOUT_MS stops it, and so does an ERROR, except where
-the kind takes one as an answer (a page that does not decode, a file
-not there). Stopping is a flag the database reads as each statement
+PLUGINS.CALL_TIMEOUT_MS stops it. So does an ERROR, except where the
+kind takes one as an answer, as of a page that does not decode or a file
+not there.
+
+Stopping is a flag the database reads as each statement
 begins, so every later statement fails with SQLSTATE 38T11 and none
 writes a page or a record. Whoever asked `Database::on_host_stop` is
-told once, why. `turboreld` then stops serving and exits with the
+told why, once. `turboreld` then stops serving and exits with the
 reason, and the database is recovered from its log at the next start,
 as after a crash. Going on would let a statement see a page the program
 half wrote, or commit past a log that lost a record.
@@ -7965,7 +7975,7 @@ MEMORY.WORK_BYTES does not hold. Each area keeps one process of the
 program for its life, so its tables and runs live in that program
 however it likes, and PLUGINS.PROCESSES bounds the areas at once. A
 run's records are pushed a batch of the area's bytes at a time, one call
-a batch, and read back 1024 a call. A table's inserts are sent a batch
+a batch, and read back 1024 a call (`spill::PAGE`). A table's inserts are sent a batch
 at a time too, sent before any read of it, and a read of a key is one
 call.
 
@@ -7986,7 +7996,9 @@ unable to say what is durable.
 A HOST KEYRING gives a 256-bit key by name, one call each, which the
 encryption of `turborel-aes` keeps for as long as it reads with it.
 `turboreld` reads keys from the first keyring started, else from
-`--keys`. A HOST PACKAGE CRYPTO digests and verifies packages, so it
+`--keys`.
+
+A HOST PACKAGE CRYPTO digests and verifies packages, so it
 cannot be vouched for by a package. PLUGINS.HOST must pin its program's
 SHA-256 digest after its directory, and the host's own cryptography,
 kept as the plug-in starts, checks the program against it before each
@@ -8005,33 +8017,45 @@ run again, or to wait to be asked. A run that fails stops the node.
 A HOST LISTENER is where a server takes connections beside SERVER.HOST
 and SERVER.SOCKET. Each connection keeps a process of the program while
 it is open, so PLUGINS.PROCESSES bounds the connections it serves at
-once. ACCEPT waits in the program up to 50 milliseconds for a client and
-is asked again until one comes, so no call outlasts its timeout while no
-client does. The connection's bytes then pass in RELAY calls, each
-carrying what the server wrote and answered by what the client sent,
-one call an exchange while the client talks and one each 50
-milliseconds while it is quiet. No socket passes between processes, and
+once.
+
+ACCEPT waits in the program up to 50 milliseconds for a client
+(`transport::hosted::WAIT_MS`) and is asked again until one comes, so no
+call outlasts its timeout while no client comes. The connection's bytes
+then pass in RELAY calls, each carrying what the server wrote and
+answered by what the client sent. There is one call an exchange while
+the client talks, and one each 50 milliseconds while it is quiet. No
+socket passes between processes, and
 TLS runs over the relayed bytes as over TCP. A program may speak any
-transport to its clients this way. A HOST SERVED CONNECTIONS ends and
+transport to its clients this way.
+
+A HOST SERVED CONNECTIONS ends and
 cancels connections by id, one call each.
 
 #### D255. The points that are no kind, each for its reason
 
-The optimizer's rules are a kind of their own, kind 37 (D275), as the
-plan they rewrite crosses in a form of its own, apart from the planner's
-types, and statistics cross both ways (D278, D279). A wire protocol (`Protocol`) is
-served by a HOST LISTENER, which may translate any protocol to the
-native one. The catalog (`with_catalog`) is the descriptors in memory,
-whose keeping is CATALOG STORAGE's, and a log given whole (`set_log`)
-is one LOG STORAGE makes. The traits of a kind's objects (an index, a
-table's storage, a spill area or run, a disk file, a catalog store, a
-log) are served with their kind. The policies set by `set_job_policy`,
-`set_transaction_policy`, `set_session_end`, `set_lock_wait`, the cost
-model and the optimizer's parameters are values, which settings give.
-The rest are the database's internals, which nothing outside supplies
-(codecs, seals, the graph and vector indexes' parts, and the contexts a
-call is given). Eviction was one, and is now BUFFER EVICTION (D283),
-served by programming the pool rather than by being called.
+Some points of the database are no kind of host plug-in. Each has its
+reason.
+
+- The optimizer's rules are a kind of extension, kind 37 (D275), since
+  the plan they rewrite crosses in a form of its own, apart from the
+  planner's types, and statistics cross both ways (D278, D279).
+- A wire protocol (`Protocol`) is served by a HOST LISTENER, which may
+  translate any protocol to the native one.
+- The catalog (`with_catalog`) is the descriptors in memory, whose
+  keeping is CATALOG STORAGE's. A log given whole (`set_log`) is one
+  that LOG STORAGE makes.
+- The traits of a kind's objects, an index, a table's storage, a spill
+  area or run, a disk file, a catalog store or a log, are served with
+  their kind.
+- The policies set by `set_job_policy`, `set_transaction_policy`,
+  `set_session_end` and `set_lock_wait`, the cost model and the
+  optimizer's parameters are values, which settings give.
+- The pool's eviction is served by BUFFER EVICTION (D283), which
+  programs the pool rather than being called by it.
+- The rest are the database's internals, which nothing outside
+  supplies. They are the codecs, the seals, the parts of the graph and
+  vector indexes, and the contexts a call is given.
 
 #### D137. A geometry column's statistics are an envelope grid, its vertices and its clustering, and spatial probes are priced by them
 
