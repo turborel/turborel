@@ -102,27 +102,7 @@ pub(super) fn candidate(w: &Written, old: &Row, (assign_rule, subqueries): (&str
 /// As `candidate`.
 pub(super) fn candidate_of(w: &Written, old: Row, (assign_rule, subqueries): (&str, &dyn Subqueries)) -> Result<Row> {
     let a = Assigned { desc: &w.bound.desc, set: w.set(), generated: &w.bound.generated };
-    // [ISO/IEC 9075-2:2023 §4.29.1] The row's draws of one generator are one.
-    let subqueries = &Drawn::new(subqueries);
-    let mut values = Vec::with_capacity(a.set.len());
-    for (i, value) in a.set {
-        let v = match value {
-            None => Value::Null,
-            Some(e) => eval(e, &old, subqueries)?,
-        };
-        let Some(column) = a.desc.columns.get(*i).filter(|_| *i < old.len()) else {
-            return Err(api(format!("[DESIGN] {} has no column {i}", a.desc.name)));
-        };
-        values.push(assign(v, &column.data_type, assign_rule)?);
-    }
-    let mut new = old;
-    for ((i, _), value) in a.set.iter().zip(values) {
-        if let Some(slot) = new.get_mut(*i) {
-            *slot = value;
-        }
-    }
-    generated(&a, &mut new, subqueries)?;
-    Ok(new)
+    assigned(&a, (old, None), (assign_rule, subqueries))
 }
 
 /// [ISO/IEC 9075-2:2023 §15.14 GR9] Each generated column of `a` given its
@@ -182,29 +162,32 @@ impl Assigned<'_> {
     ///
     /// A value fails, or is not assignable to its column.
     pub(super) fn candidate(&self, (old, read): (&Row, &Row), (assign_rule, subqueries): (&str, &dyn Subqueries)) -> Result<Row> {
-        assigned(self, (old, read), (assign_rule, subqueries))
+        assigned(self, (old.clone(), Some(read)), (assign_rule, subqueries))
     }
 }
 
-/// The candidate row `assigned` makes of `old`, its SET values computed
-/// from `read` (`Assigned::candidate`).
-fn assigned(a: &Assigned<'_>, (old, read): (&Row, &Row), (assign_rule, subqueries): (&str, &dyn Subqueries)) -> Result<Row> {
+/// The candidate row made of the object row `new`, its SET values
+/// computed from `read`, or from `new` itself if none is given. Every SET
+/// value is computed and assigned to its column's type before any is
+/// placed, so each is computed from the row before the update.
+fn assigned(a: &Assigned<'_>, (mut new, read): (Row, Option<&Row>), (assign_rule, subqueries): (&str, &dyn Subqueries)) -> Result<Row> {
     // [ISO/IEC 9075-2:2023 §4.29.1] The row's draws of one generator are one.
     let subqueries = &Drawn::new(subqueries);
-    // A column the update sets is not copied from the row before, as its
-    // value is replaced.
-    let mut new: Row =
-        old.iter().enumerate().map(|(i, v)| if a.set.iter().any(|(at, _)| *at == i) { Value::Null } else { v.clone() }).collect();
-    let desc = a.desc;
+    let mut values = Vec::with_capacity(a.set.len());
     for (i, value) in a.set {
         let v = match value {
             None => Value::Null,
-            Some(e) => eval(e, read, subqueries)?,
+            Some(e) => eval(e, read.unwrap_or(&new), subqueries)?,
         };
-        let (Some(slot), Some(column)) = (new.get_mut(*i), desc.columns.get(*i)) else {
-            return Err(api(format!("[DESIGN] {} has no column {i}", desc.name)));
+        let Some(column) = a.desc.columns.get(*i).filter(|_| *i < new.len()) else {
+            return Err(api(format!("[DESIGN] {} has no column {i}", a.desc.name)));
         };
-        *slot = assign(v, &column.data_type, assign_rule)?;
+        values.push(assign(v, &column.data_type, assign_rule)?);
+    }
+    for ((i, _), value) in a.set.iter().zip(values) {
+        if let Some(slot) = new.get_mut(*i) {
+            *slot = value;
+        }
     }
     generated(a, &mut new, subqueries)?;
     Ok(new)
