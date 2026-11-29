@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §6.18, §9.18, §9.19; ISO/IEC 13249-3:2016 (DIS,
 //! SC32 N2593) §5 to §10] A method invocation of a value of a geometry
-//! type, bound by the types' method table (`geometry/methods.rs`): the
-//! subject routine its declared type, or the type a `<generalized
+//! type, bound by the types' method table (`geometry/methods.rs`). It is
+//! the subject routine its declared type, or the type a `<generalized
 //! expression>` names, finds first [§9.18 SR10b], run as the method of
 //! the overriding set the value's most specific type, or that named type,
 //! finds first [§9.18 GR3b] (RULES.md D120).

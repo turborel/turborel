@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.17 SR3h, SR3j] The rules of a potentially
-//! recursive `<with list>` that its syntax decides: the query name
+//! recursive `<with list>` that its syntax decides. They are the query name
 //! dependency graph of its elements and its strata [SR3j ii, v], each
 //! stratum's anchors [vii, viii], and what the query of each recursive
 //! element may be [ix, x].
@@ -32,7 +32,7 @@ pub(super) use queries::has_recursive_list;
 use queries::{any_query, conditions, recognizes, row_values, selected};
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3j v] A stratum of a potentially recursive
-/// list: its elements, by their places.
+/// list, its elements by their places.
 pub(super) struct Stratum {
     /// Its members' places, in the order written.
     pub(super) members: Vec<usize>,
@@ -41,7 +41,7 @@ pub(super) struct Stratum {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3j ii] The query name dependency graph of
-/// `w`: of each element, by place, the elements its query references.
+/// `w`. Of each element, by place, it gives the elements its query references.
 pub(super) fn graph(w: &WithQuery) -> Vec<Vec<usize>> {
     let place = |name: &str| w.elements.iter().position(|e| e.name == name);
     w.elements
@@ -113,18 +113,18 @@ pub(super) enum Side {
 /// SR3j ix 5 B].
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
-    /// Of its `<query expression body>`: a reference to the stratum may be
+    /// Of its `<query expression body>`. A reference to the stratum may be
     /// in its `<from clause>`s, a derived table's too.
     Body,
-    /// Of a derived table of a `<from clause>` of the body: a reference may
+    /// Of a derived table of a `<from clause>` of the body. A reference may
     /// be in its own.
     Derived,
-    /// Anywhere else: none may be.
+    /// Anywhere else. None may be there.
     Elsewhere,
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3j] The rules of the queries of a
-/// recursive stratum: its members' names, and the database, whose
+/// recursive stratum. They hold its members' names, and the database, whose
 /// extension aggregates are set functions too.
 pub(super) struct Rules<'w> {
     names: Vec<&'w str>,
@@ -265,8 +265,8 @@ impl<'w> Rules<'w> {
         }
     }
 
-    /// `query` of a `<with clause>` within the element's query: its
-    /// elements' queries anywhere else, its body where it is.
+    /// `query` of a `<with clause>` within the element's query. Its
+    /// elements' queries are anywhere else, and its body is where it is.
     fn with(&self, w: &'w WithQuery, (place, scope): (Place, &mut Vec<&'w str>)) -> Checked {
         let base = scope.len();
         if w.recursive {

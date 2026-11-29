@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §9.5 SR3j, SR3l] The result type of values of
-//! structured types or of reference types brought together: the minimal
-//! common supertype of their subtype family (RULES.md D81).
+//! structured types or of reference types brought together. It is the
+//! minimal common supertype of their subtype family (RULES.md D81).
 
 use super::super::rule;
 use crate::error::Result;
@@ -8,8 +8,8 @@ use crate::value::DataType;
 use crate::value::types::StructuredType;
 
 /// The minimal common supertype of `types`, each its name then its proper
-/// supertypes, nearest first: of the first, the nearest that each is or
-/// has as a supertype; none if they are of no one subtype family.
+/// supertypes, nearest first. It is the nearest of the first's that each is
+/// or has as a supertype. It is none if they are of no one subtype family.
 fn minimal_common(types: &[&StructuredType]) -> Option<StructuredType> {
     let first = types.first()?;
     let chain = std::iter::once(&first.name).chain(&first.supertypes);
@@ -23,10 +23,10 @@ fn minimal_common(types: &[&StructuredType]) -> Option<StructuredType> {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.5 SR3j, SR3l] Of `types`, if any is a reference
-/// type or a structured type, their result type: of references, REF of
-/// their referenced types' minimal common supertype, of their one scope if
-/// each has it [SR3j i]; of structured types, their minimal common
-/// supertype. None if none is either. `clause` is the rule to cite.
+/// type or a structured type, their result type. Of references, it is REF
+/// of their referenced types' minimal common supertype, of their one scope
+/// if each has it [SR3j i]. Of structured types, it is their minimal common
+/// supertype. It is none if none is either. `clause` is the rule to cite.
 ///
 /// # Errors
 ///

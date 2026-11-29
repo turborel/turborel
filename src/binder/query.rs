@@ -1,5 +1,5 @@
-//! [X3.135-1986 §5.25] `<query specification>`: its FROM, WHERE, GROUP BY,
-//! HAVING and select list, bound and built into a plan in the order the
+//! [X3.135-1986 §5.25] `<query specification>`. Its FROM, WHERE, GROUP BY,
+//! HAVING and select list are bound and built into a plan in the order the
 //! General Rules give.
 
 mod graph_match;
@@ -27,7 +27,7 @@ pub(super) fn bind_query_specification(cx: Context<'_>, spec: &QuerySpecificatio
     bind_query(cx, spec, order_by, &Nesting::Query)
 }
 
-/// What a query is bound as: a query, the query of an INSERT, or a
+/// What a query is bound as. It is a query, the query of an INSERT, or a
 /// subquery of the query `outer` binds, its `*` replaced by `result` if
 /// given (`binder/subquery.rs`).
 pub(super) enum Nesting<'a> {
@@ -64,15 +64,15 @@ pub(super) fn bind_query(
     Ok(bind_ordered(cx, spec, order_by, nesting)?.sorted())
 }
 
-/// A query specification, bound as `nesting` says: its rows and the keys
-/// of `order_by` that sort them, not yet sorted.
+/// A query specification, bound as `nesting` says. It gives its rows and
+/// the keys of `order_by` that sort them, not yet sorted.
 pub(super) fn bind_ordered(
     cx: Context<'_>,
     spec: &QuerySpecification,
     order_by: &[SortSpecification],
     nesting: &Nesting<'_>,
 ) -> Result<Ordered> {
-    // [GS §10.1] MATCH in the WHERE clause: the query of a GRAPH_TABLE.
+    // [GS §10.1] MATCH in the WHERE clause makes the query of a GRAPH_TABLE.
     if let Some(lowered) = graph_match::lowered(cx, spec)? {
         return bind_ordered(cx, &lowered, order_by, nesting);
     }
@@ -296,8 +296,8 @@ fn bind_selected(
     Ok((one, exprs, columns))
 }
 
-/// What a column reference in the select list means: a row, or a group of a
-/// grouped or aggregated query.
+/// What a column reference in the select list means. It is a row, or a
+/// group of a grouped or aggregated query.
 fn select_scope(grouping: Option<&Grouping>, grouped: bool) -> Scope<'_> {
     let Some(g) = grouping else {
         // Not aggregated, so the select list has no set function to refuse.
@@ -311,8 +311,8 @@ fn select_scope(grouping: Option<&Grouping>, grouped: bool) -> Scope<'_> {
     Scope::Groups(g, why)
 }
 
-/// [X3.135-1986 §5.25] `<select list>`: an expression and a result column
-/// for each item, its window functions bound with it [ISO/IEC 9075-2:2023
+/// [X3.135-1986 §5.25] `<select list>`. It gives an expression and a result
+/// column for each item, its window functions bound with it [ISO/IEC 9075-2:2023
 /// §6.10 SR2b] (`binder/window.rs`).
 fn bind_select_list(binder: &Binder<'_>, select: &[SelectItem], scope: Scope<'_>) -> Result<(Vec<Expr>, Vec<OutColumn>)> {
     binder.open_windows();
@@ -396,8 +396,8 @@ pub(in crate::binder) fn named(
 }
 
 /// Whether the FROM row's column `pos` may be null in a group of the
-/// groups `scope` is of: a grouping set leaves it out; or it is no
-/// grouping column, and a group may have no rows [ISO/IEC 9075-2:2023
+/// groups `scope` is of. It may if a grouping set leaves it out, or if it
+/// is no grouping column and a group may have no rows [ISO/IEC 9075-2:2023
 /// §6.7 GR1e] (`binder/invariant.rs`).
 fn left_out(scope: Scope<'_>, pos: usize) -> bool {
     match scope {

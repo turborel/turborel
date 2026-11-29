@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §7.9] A `<row pattern common syntax>` bound: its
-//! row pattern variables, its `<row pattern>`, where the next match is
-//! sought after one, and its definitions.
+//! [ISO/IEC 9075-2:2023 §7.9] A `<row pattern common syntax>` bound. It
+//! gives its row pattern variables, its `<row pattern>`, where the next
+//! match is sought after one, and its definitions.
 
 use super::Recognizing;
 use crate::ast::{PatternCommon, RowPattern, SkipTo};
@@ -14,8 +14,8 @@ use crate::pattern::Pattern;
 type Defines = Vec<Option<Slotted<Cond>>>;
 
 /// [ISO/IEC 9075-2:2023 §7.9 SR4, SR7, SR8, SR18] The row pattern
-/// variables of `common`: its primary ones in the order the pattern first
-/// names them, then its union ones in order, then the universal one, the
+/// variables of `common`. They are its primary ones in the order the pattern
+/// first names them, then its union ones in order, then the universal one, the
 /// union of every primary one.
 pub(super) fn variables(common: &PatternCommon) -> Result<Vec<Variable>> {
     let mut primaries: Vec<String> = Vec::new();
@@ -156,8 +156,8 @@ pub(super) fn matching(common: &PatternCommon, variables: Vec<Variable>, defines
     Ok(Matching { pattern, variables, defines, skip, seek })
 }
 
-/// The names of `variables` but the universal one: the primary ones, then
-/// the union ones.
+/// The names of `variables` but the universal one. They are the primary
+/// ones, then the union ones.
 pub(super) fn names(variables: &[Variable]) -> Vec<String> {
     variables.split_last().map_or_else(Vec::new, |(_, named)| named.iter().map(|v| v.name.clone()).collect())
 }

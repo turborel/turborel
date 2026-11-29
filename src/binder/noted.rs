@@ -1,5 +1,5 @@
-//! What a binding notes of what it references, where its `Context` says:
-//! the columns of named tables and views [ISO/IEC 9075:1992 §21.3.12,
+//! What a binding notes of what it references, where its `Context` says.
+//! It notes the columns of named tables and views [ISO/IEC 9075:1992 §21.3.12,
 //! §21.3.18], those of each select list item, the subject routines it
 //! invokes [ISO/IEC 9075-2:2023 §4.35.2] and the registered XML Schemas it
 //! indicates [ISO/IEC 9075-14:2006 draft §4.2.6], and the sequence
@@ -21,12 +21,12 @@ pub type Uses = RefCell<Vec<(QualifiedName, String)>>;
 /// and the object columns of an UPDATE's `<set clause>`s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Counting {
-    /// [ISO/IEC 9075-11:2006 draft §6.35 Description 1] An SQL routine's:
-    /// those in the search condition of a searched UPDATE or DELETE, and in
-    /// an `<update source>`.
+    /// [ISO/IEC 9075-11:2006 draft §6.35 Description 1] An SQL routine's.
+    /// It counts those in the search condition of a searched UPDATE or
+    /// DELETE, and in an `<update source>`.
     Routine,
-    /// [ISO/IEC 9075-11:2006 draft §6.54 Description 1] A trigger's: those
-    /// and those in any `<search condition>` of its definition.
+    /// [ISO/IEC 9075-11:2006 draft §6.54 Description 1] A trigger's. It
+    /// counts those and those in any `<search condition>` of its definition.
     Trigger,
 }
 
@@ -120,8 +120,8 @@ impl Invoked {
 pub type DrawnFrom = RefCell<Vec<QualifiedName>>;
 
 impl<'a> super::Binder<'a> {
-    /// Where it notes a column it references now: its `Uses`, unless its
-    /// `Counting` does not count a column where it binds now.
+    /// Where it notes a column it references now. It is its `Uses`, unless
+    /// its `Counting` does not count a column where it binds now.
     pub(super) fn noted_uses(&self) -> Option<&'a Uses> {
         self.uses.filter(|_| self.counting.is_none() || self.counted.get())
     }

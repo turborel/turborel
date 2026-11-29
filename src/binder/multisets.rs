@@ -1,9 +1,9 @@
-//! Multisets bound [ISO/IEC 9075-2:2023 §4.12.3]: their constructors by
+//! Multisets bound [ISO/IEC 9075-2:2023 §4.12.3]. They are their constructors by
 //! enumeration [§6.52], MULTISET UNION, EXCEPT and INTERSECT [§6.50], SET
 //! [§6.51], ELEMENT [§6.26], the member, submultiset and set predicates
 //! [§8.16 to §8.18] and COLLECT, FUSION and INTERSECTION [§10.9], each a
-//! call of a function of `functions/multisets.rs` (RULES.md D68, D80);
-//! and the rules of multiset element grouping operations [§9.13] and of
+//! call of a function of `functions/multisets.rs` (RULES.md D68, D80).
+//! Here too are the rules of multiset element grouping operations [§9.13] and of
 //! the sources of non-determinism among them [§9.16].
 
 use std::sync::Arc;
@@ -31,8 +31,8 @@ fn call(f: impl crate::functions::ScalarFunction + 'static, args: Vec<Expr>) -> 
 }
 
 /// [ISO/IEC 9075-2:2023 §9.13 SR3] A multiset operand of a multiset
-/// element grouping operation, `what`, of element type `element`: not
-/// LOB-ordered, array-ordered or multiset-ordered.
+/// element grouping operation, `what`, of element type `element`. It is
+/// not LOB-ordered, array-ordered or multiset-ordered.
 ///
 /// # Errors
 ///
@@ -48,10 +48,10 @@ pub(super) fn grouped_elements(element: &DataType, what: &str) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.13 SR1a, SR3] Of an operand of type `t` of an
-/// equality operation, `what`: if it is a multiset, its elements grouped
-/// by no operation refused, as `grouped_elements` refuses them; if it is
-/// XML-ordered, refused, as no XML value is compared [ISO/IEC 9075-14:2006
-/// draft §10.8 SR1]; and \[EXTENSION\] a vector refused
+/// equality operation, `what`. If it is a multiset, its elements grouped
+/// by no operation are refused, as `grouped_elements` refuses them. If it
+/// is XML-ordered, it is refused, as no XML value is compared [ISO/IEC
+/// 9075-14:2006 draft §10.8 SR1]. \[EXTENSION\] A vector is refused
 /// (`orderless_operand`).
 ///
 /// # Errors
@@ -67,7 +67,7 @@ pub(super) fn equality_operand(t: &DataType, what: &str) -> Result<()> {
 }
 
 /// Whether `t` is based on a character string type, a user-defined type
-/// or a datetime type with time zone [ISO/IEC 9075-2:2023 §4.2]: so its
+/// or a datetime type with time zone [ISO/IEC 9075-2:2023 §4.2]. If so, its
 /// values that are not distinct may yet differ [§9.16 SR1n, SR1o, SR1aq].
 fn uncertain(t: &DataType) -> bool {
     match t {
@@ -125,9 +125,9 @@ impl Binder<'_> {
         Ok(())
     }
 
-    /// `v`, a `<multiset value expression>` of `what`, bound: its value
-    /// and type, and its element type [§6.50 SR1]; a `?` taking the type
-    /// `taken` if given.
+    /// `v`, a `<multiset value expression>` of `what`, bound. It gives its
+    /// value and type, and its element type [§6.50 SR1]. A `?` takes the
+    /// type `taken` if given.
     fn multiset_operand(
         &self,
         v: &ValueExpression,
@@ -147,7 +147,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.52 SR3, GR2] `<multiset value constructor
-    /// by enumeration>`: of the type of all its elements [§9.5], each cast
+    /// by enumeration>`. It is of the type of all its elements [§9.5], each cast
     /// to it. MULTISET[] has a type only where its context gives it one
     /// [§6.5 SR1], as `typed` takes it.
     pub(super) fn multiset_of(&self, values: &[ValueExpression], scope: Scope<'_>) -> Result<(Expr, DataType)> {
@@ -172,10 +172,10 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.50 SR2 to SR4] MULTISET UNION, EXCEPT or
-    /// INTERSECT of `left` and `right`: of a multiset of the type of both
-    /// element types [§9.5], each operand cast to it; all but UNION ALL a
-    /// multiset element grouping operation [§9.13], and of a constraint
-    /// not a source of non-determinism [§9.16 SR1m, SR1n].
+    /// INTERSECT of `left` and `right`. It is of a multiset of the type of
+    /// both element types [§9.5], each operand cast to it. All but UNION ALL
+    /// are a multiset element grouping operation [§9.13], and of a
+    /// constraint not a source of non-determinism [§9.16 SR1m, SR1n].
     pub(super) fn multiset_operation(
         &self,
         (op, distinct): (BagOp, bool),
@@ -206,8 +206,8 @@ impl Binder<'_> {
         Ok((call(MultisetCombination(op, distinct, t.clone()), args), t))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.51] `<multiset set function>`: of its
-    /// operand's multiset type, not a distinct type's [SR2], a multiset
+    /// [ISO/IEC 9075-2:2023 §6.51] `<multiset set function>`. It is of its
+    /// operand's multiset type, not a distinct type's [SR2]. It is a multiset
     /// element grouping operation \[SR1\], and of a constraint not a source
     /// of non-determinism [§9.16 SR1o].
     pub(super) fn multiset_set(&self, value: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
@@ -219,8 +219,8 @@ impl Binder<'_> {
         Ok((call(SetOf(result.clone()), vec![e]), result))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.26 SR1] `<multiset element reference>`: of
-    /// the element type, as the scalar subquery of UNNEST of it is.
+    /// [ISO/IEC 9075-2:2023 §6.26 SR1] `<multiset element reference>`. It is
+    /// of the element type, as the scalar subquery of UNNEST of it is.
     pub(super) fn multiset_element(&self, value: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (e, _, element) = self.multiset_operand(value, None, "ELEMENT", scope)?;
         Ok((call(ElementOfMultiset(element.clone()), vec![e]), element))
@@ -247,8 +247,8 @@ impl Binder<'_> {
         }
         equality_operand(&xt, "MEMBER")?;
         self.certain(zones_mixed(&xt, &element), ("aj", "MEMBER of datetimes with and without time zone"))?;
-        // [§9.11] X and the elements compared by their keys: X as the one
-        // element of MULTISET[X], keyed so.
+        // [§9.11] X and the elements are compared by their keys. X is keyed
+        // as the one element of MULTISET[X] is.
         let mve = self.keyed_elements(mve, &DataType::multiset(element), "MEMBER")?;
         let xe = self.keyed_value(self.compared_as((xe, xt.clone()), super::structured::Need::Equality, "MEMBER")?.0, &xt, "MEMBER")?;
         Ok(negated(Cond::Value(call(MemberOf, vec![xe, mve])), not))
@@ -294,11 +294,11 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.9 SR7k to SR7n] COLLECT, FUSION or
-    /// INTERSECTION, if `sf` is one: COLLECT ( X ) of the row ( X ), as
-    /// FUSION ( MULTISET [ X ] ) keeps a null X \[SR7l\]; FUSION and
-    /// INTERSECTION of no DISTINCT \[SR7m, SR7n\], INTERSECTION's operand
-    /// a multiset operand of a multiset element grouping operation, and of
-    /// a constraint not a source of non-determinism [§9.16 SR1aq].
+    /// INTERSECTION, if `sf` is one. COLLECT ( X ) is of the row ( X ), as
+    /// FUSION ( MULTISET [ X ] ) keeps a null X \[SR7l\]. FUSION and
+    /// INTERSECTION are of no DISTINCT \[SR7m, SR7n\]. INTERSECTION's operand
+    /// is a multiset operand of a multiset element grouping operation, and
+    /// of a constraint not a source of non-determinism [§9.16 SR1aq].
     pub(super) fn multiset_aggregate(&self, sf: &SetFunctionSpecification, scope: Scope<'_>) -> Option<Result<(Expr, DataType)>> {
         let kind = [Gathering::Collect, Gathering::Fusion, Gathering::Intersection].into_iter().find(|k| k.name() == sf.name)?;
         Some(self.gathered(kind, sf, scope))

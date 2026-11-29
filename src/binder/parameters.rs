@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.6 SR8, SR9a] An `<SQL parameter reference>` in
-//! the body of an SQL-invoked procedure: `P`, or `R.P` of the procedure
-//! `R`, a parameter of it.
+//! the body of an SQL-invoked procedure. It is `P`, or `R.P` of the
+//! procedure `R`, a parameter of it.
 //!
 //! The procedure's scope encloses its body's statement, so a column of a
 //! table it reads is found first, and a parameter only where no column is
@@ -20,8 +20,8 @@ use crate::value::DataType;
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §6.6 SR8] `cs`, if it is an SQL parameter
-    /// reference of the procedure whose body is bound: a slot of the body
-    /// to be kept, else its value.
+    /// reference of the procedure whose body is bound. It is a slot of the
+    /// body to be kept, else its value.
     ///
     /// # Errors
     ///
@@ -40,7 +40,7 @@ impl Binder<'_> {
 
 /// [ISO/IEC 9075-2:2023 §10.4, §16.1] An `<SQL argument>` of a CALL that
 /// is a `<value expression>`, of no table, of an input parameter of the
-/// type `parameter`: bound, and its type; a `?` of the parameter's type
+/// type `parameter`, bound, and its type. A `?` is of the parameter's type
 /// [§20.7 GR5a xxx] (Feature B033).
 ///
 /// # Errors
@@ -54,9 +54,9 @@ pub fn bind_argument(cx: Context<'_>, v: &ValueExpression, parameter: &DataType)
 }
 
 /// [ISO/IEC 9075-2:2023 §9.2 GR2] The argument `e`, of type `t`, bound in
-/// `cx`, as it is assigned to a parameter of type `parameter`: itself if
-/// `t` is assignable to it, else by the appropriate user-defined cast
-/// function; none if there is neither.
+/// `cx`, as it is assigned to a parameter of type `parameter`. It is itself
+/// if `t` is assignable to it, else by the appropriate user-defined cast
+/// function. It is none if there is neither.
 ///
 /// # Errors
 ///

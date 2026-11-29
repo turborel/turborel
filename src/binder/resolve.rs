@@ -1,5 +1,5 @@
-//! [X3.135-1986 §5.7] A `<column specification>` resolved: the column of
-//! the FROM row it names, qualified or not, and its uses noted.
+//! [X3.135-1986 §5.7] A `<column specification>` resolved. It finds the
+//! column of the FROM row it names, qualified or not, and notes its uses.
 
 use super::{Binder, FromItem, Purpose, no_column, require, rule, underlying, views};
 use crate::ast::{ColumnSpecification, TableName};
@@ -8,7 +8,7 @@ use crate::error::{At, Result};
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [X3.135-1986 §5.7] `<column specification>`: its position in the FROM row and data type.
+    /// [X3.135-1986 §5.7] `<column specification>`, its position in the FROM row and data type.
     pub(super) fn resolve(&self, cs: &ColumnSpecification) -> Result<(usize, DataType)> {
         self.resolve_column(cs).map(|c| (c.0, c.1)).or_at(cs.at)
     }
@@ -79,8 +79,8 @@ impl Binder<'_> {
         Ok((it, i, col))
     }
 
-    /// [X3.135-1986 §5.7 SR3b] column `c` of the one table in scope that
-    /// has it: of the columns the FROM clause's results have, which for a
+    /// [X3.135-1986 §5.7 SR3b] Column `c` of the one table in scope that
+    /// has it. It is of the columns the FROM clause's results have, which for a
     /// NATURAL or USING join are its common columns, not its operands'
     /// [ISO/IEC 9075:1992 §7.5 SR6f].
     pub(super) fn unqualified(&self, c: &str) -> Result<(&FromItem, usize, &ColumnDesc)> {

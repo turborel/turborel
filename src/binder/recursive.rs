@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §7.17] A potentially recursive `<with list>`,
-//! bound: each element with a `<with column list>` [SR3j i] and with no
-//! potentially recursive list in it [SR3h], its strata bound each after
+//! bound. Each element has a `<with column list>` [SR3j i] and no
+//! potentially recursive list in it [SR3h]. Its strata are bound each after
 //! those it depends on [GR2b] (`binder/strata.rs`).
 //!
 //! An element of a stratum that is not recursive is bound as one of a list
@@ -35,8 +35,8 @@ use crate::catalog::{ColumnDesc, QualifiedName, Underlying};
 use crate::error::{At, Code, Result, SqlError};
 use crate::logical::{Fixpoint, LogicalPlan, SetOp};
 
-/// A member of a recursive stratum: its element, and, of an anchor, which
-/// operand of its UNION is its non-recursive one.
+/// A member of a recursive stratum. It holds its element, and, of an
+/// anchor, which operand of its UNION is its non-recursive one.
 struct Member<'w> {
     element: &'w WithElement,
     anchor: Option<Side>,
@@ -118,8 +118,8 @@ fn work_tables<'q>(
 }
 
 /// What a work table of the columns `columns` is drawn from to find which
-/// columns are recursively derived: itself, as a table of the query name
-/// `name` and of no schema, which no other is.
+/// columns are recursively derived. It is itself, as a table of the query
+/// name `name` and of no schema, which no other is.
 fn itself(name: &str, columns: &[ColumnDesc]) -> Underlying {
     let table = QualifiedName { auth: String::new(), ident: name.to_owned() };
     Underlying { leaves: vec![table.clone()], columns: columns.iter().map(|c| vec![(table.clone(), c.name.clone())]).collect() }
@@ -141,9 +141,9 @@ fn in_body<'a, T>(
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR19b ii 2] The columns of the work table
-/// of each of `members`, found again until they settle: first an anchor's
-/// of its non-recursive operand, and each other's of its query over those
-/// found before it.
+/// of each of `members`, found again until they settle. An anchor's are
+/// found first, of its non-recursive operand, and each other's of its
+/// query over those found before it.
 fn typed(cx: Context<'_>, members: &[Member<'_>], queries: &Queries<'_>) -> Result<Vec<Vec<OutColumn>>> {
     let mut guess: Vec<Option<Vec<OutColumn>>> = Vec::new();
     for m in members {
@@ -247,8 +247,8 @@ fn known_work_tables<'q>(queries: &'q Queries<'q>, (known, places): (&[&Member<'
 /// [ISO/IEC 9075-2:2023 §7.17 SR19b ii 2] The columns of the anchor
 /// expression whose UNION is `s`, its non-recursive operand at `side`,
 /// bound with `cx`, a subquery of `site`'s query if given, the members of
-/// its stratum named `names`: a recursively derived column of the
-/// non-recursive operand's type, another of both's.
+/// its stratum named `names`. A recursively derived column is of the
+/// non-recursive operand's type, and another of both's.
 fn anchor_columns(
     cx: Context<'_>,
     (s, side): (&SetOperation, Side),
@@ -279,9 +279,9 @@ fn anchor_columns(
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR19b ii 2 A] Of each column of the anchor
-/// expression whose UNION is `s`, whether it is recursively derived: of
-/// its recursive operand `query`, bound as `bound`, whether a work table
-/// of `names` is drawn from by its column of the result's.
+/// expression whose UNION is `s`, whether it is recursively derived. It is
+/// if a work table of `names` is drawn from by the column of the result's
+/// of its recursive operand `query`, bound as `bound`.
 fn recursively_derived(
     cx: Context<'_>,
     (query, bound): (&QueryExpression, &Bound),
@@ -361,9 +361,9 @@ fn planned(
     Ok(iteration(plans, members))
 }
 
-/// How the fixpoint of the members' `plans` is found: of one anchor whose
-/// UNION's recursive operand distributes over it, an iteration over the
-/// rows each adds; else as the General Rules say.
+/// How the fixpoint of the members' `plans` is found. Of one anchor whose
+/// UNION's recursive operand distributes over it, it is an iteration over
+/// the rows each adds. Else it is found as the General Rules say.
 fn iteration(mut plans: Vec<LogicalPlan>, members: &[Member<'_>]) -> Fixpoint<LogicalPlan> {
     let (Some(side), true) = (members.first().and_then(|m| m.anchor), plans.len() == 1) else { return Fixpoint::Whole(plans) };
     // A plan of ORDER BY or OFFSET is no bare UNION, so it is found whole.
@@ -429,7 +429,7 @@ fn distributes(plan: &LogicalPlan, distinct: bool) -> bool {
     }
 }
 
-/// `distributes` of the operands `left` and `right` of a node: only one of
+/// `distributes` of the operands `left` and `right` of a node. Only one of
 /// them may read the work table.
 fn one_side(left: &LogicalPlan, right: &LogicalPlan, distinct: bool) -> bool {
     match (reads_work(left), reads_work(right)) {
@@ -440,8 +440,8 @@ fn one_side(left: &LogicalPlan, right: &LogicalPlan, distinct: bool) -> bool {
     }
 }
 
-/// Whether `plan` reads a work table of its stratum: not one of a
-/// recursive query in it, of a stratum of its own.
+/// Whether `plan` reads a work table of its stratum. One of a recursive
+/// query in it, of a stratum of its own, does not count.
 fn reads_work(plan: &LogicalPlan) -> bool {
     match plan {
         LogicalPlan::WorkTable { .. } => true,
@@ -468,9 +468,10 @@ fn reads_work(plan: &LogicalPlan) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR23] What the columns of each of `members`
-/// are drawn from, their work tables of the columns `descs`: found again,
-/// each work table drawn from what its member's columns were found to be,
-/// until they settle, as they do once each has reached every other.
+/// are drawn from, their work tables of the columns `descs`. They are
+/// found again, each work table drawn from what its member's columns were
+/// found to be, until they settle, as they do once each has reached every
+/// other.
 fn drawn_members(cx: Context<'_>, members: &[Member<'_>], descs: &[Vec<ColumnDesc>], queries: &Queries<'_>) -> Result<Vec<Underlying>> {
     let mut found: Vec<Underlying> = descs.iter().map(|d| Underlying { leaves: Vec::new(), columns: vec![Vec::new(); d.len()] }).collect();
     for _ in 0..members.len().saturating_add(2) {

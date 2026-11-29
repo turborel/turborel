@@ -1,5 +1,5 @@
-//! Unit tests of a MERGE's binding: its refusals, the layout of its rows
-//! and the flags of its WHEN NOT MATCHED clauses (RULES.md R-TEST-1).
+//! Unit tests of a MERGE's binding. They test its refusals, the layout of
+//! its rows and the flags of its WHEN NOT MATCHED clauses (RULES.md R-TEST-1).
 
 use std::sync::Arc;
 
@@ -32,8 +32,8 @@ fn database() -> Database {
 }
 
 /// The snapshot of `database()`, the MERGE `sql`, and the object columns
-/// of each of its WHEN NOT MATCHED clauses: the columns of S.T its insert
-/// column list names, or every one.
+/// of each of its WHEN NOT MATCHED clauses. They are the columns of S.T its
+/// insert column list names, or every one.
 fn prepared(sql: &str) -> (Arc<State>, Box<MergeStatement>, Vec<Vec<ObjectColumn>>) {
     let st = database().snapshot().unwrap();
     let Ok(SqlStatement::Merge(stmt)) = Parser::new(sql).unwrap().sql_statement() else { panic!("not a MERGE: {sql}") };
@@ -152,8 +152,8 @@ fn a_joined_source_is_refused_14_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 SR12] the source exposes no name
-/// the target is exposed by: of two table names, two correlation names,
-/// or a correlation name and the other's table name, either way.
+/// the target is exposed by. It tests two table names, two correlation
+/// names, and a correlation name and the other's table name, either way.
 #[test]
 fn the_same_exposed_name_is_refused_14_12() {
     for sql in [

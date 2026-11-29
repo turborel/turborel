@@ -1,13 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §11.32 GR1b, GR2b, §9.38, §7.6 GR2c] Referenceable
 //! views where a query names one. Its own rows, its original `<query
-//! expression>`, are its query's, its self-referencing column first: of a
-//! user-defined reference representation, the REF its first column casts
-//! its leaf column to; of a derived one, the REF its derivational
-//! attributes' values make, IDV \[GR1b i\]. Named without ONLY, it is its
-//! hierarchical `<query expression>`: its own rows and, after them, each
-//! proper subview's own rows, cut to its columns by name, as UNION ALL
-//! CORRESPONDING does \[§9.38 GR3\]; named with ONLY, its own rows alone
-//! \[GR2b ii\]. A data change through one is refused (`writable`).
+//! expression>`, are its query's, its self-referencing column first. Of a
+//! user-defined reference representation, that column is the REF its first
+//! column casts its leaf column to. Of a derived one, it is the REF its
+//! derivational attributes' values make, IDV \[GR1b i\]. Named without
+//! ONLY, the view is its hierarchical `<query expression>`. That is its own
+//! rows and, after them, each proper subview's own rows, cut to its columns
+//! by name, as UNION ALL CORRESPONDING does \[§9.38 GR3\]. Named with ONLY,
+//! it is its own rows alone \[GR2b ii\]. A data change through one is
+//! refused (`writable`).
 //!
 //! \[DESIGN\] A user-defined reference's octets are its representation
 //! type's value as `value::codec` writes it, and a derived one's those of
@@ -38,7 +39,7 @@ const REFERENCE: &str = "REF";
 /// searched through for its leaf column (RULES.md R-CF-6).
 const MAX_CASTS: usize = 256;
 
-/// An internal error: a referenceable view not as its definition made it.
+/// An internal error, of a referenceable view not as its definition made it.
 fn broken(what: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {what}"))
 }
@@ -57,8 +58,8 @@ fn reference(octets: Vec<u8>) -> Result<Value> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.32 SR23s i, §6.13] The REF of a user-defined
-/// representation its leaf column's value is cast to: null of null, and a
-/// reference of a reference.
+/// representation its leaf column's value is cast to. It is null of null,
+/// and a reference of a reference.
 #[derive(Debug)]
 struct UserReference {
     /// The representation type.
@@ -109,9 +110,9 @@ impl ScalarFunction for DerivedReference {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.32 GR1b, GR1c] The own rows of the
-/// referenceable view `view`, its original `<query expression>`: its
-/// query, bound as its owner's for `reader`, its self-referencing column's
-/// values first.
+/// referenceable view `view`, its original `<query expression>`. They are
+/// its query, bound as its owner's for `reader`, its self-referencing
+/// column's values first.
 ///
 /// # Errors
 ///
@@ -182,8 +183,8 @@ fn uncast_first(query: &mut QueryExpression) -> bool {
 
 /// [ISO/IEC 9075-2:2023 §11.32 GR2b, §9.38 GR3, §7.6 GR2c] The rows of the
 /// table or view `name`, whose own rows come from `source`, named with
-/// ONLY if `only`, read as `reader` reads it: of a referenceable view named
-/// without ONLY, its own rows and its proper subviews' own rows.
+/// ONLY if `only`, read as `reader` reads it. Of a referenceable view named
+/// without ONLY, they are its own rows and its proper subviews' own rows.
 ///
 /// # Errors
 ///
@@ -210,14 +211,14 @@ pub(super) fn hierarchical(db: &State, (name, source): (&QualifiedName, Source),
 }
 
 /// [ISO/IEC 9075-2:2023 §11.32 SR23j] How many columns `view` has beyond
-/// those of its query: of a referenceable view of derived references, its
-/// self-referencing column, IDV.
+/// those of its query. Of a referenceable view of derived references, it
+/// has its self-referencing column, IDV.
 pub(super) fn beyond_query(view: &ViewDesc) -> usize {
     usize::from(view.typed.as_ref().is_some_and(|t| matches!(t.generation, RefGeneration::Derived)))
 }
 
 /// \[DESIGN\] That the table or view `name` may be the target of a data
-/// change: no referenceable view, which is read-only here (RULES.md D81).
+/// change. It is no referenceable view, which is read-only here (RULES.md D81).
 ///
 /// # Errors
 ///

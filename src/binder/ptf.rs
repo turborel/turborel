@@ -1,10 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §7.6 SR7, SR12a, SR15a; §9.18 SR12] A `<PTF
-//! derived table>` in a `<from clause>`: the invocation of a polymorphic
-//! table function bound and compiled (`call.rs`), its table arguments
-//! bound (`tables.rs`); its range variables, exposed, each an item of the
-//! FROM row, together a group whose first item's plan gives them all.
+//! derived table>` in a `<from clause>`. The invocation of a polymorphic
+//! table function is bound and compiled (`call.rs`), and its table
+//! arguments bound (`tables.rs`). Its range variables are exposed, each an
+//! item of the FROM row, together a group whose first item's plan gives
+//! them all.
 //!
-//! Its columns are its proper result columns, of its correlation name;
+//! Its columns are its proper result columns, of its correlation name,
 //! then of each table argument, of PASS THROUGH its columns, else its
 //! partitioning columns, each of the range variable of the argument whose
 //! column it is.
@@ -34,8 +35,8 @@ use crate::value::Value;
 const MAX_NESTED_INVOCATIONS: usize = 32;
 
 /// [ISO/IEC 9075-2:2023 §9.24] The database and transaction of a
-/// statement that runs: where a PTF describe component procedure reads
-/// SQL-data as the statement is bound.
+/// statement that runs. A PTF describe component procedure reads SQL-data
+/// there as the statement is bound.
 #[derive(Clone)]
 pub struct Compile {
     /// The database the statement runs against.
@@ -75,7 +76,7 @@ pub(super) struct Range {
 }
 
 impl Range {
-    /// The range variable of `ta`: its correlation name, else `table`.
+    /// The range variable of `ta`, its correlation name, else `table`.
     pub(super) fn named(table: Option<QualifiedName>, ta: &TableArgument, at: usize) -> Range {
         Range { correlation: ta.correlation.clone(), table: if ta.correlation.is_some() { None } else { table }, at, columns: Vec::new() }
     }
@@ -99,15 +100,15 @@ impl Range {
     }
 }
 
-/// A `<PTF derived table>`, bound: its rows, its columns, and its range
-/// variables, each of a run of its columns, in order.
+/// A `<PTF derived table>`, bound. It holds its rows, its columns, and its
+/// range variables, each of a run of its columns, in order.
 pub(super) struct BoundPtf {
     /// Its rows.
     pub(super) plan: LogicalPlan,
     /// Its columns.
     pub(super) columns: Vec<ColumnDesc>,
-    /// Its range variables: its correlation name's first, unless it
-    /// returns only pass-through columns, then its table arguments'.
+    /// Its range variables. Its correlation name's is first, unless it
+    /// returns only pass-through columns, then its table arguments' follow.
     pub(super) ranges: Vec<Range>,
 }
 
@@ -159,8 +160,8 @@ pub(super) fn bound_ptf(
 /// [§7.6 SR7d] The proper result columns `proper` of a `<PTF derived
 /// table>` of the table arguments `tables`, of RETURNS ONLY PASS THROUGH if
 /// `only`, named by its correlation name `correlation` and derived column
-/// list `names`, written at `at`: none if it returns only pass-through
-/// columns; its range variable of them, if it has one.
+/// list `names`, written at `at`. They are none if it returns only
+/// pass-through columns. It gives its range variable of them, if it has one.
 fn named(
     b: Bounds<'_>,
     (only, correlation, names, at): (bool, Option<&str>, Option<&[String]>, usize),
@@ -197,8 +198,8 @@ fn named(
 
 /// [§7.6 SR12a iv 2, SR15a ii] Of the table arguments `tables`, the
 /// columns each gives a `<PTF derived table>` whose proper result columns
-/// `columns` holds: of PASS THROUGH all its columns, else its partitioning
-/// columns, in its order. Gives the columns of the node, the proper ones
+/// `columns` holds. Of PASS THROUGH they are all its columns, else its
+/// partitioning columns, in its order. Gives the columns of the node, the proper ones
 /// first, and the place in the node of each column of `columns`.
 /// `columns` takes the columns of each range variable in turn, and
 /// `ranges` takes each range variable.
@@ -245,8 +246,8 @@ fn renamed(proper: &mut [ColumnDesc], names: &[String]) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR15a] The `<PTF derived table>` `t`, its
-/// first column at `start` of the FROM row: an item for each of its range
-/// variables, the first of them holding the plan of its rows.
+/// first column at `start` of the FROM row. It gives an item for each of
+/// its range variables, the first of them holding the plan of its rows.
 pub(super) fn ptf_reference(b: Bounds<'_>, t: &PtfTable, start: usize, from: &mut From) -> Result<Tree> {
     let bound = bound_ptf(b, (&t.invocation, t.correlation.as_deref(), t.columns.as_deref()), 0).or_at(t.at)?;
     let first_named = bound.ranges.first().is_some_and(|r| r.correlation.is_some() && t.correlation.is_some());

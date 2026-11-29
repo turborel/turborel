@@ -28,8 +28,8 @@ pub struct Pieces {
     pub bounds: [Expr; 2],
 }
 
-/// A statement FOR PORTION OF a period: its search condition and SET
-/// clauses with the period's, and its pieces unbound.
+/// A statement FOR PORTION OF a period. It holds its search condition and
+/// SET clauses with the period's, and its pieces unbound.
 pub(super) struct Portioned {
     /// The `<set clause>`s, with SR7a vi's of an UPDATE.
     pub(super) set: Vec<SetClause>,
@@ -61,8 +61,8 @@ fn case(when: SearchCondition, then: ValueExpression, otherwise: Option<ValueExp
 }
 
 /// Whether `e` invokes, but in a subquery, an SQL-invoked function that is
-/// possibly non-deterministic or possibly modifies SQL-data: a worklist,
-/// as `Expr::invokes_modifying` walks one.
+/// possibly non-deterministic or possibly modifies SQL-data. It walks a
+/// worklist, as `Expr::invokes_modifying` does.
 fn unfit(e: &Expr) -> bool {
     let mut work = vec![e];
     while let Some(next) = work.pop() {
@@ -149,8 +149,8 @@ impl Portioned {
     }
 
     /// Its pieces bound by `binder`, where `scope` says, after its points
-    /// in time are judged: the end of the part before the portion and the
-    /// start of the part after it, over the old row.
+    /// in time are judged. They are the end of the part before the portion
+    /// and the start of the part after it, over the old row.
     ///
     /// # Errors
     ///

@@ -52,7 +52,7 @@ pub(super) fn udt_name(t: &StructuredDesc) -> UdtName {
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §11.51 GR3c, §4.9.3.3] The invocation of the
-    /// constructor function of `t`: an instance of it each of whose
+    /// constructor function of `t`. It is an instance of it each of whose
     /// attributes is its default, null if it has none.
     ///
     /// # Errors
@@ -70,7 +70,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.5 SR3, §4.9.3.1] The default of attribute
-    /// `a`, cast to its type: of no `<default option>`, the null value.
+    /// `a`, cast to its type. Of no `<default option>`, it is the null value.
     pub(super) fn attribute_default(&self, a: &crate::catalog::AttributeDesc) -> Result<Expr> {
         let Some(text) = &a.default else { return Ok(Expr::Const(crate::value::Value::Null)) };
         let written = Parser::for_stored(text)?.generation_expression()?;
@@ -149,7 +149,7 @@ impl Binder<'_> {
             let of = declared.name.clone();
             return self.method_of(((e, t), &of), (name, args), (false, scope));
         };
-        // [§9.19 SR6a] (VEP AS DT): SELF of DT, a supertype of VEP's type.
+        // [§9.19 SR6a] (VEP AS DT) is SELF of DT, a supertype of VEP's type.
         let dt = self.named_structured(written)?;
         let of = udt_name(dt);
         if of != declared.name && !declared.supertypes.contains(&of) {
@@ -159,7 +159,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.6 SR11, §6.18] `subject` . `name` (`args`),
-    /// written as a routine invocation of schema `subject`: the method
+    /// written as a routine invocation of schema `subject`. It is the method
     /// invocation of the column, of a structured type or a row type.
     ///
     /// # Errors
@@ -203,10 +203,10 @@ impl Binder<'_> {
 impl Binder<'_> {
     /// \[EXTENSION\] (RULES.md D87) A method of a value of a registered
     /// type, as `doc.Contains(p)` of SQL/MM Full-Text [ISO/IEC 13249-2:2002
-    /// §5.1.2]: the call of the registered function of its name whose
+    /// §5.1.2]. It is the call of the registered function of its name whose
     /// first argument is the value, `CONTAINS(doc, p)`. A registered type
     /// is no user-defined type, so it declares no methods of its own, and
-    /// has no supertype for AS to name; a geometry type has its method
+    /// has no supertype for AS to name. A geometry type has its method
     /// table (`family_method`), and each of SQL/MM Spatial's types beside
     /// them its methods (`support_method`).
     ///

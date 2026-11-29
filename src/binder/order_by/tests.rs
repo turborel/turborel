@@ -1,4 +1,4 @@
-//! Unit tests: a sort key's rules, a key alike a select item, positions
+//! Unit tests of a sort key's rules, a key alike a select item, positions
 //! and names of the result (RULES.md R-TEST-1, R-TEST-8).
 
 use std::sync::Arc;

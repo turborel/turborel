@@ -1,4 +1,4 @@
-//! What a query is bound for: to be run, or as a constraint.
+//! What a query is bound for, to be run or as a constraint.
 
 /// What a query is bound for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,12 +16,12 @@ pub enum Purpose {
     /// its owner's, as a view always is.
     UnderConstraint,
     /// [ISO/IEC 9075-2:2023 §11.4 SR10] A generation expression, bound
-    /// over the columns of its row: not possibly non-deterministic
-    /// \[SR10d\], as a constraint's condition is not, and needing no
+    /// over the columns of its row. It is not possibly non-deterministic
+    /// \[SR10d\], as a constraint's condition is not, and it needs no
     /// privilege, as it reads no table but its own.
     Generation,
     /// \[EXTENSION\] A key part of an index (RULES.md D92), bound
-    /// as a generation expression is, but for the JSON operators: each is
+    /// as a generation expression is, but for the JSON operators. Each is
     /// admitted only where it can raise nothing and reads no time zone
     /// (`JsonCall::key_safe`), so it is deterministic there.
     Key,

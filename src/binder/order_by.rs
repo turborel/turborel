@@ -27,10 +27,11 @@ use crate::logical::{Expr, Fetch, Limit, LogicalPlan, SortKey};
 use crate::value::SortOrder;
 use crate::value::collation::CollationRef;
 
-/// A query expression's rows to be sorted: `plan`, of the columns `all`,
-/// the first `visible` of them the result's and the rest computed for the
-/// sort, the keys that sort them, each by its collation if it has one, and
-/// the rows its OFFSET and FETCH FIRST keep of them, if it has either.
+/// A query expression's rows to be sorted. It holds `plan`, of the columns
+/// `all`, the first `visible` of them the result's and the rest computed for
+/// the sort. It holds the keys that sort them, each by its collation if it
+/// has one, and the rows its OFFSET and FETCH FIRST keep of them, if it has
+/// either.
 pub(super) struct Ordered {
     pub(super) plan: LogicalPlan,
     pub(super) all: Vec<OutColumn>,
@@ -242,8 +243,9 @@ impl Keys {
 
     /// The query's rows, `exprs` of the select list and the items added for
     /// the sort, `columns`, the first `visible` of them its own, made of
-    /// `plan`: ordered by the keys, each key alike an item of the select
-    /// list sorting by its column and the items not needed taken away.
+    /// `plan`. They are ordered by the keys. Each key alike an item of the
+    /// select list sorts by its column, and the items not needed are taken
+    /// away.
     ///
     /// # Errors
     ///
@@ -279,8 +281,8 @@ impl Keys {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6] Whether `a` and `b` are alike:
-/// the same operations on the same columns and values, so of every row the
+/// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6] Whether `a` and `b` are alike.
+/// They are if they are the same operations on the same columns and values, so of every row the
 /// same value. Any part this cannot tell of, a CASE, a predicate, a
 /// subquery, a parameter or a function that is not the same one, is not.
 fn alike(a: &Expr, b: &Expr) -> bool {
@@ -366,10 +368,10 @@ fn result_named(binder: &Binder<'_>, columns: &[OutColumn], cs: &ColumnSpecifica
 }
 
 /// The query expression `q`, bound as `nesting` says, and the keys of
-/// `order_by` that sort it: of a simple table query, one after a `<with
-/// clause>` too, in its scope, keys of its table expression's columns; of
-/// any other, of its result's \[SR26 d i 1\]. Its select list draws values
-/// if `draws` [§6.14 SR1a].
+/// `order_by` that sort it. Of a simple table query, one after a `<with
+/// clause>` too, in its scope, they are keys of its table expression's
+/// columns. Of any other, they are of its result's \[SR26 d i 1\]. Its
+/// select list draws values if `draws` [§6.14 SR1a].
 ///
 /// # Errors
 ///
@@ -398,8 +400,8 @@ pub(super) fn ordered_query(
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d ii] The sort keys of `order_by` of a
 /// query expression that is not a simple table query, bound as `cx`, of
-/// the columns of its result alone: `bound` with each key that is no column
-/// of it computed of its rows.
+/// the columns of its result alone. It is `bound` with each key that is no
+/// column of it computed of its rows.
 ///
 /// # Errors
 ///
@@ -478,8 +480,8 @@ impl Ordered {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d ii] The sort key `v`, of the columns
-/// `columns` of a result alone, bound as `cx` over a row of them: its value
-/// and the column it makes.
+/// `columns` of a result alone, bound as `cx` over a row of them. It gives
+/// its value and the column it makes.
 fn over_result(cx: Context<'_>, columns: &[OutColumn], v: &ValueExpression) -> Result<(Expr, OutColumn)> {
     let name = QualifiedName { auth: String::new(), ident: String::new() };
     let descs = columns.iter().enumerate().map(|(k, c)| column_of(k, c)).collect();
@@ -517,8 +519,8 @@ impl Binder<'_> {
     }
 
     /// The scope the select item bound now is bound in, of the select
-    /// list's `scope`: of one added for a sort key of a grouped query, its
-    /// groups', refused as §7.17 SR26 d i 9 B I says.
+    /// list's `scope`. Of one added for a sort key of a grouped query, it
+    /// is its groups', refused as §7.17 SR26 d i 9 B I says.
     pub(super) fn item_scope<'s>(&self, scope: Scope<'s>) -> Scope<'s> {
         let Scope::Groups(g, _) = scope else { return scope };
         if self.sort_names.borrow().on { Scope::Groups(g, KEY_NOT_GROUPED) } else { scope }
@@ -546,7 +548,7 @@ impl Binder<'_> {
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 9 B II] A query sorted by a key
 /// that adds a select item is not DISTINCT, and directly contains no set
-/// function of its own: in its select list `selected`, or in the HAVING or
+/// function of its own, in its select list `selected` or in the HAVING or
 /// window clause of its table expression `te`. Of a grouped query, each
 /// such key's columns are grouping columns or functionally dependent on
 /// them \[9 B I\], as `Binder::item_scope` binds it, Feature F868.

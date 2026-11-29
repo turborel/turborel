@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-4:2006 draft §14.5 to §14.13, §17.2, §17.3] The
 //! assignment, CASE, IF, iterated and FOR statements, SIGNAL and RESIGNAL,
-//! and the statements of a program that read a query: SELECT INTO, RETURN
-//! and the statements of a local cursor.
+//! and the statements of a program that read a query. These are SELECT
+//! INTO, RETURN and the statements of a local cursor.
 
 use std::sync::Arc;
 
@@ -33,7 +33,7 @@ impl ProgramBinder<'_> {
             .collect()
     }
 
-    /// [§14.5] The assignment statement `a`: its source a row of a value
+    /// [§14.5] The assignment statement `a`. Its source is a row of a value
     /// for each target [SR1], each assignable to its target [SR6, SR8].
     pub(super) fn assignment(&self, a: &ast::Assignment) -> Result<Step> {
         let targets = a.targets.iter().map(|t| self.target(t)).collect::<Result<Vec<Target>>>()?;
@@ -70,8 +70,8 @@ impl ProgramBinder<'_> {
         Ok(Step::Assign(Box::new(Assign { targets, source, scope: Arc::clone(&self.scope), at: a.at })))
     }
 
-    /// [§14.5 SR1] The `<assigned row>` `row` of `degree` targets: one row
-    /// subquery's query, or the row of its values; and their types.
+    /// [§14.5 SR1] The `<assigned row>` `row` of `degree` targets. It is one
+    /// row subquery's query, or the row of its values, and their types.
     fn assigned_row(&self, row: &[ValueExpression], degree: usize, at: usize) -> Result<(Leaf, Vec<DataType>)> {
         if let ([ValueExpression::Subquery(s)], true) = (row, degree > 1) {
             let (leaf, columns) = self.leaf(s.query.clone(), at)?;
@@ -83,8 +83,8 @@ impl ProgramBinder<'_> {
     }
 
     /// [§14.5] The `<assignment target>` `t`, and the declared type of what
-    /// it assigns: of a `<modified field reference>`, its last field's
-    /// [SR6] (Feature T051).
+    /// it assigns. Of a `<modified field reference>`, it is its last
+    /// field's [SR6] (Feature T051).
     fn target(&self, t: &AssignmentTarget) -> Result<Target> {
         let params = self.params();
         let mut data_type = assignment_type(&params, &t.target).or_at(t.target.at)?;
@@ -127,7 +127,7 @@ impl ProgramBinder<'_> {
         Ok(Step::If(Box::new(Branches { arms: branches, otherwise, at: i.at })))
     }
 
-    /// [§14.6] The CASE statement `c`: of a simple one, each WHEN the
+    /// [§14.6] The CASE statement `c`. Of a simple one, each WHEN is the
     /// condition that the operand is a value of its `<when operand list>`,
     /// as a CASE expression of TRUE and FALSE reads it (Features P004,
     /// P008).
@@ -170,8 +170,8 @@ impl ProgramBinder<'_> {
         Ok(Step::Loop(Box::new(Looped { label, kind, statements: statements? })))
     }
 
-    /// [§14.13] The FOR statement `f`, read as SR7 has it: its cursor, a
-    /// variable of each column, named by the column [SR5] and qualified by
+    /// [§14.13] The FOR statement `f`, read as SR7 has it. It is its cursor,
+    /// a variable of each column, named by the column [SR5] and qualified by
     /// its `<for loop variable name>`, and a loop of its label.
     pub(super) fn for_each(&mut self, f: &ast::ForStatement) -> Result<Step> {
         let (leaf, columns) = self.leaf(QueryExpression::clone(&f.specification.query), f.at)?;
@@ -215,7 +215,7 @@ impl ProgramBinder<'_> {
         let loop_label = self.push_label(f.label.as_ref().map(|l| l.name.as_str()));
         let statements = self.statements(&f.statements)?;
         // No statement can name a cursor of no `<cursor name>` [ISO/IEC
-        // 9075-4:2006 draft §14.13 SR4]: one whose body writes nothing is
+        // 9075-4:2006 draft §14.13 SR4]. One whose body writes nothing is
         // read only, as no change made while it is open can be seen through
         // it (RULES.md D613).
         if let Some(c) = self.cursors.get_mut(number) {
@@ -224,8 +224,8 @@ impl ProgramBinder<'_> {
         Ok(Step::For(Box::new(ForEach { label: loop_label, cursor: number, slots, statements })))
     }
 
-    /// [§17.2, §17.3] SIGNAL or RESIGNAL `s`: its condition's SQLSTATE
-    /// value, if it has one, and the value of each item, a character
+    /// [§17.2, §17.3] SIGNAL or RESIGNAL `s`. It gives its condition's
+    /// SQLSTATE value, if it has one, and the value of each item, a character
     /// string [§17.2 SR3].
     pub(super) fn signal(&self, s: &SignalStatement) -> Result<Step> {
         let (state, name) = match &s.value {
@@ -283,8 +283,8 @@ impl ProgramBinder<'_> {
         Ok(Step::Into(Box::new(Into { query: leaf, targets: targets.to_vec(), scope: Arc::clone(&self.scope) })))
     }
 
-    /// [ISO/IEC 9075-2:2023 §16.2] RETURN `r`, of a function [SR1]: its
-    /// value assignable to the result type [SR4].
+    /// [ISO/IEC 9075-2:2023 §16.2] RETURN `r`, of a function [SR1]. Its
+    /// value is assignable to the result type [SR4].
     pub(super) fn returned(&self, r: &ReturnStatement) -> Result<Step> {
         let Some(result) = &self.frame.returns else {
             return Err(
@@ -300,9 +300,9 @@ impl ProgramBinder<'_> {
     }
 
     /// [§12.2 to §12.4] OPEN, FETCH or CLOSE of a local cursor, if `s` is
-    /// one: FETCH's targets as many as the cursor's columns, each
-    /// assignable [ISO/IEC 9075-2:2023 §14.5 SR9b], and of a cursor not
-    /// SCROLL, NEXT alone [SR7].
+    /// one. FETCH has as many targets as the cursor has columns, each
+    /// assignable [ISO/IEC 9075-2:2023 §14.5 SR9b]. Of a cursor not SCROLL,
+    /// it is NEXT alone [SR7].
     pub(super) fn cursor_step(&self, s: &SqlStatement) -> Result<Option<Step>> {
         let (name, action) = if let SqlStatement::Open(name) = s {
             (name, CursorAction::Open)

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §14.12 SR9, SR14 to SR18, GR6] The WHEN clauses of
-//! a MERGE, bound: each search condition and SET clause over the target's
-//! columns and the source's, each merge insert value list over the
-//! source's alone.
+//! a MERGE, bound. Each search condition and SET clause is over the
+//! target's columns and the source's. Each merge insert value list is over
+//! the source's alone.
 
 use super::super::datetime::stored;
 use super::super::statements::{AssignRule, SetRules, bind_set_list};
@@ -13,7 +13,7 @@ use crate::catalog::TableDesc;
 use crate::error::{At, Code, Result, SqlError};
 use crate::logical::{Cond, Expr};
 
-/// The rule a set function in a MERGE's search condition breaks: it has
+/// The rule a set function in a MERGE's search condition breaks. It has
 /// no argument source, as a searched UPDATE's has none.
 pub(super) const NO_SET_FUNCTION: &str = "[X3.135-1986 §5.8 SR1] a set function needs an argument source (a <table expression>), which a search condition of a MERGE does not have";
 
@@ -29,9 +29,9 @@ const MERGE_SET: SetRules = SetRules {
 /// insert value to its insert object column.
 const MERGE_ASSIGN: AssignRule = AssignRule { rule: "ISO/IEC 9075-2:2023 §14.12 SR18g" };
 
-/// What the WHEN clauses are bound over: the rows of the target's columns
-/// and the source's, and those of the source's alone, where the merge
-/// insert value lists are [SR9; §7.6 SR20b].
+/// What the WHEN clauses are bound over. It is the rows of the target's
+/// columns and the source's, and those of the source's alone, where the
+/// merge insert value lists are [SR9; §7.6 SR20b].
 pub(super) struct Scopes<'b, 'a> {
     /// The target first, then the source.
     pub(super) both: &'b Binder<'a>,
@@ -39,7 +39,7 @@ pub(super) struct Scopes<'b, 'a> {
     pub(super) source: &'b Binder<'a>,
     /// The base table changed.
     pub(super) base: &'b TableDesc,
-    /// Where the first flag is in a row: past the target's and source's
+    /// Where the first flag is in a row, past the target's and source's
     /// columns.
     pub(super) flags: usize,
 }
@@ -92,19 +92,19 @@ pub(super) fn bind_clauses(
 }
 
 /// [SR14, SR16; §14.15] The `<set clause list>` `set` of a WHEN MATCHED
-/// clause: each object column's position in the base table and its new
-/// value, in order, no column twice [§14.15 SR8]. Its values may draw
+/// clause. It gives each object column's position in the base table and
+/// its new value, in order, no column twice [§14.15 SR8]. Its values may draw
 /// sequence values [§6.14 SR1e].
 fn set_clauses(both: &Binder<'_>, set: &[SetClause]) -> Result<Vec<(usize, Option<Expr>)>> {
     both.drawing(true, || bind_set_list(both, set, &MERGE_SET))
 }
 
 /// [SR18] The merge insert value list of `insert` for its insert object
-/// columns `objects`: each column's position in the base table, and its
-/// value over a row's source columns, of NI values, one for each column
-/// [SR18d], each assignable to its column [SR18g], NULL a null and
-/// DEFAULT its default [SR18b], a `?` of its column's type [SR18e]. Its
-/// values may draw sequence values [§6.14 SR1d].
+/// columns `objects`. It gives each column's position in the base table,
+/// and its value over a row's source columns. There are NI values, one for
+/// each column [SR18d], each assignable to its column [SR18g]. NULL is a
+/// null, DEFAULT its default [SR18b], and a `?` of its column's type
+/// [SR18e]. Its values may draw sequence values [§6.14 SR1d].
 fn insert_values(scopes: &Scopes<'_, '_>, insert: &MergeInsert, objects: &[ObjectColumn]) -> Result<(Vec<usize>, Vec<Expr>)> {
     let row = &insert.values;
     let wrong = |n: usize| {

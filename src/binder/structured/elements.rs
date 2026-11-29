@@ -21,9 +21,9 @@ use crate::value::{DataType, Value};
 
 impl Binder<'_> {
     /// `e`, of type `t`, a value compared with others by an operation
-    /// `what`: of a row type, each field of a structured type ordered by
-    /// MAP given its key, as the one element of `MULTISET[e]` keyed by
-    /// `keyed_elements` is; else `e`.
+    /// `what`. Of a row type, each field of a structured type ordered by
+    /// MAP is given its key, as the one element of `MULTISET[e]` keyed by
+    /// `keyed_elements` is. Else it is `e`.
     ///
     /// # Errors
     ///
@@ -38,8 +38,8 @@ impl Binder<'_> {
     }
 
     /// `e`, a multiset of type `t` compared element by element by an
-    /// operation `what`: its elements, or their fields, of a structured
-    /// type ordered by MAP given their keys; else `e`.
+    /// operation `what`. Its elements, or their fields, of a structured
+    /// type ordered by MAP are given their keys. Else it is `e`.
     ///
     /// # Errors
     ///

@@ -71,8 +71,8 @@ pub(super) fn expanded(p: &Parts<'_>) -> Result<(WithElement, Vec<usize>)> {
     Ok((element, widened(p)))
 }
 
-/// The columns the expansion adds to the `<with column list>` of `p`: the
-/// sequence column, then the cycle mark column and the path column \[SR7\].
+/// The columns the expansion adds to the `<with column list>` of `p`. They
+/// are the sequence column, then the cycle mark column and the path column \[SR7\].
 fn added(p: &Parts<'_>) -> Vec<String> {
     let e = p.element;
     let search = e.search.iter().map(|s| s.sequence.clone());
@@ -267,8 +267,8 @@ fn integer_zero(at: usize) -> ValueExpression {
     ValueExpression::Cast { operand: Some(Box::new(zero)), target: TypeName::Data(integer), format: None, passing: None, at }
 }
 
-/// [ISO/IEC 9075:1992 §7.9 SR3] What `*` of a FROM clause `from` is: each
-/// table's columns in turn, `<qualifier>`.* of each.
+/// [ISO/IEC 9075:1992 §7.9 SR3] What `*` of a FROM clause `from` is. It is
+/// each table's columns in turn, `<qualifier>`.* of each.
 ///
 /// # Errors
 ///
@@ -317,14 +317,14 @@ fn every_table(from: &[TableReference], at: usize) -> Result<Vec<SelectSublist>>
     Ok(list)
 }
 
-/// Whether the join `j` gives common columns once: NATURAL, or USING.
+/// Whether the join `j` gives common columns once, as NATURAL and USING do.
 fn coalesces(j: &JoinedTable) -> bool {
     j.natural || matches!(j.on, Some(crate::ast::JoinSpecification::Using(_)))
 }
 
 /// The `<derived column list>` of the `<table reference>` of `from` that is
-/// the query name `name`, if it has one, with `added` after it: the
-/// columns the expansion adds to its element's.
+/// the query name `name`, if it has one, with `added` after it. They are
+/// the columns the expansion adds to its element's.
 fn extend_reference(from: &mut [TableReference], name: &str, added: &[String]) {
     let mut todo: Vec<&mut TableReference> = from.iter_mut().collect();
     while let Some(r) = todo.pop() {

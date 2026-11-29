@@ -20,8 +20,8 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR `name`: of the type of the
-    /// sequence generator it names \[SR3\].
+    /// [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR `name`. It is of the type
+    /// of the sequence generator it names \[SR3\].
     ///
     /// # Errors
     ///

@@ -13,8 +13,8 @@ pub(in crate::binder) fn has_recursive_list(q: &QueryExpression) -> bool {
     any_query(q, &|x| matches!(x, QueryExpression::With(w) if w.recursive))
 }
 
-/// Whether `pred` holds of `q` or of a query expression it contains: an
-/// operand, an element's query or body, a derived table's, a subquery's.
+/// Whether `pred` holds of `q` or of a query expression it contains. That
+/// is an operand, an element's query or body, a derived table's, a subquery's.
 pub(super) fn any_query(q: &QueryExpression, pred: &dyn Fn(&QueryExpression) -> bool) -> bool {
     if pred(q) {
         return true;
@@ -64,8 +64,8 @@ pub(super) fn any_query(q: &QueryExpression, pred: &dyn Fn(&QueryExpression) -> 
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR3f] Whether `q` is a query specification
-/// that simply contains row pattern recognition: of a table primary, or
-/// of a window of its window clause or its select list.
+/// that simply contains row pattern recognition. It may be of a table
+/// primary, or of a window of its window clause or its select list.
 pub(super) fn recognizes(q: &QueryExpression) -> bool {
     let QueryExpression::Spec(spec) = q else { return false };
     let te = &spec.table_expression;
@@ -113,8 +113,8 @@ pub(super) fn selected(spec: &QuerySpecification) -> Vec<&ValueExpression> {
     }
 }
 
-/// The search conditions of `spec`'s own: its WHERE and HAVING clauses',
-/// and its join conditions'.
+/// The search conditions of `spec`'s own. They are its WHERE and HAVING
+/// clauses', and its join conditions'.
 pub(super) fn conditions(spec: &QuerySpecification) -> Vec<&SearchCondition> {
     let te = &spec.table_expression;
     let mut out: Vec<&SearchCondition> = te.where_clause.iter().chain(&te.having).collect();
