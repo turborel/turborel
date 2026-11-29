@@ -15,7 +15,7 @@ have version numbers of their own, and this file lists them.
 
 A release is numbered MAJOR.MINOR.PATCH, as in
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). One
-number is the version of every part of turborel at once. That is the
+number is the version of every part of Turborel at once. That is the
 library, the protocol, the client, the server, `turboreld`, the
 command-line client and the crates they rest on. They are released together, and a client and a
 server of the same release always work together.
