@@ -6,8 +6,6 @@
 //! straight to its file, and read from it into memory its reader holds
 //! alone for as long as it reads it.
 
-use std::sync::PoisonError;
-
 use super::super::{BufferPool, FileId, Key, Pin};
 use crate::disk::pager::{Extent, PageId, Pager};
 use crate::error::{Code, Result, SqlError};
@@ -58,7 +56,7 @@ impl BufferPool {
             && let Some(frame) = self.settled_holding(pinned, key)?
         {
             let _pin = Pin(frame);
-            return Ok(frame.content.read().unwrap_or_else(PoisonError::into_inner).clone());
+            return Ok(frame.content.read().map_err(crate::sync::poisoned)?.clone());
         }
         let mut content = Vec::new();
         self.pager(file)?.read(id, &mut content)?;

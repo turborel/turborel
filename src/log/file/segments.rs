@@ -187,7 +187,7 @@ impl FileLog {
         }
         let next = Segment::new(number, blocks);
         lock_builtin(&self.segments).insert(number, Arc::clone(&next));
-        *self.active.write().unwrap_or_else(PoisonError::into_inner) = next;
+        *self.active.write().map_err(crate::sync::poisoned)? = next;
         add(&self.counters.rotations, 1);
         Ok(())
     }
@@ -227,7 +227,7 @@ impl FileLog {
     /// (`Log::write_buffered`, RULES.md D921). A segment before it wrote its
     /// own as it was sealed.
     pub(super) fn write_held(&self) -> Result<()> {
-        let active = Arc::clone(&self.active.read().unwrap_or_else(PoisonError::into_inner));
+        let active = Arc::clone(&self.active.read().map_err(crate::sync::poisoned)?);
         self.written(&active)
     }
 
@@ -279,7 +279,7 @@ impl FileLog {
             if !*syncing {
                 break;
             }
-            syncing = self.synced.wait(syncing).unwrap_or_else(PoisonError::into_inner);
+            syncing = self.synced.wait(syncing).map_err(crate::sync::poisoned)?;
         }
         *syncing = true;
         drop(syncing);

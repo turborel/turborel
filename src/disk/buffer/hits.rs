@@ -21,7 +21,7 @@
 //! under the latch, and none is taken while it holds the latch.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{PoisonError, RwLockWriteGuard, TryLockError};
+use std::sync::{RwLockWriteGuard, TryLockError};
 
 use super::{BufferPool, FileId, Frame, Key, PageRef, Pin, count};
 use crate::error::Result;
@@ -242,7 +242,7 @@ impl BufferPool {
         let Some(frame) = self.settled_holding(pinned, key)? else { return Ok(None) };
         self.hints.note(key, pinned.0);
         let pin = Pin(frame);
-        Ok(Some(PageRef { content: frame.content.read().unwrap_or_else(PoisonError::into_inner), frame, _pin: Some(pin) }))
+        Ok(Some(PageRef { content: frame.content.read().map_err(crate::sync::poisoned)?, frame, _pin: Some(pin) }))
     }
 }
 

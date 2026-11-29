@@ -16,8 +16,8 @@
 //! last valid block to the end of the file as this fill, not as a torn
 //! write (`tail.rs`). `trim` cuts them off a file appended to no more.
 
+use std::sync::TryLockError;
 use std::sync::atomic::Ordering;
-use std::sync::{PoisonError, TryLockError};
 
 use super::BlockFile;
 use crate::error::Result;
@@ -49,7 +49,7 @@ impl BlockFile {
         } else {
             match self.filling.try_lock() {
                 Ok(held) => held,
-                Err(TryLockError::Poisoned(held)) => PoisonError::into_inner(held),
+                Err(TryLockError::Poisoned(held)) => return Err(crate::sync::poisoned(held)),
                 Err(TryLockError::WouldBlock) => return Ok(()),
             }
         };

@@ -9,7 +9,8 @@
 //! created only in a directory that exists, and only if absent. It is
 //! opened only if present. A file opened for reading only refuses writes.
 //! Removing a file that is not there is an error. Directories list their
-//! entries sorted. Every failure is SQLCODE -915.
+//! entries sorted. Every failure is SQLCODE -915, but a file whose lock a
+//! panicking thread poisoned, which is SQLCODE -910 (R-ERR-4).
 //!
 //! Given a memory budget (`within`, RULES.md D56), each file's bytes are
 //! reserved of it, and given back as it shrinks or goes. Room is held
@@ -20,7 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use super::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode, locked};
 use crate::error::{Code, Result, SqlError};
@@ -294,7 +295,7 @@ impl DiskFile for MemoryFile {
             .ok()
             .and_then(|n| offset.checked_add(n))
             .ok_or_else(|| failed("read", &self.path, "the range is beyond 2^64 bytes"))?;
-        let content = self.content.read().unwrap_or_else(PoisonError::into_inner);
+        let content = self.content.read().map_err(crate::sync::poisoned)?;
         let from = index(offset, &self.path)?;
         let available = content.bytes.get(from..).unwrap_or_default();
         let read = available.len().min(buf.len());
@@ -310,7 +311,7 @@ impl DiskFile for MemoryFile {
         }
         let from = index(offset, &self.path)?;
         let end = from.checked_add(data.len()).ok_or_else(|| failed("write", &self.path, "the end is beyond memory"))?;
-        let mut content = self.content.write().unwrap_or_else(PoisonError::into_inner);
+        let mut content = self.content.write().map_err(crate::sync::poisoned)?;
         if content.bytes.len() < end {
             content.grow(end);
         }
@@ -321,7 +322,7 @@ impl DiskFile for MemoryFile {
     }
 
     fn size(&self) -> Result<u64> {
-        let content = self.content.read().unwrap_or_else(PoisonError::into_inner);
+        let content = self.content.read().map_err(crate::sync::poisoned)?;
         u64::try_from(content.bytes.len()).map_err(|_| failed("find the size of", &self.path, "it is beyond 2^64 bytes"))
     }
 
@@ -330,7 +331,7 @@ impl DiskFile for MemoryFile {
             return Err(failed("set the size of", &self.path, "it is open for reading only"));
         }
         let size = index(size, &self.path)?;
-        self.content.write().unwrap_or_else(PoisonError::into_inner).set_size(size)
+        self.content.write().map_err(crate::sync::poisoned)?.set_size(size)
     }
 
     /// Memory is as durable as the process, whatever is asked.
@@ -340,7 +341,7 @@ impl DiskFile for MemoryFile {
 
     fn reserve(&self, size: u64) -> Result<()> {
         let size = index(size, &self.path)?;
-        self.content.write().unwrap_or_else(PoisonError::into_inner).reserve(size)
+        self.content.write().map_err(crate::sync::poisoned)?.reserve(size)
     }
 }
 
@@ -426,6 +427,29 @@ mod tests {
         fs.remove_tree(Path::new("/live")).unwrap();
         assert_eq!(fs.read_dir(Path::new("/")).unwrap(), Vec::<PathBuf>::new());
         assert_eq!(code(fs.remove_tree(Path::new("/live"))), Some(Code::Io));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D27, R-ERR-4. A file whose bytes a
+    /// panicking thread held refuses every read, write and change of size
+    /// with SQLCODE -910, never using bytes that may be half written.
+    ///
+    /// Regression test (R-TEST-7): the poisoned lock was taken as it was.
+    #[test]
+    fn a_poisoned_file_is_refused() {
+        let content = Arc::new(RwLock::new(Content { bytes: b"half".to_vec(), held: None }));
+        let held = Arc::clone(&content);
+        let panicked = std::thread::spawn(move || {
+            let _guard = held.write();
+            panic!("a thread panicked while it wrote");
+        });
+        assert!(panicked.join().is_err());
+        let file = MemoryFile { content, path: PathBuf::from("/f"), writable: true };
+        let code = |r: Result<()>| r.err().map(|e| e.code);
+        assert_eq!(code(file.read_at(&mut [0_u8; 4], 0).map(drop)), Some(Code::Api));
+        assert_eq!(code(file.write_all_at(b"x", 0)), Some(Code::Api));
+        assert_eq!(code(file.size().map(drop)), Some(Code::Api));
+        assert_eq!(code(file.set_size(0)), Some(Code::Api));
+        assert_eq!(code(file.reserve(8)), Some(Code::Api));
     }
 
     /// A file system in memory noting the directories it syncs.

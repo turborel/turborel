@@ -20,7 +20,6 @@
 //! costs no list work.
 
 use std::sync::Mutex;
-use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use crate::disk::buffer::{BufferPool, FileId, Frame, Key, Pin, Source};
@@ -134,7 +133,7 @@ impl BufferPool {
         let pin = Pin(frame);
         frame.settled();
         let content = {
-            let latch = frame.content.read().unwrap_or_else(PoisonError::into_inner);
+            let latch = frame.content.read().map_err(crate::sync::poisoned)?;
             frame.dirty.store(false, Ordering::SeqCst);
             latch.clone()
         };

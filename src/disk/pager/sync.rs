@@ -6,7 +6,6 @@
 //! record is written again, as it is, after the header is settled in other
 //! formats (`formats.rs`), so the slot names the header's key.
 
-use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use super::format::{self, KIND_TRUNK, META_AT, Meta, NONE};
@@ -43,7 +42,7 @@ impl Pager {
         let (sequence, old_trunk) = {
             let mut s = lock_builtin(&self.sync_state);
             while s.running {
-                s = self.synced.wait(s).unwrap_or_else(PoisonError::into_inner);
+                s = self.synced.wait(s).map_err(crate::sync::poisoned)?;
             }
             s.running = true;
             (s.sequence, s.trunk.clone())

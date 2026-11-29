@@ -267,7 +267,7 @@ impl BufferPool {
     /// frame, as a frame is claimed for another page only under the
     /// exclusive lock.
     fn shared_map(&self, key: Key) -> Result<RwLockReadGuard<'_, Xxh3Map<Key, usize>>> {
-        Ok(self.shard(Self::shard_of(key))?.frames.read().unwrap_or_else(PoisonError::into_inner))
+        self.shard(Self::shard_of(key))?.frames.read().map_err(crate::sync::poisoned)
     }
 
     /// The maps of the shards of `a` and `b`, locked in shard order. The
@@ -313,7 +313,7 @@ impl BufferPool {
         }
         let (frame, missed) = self.hold(key, Fill::Read)?;
         let pin = Pin(frame);
-        Ok((PageRef { content: frame.content.read().unwrap_or_else(PoisonError::into_inner), frame, _pin: Some(pin) }, missed))
+        Ok((PageRef { content: frame.content.read().map_err(crate::sync::poisoned)?, frame, _pin: Some(pin) }, missed))
     }
 
     /// Holds page `id` of pager file `file` for writing. It is dirty from

@@ -82,7 +82,7 @@ impl BufferPool {
         // Set before any page is owed. A reader's miss, which holding the
         // writers does not stop, may evict a page owed as soon as it is
         // marked.
-        *self.owed.plan.write().unwrap_or_else(PoisonError::into_inner) = Some((file, Arc::clone(&capturing)));
+        *self.owed.plan.write().map_err(crate::sync::poisoned)? = Some((file, Arc::clone(&capturing)));
         let mut capture = Capture::default();
         // The frames made dirty (`dirty.rs`) are visited, not every frame.
         // A page owed leaves the list, as it is clean, and the walk takes
@@ -95,16 +95,14 @@ impl BufferPool {
             let key = match self.pin_dirty(frame) {
                 Ok(Some(key)) => key,
                 Ok(None) => continue,
-                Err(e) => {
-                    self.made_dirty(frame);
-                    self.dirtied_put_back(listed.iter().skip(at.saturating_add(1)));
-                    self.abandon(capture);
-                    return Err(e);
-                }
+                Err(e) => return Err(self.given_up(frame, listed.iter().skip(at.saturating_add(1)), capture, e)),
             };
             let pin = Pin(frame);
             frame.settled();
-            let latch = frame.content.read().unwrap_or_else(PoisonError::into_inner);
+            let latch = match frame.content.read() {
+                Ok(latch) => latch,
+                Err(e) => return Err(self.given_up(frame, listed.iter().skip(at.saturating_add(1)), capture, crate::sync::poisoned(e))),
+            };
             if key.file == file && pager.deferrable(PageId(key.id), latch.len(), &capturing) {
                 frame.owed.store(true, Ordering::Release);
                 frame.dirty.store(false, Ordering::SeqCst);
@@ -131,7 +129,7 @@ impl BufferPool {
     /// not to be committed. Every page that would otherwise be in it alone
     /// is left dirty.
     pub fn capture_rest(&self, capture: Capture) -> Result<()> {
-        let Some((file, capturing)) = self.owed.plan.read().unwrap_or_else(PoisonError::into_inner).clone() else { return Ok(()) };
+        let Some((file, capturing)) = self.owed.plan.read().map_err(crate::sync::poisoned)?.clone() else { return Ok(()) };
         let pager = self.pager(file)?;
         let mut first: Result<()> = Ok(());
         for (index, key) in capture.pages {
@@ -144,9 +142,19 @@ impl BufferPool {
         for key in left {
             first = first.and(self.copied(pager, key, &capturing));
         }
-        *self.owed.plan.write().unwrap_or_else(PoisonError::into_inner) = None;
+        *self.owed.plan.write().map_err(crate::sync::poisoned)? = None;
         let failed = lock_builtin(&self.owed.failure).take();
         first.and(failed.map_or(Ok(()), Err))
+    }
+
+    /// Gives `capture` up after `e` as it begins. The page of `frame` is
+    /// dirty again, and the frames listed after it, `rest`, are listed
+    /// again. It returns `e`.
+    fn given_up<'a>(&self, frame: &Frame, rest: impl Iterator<Item = &'a usize>, capture: Capture, e: SqlError) -> SqlError {
+        self.made_dirty(frame);
+        self.dirtied_put_back(rest);
+        self.abandon(capture);
+        e
     }
 
     /// \[DESIGN\] Gives `capture` up before its batch is sealed. Each page
@@ -177,7 +185,7 @@ impl BufferPool {
     /// under its read latch. A failure leaves it dirty.
     fn walked(&self, pager: &Pager, (index, key): (usize, Key), capturing: &Capturing) -> Result<()> {
         let frame = self.frame(index)?;
-        let latch = frame.content.read().unwrap_or_else(PoisonError::into_inner);
+        let latch = frame.content.read().map_err(crate::sync::poisoned)?;
         if frame.key() != Some(key) || !frame.owed.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -231,7 +239,7 @@ impl BufferPool {
     /// eviction (`owed_taken`). A failure is noted for the walk, and the
     /// page is written back instead, so the pool loses nothing.
     pub(super) fn owed_now(&self, key: Key, content: &[u8]) -> Result<()> {
-        let plan = self.owed.plan.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let plan = self.owed.plan.read().map_err(crate::sync::poisoned)?.clone();
         let captured = match plan {
             Some((_, capturing)) => self.pager(key.file).and_then(|pager| pager.captured(PageId(key.id), content, &capturing)),
             None => Err(SqlError::new(Code::Api, "[DESIGN] RULES.md D590: a page owed with no capture under way")),
