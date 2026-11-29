@@ -8,20 +8,13 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::Database;
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, code, dynamic_host, failure, run_with as run, set_text as text, sorted};
+use crate::common::{Scratch, after_crash, code, dynamic_host, failure, opened, run_with as run, set_text as text, sorted};
 use crate::multisets::{multisets, one, refused};
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
-}
 
 /// INTEGER.
 fn integer() -> DataType {

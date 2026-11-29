@@ -7,21 +7,11 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::Database;
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, after_crash};
-
-/// The rows of `sql`, each value trimmed of trailing spaces.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    let mut cursor = s.open_cursor(sql).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = cursor.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
+use crate::common::{Scratch, after_crash, opened, trimmed};
 
 /// The SQLCODE class of a refusal.
 fn refused<T>(result: Result<T, SqlError>) -> Option<Code> {
@@ -50,10 +40,10 @@ fn values_drawn_11_4() {
     a.run("INSERT INTO T DEFAULT VALUES").unwrap();
     a.run("INSERT INTO U (V) VALUES ('a')").unwrap();
     a.run("INSERT INTO U VALUES (DEFAULT, 'b'), (7, 'c')").unwrap();
-    assert_eq!(query(&a, "SELECT K, V FROM T ORDER BY K"), ["1,a", "2,b", "3,c", "4,NULL"]);
-    assert_eq!(query(&a, "SELECT K, V FROM U ORDER BY V"), ["10,a", "15,b", "7,c"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM T ORDER BY K"), ["1,a", "2,b", "3,c", "4,NULL"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM U ORDER BY V"), ["10,a", "15,b", "7,c"]);
     let nullable = "SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'T' AND COLUMN_NAME = 'K'";
-    assert_eq!(query(&a, nullable), ["NO"], "SR16b");
+    assert_eq!(trimmed(&a, nullable), ["NO"], "SR16b");
     assert_eq!(refused(a.run("UPDATE U SET K = NULL")), Some(Code::Constraint), "NOT NULL NOT DEFERRABLE");
 }
 
@@ -110,11 +100,11 @@ fn override_clause_14_11() {
     a.run("INSERT INTO T OVERRIDING SYSTEM VALUE VALUES (50, 1)").unwrap();
     a.run("INSERT INTO T OVERRIDING USER VALUE VALUES (60, 2), (DEFAULT, 3)").unwrap();
     a.run("INSERT INTO T (V) VALUES (4)").unwrap();
-    assert_eq!(query(&a, "SELECT V, K FROM T ORDER BY V"), ["1,50", "2,1", "3,2", "4,3"], "one value a row");
+    assert_eq!(trimmed(&a, "SELECT V, K FROM T ORDER BY V"), ["1,50", "2,1", "3,2", "4,3"], "one value a row");
     assert_eq!(refused(a.run("INSERT INTO U OVERRIDING SYSTEM VALUE VALUES (5, 0)")), Some(Code::SyntaxRule), "SR13c");
     a.run("INSERT INTO U OVERRIDING USER VALUE VALUES (5, 3)").unwrap();
     a.run("INSERT INTO U VALUES (5, 4)").unwrap();
-    assert_eq!(query(&a, "SELECT K, V FROM U ORDER BY V"), ["1,3", "5,4"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM U ORDER BY V"), ["1,3", "5,4"]);
     assert_eq!(refused(a.run("INSERT INTO P OVERRIDING USER VALUE VALUES (1)")), Some(Code::SyntaxRule), "no identity column");
     let defaulted = "INSERT INTO T (V) OVERRIDING SYSTEM VALUE VALUES (1)";
     assert_eq!(refused(a.run(defaulted)), Some(Code::SyntaxRule), "SR13 none given");
@@ -134,10 +124,10 @@ fn updated_14_15() {
     assert_eq!(refused(a.run("UPDATE T SET K = 9")), Some(Code::SyntaxRule), "SR5");
     assert_eq!(refused(a.run("UPDATE T SET K = NULL")), Some(Code::SyntaxRule), "SR5 of NULL");
     a.run("UPDATE T SET K = DEFAULT").unwrap();
-    assert_eq!(query(&a, "SELECT K, V FROM T ORDER BY V"), ["3,1", "4,2"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM T ORDER BY V"), ["3,1", "4,2"]);
     a.run("UPDATE U SET K = 9").unwrap();
     a.run("UPDATE U SET V = V + 1").unwrap();
-    assert_eq!(query(&a, "SELECT K, V FROM U"), ["9,2"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM U"), ["9,2"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.20 GR1 to GR3, §11.21, §11.12 SR6,
@@ -173,7 +163,7 @@ fn altered_11_20() {
     a.run("INSERT INTO T (V) VALUES (5)").unwrap();
     a.run("ALTER TABLE T ALTER COLUMN K RESTART WITH 1000").unwrap();
     a.run("INSERT INTO T (V) VALUES (6)").unwrap();
-    assert_eq!(query(&a, "SELECT V, K FROM T ORDER BY V"), ["1,5", "2,6", "3,100", "4,7", "5,5", "6,1000"]);
+    assert_eq!(trimmed(&a, "SELECT V, K FROM T ORDER BY V"), ["1,5", "2,6", "3,100", "4,7", "5,5", "6,1000"]);
     assert_eq!(refused(a.run("ALTER TABLE T ALTER COLUMN K SET DEFAULT 1")), Some(Code::SyntaxRule), "SR6");
     assert_eq!(refused(a.run("ALTER TABLE T ALTER COLUMN K DROP DEFAULT")), Some(Code::SyntaxRule), "SR6");
     assert_eq!(refused(a.run("ALTER TABLE T ALTER COLUMN V RESTART")), Some(Code::SyntaxRule), "SR7");
@@ -185,7 +175,7 @@ fn altered_11_20() {
     a.run("INSERT INTO T VALUES (7, 7)").unwrap();
     a.run("ALTER TABLE T ALTER COLUMN K SET DEFAULT 0").unwrap();
     let described = "SELECT IS_IDENTITY, IDENTITY_GENERATION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'T' AND COLUMN_NAME = 'K'";
-    assert_eq!(query(&a, described), ["NO,NULL"]);
+    assert_eq!(trimmed(&a, described), ["NO,NULL"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.11 GR2b, §11.23] an identity column
@@ -202,14 +192,14 @@ fn added_and_dropped_11_11() {
     a.run("CREATE TABLE T (V INTEGER)").unwrap();
     a.run("INSERT INTO T VALUES (1), (2), (3)").unwrap();
     a.run("ALTER TABLE T ADD COLUMN K INTEGER GENERATED ALWAYS AS IDENTITY").unwrap();
-    assert_eq!(query(&a, "SELECT COUNT(DISTINCT K), MIN(K), MAX(K) FROM T"), ["3,1,3"]);
+    assert_eq!(trimmed(&a, "SELECT COUNT(DISTINCT K), MIN(K), MAX(K) FROM T"), ["3,1,3"]);
     a.run("INSERT INTO T (V) VALUES (4)").unwrap();
     a.run("ALTER TABLE T ADD COLUMN X INTEGER").unwrap();
     a.run("INSERT INTO T (V) VALUES (5)").unwrap();
-    assert_eq!(query(&a, "SELECT V, K FROM T WHERE V > 3 ORDER BY V"), ["4,4", "5,5"]);
+    assert_eq!(trimmed(&a, "SELECT V, K FROM T WHERE V > 3 ORDER BY V"), ["4,4", "5,5"]);
     a.run("ALTER TABLE T DROP COLUMN K RESTRICT").unwrap();
     a.run("ALTER TABLE T ADD COLUMN K INTEGER GENERATED ALWAYS AS IDENTITY").unwrap();
-    assert_eq!(query(&a, "SELECT MAX(K) FROM T"), ["5"]);
+    assert_eq!(trimmed(&a, "SELECT MAX(K) FROM T"), ["5"]);
     a.commit().unwrap();
 }
 
@@ -227,7 +217,7 @@ fn exhausted_and_rolled_back_9_35() {
     a.run("INSERT INTO T (V) VALUES (2)").unwrap();
     let e = a.run("INSERT INTO T (V) VALUES (3)").err().unwrap();
     assert_eq!(e.sqlstate().as_str(), "2200H");
-    assert_eq!(query(&a, "SELECT K, V FROM T"), ["2,2"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM T"), ["2,2"]);
 }
 
 /// Verifies: [EXTENSION] the Information Schema's COLUMNS describes an
@@ -241,7 +231,7 @@ fn described_in_columns() {
         .unwrap();
     let described = "SELECT COLUMN_DEFAULT, IS_IDENTITY, IDENTITY_GENERATION, IDENTITY_START, IDENTITY_INCREMENT, IDENTITY_MAXIMUM,
                             IDENTITY_MINIMUM, IDENTITY_CYCLE, IS_GENERATED, ORDINAL_POSITION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'T' ORDER BY ORDINAL_POSITION";
-    assert_eq!(query(&a, described), ["NULL,YES,BY DEFAULT,3,2,99,1,YES,NEVER,1", "NULL,NO,NULL,NULL,NULL,NULL,NULL,NULL,NEVER,2"]);
+    assert_eq!(trimmed(&a, described), ["NULL,YES,BY DEFAULT,3,2,99,1,YES,NEVER,1", "NULL,NO,NULL,NULL,NULL,NULL,NULL,NULL,NEVER,2"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.4 GR4, §4.29.1] a table's identity
@@ -253,7 +243,7 @@ fn apart_from_a_sequence_of_its_name() {
     a.run("CREATE SEQUENCE T START WITH 100").unwrap();
     a.run("CREATE TABLE T (K INTEGER GENERATED ALWAYS AS IDENTITY, V INTEGER)").unwrap();
     a.run("INSERT INTO T (V) VALUES (NEXT VALUE FOR T), (NEXT VALUE FOR T)").unwrap();
-    assert_eq!(query(&a, "SELECT K, V FROM T ORDER BY K"), ["1,100", "2,101"]);
+    assert_eq!(trimmed(&a, "SELECT K, V FROM T ORDER BY K"), ["1,100", "2,101"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.8 GR5a iii, §15.14 GR7a] SET DEFAULT
@@ -276,9 +266,9 @@ fn set_default_draws_11_8() {
     a.run("INSERT INTO E VALUES (1)").unwrap();
     a.run("DELETE FROM P WHERE K = 1").unwrap();
     a.run("UPDATE P SET K = 3 WHERE K = 2").unwrap();
-    assert_eq!(query(&a, "SELECT K FROM C"), ["10"]);
-    assert_eq!(query(&a, "SELECT K FROM D"), ["3"]);
-    assert_eq!(query(&a, "SELECT K FROM E"), ["20"]);
+    assert_eq!(trimmed(&a, "SELECT K FROM C"), ["10"]);
+    assert_eq!(trimmed(&a, "SELECT K FROM D"), ["3"]);
+    assert_eq!(trimmed(&a, "SELECT K FROM E"), ["20"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.4 SR16b] an identity column is NOT
@@ -297,7 +287,7 @@ fn implicitly_not_null_11_4() {
         let sql = format!(
             "SELECT IS_DEFERRABLE FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_NAME = '{t}' AND CONSTRAINT_TYPE = 'CHECK' ORDER BY IS_DEFERRABLE"
         );
-        query(&a, &sql)
+        trimmed(&a, &sql)
     };
     assert_eq!(checks("T"), ["NO"]);
     assert_eq!(checks("U"), ["NO"]);
@@ -320,7 +310,7 @@ fn prepared_draws_anew() {
     a.run("ALTER TABLE T ALTER COLUMN K RESTART WITH 50").unwrap();
     a.commit().unwrap();
     a.execute_prepared(&p, &[]).unwrap();
-    assert_eq!(query(&a, "SELECT K FROM T ORDER BY K"), ["1", "2", "50"]);
+    assert_eq!(trimmed(&a, "SELECT K FROM T ORDER BY K"), ["1", "2", "50"]);
 }
 
 /// Verifies: [DESIGN] RULES.md D63, D62. A checkpoint keeps the counter of
@@ -352,20 +342,13 @@ fn a_sequence_and_an_identity_of_one_name_checkpointed() {
     let db = opened(&after_crash(), &dir);
     let a = db.session("A");
     a.run("INSERT INTO T (V) VALUES (NEXT VALUE FOR T)").unwrap();
-    let last = query(&a, "SELECT MAX(K), MAX(V) FROM T WHERE V >= 100");
+    let last = trimmed(&a, "SELECT MAX(K), MAX(V) FROM T WHERE V >= 100");
     let (k, v) = last[0].split_once(',').unwrap();
     assert!(k.parse::<i64>().unwrap() > 4 && v.parse::<i64>().unwrap() > 102, "K at {k}, V at {v}");
-    assert_eq!(query(&a, "SELECT NEXT VALUE FOR R FROM (VALUES (0)) AS X (Z)"), ["50"]);
+    assert_eq!(trimmed(&a, "SELECT NEXT VALUE FOR R FROM (VALUES (0)) AS X (Z)"), ["50"]);
     a.rollback().unwrap();
     db.close().unwrap();
     drop((db, before));
-}
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
 }
 
 /// Verifies: [DESIGN] RULES.md D63, D62, D25. A database reopened, after a
@@ -407,11 +390,11 @@ fn never_given_again_after_reopening() {
         let db = opened(&if closed { Arc::clone(&fs) } else { after_crash() }, &dir);
         let (a, b) = (db.session("A"), db.session("B"));
         a.run("INSERT INTO T (V) VALUES (3)").unwrap();
-        let k: i64 = query(&a, "SELECT K FROM T WHERE V = 3")[0].parse().unwrap();
+        let k: i64 = trimmed(&a, "SELECT K FROM T WHERE V = 3")[0].parse().unwrap();
         assert!(k > 32, "{case}: T at {k}");
-        assert_eq!(query(&b, "SELECT V, K FROM R ORDER BY V"), ["1,7", "2,8", "3,70"], "{case}");
+        assert_eq!(trimmed(&b, "SELECT V, K FROM R ORDER BY V"), ["1,7", "2,8", "3,70"], "{case}");
         b.run("INSERT INTO R (V) VALUES (4)").unwrap();
-        let r: i64 = query(&b, "SELECT K FROM R WHERE V = 4")[0].parse().unwrap();
+        let r: i64 = trimmed(&b, "SELECT K FROM R WHERE V = 4")[0].parse().unwrap();
         assert!(r > 70, "{case}: R at {r}");
         a.rollback().unwrap();
         b.rollback().unwrap();

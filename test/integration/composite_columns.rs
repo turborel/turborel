@@ -6,21 +6,14 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::types::Field;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, failure, rows, sorted};
-
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
-}
+use crate::common::{Scratch, after_crash, failure, opened, rows, sorted};
 
 /// INTEGER.
 fn integer() -> DataType {
