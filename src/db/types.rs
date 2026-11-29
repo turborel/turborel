@@ -38,12 +38,18 @@ impl Database {
         if self.snapshot()?.types.get(&name).is_some() {
             return Err(api(format!("[DESIGN] a type {name} is registered already")));
         }
-        let kind: &'static dyn SqlType = Box::leak(kind);
-        let done = self.change(|st| {
+        // It is leaked only once nothing can refuse it, so a refused type is
+        // dropped.
+        let done = self.change(|st| -> Result<&'static dyn SqlType> {
+            if st.types.get(&name).is_some() {
+                return Err(api(format!("[DESIGN] a type {name} is registered already")));
+            }
             st.declare_plugin(&name, kind.configurable())?;
-            st.types.add(kind)
+            let kind: &'static dyn SqlType = Box::leak(kind);
+            st.types.add(kind)?;
+            Ok(kind)
         });
-        self.registered((Extension::DataType, &name), done.and_then(|()| self.tell_plugin(kind.configurable())))
+        self.registered((Extension::DataType, &name), done.and_then(|kind| self.tell_plugin(kind.configurable())))
     }
 
     /// \[EXTENSION\] The data types beyond the standard registered (RULES.md
