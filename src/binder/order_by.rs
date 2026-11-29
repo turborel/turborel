@@ -8,6 +8,10 @@
 //! alone is computed of the result's rows \[SR26 d ii\]. Of any other
 //! query expression each key is of the result's columns alone.
 
+mod alike;
+
+pub(super) use alike::alike;
+
 use super::cursor::result_column;
 use super::from::{FromItem, column_of};
 use super::limit::ordered_and_limited;
@@ -278,44 +282,6 @@ impl Keys {
         columns.extend(hidden_columns);
         let plan = plan(exprs, &columns)?;
         Ok((Ordered { plan, all: columns, visible, keys: Vec::new(), collations: Vec::new(), mapped: Vec::new(), limit: None }, places))
-    }
-}
-
-/// [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6] Whether `a` and `b` are alike.
-/// They are if they are the same operations on the same columns and values, so of every row the
-/// same value. Any part this cannot tell of, a CASE, a predicate, a
-/// subquery, a parameter or a function that is not the same one, is not.
-fn alike(a: &Expr, b: &Expr) -> bool {
-    match (a, b) {
-        (Expr::Column(left), Expr::Column(right)) | (Expr::Outer(left, _), Expr::Outer(right, _)) => left == right,
-        (Expr::Const(left), Expr::Const(right)) => format!("{left:?}") == format!("{right:?}"),
-        (Expr::Neg(left), Expr::Neg(right)) => alike(left, right),
-        (Expr::Arith(l1, op1, l2), Expr::Arith(r1, op2, r2)) => op1 == op2 && alike(l1, r1) && alike(l2, r2),
-        (Expr::Call(f1, left), Expr::Call(f2, right)) => {
-            std::sync::Arc::ptr_eq(&f1.0, &f2.0) && left.len() == right.len() && left.iter().zip(right).all(|(l, r)| alike(l, r))
-        }
-        (Expr::Cast(left, t1), Expr::Cast(right, t2)) => t1 == t2 && alike(left, right),
-        (Expr::Domain(left, d1), Expr::Domain(right, d2)) => std::sync::Arc::ptr_eq(d1, d2) && alike(left, right),
-        (Expr::SortKey(left, c1), Expr::SortKey(right, c2)) => std::sync::Arc::ptr_eq(&c1.collation, &c2.collation) && alike(left, right),
-        (
-            Expr::Column(_)
-            | Expr::Outer(..)
-            | Expr::Const(_)
-            | Expr::Neg(_)
-            | Expr::Arith(..)
-            | Expr::Call(..)
-            | Expr::Cast(..)
-            | Expr::Domain(..)
-            | Expr::Warned(..)
-            | Expr::SortKey(..)
-            | Expr::Dynamic(_)
-            | Expr::Case(..)
-            | Expr::Subquery(..)
-            | Expr::Truth(_)
-            | Expr::NextValue(_)
-            | Expr::Invoked(_),
-            _,
-        ) => false,
     }
 }
 

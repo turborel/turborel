@@ -20,6 +20,7 @@ use super::pattern::Matched;
 use std::sync::Arc;
 
 use super::collation::any_of;
+use super::order_by::alike;
 use super::{Binder, Scope, rule};
 use crate::ast::{Composite, SearchCondition, ValueExpression, WindowDefinition, WindowFunction, WindowKind as Kind, WindowOver};
 use crate::error::{Code, Result, SqlError};
@@ -477,11 +478,11 @@ pub(super) fn windowed(windowing: Option<Windowing>, input: LogicalPlan, exprs: 
 }
 
 /// `input` with the columns of `extras` its windows read, each the column
-/// of the input it is if it is one, or of an extra alike before it, else
-/// appended; and the column of each.
+/// of the input it is if it is one, or of an extra before it alike it
+/// (`alike`), else appended; and the column of each.
 fn with_extras(input: LogicalPlan, extras: Vec<Expr>) -> (LogicalPlan, Vec<usize>) {
     let width = input.width();
-    let (mut appended, mut texts): (Vec<Expr>, Vec<String>) = (Vec::new(), Vec::new());
+    let mut appended: Vec<Expr> = Vec::new();
     let mut columns = Vec::with_capacity(extras.len());
     for e in extras {
         if let Expr::Column(c) = e
@@ -490,9 +491,7 @@ fn with_extras(input: LogicalPlan, extras: Vec<Expr>) -> (LogicalPlan, Vec<usize
             columns.push(c);
             continue;
         }
-        let text = format!("{e:?}");
-        let at = texts.iter().position(|t| *t == text).unwrap_or_else(|| {
-            texts.push(text);
+        let at = appended.iter().position(|a| alike(a, &e)).unwrap_or_else(|| {
             appended.push(e);
             appended.len().saturating_sub(1)
         });
