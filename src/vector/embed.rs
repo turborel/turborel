@@ -397,9 +397,11 @@ impl Embedders {
         Ok(())
     }
 
-    /// Whether every model registered is deterministic.
+    /// Whether every model `named` can find is deterministic. That is
+    /// every one registered and every one of an extension still held.
     pub fn deterministic(&self) -> bool {
-        read(&self.models).is_ok_and(|models| models.iter().all(|m| m.deterministic()))
+        let registered = read(&self.models).is_ok_and(|models| models.iter().all(|m| m.deterministic()));
+        registered && read(&self.extension).is_ok_and(|all| all.iter().filter_map(Weak::upgrade).all(|m| m.deterministic()))
     }
 }
 
