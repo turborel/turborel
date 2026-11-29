@@ -179,9 +179,7 @@ impl Item {
 
     /// Puts the three-part name of SQL_TEXT in the fields `fields`.
     fn sql_text(&mut self, fields: [DescriptorItem; 3], catalog: &str) {
-        for (f, part) in fields.into_iter().zip([catalog, INFORMATION_SCHEMA, SQL_TEXT]) {
-            self.set(f, Value::Char(part.into()));
-        }
+        self.names(fields, [catalog, INFORMATION_SCHEMA, SQL_TEXT]);
     }
 
     /// [ISO/IEC 9075:1992 §17.5 GR5a] Puts the SQL-session's default
@@ -518,7 +516,7 @@ fn matches_at(described: &DataType, t: &DataType, target: bool, depth: usize) ->
         return matches_at(&m.element, &its.element, target, depth.saturating_add(1));
     }
     let named = std::mem::discriminant(&spelling(described)) == std::mem::discriminant(&spelling(t));
-    match (described.clone(), t.clone()) {
+    match (described, t) {
         (DataType::Exact { precision, scale, .. }, DataType::Exact { precision: its_precision, scale: its_scale, .. }) => {
             named
                 && (matches!(spelling(t), Spelled::Integer | Spelled::Smallint | Spelled::Bigint)
@@ -571,6 +569,12 @@ impl Descriptor {
     /// A copy of its `n`-th item descriptor area, or an undefined one.
     pub(super) fn item(&self, n: i64) -> Item {
         self.items.get(&n).cloned().unwrap_or_default()
+    }
+
+    /// LEVEL of its `n`-th item descriptor area, read in place. An
+    /// undefined one's is 0.
+    pub(super) fn level_of(&self, n: i64) -> i64 {
+        self.items.get(&n).map_or(0, Item::level)
     }
 
     /// [ISO/IEC 9075:1992 §17.9 GR3c-e, GR4c-e; ISO/IEC 9075-2:2023 §20.10
