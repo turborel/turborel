@@ -234,7 +234,7 @@ impl Accumulator for Joined {
     /// its collation orders it.
     fn update(&mut self, v: &Value) -> Result<()> {
         let Value::Row(row) = v else { return Err(not_bound()) };
-        let text = &listed(row.first())?;
+        let text = listed(row.first())?;
         let keyed =
             row.iter().skip(1).enumerate().map(|(k, part)| {
                 self.spec.collations.get(k).and_then(Option::as_ref).map_or_else(|| Ok(part.clone()), |c| c.sort_key(part))
@@ -242,17 +242,17 @@ impl Accumulator for Joined {
         let place = Place { keys: keyed.collect::<Result<_>>()?, read: self.read, orders: Arc::clone(&self.spec.orders) };
         self.read = self.read.saturating_add(1);
         if self.spec.distinct {
-            let id = self
-                .spec
-                .collation
-                .as_ref()
-                .map_or_else(|| Ok(Value::Char(text.clone().into())), |c| c.sort_key(&Value::Char(text.clone().into())))?;
-            self.distinct(id.norm(), place, text.clone());
+            let as_value = Value::Char(text.as_str().into());
+            let id = match self.spec.collation.as_ref() {
+                None => as_value,
+                Some(c) => c.sort_key(&as_value)?,
+            };
+            self.distinct(id.norm(), place, text);
             return Ok(());
         }
         self.count = self.count.saturating_add(1);
-        self.chars = self.chars.saturating_add(characters(text));
-        self.kept.insert(place, text.clone());
+        self.chars = self.chars.saturating_add(characters(&text));
+        self.kept.insert(place, text);
         self.trim()
     }
     /// [GR11e, GR11f, GR11g] Null of no values. Else LIR, the values joined

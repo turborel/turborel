@@ -34,13 +34,12 @@ pub(super) fn folded(texts: &Texts, upper: bool) -> Texts {
 /// counted once.
 pub(super) fn counted(texts: &Texts, count: impl Fn(&str) -> usize) -> Ints {
     let rows = texts.len();
-    let units: Vec<i64> = if let Some(coded) = &texts.coded {
+    let mut units: Vec<i64> = if let Some(coded) = &texts.coded {
         let entries: Vec<i64> = (0..coded.entries.len()).map(|e| whole(coded.entries.get(e).map_or(0, &count))).collect();
         coded.codes.iter().map(|&c| entries.get(index(c)).copied().unwrap_or(0)).collect()
     } else {
         (0..rows).map(|n| whole(texts.get(n).map_or(0, &count))).collect()
     };
-    let mut units = units;
     if let Some(nulls) = &texts.nulls {
         for (n, unit) in units.iter_mut().enumerate() {
             if nulls.get(n) {

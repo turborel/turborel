@@ -326,16 +326,16 @@ impl Accumulator for AvgAcc {
     /// [ISO/IEC 9075:1992 §6.5 GR2b ii] The mean, judged alone. It is the
     /// sum divided by the count, of an exact result at its scale.
     fn finish(&self) -> Result<Value> {
-        let count = Value::Exact(Decimal::new(self.count, 0));
+        let count = Decimal::new(self.count, 0);
         match (&self.sum.total, self.result.clone()) {
             (Total::Empty, _) => Ok(Value::Null),
-            (Total::Exact(d), DataType::Exact { scale, .. }) => Ok(Value::Exact(d.quotient_at(Decimal::new(self.count, 0), scale)?)),
-            (Total::Approx(w), _) => finite(w.over(Decimal::new(self.count, 0).to_f64())),
+            (Total::Exact(d), DataType::Exact { scale, .. }) => Ok(Value::Exact(d.quotient_at(count, scale)?)),
+            (Total::Approx(w), _) => finite(w.over(count.to_f64())),
             (Total::DecFloat(d), _) => {
                 in_range(DecFloat::new(self.count, 0, crate::value::MAX_DECFLOAT_PRECISION).and_then(|n| d.over_unbounded(n)?.within()))
             }
             // An interval's mean is an interval in its fields.
-            (sum, _) => in_fields(arith(ArithOp::Div, &sum.value(), &count)?, self.result.clone()),
+            (sum, _) => in_fields(arith(ArithOp::Div, &sum.value(), &Value::Exact(count))?, self.result.clone()),
         }
     }
 }

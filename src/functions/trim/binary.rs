@@ -49,15 +49,15 @@ pub(super) fn trim_octet(source: &Value, so: Option<&Value>) -> Result<Option<u8
     if !binary(source) {
         return Ok(None);
     }
-    let octets = match so {
-        None => return Ok(Some(ZERO)),
-        Some(Value::Binary(b)) => b.bytes().to_vec(),
+    match so {
+        None => Ok(Some(ZERO)),
+        Some(Value::Binary(b)) => one_octet(b.bytes()),
         // Only the octets of one of a single octet are read.
         Some(Value::Lob(l)) => {
             if l.octets() == 1 {
-                l.reader().read(0, 1)?
+                one_octet(&l.reader().read(0, 1)?)
             } else {
-                Vec::new()
+                one_octet(&[])
             }
         }
         Some(
@@ -77,9 +77,17 @@ pub(super) fn trim_octet(source: &Value, so: Option<&Value>) -> Result<Option<u8
             | Value::Json(_)
             | Value::Extension(_)
             | Value::Xml(_),
-        ) => return fail(Code::Api, "[DESIGN] a binary trim was given a trim octet not a binary string"),
-    };
-    match octets.as_slice() {
+        ) => fail(Code::Api, "[DESIGN] a binary trim was given a trim octet not a binary string"),
+    }
+}
+
+/// The one octet of `octets`.
+///
+/// # Errors
+///
+/// SQLSTATE 22027 if there is not one.
+fn one_octet(octets: &[u8]) -> Result<Option<u8>> {
+    match octets {
         [octet] => Ok(Some(*octet)),
         [] | [_, _, ..] => fail_with(Code::Data, SqlState::TRIM_ERROR, "[ISO/IEC 9075-2:2023 §6.33 GR18d] the trim octet is not one octet"),
     }
