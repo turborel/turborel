@@ -1,12 +1,13 @@
 //! \[DESIGN\] Bit-unpacking a block at a time (RULES.md D352), after Lemire
-//! and Boytsov, "Decoding Billions of Integers per Second Through
-//! Vectorization", SPE 2015: the values of each width from 0 to 64 bits
-//! read 64 at a time by a routine made for that width alone, its shifts
-//! and masks constants the compiler unrolls, and each value added to a
-//! frame's least as it is read (frame of reference fused with unpacking).
+//! and Boytsov ("Decoding Billions of Integers per Second Through
+//! Vectorization", SPE 2015). The values of each width from 0 to 64 bits
+//! are read 64 at a time by a routine made for that width alone, its
+//! shifts and masks constants the compiler unrolls. Each value is added to
+//! a frame's least as it is read (frame of reference fused with
+//! unpacking).
 //! A block of 64 values of `w` bits is exactly `8 * w` bytes, read as `w`
 //! little-endian words. The format is the one `packed.rs` writes, values
-//! one after another from the least significant bit; the values before
+//! one after another from the least significant bit. The values before
 //! the first whole block and after the last are read one at a time.
 
 use super::{mask, packed_len, unpack};
@@ -18,11 +19,11 @@ const WORD_BYTES: usize = 8;
 /// The bits of a word, as a shift's amount.
 const WORD_BITS: usize = 64;
 
-/// A routine unpacking one block of a width: the block's bytes, the least
-/// added to each value, and where the 64 values go.
+/// A routine unpacking one block of a width. It takes the block's bytes,
+/// the least added to each value, and where the 64 values go.
 type Unpack = fn(&[u8], i64, &mut [i64; BLOCK]) -> Option<()>;
 
-/// Of each width, its routine: `block::<W>` made once a width, so `W` is a
+/// Of each width, its routine, `block::<W>` made once a width, so `W` is a
 /// constant in each.
 macro_rules! routines {
     ($($w:literal)*) => {
@@ -37,7 +38,7 @@ const UNPACK: [Unpack; 65] = routines!(
 );
 
 /// The 64 values of `W` bits `bytes` begin with, each plus `least`,
-/// wrapping, into `out`: none if `bytes` hold fewer than `8 * W`. A value
+/// wrapping, into `out`. None if `bytes` hold fewer than `8 * W`. A value
 /// whose bits run past its word takes the rest from the next one. Adding
 /// wrapping gives back the integer of 64 bits a frame was made of, its
 /// difference from the least below 2^64 (`encoded.rs`).
@@ -65,8 +66,8 @@ fn block<const W: usize>(bytes: &[u8], least: i64, out: &mut [i64; BLOCK]) -> Op
 }
 
 /// The values from the `from`th to the `to`th of `bits` bits packed in
-/// `bytes`, each plus `least`, wrapping, pushed to `out`: whole blocks by
-/// their width's routine, the others one at a time. None if `bytes` hold
+/// `bytes`, each plus `least`, wrapping, pushed to `out`. Whole blocks are
+/// read by their width's routine, the others one at a time. None if `bytes` hold
 /// fewer values, or `bits` is above 64.
 pub(crate) fn unpack_words(bytes: &[u8], (bits, least): (u32, i64), (from, to): (usize, usize), out: &mut Vec<i64>) -> Option<()> {
     if from > to || bytes.len() < packed_len(to, bits)? {
@@ -79,7 +80,7 @@ pub(crate) fn unpack_words(bytes: &[u8], (bits, least): (u32, i64), (from, to): 
     let head = first_block.checked_mul(BLOCK)?.min(to);
     out.reserve(to.saturating_sub(from));
     unpack(bytes, bits, (from, head), |d| out.push(plus(d)))?;
-    // The blocks whose bytes are all there: the last may end in a byte
+    // The blocks whose bytes are all there. The last may end in a byte
     // past the values', which a chunk need not hold.
     let block_bytes = width.checked_mul(WORD_BYTES)?;
     let whole = to.checked_div(BLOCK)?.min(bytes.len().checked_div(block_bytes).unwrap_or(usize::MAX));

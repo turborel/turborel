@@ -1,6 +1,6 @@
-//! \[DESIGN\] Integers bit-packed (RULES.md D31): each of `bits` bits, one
-//! after another from the least significant bit of the first byte, so a
-//! frame of reference's differences take the bits their span needs, not
+//! \[DESIGN\] Integers bit-packed (RULES.md D31). Each takes `bits` bits,
+//! one after another from the least significant bit of the first byte. So
+//! a frame of reference's differences take the bits their span needs, not
 //! whole bytes. Ranges of values are read a block of 64 at a time
 //! (`blocks.rs`).
 
@@ -10,7 +10,7 @@ pub(crate) use blocks::unpack_words;
 
 /// \[DESIGN\] (RULES.md D360) How many times the span from the first to
 /// the last of the positions asked of a chunk may be to their count and
-/// still be unpacked whole, a block of 64 at a time: past it each is read
+/// still be unpacked whole, a block of 64 at a time. Past it each is read
 /// alone (`get`). A value read alone costs about as much as eight
 /// unpacked in a block, so one in 8 is where the two cost alike.
 pub(super) const DENSE_SPAN: usize = 8;
@@ -21,8 +21,8 @@ pub(super) fn dense(count: usize, span: usize) -> bool {
     count.saturating_mul(DENSE_SPAN) >= span
 }
 
-/// The bytes a window of one value is read from: a value of 64 bits at
-/// any bit's offset lies in 9 of them.
+/// The bytes a window of one value is read from. A value of 64 bits at any
+/// bit's offset lies in 9 of them.
 const WINDOW: usize = 16;
 
 /// The bits that hold every number up to `span`.
@@ -62,11 +62,10 @@ pub(super) fn get(bytes: &[u8], bits: u32, n: usize) -> Option<u64> {
 }
 
 /// \[DESIGN\] (RULES.md D1433) The `WINDOW` bytes of `bytes` from `at`,
-/// those past their end 0: none if `at` is past it. A window that lies
-/// whole in `bytes` is read by one load of its fixed length. Only one
-/// at their end is copied by its length, which is a call of the
-/// library's copy, as a value read alone of a dictionary's codes made it
-/// for every row.
+/// those past their end 0. None if `at` is past it. A window that lies
+/// whole in `bytes` is read by one load of its fixed length. Only one at
+/// their end is copied by its length, which is a call of the library's
+/// copy, so most values read alone make no such call.
 fn window(bytes: &[u8], at: usize) -> Option<[u8; WINDOW]> {
     if let Some(whole) = bytes.get(at..at.saturating_add(WINDOW)).and_then(|w| <[u8; WINDOW]>::try_from(w).ok()) {
         return Some(whole);
@@ -78,9 +77,9 @@ fn window(bytes: &[u8], at: usize) -> Option<[u8; WINDOW]> {
 }
 
 /// Each value from the `from`th to the `to`th of `bits` bits packed in
-/// `bytes`, in order, given to `each`: each read of the 8 bytes it begins
-/// in, but one those bytes do not hold whole, past the end of `bytes` or
-/// of their 64 bits, read as `get` reads it. None if `bytes` hold fewer.
+/// `bytes`, in order, given to `each`. Each is read of the 8 bytes it
+/// begins in. One those bytes do not hold whole, past the end of `bytes`
+/// or of their 64 bits, is read as `get` reads it. None if `bytes` hold fewer.
 pub(super) fn unpack(bytes: &[u8], bits: u32, (from, to): (usize, usize), mut each: impl FnMut(u64)) -> Option<()> {
     if bytes.len() < packed_len(to, bits)? {
         return None;
@@ -108,12 +107,12 @@ pub(super) fn mask(bits: u32) -> u64 {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D31, bit-packing: values of every width
-    /// from 0 to 64 bits read back as packed, the greatest of a width
-    /// among them, in the bytes their count and width take, one at a time
-    /// and in order from any; past the values, none. RULES.md D1433: a
-    /// value read by a window whole in the bytes or at their end is the
-    /// same, the bytes after the values never in it.
+    /// Verifies: [DESIGN] RULES.md D31, bit-packing. Values of every width
+    /// from 0 to 64 bits read back as packed, the greatest of a width among
+    /// them, in the bytes their count and width take. They read one at a
+    /// time and in order from any. Past the values, none is read. By
+    /// RULES.md D1433 a value read by a window whole in the bytes or at
+    /// their end is the same, the bytes after the values never in it.
     #[test]
     fn packed_values_read_back() {
         for bits in 0_u32..=64_u32 {

@@ -1,41 +1,34 @@
 //! \[DESIGN\] The chunks of the row group a scan reads, each opened once
-//! for the runs it reads of it (RULES.md D352): a run of a scan is at most
-//! a vector of rows, and a chunk compressed holds many more, so each run
-//! reopening, unsealing and parsing the chunks it touches read a chunk of
-//! 65,536 rows about 32 times a column. A chunk read is kept here, by its
-//! column and its first row, its table of symbols read, if it holds one
-//! of its own, and, of a dictionary of a type not of character strings,
-//! its entries made integers, so the runs after read it by parsing its
-//! few header bytes alone. A chunk coded by its group's table keeps none
-//! here: each run reads it by the table its zone holds (RULES.md D1342).
+//! for the runs it reads of it (RULES.md D352). A run of a scan is at most
+//! a vector of rows, and a compressed chunk holds many more. A chunk read
+//! is kept here by its column and its first row, so the runs after it
+//! parse its few header bytes alone. It is kept with its own table of
+//! symbols, if it holds one, and, of a dictionary of a type not of
+//! character strings, its entries made integers. A chunk coded by its
+//! group's table keeps no table here, as each run reads it by the table
+//! its zone holds (RULES.md D1342).
 //!
-//! \[DESIGN\] (RULES.md D1298, D1252) Nothing is made of a dictionary of
-//! texts as it is opened, and nothing of it is kept. A run that asks for
-//! its rows as text copies the entries it reads from the chunk's own
-//! octets into the run's vector, where they are judged UTF-8 with the
-//! rest of the run (`texts.rs`). A conjunct judged of the chunk where its
-//! octets lie, a value read alone and a length taken of its ends open the
-//! chunk and ask for no text, so they pay for no check and no copy.
+//! \[DESIGN\] (RULES.md D1298, D1252) Nothing is made or kept of a
+//! dictionary of texts as it is opened. A run that asks for its rows as
+//! text copies the entries it reads into the run's vector, where they are
+//! judged UTF-8 with the rest of the run (`texts.rs`). A conjunct judged
+//! where the chunk's octets lie, a value read alone and a length taken of
+//! its ends ask for no text, so they pay for no check and no copy.
 //!
 //! The bytes of a chunk whose page passed through no encoding are not
-//! kept (RULES.md D1094): each run reads them in the pool, its page held
-//! while the run is decoded of it and no longer, so a chunk is never
-//! copied to be read. A page of frozen rows is not written again while a
-//! reader holds its group, and one found in the pool is found by a hash
-//! and a latch, which costs less than copying it. Only the bytes of a
-//! chunk whose page had to be opened by its encodings are kept, owned,
-//! as opening it once for all its runs is what D352 saves.
+//! kept (RULES.md D1094). Each run reads them in the pool, its page held
+//! while the run is decoded of it. A page of frozen rows is not written
+//! again while a reader holds its group, so this is safe. Only the bytes
+//! of a chunk whose page had to be opened by its encodings are kept.
 //!
 //! A scan reads a group's runs in order, so a chunk ended before the one
-//! read is not read again: it is let go then, and a column keeps at most
-//! `KEPT` chunks, so what is held is about a run's chunks a column, never
-//! a whole group. The scan lets every chunk go as it takes up the next
-//! group (`clear`). What is held is one run's metadata and bytes, so it is
-//! charged to no work grant. The bytes of a chunk let go are kept to hold
-//! the next one's, so a scan allocates them about once a column, not once
-//! a chunk. The codes of the group's sketches a scan reads are kept here
-//! too, with what each code says of each conjunct, until the next group,
-//! and the vectors the runs of a chunk kept as runs are unpacked into
+//! read is let go, and a column keeps at most `KEPT` chunks. What is held
+//! is about a run's chunks a column, so it is charged to no work grant.
+//! The scan lets every chunk go as it takes up the next group (`clear`).
+//! The bytes of a chunk let go hold the next one's, so a scan allocates
+//! them about once a column. The codes of the group's sketches a scan
+//! reads are kept here too until the next group, with what each code says
+//! of each conjunct. So are the vectors a chunk's runs are unpacked into
 //! (RULES.md D1315).
 
 use std::collections::VecDeque;
@@ -47,7 +40,7 @@ use crate::error::Result;
 use crate::storage::Mask;
 use crate::value::DataType;
 
-/// \[DESIGN\] The most chunks of a column held: a run of 2,048 rows spans
+/// \[DESIGN\] The most chunks of a column held. A run of 2,048 rows spans
 /// one or two of a compressed column, and of a plain one, up to a few
 /// dozen of 8,192-byte pages of wide values.
 const KEPT: usize = 64;
@@ -57,7 +50,7 @@ struct Held {
     /// Its first row in the group, and the row past its last.
     first: u32,
     end: u32,
-    /// Its bytes, opened; none kept of a chunk read in the pool.
+    /// Its bytes, opened, and none of a chunk read in the pool.
     bytes: Vec<u8>,
     /// Whether its bytes are read in the pool by each run, as its page
     /// passed through no encoding (RULES.md D1094).
@@ -66,8 +59,8 @@ struct Held {
     made: Made,
 }
 
-/// Of a chunk, what its runs share: of a dictionary of a type not of
-/// character strings, its entries as integers.
+/// Of a chunk, what its runs share. Of a dictionary of a type not of
+/// character strings, that is its entries as integers.
 #[derive(Default)]
 pub struct Made {
     pub(super) words: Option<Vec<i64>>,
@@ -111,8 +104,8 @@ impl Prepared {
     }
 
     /// What `read` makes of the chunk `zone` of column `column` of type
-    /// `t`, and what is made of it once: kept if read before, else read
-    /// of `pages`, the chunks of the column ended before it let go.
+    /// `t`, and what is made of it once. It is kept if read before, else
+    /// read of `pages`, the chunks of the column ended before it let go.
     ///
     /// # Errors
     ///
@@ -160,8 +153,8 @@ impl Prepared {
 }
 
 /// The chunk `zone`, of a column of type `t`, read of `pages`, and what
-/// its runs share made of it: its bytes kept in `bytes` only if its page
-/// had to be opened by its encodings. \[DESIGN\] (RULES.md D1357) What
+/// its runs share made of it. Its bytes are kept in `bytes` only if its
+/// page had to be opened by its encodings. \[DESIGN\] (RULES.md D1357) What
 /// `read` makes of the chunk is made as it is opened, its page held and
 /// the chunk parsed once for both, and given with it.
 fn open<S: Seal, T>(
@@ -197,9 +190,9 @@ impl Chunk<'_> {
         self.ints_with((from, to), outs, (made.words.as_deref(), kernels))
     }
 
-    /// \[DESIGN\] (RULES.md D360) Its value at position `n`, of 8 bytes, as
-    /// an integer, read alone (`encoded::Body::int_at`), of what is made of
-    /// it once, `made`: none if its encoding does not hold it.
+    /// \[DESIGN\] (RULES.md D360) Its value at position `n` as an integer,
+    /// read alone (`encoded::Body::int_at`), of what is made of it once,
+    /// `made`. None if its encoding does not hold it so.
     pub(super) fn int_made(&self, n: usize, made: &Made) -> Option<i64> {
         if n >= self.count {
             return None;

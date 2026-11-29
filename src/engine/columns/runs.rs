@@ -1,6 +1,7 @@
-//! \[DESIGN\] Runs of one value (RULES.md D31): of a chunk of 8-byte fields,
-//! each a signed integer, each run of values alike, of rows in a row, its
-//! value less the least and where it ends, each bit-packed (`packed.rs`). A
+//! \[DESIGN\] Runs of one value (RULES.md D31). A chunk of 8-byte fields,
+//! each a signed integer, keeps each run of values alike, of rows in a row,
+//! as its value less the least and where it ends, each bit-packed
+//! (`packed.rs`). A
 //! null continues the run before it, a leading one the first, as the chunk's
 //! nulls mark it apart, so nulls break no run. Of a sorted column a chunk
 //! holds a few runs.
@@ -133,7 +134,7 @@ impl<'a> Runs<'a> {
         Some(self.least.wrapping_add(i64::from_le_bytes(get(self.values, self.bits, r)?.to_le_bytes())))
     }
 
-    /// The run of position `n`: the first whose end is past it.
+    /// The run of position `n`, the first whose end is past it.
     fn run_of(&self, n: usize) -> Option<usize> {
         let (mut low, mut high) = (0_usize, self.many);
         while low < high {
@@ -210,8 +211,8 @@ impl<'a> Runs<'a> {
 
     /// \[DESIGN\] (RULES.md D1430) The rows at positions `from` to `to`
     /// whose run's value `keeps`, pushed to `kept` as their places among
-    /// them past `base`: each run's value tested once and its rows kept or
-    /// passed over as a range, no value written for a row. The runs are
+    /// them past `base`. Each run's value is tested once and its rows kept
+    /// or passed over as a range, no value written for a row. The runs are
     /// unpacked into `unpacked` as `ints_ends` unpacks them. None, with
     /// `kept` as it was, if the runs are not those of the positions.
     pub(super) fn kept_of(
@@ -333,18 +334,18 @@ impl<'a> Runs<'a> {
 
     /// \[DESIGN\] (RULES.md D1340) Whether `count` positions that span
     /// `runs` of its runs are read by unpacking those runs whole and
-    /// walking them: when the reads their searches would take alone,
-    /// each of the bits of the runs' count and one for the value, are
-    /// dense among the two values unpacked a run (`packed::dense`).
+    /// walking them. They are when the reads their searches would take
+    /// alone, one for each bit of the runs' count and one for the value,
+    /// are dense among the two values unpacked a run (`packed::dense`).
     fn walked(&self, count: usize, runs: usize) -> bool {
         let steps = usize::try_from(bits_for(u64::try_from(self.many).unwrap_or(u64::MAX))).unwrap_or(usize::MAX);
         dense(count.saturating_mul(steps.saturating_add(1)), runs.saturating_mul(PAIR))
     }
 
     /// The values at `positions`, ascending, all within the runs from
-    /// `first` to `last`, pushed to `out`: those runs' values and ends
-    /// unpacked into `unpacked`, and each position's run the first of
-    /// them whose end is past it, looked for from the run of the position
+    /// `first` to `last`, pushed to `out`. Those runs' values and ends are
+    /// unpacked into `unpacked`. Each position's run is the first of them
+    /// whose end is past it, looked for from the run of the position
     /// before. None if the runs end before a position.
     fn walk(
         &self,
@@ -370,7 +371,7 @@ impl<'a> Runs<'a> {
     }
 }
 
-// Unit tests: runs written a line at a time are their rows' values, by
+// Unit tests that runs written a line at a time are their rows' values, by
 // vectors kept from one reading to the next (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
