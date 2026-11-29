@@ -262,6 +262,9 @@ fn sizings_are_the_limits_enforced() {
     let lrm = format!("ST_LRMFROMTEXT('{}')", KM.replace('\'', "''"));
     assert_eq!(rows(&a, &format!("SELECT {lrm}.ST_LRMNAME('{}').ST_LRMNAME() FROM D", "n".repeat(128))).unwrap(), ["n".repeat(128)]);
     assert_eq!(state(&a, &format!("SELECT {lrm}.ST_LRMNAME('{}') FROM D", "n".repeat(129))), "22001");
+    // Regression test: a CLOB argument's length was not checked, so a
+    // name of 129 characters was taken.
+    assert_eq!(state(&a, &format!("SELECT {lrm}.ST_LRMNAME(CAST('{}' AS CLOB)) FROM D", "n".repeat(129))), "22001");
     let edge =
         "NEW ST_LRDIRECTEDEDGE(3, 1, ST_LRMEASURE(0), CAST(NULL AS VARCHAR(8)), CAST(NULL AS ST_STARTVALUE ARRAY[2]), 'G', 'topo', 5)";
     assert_eq!(state(&a, &format!("SELECT {edge}.ST_TOPOORNETNAME('{}') FROM D", "t".repeat(129))), "22001");
