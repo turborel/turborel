@@ -23727,12 +23727,10 @@ D1325). After a table that left more than 750 groups a thousand rows
 looked up (`APART_PER_MILLE`), the next morsels are handed on ungrouped.
 A table spends a lookup and a slot on each row. For each row it merges
 it saves the appending, the ordering by partition and the lookup the
-partition would spend on it. The bound was found by running groupings of
-integer keys both ways, the hand-over forced on and forced off, across
-ratios of groups to rows. It sits above the ratio at which the two ways
-are level and below the least at which the hand-over is ahead, both
-where every group is new to its partition and where the keys are few in
-all.
+partition would spend on it. Of groupings of integer keys, the bound
+sits above the ratio of groups to rows at which the two ways cost the
+same and below the least at which the hand-over costs less, both where
+every group is new to its partition and where the keys are few in all.
 
 A morsel now and then still makes a table, a probe. The first comes
 sixteen morsels after the last table that reduced its rows
@@ -23771,11 +23769,10 @@ processors are idle meanwhile.
 A reader that holds all its input stops early of nothing, so its run may
 lead it further. A grouping read by batch asks its run a lead
 (`exec/parallel/run.rs`, `Lead`, `grouped/waves.rs`) of sixteen morsels
-a thread (`LEAD_PER_THREAD`). The lead was found by measuring groupings
-whose morsels cost unevenly, of few groups and of many, and a join's
-probe that makes several rows of each, at leads from 2 to 128 a thread.
-The time falls as the lead grows to sixteen and is level past it. So the
-least lead that is level is taken, as a longer lead only holds more.
+a thread (`LEAD_PER_THREAD`). Of groupings whose morsels cost unevenly,
+of few groups and of many, and of a join's probe that makes several rows
+of each, sixteen is the least lead past which a longer one gains
+nothing. A longer lead only holds more, so the least is taken.
 
 A stream stays at two, as its reader sets its pace and the rows held
 ahead of it are bounded by the window (D1153). A sort, a join's build
