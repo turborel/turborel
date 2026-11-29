@@ -48,7 +48,7 @@ pub(super) use candidates::shown_types;
 type Arguments = (Vec<Expr>, Vec<(String, DataType)>);
 
 /// An argument bound, and its type: none of a `<dynamic parameter
-/// specification>` until its function is chosen [§20.7 SR xxx].
+/// specification>` until its function is chosen [§20.7 GR5a xxx].
 pub(super) type Prebound = Vec<Option<(Expr, DataType)>>;
 
 /// What an invocation of a name is, of the functions of its schema.
@@ -173,7 +173,7 @@ impl Binder<'_> {
         })
     }
 
-    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 SR xxx] The arguments
+    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 GR5a xxx] The arguments
     /// `args` of an invocation of `desc`, bound as `bound`, each but a `?`,
     /// which takes its parameter's declared type; and the name and type of
     /// each parameter.

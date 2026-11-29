@@ -128,12 +128,12 @@ fn values(cx: Context<'_>, rows: &[ValuesRow], nesting: &Nesting<'_>) -> Result<
     for k in 0..degree {
         let mut types: Vec<DataType> = bound.iter().filter_map(|r| r.get(k).and_then(|e| e.1.clone())).collect();
         let object = objects.and_then(|o| o.get(k)).map(|o| o.desc.data_type.clone());
-        // [EXTENSION] Into a column of a type beyond the standard, its
-        // type, each value having been found assignable to it, a character
-        // string too (RULES.md D53), which §9.3 would not bring together
-        // with it. So too into a column of the JSON type, a character
-        // string's JSON text being assignable to it [ISO/IEC 9075-2:2023
-        // §9.2 SR2q] (RULES.md D89).
+        // [EXTENSION] A column of a type beyond the standard keeps its
+        // type. Each value was found assignable to it, a character string
+        // too (RULES.md D53), though [ISO/IEC 9075-2:2023 §9.5] would not
+        // combine the two. A column of the JSON type keeps its type too,
+        // because a character string's JSON text is stored in it as CAST
+        // makes it (RULES.md D89).
         let kept = object.as_ref().filter(|t| matches!(t, DataType::Extension(_) | DataType::Json));
         let data_type = if let Some(kept) = kept {
             kept.clone()
@@ -177,7 +177,7 @@ fn keyed_operand(plan: LogicalPlan, collations: &[Option<CollationRef>]) -> Logi
     LogicalPlan::Project { exprs, input: Box::new(plan) }
 }
 
-/// [ISO/IEC 9075:1992 §7.10 GR1b, §8.2 GR3d] The set operation `op` of `l`
+/// [ISO/IEC 9075:1992 §7.10 GR1b, §8.2 GR3c] The set operation `op` of `l`
 /// and `r`, of `columns`: rows the same by each column's collation, which
 /// gives the first of each.
 fn collated_set_operation(

@@ -21,7 +21,7 @@ pub(in crate::binder) fn deterministic(e: &Expr) -> bool {
         Expr::Case(arms, other) => arms.iter().all(|(c, v)| deterministic_cond(c) && deterministic(v)) && deterministic(other),
         Expr::Truth(c) => deterministic_cond(c),
         Expr::Subquery(..) | Expr::NextValue(_) => false,
-        // [ISO/IEC 9075-2:2023 §9.16 GR1] a deterministic routine's value
+        // [ISO/IEC 9075-2:2023 §9.16 SR1] a deterministic routine's value
         // is the one of the same arguments.
         Expr::Invoked(i) => i.deterministic && i.args.iter().all(deterministic),
     }

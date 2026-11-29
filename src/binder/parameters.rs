@@ -41,7 +41,7 @@ impl Binder<'_> {
 /// [ISO/IEC 9075-2:2023 §10.4, §16.1] An `<SQL argument>` of a CALL that
 /// is a `<value expression>`, of no table, of an input parameter of the
 /// type `parameter`: bound, and its type; a `?` of the parameter's type
-/// [§20.7 SR xxx] (Feature B033).
+/// [§20.7 GR5a xxx] (Feature B033).
 ///
 /// # Errors
 ///

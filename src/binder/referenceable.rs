@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §11.32 GR1b, GR2b, §9.38, §7.6 GR3b] Referenceable
+//! [ISO/IEC 9075-2:2023 §11.32 GR1b, GR2b, §9.38, §7.6 GR2c] Referenceable
 //! views where a query names one. Its own rows, its original `<query
 //! expression>`, are its query's, its self-referencing column first: of a
 //! user-defined reference representation, the REF its first column casts
@@ -180,7 +180,7 @@ fn uncast_first(query: &mut QueryExpression) -> bool {
     true
 }
 
-/// [ISO/IEC 9075-2:2023 §11.32 GR2b, §9.38 GR3, §7.6 GR3b] The rows of the
+/// [ISO/IEC 9075-2:2023 §11.32 GR2b, §9.38 GR3, §7.6 GR2c] The rows of the
 /// table or view `name`, whose own rows come from `source`, named with
 /// ONLY if `only`, read as `reader` reads it: of a referenceable view named
 /// without ONLY, its own rows and its proper subviews' own rows.

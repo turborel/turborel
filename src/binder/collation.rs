@@ -243,7 +243,7 @@ pub(super) fn of_join_columns(
     determined(db, session, &[Derived::Implicit(a.cloned()), Derived::Implicit(b.cloned())])
 }
 
-/// [§8.2 GR3d] The collation an operation that holds rows the same treats
+/// [ISO/IEC 9075-2:2023 §8.2 GR3d] The collation an operation that holds rows the same treats
 /// column `c` of a query by.
 pub(super) fn of_column(db: &State, session: Option<&CollationRef>, c: &OutColumn) -> Option<CollationRef> {
     if !c.data_type.is_character() {

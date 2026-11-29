@@ -72,8 +72,9 @@ impl Parser {
         Ok(MethodDesignator { kind, name, parameters: self.data_type_list()? })
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.60] `<SQL-invoked method>` ::= CREATE
-    /// `<method specification designator>` `<routine body>`, the body an
+    /// [ISO/IEC 9075-2:2023 §11.60] `<schema function>` ::= CREATE
+    /// `<SQL-invoked function>` in the form `<method specification
+    /// designator>` `<routine body>`, the body an
     /// SQL routine's [SR23a], read as a function's whose parameters are
     /// SELF, but of a static method, and those declared.
     pub(in crate::parser) fn method_definition(&mut self) -> Result<MethodDefinition> {

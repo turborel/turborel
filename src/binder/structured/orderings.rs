@@ -32,7 +32,7 @@ use crate::value::{DataType, Decimal, Value};
 /// What an operation needs of its operands' orderings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::binder) enum Need {
-    /// An equality operation [§9.10]: a comparison form.
+    /// An equality operation [§9.11]: a comparison form.
     Equality,
     /// A grouping operation [§9.12]: FULL.
     Grouping,
@@ -85,7 +85,7 @@ fn ordering_of<'d>(db: &'d State, t: &DataType) -> Option<(QualifiedName, Option
     Some((qn, ordering))
 }
 
-/// [ISO/IEC 9075-2:2023 §9.10 SR3, §9.12 SR3, §9.14 SR3] That `t`, an
+/// [ISO/IEC 9075-2:2023 §9.11 SR3, §9.12 SR3, §9.14 SR3] That `t`, an
 /// operand of `what`, is neither UDT-NC-ordered nor, unless `need` is an
 /// equality operation's, UDT-EC-ordered; nor reference-ordered of an
 /// ordering operation.

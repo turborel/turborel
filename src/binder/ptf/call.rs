@@ -42,7 +42,7 @@ fn broken(rule_of: &str, msg: &str) -> SqlError {
     rule(format!("[ISO/IEC 9075-2:2023 §9.18 {rule_of}] {msg}"))
 }
 
-/// [§9.18 SR5d, SR5h i] The arguments of `inv` in the order of the
+/// [§9.18 SR10c i] The arguments of `inv` in the order of the
 /// parameters of `desc`, if they fit them by name.
 fn ordered<'a>(desc: &SqlRoutineDesc, inv: &'a PtfInvocation) -> Option<Vec<&'a PtfArgument>> {
     let parameters: Vec<&str> = desc.parameters.iter().map(|p| p.name.as_str()).collect();
@@ -53,7 +53,7 @@ fn ordered<'a>(desc: &SqlRoutineDesc, inv: &'a PtfInvocation) -> Option<Vec<&'a 
 /// parameters of `desc` take: a table argument of each generic table
 /// parameter's, a descriptor argument or NULL of each descriptor
 /// parameter's, a value or NULL of each other's; of named arguments,
-/// each at its parameter's place [SR5d].
+/// each at its parameter's place [SR10c i].
 fn fits(desc: &SqlRoutineDesc, inv: &PtfInvocation) -> bool {
     let Some(arguments) = ordered(desc, inv) else { return false };
     desc.parameters.len() == arguments.len()

@@ -138,7 +138,7 @@ impl Parser {
         }
     }
 
-    /// GRANTED BY `<grantor>`, if it is next [§12.2 SR6, §12.5, §12.7].
+    /// GRANTED BY `<grantor>`, if it is next [§12.2 SR5, §12.5, §12.7].
     pub(super) fn granted_by(&mut self) -> Result<Option<Grantor>> {
         if !self.accept_word(GRANTED) {
             return Ok(None);

@@ -1,6 +1,6 @@
 //! What is defined for a user-defined type: [ISO/IEC 9075-2:2023 §11.63,
 //! §11.64] user-defined casts, [§11.65, §11.66] orderings, [§11.67 to
-//! §11.71] transforms, each defined, altered or dropped, and [§19.13] the
+//! §11.71] transforms, each defined, altered or dropped, and [§19.9] the
 //! `<set transform group statement>`.
 
 use super::broken;
@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::lexer::{Tok, delim, kw};
 use crate::parser::Parser;
 
-// [ISO/IEC 9075-2:2023 §11.63 to §11.71, §19.13] The words of these
+// [ISO/IEC 9075-2:2023 §11.63 to §11.71, §19.9] The words of these
 // Formats that are no key words of SQL-92.
 
 /// ASSIGNMENT, of AS ASSIGNMENT.
@@ -283,7 +283,7 @@ impl Parser {
         (self.next_is_kw(kw::DEFAULT) && transform(2) && group(3)) || (transform(1) && group(2))
     }
 
-    /// [ISO/IEC 9075-2:2023 §19.13] `<set transform group statement>` ::=
+    /// [ISO/IEC 9075-2:2023 §19.9] `<set transform group statement>` ::=
     /// SET {DEFAULT TRANSFORM GROUP `<value specification>` | TRANSFORM
     /// GROUP FOR TYPE `<path-resolved user-defined type name>` `<value
     /// specification>`}, the value a `<character string literal>` or, as

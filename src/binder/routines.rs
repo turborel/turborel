@@ -37,7 +37,7 @@ pub(super) fn names_routine(db: &State, path: &str, (name, arity): (&str, usize)
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 SR xxx, §11.51 GR2b]
+    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 GR5a xxx, §11.51 GR2b]
     /// The invocation of `f`, a distinct type's function, with `args`, the
     /// one argument bound as `bound` unless a `?`, which takes the
     /// parameter's type: FNUDT its argument assigned to the source type,

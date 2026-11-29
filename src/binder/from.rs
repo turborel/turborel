@@ -60,7 +60,7 @@ pub(super) struct FromItem {
     /// what a column referenced of it is drawn from [ISO/IEC 9075-2:2023
     /// §7.17 SR23b].
     pub(super) drawn: Option<Box<Underlying>>,
-    /// [ISO/IEC 9075-2:2023 §7.6 GR3b] Of a typed table named without
+    /// [ISO/IEC 9075-2:2023 §7.6 GR2c] Of a typed table named without
     /// ONLY, its proper subtables, whose rows' superrows are its rows too.
     pub(super) family: Vec<QualifiedName>,
 }

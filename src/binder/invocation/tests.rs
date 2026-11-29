@@ -447,7 +447,7 @@ fn invocation_is_bound() {
     assert_eq!(*noted.borrow(), vec![qn("S", "F")]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 GR1, §4.35.2] an
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 SR1, §4.35.2] an
 /// invocation of a function that is not deterministic is not
 /// deterministic, as an expression of it is not.
 #[test]

@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §9.18 SR4, SR5d, SR5h i 2] The `<named argument
+//! [ISO/IEC 9075-2:2023 §9.18 SR4, SR9d, SR9h i 2, SR10c i] The `<named argument
 //! specification>`s of a `<routine invocation>` (Features T521 and T524):
 //! all its arguments named or none, no name twice, and, of a candidate
 //! routine, each argument put at its parameter's place. A function's
@@ -23,10 +23,10 @@ pub(crate) fn all_or_none(names: &[Option<String>]) -> Result<()> {
     Err(rule("[ISO/IEC 9075-2:2023 §9.18 SR4] an <SQL argument list> that names one argument names every argument"))
 }
 
-/// [§9.18 SR5d, SR5h i] The `arguments`, named by `names`, in the order of
+/// [§9.18 SR10c i] The `arguments`, named by `names`, in the order of
 /// the `parameters` of a candidate routine: as written if none is named;
 /// none if they are, and a parameter is named by no argument or an
-/// argument names no parameter [SR5d i, ii].
+/// argument names no parameter [SR10c i 1, 4].
 pub(crate) fn arranged<'a, A>(parameters: &[&str], arguments: &'a [A], names: &[Option<String>]) -> Option<Vec<&'a A>> {
     if names.iter().all(Option::is_none) {
         return Some(arguments.iter().collect());
@@ -65,7 +65,7 @@ pub(crate) fn placed(parameters: &[(&str, bool)], names: &[Option<String>]) -> O
 mod tests {
     use super::*;
 
-    /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR4, SR5d] arguments all
+    /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR4, SR10c i] arguments all
     /// named are put at their parameters' places, those of none as
     /// written; a list naming some is refused (SQLCODE -103), and one
     /// naming a parameter the routine lacks, or missing one, fits none.

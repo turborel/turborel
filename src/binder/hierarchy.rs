@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §4.17.9, §7.6 GR3b] A typed table read with its
+//! [ISO/IEC 9075-2:2023 §4.17.9, §7.6 GR2c] A typed table read with its
 //! proper subtables. Each table of a hierarchy keeps its own rows, and a
 //! row of a proper subtable has its superrow in the table: its values of
 //! the table's columns, which are the subtable's first columns, an

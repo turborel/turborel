@@ -301,8 +301,8 @@ impl ProgramBinder<'_> {
 
     /// [§12.2 to §12.4] OPEN, FETCH or CLOSE of a local cursor, if `s` is
     /// one: FETCH's targets as many as the cursor's columns, each
-    /// assignable [ISO/IEC 9075-2:2023 §15.3 SR5], and of a cursor not
-    /// SCROLL, NEXT alone.
+    /// assignable [ISO/IEC 9075-2:2023 §14.5 SR9b], and of a cursor not
+    /// SCROLL, NEXT alone [SR7].
     pub(super) fn cursor_step(&self, s: &SqlStatement) -> Result<Option<Step>> {
         let (name, action) = if let SqlStatement::Open(name) = s {
             (name, CursorAction::Open)
