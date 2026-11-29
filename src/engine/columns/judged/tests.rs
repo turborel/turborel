@@ -185,7 +185,7 @@ fn texts_coded_by_symbols_compare_padded() {
         .collect();
     let fields = Fields::of(&TEXT, texts.iter().cloned()).unwrap();
     let bytes = fields.alone(&TEXT, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let Body::Fsst(coded) = &chunk.body else { panic!("not coded by symbols") };
     let constants = [
         "customer10@mail3.example.com",
@@ -282,7 +282,7 @@ fn texts_coded_by_symbols_compare_unpadded() {
         .collect();
     let fields = Fields::of(&TEXT, texts.iter().cloned()).unwrap();
     let bytes = fields.alone(&TEXT, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let Body::Fsst(symbols) = &chunk.body else { panic!("not coded by symbols") };
     let constants = [
         "customer10@mail3.example.com",

@@ -35,7 +35,9 @@ mod words;
 
 use super::alp::{Alp, Factors, Trials};
 use super::fields::Cells;
-use super::fsst::{Coded, MARK, Table, Tables};
+use std::sync::Arc;
+
+use super::fsst::{Coded, MARK, Symbols, Table};
 use super::packed::{bits_for, get, pack, packed_len};
 use super::runs::{Runs, Unpacked, runs_len};
 use super::{HEADER, WORD, corrupt, nulls_len, read_word, too_large, word};
@@ -312,9 +314,8 @@ fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8]> {
 }
 
 /// The body of a chunk of `kind`, of `count` values, that `bytes` hold
-/// from `at`. Its texts are coded by one of `tables`, its group's or the
-/// one read of the same bytes before (`prepared.rs`).
-pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), tables: Tables<'a>) -> Result<Body<'a>> {
+/// from `at`. Its texts are coded by `table`, its group's (RULES.md D1342).
+pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), table: Option<&'a Arc<Symbols>>) -> Result<Body<'a>> {
     let rest = bytes.get(at..).unwrap_or_default();
     match kind {
         FIXED => {
@@ -360,7 +361,7 @@ pub(super) fn body<'a>(kind: u8, count: usize, (bytes, at): (&'a [u8], usize), t
         }
         RUNS => Ok(Body::Runs(Runs::parse(rest, count)?)),
         ALP => Ok(Body::Alp(Alp::parse(rest, count)?)),
-        FSST => Ok(Body::Fsst(Coded::parse(rest, count, tables)?)),
+        FSST => Ok(Body::Fsst(Coded::parse(rest, count, table)?)),
         _ => Err(corrupt("it is of another format")),
     }
 }

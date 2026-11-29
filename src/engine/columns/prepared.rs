@@ -2,11 +2,10 @@
 //! for the runs it reads of it (RULES.md D352). A run of a scan is at most
 //! a vector of rows, and a compressed chunk holds many more. A chunk read
 //! is kept here by its column and its first row, so the runs after it
-//! parse its few header bytes alone. It is kept with its own table of
-//! symbols, if it holds one, and, of a dictionary of a type not of
-//! character strings, its entries made integers. A chunk coded by its
-//! group's table keeps no table here, as each run reads it by the table
-//! its zone holds (RULES.md D1342).
+//! parse its few header bytes alone. Of a dictionary of a type not of
+//! character strings, it is kept with its entries made integers. No table
+//! of symbols is kept here, as each run reads a chunk by the table its
+//! zone holds (RULES.md D1342).
 //!
 //! \[DESIGN\] (RULES.md D1298, D1252) Nothing is made or kept of a
 //! dictionary of texts as it is opened. A run that asks for its rows as
@@ -33,7 +32,6 @@
 
 use std::collections::VecDeque;
 
-use super::fsst::{Symbols, Tables};
 use super::group::{Pages, Seal, Zone};
 use super::{Chunk, padding};
 use crate::error::Result;
@@ -55,7 +53,6 @@ struct Held {
     /// Whether its bytes are read in the pool by each run, as its page
     /// passed through no encoding (RULES.md D1094).
     in_place: bool,
-    table: Option<(Box<Symbols>, usize)>,
     made: Made,
 }
 
@@ -142,13 +139,13 @@ impl Prepared {
             return read;
         };
         let held = kept.get(at).ok_or_else(|| super::corrupt("a chunk held is gone"))?;
-        // Its group's table by its zone, its own as read when it was opened (RULES.md D1342).
-        let tables = Tables { group: zone.table.as_ref(), own: held.table.as_ref().map(|(s, len)| (&**s, *len)) };
+        // Its group's table, by its zone (RULES.md D1342).
+        let table = zone.table.as_ref();
         if held.in_place {
             // Its page is held while the run is decoded of it.
-            return pages.with_zone(zone, |bytes| read(&Chunk::parse_with(bytes, tables)?, &held.made));
+            return pages.with_zone(zone, |bytes| read(&Chunk::parse_with(bytes, table)?, &held.made));
         }
-        read(&Chunk::parse_with(&held.bytes, tables)?, &held.made)
+        read(&Chunk::parse_with(&held.bytes, table)?, &held.made)
     }
 }
 
@@ -164,7 +161,7 @@ fn open<S: Seal, T>(
     read: impl FnOnce(&Chunk<'_>, &Made) -> Result<T>,
 ) -> Result<(Held, Result<T>)> {
     bytes.clear();
-    let (table, made, in_place, read) = pages.with_zone_told(zone, |octets, in_place| {
+    let (made, in_place, read) = pages.with_zone_told(zone, |octets, in_place| {
         if !in_place {
             bytes.extend_from_slice(octets);
         }
@@ -173,9 +170,9 @@ fn open<S: Seal, T>(
         // of texts are read of the chunk by each run (RULES.md D1252).
         let made = Made { words: if padding(t).is_some() { None } else { chunk.body.entry_words() } };
         let read = read(&chunk, &made);
-        Ok((chunk.table(), made, in_place, read))
+        Ok((made, in_place, read))
     })?;
-    let held = Held { first: zone.run.first, end: zone.run.first.saturating_add(zone.run.rows), bytes, in_place, table, made };
+    let held = Held { first: zone.run.first, end: zone.run.first.saturating_add(zone.run.rows), bytes, in_place, made };
     Ok((held, read))
 }
 

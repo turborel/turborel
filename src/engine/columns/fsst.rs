@@ -14,18 +14,11 @@
 //!
 //! \[DESIGN\] (RULES.md D1342) The table is written once, in the group's
 //! header (`group/header.rs`), and each chunk of the column coded by it
-//! finds it through its zone, so a chunk holds its codes and no table. A
-//! chunk written while each held a table of its own, of `MOST_OWN` symbols
-//! at most, begins with that table and is read by it. The first byte tells
-//! the two apart, as no chunk was written with a table of no symbols. Such
-//! a table codes every byte as two, which the plain encoding always
-//! undercuts (`encoded.rs`).
+//! finds it through its zone, so a chunk holds its codes and no table.
 //!
 //! ```text
 //! FSST:    0 u8, coded by the group's table | (count + 1) × u32, where
 //!          each value's codes begin and the last ends | the codes
-//! before:  symbols u8, 1 or more | each: length u8 | its bytes |
-//!          (count + 1) × u32 | the codes
 //! table:   symbols u8 | each: length u8 | its bytes
 //! ```
 
@@ -50,14 +43,13 @@ pub(super) use stepped::{Stepped, Steps};
 /// their lengths and count, which a group pays once a column.
 const MOST_SYMBOLS: usize = 255;
 /// \[DESIGN\] (RULES.md D1342) The most symbols of the table a chunk
-/// written before D1342 holds in itself. 64 of 8 bytes take 577 with their
-/// lengths and count, a fourteenth of a page of 8 KiB. No chunk is written
-/// so, but a chunk's encoding is chosen by the price it would take with
-/// such a table of its own (`encoded.rs`, `Sizer::best`). So a group's
-/// table changes no chunk's encoding.
+/// is priced by, as if it held a table of its own. 64 of 8 bytes take 577
+/// with their lengths and count, a fourteenth of a page of 8 KiB. No chunk
+/// holds such a table, but its encoding is chosen by the price it would
+/// take with one (`encoded.rs`, `Sizer::best`). So a group's table changes
+/// no chunk's encoding.
 pub(super) const MOST_OWN: usize = 64;
-/// The first byte of a chunk coded by its group's table, where a chunk
-/// with a table of its own holds how many symbols it has.
+/// The first byte of a chunk coded by its group's table.
 const OF_GROUP: u8 = 0;
 /// \[DESIGN\] The longest symbol.
 const LONGEST: usize = 8;
@@ -170,10 +162,8 @@ impl Table {
         Table::chosen_of(texts, MOST_SYMBOLS)
     }
 
-    /// \[DESIGN\] (RULES.md D1342) The table a chunk of `texts` would
-    /// have held in itself before a group held one, of `MOST_OWN` symbols
-    /// chosen as `chosen` chooses them, by which a chunk's encoding is
-    /// priced.
+    /// \[DESIGN\] (RULES.md D1342) The table a chunk of `texts` is priced
+    /// by, of `MOST_OWN` symbols chosen as `chosen` chooses them.
     pub(super) fn priced(texts: &[&[u8]]) -> Table {
         Table::chosen_of(texts, MOST_OWN)
     }
@@ -269,14 +259,6 @@ pub(super) const MARK: usize = 1;
 /// SQLCODE -900 if they are longer than a count describes.
 pub(super) fn encode(fields: Cells<'_>, table: &Table, out: &mut Vec<u8>) -> Result<()> {
     out.push(OF_GROUP);
-    coded(fields, table, out)
-}
-
-/// As `encode`, as a chunk was written before D1342. It writes the table
-/// in the chunk, then where each value's codes begin, and the codes.
-#[cfg(test)]
-pub(super) fn encode_own(fields: Cells<'_>, table: &Table, out: &mut Vec<u8>) -> Result<()> {
-    table.write(out);
     coded(fields, table, out)
 }
 
@@ -417,89 +399,37 @@ impl Symbols {
 /// string as it is read, a space.
 pub(super) const PAD: u8 = b' ';
 
-/// A table of symbols as a chunk holds it. It is its group's, which the
-/// chunk's zone gives (RULES.md D1342). Or it is its own, read of its
-/// bytes, or read before of the same bytes and held for the runs of a
-/// group (`prepared.rs`).
-pub(super) enum Held<'a> {
-    Group(&'a Arc<Symbols>),
-    Read(Box<Symbols>),
-    Given(&'a Symbols),
-}
-
-impl std::ops::Deref for Held<'_> {
-    type Target = Symbols;
-
-    fn deref(&self) -> &Symbols {
-        match self {
-            Held::Group(symbols) => symbols,
-            Held::Read(symbols) => symbols,
-            Held::Given(symbols) => symbols,
-        }
-    }
-}
-
-/// The tables a chunk's texts may be coded by, known before its bytes
-/// are parsed. They are its group's, if the group holds one of its column,
-/// and its own with the bytes it takes, if read of the same bytes before.
-#[derive(Clone, Copy, Default)]
-pub(super) struct Tables<'a> {
-    pub(super) group: Option<&'a Arc<Symbols>>,
-    pub(super) own: Option<(&'a Symbols, usize)>,
-}
-
-/// A chunk's texts as codes, read in place. It holds its table and the
-/// bytes it takes, where each value's codes begin, and the codes.
+/// A chunk's texts as codes, read in place. It holds its group's table,
+/// which the chunk's zone gives (RULES.md D1342), where each value's codes
+/// begin, and the codes.
 pub(super) struct Coded<'a> {
-    symbols: Held<'a>,
-    table: usize,
+    symbols: &'a Arc<Symbols>,
     offsets: &'a [u8],
     codes: &'a [u8],
 }
 
 impl<'a> Coded<'a> {
-    /// The texts of a chunk of `count` values `rest` holds. They are coded
-    /// by its group's table, of `tables`, if its first byte says so
-    /// (RULES.md D1342). Else they are coded by its own, that of `tables`
-    /// if read before, else read.
+    /// The texts of a chunk of `count` values `rest` holds, coded by
+    /// `group`, its group's table of its column (RULES.md D1342).
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if it is coded by its group's table and the group
-    /// holds none of its column, its own table is malformed, or it is too
+    /// SQLCODE -916 if its first byte does not say it is coded by its
+    /// group's table, the group holds none of its column, or it is too
     /// short.
-    pub(super) fn parse(rest: &'a [u8], count: usize, tables: Tables<'a>) -> Result<Coded<'a>> {
-        let of_group = rest.first() == Some(&OF_GROUP);
-        let (symbols, table) = match (of_group, tables.group, tables.own) {
-            (true, Some(symbols), _) => (Held::Group(symbols), MARK),
-            (true, None, _) => return Err(corrupt("its texts are coded by a table its group does not hold")),
-            (false, _, Some((symbols, table))) => (Held::Given(symbols), table),
-            (false, _, None) => {
-                Symbols::read(rest).map(|(s, table)| (Held::Read(Box::new(s)), table)).ok_or_else(|| corrupt("its table is malformed"))?
-            }
-        };
+    pub(super) fn parse(rest: &'a [u8], count: usize, group: Option<&'a Arc<Symbols>>) -> Result<Coded<'a>> {
+        if rest.first() != Some(&OF_GROUP) {
+            return Err(corrupt("its texts are not coded by its group's table"));
+        }
+        let symbols = group.ok_or_else(|| corrupt("its texts are coded by a table its group does not hold"))?;
         let len = count.checked_add(1).and_then(|n| n.checked_mul(WORD)).ok_or_else(|| corrupt("its count is too large"))?;
-        let offsets = rest.get(table..table.saturating_add(len)).ok_or_else(|| corrupt("it is too short"))?;
-        Ok(Coded { symbols, table, offsets, codes: rest.get(table.saturating_add(len)..).unwrap_or_default() })
+        let offsets = rest.get(MARK..MARK.saturating_add(len)).ok_or_else(|| corrupt("it is too short"))?;
+        Ok(Coded { symbols, offsets, codes: rest.get(MARK.saturating_add(len)..).unwrap_or_default() })
     }
 
-    /// Its own table, and the bytes it takes, to be given when its bytes
-    /// are read again. None of a chunk coded by its group's, which its zone
-    /// gives each time.
-    pub(super) fn table(&self) -> Option<(Box<Symbols>, usize)> {
-        match &self.symbols {
-            Held::Group(_) => None,
-            Held::Read(symbols) => Some((Box::new(**symbols), self.table)),
-            Held::Given(symbols) => Some((Box::new(**symbols), self.table)),
-        }
-    }
-
-    /// Its group's table, if it is coded by it.
-    pub(super) fn shared(&self) -> Option<&'a Arc<Symbols>> {
-        match &self.symbols {
-            Held::Group(symbols) => Some(*symbols),
-            Held::Read(_) | Held::Given(_) => None,
-        }
+    /// Its group's table.
+    pub(super) fn shared(&self) -> &'a Arc<Symbols> {
+        self.symbols
     }
 
     /// Where the codes of value `n` begin and end.
@@ -523,7 +453,7 @@ impl<'a> Coded<'a> {
     /// \[DESIGN\] (RULES.md D1317) A decoder of its table's codes, kept
     /// for the texts a run reads of it.
     pub(super) fn decoder(&self) -> Decoder<'_> {
-        Decoder::of(&self.symbols)
+        Decoder::of(self.symbols)
     }
 
     /// The order of value `n` against `constant`, as
@@ -542,7 +472,7 @@ impl<'a> Coded<'a> {
 
     /// Its table of symbols.
     pub(super) fn symbols(&self) -> &Symbols {
-        &self.symbols
+        self.symbols
     }
 
     /// \[DESIGN\] (RULES.md D1251, D1359) Whether value `n` matches the
@@ -555,8 +485,7 @@ impl<'a> Coded<'a> {
     }
 }
 
-// Unit tests of texts read back from their codes, by a group's table and
-// by a chunk's own, and of malformed tables and codes refused (RULES.md
-// R-TEST-1, R-TEST-2).
+// Unit tests of texts read back from their codes by a group's table, and
+// of malformed tables and codes refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

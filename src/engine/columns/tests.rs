@@ -109,7 +109,7 @@ fn malformed_chunks_are_refused() {
 fn compressed(t: &DataType, values: &[Value]) -> (u8, usize, Vec<String>) {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
     let bytes = fields.alone(t, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let back = (0..chunk.len()).map(|n| chunk.value(n, t).unwrap().to_string()).collect();
     (bytes[0], bytes.len(), back)
 }
@@ -211,7 +211,7 @@ fn chunks_give_their_integers() {
 fn gathered_of(t: &DataType, values: &[Value], asked: texts::Asked<'_>) -> Option<(Vec<String>, Vec<String>, bool)> {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
     let bytes = fields.alone(t, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let places: Vec<usize> = match asked {
         texts::Asked::Run(from, to) => (from..to).collect(),
         texts::Asked::At(places) => places.to_vec(),
@@ -399,10 +399,8 @@ fn texts_back(chunk: &Chunk<'_>) -> Vec<String> {
 /// group's and none of it is in the chunk, and it is known of the fields
 /// only once a chunk is coded by it. The texts read back as written by the
 /// table their zone holds, one at a time and of any range at once. They
-/// are refused with SQLCODE -916 read with no table. The same texts as a chunk held
-/// them before, with its own table of 64 symbols at most, read the same
-/// with a zone's table or none. Bytes of a chunk whose own table is
-/// malformed, or whose codes are, are refused with SQLCODE -916.
+/// are refused with SQLCODE -916 read with no table. So are bytes of a
+/// chunk whose codes are malformed.
 #[test]
 fn texts_are_compressed_by_their_parts() {
     let texts: Vec<Value> = (0..300_u32)
@@ -422,14 +420,6 @@ fn texts_are_compressed_by_their_parts() {
     for range in [(0, 300), (4, 6), (17, 260)] {
         assert_eq!(texts_of(&TEXT, &texts, range).map(|(a, b)| a == b), Some(true), "{range:?}");
     }
-    let before = fields.before(&TEXT, 0, (fields.len(), true)).unwrap();
-    let at = HEADER.saturating_add(nulls_len(300));
-    assert!((1..=64).contains(&before[at]), "a table of its own: {} symbols", before[at]);
-    assert_eq!(texts_back(&Chunk::parse(&before).unwrap()), wanted, "a chunk written before, by its own table");
-    assert_eq!(texts_back(&Chunk::parse_of(&before, &zone).unwrap()), wanted, "and in a group that holds a table");
-    let mut bad_table = before.clone();
-    bad_table[at.saturating_add(1)] = 9;
-    assert_eq!(Chunk::parse(&bad_table).err().map(|e| e.code), Some(Code::Corrupt), "a symbol of 9 bytes");
     let mut bad_codes = bytes.clone();
     let last = bad_codes.len().saturating_sub(1);
     bad_codes[last] = 255;

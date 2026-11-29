@@ -159,43 +159,16 @@ impl Steps {
 /// LIKEs, each kept with the table of symbols it was made of. A group's
 /// chunks of a column are coded by one table, so a LIKE's steps are made
 /// once a group and found again by its chunks' table being the same. The
-/// group's own table is held here, so it is told by where it lies and no
-/// other can take its place while the steps are kept. Of chunks that each
-/// hold a table, the same is one equal to the last read, symbol for
-/// symbol.
+/// group's table is held here, so it is told by where it lies and no
+/// other can take its place while the steps are kept.
 #[derive(Debug, Default)]
 pub(in crate::engine::columns) struct Stepped {
     /// Of each LIKE, by its conjunct's place in the scan's condition,
     /// the table of symbols last read and its steps.
-    held: Vec<(usize, Of, Steps)>,
+    held: Vec<(usize, Arc<Symbols>, Steps)>,
     /// How many tables of steps were made, as a test counts them.
     #[cfg(test)]
     pub(in crate::engine::columns) made: usize,
-}
-
-/// The table of symbols steps were made of, a group's or a copy of one a
-/// chunk holds in itself.
-#[derive(Debug)]
-enum Of {
-    Group(Arc<Symbols>),
-    Own(Box<Symbols>),
-}
-
-impl Of {
-    /// Whether it is the table `texts` are coded by. Of a group's, it must
-    /// be the very one. Of a chunk's own, it must have the same symbols.
-    fn is(&self, texts: &Coded<'_>) -> bool {
-        match (self, texts.shared()) {
-            (Of::Group(held), Some(shared)) => Arc::ptr_eq(held, shared),
-            (Of::Own(held), None) => **held == *texts.symbols(),
-            (Of::Group(_), None) | (Of::Own(_), Some(_)) => false,
-        }
-    }
-
-    /// The table `texts` are coded by, to be held.
-    fn held(texts: &Coded<'_>) -> Of {
-        texts.shared().map_or_else(|| Of::Own(Box::new(*texts.symbols())), |shared| Of::Group(Arc::clone(shared)))
-    }
 }
 
 impl Stepped {
@@ -204,13 +177,13 @@ impl Stepped {
     /// if made of the same table, else made and held in their place.
     pub(in crate::engine::columns) fn of(&mut self, at: usize, texts: &Coded<'_>, machine: &Machine) -> Option<&Steps> {
         let found = self.held.iter().position(|(place, ..)| *place == at);
-        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, of, _)| of.is(texts));
+        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, held, _)| Arc::ptr_eq(held, texts.shared()));
         if !same {
             #[cfg(test)]
             {
                 self.made = self.made.saturating_add(1);
             }
-            let made = (at, Of::held(texts), texts.symbols().steps(machine));
+            let made = (at, Arc::clone(texts.shared()), texts.symbols().steps(machine));
             match found.and_then(|n| self.held.get_mut(n)) {
                 Some(slot) => *slot = made,
                 None => self.held.push(made),

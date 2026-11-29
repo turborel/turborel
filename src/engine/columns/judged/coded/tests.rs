@@ -252,7 +252,7 @@ fn a_like_gives_way_of_padded_strings_and_malformed_codes() {
     let mut bytes = fields.alone(&URL, 0, (fields.len(), true)).unwrap();
     let last = bytes.len() - 1;
     bytes[last] = 255;
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
     let Conjunct::Like { like: within, .. } = like("%mail3%", false) else { panic!("not a LIKE") };
     let (mut stepped, mut out) = (Stepped::default(), vec![5]);
@@ -449,7 +449,7 @@ fn customer(n: u32) -> Value {
 fn a_coded_text_is_skipped_by_the_kernels_given() {
     let fields = Fields::of(&URL, (0..300).map(customer)).unwrap();
     let bytes = fields.alone(&URL, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
     for not in [false, true] {
         let Conjunct::Like { like: within, .. } = like("%mail3%", not) else { panic!("not a LIKE") };
@@ -477,19 +477,14 @@ fn said(conjuncts: &[Conjunct], group: &Group, pages: &Pages<'_, Plain>) -> Vec<
 /// (RULES.md D1342, D1251, D360, D1183). A LIKE, a NOT LIKE and
 /// comparisons, padded and by octets, are judged in place of a group
 /// whose chunks are coded by its table of up to 255 symbols. They keep
-/// the rows the predicate is true of and decode no column. Of the same
-/// group with every other chunk written again in the older form, each
-/// holding a table of 64 symbols, they keep the same rows, each chunk
-/// judged by the table it is coded by. Of the group with every chunk so,
-/// the same holds again, a LIKE's steps then made once, because its
-/// chunks' own tables are of the same symbols.
+/// the rows the predicate is true of and decode no column. A LIKE's
+/// steps are made once.
 #[test]
-fn likes_and_compares_are_judged_of_chunks_written_before_and_after() {
+fn likes_and_compares_are_judged_of_chunks_coded_by_their_groups_table() {
     let (pool, file) = file();
     let pages = pages(&pool, file, true);
     let (group, rows) = group(&pages, &TYPES, url);
     assert!(group.zones(1).unwrap().unwrap().len() > 8, "many chunks");
-    let texts: Vec<Value> = rows.iter().map(|r| r[1].clone()).collect();
     let against = |op: CompOp, text: &str| {
         Conjunct::Condition(Condition { columns: vec![1], probe: Probe::Compare { op, value: Value::Char(text.into()) } })
     };
@@ -506,13 +501,5 @@ fn likes_and_compares_are_judged_of_chunks_written_before_and_after() {
         kept_as_wanted(kept, &wanted, false, &format!("{conjunct:?}"));
         assert!(wanted.iter().any(|run| !run.is_empty()), "{conjunct:?} keeps a row");
         assert_eq!((*decoded, *made <= 1), (0, true), "{conjunct:?}: nothing decoded, steps made once at most");
-    }
-    group.write_before(&pages, (1, &URL), &texts, |n| n % 2 == 1).unwrap();
-    for ((kept, decoded, _), (wanted, ..)) in said(&conjuncts, &group, &pages).iter().zip(&new) {
-        assert_eq!((kept, *decoded), (wanted, 0), "every other chunk by a table of its own");
-    }
-    group.write_before(&pages, (1, &URL), &texts, |_| true).unwrap();
-    for ((kept, decoded, made), (wanted, _, steps)) in said(&conjuncts, &group, &pages).iter().zip(&new) {
-        assert_eq!((kept, *decoded, made), (wanted, 0, steps), "every chunk by a table of its own");
     }
 }

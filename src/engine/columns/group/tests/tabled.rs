@@ -1,6 +1,5 @@
 //! Unit tests of the tables of symbols a group holds, one a column, in
-//! its header (RULES.md D1342), and of groups whose chunks hold their
-//! own, in the form used before D1342.
+//! its header (RULES.md D1342).
 
 use std::mem::size_of;
 
@@ -170,43 +169,21 @@ fn a_group_with_no_coded_chunk_holds_no_table_and_the_hybrid_layout_holds_them_t
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1342, groups in the form used before it. A
-/// group that mixes chunks coded by its table with chunks that each hold
-/// a table of at most 64 symbols reads every row as written, a chunk
-/// alone and as a scan's runs. So does a group whose header names a table
-/// that none of its chunks is coded by. So does a group whose every chunk
-/// holds its own table and whose header holds none, its layout byte
-/// without `TABLED`. A chunk coded by its group's table whose group holds
-/// none is refused with SQLCODE -916 however it is read, and never
-/// decoded by another table.
+/// Verifies: [DESIGN] RULES.md D1342, a group whose header holds no
+/// table of a column its chunks are coded by. Each chunk of the column is
+/// refused with SQLCODE -916 however it is read, a chunk alone and as a
+/// scan's runs, and never decoded by another table. The group's other
+/// columns read as written.
 #[test]
-fn chunks_written_before_read_by_their_own_tables_beside_the_groups() {
+fn chunks_coded_by_a_table_their_group_does_not_hold_are_refused() {
     let (pool, file) = file();
     let pages = pages_of(&pool, file, false);
     let (group, all) = lines(&pages);
-    let urls: Vec<Value> = all.iter().map(|r| r[1].clone()).collect();
-    let (rows_written, urls_written) = (shown(&all), shown(&urls));
     let orphan = reread(&untabled(&group), &pages, None).unwrap();
     assert!(orphan.table(1).is_none());
     let refused = [read_rows(&orphan, &pages).err(), addresses(&orphan, &pages).err(), orphan.value(&pages, (1, &URL), 9).err()];
     assert!(refused.iter().all(|e| e.as_ref().is_some_and(|e| e.code == Code::Corrupt)), "{refused:?}");
     assert_eq!(orphan.value(&pages, (2, &TEXT), 9).unwrap().to_string(), all[9][2].to_string(), "its other columns read");
-    group.write_before(&pages, (1, &URL), &urls, |n| n % 2 == 1).unwrap();
-    let mixed = read(&pages, group.header[0], &KINDS, None).unwrap();
-    let begun = kinds(&mixed, &pages, 1);
-    assert!(begun.iter().step_by(2).all(|&kind| kind == (FSST, 0)), "by the group's table");
-    assert!(begun.iter().skip(1).step_by(2).all(|&(kind, own)| kind == FSST && (1..=64).contains(&own)), "by their own: {begun:?}");
-    assert_eq!((read_rows(&mixed, &pages).unwrap(), addresses(&mixed, &pages).unwrap()), (rows_written.clone(), urls_written.clone()));
-    assert_eq!(mixed.value(&pages, (1, &URL), ROWS - 1).unwrap().to_string(), all[all.len() - 1][1].to_string());
-    group.write_before(&pages, (1, &URL), &urls, |_| true).unwrap();
-    let unused = read(&pages, group.header[0], &KINDS, None).unwrap();
-    assert!(unused.table(1).is_some() && kinds(&unused, &pages, 1).iter().all(|&(_, own)| own != 0), "a table no chunk is coded by");
-    assert_eq!((read_rows(&unused, &pages).unwrap(), addresses(&unused, &pages).unwrap()), (rows_written.clone(), urls_written.clone()));
-    let before = untabled(&group);
-    assert_eq!(header::encode(&before, &KINDS).unwrap()[LAYOUT] & TABLED, 0, "the layout of a header written before");
-    let old = reread(&before, &pages, None).unwrap();
-    assert!(old.table(1).is_none());
-    assert_eq!((read_rows(&old, &pages).unwrap(), addresses(&old, &pages).unwrap()), (rows_written, urls_written));
 }
 
 /// Verifies: [DESIGN] RULES.md D1342, R-ERR-2, a header's tables of

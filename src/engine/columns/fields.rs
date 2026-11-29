@@ -295,30 +295,57 @@ impl<'r> Fields<'r> {
 
 #[cfg(test)]
 impl Fields<'_> {
-    /// As `chunk`, of a chunk a test reads standing alone, in no group. Of
-    /// texts coded by the table, the table is written in the chunk before
-    /// its codes, so it is read with no group's table given (RULES.md
+    /// As `chunk`, of a chunk a test reads standing alone, in no group,
+    /// with the table of symbols its texts are coded by, if any (RULES.md
     /// D1342).
-    pub(super) fn alone(&self, t: &DataType, from: usize, (count, compress): (usize, bool)) -> Result<Vec<u8>> {
-        self.own(t, (from, count), (compress, usize::MAX))
+    pub(super) fn alone(&self, t: &DataType, from: usize, (count, compress): (usize, bool)) -> Result<Alone> {
+        self.symbols_cut(t, (from, count), (compress, usize::MAX))
     }
 
-    /// As `alone`, the table cut to the symbols a chunk's own held at
-    /// most, so the chunk is one written before RULES.md D1342.
-    pub(super) fn before(&self, t: &DataType, from: usize, (count, compress): (usize, bool)) -> Result<Vec<u8>> {
-        self.own(t, (from, count), (compress, fsst::MOST_OWN))
-    }
-
-    /// As `chunk`, of texts coded by the table its first `most` symbols
-    /// written in the chunk, and the texts coded by those.
-    fn own(&self, t: &DataType, (from, count): (usize, usize), (compress, most): (bool, usize)) -> Result<Vec<u8>> {
+    /// As `alone`, of texts coded by the table cut to its first `most`
+    /// symbols.
+    pub(super) fn symbols_cut(&self, t: &DataType, (from, count): (usize, usize), (compress, most): (bool, usize)) -> Result<Alone> {
         let made = self.chunk(t, from, (count, compress))?;
+        let Some(table) = self.table(t, compress).map(|table| table.cut(most)) else { return Ok(Alone { bytes: made, table: None }) };
+        let symbols = fsst::Symbols::of(&table).map(Arc::new);
         if made.first() != Some(&FSST) {
-            return Ok(made);
+            return Ok(Alone { bytes: made, table: symbols });
         }
-        let table = self.table(t, compress).ok_or_else(|| corrupt("texts have no table"))?.cut(most);
-        let mut out = made[..HEADER.saturating_add(nulls_len(count))].to_vec();
-        fsst::encode_own(self.cells(from, count), &table, &mut out)?;
-        Ok(out)
+        let mut bytes = made[..HEADER.saturating_add(nulls_len(count))].to_vec();
+        fsst::encode(self.cells(from, count), &table, &mut bytes)?;
+        Ok(Alone { bytes, table: symbols })
+    }
+}
+
+/// A chunk a test reads standing alone, in no group, and the table of
+/// symbols its texts are coded by, if any. It derefs to its bytes.
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(super) struct Alone {
+    pub(super) bytes: Vec<u8>,
+    pub(super) table: Option<Arc<fsst::Symbols>>,
+}
+
+#[cfg(test)]
+impl Alone {
+    /// The chunk it holds, read by its table.
+    pub(super) fn chunk(&self) -> Result<super::Chunk<'_>> {
+        super::Chunk::parse_with(&self.bytes, self.table.as_ref())
+    }
+}
+
+#[cfg(test)]
+impl std::ops::Deref for Alone {
+    type Target = Vec<u8>;
+
+    fn deref(&self) -> &Vec<u8> {
+        &self.bytes
+    }
+}
+
+#[cfg(test)]
+impl std::ops::DerefMut for Alone {
+    fn deref_mut(&mut self) -> &mut Vec<u8> {
+        &mut self.bytes
     }
 }

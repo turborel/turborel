@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::super::{MOST_OWN, MOST_SYMBOLS, Table, Tables};
+use super::super::{MOST_OWN, MOST_SYMBOLS, Table};
 use super::*;
 use crate::value::LikePattern;
 use crate::value::like::fixtures::{PATTERNS, strings};
@@ -238,23 +238,9 @@ fn malformed_codes_match_as_none() {
     assert_eq!(fewer.matches(&[64]), None, "and none past it");
 }
 
-/// The bytes of a chunk of no value that holds `table` in itself.
-fn holding(table: &Table) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    table.write(&mut bytes);
-    bytes.extend_from_slice(&[0; 4]);
-    bytes
-}
-
-/// The texts of the chunk `bytes` hold, of no value, read by its own
-/// table.
-fn own(bytes: &[u8]) -> Coded<'_> {
-    Coded::parse(bytes, 0, Tables::default()).unwrap()
-}
-
 /// The texts of the chunk `marked` holds, of no value, read by `group`.
 fn shared<'a>(marked: &'a [u8], group: &'a Arc<Symbols>) -> Coded<'a> {
-    Coded::parse(marked, 0, Tables { group: Some(group), own: None }).unwrap()
+    Coded::parse(marked, 0, Some(group)).unwrap()
 }
 
 /// Verifies: [DESIGN] RULES.md D1251. A scan's steps are made once a LIKE
@@ -264,8 +250,8 @@ fn shared<'a>(marked: &'a [u8], group: &'a Arc<Symbols>) -> Coded<'a> {
 #[test]
 fn steps_are_made_once_a_pattern_and_a_table() {
     let (one, other) = (Table::of(vec![b"ab".to_vec(), b"c".to_vec()]), Table::of(vec![b"c".to_vec(), b"ab".to_vec()]));
-    let (one_held, other_held) = (holding(&one), holding(&other));
-    let (first, second) = (own(&one_held), own(&other_held));
+    let (one, other, marked) = (Arc::new(read(&one)), Arc::new(read(&other)), [0_u8; 5]);
+    let (first, second) = (shared(&marked, &one), shared(&marked, &other));
     let machine = LikePattern::new("%ab%", None).unwrap().machine().unwrap();
     let ends = LikePattern::new("%c", None).unwrap().machine().unwrap();
     let mut stepped = Stepped::default();
@@ -286,34 +272,25 @@ fn steps_are_made_once_a_pattern_and_a_table() {
 /// coded by their group's table are found again by the table being the
 /// very one, each chunk of the group giving it. They are made again of
 /// the next group's table, by which its codes match as that table codes.
-/// They are made of a chunk that holds a table in itself, found again by
-/// its symbols, and made again of the group's after that. A chunk coded
-/// by its group's table read with none is refused.
+/// A table of the same symbols that is not the very one makes them again.
+/// A chunk coded by its group's table read with none is refused.
 ///
-/// The decision `Of::is` is shown so. A group's table held and the same
-/// given is found. A group's held and another group's given is made. A
-/// group's held and a chunk's own given is made. A chunk's own held and a
-/// group's given is made.
+/// The decision in `Stepped::of` is shown so. A group's table held and
+/// the same given is found. A group's held and another given is made.
 #[test]
 fn steps_of_a_groups_table_are_found_by_the_table_itself() {
     let (table, other) = (Table::of(vec![b"ab".to_vec(), b"c".to_vec()]), Table::of(vec![b"c".to_vec(), b"ab".to_vec()]));
-    let (one, next) = (Arc::new(read(&table)), Arc::new(read(&other)));
-    let (marked, held) = ([0_u8; 5], holding(&table));
+    let (one, next, alike) = (Arc::new(read(&table)), Arc::new(read(&other)), Arc::new(read(&table)));
+    let marked = [0_u8; 5];
     let machine = LikePattern::new("%ab%", None).unwrap().machine().unwrap();
     let mut stepped = Stepped::default();
     for _ in 0_u8..3_u8 {
         assert_eq!(stepped.of(4, &shared(&marked, &one), &machine).unwrap().matches(&[1, 0]), Some(true));
     }
     assert_eq!(stepped.made, 1, "found again by each chunk of the group");
+    assert_eq!(stepped.of(4, &shared(&marked, &alike), &machine).unwrap().matches(&[0]), Some(true));
+    assert_eq!(stepped.made, 2, "made again of a table of the same symbols, not the very one");
     assert_eq!(stepped.of(4, &shared(&marked, &next), &machine).unwrap().matches(&[0]), Some(false), "code 0 is `c` by the next");
-    assert_eq!(stepped.made, 2, "made again of the next group's table");
-    let alone = shared(&held, &next);
-    assert!(alone.shared().is_none(), "a chunk that holds a table is read by its own");
-    assert_eq!(stepped.of(4, &alone, &machine).unwrap().matches(&[0]), Some(true));
-    assert_eq!(stepped.made, 3, "made of a chunk's own table");
-    assert_eq!(stepped.of(4, &own(&held), &machine).unwrap().matches(&[0]), Some(true));
-    assert_eq!(stepped.made, 3, "found again by its symbols");
-    assert_eq!(stepped.of(4, &shared(&marked, &next), &machine).unwrap().matches(&[1]), Some(true));
-    assert_eq!(stepped.made, 4, "made again of the group's");
-    assert!(Coded::parse(&marked, 0, Tables::default()).is_err(), "no table to read it by");
+    assert_eq!(stepped.made, 3, "made again of the next group's table");
+    assert!(Coded::parse(&marked, 0, None).is_err(), "no table to read it by");
 }

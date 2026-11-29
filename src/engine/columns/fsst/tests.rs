@@ -30,7 +30,7 @@ fn round_trip(table: &Table, text: &[u8]) -> Vec<u8> {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D1342, FSST. A table chosen of texts
-/// alike in their parts holds more symbols than a chunk's own held, and at
+/// alike in their parts holds more symbols than a chunk is priced by, and at
 /// most 255, of at most 8 bytes. It codes them in a quarter of their bytes
 /// or less, and in fewer than its first 64 symbols do. Each text reads
 /// back as written, by the table and by its first 64 symbols. So do texts
@@ -128,47 +128,33 @@ fn malformed_tables_and_codes_are_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1342, a chunk's texts read by its group's
-/// table or its own. Texts coded by the group's table begin with the byte
-/// that says so and hold none of the table. They are read by the table
-/// given as the group's, each text and a null's none. The same texts
-/// written with a table of 64 symbols in the chunk read the same by that
-/// table, whether or not a group's is given. They read the same by their
-/// own table given again as read before, and they take more bytes. A
-/// chunk coded by its group's table with none given, or with only another
-/// chunk's own, is refused with SQLCODE -916, never read by a table of no
-/// symbols.
+/// table alone. Texts coded by the group's table begin with the byte that
+/// says so and hold none of the table. They are read by the table given
+/// as the group's, each text and a null's none. A chunk with no table
+/// given is refused with SQLCODE -916, never read by a table of no
+/// symbols. So is a chunk whose first byte does not say it is coded by
+/// its group's table, though a table is given.
 ///
-/// The decision `(of_group, group, own)` in `Coded::parse` is shown so.
-/// The mark and a group's table read by it. The mark and none is refused.
-/// No mark and an own table given read by it. No mark and none given read
-/// by its own.
+/// The decisions in `Coded::parse` are shown so. The mark and a table
+/// read by it. The mark and none is refused. No mark and a table is
+/// refused.
 #[test]
-fn a_chunk_is_read_by_its_groups_table_or_its_own() {
+fn a_chunk_is_read_by_its_groups_table_alone() {
     let all = texts(600);
     let fields: Vec<Option<Vec<u8>>> = all.iter().enumerate().map(|(n, t)| (n % 9 != 4).then(|| t.clone().into_bytes())).collect();
     let records = records_of(&fields);
     let table = Table::chosen(&all.iter().map(String::as_bytes).collect::<Vec<_>>());
-    assert!(table.symbols.len() > MOST_OWN, "more symbols than a chunk held: {}", table.symbols.len());
     let group = Arc::new(Symbols::of(&table).unwrap());
-    let (mut marked, mut before) = (Vec::new(), Vec::new());
+    let mut marked = Vec::new();
     encode(Cells::whole(&records), &table, &mut marked).unwrap();
-    encode_own(Cells::whole(&records), &table.cut(MOST_OWN), &mut before).unwrap();
-    assert_eq!((marked[0], usize::from(before[0])), (OF_GROUP, MOST_OWN));
-    assert!(marked.len() < before.len(), "{} by the group's table, {} with its own", marked.len(), before.len());
-    let given = Tables { group: Some(&group), own: None };
-    let (new, old) = (Coded::parse(&marked, 600, given).unwrap(), Coded::parse(&before, 600, given).unwrap());
-    assert!(new.shared().is_some_and(|shared| Arc::ptr_eq(shared, &group)) && new.table().is_none(), "the group's, none of its own");
-    assert!(old.shared().is_none(), "its own, though the group holds one");
-    let (own, taken) = old.table().unwrap();
-    assert_eq!(taken, table.cut(MOST_OWN).bytes());
-    let again = Coded::parse(&before, 600, Tables { group: None, own: Some((&own, taken)) }).unwrap();
-    let alone = Coded::parse(&before, 600, Tables::default()).unwrap();
+    assert_eq!(marked[0], OF_GROUP);
+    let coded = Coded::parse(&marked, 600, Some(&group)).unwrap();
+    assert!(Arc::ptr_eq(coded.shared(), &group), "the group's");
     for (n, field) in fields.iter().enumerate() {
-        let want = field.clone().unwrap_or_default();
-        let read = [new.text(n), old.text(n), again.text(n), alone.text(n)];
-        assert!(read.iter().all(|text| text.as_deref() == Some(want.as_slice())), "text {n}");
+        assert_eq!(coded.text(n), Some(field.clone().unwrap_or_default()), "text {n}");
     }
-    for tables in [Tables::default(), Tables { group: None, own: Some((&own, taken)) }] {
-        assert_eq!(Coded::parse(&marked, 600, tables).err().map(|e| e.code), Some(Code::Corrupt), "no group's table to read it by");
-    }
+    assert_eq!(Coded::parse(&marked, 600, None).err().map(|e| e.code), Some(Code::Corrupt), "no group's table to read it by");
+    let mut unmarked = marked.clone();
+    unmarked[0] = 3;
+    assert_eq!(Coded::parse(&unmarked, 600, Some(&group)).err().map(|e| e.code), Some(Code::Corrupt), "not marked as the group's");
 }

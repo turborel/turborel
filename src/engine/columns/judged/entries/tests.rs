@@ -24,7 +24,7 @@ fn text(n: u32) -> Value {
 /// The bytes of a chunk of `ROWS` rows of `text`.
 fn written() -> Vec<u8> {
     let fields = Fields::of(&TEXT, (0..ROWS).map(text)).unwrap();
-    fields.alone(&TEXT, 0, (fields.len(), true)).unwrap()
+    fields.alone(&TEXT, 0, (fields.len(), true)).unwrap().bytes
 }
 
 /// `LIKE pattern`, or NOT LIKE if `not`.
@@ -91,7 +91,7 @@ fn a_dictionary_of_more_entries_than_rows_asked_is_not_judged_by_them() {
     assert_eq!(liked(&chunk, (&like, &Portable), (0, 0), &as_many, &mut out), Some(()), "as many rows as entries");
     let addresses = Fields::of(&TEXT, (0..300_u32).map(|k| Value::Char(format!("customer{k}@mail{}.example.com", k % 7).into()))).unwrap();
     let coded = addresses.alone(&TEXT, 0, (addresses.len(), true)).unwrap();
-    let not_one = Chunk::parse(&coded).unwrap();
+    let not_one = coded.chunk().unwrap();
     assert!(!matches!(not_one.body, Body::Dictionary { .. }));
     assert_eq!(liked(&not_one, (&like, &Portable), (0, 0), &as_many, &mut out), None, "not a dictionary");
     // The end of the first entry is set past every other. It is the word

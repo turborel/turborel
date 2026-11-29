@@ -1,8 +1,10 @@
 //! Unit tests of a run's texts gathered of its chunks (`texts.rs`).
 
+use std::borrow::Borrow;
 use std::collections::BTreeSet;
 
 use super::super::encoded::{CONSTANT, DICTIONARY, FIXED, FSST, VARYING};
+use super::super::fields::Alone;
 use super::super::tests::records_of;
 use super::super::{Fields, HEADER, padding};
 use super::*;
@@ -15,7 +17,7 @@ const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spe
 
 /// The chunk of all of `values` of `t`, compressed or not, which is of
 /// the encoding `kind`.
-fn chunk_of(t: &DataType, values: &[Value], (compress, kind): (bool, u8)) -> Vec<u8> {
+fn chunk_of(t: &DataType, values: &[Value], (compress, kind): (bool, u8)) -> Alone {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
     let bytes = fields.alone(t, 0, (fields.len(), compress)).unwrap();
     assert_eq!(bytes[0], kind, "the encoding chosen");
@@ -24,12 +26,12 @@ fn chunk_of(t: &DataType, values: &[Value], (compress, kind): (bool, u8)) -> Vec
 
 /// A VARCHAR dictionary chunk of 40 values of the three `entries`, whatever
 /// octets they are.
-fn dictionary_of(entries: [&[u8]; 3]) -> Vec<u8> {
+fn dictionary_of(entries: [&[u8]; 3]) -> Alone {
     let written: Vec<Option<Vec<u8>>> = (0..40).map(|n| Some(entries[n % 3].to_vec())).collect();
     let fields = Fields::from_records(&TEXT, std::borrow::Cow::Owned(records_of(&written)));
     let bytes = fields.chunk(&TEXT, 0, (40, true)).unwrap();
     assert_eq!(bytes[0], DICTIONARY);
-    bytes
+    Alone { bytes, table: None }
 }
 
 /// `n` texts, every eleventh null, the rest `text` of their number.
@@ -56,7 +58,7 @@ fn alike(n: u32) -> Vec<Value> {
 }
 
 /// A chunk's bytes and the rows asked of it.
-type Part<'a> = (&'a [u8], Asked<'a>);
+type Part<'a> = (&'a Alone, Asked<'a>);
 
 /// What `texts` read as, each row's text or NULL.
 fn shown(texts: &Texts) -> Vec<String> {
@@ -64,8 +66,8 @@ fn shown(texts: &Texts) -> Vec<String> {
 }
 
 /// The values of the chunk `bytes` of `t` at `asked`, each read alone.
-fn read(t: &DataType, bytes: &[u8], asked: Asked<'_>) -> Vec<String> {
-    let chunk = Chunk::parse(bytes).unwrap();
+fn read(t: &DataType, bytes: &Alone, asked: Asked<'_>) -> Vec<String> {
+    let chunk = bytes.chunk().unwrap();
     let mut out = Vec::new();
     asked
         .each(|n| {
@@ -78,10 +80,10 @@ fn read(t: &DataType, bytes: &[u8], asked: Asked<'_>) -> Vec<String> {
 
 /// The texts of `t` gathered of each of `parts`, a chunk's bytes and the
 /// rows asked of it, one after another as a run's.
-fn gathered<B: AsRef<[u8]>>(t: &DataType, parts: &[(B, Asked<'_>)]) -> Option<Texts> {
+fn gathered<B: Borrow<Alone>>(t: &DataType, parts: &[(B, Asked<'_>)]) -> Option<Texts> {
     let mut into = Gathered::with_room(parts.iter().map(|(_, asked)| asked.count()).sum(), 0);
     for (bytes, asked) in parts {
-        Chunk::parse(bytes.as_ref()).unwrap().gather(*asked, padding(t)?, &mut into)?;
+        bytes.borrow().chunk().unwrap().gather(*asked, padding(t)?, &mut into)?;
     }
     into.finish(&Portable)
 }
@@ -132,7 +134,7 @@ fn every_encoding_gives_its_rows_texts() {
     assert!(Chunk::parse(&fixed).unwrap().gather(Asked::Run(0, 10), None, &mut Gathered::default()).is_none(), "integers");
     assert!(gathered(&TEXT, &[(&symbols, Asked::Run(0, 301))]).is_none(), "a run past the end");
     assert!(gathered(&TEXT, &[(&symbols, Asked::At(&[0, 300]))]).is_none(), "a position past the end");
-    assert!(Chunk::parse(&symbols).unwrap().gather(Asked::Run(0, 3), Some(40), &mut Gathered::default()).is_none(), "symbols padded");
+    assert!(symbols.chunk().unwrap().gather(Asked::Run(0, 3), Some(40), &mut Gathered::default()).is_none(), "symbols padded");
 }
 
 /// Verifies: [DESIGN] RULES.md D1316, a dictionary's entries. A chunk
@@ -158,8 +160,7 @@ fn a_dictionary_gives_its_entries_whole_or_those_its_rows_read() {
             assert_eq!(entries(&made), Some(distinct(&rows)), "{asked:?}: an entry of each text the rows read, once");
         }
         let other = chunk_of(&t, &values(300, |k| format!("other {}", k % 37)), (true, DICTIONARY));
-        let parts =
-            [(bytes.as_slice(), Asked::Run(20, 50)), (other.as_slice(), Asked::Run(20, 50)), (bytes.as_slice(), Asked::Run(20, 50))];
+        let parts = [(&bytes, Asked::Run(20, 50)), (&other, Asked::Run(20, 50)), (&bytes, Asked::Run(20, 50))];
         let made = gathered(&t, &parts).unwrap();
         let rows: Vec<String> = parts.iter().flat_map(|(chunk, asked)| read(&t, chunk, *asked)).collect();
         assert_eq!(shown(&made), rows, "three chunks by the entries their rows read");
@@ -182,7 +183,7 @@ fn a_run_across_encodings_has_codes_once_a_chunk_shares_entries() {
     let same = values(60, |_| "one value".to_owned());
     let (varying, symbols) = (chunk_of(&TEXT, &apart(60), (false, VARYING)), chunk_of(&TEXT, &alike(300), (true, FSST)));
     let (dictionary, constant) = (chunk_of(&TEXT, &few(300), (true, DICTIONARY)), chunk_of(&TEXT, &same, (true, CONSTANT)));
-    let (v, s, d, c) = (varying.as_slice(), symbols.as_slice(), dictionary.as_slice(), constant.as_slice());
+    let (v, s, d, c) = (&varying, &symbols, &dictionary, &constant);
     let part = |bytes, asked| (bytes, asked);
     let runs: [(Vec<Part<'_>>, bool); 6] = [
         (vec![part(v, Asked::Run(0, 60)), part(s, Asked::Run(10, 90)), part(v, Asked::At(&[2, 4, 30]))], false),
