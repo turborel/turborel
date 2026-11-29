@@ -495,26 +495,39 @@ impl GroupTable {
 }
 
 impl GroupTable {
-    /// \[DESIGN\] (RULES.md D1135) Its groups, finished, of which its
-    /// one set function's value `op` the constant `bound` is true, each
-    /// with its first row's number: the set function's value of each
-    /// group finished and compared alone, and the group's row made only of
-    /// those kept. Of one set function, every group's value is finished,
-    /// as `finished_if` finishes it, so it raises what it raises.
+    /// \[DESIGN\] (RULES.md D1135, D1440) Its groups, finished, of which
+    /// the value of its `f`th set function `op` the constant `bound` is
+    /// true, each with its first row's number: that value of each group
+    /// finished and compared alone, and the group's row made only of those
+    /// kept. Every other set function's value of every group is finished
+    /// for the error it may raise (`checked_but`), as `finished_if`
+    /// finishes it, so the statement raises what it raises; a group's
+    /// grouping values are made only of a group kept.
     ///
     /// # Errors
     ///
     /// As finishing a set function's value fails.
-    pub(in crate::exec) fn finished_above(&self, (op, bound): (crate::value::CompOp, &crate::value::Value)) -> Result<Vec<(u64, Row)>> {
-        let [states] = self.states.as_slice() else { return Err(super::broken("a condition of one set function's value of more")) };
+    pub(in crate::exec) fn finished_above(
+        &self,
+        (f, op, bound): (usize, crate::value::CompOp, &crate::value::Value),
+    ) -> Result<Vec<(u64, Row)>> {
+        let Some(judged) = self.states.get(f) else { return Err(super::broken("a condition of a set function the table has not")) };
+        self.checked_but(&[f])?;
         let mut groups = Vec::new();
         for g in 0..self.len() {
-            let value = states.finish(g)?;
-            if super::eval::compared_read(&value, op, bound)? != crate::logical::Truth::True {
+            let own = judged.finish(g)?;
+            if super::eval::compared_read(&own, op, bound)? != crate::logical::Truth::True {
                 continue;
             }
             let mut row = self.keys.values(g);
-            row.push(value);
+            row.reserve(self.states.len());
+            let mut own = Some(own);
+            for (n, states) in self.states.iter().enumerate() {
+                row.push(match own.take_if(|_| n == f) {
+                    Some(judged_value) => judged_value,
+                    None => states.finish(g)?,
+                });
+            }
             groups.push((self.first(g), row));
         }
         Ok(groups)

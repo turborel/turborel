@@ -32,7 +32,7 @@ const TOP_BOUND: &str = "exec::parallel::grouped::waves::tests::lying::the_parti
 const COUNT_BOUND: &str = "exec::parallel::grouped::top::tests::a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls";
 
 /// Mechanisms whose removal must fail the requirements of grouped parts.
-pub const GROUPED_PARTS: [Mutation; 50] = [
+pub const GROUPED_PARTS: [Mutation; 51] = [
     Mutation {
         name: "having-part-keeps-unknown",
         package: Package::Core,
@@ -168,8 +168,8 @@ pub const GROUPED_PARTS: [Mutation; 50] = [
         package: Package::Core,
         breaks: "a HAVING condition of a constant compared with the set function is judged the other way round (RULES.md D1135)",
         file: "src/exec/parallel/grouped.rs",
-        original: "return one.then_some((op.flip(), v));",
-        replacement: "return one.then_some((*op, v));",
+        original: "return Some((f, op.flip(), v));",
+        replacement: "return Some((f, *op, v));",
         integration: &["grouped_parts::a_having_condition_is_judged_by_its_part"],
         unit: &[],
     },
@@ -178,8 +178,18 @@ pub const GROUPED_PARTS: [Mutation; 50] = [
         package: Package::Core,
         breaks: "a HAVING condition of one set function and a constant is judged of each group's row, made for it (RULES.md D1135)",
         file: "src/exec/parallel/grouped.rs",
-        original: "return one.then_some((*op, v));",
+        original: "return Some((f, *op, v));",
         replacement: "return None;",
+        integration: &[],
+        unit: &["exec::parallel::grouped::tests::a_having_of_one_set_function_and_a_constant_is_judged_of_its_value"],
+    },
+    Mutation {
+        name: "having-bound-of-one-alone",
+        package: Package::Core,
+        breaks: "a HAVING condition of one set function and a constant is judged of its value only where the grouping has no other (RULES.md D1440)",
+        file: "src/exec/parallel/grouped.rs",
+        original: "c.checked_sub(at).filter(|f| *f < self.spec.aggs.len() && grouped)",
+        replacement: "c.checked_sub(at).filter(|f| *f == 0 && self.spec.aggs.len() == 1 && grouped)",
         integration: &[],
         unit: &["exec::parallel::grouped::tests::a_having_of_one_set_function_and_a_constant_is_judged_of_its_value"],
     },
