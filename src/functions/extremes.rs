@@ -199,6 +199,13 @@ impl AggregateFunction for CollatedExtreme {
     }
 }
 
+/// The refusal of a vector of numbers given MAX or MIN by a collation,
+/// which only a character string has.
+fn numbers(max: bool) -> SqlError {
+    let name = if max { kw::MAX } else { kw::MIN };
+    SqlError::new(Code::Api, format!("[DESIGN] {name} by a collation was given a vector of numbers, not of character strings"))
+}
+
 /// The best value so far, with its sort key.
 struct CollatedAcc {
     best: Option<(Value, Value)>,
@@ -250,11 +257,14 @@ impl Accumulator for CollatedAcc {
         }
         Ok(())
     }
+    /// Refused. The binder makes it only of a character string (its
+    /// `collated_call`), so a vector of numbers is a fault of binding.
     fn update_ints(&mut self, _: &Ints, _: Option<&[u32]>, _: &dyn crate::kernels::Kernels) -> Result<()> {
-        Ok(())
+        Err(numbers(self.max))
     }
+    /// Refused, as `update_ints` is.
     fn update_floats(&mut self, _: &Floats, _: Option<&[u32]>) -> Result<()> {
-        Ok(())
+        Err(numbers(self.max))
     }
     /// Its state is written, as `ExtremeAcc`'s.
     fn write_state(&self, out: &mut Vec<u8>) -> bool {

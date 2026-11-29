@@ -21,8 +21,10 @@ fn insensitive(max: bool) -> CollatedExtreme {
 /// order by the collation. Of 'b', 'C' and 'a' case-insensitive MAX is
 /// 'C' and MIN 'a'. One accumulator merging the state of another fed the
 /// rest gives the same, wherever the values are split. Nulls and the rows
-/// not asked of a vector are passed over. A vector of integers or doubles
-/// adds nothing. A state not one written is refused as corrupt.
+/// not asked of a vector are passed over. A vector of integers or doubles,
+/// which binding never gives it, is refused with SQLCODE -910 and leaves
+/// the best as it was. A state not one written is refused as corrupt.
+/// Regression test (R-TEST-7) of such a vector taken in silently.
 #[test]
 fn collated_extremes_merge_and_take_vectors() {
     let values = [text("b"), Value::Null, text("C"), text("a")];
@@ -41,8 +43,9 @@ fn collated_extremes_merge_and_take_vectors() {
         }
         let mut some = f.accumulator(t.clone());
         some.update_many(&values, Some(&[0, 1])).unwrap();
-        some.update_ints(&Ints::new(vec![9], 0, None), None, &crate::kernels::Portable).unwrap();
-        some.update_floats(&Floats::new(vec![9.0_f64], None), None).unwrap();
+        let ints = some.update_ints(&Ints::new(vec![9], 0, None), None, &crate::kernels::Portable).unwrap_err();
+        let floats = some.update_floats(&Floats::new(vec![9.0_f64], None), None).unwrap_err();
+        assert!(ints.code == Code::Api && floats.code == Code::Api, "{ints} {floats}");
         assert_eq!(some.finish().unwrap().to_string(), "b");
         assert_eq!(some.merge(&[0xff_u8]).unwrap_err().code, Code::Corrupt);
     }
