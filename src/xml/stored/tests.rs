@@ -91,7 +91,8 @@ fn nodes_below_a_root_are_stored_as_copies() {
 /// version 1 are corruption, SQLCODE -916. That is so of another version,
 /// a field past the end, an unknown tag, a name or annotation not
 /// numbered, an unknown typing, events that make no tree, or bytes after
-/// the last item.
+/// the last item. A name not numbered is named by the number stored, a
+/// regression test for an atomic type's name, named one less.
 #[test]
 fn corrupt_bytes_are_refused() {
     let good = encode(&Sequence::document(parse("<a>t</a>", Syntax::Document, Whitespace::Preserve).unwrap()));
@@ -106,6 +107,8 @@ fn corrupt_bytes_are_refused() {
     assert!(corrupt(&[&typed[..], &[ELEMENT, 0, 0, 0, 0, 1, 0, 0, 0]].concat()).contains("the annotation 1 is not numbered"));
     let bad_typing = [1, 1, 0, 0, 0, NODE, 1, 0, 0, 0, 0, 1, 0, 0, 0, b'a', 1, 0, 0, 0, 0, 0, 0, 0, 9];
     assert!(corrupt(&bad_typing).contains("an annotation's typing is 9"));
+    let unnamed_type = [1, 1, 0, 0, 0, NODE, 1, 0, 0, 0, 0, 1, 0, 0, 0, b'a', 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 5, 0, 0, 0];
+    assert!(corrupt(&unnamed_type).contains("the name 5 is not numbered"));
     assert!(corrupt(&[&no_names[..], &[9]].concat()).contains("an event's tag is 9"));
     assert!(corrupt(&[&no_names[..], &[DOCUMENT, DOCUMENT]].concat()).contains("an event's tag is 1"));
     assert!(corrupt(&[&no_names[..], &[END]].concat()).contains("closes no node"));
