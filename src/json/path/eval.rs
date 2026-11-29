@@ -55,6 +55,19 @@ impl Path {
     /// digits of a second's fraction than turborel's maximum.
     pub fn evaluate(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         self.check_variables(&variables.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>())?;
+        self.evaluate_checked(context, variables)
+    }
+
+    /// `evaluate` of a path whose named variables have been checked to be
+    /// among those of `variables` [§9.46 SR4], as `query::process` and the
+    /// binder of JSON_TABLE check them, so the walk is not made again of
+    /// each row.
+    ///
+    /// # Errors
+    ///
+    /// As `evaluate`, but -103 of a variable not passed only as the
+    /// evaluation reads it.
+    pub(crate) fn evaluate_checked(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         let identity = Identity::new(context, variables);
         let evaluator = Evaluator { mode: self.mode, zone: self.zone, context, variables, identity: &identity, current: None, last: None };
         Ok(evaluator.wff(&self.expr)?.into_iter().map(Cow::into_owned).collect())

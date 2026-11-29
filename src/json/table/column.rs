@@ -30,12 +30,14 @@ pub(super) fn value(
         // [GR1e ii 1] j.
         TableColumn::Ordinality => Ok((Value::Exact(Decimal::new(i128::try_from(ordinal).unwrap_or(i128::MAX), 0)), None)),
         // [GR1e ii 2 B, C] the path of the item, ALREADY PARSED, cast.
-        TableColumn::Regular { path, to, on_empty, on_error } => regular(path.evaluate(item, &[]), to, (*on_empty, *on_error), defaults),
+        TableColumn::Regular { path, to, on_empty, on_error } => {
+            regular(path.evaluate_checked(item, &[]), to, (*on_empty, *on_error), defaults)
+        }
         // [GR1e ii 3 B, C II] the path of the item, serialized.
         TableColumn::Formatted(f) => {
             let options =
                 QueryOptions { returning: &f.returning, wrapper: f.wrapper, quotes: f.quotes, on_empty: f.on_empty, on_error: f.on_error };
-            serialize_sequence(f.path.evaluate(item, &[]), &options)
+            serialize_sequence(f.path.evaluate_checked(item, &[]), &options)
         }
     }
 }

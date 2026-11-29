@@ -127,7 +127,7 @@ pub fn process(common: &CommonSyntax<'_>) -> Result<Option<Vec<Item>>> {
         return Ok(Some(seq));
     }
     let Some(context) = json_input(common.context, CONTEXT_RULE, Keys::Any)? else { return Ok(None) };
-    common.path.evaluate(&context, &variables).map(Some)
+    common.path.evaluate_checked(&context, &variables).map(Some)
 }
 
 /// \[DESIGN\] Whether `error` is an exception condition an ON ERROR

@@ -219,7 +219,7 @@ impl Opener<'_> {
     fn items(self, p: usize, context: Option<&Item>, base: TableRow) -> Result<Option<Items>> {
         let primitive = self.table.primitives.get(p).ok_or_else(broken)?;
         let Some(context) = context else { return Ok(None) };
-        match primitive.path.evaluate(context, self.variables) {
+        match primitive.path.evaluate_checked(context, self.variables) {
             Ok(seq) => Ok(Some(Items { primitive: p, sequence: seq.into_iter(), ordinal: 0, base })),
             Err(e) => {
                 if self.table.swallows(&e) {
