@@ -3,6 +3,7 @@
 use super::*;
 use crate::json::Scalar;
 use crate::json::parse_path;
+use crate::value::Value;
 use crate::value::datetime::Clocked;
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.43 GR2a ii; §7.11 GR1e ii 4 A II]

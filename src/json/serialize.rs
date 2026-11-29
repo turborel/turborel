@@ -190,17 +190,22 @@ fn write_object(members: &[Member], out: &mut String, depth: usize) -> Result<()
     Ok(())
 }
 
-/// The JSON value of the SQL/JSON scalar `value`.
+/// The JSON value of the SQL/JSON scalar `value`, of which `textless`
+/// says whether there is one.
 fn write_scalar(value: &Value, out: &mut String) -> Result<()> {
+    if let Some(what) = textless(value) {
+        return Err(no_text(what));
+    }
     match value {
         Value::Char(s) => write_string(s, out),
         Value::Bool(truth) => out.push_str(if *truth { TRUE } else { FALSE }),
         Value::Exact(d) => out.push_str(&d.to_string()),
-        Value::Approx(x) => out.push_str(&approximate(*x)?),
+        // CAST's `<approximate numeric literal>` [§6.13 GR12b], of a
+        // finite number.
+        Value::Approx(x) => out.push_str(&approximate_literal(*x)),
         Value::DecFloat(d) => out.push_str(&d.numeral()),
-        Value::Datetime(_) => return Err(no_text("a datetime")),
-        // [§4.48.3] No SQL/JSON scalar is of another type (`Scalar::new`).
-        Value::Null
+        Value::Datetime(_)
+        | Value::Null
         | Value::Binary(_)
         | Value::Interval(_)
         | Value::Lob(_)
@@ -216,13 +221,28 @@ fn write_scalar(value: &Value, out: &mut String) -> Result<()> {
     Ok(())
 }
 
-/// CAST's `<approximate numeric literal>` of `x` [§6.13 GR12b].
-///
-/// # Errors
-///
-/// SQLSTATE 22032 if `x` is not finite \[GR2a ii\].
-fn approximate(x: f64) -> Result<String> {
-    if x.is_finite() { Ok(approximate_literal(x)) } else { Err(no_text("an approximate number that is not finite")) }
+/// [§9.43 GR2a ii] What the SQL/JSON scalar `value` is if no JSON text
+/// parses to it: a datetime, or an approximate number that is not finite;
+/// none if one does. \[§4.48.3\] No SQL/JSON scalar is of a type other
+/// than those `write_scalar` writes (`Scalar::new`).
+pub(super) fn textless(value: &Value) -> Option<&'static str> {
+    match value {
+        Value::Datetime(_) => Some("a datetime"),
+        Value::Approx(x) => (!x.is_finite()).then_some("an approximate number that is not finite"),
+        Value::Char(_) | Value::Bool(_) | Value::Exact(_) | Value::DecFloat(_) => None,
+        Value::Null
+        | Value::Binary(_)
+        | Value::Interval(_)
+        | Value::Lob(_)
+        | Value::Array(_)
+        | Value::Multiset(_)
+        | Value::Row(_)
+        | Value::Structured(_)
+        | Value::Reference(_)
+        | Value::Json(_)
+        | Value::Xml(_)
+        | Value::Extension(_) => Some("a value of no SQL/JSON scalar's type"),
+    }
 }
 
 /// [RFC 8259 §7] `string`, of the characters of `s`.
