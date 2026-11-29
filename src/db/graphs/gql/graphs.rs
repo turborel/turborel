@@ -261,13 +261,15 @@ impl State {
         };
         let mut dropped = Dropped::default();
         let tables: Vec<QualifiedName> = match &g.graph_type {
-            Some(t) => match self.catalog.gql().graph_type(t) {
-                Some(d) => {
-                    let def = graph_type_of(&d.definition)?;
-                    def.edges.iter().map(|e| &e.name).chain(def.nodes.iter().map(|n| &n.name)).map(|n| graph_table(qn, n)).collect()
-                }
-                None => Vec::new(),
-            },
+            Some(t) => {
+                // DROP GRAPH TYPE drops its graphs first, so a graph's type
+                // is there while the graph is.
+                let Some(d) = self.catalog.gql().graph_type(t) else {
+                    return Err(SqlError::new(Code::Api, format!("[DESIGN] GQL graph {qn} is of graph type {t}, which is gone")));
+                };
+                let def = graph_type_of(&d.definition)?;
+                def.edges.iter().map(|e| &e.name).chain(def.nodes.iter().map(|n| &n.name)).map(|n| graph_table(qn, n)).collect()
+            }
             None => vec![graph_table(qn, EDGES), graph_table(qn, NODES)],
         };
         let mut catalog = self.catalog.duplicate();
