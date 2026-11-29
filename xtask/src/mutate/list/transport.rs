@@ -54,7 +54,7 @@ pub const TRANSPORT: [Mutation; 6] = [
         package: Package::Server,
         breaks: "a request pipelined behind the one in flight as the server stops is run",
         file: "server/src/native/lent.rs",
-        original: "super::next::work_of(request, granted).filter(|_| running.still()))",
+        original: "super::next::work_of(request, granted).filter(|_| running.still(session)))",
         replacement: "super::next::work_of(request, granted))",
         integration: &["transport::a_server_stopping_sends_the_replies_in_flight"],
         unit: &[],
