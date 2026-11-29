@@ -29,9 +29,10 @@
 //! row id, with no table in it.
 //!
 //! Data encoded with no key named (`Encoding::encode`, as a spill area's
-//! files are written) takes the process's ephemeral key. That key is drawn
-//! as it is first used, kept only in memory, and named by the empty name.
-//! No later process reads what it encrypts. A table, or a database's
+//! files are written) takes the sealer's ephemeral key. Each `Sealer`
+//! draws its own as it is first used, keeps it only in memory, and names it
+//! by the empty name. No other sealer, and no later process, reads what it
+//! encrypts. A table, or a database's
 //! files, always name a key, because `accepts` refuses the empty name.
 
 use std::collections::HashMap;
@@ -55,7 +56,7 @@ const TAG: usize = 16;
 /// \[DESIGN\] Encryptions with one subkey before a new salt is drawn, far
 /// fewer than the 2^32 random nonces a key bears.
 pub const SUBKEY_USES: u64 = 1 << 30;
-/// The name of the process's ephemeral key, which no key of a keyring has.
+/// The name of a sealer's ephemeral key, which no key of a keyring has.
 const EPHEMERAL: &str = "";
 
 /// A subkey's length, as HKDF takes it.
@@ -86,7 +87,7 @@ pub struct Sealer<C: Cipher> {
     derived: RwLock<HashMap<Subkey, Arc<C::Key>>>,
     /// The subkey each key's writes use now.
     pub(crate) current: Mutex<HashMap<String, Current<C::Key>>>,
-    /// The process's ephemeral key, once drawn.
+    /// This sealer's ephemeral key, once drawn.
     ephemeral: Mutex<Option<[u8; KEY_BYTES]>>,
     cipher: PhantomData<C>,
 }
@@ -113,7 +114,7 @@ impl<C: Cipher> Sealer<C> {
     }
 
     /// The key named `name`, from the keyring. If `name` is empty, it is
-    /// the process's ephemeral key, drawn as it is first used.
+    /// this sealer's ephemeral key, drawn as it is first used.
     fn master(&self, name: &str) -> Result<[u8; KEY_BYTES]> {
         if name.is_empty() {
             return self.ephemeral();
@@ -123,7 +124,7 @@ impl<C: Cipher> Sealer<C> {
             .ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] the keyring ({}) has no key {name}", self.keyring.name())))
     }
 
-    /// The process's ephemeral key, drawn once and kept in memory only.
+    /// This sealer's ephemeral key, drawn once and kept in memory only.
     fn ephemeral(&self) -> Result<[u8; KEY_BYTES]> {
         let mut held = self.ephemeral.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(key) = *held {
@@ -215,8 +216,8 @@ impl<C: Cipher> Encoding for Sealer<C> {
         self.master(argument).map(|_| ())
     }
 
-    /// With no key named it uses the process's ephemeral key, for data no
-    /// later process reads (a spill area's files).
+    /// With no key named it uses this sealer's ephemeral key, for data no
+    /// other sealer reads (a spill area's files).
     fn encode(&self, context: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
         self.encrypt(context, EPHEMERAL, input, out)
     }
