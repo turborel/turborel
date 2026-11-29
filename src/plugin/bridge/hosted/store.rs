@@ -12,7 +12,7 @@
 //! A catalog store records each image in one call, durable once answered,
 //! and keeps the last as the database reads it.
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use crate::bytes::Put;
 use crate::db::{CatalogStorage, CatalogStore, LogStorage, OpenedLog, StorePlace};
@@ -20,13 +20,14 @@ use crate::error::{Result, SqlError};
 use crate::log::marks::{ByteMarks, place};
 use crate::log::{Log, LogCapabilities, Lsn, Records};
 use crate::plugin::bridge::{answer, byte, leaked};
-use crate::plugin::errors::violation;
+use crate::plugin::errors::{poisoned, violation};
 use crate::plugin::hosted::HostLink;
 use crate::plugin::manifest::HostDeclared;
 use crate::plugin::payload::hosted::{
     CATALOG_CREATE, CATALOG_OPEN, CATALOG_RECORD, LOG_APPEND, LOG_CREATE, LOG_EXISTS, LOG_OPEN, LOG_READ, LOG_TRUNCATE, put_records,
     records,
 };
+use crate::sync::{lock, lock_builtin};
 
 /// Records a page of a log's read holds, if BATCH is not written.
 const PAGE: u64 = 256;
@@ -64,7 +65,7 @@ impl PluginLogStorage {
         let next = end.max(1);
         let held = Held {
             next,
-            sent: Vec::new(),
+            unsent: Vec::new(),
             durable: end.saturating_sub(1),
             sending: false,
             failed: None,
@@ -106,7 +107,7 @@ struct Held {
     /// The next position.
     next: u64,
     /// The records appended and not yet sent.
-    sent: Vec<(u64, Vec<u8>)>,
+    unsent: Vec<(u64, Vec<u8>)>,
     /// The position it is durable through.
     durable: u64,
     /// Whether a sync is sending.
@@ -130,8 +131,12 @@ struct PluginLog {
 
 impl PluginLog {
     /// What it holds.
-    fn held(&self) -> MutexGuard<'_, Held> {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a thread panicked while holding it.
+    fn held(&self) -> Result<MutexGuard<'_, Held>> {
+        lock(&self.held)
     }
 
     /// One APPEND of `records`, no lock held (R-ERR-4).
@@ -149,15 +154,15 @@ impl Log for PluginLog {
     }
     fn append(&self, record: &[u8]) -> Result<Lsn> {
         self.link.running()?;
-        let mut held = self.held();
+        let mut held = self.held()?;
         let at = held.next;
         held.next = at.checked_add(1).ok_or_else(|| violation("a host log's positions ran out"))?;
-        held.sent.push((at, record.to_vec()));
+        held.unsent.push((at, record.to_vec()));
         held.marked.1.push(record.len());
         Ok(Lsn(at))
     }
     fn sync(&self, through: Lsn) -> Result<()> {
-        let mut held = self.held();
+        let mut held = self.held()?;
         loop {
             if let Some(failed) = &held.failed {
                 return Err(failed.clone());
@@ -166,15 +171,15 @@ impl Log for PluginLog {
                 return Ok(());
             }
             if held.sending {
-                held = self.given.wait(held).unwrap_or_else(PoisonError::into_inner);
+                held = self.given.wait(held).map_err(poisoned)?;
                 continue;
             }
-            let batch = std::mem::take(&mut held.sent);
+            let batch = std::mem::take(&mut held.unsent);
             let last = batch.last().map_or(held.durable, |(at, _)| *at);
             held.sending = true;
             drop(held);
             let done = self.send(&batch);
-            held = self.held();
+            held = self.held()?;
             held.sending = false;
             match done {
                 Ok(()) => held.durable = held.durable.max(last),
@@ -195,16 +200,18 @@ impl Log for PluginLog {
         payload.put_str(&self.dir);
         payload.put_u64(before.0);
         self.link.call(LOG_TRUNCATE, payload)?;
-        let (first, marks) = &mut self.held().marked;
+        let (first, marks) = &mut self.held()?.marked;
         marks.drain_front(place(*first, before.0));
         *first = (*first).max(before.0);
         Ok(())
     }
     fn end(&self) -> Lsn {
-        Lsn(self.held().next)
+        // The signature reports no error. No code that can panic runs
+        // while the lock is held.
+        Lsn(lock_builtin(&self.held).next)
     }
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
-        let held = self.held();
+        let held = lock_builtin(&self.held);
         let (first, marks) = &held.marked;
         marks.between(place(*first, from.0), place(*first, to.0))
     }
@@ -309,10 +316,12 @@ impl CatalogStore for PluginCatalogStore {
         payload.put_bytes(record);
         payload.put_u64(u64::try_from(compact_after).unwrap_or(u64::MAX));
         self.link.call(CATALOG_RECORD, payload)?;
-        *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(record.to_vec());
+        *lock(&self.last)? = Some(record.to_vec());
         Ok(())
     }
     fn last(&self) -> Option<Vec<u8>> {
-        self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        // The signature reports no error. No code that can panic runs
+        // while the lock is held.
+        lock_builtin(&self.last).clone()
     }
 }

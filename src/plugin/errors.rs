@@ -82,6 +82,12 @@ pub fn unavailable(why: &str) -> SqlError {
     failed(UNAVAILABLE, &format!("the plug-in cannot be started: {why}"))
 }
 
+/// SQLCODE -910, as a thread panicked while it held a lock of a plug-in's
+/// state, which may be inconsistent (RULES.md D27, R-ERR-4).
+pub(crate) fn poisoned<T>(_: std::sync::PoisonError<T>) -> SqlError {
+    SqlError::new(Code::Api, "[DESIGN] a thread panicked while it held a plug-in's shared state, which may be inconsistent (RULES.md D27)")
+}
+
 /// A conflict (SQLCODE -911), as a process of `extension` stopped while
 /// the transaction wrote its object `object`. The commit it fails is a
 /// serialization failure, to run again (RULES.md D225). The coordinator

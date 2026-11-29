@@ -13,10 +13,11 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, RwLock};
 
 use crate::error::Result;
 use crate::memory::MemoryBudget;
+use crate::sync::{read, read_builtin, write_builtin};
 
 use super::errors::unavailable;
 use super::hosted::{HostPlugin, Stop};
@@ -96,52 +97,53 @@ impl Host {
     /// Registers what answers the statistics plug-ins ask, as the database
     /// opens.
     pub fn set_statistician(&self, statistician: Statistician) {
-        *self.statistician.write().unwrap_or_else(PoisonError::into_inner) = Some(statistician);
+        *write_builtin(&self.statistician) = Some(statistician);
     }
 
     /// The statistics a plug-in asks, as a pool answers them.
     pub fn statistics(self: &Arc<Self>) -> Statistician {
         let host = Arc::clone(self);
         Arc::new(move |asked: &Asked| {
-            let held = host.statistician.read().unwrap_or_else(PoisonError::into_inner).clone();
+            let held = read(&host.statistician)?.clone();
             held.ok_or_else(|| unavailable("the database gives no statistics yet"))?(asked)
         })
     }
 
     /// Keeps the host plug-in `plugin`, started (RULES.md D229).
     pub fn add_hosted(&self, plugin: Arc<HostPlugin>) {
-        self.hosted.write().unwrap_or_else(PoisonError::into_inner).push(plugin);
+        write_builtin(&self.hosted).push(plugin);
     }
 
     /// The host plug-ins started, in the order they were.
     pub fn hosted(&self) -> Vec<Arc<HostPlugin>> {
-        self.hosted.read().unwrap_or_else(PoisonError::into_inner).clone()
+        read_builtin(&self.hosted).clone()
     }
 
     /// Registers the cryptography packages are checked by.
     pub fn set_crypto(&self, crypto: Arc<dyn PackageCrypto>) {
-        *self.crypto.write().unwrap_or_else(PoisonError::into_inner) = Some(crypto);
+        *write_builtin(&self.crypto) = Some(crypto);
     }
 
     /// The cryptography registered.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T05 if none is.
+    /// SQLSTATE 38T05 if none is. SQLCODE -910 if a thread panicked while
+    /// it registered one.
     pub fn crypto(&self) -> Result<Arc<dyn PackageCrypto>> {
-        let held = self.crypto.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let held = read(&self.crypto)?.clone();
         held.ok_or_else(|| unavailable("no package cryptography is registered, which the host gives (Database::set_package_crypto)"))
     }
 
     /// Takes the settings' values now.
     pub fn tell(&self, told: &Told, trust: Trust) {
         self.limits.tell(told);
-        *self.trust.write().unwrap_or_else(PoisonError::into_inner) = trust;
+        *write_builtin(&self.trust) = trust;
     }
 
     /// The keys trusted, and whether a signature is required.
     pub fn trust(&self) -> Trust {
-        self.trust.read().unwrap_or_else(PoisonError::into_inner).clone()
+        read_builtin(&self.trust).clone()
     }
 
     /// Checks the plug-in in `dir`, installed from a package or not, and

@@ -18,6 +18,7 @@ use std::sync::{Arc, RwLock};
 
 use crate::error::Result;
 use crate::settings::Settings;
+use crate::sync::{read_builtin, write_builtin};
 use crate::value::Value;
 
 use super::manifest::Manifest;
@@ -82,13 +83,13 @@ impl Feed {
     /// Takes the database's values of `settings`, as they are published.
     pub fn tell(&self, settings: &Settings) {
         let told = self.names.iter().filter_map(|n| Some((n.clone(), settings.get(settings.key(n)?).clone()))).collect();
-        *self.told.write().unwrap_or_else(std::sync::PoisonError::into_inner) = told;
+        *write_builtin(&self.told) = told;
     }
 
     /// The values a call made now runs with. They are its statement's, if
     /// it has one on this thread, else the database's.
     pub fn values(&self) -> Vec<(String, Value)> {
-        let told = self.told.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let told = read_builtin(&self.told).clone();
         let source = CALLING.with(|c| c.borrow().clone());
         let Some(source) = source else { return told };
         told.into_iter().map(|(n, v)| (n.clone(), source(&n).unwrap_or(v))).collect()

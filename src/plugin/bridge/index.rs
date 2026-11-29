@@ -32,12 +32,12 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 
 use crate::error::Result;
 use crate::index::{Index, IndexMethod, NearestQuery, NearestSupport};
-use crate::plugin::errors::broken;
+use crate::plugin::errors::{broken, poisoned};
 use crate::plugin::manifest::{EQUALITY, NEAREST, RANGE};
 use crate::plugin::payload::index::{Write, put_writes};
 use crate::plugin::payload::statistics::{self, IndexAnswer};
 use crate::plugin::payload::{INDEX_CHECKPOINT, INDEX_CREATE, INDEX_OPEN, INDEX_STATISTICS, INDEX_WRITE, put_strings};
-use crate::sync::lock_builtin;
+use crate::sync::{lock, lock_builtin};
 use crate::value::{CompOp, DataType};
 
 use super::{Link, answer, leaked};
@@ -177,7 +177,7 @@ impl Shared {
         self.whole()?;
         self.known.written(1);
         let full = {
-            let mut pending = lock_builtin(&self.pending);
+            let mut pending = lock(&self.pending)?;
             pending.writes.push(w);
             pending.writes.len() >= self.batch && !pending.giving
         };
@@ -187,10 +187,10 @@ impl Shared {
     /// Every write waiting given the program, in order, one thread giving
     /// at a time and no lock held across a call (R-ERR-4).
     fn give(&self) -> Result<()> {
-        let mut pending = lock_builtin(&self.pending);
+        let mut pending = lock(&self.pending)?;
         loop {
             while pending.giving {
-                pending = self.given.wait(pending).unwrap_or_else(std::sync::PoisonError::into_inner);
+                pending = self.given.wait(pending).map_err(poisoned)?;
             }
             self.whole()?;
             if pending.writes.is_empty() {
@@ -200,7 +200,7 @@ impl Shared {
             pending.giving = true;
             drop(pending);
             let done = self.send(&writes);
-            pending = lock_builtin(&self.pending);
+            pending = lock(&self.pending)?;
             pending.giving = false;
             self.given.notify_all();
             if let Err(e) = done {

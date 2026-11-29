@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use crate::error::{Result, SqlError};
 
@@ -24,7 +24,7 @@ use super::host::Host;
 use super::manifest::{HostDeclared, HostKind, Manifest};
 use super::package::hex;
 use super::pool::{CallContext, Lease, Pool, Request};
-use crate::sync::lock_builtin;
+use crate::sync::{lock, lock_builtin};
 
 /// The separator of PLUGINS.HOST's entries.
 const ENTRIES: char = ';';
@@ -98,7 +98,7 @@ impl Stop {
     /// not kept.
     pub fn stop(&self, why: &str) {
         let first = {
-            let mut held = self.why.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut held = lock_builtin(&self.why);
             let first = held.is_none();
             if first {
                 *held = Some(why.to_owned());
@@ -107,7 +107,7 @@ impl Stop {
             first
         };
         if first {
-            let told: Vec<Told> = self.told.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let told: Vec<Told> = lock_builtin(&self.told).clone();
             for tell in told {
                 tell(why);
             }
@@ -121,7 +121,7 @@ impl Stop {
 
     /// Why it stopped, if it did.
     pub fn stopped(&self) -> Option<String> {
-        self.why.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        lock_builtin(&self.why).clone()
     }
 
     /// Asks that `tell` be called as it stops, at once if it has.
@@ -130,7 +130,7 @@ impl Stop {
             tell(&why);
             return;
         }
-        self.told.lock().unwrap_or_else(PoisonError::into_inner).push(tell);
+        lock_builtin(&self.told).push(tell);
     }
 }
 
@@ -350,10 +350,11 @@ impl HostLease {
     /// # Errors
     ///
     /// SQLSTATE 38T11 if the node is stopped, or stops of this call.
+    /// SQLCODE -910 if a thread panicked while it held the process.
     pub fn call(&self, op: u8, payload: Vec<u8>) -> Result<Vec<u8>> {
         self.link.running()?;
         let request = Request { kind: self.link.kind, op, object: &self.link.object, payload };
-        let got = lock_builtin(&self.lease).call(&request, &mut CallContext::default());
+        let got = lock(&self.lease)?.call(&request, &mut CallContext::default());
         self.link.failing(got, |_| true)
     }
 }

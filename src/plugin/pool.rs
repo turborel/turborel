@@ -22,10 +22,10 @@ use std::time::{Duration, Instant};
 
 use crate::error::{Result, SqlError};
 use crate::memory::MemoryBudget;
-use crate::sync::lock_builtin;
+use crate::sync::{lock, lock_builtin};
 use crate::value::Value;
 
-use super::errors::{raised, timed_out, too_long, unavailable, violation};
+use super::errors::{poisoned, raised, timed_out, too_long, unavailable, violation};
 use super::limits::Limits;
 use super::payload::statistics::Asked;
 use super::process::{Next, Process, Spawn};
@@ -234,10 +234,11 @@ impl Pool {
     /// # Errors
     ///
     /// SQLSTATE 38T05 if none can be started, and 38T02 if none is free
-    /// within PLUGINS.CALL_TIMEOUT_MS.
+    /// within PLUGINS.CALL_TIMEOUT_MS. SQLCODE -910 if a thread panicked
+    /// while it held the pool's processes.
     pub fn lease(self: &Arc<Self>) -> Result<Lease> {
         let deadline = self.limits.timeout().and_then(|t| Instant::now().checked_add(t));
-        let mut idle = lock_builtin(&self.idle);
+        let mut idle = lock(&self.idle)?;
         loop {
             if let Some(mut process) = idle.processes.pop() {
                 if !process.exited() {
@@ -258,7 +259,7 @@ impl Pool {
             if wait.is_zero() {
                 return Err(timed_out(self.limits.timeout_ms()));
             }
-            idle = self.freed.wait_timeout(idle, wait).map_or_else(|e| e.into_inner().0, |(guard, _)| guard);
+            idle = self.freed.wait_timeout(idle, wait).map_err(poisoned)?.0;
         }
     }
 
