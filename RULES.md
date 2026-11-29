@@ -5755,20 +5755,23 @@ D63's computing of generated columns is the same for SYNC.
 
 `ScalarFunction` has `batches()` and `call_many()`. The batch projection
 (`exec/batch/project.rs`) gives a function that batches the argument
-rows of a whole batch at once, and falls back to a row at a time if the
-batched call fails, so an error is raised at the row that causes it
-(D15). EMBED of a model of the catalog batches, asking the plug-in
-BATCH_SIZE texts at a time (R12.3).
+rows of a whole batch at once. If the batched call fails, it falls back
+to a row at a time, so an error is raised at the row that causes it
+(D15). The projection calls `call_many_in`, which ends as the statement
+does, so a plug-in's call is cancelled with it (D44). EMBED of a model of
+the catalog batches, and asks the plug-in for BATCH_SIZE texts at a time
+(R12.3). A function with a body over vectors evaluates a batch by
+`eval_batch` instead (D363).
 
 #### D105. Bracketed comments are separators, and a leading `/*+` one carries hints
 
 Bracketed comments [ISO/IEC 9075-2:2023 §5.2 SR11, SR12] (Feature T351)
-are separators and nest (`lexer/comments.rs`). A statement whose text
-begins with one whose contents begin with `+` is hinted by its words,
-read by `lexer::hinted`. VECTOR_WAIT_FRESH is the one hint read there
-(D103). An unknown hint is a comment alone, as hints never fail a
-statement. The approximate search's hints are written after the fetch
-clause instead (D94), where the parser reads them as syntax.
+are separators, and they nest (`lexer/comments.rs`). A statement whose
+text begins with one whose contents begin with `+` is hinted by its
+words, which `lexer::hinted` reads. VECTOR_WAIT_FRESH is the one hint
+read there (D103). An unknown hint is a comment alone, since hints never
+fail a statement. The hints of the approximate search are written after
+the fetch clause instead (D94), where the parser reads them as syntax.
 
 #### D106. XML values are trees of the data model, read by a parser of our own
 
