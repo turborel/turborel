@@ -1,12 +1,12 @@
 //! The mutations of what a database shows of its sessions, statements,
-//! tables and indexes (RULES.md R-TEST-9, D520, D521, D522): a session's
-//! wait, the role MONITOR's creator, a literal's placeholder, the tally
-//! that gives way, the rows a scan read, an index's searches and probes,
-//! the counts a dropped index leaves, a table's commit and compaction
-//! stamps, who sees which table, and the user a session's tallies keep;
-//! and of the planner's statistics of columns and indexes (D990, D991,
-//! D992): who sees which column, a value's text, the stamp of a pass
-//! and the pass counted, and an index's distinct keys.
+//! tables and indexes (RULES.md R-TEST-9, D520, D521, D522) cover a
+//! session's wait, the role MONITOR's creator, a literal's placeholder,
+//! the tally that gives way, the rows a scan read, an index's searches
+//! and probes, the counts a dropped index leaves, a table's commit and
+//! compaction stamps, who sees which table, and the user a session's
+//! tallies keep; and of the planner's statistics of columns and indexes
+//! (D990, D991, D992), who sees which column, a value's text, the stamp
+//! of a pass and the pass counted, and an index's distinct keys.
 
 use super::super::{Mutation, Package};
 

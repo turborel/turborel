@@ -1,12 +1,12 @@
-//! The mutations of collations (RULES.md R-TEST-9, D60): what keeps an
-//! index of sort keys honest, the order of a key, and how DROP COLLATION,
-//! REVOKE USAGE and DROP SCHEMA revert a collation's columns; and, of a
-//! collation of NO PAD that orders strings as their octets do, each place
-//! its strings are compared in place (D1183), the pair of groupings a
-//! DISTINCT set function makes under one (D1184), the bound a sort of
-//! its first rows by one tells its scan (D1187), a vector of texts MAX
-//! and MIN compare where it lies, the column of each group's best string
-//! (D1290), and its rows of one code passed (D1348).
+//! The mutations of collations (RULES.md R-TEST-9, D60) cover what keeps
+//! an index of sort keys honest, the order of a key, and how DROP
+//! COLLATION, REVOKE USAGE and DROP SCHEMA revert a collation's columns;
+//! and, of a collation of NO PAD that orders strings as their octets do,
+//! each place its strings are compared in place (D1183), the pair of
+//! groupings a DISTINCT set function makes under one (D1184), the bound a
+//! sort of its first rows by one tells its scan (D1187), a vector of
+//! texts MAX and MIN compare where it lies, the column of each group's
+//! best string (D1290), and its rows of one code passed (D1348).
 
 use super::{Mutation, Package};
 

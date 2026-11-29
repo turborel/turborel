@@ -1,6 +1,6 @@
 //! The mutations of the kernels' use and their vector bodies (RULES.md
-//! R-TEST-9, D570): a sum of integers that keeps its nulls' units, one
-//! that adds by the kernels past the bound where a partial sum could
+//! R-TEST-9, D570) cover a sum of integers that keeps its nulls' units,
+//! one that adds by the kernels past the bound where a partial sum could
 //! overflow, a gathering that drops its rows' nulls, and the vector
 //! extremes of a dense selection that take rows not picked, and the
 //! vector skip of codes that judges a quoted code as a code or drops the

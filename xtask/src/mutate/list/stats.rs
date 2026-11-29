@@ -1,6 +1,6 @@
-//! The mutations of sampled statistics (RULES.md R-TEST-9): a large table
-//! sampled, a sample's distinct values scaled, and a sample's least and
-//! greatest values not taken as bounds; and of statistics kept with a
+//! The mutations of sampled statistics (RULES.md R-TEST-9) cover a large
+//! table sampled, a sample's distinct values scaled, and a sample's least
+//! and greatest values not taken as bounds; and of statistics kept with a
 //! table's pages (RULES.md D1093).
 
 use super::{Mutation, Package};

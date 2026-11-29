@@ -1,6 +1,6 @@
-//! Mutations of the full-text index and its tokenizer: counted versions,
-//! document numbers, statistics, normalization, stop words, blocks and
-//! recovery (RULES.md R-TEST-9, D86).
+//! Mutations of the full-text index and its tokenizer cover counted
+//! versions, document numbers, statistics, normalization, stop words,
+//! blocks and recovery (RULES.md R-TEST-9, D86).
 
 use super::{Mutation, Package};
 

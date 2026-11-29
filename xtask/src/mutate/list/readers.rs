@@ -1,9 +1,9 @@
-//! The mutations of the read-only path (RULES.md R-TEST-9, D29): what an
-//! end leaves to the maintenance job's pass and what the pass collects,
-//! the log's buffer and the increments applied at commit (D921, D923),
-//! when maintenance is due, the shared bookkeeping every transaction takes and gives
-//! back, its logged first and what cancels its statements, and what a scan
-//! keeps of a transaction's bookkeeping in a table.
+//! The mutations of the read-only path (RULES.md R-TEST-9, D29) cover what an end
+//! leaves to the maintenance job's pass and what the pass collects, the log's buffer
+//! and the increments applied at commit (D921, D923), when maintenance is due, the
+//! shared bookkeeping every transaction takes and gives back, its logged first and
+//! what cancels its statements, and what a scan keeps of a transaction's bookkeeping
+//! in a table.
 
 use super::{Mutation, Package};
 

@@ -1,6 +1,7 @@
-//! Mutations of indexes whose key parts are expressions: what is admitted,
-//! how a write keeps the entries, how ALTER TABLE treats an input, and how
-//! the planner reads such an index (RULES.md R-TEST-9, D92).
+//! Mutations of indexes whose key parts are expressions cover what is
+//! admitted, how a write keeps the entries, how ALTER TABLE treats an
+//! input, and how the planner reads such an index (RULES.md R-TEST-9,
+//! D92).
 
 use super::{Mutation, Package};
 

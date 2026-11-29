@@ -1,16 +1,15 @@
 //! The mutations of a long load kept within the process's limits
-//! (RULES.md R-TEST-9, D1136 to D1144): a file opened with no descriptor
-//! left, a checkpoint due by the log's bytes, a load's given rows held
-//! unspilled, a checkpoint's captures written to disk (D1139), a
-//! value out of line freed only once no read may fetch it (D1140), a
+//! (RULES.md R-TEST-9, D1136 to D1144) cover a file opened with no
+//! descriptor left, a checkpoint due by the log's bytes, a load's given
+//! rows held unspilled, a checkpoint's captures written to disk (D1139),
+//! a value out of line freed only once no read may fetch it (D1140), a
 //! long log record written after what the log's buffer holds (D1141), and
-//! loads at once each writing their own groups (D1142), and a clean
-//! close keeping the groups of loads committed (D1143), each chunk of a
-//! column sized once (D1144), and a load's groups written to segments,
-//! synced by a checkpoint, logged whole, redone and backed up (D1146),
-//! and a load into a table that qualifies going to groups by default
-//! (D1147), and a load's group given by column written as of its rows
-//! (D1148).
+//! loads at once each writing their own groups (D1142), and a clean close
+//! keeping the groups of loads committed (D1143), each chunk of a column
+//! sized once (D1144), and a load's groups written to segments, synced by
+//! a checkpoint, logged whole, redone and backed up (D1146), and a load
+//! into a table that qualifies going to groups by default (D1147), and a
+//! load's group given by column written as of its rows (D1148).
 
 use super::super::{Mutation, Package};
 

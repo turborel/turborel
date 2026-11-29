@@ -1,8 +1,8 @@
 //! The mutations of the hashes a memo of codes reads (RULES.md R-TEST-9,
-//! D1330): the place a hash is read at, the order two columns' hashes are
-//! joined in, the bound a run's entries are hashed whole within, the
-//! dictionaries they are hashed of, a column grouped unpadded and a
-//! null's place.
+//! D1330) cover the place a hash is read at, the order two columns'
+//! hashes are joined in, the bound a run's entries are hashed whole
+//! within, the dictionaries they are hashed of, a column grouped unpadded
+//! and a null's place.
 
 use super::super::{Mutation, Package};
 

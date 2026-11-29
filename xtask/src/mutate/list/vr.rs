@@ -1,13 +1,14 @@
-//! The mutations of replication (RULES.md R-TEST-9, D57): Viewstamped
-//! Replication's commit, acknowledgement, view change, windows, state
-//! transfer and recovery, in the crate `turborel-replication`, whose
-//! tests, the simulator's sweeps among them, must catch each.
+//! The mutations of replication (RULES.md R-TEST-9, D57) cover
+//! Viewstamped Replication's commit, acknowledgement, view change,
+//! windows, state transfer and recovery, in the crate
+//! `turborel-replication`, whose tests, the simulator's sweeps among
+//! them, must catch each.
 
 use super::{Mutation, Package};
 
 /// The recovery of a replica whose journal was lost, step by step.
 const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from_the_primary";
-/// The simulator's sweep of groups reconfigured through faults: what
+/// The simulator's sweep of groups reconfigured through faults, which
 /// catches an epoch entered or left wrongly.
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 

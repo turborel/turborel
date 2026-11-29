@@ -1,4 +1,4 @@
-//! The mutations of the transport (RULES.md R-TEST-9, D230-D235): a
+//! The mutations of the transport (RULES.md R-TEST-9, D230-D235) cover a
 //! request's last replies held for the next pipelined request's only
 //! within a batch, the reply buffer begun anew once sent, a stream TLS
 //! secures read by its worker itself and failed by a socket closed without

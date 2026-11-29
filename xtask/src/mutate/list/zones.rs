@@ -1,7 +1,7 @@
-//! The mutations of a row store's zone maintenance (RULES.md R-TEST-9):
+//! The mutations of a row store's zone maintenance (RULES.md R-TEST-9) cover
 //! a write staling its zone only when a bound may move inward, a zone settled
-//! from its rows' newest versions, the rest after a pass, a zone summed up
-//! in its loose columns alone from its rows' newest versions once no reader
+//! from its rows' newest versions, the rest after a pass, a zone summed up in
+//! its loose columns alone from its rows' newest versions once no reader
 //! reads an older one, hot zones waiting longer, and a table opened's zones
 //! waiting until one is asked for.
 

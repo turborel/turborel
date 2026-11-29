@@ -1,8 +1,8 @@
-//! The mutations of SQL-server modules (RULES.md R-TEST-9): the privilege
-//! that invokes a module's routines, the module's path, a drop taking the
-//! whole module, the owner's grant option, the declared tables kept out of
-//! the Information Schema, and a subquery's identity, which keeps two
-//! functions' rows apart.
+//! The mutations of SQL-server modules (RULES.md R-TEST-9) cover the
+//! privilege that invokes a module's routines, the module's path, a drop
+//! taking the whole module, the owner's grant option, the declared tables
+//! kept out of the Information Schema, and a subquery's identity, which
+//! keeps two functions' rows apart.
 
 use super::{Mutation, Package};
 

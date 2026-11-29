@@ -1,8 +1,9 @@
-//! The mutations of the core's reads (RULES.md R-TEST-9): index-only
-//! scans' zones and the index entries collection owes, ordered reads of
-//! the column store, and its columns of runs; and how the planner prices
-//! reads by the pages they miss; of D1173, a group's header read for
-//! some columns; and of D1175, text judged UTF-8 on AVX2 as it is read.
+//! The mutations of the core's reads (RULES.md R-TEST-9) cover
+//! index-only scans' zones and the index entries collection owes,
+//! ordered reads of the column store, and its columns of runs; and how
+//! the planner prices reads by the pages they miss; of D1173, a group's
+//! header read for some columns; and of D1175, text judged UTF-8 on AVX2
+//! as it is read.
 
 use super::{Mutation, Package};
 

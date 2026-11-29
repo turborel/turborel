@@ -1,11 +1,11 @@
 //! The mutations of a login the database was opened again during (RULES.md
-//! R-TEST-9, D1427): in the core, and in the server's exchange and its
-//! ChangeUser.
+//! R-TEST-9, D1427). They are in the core, and in the server's exchange
+//! and its ChangeUser.
 
 use super::super::{Mutation, Package};
 
-/// The fix of issue 72's login refused as a wrong password, taken back in
-/// the core and in the server's wiring of it.
+/// A login during a reopen rejected as a connection, taken away in the
+/// core and in the server's wiring of it.
 pub const LOGINS: [Mutation; 3] = [
     Mutation {
         name: "login-across-a-reopen-let-through",

@@ -1,7 +1,8 @@
 //! The mutations of a correlated subquery kept probed by a unique key
 //! until its probes cost what its build would (RULES.md D790, R-TEST-9),
-//! and of its probe run as a point read (D900): a value its slots do not
-//! take read so, and a key of two columns probed by its first value twice.
+//! and of its probe run as a point read (D900) cover a value its slots do
+//! not take read so, and a key of two columns probed by its first value
+//! twice.
 
 use super::super::{Mutation, Package};
 

@@ -1,9 +1,9 @@
 //! The mutations of spatial joins past one probe per outer row (RULES.md
-//! R-TEST-9, D138): spilled partitions that produce a pair in every cell
-//! or are never chosen, and traversals of two trees that drop the outer
-//! filter or a LEFT join's unpaired rows, record no outer read, take no
-//! account of order, cost or the pairs the statistics estimate, or are
-//! never offered a tree.
+//! R-TEST-9, D138) cover spilled partitions that produce a pair in every
+//! cell or are never chosen, and traversals of two trees that drop the
+//! outer filter or a LEFT join's unpaired rows, record no outer read,
+//! take no account of order, cost or the pairs the statistics estimate,
+//! or are never offered a tree.
 
 use super::{Mutation, Package};
 

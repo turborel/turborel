@@ -1,20 +1,20 @@
 //! The mutations of the optimizer's rewrites (RULES.md R-TEST-9, D373 to
-//! D375): the rules' places among the rules, the guard of a hoisted part
-//! that can raise and the operands it may read again, the typed bound of
-//! exact arithmetic, the filters that may go into a set operation or below
-//! a window, the FETCH FIRST that may go into UNION ALL, and the keys a
-//! join is removed on; of D1061, an outer join left by a comparison of
-//! both operands, a CASE taken as its first result that may be chosen,
+//! D375) cover the rules' places among the rules, the guard of a hoisted
+//! part that can raise and the operands it may read again, the typed bound
+//! of exact arithmetic, the filters that may go into a set operation or
+//! below a window, the FETCH FIRST that may go into UNION ALL, and the
+//! keys a join is removed on; of D1061, an outer join left by a comparison
+//! of both operands, a CASE taken as its first result that may be chosen,
 //! and the operand given nulls mistaken under a product; of D1201, a
 //! grouping reduced by a column of another collation, by a dependency not
 //! strict, to no column or with a group made before any row, a late rule
 //! applied with the others, and a carried value replaced; of D1202, a
-//! column fetched late that something above the grouping reads, of a
-//! table whose key is not determined or whatever the fetch reads, and the
-//! rows not sorted again; of D1172, a COUNT of a column that may hold a
-//! null or a COUNT DISTINCT taken to count rows; of D1216, a constant
-//! subtracted added, a sum that could pass its range or a DISTINCT one
-//! taken apart, and each sum given a sum and count of its own.
+//! column fetched late that something above the grouping reads, of a table
+//! whose key is not determined or whatever the fetch reads, and the rows
+//! not sorted again; of D1172, a COUNT of a column that may hold a null or
+//! a COUNT DISTINCT taken to count rows; of D1216, a constant subtracted
+//! added, a sum that could pass its range or a DISTINCT one taken apart,
+//! and each sum given a sum and count of its own.
 
 use super::super::{Mutation, Package};
 

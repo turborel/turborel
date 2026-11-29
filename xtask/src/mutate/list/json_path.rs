@@ -1,6 +1,6 @@
-//! The mutations of the SQL/JSON path language (RULES.md R-TEST-9, D84):
-//! its accessors in lax and strict mode, filters and comparisons, its
-//! arithmetic and numeric methods, size(), datetime()'s time zone,
+//! The mutations of the SQL/JSON path language (RULES.md R-TEST-9, D84)
+//! cover its accessors in lax and strict mode, filters and comparisons,
+//! its arithmetic and numeric methods, size(), datetime()'s time zone,
 //! keyvalue()'s id, and the limits of its literals.
 
 use super::{Mutation, Package};

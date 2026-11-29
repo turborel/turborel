@@ -1,5 +1,5 @@
 //! The mutations of the buffer pool's list of frames made dirty (RULES.md
-//! R-TEST-9, D30): a frame made dirty never listed, a frame held for
+//! R-TEST-9, D30) cover a frame made dirty never listed, a frame held for
 //! writing marked dirty only when it was dirty already, and a flush that
 //! leaves the frames it took marked listed, so a page written after it is
 //! never listed again.

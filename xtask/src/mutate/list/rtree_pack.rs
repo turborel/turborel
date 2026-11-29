@@ -1,10 +1,10 @@
-//! Mutations of R-tree packing and reclamation (RULES.md R-TEST-9, D139):
-//! leaves filled past their fill, levels tiled across each other,
+//! Mutations of R-tree packing and reclamation (RULES.md R-TEST-9, D139)
+//! cover leaves filled past their fill, levels tiled across each other,
 //! duplicate counts lost, held or spilled, a load held past what the
-//! budget grants, the writers' entries dropped by a load, sparse
-//! leaves or branches kept, merged leaves emptied under a scan, retired
-//! pages freed while scans hold them, split stamps repeated, ancestors
-//! left wide, a root kept over one child, a retired parent changed, and a
+//! budget grants, the writers' entries dropped by a load, sparse leaves
+//! or branches kept, merged leaves emptied under a scan, retired pages
+//! freed while scans hold them, split stamps repeated, ancestors left
+//! wide, a root kept over one child, a retired parent changed, and a
 //! narrowed entry ignored by a writer.
 
 use super::{Mutation, Package};

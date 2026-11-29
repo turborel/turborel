@@ -1,5 +1,5 @@
 //! The mutations of the states of conditions (RULES.md R-TEST-9, D970,
-//! D971): a numeric literal no type holds refused as a limit, not a
+//! D971) cover a numeric literal no type holds refused as a limit, not a
 //! Syntax Rule; its text cast refused as no literal, or its long fraction
 //! as out of range; a path expression's literal refused as a limit; and a
 //! statement prepared given a class of its own.

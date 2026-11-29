@@ -1,9 +1,9 @@
 //! The mutations of a LIKE judged by a column store's scan of each
-//! chunk's texts where they lie (RULES.md R-TEST-9, D1251): the
+//! chunk's texts where they lie (RULES.md R-TEST-9, D1251) cover the
 //! pattern's machine over octets, its steps over codes, the steps kept
-//! by their table, the runs of their start skipped by the kernels,
-//! what a scan is told, how the scan judges it, and what it keeps of a
-//! chunk it cannot judge.
+//! by their table, the runs of their start skipped by the kernels, what
+//! a scan is told, how the scan judges it, and what it keeps of a chunk
+//! it cannot judge.
 
 use super::super::{Mutation, Package};
 

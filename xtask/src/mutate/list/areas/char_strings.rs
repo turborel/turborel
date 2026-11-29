@@ -1,10 +1,10 @@
 //! The mutations of a character string held in its value or in a buffer
-//! its clones share (RULES.md R-TEST-9, D960): the zeros past a string
-//! held in the value read as its text, trailing spaces kept where they are
-//! left out, octets counted as characters, a string padded with what is
-//! not spaces, a long padding dropped, the second of two strings joined
-//! lost, a hash that is not its text's, a CHARACTER read unpadded, a
-//! concatenation that keeps its left operand alone, and the zeros past a
+//! its clones share (RULES.md R-TEST-9, D960) cover the zeros past a
+//! string held in the value read as its text, trailing spaces kept where
+//! they are left out, octets counted as characters, a string padded with
+//! what is not spaces, a long padding dropped, the second of two strings
+//! joined lost, a hash that is not its text's, a CHARACTER read unpadded,
+//! a concatenation that keeps its left operand alone, and the zeros past a
 //! binary string held in its value read as its octets (D961).
 
 use super::super::{Mutation, Package};

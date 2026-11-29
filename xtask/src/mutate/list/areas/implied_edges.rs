@@ -1,12 +1,12 @@
 //! The mutations of the edges a class of equalities implies (RULES.md
-//! R-TEST-9, D1204): a star taken from a column that is no key, the
+//! R-TEST-9, D1204) cover a star taken from a column that is no key, the
 //! implied edges joining nothing, a star past the budget kept, the stars
 //! offered from the relation of most rows, and the unique index of a
 //! deferrable constraint taken for a key (D1205); and of the keys an inner
-//! hash join hashes (D1206): every key of a column hashed, the key of
-//! fewest distinct values kept, a moved key judged nowhere by either
-//! path, and an equality taken for implied though no join below judged
-//! it or no filter of the operand states it.
+//! hash join hashes (D1206), every key of a column hashed, the key of
+//! fewest distinct values kept, a moved key judged nowhere by either path,
+//! and an equality taken for implied though no join below judged it or no
+//! filter of the operand states it.
 
 use super::super::{Mutation, Package};
 

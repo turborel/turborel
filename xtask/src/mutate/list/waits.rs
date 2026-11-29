@@ -1,6 +1,6 @@
 //! The mutations of a row's second writer waiting (RULES.md R-TEST-9, D28,
-//! D29): the wait, the deadlock refusal, the re-check of the version the
-//! first committed, and the served default; a procedure's statement
+//! D29) cover the wait, the deadlock refusal, the re-check of the version
+//! the first committed, and the served default; a procedure's statement
 //! reading at a snapshot of its own (D454); a row's waiters handed to its
 //! next writer (D743); and of signals (D27), a waiter counted and a notify
 //! made while one waits.

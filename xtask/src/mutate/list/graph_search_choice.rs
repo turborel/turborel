@@ -1,9 +1,9 @@
 //! The mutations of how a path search is chosen and how it expands a
-//! frontier (RULES.md R-TEST-9, D152): MS-BFS chosen by cost, a start's
-//! estimated reach, workers used when the work pays, a PATH_ALGO hint, a
-//! level's hops asked at once, a frontier's lists read of the compacted
-//! adjacency, and the store's hops of a frontier put back by vertex. None
-//! makes a search run longer than its limits allow.
+//! frontier (RULES.md R-TEST-9, D152) cover MS-BFS chosen by cost, a
+//! start's estimated reach, workers used when the work pays, a PATH_ALGO
+//! hint, a level's hops asked at once, a frontier's lists read of the
+//! compacted adjacency, and the store's hops of a frontier put back by
+//! vertex. None makes a search run longer than its limits allow.
 
 use super::super::{Mutation, Package};
 

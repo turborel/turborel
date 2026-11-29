@@ -1,5 +1,5 @@
 //! The mutations of the collations `UNICODE_<LOCALE>` (RULES.md R-TEST-9,
-//! D60): where a relation puts its string, what a tailored string's
+//! D60) cover where a relation puts its string, what a tailored string's
 //! elements hold, the options, script reordering, the positions a reset
 //! names, and how a key holds a wide weight; and of LIKE under them.
 

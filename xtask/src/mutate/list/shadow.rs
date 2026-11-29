@@ -1,6 +1,6 @@
-//! The mutations of shadow files (RULES.md R-TEST-9): a granule held once
-//! in its side file, what recovery takes a torn block for, and the size
-//! below which a granule is read from the file.
+//! The mutations of shadow files (RULES.md R-TEST-9) cover a granule held
+//! once in its side file, what recovery takes a torn block for, and the
+//! size below which a granule is read from the file.
 
 use super::{Mutation, Package};
 

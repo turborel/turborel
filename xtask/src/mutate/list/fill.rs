@@ -1,6 +1,6 @@
 //! The mutations of zeros filled ahead of a log's records (RULES.md
-//! R-TEST-9): the refill before an append, the fill kept on open, and its
-//! cut when a segment is sealed.
+//! R-TEST-9) cover the refill before an append, the fill kept on open,
+//! and its cut when a segment is sealed.
 
 use super::{Mutation, Package};
 

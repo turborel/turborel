@@ -1,26 +1,27 @@
 //! The mutations of a hash join's table and its runtime filters (RULES.md
-//! R-TEST-9, D368, D369): the rows of a hash found in the order they were
-//! built, the tag bits of a slot's word, integers of two scales rescaled
-//! as they are compared, a filter kept above a condition that can raise,
-//! and a filter that keeps most rows stopped; of D389, a pipeline run in
-//! parallel in its plan's order, a pipeline's scan told its filters, a
-//! scan's range judged once, a spilled join's probes numbered, and a
-//! filter stopped at a projection that can raise, as a part hoisted under
-//! its guard is; of D600, a filter told a build by the key that equates
-//! it, a key set judged exactly, spans passing over their gaps, a filter
-//! passed through an analyzed plan's count, the filters of one stream
-//! judged the one that kept the least first, a grouping of a SUM that
-//! can overflow told no filter, a grouping told one, its warning of a
-//! null it dropped, and an antijoin's right operand told none; of D601, a
-//! direct table's span at its bound, its counting sort keeping build
-//! order, and a bitmap filter's span at its bound; of D1062, a filter
-//! stopped at a projection the declared types prove cannot raise; of
-//! D1063, a grouping run in parallel that judges no filter, and one
-//! told a filter over a column that may hold a null; of D1066, a DISTINCT
-//! told no filter; of D1288, a wide whole number keyed by its nearest
-//! `f64`, its word a null's, an approximate whole number keyed by its
-//! bits, a half taken for a whole number, a decimal floating-point number
-//! keyed by its `f64`, and a whole number at a scale keyed by its `f64`.
+//! R-TEST-9, D368, D369) cover the rows of a hash found in the order they
+//! were built, the tag bits of a slot's word, integers of two scales
+//! rescaled as they are compared, a filter kept above a condition that
+//! can raise, and a filter that keeps most rows stopped; of D389, a
+//! pipeline run in parallel in its plan's order, a pipeline's scan told
+//! its filters, a scan's range judged once, a spilled join's probes
+//! numbered, and a filter stopped at a projection that can raise, as a
+//! part hoisted under its guard is; of D600, a filter told a build by the
+//! key that equates it, a key set judged exactly, spans passing over
+//! their gaps, a filter passed through an analyzed plan's count, the
+//! filters of one stream judged the one that kept the least first, a
+//! grouping of a SUM that can overflow told no filter, a grouping told
+//! one, its warning of a null it dropped, and an antijoin's right operand
+//! told none; of D601, a direct table's span at its bound, its counting
+//! sort keeping build order, and a bitmap filter's span at its bound; of
+//! D1062, a filter stopped at a projection the declared types prove
+//! cannot raise; of D1063, a grouping run in parallel that judges no
+//! filter, and one told a filter over a column that may hold a null; of
+//! D1066, a DISTINCT told no filter; of D1288, a wide whole number keyed
+//! by its nearest `f64`, its word a null's, an approximate whole number
+//! keyed by its bits, a half taken for a whole number, a decimal
+//! floating-point number keyed by its `f64`, and a whole number at a
+//! scale keyed by its `f64`.
 
 use super::super::{Mutation, Package};
 

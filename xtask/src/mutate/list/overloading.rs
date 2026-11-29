@@ -1,19 +1,19 @@
 //! The mutations of overloading (RULES.md R-TEST-9, D73, D74). Of the
-//! choice: an approximate parameter as near an exact argument as an exact
+//! choice, an approximate parameter as near an exact argument as an exact
 //! one, a `?` ending the choice, two alike taken, a `?` argument not typed
-//! by its parameter, of a function or of CALL. Of definitions: a procedure
+//! by its parameter, of a function or of CALL. Of definitions, a procedure
 //! of a number of parameters another has, and a function or a distinct
-//! type's function not told apart, taken. Of designators: a distinct
-//! type's function overlooked. Of subject routines kept: a definition
+//! type's function not told apart, taken. Of designators, a distinct
+//! type's function overlooked. Of subject routines kept, a definition
 //! choosing afresh, its routines not kept in the catalog, and what invokes
-//! a routine not found from them. Of registered functions: one not told
+//! a routine not found from them. Of registered functions, one not told
 //! apart taken, an argument not stored in its declared type, and the
 //! refusal of a function of the schema winning over one registered, and a
 //! registered aggregate hidden by a function of the schema of another
 //! number of parameters; and the rule a refusal cites. Of definitions
-//! calling registered functions: their text read again refusing the
-//! calls, a statement of a session refusing them taking them in its own,
-//! and the texts of definitions made before refused with it.
+//! calling registered functions, their text read again refusing the calls,
+//! a statement of a session refusing them taking them in its own, and the
+//! texts of definitions made before refused with it.
 
 use super::{Mutation, Package};
 

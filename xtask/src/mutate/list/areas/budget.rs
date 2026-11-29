@@ -1,8 +1,8 @@
 //! The mutations of the memory budget's list of reservations (RULES.md
-//! R-TEST-9, D38): the shards read back in shard order rather than the
-//! order the reservations were made, and an entry left at the size it was
-//! made with; and work grants sharing half of the whole budget, not of
-//! what the buffer pools and other reservations leave (D683); and the
+//! R-TEST-9, D38) cover the shards read back in shard order rather than
+//! the order the reservations were made, and an entry left at the size it
+//! was made with; and work grants sharing half of the whole budget, not
+//! of what the buffer pools and other reservations leave (D683); and the
 //! planner's grant taken as what is free now, not a statement's alone
 //! (D1159).
 

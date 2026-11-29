@@ -1,17 +1,14 @@
-//! The mutations of a grouping run in parallel under its HAVING
-//! condition and of a grouping a join reads (RULES.md R-TEST-9, D1072,
-//! D1073, D1113): the groups a part keeps, the conditions a part takes,
-//! the filters a grouping that takes none is told, a grouping over
-//! another that a part makes whole, and one that crosses its partitions,
-//! merged by the statement's thread (D1133), and the second grouping of
-//! a pair made in a table of the first's groups given as a batch (D1123),
-//! the first rows of a sort taken from a grouping's tables (D1124) under
-//! the bound its partitions share (D1338), a count's whatever its nulls'
-//! order (D1365), of groups read where they lie
-//! with no state made (D1337), a Made by its own run (D1339), a partition's groups given as a
-//! batch (D1125), the batches a parent that
-//! reads by batch takes of them (D1220), and COUNT(DISTINCT) of no GROUP
-//! BY run as one part, its string argument grouped as it is (D1219).
+//! The mutations of a grouping run in parallel under its HAVING condition and of a grouping a
+//! join reads (RULES.md R-TEST-9, D1072, D1073, D1113) cover the groups a part keeps, the
+//! conditions a part takes, the filters a grouping that takes none is told, a grouping over
+//! another that a part makes whole, and one that crosses its partitions, merged by the
+//! statement's thread (D1133), and the second grouping of a pair made in a table of the
+//! first's groups given as a batch (D1123), the first rows of a sort taken from a grouping's
+//! tables (D1124) under the bound its partitions share (D1338), a count's whatever its nulls'
+//! order (D1365), of groups read where they lie with no state made (D1337), a Made by its own
+//! run (D1339), a partition's groups given as a batch (D1125), the batches a parent that
+//! reads by batch takes of them (D1220), and COUNT(DISTINCT) of no GROUP BY run as one part,
+//! its string argument grouped as it is (D1219).
 
 use super::super::{Mutation, Package};
 

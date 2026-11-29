@@ -1,16 +1,15 @@
-//! The mutations of the defects a review of comments found (RULES.md
-//! R-TEST-9, D1040 to D1046): an index join is read direct only by a
-//! unique index; a filter stays above a projection that is not
-//! deterministic; COPY DESCRIPTOR with TYPE copies a scope; a slow
-//! statement keeps its text while its spills are only compressed; an IVF
-//! directory frees its pages when a write fails; a range join is a plan
-//! of no order; and a learned plan is not weighed as a unique probe. With
-//! them, a call of the client or the server a signal interrupts is made
-//! again (D1047).
+//! The mutations of RULES.md D1040 to D1046 (R-TEST-9). An index join is
+//! read direct only by a unique index; a filter stays above a projection
+//! that is not deterministic; COPY DESCRIPTOR with TYPE copies a scope; a
+//! slow statement keeps its text while its spills are only compressed; an
+//! IVF directory frees its pages when a write fails; a range join is a
+//! plan of no order; and a learned plan is not weighed as a unique probe.
+//! With them, a call of the client or the server a signal interrupts is
+//! made again (D1047).
 
 use super::super::{Mutation, Package};
 
-/// Each fix of the review, taken back, which its test must then fail.
+/// Each mechanism taken away, which its test must then fail.
 pub const REVIEW_FIXES: [Mutation; 9] = [
     Mutation {
         name: "direct-join-by-a-key-not-unique",

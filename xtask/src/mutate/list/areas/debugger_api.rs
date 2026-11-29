@@ -1,5 +1,5 @@
 //! The mutations of the routine debugger's protocol, client and
-//! command-line client (RULES.md R-TEST-9, D1030 to D1036): its
+//! command-line client (RULES.md R-TEST-9, D1030 to D1036) cover its
 //! capability, the attach rule, the connection's ID, the events sent and
 //! ended, the events a client keeps and the condition `\debug break`
 //! takes.

@@ -1,6 +1,6 @@
-//! Mutations of linear referencing (RULES.md R-TEST-9): locating a
-//! position along an element and the catalog of its methods
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, §21].
+//! Mutations of linear referencing (RULES.md R-TEST-9) cover locating a
+//! position along an element and the catalog of its methods [ISO/IEC
+//! 13249-3:2016 (DIS, SC32 N2593) §15, §21].
 
 use super::{Mutation, Package};
 

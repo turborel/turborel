@@ -1,13 +1,11 @@
-//! The mutations of DISTINCT set functions computed by two groupings
-//! (RULES.md R-TEST-9, D340 to D344): the rule's place among the rules,
-//! MAX and MIN without DISTINCT, the slots, the marker of each copy, the
-//! filter's truth, the copies read again, the copy of the functions computed whole, the parts
-//! merged and given, and the bag of values a function took; and, of a part
-//! kept in its function's column of states (D1186), what a group gives,
-//! what a column sent between threads is, and what it turns into; and,
-//! of a part's column the second grouping takes as it is (D1280), that it
-//! is taken, which function takes it, and the group each state is merged
-//! into.
+//! The mutations of DISTINCT set functions computed by two groupings (RULES.md R-TEST-9, D340
+//! to D344) cover the rule's place among the rules, MAX and MIN without DISTINCT, the slots,
+//! the marker of each copy, the filter's truth, the copies read again, the copy of the
+//! functions computed whole, the parts merged and given, and the bag of values a function
+//! took; and, of a part kept in its function's column of states (D1186), what a group gives,
+//! what a column sent between threads is, and what it turns into; and, of a part's column the
+//! second grouping takes as it is (D1280), that it is taken, which function takes it, and the
+//! group each state is merged into.
 
 use super::super::{Mutation, Package};
 

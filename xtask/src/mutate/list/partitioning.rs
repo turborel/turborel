@@ -1,7 +1,7 @@
-//! Mutations of partitioned tables: routing, moving, bounds checked,
-//! pruning, keys across partitions, global indexes, routed joins,
-//! updatable cursors, ordered merges, full-text statistics of every
-//! partition and hash bounds (RULES.md R-TEST-9, D153 to D159).
+//! Mutations of partitioned tables cover routing, moving, bounds
+//! checked, pruning, keys across partitions, global indexes, routed
+//! joins, updatable cursors, ordered merges, full-text statistics of
+//! every partition and hash bounds (RULES.md R-TEST-9, D153 to D159).
 
 use super::{Mutation, Package};
 

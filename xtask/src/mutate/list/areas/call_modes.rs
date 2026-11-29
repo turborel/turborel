@@ -1,8 +1,8 @@
 //! The mutations of a prepared CALL's parameter modes (RULES.md R-TEST-9,
-//! D977, D978): each argument's `?`s kept by the parser, each `?` given its
-//! parameter's mode and ordinal position, the inputs those not OUT alone,
-//! DESCRIBE's PARAMETER items of input and output items, and the modes
-//! sent to a client granted them and read by it.
+//! D977, D978) cover each argument's `?`s kept by the parser, each `?`
+//! given its parameter's mode and ordinal position, the inputs those not
+//! OUT alone, DESCRIBE's PARAMETER items of input and output items, and the
+//! modes sent to a client granted them and read by it.
 
 use super::super::{Mutation, Package};
 

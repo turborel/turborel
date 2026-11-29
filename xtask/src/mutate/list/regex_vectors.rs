@@ -1,11 +1,11 @@
 //! The mutations of regular expression functions over vectors (RULES.md
-//! R-TEST-9): the entries of a dictionary a function over its codes runs
-//! (D1291), what a searcher leaves for the next (D1292), the steps of the
-//! matcher that marks (D1311), where a search stops or keeps no mark
-//! (D1312), and the characters past ASCII a program reads as one class
-//! (D1345), the call around the matcher (D1346), and the call's groups
-//! read in place and its strings' ASCII read once a vector (D1347), and
-//! the patterns matched as steps (D1444).
+//! R-TEST-9) cover the entries of a dictionary a function over its codes
+//! runs (D1291), what a searcher leaves for the next (D1292), the steps
+//! of the matcher that marks (D1311), where a search stops or keeps no
+//! mark (D1312), and the characters past ASCII a program reads as one
+//! class (D1345), the call around the matcher (D1346), and the call's
+//! groups read in place and its strings' ASCII read once a vector
+//! (D1347), and the patterns matched as steps (D1444).
 
 use super::{Mutation, Package};
 

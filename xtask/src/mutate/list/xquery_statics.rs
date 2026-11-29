@@ -1,10 +1,10 @@
-//! Mutations of XQuery's static typing: the operands of operators, the
-//! empty type, the effective boolean value, subtyping's occurrences, the
-//! quantifier of the empty type, name tests, typed values of element-only
-//! content, the context item, the option and the setting that put it in
-//! effect, the typing a definition keeps, values known not null, the
-//! names of wildcards, and user-defined atomic types (RULES.md R-TEST-9,
-//! D106).
+//! Mutations of XQuery's static typing cover the operands of operators,
+//! the empty type, the effective boolean value, subtyping's occurrences,
+//! the quantifier of the empty type, name tests, typed values of
+//! element-only content, the context item, the option and the setting
+//! that put it in effect, the typing a definition keeps, values known not
+//! null, the names of wildcards, and user-defined atomic types (RULES.md
+//! R-TEST-9, D106).
 
 use super::{Mutation, Package};
 

@@ -1,8 +1,8 @@
 //! The mutations of the fixed costs cut from a write and its commit
-//! (RULES.md R-TEST-9): an entry inserted into the room made for it in a
-//! node, and the hints bounding a search found by binary search (D847);
-//! a log's truncation syncing its directory only for removals not yet
-//! synced (D848).
+//! (RULES.md R-TEST-9) cover an entry inserted into the room made for it
+//! in a node, and the hints bounding a search found by binary search
+//! (D847); a log's truncation syncing its directory only for removals
+//! not yet synced (D848).
 
 use super::super::{Mutation, Package};
 

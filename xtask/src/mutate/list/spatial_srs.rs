@@ -1,7 +1,7 @@
-//! Mutations of the spatial reference system engine: geodesic distances
-//! and areas, angle components and bearings, the datum shift, the
-//! reference system text and equality, units and the projection domain
-//! (RULES.md R-TEST-9).
+//! Mutations of the spatial reference system engine cover geodesic
+//! distances and areas, angle components and bearings, the datum shift,
+//! the reference system text and equality, units and the projection
+//! domain (RULES.md R-TEST-9).
 
 use super::{Mutation, Package};
 

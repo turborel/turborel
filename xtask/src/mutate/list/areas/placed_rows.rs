@@ -1,9 +1,9 @@
 //! The mutations of a morsel's rows handed on ungrouped and written once
-//! by partition (RULES.md R-TEST-9, D1313): each row's place among its
-//! partition's, the keys and first rows written there, the states set as
-//! their rows' and the rows fed to the groups at their places, the hash
-//! of a key's lanes, and a table handed over as it lies only by the
-//! partitions it was written by.
+//! by partition (RULES.md R-TEST-9, D1313) cover each row's place among
+//! its partition's, the keys and first rows written there, the states
+//! set as their rows' and the rows fed to the groups at their places,
+//! the hash of a key's lanes, and a table handed over as it lies only by
+//! the partitions it was written by.
 
 use super::super::{Mutation, Package};
 

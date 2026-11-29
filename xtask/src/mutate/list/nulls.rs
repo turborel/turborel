@@ -1,7 +1,7 @@
 //! The mutations of the `<unique null treatment>` (RULES.md R-TEST-9,
-//! D66): NULLS NOT DISTINCT read, described, kept and checked, its index
-//! holding the keys with a null, and found again by recovery; the UNIQUE
-//! predicate's; and the unique constraints ALTER TABLE adds.
+//! D66) cover NULLS NOT DISTINCT read, described, kept and checked, its
+//! index holding the keys with a null, and found again by recovery; the
+//! UNIQUE predicate's; and the unique constraints ALTER TABLE adds.
 
 use super::{Mutation, Package};
 

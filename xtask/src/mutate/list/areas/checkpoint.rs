@@ -1,7 +1,7 @@
 //! The mutations of a checkpoint's capture, copy on write (RULES.md
-//! R-TEST-9, D590): a page owed copied by its writer, by a free and by an
-//! eviction; only pages that need no other page owed; the file covering
-//! the pages owed; pages allocated known to have no overflow.
+//! R-TEST-9, D590) cover a page owed copied by its writer, by a free and
+//! by an eviction; only pages that need no other page owed; the file
+//! covering the pages owed; pages allocated known to have no overflow.
 
 use super::super::{Mutation, Package};
 

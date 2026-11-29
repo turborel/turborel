@@ -1,7 +1,7 @@
-//! The mutations of partitioned join tables (RULES.md R-TEST-9): the
-//! values an unmatched row is given, the matching of a row with its own
-//! partition, nulls and collations among them, each Syntax Rule, and
-//! PARTITION read where a correlation name could be.
+//! The mutations of partitioned join tables (RULES.md R-TEST-9) cover
+//! the values an unmatched row is given, the matching of a row with its
+//! own partition, nulls and collations among them, each Syntax Rule,
+//! and PARTITION read where a correlation name could be.
 
 use super::{Mutation, Package};
 

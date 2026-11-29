@@ -1,8 +1,8 @@
 //! The mutations of a comparison with the empty string judged of a lane
-//! read whole (RULES.md R-TEST-9, D1375): the comparison of each length
-//! with 0, a null's row judged, and a null's row read; and of one judged
-//! of the lane's runs with no length written (RULES.md D1430): a run's
-//! comparison, and a chunk with a null.
+//! read whole (RULES.md R-TEST-9, D1375) cover the comparison of each
+//! length with 0, a null's row judged, and a null's row read; and of one
+//! judged of the lane's runs with no length written (RULES.md D1430), a
+//! run's comparison, and a chunk with a null.
 
 use super::super::{Mutation, Package};
 

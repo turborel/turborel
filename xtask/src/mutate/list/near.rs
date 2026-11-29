@@ -1,6 +1,6 @@
-//! The mutations of reads near the last (RULES.md R-TEST-9): what lets a
-//! remembered leaf answer, and the entry after the last tried first; and
-//! of what lets a probe go unpriced.
+//! The mutations of reads near the last (RULES.md R-TEST-9) cover what
+//! lets a remembered leaf answer, and the entry after the last tried
+//! first; and of what lets a probe go unpriced.
 
 use super::{Mutation, Package};
 

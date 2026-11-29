@@ -1,12 +1,12 @@
-//! The mutations of the transaction layer (RULES.md R-TEST-9, D440 on):
-//! a commit's one store in the status table, a version committed but not
-//! stamped appended stamped, snapshots at the durable timestamp, a reply
-//! held for what it read past its snapshot, and an exclusive request
+//! The mutations of the transaction layer (RULES.md R-TEST-9, D440 on)
+//! cover a commit's one store in the status table, a version committed but
+//! not stamped appended stamped, snapshots at the durable timestamp, a
+//! reply held for what it read past its snapshot, and an exclusive request
 //! waiting for the shared holds in stripes; and index entries a version
 //! shares with its successor, kept by collection, a checkpoint and a fill;
-//! the validated kept in the order of their commits; and a served
-//! session collecting the tables it wrote itself; and an index fill going
-//! back no further than its table's last collection (D1322).
+//! the validated kept in the order of their commits; and a served session
+//! collecting the tables it wrote itself; and an index fill going back no
+//! further than its table's last collection (D1322).
 
 use super::super::{Mutation, Package};
 

@@ -1,8 +1,8 @@
-//! The mutations of JSON_TABLE (RULES.md R-TEST-9): a parent's row kept
-//! or dropped of no child rows, siblings' union and product, the ordinal,
-//! the table's error behavior, a column's DEFAULT, a nested item of no
-//! JSON text, a LEFT join's padding, the implicit column path, and the
-//! Syntax Rules of names and plans.
+//! The mutations of JSON_TABLE (RULES.md R-TEST-9) cover a parent's row
+//! kept or dropped of no child rows, siblings' union and product, the
+//! ordinal, the table's error behavior, a column's DEFAULT, a nested item
+//! of no JSON text, a LEFT join's padding, the implicit column path, and
+//! the Syntax Rules of names and plans.
 
 use super::{Mutation, Package};
 

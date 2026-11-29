@@ -1,7 +1,7 @@
 //! The mutations of the `<search or cycle clause>` (RULES.md R-TEST-9,
-//! D70): its expansion's marks, path test and end of a cycle, the widened
-//! arrays and the level's type, the reading of the recursive operand, and
-//! the Syntax Rules that refuse an element.
+//! D70) cover its expansion's marks, path test and end of a cycle, the
+//! widened arrays and the level's type, the reading of the recursive
+//! operand, and the Syntax Rules that refuse an element.
 
 use super::{Mutation, Package};
 

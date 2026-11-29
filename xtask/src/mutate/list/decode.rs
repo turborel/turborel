@@ -1,14 +1,14 @@
-//! The mutations of the decode kernels (RULES.md R-TEST-9, D352-D353): a
-//! block's value that runs past its word given the wrong rest, ALP's
-//! header bit not written, a decimal kept that its factors do not give
-//! back, an n made an `f64` off by one ulp, the cache of opened chunks
-//! keyed by zone alone, not column too, and a chunk opened never found again;
-//! and of 16-byte fields read as integers (D1287): a field's high half
-//! not tested in the loop, one field cut to 64 bits, a constant past 64
-//! bits read as 0, the chunks' bounds not tested, the chunks before a run
-//! or of no position tested with its own, and a wide column's conjunct
-//! not the scan's; and of D1434, a zone's note of its page's frame left
-//! unwritten, or naming the frame after it.
+//! The mutations of the decode kernels (RULES.md R-TEST-9, D352-D353) cover a
+//! block's value that runs past its word given the wrong rest, ALP's header
+//! bit not written, a decimal kept that its factors do not give back, an n
+//! made an `f64` off by one ulp, the cache of opened chunks keyed by zone
+//! alone, not column too, and a chunk opened never found again; and of
+//! 16-byte fields read as integers (D1287), a field's high half not tested in
+//! the loop, one field cut to 64 bits, a constant past 64 bits read as 0, the
+//! chunks' bounds not tested, the chunks before a run or of no position
+//! tested with its own, and a wide column's conjunct not the scan's; and of
+//! D1434, a zone's note of its page's frame left unwritten, or naming the
+//! frame after it.
 
 use super::super::{Mutation, Package};
 

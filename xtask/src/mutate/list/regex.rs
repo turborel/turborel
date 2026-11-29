@@ -1,7 +1,7 @@
-//! The mutations of XQuery regular expressions (RULES.md R-TEST-9, D61):
-//! the matcher's newlines, case variants, back-references and limits;
-//! LIKE_REGEX; and the functions that count, find, take and replace
-//! matches, in characters or octets.
+//! The mutations of XQuery regular expressions (RULES.md R-TEST-9, D61)
+//! cover the matcher's newlines, case variants, back-references and
+//! limits; LIKE_REGEX; and the functions that count, find, take and
+//! replace matches, in characters or octets.
 
 use super::{Mutation, Package};
 

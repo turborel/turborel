@@ -1,7 +1,7 @@
 //! The mutations of array element assignment (RULES.md R-TEST-9, Feature
-//! S097): a target `A[i]` whose array is of a distinct type refused, whose
-//! position is not checked to be an integer, or that assigns the whole
-//! array; of a new row column, the element not assigned; of CALL, an
+//! S097) cover a target `A[i]` whose array is of a distinct type refused,
+//! whose position is not checked to be an integer, or that assigns the
+//! whole array; of a new row column, the element not assigned; of CALL, an
 //! argument `A[i]` read as `A`, a position that is an SQL parameter not
 //! taken; and a qualified position not read.
 

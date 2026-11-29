@@ -1,5 +1,5 @@
-//! The mutations of the one estimator (RULES.md R-TEST-9, D370-D372): the
-//! floor of one row lost, Cardenas' formula taken as the lesser of the
+//! The mutations of the one estimator (RULES.md R-TEST-9, D370-D372) cover
+//! the floor of one row lost, Cardenas' formula taken as the lesser of the
 //! rows and the values, its power rounded to 1, the whole table taken as a
 //! sample, an index's sketch ignored, an outer join's preserved rows lost,
 //! lineage stopped at a grouping, a table joined with itself taken as one

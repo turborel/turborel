@@ -1,4 +1,4 @@
-//! The mutations of MERGE (RULES.md R-TEST-9): a target row of two
+//! The mutations of MERGE (RULES.md R-TEST-9) cover a target row of two
 //! matching rows taken, the last applicable clause taking a row instead of
 //! the first, the WHEN NOT MATCHED condition read otherwise than as
 //! printed, no data of a source of rows, ROW_COUNT of the pairs alone or of

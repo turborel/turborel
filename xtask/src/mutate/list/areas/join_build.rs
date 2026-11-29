@@ -1,12 +1,12 @@
 //! The mutations of a hash join's operand built by the threads that read
-//! it (RULES.md R-TEST-9, D1080): a run's rows sorted by part in the
+//! it (RULES.md R-TEST-9, D1080) cover a run's rows sorted by part in the
 //! order built, a part made of the runs in order, a direct table's rows
 //! of a null key kept, keys given as numbers hashed for a hashed table,
-//! each vector of the batch joined of its own column, the runtime
-//! filters made beside the table, and an operand of a morsel's rows left
-//! to the statement's thread; of D1081, the probing table's unread
-//! columns carried late across a pipeline's probe; of D1082, a grouping
-//! by an expression bounded by the columns it reads, and only by a
+//! each vector of the batch joined of its own column, the runtime filters
+//! made beside the table, and an operand of a morsel's rows left to the
+//! statement's thread; of D1081, the probing table's unread columns
+//! carried late across a pipeline's probe; of D1082, a grouping by an
+//! expression bounded by the columns it reads, and only by a
 //! deterministic one; of D1083, a null probing row paired with none, and
 //! keys of scales apart or of matching nulls paired as values, and a
 //! row's matches in the order built; of D1084, integers known as runs

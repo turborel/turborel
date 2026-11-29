@@ -1,5 +1,6 @@
-//! Mutations of topology-geometry (RULES.md R-TEST-9): its engine and its
-//! routines through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11].
+//! Mutations of topology-geometry (RULES.md R-TEST-9) cover its engine
+//! and its routines through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
+//! §11].
 
 use super::{Mutation, Package};
 

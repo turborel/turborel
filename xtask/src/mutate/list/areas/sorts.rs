@@ -1,11 +1,11 @@
-//! The mutations of sorts by normal keys (RULES.md R-TEST-9, D364, D365):
-//! a string's padding, a null's byte under DESC, the bytes after a string
-//! longer than its key, the place that keeps a sort stable, a digit a radix
-//! sort skips, the tree of losers' tie, the number of a run's own layout,
-//! the peers a top-N passes over, and a held sort's look for a cancel in
-//! each fetch; and of a sort by a column's octets read in place (D1185),
-//! the key read above that keeps it made, the field its strings are
-//! written in, and each place its strings are compared whole.
+//! The mutations of sorts by normal keys (RULES.md R-TEST-9, D364, D365)
+//! cover a string's padding, a null's byte under DESC, the bytes after a
+//! string longer than its key, the place that keeps a sort stable, a digit
+//! a radix sort skips, the tree of losers' tie, the number of a run's own
+//! layout, the peers a top-N passes over, and a held sort's look for a
+//! cancel in each fetch; and of a sort by a column's octets read in place
+//! (D1185), the key read above that keeps it made, the field its strings
+//! are written in, and each place its strings are compared whole.
 
 use super::super::{Mutation, Package};
 

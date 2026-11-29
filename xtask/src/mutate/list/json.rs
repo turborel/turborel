@@ -1,5 +1,5 @@
 //! The mutations of SQL/JSON (RULES.md R-TEST-9, D84) but its path
-//! language's (`json_path.rs`): of the query operators, what ON ERROR
+//! language's (`json_path.rs`). Of the query operators, what ON ERROR
 //! replaces, lax mode's unwrapping, the wrappers, JSON_VALUE of two items
 //! and its DEFAULTs evaluated only when taken, JSON_EXISTS's behaviors,
 //! the 22001 of serialization, and the Syntax Rules the binder and parser

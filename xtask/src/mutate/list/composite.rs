@@ -1,5 +1,5 @@
-//! The mutations of arrays and row types (RULES.md R-TEST-9, D68): their
-//! equality and order, the operations refused of arrays, element
+//! The mutations of arrays and row types (RULES.md R-TEST-9, D68) cover
+//! their equality and order, the operations refused of arrays, element
 //! reference and assignment, an array's maximum cardinality, ARRAY_AGG's
 //! order, the row value special case, identifier chains, UNNEST's rows,
 //! the record bytes of their parts, a host program's composite arguments

@@ -1,12 +1,12 @@
 //! Mutations of the evaluation of XQuery and of the SQL/XML operators that
-//! evaluate it: the depth bound, document order, reverse axes, numeric
-//! predicates, general comparisons, order by, boundary whitespace,
-//! copy-namespaces, circular variables, cancellation, arithmetic,
-//! dates, constructors, NULL ON EMPTY, passing BY VALUE and XMLTABLE's
-//! defaults; the reduction of a query to an XML index's lookup, its
-//! steps of other axes among it, and the planner's reading of one; and
-//! the user-defined atomic types of values, as validated, cast, stored and
-//! matched (RULES.md R-TEST-9, D15, D44, D106).
+//! evaluate it cover the depth bound, document order, reverse axes,
+//! numeric predicates, general comparisons, order by, boundary whitespace,
+//! copy-namespaces, circular variables, cancellation, arithmetic, dates,
+//! constructors, NULL ON EMPTY, passing BY VALUE and XMLTABLE's defaults;
+//! the reduction of a query to an XML index's lookup, its steps of other
+//! axes among it, and the planner's reading of one; and the user-defined
+//! atomic types of values, as validated, cast, stored and matched
+//! (RULES.md R-TEST-9, D15, D44, D106).
 
 use super::{Mutation, Package};
 

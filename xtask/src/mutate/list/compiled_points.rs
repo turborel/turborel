@@ -1,10 +1,10 @@
 //! The mutations of a compiled program's values read where the frame
-//! holds them and of its point changes (RULES.md R-TEST-9, D910 to D914):
-//! a value taken as one of a type it is not of, an array cast as held
-//! whose elements are not, a probe's value lost as it is read, a probe
-//! placed once and not looked under, a candidate row missing a SET value,
-//! an element appended in place and lost, a full array appended to, a
-//! row written over the wrong slots, and an operand read uncast.
+//! holds them and of its point changes (RULES.md R-TEST-9, D910 to D914)
+//! cover a value taken as one of a type it is not of, an array cast as
+//! held whose elements are not, a probe's value lost as it is read, a
+//! probe placed once and not looked under, a candidate row missing a SET
+//! value, an element appended in place and lost, a full array appended
+//! to, a row written over the wrong slots, and an operand read uncast.
 
 use super::{Mutation, Package};
 

@@ -1,6 +1,6 @@
 //! The mutations of what keeps transactions off each other's cache lines
-//! (RULES.md R-TEST-9, D782-D784): a value alone on its lines, a reader's
-//! commit taking no lock of the statuses' map, and a table's open
+//! (RULES.md R-TEST-9, D782-D784) cover a value alone on its lines, a
+//! reader's commit taking no lock of the statuses' map, and a table's open
 //! transactions in shards; a transaction's id on its thread's stripe, and
 //! its session's kept origin replaced as its setting changes (D844); and a
 //! commit taking a table's shared lists only for what it left there (D870);

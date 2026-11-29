@@ -1,9 +1,9 @@
 //! The mutations of the join estimates from keys and bounds and of the
-//! join method chosen by regret (RULES.md R-TEST-9, D384-D386): the pairs'
-//! correction dropped, the bound's clamp dropped, a table changed since
-//! its pass bounded as it was, the margin ignored, and a guessed column
-//! of a class left unbounded by its declared key, or bounded by a counted
-//! one or by a key that may be null (D1157).
+//! join method chosen by regret (RULES.md R-TEST-9, D384-D386) cover the
+//! pairs' correction dropped, the bound's clamp dropped, a table changed
+//! since its pass bounded as it was, the margin ignored, and a guessed
+//! column of a class left unbounded by its declared key, or bounded by a
+//! counted one or by a key that may be null (D1157).
 
 use super::super::{Mutation, Package};
 

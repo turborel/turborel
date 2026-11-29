@@ -1,8 +1,8 @@
-//! The mutations of the distinct predicate (RULES.md R-TEST-9): its truth
-//! of nulls, arrays and rows, its negation and its Syntax Rules, the when
-//! operand of a simple CASE, and a join on IS NOT DISTINCT FROM, planned
-//! as a key on which a null matches a null, shown so, and matched so by
-//! the row path, by batches and by its collation's sort keys.
+//! The mutations of the distinct predicate (RULES.md R-TEST-9) cover its
+//! truth of nulls, arrays and rows, its negation and its Syntax Rules,
+//! the when operand of a simple CASE, and a join on IS NOT DISTINCT FROM,
+//! planned as a key on which a null matches a null, shown so, and matched
+//! so by the row path, by batches and by its collation's sort keys.
 
 use super::{Mutation, Package};
 

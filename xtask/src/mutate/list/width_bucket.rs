@@ -1,4 +1,4 @@
-//! The mutations of WIDTH_BUCKET (RULES.md R-TEST-9): the bound a
+//! The mutations of WIDTH_BUCKET (RULES.md R-TEST-9) cover the bound a
 //! falling range is measured from, bound 2 itself inside the range, a
 //! count not above 0 taken, equal bounds taken, and SR21's count type.
 

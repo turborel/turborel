@@ -1,9 +1,9 @@
-//! The mutations of the plug-in kinds of RULES.md D220 to D228 (R-TEST-9):
-//! sort keys asked a batch at a time and refused where characters are
-//! needed, a system table's pages, a type's order, an engine's batches,
-//! savepoints and restarted processes, an index method's writes and
-//! nearest searches, credentials and sinks, and DROP EXTENSION kept back
-//! by stored data.
+//! The mutations of the plug-in kinds of RULES.md D220 to D228 (R-TEST-9)
+//! cover sort keys asked a batch at a time and refused where characters
+//! are needed, a system table's pages, a type's order, an engine's
+//! batches, savepoints and restarted processes, an index method's writes
+//! and nearest searches, credentials and sinks, and DROP EXTENSION kept
+//! back by stored data.
 
 use super::super::{Mutation, Package};
 

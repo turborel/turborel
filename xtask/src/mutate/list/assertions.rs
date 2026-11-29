@@ -1,5 +1,5 @@
-//! The mutations of assertions (RULES.md R-TEST-9): the rows and counts
-//! an assertion checks, its snapshot, deferral and kept totals.
+//! The mutations of assertions (RULES.md R-TEST-9) cover the rows and
+//! counts an assertion checks, its snapshot, deferral and kept totals.
 
 use super::{Mutation, Package};
 

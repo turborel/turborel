@@ -1,6 +1,7 @@
-//! The mutations of xxHash (RULES.md R-TEST-9, D460): XXH3's mid-size
-//! seed, its scramble, its streamed last stripe and its mid-size rounds,
-//! XXH64's merge, the hasher's widths and the words' hash.
+//! The mutations of xxHash (RULES.md R-TEST-9, D460) cover XXH3's
+//! mid-size seed, its scramble, its streamed last stripe and its
+//! mid-size rounds, XXH64's merge, the hasher's widths and the words'
+//! hash.
 
 use super::super::{Mutation, Package};
 

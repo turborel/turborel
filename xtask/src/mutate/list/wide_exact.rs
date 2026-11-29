@@ -1,7 +1,7 @@
 //! The mutations of exact numbers of 38 digits (RULES.md R-TEST-9, D695
-//! to D699): a quotient's scale, long division and stripped zeros, the
-//! precision of a result, and the 128-bit records and keys of a wide
-//! column and how it is read.
+//! to D699) cover a quotient's scale, long division and stripped zeros,
+//! the precision of a result, and the 128-bit records and keys of a
+//! wide column and how it is read.
 
 use super::{Mutation, Package};
 

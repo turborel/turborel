@@ -1,6 +1,6 @@
-//! The mutations of framed COUNT DISTINCT (RULES.md R-TEST-9): the rows a
-//! frame left not taken away, the rows after an exclusion's hole not
-//! kept, the filter ignored, nulls not told of or never taken away, a
+//! The mutations of framed COUNT DISTINCT (RULES.md R-TEST-9) cover the
+//! rows a frame left not taken away, the rows after an exclusion's hole
+//! not kept, the filter ignored, nulls not told of or never taken away, a
 //! value's count raised or lowered but its distinct values miscounted,
 //! and SR8d ii's refusal of the other DISTINCT set functions dropped.
 

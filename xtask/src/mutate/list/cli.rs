@@ -1,6 +1,6 @@
 //! Mutations of the command-line client (RULES.md R-TEST-9, D210 to
-//! D219): its splitter, variables, conditionals, line editor, formats,
-//! describe commands, scripts and password verifier.
+//! D219) cover its splitter, variables, conditionals, line editor,
+//! formats, describe commands, scripts and password verifier.
 
 use super::{Mutation, Package};
 

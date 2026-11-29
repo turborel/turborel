@@ -1,5 +1,5 @@
-//! The mutations of windows over batches (RULES.md R-TEST-9, D560): a
-//! boundary of keys alike, the peer groups found of the partitioning's
+//! The mutations of windows over batches (RULES.md R-TEST-9, D560) cover
+//! a boundary of keys alike, the peer groups found of the partitioning's
 //! bytes alone, a partition's last peer group, a frame's prefix sum off
 //! by one, the place LAG takes under IGNORE NULLS, and a frame's readers
 //! let go of the partition before's segments, the groups a window

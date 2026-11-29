@@ -1,5 +1,5 @@
 //! Mutations of the Information Schema's columns and views of ISO/IEC
-//! 9075-11: an interval type's description, insertability and
+//! 9075-11 cover an interval type's description, insertability and
 //! updatability, a commit action, a foreign key's positions, what a
 //! routine's descriptor holds, the usage views, and the views of what is
 //! supported (RULES.md R-TEST-9, D37).

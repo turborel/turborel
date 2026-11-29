@@ -1,11 +1,12 @@
-//! The mutations of system-versioned tables (RULES.md R-TEST-9): a row's
-//! stamp not given or its transaction timestamp not kept, a historical row
-//! not kept or kept of a row changed in place, a row begun later changed,
-//! a history left behind, and the rules that keep a system-time column
-//! from statements, constraints and ALTER broken; and of reading one FOR
-//! SYSTEM_TIME, the bounds of each reading, its history, and the rules
-//! that keep a reading of it out of constraints and updates; and of a
-//! bitemporal table, SYSTEM_TIME taken as an application-time period.
+//! The mutations of system-versioned tables (RULES.md R-TEST-9) cover a
+//! row's stamp not given or its transaction timestamp not kept, a
+//! historical row not kept or kept of a row changed in place, a row begun
+//! later changed, a history left behind, and the rules that keep a
+//! system-time column from statements, constraints and ALTER broken; and
+//! of reading one FOR SYSTEM_TIME, the bounds of each reading, its
+//! history, and the rules that keep a reading of it out of constraints and
+//! updates; and of a bitemporal table, SYSTEM_TIME taken as an
+//! application-time period.
 
 use super::{Mutation, Package};
 

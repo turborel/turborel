@@ -1,7 +1,7 @@
 //! The mutations of a wave's merge with its texts shared (RULES.md
-//! R-TEST-9, D1411): a chunk kept shared only where the partitions take
-//! half of it, judged by the octets every partition took, and the texts
-//! of every other copied out where their groups' spans tell.
+//! R-TEST-9, D1411) cover a chunk kept shared only where the partitions
+//! take half of it, judged by the octets every partition took, and the
+//! texts of every other copied out where their groups' spans tell.
 
 use super::super::{Mutation, Package};
 

@@ -1,12 +1,12 @@
 //! The mutations of work a statement does once where it did it for each
-//! row or each reference (RULES.md R-TEST-9): SUBSTRING and IN a list of
-//! strings evaluated of a vector's text (D1126), a filter's scalar
-//! subquery with no outer reference made a constant as its first row is
-//! judged (D1127), a subquery run once planned with its parts in parallel
-//! (D1128), and a grouping a filter's input and its subqueries compute
-//! alike computed once (D1129), strings looked for among a list's in
-//! order (D1131), and a filter's quiet scalar subqueries bound before a
-//! part's morsels (D1132). A chunk's texts copied at once (D1131) are
+//! row or each reference (RULES.md R-TEST-9) cover SUBSTRING and IN a
+//! list of strings evaluated of a vector's text (D1126), a filter's
+//! scalar subquery with no outer reference made a constant as its first
+//! row is judged (D1127), a subquery run once planned with its parts in
+//! parallel (D1128), and a grouping a filter's input and its subqueries
+//! compute alike computed once (D1129), strings looked for among a list's
+//! in order (D1131), and a filter's quiet scalar subqueries bound before
+//! a part's morsels (D1132). A chunk's texts copied at once (D1131) are
 //! with the texts a scan gathers (`unread_texts.rs`).
 
 use super::super::{Mutation, Package};

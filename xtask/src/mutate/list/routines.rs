@@ -1,13 +1,13 @@
 //! The mutations of SQL-invoked routines (RULES.md R-TEST-9). Of a
-//! function's invocation: its arguments not stored in their parameters,
+//! function's invocation, its arguments not stored in their parameters,
 //! its result not stored in its type, a null-call function run on a null,
 //! a body that returns nothing given a null, its body bound as the caller,
 //! EXECUTE unchecked, a modifying function taken in a query and a function
-//! not deterministic taken in a CHECK. Of CALL: an output parameter not
+//! not deterministic taken in a CHECK. Of CALL, an output parameter not
 //! null at first, its value not assigned to its target, an input's
 //! argument not stored, and procedures nested past the limit. Of their
-//! definitions: the data access indication unchecked and the owner's
-//! EXECUTE grantable whatever the body needs. Of their drops and revokes:
+//! definitions, the data access indication unchecked and the owner's
+//! EXECUTE grantable whatever the body needs. Of their drops and revokes,
 //! DROP ROUTINE RESTRICT not refusing, CASCADE keeping a routine that
 //! invokes it, a routine kept past the drop of a table it reads or of a
 //! type it is typed by, kept past a revoke of what its body needs or of

@@ -1,8 +1,8 @@
 //! The mutations of spatial probes priced by geometry statistics
-//! (RULES.md R-TEST-9, D137): envelopes never gathered, a grid ignoring
-//! extents, clustering measured backwards, the statistics' rows ignored,
-//! evaluation left unpriced for probes or scans, clustering ignored, and
-//! a filter's estimate guessed.
+//! (RULES.md R-TEST-9, D137) cover envelopes never gathered, a grid
+//! ignoring extents, clustering measured backwards, the statistics' rows
+//! ignored, evaluation left unpriced for probes or scans, clustering
+//! ignored, and a filter's estimate guessed.
 
 use super::{Mutation, Package};
 

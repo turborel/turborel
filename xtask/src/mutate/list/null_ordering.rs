@@ -1,8 +1,8 @@
-//! The mutations of `<null ordering>` (RULES.md R-TEST-9): the ordering
-//! implied and the one written, where a null goes, its sort prefix and
-//! the values that share it, rows compared whole, by batches and by row,
-//! a table kept in order read for an ordering it does not give, ARRAY_AGG
-//! and its label, and EXPLAIN.
+//! The mutations of `<null ordering>` (RULES.md R-TEST-9) cover the
+//! ordering implied and the one written, where a null goes, its sort
+//! prefix and the values that share it, rows compared whole, by batches
+//! and by row, a table kept in order read for an ordering it does not
+//! give, ARRAY_AGG and its label, and EXPLAIN.
 
 use super::{Mutation, Package};
 

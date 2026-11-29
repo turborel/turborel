@@ -1,5 +1,5 @@
 //! The mutations of semi joins and antijoins (RULES.md R-TEST-9, D540,
-//! D541): the rows a built left keeps, the right rows a hashed join
+//! D541) cover the rows a built left keeps, the right rows a hashed join
 //! holds, the conflict rule that lets an inner join reassociate over one,
 //! NOT IN's exact truth with nulls, and the set functions and joins the
 //! reduction to semi joins takes, the marks of a left built by batch

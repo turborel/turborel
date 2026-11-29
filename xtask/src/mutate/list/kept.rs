@@ -1,5 +1,5 @@
 //! The mutations of prepared statements' kept plans (RULES.md R-TEST-9,
-//! D45): what a plan is kept with, a plan holding the statement's
+//! D45) cover what a plan is kept with, a plan holding the statement's
 //! instant, a physical plan kept with its slots, read where they are at
 //! each execution (`physical/kept.rs`, D610), a write's plan of its object
 //! rows kept so too, a plan learned from executions whose plans keep one

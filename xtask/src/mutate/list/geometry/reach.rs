@@ -1,5 +1,5 @@
 //! The mutations of the expanding nearest-edge searches (RULES.md
-//! R-TEST-9, D85): a search window that no longer reaches past the
+//! R-TEST-9, D85) cover a search window that no longer reaches past the
 //! searching edge's or point's own envelope, a point's search that
 //! follows only the nearer child of each node, one that prunes envelopes
 //! nearer than its reach, and a set function's argument left unprepared.

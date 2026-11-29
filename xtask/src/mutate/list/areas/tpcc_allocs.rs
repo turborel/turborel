@@ -1,9 +1,9 @@
-//! The mutations of the allocations taken out of the TPC-C transaction
-//! path (RULES.md R-TEST-9): an array cast where it is, a record kept whole
-//! written in line, its fixed columns put in place, a log record's values
-//! counted before it is written, a kept program's statements found by
-//! their addresses, and an update's candidate row made without copying the
-//! columns it sets.
+//! The mutations of the allocations taken out of the order-entry
+//! transaction path (RULES.md R-TEST-9), an array cast where it is, a
+//! record kept whole written in line, its fixed columns put in place, a log
+//! record's values counted before it is written, a kept program's
+//! statements found by their addresses, and an update's candidate row made
+//! without copying the columns it sets.
 
 use super::super::{Mutation, Package};
 
@@ -12,7 +12,7 @@ const IN_LINE_FILE: &str = "src/engine/record/inline.rs";
 /// The unit test of records written in line.
 const KEPT_WHOLE: &str = "engine::record::tests::records_kept_whole_are_written_in_line";
 
-/// Mechanisms of the TPC-C path's allocations whose removal must fail their tests.
+/// Mechanisms of the order-entry path's allocations whose removal must fail their tests.
 pub const TPCC_ALLOCS: [Mutation; 7] = [
     Mutation {
         name: "allocs-array-cast-skipped",

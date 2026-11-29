@@ -1,16 +1,15 @@
 //! The mutations of the order entry paths (RULES.md R-TEST-9, D413 to
-//! D420): MIN and MAX read from the wrong end of the rows sorted, and of a
-//! column that may hold a null; a kept body's leaf keeping the plan made
-//! with one run's values; a table changed keeping what the catalog knew
-//! of its constraints, a row's checks reading the row of another, and a
-//! kept body's cursors opening from one cursor's plan; a write giving
-//! the row it wrote as the row it replaced; a kept hash join's inner
-//! input left unfilled; a node's edges not acted on; a row drawing a
-//! generator's next value evaluated as one that reads nothing; a short
-//! fixed-length string cast without its padding; a deferrable row
-//! constraint checked at once; a kept write keeping the plan one run
-//! made with its values; a SELECT ... INTO's delta table change planned
-//! anew at each run (D792).
+//! D420) cover MIN and MAX read from the wrong end of the rows sorted, and
+//! of a column that may hold a null; a kept body's leaf keeping the plan
+//! made with one run's values; a table changed keeping what the catalog
+//! knew of its constraints, a row's checks reading the row of another, and
+//! a kept body's cursors opening from one cursor's plan; a write giving
+//! the row it wrote as the row it replaced; a kept hash join's inner input
+//! left unfilled; a node's edges not acted on; a row drawing a generator's
+//! next value evaluated as one that reads nothing; a short fixed-length
+//! string cast without its padding; a deferrable row constraint checked at
+//! once; a kept write keeping the plan one run made with its values; a
+//! SELECT ... INTO's delta table change planned anew at each run (D792).
 
 use super::super::{Mutation, Package};
 

@@ -1,7 +1,7 @@
-//! Mutations of XML Schema Part 1, Structures: the schema component
+//! Mutations of XML Schema Part 1, Structures cover the schema component
 //! constraints a schema is checked against, the assessment of an
 //! element, and the type annotations validation gives and storage keeps;
-//! registered XML Schemas: their names, the documents they read, what
+//! registered XML Schemas, their names, the documents they read, what
 //! depends on them, the permanent ones and how their documents are
 //! logged; the XML types of XMLSCHEMA, XMLVALIDATE and IS VALID, and the
 //! typed values XQuery reads; and XQuery's validate expression (RULES.md

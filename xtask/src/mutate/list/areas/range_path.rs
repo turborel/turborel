@@ -1,8 +1,8 @@
 //! The mutations of the range path (RULES.md R-TEST-9, D785, D786, D787,
-//! D821): a grouping by no column made as its one group, a decoded key
-//! kept only once its bytes repeat, a projection of ascending columns made
-//! in the row it is given, and a row's key compared with its entry's as
-//! the bytes the index holds.
+//! D821) cover a grouping by no column made as its one group, a decoded
+//! key kept only once its bytes repeat, a projection of ascending columns
+//! made in the row it is given, and a row's key compared with its entry's
+//! as the bytes the index holds.
 
 use super::super::{Mutation, Package};
 

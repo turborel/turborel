@@ -1,8 +1,8 @@
-//! The mutations of an INSERT's rows (RULES.md R-TEST-9, D390, D391): a
-//! `?` typed by another row's literal, not its object column, and a `?`
-//! cut by its cast without the warning, bound as a constant, as a CALL's
-//! argument is, or filled in a kept plan's slot, or warned only by a
-//! cursor that reads its rows at OPEN.
+//! The mutations of an INSERT's rows (RULES.md R-TEST-9, D390, D391)
+//! cover a `?` typed by another row's literal, not its object column,
+//! and a `?` cut by its cast without the warning, bound as a constant,
+//! as a CALL's argument is, or filled in a kept plan's slot, or warned
+//! only by a cursor that reads its rows at OPEN.
 
 use super::super::{Mutation, Package};
 

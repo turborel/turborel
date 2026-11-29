@@ -1,6 +1,6 @@
-//! The mutations of distinct types (RULES.md R-TEST-9, D69): their
-//! comparability, assignment to and from the source type, the record of
-//! a type, the choice of a function and EXECUTE on it, ARRAY[] of a type of
+//! The mutations of distinct types (RULES.md R-TEST-9, D69) cover their
+//! comparability, assignment to and from the source type, the record of a
+//! type, the choice of a function and EXECUTE on it, ARRAY[] of a type of
 //! an array source, the default of a column, DROP TYPE's RESTRICT, and a
 //! revoke's abandoned columns and tables left a column.
 

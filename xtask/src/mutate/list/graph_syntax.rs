@@ -1,8 +1,8 @@
 //! The mutations of the graph pattern matching language's syntax
-//! (RULES.md R-TEST-9): termination, where selectors go, COST literals,
-//! the degree each variable is seen at and the GRF conditions of each,
-//! the normal form, the orientation table and the names read as graph
-//! functions inside a GRAPH_TABLE only.
+//! (RULES.md R-TEST-9) cover termination, where selectors go, COST
+//! literals, the degree each variable is seen at and the GRF conditions
+//! of each, the normal form, the orientation table and the names read
+//! as graph functions inside a GRAPH_TABLE only.
 
 use super::{Mutation, Package};
 

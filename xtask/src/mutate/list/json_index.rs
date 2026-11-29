@@ -1,6 +1,6 @@
-//! Mutations of the json index and its lookups: counted versions, the
-//! documents it cannot read, searches, bulk loads, projections, terms and
-//! the planner's lookups (RULES.md R-TEST-9).
+//! Mutations of the json index and its lookups cover counted versions,
+//! the documents it cannot read, searches, bulk loads, projections, terms
+//! and the planner's lookups (RULES.md R-TEST-9).
 
 use super::{Mutation, Package};
 

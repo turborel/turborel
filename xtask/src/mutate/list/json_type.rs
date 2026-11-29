@@ -1,5 +1,5 @@
-//! The mutations of the JSON type (RULES.md R-TEST-9, D89): of its
-//! stored form, the key directory's order and its binary search; of its
+//! The mutations of the JSON type (RULES.md R-TEST-9, D89). Of its stored
+//! form, the key directory's order and its binary search; of its
 //! comparison key, an object's members sorted, a string's escape, a truth
 //! value's order; of the paths read in place, lax mode alone and a
 //! member's key; of the parser, a method named by a key word and a `.*`

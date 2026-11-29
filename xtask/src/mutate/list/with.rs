@@ -1,4 +1,4 @@
-//! The mutations of the `<with clause>` (RULES.md R-TEST-9, D67): the
+//! The mutations of the `<with clause>` (RULES.md R-TEST-9, D67) cover the
 //! Syntax Rules of a WITH RECURSIVE list, a recursive query's iteration
 //! over the rows added or whole and its fixpoint, EXECUTOR.MAX_ITERATIONS,
 //! and a CHECK whose subquery reads no table.

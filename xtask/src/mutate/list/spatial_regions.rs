@@ -1,8 +1,8 @@
 //! The mutations of spatial serializable read regions (RULES.md R-TEST-9,
-//! D134): the index naming no region, a region of the wrong column, a
-//! NULL in every region, an empty geometry away from the origin, regions
-//! never merged or merged without their earlier envelopes, and regions
-//! ignored by changes kept as bounds.
+//! D134) cover the index naming no region, a region of the wrong column,
+//! a NULL in every region, an empty geometry away from the origin,
+//! regions never merged or merged without their earlier envelopes, and
+//! regions ignored by changes kept as bounds.
 
 use super::{Mutation, Package};
 
