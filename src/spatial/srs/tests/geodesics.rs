@@ -132,3 +132,18 @@ fn segment_distance_is_zero_when_crossing() {
     let expected = g.inverse(0.0_f64, 0.0_f64, 0.0_f64, 1.0_f64).distance;
     assert!((apart - expected).abs() < 1.0_f64, "{apart} {expected}");
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 §5.1.41 Description 2a iv] two
+/// segments of one geodesic that do not overlap are as far apart as their
+/// nearest ends, and two that share an end are at no distance. Regression
+/// test: every side of two collinear segments is zero, so they were taken
+/// to cross and measured zero.
+#[test]
+fn collinear_segments_apart_are_not_crossing() {
+    let g = Geodesic::wgs84();
+    let apart = g.segment_segment([[0.0_f64, 0.0_f64], [1.0_f64, 0.0_f64]], [[3.0_f64, 0.0_f64], [2.0_f64, 0.0_f64]]);
+    let gap = g.inverse(1.0_f64, 0.0_f64, 2.0_f64, 0.0_f64).distance;
+    assert!((apart - gap).abs() < 1e-6_f64 && gap > 100_000.0_f64, "{apart} {gap}");
+    let touching = g.segment_segment([[0.0_f64, 0.0_f64], [1.0_f64, 0.0_f64]], [[1.0_f64, 0.0_f64], [2.0_f64, 0.0_f64]]);
+    assert!(touching < 1e-6_f64, "{touching}");
+}
