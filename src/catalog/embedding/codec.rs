@@ -21,9 +21,12 @@ use crate::catalog::codec::{flag, optional, put_flag, put_name, put_optional, pu
 use crate::error::{Code, Result, SqlError};
 use crate::vector::{Element, Layout};
 
-/// The count of `n` things, as a u32.
+/// The count of `n` things, as a u32 (`bytes::count_of`). The models and
+/// pipelines are counted before an image is encoded (`Snapshot::sized`),
+/// and a descriptor's own lists are bound as the catalog codec's are, so
+/// none is cut.
 fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
+    crate::bytes::count_of(n)
 }
 
 /// Strings, counted.

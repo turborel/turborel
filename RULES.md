@@ -3179,6 +3179,12 @@ and benchmarked alone. Turborel never maps a file into memory, since that
 leaves the order of writes to the operating system and breaks write-ahead
 logging. File formats are the same on every platform.
 
+A count or a length in a stored format is a `u32`. Each image and record
+is checked once before it is encoded (`bytes::fits`, `codec::sized`,
+`Record::sized`, `Snapshot::sized`), and one past `u32::MAX` is SQLCODE
+-900 (D18). So the encoders stay infallible, and none cuts a count short
+of what follows it.
+
 A file's header names the codecs it was written with. Pool hits take no
 lock apart from the frame's latch. Eviction waits a bounded while for busy
 frames, and is then refused as if all were pinned (D38), since the latch

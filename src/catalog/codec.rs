@@ -98,9 +98,13 @@ pub(crate) use spatial::{put_spatial, put_spatial_change, spatial, spatial_chang
 pub(crate) use structured::{cast, ordering, put_cast, put_ordering, put_structured_type, put_transforms, structured_type, transforms};
 pub(crate) use triggers::{put_trigger, trigger};
 
-/// A count, or a position, as a u32.
+/// A count, or a position, as a u32 (`bytes::count_of`). The catalog's
+/// own lists are checked before an image is encoded (`Snapshot::sized`).
+/// A descriptor's lists, and the positions within them, are bound by the
+/// descriptors a catalog can hold in memory, far short of `u32::MAX`, so
+/// none is cut.
 fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
+    crate::bytes::count_of(n)
 }
 
 /// A u32 read as a position.

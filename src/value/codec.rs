@@ -33,9 +33,13 @@
 //! row:   values u32, then each value
 //! ```
 
+mod sized;
+
+pub(crate) use sized::sized;
+
 use super::datetime::Moment;
 use super::{SqlType, Value, types};
-use crate::bytes::{Put, Reader};
+use crate::bytes::{Put, Reader, count_of};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
 
@@ -237,9 +241,10 @@ pub(crate) fn row_len(row: &Row) -> usize {
     row.iter().fold(LENGTH_LEN, |n, v| n.saturating_add(value_len(v)))
 }
 
-/// Appends `row` to `out`.
+/// Appends `row` to `out`. Its sizes are checked by `sized` before its
+/// record is encoded, so no count of it is cut at `u32::MAX` (`count_of`).
 pub(crate) fn put_row(out: &mut Vec<u8>, row: &Row) {
-    out.put_u32(u32::try_from(row.len()).unwrap_or(u32::MAX));
+    out.put_u32(count_of(row.len()));
     for v in row {
         put_value(out, v);
     }

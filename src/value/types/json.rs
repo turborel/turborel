@@ -157,7 +157,9 @@ impl SqlType for JsonKind {
         Descriptor::of(JSON_NAME)
     }
 
-    /// Its stored form, after its length.
+    /// Its stored form, after its length. A stored form holds at most
+    /// `json::MAX_DOCUMENT_OCTETS`, 256 MiB, and `codec::sized` checks it
+    /// before its record is encoded, so its length is not cut.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         out.put_bytes(json(v).map(Json::bytes).unwrap_or_default());
     }

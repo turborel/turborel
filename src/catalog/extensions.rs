@@ -33,7 +33,8 @@ pub struct ExtensionDesc {
 
 /// `all`, written.
 pub(crate) fn put_extensions(out: &mut Vec<u8>, all: &[ExtensionDesc]) {
-    out.put_u32(u32::try_from(all.len()).unwrap_or(u32::MAX));
+    // Counted before an image is encoded (`Snapshot::sized`), so not cut.
+    out.put_u32(crate::bytes::count_of(all.len()));
     for d in all {
         out.put_str(&d.name);
         out.put_str(&d.version);

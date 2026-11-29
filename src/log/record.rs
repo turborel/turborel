@@ -80,6 +80,7 @@ mod images;
 mod kinds;
 mod lobs;
 pub mod marks;
+mod sized;
 
 pub use batch::{
     delete_record, insert_record, insert_rows_record, put_delete_record, put_insert_record, put_update_record, put_update_record_image,

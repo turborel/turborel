@@ -268,7 +268,9 @@ pub(crate) fn literals(parts: &[Value]) -> String {
 
 /// Appends `parts` to `out`, their count then each.
 pub(crate) fn put_parts(parts: &[Value], out: &mut Vec<u8>) {
-    out.put_u32(u32::try_from(parts.len()).unwrap_or(u32::MAX));
+    // Checked by `codec::sized` before its record is encoded, and an array
+    // and a multiset hold at most 65,535 elements, so the count is not cut.
+    out.put_u32(crate::bytes::count_of(parts.len()));
     for p in parts {
         codec::put_value(out, p);
     }

@@ -61,6 +61,38 @@ impl Put for Vec<u8> {
     }
 }
 
+/// \[DESIGN\] (RULES.md D30) Checks that `n`, the count of the entries or
+/// bytes of `what`, is one a stored `u32` holds. Each image and record is
+/// checked so once before it is encoded, so its encoder stays infallible
+/// and writes each count by `count_of`.
+///
+/// # Errors
+///
+/// SQLCODE -900 if `n` is past `u32::MAX`, a limit of the formats.
+pub fn fits(n: usize, what: &str) -> Result<()> {
+    fits_within(n, usize::try_from(u32::MAX).unwrap_or(usize::MAX), what)
+}
+
+/// As `fits`, `n` checked to be at most `limit`, which a test may make
+/// small.
+///
+/// # Errors
+///
+/// SQLCODE -900 if `n` is past `limit`.
+pub fn fits_within(n: usize, limit: usize, what: &str) -> Result<()> {
+    if n <= limit {
+        return Ok(());
+    }
+    Err(SqlError::new(Code::Unsupported, format!("[DESIGN] {what} holds {n}, more than the {limit} a stored count holds (RULES.md D30)")))
+}
+
+/// \[DESIGN\] (RULES.md D30) The count `n` as a stored `u32`. Its image or
+/// record was checked by `fits` before it was encoded, so `n` is never past
+/// `u32::MAX`, and the count is never cut there.
+pub fn count_of(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
 /// The count a field of `len` bytes is written with, if a `u32` holds it.
 fn counted(len: usize) -> Result<u32> {
     u32::try_from(len).map_err(|_| {

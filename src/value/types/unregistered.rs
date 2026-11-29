@@ -96,6 +96,9 @@ impl SqlType for Unregistered {
         Descriptor::of(self.name())
     }
 
+    /// Its bytes, after their length. They were read after a stored
+    /// length, and `codec::sized` checks them before a record is encoded,
+    /// so the length is not cut.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         if let Value::Extension(e) = v {
             out.put_bytes(&e.bytes);
