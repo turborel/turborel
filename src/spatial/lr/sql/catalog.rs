@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use super::super::wkt::LRM;
 use super::super::{Catalog, LinearElement, LrKind, LrValue, Lrm, from_text, linear_units};
-use super::args::{INTEGER, P, text_of};
+use super::args::{INTEGER, P, assigned_int, text_of};
 use super::kind::{of_data_type, of_value};
 use super::{DESCRIPTION_LENGTH, LRM_NAME_LENGTH};
 use crate::catalog::{LrColumnDesc, LrmDesc, QualifiedName, SpatialChange};
@@ -137,13 +137,15 @@ fn text(v: Option<&Value>) -> Result<Option<String>> {
     v.map_or(Ok(None), text_of)
 }
 
-/// The integer `v` holds, none if it is null.
-fn integer(v: Option<&Value>) -> Option<i32> {
-    let Some(Value::Exact(d)) = v else { return None };
-    if d.scale != 0 {
-        return None;
-    }
-    i32::try_from(d.units).ok()
+/// The integer `v` holds, none if it is null. The CALL assigned it to
+/// INTEGER already; it is assigned again here so that no other value is
+/// read as null.
+///
+/// # Errors
+///
+/// As `assigned_int`.
+fn integer(v: Option<&Value>) -> Result<Option<i32>> {
+    v.filter(|v| !v.is_null()).map(assigned_int).transpose()
 }
 
 /// [§21.2] A null where a NOT NULL column of `table` takes it.
@@ -162,8 +164,8 @@ impl LrProcedure {
     fn method(args: &[Value]) -> Result<LrmDesc> {
         let table = "ST_LRMS";
         let name = text(args.first())?.ok_or_else(|| required(table, "LRM_NAME"))?;
-        let id = integer(args.get(1)).ok_or_else(|| required(table, "LRM_ID"))?;
-        let organization = match (text(args.get(2))?, integer(args.get(3))) {
+        let id = integer(args.get(1))?.ok_or_else(|| required(table, "LRM_ID"))?;
+        let organization = match (text(args.get(2))?, integer(args.get(3))?) {
             (Some(org), Some(org_id)) => Some((org, org_id)),
             (None, None) => None,
             (Some(_), None) | (None, Some(_)) => {
@@ -231,7 +233,7 @@ impl Procedure for LrProcedure {
             Self::DropLrm => SpatialChange::DropLrm(text(args.first())?.ok_or_else(|| required("ST_LRMS", "LRM_NAME"))?),
             Self::Register => {
                 let (table, column) = Self::column(args)?;
-                SpatialChange::RegisterLr(LrColumnDesc { table, column, lrm: integer(args.get(3)) })
+                SpatialChange::RegisterLr(LrColumnDesc { table, column, lrm: integer(args.get(3))? })
             }
             Self::Unregister => {
                 let (table, column) = Self::column(args)?;
@@ -257,5 +259,17 @@ mod tests {
         let not_a_row = Value::Array(vec![super::super::args::int(1)].into());
         assert_eq!(Read::of(Some(&not_a_row)).unwrap_err().code, Code::Corrupt);
         assert_eq!(Read::of(Some(&super::super::args::int(1))).unwrap_err().code, Code::Corrupt);
+    }
+
+    /// Verifies: [ISO/IEC 9075-2:2023 §9.18 GR4c i] An identifier the
+    /// procedures read as an INTEGER is assigned to INTEGER. Regression
+    /// test: 7.0, an exact number of scale 1, was read as null.
+    #[test]
+    fn an_identifier_of_a_fraction_is_assigned() {
+        let seven = Value::Exact(crate::value::Decimal::new(70, 1));
+        assert_eq!(integer(Some(&seven)).unwrap(), Some(7));
+        assert_eq!(integer(Some(&Value::Approx(7.0_f64))).unwrap(), Some(7));
+        assert_eq!(integer(Some(&Value::Null)).unwrap(), None);
+        assert!(integer(Some(&Value::Char("x".into()))).is_err());
     }
 }

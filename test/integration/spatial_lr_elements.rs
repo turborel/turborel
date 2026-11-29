@@ -159,8 +159,10 @@ fn position_routines_15_6() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.7, §15.8] the
 /// observers and mutators of ST_LRMeasure and ST_StartValue: a null
-/// measure raises 2FF03 and an unsupported unit 2FF14; an LRM identifier
-/// not an integer raises 22000 and one out of the range of INTEGER 22003.
+/// measure raises 2FF03 and an unsupported unit 2FF14. An LRM identifier
+/// is assigned to its INTEGER parameter [ISO/IEC 9075-2:2023 §9.18 GR4c
+/// i], its fraction dropped, and one out of the range of INTEGER raises
+/// 22003. Regression test: a number with a fraction raised 22000.
 #[test]
 fn measure_and_start_value_routines_15_7() {
     let (_db, a) = session();
@@ -177,7 +179,9 @@ fn measure_and_start_value_routines_15_7() {
             (&format!("{s}.ST_MEASURE()"), "MEASURE 5"),
             (&format!("{s}.ST_MEASURE(ST_LRMEASURE(6))"), "(LRMID 1, 6)"),
             (&format!("{s}.ST_MEASURE(CAST(NULL AS ST_LRMEASURE))"), "ERR 2FF03"),
-            ("ST_STARTVALUE(1e10, ST_LRMEASURE(5))", "ERR 22000"),
+            ("ST_STARTVALUE(1e10, ST_LRMEASURE(5))", "ERR 22003"),
+            ("ST_STARTVALUE(7.9, ST_LRMEASURE(5))", "(LRMID 7, 5)"),
+            ("ST_STARTVALUE(7e0, ST_LRMEASURE(5))", "(LRMID 7, 5)"),
             ("ST_STARTVALUE(CAST(3000000000 AS BIGINT), ST_LRMEASURE(5))", "ERR 22003"),
         ],
     );
