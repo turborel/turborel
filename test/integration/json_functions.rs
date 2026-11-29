@@ -3,7 +3,7 @@
 //! [§6.35], of the `<JSON API common syntax>` [§10.14], with PASSING, RETURNING,
 //! the wrappers, the quotes and ON EMPTY and ON ERROR, in statements.
 
-use turborel::error::SqlState;
+use turborel::error::{Code, SqlState};
 use turborel::value::Value;
 
 use crate::common::{broke, exec, expected, failed, refused, rows, setup};
