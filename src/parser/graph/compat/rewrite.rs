@@ -57,9 +57,10 @@ impl Rewrite {
 }
 
 impl Bound {
-    /// The column of `value`, of the text `key`: one already made of the
-    /// same text, else a new one, named `preferred` if no other is, so a
-    /// select list's column of it is named so, else by its place.
+    /// The column of `value`, of the text `key`. It is the one already
+    /// made of the same text, else a new one. A new one is named
+    /// `preferred` if no other column is, so a select list's column of it
+    /// is named so; else it is named `$n` by its place.
     pub(super) fn column(&mut self, (key, preferred): (String, Option<&str>), value: ValueExpression, at: usize) -> ValueExpression {
         let found = self.columns.iter().find(|(k, _)| *k == key).map(|(_, c)| c.clone());
         let column = match found {
@@ -138,8 +139,8 @@ impl Parser {
         if let Some(ValueExpression::Column(c)) = self.variable_read()? { Ok(Some(c)) } else { Ok(None) }
     }
 
-    /// The rewrite of the frame at hand. Of none, as `compat_primary`
-    /// sees to, an error.
+    /// The rewrite of the frame at hand. Each caller is reached only in a
+    /// frame that has one, so none is an internal error.
     pub(super) fn rewrite(&mut self) -> Result<&mut Rewrite> {
         let found = self.compat.last_mut().and_then(|f| f.rewrite.as_mut());
         found.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a PGQL or Cypher query is read in a frame of its own"))

@@ -11,8 +11,9 @@
 //! A FOR PATH table is a group variable of the pattern, so the FROM
 //! clause's tables it is joined with are not crossed with it. Each
 //! aggregate is a set function over the group's elements in path order
-//! [P1 §4.4], kept as a column of the GRAPH_TABLE the MATCH becomes:
+//! [P1 §4.4], kept as a column of the GRAPH_TABLE the MATCH becomes.
 //! STRING_AGG is LISTAGG, and LAST_VALUE the last element of ARRAY_AGG.
+//! STRING_AGG alone takes the separator, and must.
 
 use super::MATCH_TABLE;
 use crate::ast::{

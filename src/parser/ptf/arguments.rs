@@ -27,8 +27,8 @@ const NULL_DESCRIPTOR_TOKENS: usize = 4;
 const QUALIFIED_TOKENS: usize = 3;
 
 /// Whether `tok` begins nothing but a `<table argument>` or a `<descriptor
-/// argument>`, or is COPARTITION: what shows a `<routine invocation>` is
-/// a `<table function invocation>`.
+/// argument>`, or is COPARTITION. Such a token shows that a `<routine
+/// invocation>` is a `<table function invocation>`.
 fn polymorphic_token(tok: &Tok) -> bool {
     matches!(tok, Tok::KeyWord(kw::TABLE | kw::DESCRIPTOR)) || matches!(tok, Tok::Identifier(w) if w == COPARTITION)
 }

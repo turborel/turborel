@@ -5,9 +5,9 @@
 //! `<copy descriptor statement>` and the `<pipe row statement>`.
 //!
 //! PTF, COPY and PIPE are no key words of SQL-92, so each stays an
-//! identifier, read as a word here: PTF only before what begins a
-//! `<simple value specification>`, so a descriptor or cursor named PTF is
-//! read as it was.
+//! identifier, read as a word here. PTF is read so only before what
+//! begins a `<simple value specification>`, so a descriptor or cursor
+//! named PTF is still an ordinary name.
 
 use crate::ast::{CopiedItem, CopyOptions, DynamicName, DynamicStatement, ExtendedName, Scope, SqlStatement, UsingClause};
 use crate::error::{Code, Result, SqlError};
@@ -37,8 +37,8 @@ fn of_ptf(name: &ExtendedName) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.60 SR23f] (IA078) Whether the SQL dynamic
-/// statement `d` is one an SQL routine body may hold: one of a PTF data
-/// area, as only a PTF component procedure's runs.
+/// statement `d` is one an SQL routine body may hold, which is one of a
+/// PTF data area.
 fn of_ptf_data_area(d: &DynamicStatement) -> bool {
     match d {
         DynamicStatement::GetDescriptor { name, .. } | DynamicStatement::SetDescriptor { name, .. } => of_ptf(name),
@@ -89,9 +89,9 @@ impl Parser {
         if self.at_ptf_name() { self.ptf_name() } else { self.extended_name() }
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.60 SR23f] That `statement`, at `at`, of
-    /// an SQL routine body, is no SQL dynamic statement but one of a PTF
-    /// data area (IA078).
+    /// [ISO/IEC 9075-2:2023 §11.60 SR23f] Checks that `statement`, at
+    /// `at`, of an SQL routine body, is no SQL dynamic statement, or is
+    /// one of a PTF data area (IA078).
     ///
     /// # Errors
     ///

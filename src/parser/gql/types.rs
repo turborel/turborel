@@ -2,8 +2,8 @@
 //! standard §4.3, §9): EXECUTE GQL, the `<table primary>` GQL_TABLE, CREATE
 //! and DROP GRAPH TYPE, and CREATE and DROP GRAPH of Mode C, typed or open.
 //!
-//! GRAPH is no key word, and CREATE GRAPH is told from CREATE PROPERTY
-//! GRAPH, Mode A's, by the word after GRAPH's place.
+//! GRAPH is no key word. CREATE GRAPH is told from Mode A's CREATE
+//! PROPERTY GRAPH by the word after CREATE.
 
 use super::super::Parser;
 use super::{GRAPH, PROPERTY};
@@ -85,8 +85,8 @@ impl Parser {
         Ok(Some(SqlStatement::Schema { statement, text: self.text_from(start) }))
     }
 
-    /// EXECUTE GQL \[ON GRAPH `<graph name>`\] `<character string
-    /// literal>`.
+    /// EXECUTE GQL \[ON \[PROPERTY\] GRAPH `<graph name>`\] `<character
+    /// string literal>`.
     fn execute_gql(&mut self) -> Result<SqlStatement> {
         let at = self.here();
         self.advance();

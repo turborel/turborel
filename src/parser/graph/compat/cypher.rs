@@ -15,7 +15,7 @@
 //! (`cypher/pattern.rs`) are matched DIFFERENT EDGES, as Cypher matches
 //! no relationship twice in a clause. A query names one graph, SYS_GRAPH
 //! of the default schema if it names none. The return items and ORDER BY
-//! read the variables through the GRAPH_TABLEs' columns (`rewrite.rs`);
+//! read the variables through the GRAPH_TABLEs' columns (`compat/rewrite.rs`);
 //! a return item with an aggregate makes the others the grouping keys,
 //! by the columns they read. Expressions are SQL's, a string in single
 //! quotes.

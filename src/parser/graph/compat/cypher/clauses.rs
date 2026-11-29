@@ -1,13 +1,13 @@
 //! \[EXTENSION\] [GS §10.3] The MATCH clauses of a Cypher query, each a
 //! GRAPH_TABLE, joined in the order written:
 //!
-//! * a variable a clause shares with one before it is the same element:
-//!   the clause is joined to the first that binds it where their
+//! * a variable a clause shares with one before it is the same element,
+//!   so the clause is joined to the first that binds it where their
 //!   ELEMENT_IDs are equal; a path variable, or a relationship's of
 //!   variable length, is bound once;
 //! * a clause of OPTIONAL MATCH is a left join, so a row of the clauses
 //!   before it that it matches nowhere stays, its variables null; a
-//!   first clause is joined to a table of one row so;
+//!   first OPTIONAL MATCH is left joined to a table of one row;
 //! * a clause's WHERE is its pattern's postfilter if it reads only its
 //!   own variables, else a condition of its join, reading the variables
 //!   through the GRAPH_TABLEs' columns;

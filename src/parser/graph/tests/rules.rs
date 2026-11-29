@@ -107,8 +107,8 @@ fn literal_costs_are_non_negative_numbers_grf_0034_7_2() {
     }
 }
 
-/// Verifies: [EXTENSION] [P1 §11.1 of the graph standard] PREV or FIRST
-/// of PREV or FIRST is GRF-0041.
+/// Verifies: [EXTENSION] [Graph standard §11.1 R11.1] PREV or FIRST of
+/// PREV or FIRST is GRF-0041.
 #[test]
 fn nested_prev_is_grf_0041_11_1() {
     assert_eq!(grf("ANY (a)[-[t]-> WHERE PREV(PREV(t)) IS NULL]+(b)"), "GRF-0041");
@@ -180,7 +180,7 @@ fn quantifier_bounds_and_k_are_checked_4_4() {
     assert!(pattern("->{4294967296}").is_err(), "a bound is a u32");
 }
 
-/// Verifies: [EXTENSION] [P1 §8.3 of the graph standard] ONE ROW PER
+/// Verifies: [EXTENSION] [Graph standard §8 R8.3] ONE ROW PER
 /// VERTEX's and STEP's variables are new names, of a vertex, an edge and a
 /// vertex, which COLUMNS sees as singletons.
 #[test]
@@ -200,7 +200,7 @@ fn rows_variables_are_new_names_8_3() {
     }
 }
 
-/// Verifies: [EXTENSION] [P1 §11.1, §11.2 of the graph standard] FOR EACH
+/// Verifies: [EXTENSION] [Graph standard §11.1, §11.2] FOR EACH
 /// SEGMENT's edges are two new names, of a path variable, its condition
 /// seeing them; EXISTS IN PATH's variables are its own, of a path
 /// variable.

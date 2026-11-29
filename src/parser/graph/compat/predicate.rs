@@ -14,8 +14,8 @@
 //! <match edge> ::= - ( <edge alias> ) -> | <- ( <edge alias> ) -
 //! ```
 //!
-//! Each alias is a variable of its name: a table of the FROM clause, or a
-//! FOR PATH one, which inside a group is a group variable [P1 §4.4]. A
+//! Each alias is a variable of its name, a table's of the FROM clause or
+//! a FOR PATH one's. Inside a group it is a group variable [P1 §4.4]. A
 //! SHORTEST_PATH pattern is ANY SHORTEST [P1 §5.1], and its last node a
 //! variable of its own, LAST_NODE ( x ), so another pattern starts there
 //! and LAST_NODE ( x ) = LAST_NODE ( y ) is SAME of two of them. A group

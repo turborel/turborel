@@ -10,7 +10,7 @@
 //! whose edges are of the label expression, as many as the quantifier
 //! says, one if none is written. It binds no variable, and two nodes it
 //! joins match once however many such paths there are. So a path
-//! pattern holding one is split there: what is on each side of it is a
+//! pattern holding one is split there. What is on each side of it is a
 //! path pattern of its own, and the reachability is a path pattern ANY
 //! from its first node to its last, the edge pattern quantified between
 //! them. The three are joined by their shared nodes, which are given a
@@ -281,14 +281,15 @@ impl Parser {
 }
 
 /// The node pattern ending piece `n` of `pieces`, or beginning it if
-/// `first`, as a node pattern of its variable only; one given a variable
-/// if it has none, named after `at`, where the reachability is written,
-/// as no regular identifier is: no `$n`, which would be anonymous.
+/// `first`, as a node pattern of its variable only. A node of no variable
+/// is given one, `R$<at>A` or `R$<at>B`, after `at`, where the
+/// reachability is written. No regular identifier is so named, and it is
+/// no `$n`, which would be anonymous.
 ///
 /// # Errors
 ///
-/// SQLCODE -102 if that is no node pattern: a reachability written at
-/// `at` is not between two.
+/// SQLCODE -102 if that is no node pattern, so the reachability written
+/// at `at` is not between two.
 fn end_of(pieces: &mut [Vec<PathFactor>], n: usize, first: bool, at: usize) -> Result<PathFactor> {
     let piece = pieces.get_mut(n);
     let factor = piece.and_then(|p| if first { p.first_mut() } else { p.last_mut() });

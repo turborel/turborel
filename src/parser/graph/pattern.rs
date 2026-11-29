@@ -65,7 +65,7 @@ const RESTRICTORS: [(&str, Restrictor); 4] =
 impl Parser {
     /// [P1 §4.3] `<graph pattern>` ::= \[`<match mode>`\] `<path pattern>`
     /// \[, ...\] \[KEEP `<path pattern prefix>`\] \[WHERE `<search
-    /// condition>`\], KEEP also after the WHERE.
+    /// condition>`\] \[`<segment filter>`...\], KEEP also after the WHERE.
     pub(in crate::parser) fn graph_pattern(&mut self) -> Result<GraphPattern> {
         let at = self.here();
         let mode = self.match_mode()?;
@@ -262,8 +262,9 @@ impl Parser {
     }
 
     /// \[EXTENSION\] A CHEAPEST selector, `which`, and its \[COST
-    /// `<cost>`\]: ( `<value expression>` ), or a property reference, so a
-    /// path pattern after it is not read as a method's arguments.
+    /// `<cost>`\]. The cost is ( `<value expression>` ) or a property
+    /// reference, so a path pattern after it is not read as a method's
+    /// arguments.
     fn cheapest(&mut self, which: Cheapest) -> Result<Selector> {
         if !self.accept_word(COST) {
             return Ok(Selector::Cheapest { which, cost: None });
@@ -278,9 +279,9 @@ impl Parser {
         Ok(Selector::Cheapest { which, cost: Some(Box::new(cost)) })
     }
 
-    /// [P1 §4.5] `<path pattern expression>` ::= `<path term>` | `<path
-    /// term>` | `<path term>` \[...\] | `<path term>` |+| `<path term>`
-    /// \[...\]: unions and alternations are not mixed.
+    /// [P1 §4.5] `<path pattern expression>`: a `<path term>`, or terms
+    /// joined by `|`, a union, or by `|+|`, a multiset alternation. The two
+    /// are not mixed unparenthesized.
     pub(super) fn path_pattern_expression(&mut self) -> Result<PathExpression> {
         self.nested(|p| {
             let first = p.path_term()?;
@@ -359,9 +360,9 @@ impl Parser {
         }
     }
 
-    /// [P1 §4.4] `<path factor>` ::= `<path primary>` \[`<quantifier>`\]:
-    /// of an edge pattern or a parenthesized path pattern, not a node
-    /// pattern.
+    /// [P1 §4.4] `<path factor>` ::= `<path primary>` \[`<quantifier>`\].
+    /// The quantifier is of an edge pattern or a parenthesized path
+    /// pattern, never of a node pattern.
     pub(super) fn path_factor(&mut self) -> Result<PathFactor> {
         let primary = if self.is_delim(delim::LEFT_BRACKET) {
             PathPrimary::Parenthesized(Box::new(self.parenthesized_path(true)?))

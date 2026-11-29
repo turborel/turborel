@@ -192,8 +192,7 @@ fn sql_routine_characteristics_11_60() {
 /// `<savepoint level indication>`, a procedure no `<null-call clause>`,
 /// and NEW SAVEPOINT LEVEL needs MODIFIES SQL DATA. MC/DC of `new &&
 /// !modifies`: NEW with READS refused, NEW with MODIFIES taken and kept
-/// (Feature T272, no longer refused by CR31), OLD with READS taken, OLD
-/// implicit.
+/// (Feature T272), OLD with READS taken, OLD implicit.
 #[test]
 fn characteristics_fit_the_routine_11_60() {
     refused_by("CREATE FUNCTION F () RETURNS INT CONTAINS SQL DYNAMIC RESULT SETS 0 RETURN 1", "ISO/IEC 9075-2:2023 §11.60 SR9c");
@@ -300,7 +299,7 @@ fn format_errors_are_syntax_errors_11_60() {
     syntax_error("CREATE PROCEDURE P () READS SQL DELETE FROM T");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.60 SR14] (Features T522 and T523)
+/// Verifies: [ISO/IEC 9075-2:2023 §11.60 SR16e] (Features T522 and T523)
 /// a `<parameter default>` of an IN or INOUT parameter of a procedure, a
 /// value expression or NULL, is read with its text as written; none of
 /// a parameter that has none. Of a parameter of no mode written it is an

@@ -167,8 +167,10 @@ impl Written {
 
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §11.60] `<routine characteristics>` of a
-    /// `kind`, checked: `sql_only` is the first refusal of what an external
-    /// routine alone may have, given if the routine is an SQL one.
+    /// `kind`, checked. `sql_only` is the first refusal of what only an
+    /// external routine may have, raised once the routine is known to be an
+    /// SQL one. `ptf`, if given, makes them a polymorphic table function's,
+    /// of a generic table parameter if true.
     pub(super) fn routine_characteristics(
         &mut self,
         kind: RoutineKind,

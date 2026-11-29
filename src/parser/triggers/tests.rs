@@ -388,7 +388,7 @@ fn an_element_of_the_new_row_is_a_target_6_4() {
     refused_by(named, "ISO/IEC 9075-2:2023 §6.4");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.58 Description 10]:
+/// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §6.58 Description 10]
 /// the `<search condition>` of a `<triggered when clause>` is kept as
 /// written, inside its parentheses, a subquery's own among it; a trigger
 /// without one keeps none.

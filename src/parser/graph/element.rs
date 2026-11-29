@@ -17,8 +17,8 @@ use crate::lexer::{Tok, delim, kw};
 
 impl Parser {
     /// Whether "(" here begins a node pattern rather than a parenthesized
-    /// path pattern: ")" follows it, or IS, ":", WHERE or "{", or a
-    /// variable and then one of those.
+    /// path pattern. It does if ")" follows it, or IS, ":", WHERE or "{",
+    /// or a variable and then one of those.
     pub(super) fn at_node_filler(&self) -> bool {
         let filler = |n: usize| {
             matches!(self.peek_at(n), Tok::KeyWord(kw::IS | kw::WHERE))
@@ -195,8 +195,8 @@ impl Parser {
         Err(self.syntax("[EXTENSION] expected \"-\" or \"->\" closing the edge pattern"))
     }
 
-    /// After a "~" that ends an edge pattern's form: `pointed` if ">"
-    /// follows, taken, else `plain`.
+    /// After a "~" that ends an edge pattern's form, `pointed` if ">"
+    /// follows, which is taken, else `plain`.
     fn tilde_end(&mut self, plain: Orientation, pointed: Orientation) -> Orientation {
         if self.accept_delim(delim::GREATER) { pointed } else { plain }
     }

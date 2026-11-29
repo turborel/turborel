@@ -15,9 +15,9 @@
 //! `:A:B` is the label conjunction A & B, `:A|B` the disjunction. A
 //! relationship pointing neither way or both ways, `-[ ]-` or `<-[ ]->`,
 //! is of either direction, GPML's `-[ ]-`. With no detail, `-->`, `<--`,
-//! `--` and `<-->`, a relationship has no variable, type or length; the
-//! lexer reads "--" so only written with no space, between a node's ")"
-//! and the next "(". `*` is `{1,}`, `*n` `{n}`, `*n..` `{n,}`, `*..m`
+//! `--` and `<-->`, a relationship has no variable, type or length. The
+//! lexer reads "--" so only after MATCH, written with no space between a
+//! node's ")" and the next "(". `*` is `{1,}`, `*n` `{n}`, `*n..` `{n,}`, `*..m`
 //! `{1,m}` and `*n..m` `{n,m}`. shortestPath is ANY SHORTEST and
 //! allShortestPaths ALL SHORTEST.
 

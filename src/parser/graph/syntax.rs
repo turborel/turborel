@@ -10,8 +10,9 @@
 //! bound in some alternatives of a union, or under `?`, so perhaps null;
 //! or a group variable, declared under a quantifier the place is outside
 //! of, bound to the list of its iterations' elements. `exposure` gives
-//! each variable's, seen from outside a path pattern expression; the
-//! references of conditions are checked against it in `references.rs`.
+//! each variable's, seen from outside a path pattern expression. The
+//! references of conditions are checked against it in
+//! `syntax/references.rs`.
 
 mod references;
 
@@ -140,7 +141,7 @@ pub(in crate::parser) fn check(table: &GraphTable) -> Result<()> {
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if a name is declared as two kinds of variable, if two
+/// SQLCODE -103 if a name is declared as two kinds of variable, or if two
 /// path patterns join on a conditional singleton (GRF-0021) or a group
 /// variable (GRF-0022).
 pub fn exposure(pattern: &GraphPattern) -> Result<Exposure> {
@@ -159,11 +160,6 @@ pub fn exposure(pattern: &GraphPattern) -> Result<Exposure> {
     Ok(top)
 }
 
-/// [P1 §4.4, §5.3] The variables of parenthesized path pattern `p`, seen
-/// from its WHERE: bound within it, its restrictor applied.
-///
-/// # Errors
-///
 /// \[EXTENSION\] [GS §11.2] The patterns of EXISTS IN PATH in `table`'s
 /// conditions and columns, in the order written.
 ///
@@ -176,11 +172,12 @@ pub fn in_path_patterns(table: &GraphTable) -> Result<Vec<crate::ast::Parenthesi
     references::walked(table, &top)
 }
 
-/// As `exposure`.
+/// [P1 §4.4, §5.3] The variables of parenthesized path pattern `p`, seen
+/// from its WHERE, so bound within it, its restrictor applied.
 ///
 /// # Errors
 ///
-/// As `exposure`'s.
+/// As `exposure`.
 pub fn parenthesized_exposure(p: &crate::ast::ParenthesizedPath) -> Result<Exposure> {
     let mut seen = expression_exposure(&p.expression)?;
     if restricts(p.prefix.as_ref()) {

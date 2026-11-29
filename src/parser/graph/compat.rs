@@ -217,8 +217,8 @@ fn graph_table(
 ) -> Result<GraphTable> {
     let mut columns: Vec<GraphColumn> = columns.into_iter().map(|(_, c)| c).collect();
     if columns.is_empty() {
-        // COLUMNS has one at least: of a query that reads no variable, a
-        // constant.
+        // COLUMNS needs one column at least, so a query that reads no
+        // variable gets a constant.
         let one = ValueExpression::Value(ValueSpecification::Literal(Literal::Exact(Decimal::new(1, 0))));
         columns.push(GraphColumn::Value { value: one, name: Some("$1".to_owned()), at });
     }

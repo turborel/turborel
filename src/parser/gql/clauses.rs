@@ -110,7 +110,7 @@ impl Parser {
         }
     }
 
-    /// FOR `<variable>` IN `<list>` \[WITH ORDINALITY | WITH OFFSET
+    /// FOR `<variable>` IN `<list>` \[WITH {ORDINALITY | OFFSET}
     /// `<variable>`\].
     fn gql_for(&mut self) -> Result<GqlClause> {
         self.advance();

@@ -22,8 +22,9 @@ const USE_ADJACENCY: &str = "USE_ADJACENCY";
 const PATH_ALGO: &str = "PATH_ALGO";
 
 impl Parser {
-    /// A hint, if one not yet written is next, added to `hints`: whether
-    /// one was.
+    /// Adds the hint next to `hints`, if one is next that `hints` may still
+    /// take, and says whether one was. GRAPH_START, NO_WCOJ and PATH_ALGO
+    /// are taken once.
     ///
     /// # Errors
     ///

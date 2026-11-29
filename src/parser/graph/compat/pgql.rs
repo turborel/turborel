@@ -10,11 +10,12 @@
 //! ```
 //!
 //! The path patterns are GPML's, as PGQL 2 writes them, or hold PGQL's
-//! reachabilities, of edges or of the path macros (`pgql/reach.rs`), and
-//! together are the graph pattern; the WHERE clause is its postfilter [GS §6.8]. A
-//! match names one graph, SYS_GRAPH of the default schema if it names
-//! none. The select list, GROUP BY, HAVING and ORDER BY read the
-//! variables through the GRAPH_TABLE's columns (`rewrite.rs`), so an
+//! reachabilities, of edges or of the path macros (`pgql/reach.rs`).
+//! Together they are the graph pattern, and the WHERE clause is its
+//! postfilter [GS §6.8]. A match names one graph, SYS_GRAPH of the
+//! default schema if it names none. The select list, GROUP BY, HAVING and
+//! ORDER BY read the variables through the GRAPH_TABLE's columns
+//! (`compat/rewrite.rs`), so an
 //! aggregate of a group variable is of each path, and any other of the
 //! query's rows.
 

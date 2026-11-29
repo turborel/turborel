@@ -1,7 +1,6 @@
-//! \[EXTENSION\] [GS §10.2, R16.8] A GRAPH_TABLE's hints written as
-//! optimizer hints are written inside GRAPH_TABLE: in a bracketed comment
-//! whose contents begin with a plus sign, just after its left
-//! parenthesis.
+//! \[EXTENSION\] [GS §10.2, R16.8] A GRAPH_TABLE's hints written in a
+//! bracketed comment whose contents begin with a plus sign, just after
+//! GRAPH_TABLE's left parenthesis.
 //!
 //! ```text
 //! <graph hints comment> ::= /*+ <graph hint> [ { [ , ] <graph hint> }... ] */
@@ -10,7 +9,8 @@
 //! Each `<graph hint>` is one OPTIONS takes (`graph/hints.rs`), read by
 //! the same rules, and checked as those are. A word of the comment that
 //! names no hint is passed over with its parenthesized arguments, as a
-//! comment's words are. A hint never changes what a match gives.
+//! comment's words are. So is a second GRAPH_START, NO_WCOJ or PATH_ALGO.
+//! A hint never changes what a match gives.
 
 use crate::ast::GraphHints;
 use crate::error::Result;
@@ -47,7 +47,8 @@ impl Parser {
         let mut hints = GraphHints::default();
         while *self.peek() != Tok::End {
             if !self.graph_hint(&mut hints)? {
-                // A word of no hint, or a hint written twice: passed over.
+                // A word of no hint, or a hint of one value written again,
+                // is passed over.
                 let opens = *self.peek_at(1) == Tok::Delimiter(delim::LEFT_PAREN);
                 let past = if opens { self.past_closing(1).unwrap_or(1) } else { 1 };
                 for _ in 0..past {
@@ -61,7 +62,7 @@ impl Parser {
 }
 
 /// [GS R16.8] Adds the hints of a hints comment, `written`, to those of
-/// OPTIONS, `hints`: those OPTIONS writes first.
+/// OPTIONS, `hints`. Of a hint of one value, OPTIONS's comes first.
 pub(in crate::parser) fn merge_hints(hints: &mut GraphHints, written: GraphHints) {
     hints.start = hints.start.take().or(written.start);
     hints.reverse.extend(written.reverse);
