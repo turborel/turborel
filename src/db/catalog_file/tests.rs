@@ -161,7 +161,7 @@ fn a_record_is_written_with_no_lock_held() {
 #[derive(Default)]
 struct FailingSync {
     files: MemoryFileSystem,
-    failing: std::sync::atomic::AtomicBool,
+    failing: AtomicBool,
 }
 
 impl FileSystem for FailingSync {

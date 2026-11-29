@@ -207,7 +207,9 @@ fn rounds_at_once_archive_each_record_once() {
             })
         })
         .collect();
-    threads.into_iter().for_each(|t| t.join().unwrap());
+    for t in threads {
+        t.join().unwrap();
+    }
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
     let ranges = "SELECT FIRST_POSITION, LAST_POSITION FROM INFORMATION_SCHEMA.ARCHIVED_SEGMENTS ORDER BY 1";
