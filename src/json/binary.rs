@@ -151,7 +151,7 @@ fn corrupt(why: &str) -> SqlError {
 
 /// The error of a document past `MAX_DOCUMENT_OCTETS`.
 fn too_long() -> SqlError {
-    beyond("its stored form is longer than 256 MiB")
+    beyond(&format!("its stored form is longer than {MAX_DOCUMENT_OCTETS} octets"))
 }
 
 /// That `depth` arrays and objects nest within `MAX_NESTING`.
