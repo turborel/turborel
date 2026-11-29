@@ -88,11 +88,6 @@ fn a_candidate_key_within_a_key_is_one_4_27() {
     assert_eq!(keyed(&s, "SELECT ID, (SELECT ID FROM DEPT ORDER BY ID FETCH FIRST 1 ROW ONLY) FROM STAFF", false), "2,1,1");
 }
 
-/// `sql` run in the session `s`.
-fn ran(s: &Session, sql: &str) {
-    run(s, sql, &mut dynamic_host()).unwrap();
-}
-
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.26.15, §9.16 SR1,
 /// SR1p, SR1q, §4.27] a column of a subquery that contains no potential
 /// source of non-determinism is determined by the columns its outer
@@ -103,7 +98,7 @@ fn ran(s: &Session, sql: &str) {
 #[test]
 fn a_deterministic_subquery_keeps_the_key_9_16() {
     let (_db, s) = company();
-    ran(&s, "CREATE VIEW TOPMOST (ID) AS SELECT MAX(ID) FROM DEPT");
+    s.run("CREATE VIEW TOPMOST (ID) AS SELECT MAX(ID) FROM DEPT").unwrap();
     for sub in [
         "(SELECT MAX(ID) FROM DEPT)",
         "(SELECT D.NAME FROM DEPT D WHERE D.ID = S.DEPT)",
@@ -129,8 +124,8 @@ fn a_deterministic_subquery_keeps_the_key_9_16() {
 #[test]
 fn a_subquery_of_a_source_of_non_determinism_determines_nothing_9_16() {
     let (_db, s) = company();
-    ran(&s, "CREATE VIEW PICKED (ID) AS SELECT ANY_VALUE(ID) FROM DEPT");
-    ran(&s, "CREATE FUNCTION MAYBE (X INTEGER) RETURNS INTEGER NOT DETERMINISTIC CONTAINS SQL RETURN X");
+    s.run("CREATE VIEW PICKED (ID) AS SELECT ANY_VALUE(ID) FROM DEPT").unwrap();
+    s.run("CREATE FUNCTION MAYBE (X INTEGER) RETURNS INTEGER NOT DETERMINISTIC CONTAINS SQL RETURN X").unwrap();
     let cases = [
         ("(SELECT MAX(ID) FROM (SELECT ID FROM DEPT OFFSET 1 ROW) AS O)", "SR1ad"),
         ("(SELECT ID FROM DEPT ORDER BY ID FETCH FIRST 1 ROW ONLY)", "SR1ae"),
