@@ -79,13 +79,9 @@ impl Pending {
     /// whether one did.
     fn fill(&mut self) -> Result<bool> {
         while let Some(&at) = self.timestamps.get(self.at) {
-            let items = {
-                let mut garbage = lock_builtin(&self.table.versions.garbage);
-                let Some(list) = garbage.get_mut(&at).filter(|list| self.segment < list.segments()) else {
-                    (self.at, self.segment) = (self.at.saturating_add(1), 0);
-                    continue;
-                };
-                list.segment(self.segment, &decode_dead)?
+            let Some(items) = self.table.garbage_segment(at, self.segment)? else {
+                (self.at, self.segment) = (self.at.saturating_add(1), 0);
+                continue;
             };
             self.segment = self.segment.saturating_add(1);
             let keep = &self.keep;
