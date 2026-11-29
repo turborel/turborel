@@ -12,7 +12,7 @@ use std::sync::Arc;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, Result, SqlError};
-use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::log::{Lsn, MemoryLog};
 use turborel::value::Value;
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
@@ -98,7 +98,7 @@ fn a_replicated_database_makes_no_table_kept_elsewhere() {
     let root = installed(&scratch);
     let db = allowed(&root);
     keeping(&db, false);
-    db.promote(Arc::new(MemoryLog::new()) as Arc<dyn Log>).unwrap();
+    db.promote(Arc::new(MemoryLog::new())).unwrap();
     let s = db.session("U");
     kept_elsewhere(&s.run("CREATE TABLE T (K INTEGER) USING FILES").unwrap_err());
     s.run("CREATE TABLE R (K INTEGER)").unwrap();
@@ -109,7 +109,7 @@ fn a_replicated_database_makes_no_table_kept_elsewhere() {
 
     let holding = allowed(&root);
     keeping(&holding, true);
-    kept_elsewhere(&holding.promote(Arc::new(MemoryLog::new()) as Arc<dyn Log>).unwrap_err());
+    kept_elsewhere(&holding.promote(Arc::new(MemoryLog::new())).unwrap_err());
     let mut none = std::iter::empty::<Result<(Lsn, Vec<u8>)>>();
     kept_elsewhere(&Standby::replay(&holding, &mut none).unwrap_err());
     let h = holding.session("U");

@@ -519,6 +519,10 @@ impl SqlState {
     /// \[EXTENSION\] A restore's recovery target was not met in the
     /// records it had (SQLCODE -910, RULES.md D164).
     pub const RECOVERY_TARGET_NOT_REACHED: SqlState = SqlState(*b"TBB02");
+    /// \[EXTENSION\] A table keeping state outside its database's directory
+    /// and log, which no state transfer carries, in a replicated database
+    /// (SQLCODE -900, RULES.md D57).
+    pub const KEPT_ELSEWHERE: SqlState = SqlState(*b"TBR02");
     /// \[EXTENSION\] A debugger's request its target's state does not
     /// allow: attached already, not paused, no such breakpoint (SQLCODE
     /// -910, RULES.md D1013).

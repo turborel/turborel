@@ -36,7 +36,9 @@ impl State {
     }
 
     /// The storage of the table `desc` in `engine`: reopened by its locator
-    /// while the database is reopened and the engine can, else new.
+    /// while the database is reopened and the engine can, else new, and
+    /// refused new in a replicated database if it keeps state elsewhere
+    /// (SQLCODE -900, RULES.md D57).
     pub(in crate::db) fn table_storage(&mut self, engine: &dyn StorageEngine, desc: &TableDesc) -> Result<Arc<dyn TableStorage>> {
         if let Some(reopening) = self.reopening.as_mut() {
             let found = reopening.tables.get(&(desc.name.clone(), desc.generation));
@@ -46,7 +48,9 @@ impl State {
             }
             reopening.made.push(desc.name.clone());
         }
-        Ok(Arc::from(engine.create_table(desc)?))
+        let storage: Arc<dyn TableStorage> = Arc::from(engine.create_table(desc)?);
+        self.refuse_made_elsewhere(desc, &*storage)?;
+        Ok(storage)
     }
 
     /// Whether the database is being opened from its files, index `name`

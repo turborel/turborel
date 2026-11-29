@@ -61,7 +61,9 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// As `open_files`.
+    /// As `open_files`; SQLCODE -900, SQLSTATE TBR02, if it holds a table
+    /// keeping state outside its directory and log, which no state transfer
+    /// carries (RULES.md D57): it is then deposed.
     pub fn open_following(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Lsn> {
         if self.log_lost(fs, dir)? {
             super::import::clear_state_files(&**fs, dir)?;
@@ -125,12 +127,20 @@ impl Database {
 
     /// Once opened as `mode` says, from a checkpoint holding every record
     /// before `through`, the oldest transaction open there beginning at
-    /// `start`: to follow, it follows from `start`.
+    /// `start`: to follow, it follows from `start`, unless it holds a table
+    /// keeping state outside its directory and log, when it is deposed and
+    /// refused (SQLCODE -900, SQLSTATE TBR02, RULES.md D57).
     pub(in crate::db) fn follow_if(&self, mode: Mode, (through, start): (Lsn, Lsn)) -> Result<()> {
         if mode == Mode::Follow {
             let tx = Arc::clone(&self.snapshot()?.tx);
-            *lock_builtin(&tx.following) = Following { image: through, replayed: Lsn(start.0.saturating_sub(1)) };
+            *lock_builtin(&tx.following) = Following { image: through, replayed: Lsn(start.0.saturating_sub(1)), replicated: true };
             tx.hold(Some(Held::Following));
+            // A table no state transfer carries: it serves no change, and
+            // follows nothing, until it is opened again.
+            if let Err(refused) = self.snapshot()?.refuse_kept_elsewhere("opened to follow a group's log") {
+                tx.hold(Some(Held::Deposed));
+                return Err(refused);
+            }
         }
         Ok(())
     }

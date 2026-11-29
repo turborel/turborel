@@ -10,8 +10,10 @@
 //! the data file meanwhile; held shared, so several replicas fetch at
 //! once, and a checkpoint waits until the last export is dropped. A file
 //! of no kind known is refused, as an
-//! export would leave its state behind; a feature keeping state there
-//! declares an export hook instead. The records recovery reads from the
+//! export would leave its state behind; so is a database holding a table
+//! that keeps state outside its directory and log
+//! (`TableStorage::kept_elsewhere`, `db/standby/elsewhere.rs`), which
+//! no engine can give an export. The records recovery reads from the
 //! checkpoint, from the first of the oldest transaction open at it, or
 //! the oldest change a table's pages lack, through its position, go with
 //! it as one more file (`RECORDS_FILE`): a replica installing the export
@@ -143,8 +145,11 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// As `export_manifest`; SQLCODE -910 if no checkpoint was recorded.
+    /// As `export_manifest`; SQLCODE -910 if no checkpoint was recorded;
+    /// -900, SQLSTATE TBR02, if a table keeps state outside its directory
+    /// and log (`TableStorage::kept_elsewhere`).
     pub fn export(&self) -> Result<Box<dyn StateSource>> {
+        self.snapshot()?.refuse_kept_elsewhere("exported")?;
         let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files exports them"))?;
         let hold = files.checkpointer.taking.hold("an export")?;
         // Held from here on by the export, which leaves it as it is dropped:

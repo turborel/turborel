@@ -280,7 +280,7 @@ fn on_disk(dir: &Path) -> Vec<PathBuf> {
 /// statements writing every kind of record but a second user's, a plug-in's table keeping a
 /// file of its own, and a checkpoint, every file INFORMATION_SCHEMA.FILES
 /// shows of CLASS DURABLE is in the export manifest, but the log's and the
-/// catalog's, which their own stores carry (no export hook is declared);
+/// catalog's, which their own stores carry;
 /// each file in the directory on disk is listed, of those classes' kinds,
 /// or the directory's lock; each listed has its length on disk and its
 /// owner, the plug-in's own file the plug-in's; a file of no kind the
