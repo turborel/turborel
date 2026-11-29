@@ -31,7 +31,7 @@ use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
-use crate::engine::diskann::{DiskAnn, Layout, Plugins, Search};
+use crate::engine::diskann::{DiskAnn, Layout, MOST_ROUNDS, Plugins, Search};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -41,9 +41,6 @@ use crate::vector::quantizer::Quantizers;
 
 /// The name of `DiskAnnMethod`.
 pub const DISKANN_METHOD: &str = "diskann";
-/// \[DESIGN\] The most times an in-filtered search doubles its list while
-/// its filter leaves fewer rows than asked, as the engine's own filter.
-const MOST_ROUNDS: u32 = 16;
 /// \[DESIGN\] Dimensions a byte of the built-in PQ's code stands for when
 /// PQ_BYTES is 0, two. The PQ's own default of four leaves a 64-dimension
 /// vector 16 bytes. That is too coarse to guide a search to the true

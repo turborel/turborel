@@ -25,7 +25,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
-use crate::engine::ivf::Ivf;
+use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -36,8 +36,6 @@ use crate::vector::single;
 
 /// The name of `IvfMethod`.
 pub const IVF_METHOD: &str = "ivf";
-/// An automatic NPROBE scans one list in this many, as the engine's.
-const AUTO_PROBE_SHARE: usize = 8;
 
 /// \[EXTENSION\] The IVF index method, in one pager file.
 pub struct IvfMethod {
