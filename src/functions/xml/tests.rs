@@ -20,9 +20,10 @@ fn declared(f: &dyn ScalarFunction, args: &[DataType]) -> (String, DataType) {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.6, §6.11, §6.15, §6.16,
-/// §6.17, §6.18, §8.2] [DESIGN] RULES.md R-SAFE-3 each scalar function of
-/// SQL/XML is called by its key words and declares the type of its result.
-/// XMLPARSE declares an untyped document or content, IS DOCUMENT and IS
+/// §6.17, §6.18, §8.2] [DESIGN] RULES.md R-SAFE-3, the contract of
+/// `ScalarFunction` each built-in one passes, of `name` and `return_type`.
+/// Each scalar function of SQL/XML is called by its key words and declares
+/// the type of its result. XMLPARSE declares an untyped document or content, IS DOCUMENT and IS
 /// CONTENT a boolean, and XMLDOCUMENT and XMLCAST their target. XMLCOPY
 /// declares its argument's, and the publishing functions XML(SEQUENCE).
 #[test]
