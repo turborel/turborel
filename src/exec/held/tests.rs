@@ -25,7 +25,7 @@ fn row(n: u64) -> Row {
     vec![number(n), Value::Char(format!("row {n}").into())]
 }
 
-/// `item`, as its debugging form shows it: values compare so.
+/// `item`, as its debugging form shows it, which is how values compare.
 fn shown<T: Debug>(item: &T) -> String {
     format!("{item:?}")
 }
@@ -44,9 +44,10 @@ fn read_back<T: Holdable + Debug>(rows: HeldRows<T>) -> String {
     shown(&rows.into_iter().collect::<Result<Vec<_>>>().unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `HeldRows`: rows past the space's
-/// bytes are written to runs; by place, forwards and back, and read back
-/// in order, once or kept, they are the rows pushed; none past the last.
+/// Verifies: [DESIGN] RULES.md D38, `HeldRows`. Rows past the space's
+/// bytes are written to runs. By place, forwards and back, and read back
+/// in order, once or kept, they are the rows pushed, and none is past the
+/// last.
 #[test]
 fn rows_held_past_their_bytes_are_spilled_and_read_back() {
     let mut rows = held(25, space(false), row);
@@ -71,7 +72,7 @@ fn rows_held_past_their_bytes_are_spilled_and_read_back() {
     assert!(!HeldRows::<Row>::new(space(false)).spilled());
 }
 
-/// Verifies: [DESIGN] RULES.md D38: rows with ids, an UPDATE's changes and
+/// Verifies: [DESIGN] RULES.md D38. Rows with ids, an UPDATE's changes and
 /// ids alone are written and read back as they were.
 #[test]
 fn entries_changes_and_ids_are_read_back() {
@@ -90,7 +91,7 @@ fn entries_changes_and_ids_are_read_back() {
 
 /// Verifies: [DESIGN] a spilled segment that cannot be read back is
 /// reported where it is read, by place or in order, and the rows after it
-/// are still given; a record of another kind is SQLCODE -916, not a panic.
+/// are still given. A record of another kind is SQLCODE -916, not a panic.
 #[test]
 fn a_run_not_read_back_is_reported() {
     let mut rows = held(25, space(true), row);

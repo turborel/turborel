@@ -1,20 +1,20 @@
 //! [ISO/IEC 9075-4:2006 draft §14.2, §17.2, §17.3] Conditions in a
-//! program: the most appropriate handler of one [§14.2 GR1], and the
-//! conditions SIGNAL and RESIGNAL raise.
+//! program, which are the most appropriate handler of one [§14.2 GR1] and
+//! the conditions SIGNAL and RESIGNAL raise.
 //!
 //! A handler is associated with an SQLSTATE value, a class of them or a
 //! condition declared for none [§14.2 SR10 to SR12]. The most appropriate
 //! handler of a condition is of the innermost compound statement in scope
 //! with one for it, its specific handler before its general one [SR8]. A
 //! condition SIGNAL raises of a condition declared for no SQLSTATE value
-//! has none: it is handled by its name alone, and no handler handling it,
+//! has none. It is handled by its name alone. If no handler handles it,
 //! it is the exception "unhandled user-defined exception", SQLSTATE 45000
 //! [§17.3 GR6b iii].
 //!
 //! \[DESIGN\] No handler handles a condition that ends the transaction, or
-//! the statement's cancellation: a serialization failure, a lost or
-//! damaged write, or a cancel or timeout, after which no statement of the
-//! transaction can go on [§14.2 GR3a].
+//! the statement's cancellation. These are a serialization failure, a lost
+//! or damaged write, and a cancel or timeout, after which no statement of
+//! the transaction can go on [§14.2 GR3a].
 
 use super::run::{Run, Scope, Stop};
 use super::{Host, leaves};
@@ -42,7 +42,7 @@ const CLEARED: [ConditionItem; 11] = [
 
 /// [§14.2 GR1] The most appropriate handler of `condition` among the
 /// compound statements `scopes`, the innermost last, and the place of its
-/// compound statement there; none if none handles it.
+/// compound statement there, or none if none handles it.
 pub(super) fn appropriate<'p, M>(scopes: &[Scope<'p, M>], condition: &SqlError) -> Option<(usize, &'p Handler)> {
     let handlers: Vec<&'p [Handler]> = scopes.iter().map(|s| s.block.handlers.as_slice()).collect();
     let (k, h) = appropriate_among(&handlers, condition)?;
@@ -50,8 +50,8 @@ pub(super) fn appropriate<'p, M>(scopes: &[Scope<'p, M>], condition: &SqlError) 
 }
 
 /// [§14.2 GR1] As `appropriate`, of the handlers of each compound
-/// statement in scope, the innermost last: the place of the compound
-/// statement and of its handler among its own.
+/// statement in scope, the innermost last. It gives the place of the
+/// compound statement and of its handler among its own.
 pub(crate) fn appropriate_among(scopes: &[&[Handler]], condition: &SqlError) -> Option<(usize, usize)> {
     if !handleable(condition) {
         return None;
@@ -66,7 +66,7 @@ pub(crate) fn appropriate_among(scopes: &[&[Handler]], condition: &SqlError) -> 
     None
 }
 
-/// Whether a handler may handle `e`: none handles one after which the
+/// Whether a handler may handle `e`. None handles one after which the
 /// transaction cannot go on (the module's \[DESIGN\]).
 fn handleable(e: &SqlError) -> bool {
     let ending =
@@ -105,7 +105,7 @@ pub(crate) fn completion(completion: Completion) -> SqlError {
 }
 
 /// [§17.3 GR6a iii] The completion condition SIGNAL or RESIGNAL raised as
-/// `e`, of an SQLSTATE value of class 01 or 02; none of an exception.
+/// `e`, of an SQLSTATE value of class 01 or 02, or none of an exception.
 pub(crate) fn completed(e: &SqlError) -> Option<Completion> {
     let state = e.state.filter(|_| e.code == Code::Signalled && named(e).is_none())?;
     match state.class() {
@@ -115,10 +115,10 @@ pub(crate) fn completed(e: &SqlError) -> Option<Completion> {
     }
 }
 
-/// [§17.3 GR6b iii] `e`, an exception no handler handled: of a condition
-/// declared for no SQLSTATE value, "unhandled user-defined exception",
-/// the SQLSTATE `signalled` gave it, its zero-length RETURNED_SQLSTATE
-/// dropped.
+/// [§17.3 GR6b iii] `e`, an exception no handler handled. Of a condition
+/// declared for no SQLSTATE value it is "unhandled user-defined
+/// exception", the SQLSTATE `signalled` gave it, with its zero-length
+/// RETURNED_SQLSTATE dropped.
 pub(crate) fn unhandled(mut e: SqlError) -> SqlError {
     if named(&e).is_some()
         && let Some(s) = e.subject.as_mut().and_then(|s| s.signalled.as_mut())
@@ -129,14 +129,14 @@ pub(crate) fn unhandled(mut e: SqlError) -> SqlError {
 }
 
 impl<H: Host> Run<'_, '_, H> {
-    /// [§17.2, §17.3] The condition SIGNAL or RESIGNAL `s` raises: of
-    /// RESIGNAL of no `<signal value>`, the condition the innermost handler
-    /// executing handles, its items set as `s` sets them.
+    /// [§17.2, §17.3] The condition SIGNAL or RESIGNAL `s` raises. Of
+    /// RESIGNAL of no `<signal value>` it is the condition the innermost
+    /// handler executing handles, its items set as `s` sets them.
     ///
     /// # Errors
     ///
     /// SQLSTATE 0K000 of RESIGNAL where no handler is executing [§17.3
-    /// GR1]; an item's value's.
+    /// GR1], and an item's value's.
     pub(super) fn signal(&mut self, s: &Signal) -> Result<SqlError, Stop> {
         let mut items = Vec::new();
         for (item, leaf) in &s.items {
@@ -148,7 +148,7 @@ impl<H: Host> Run<'_, '_, H> {
 }
 
 /// [§17.2, §17.3] The condition SIGNAL or RESIGNAL `s` raises, its items
-/// set `items`: of RESIGNAL of no `<signal value>`, the condition
+/// set `items`. Of RESIGNAL of no `<signal value>` it is the condition
 /// `handling`, the one the innermost handler executing handles, with them.
 ///
 /// # Errors
@@ -168,8 +168,9 @@ pub(crate) fn raised(s: &Signal, items: Vec<(&'static str, String)>, handling: O
     Ok(resignalled(handled.clone(), items))
 }
 
-/// [§17.2 GR3] An item's value as SIGNAL sets it: of a character string,
-/// itself; of the null value, a zero-length string; else as shown.
+/// [§17.2 GR3] An item's value as SIGNAL sets it. A character string is
+/// itself, the null value is a zero-length string, and any other value is
+/// as shown.
 pub(crate) fn item_text(value: Value) -> String {
     if let Value::Char(text) = value {
         text.to_string()
@@ -181,9 +182,9 @@ pub(crate) fn item_text(value: Value) -> String {
 }
 
 /// [§17.2 GR1 to GR3] The condition SIGNAL `s` raises, of the items set
-/// `items`: of its SQLSTATE value, else of none, the items it gives none
-/// zero-length strings; `stacked` of a RESIGNAL, raised ahead of the
-/// condition its handler handles [§17.3 GR5].
+/// `items`. It is of its SQLSTATE value, else of none, and the items it
+/// gives none are zero-length strings. It is `stacked` of a RESIGNAL,
+/// raised ahead of the condition its handler handles [§17.3 GR5].
 fn signalled(s: &Signal, items: Vec<(&'static str, String)>, stacked: bool) -> SqlError {
     let mut set: Vec<(&'static str, String)> = CLEARED.iter().map(|i| (i.name(), String::new())).collect();
     for (name, value) in items {

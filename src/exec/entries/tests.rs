@@ -11,10 +11,10 @@ impl KeyProjection for Identity {
     }
 }
 
-/// Verifies: [DESIGN] D31, D85: independent projected probes renew the
+/// Verifies: [DESIGN] D31, D85. Independent projected probes renew the
 /// storage leaf trial after a sparse probe disabled it. The previous
-/// leaf, reusable allocation and MVCC bookkeeping remain available;
-/// ordinary ordered index probes retain their existing miss history.
+/// leaf, reusable allocation and MVCC bookkeeping remain available.
+/// Ordinary ordered index probes retain their existing miss history.
 #[test]
 fn projected_probes_renew_locality_without_dropping_read_state() {
     let bookkeeping: Arc<dyn std::any::Any + Send + Sync> = Arc::new(17_u32);

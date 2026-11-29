@@ -1,5 +1,6 @@
-//! \[EXTENSION\] The graph a GRAPH_TABLE's search reads (`GraphView`):
-//! its element tables' rows as the statement's transaction sees them.
+//! \[EXTENSION\] The graph a GRAPH_TABLE's search reads (`GraphView`),
+//! which is its element tables' rows as the statement's transaction sees
+//! them.
 //!
 //! A base table's rows are read where they are stored, each by its id,
 //! and the transaction is told it read the whole table, as a scan tells
@@ -7,12 +8,12 @@
 //! plan, held for the statement and numbered as read.
 //!
 //! An edge is followed through the adjacency index of its table that
-//! keeps its ends' columns, if one does, each entry's row read again, as
-//! one may be of a version the reader does not see and its ends must
+//! keeps its ends' columns, if one does. Each entry's row is read again,
+//! as one may be of a version the reader does not see, and its ends must
 //! still be the vertex's (RULES.md D34). Without one, the edges of the
 //! table are listed by end the first time one is followed. An end is
 //! found by the columns it references, every vertex row of them, so a
-//! TRUSTED graph whose keys repeat binds each; an edge whose end is no
+//! TRUSTED graph whose keys repeat binds each. An edge whose end is no
 //! row is no edge [GS §4.1 R4.3]. An undirected edge from a vertex to
 //! itself is followed once. A frontier's edges are found at once
 //! (`store/expand.rs`), and one vertex's as a frontier of one. Its size,
@@ -44,7 +45,7 @@ pub(super) enum TableRows {
     Held(Vec<Row>),
 }
 
-/// The edges of an edge table at each vertex, one way: the edge and the
+/// The edges of an edge table at each vertex, one way, each with the
 /// vertex at its other end.
 type Listed = HashMap<RowId, Vec<(RowId, RowId)>>;
 
@@ -67,7 +68,7 @@ pub(super) struct Store {
 /// The lookups made of each vertex table and its key's columns.
 type Lookups = HashMap<(usize, Vec<usize>), Arc<Lookup>>;
 
-/// The text a key of `values` is found by; none if one is null, which
+/// The text a key of `values` is found by, or none if one is null, which
 /// matches no row.
 pub(super) fn key_text(values: &[Value]) -> Option<String> {
     if values.iter().any(Value::is_null) {

@@ -1,5 +1,5 @@
 //! \[DESIGN\] The set functions of a direct read folded over its rows
-//! (RULES.md D930): a grouping by no column is its one group, even of no
+//! (RULES.md D930). A grouping by no column is its one group, even of no
 //! rows [X3.135-1986 §5.23 GR1, §5.25 GR1], so each function is fed each
 //! row as it is read and finished once they are, with no group keyed and
 //! no row held, as `group/streamed.rs` makes one whole. The values a
@@ -25,7 +25,7 @@ pub(crate) struct Fold {
     aggs: Vec<AggCall>,
 }
 
-/// One run's fold: each function's state, and the values the DISTINCT
+/// One run's fold, with each function's state and the values the DISTINCT
 /// ones took.
 pub(crate) struct Folding {
     states: Vec<Box<dyn Accumulator>>,
@@ -34,7 +34,7 @@ pub(crate) struct Folding {
 }
 
 impl Fold {
-    /// The fold the aggregation `plan` is, if it is one: by no column,
+    /// The fold the aggregation `plan` is, if it is one, by no column,
     /// no group made before its rows, and set functions `of_aggs` folds.
     pub(super) fn of(plan: &Plan) -> Option<Fold> {
         let Plan::Aggregate { groups, collations, aggs, seeds, .. } = plan else { return None };
@@ -85,7 +85,7 @@ impl Fold {
                 continue;
             }
             if let (true, Some(seen)) = (a.distinct, seen.as_mut()) {
-                // The function's place and the value: one key for each
+                // The function's place and the value make one key for each
                 // value each function took.
                 key.clear();
                 key.extend_from_slice(&u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes());

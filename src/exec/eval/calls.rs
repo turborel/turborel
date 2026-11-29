@@ -127,9 +127,9 @@ impl Subqueries for WithTemp {
     }
 }
 
-/// Verifies: [DESIGN] D79: borrowed and evaluated scalar arguments keep
+/// Verifies: [DESIGN] D79. Borrowed and evaluated scalar arguments keep
 /// the statement's temporary large-object store. UPPER of more than one
-/// chunk succeeds and writes there; dispatch through `call` would fail.
+/// chunk succeeds and writes there, where dispatch through `call` would fail.
 #[test]
 fn borrowed_scalar_preserves_temporary_large_objects() {
     let function = crate::functions::Registry::with_set_functions().scalar("UPPER").unwrap();
@@ -147,7 +147,7 @@ fn borrowed_scalar_preserves_temporary_large_objects() {
 
 /// Verifies: [DESIGN] RULES.md D910. An operand that is a slot is read
 /// where the statement holds it only if its value is one of the slot's
-/// type; any other is cast to that type as the slot is read [ISO/IEC
+/// type. Any other is cast to that type as the slot is read [ISO/IEC
 /// 9075:1992 §17.9 GR5f], in an operator, a comparison and a call alike,
 /// and an outer reference is read as it is held.
 #[test]

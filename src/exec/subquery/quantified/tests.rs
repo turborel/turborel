@@ -7,7 +7,7 @@ use crate::catalog::MemoryCatalog;
 use crate::db::State;
 use crate::value::Decimal;
 
-/// The values a test row's columns take: null, exact numbers, and an
+/// The values a test row's columns take, which are null, exact numbers, and an
 /// approximate number equal to one of them.
 fn value(n: u64) -> Value {
     match n.checked_rem(5).unwrap_or_default() {
@@ -36,10 +36,10 @@ fn answers_as_every_row(rows: &SubqueryRows, s: &[Row], r: &Row) {
 }
 
 /// Verifies: [DESIGN] RULES.md D38, [ISO/IEC 9075:1992 §8.7 GR2, §8.2
-/// GR7]: "R op ALL S" and "R op SOME S", answered from summaries, for every
-/// op, every row R of one to three values, nulls among
-/// them or not, and results S of up to six rows drawn alike, give what
-/// comparing R with each row of S gives (`eval::quantified`).
+/// GR7]. "R op ALL S" and "R op SOME S", answered from summaries, give
+/// what comparing R with each row of S gives (`eval::quantified`). That
+/// holds for every op, every row R of one to three values, nulls among
+/// them or not, and results S of up to six rows drawn alike.
 #[test]
 fn summaries_answer_as_every_row_does() {
     let db = Arc::new(State::with_builtins(Box::new(MemoryCatalog::default())));

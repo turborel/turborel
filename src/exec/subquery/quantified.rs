@@ -1,31 +1,32 @@
 //! \[DESIGN\] "R op ALL S" and "R op SOME S" [X3.135-1986 §5.16 GR2; ISO/IEC
 //! 9075:1992 §8.7], IN among them [X3.135-1986 §5.13 GR2], R a row of one
 //! value or more, nulls in R or in S's rows or not, answered without
-//! comparing R with every row of S: S's rows are read once, the first time
-//! a comparison asks, and what it needs kept of them. Each row of S gives
-//! "R op r" true, false or unknown [ISO/IEC 9075:1992 §8.2 GR7]; ALL is
-//! false if one gives false, else unknown if one gives unknown, else true;
-//! SOME true if one gives true, else unknown if one does, else false
+//! comparing R with every row of S. S's rows are read once, the first time
+//! a comparison asks, and what it needs of them is kept. Each row of S gives
+//! "R op r" true, false or unknown [ISO/IEC 9075:1992 §8.2 GR7]. ALL is
+//! false if one gives false, else unknown if one gives unknown, else true.
+//! SOME is true if one gives true, else unknown if one does, else false
 //! [X3.135-1986 §5.16 GR2].
 //!
-//! * = and <>: "R = r" is true if every value of R equals r's, false if a
-//!   value of R differs from r's where neither is null, else unknown; "R <>
-//!   r" is its negation [§8.2 GR7g, h], so <> ALL is NOT = SOME, and <> SOME
-//!   NOT = ALL. = SOME (IN) asks whether a row agrees with R where neither
-//!   is null: for each pattern of nulls S's rows have, its rows by the
-//!   buckets of their values where neither is null, as a hash join's right
-//!   operand (`exec/join.rs`), in memory or in a table of the spill area,
-//!   made the first time a pattern of R asks. = ALL asks whether every row
-//!   agrees with R: each column's least and greatest value not null equal
-//!   R's, where R's is not null.
-//! * <, <=, > and >=: only the values before the first null, of R or of r,
-//!   decide "R op r" [§8.2 GR7c-f, i-l]: true or false at the first that
-//!   differ, else unknown if there is a null, else they are equal. S's rows
-//!   are kept by the place of their first null, each place's least and
-//!   greatest values before it: those decide which of less, greater, equal
-//!   and unknown its rows give. A place whose least is below R and greatest
-//!   above may give equal or not, but it gives both less and greater, which
-//!   decide ALL and SOME alone.
+//! * Of = and <>, "R = r" is true if every value of R equals r's, false if
+//!   a value of R differs from r's where neither is null, else unknown.
+//!   "R <> r" is its negation [§8.2 GR7g, h], so <> ALL is NOT = SOME, and
+//!   <> SOME is NOT = ALL. = SOME (IN) asks whether a row agrees with R
+//!   where neither is null. For each pattern of nulls S's rows have, it
+//!   keeps those rows by the buckets of their values where neither is
+//!   null, as a hash join's right operand (`exec/join.rs`), in memory or in
+//!   a table of the spill area, made the first time a pattern of R asks.
+//!   = ALL asks whether every row agrees with R, which is whether each
+//!   column's least and greatest value not null equal R's, where R's is
+//!   not null.
+//! * Of <, <=, > and >=, only the values before the first null, of R or of
+//!   r, decide "R op r" [§8.2 GR7c-f, i-l]. It is true or false at the
+//!   first that differ, else unknown if there is a null, else they are
+//!   equal. S's rows are kept by the place of their first null, with each
+//!   place's least and greatest values before it. Those decide which of
+//!   less, greater, equal and unknown its rows give. A place whose least
+//!   is below R and greatest above may give equal or not, but it gives
+//!   both less and greater, which decide ALL and SOME alone.
 //!
 //! Only a comparison of one row (§5.11 GR1) is made with the row
 //! (`exec/eval.rs`).
@@ -46,8 +47,8 @@ use crate::value::{Bucket, CompOp, Value, any_lob, bucket, compare};
 
 /// The hashes of a result's rows of each pattern of nulls, each on the
 /// columns where neither those rows nor R are null, by the place of the
-/// rows' pattern in `Summary::patterns`: for an R of no null, and by the
-/// pattern of nulls of others.
+/// rows' pattern in `Summary::patterns`. One list is for an R of no null,
+/// and the others are by the pattern of nulls of R.
 #[derive(Default)]
 pub(super) struct Agreeing {
     whole: Vec<Option<Built>>,
@@ -67,7 +68,7 @@ pub(super) struct Summary {
     prefixes: Vec<Option<(Row, Row)>>,
     /// Whether a row holds a large object, which is in no bucket and
     /// compared for equality alone, by reading it [ISO/IEC 9075-2:2023
-    /// §9.11]: then each row is compared with R in turn.
+    /// §9.11]. Each row is then compared with R in turn.
     lobs: bool,
 }
 
@@ -76,8 +77,8 @@ impl SubqueryRows {
     ///
     /// # Errors
     ///
-    /// The rows', and the spill area's; SQLCODE -811 for a comparison of
-    /// one row with more than one.
+    /// The rows', and the spill area's. SQLCODE -811 is raised for a
+    /// comparison of one row with more than one.
     pub fn quantified(&self, xs: &[Value], (op, quantifier): (CompOp, Quantifier)) -> Result<Truth> {
         if quantifier == Quantifier::One {
             return super::super::eval::quantified(xs, (op, quantifier), self.rows()?);
@@ -92,7 +93,7 @@ impl SubqueryRows {
         let all = quantifier == Quantifier::All;
         match op {
             CompOp::Eq | CompOp::Ne => {
-                // = SOME and <> ALL ask whether a row agrees; = ALL and <> SOME
+                // = SOME and <> ALL ask whether a row agrees, and = ALL and <> SOME
                 // whether every row does.
                 let t = if (op == CompOp::Eq) == all { summary.all_equal(xs) } else { self.some_equal(xs, &summary)? };
                 Ok(if op == CompOp::Eq { t } else { negated(t) })
@@ -102,7 +103,7 @@ impl SubqueryRows {
         }
     }
 
-    /// "R = SOME S": true if a row equals R, else unknown if a row agrees
+    /// "R = SOME S" is true if a row equals R, else unknown if a row agrees
     /// with it where neither is null, else false. A row of no null is
     /// looked for first, as the patterns are in order of their nulls.
     fn some_equal(&self, xs: &[Value], summary: &Summary) -> Result<Truth> {
@@ -227,9 +228,9 @@ impl Summary {
         }
     }
 
-    /// "R = ALL S": true if every row equals R; false if one differs from
-    /// it where neither is null, so a column's least or greatest value not
-    /// null differs from R's; else unknown.
+    /// "R = ALL S" is true if every row equals R. It is false if one differs
+    /// from it where neither is null, so a column's least or greatest value
+    /// not null differs from R's. Else it is unknown.
     fn all_equal(&self, xs: &[Value]) -> Truth {
         let same = |(bounds, x): (&Option<(Value, Value)>, &Value)| {
             x.is_null()
@@ -243,8 +244,8 @@ impl Summary {
     }
 
     /// "R op ALL S" if `all`, else "R op SOME S", op < or <= if `less`,
-    /// else > or >=, and <= or >= if `or_equal`: of what its rows give, by
-    /// the place of their first null.
+    /// else > or >=, and <= or >= if `or_equal`. It is found of what its
+    /// rows give, by the place of their first null.
     fn ordered(&self, xs: &[Value], (less, or_equal): (bool, bool), all: bool) -> Truth {
         let at_null = xs.iter().position(Value::is_null).unwrap_or(xs.len());
         // Whether a row gives "R < r", "R > r", "R = r" and unknown.
@@ -270,11 +271,11 @@ impl Summary {
     }
 }
 
-// Unit tests: the answers against comparing R with every row (RULES.md
+// Unit tests of the answers against comparing R with every row (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests;
 
-// Unit tests: a comparison of no quantifier, of one row.
+// Unit tests of a comparison of no quantifier, of one row.
 #[cfg(test)]
 mod one;

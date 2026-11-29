@@ -63,7 +63,7 @@ fn shown(rows: &[Row]) -> Vec<String> {
     rows.iter().map(|r| r.iter().map(ToString::to_string).collect::<Vec<_>>().join("|")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D752: a probe of the whole primary key,
+/// Verifies: [DESIGN] RULES.md D752. A probe of the whole primary key,
 /// alone, or projected to its columns in another order or one of them
 /// twice, is a point read, which reads the rows the plan gives, of either
 /// engine.
@@ -86,7 +86,7 @@ fn a_probe_of_a_whole_unique_key_is_read_as_its_plan_reads() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D752: a probe of an index not unique, or
+/// Verifies: [DESIGN] RULES.md D752. A probe of an index not unique, or
 /// a projection computing a value, is no point read.
 #[test]
 fn a_probe_of_many_rows_or_a_computed_value_is_no_point_read() {
@@ -99,7 +99,7 @@ fn a_probe_of_many_rows_or_a_computed_value_is_no_point_read() {
     assert!(computed.is_none(), "a value computed");
 }
 
-/// Verifies: [DESIGN] RULES.md D752: a plan kept is run as its point read
+/// Verifies: [DESIGN] RULES.md D752. A plan kept is run as its point read
 /// while EXECUTOR.POINT_OPERATIONS is on, and through the executor once
 /// it is off.
 #[test]
@@ -114,10 +114,10 @@ fn point_operations_off_run_a_kept_plan_through_the_executor() {
     assert!(off_kept.point(&off).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D881: a point read of a primary key is
+/// Verifies: [DESIGN] RULES.md D881. A point read of a primary key is
 /// read through its index's probe of the whole key, of either engine,
 /// its row the plan's and none of a key not there, and its search and
-/// entry counted for the index; a value its column cannot place exactly
+/// entry counted for the index. A value its column cannot place exactly
 /// is not read so, and is searched, giving what the plan gives.
 #[test]
 fn a_point_read_probes_its_index_by_the_whole_key() {
@@ -153,10 +153,10 @@ fn a_point_read_probes_its_index_by_the_whole_key() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D917: an entry read for some columns is
+/// Verifies: [DESIGN] RULES.md D917. An entry read for some columns is
 /// the row of its table's width with its id, those columns in their
-/// places, the key's among them; the row store decodes no other, which
-/// are null. A list without the key's column is not read so: the row is
+/// places, the key's among them. The row store decodes no other, which
+/// are null. A list without the key's column is not read so, and the row is
 /// read whole, as with no list, and checked against its key all the same.
 /// Of a key not there, none either way.
 #[test]

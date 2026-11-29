@@ -1,4 +1,4 @@
-//! Unit tests: when a correlated subquery whose run is one probe of a
+//! Unit tests of when a correlated subquery whose run is one probe of a
 //! unique key is decorrelated (RULES.md D790, R-TEST-1, R-TEST-8).
 
 use std::sync::Arc;
@@ -12,8 +12,8 @@ use crate::txn::NO_TRANSACTION;
 use crate::value::{CompOp, Decimal, Value};
 
 /// A state whose table `A.U` (K INTEGER, W INTEGER) holds 200 rows, W = K
-/// for each: K the primary key if `unique`, else indexed by `UK` and of
-/// 10 values; its subqueries decorrelated after 8 runs.
+/// for each. K is the primary key if `unique`, else indexed by `UK` and of
+/// 10 values. Its subqueries are decorrelated after 8 runs.
 fn state(unique: bool) -> Arc<State> {
     state_of(unique, (200, 8))
 }
@@ -50,8 +50,8 @@ fn int(n: i128) -> Value {
 }
 
 /// The runs of `sq` by `runner`, one for each value from 0, until it is
-/// decorrelated or has run `most` times: how many it ran, and whether it
-/// was decorrelated. Each run gives its value's row, W = K.
+/// decorrelated or has run `most` times. It gives how many it ran, and
+/// whether it was decorrelated. Each run gives its value's row, W = K.
 fn runs_until_built(runner: &Runner, sq: &Subquery, most: i128) -> (i128, bool) {
     for n in 0..most {
         let rows = runner.rows(sq, &[int(n)], None).unwrap();
@@ -64,13 +64,13 @@ fn runs_until_built(runner: &Runner, sq: &Subquery, most: i128) -> (i128, bool) 
     (most, false)
 }
 
-/// Verifies: [DESIGN] RULES.md D790: a subquery whose run is one probe of
+/// Verifies: [DESIGN] RULES.md D790. A subquery whose run is one probe of
 /// a whole unique key is probed past EXECUTOR.DECORRELATE_AFTER_RUNS, and
 /// decorrelated only once its probes, `PROBE_ROWS` rows each, reach the
-/// rows its build would hold: of 200 rows, at the first run whose probes
-/// reach them, each run till then giving its row. MC/DC pairs of staying probed: a unique key's
-/// probe, kept; one of a key that is not unique, decorrelated after 8
-/// runs, as before.
+/// rows its build would hold. Of 200 rows, that is at the first run whose
+/// probes reach them, each run till then giving its row. MC/DC pairs of
+/// staying probed. A unique key's probe is kept, and one of a key that is
+/// not unique is decorrelated after 8 runs.
 #[test]
 fn a_unique_probe_is_decorrelated_once_its_probes_cost_a_build() {
     let unique = state(true);
@@ -89,7 +89,7 @@ fn a_unique_probe_is_decorrelated_once_its_probes_cost_a_build() {
     assert!(matches!(seen.get(&sq.id()).map(|s| &s.decorrelation), Some(Decorrelation::Keyed(_))), "after 8 runs");
 }
 
-/// Verifies: [DESIGN] RULES.md D1046: a subquery whose plan was learned
+/// Verifies: [DESIGN] RULES.md D1046. A subquery whose plan was learned
 /// over its runs and kept, a probe of a key that is not unique, is
 /// decorrelated after EXECUTOR.DECORRELATE_AFTER_RUNS runs, here 20, as
 /// one planned at each run is. Its 21 runs weighed as probes come to 315

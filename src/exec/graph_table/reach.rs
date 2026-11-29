@@ -1,18 +1,17 @@
 //! \[EXTENSION\] A path pattern's starts pruned by a reachability index
 //! (RULES.md D150), where the bound form says one may be read
-//! (`GraphMatch::pruning`): the ends are the vertices of the edge
-//! table's vertex table its last node pattern's WHERE keeps, each tested
-//! alone before the search; a start of that table is kept if the index
-//! says it reaches one of them, or is one, and a start of another table
-//! is kept. Every
-//! match of such a pattern is a walk of the index's edges from its start
-//! to its end, so a start dropped has none, and the search finds the
-//! same matches of the starts kept.
+//! (`GraphMatch::pruning`). The ends are the vertices of the edge table's
+//! vertex table that its last node pattern's WHERE keeps, each tested
+//! alone before the search. A start of that table is kept if the index
+//! says it reaches one of them, or is one. A start of another table is
+//! kept. Every match of such a pattern is a walk of the index's edges
+//! from its start to its end, so a start dropped has none, and the search
+//! finds the same matches of the starts kept.
 //!
 //! A WHERE that fails on a vertex keeps it as an end, so its error is
 //! the search's to raise, if the search reaches it. An index that cannot
-//! answer, its labels dropped after a delete until its maintenance,
-//! prunes nothing.
+//! answer prunes nothing. One cannot after a delete drops its labels,
+//! until its maintenance runs.
 
 use std::sync::Arc;
 

@@ -36,9 +36,10 @@ pub(super) struct Pick {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 SR14] Of each of `aggs` of a new group, if
-/// an inverse distribution function, its fraction, computed of `row`: of
-/// the group's grouping columns, constants and outer references alone, so
-/// any of its rows gives it. None of any call if none is one.
+/// an inverse distribution function, its fraction, computed of `row`. It
+/// is of the group's grouping columns, constants and outer references
+/// alone, so any of its rows gives it. It is none of any call if none is
+/// one.
 pub(super) fn picks(aggs: &[AggCall], row: &Row, runner: &Runner) -> Result<Vec<Option<Pick>>> {
     if aggs.iter().all(|a| a.distribution.is_none()) {
         return Ok(Vec::new());
@@ -48,7 +49,7 @@ pub(super) fn picks(aggs: &[AggCall], row: &Row, runner: &Runner) -> Result<Vec<
 }
 
 /// [ISO/IEC 9075-2:2023 §7.13 GR2a] A row of a group of no rows, whose
-/// fractions are computed of it: its grouping values `values` at the
+/// fractions are computed of it. It holds its grouping values `values` at the
 /// grouping columns `groups`, every other column null.
 pub(super) fn seeded(aggs: &[AggCall], groups: &[usize], values: &Row) -> Row {
     let mut read = groups.to_vec();
@@ -81,7 +82,7 @@ pub(super) struct Sorting {
 }
 
 impl Sorting {
-    /// Values to be sorted in `work`: by group, then call, then value,
+    /// Values to be sorted in `work`, by group, then call, then value,
     /// ascending in one column and descending in the other, so the values
     /// of each call are in its key's order.
     pub(super) fn new(work: Work) -> Sorting {
@@ -120,13 +121,13 @@ pub(super) struct Sorted {
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR10] The result of the inverse
 /// distribution function `call`, of place `at` in the group whose first
-/// row is numbered `first`, of `pick`, its values read from `sorted`: the
-/// one or two its fraction picks of them.
+/// row is numbered `first`, of `pick`, its values read from `sorted`. It
+/// is the one or two its fraction picks of them.
 ///
 /// # Errors
 ///
 /// SQLSTATE 22003 if its fraction is below 0 or above 1, even of no
-/// values; as computing its result raises.
+/// values, and what computing its result raises.
 pub(super) fn picked_of(sorted: Option<&mut Sorted>, (first, at): (u64, usize), call: &AggCall, pick: &Pick) -> Result<Value> {
     let Some(d) = call.distribution.as_deref() else { return Err(broken("an inverse distribution function is no such call")) };
     let chosen = picked(d.continuous, &pick.fraction, pick.count)?;

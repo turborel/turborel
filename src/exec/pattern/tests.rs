@@ -1,6 +1,7 @@
-//! Tests of row pattern recognition run: matches, skips, rows per match,
-//! unmatched and excluded rows, and the values definitions and measures
-//! read of a match [ISO/IEC 9075-2:2023 §7.7, §9.41, §6.27, §10.9].
+//! Tests of row pattern recognition as it runs. They cover matches,
+//! skips, rows per match, unmatched and excluded rows, and the values
+//! definitions and measures read of a match [ISO/IEC 9075-2:2023 §7.7,
+//! §9.41, §6.27, §10.9].
 
 use super::*;
 use crate::catalog::MemoryCatalog;
@@ -18,7 +19,7 @@ use crate::value::types::TypeRegistry;
 use crate::value::{CompOp, DataType, Decimal, SortOrder, Spelled};
 use std::sync::Arc;
 
-/// The input's width: a partition number and a price.
+/// The input's width, a partition number and a price.
 const WIDTH: usize = 2;
 /// The column of a row's classifier, in a value's expressions.
 const CLASSIFIER: usize = WIDTH;
@@ -46,14 +47,14 @@ fn universal(variables: &[Variable]) -> usize {
     variables.len().checked_sub(1).unwrap()
 }
 
-/// A navigation of `expr` of `variable`: FINAL if `final_`, LAST if
-/// `last`, of the logical offset `logical`; NEXT if `next`, of the
+/// A navigation of `expr` of `variable`. It is FINAL if `final_`, LAST if
+/// `last`, of the logical offset `logical`, and NEXT if `next`, of the
 /// physical offset `physical`.
 fn nav(expr: Expr, variable: usize, (final_, last, logical): (bool, bool, Expr), (next, physical): (bool, Expr)) -> PatternValue {
     PatternValue::Navigated(Box::new(Navigated { expr, variable, final_, last, logical, next, physical }))
 }
 
-/// RUNNING LAST (`expr` of `variable`): a plain reference.
+/// RUNNING LAST (`expr` of `variable`), a plain reference.
 fn plain(expr: Expr, variable: usize) -> PatternValue {
     nav(expr, variable, (false, true, int(0)), (false, int(0)))
 }
@@ -92,7 +93,7 @@ fn measures(values: Vec<PatternValue>) -> Slotted<Vec<Expr>> {
     Slotted { expr: (0..values.len()).map(Expr::Column).collect(), values }
 }
 
-/// The definition of `variable`: its price below the row before's.
+/// The definition of `variable`, its price below the row before's.
 fn falling(variable: usize) -> Slotted<Cond> {
     let values = vec![plain(Expr::Column(PRICE), variable), nav(Expr::Column(PRICE), variable, (false, true, int(0)), (false, int(1)))];
     Slotted { expr: Cond::Compare(Expr::Column(0), CompOp::Lt, Expr::Column(1)), values }
@@ -115,7 +116,7 @@ fn recognize(matching: Matching, measured: Vec<PatternValue>, rows: RowsPerMatch
     Recognize { partition: vec![0], order: Vec::new(), matching, measures: measures(measured), names, rows, input: () }
 }
 
-/// A value as text: a number's digits, a string, `-` of null.
+/// A value as text, a number's digits, a string, or `-` of null.
 fn shown(v: &Value) -> String {
     match v {
         Value::Null => "-".into(),
@@ -140,7 +141,7 @@ fn shown(v: &Value) -> String {
 }
 
 /// The rows `r` gives of the rows of partition and price `data`, each as
-/// text, held in `space`; or the SQLSTATE of its error.
+/// text, held in `space`, or the SQLSTATE of its error.
 fn given_in(r: Recognize<()>, data: &[(i128, i128)], space: ListSpace) -> std::result::Result<Vec<String>, String> {
     let db = Arc::new(State::with_builtins(Box::new(MemoryCatalog::default())));
     let made: Vec<Result<Row>> =
@@ -185,7 +186,7 @@ fn summary(vars: &[Variable]) -> Vec<PatternValue> {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR8b ii, GR11a] ONE ROW
 /// PER MATCH gives one row of each match, the match's first row then its
-/// measures evaluated in its last row; SKIP PAST LAST ROW seeks the next
+/// measures evaluated in its last row. SKIP PAST LAST ROW seeks the next
 /// match past the last row, so overlapping matches are not retained.
 #[test]
 fn one_row_per_match_gives_each_retained_match_7_7() {
@@ -196,8 +197,8 @@ fn one_row_per_match_gives_each_retained_match_7_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR11b ii 2, §4.23.2] ALL
 /// ROWS PER MATCH gives each row of a match then its measures, running ones
-/// read up to the row, final ones of the whole match; CLASSIFIER the row's
-/// variable.
+/// read up to the row, final ones of the whole match. CLASSIFIER is the
+/// row's variable.
 #[test]
 fn all_rows_per_match_reads_running_and_final_values_4_23() {
     let vars = variables(&["A", "B"], &[]);
@@ -215,9 +216,9 @@ fn all_rows_per_match_reads_running_and_final_values_4_23() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR8b i, iii] SKIP TO
-/// NEXT ROW seeks from the row after a match's first, so matches overlap;
-/// SKIP TO LAST B from B's last row; SKIP TO FIRST B from B's first; each
-/// match numbered in turn.
+/// NEXT ROW seeks from the row after a match's first, so matches overlap.
+/// SKIP TO LAST B seeks from B's last row, and SKIP TO FIRST B from B's
+/// first. Each match is numbered in turn.
 #[test]
 fn skips_seek_the_next_match_where_they_say_7_7() {
     let vars = variables(&["A", "B"], &[]);
@@ -232,8 +233,8 @@ fn skips_seek_the_next_match_where_they_say_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR8b iii 1, 2 A] SKIP TO
-/// a variable no row of the match is mapped to is SQLSTATE 2202K; SKIP TO a
-/// row that is the match's first 2202L.
+/// a variable no row of the match is mapped to is SQLSTATE 2202K, and SKIP
+/// TO a row that is the match's first is 2202L.
 #[test]
 fn skip_to_no_row_or_the_first_row_raises_7_7() {
     let vars = variables(&["A", "B"], &[]);
@@ -267,8 +268,8 @@ fn maybe_empty(rows: RowsPerMatch, min: u32) -> Recognize<()> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR11a, GR11b ii 1, NOTE
 /// 232, NOTE 233] an empty match is numbered and gives, of ONE ROW PER
 /// MATCH and of SHOW EMPTY MATCHES, a row of the row it starts at whose
-/// measures see no rows: COUNT 0, a navigation and CLASSIFIER null; of OMIT
-/// EMPTY MATCHES none; WITH UNMATCHED ROWS shows it too.
+/// measures see no rows, so COUNT is 0 and a navigation and CLASSIFIER are
+/// null. OMIT EMPTY MATCHES gives none. WITH UNMATCHED ROWS shows it too.
 #[test]
 fn empty_matches_give_rows_of_no_rows_7_7() {
     let data = one(&[10, 8, 9]);
@@ -284,12 +285,13 @@ fn empty_matches_give_rows_of_no_rows_7_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR11b iii] WITH
 /// UNMATCHED ROWS gives each row no retained match maps with null measures,
-/// and not a row an earlier match maps though no match starts at it;
-/// without it no such row is given. MC/DC of `r.rows == AllWithUnmatched &&
-/// k >= self.covered`: `r.rows` (WITH UNMATCHED ROWS vs SHOW EMPTY MATCHES,
-/// of the row 10 no match maps) with `k >= covered` true; `k >= covered`
-/// (the row 9 past every match vs the row 6 of the match from 8, from which
-/// no match is found) with WITH UNMATCHED ROWS.
+/// and not a row an earlier match maps though no match starts at it.
+/// Without it no such row is given. MC/DC of `r.rows == AllWithUnmatched
+/// && k >= self.covered`. `r.rows` is shown by WITH UNMATCHED ROWS vs SHOW
+/// EMPTY MATCHES, of the row 10 no match maps, with `k >= covered` true.
+/// `k >= covered` is shown by the row 9 past every match vs the row 6 of
+/// the match from 8, from which no match is found, with WITH UNMATCHED
+/// ROWS.
 #[test]
 fn unmatched_rows_are_those_no_match_maps_7_7() {
     let data = one(&[10, 8, 9]);
@@ -304,7 +306,7 @@ fn unmatched_rows_are_those_no_match_maps_7_7() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 GR1, GR5, §6.31] each
 /// partition is matched apart, its matches numbered from 1, and a match
-/// does not run into the next partition; a set function's argument reads
+/// does not run into the next partition. A set function's argument reads
 /// the match's number. The decision of a row's partitioning value equal to
 /// the partition's is true of the rows of one partition and false of the
 /// first row of the next.
@@ -319,7 +321,7 @@ fn partitions_are_matched_and_numbered_apart_6_31() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.27 GR11] FIRST and LAST
-/// pick a row of the variable's rows by the logical offset, null past them;
+/// pick a row of the variable's rows by the logical offset, null past them.
 /// PREV and NEXT move from it by the physical offset within the partition,
 /// beyond the match too, null past the partition's ends.
 #[test]
@@ -368,8 +370,9 @@ fn negative_or_null_offsets_raise_6_27() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.33, §6.27 GR11] CLASSIFIER
 /// of a union variable is the variable of the last row mapped to one of its
-/// components up to the current row; of the universal one the current
-/// row's; PREV of it the row before's, null before the partition's first.
+/// components up to the current row. Of the universal one it is the
+/// current row's. PREV of it is the row before's, null before the
+/// partition's first.
 #[test]
 fn classifiers_name_the_variables_of_rows_6_33() {
     let vars = variables(&["A", "B", "C"], &[("U", &[0, 2])]);
@@ -383,14 +386,15 @@ fn classifiers_name_the_variables_of_rows_6_33() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR1a to c, GR4, GR5,
-/// §4.23.2] (R030) a set function over a variable's rows: running ones over
-/// those up to the current row, null or 0 of none, final ones of the whole
-/// match; DISTINCT counts each value once; FILTER leaves out the rows it is
-/// not true of, a filter reading the row's classifier. The filter's
-/// decisions, `Some(filter)` then its truth not TRUE, are each taken both
-/// ways (`dear` true of 10 and 8, not of 6; SUM unfiltered), as are
-/// DISTINCT's, `Some(seen)` then the value not new (COUNT(DISTINCT) of the
-/// repeated 8, of a new 6; SUM not DISTINCT).
+/// §4.23.2] (Feature R030) a set function over a variable's rows. Running
+/// ones are over those up to the current row, null or 0 of none, and final
+/// ones of the whole match. DISTINCT counts each value once. FILTER leaves
+/// out the rows it is not true of, a filter reading the row's classifier.
+/// The filter's decisions, `Some(filter)` then its truth not TRUE, are
+/// each taken both ways (`dear` true of 10 and 8, not of 6, and SUM
+/// unfiltered), as are DISTINCT's, `Some(seen)` then the value not new
+/// (COUNT(DISTINCT) of the repeated 8 and of a new 6, and SUM not
+/// DISTINCT).
 #[test]
 fn aggregates_read_running_and_final_rows_10_9() {
     let vars = variables(&["A", "B"], &[]);
@@ -419,7 +423,7 @@ fn aggregates_read_running_and_final_rows_10_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.41 GR7, §4.22] a
 /// definition reads a running set function over the rows mapped so far with
-/// its candidate: B AS COUNT(B.*) <= 2 maps at most two rows to B.
+/// its candidate, so B AS COUNT(B.*) <= 2 maps at most two rows to B.
 #[test]
 fn definitions_read_running_aggregates_9_41() {
     let vars = variables(&["A", "B"], &[]);
@@ -466,15 +470,16 @@ fn spilled_partitions_give_the_same_rows_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR10, SR14, §4.23.2]
-/// (R030) an inverse distribution function over a variable's rows, running
-/// over those up to the current row, null of none, and final over the whole
-/// match: PERCENTILE_DISC the first value whose share reaches the fraction,
-/// in the order of its sort key, ascending or descending, and
-/// PERCENTILE_CONT interpolating. MC/DC of the fraction's `Some(inverse) &&
-/// inverse.fraction.is_none()`: `Some(inverse)` (PERCENTILE's first row
-/// fed, its fraction computed, vs SUM's, which has none) with no fraction
-/// yet; `fraction.is_none()` (the running PERCENTILE's first row fed vs its
-/// second, the fraction kept) with an inverse distribution function. Its
+/// (Feature R030) an inverse distribution function over a variable's rows,
+/// running over those up to the current row, null of none, and final over
+/// the whole match. PERCENTILE_DISC gives the first value whose share
+/// reaches the fraction, in the order of its sort key, ascending or
+/// descending, and PERCENTILE_CONT interpolates. MC/DC of the fraction's
+/// `Some(inverse) && inverse.fraction.is_none()`. `Some(inverse)` is shown
+/// by PERCENTILE's first row fed, its fraction computed, vs SUM's, which
+/// has none, with no fraction yet. `fraction.is_none()` is shown by the
+/// running PERCENTILE's first row fed vs its second, the fraction kept,
+/// with an inverse distribution function. Its
 /// finishing `Some(Inverse)` is true of PERCENTILE and false of SUM, a
 /// running one of no row fed computing its fraction of a row of nulls.
 #[test]

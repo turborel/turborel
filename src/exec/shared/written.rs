@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1129) A grouping written out, to find the places
 //! a statement computes it alike. A grouping by hash is written with the
-//! plan below it, operator by operator: the tables read and the columns
+//! plan below it, operator by operator. That is the tables read and the columns
 //! read of each, the conditions, the expressions, the keys of the joins,
 //! the grouping columns and the set functions with their arguments.
 //! Costs, estimates and what EXPLAIN shows are left out, and so are the
@@ -9,14 +9,14 @@
 //!
 //! Two groupings written alike are the same operators of the same tables
 //! in the same order, so they give the same rows, read by one statement.
-//! Only a plan that gives the same rows each time it runs is written: of
+//! Only a plan that gives the same rows each time it runs is written, of
 //! scans of whole tables in no order, filters, projections, hash joins
 //! and groupings by hash of COUNT, SUM, AVG, MAX and MIN, whose
 //! expressions are of columns and constants by deterministic functions,
 //! with no subquery, outer reference, parameter, sequence or routine. A
 //! function is written by its name, which with its arguments' types
 //! names one function of a statement (RULES.md D74). Any other plan is
-//! not written, and is run in each place as before.
+//! not written, and is run in each place on its own.
 
 use std::fmt::Write;
 
@@ -48,7 +48,7 @@ fn peeled(plan: &Plan, depth: usize) -> Option<&Plan> {
 }
 
 /// The input of the grouping `plan` is, under its marks, to change in
-/// place: none of a plan that is no grouping by hash.
+/// place, or none of a plan that is no grouping by hash.
 pub(super) fn below(plan: &mut Plan, depth: usize) -> Option<&mut Plan> {
     if depth >= MAX_DEPTH {
         return None;
@@ -91,8 +91,8 @@ pub(super) fn below(plan: &mut Plan, depth: usize) -> Option<&mut Plan> {
     }
 }
 
-/// Writes `plan` to `out`: none of a plan not written, as the module
-/// says, `out` then of no use.
+/// Writes `plan` to `out`, or gives none of a plan not written, as the
+/// module says, and `out` is then of no use.
 fn plain(plan: &Plan, out: &mut String, depth: usize) -> Option<()> {
     if depth >= MAX_DEPTH {
         return None;
@@ -136,7 +136,7 @@ fn closed(plan: &Plan, out: &mut String, depth: usize) -> Option<()> {
 }
 
 /// Writes the set function `a`, one of COUNT, SUM, AVG, MAX and MIN of a
-/// pure argument and filter: its name, argument, filter and result's
+/// pure argument and filter, with its name, argument, filter and result's
 /// type, not its label, which a place's own names make.
 fn set_function(a: &AggCall, out: &mut String) -> Option<()> {
     let pure_parts = a.arg.as_ref().is_none_or(|e| pure(e, 0)) && a.filter.as_ref().is_none_or(|c| pure_cond(c, 0));
@@ -146,7 +146,7 @@ fn set_function(a: &AggCall, out: &mut String) -> Option<()> {
     write!(out, "[{:?} {:?} {} {:?} {:?}]", a.func, a.arg, a.distinct, a.filter, a.result).ok()
 }
 
-/// Whether `e` has one value of a row each time it is evaluated: of
+/// Whether `e` has one value of a row each time it is evaluated, so it is of
 /// columns and constants by deterministic functions, arithmetic, casts
 /// and CASE, with no subquery, outer reference, parameter, sequence,
 /// routine, domain's check or warning.

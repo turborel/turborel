@@ -1,15 +1,15 @@
 //! \[EXTENSION\] A GRAPH_TABLE's label tests read through label indexes
 //! (RULES.md D149). Each element table with one has its rows numbered
-//! by it; numbered after those of the tables before it, at a word's
-//! boundary, they are one space of the graph's elements, and each label
-//! is a bitmap of the elements carrying it, across every table sharing
-//! it. A reached element's labels are its bits, and the starts of a path
-//! pattern are the elements of a table whose bits its first node
-//! pattern's label expression holds of, each seen by the reader, read
-//! without its row's columns.
+//! by it. Each table's numbers follow those of the tables before it, at
+//! a word's boundary, so they make one space of the graph's elements.
+//! Each label is a bitmap of the elements carrying it, across every
+//! table sharing it. A reached element's labels are its bits. The starts
+//! of a path pattern are the elements of a table whose bits its first
+//! node pattern's label expression holds of, each seen by the reader and
+//! read without its row's columns.
 //!
 //! A label is of a whole element table in a graph defined over tables,
-//! so a bitmap of it holds a table's elements all or none: the label
+//! so a bitmap of it holds a table's elements all or none. The label
 //! tests give what the tables' labels give, and the gain is the starts
 //! found without a scan of their rows.
 
@@ -83,8 +83,8 @@ impl GraphLabels {
         self.bitmaps.get(label).and_then(|b| b.get(word)).is_some_and(|w| w & bit != 0)
     }
 
-    /// Pushes onto `out` the labels of `element`, its bits: whether a
-    /// label index numbers it, else it pushes none.
+    /// Pushes onto `out` the labels of `element`, its bits, and returns
+    /// whether a label index numbers it. It pushes none if not.
     pub(super) fn labels_of(&self, element: ElementId, out: &mut Vec<LabelId>) -> bool {
         let Some(n) = self.number(element) else { return false };
         let carried = (0..self.bitmaps.len()).filter(|&l| self.carries(n, l));
@@ -104,7 +104,8 @@ impl GraphLabels {
     }
 
     /// The rows of element table `t` numbered in use whose bits `expr`
-    /// holds of, in the order of the rows; none if no label index numbers it.
+    /// holds of, in the order of the rows, or none if no label index
+    /// numbers it.
     fn candidates(&self, t: usize, expr: Option<&LabelExpr>) -> Option<Vec<RowId>> {
         let (members, base) = self.tables.get(t)?.as_ref()?;
         let ids = (0..u32::try_from(members.len()).unwrap_or(u32::MAX)).filter(|&id| members.holds(id));
@@ -128,9 +129,9 @@ fn first_vertex(p: &PatternShape) -> Option<&TestShape> {
     }
 }
 
-/// The elements of element table `t` path pattern `path` may start at:
-/// of its label index, if it has one, those the reader sees; else every
-/// row of a scan.
+/// The elements of element table `t` path pattern `path` may start at.
+/// With a label index they are those of the index the reader sees, and
+/// without one every row of a scan.
 ///
 /// # Errors
 ///

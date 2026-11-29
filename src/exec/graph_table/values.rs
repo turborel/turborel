@@ -1,9 +1,9 @@
-//! \[EXTENSION\] The rows a GRAPH_TABLE's match gives [GS §8]: its match
-//! row, each singleton's columns of the element bound to it; its slots,
-//! each set function over a group variable's elements in the order they
-//! are bound [P1 §4.4] and each path function of a path [GS §6.9]; then,
-//! if its postfilter is true [R6.4], its COLUMNS of the match, of each
-//! vertex of its paths, or of each step.
+//! \[EXTENSION\] The rows a GRAPH_TABLE's match gives [GS §8]. Its match
+//! row holds each singleton's columns of the element bound to it. Its
+//! slots hold each set function over a group variable's elements in the
+//! order they are bound [P1 §4.4], and each path function of a path
+//! [GS §6.9]. If its postfilter is true [GS §6.8 R6.4], it gives its
+//! COLUMNS of the match, of each vertex of its paths, or of each step.
 
 use std::cmp::Ordering;
 
@@ -20,11 +20,11 @@ use crate::storage::Row;
 use crate::value::json::Json;
 use crate::value::{DataType, Decimal, Value, compare};
 
-/// The bindings of a match: one of each path pattern.
+/// The bindings of a match, one of each path pattern.
 pub(super) type Chosen<'b> = Vec<&'b PathBinding>;
 
 impl Shared {
-    /// The match row of `chosen`: its singletons and slots.
+    /// The match row of `chosen`, with its singletons and slots.
     ///
     /// # Errors
     ///
@@ -120,8 +120,8 @@ impl Shared {
     }
 
     /// \[GS §11.1\] Whether every FOR EACH SEGMENT of the match `chosen`
-    /// holds: its condition true of each two edges one after the other
-    /// in its path, of the match row `row` and the two bound to its
+    /// holds. Its condition must be true of each two edges one after the
+    /// other in its path, of the match row `row` and the two bound to its
     /// variables.
     ///
     /// # Errors
@@ -170,7 +170,7 @@ impl Shared {
         })
     }
 
-    /// PATH_TO_JSON of `b`: the array of its elements' identities, each
+    /// PATH_TO_JSON of `b`, the array of its elements' identities, each
     /// `{"table":...,"key":[...]}`, in path order.
     fn path_item(&self, b: &PathBinding) -> Result<Item> {
         let mut items = Vec::new();
@@ -216,8 +216,8 @@ impl Shared {
     }
 }
 
-/// \[GS §8 R8.3\] The steps of `b`: each edge with the vertices before and
-/// after it; of a path of no edge, its vertex alone.
+/// \[GS §8 R8.3\] The steps of `b`, each edge with the vertices before and
+/// after it. A path of no edge has its vertex alone.
 fn steps(b: &PathBinding) -> Vec<(ElementId, Option<ElementId>, Option<ElementId>)> {
     let vertices = b.vertices();
     let edges = b.edges();
@@ -229,7 +229,8 @@ fn steps(b: &PathBinding) -> Vec<(ElementId, Option<ElementId>, Option<ElementId
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR10] The value inverse distribution function
 /// `d` of result type `result` picks of `values`, its fraction over
-/// `row`: null of no value; SQLSTATE 22003 of a fraction not from 0 to 1.
+/// `row`. It is null of no value, and raises SQLSTATE 22003 of a fraction
+/// not from 0 to 1.
 fn distributed(d: &Distribution, (mut values, result): (Vec<Value>, &DataType), row: &Row, runner: &Runner) -> Result<Value> {
     let fraction = eval(&d.fraction, row, runner)?;
     let n = u64::try_from(values.len()).unwrap_or(u64::MAX);
