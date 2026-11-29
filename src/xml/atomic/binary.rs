@@ -4,8 +4,9 @@
 //! \[DESIGN\] [Schema2 §3.2.16] defines base64's literals as RFC 2045's
 //! encoding, whose lines a collapsed literal has as spaces (RULES.md D106). So
 //! a literal of `xs:base64Binary` is groups of four characters of the
-//! alphabet, spaces among them ignored, the last group padded with `=`;
-//! another character is refused, not ignored as RFC 2045 lets a decoder.
+//! alphabet, spaces among them ignored, the last group padded with `=` and
+//! its bits past the last octet zero; another character is refused, not
+//! ignored as RFC 2045 lets a decoder.
 //! Its string is the same without spaces, as [Schema2] defines no
 //! canonical representation [XQueryFO §17.1.2].
 
@@ -59,7 +60,7 @@ pub fn hex_text(octets: &[u8]) -> String {
 pub fn base64_text(octets: &[u8]) -> String {
     let mut out = String::new();
     for group in octets.chunks(GROUP) {
-        let mut word = [0_u8; 4];
+        let mut word = [0_u8; QUAD];
         for (w, o) in word.iter_mut().skip(1).zip(group) {
             *w = *o;
         }
@@ -100,6 +101,12 @@ pub fn base64(text: &str) -> Option<Vec<u8>> {
         let kept = GROUP.saturating_sub(pads);
         let word = word.checked_shl(SIX_BITS.saturating_mul(u32::try_from(pads).ok()?))?;
         let bytes = word.to_be_bytes();
+        // [Schema2 §3.2.16] B16 and B04 end a padded group in a character
+        // whose bits past the last octet are zero, so a group of other bits
+        // there is no lexical form, not one whose bits are dropped.
+        if bytes.iter().skip(1).skip(kept).any(|&b| b != 0) {
+            return None;
+        }
         out.extend(bytes.iter().skip(1).take(kept));
     }
     Some(out)

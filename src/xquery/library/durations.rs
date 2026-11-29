@@ -18,8 +18,8 @@ use super::args::{arg, as_type, optional, optional_of, wrong_type};
 use super::decimal::{Decimal, Rounding};
 use super::numeric::Number;
 use crate::error::{Result, SqlError};
-use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_SECOND};
-use crate::xml::{Atomic, AtomicType, Sequence, day_time_text, duration_value, year_month_text};
+use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND};
+use crate::xml::{Atomic, AtomicType, MONTHS, Sequence, day_time_text, duration_value, year_month_text};
 
 /// The functions of [XQueryFO §10.5.1 to §10.5.6].
 pub(super) const FUNCTIONS: [Builtin; 6] = [
@@ -31,11 +31,8 @@ pub(super) const FUNCTIONS: [Builtin; 6] = [
     Builtin::function("seconds-from-duration", 1, 1, seconds_from_duration),
 ];
 
-/// Months in a year.
-const MONTHS: i128 = 12;
-/// Microseconds in an hour and in a minute.
+/// Microseconds in an hour.
 const MICROS_PER_HOUR: i128 = 3_600_000_000;
-const MICROS_PER_MINUTE: i128 = 60_000_000;
 /// The digits of a second's fraction a duration keeps: microseconds.
 const SECOND_SCALE: usize = 6;
 
@@ -263,14 +260,16 @@ fn integer(n: i128) -> Sequence {
 /// xdt:yearMonthDuration?) as xs:integer?`: the years of its canonical
 /// form, of its sign.
 fn years_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::YearMonthDuration)?.map_or_else(Sequence::empty, |m| integer(m.checked_div(MONTHS).unwrap_or(0))))
+    Ok(duration_arg(args, AtomicType::YearMonthDuration)?
+        .map_or_else(Sequence::empty, |m| integer(m.checked_div(i128::from(MONTHS)).unwrap_or(0))))
 }
 
 /// [XQueryFO §10.5.2] `fn:months-from-duration($arg as
 /// xdt:yearMonthDuration?) as xs:integer?`: the months of its canonical
 /// form, of its sign.
 fn months_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::YearMonthDuration)?.map_or_else(Sequence::empty, |m| integer(m.checked_rem(MONTHS).unwrap_or(0))))
+    Ok(duration_arg(args, AtomicType::YearMonthDuration)?
+        .map_or_else(Sequence::empty, |m| integer(m.checked_rem(i128::from(MONTHS)).unwrap_or(0))))
 }
 
 /// The component of `micros`, of its canonical form [XQueryFO §10.3.2.3]:
@@ -296,7 +295,8 @@ fn hours_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// [XQueryFO §10.5.5] `fn:minutes-from-duration($arg as
 /// xdt:dayTimeDuration?) as xs:integer?`.
 fn minutes_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
-    Ok(duration_arg(args, AtomicType::DayTimeDuration)?.map_or_else(Sequence::empty, |u| component(u, MICROS_PER_MINUTE, MICROS_PER_HOUR)))
+    Ok(duration_arg(args, AtomicType::DayTimeDuration)?
+        .map_or_else(Sequence::empty, |u| component(u, i128::from(MICROS_PER_MINUTE), MICROS_PER_HOUR)))
 }
 
 /// [XQueryFO §10.5.6] `fn:seconds-from-duration($arg as
@@ -304,7 +304,7 @@ fn minutes_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence>
 /// form, with their fraction, of its sign.
 fn seconds_from_duration(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
     let Some(micros) = duration_arg(args, AtomicType::DayTimeDuration)? else { return Ok(Sequence::empty()) };
-    let within = micros.checked_rem(MICROS_PER_MINUTE).unwrap_or(0);
+    let within = micros.checked_rem(i128::from(MICROS_PER_MINUTE)).unwrap_or(0);
     let seconds = Decimal::integer(within).divide(&Decimal::integer(i128::from(MICROS_PER_SECOND)), SECOND_SCALE);
     Ok(optional(seconds.map(|s| Atomic::new(AtomicType::Decimal, s.text()))))
 }

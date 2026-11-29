@@ -117,7 +117,7 @@ impl Builder {
             return Ok(at);
         }
         let at = link(self.tree.names.len())?;
-        let octets = name.local.len().saturating_add(name.prefix.as_ref().map_or(0, |p| p.len()));
+        let octets = name.octets();
         self.text_grows(octets)?;
         self.names_text = self.names_text.saturating_add(octets);
         self.tree.names.push(name.clone());
@@ -339,7 +339,7 @@ impl Builder {
             at
         } else {
             let at = link(self.tree.annotations.len())?;
-            let octets = annotation.name.local.len().saturating_add(annotation.name.uri.as_ref().map_or(0, |u| u.len()));
+            let octets = annotation.name.octets();
             self.text_grows(octets)?;
             self.names_text = self.names_text.saturating_add(octets);
             self.tree.annotations.push(annotation.clone());

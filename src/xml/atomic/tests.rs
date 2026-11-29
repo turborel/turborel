@@ -62,7 +62,8 @@ fn numbers_and_truth_values() {
 /// shortest decimal. A double cast as a float has its mantissa truncated
 /// to 24 bits, and past the float's exponents it is an infinity or a zero
 /// [XQueryFO §17.1.3.1]. NaN and infinity have no decimal, err:FOCA0002.
-/// Zero and NaN are false.
+/// Zero and NaN are false. That is a regression test for a decimal of a
+/// lexical form of zero not canonical, `0.0`, which was true.
 #[test]
 fn casts_among_numbers() {
     let of = |kind, lexical: &str| Atomic::new(kind, lexical);
@@ -85,6 +86,9 @@ fn casts_among_numbers() {
         (of(AtomicType::Float, "0.1"), AtomicType::Double, "0.10000000149011612"),
         (of(AtomicType::Boolean, "true"), AtomicType::Decimal, "1"),
         (of(AtomicType::Decimal, "0"), AtomicType::Boolean, "false"),
+        (of(AtomicType::Decimal, "0.0"), AtomicType::Boolean, "false"),
+        (of(AtomicType::Integer, "-00"), AtomicType::Boolean, "false"),
+        (of(AtomicType::Decimal, "0.01"), AtomicType::Boolean, "true"),
         (of(AtomicType::Double, "NaN"), AtomicType::Boolean, "false"),
         (of(AtomicType::Float, "-2"), AtomicType::Boolean, "true"),
         (of(AtomicType::Integer, "5"), AtomicType::String, "5"),
@@ -102,8 +106,10 @@ fn casts_among_numbers() {
 /// §17.1.2, §17.1.5, §10.2] [Schema2 §3.2.7.1, §3.2.8.1, §3.2.9.1] dates
 /// and times keep their local values. A fraction's zeros are dropped, a
 /// zero time zone is Z, and 24:00:00 is the next day's start. Invalid
-/// dates are err:FORG0001, and years past the limits err:FODT0001. A date
-/// and time is cast as its date or time.
+/// dates are err:FORG0001, and years past the limits err:FODT0001. That
+/// is a regression test for a year of more digits than an `i64` holds,
+/// which was err:FORG0001, and for 24:00:00 of a fraction not zero past
+/// the microsecond, which was read as the end of the day. A date and time is cast as its date or time.
 #[test]
 fn dates_and_times() {
     let cases = [
@@ -114,9 +120,14 @@ fn dates_and_times() {
         ("0000-01-01", AtomicType::Date, "err:FORG0001"),
         ("10000-01-01", AtomicType::Date, "err:FODT0001"),
         ("-0001-01-01", AtomicType::Date, "err:FODT0001"),
+        ("99999999999999999999-01-01", AtomicType::Date, "err:FODT0001"),
+        ("99999999999999999996-02-29", AtomicType::Date, "err:FODT0001"),
+        ("99999999999999999999-02-29", AtomicType::Date, "err:FORG0001"),
         ("12:30:05.500", AtomicType::Time, "12:30:05.5"),
         ("24:00:00", AtomicType::Time, "00:00:00"),
         ("24:00:01", AtomicType::Time, "err:FORG0001"),
+        ("24:00:00.000000", AtomicType::Time, "00:00:00"),
+        ("24:00:00.0000001", AtomicType::Time, "err:FORG0001"),
         ("12:30:05+14:01", AtomicType::Time, "err:FORG0001"),
         ("12:30", AtomicType::Time, "err:FORG0001"),
         ("1999-12-31T24:00:00", AtomicType::DateTime, "2000-01-01T00:00:00"),
@@ -236,7 +247,9 @@ fn the_built_in_types_and_their_derivation() {
 /// the lexical forms of the other primitive types. A duration is of any
 /// components, written as XQuery writes it. The Gregorian types have
 /// their fields checked as a date's. Base64 is in groups of four, spaces
-/// ignored, padded at the end alone. Any string is a URI.
+/// ignored, padded at the end alone, of no bits set past its last octet.
+/// That is a regression test, for `QR==` and `AQJ=` were read with those
+/// bits dropped. Any string is a URI.
 #[test]
 fn other_primitive_types_lexical_forms() {
     let cases = [
@@ -252,6 +265,7 @@ fn other_primitive_types_lexical_forms() {
         ("2020+05:00", AtomicType::GYear, "2020+05:00"),
         ("0000", AtomicType::GYear, "err:FORG0001"),
         ("20200", AtomicType::GYear, "err:FODT0001"),
+        ("99999999999999999999", AtomicType::GYear, "err:FODT0001"),
         ("--02-29", AtomicType::GMonthDay, "--02-29"),
         ("--02-30", AtomicType::GMonthDay, "err:FORG0001"),
         ("---31Z", AtomicType::GDay, "---31Z"),
@@ -266,6 +280,9 @@ fn other_primitive_types_lexical_forms() {
         ("A===", AtomicType::Base64Binary, "err:FORG0001"),
         ("AQ==AQID", AtomicType::Base64Binary, "err:FORG0001"),
         ("AQI", AtomicType::Base64Binary, "err:FORG0001"),
+        ("QR==", AtomicType::Base64Binary, "err:FORG0001"),
+        ("AQJ=", AtomicType::Base64Binary, "err:FORG0001"),
+        ("AQI=", AtomicType::Base64Binary, "AQI="),
         (" a b ", AtomicType::AnyUri, "a b"),
     ];
     for (text, to, expected) in cases {

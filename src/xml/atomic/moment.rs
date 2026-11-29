@@ -7,7 +7,7 @@
 use super::types::Primitive;
 use super::{Atomic, xquery_error};
 use crate::error::Result;
-use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND, civil_from_days, days_from_civil, days_in};
+use crate::value::datetime::{Datetime, MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND, civil_from_days, days_from_civil, days_in};
 
 /// \[DESIGN\] The greatest year a date has here, as SQL's [ISO/IEC
 /// 9075:1992 §6.1 Table 10]. It is an implementation-defined limit
@@ -25,8 +25,11 @@ const END_HOUR: i64 = 24;
 const FRACTION_DIGITS: usize = 6;
 /// Minutes in an hour, seconds in a minute.
 const SIXTY: i64 = 60;
-/// Months in a year.
-const MONTHS: i64 = 12;
+/// [Schema2 §3.2.7.1] The time zone of UTC, written as itself.
+const UTC: &str = "Z";
+/// [Schema2 §3.2.7.1] Months in a year, the one count of them that dates,
+/// durations and their functions share.
+pub const MONTHS: u32 = 12;
 
 /// Which date or time type a value is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +73,23 @@ fn number(text: &str, at: usize, count: usize) -> Option<i64> {
     part.bytes().all(|b| b.is_ascii_digit()).then(|| part.parse().ok()).flatten()
 }
 
+/// The years four digits write, 10^4. The Gregorian leap rule repeats
+/// every 400 years, which divide it.
+const FOUR_DIGIT_YEARS: i64 = 10_000;
+
+/// The year `year`, its digits all read, if it is digits. A year of more
+/// digits than an `i64` holds is past `LAST_YEAR`. It is read as the year
+/// past `LAST_YEAR` of its last four digits, which is a leap year if it is,
+/// so its date is checked as its own and then refused as beyond.
+fn year_of(year: &str) -> Option<i64> {
+    if let Some(y) = number(year, 0, year.len()) {
+        return Some(y);
+    }
+    let last = year.get(year.len().checked_sub(YEAR_DIGITS)?..)?;
+    let digits = year.bytes().all(|b| b.is_ascii_digit());
+    digits.then(|| number(last, 0, YEAR_DIGITS)?.checked_add(FOUR_DIGIT_YEARS)).flatten()
+}
+
 /// The error of a year beyond the limits.
 fn beyond(text: &str) -> crate::error::SqlError {
     xquery_error(&format!("'{text}' is of a year past 0001 to {LAST_YEAR}"), "[XQueryFO §10.1.1, §17.1.1] err:FODT0001")
@@ -80,7 +100,7 @@ fn beyond(text: &str) -> crate::error::SqlError {
 /// §3.2.7.1] [XQueryDM §3.3.2]. It is none if `text` ends in a time zone
 /// that is not valid.
 fn zone_of(text: &str) -> Option<(&str, Option<i16>)> {
-    if let Some(body) = text.strip_suffix('Z') {
+    if let Some(body) = text.strip_suffix(UTC) {
         return Some((body, Some(0)));
     }
     let Some(at) = text.len().checked_sub(6) else { return Some((text, None)) };
@@ -112,8 +132,8 @@ fn date_part(text: &str) -> Result<Option<i64>> {
     let (negative, body) = text.strip_prefix('-').map_or((false, text), |rest| (true, rest));
     let Some((year, rest)) = body.split_once('-') else { return Ok(None) };
     let lexical = year.len() >= YEAR_DIGITS && (year.len() == YEAR_DIGITS || !year.starts_with('0')) && rest.len() == 5;
-    let (Some(y), Some(month), Some(day)) = (number(year, 0, year.len()), number(rest, 0, 2), number(rest, 3, 2)) else { return Ok(None) };
-    let valid = lexical && y > 0 && rest.as_bytes().get(2) == Some(&b'-') && (1..=MONTHS).contains(&month);
+    let (Some(y), Some(month), Some(day)) = (year_of(year), number(rest, 0, 2), number(rest, 3, 2)) else { return Ok(None) };
+    let valid = lexical && y > 0 && rest.as_bytes().get(2) == Some(&b'-') && (1..=i64::from(MONTHS)).contains(&month);
     if !valid || !(1..=days_in(y, month)).contains(&day) {
         return Ok(None);
     }
@@ -124,9 +144,9 @@ fn date_part(text: &str) -> Result<Option<i64>> {
 }
 
 /// The microseconds of the time `text`, hh:mm:ss with a fraction perhaps,
-/// 24:00:00 the end of the day [Schema2 §3.2.8.1]; none if it is no
-/// lexical form of one. Digits of the fraction past the microsecond are
-/// dropped.
+/// 24:00:00 the end of the day, of a fraction of zeros alone [Schema2
+/// §3.2.8.1]; none if it is no lexical form of one. Digits of the
+/// fraction past the microsecond are dropped.
 fn time_part(text: &str) -> Option<i64> {
     let (hour, minute, second) = (number(text, 0, 2)?, number(text, 3, 2)?, number(text, 6, 2)?);
     let colons = text.as_bytes().get(2) == Some(&b':') && text.as_bytes().get(5) == Some(&b':');
@@ -135,7 +155,8 @@ fn time_part(text: &str) -> Option<i64> {
         rest => rest.strip_prefix('.').filter(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))?,
     };
     let micros: i64 = format!("{fraction:0<FRACTION_DIGITS$}").get(..FRACTION_DIGITS)?.parse().ok()?;
-    let end = hour == END_HOUR && minute == 0 && second == 0 && micros == 0;
+    // The whole fraction is zero at 24:00:00, not the part kept.
+    let end = hour == END_HOUR && minute == 0 && second == 0 && fraction.bytes().all(|b| b == b'0');
     if !colons || !(hour < END_HOUR || end) || minute >= SIXTY || second >= SIXTY {
         return None;
     }
@@ -260,7 +281,7 @@ impl Moment {
         let fraction = format!("{fraction:0<digits$}");
         let dot = if fraction.is_empty() { "" } else { "." };
         let date = if self.shape == Shape::DateTime { format!("{}T", self.ymd()) } else { String::new() };
-        let zone = self.zone.map(crate::value::datetime::Datetime::displacement_text).unwrap_or_default();
+        let zone = self.zone.map(Datetime::displacement_text).unwrap_or_default();
         format!("{date}{whole}{dot}{fraction}{zone}")
     }
 
@@ -279,7 +300,7 @@ impl Moment {
             out.push_str(&self.clock());
         }
         if let Some(zone) = self.zone {
-            out.push_str(&crate::value::datetime::Datetime::displacement_text(zone));
+            out.push_str(&Datetime::displacement_text(zone));
         }
         out
     }
@@ -374,10 +395,5 @@ fn split(body: &str, shape: Shape) -> Option<(Option<String>, Option<&str>)> {
 /// The time zone `zone`, in minutes, written as Z if zero [Schema2
 /// §3.2.7.2], else as its sign and hh:mm [XQueryFO §17.1.2].
 fn zone_text(zone: i16) -> String {
-    if zone == 0 {
-        return "Z".to_owned();
-    }
-    let size = zone.unsigned_abs();
-    let (hours, minutes) = (size.checked_div(60).unwrap_or(0), size.checked_rem(60).unwrap_or(0));
-    format!("{}{hours:02}:{minutes:02}", if zone < 0 { '-' } else { '+' })
+    if zone == 0 { UTC.to_owned() } else { Datetime::displacement_text(zone) }
 }

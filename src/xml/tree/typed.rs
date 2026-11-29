@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use super::{Kind, NodeId, QName, Tree};
-use crate::error::{Code, Result, SqlError, SqlState};
-use crate::xml::{Atomic, AtomicType, Primitive, XS_NAMESPACE, from_lexical};
+use crate::error::Result;
+use crate::xml::{Atomic, AtomicType, Primitive, XS_NAMESPACE, from_lexical, is_space, xquery_error};
 
 /// How the typed value of a node of a type is determined [XQueryDM
 /// §3.3.1.2, §6.2.4], by the variety of its simple type or by its content.
@@ -123,9 +123,9 @@ impl Tree {
                 Err(xquery_error("an element of element-only content has no typed value", "[XQueryFO §2.4] err:FOTY0012"))
             }
             Typing::Atomic(t) => Ok(vec![self.qualified(id, read(&text, t)?)]),
-            Typing::List(t) => text.split_ascii_whitespace().map(|item| Ok(self.qualified(id, read(item, t)?))).collect(),
+            Typing::List(t) => items(&text).map(|item| Ok(self.qualified(id, read(item, t)?))).collect(),
             Typing::Items(kinds) => {
-                let items: Vec<&str> = text.split_ascii_whitespace().collect();
+                let items: Vec<&str> = items(&text).collect();
                 if items.len() != kinds.len() {
                     let why = format!("'{text}' is not {} items, as its type annotation says", kinds.len());
                     return Err(xquery_error(&why, "[XQueryFO §17.1.1] err:FORG0001"));
@@ -153,10 +153,11 @@ impl Tree {
     }
 }
 
-/// The error of XQuery code `code`, `why`, which is SQLSTATE 10000, XQuery
-/// error.
-fn xquery_error(why: &str, code: &str) -> SqlError {
-    SqlError::new(Code::Data, format!("{code} XQuery error: {why}")).with_state(SqlState::XQUERY_ERROR)
+/// The items of the list `text`, split at white space [Schema2 §2.5.1.2],
+/// the XML white space of `is_space`. That is not ASCII white space, which
+/// takes a form feed too.
+fn items(text: &str) -> impl Iterator<Item = &str> {
+    text.split(is_space).filter(|item| !item.is_empty())
 }
 
 /// `text` read as a value of `t`, of its built-in type, annotated with its

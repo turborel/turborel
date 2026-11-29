@@ -9,7 +9,7 @@
 use std::num::FpCategory;
 
 use super::types::Primitive;
-use super::{Atomic, xquery_error};
+use super::{Atomic, Exact, xquery_error};
 use crate::error::Result;
 
 /// [XQueryFO §17.1.2] The least magnitude a float or double is written
@@ -205,7 +205,9 @@ fn not_finite(x: f64) -> crate::error::SqlError {
 /// The truth value of `n` [XQueryFO §17.1.6], false of zero and NaN.
 fn truth(n: &Number) -> bool {
     match n {
-        Number::Exact(t) => &**t != "0",
+        // Any lexical form of zero, not the canonical one alone, as an
+        // `Atomic` may be made of any.
+        Number::Exact(t) => Exact::parse(t).is_none_or(|e| !e.is_zero()),
         Number::Real(x) => !matches!(x.classify(), FpCategory::Zero | FpCategory::Nan),
         Number::Truth(b) => *b,
     }

@@ -59,3 +59,16 @@ fn declared_encodings() {
     assert!(refused(b"<?xml version='1.0' encoding='Shift_JIS'?><a/>").contains("'Shift_JIS', which turborel does not read"));
     assert!(refused(&[0, 0, 0xFE, 0xFF, 0, 0, 0, b'<']).contains("UCS-4"));
 }
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.16 GR6a] [XML §4.3.3] a text
+/// in an 8-bit encoding that declares UTF-16 is refused as octets not of
+/// the encoding declared, which turborel reads. That is a regression test,
+/// for it was refused as an encoding turborel does not read.
+#[test]
+fn an_8_bit_text_declaring_utf_16_is_not_in_it() {
+    for name in ["UTF-16", "utf-16be", "UTF-16LE"] {
+        let error = refused(format!("<?xml version='1.0' encoding='{name}'?><a/>").as_bytes());
+        assert!(error.contains(&format!("declares the encoding '{name}', which its octets are not in")), "{error}");
+        assert!(!error.contains("does not read"), "{error}");
+    }
+}

@@ -83,7 +83,7 @@ fn value_type(reader: &mut Reader<'_>, names: Option<&[QName]>) -> Result<ValueT
     let found = usize::try_from(index)
         .ok()
         .and_then(|i| names.get(i))
-        .ok_or_else(|| reader.corrupt(&format!("the name {index} is not numbered")))?;
+        .ok_or_else(|| reader.corrupt(&format!("the name {number} is not numbered")))?;
     Ok(ValueType { kind, name: Some(Arc::new(found.clone())) })
 }
 

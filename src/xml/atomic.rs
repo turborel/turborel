@@ -36,12 +36,12 @@ mod tests;
 pub use binary::{base64, base64_text, hex, hex_text};
 pub use duration::{day_time_text, units as duration_value, year_month_text};
 pub use exact::Exact;
-pub use moment::{LAST_YEAR, Moment, Shape};
+pub use moment::{LAST_YEAR, MONTHS, Moment, Shape};
 pub use number::{double, real_text};
 pub use types::{Ordered, Primitive, Production, WhiteSpace};
 pub use value::{EqualityKey, canonical, compare, digits, equal, equality_key, length};
 
-use super::chars::is_space;
+use super::chars::{Version, is_space, qname_parts};
 use super::sequence::{Atomic, AtomicType};
 use crate::error::{Code, Result, SqlError, SqlState};
 
@@ -181,7 +181,7 @@ fn lexical(c: &str, p: Primitive) -> Result<Option<String>> {
         Primitive::DayTimeDuration => duration::day_time(c)?.map(day_time_text),
         Primitive::HexBinary => hex(c).map(|octets| hex_text(&octets)),
         Primitive::Base64Binary => base64(c).map(|octets| base64_text(&octets)),
-        Primitive::QName | Primitive::Notation => text::is_qname(c).then(|| c.to_owned()),
+        Primitive::QName | Primitive::Notation => qname_parts(Version::V11, c).map(|_| c.to_owned()),
         Primitive::DateTime
         | Primitive::Time
         | Primitive::Date

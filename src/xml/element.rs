@@ -6,8 +6,12 @@
 //! and nodes to copy. The element is built from them with `Builder`, each
 //! node copied by the tree's links, so nothing recurses (RULES.md D106).
 
+use std::collections::HashSet;
+
 use super::sequence::{Item, Node, Sequence};
-use super::tree::{Annotation, Binding, Builder, ElementStart, Kind, NodeId, QName, Specified, Tree, XML_PREFIX};
+use super::tree::{
+    Annotation, Binding, Builder, Copying, ElementStart, Kind, NodeId, QName, Specified, Tree, XML_PREFIX, copied_attribute,
+};
 use crate::error::{Code, Result, SqlError, SqlState};
 
 /// The one separator XQuery puts between adjacent atomic values made a
@@ -36,13 +40,6 @@ fn xquery_error(what: &str, code: &str) -> SqlError {
         .with_state(SqlState::XQUERY_ERROR)
 }
 
-/// Attribute `id` of `tree`, copied as construction mode preserve keeps
-/// it [XQuery §3.7.1.3].
-fn copied_attribute(tree: &Tree, id: NodeId) -> Specified {
-    let name = tree.name(id).cloned().unwrap_or_else(|| QName::local(""));
-    Specified { name, value: tree.content(id).to_owned(), is_id: tree.is_id(id), is_idrefs: tree.is_idrefs(id) }
-}
-
 /// `piece` added after `out`'s pieces, text joined to text before it.
 fn push<'a>(out: &mut Vec<Piece<'a>>, piece: Piece<'a>) {
     if let (Some(Piece::Text(before)), Piece::Text(more)) = (out.last_mut(), &piece) {
@@ -53,24 +50,35 @@ fn push<'a>(out: &mut Vec<Piece<'a>>, piece: Piece<'a>) {
 }
 
 /// The pieces of node `node`, a document node's children, else itself.
-fn node_pieces<'a>(out: &mut Vec<Piece<'a>>, node: &'a Node) {
+/// An attribute is copied as construction mode preserve keeps it [XQuery
+/// §3.7.1.3].
+///
+/// # Errors
+///
+/// SQLCODE -900 of an attribute of no name, which no tree has.
+fn node_pieces<'a>(out: &mut Vec<Piece<'a>>, node: &'a Node) -> Result<()> {
     let tree = node.tree();
     let ids: Vec<NodeId> = if node.kind() == Some(Kind::Document) { tree.children(node.id()).collect() } else { vec![node.id()] };
     for id in ids {
         let piece = match tree.kind(id) {
-            Some(Kind::Attribute) => Piece::Attribute(copied_attribute(tree, id)),
+            Some(Kind::Attribute) => Piece::Attribute(copied_attribute(tree, id, Copying::PRESERVE)?),
             Some(Kind::Text) => Piece::Text(tree.content(id).to_owned()),
             Some(Kind::Element | Kind::Comment | Kind::ProcessingInstruction | Kind::Document) | None => Piece::Copy(tree, id),
         };
         push(out, piece);
     }
+    Ok(())
 }
 
 /// The pieces of `content`, in order [XQuery §3.7.1.3]. Each run of
 /// adjacent atomic values is a text of their lexical forms a space apart.
 /// A document node gives its children, and a text node its text. Adjacent
 /// text is one piece, and none is empty.
-fn pieces<'a>(content: &[&'a Sequence]) -> Vec<Piece<'a>> {
+///
+/// # Errors
+///
+/// As `node_pieces`.
+fn pieces<'a>(content: &[&'a Sequence]) -> Result<Vec<Piece<'a>>> {
     let mut out: Vec<Piece<'a>> = Vec::new();
     let mut run: Vec<&str> = Vec::new();
     for item in content.iter().flat_map(|s| s.items()) {
@@ -81,7 +89,7 @@ fn pieces<'a>(content: &[&'a Sequence]) -> Vec<Piece<'a>> {
                     push(&mut out, Piece::Text(run.join(SEPARATOR)));
                     run.clear();
                 }
-                node_pieces(&mut out, node);
+                node_pieces(&mut out, node)?;
             }
         }
     }
@@ -89,7 +97,7 @@ fn pieces<'a>(content: &[&'a Sequence]) -> Vec<Piece<'a>> {
         push(&mut out, Piece::Text(run.join(SEPARATOR)));
     }
     out.retain(|p| if let Piece::Text(t) = p { !t.is_empty() } else { true });
-    out
+    Ok(out)
 }
 
 /// A child of the element made, text or a node of a tree to copy.
@@ -156,7 +164,7 @@ fn bind(bindings: &mut Vec<Binding>, name: &mut QName, attribute: bool) {
 /// SQLCODE -900 if the tree would be beyond turborel's limits.
 pub fn element(mut name: QName, mut attributes: Vec<Specified>, content: &[&Sequence]) -> Result<Sequence> {
     let mut children = Vec::new();
-    for piece in pieces(content) {
+    for piece in pieces(content)? {
         match piece {
             Piece::Attribute(a) => {
                 if !children.is_empty() {
@@ -168,8 +176,10 @@ pub fn element(mut name: QName, mut attributes: Vec<Specified>, content: &[&Sequ
             Piece::Copy(tree, id) => children.push(Child::Copy(tree, id)),
         }
     }
-    for (i, a) in attributes.iter().enumerate() {
-        if attributes.iter().skip(i.saturating_add(1)).any(|b| b.name.same(&a.name)) {
+    // One pass, each expanded name kept once, as `QName::same` compares.
+    let mut seen = HashSet::with_capacity(attributes.len());
+    for a in &attributes {
+        if !seen.insert((a.name.uri.as_deref(), &*a.name.local)) {
             return Err(xquery_error(&format!("two attributes are named {}", a.name.local), "err:XQDY0025"));
         }
     }
