@@ -576,9 +576,7 @@ impl State {
             // A later commit's timestamp is compared with that, never with an
             // id, because ids run ahead of timestamps (D844).
             let through = if as_of == Timestamp::MAX { self.tx.latest_commit() } else { as_of };
-            if let Ok(lock) = self.lock_of(&ix.table) {
-                lock.filled(&ix.name, through);
-            }
+            self.lock_of(&ix.table)?.filled(&ix.name, through);
             Arc::clone(self.storage_of(&ix.table)?).versions(self.tx.horizon(), as_of, &ix.reads())
         };
         Ok(versions.filter_map(move |read| {
