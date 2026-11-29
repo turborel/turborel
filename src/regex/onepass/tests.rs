@@ -62,13 +62,12 @@ const TEXTS: [&str; 18] = [
 /// whose longest way is their only one, and the rest under the flag `s`:
 /// of a link's host, of optional groups that overlap a loop, of a loop to
 /// the string's end, of characters past ASCII, and of literals under the
-/// flag `x`. Of each condition
-/// broken one pattern is not: no anchor, two loops one after another, a
-/// loop before a literal it does not stop at, a loop not greedy, a
-/// choice, the wildcard without the flag `s`, a counted loop, a
-/// back-reference, the flags `i` and `m`, a class that leaves out the
-/// characters past ASCII, one that leaves out too many octets, a class
-/// alone, and more optional groups than are tried.
+/// flag `x`. Of each condition broken one pattern is not: no anchor, two
+/// loops one after another, a loop before a literal it does not stop at,
+/// a loop not greedy, a choice, the wildcard without the flag `s`, a
+/// counted loop, a back-reference, the flags `i` and `m`, a class that
+/// leaves out the characters past ASCII, one that leaves out too many
+/// octets, a class alone, and more optional groups than are tried.
 #[test]
 fn which_patterns_are_matched_as_steps() {
     for (n, (pattern, flag)) in PATTERNS.iter().enumerate() {
