@@ -33,7 +33,7 @@ pub use json_query::{QueryOptions, Quotes, json_query, serialize_sequence};
 pub use value::{Taken, ValueBehavior, cast_sequence, json_value, json_value_taken};
 pub use wrapper::{QueryBehavior, Wrapper, sequence_to_item};
 
-use super::{Item, Keys, Path, Scalar, parse};
+use super::{Item, Keys, Path, Scalar, exception, parse};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::lobs::like::held_text;
 use crate::value::lob::LobKind;
@@ -49,7 +49,7 @@ pub const IMPLICIT_RETURNING: DataType = DataType::varying(MAX_CHARACTER_LENGTH)
 /// `<JSON argument>` without FORMAT JSON is cast to if it is of none of
 /// the types an SQL/JSON scalar has (IV165) [§9.46 GR11b i 2 B]. It is
 /// `IMPLICIT_RETURNING`.
-const ARGUMENT_STRING: DataType = DataType::varying(MAX_CHARACTER_LENGTH);
+const ARGUMENT_STRING: DataType = IMPLICIT_RETURNING;
 
 /// The value of the SQL/JSON operator and the completion condition, a
 /// warning, a cast it made raised, if one did: string data, right
@@ -114,17 +114,27 @@ pub fn process(common: &CommonSyntax<'_>) -> Result<Option<Vec<Item>>> {
     common.path.check_variables(&names)?;
     // [DESIGN] A value of the JSON type is read in place, its path
     // evaluated on its stored form if `binary::fast_path` takes its shape.
-    if let Value::Json(j) = common.context
-        && let Some(seq) = super::binary::fast_path(common.path, j.root()?)?
-    {
-        return Ok(Some(seq));
+    // [§9.46 GR5] Its arguments are made items first all the same, so an
+    // argument's exception is raised though the fast path reads none.
+    if let Value::Json(j) = common.context {
+        let variables = passed_all(common)?;
+        if let Some(seq) = super::binary::fast_path(common.path, j.root()?)? {
+            return Ok(Some(seq));
+        }
+        return common.path.evaluate_checked(&j.item()?, &variables).map(Some);
     }
     let Some(context) = json_input(common.context, CONTEXT_RULE, Keys::Any)? else { return Ok(None) };
-    let mut variables = Vec::with_capacity(common.passing.len());
-    for argument in common.passing {
-        variables.push((argument.name.to_owned(), passed(argument)?));
-    }
-    common.path.evaluate(&context, &variables).map(Some)
+    common.path.evaluate_checked(&context, &passed_all(common)?).map(Some)
+}
+
+/// [§9.46 GR11b] The named variables of `common`'s PASSING arguments, each
+/// its name and its SQL/JSON sequence (`passed`).
+///
+/// # Errors
+///
+/// As `passed`.
+fn passed_all(common: &CommonSyntax<'_>) -> Result<Vec<(String, Vec<Item>)>> {
+    common.passing.iter().map(|argument| Ok((argument.name.to_owned(), passed(argument.value, argument.format_json)?))).collect()
 }
 
 /// \[DESIGN\] Whether `error` is an exception condition an ON ERROR
@@ -139,18 +149,21 @@ impl Item {
     /// as a `<JSON argument>` without FORMAT JSON. The null value is the
     /// SQL/JSON null. A character string, a number, a truth value or a
     /// datetime is the scalar it is, a character large object's read
-    /// whole. A value of another type is cast to a character string
-    /// (IV165, `ARGUMENT_STRING`). \[§10.12 SR3\] Its type is to be one a
+    /// whole. \[§9.46 GR11b i 1\] A value of the JSON type is its item.
+    /// A value of another type is cast to a character string (IV165,
+    /// `ARGUMENT_STRING`). \[§10.12 SR3\] Its type is to be one a
     /// character string type can be cast from, which the SQL layer checks.
     ///
     /// # Errors
     ///
     /// SQLCODE -900 if it is a character large object longer than one
-    /// chunk; that of the cast, as SQLSTATE 22005 of a value CAST does not
-    /// take to a character string.
+    /// chunk; -916 if a value of the JSON type is damaged; that of the
+    /// cast, as SQLSTATE 22005 of a value CAST does not take to a
+    /// character string.
     pub fn of_value(value: &Value) -> Result<Item> {
         let scalar = match value {
             Value::Null => return Ok(Item::Null),
+            Value::Json(j) => return j.item(),
             Value::Lob(lob) => match lob.kind() {
                 LobKind::Character => Value::Char(held_text(lob, ARGUMENT_TEXT)?.into()),
                 LobKind::Binary => cast(value.clone(), &ARGUMENT_STRING)?,
@@ -163,7 +176,6 @@ impl Item {
             | Value::Row(_)
             | Value::Structured(_)
             | Value::Reference(_)
-            | Value::Json(_)
             | Value::Xml(_)
             | Value::Extension(_) => cast(value.clone(), &ARGUMENT_STRING)?,
         };
@@ -182,19 +194,20 @@ const JSON_TEXT: &str = "JSON text";
 /// What a character large object read whole as an argument is.
 const ARGUMENT_TEXT: &str = "an argument of an SQL/JSON query operator";
 
-/// [§9.46 GR11b] The SQL/JSON sequence `argument` is. \[GR11b i 1\] Of a
-/// FORMAT JSON one, or one of the JSON type, it is the item its JSON is,
-/// none of the null value \[GR11b i 1 A\]. \[GR11b i 2\] Else it is the
-/// item its value is (`Item::of_value`).
+/// [§9.46 GR11b] The SQL/JSON sequence of a PASSING argument's `value`,
+/// of the SQL/JSON query operators and JSON_TABLE alike. \[GR11b i 1\]
+/// Of FORMAT JSON it is the item its JSON text is, none of the null value
+/// \[GR11b i 1 A\]. Else it is the item its value is (`Item::of_value`),
+/// a value of the JSON type its item \[GR11b i 1\].
 ///
 /// # Errors
 ///
 /// As `process`, of the argument.
-fn passed(argument: &Passing<'_>) -> Result<Vec<Item>> {
-    if !argument.format_json && !matches!(argument.value, Value::Json(_)) {
-        return Ok(vec![Item::of_value(argument.value)?]);
+pub(super) fn passed(value: &Value, format_json: bool) -> Result<Vec<Item>> {
+    if !format_json {
+        return Ok(vec![Item::of_value(value)?]);
     }
-    Ok(json_input(argument.value, ARGUMENT_RULE, Keys::Any)?.into_iter().collect())
+    Ok(json_input(value, ARGUMENT_RULE, Keys::Any)?.into_iter().collect())
 }
 
 /// [§10.12] The SQL/JSON item `value` is as JSON. \[SR5\] Of the JSON
@@ -254,12 +267,6 @@ fn binary_text() -> SqlError {
         Code::Unsupported,
         "[DESIGN] JSON text in a binary string, FORMAT JSON ENCODING, is valid SQL but is not implemented (RULES.md D18)",
     )
-}
-
-/// The data exception `state` of a General Rule, its message `cited`
-/// beginning with the rule.
-fn exception(state: SqlState, cited: &str) -> SqlError {
-    SqlError::new(Code::Data, cited).with_state(state)
 }
 
 /// [§9.48 GR5, §9.44 GR5b, §9.49 GR6a] The value of TEMPST, a General

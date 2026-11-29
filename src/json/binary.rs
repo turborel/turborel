@@ -119,10 +119,13 @@ pub fn decode(bytes: &[u8]) -> Result<Item> {
 /// SQLCODE -916 if `bytes` begins with no version this format reads, or
 /// holds nothing after it.
 pub fn root(bytes: &[u8]) -> Result<Node<'_>> {
-    match bytes.split_first() {
-        Some((&FORMAT_VERSION, body)) if !body.is_empty() => Ok(Node::at(body)),
-        Some(_) | None => Err(corrupt("it does not begin with its format's version")),
+    let Some((&FORMAT_VERSION, body)) = bytes.split_first() else {
+        return Err(corrupt("it does not begin with its format's version"));
+    };
+    if body.is_empty() {
+        return Err(corrupt("it holds nothing after its format's version"));
     }
+    Ok(Node::at(body))
 }
 
 /// That the document `bytes` is whole and of this format: each node within
@@ -148,7 +151,7 @@ fn corrupt(why: &str) -> SqlError {
 
 /// The error of a document past `MAX_DOCUMENT_OCTETS`.
 fn too_long() -> SqlError {
-    beyond("its stored form is longer than 256 MiB")
+    beyond(&format!("its stored form is longer than {MAX_DOCUMENT_OCTETS} octets"))
 }
 
 /// That `depth` arrays and objects nest within `MAX_NESTING`.

@@ -18,9 +18,9 @@ use std::collections::HashSet;
 use std::num::FpCategory;
 use std::ops::RangeInclusive;
 
-use super::{Item, MAX_NESTING, Member, Scalar, beyond};
+use super::{Item, MAX_NESTING, Member, beyond};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::value::{DecFloat, Decimal, MAX_DECFLOAT_PRECISION, NARROW_EXACT_PRECISION, Value};
+use crate::value::{DecFloat, Decimal, MAX_DECFLOAT_PRECISION, NARROW_EXACT_PRECISION};
 
 /// \[DESIGN\] (RULES.md D84, D695) The most digits of a JSON number
 /// held exact, as RFC 8259 §6 lets precision be limited. It is the 18 an
@@ -42,6 +42,8 @@ const TRUE: &str = "true";
 const LAST_CONTROL: char = '\u{1F}';
 /// The base of the "four hexadecimal digits" of a `\u` escape.
 pub(super) const HEX: u32 = 16;
+/// What begins a `\u` escape.
+const UNICODE_ESCAPE: &str = "\\u";
 /// How many hexadecimal digits a `\u` escape has.
 const HEX_DIGITS: u32 = 4;
 /// The first code units of "the UTF-16 surrogate pair" of a character
@@ -64,10 +66,13 @@ pub enum Keys {
     Unique,
 }
 
-/// A JSON text being read.
-struct Reader {
-    chars: Vec<char>,
+/// A JSON text being read, in place. `at` is the octet of `text` next,
+/// always at a character's start, and `read` how many characters are
+/// before it, which an error's position counts.
+struct Reader<'a> {
+    text: &'a str,
     at: usize,
+    read: usize,
     keys: Keys,
 }
 
@@ -84,7 +89,7 @@ struct Reader {
 /// number of turborel's holds exactly (`exact`, `approximate`); SQLCODE
 /// -900 if arrays and objects nest deeper than `MAX_NESTING`.
 pub fn parse(text: &str, keys: Keys) -> Result<Item> {
-    let mut reader = Reader { chars: text.chars().collect(), at: 0, keys };
+    let mut reader = Reader { text, at: 0, read: 0, keys };
     reader.ws();
     let item = reader.value(0)?;
     reader.ws();
@@ -159,7 +164,7 @@ pub(super) fn approximate(text: &str) -> Result<Item> {
     if number.classify() == FpCategory::Zero && mantissa.chars().any(|c| matches!(c, '1'..='9')) {
         return Err(out_of_range("the number is too small for an approximate number, but not zero"));
     }
-    Scalar::new(Value::Approx(number)).map(Item::Scalar).ok_or_else(|| out_of_range("the number is not an approximate number"))
+    Ok(Item::Scalar(number.into()))
 }
 
 /// [§9.42 GR3a iii 3 A IV] The exception numeric value out of range, of a
@@ -178,15 +183,18 @@ pub(super) fn paired(high: u32, low: u32) -> Option<char> {
     char::from_u32(SUPPLEMENTARY.wrapping_add(above).wrapping_add(low.wrapping_sub(*LOW_SURROGATES.start())))
 }
 
-impl Reader {
+impl Reader<'_> {
     /// The character next, if one is.
     fn peek(&self) -> Option<char> {
-        self.chars.get(self.at).copied()
+        self.text.get(self.at..).and_then(|rest| rest.chars().next())
     }
 
-    /// Past the character next.
+    /// Past the character next, if one is.
     fn bump(&mut self) {
-        self.at = self.at.saturating_add(1);
+        if let Some(c) = self.peek() {
+            self.at = self.at.saturating_add(c.len_utf8());
+            self.read = self.read.saturating_add(1);
+        }
     }
 
     /// Whether `c` is next, taken if it is.
@@ -208,7 +216,7 @@ impl Reader {
     /// The error of a string that is no JSON text, `why`, where the
     /// reader is.
     fn invalid(&self, why: &str) -> SqlError {
-        let character = self.at.saturating_add(1);
+        let character = self.read.saturating_add(1);
         SqlError::new(
             Code::Data,
             format!("[ISO/IEC 9075-2:2023 §9.42 GR3a iii 1] the string is not a JSON text: {why} (at character {character})"),
@@ -388,13 +396,13 @@ impl Reader {
     }
 
     /// The value of the `\u` escape next, taken; 0, no surrogate, if none
-    /// is next.
+    /// is next, of which nothing is taken, so the error is where it is.
     fn second_escape(&mut self) -> Result<u32> {
-        if !self.accept('\\') {
+        if !self.text.get(self.at..).is_some_and(|rest| rest.starts_with(UNICODE_ESCAPE)) {
             return Ok(0);
         }
-        if !self.accept('u') {
-            return Ok(0);
+        for _ in UNICODE_ESCAPE.chars() {
+            self.bump();
         }
         self.hex()
     }
@@ -426,8 +434,7 @@ impl Reader {
             let _minus = self.accept('-');
         }
         self.digits("a digit follows a number's exponent")?;
-        let text: String = self.chars.get(start..self.at).map_or_else(String::new, |read| read.iter().collect());
-        approximate(&text)
+        approximate(self.text.get(start..self.at).unwrap_or_default())
     }
 
     /// [RFC 8259 §6] `1*DIGIT`, the digits next, one at least, else the

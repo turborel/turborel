@@ -31,8 +31,8 @@ use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 
 use super::ast::{Accessor, Expr, Mode, Path, Predicate};
-use crate::error::{Code, Result, SqlError, SqlState};
-use crate::json::{Item, MAX_NESTING, Scalar};
+use crate::error::{Code, Result, SqlError};
+use crate::json::{Item, MAX_NESTING, Scalar, exception};
 use crate::value::{DecFloat, Decimal, Value};
 
 impl Path {
@@ -55,6 +55,19 @@ impl Path {
     /// digits of a second's fraction than turborel's maximum.
     pub fn evaluate(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         self.check_variables(&variables.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>())?;
+        self.evaluate_checked(context, variables)
+    }
+
+    /// `evaluate` of a path whose named variables have been checked to be
+    /// among those of `variables` [§9.46 SR4], as `query::process` and the
+    /// binder of JSON_TABLE check them, so the walk is not made again of
+    /// each row.
+    ///
+    /// # Errors
+    ///
+    /// As `evaluate`, but -103 of a variable not passed only as the
+    /// evaluation reads it.
+    pub(crate) fn evaluate_checked(&self, context: &Item, variables: &[(String, Vec<Item>)]) -> Result<Vec<Item>> {
         let identity = Identity::new(context, variables);
         let evaluator = Evaluator { mode: self.mode, zone: self.zone, context, variables, identity: &identity, current: None, last: None };
         Ok(evaluator.wff(&self.expr)?.into_iter().map(Cow::into_owned).collect())
@@ -333,12 +346,6 @@ fn predicate_variables(predicate: &Predicate, variables: &[&str]) -> Result<()> 
             predicate_variables(right, variables)
         }
     }
-}
-
-/// The data exception `state` of a General Rule, its message `cited`
-/// beginning with the rule.
-fn exception(state: SqlState, cited: &str) -> SqlError {
-    SqlError::new(Code::Data, cited).with_state(state)
 }
 
 /// An SQL/JSON scalar that is a number [§4.48.3], exact, approximate or

@@ -18,6 +18,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::json::Item;
 use crate::json::text::{HEX, HIGH_SURROGATES, approximate, exact, paired};
 use crate::regex::general_category;
+use crate::value::decfloat::MAX_EXPONENT;
 
 // [ECMAScript 5.1 §7.2, §7.3, §7.1 Table 1] Characters each class of
 // which is named, not found by its Unicode General Category.
@@ -57,11 +58,10 @@ const HEX_PREFIX_LENGTH: usize = 2;
 /// The radix of decimal digits.
 const DECIMAL: u32 = 10;
 /// \[DESIGN\] The most decimal digits a HexIntegerLiteral's value is
-/// written in as it is read. A value of more is past the range of every
-/// decimal floating-point number, whose exponent is at most 6144 and
-/// coefficient of 34 digits. So its reading stops, and with it the work of
-/// a text of many digits.
-const MAX_HEX_VALUE_DIGITS: usize = 6144 + 34;
+/// written in as it is read. A value of more has an adjusted exponent past
+/// `MAX_EXPONENT`, out of the range of every decimal floating-point number.
+/// So its reading stops, and with it the work of a text of many digits.
+const MAX_HEX_VALUE_DIGITS: i64 = MAX_EXPONENT + 1;
 
 /// [ECMAScript 5.1 §7.8.4] How many hexadecimal digits a HexEscapeSequence
 /// has.
@@ -200,10 +200,11 @@ enum Class {
     Other,
 }
 
-/// A path expression's text being split into tokens.
-struct Lexer {
-    chars: Vec<char>,
+/// A path expression's text split into tokens in place, `at` its octet next and `read` the characters before it.
+struct Lexer<'a> {
+    text: &'a str,
     at: usize,
+    read: usize,
 }
 
 /// The tokens of the path expression `text`.
@@ -214,11 +215,11 @@ struct Lexer {
 /// separators; SQLCODE -103 for a numeric literal out of every number's
 /// range.
 pub(super) fn lex(text: &str) -> Result<Vec<Lexeme>> {
-    let mut lexer = Lexer { chars: text.chars().collect(), at: 0 };
+    let mut lexer = Lexer { text, at: 0, read: 0 };
     let mut lexemes = Vec::new();
     loop {
         lexer.separators()?;
-        let at = lexer.at;
+        let at = lexer.read;
         let Some(c) = lexer.peek() else { return Ok(lexemes) };
         let token = lexer.token(c)?;
         lexemes.push(Lexeme { token, at });
@@ -296,20 +297,21 @@ fn times_sixteen_plus(decimal: &mut Vec<u32>, digit: u32) {
     }
 }
 
-impl Lexer {
+impl Lexer<'_> {
     /// The character next, if one is.
     fn peek(&self) -> Option<char> {
-        self.chars.get(self.at).copied()
+        self.peek_at(0)
     }
 
     /// The character `n` past the one next, if one is.
     fn peek_at(&self, n: usize) -> Option<char> {
-        self.chars.get(self.at.checked_add(n)?).copied()
+        self.text.get(self.at..)?.chars().nth(n)
     }
 
-    /// Past the character next.
+    /// Past the character next, if one is.
     fn bump(&mut self) {
-        self.at = self.at.saturating_add(1);
+        let Some(c) = self.peek() else { return };
+        (self.at, self.read) = (self.at.saturating_add(c.len_utf8()), self.read.saturating_add(1));
     }
 
     /// Whether `c` is next, taken if it is.
@@ -351,20 +353,20 @@ impl Lexer {
     /// The special symbol next, taken; none if none is next.
     fn symbol(&mut self) -> Option<Symbol> {
         let (written, symbol) = SYMBOLS.iter().find(|(written, _)| self.is_next(written))?;
-        self.at = self.at.saturating_add(written.chars().count());
+        written.chars().for_each(|_| self.bump());
         Some(*symbol)
     }
 
     /// Whether the characters `written` are next.
     fn is_next(&self, written: &str) -> bool {
-        written.chars().enumerate().all(|(n, c)| self.peek_at(n) == Some(c))
+        self.text.get(self.at..).is_some_and(|rest| rest.starts_with(written))
     }
 
     /// [ECMAScript 5.1 §7.6] An IdentifierName, its escapes replaced.
     fn identifier(&mut self) -> Result<Token> {
         let mut name = String::new();
         loop {
-            let at = self.at;
+            let at = self.read;
             let Some(c) = self.peek() else { break };
             let escaped = c == ESCAPE;
             let character = if escaped { self.identifier_escape()? } else { c };
@@ -391,7 +393,7 @@ impl Lexer {
     /// next in an identifier, taken. A surrogate is no character, so none
     /// of an identifier.
     fn identifier_escape(&mut self) -> Result<char> {
-        let at = self.at;
+        let at = self.read;
         self.bump();
         if !self.accept('u') {
             return Err(lexical(at, "a '\\' in an identifier begins no \\u escape"));
@@ -429,8 +431,7 @@ impl Lexer {
         let fraction = if point { self.digits() } else { String::new() };
         let token = if matches!(self.peek(), Some('e' | 'E')) {
             self.exponent()?;
-            let text: String = self.chars.get(start..self.at).map_or_else(String::new, |read| read.iter().collect());
-            Token::Number(held(approximate(&text))?, Numeral::Other)
+            Token::Number(held(approximate(self.text.get(start..self.at).unwrap_or_default()))?, Numeral::Other)
         } else {
             Token::Number(held(exact(false, &whole, &fraction))?, if point { Numeral::Other } else { Numeral::Integer })
         };
@@ -441,11 +442,10 @@ impl Lexer {
     /// it. "The source character immediately following a NumericLiteral
     /// must not be an IdentifierStart or DecimalDigit."
     fn followed(&mut self, token: Token) -> Result<Token> {
-        let after = self.at;
         let Some(c) = self.peek() else { return Ok(token) };
         let class = class_of(c)?;
         if c.is_ascii_digit() || c == ESCAPE || class == Class::Start {
-            return Err(lexical(after, "a numeric literal is followed at once by a digit or an identifier"));
+            return Err(lexical(self.read, "a numeric literal is followed at once by a digit or an identifier"));
         }
         Ok(token)
     }
@@ -467,12 +467,12 @@ impl Lexer {
     /// SQLCODE -103 if it has more significant digits than 34, or is out
     /// of the range of a decimal floating-point number.
     fn hex_integer(&mut self) -> Result<Item> {
-        self.at = self.at.saturating_add(HEX_PREFIX_LENGTH);
+        (0..HEX_PREFIX_LENGTH).for_each(|_| self.bump());
         let mut decimal: Vec<u32> = vec![0];
         while let Some(digit) = self.peek().and_then(|c| c.to_digit(HEX)) {
             self.bump();
             times_sixteen_plus(&mut decimal, digit);
-            if decimal.len() > MAX_HEX_VALUE_DIGITS {
+            if decimal.len() > usize::try_from(MAX_HEX_VALUE_DIGITS).unwrap_or(usize::MAX) {
                 return Err(unheld("a number is out of the range of a decimal floating-point number"));
             }
         }
@@ -492,7 +492,7 @@ impl Lexer {
 
     /// Past the ExponentPart, its ExponentIndicator next.
     fn exponent(&mut self) -> Result<()> {
-        let at = self.at;
+        let at = self.read;
         self.bump();
         if !self.accept('+') {
             let _minus = self.accept('-');
@@ -506,11 +506,11 @@ impl Lexer {
     /// [ECMAScript 5.1 §7.8.4] A StringLiteral, its quotation mark `quote`
     /// next. It gives its characters, each escape replaced [§9.45 GR1b].
     fn string(&mut self, quote: char) -> Result<String> {
-        let start = self.at;
+        let start = self.read;
         self.bump();
         let mut string = String::new();
         loop {
-            let at = self.at;
+            let at = self.read;
             let Some(c) = self.peek() else { return Err(lexical(start, "a string literal is not closed")) };
             self.bump();
             if c == quote {
@@ -531,7 +531,7 @@ impl Lexer {
     /// whose `\` is read, in the string literal that begins at character
     /// `start`. What it stands for is pushed to `string`.
     fn escape(&mut self, start: usize, string: &mut String) -> Result<()> {
-        let at = self.at;
+        let at = self.read;
         let Some(c) = self.peek() else { return Err(lexical(start, "a string literal is not closed")) };
         self.bump();
         let character = match c {

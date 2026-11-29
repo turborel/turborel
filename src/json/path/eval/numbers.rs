@@ -4,8 +4,11 @@
 //! MOD, by the General Rules of `<numeric value function>` [§6.31 GR8, GR9,
 //! GR15, GR16]. \[DESIGN\] They are defined here, of the numbers an
 //! SQL/JSON item may be, apart from the SQL functions of
-//! `functions/numeric.rs`, since the path's MOD takes operands as `modulo`
-//! says.
+//! `functions/numeric.rs`, whose results differ on purpose. The path's MOD
+//! takes operands as `modulo` says. Its CEILING, FLOOR and ABS of an
+//! approximate number give no negative zero, and keep an infinity an
+//! argument passed, where the SQL functions keep a negative zero and
+//! refuse an infinite result.
 
 use super::Number;
 use crate::error::{Code, Result, SqlError, SqlState};

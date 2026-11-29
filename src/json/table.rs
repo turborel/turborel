@@ -25,8 +25,9 @@ mod rows;
 
 pub use rows::{Cursor, TableRow};
 
+use super::serialize::textless;
 use super::{Item, Path, QueryBehavior, Quotes, Wrapper};
-use crate::value::{DataType, Value};
+use crate::value::DataType;
 
 /// [§7.11] A `<JSON table error behavior>`, what a JSON table gives in
 /// place of an exception condition of a row pattern. \[SR1b\] Without
@@ -191,32 +192,13 @@ impl JsonTable {
 }
 
 /// [§9.43 GR2a ii] Whether `item` has a JSON text, so neither is nor
-/// holds a datetime or an approximate number that is not finite. Items
-/// nest at most `MAX_NESTING` deep, which bounds the walk (RULES.md
+/// holds a scalar of which serializing finds none (`serialize::textless`).
+/// Items nest at most `MAX_NESTING` deep, which bounds the walk (RULES.md
 /// R-CF-6).
 fn has_text(item: &Item) -> bool {
     match item {
         Item::Null => true,
-        Item::Scalar(scalar) => match scalar.value() {
-            Value::Datetime(_) => false,
-            Value::Approx(f) => f.is_finite(),
-            Value::Null
-            | Value::Char(_)
-            | Value::Exact(_)
-            | Value::DecFloat(_)
-            | Value::Binary(_)
-            | Value::Lob(_)
-            | Value::Bool(_)
-            | Value::Interval(_)
-            | Value::Array(_)
-            | Value::Multiset(_)
-            | Value::Row(_)
-            | Value::Structured(_)
-            | Value::Reference(_)
-            | Value::Json(_)
-            | Value::Xml(_)
-            | Value::Extension(_) => true,
-        },
+        Item::Scalar(scalar) => textless(scalar.value()).is_none(),
         Item::Array(elements) => elements.iter().all(has_text),
         Item::Object(members) => members.iter().all(|m| has_text(&m.value)),
     }
