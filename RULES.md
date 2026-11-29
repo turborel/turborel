@@ -26991,13 +26991,9 @@ Made meet no group of each other.
 - `FINE` is 7, under 128 partitions (D1407). A partition and its
   sub-parts are named by 14 bits of a hash, so a Made's buckets are
   16,384 and its counts by them 16,385 words, a sixteenth of a
-  second-level cache of a mebibyte. A partition of a grouping of a
-  hundred million rows takes five to seven bits of sub-parts at most.
-  Of a Made too small to fill them, fewer bits order its groups, none
-  past those that leave a group or more a bucket (`fine_bits`), as
-  more would order nothing further. Fewer bits were measured and gave
-  no lead in all, and 7 keeps the partition and its sub-parts at 14
-  bits under 128 partitions.
+  second-level cache of a mebibyte. Of a Made too small to fill them,
+  fewer bits order its groups, none past those that leave a group or
+  more a bucket (`fine_bits`), as more would order nothing further.
 - A grouping whose partitions never go wide keeps the morsel's order,
   as what reads its tables reads their groups in the order of their
   first rows (D1123, D1125). Of one that may, a partition that stays a
@@ -27033,11 +27029,13 @@ more of their lines stay in the last-level cache while the threads
 merge. Partitions twice as many again scatter each morsel's groups into
 twice the buckets, which costs where a morsel's groups are many. No
 count derived from the groups expected, the bytes of an entry and the
-threads merging, against the last-level cache, fits both. So the count
-was found by running groupings of many groups by integer keys under 64,
-128 and 256 partitions. 128 was ahead where a partition merges many
-groups of a wide key and level elsewhere, and 256 lost where a morsel's
-groups are many.
+threads merging, against the last-level cache, fits both. Of groupings
+of many groups by integer keys, 128 costs less than 64 where a partition
+merges many groups of a wide key and the same elsewhere, and 256 costs
+more where a morsel's groups are many. So the count is 128. A grouping
+nearly every row of which is a group of its own, its morsels handing
+their rows on ungrouped (D1260), can cost more under 128 than under 64,
+and that cost is taken for the gain elsewhere.
 
 The hash bits a partition takes are seven. A sub-part is named by the
 bits below them (`ABOVE` in `made/wide/part.rs`, D1405), and a
@@ -27053,13 +27051,6 @@ group and whether it is new, are given room for every entry of the Made
 before its entries are looked up (`absorb_places` in `made.rs`), as
 each entry finds or makes one group. Begun empty each wave, they would
 double while it merged.
-
-One grouping loses under 128 partitions. A grouping by two integer keys
-under a filter, nearly every row a group of its own, so that its
-morsels hand their rows on ungrouped (D1260), runs slower than under 64,
-with sub-parts of 8 bits or of 7. The count of a Made's buckets is not
-the cause, and the cause is open. The gains elsewhere are taken with
-this loss known.
 
 The count changes no group, first row or result, only which partition a
 group is merged in. So no requirement fails without it, and no mutation
