@@ -168,8 +168,20 @@ impl CharString {
 
 /// Whether `octet` continues a character of UTF-8 rather than beginning
 /// one.
-const fn continues(octet: u8) -> bool {
+pub(crate) const fn continues(octet: u8) -> bool {
     octet & CONTINUATION_MASK == CONTINUATION
+}
+
+/// The octets of the UTF-8 character `lead` begins, as its leading ones
+/// say. An octet that begins none, a continuation or no octet of UTF-8,
+/// counts as one.
+pub(crate) const fn utf8_width(lead: u8) -> usize {
+    match lead.leading_ones() {
+        2 => 2,
+        3 => 3,
+        4 => 4,
+        _ => 1,
+    }
 }
 
 /// The two high bits of an octet of UTF-8, which say whether it continues

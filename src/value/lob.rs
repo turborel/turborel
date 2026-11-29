@@ -27,6 +27,7 @@ use std::sync::Arc;
 pub use builder::{LobBuilder, TempLobs, TempWriter};
 pub use reader::{LobChars, LobReader};
 
+use super::chars::{continues, utf8_width};
 use crate::error::{Code, Result, SqlError};
 
 /// \[DESIGN\] The most octets a chunk of a large object holds (RULES.md
@@ -41,21 +42,16 @@ pub const CHUNK_OCTETS: usize = 262_144;
 pub fn char_cut(bytes: &[u8], most: usize) -> usize {
     let mut cut = most.min(bytes.len());
     if cut < bytes.len() {
-        while cut > 0 && bytes.get(cut).is_some_and(|b| b & 0xC0 == 0x80) {
+        while cut > 0 && bytes.get(cut).is_some_and(|&b| continues(b)) {
             cut = cut.saturating_sub(1);
         }
         return cut;
     }
     // At the end, the last character's lead octet is at most 3 back.
-    let Some(lead) = (1..=4).filter_map(|back| cut.checked_sub(back)).find(|&i| bytes.get(i).is_some_and(|b| b & 0xC0 != 0x80)) else {
+    let Some(lead) = (1..=4).filter_map(|back| cut.checked_sub(back)).find(|&i| bytes.get(i).is_some_and(|&b| !continues(b))) else {
         return cut;
     };
-    let width = bytes.get(lead).map_or(1, |&b| match b.leading_ones() {
-        2 => 2,
-        3 => 3,
-        4 => 4,
-        _ => 1,
-    });
+    let width = bytes.get(lead).map_or(1, |&b| utf8_width(b));
     if lead.saturating_add(width) > cut { lead } else { cut }
 }
 
@@ -241,7 +237,7 @@ fn len(bytes: &[u8]) -> u64 {
 
 /// The characters of `bytes`, UTF-8 cut at characters' boundaries.
 pub(crate) fn count_chars(bytes: &[u8]) -> u64 {
-    len(bytes).saturating_sub(bytes.iter().filter(|&&b| b & 0xC0 == 0x80).count().try_into().unwrap_or(0))
+    len(bytes).saturating_sub(bytes.iter().filter(|&&b| continues(b)).count().try_into().unwrap_or(0))
 }
 
 /// [ISO/IEC 9075-2:2023 §4.3, §4.4] A value of a large object string type.
