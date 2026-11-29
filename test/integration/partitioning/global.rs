@@ -91,7 +91,7 @@ fn attach_and_detach_change_a_global_index() {
     exec(&s, "COMMIT").unwrap();
     assert_eq!(sorted(&s, "SELECT ID FROM SALES"), ["1", "2"]);
     exec(&s, "COMMIT").unwrap();
-    assert_eq!(exec(&s, &format!("DROP INDEX \"{ONE_ID}\"")).err(), Some(Code::SyntaxRule));
+    assert_eq!(exec(&s, &format!("DROP INDEX \"{ONE_ID}\"")).err(), Some(Code::Api), "it enforces UNIQUE");
 }
 
 /// Verifies: [EXTENSION] RULES.md D157. A constraint holding the partition
