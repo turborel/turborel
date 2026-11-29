@@ -427,8 +427,10 @@ fn the_xpath_subset_parses() {
     let field = xpath::parse("a / @ p:* ", true, &scope).unwrap();
     assert_eq!(field[0].attribute, Some(NameTest::Namespace("urn:p".into())));
     assert_eq!(xpath::parse("attribute::x", true, &scope).unwrap()[0].attribute, Some(NameTest::Name(Expanded::new(None, "x"))));
-    for bad in ["@x", "a/@x/b", "../a", "a[1]", "q:a", "//a", ""] {
-        assert!(xpath::parse(bad, bad.contains('@') && bad.ends_with('b'), &scope).is_none(), "{bad}");
+    // Each bad expression, and whether it is read as a field.
+    let bad = [("@x", false), ("a/@x/b", true), ("../a", false), ("a[1]", false), ("q:a", false), ("//a", false), ("", false)];
+    for (text, field) in bad {
+        assert!(xpath::parse(text, field, &scope).is_none(), "{text}");
     }
 }
 
