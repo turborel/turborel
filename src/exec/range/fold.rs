@@ -107,6 +107,6 @@ impl Folding {
     ///
     /// A function's, as its result is out of range.
     pub(crate) fn finished(self) -> Result<Row> {
-        self.states.into_iter().map(crate::functions::Accumulator::into_value).collect()
+        self.states.into_iter().map(Accumulator::into_value).collect()
     }
 }

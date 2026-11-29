@@ -370,7 +370,7 @@ fn read_all(read: &Read, aggs: &[AggCall], batches: Batches, runner: &Runner) ->
         let (batch, rows) = kept?;
         fed(&batch, (&read.taken, runner), rows.as_ref().map(Sel::as_slice), &mut states)?;
     }
-    states.into_iter().map(crate::functions::Accumulator::into_value).collect()
+    states.into_iter().map(Accumulator::into_value).collect()
 }
 
 /// Feeds `states`, as `taken` says, the rows of `batch` at `rows`, or all,

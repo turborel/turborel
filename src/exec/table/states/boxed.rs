@@ -97,8 +97,7 @@ impl Boxed {
     ///
     /// As `Accumulator::finish`, of the first group that fails.
     pub(super) fn into_values(self, len: usize) -> Result<Vec<Value>> {
-        let mut values: Vec<Value> =
-            self.accs.into_iter().take(len).map(crate::functions::Accumulator::into_value).collect::<Result<_>>()?;
+        let mut values: Vec<Value> = self.accs.into_iter().take(len).map(Accumulator::into_value).collect::<Result<_>>()?;
         values.resize(len, Value::Null);
         Ok(values)
     }
