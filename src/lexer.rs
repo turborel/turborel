@@ -7,7 +7,9 @@
 //!   underscores, at most 128 letters and digits [ISO/IEC 9075:1992 §5.2 SR1, SR8];
 //!   its lower case letters are the upper case ones \[SR10\], and a `<key
 //!   word>` is one in any case \[SR15\]. A `<delimited identifier>`, in
-//!   double quotes, keeps its case and may be a key word \[SR9, SR14\].
+//!   double quotes, is at most 128 characters \[SR9\], keeps its case
+//!   \[SR14\], and may be a key word, as SR11 binds a `<regular
+//!   identifier>` alone.
 //! * The `<key word>`s are SQL-92's `<reserved word>`s; none is an
 //!   `<identifier>` \[SR11\], so SQL-86 text naming a column ADD or VALUE
 //!   must write it as a `<delimited identifier>`.

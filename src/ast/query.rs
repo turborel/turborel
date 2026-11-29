@@ -104,8 +104,9 @@ pub enum SortColumn {
 /// [X3.135-1986 §8.3; ISO/IEC 9075:1992 §7.10] `<query expression>`. It is
 /// a `<simple table>`, or a set operation on two. Parentheses only group.
 /// The operations are nested as they were written. TABLE `<table name>` is
-/// (SELECT * FROM `<table name>`) \[SR2\], and a `<joined table>` SELECT *
-/// FROM it \[SR13b\], so each is held as that `<query specification>`.
+/// (SELECT * FROM `<table name>`) \[SR2\]. A `<joined table>` is SELECT *
+/// FROM it, its columns \[SR13b\] and rows \[GR1a\] those of the joined
+/// table. So each is held as that `<query specification>`.
 #[derive(Debug, Clone)]
 pub enum QueryExpression {
     /// A `<query specification>`.
