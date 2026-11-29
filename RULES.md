@@ -24220,10 +24220,10 @@ columns it reads take values together (D1082). That says nothing of
 what the expression does to them. A time less its seconds takes a value
 a minute, a number divided by a hundred a hundredth of its values, the
 first two characters of a telephone number a few dozen, and the year of
-a date one a year. Each was counted by its column, most of them a value
-a row. With a group a row a sort of every row looked cheaper than
-hashing them (D550, D1278), and what was planned above the grouping
-was planned for as many rows.
+a date one a year. Counted by its column, each would count most of them
+a value a row. With a group a row a sort of every row would look cheaper
+than hashing them (D550, D1278), and what was planned above the
+grouping would be planned for as many rows.
 
 No shape of expression is looked for. There is no node for a
 truncation, and a list of the ways one is written would begin with the
@@ -24274,8 +24274,8 @@ as the sample's are.
 
 The lesser of the two counts is what the sample shows, a null one
 place more of the lattice's, and the grouping counts the lesser of
-that and the columns' bound, never more than it counted before. The
-count then goes through Cardenas' formula with the grouping's rows as
+that and the columns' bound, never more than that bound. The count
+then goes through Cardenas' formula with the grouping's rows as
 any column's does (D370). It is of the table, not of the rows a
 condition beside the expression keeps, so a grouping of two days of a
 month's minutes is still counted by the month's.
@@ -24323,26 +24323,27 @@ address taken while the key is kept.
 A query with a DISTINCT set function is computed by two groupings
 (D340), and a set function without DISTINCT beside it is computed in
 parts (D341). The first grouping keeps a part of COUNT, SUM, AVG, MAX or
-MIN in that function's column of states (D1186). The second grouping,
-made in a table of the first's groups given as a batch (D1123), took
-each part as a value all the same. Every group of the first made a
-binary string of each part, its function's state written after a tag.
-The second kept an accumulator a group for each such function, sorted
-the batch's rows by group to feed them, and each accumulator read the
-bytes back. The first grouping holds a group for every distinct value
-of every group of the second, so a query with three set functions
-beside one DISTINCT function made and read three values for each of
-them, and spent more on that than on both groupings.
+MIN in that function's column of states (D1186). The second grouping is
+made in a table of the first's groups given as a batch (D1123).
 
-A part's column now leaves the first's table as the column it is
+A part's column leaves the first's table as the column it is
 (`exec/table/merged.rs`, `GroupTable::into_parts`). The second's table
 keeps the function it merges in a column of the same kind, and the
 first's column is added to it slot by slot, each state to the group its
 group of the first fell in (`States::merge_part`). That is the loop by
 which a partition merges a morsel's column into its own (D1110), so a
-count, a total and an extreme are merged by the code that merged them
-before the second grouping saw them. No value is made of a part, no
+count, a total and an extreme are merged by the code that merges them
+before the second grouping sees them. No value is made of a part, no
 accumulator is kept for one, and the rows are not sorted.
+
+Taken as values, each part would be a binary string made of every group
+of the first, its function's state written after a tag. The second would
+keep an accumulator a group for each such function, sort the batch's
+rows by group to feed them, and each accumulator would read the bytes
+back. The first grouping holds a group for every distinct value of every
+group of the second. A query with three set functions beside one
+DISTINCT function would make and read three values for each of them,
+and spend more on that than on both groupings.
 
 A column is taken so when three things hold (`GroupTable::merged_by`).
 The second's set function merges parts and has no filter. The column it
@@ -24350,80 +24351,78 @@ names is one the first's table still keeps as a part's. And that column
 holds counts or exact totals, whose function writes its state, so each
 group's part is that state and never a result. Such states are of
 totals that do not depend on the order they are merged in, which is why
-they are written at all (D341), so merging them a column at a time
-gives what merging them in the order of the first's groups gave.
+they are written at all (D341). Merging them a column at a time thus
+gives what merging them in the order of the first's groups gives.
 
-Every other part is given as its value and merged by an accumulator, as
-before. That is a column that turned into accumulators when it was
-given integers of another scale, a set function no column holds, as a
+Every other part is given as its value and merged by an accumulator.
+That is a column that turned into accumulators when it was given
+integers of another scale, a set function no column holds, as a
 plug-in's or an extreme of texts, and a sum of approximate numbers,
 which writes no state and is computed whole. A second grouping that
 reads the first's groups a row at a time, as one with a filtered set
-function does, is unchanged too. In one pair some parts may be taken as
-columns and others as values.
+function does, merges by accumulators too. In one pair some parts may
+be taken as columns and others as values.
 
 The groups, their order, each result, the warnings and the errors are
-as before. A null a set function eliminates warns where the first
-grouping is fed it. A sum past the digits an exact number holds raises
-what the partitions' merge raises of it. EXPLAIN shows the plan it
-showed.
+the same either way. A null a set function eliminates warns where the
+first grouping is fed it. A sum past the digits an exact number holds
+raises what the partitions' merge raises of it. EXPLAIN shows the same
+plan either way.
 
 #### D1281. A sort's first rows over a pair of groupings are taken from the second's table of each partition
 
 A sort that asks for its first rows over a grouping run in parallel
 takes them from each partition's table (D1124), and where its keys are
 set functions it picks them before any row is made (D1256). A pair of
-groupings run as one part (D1113), as a DISTINCT set function makes
-them (D340), was left out. Each partition's thread made the second's
-groups in a table (D1123) and then a row of every one of them. The
-statement's thread merged the partitions' rows in the order of their
-first rows and projected each, and the sort kept its few. Of a second
-grouping of very many groups that was a row allocated, moved, compared
-and freed a group, most of it on one thread after the partitions were
-done.
-
-A partition's thread now takes the first rows from the second's table
-(`exec/parallel/grouped/top.rs`, `of_part`). The table is made of the
-partition's groups of the first as before (`regrouped.rs`,
-`second_table`) and given to the code that takes the first rows from
-the table of a grouping alone. The sort stands over the second grouping,
-so its keys and the projection under it already name the columns of the
-second's row. No row is made of a group the partition does not keep,
-and the statement's thread sorts the partitions' few rows alone.
+groupings run as one part (D1113), as a DISTINCT set function makes them
+(D340), is read the same way. A partition's thread takes the first rows
+from the second's table (`exec/parallel/grouped/top.rs`, `of_part`).
+The table is made of the partition's groups of the first
+(`regrouped.rs`, `second_table`) and given to the code that takes the
+first rows from the table of a grouping alone. The sort stands over the
+second grouping, so its keys and the projection under it already name
+the columns of the second's row. No row is made of a group the partition
+does not keep, and the statement's thread sorts the partitions' few rows
+alone. Making a row of every group of a second grouping of very many
+groups, then merging, projecting and sorting them on the statement's
+thread, would allocate, move, compare and free a row a group, most of
+it on one thread after the partitions were done.
 
 The rows given and their order are the plan's, by the argument of
-D1124. The plan run alone gives the second's groups in the order each
-is first met among the first's groups, and those come in the order of
-their first rows. The sort is stable, so of two groups of equal keys it
-gives the one met earlier. A group of the second is numbered by its
-first group of the first (D1113), which is the number of the first row
-that falls in it. No row falls in two groups, so no two groups share a
+D1124. The plan run alone gives the second's groups in the order each is
+first met among the first's groups, and those come in the order of their
+first rows. The sort is stable, so of two groups of equal keys it gives
+the one met earlier. A group of the second is numbered by its first
+group of the first (D1113), which is the number of the first row that
+falls in it. No row falls in two groups, so no two groups share a
 number, and the number as the last key orders any two groups of equal
-keys as the plan does. The partitions are split by the second's
-grouping columns alone, so a group of the second lies whole in one
-partition, and that partition's table holds its one row, with its
-number and its results as the plan computes them. A row among the first
-of all is then among the first of its partition under the same keys, so
-the statement's thread, sorting the partitions' rows by the keys and
-then the number, gives the plan's rows in the plan's order.
+keys as the plan does. The partitions are split by the second's grouping
+columns alone, so a group of the second lies whole in one partition.
+That partition's table holds its one row, with its number and its
+results as the plan computes them. A row among the first of all is then
+among the first of its partition under the same keys. So the statement's
+thread, sorting the partitions' rows by the keys and then the number,
+gives the plan's rows in the plan's order.
 
 It does so where each partition makes the second in a table and the
-second crosses no partition (`Outer::in_tables`). A second that crosses
-the partitions (D1133, D1219) has a group in several of them, a part of
-its count in each, so no partition's table holds its row. A second that
-no grouping by batch reads, as one with a filtered set function, is
-made of rows (D1123). Both are read as before, every group given to the
-sort. So is a pair under a HAVING condition, and a sort that asks the
-peers of its last row.
+second crosses no partition (`Outer::in_tables`). The others give every
+group to the sort:
 
-Whether the first's groups lie in the order of their first rows is
-known of each partition's table only as it is finished (D1123). A
-partition where they do not makes the second's groups of rows put in
-order, as before, and keeps the first of them under the same keys and
-numbers (`of_groups`). Its rows are those its table would have given,
-so the statement's thread reads them alike. A partition read back from
-the spill (D1226) is finished by the same code and gives its first rows
-the same way.
+- a second that crosses the partitions (D1133, D1219), which has a group
+  in several of them, a part of its count in each, so no partition's
+  table holds its row;
+- a second that no grouping by batch reads, as one with a filtered set
+  function, which is made of rows (D1123);
+- a pair under a HAVING condition;
+- a sort that asks the peers of its last row.
+
+Whether the first's groups lie in the order of their first rows is known
+of each partition's table only as it is finished (D1123). A partition
+where they do not makes the second's groups of rows put in order, and
+keeps the first of them under the same keys and numbers (`of_groups`).
+Its rows are those its table would have given, so the statement's
+thread reads them alike. A partition read back from the spill (D1226) is
+finished by the same code and gives its first rows the same way.
 
 An analyzed plan counts the second grouping the groups its tables made,
 and the projection the rows the partitions kept (D1254).
@@ -24432,210 +24431,200 @@ and the projection the rows the partitions kept (D1254).
 
 A grouping run in parallel merges each wave's morsels into its
 partitions, a thread a partition, and finishes the partitions the same
-way at the end (D356). Those runs, as every run, gave their results in
-the order of their numbers and took no partition more than two a thread
-past the one their reader waited for (D290). D1262 widened that for the
-run over the morsels and left the partitions' runs as they were.
+way at the end (D356). Those runs, as every run, give their results in
+the order of their numbers. With the window of D290, no partition more
+than two a thread past the one their reader waits for, one partition
+that holds far more groups than the others would cost twice. A grouping
+over another whose grouping columns hold its own (D1113) splits the
+first's groups by the second's columns alone. One value of those columns
+that takes a large share of the groups puts that share in one
+partition, and its thread merges it for as long as that takes. The
+other threads would finish the partitions within the window past it and
+then stand idle, as the reader takes no result out of order and no
+partition past the window could be started.
 
-Where one partition holds far more groups than the others, the window
-made it cost twice. A grouping over another whose grouping columns hold
-its own (D1113) splits the first's groups by the second's columns alone,
-so one value of those columns that takes a large share of the groups
-puts that share in one partition. Its thread merged it for as long as
-that took. The other threads finished the partitions within the window
-past it and then stood idle, as the reader took no result out of order
-and no partition past the window could be started. Only once the long
-partition was done were the rest merged. A profile over time showed one
-thread busy and the others waiting, then all of them busy again.
-
-The runs that merge a wave, that finish the partitions, and that merge
-the partitions of a grouping read a row at a time now lead their reader
-by every partition (`exec/parallel/run.rs`, `Lead::unmetered`,
+So the runs that merge a wave, that finish the partitions, and that
+merge the partitions of a grouping read a row at a time lead their
+reader by every partition (`exec/parallel/run.rs`, `Lead::unmetered`,
 `grouped/waves.rs`, `grouped.rs`). The partitions after a long one are
 merged while it is, and the run ends when the long one does.
 
-The lead is not metered as the morsels' is, and needs no meter. A
-morsel's groups ahead of the reader were charged to nothing until read,
+The lead is not metered as the morsels' is (D1262), and needs no meter.
+A morsel's groups ahead of the reader are charged to nothing until read,
 so D1262 counts their bytes against the grant. A partition's result is
 held either way. The reader of each of these runs gathers every
-partition's result before it gives one row or merges the next wave, so
-a partition finished early holds nothing that would not be held a
-moment later, and at the end of the run both orders hold the same. What
-a partition's table holds between waves is charged as the wave ends, by
-the bytes the run gives back, in the order of the partitions, as
-before. So the waves a grouping merges and the times it writes its
-partitions to the spill are the same at a lead of two a thread and of
-every partition, which a test shows of a grant that holds the groups
-only in waves and of one they pass.
+partition's result before it gives one row or merges the next wave. A
+partition finished early therefore holds nothing that would not be held
+a moment later, and at the end of the run both orders hold the same.
+What a partition's table holds between waves is charged as the wave
+ends, by the bytes the run gives back, in the order of the partitions.
+So the waves a grouping merges and the times it writes its partitions to
+the spill are the same at a lead of two a thread and of every partition.
+A test shows this of a grant that holds the groups only in waves and of
+one they pass.
 
-No more threads run than before. The lead says how many partitions may
-be taken past the reader's, not how many are merged at once, which is
-the degree as it was (D1246). A statement cancelled or ended while the
-partitions run drops the run, which waits for the partitions its
-workers are in, one a worker, and lets go of its work and of every
-result not read. That wait is of the same length at any lead. The
-partitions read back from the spill a few at a time (D1226) keep their
-window, as what they hold at once is what bounds them.
+The lead says how many partitions may be taken past the reader's, not
+how many are merged at once, which is the degree (D1246). A statement
+cancelled or ended while the partitions run drops the run. The drop
+waits for the partitions its workers are in, one a worker, and lets go
+of its work and of every result not read. That wait is of the same
+length at any lead. The partitions read back from the spill a few at a
+time (D1226) keep their window, as what they hold at once is what bounds
+them.
 
 The groups, their order, each set function's result, the warnings and
-the errors are unchanged. Results still come in the order of the
+the errors do not depend on the lead. Results come in the order of the
 partitions, and a partition's morsels are merged in the order of their
 numbers.
 
 #### D1287. A chunk of 16-byte fields whose values 64 bits hold is read as integers
 
 A column of an exact numeric type of 19 to 38 digits is kept in 16-byte
-fields (D698) and was read a value at a time into a batch's values,
-whatever it held. An identifier is often declared with 19 or 20 digits
-while every value of it fits 64 bits. Such a column was tested by the
-filter above the scan, hashed in 128 bits and summed a value at a time,
-where a column of 18 digits is judged by the scan and computed by the
-kernels (D360, D362).
+fields (D698). An identifier is often declared with 19 or 20 digits
+while every value of it fits 64 bits. Read a value at a time into a
+batch's values, such a column would be tested by the filter above the
+scan, hashed in 128 bits and summed a value at a time, where a column of
+18 digits is judged by the scan and computed by the kernels (D360,
+D362).
 
-A scan now reads a run of such a column as integers (`storage::Ints`),
-at the type's scale, if the least and the greatest value of each chunk
-the run reads fit 64 bits (`scan::ints_scale`). A chunk's zone holds
-both, so every value of the chunk fits. Fixed fields are narrowed in one
-loop that keeps each field's low half and tests at its end that every
-high half was its sign alone. A dictionary's entries are narrowed once a
+So a scan reads a run of such a column as integers (`storage::Ints`), at
+the type's scale, if the least and the greatest value of each chunk the
+run reads fit 64 bits (`scan::ints_scale`). A chunk's zone holds both,
+so every value of the chunk fits. Fixed fields are narrowed in one loop
+that keeps each field's low half and tests at its end that every high
+half was its sign alone. A dictionary's entries are narrowed once a
 chunk (`prepared.rs`), and a constant once. A field 64 bits do not hold
-is never cut to them. The reading gives none, and the run is read as
-values, as before (`encoded/words.rs`). A constant of 16 bytes past 64
-bits would otherwise have read as 0. The bounds are tested first, so a
-column whose values do pass 64 bits pays that test alone and opens no
-chunk for it. The scan judges a conjunct on such a column wherever the
-run reads as integers, and leaves it to the filter where it does not
+is never cut to them. The reading then gives none, and the run is read
+as values (`encoded/words.rs`). A constant of 16 bytes past 64 bits
+would otherwise read as 0. The bounds are tested first, so a column
+whose values do pass 64 bits pays that test alone and opens no chunk for
+it. The scan judges a conjunct on such a column wherever the run reads
+as integers, and leaves it to the filter where it does not
 (`judged.rs`).
 
 No operator reads a column's declared precision. Each reads the kind of
 a batch's column and its values (D696, D699). So a column's type, the
-types of its results, their values and the overflow of its sums are as
-they were. A sum of integers is added in 128 bits and judged against
-its result's precision at its end, as a sum of values is. One column may
-reach an operator as integers in one batch and as values in the next.
-Both hash alike and compare by value.
+types of its results, their values and the overflow of its sums do not
+depend on the reading. A sum of integers is added in 128 bits and judged
+against its result's precision at its end, as a sum of values is. One
+column may reach an operator as integers in one batch and as values in
+the next. Both hash alike and compare by value.
 
-Nothing stored changes, so data frozen before is read so with no
+Nothing stored changes, so data frozen by any build is read so with no
 reload. The grain is the chunk, so the chunks of a group that hold no
 value past 64 bits are integers though another chunk of it holds one.
 
 #### D1288. A join key that is a whole number of 64 bits is hashed by itself, and any other number by its nearest `f64`
 
-A join hashed every number by the bits of its nearest `f64` (D368), so
-that an exact key of any scale and an approximate one that match hash
-alike. An `f64` keeps 53 bits. Whole numbers past 2^53 share their
-nearest `f64` with their neighbours, 1,024 of them near 2^63. Keys one
-after another there, as identifiers of 19 digits are, fell 1,024 to a
-hash, and each probe compared its key with every row of its hash. Keys
-of 18 digits fell 128 to a hash. A key of 2^51 or more was also made
-its `f64` through its digits, a row at a time.
+A join hashes a number by a word chosen by the number alone, so that an
+exact key of any scale and an approximate one that match hash alike
+(D368). Two numbers match by their algebraic value, an exact one against
+an approximate one too (`value::compare_numbers`). So the word needs no
+part of the number's type or of the other side's.
 
-Two numbers match by their algebraic value, an exact one against an
-approximate one too (`value::compare_numbers`). So the word a number is
-hashed of can be chosen by the number alone, with no word of its type
-or of the other side's. It is now the number itself if the number is a
-whole number 64 bits hold, and the bits of its nearest `f64` if it is
-not (`table/join/keys.rs`). An exact number is such a whole number if
-its units divide by its scale's power of ten into 64 bits. An
-approximate number is one if it has no fraction and lies within them,
-read from its bits. A decimal floating-point number is first made the
-exact number equal to it. Values that match are one number, so they
-have one word, whatever their types, and nothing is decided as a join
-is planned. A fraction, and a number past 64 bits, keep the nearest
-`f64`, which is one for values that match.
+The word is drawn from the number itself if the number is a whole
+number 64 bits hold, and from the bits of its nearest `f64` if it is not
+(`table/join/keys.rs`, `whole_word`).
+
+- An exact number is such a whole number if its units divide by its
+  scale's power of ten into 64 bits.
+- An approximate number is one if it has no fraction and lies within
+  them, read from its bits.
+- A decimal floating-point number is first made the exact number equal
+  to it.
+- A fraction, and a number past 64 bits, keep the nearest `f64`, which
+  is one for values that match.
+
+Values that match are one number, so they have one word, whatever their
+types, and nothing is decided as a join is planned.
 
 A whole number below 2^51 keeps the bits of its `f64` as its word, which
-is the number exactly, so a direct table reads its place of them as
-before (D601). A wider one's word is its 64 bits crossed with the number
-a null is given as to a direct table, so no key's word is a null's.
-Such a word can be the bits of one small number's `f64`, so a wide key
-near 4.6 × 10^18 may share its word with one small key. That is one
-stray pair a key at most, told apart as keys are compared, and never a
-run of keys in one hash. The
-hashes a build makes of its keys' numbers are those a probe makes
-(D1080). A vector of integers of scale 0 is hashed whole by the
-kernels' hash of words (D1098) whatever its values, where one value of
-2^51 or more sent the vector a row at a time before. The hash itself
-is unchanged (D460).
+is the number exactly, so a direct table reads its place of them (D601).
+A wider one's word is its 64 bits crossed with the number a null is
+given as to a direct table, so no key's word is a null's. Such a word
+can be the bits of one small number's `f64`, so a wide key near
+4.6 × 10^18 may share its word with one small key. That is one stray
+pair a key at most, told apart as keys are compared, and never a run of
+keys in one hash.
 
-Keys past 64 bits one after another still share their nearest `f64`.
-A table of such keys compares more rows a probe, as before, and gives
-the same rows.
+Hashing every number by its nearest `f64` would crowd wide keys. An
+`f64` keeps 53 bits. Whole numbers past 2^53 share their nearest `f64`
+with their neighbours, 1,024 of them near 2^63. Keys one after another
+there, as identifiers of 19 digits are, would fall 1,024 to a hash, and
+each probe would compare its key with every row of its hash.
+
+The hashes a build makes of its keys' numbers are those a probe makes
+(D1080). A vector of integers of scale 0 is hashed whole by the kernels'
+hash of words (D1098), whatever its values. The hash function itself is
+that of D460.
+
+Keys past 64 bits one after another still share their nearest `f64`. A
+table of such keys compares more rows a probe, and gives the same rows.
 
 #### D1289. A null's place in a vector of numbers has no meaning, and a window's lane holds 0 there
 
 A batch's vector of integers, of approximate numbers or of datetimes
 keeps a number in every place and marks its nulls beside them
-(`storage::Ints`, `Floats`, `Datetimes`). Their documentation said a
-null's place holds 0. A column store's chunk does not give that. A frame
-of reference gives its least number there, runs give the run's number, a
-dictionary gives its first entry, and only fixed fields give 0
+(`storage::Ints`, `Floats`, `Datetimes`). A null's place has no
+meaning, and the documentation of the three vectors says so. Whatever
+reads a place leaves out those its nulls mark.
+
+A column store's chunk gives no fixed number there. A frame of reference
+gives its least number, runs give the run's number, a dictionary gives
+its first entry, and only fixed fields give 0
 (`engine/columns/encoded/words.rs`, which says so). Zeroing them as a
 chunk is read would cost every nullable column a pass that almost no
-reader needs. Every reader but one already left the place out. The set
-functions add every place with a kernel and take the nulls' numbers off
-again, a hash of a null is written over, and the kernels that select or
-find the least and greatest take the nulls with the numbers.
+reader needs. The set functions add every place with a kernel and take
+the nulls' numbers off again. A hash of a null is written over. The
+kernels that select or find the least and greatest take the nulls with
+the numbers.
 
-So the rule is the store's. A null's place has no meaning, the
-documentation of the three vectors says so now, and whatever reads a
-place leaves out those its nulls mark. The one reader that did not is a
-window's lane (`exec/window/batched/lanes.rs`). A lane said its nulls'
-places hold 0, copied each vector as it was, and SUM and AVG over a
-frame add every place of it by prefix sums (`sets.rs`). A lane now
-writes 0 in each null's place as it copies a vector, of integers and of
-approximate numbers alike, which makes true what it said and keeps the
-prefix sums as they are.
-
-No statement was found that gave a wrong sum before this change. A sort
-below a window writes its rows out with 0 in each null's place, and a
-window over a whole partition of a frozen table, which asks for no
-order, gave the row store's results too
-(`test/integration/window_nulls.rs`, which stays as the requirement's
-test). Which step kept the store's numbers from the lane there was not
-found. The lane's own test shows the place it now clears.
+A window's lane (`exec/window/batched/lanes.rs`) needs 0 there, as SUM
+and AVG over a frame add every place of it by prefix sums (`sets.rs`).
+So a lane writes 0 in each null's place as it copies a vector, of
+integers and of approximate numbers alike, and its prefix sums hold. The
+lane's own test shows the place it clears.
+`test/integration/window_nulls.rs` is the requirement's test of whole
+statements. It covers a sort below a window, which writes its rows out
+with 0 in each null's place, and a window over a whole partition of a
+frozen table, which asks for no order, against the row store's results.
 
 #### D1290. MAX and MIN compare character strings where they lie, and a grouping keeps each group's best in a column of states
 
 A set function fed by batches is given a vector at a time. A vector of
 character strings is one text with where each string ends, or the codes
 of a dictionary's entries (D31), and `Accumulator::update_texts` hands
-it over as it is. COUNT counted its strings so. MAX and MIN did not
-override it, so the default made a value of every string of the batch,
-the first time any group's accumulator asked, to compare each with the
-best so far. Nearly all of those values lost and were dropped with the
-batch.
-
-MAX and MIN now find the best string of the vector where the strings
-lie (`TextOrder::best_of`, `functions/extremes.rs`) and make a value of
-it alone, and only if it betters the best so far.
+it over as it is. COUNT counts its strings so. MAX and MIN find the best
+string of the vector where the strings lie (`TextOrder::best_of`,
+`functions/extremes.rs`). They make a value of it alone, and only if it
+betters the best so far. The default would make a value of every string
+of the batch to compare each with the best so far, and nearly all of
+those values would lose and be dropped with the batch.
 
 - With no collation two strings compare with the shorter padded with
   spaces [X3.135-1986 §5.11 GR5], by `compare_strings`, as two values
-  do. Of two that compare equal the one met first is kept, as before.
+  do. Of two that compare equal the one met first is kept.
 - Under a collation of NO PAD whose sort key is the text itself (D1183)
   they compare by their octets. A string given as a value compares by
   the same rule (`TextOrder::better`), so the two ways cannot differ.
-- Under any other collation a sort key is made of each string's value,
-  as before.
+- Under any other collation a sort key is made of each string's value.
 
 The rows asked of the vector are read in the order asked, and a null is
-passed over. What an accumulator writes, merges and gives is unchanged.
+passed over. What an accumulator writes, merges and gives does not
+depend on the way it is fed.
 
 A grouping by batch keeps COUNT, SUM, AVG, and MAX and MIN of exact
 numbers in columns of states, a slot a group (D356). MAX and MIN of
-character strings had no column, so each group held an accumulator on
-the heap, and in it a value of the group's best string. Every batch's
-rows were sorted by group to hand each accumulator its rows. Where the
-grouping ran in parallel, every group of every morsel wrote its string
-as a state for the partition's accumulator to read back as a value
-(D1110), and each accumulator was made and dropped by itself.
-
-They now keep a column (`Typed::Best`,
+character strings keep a column too (`Typed::Best`,
 `exec/table/states/typed/best.rs`). It holds every group's best string
 in one text, and where each group's lies in it. A row's string is
 compared with its group's best where both lie, by the order of
-`TextOrder`, and copied to the end of the text only when it wins.
+`TextOrder`, and copied to the end of the text only when it wins. An
+accumulator a group on the heap would hold a value of the group's best
+string. Every batch's rows would be sorted by group to hand each
+accumulator its rows, and run in parallel every group of every morsel
+would write its string as a state for the partition's accumulator to
+read back as a value (D1110).
 
 - Which set function has the column is asked of its accumulator
   (`Accumulator::text_order`), as D1201 asks whether one keeps its first
@@ -24646,21 +24635,21 @@ compared with its group's best where both lie, by the order of
   strings. Of a character large object they give none, as comparing two
   reads their chunks and may fail. No plug-in's function answers. A part
   of MAX or MIN (D341, D1280) gives none either, so the first of two
-  groupings keeps accumulators of it and the second merges their
-  written states, as before.
+  groupings keeps accumulators of it and the second merges their written
+  states.
 - A string bettered stays in the text, dead. Once the dead octets pass
   what the column holds beside them, its live octets and its groups'
   places, the live strings are copied to a text of their own
   (`Best::compact`). A copy moves the live octets and rewrites the
-  places, and more than that many octets died since the last one, so
+  places, and more than that many octets died since the last one. So
   copying costs less than one octet moved for each octet that died, and
   the column holds less than twice what it needs and one string more.
-- Two tables' columns are merged in one loop, each group's best
-  compared with the other's where they lie (D1110), with no state
-  written. A column is gathered in another order, and written to a
-  spill and read back (D1226) as each group's string and whether it has
-  one. A state an accumulator wrote is merged as the accumulator merges
-  it, and a group's result and written state are its accumulator's.
+- Two tables' columns are merged in one loop, each group's best compared
+  with the other's where they lie (D1110), with no state written. A
+  column is gathered in another order, and written to a spill and read
+  back (D1226), as each group's string and whether it has one. A state
+  an accumulator wrote is merged as the accumulator merges it, and a
+  group's result and written state are its accumulator's.
 - A column fed anything but character strings and nulls turns into
   accumulators, each given its group's best, and is fed as they are.
 
