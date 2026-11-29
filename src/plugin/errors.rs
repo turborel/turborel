@@ -69,6 +69,12 @@ pub fn violation(why: &str) -> SqlError {
     failed(VIOLATION, &format!("the plug-in broke protocol 1: {why}"))
 }
 
+/// SQLSTATE 38T04, a frame of `length` bytes the database would send,
+/// past the `max` the program was told it reads.
+pub fn too_long_to_send(length: u64, max: u64) -> SqlError {
+    failed(TOO_LONG, &format!("the database would send the plug-in {length} bytes, past the limit of {max} (PLUGINS.MAX_MESSAGE_BYTES)"))
+}
+
 /// SQLSTATE 38T04, a frame of `length` bytes, past `max`.
 pub fn too_long(length: u64, max: u64) -> SqlError {
     failed(

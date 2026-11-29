@@ -64,3 +64,20 @@ fn malformed_frames_are_refused() {
         assert_eq!(Message::decode(body).map_err(state).err().as_deref(), Some("38T03"), "{body:?}");
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D170, R-TEST-7, `write_message_within`. A
+/// frame whose body is longer than the program was told in HELLO is
+/// refused, SQLSTATE 38T04, and nothing is written. Before, it was sent,
+/// and the program stopped reading. One just within is written whole.
+#[test]
+fn a_frame_past_what_the_program_reads_is_not_sent() {
+    let m = Message::Cancel { call: 7 };
+    let frame = m.frame().unwrap();
+    let body = u64::try_from(frame.len().checked_sub(LENGTH_BYTES).unwrap()).unwrap();
+    let mut out = Vec::new();
+    let refused = write_message_within(&mut out, &m, body.checked_sub(1).unwrap()).unwrap_err();
+    assert_eq!(refused.state, Some(crate::plugin::errors::TOO_LONG));
+    assert!(out.is_empty());
+    write_message_within(&mut out, &m, body).unwrap();
+    assert_eq!(out, frame);
+}

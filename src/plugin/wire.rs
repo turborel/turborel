@@ -386,8 +386,33 @@ fn put_settings(out: &mut Vec<u8>, told: &[(String, Value)]) -> Result<()> {
 ///
 /// SQLSTATE 38T01 if the pipe is closed, as the program ended.
 pub fn write_message(to: &mut impl Write, message: &Message) -> Result<()> {
+    write_frame(to, &message.frame()?)
+}
+
+/// Writes `message` to `to`, and flushes it, if its frame's body is at
+/// most `most` bytes. The program was told `most` in HELLO, and reads no
+/// longer frame.
+///
+/// # Errors
+///
+/// SQLSTATE 38T04 if the body is longer, and nothing is written. 38T01 if
+/// the pipe is closed, as the program ended.
+pub fn write_message_within(to: &mut impl Write, message: &Message, most: u64) -> Result<()> {
     let frame = message.frame()?;
-    to.write_all(&frame).and_then(|()| to.flush()).map_err(|e| super::errors::ended(&format!("its input closed: {e}")))
+    let body = u64::try_from(frame.len().saturating_sub(LENGTH_BYTES)).unwrap_or(u64::MAX);
+    if body > most {
+        return Err(super::errors::too_long_to_send(body, most));
+    }
+    write_frame(to, &frame)
+}
+
+/// Writes `frame` to `to`, and flushes it.
+///
+/// # Errors
+///
+/// SQLSTATE 38T01 if the pipe is closed, as the program ended.
+fn write_frame(to: &mut impl Write, frame: &[u8]) -> Result<()> {
+    to.write_all(frame).and_then(|()| to.flush()).map_err(|e| super::errors::ended(&format!("its input closed: {e}")))
 }
 
 /// The body of the next frame `from` holds, or none at its end.

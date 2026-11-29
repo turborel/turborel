@@ -21,7 +21,7 @@ use crate::threads::pipe_reader;
 
 use super::errors::{ended, unavailable, unwelcomed, violation};
 use super::limits::Limits;
-use super::wire::{HOST_CAPABILITIES, Hello, Message, Welcome, read_body, read_length, write_message};
+use super::wire::{HOST_CAPABILITIES, Hello, Message, Welcome, read_body, read_length, write_message_within};
 
 /// The most bytes of a program's standard error kept, its last ones.
 const TAIL_BYTES: usize = 4096;
@@ -77,6 +77,9 @@ pub(super) struct Process {
     /// The SETTINGS frame it was last sent, empty before the first
     /// (`settings.rs`).
     pub(super) settings_sent: Vec<u8>,
+    /// The longest frame body it reads, PLUGINS.MAX_MESSAGE_BYTES as HELLO
+    /// told it.
+    most: u64,
 }
 
 impl Process {
@@ -105,7 +108,7 @@ impl Process {
         let tail = Arc::new(Mutex::new(Vec::new()));
         let started = start_readers(spawn, (stdout, stderr), (send, Arc::clone(&tail)), limits.max_message());
         let welcome = Welcome { protocol: 0, name: String::new(), version: String::new(), capabilities: Vec::new(), kinds: Vec::new() };
-        let mut process = Process { child, stdin, frames, tail, welcome, settings_sent: Vec::new() };
+        let mut process = Process { child, stdin, frames, tail, welcome, settings_sent: Vec::new(), most: limits.max_message() };
         started?;
         process.greet(spawn, limits, (deadline, bound))?;
         Ok(process)
@@ -118,7 +121,7 @@ impl Process {
             protocol: super::PROTOCOL,
             extension: spawn.extension.clone(),
             capabilities: HOST_CAPABILITIES.iter().map(|c| (*c).to_owned()).collect(),
-            max_message_bytes: limits.max_message(),
+            max_message_bytes: self.most,
             max_call_bytes: limits.max_call(),
             memory_bytes: limits.memory(),
         };
@@ -157,13 +160,14 @@ impl Process {
         }
     }
 
-    /// Sends `message`.
+    /// Sends `message`, if it is no longer than the program reads.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T01 if its input is closed.
+    /// SQLSTATE 38T04 if it is longer, and it is not sent. 38T01 if its
+    /// input is closed.
     pub(super) fn send(&mut self, message: &Message) -> Result<()> {
-        write_message(&mut self.stdin, message).map_err(|e| self.explained(e))
+        write_message_within(&mut self.stdin, message, self.most).map_err(|e| self.explained(e))
     }
 
     /// The next message it sends, waiting at most `wait`.
