@@ -199,15 +199,17 @@ fn bound(facets: &mut Facets, base: &SimpleType, (kind, literal): (FacetKind, &s
         FacetKind::MaxInclusive => (&mut facets.max_inclusive, &mut facets.max_exclusive),
         FacetKind::MaxExclusive => (&mut facets.max_exclusive, &mut facets.max_inclusive),
         FacetKind::MinExclusive => (&mut facets.min_exclusive, &mut facets.min_inclusive),
-        FacetKind::MinInclusive
-        | FacetKind::Length
+        FacetKind::MinInclusive => (&mut facets.min_inclusive, &mut facets.min_exclusive),
+        // `bound` is given the four bounds alone; another facet has no slot
+        // here to merge into.
+        FacetKind::Length
         | FacetKind::MinLength
         | FacetKind::MaxLength
         | FacetKind::Pattern
         | FacetKind::Enumeration
         | FacetKind::WhiteSpace
         | FacetKind::TotalDigits
-        | FacetKind::FractionDigits => (&mut facets.min_inclusive, &mut facets.min_exclusive),
+        | FacetKind::FractionDigits => return Ok(()),
     };
     *this = held;
     *other = None;
