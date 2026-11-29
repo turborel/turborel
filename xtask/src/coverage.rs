@@ -1,7 +1,10 @@
 //! Structural coverage of the product's crates by their tests (RULES.md
-//! R-COV). The crates are those of `PACKAGES`. Coverage is measured with
-//! rustc's source-based coverage (`-C instrument-coverage`) and the LLVM
-//! tools of the pinned toolchain.
+//! R-COV). The crates are those of `PACKAGES`. They are the library, the
+//! wire protocol, the plug-in SDK, the client, the server and its program,
+//! the command-line client, the LZ4 and AES-256-GCM plug-ins, replication
+//! and the vector kernels. Coverage is measured with rustc's source-based
+//! coverage (`-C instrument-coverage`) and the LLVM tools of the pinned
+//! toolchain.
 //!
 //! What is measured is the code under each crate's `src`, named to
 //! `llvm-cov` as the source directories, so the location of the checkout
