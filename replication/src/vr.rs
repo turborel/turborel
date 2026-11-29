@@ -61,14 +61,14 @@ mod window;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::Result;
 
 use self::frame::{Marks, Message, ViewState};
 pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;
 use self::window::Window;
-use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId};
+use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, misuse};
 
 /// Its name, as [`Consensus::name`] gives it.
 pub const NAME: &str = "vr";
@@ -587,11 +587,6 @@ impl Consensus for Vr {
         self.serve(out);
         self.tell_lease(out);
     }
-}
-
-/// An error of the host's use of the API (SQLCODE -910).
-fn misuse(why: &str) -> SqlError {
-    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
 /// Reports a frame refused.

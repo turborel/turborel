@@ -60,7 +60,7 @@ pub use self::restart::Remake;
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
-use crate::{Consensus, Input, Journal, Lsn, Output, ReplicaId, Role, Transport};
+use crate::{Consensus, Input, Journal, Lsn, Output, ReplicaId, Role, Transport, misuse};
 
 /// \[EXTENSION\] What a driver is made of.
 pub struct Parts {
@@ -182,11 +182,6 @@ struct Core {
     removal_untold: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
-}
-
-/// An error of the driver's own (SQLCODE -910).
-fn misuse(why: &str) -> SqlError {
-    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
 impl Driver {

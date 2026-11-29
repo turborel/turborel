@@ -57,6 +57,12 @@ pub use transport::Transport;
 pub use turborel::log::Lsn;
 pub use vr::{Vr, VrOptions};
 
+/// \[EXTENSION\] An error of the host's use of the crate (SQLCODE -910),
+/// saying `why` (RULES.md D57).
+pub(crate) fn misuse(why: &str) -> turborel::error::SqlError {
+    turborel::error::SqlError::new(turborel::error::Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
+}
+
 /// \[EXTENSION\] A replica, by its number among the members of a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ReplicaId(pub u32);
