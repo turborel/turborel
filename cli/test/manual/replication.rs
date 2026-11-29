@@ -98,10 +98,6 @@ fn the_replication_examples_run_as_printed() {
             run = run.replace(&format!("db{}.example.com:7423", k + 1), &format!("localhost:{port}"));
         }
         let shown = owner.shown(&run);
-        if std::env::var_os("MANUAL_SHOW").is_some() {
-            eprintln!("@@@ {page}, example {n}\n{shown}@@@");
-            continue;
-        }
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
     assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 2, "it shows its examples' output");

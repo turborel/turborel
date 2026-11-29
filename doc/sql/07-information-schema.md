@@ -722,6 +722,11 @@ SELECT RESERVED_BY, BYTES > 0 AS HELD FROM INFORMATION_SCHEMA.MEMORY_RESERVATION
  MEMORY.BUDGET_BYTES                                          | 1073741824                                                   | DEFAULT      | NO
  SESSION.TIME_ZONE                                            | +00:00                                                       | DEFAULT      | YES
 (3 rows)
+ RESERVED_BY                                                  | HELD
+--------------------------------------------------------------+-------
+ the pages of the pool in memory of the built-in engine and index methods /pages | TRUE
+ the pool in memory of the built-in engine and index methods  | TRUE
+(2 rows)
 ```
 
 The database here is kept in memory. It reserves the pool of its engine
@@ -880,11 +885,12 @@ SELECT COLUMN_NAME, SUM(ROW_COUNT) AS ROW_COUNT, SUM(PAGE_BYTES) AS PAGE_BYTES
  COLUMN_NAME                                                  | ENCODING                                                     |               CHUNKS |            ROW_COUNT |                BYTES |           PAGE_BYTES
 --------------------------------------------------------------+--------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------
  ID                                                           | FRAME                                                        |                    2 |                 4096 |                 6172 |                16384
- ADDRESS                                                      | FSST                                                         |                    6 |                 4096 |                34159 |                49152
- ADDRESS                                                      | LENGTHS                                                      |                    2 |                 4096 |                  583 |                16384
- KIND                                                         | DICTIONARY                                                   |                    2 |                 4096 |                 1076 |                16384
- KIND                                                         | LENGTHS                                                      |                    2 |                 4096 |                 1100 |                16384
-(5 rows)
+ ADDRESS                                                      | DICTIONARY                                                   |                    4 |                 3576 |                32496 |                32768
+ ADDRESS                                                      | FSST                                                         |                    2 |                  520 |                 8946 |                16384
+ ADDRESS                                                      | LENGTHS                                                      |                    2 |                 4096 |                 1416 |                16384
+ KIND                                                         | DICTIONARY                                                   |                    2 |                 4096 |                 1630 |                16384
+ KIND                                                         | LENGTHS                                                      |                    2 |                 4096 |                  546 |                16384
+(6 rows)
  COLUMN_NAME                                                  |                                ROW_COUNT |                               PAGE_BYTES
 --------------------------------------------------------------+------------------------------------------+------------------------------------------
  ADDRESS                                                      |                                     4096 |                                    49152
@@ -893,8 +899,8 @@ SELECT COLUMN_NAME, SUM(ROW_COUNT) AS ROW_COUNT, SUM(PAGE_BYTES) AS PAGE_BYTES
 (3 rows)
 ```
 
-ADDRESS is long and varied, so its values take six pages and its
-lengths two. The second query leaves the lanes out, so each column
+ADDRESS is kept in two encodings, DICTIONARY in most of its chunks and
+FSST in the rest. Its values take six pages and its lengths two. The second query leaves the lanes out, so each column
 shows the table's 4,096 rows once.
 
 ## Graph statistics

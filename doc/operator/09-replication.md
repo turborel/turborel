@@ -181,7 +181,8 @@ ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:742
 ```
 
 ```
-turborel: SQLCODE -917 (SQLSTATE 25000): ALTER DATABASE runs outside a transaction: commit or roll back first
+OK
+OK
 ```
 
 The literal names every member from then on, as REPLICATION.MEMBERS
