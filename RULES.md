@@ -16258,118 +16258,113 @@ keeps a thread from the pool longer.
 
 #### D843. A commit stamps each row in place from the leaf its write left it in, with no descent
 
-A commit's stamp of each row it wrote (D440) read the row's entry by a
-descent of the table's tree and wrote it back by another, a version
-encoded anew each time. In an order entry that was most of the commit's
-cost, two walks from the root for every row, though the write that made
-the entry had held its leaf.
+A commit's stamp of each row it wrote (D440) that read the row's entry
+by a descent of the table's tree, and wrote it back by another with the
+version encoded anew, would cost two walks from the root for every row,
+though the write that made the entry held its leaf.
 
-Now a write of a row's version tells where it left the entry, its leaf
-and the tree's stamp read before the write (`engine/tree/placed.rs`), and
-the transaction keeps that with the change. Its stamp locks that leaf,
-moves right past the splits since, finds the entry, and writes the
-commit timestamp and its flag over the version in place, under the
-leaf's lock (`RowTable::stamp_placed`). The stamp's bytes are as long as
-the transaction id they replace, so nothing in the leaf moves.
+So a write of a row's version tells where it left the entry, its leaf
+and the tree's stamp read before the write (`engine/tree/placed.rs`),
+and the transaction keeps that with the change. Its stamp locks that
+leaf, moves right past the splits since, finds the entry, and writes
+the commit timestamp and its flag over the version in place, under the
+leaf's lock (`RowTable::stamp_placed`, `engine/rows/mvcc/stamps.rs`).
+The stamp's bytes are as long as the transaction id they replace, so
+nothing in the leaf moves.
 
 The leaf is trusted only while the tree's stamp is unchanged. A leaf
-leaves the tree only by being retired, which moves the stamp first, so
+leaves the tree only by being retired, which moves the stamp first. So
 an unchanged stamp means the leaf is still a leaf of this tree and the
 entry is in it or to its right (D446, D500). A moved stamp, or an entry
-not found from the leaf, sends the stamp down from the root as before.
-Under the leaf's lock the version is stamped only if the transaction
-still made it, as a stamp replaced an entry only as it read it, so a
-writer that wrote over it meanwhile keeps its own.
+not found from the leaf, sends the stamp down from the root. Under the
+leaf's lock the version is stamped only if the transaction still made
+it, as a stamp replaces an entry only as it read it, so a writer that
+wrote over it meanwhile keeps its own.
 
-Nothing else changes. The stamping runs when it did, after the locks are
-released and inside the checkpoint gate, so visibility, validation,
-recovery, checkpoints and the collection of old versions read the same
-versions as before.
+The stamping runs after the locks are released and inside the
+checkpoint gate (D440). So visibility, validation, recovery,
+checkpoints and the collection of old versions read the versions D440
+says they read.
 
 #### D844. A transaction begins from its session's kept origin, its id on its thread's stripe
 
-A transaction's begin wrote lines every core shares. It took a reference
-to the coordinator, the log, the work areas and the type registry, each
-an object every session shares, and dropped them again at its end, so
-each count's line moved between cores at every begin and end. It added
-one to a count of open transactions that every begin wrote. Its id came
-from one counter, and its snapshot's stripe, its end (D442) and its stop
-(D44) were placed by that id, so consecutive transactions of one session
-landed on stripes another core had written last. In point selects and
-deletes on many threads the begin was the largest function of the
-server, its cost in those atomic writes and the cache misses after them.
+A transaction's begin that took a reference to the coordinator, the
+log, the work areas and the type registry, each an object every session
+shares, and dropped them at its end would move each count's line
+between cores at every begin and end. So would one count of open
+transactions every begin writes. Ids from one counter, with a
+snapshot's stripe, its end (D442) and its stop (D44) placed by the id,
+would put consecutive transactions of one session on stripes another
+core had written last.
 
-A session now keeps what its transactions begin from, an `Origin`
+So a session keeps what its transactions begin from, an `Origin`
 holding the coordinator, the log and the space its undo entries spill
 in (`txn/begin.rs`). A begin takes one reference to the session's own
 origin, whose count only its thread writes. The session keeps it while
 the snapshot it begins against has the same coordinator, log, work
-areas, type registry and work memory, which a look tells without
-taking a reference to any of them. Else it makes a new one, so a
-session that sets MEMORY.WORK_BYTES spills its next transaction's undo
-by its own setting. The undo log holds the origin's space shared, not a
-copy.
+areas, type registry and work memory, which a look tells without taking
+a reference to any of them. Else it makes a new one, so a session that
+sets MEMORY.WORK_BYTES spills its next transaction's undo by its own
+setting. The undo log holds the origin's space shared, not a copy.
 
-An id is still later than every one given before, so ids keep the order
-transactions begin in, but ids are 64 apart, and each id's last six bits
-are its thread's stripe (`sync::thread_stripe`). The stripes of the
-snapshots and the shards of the ends, stops and held records, whose
-counts divide 64, are then its thread's, and stay on its core. The
-count of open transactions is kept in each snapshot stripe and summed
-when read, which only a close and a status ask. An id stride of 64
-leaves 2^58 transactions, which cannot run out in practice. Ids order
-nothing against timestamps, as before. So nothing compared with a commit
-timestamp may be taken from an id: an index filled with the table's
+An id is later than every one given before, so ids keep the order
+transactions begin in. But ids are 64 apart, and each id's last six
+bits are its thread's stripe (`sync::thread_stripe`). The stripes of
+the snapshots and the shards of the ends, stops and held records, whose
+counts divide 64, are then its thread's, and stay on its core. The count
+of open transactions is kept in each snapshot stripe and summed when
+read, which only a close and a status ask. An id stride of 64 leaves
+2^58 transactions, which cannot run out in practice.
+
+Ids order nothing against timestamps. So nothing compared with a commit
+timestamp may be taken from an id. An index filled with the table's
 writers kept out is filled through the latest commit timestamp
 (`Transactions::latest_commit`), not the highest id or timestamp a
-checkpoint keeps, which ids, given 64 apart, run ahead of. Filled through
-an id, every later commit looked older than the fill, so collection took
-back the entries its versions shared with the ones they replaced (D443),
-and after a recovery the rows were no longer found by their keys.
+checkpoint keeps, which ids, given 64 apart, run ahead of. Filled
+through an id, every later commit would look older than the fill. Then
+collection would take back the entries its versions shared with the
+ones they replaced (D443), and after a recovery the rows would not be
+found by their keys.
 
 #### D846. A row's version is framed in the buffer its record is encoded in
 
-An insert or an update encoded the row's record into one buffer, then
-built its version in a second (D843), copying the record behind the
-version's header. Every row written was copied once more than needed.
-
-The record is now encoded behind 17 bytes kept for the header, the
-longest one, with an older version (`version::FRAMED`). The version is
-written over the bytes in front of the record (`version::frame`). One
-with no older version begins a word in, so the bytes the tree gets are
-those the version encoded as before, and the format is unchanged. A
-sealed record keeps the room in front of the bytes it seals. A
-deletion's version is its header alone and is built as before.
+An insert or an update that encoded the row's record into one buffer,
+then built its version in a second (D843), copying the record behind the
+version's header, would copy every row written once more than needed.
+So the record is encoded behind 17 bytes kept for the header, the
+longest one, with an older version (`FRAMED`,
+`engine/rows/version.rs`). The version is written over the bytes in
+front of the record (`frame`). One with no older version begins a word
+in, so the bytes the tree gets are those the version encodes, and the
+format is the same. A sealed record keeps the room in front of the bytes
+it seals. A deletion's version is its header alone and is built by
+itself.
 
 #### D847. A node takes an entry in place in one move of its slots, and a search finds its hints' bounds by binary search
 
-An entry inserted into a leaf in place (D31) was put together in a
-vector of its own, and its slot in another. Each was then spliced into
-the node, which moved the bytes behind it twice. The node was parsed
-twice as well. In a profile of TPROC-C and oltp_read_write at one thread,
-the splices were 1.6% of the time and the tree's changes 5.5%.
+An entry inserted into a leaf in place (D31), put together in a vector
+of its own and its slot in another, each then spliced into the node,
+would move the bytes behind it twice, and the node would be parsed
+twice. So the node is parsed once, unless a key without its prefix makes
+it be built again. It grows once. The slots from the new one on move
+past the entry and the new slot, those before it past the entry alone,
+and the entry and its slot are written into the gaps left.
 
-The node is now parsed once, unless a key without its prefix makes it be
-built again. It grows once. The slots from the new one on move past the
-entry and the new slot, those before it past the entry alone, and the
-entry and its slot are written into the gaps left.
-
-A search narrowed its slots by the hints with a walk that stopped at the
-first hint above the key's head. A key past the last hint, as a table's
-newest rows are, read all sixteen. The hints are in key order, so the
-two bounds are now found by binary search over them, four steps each.
-The bounds are the same.
+A walk of the hints that stops at the first hint above the key's head
+would read all sixteen for a key past the last hint, as a table's newest
+rows are. The hints are in key order, so the two bounds are found by
+binary search over them, four steps each. The bounds are those the walk
+would find.
 
 #### D848. A log's truncation syncs its directory only for a removal not yet synced
 
-A file log's truncation removed the sealed segments before the position
-given, then synced the log's directory, whether it had removed any or
-not (D25). A row store's undo store truncates its log after each
-collection that released a version (D29), and most remove no segment.
-At LOG.DURABILITY DATA or FULL, each such collection on the commit path
-synced a directory that had not changed.
+A file log's truncation removes the sealed segments before the position
+given, then syncs the log's directory (D25). A row store's undo store
+truncates its log after each collection that released a version (D29),
+and most remove no segment. At LOG.DURABILITY DATA or FULL, a sync at
+each would sync a directory that had not changed, on the commit path.
 
-The log now notes a removal until its directory is synced. A truncation
+So the log notes a removal until its directory is synced. A truncation
 syncs only while one is noted. The note is taken before the sync, so a
 removal made meanwhile is synced by this sync or by the next. A sync
 that fails puts the note back, and the next truncation syncs again,
@@ -16378,123 +16373,120 @@ stays for the first truncation after the durability is raised.
 
 #### D849. An increment through a delta table whose select list shows none of the columns it adds to is reserved, and guards what the list shows
 
-A procedure's `SELECT ... INTO ... FROM FINAL TABLE (UPDATE T SET YTD =
-YTD + ?)` that shows other columns of the row, as TPROC-C's Payment
-shows the warehouse's and the district's address, always held its row.
-The compiled change handed it to the general path, since its increment
-could be reserved (D452). The general path refused to reserve it, since
-its statement had a delta table. Every Payment of one warehouse then
-waited for the one before it, which held the row through the rest of
-its procedure. On the in-repo TPROC-C nearly every Payment waited for
-the warehouse row, and the row was never free.
+A procedure's `SELECT ... INTO ... FROM FINAL TABLE (UPDATE T SET
+BALANCE = BALANCE + ?)` may show other columns of the row, as an
+account's name and address. The compiled change hands it to the general
+path, since its increment could be reserved (D452), and a statement with
+a delta table is not reserved by D452 alone. Every such procedure on one
+row would then wait for the one before it, which holds the row through
+the rest of its procedure.
 
-Such an increment is now reserved where the delta table's reader is
+So such an increment is reserved where the delta table's reader is
 known to show none of the columns it adds to. A compiled change knows
 its select list, and so the columns of the delta table's row it reads
-(`compiled/change.rs`). The collector of its delta table carries them
-(`db/delta.rs`), of NEW or FINAL rows of the base table itself. The
-rules of D452 apply otherwise, and the select list's columns are
-guarded as well as those added to and those the condition reads
-(`db/escrow.rs`). Another transaction's change of a column the list
-shows waits for the reserver as for a held row, and a reservation finds
-a change of one pending or made since its statement read the row and
-writes the row instead. So what the list shows stays as it was read
-until the transaction ends, as it would of a row held. The delta table
-is given the row read with the increments added, which the reader
-cannot tell from the row written since it reads none of their columns.
-A select list that shows a column added to, as New Order's next order
-number, makes the row written and held, as does a delta table of the
-general path, whose reader it does not know.
+(`db/routines/program/compiled/change.rs`). The collector of its delta
+table carries them (`db/delta.rs`), of NEW or FINAL rows of the base
+table itself. The rules of D452 apply otherwise, and the select list's
+columns are guarded as well as those added to and those the condition
+reads (`db/escrow.rs`).
+
+Another transaction's change of a column the list shows waits for the
+reserver as for a held row. A reservation that finds a change of one
+pending or made since its statement read the row writes the row
+instead. So what the list shows stays as it was read until the
+transaction ends, as it would of a row held. The delta table is given
+the row read with the increments added, which the reader cannot tell
+from the row written since it reads none of their columns. A select
+list that shows a column added to, as a next order number, makes the
+row written and held, as does a delta table of the general path, whose
+reader it does not know.
 
 #### D850. A statement whose completion is told only as its transaction ends leaves its row locks with no wait for what it rests on
 
-A statement that wrote over a commit not yet durable held its reply
-until that commit's sync (D441), and held its row locks meanwhile. A
-row many transactions write in turn then took one writer per sync,
-though its commits released it before their own. With the log synced,
-Payment held the warehouse row several times as long as without, for
-that wait.
+A statement that wrote over a commit not yet durable holds its reply
+until that commit's sync (D441). Holding its row locks meanwhile, a row
+many transactions write in turn would take one writer per sync, though
+its commits release it before their own.
 
-A caller that tells a statement's completion only once the transaction
-has ended says so (`Session::tell_at_end`), as the server does for a
-request that ends its transaction with its statement (`ends`), and the
-in-repo OLTP bench does for each terminal's procedure call. Such a
-completion returns at once, and its transaction goes on to its end with
-nothing told. Its commit returns once its own commit is durable, and so
-once every commit before it is. A commit refused, and a rollback, wait
-for what the transaction rests on before they return. So no result
-reaches the client before what it rests on is durable, as D441 has it,
-but the wait comes after the transaction's locks are released. A
-failure is told as before, after the wait, since the caller tells it at
-once. A cursor's rows are told as they are fetched, before the end, so
-a statement that opens one waits as before. A server whose request
+So a caller that tells a statement's completion only once the
+transaction has ended says so (`Session::tell_at_end`,
+`db/running.rs`), as the server does for a request that ends its
+transaction with its statement (`ends`). Such a completion returns at
+once, and its transaction goes on to its end with nothing told. Its
+commit returns once its own commit is durable, and so once every commit
+before it is. A commit refused, and a rollback, wait for what the
+transaction rests on before they return. So no result reaches the
+client before what it rests on is durable, as D441 has it, but the wait
+comes after the transaction's locks are released.
+
+A failure is told after the wait, since the caller tells it at once. A
+cursor's rows are told as they are fetched, before the end, so a
+statement that opens one waits as D441 says. A server whose request
 keeps the transaction after all, as when a locator was sent, waits for
 the statement's dependencies before it replies (`Session::settle_told`).
 
 #### D851. A row whose writer ended is not kept for a waiter not yet running, unless that waiter was overtaken once already
 
-The claim of D456 kept a row whose writer had ended for its first
-waiter until that waiter woke and wrote it. Waking took a few
-microseconds when a core was free. When none was, it took a scheduling
-period or more, and the row stood idle meanwhile, every transaction
-coming to it queued behind a thread that was not running. On the
-in-repo TPROC-C with more terminals than cores, the warehouse row spent
-almost as long passing from writer to writer as held.
+A claim that kept a row whose writer had ended for its first waiter
+until that waiter woke and wrote it (D456) would stand the row idle
+while the waiter waits to be scheduled. Waking takes a few microseconds
+when a core is free and a scheduling period or more when none is, and
+every transaction coming to the row would queue behind a thread that is
+not running.
 
-Now a claim holds back a newcomer only while the line's writer is open,
-when the newcomer would wait for that writer anyway (`txn/row_waits.rs`).
-Once the writer ends, a transaction that is running and comes to the
-row writes it at once. The first waiter, waking to find it written by
-another, is overtaken (`row_waits/overtaken.rs`). It queues first in
-the new writer's line, the waiters behind it for the row moved there
-with it in their order and unwoken, and claims the row firmly. A firm
-claim holds back every newcomer once the line's writer has ended too,
-as D456's claim did. A claim passed or handed on is firm only if its
-new first waiter is one overtaken already. So a waiter is overtaken at most once
-for a row, and its wait is bounded as before but for that one write.
-A waiter does not spin. The waits measured were long where no core was
-free, and a spinning waiter would take a core from the thread it waits
-for.
+So a claim holds back a newcomer only while the line's writer is open,
+when the newcomer would wait for that writer anyway
+(`txn/row_waits.rs`). Once the writer ends, a transaction that is
+running and comes to the row writes it at once. The first waiter,
+waking to find it written by another, is overtaken
+(`txn/row_waits/overtaken.rs`). It queues first in the new writer's
+line, the waiters behind it for the row moved there with it in their
+order and unwoken, and claims the row firmly.
+
+A firm claim holds back every newcomer once the line's writer has ended
+too, as D456 describes. A claim passed or handed on is firm only if its
+new first waiter is one overtaken already. So a waiter is overtaken at
+most once for a row, and its wait is bounded but for that one write. A
+waiter does not spin. The long waits are where no core is free, and a
+spinning waiter would take a core from the thread it waits for.
 
 #### D852. A writer searches and changes its leaf under one latch, comparing the value found where it lies
 
-A writer of one key owns its leaf (D503), read it under its latch held
-shared, let the latch go, and took it again exclusively to change it
-(D840). The read copied the value found into a vector, a row's whole
-version, only to compare it with the one expected. The node was parsed
-under each latch.
+A writer of one key owns its leaf (D503). No other writer changes a leaf
+owned, so a shared latch to read it and an exclusive one to change it
+would guard one change twice. Copying the value found into a vector, a
+row's whole version, only to compare it with the one expected would cost
+a copy a write, and the node would be parsed under each latch.
 
-No other writer changes a leaf owned, so the two latches guarded one
-change. The leaf is now latched once, exclusively
-(`engine/tree/here.rs`). Under it the node is parsed, the key searched,
-the value found compared where it lies, and the change made in place if
-it fits, or the node copied to split, as before. Only a write that gives
-the old value back copies it (`BLinkTree::replace`). A leaf that no
-longer covers the key is left as it is, and the writer moves right from
-it (Lehman and Yao 1981, §5) and writes the leaf it reaches the same
-way. A commit's stamp in place (D843) latches its leaf once too.
+So the leaf is latched once, exclusively (`engine/tree/here.rs`). Under
+it the node is parsed, the key searched, the value found compared where
+it lies, and the change made in place if it fits, or the node copied to
+split. Only a write that gives the old value back copies it
+(`BLinkTree::replace`, `engine/tree/write.rs`). A leaf that no longer
+covers the key is left as it is, and the writer moves right from it
+(Lehman and Yao 1981, §5) and writes the leaf it reaches the same way. A
+commit's stamp in place (D843) latches its leaf once too.
 
 A write refused, its key absent or its value not the one expected, has
 latched the leaf exclusively and changed nothing. The page is then
-written back once more than it needed, which a refused write is too
-rare to count.
+written back once more than it needed, which a refused write is too rare
+to count.
 
 #### D853. A row read for a write starts at the leaf noted for it, with no descent
 
-An update of a row read its newest version by a descent of the table's
-tree (D446), though the read of the row just before it, through an
-index, had noted the row's leaf on the thread (D500).
+An update of a row reads its newest version (D446). The read of the row
+just before it, through an index, has noted the row's leaf on the thread
+(D500). So `BLinkTree::get_for_write` tries the leaf noted for the row
+first (`engine/tree/near.rs`), trusted as a read's is. A frame holds it,
+it is a leaf of this tree, not deleted, and its first key is at or below
+the key. It follows the right links a few leaves past a split, as a read
+does.
 
-`BLinkTree::get_for_write` now tries the leaf noted for the row first
-(`engine/tree/near.rs`), trusted as a read's is: a frame holds it, it is
-a leaf of this tree, not deleted, and its first key is at or below the
-key. It follows the right links a few leaves past a split, as a read
-does. The write then starts from the leaf found, with no path, so a
-split of it finds its parent again from the root, as a write from a
-remembered leaf does. With no leaf noted, or one that cannot answer, the
-read descends as before. The stamp terms of D446 are unchanged: the
-tree's stamp is loaded inside the read's epoch, before the leaf is
-looked at.
+The write then starts from the leaf found, with no path, so a split of
+it finds its parent again from the root, as a write from a remembered
+leaf does. With no leaf noted, or one that cannot answer, the read
+descends. The stamp terms of D446 hold. The tree's stamp is loaded
+inside the read's epoch, before the leaf is looked at.
 
 #### D854. A page held for writing is pinned through its hint under its frame's latch, with no shard locked
 
