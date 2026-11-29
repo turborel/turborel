@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! user-defined types and routines: UDT_S, ROUTINES_S and PARAMETERS_S,
-//! the last two with the columns of an XML type ISO/IEC 9075-14:2006 draft
+//! user-defined types and routines. They are UDT_S, ROUTINES_S and
+//! PARAMETERS_S, the last two with the columns of an XML type ISO/IEC 9075-14:2006 draft
 //! §20.15 adds. ROUTINES_S shows CREATED and LAST_ALTERED, the timestamps
 //! of Feature T011, as ROUTINES does. ROUTINES_S has
 //! XML_CHAR_TYPE once, among the columns of the associated string type at
@@ -31,11 +31,11 @@ pub(super) const VIEWS: &[SystemView] = &[
            SOURCE_DTD_IDENTIFIER AS SOURCE_DTD_ID, REF_DTD_IDENTIFIER
     FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] ROUTINES_S; with the XML columns,
-    // those of the result's type after DTD_IDENTIFIER, those of the
-    // `<result cast>`'s type and of the associated string type at the end
-    // [ISO/IEC 9075-14:2006 draft §20.15]. Corrected: the draft selects
-    // RESULT_CAST_CHAR_SET_NAME, which ROUTINES names
+    // [ISO/IEC 9075-11:2006 draft §5.77] ROUTINES_S, with the XML columns
+    // [ISO/IEC 9075-14:2006 draft §20.15]. Those of the result's type come
+    // after DTD_IDENTIFIER. Those of the `<result cast>`'s type and of the
+    // associated string type come at the end. One slip is corrected. The
+    // draft selects RESULT_CAST_CHAR_SET_NAME, which ROUTINES names
     // RESULT_CAST_CHARACTER_SET_NAME [§5.49].
     SystemView {
         name: "ROUTINES_S",
@@ -108,7 +108,7 @@ pub(super) const VIEWS: &[SystemView] = &[
            XML_RETURN_MECHANISM AS XML_RETURN_MECH
     FROM INFORMATION_SCHEMA.ROUTINES",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] PARAMETERS_S; with the XML columns
+    // [ISO/IEC 9075-11:2006 draft §5.77] PARAMETERS_S, with the XML columns
     // [ISO/IEC 9075-14:2006 draft §20.15].
     SystemView {
         name: "PARAMETERS_S",

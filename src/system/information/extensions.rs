@@ -7,9 +7,9 @@ use super::SystemView;
 
 /// The views, after the standard's.
 pub(super) const VIEWS: &[SystemView] = &[
-    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] TABLE_OPTIONS (RULES.md D41): the
-    // options of the tables the current user has a privilege on, as TABLES
-    // [§21.2.7] chooses them.
+    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] TABLE_OPTIONS (RULES.md D41)
+    // shows the options of the tables the current user has a privilege on,
+    // as TABLES [§21.2.7] chooses them.
     SystemView {
         name: "TABLE_OPTIONS",
         query: r"SELECT
@@ -31,8 +31,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] [ISO/IEC 9075-2:2023 §4.16.1] PERIODS: the periods of the
-    // tables the current user has a privilege on.
+    // [EXTENSION] [ISO/IEC 9075-2:2023 §4.16.1] PERIODS shows the periods
+    // of the tables the current user has a privilege on.
     SystemView {
         name: "PERIODS",
         query: r"SELECT
@@ -54,8 +54,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEXES (RULES.md D34): the
-    // indexes of the tables the current user has a privilege on.
+    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEXES (RULES.md D34) shows
+    // the indexes of the tables the current user has a privilege on.
     SystemView {
         name: "INDEXES",
         query: r"SELECT
@@ -76,8 +76,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEX_OPTIONS (RULES.md D41): the
-    // options of those indexes.
+    // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEX_OPTIONS (RULES.md D41)
+    // shows the options of those indexes.
     SystemView {
         name: "INDEX_OPTIONS",
         query: r"SELECT
@@ -99,9 +99,9 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] ADJACENCY_INDEXES (RULES.md D141): the
-    // adjacency indexes of those tables, each with the options that lay
-    // out its key and bound its compacted adjacency.
+    // [EXTENSION] ADJACENCY_INDEXES (RULES.md D141) shows the adjacency
+    // indexes of those tables. Each has the options that lay out its key
+    // and bound its compacted adjacency.
     SystemView {
         name: "ADJACENCY_INDEXES",
         query: r"SELECT
@@ -117,9 +117,9 @@ pub(super) const VIEWS: &[SystemView] = &[
      FROM INDEXES AS I
          WHERE I.METHOD_NAME = 'adjacency'",
     },
-    // [EXTENSION] PARTITIONED_TABLES (RULES.md D153): the partitioned
-    // tables the current user has a privilege on, each its strategy, key
-    // and number of partitions.
+    // [EXTENSION] PARTITIONED_TABLES (RULES.md D153) shows the partitioned
+    // tables the current user has a privilege on, with the strategy, key
+    // and number of partitions of each.
     SystemView {
         name: "PARTITIONED_TABLES",
         query: r"SELECT
@@ -139,9 +139,9 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] PARTITIONS (RULES.md D153): the partitions the current
-    // user has a privilege on, each the table it is a partition of, its
-    // bound, its level and whether it is partitioned again.
+    // [EXTENSION] PARTITIONS (RULES.md D153) shows the partitions the
+    // current user has a privilege on. Each has the table it is a partition
+    // of, its bound, its level and whether it is partitioned again.
     SystemView {
         name: "PARTITIONS",
         query: r"SELECT
@@ -163,9 +163,9 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND TABLE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] PARTITION_INDEXES (RULES.md D158): of each index of a
-    // partitioned table the current user has a privilege on, the index it
-    // made on each partition.
+    // [EXTENSION] PARTITION_INDEXES (RULES.md D158) shows, for each index
+    // of a partitioned table the current user has a privilege on, the index
+    // it made on each partition.
     SystemView {
         name: "PARTITION_INDEXES",
         query: r"SELECT

@@ -1,22 +1,24 @@
-//! [ISO/IEC 9075:1992 §21.2] The Information Schema: its views, each defined
-//! as the standard defines it, over the Definition Schema
-//! (`system/definition.rs`), bound as owned by INFORMATION_SCHEMA wherever a
-//! statement names one; and its base table INFORMATION_SCHEMA_CATALOG_NAME
-//! [§21.2.2]. The text is the standard's but where it is not SQL, each
-//! correction noted. Its assertion [§21.2.3] holds of the table, which has one
-//! row; its domains [§21.2.27-§21.2.29] are not defined as domains: its
-//! columns are of their types (`system.rs`).
+//! [ISO/IEC 9075:1992 §21.2] The Information Schema. Its views are each
+//! defined as the standard defines it, over the Definition Schema
+//! (`system/definition.rs`). Each is bound as owned by INFORMATION_SCHEMA
+//! wherever a statement names one. Its base table is
+//! INFORMATION_SCHEMA_CATALOG_NAME [§21.2.2]. The text is the standard's
+//! except where it is not SQL, and each correction is noted. Its assertion
+//! [§21.2.3] holds of the table, which has one row. Its domains
+//! [§21.2.27-§21.2.29] are not defined as domains, and its columns are of
+//! their types instead (`system.rs`).
 //!
-//! Where a view of ISO/IEC 9075:1992 chooses what to show by CURRENT_USER,
-//! as a privilege's grantee or grantor or a schema's owner, each enabled
+//! A view of ISO/IEC 9075:1992 may choose what to show by CURRENT_USER, as
+//! a privilege's grantee or grantor or a schema's owner. There each enabled
 //! role chooses too, read from ENABLED_ROLES (`information/roles.rs`), as
-//! the views of ISO/IEC 9075-11:2006 draft Clause 5 read it: what a role a
-//! session has set brings it is shown as its privileges are current
-//! [ISO/IEC 9075-2:2023 §4.42.4]. So TABLE_PRIVILEGES, COLUMN_PRIVILEGES
-//! and USAGE_PRIVILEGES take their grantee or grantor test together in
-//! parentheses, as the draft does [§5.19, §5.60, §5.71], before AND tests
-//! the catalog, and the owner of a schema is tested by CURRENT_USER where
-//! COLUMNS wrote USER, which is the same [ISO/IEC 9075:1992 §6.2 SR3].
+//! the views of ISO/IEC 9075-11:2006 draft Clause 5 read it. That is
+//! because what a role a session has set brings it is shown as its
+//! privileges are current [ISO/IEC 9075-2:2023 §4.42.4]. So
+//! TABLE_PRIVILEGES, COLUMN_PRIVILEGES and USAGE_PRIVILEGES put their
+//! grantee or grantor test in parentheses, as the draft does [§5.19, §5.60,
+//! §5.71], before AND tests the catalog. The owner of a schema is tested by
+//! CURRENT_USER where COLUMNS wrote USER, which is the same [ISO/IEC
+//! 9075:1992 §6.2 SR3].
 
 mod composites;
 mod conformance;
@@ -43,8 +45,8 @@ use crate::error::Result;
 use crate::hash::xxhash::Xxh3Map;
 use crate::storage::Row;
 
-/// [ISO/IEC 9075:1992 §21.2.2] INFORMATION_SCHEMA_CATALOG_NAME: one row,
-/// the name of the catalog in which the Information Schema resides.
+/// [ISO/IEC 9075:1992 §21.2.2] INFORMATION_SCHEMA_CATALOG_NAME. Its one
+/// row is the name of the catalog in which the Information Schema resides.
 pub(super) struct CatalogName;
 
 impl SystemTable for CatalogName {
@@ -59,7 +61,7 @@ impl SystemTable for CatalogName {
     }
 }
 
-/// A view of the Information Schema: its name, and its `<query
+/// A view of the Information Schema, with its name and its `<query
 /// expression>`, which reads the Definition Schema.
 #[derive(Debug, Clone, Copy)]
 pub struct SystemView {
@@ -74,9 +76,9 @@ pub fn view(name: &QualifiedName) -> Option<&'static SystemView> {
     by_name().get(name).copied()
 }
 
-/// \[DESIGN\] The views by their names, each named once: every table a
+/// \[DESIGN\] The views by their names, each named once. Every table a
 /// statement names is looked for among them, so the lookup is one probe,
-/// not a walk of them all naming each.
+/// not a walk of them all.
 fn by_name() -> &'static Xxh3Map<QualifiedName, &'static SystemView> {
     static ALL: OnceLock<Xxh3Map<QualifiedName, &'static SystemView>> = OnceLock::new();
     ALL.get_or_init(|| {
@@ -89,15 +91,15 @@ fn by_name() -> &'static Xxh3Map<QualifiedName, &'static SystemView> {
     })
 }
 
-/// The views of the Information Schema: those of ISO/IEC 9075:1992
-/// (`objects.rs`, `constraints.rs`), then those of `information/`'s
-/// modules, arrays and row types, user-defined types, structured types,
-/// roles, triggers, SQL-server modules, usage (`usage.rs`), what this
-/// implementation supports (`conformance.rs`) and registered XML Schemas,
-/// then the short name views (`short_names.rs`), then those of property
-/// graphs (`graphs.rs`), node and edge tables (`native.rs`) and graph types
-/// (`graph_types.rs`), then the extensions
-/// (`extensions.rs`), then SQL/MM Spatial's, then Simple feature access's
+/// The views of the Information Schema, in order. First come those of
+/// ISO/IEC 9075:1992 (`objects.rs`, `constraints.rs`). Then come those of
+/// arrays and row types (`composites.rs`), user-defined types, structured
+/// types, roles, triggers, SQL-server modules, usage (`usage.rs`), what
+/// this implementation supports (`conformance.rs`) and registered XML
+/// Schemas. Then come the short name views (`short_names.rs`). Last come
+/// those of property graphs (`graphs.rs`), node and edge tables
+/// (`native.rs`), graph types (`graph_types.rs`), extensions
+/// (`extensions.rs`), SQL/MM Spatial and Simple feature access
 /// (`spatial/sfa.rs`).
 pub(crate) fn views() -> &'static [SystemView] {
     static ALL: OnceLock<Vec<SystemView>> = OnceLock::new();

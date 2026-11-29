@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-4:2006 draft §18.8] The short name views of the views of
-//! SQL-server modules (Feature P003): MODULE_COL_USAGE and MODULES_S.
+//! SQL-server modules (Feature P003), MODULE_COL_USAGE and MODULES_S.
 //!
 //! Two slips of the draft are corrected. MODULE_COL_USAGE has no `<from
-//! clause>` there; it reads MODULE_COLUMN_USAGE, the view whose columns
-//! it names. MODULES_S selects DEFAULT_SCHEMA, which MODULES calls
+//! clause>` there. Here it reads MODULE_COLUMN_USAGE, the view whose
+//! columns it names. MODULES_S selects DEFAULT_SCHEMA, which MODULES calls
 //! DEFAULT_SCHEMA_NAME [§18.4]. A Conformance Rule calls MODULE_COL_USAGE
 //! MOD_COL_USAGE.
 

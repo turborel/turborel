@@ -21,20 +21,20 @@
 //! the columns ISO/IEC 9075-11 names for a user-defined type's name.
 //!
 //! ROUTINES shows every column ISO/IEC 9075-11:2006 draft §5.49 gives it,
-//! CREATED and LAST_ALTERED, the timestamps of Feature T011, among them;
-//! PARAMETERS every column §5.35 gives it. ROUTINES joins
+//! CREATED and LAST_ALTERED, the timestamps of Feature T011, among them.
+//! PARAMETERS shows every column §5.35 gives it. ROUTINES joins
 //! the descriptor of a `<result cast>` from DATA_TYPE_DESCRIPTOR by
 //! RESULT_CAST_FROM_DTD_IDENTIFIER, as the draft does, so its columns are
 //! null, as no SQL routine has one [ISO/IEC 9075-2:2023 §11.60 SR9m i].
 //!
 //! ROUTINES and PARAMETERS show the columns ISO/IEC 9075-14:2006 draft
-//! §20.10 and §20.11 add: an XML type's modifiers and XML Schema after
-//! DTD_IDENTIFIER; those of a `<result cast>`'s type after its columns;
-//! then, read from the routine's or parameter's own row
-//! (`definition/routines.rs`), the descriptor of its associated string
-//! type, its XML option and its XML passing mechanism, last. Corrected:
-//! the draft's ROUTINES has XML_CHAR_TYPE twice, after XML_SCHEMA_ELEMENT
-//! too, which its ROUTINES_S does not [§20.15]; it is shown once.
+//! §20.10 and §20.11 add. An XML type's modifiers and XML Schema come after
+//! DTD_IDENTIFIER, and those of a `<result cast>`'s type after its columns.
+//! Last come the descriptor of the associated string type, the XML option
+//! and the XML passing mechanism, read from the routine's or parameter's
+//! own row (`definition/routines.rs`). One slip is corrected. The draft's
+//! ROUTINES has XML_CHAR_TYPE twice, after XML_SCHEMA_ELEMENT too, which
+//! its ROUTINES_S does not [§20.15]. It is shown once.
 
 use super::SystemView;
 

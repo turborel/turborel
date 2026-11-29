@@ -1,13 +1,15 @@
 //! The views of the Information Schema of triggers [ISO/IEC 9075-11:2006
-//! draft §5.64 to §5.69]: TRIGGERS, each trigger on a table the current
-//! user or an enabled role holds a privilege but SELECT on, its condition
-//! and statement shown to the owner of its schema alone;
-//! TRIGGERED_UPDATE_COLUMNS, each column of a trigger column list, of a
-//! column so held; and TRIGGER_TABLE_USAGE, TRIGGER_COLUMN_USAGE,
-//! TRIGGER_ROUTINE_USAGE and TRIGGER_SEQUENCE_USAGE, what the triggers of
-//! the schemas the current user or an enabled role owns name. Each reads
-//! its table of the Definition Schema (`definition/triggers.rs`), as the
-//! draft defines it.
+//! draft §5.64 to §5.69]. Each reads its table of the Definition Schema
+//! (`definition/triggers.rs`), as the draft defines it.
+//!
+//! * TRIGGERS shows each trigger on a table on which the current user,
+//!   PUBLIC or an enabled role holds a privilege other than SELECT. Its
+//!   condition and statement are shown to the owner of its schema alone.
+//! * TRIGGERED_UPDATE_COLUMNS shows each column of a trigger column list,
+//!   where such a privilege is held on the column.
+//! * TRIGGER_TABLE_USAGE, TRIGGER_COLUMN_USAGE, TRIGGER_ROUTINE_USAGE and
+//!   TRIGGER_SEQUENCE_USAGE show what the triggers name, of the schemas the
+//!   current user or an enabled role owns.
 
 use super::SystemView;
 

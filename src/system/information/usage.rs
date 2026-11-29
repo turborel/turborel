@@ -2,9 +2,9 @@
 //! §5.46 to §5.48, §5.74] The views of the Information Schema of what SQL
 //! routines, views, check constraints, generated columns and columns of a
 //! user-defined type depend on, of the collations' applicability, and of
-//! the data type descriptors a user may see: each the draft's text, over
-//! the Definition Schema's tables (`definition/usage.rs`,
-//! `definition/characters.rs`), each correction noted at its view.
+//! the data type descriptors a user may see. Each is the draft's text,
+//! over the Definition Schema's tables (`definition/usage.rs`,
+//! `definition/characters.rs`), and each correction is noted at its view.
 
 use super::SystemView;
 
@@ -70,10 +70,10 @@ pub(super) const VIEWS: &[SystemView] = &[
          = ( SELECT ISCN.CATALOG_NAME
               FROM INFORMATION_SCHEMA_CATALOG_NAME AS ISCN )",
     },
-    // [§5.20] COLUMN_UDT_USAGE; corrected: a column's data type descriptor
-    // joined by the column's name, as DATA_TYPE_DESCRIPTOR keys a column's
-    // here, and as COLUMNS joins it, where the draft joins it by an object
-    // type and DTD_IDENTIFIER.
+    // [§5.20] COLUMN_UDT_USAGE, corrected. A column's data type descriptor
+    // is joined by the column's name, as DATA_TYPE_DESCRIPTOR keys a
+    // column's here and as COLUMNS joins it. The draft joins it by an
+    // object type and DTD_IDENTIFIER.
     SystemView {
         name: "COLUMN_UDT_USAGE",
         query: r"SELECT DTD.USER_DEFINED_TYPE_CATALOG AS UDT_CATALOG,
@@ -98,13 +98,13 @@ pub(super) const VIEWS: &[SystemView] = &[
       AND
           DTD.DATA_TYPE = 'USER-DEFINED'",
     },
-    // [§5.24] DATA_TYPE_PRIVILEGES; its `<view column list>` written as
-    // the derived column list of its UNION. Corrected: a column of a
-    // domain, whose type is its domain's, has no DTD_IDENTIFIER of its own
-    // here (`information/objects.rs`), so it is passed over, as the draft
-    // passes over a procedure's; and a method specification parameter's
-    // descriptor is of the method's specific name [§6.29 Description 5],
-    // where the draft writes the parameter's type's name.
+    // [§5.24] DATA_TYPE_PRIVILEGES. Its `<view column list>` is written as
+    // the derived column list of its UNION. It is corrected in two ways. A
+    // column of a domain, whose type is its domain's, has no DTD_IDENTIFIER
+    // of its own here (`information/objects.rs`). So it is passed over, as
+    // the draft passes over a procedure's. A method specification
+    // parameter's descriptor is of the method's specific name [§6.29
+    // Description 5], where the draft writes the parameter's type's name.
     SystemView {
         name: "DATA_TYPE_PRIVILEGES",
         query: r"SELECT OBJECT_CATALOG, OBJECT_SCHEMA, OBJECT_NAME, OBJECT_TYPE, DTD_IDENTIFIER

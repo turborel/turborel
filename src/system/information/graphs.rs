@@ -1,19 +1,21 @@
 //! \[EXTENSION\] The views of the Information Schema of property graphs
-//! (RULES.md D140, §20 of the property graph implementation
-//! standard), each over its table of the Definition Schema
-//! (`definition/graphs.rs`): PROPERTY_GRAPHS, each graph the current user
-//! or an enabled role holds SELECT on, its definition shown to the owner
-//! of its schema alone, as VIEWS shows a view's [ISO/IEC 9075:1992
-//! §21.2.7]; PG_ELEMENT_TABLES, PG_LABELS, PG_PROPERTIES, PG_KEY_COLUMNS
-//! and PG_EDGE_ENDPOINTS, the parts of those graphs; and
-//! PROPERTY_GRAPH_PRIVILEGES, each SELECT on a graph granted to or by
-//! them, as TABLE_PRIVILEGES shows a table's [§21.2.10]; and
-//! GRAPH_STATISTICS, the statistics of those graphs (RULES.md D151,
-//! `definition/graph_statistics.rs`).
+//! (RULES.md D140, §20 of the property graph implementation standard).
+//! Each is over its table of the Definition Schema (`definition/graphs.rs`).
+//!
+//! * PROPERTY_GRAPHS shows each graph on which the current user, PUBLIC or
+//!   an enabled role holds a privilege. Its definition is shown to the
+//!   owner of its schema alone, as VIEWS shows a view's [ISO/IEC 9075:1992
+//!   §21.2.8].
+//! * PG_ELEMENT_TABLES, PG_LABELS, PG_PROPERTIES, PG_KEY_COLUMNS and
+//!   PG_EDGE_ENDPOINTS show the parts of those graphs.
+//! * PROPERTY_GRAPH_PRIVILEGES shows each privilege on a graph granted to
+//!   or by them, as TABLE_PRIVILEGES shows a table's [§21.2.10].
+//! * GRAPH_STATISTICS shows the statistics of those graphs (RULES.md D151,
+//!   `definition/graph_statistics.rs`).
 
 use super::SystemView;
 
-/// The views of property graphs, after those of modules.
+/// The views of property graphs, after the short name views.
 pub(super) const VIEWS: &[SystemView] = &[
     // PG_EDGE_ENDPOINTS.
     SystemView {

@@ -1,11 +1,11 @@
 //! \[EXTENSION\] The views of the Information Schema of Mode C of the
-//! property graph implementation standard (§4.3, RULES.md D144), each
-//! over its table of the Definition Schema
-//! (`definition/graph_types.rs`): GRAPH_TYPES, each graph type, its
-//! definition shown to the owner of its schema alone, as VIEWS shows a
-//! view's [ISO/IEC 9075:1992 §21.2.7]; and GQL_GRAPHS, each GQL graph the
-//! current user or an enabled role holds SELECT on, as PROPERTY_GRAPHS
-//! shows it, and its graph type.
+//! property graph implementation standard (§4.3, RULES.md D144). Each is
+//! over its table of the Definition Schema (`definition/graph_types.rs`).
+//! GRAPH_TYPES shows each graph type. Its definition is shown to the owner
+//! of its schema alone, as VIEWS shows a view's [ISO/IEC 9075:1992
+//! §21.2.8]. GQL_GRAPHS shows each GQL graph on which the current user,
+//! PUBLIC or an enabled role holds a privilege, as PROPERTY_GRAPHS shows
+//! it, with its graph type.
 
 use super::SystemView;
 
