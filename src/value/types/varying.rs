@@ -266,7 +266,9 @@ impl SqlType for Varying {
 
     /// As it is, trailing spaces and all.
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        Ok(chars(v).ok_or_else(|| mismatch(v, t))?.as_bytes().to_vec())
+        let mut out = Vec::new();
+        self.encode_record_into(v, t, &mut out)?;
+        Ok(out)
     }
 
     fn encode_record_into(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {

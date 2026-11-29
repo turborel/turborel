@@ -323,12 +323,9 @@ impl SqlType for Exact {
     }
 
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        let Value::Exact(d) = v else { return Err(mismatch(v, t)) };
-        let scale = shape(t).1;
-        if wide(t) {
-            return Ok(wide_units_at(d, scale)?.to_le_bytes().to_vec());
-        }
-        Ok(units_at(d, scale)?.to_le_bytes().to_vec())
+        let mut out = Vec::new();
+        self.encode_record_into(v, t, &mut out)?;
+        Ok(out)
     }
 
     fn encode_record_into(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {

@@ -350,11 +350,8 @@ impl SqlType for Chronon {
     }
 
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        let d = datetime(v).filter(|d| d.moment == self.moment).ok_or_else(|| mismatch(v, t))?;
-        let mut out = d.utc.to_le_bytes().to_vec();
-        if self.zoned {
-            out.extend_from_slice(&d.zone.to_le_bytes());
-        }
+        let mut out = Vec::new();
+        self.encode_record_into(v, t, &mut out)?;
         Ok(out)
     }
 
