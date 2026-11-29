@@ -2,7 +2,7 @@
 //! and the `<normalized predicate>` [§8.12]: what they are true of, in a
 //! WHERE clause, a select list and a simple CASE, and what they refuse.
 
-use crate::common::{broke, exec, expected, refused, rows, setup};
+use crate::common::{broke, exec, expected, fetched, refused, rows, setup};
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.6 SR2, GR4, GR8] SIMILAR is true if
 /// the whole value is an element of the pattern's language, NOT SIMILAR
@@ -16,7 +16,8 @@ fn similar_predicate_8_6() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME NOT SIMILAR TO 'A%' ORDER BY ID"), expected(&["2"]));
     let q = "SELECT ID, NAME SIMILAR TO '[A-C][[:UPPER:]]{2}', NAME SIMILAR TO 'B_B' ESCAPE CAST(NULL AS CHAR(1)) FROM T ORDER BY ID";
     assert_eq!(rows(&s, q), expected(&["1,TRUE,NULL", "2,TRUE,NULL", "3,NULL,NULL"]));
-    let q = "VALUES ('abc' SIMILAR TO 'b', 'abc' SIMILAR TO '%b%', 'a%' SIMILAR TO 'a!%' ESCAPE '!', 'ab' SIMILAR TO CAST(NULL AS VARCHAR(2)))";
+    let q =
+        "VALUES ('abc' SIMILAR TO 'b', 'abc' SIMILAR TO '%b%', 'a%' SIMILAR TO 'a!%' ESCAPE '!', 'ab' SIMILAR TO CAST(NULL AS VARCHAR(2)))";
     assert_eq!(rows(&s, q), expected(&["FALSE,TRUE,TRUE,NULL"]));
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE (NAME SIMILAR TO 'x') IS UNKNOWN"), expected(&["1"]));
     exec(&s, "CREATE TABLE PATTERNS (PAT VARCHAR(10), SIMILAR INTEGER)").unwrap();
@@ -36,9 +37,13 @@ fn similar_predicate_8_6() {
 fn similar_under_a_collation_8_6() {
     let db = setup();
     let s = db.session("APP");
+    assert_eq!(rows(&s, "VALUES ('ab  ' SIMILAR TO 'ab', 'ab' SIMILAR TO 'ab   ')"), expected(&["TRUE,TRUE"]));
     exec(&s, "CREATE COLLATION BYTES FOR SQL_TEXT FROM UCS_BASIC NO PAD").unwrap();
-    let q = "VALUES ('ab  ' SIMILAR TO 'ab', 'ab' SIMILAR TO 'ab   ', 'ab  ' COLLATE BYTES SIMILAR TO 'ab', 'ab' COLLATE BYTES SIMILAR TO 'ab')";
-    assert_eq!(rows(&s, q), expected(&["TRUE,TRUE,FALSE,TRUE"]));
+    exec(&s, "CREATE TABLE TIGHT (K INTEGER, S VARCHAR(8) COLLATE BYTES)").unwrap();
+    exec(&s, "INSERT INTO TIGHT VALUES (1, 'ab  '), (2, 'ab')").unwrap();
+    let q = "SELECT K FROM TIGHT WHERE S SIMILAR TO 'ab'";
+    assert_eq!(fetched(&s, q).map_err(|e| e.to_string()), Ok(1));
+    assert_eq!(rows(&s, q), expected(&["2"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME SIMILAR TO 'ANN' OR NAME SIMILAR TO 'BOB {2}' ORDER BY ID"), expected(&["1", "2"]));
     let q = "SELECT C SIMILAR TO 'ab', C SIMILAR TO 'ab {4}', C SIMILAR TO 'b%' FROM (VALUES (CAST('ab  ' AS CLOB))) AS V (C)";
     assert_eq!(rows(&s, q), expected(&["TRUE,TRUE,FALSE"]));
@@ -100,8 +105,9 @@ fn normalized_predicate_8_12() {
 fn case_when_similar_and_normalized_6_12() {
     let db = setup();
     let s = db.session("APP");
-    let q = "SELECT ID, CASE NAME WHEN SIMILAR TO 'A%' THEN 'a' WHEN NOT SIMILAR TO '%B%', IS NULL THEN 'none' ELSE 'b' END FROM T ORDER BY ID";
-    assert_eq!(rows(&s, q), expected(&["1,a", "2,b", "3,none"]));
+    let q =
+        "SELECT ID, CASE NAME WHEN SIMILAR TO 'A%' THEN 'a' WHEN NOT SIMILAR TO '%B%', IS NULL THEN 'none' ELSE 'b' END FROM T ORDER BY ID";
+    assert_eq!(rows(&s, q), expected(&["1,a   ", "2,b   ", "3,none"]));
     let q = "SELECT CASE W WHEN IS NFC NORMALIZED THEN 'nfc' WHEN IS NOT NFKD NORMALIZED THEN 'no' WHEN IS NORMALIZED THEN 'never' \
              ELSE 'nfd' END FROM (VALUES ('é'), ('e\u{301}'), ('\u{FB01}')) AS V (W) ORDER BY 1";
     assert_eq!(rows(&s, q), expected(&["nfc", "nfc", "nfd"]));

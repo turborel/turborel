@@ -1,14 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §8.6] A `<similar pattern>` read as the Format's
 //! `<regular expression>`, one method a production, under the Syntax
 //! Rules on its characters [SR3, SR5 to SR8] and the General Rules on its
-//! escape [GR3b, GR3c]. What breaks them is no regular expression [GR2],
+//! escape [GR3b, GR3c]. What breaks them is no regular expression \[GR2\],
 //! but the zero-length pattern, whose language is the zero-length string
-//! [GR7u].
+//! \[GR7u\].
 //!
 //! The Format is read as it is written, so `a|`, `()`, `a**`, `{0}` and a
 //! bracket of no enumeration are none. A character is a character
 //! specifier unless SR5 names it, and SR5 does not name `}`, `.`, `$` or
-//! `:`, which are themselves. A range [GR5a] is of the characters whose
+//! `:`, which are themselves. A range \[GR5a\] is of the characters whose
 //! code points lie between its ends, the order of the one collation family
 //! SIMILAR is taken under (RULES.md D1446).
 
@@ -31,7 +31,7 @@ const LOWER: (u32, u32) = (0x61, 0x7A);
 const DIGIT: (u32, u32) = (0x30, 0x39);
 /// [§5.1] `<space>`.
 const SPACE: (u32, u32) = (0x20, 0x20);
-/// [SR3] The `<regular character set identifier>`s.
+/// \[SR3\] The `<regular character set identifier>`s.
 const ALPHA: &str = "ALPHA";
 const UPPER_NAME: &str = "UPPER";
 const LOWER_NAME: &str = "LOWER";
@@ -55,7 +55,7 @@ const WHITESPACE: [(u32, u32); 10] = [
     (0x3000, 0x3000),
 ];
 
-/// The error of a pattern no `<regular expression>`, `why` [GR2].
+/// The error of a pattern no `<regular expression>`, `why` \[GR2\].
 fn invalid(why: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §8.6 GR2] the pattern of SIMILAR is not a regular expression: {why}"))
         .with_state(SqlState::INVALID_REGULAR_EXPRESSION)
@@ -66,7 +66,7 @@ fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the pattern of SIMILAR is beyond turborel's limits: {why}"))
 }
 
-/// The characters of every string of length 1 [GR7i].
+/// The characters of every string of length 1 \[GR7i\].
 fn any() -> CharSet {
     CharSet::default().complement()
 }
@@ -186,9 +186,9 @@ impl Reader {
     }
 
     /// The rest of a `<repeat factor>`, after its `{`: `<low value>`
-    /// \[`<upper limit>`\] `}`, of digits alone [SR7], the low value
-    /// positive and the high value no less [SR8]. An upper limit of no
-    /// high value is of the value's length [GR6c], which no value is
+    /// \[`<upper limit>`\] `}`, of digits alone \[SR7\], the low value
+    /// positive and the high value no less \[SR8\]. An upper limit of no
+    /// high value is of the value's length \[GR6c\], which no value is
     /// longer than, so it is no most.
     fn repeat_factor(&mut self) -> Result<(u32, Option<u32>)> {
         let low = self.value()?.ok_or_else(|| self.invalid("a '{' is followed by a <low value>"))?;
@@ -249,7 +249,7 @@ impl Reader {
     ///
     /// The escape before a character it does not escape: SQLSTATE 2200C
     /// if the escape is one SR5 names, which is then written alone
-    /// [GR3b], else 2201B [GR2].
+    /// \[GR3b\], else 2201B \[GR2\].
     fn character_specifier(&mut self) -> Result<Option<char>> {
         let Some(c) = self.peek() else { return Ok(None) };
         if Some(c) != self.escape {
@@ -279,8 +279,8 @@ impl Reader {
     }
 
     /// The rest of a `<regular character set>`, after its `[`: of the
-    /// enumerations [GR7j], of every character but those after a `^`
-    /// [GR7k], or of those before a `^` but those after it [GR7l].
+    /// enumerations \[GR7j\], of every character but those after a `^`
+    /// \[GR7k\], or of those before a `^` but those after it \[GR7l\].
     fn regular_character_set(&mut self) -> Result<CharSet> {
         if self.accept('^') {
             let excluded = self.enumerations()?;
@@ -315,7 +315,7 @@ impl Reader {
     /// `<character enumeration>` ::= `<character specifier>` \[`-`
     /// `<character specifier>`\] | `[:` `<regular character set
     /// identifier>` `:]`. A range is of the code points from its first to
-    /// its last, none if the first is the greater [GR5a].
+    /// its last, none if the first is the greater \[GR5a\].
     fn character_enumeration(&mut self) -> Result<CharSet> {
         if self.at_special('[') && self.chars.get(self.at.saturating_add(1)) == Some(&':') {
             self.at = self.at.saturating_add(COLON_BRACKET);
@@ -335,7 +335,7 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 2200B if the escape is `:` [GR3c]; 2201B if the identifier
+    /// SQLSTATE 2200B if the escape is `:` \[GR3c\]; 2201B if the identifier
     /// is none of SR3's or is not closed.
     fn identified(&mut self) -> Result<CharSet> {
         if self.escape == Some(':') {

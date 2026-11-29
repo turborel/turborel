@@ -34,7 +34,7 @@ pub struct SimilarTo {
 
 impl SimilarTo {
     /// The predicate under a collation that pads with spaces if `pad`
-    /// [GR8].
+    /// \[GR8\].
     pub fn new(pad: bool) -> SimilarTo {
         SimilarTo { pad, last: Mutex::new(None) }
     }
@@ -75,7 +75,7 @@ impl ScalarFunction for SimilarTo {
     }
     /// \[GR2, GR3\] The pattern judged first, with its escape, whatever
     /// the value; \[GR4\] Unknown if an operand is null; else whether
-    /// the value is similar [GR8], a character large object read a chunk
+    /// the value is similar \[GR8\], a character large object read a chunk
     /// at a time.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let (value, pattern, escape) = match args {

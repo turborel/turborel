@@ -416,7 +416,7 @@ SELECT ID,
 
 ```
            ID | KIND      | FORM
---------------+-----------+------
+--------------+-----------+-------
             1 | pioneer   | NFC
             2 | pioneer   | NFC
             3 | not -a    | NFC

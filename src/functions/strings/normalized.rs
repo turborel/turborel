@@ -40,7 +40,7 @@ impl IsNormalized {
         IsNormalized { form }
     }
 
-    /// Whether `s` is in the form [GR1b]. A string of ASCII alone is in
+    /// Whether `s` is in the form \[GR1b\]. A string of ASCII alone is in
     /// every form, as no character of ASCII has a decomposition or
     /// composes with another, so it needs no table.
     fn holds(&self, s: &str) -> Result<bool> {

@@ -36,7 +36,7 @@ impl Parser {
 
     /// The rest of a `<normalized predicate part 2>` after IS \[NOT\], if
     /// it is one: \[`<normal form>`\] NORMALIZED, taken, and the form, NFC
-    /// if none is written [SR2b].
+    /// if none is written \[SR2b\].
     pub(super) fn normalized(&mut self) -> Result<Option<Form>> {
         if !self.at_normalized(0) {
             return Ok(None);
@@ -54,7 +54,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §8.6] The rest of a `<similar predicate>`,
     /// after \[NOT\] SIMILAR: TO `<similar pattern>` \[ESCAPE `<escape
-    /// character>`\], and the value matched, of one value [SR1].
+    /// character>`\], and the value matched, of one value \[SR1\].
     pub(super) fn similar(&mut self, mut values: RowValue, not: bool) -> Result<Predicate> {
         let (Some(value), None) = (values.pop(), values.pop()) else {
             return Err(self.rule("[ISO/IEC 9075-2:2023 §8.6 SR1] the value SIMILAR matches is one value, not a row"));

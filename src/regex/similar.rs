@@ -5,7 +5,7 @@
 //! D1446): no other matcher, and the same bounds on time and size.
 //!
 //! The predicate is true if an element of the pattern's language L(R)
-//! equals the value under the predicate's collation [GR8], so the tree is
+//! equals the value under the predicate's collation \[GR8\], so the tree is
 //! anchored at both ends of the value. A collation of PAD SPACE makes a
 //! value equal to one with spaces added at its end, so under it the tree
 //! ends with any number of spaces, and the value is matched with spaces
@@ -76,7 +76,7 @@ impl Similar {
         Ok(Similar { regex, spaces })
     }
 
-    /// Whether `text` is similar to the pattern [GR8].
+    /// Whether `text` is similar to the pattern \[GR8\].
     ///
     /// # Errors
     ///
@@ -89,7 +89,7 @@ impl Similar {
     }
 
     /// Whether `text`, a character large object's read a chunk at a time
-    /// among them, is similar to the pattern [GR8].
+    /// among them, is similar to the pattern \[GR8\].
     ///
     /// # Errors
     ///
@@ -120,7 +120,7 @@ fn takes_space(inst: &Inst) -> bool {
     }
 }
 
-/// [GR3a] The `<escape character>` `escape`, of one character.
+/// \[GR3a\] The `<escape character>` `escape`, of one character.
 ///
 /// # Errors
 ///

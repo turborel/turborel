@@ -17,8 +17,8 @@ use crate::xquery::library::Form;
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §8.6] "CM SIMILAR TO SP ESCAPE EC": its
-    /// operands character strings [SR1], each `?` CHARACTER VARYING
-    /// [§20.7 GR5a xxv], under the collation of the three [SR4]. The
+    /// operands character strings \[SR1\], each `?` CHARACTER VARYING
+    /// [§20.7 GR5a xxv], under the collation of the three \[SR4\]. The
     /// collations it may be under (IA061) are those that compare each
     /// character as itself, UCS_BASIC and SQL_TEXT of either pad
     /// characteristic, as a range of a pattern is of code points.
@@ -60,7 +60,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §8.12] "CVE IS NF NORMALIZED" of one value
-    /// that is a character string [SR1], its `?` CHARACTER VARYING. Its
+    /// that is a character string \[SR1\], its `?` CHARACTER VARYING. Its
     /// character set is SQL_TEXT, the one there is, whose characters are
     /// the UCS's and whose form of use is UTF-8, which SR1 takes as UTF8.
     ///
