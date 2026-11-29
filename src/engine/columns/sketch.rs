@@ -36,6 +36,9 @@ use crate::value::{DataType, Value};
 pub const NULL_CODE: u8 = u8::MAX;
 /// \[DESIGN\] The most codes of values, every byte but the null's.
 const MOST_CODES: usize = 255;
+/// The codes a byte holds, the null's among them. A row's verdict is
+/// kept for each.
+const CODES: usize = 256;
 /// \[DESIGN\] The most values the edges are drawn from, taken evenly
 /// apart, as imprints draw theirs (`imprints.rs`).
 const SAMPLE: usize = 4096;
@@ -351,12 +354,12 @@ pub enum Verdict {
 
 /// \[DESIGN\] What each code says of a row, of a condition.
 #[derive(Debug, Clone, Copy)]
-pub struct Verdicts([Verdict; 256]);
+pub struct Verdicts([Verdict; CODES]);
 
 impl Verdicts {
     /// Every code a boundary.
     pub fn checked() -> Verdicts {
-        Verdicts([Verdict::Check; 256])
+        Verdicts([Verdict::Check; CODES])
     }
 
     /// Code `code` says `verdict`.

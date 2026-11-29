@@ -63,6 +63,8 @@ const OF_GROUP: u8 = 0;
 const LONGEST: usize = 8;
 /// The code of a byte written as itself, the next.
 const ESCAPE: u8 = 255;
+/// The values a byte takes, one list of codes for each first byte.
+const BYTE_VALUES: usize = 256;
 /// \[DESIGN\] The bytes of texts a table is chosen by. It is 16 KiB, the
 /// sample FSST takes of each 4 MB of strings (section 4.4 of the paper), which a
 /// column of a group of 65,536 texts of some 80 bytes is about.
@@ -86,7 +88,7 @@ pub(super) struct Table {
 impl Table {
     /// The table of `symbols`.
     fn of(symbols: Vec<Vec<u8>>) -> Table {
-        let mut by_first: Vec<Vec<u8>> = vec![Vec::new(); 256];
+        let mut by_first: Vec<Vec<u8>> = vec![Vec::new(); BYTE_VALUES];
         for (code, s) in symbols.iter().enumerate() {
             let place = s.first().and_then(|&first| by_first.get_mut(usize::from(first)));
             if let (Some(codes), Ok(code)) = (place, u8::try_from(code)) {
