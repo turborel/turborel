@@ -145,6 +145,15 @@ impl FileSystem for MeasuredFileSystem {
         let started = Instant::now();
         self.stats.record(self.inner.sync_dir(path), |s, ()| s.synced(started))
     }
+    fn discard(&self, path: &Path) {
+        self.inner.discard(path);
+    }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.stats.record(self.inner.rename(from, to), |_, ()| ())
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.stats.record(self.inner.remove_tree(path), |_, ()| ())
+    }
 }
 
 impl IoStats {
@@ -192,5 +201,76 @@ impl DiskFile for MeasuredFile {
             Durability::None => {}
             Durability::Data | Durability::Full => s.synced(started),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::error::{Code, SqlError};
+    use crate::sync::lock_builtin;
+
+    /// A file system that answers a rename, a removal of a tree and a
+    /// discard itself, noting each in `asked`, and refuses the rest.
+    struct Own {
+        asked: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    fn refused() -> SqlError {
+        SqlError::new(Code::Io, "[DESIGN] not used")
+    }
+
+    impl FileSystem for Own {
+        fn open(&self, _: &Path, _: OpenMode) -> Result<Box<dyn DiskFile>> {
+            Err(refused())
+        }
+        fn remove(&self, _: &Path) -> Result<()> {
+            Err(refused())
+        }
+        fn exists(&self, _: &Path) -> Result<bool> {
+            Err(refused())
+        }
+        fn create_dir_all(&self, _: &Path) -> Result<()> {
+            Err(refused())
+        }
+        fn read_dir(&self, _: &Path) -> Result<Vec<PathBuf>> {
+            Err(refused())
+        }
+        fn sync_dir(&self, _: &Path) -> Result<()> {
+            Err(refused())
+        }
+        fn lock(&self, _: &Path) -> Result<FileLock> {
+            Err(refused())
+        }
+        fn rename(&self, _: &Path, _: &Path) -> Result<()> {
+            lock_builtin(&self.asked).push("rename");
+            Ok(())
+        }
+        fn remove_tree(&self, _: &Path) -> Result<()> {
+            lock_builtin(&self.asked).push("remove_tree");
+            Ok(())
+        }
+        fn discard(&self, _: &Path) {
+            lock_builtin(&self.asked).push("discard");
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D30, `MeasuredFileSystem`. A rename, a
+    /// removal of a tree and a discard go to the file system it wraps, not
+    /// to the operating system's. A regression test, because the trait's
+    /// defaults it took went to `std::fs`, and failed on paths only the
+    /// wrapped one holds.
+    #[test]
+    fn renames_and_removals_go_to_the_file_system_wrapped() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let measured = MeasuredFileSystem::new(Box::new(Own { asked: Arc::clone(&asked) }));
+        let missing = Path::new("/no/such/directory/of/the/process");
+        measured.rename(missing, Path::new("/no/such/other")).unwrap();
+        measured.remove_tree(missing).unwrap();
+        measured.discard(missing);
+        assert_eq!(*lock_builtin(&asked), ["rename", "remove_tree", "discard"]);
+        assert_eq!(measured.stats().snapshot().failures, 0);
     }
 }
