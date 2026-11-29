@@ -313,6 +313,12 @@ impl Ints {
                 .collect()
         })
     }
+
+    /// Its values, owned.
+    fn into_values(self) -> Vec<Value> {
+        self.values();
+        self.made.into_inner().unwrap_or_default()
+    }
 }
 
 /// \[DESIGN\] Approximate numbers [X3.135-1986 §4.2.2]. It is a column of
@@ -376,37 +382,14 @@ impl Column {
     pub fn values_mut(&mut self) -> &mut Vec<Value> {
         match self {
             Column::Values(values) => values,
-            Column::Ints(ints) => {
-                let made = std::mem::take(ints).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Floats(floats) => {
-                let made = std::mem::take(floats).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Texts(texts) => {
-                let made = std::mem::take(texts).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Datetimes(datetimes) => {
-                let made = std::mem::take(datetimes).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Bools(bools) => {
-                let made = std::mem::take(bools).into_values();
-                *self = Column::Values(made);
-                self.values_mut()
-            }
-            Column::Nulls(nulls) => {
-                *self = Column::Values(vec![Value::Null; nulls.rows]);
-                self.values_mut()
-            }
-            Column::Late(late) => {
-                *self = Column::Values(late.values().to_vec());
+            Column::Ints(_)
+            | Column::Floats(_)
+            | Column::Texts(_)
+            | Column::Datetimes(_)
+            | Column::Bools(_)
+            | Column::Nulls(_)
+            | Column::Late(_) => {
+                *self = Column::Values(std::mem::take(self).into_values());
                 self.values_mut()
             }
         }
@@ -430,14 +413,6 @@ impl Column {
 impl Default for Ints {
     fn default() -> Ints {
         Ints::new(Vec::new(), 0, None)
-    }
-}
-
-impl Ints {
-    /// Its values, owned.
-    fn into_values(self) -> Vec<Value> {
-        self.values();
-        self.made.into_inner().unwrap_or_default()
     }
 }
 

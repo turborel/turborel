@@ -46,6 +46,9 @@ impl Vetted {
     /// The bit of the told conjunct at place `at` of the condition. A place
     /// at or past `VETTED_PLACES` has none.
     pub fn bit(at: usize) -> u64 {
+        if at >= VETTED_PLACES {
+            return 0;
+        }
         u32::try_from(at).ok().and_then(|at| 1_u64.checked_shl(at)).unwrap_or(0)
     }
 }
