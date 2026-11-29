@@ -82,7 +82,7 @@ mod spatial;
 mod structured;
 mod triggers;
 use crate::value::types::tags::{data_type, put_type};
-use columns::{collation_name, column, put_collation_name, put_column};
+use columns::{column, put_column};
 pub(crate) use columns::{default, put_default};
 pub(crate) use graph_types::{gql_graph, graph_type, put_gql_graph, put_graph_type};
 pub(crate) use graphs::{graph, put_graph};
@@ -128,6 +128,24 @@ pub(crate) fn put_name(out: &mut Vec<u8>, name: &QualifiedName) {
 
 pub(crate) fn qualified(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
+}
+
+/// A string, as `put_str` writes it.
+fn text(r: &mut Reader<'_>) -> Result<String> {
+    r.str()
+}
+
+/// A name that may be none, 0 or 1 then the name.
+fn put_some_name(out: &mut Vec<u8>, name: Option<&QualifiedName>) {
+    put_flag(out, name.is_some());
+    if let Some(name) = name {
+        put_name(out, name);
+    }
+}
+
+/// The name `put_some_name` wrote, if one.
+fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
+    if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
 }
 
 fn put_positions<'a>(out: &mut Vec<u8>, positions: impl ExactSizeIterator<Item = &'a usize>) {
@@ -325,11 +343,11 @@ pub(crate) fn constraint(r: &mut Reader<'_>) -> Result<ConstraintDesc> {
 /// and default, its constraints, its USAGE grants and its collation.
 pub(crate) fn put_domain(out: &mut Vec<u8>, domain: &DomainDesc) {
     put_name(out, &domain.name);
-    put_type(out, &domain.data_type.clone());
+    put_type(out, &domain.data_type);
     put_default(out, domain.default.as_ref());
     put_all(out, domain.constraints.iter(), put_constraint);
     put_usage(out, &domain.usage);
-    put_collation_name(out, domain.collation.as_ref());
+    put_some_name(out, domain.collation.as_ref());
 }
 
 /// The domain `put_domain` wrote.
@@ -337,7 +355,7 @@ pub(crate) fn domain(r: &mut Reader<'_>) -> Result<DomainDesc> {
     let (name, data_type, default) = (qualified(r)?, data_type(r)?, default(r)?);
     let constraints = get_all(r, constraint)?;
     let usage = usage(r)?;
-    Ok(DomainDesc { name, data_type, default, constraints, usage, collation: collation_name(r)? })
+    Ok(DomainDesc { name, data_type, default, constraints, usage, collation: some_name(r)? })
 }
 
 /// Each USAGE grant, its grantor, grantee (0 for PUBLIC, or 1 then the

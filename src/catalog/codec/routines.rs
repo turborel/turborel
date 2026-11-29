@@ -36,10 +36,12 @@
 //! ```
 
 use super::super::{
-    DataAccess, DistanceDesc, GenericParameter, GenericTable, ModuleDesc, ParameterMode, PtfDesc, QualifiedName, RoutineKind, SqlParameter,
+    DataAccess, DistanceDesc, GenericParameter, GenericTable, ModuleDesc, ParameterMode, PtfDesc, RoutineKind, SqlParameter,
     SqlRoutineDesc, Stamps, TableSemantics,
 };
-use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_usage, qualified, usage};
+use super::{
+    flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_some_name, put_usage, qualified, some_name, text, usage,
+};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::datetime::Now;
@@ -179,19 +181,6 @@ fn ptf(r: &mut Reader<'_>) -> Result<PtfDesc> {
     Ok(PtfDesc { columns, only_pass_through, private, describe, start, fulfill, finish })
 }
 
-/// A name that may be none.
-fn put_some_name(out: &mut Vec<u8>, name: Option<&QualifiedName>) {
-    put_flag(out, name.is_some());
-    if let Some(name) = name {
-        put_name(out, name);
-    }
-}
-
-/// The name `put_some_name` wrote, if one.
-fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
-    if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
-}
-
 /// The routine descriptor `put_routine` wrote.
 ///
 /// # Errors
@@ -273,7 +262,7 @@ pub(crate) fn put_module(out: &mut Vec<u8>, module: &ModuleDesc) {
 /// SQLCODE -916 if the bytes are not a module descriptor.
 pub(crate) fn module(r: &mut Reader<'_>) -> Result<ModuleDesc> {
     let (name, schema) = (qualified(r)?, r.str()?);
-    let path = get_all(r, schema_name)?;
+    let path = get_all(r, text)?;
     let path_text = if flag(r)? { Some(r.str()?) } else { None };
     let (temporaries, text, execute, created) = (get_all(r, qualified)?, r.str()?, usage(r)?, r.u64()?);
     Ok(ModuleDesc { name, schema, path, path_text, temporaries, text, execute, created, stamps: stamps(r)? })
@@ -356,13 +345,4 @@ pub(super) fn parameter(r: &mut Reader<'_>) -> Result<SqlParameter> {
     };
     let default = super::triggers::optional(r)?;
     Ok(SqlParameter { name, data_type, mode, generic, default })
-}
-
-/// A schema's name of a module's path.
-///
-/// # Errors
-///
-/// SQLCODE -910 if the bytes are not one.
-fn schema_name(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
 }

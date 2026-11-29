@@ -2,8 +2,10 @@
 //! them out. A column is written as its name, type, nullability, default,
 //! domain, collation, and how its values are generated.
 
-use super::super::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, GraphColumn, Identity, QualifiedName};
-use super::{data_type, flag, horizon, put_flag, put_horizon, put_name, put_sequence, put_type, qualified, sequence};
+use super::super::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, GraphColumn, Identity};
+use super::{
+    data_type, flag, horizon, put_flag, put_horizon, put_name, put_sequence, put_some_name, put_type, qualified, sequence, some_name,
+};
 use crate::ast::UserFunction;
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -13,7 +15,7 @@ use crate::value::datetime::Moment;
 /// `column` in bytes, as the module doc of `catalog/codec.rs` lays it out.
 pub(super) fn put_column(out: &mut Vec<u8>, column: &ColumnDesc) {
     out.put_str(&column.name);
-    put_type(out, &column.data_type.clone());
+    put_type(out, &column.data_type);
     put_flag(out, column.not_null);
     put_default(out, column.default.as_ref());
     // Its domain, 1 then its name and default, or 0 for none.
@@ -25,7 +27,7 @@ pub(super) fn put_column(out: &mut Vec<u8>, column: &ColumnDesc) {
             put_default(out, default.as_ref());
         }
     }
-    put_collation_name(out, column.collation.as_ref());
+    put_some_name(out, column.collation.as_ref());
     put_generated(out, column.generated.as_ref());
 }
 
@@ -115,19 +117,6 @@ fn generated(r: &mut Reader<'_>) -> Result<Option<Generated>> {
     })
 }
 
-/// A declared type collation, 0 for none or 1 then its name.
-pub(super) fn put_collation_name(out: &mut Vec<u8>, name: Option<&QualifiedName>) {
-    put_flag(out, name.is_some());
-    if let Some(name) = name {
-        put_name(out, name);
-    }
-}
-
-/// The name `put_collation_name` wrote.
-pub(super) fn collation_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
-    if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
-}
-
 /// A default in bytes, as the module doc of `catalog/codec.rs` lays it
 /// out. It is 0 for none, 1 and a value, 2 and a user value function, or 3,
 /// a datetime value function and its precision.
@@ -193,6 +182,6 @@ pub(super) fn column(r: &mut Reader<'_>) -> Result<ColumnDesc> {
     let (name, data_type, not_null) = (r.str()?, data_type(r)?, flag(r)?);
     let own = default(r)?;
     let domain = if flag(r)? { Some(ColumnDomain { name: qualified(r)?, default: default(r)? }) } else { None };
-    let collation = collation_name(r)?;
+    let collation = some_name(r)?;
     Ok(ColumnDesc { name, data_type, not_null, default: own, domain, collation, generated: generated(r)? })
 }

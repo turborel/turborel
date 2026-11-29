@@ -31,7 +31,7 @@ use super::super::{
     StructuredDesc, TransformGroupDesc, TypedDesc,
 };
 use super::routines::{parameter, put_parameter};
-use super::{flag, get_all, put_all, put_flag, put_name, put_usage, qualified, usage};
+use super::{flag, get_all, put_all, put_flag, put_name, put_some_name, put_usage, qualified, some_name, text, usage};
 use crate::ast::{MethodKind, OrderingForm, RefGeneration};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -47,19 +47,6 @@ const NONE: u8 = 0;
 const SOME: u8 = 1;
 /// The tag of a third kind.
 const THIRD: u8 = 2;
-
-/// A name that may be none.
-fn put_some_name(out: &mut Vec<u8>, name: Option<&QualifiedName>) {
-    put_flag(out, name.is_some());
-    if let Some(name) = name {
-        put_name(out, name);
-    }
-}
-
-/// The name `put_some_name` wrote, if one.
-fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
-    if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
-}
 
 /// A routine a type's definition makes, its name, specific name, EXECUTE
 /// grants and timestamps.
@@ -159,7 +146,7 @@ pub(crate) fn structured_type(r: &mut Reader<'_>) -> Result<StructuredDesc> {
     let reference = match r.u8()? {
         NONE => RefRepresentation::System,
         SOME => RefRepresentation::User(data_type(r)?),
-        THIRD => RefRepresentation::Derived(get_all(r, string)?),
+        THIRD => RefRepresentation::Derived(get_all(r, text)?),
         _ => return Err(r.corrupt("not a reference representation")),
     };
     let ref_casts = if flag(r)? { Some((r.str()?, r.str()?)) } else { None };
@@ -358,9 +345,4 @@ pub(crate) fn transforms(r: &mut Reader<'_>) -> Result<(QualifiedName, Vec<Trans
     let udt = qualified(r)?;
     let groups = get_all(r, |r| Ok(TransformGroupDesc { name: r.str()?, to_sql: some_name(r)?, from_sql: some_name(r)? }))?;
     Ok((udt, groups))
-}
-
-/// A string, read.
-fn string(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
 }

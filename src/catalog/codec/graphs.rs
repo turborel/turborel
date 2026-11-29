@@ -17,7 +17,7 @@
 //! ```
 
 use super::super::{Connection, ElementKind, ElementTableDesc, EndpointDesc, Endpoints, GraphDesc, GraphMode, LabelDesc, PropertyDesc};
-use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_usage, qualified, usage};
+use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_usage, qualified, text, usage};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::types::tags::{data_type, put_type};
@@ -108,11 +108,6 @@ fn put_endpoint(out: &mut Vec<u8>, e: &EndpointDesc) {
 /// What `put_endpoint` wrote.
 fn endpoint(r: &mut Reader<'_>) -> Result<EndpointDesc> {
     Ok(EndpointDesc { vertex: r.str()?, columns: get_all(r, text)?, references: get_all(r, text)? })
-}
-
-/// A string.
-fn text(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
 }
 
 /// \[EXTENSION\] A CONNECTION constraint in bytes (RULES.md D143). It is

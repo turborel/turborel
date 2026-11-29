@@ -14,7 +14,7 @@
 //! ```
 
 use super::super::{ActionTime, TransitionNames, TriggerDesc, TriggerEvent, TriggerLevel};
-use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, qualified};
+use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, qualified, text};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 
@@ -124,11 +124,6 @@ pub(super) fn put_optional(out: &mut Vec<u8>, name: Option<&str>) {
     if let Some(name) = name {
         out.put_str(name);
     }
-}
-
-/// A string, as `put_str` writes it.
-fn text(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
 }
 
 /// The name `put_optional` wrote, if any.
