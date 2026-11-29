@@ -87,7 +87,8 @@ impl State {
             page_size: u32::try_from(size(PAGE_BYTES, "STORAGE.PAGE_BYTES")?)
                 .map_err(|_| api("[DESIGN] STORAGE.PAGE_BYTES is out of range"))?,
             segment_size: size(LOG_SEGMENT_BYTES, "LOG.SEGMENT_BYTES")?,
-            pool_bytes: usize::try_from(size(POOL_BYTES, "STORAGE.POOL_BYTES")?).unwrap_or(usize::MAX),
+            pool_bytes: usize::try_from(size(POOL_BYTES, "STORAGE.POOL_BYTES")?)
+                .map_err(|_| api("[DESIGN] STORAGE.POOL_BYTES is out of range"))?,
             durability: settings::log_durability(values),
         })
     }
