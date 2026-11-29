@@ -64,7 +64,7 @@ fn not_text() -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is not a character string; a large object's read
+/// SQLCODE -910 if it is not a character string; a large object's read
 /// errors.
 pub(crate) fn chars_of(value: &Value) -> Result<Option<DocChars<'_>>> {
     if value.is_null() {
@@ -84,7 +84,7 @@ pub(crate) fn chars_of(value: &Value) -> Result<Option<DocChars<'_>>> {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if the key is not of one value.
+/// SQLCODE -910 if the key is not of one value.
 pub(super) fn single(key: &Key) -> Result<&Value> {
     match key.0.as_slice() {
         [value] => Ok(value),
@@ -208,7 +208,7 @@ pub(super) fn hash_key(hash: &DocHash) -> Key {
 ///
 /// # Errors
 ///
-/// As `hash_of`; SQLCODE -900 if the key is not of one value.
+/// As `hash_of`; SQLCODE -910 if the key is not of one value.
 pub(super) fn hash_in(key: &Key, reading: &Reading) -> Result<Option<DocHash>> {
     let value = single(key)?;
     if let Value::Binary(hash) = value {

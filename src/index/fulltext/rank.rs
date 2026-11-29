@@ -193,7 +193,7 @@ impl FullTextIndex {
     ///
     /// # Errors
     ///
-    /// The tree's; SQLCODE -916 if the totals are malformed; -1 if the
+    /// The tree's; SQLCODE -916 if the totals are malformed; -918 if the
     /// memory budget is spent.
     pub fn snapshot(self: &Arc<Self>) -> Result<Arc<dyn Statistics>> {
         let totals = self.totals()?;
@@ -211,7 +211,8 @@ impl FullTextIndex {
     ///
     /// # Errors
     ///
-    /// As `score`; SQLCODE -900 if `document` is no text.
+    /// As `score`; SQLCODE -910 if `document` is not a character string,
+    /// and -900 if it is a value of an extension type other than FullText.
     pub fn rank(&self, pattern: &Pattern, document: &Value, statistics: &dyn Statistics) -> Result<Option<f64>> {
         let Some(document) = value::document(document)? else { return Ok(None) };
         let ranking = self.ranking_of(statistics)?;

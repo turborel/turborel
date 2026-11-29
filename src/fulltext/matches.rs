@@ -40,7 +40,7 @@ const PROBED: usize = 2;
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if it is not a character string; a large object's read
+/// SQLCODE -910 if it is not a character string; a large object's read
 /// errors; a served language's calls.
 pub fn search_words(words: &Value, language: Language) -> Result<Option<Vec<String>>> {
     let Some(chars) = chars_of(words)? else { return Ok(None) };

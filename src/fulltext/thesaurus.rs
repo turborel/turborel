@@ -137,7 +137,7 @@ pub struct Relations {
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if `rows` is not the array the binder appends.
+/// SQLCODE -910 if `rows` is not the array the binder appends.
 pub fn terms_of(rows: Option<&Value>) -> Result<Relations> {
     let mut relations = Relations::default();
     let Some(rows) = rows.filter(|r| !r.is_null()) else { return Ok(relations) };
