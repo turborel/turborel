@@ -111,6 +111,19 @@ fn exceptions_of_the_path_functions() {
     assert_eq!(failed(&a, lateral).code, Code::SyntaxRule);
 }
 
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §13.1.1 Description
+/// 3c, 5] without a weight column a path's length past the range of
+/// DOUBLE PRECISION is 2FF02 of its geometry column. Regression test: it
+/// cited Description 3d, the start point.
+#[test]
+fn a_length_past_the_range_cites_the_geometry() {
+    let a = roads();
+    a.run("INSERT INTO ROADS VALUES (7, ST_GEOMFROMTEXT('LINESTRING (-1e308 0, 1e308 0)'), 1, ST_POINT(0, 0))").unwrap();
+    let e = failed(&a, "SELECT * FROM TABLE(ST_SHORTESTUNDPATH('ROADS', 'ID', 'GEOM', ST_POINT(0, 0), ST_POINT(10, 10))) AS P");
+    assert_eq!(e.sqlstate().as_str(), "2FF02");
+    assert!(e.rule.as_deref().is_some_and(|r| r.ends_with("§13.1.1 Description 3c")), "{e:?}");
+}
+
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.1.3, §13.1.1]
 /// the shortest path over a network's view of links, by their curves'
 /// lengths, a qualified table name naming the view.

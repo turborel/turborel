@@ -339,14 +339,17 @@ fn path_of(id: Option<i32>, row: &[Value], shape: Shape) -> Result<Option<PathRo
             return Err(shape.invalid(start, "a path's start point is at neither end of its curve"));
         }
     }
-    let weight = if shape.weighted {
+    let (weight, weighed_by) = if shape.weighted {
         let Some(stored_weight) = row.last().filter(|value| !value.is_null()) else { return Ok(None) };
-        stored_weight.as_f64().ok_or_else(|| shape.invalid(weight_at, "a path's weight is no number"))?
+        (stored_weight.as_f64().ok_or_else(|| shape.invalid(weight_at, "a path's weight is no number"))?, weight_at)
     } else {
-        path_length(&traced, Metric::Plane, &Planar)?
+        // [Description 5] Without a weight column a path weighs its
+        // geometry's length, so a length past the range cites the
+        // geometry column [Description 3c].
+        (path_length(&traced, Metric::Plane, &Planar)?, geometry)
     };
     if !(weight.is_finite() && weight >= 0.0_f64) {
-        return Err(shape.invalid(weight_at, "a path's weight is negative or not finite"));
+        return Err(shape.invalid(weighed_by, "a path's weight is negative or not finite"));
     }
     Ok(Some((id, from, to, weight)))
 }
