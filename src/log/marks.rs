@@ -1,14 +1,14 @@
 //! \[DESIGN\] The bytes of a log whose positions number its records, not
-//! its bytes (RULES.md D1231): what such a log answers
-//! `Log::bytes_between` from. Each record kept has a mark, the bytes
-//! appended before it, set as it is appended under the log's own lock;
-//! the distance between two positions is the difference of their marks,
-//! found at once, whatever the records between.
+//! its bytes (RULES.md D1231). Such a log answers `Log::bytes_between` from
+//! them. Each record kept has a mark, the bytes appended through it, set as
+//! it is appended under the log's own lock. The distance between two
+//! positions is the difference of their marks, found at once, whatever the
+//! records between.
 
 use std::collections::VecDeque;
 
 /// \[DESIGN\] The bytes appended before each record a log keeps, by the
-/// record's place among them: the first kept at 0.
+/// record's place among them. The first kept is at place 0.
 #[derive(Debug, Default, Clone)]
 pub struct ByteMarks {
     /// The bytes of the records let go from the front.
@@ -31,27 +31,27 @@ impl ByteMarks {
         self.through.push_back(total.saturating_add(u64::try_from(len).unwrap_or(u64::MAX)));
     }
 
-    /// Every record from place `kept` on taken back: the next appended
+    /// Takes back every record from place `kept` on. The next appended
     /// follows the one before it.
     pub fn truncate(&mut self, kept: usize) {
         self.through.truncate(kept);
     }
 
-    /// The first `gone` records let go: the one after them is at place 0.
+    /// Lets go of the first `gone` records. The one after them is then at place 0.
     pub fn drain_front(&mut self, gone: usize) {
         let gone = gone.min(self.through.len());
         self.gone = self.before(gone);
         self.through.drain(..gone);
     }
 
-    /// The bytes appended before the record at place `at`: every record's
-    /// if `at` is past the last.
+    /// The bytes appended before the record at place `at`. If `at` is past
+    /// the last, they are every record's.
     pub fn before(&self, at: usize) -> u64 {
         let at = at.min(self.through.len());
         at.checked_sub(1).and_then(|last| self.through.get(last)).copied().unwrap_or(self.gone)
     }
 
-    /// The bytes of the records from place `from` to place `to`, none if
+    /// The bytes of the records from place `from` to place `to`. None if
     /// `to` comes first.
     pub fn between(&self, from: usize, to: usize) -> u64 {
         self.before(to).saturating_sub(self.before(from))
@@ -68,18 +68,19 @@ impl ByteMarks {
     }
 }
 
-/// The place among records kept from position `first` on of position `at`:
-/// 0 for one let go before them.
+/// The place of position `at` among records kept from position `first` on.
+/// It is 0 for one let go before them.
 pub fn place(first: u64, at: u64) -> usize {
     usize::try_from(at.saturating_sub(first)).unwrap_or(usize::MAX)
 }
 
+// Unit tests of the marks through appends, truncations and drains (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1231: a log that numbers its records
-    /// keeps a mark of bytes a record, so the bytes between two places are
+    /// Verifies: [DESIGN] RULES.md D1231. A log that numbers its records
+    /// keeps a mark of bytes a record. So the bytes between two places are
     /// told after appends, a truncation and a drain alike.
     #[test]
     fn marks_tell_the_bytes_between_places_through_appends_truncations_and_drains() {

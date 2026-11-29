@@ -1,14 +1,14 @@
-//! \[DESIGN\] A file log opened and recovered (RULES.md D25, D30): see the
-//! parent module.
+//! \[DESIGN\] A file log opened and recovered (RULES.md D25, D30), as the
+//! parent module tells.
 //!
-//! The segments are opened in order, nothing cut, until one has bytes to
-//! cut: a torn end. What is changed is decided before anything is: a
-//! segment damaged in its middle (`Recovery::damage`) refuses the log; so
-//! does one whose invalid end shows no interrupted write while a segment
-//! after it holds a valid block, as that is damage too, not a crash before
-//! it was sealed. Otherwise the torn end is cut and the segments after it
-//! removed, as no record of theirs was synced: a sync seals the segments
-//! before its own first.
+//! The segments are opened in order, with nothing cut, until one has bytes
+//! to cut. That is a torn end. What is changed is decided before anything
+//! is. A segment damaged in its middle (`Recovery::damage`) refuses the log.
+//! So does one whose invalid end shows no interrupted write while a segment
+//! after it holds a valid block. That is damage too, not a crash before it
+//! was sealed. Otherwise the torn end is cut and the segments after it are
+//! removed. No record of theirs was synced, because a sync seals the
+//! segments before its own first.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,25 +21,25 @@ use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::log::{Log, Lsn};
 
-/// A segment opened, nothing cut: its number, path, file and what follows
-/// its valid blocks.
+/// A segment opened with nothing cut. It is its number, path, file and what
+/// follows its valid blocks.
 type Opened = (u64, PathBuf, BlockFile, Recovery);
 
 impl FileLog {
     /// Opens the log as `open` does, its records known durable through
-    /// `through`, as a checkpoint's image records it: a segment before
+    /// `through`, as a checkpoint's image records it. A segment before
     /// through's was synced and sealed whole before it, so it is taken to
-    /// its end unchecked; through's is checked from there, and the later
-    /// ones whole. A segment cut short ends the log: the ones after it are
-    /// removed, as no record of theirs was synced (a sync seals the
-    /// segments before its own first). A segment damaged is refused, the
-    /// log unchanged.
+    /// its end unchecked. Through's is checked from there, and the later
+    /// ones whole. A segment cut short ends the log, and the ones after it
+    /// are removed. No record of theirs was synced, because a sync seals the
+    /// segments before its own first. A segment damaged is refused, and the
+    /// log is left unchanged.
     ///
     /// # Errors
     ///
-    /// As `open`'s; SQLCODE -916 if a segment is damaged: invalid bytes
-    /// followed by a valid block, in it or in a later segment, that show no
-    /// write a crash interrupted.
+    /// As `open`'s. SQLCODE -916 if a segment is damaged. That is invalid
+    /// bytes followed by a valid block, in it or in a later segment, that
+    /// show no write a crash interrupted.
     pub fn open_through(
         fs: Arc<dyn FileSystem>,
         dir: &Path,
@@ -76,7 +76,7 @@ impl FileLog {
         options.pipeline = newest.blocks.pipeline().clone();
         let count = u64::try_from(segments.len()).unwrap_or(u64::MAX);
         // Opened syncing nothing, the older segments are not taken as
-        // durable: a run before may have left them unsynced, so the first
+        // durable. A run before may have left them unsynced. So the first
         // sync after the log's durability rises syncs them.
         let durable = options.durability != Durability::None;
         for older in segments.iter().take(segments.len().saturating_sub(1)) {
@@ -91,10 +91,10 @@ impl FileLog {
     }
 }
 
-/// Opens the segments `numbered`, nothing cut, the log known durable
-/// through block `offset` of segment `known`, until one has bytes to cut,
-/// which ends them; and the last, if a crash left it half created, holding
-/// no record, to be removed.
+/// Opens the segments `numbered`, with nothing cut, the log known durable
+/// through block `offset` of segment `known`. It stops at one with bytes to
+/// cut. It also gives the last, if a crash left it half created, holding no
+/// record, to be removed.
 fn open_segments(
     fs: &dyn FileSystem,
     numbered: &[(u64, PathBuf)],
@@ -113,8 +113,8 @@ fn open_segments(
                     break;
                 }
             }
-            // Only the last may be one a rotation a crash interrupted
-            // left half created, holding no record.
+            // Only the last may be one left half created, holding no
+            // record, by a rotation a crash interrupted.
             Err(e) => {
                 if n != last || !half_created(fs, path, &e)? {
                     return Err(e);
@@ -126,9 +126,9 @@ fn open_segments(
     Ok((opened, None))
 }
 
-/// Refuses the log if the last of `opened` is damaged; else cuts its torn
-/// end, if it has one, and removes the segments of `numbered` after it, or
-/// the one `half` made, durably. The bytes cut and removed.
+/// Refuses the log if the last of `opened` is damaged. Else it cuts its torn
+/// end, if it has one, and durably removes the segments of `numbered` after
+/// it, or the one `half` made. It returns the bytes cut and removed.
 fn settle(
     fs: &dyn FileSystem,
     dir: &Path,
@@ -166,8 +166,8 @@ fn settle(
     Ok(recovery.cut.saturating_add(remove_after(fs, dir, later)?))
 }
 
-/// Whether the segment at `path` holds a valid block; not if it is not a
-/// block file, as one half created is not.
+/// Whether the segment at `path` holds a valid block. It does not if it is
+/// not a block file, as one half created is not.
 fn holds_a_block(fs: &dyn FileSystem, path: &Path, formats: ReadWith<'_>, options: &FileLogOptions) -> Result<bool> {
     let blocks = segment_blocks(options);
     match BlockFile::open_uncut(fs, path, formats, blocks, BlockId(HEADER_LEN)) {
@@ -182,7 +182,7 @@ fn holds_a_block(fs: &dyn FileSystem, path: &Path, formats: ReadWith<'_>, option
 }
 
 /// Whether the segment at `path`, which failed to open with `error`, is one
-/// a crash left half created: shorter than a block file's header.
+/// a crash left half created, which is shorter than a block file's header.
 fn half_created(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bool> {
     if error.code != Code::Corrupt {
         return Ok(false);
@@ -190,12 +190,12 @@ fn half_created(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bo
     Ok(fs.open(path, OpenMode::ReadOnly)?.size()? < HEADER_LEN)
 }
 
-/// Where segment `number` at `path` is known valid through, the log
-/// known durable through block `offset` of segment `known`: a segment
-/// before `known` to its end, `known` to `offset`, a later one nowhere.
-/// One a crash left holding zeros filled ahead of its records, its seal's
-/// cut of them not durable, ends in no valid block, so it is checked whole
-/// (`BlockFile::open_from`).
+/// Where segment `number` at `path` is known valid through, the log known
+/// durable through block `offset` of segment `known`. A segment before
+/// `known` is known to its end, `known` to `offset`, and a later one
+/// nowhere. A crash may leave one holding zeros filled ahead of its
+/// records, its seal's cut of them not durable. It then ends in no valid
+/// block, so it is checked whole (`BlockFile::open_from`).
 fn known_through(fs: &dyn FileSystem, (number, path): (u64, &Path), (known, offset): (u64, BlockId)) -> Result<BlockId> {
     Ok(match number.cmp(&known) {
         std::cmp::Ordering::Less => BlockId(fs.open(path, OpenMode::ReadOnly)?.size()?),
@@ -204,8 +204,8 @@ fn known_through(fs: &dyn FileSystem, (number, path): (u64, &Path), (known, offs
     })
 }
 
-/// Removes the segments `after`, past a segment cut short, durably: the
-/// bytes they held.
+/// Durably removes the segments `after`, past a segment cut short. It
+/// returns the bytes they held.
 fn remove_after(fs: &dyn FileSystem, dir: &Path, after: &[(u64, PathBuf)]) -> Result<u64> {
     let mut bytes = 0_u64;
     for (_, path) in after {

@@ -1,8 +1,9 @@
-//! \[EXTENSION\] The records recovery to a point stops at (RULES.md D164):
-//! a commit, with the time it committed by the database's clock, and a
-//! restore point, with its name. Neither is ever sealed (`log/sealed.rs`),
-//! as neither holds a row, so a restore reads them from a record's bytes
-//! without the database's types or keys (`commit_wall`, `point_name`).
+//! \[EXTENSION\] The records recovery to a point stops at (RULES.md D164).
+//! One is a commit, with the time it committed by the database's clock. The
+//! other is a restore point, with its name. Neither is ever sealed
+//! (`log/sealed.rs`), because neither holds a row. So a restore reads them
+//! from a record's bytes without the database's types or keys
+//! (`commit_wall`, `point_name`).
 
 use super::kinds::{COMMIT, RESTORE_POINT};
 use super::{Change, RECORD_VERSION};
@@ -10,10 +11,10 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::txn::Timestamp;
 
-/// Where a record's body begins: after its version, kind and transaction.
+/// Where a record's body begins, after its version, kind and transaction.
 const BODY: usize = 10;
 
-/// Writes a commit's body: its timestamp and wall time.
+/// Writes a commit's body, its timestamp and wall time.
 pub(super) fn put_commit(out: &mut Vec<u8>, at: Timestamp, wall: i64) {
     out.put_u64(at);
     out.put_i128(i128::from(wall));
@@ -25,7 +26,7 @@ pub(super) fn commit(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::Commit { at, wall: wall(r)? })
 }
 
-/// Writes a restore point's body: its name and wall time.
+/// Writes a restore point's body, its name and wall time.
 pub(super) fn put_point(out: &mut Vec<u8>, name: &str, wall: i64) {
     out.put_str(name);
     out.put_i128(i128::from(wall));
@@ -62,14 +63,15 @@ pub fn point_name(bytes: &[u8]) -> Option<String> {
     body(bytes, RESTORE_POINT)?.str().ok()
 }
 
+// Unit tests of the marks read from a record's bytes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::super::Record;
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D164, the records recovery to a
-    /// point reads without decoding a record whole: a commit's wall time,
-    /// and a restore point's name; none of another kind.
+    /// Verifies: [EXTENSION] RULES.md D164. Recovery to a point reads a
+    /// commit's wall time and a restore point's name without decoding a
+    /// record whole. It reads none from a record of another kind.
     #[test]
     fn commits_and_points_are_read_from_bytes() {
         let commit = Record { tx: 3, change: Change::Commit { at: 9, wall: -5 } }.encode();

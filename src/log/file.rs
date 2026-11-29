@@ -1,51 +1,47 @@
-//! \[DESIGN\] `FileLog` (RULES.md D25, D30): a log in a directory of
-//! segments, each a block file, the next begun when the current one reaches
-//! the segment size. Segments are the log's concern, not the block
-//! manager's: a position is the segment's number in its high bits and the
-//! record's block id within the segment in its low `OFFSET_BITS`, so
-//! positions sort in log order.
+//! \[DESIGN\] `FileLog` (RULES.md D25, D30). It is a log in a directory of
+//! segments, each a block file, the next begun as the current one reaches
+//! the segment size. A position holds the segment's number in its high bits
+//! and the record's block id in its low `OFFSET_BITS`. So positions sort in
+//! log order.
 //!
 //! Appends go to the current segment through the block manager, several
 //! threads at once. Beginning a segment waits for the appends still writing
-//! to the old one, then syncs and seals it; no lock is held during the I/O
-//! (RULES.md R-ERR-4). Syncs are grouped: one thread syncs while the others
-//! wait, and finds their records durable too (group commit).
+//! to the old one, then syncs and seals it. No lock is held during the I/O
+//! (RULES.md R-ERR-4). Syncs are grouped. One thread syncs while the others
+//! wait, and finds their records durable too.
 //!
-//! On open, the segments are opened in order, those before the position
-//! known durable taken unchecked, and a torn end cut off: a segment cut
-//! short ends the log, and the segments after it are removed. A last
-//! segment a crash left half created (shorter than a block file's header)
-//! holds no record and is removed; a missing segment between two others is
-//! refused as corruption, and so are valid blocks following invalid bytes
-//! that show no interrupted write, in that segment or a later one
-//! (`open.rs`), the log then unchanged.
+//! On open, the segments are opened in order (`open.rs`). Those before the
+//! position known durable are taken unchecked. A torn end is cut off, so a
+//! segment cut short ends the log and the segments after it are removed. A
+//! last segment a crash left half made holds no record and is removed. A
+//! missing segment between two others is refused as corruption. So are
+//! valid blocks after invalid bytes that show no interrupted write, and the
+//! log is then left unchanged.
 //!
 //! A segment that cannot be begun leaves the current one growing past the
-//! segment size, its appends going on; the failure is told to the sink the
+//! segment size, and its appends go on. The failure is told to the sink the
 //! log is given (`telling`), once until a segment is begun again (RULES.md
-//! D56). One a failed rotation left half made holds no record, and is made
-//! again by the next.
+//! D56). The next rotation makes again a segment a failed one left half made.
 //!
-//! A failed sync, of a segment sealed or of a group, fails every later
-//! `sync` with it, and is told to the sink: what the failed sync was to
-//! make durable may be lost, and a sync of the same file tried again may
-//! succeed without it, as some systems forget a failed write once they
-//! report it; so no record appended before is ever claimed durable after
-//! it (RULES.md D25). The database stops taking changes at the next sync.
+//! A failed sync fails every later `sync`, and is told to the sink. What it
+//! was to make durable may be lost. A sync of the same file tried again may
+//! succeed without it, because some systems forget a failed write once they
+//! report it. So no record appended before is ever claimed durable after it
+//! (RULES.md D25). The database stops taking changes at the next sync.
 //!
-//! Its durability (RULES.md D25, D36: LOG.DURABILITY) changes while it is
-//! open (`Log::set_durability`), and holds at once: each sync from then on
-//! syncs as it says, `Durability::None` none, and `capabilities` tells it;
-//! each segment begun after is made as it says, its creation synced or
-//! not. Only a sync that syncs claims records durable, so the first sync
-//! after a change from `None` syncs the segments sealed unsynced, and the
-//! directory their entries are in, before the one it is asked for: every
-//! record before it is then durable, as `Log::sync` promises.
+//! Its durability (LOG.DURABILITY, RULES.md D25, D36) may change while it is
+//! open (`Log::set_durability`), and holds at once. Each sync from then on
+//! syncs as it says, and `Durability::None` syncs nothing. Each segment begun
+//! after is made as it says. Only a sync that syncs claims records durable.
+//! So the first sync after a change from `None` first syncs the segments
+//! sealed unsynced and their directory. Every record before it is then
+//! durable, as `Log::sync` promises.
 //!
-//! Its formats (RULES.md D48: STORAGE.CHECKSUM_KEY, STORAGE.ENCODINGS)
-//! change while it is open too (`Log::set_formats`): a segment in them is
-//! asked for at each append until one is begun, so a record after the change may still
-//! go to a segment of the formats before, read as written, each naming its own.
+//! Its formats (STORAGE.CHECKSUM_KEY, STORAGE.ENCODINGS, RULES.md D48) may
+//! change while it is open too (`Log::set_formats`). A segment in them is
+//! asked for at each append until one is begun. So a record after the change
+//! may still go to a segment of the formats before. Each segment names its
+//! own formats and is read as written.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -69,30 +65,30 @@ mod segments;
 pub use buffered::LOG_BUFFER;
 use reader::Reader;
 
-/// Bits of a position that hold the block id within its segment: segments
-/// of up to 1 TiB, and 2^24 of them.
+/// Bits of a position that hold the block id within its segment. Segments
+/// hold up to 2^40 bytes, and there may be 2^24 of them.
 pub const OFFSET_BITS: u32 = 40;
 /// The block id bits of a position.
 const OFFSET_MASK: u64 = (1 << OFFSET_BITS) - 1;
-/// What segment files are named: the prefix, ten digits of the segment's
-/// number, and the suffix, so a sorted listing is in log order.
+/// The prefix and suffix of a segment file's name, around ten digits of the
+/// segment's number, so a sorted listing is in log order.
 const SEGMENT_PREFIX: &str = "segment-";
 const SEGMENT_SUFFIX: &str = ".log";
 /// \[DESIGN\] The default size at which a segment is ended.
 pub const DEFAULT_SEGMENT_SIZE: u64 = 64 * 1024 * 1024;
 /// \[DESIGN\] The bytes a segment keeps written with zeros past its
-/// records by default (`BlockOptions::ahead`), so a commit's sync carries
-/// no growth of the file: a megabyte, some thousands of small records
-/// between refills, and as many zeros at most to scan on open or to cut
-/// when the segment is sealed. Never more than the segment size.
+/// records by default (`BlockOptions::ahead`). So a commit's sync carries
+/// no growth of the file. A megabyte holds some thousands of small records
+/// between refills, and is as many zeros at most to scan on open or to cut
+/// when the segment is sealed. It is never more than the segment size.
 pub const DEFAULT_FILL_AHEAD: u64 = 1024 * 1024;
-/// \[DESIGN\] The smallest segment size allowed: a few blocks at least.
+/// \[DESIGN\] The smallest segment size allowed, a few blocks at least.
 pub const MIN_SEGMENT_SIZE: u64 = 4096;
-/// \[DESIGN\] The largest segment size: a position's block id bits.
+/// \[DESIGN\] The largest segment size, which a position's block id bits hold.
 pub const MAX_SEGMENT_SIZE: u64 = OFFSET_MASK;
 /// \[DESIGN\] The durability a file log syncs with by default, and the
-/// default of LOG.DURABILITY: the data and what reading it back needs,
-/// enough for a record synced to be read after a crash.
+/// default of LOG.DURABILITY. It syncs the data and what reading it back
+/// needs, enough for a record synced to be read after a crash.
 pub const DEFAULT_DURABILITY: Durability = Durability::Data;
 
 /// How a file log behaves.
@@ -100,8 +96,8 @@ pub const DEFAULT_DURABILITY: Durability = Durability::Data;
 pub struct FileLogOptions {
     /// Bytes after which a segment is ended and the next begun.
     pub segment_size: u64,
-    /// How durable `sync` makes records as the log is made or opened;
-    /// changed while it is open by `Log::set_durability`.
+    /// How durable `sync` makes records as the log is made or opened.
+    /// `Log::set_durability` changes it while it is open.
     pub durability: Durability,
     /// The encodings records pass through (RULES.md D30).
     pub pipeline: Pipeline,
@@ -131,18 +127,20 @@ pub struct LogRecovery {
     pub segments: u64,
     /// The position after the last record.
     pub end: Lsn,
-    /// Bytes cut from the ends of segments: writes a crash interrupted.
+    /// Bytes cut from the ends of segments, which are writes a crash interrupted.
     pub cut: u64,
 }
 
-/// One segment: its block file, the appends writing to it, and how far it
-/// is durable.
+/// One segment, with its block file, the appends writing to it, and how far
+/// it is durable.
 struct Segment {
     number: u64,
     blocks: BlockFile,
     /// Appends that took this segment and have not finished.
     in_flight: AtomicUsize,
+    /// The lock `drained` is waited on under.
     idle: Mutex<()>,
+    /// Signalled as the last append in flight finishes.
     drained: Signal,
     /// Every block before this offset is durable.
     durable_end: AtomicU64,
@@ -159,12 +157,13 @@ pub struct LogCounts {
     pub appended_bytes: u64,
     /// Calls to `sync` that needed a sync.
     pub sync_requests: u64,
-    /// Syncs of a segment done; fewer than the requests when grouped.
+    /// Syncs of a segment done, fewer than the requests when grouped.
     pub syncs: u64,
     /// Segments begun after the first.
     pub rotations: u64,
 }
 
+/// The counters `LogCounts` reads.
 #[derive(Debug, Default)]
 struct Counters {
     appends: AtomicU64,
@@ -174,7 +173,7 @@ struct Counters {
     rotations: AtomicU64,
 }
 
-/// Adds `n` to `counter`; it would wrap only after 2^64, which no log reaches.
+/// Adds `n` to `counter`. It would wrap only after 2^64, which no log reaches.
 fn add(counter: &AtomicU64, n: u64) {
     counter.fetch_add(n, Ordering::Relaxed);
 }
@@ -192,8 +191,8 @@ pub struct FileLog {
     options: FileLogOptions,
     /// How durable its syncs make records now (`durability_code`).
     durability: AtomicU8,
-    /// Whether a segment's entry in its directory may not be durable: one
-    /// made, or found as it was opened, while its durability was `None`.
+    /// Whether a segment's entry in its directory may not be durable, as of
+    /// one made, or found as it was opened, while its durability was `None`.
     entries_unsynced: AtomicBool,
     /// Whether a segment's file was removed since its directory was last
     /// synced (`truncate_before`, RULES.md D848).
@@ -204,7 +203,7 @@ pub struct FileLog {
     segments: Mutex<BTreeMap<u64, Arc<Segment>>>,
     /// Whether a thread is beginning a segment.
     rotating: AtomicBool,
-    /// Whether a thread is syncing for a group; the others wait on `synced`.
+    /// Whether a thread is syncing for a group. The others wait on `synced`.
     syncing: Mutex<bool>,
     synced: Signal,
     counters: Counters,
@@ -212,7 +211,7 @@ pub struct FileLog {
     events: Arc<dyn Diagnostics>,
     /// Whether a rotation's failure was told since one last succeeded.
     told: AtomicBool,
-    /// The failure of a sync, once one failed: every later sync fails.
+    /// The failure of a sync, once one failed. Every later sync fails.
     failure: Mutex<Option<SqlError>>,
 }
 
@@ -268,8 +267,8 @@ impl Segment {
         })
     }
 
-    /// Whether it is sealed and every block of it durable: a seal of it
-    /// then has nothing to do.
+    /// Whether it is sealed and every block of it durable. A seal of it then
+    /// has nothing to do.
     fn settled(&self) -> bool {
         self.sealed.load(Ordering::Acquire) && self.durable_end.load(Ordering::Acquire) >= self.blocks.end().0
     }
@@ -293,7 +292,7 @@ impl Segment {
 }
 
 impl FileLog {
-    /// Whether directory `dir` of `fs` holds a log: a segment of one.
+    /// Whether directory `dir` of `fs` holds a log, which is a segment of one.
     ///
     /// # Errors
     ///
@@ -308,7 +307,7 @@ impl FileLog {
     /// # Errors
     ///
     /// SQLCODE -910 if the segment size is out of range or `dir` holds a
-    /// segment already; SQLCODE -915 if the segment cannot be created.
+    /// segment already. SQLCODE -915 if the segment cannot be created.
     pub fn create(fs: Arc<dyn FileSystem>, dir: &Path, hash: Arc<dyn HashFunction>, options: FileLogOptions) -> Result<FileLog> {
         FileLog::create_at(fs, dir, (hash, options), 0)
     }
@@ -350,8 +349,9 @@ impl FileLog {
     /// # Errors
     ///
     /// SQLCODE -916 if a segment is missing between others, is not a block
-    /// file, or is damaged (`open_through`); SQLCODE -910 if `dir` holds no log, or a hash function or
-    /// encoding is not given; SQLCODE -915 if a segment cannot be read.
+    /// file, or is damaged (`open_through`). SQLCODE -910 if `dir` holds no
+    /// log, or a hash function or encoding is not given. SQLCODE -915 if a
+    /// segment cannot be read.
     pub fn open(
         fs: Arc<dyn FileSystem>,
         dir: &Path,
@@ -394,7 +394,7 @@ impl FileLog {
         })
     }
 
-    /// The log, telling `events` of the failures it goes on past: a
+    /// The log, telling `events` of the failures it goes on past. Those are a
     /// segment that cannot be begun, or synced as it is sealed.
     #[must_use]
     pub fn telling(self, events: Arc<dyn Diagnostics>) -> FileLog {
@@ -450,13 +450,13 @@ fn segment_file(
     }
 }
 
-/// The block files' options of a log of `options`: zeros filled ahead no
-/// further than a segment's size.
+/// The block files' options of a log of `options`. Zeros are filled ahead
+/// no further than a segment's size.
 fn segment_blocks(options: &FileLogOptions) -> BlockOptions {
     BlockOptions { ahead: options.blocks.ahead.min(options.segment_size), ahead_once_synced: options.buffer > 0, ..options.blocks }
 }
 
-/// Checks a segment size.
+/// Checks that a segment size is in range, else SQLCODE -910.
 fn check_segment_size(size: u64) -> Result<()> {
     if (MIN_SEGMENT_SIZE..=MAX_SEGMENT_SIZE).contains(&size) {
         return Ok(());
@@ -521,18 +521,18 @@ impl Log for FileLog {
         self.write_held()
     }
 
-    /// The group's sync reaches the end of the segment's blocks durable
-    /// when it began, past `through`; a log syncing nothing claims just
-    /// past `through`, as it claims nothing durable.
+    /// The group's sync reaches the end of the segment's blocks as they were
+    /// when it began, past `through`. A log syncing nothing claims just past
+    /// `through`, because it claims nothing durable.
     fn sync_reached(&self, through: Lsn) -> Result<Lsn> {
         self.healthy()?;
         let (number, id) = split(through);
         let segment = self.segment(number).filter(|s| id < s.blocks.end()).ok_or_else(|| {
             SqlError::new(Code::Api, format!("[DESIGN] the log in {} has no record at position {}", self.dir.display(), through.0))
         })?;
-        // Earlier segments are synced when sealed; seal any not yet sealed.
-        // One sealed and synced is passed over under the lock, so a sync
-        // costs nothing for each segment the log keeps.
+        // Earlier segments are synced when sealed, so this seals any not yet
+        // sealed. One sealed and synced is passed over under the lock, so a
+        // sync costs nothing for each segment the log keeps.
         let unsettled = |(_, s): &(&u64, &Arc<Segment>)| !s.settled();
         let earlier: Vec<Arc<Segment>> =
             lock_builtin(&self.segments).range(..number).filter(unsettled).map(|(_, s)| Arc::clone(s)).collect();
@@ -540,8 +540,8 @@ impl Log for FileLog {
             self.seal(&older)?;
         }
         let durability = self.durability();
-        // A log syncing nothing claims nothing durable; the records it
-        // holds are written all the same (RULES.md D921).
+        // A log syncing nothing claims nothing durable. The records it holds
+        // are written all the same (RULES.md D921).
         if durability == Durability::None {
             return self.write_held().map(|()| Lsn(through.0.saturating_add(1)));
         }
@@ -553,7 +553,7 @@ impl Log for FileLog {
         Box::new(Reader::new(self, from))
     }
 
-    /// As the default, its record not copied out of the reader: an undo
+    /// As the default, with its record not copied out of the reader. An undo
     /// store reads its older versions one record at a time.
     fn read_at(&self, at: Lsn) -> Result<Option<Vec<u8>>> {
         let mut reader = Reader::new(self, at);
@@ -565,17 +565,17 @@ impl Log for FileLog {
         let removable: Vec<u64> =
             lock_builtin(&self.segments).range(..number).filter(|(_, s)| s.sealed.load(Ordering::Acquire)).map(|(&n, _)| n).collect();
         for n in removable {
-            // The file first: if it cannot be removed, the segment stays,
+            // The file goes first. If it cannot be removed, the segment stays
             // readable, rather than its records being lost to readers.
             self.fs.remove(&self.dir.join(segment_name(n)))?;
             lock_builtin(&self.segments).remove(&n);
             self.removals_unsynced.store(true, Ordering::Release);
         }
-        // [DESIGN] RULES.md D848: the directory is synced only for a
-        // removal not yet synced, so a truncation that removes nothing, as
-        // most of a row store's collections do, costs no sync. Taken
-        // before the sync, so a removal made meanwhile is synced by it or
-        // by the next; a failed sync leaves its removals to the next.
+        // [DESIGN] RULES.md D848. The directory is synced only for a removal
+        // not yet synced. So a truncation that removes nothing, as most of a
+        // row store's collections do, costs no sync. The flag is taken
+        // before the sync, so a removal made meanwhile is synced by it or by
+        // the next. A failed sync leaves its removals to the next.
         if !self.removals_unsynced.swap(false, Ordering::AcqRel) {
             return Ok(());
         }

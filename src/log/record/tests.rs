@@ -1,5 +1,5 @@
-//! Unit tests of log records: every kind of record read back as written,
-//! and what is not a record refused (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of log records. Every kind of record reads back as written,
+//! and what is not a record is refused (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::value::datetime::Now;
@@ -93,8 +93,9 @@ fn drops() -> Vec<Change> {
     ]
 }
 
-/// One record of each schema definition: a `<schema>`, and statements of
-/// a transaction, with the epochs of sequence generators they gave.
+/// One record of each schema definition. These are a `<schema>`, and
+/// statements of a transaction, with the epochs of sequence generators
+/// they gave.
 fn definitions() -> Vec<Change> {
     vec![
         Change::Drop { object: DropTarget::Graph(table()), cascade: false },
@@ -147,8 +148,8 @@ fn definitions() -> Vec<Change> {
     ]
 }
 
-/// One record of each change to the spatial catalog: a reference system
-/// defined, and a geometry column no longer registered.
+/// One record of each change to the spatial catalog. These are a reference
+/// system defined, and a geometry column no longer registered.
 fn spatial() -> Vec<Change> {
     vec![
         Change::Spatial(crate::catalog::SpatialChange::Define(crate::catalog::SpatialRefSysDesc {
@@ -162,10 +163,10 @@ fn spatial() -> Vec<Change> {
     ]
 }
 
-/// Verifies: [DESIGN] RULES.md D25, log records: every kind of record,
-/// with values at the edges of every kind (empty and non-ASCII strings,
-/// the extremes of exact numbers, NaN, -0.0 and infinity), reads back
-/// exactly as written: its bytes, written again, are the same.
+/// Verifies: [DESIGN] RULES.md D25, log records. Every kind of record reads
+/// back exactly as written, with values at the edges of every kind. These
+/// are empty and non-ASCII strings, the extremes of exact numbers, NaN,
+/// -0.0 and infinity. Its bytes, written again, are the same.
 #[test]
 fn every_kind_of_record_reads_back_as_written() {
     for record in every_kind() {
@@ -177,7 +178,7 @@ fn every_kind_of_record_reads_back_as_written() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, log records: the format is fixed: a
+/// Verifies: [DESIGN] RULES.md D25, log records. The format is fixed. A
 /// commit record is version, kind, transaction, commit timestamp and wall
 /// time (RULES.md D164), little-endian.
 #[test]
@@ -189,12 +190,12 @@ fn the_format_is_fixed() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D25, log records: bytes that are not a
-/// whole record are refused with SQLCODE -916, never misread: a record
-/// cut at any byte, one with a byte after its end, an unknown version,
-/// kind of record, value or object dropped, a string that is not UTF-8, a
-/// time zone displacement out of range, and a count of values far beyond
-/// what follows (refused without allocating for it).
+/// Verifies: [DESIGN] RULES.md D25, log records. Bytes that are not a whole
+/// record are refused with SQLCODE -916, never misread. They are a record
+/// cut at any byte, one with a byte after its end, and an unknown version,
+/// kind of record, value or object dropped. They are also a string that is
+/// not UTF-8, a time zone displacement out of range, and a count of values
+/// far beyond what follows, refused without allocating for it.
 #[test]
 fn what_is_not_a_record_is_refused() {
     let corrupt = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).err().map(|e| e.code);
@@ -247,11 +248,11 @@ fn what_is_not_a_record_is_refused() {
     assert_eq!(corrupt(&huge), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D57, `KINDS`: it lists every kind of record
-/// and only those: each tag `Record::decode` reads as a kind (any but those
-/// it refuses as of no kind) is listed, once, in tag order; and the
-/// records of every kind, each of a kind `Change::kind` gives, cover the
-/// list, so each is read back as written.
+/// Verifies: [DESIGN] RULES.md D57, `KINDS`. It lists every kind of record
+/// and only those. Each tag `Record::decode` reads as a kind is listed,
+/// once, in tag order. Those are all but the tags it refuses as of no kind.
+/// The records of every kind, each of a kind `Change::kind` gives, cover
+/// the list. So each is read back as written.
 #[test]
 fn kinds_are_listed() {
     let known = |tag: u8| match Record::decode(&[&[RECORD_VERSION, tag][..], &1_u64.to_le_bytes()].concat(), &TypeRegistry::default()) {
@@ -266,7 +267,7 @@ fn kinds_are_listed() {
     assert_eq!(written, KINDS.to_vec(), "every kind is read back as written");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, R-ERR-1: a definition's
+/// Verifies: [DESIGN] RULES.md D25, R-ERR-1. A definition's
 /// CURRENT_TIMESTAMP whose instant is out of range is SQLCODE -916, never
 /// misread.
 #[test]
@@ -277,7 +278,7 @@ fn an_instant_out_of_range_is_corrupt() {
     assert_eq!(now(&mut Reader::new(&written, "record")).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [EXTENSION] RULES.md D530: the record of rows inserted
+/// Verifies: [EXTENSION] RULES.md D530. The record of rows inserted
 /// together, made from the rows as they are held, is the one
 /// `Record::encode` writes of them, and is read back as those rows.
 #[test]
@@ -292,7 +293,7 @@ fn rows_inserted_together_are_one_record() {
     assert_eq!((generation, back.len(), read.tx), (2, 3, 5));
 }
 
-/// Verifies: [DESIGN] RULES.md D750: the records of an update and a delete
+/// Verifies: [DESIGN] RULES.md D750. The records of an update and a delete
 /// made from the rows as they are held are the bytes `Record::encode`
 /// writes of their changes, and read back as written.
 #[test]

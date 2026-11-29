@@ -1,7 +1,7 @@
-//! \[DESIGN\] The bodies of the records of definitions (RULES.md D25):
-//! a `<schema>` processed, a schema statement of a transaction, a drop, and
-//! where a sequence generator's counter goes on (RULES.md D62), as
-//! `log/record.rs` lays them out.
+//! \[DESIGN\] The bodies of the records of definitions (RULES.md D25), as
+//! `log/record.rs` lays them out. They are a `<schema>` processed, a schema
+//! statement of a transaction, a drop, and where a sequence generator's
+//! counter goes on (RULES.md D62).
 
 use super::{Change, now, options, put_now, put_options, put_strs, put_table, table};
 use crate::bytes::{Put, Reader};
@@ -97,7 +97,7 @@ pub enum DropTarget {
     Extension(QualifiedName),
 }
 
-/// A schema's text, the engine of each table it created, its
+/// Writes a schema's text, the engine of each table it created, its
 /// CURRENT_TIMESTAMP, the epochs of the sequence generators it defined,
 /// and whether it was typed statically (u8 1, or 0).
 pub(super) fn put_schema(
@@ -129,7 +129,7 @@ pub(super) fn schema(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::Schema { sql, owner, engines, now: now(r)?, epochs: epochs(r)?, typed: r.u8()? != 0 })
 }
 
-/// A schema statement's authorizer and its role (u8 1 and str, or u8 0 for
+/// Writes a schema statement's authorizer and its role (u8 1 and str, or u8 0 for
 /// none), default schema, text, created table's engine and generation,
 /// CURRENT_TIMESTAMP, the epochs it gave, and whether it was typed
 /// statically.
@@ -157,7 +157,7 @@ pub(super) fn put_defined(
     out.put_u8(u8::from(typed));
 }
 
-/// An ALTER TABLE's table, action as written, default schema,
+/// Writes an ALTER TABLE's table, action as written, default schema,
 /// displacement, the epochs it gave, and whether it was typed statically.
 pub(super) fn put_altered(
     out: &mut Vec<u8>,
@@ -182,7 +182,7 @@ pub(super) fn defined(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::Defined { auth, role, schema, now: now(r)?, sql, placed, epochs: epochs(r)?, typed: r.u8()? != 0 })
 }
 
-/// The epochs of sequence generators' counters: a count u32, and each.
+/// Writes the epochs of sequence generators' counters, a count u32 and then each.
 pub(super) fn put_epochs(out: &mut Vec<u8>, epochs: &[u64]) {
     out.put_u32(u32::try_from(epochs.len()).unwrap_or(u32::MAX));
     for e in epochs {
@@ -200,7 +200,7 @@ pub(super) fn epochs(r: &mut Reader<'_>) -> Result<Vec<u64>> {
     Ok(epochs)
 }
 
-/// A sequence generator's name, its counter's epoch, and where it goes on.
+/// Writes a sequence generator's name, its counter's epoch, and where it goes on.
 pub(super) fn put_sequence(out: &mut Vec<u8>, name: &QualifiedName, epoch: u64, resume: i128) {
     put_table(out, name);
     out.put_u64(epoch);
@@ -212,7 +212,7 @@ pub(super) fn sequence(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::Sequence { name: table(r)?, epoch: r.u64()?, resume: r.i128()? })
 }
 
-/// What a drop record drops, and whether with CASCADE.
+/// Writes what a drop record drops, and whether with CASCADE.
 pub(super) fn put_dropped(out: &mut Vec<u8>, object: &DropTarget, cascade: bool) {
     let (tag, name) = match object {
         DropTarget::Table(table) => (DROPPED_TABLE, table),
@@ -299,9 +299,9 @@ pub(super) fn dropped(r: &mut Reader<'_>) -> Result<DropTarget> {
     }
 }
 
-/// A CREATE INDEX change's bytes: its name, table, columns, method,
-/// options, and its key parts that are expressions (RULES.md
-/// D92), each its place and text. Any other change, none.
+/// Writes a CREATE INDEX change's bytes. They are its name, table, columns,
+/// method, options, and its key parts that are expressions (RULES.md D92),
+/// each its place and text. Of any other change it writes nothing.
 pub(super) fn put_create_index(out: &mut Vec<u8>, change: &Change) {
     let Change::CreateIndex { name, table, columns, method, options, expressions } = change else { return };
     out.put_str(name);
@@ -328,7 +328,7 @@ pub(super) fn create_index(r: &mut Reader<'_>) -> Result<Change> {
     Ok(Change::CreateIndex { name, table, columns, method, options, expressions })
 }
 
-/// A user's name, and its verifier if it is kept.
+/// Writes a user's name, and its verifier if it is kept.
 pub(super) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>) {
     out.put_str(name);
     out.put_u8(u8::from(verifier.is_some()));
@@ -337,7 +337,7 @@ pub(super) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>) {
     }
 }
 
-/// A role creator's name, and whether it may create roles.
+/// Writes a role creator's name, and whether it may create roles.
 pub(super) fn put_creator(out: &mut Vec<u8>, name: &str, allowed: bool) {
     out.put_str(name);
     out.put_u8(u8::from(allowed));

@@ -1,11 +1,11 @@
-//! \[EXTENSION\] A load's group as one record (RULES.md D1146): the group's
-//! extent, as its segment holds it, after where it goes. Redone, a
-//! committed load's group is appended to a segment of its table again
-//! (`Loading::redo_group`); so a standby, and a recovery to a point in time
-//! from the archive, make the group from the log alone. Its rows are in no
-//! other record. The extent is the record's last field, after its
-//! length, so its record is written as its head and the extent's own
-//! buffer, the extent copied for neither (`Txn::log_parts`).
+//! \[EXTENSION\] A load's group as one record (RULES.md D1146). It holds the
+//! group's extent, as its segment holds it, after where it goes. When it is
+//! redone, a committed load's group is appended to a segment of its table
+//! again (`Loading::redo_group`). So a standby, and a recovery to a point in
+//! time from the archive, make the group from the log alone. Its rows are in
+//! no other record. The extent is the record's last field, after its length.
+//! So its record is written as its head and the extent's own buffer, and the
+//! extent is copied for neither (`Txn::log_parts`).
 //!
 //! ```text
 //! group loaded (27): table | generation u32 | first id u64 | last id
@@ -29,13 +29,13 @@ pub struct GroupLoaded {
     pub generation: u32,
     /// Its first row id.
     pub first: RowId,
-    /// Its last.
+    /// Its last row id.
     pub last: RowId,
     /// Its extent (`group/sink.rs`).
     pub extent: Vec<u8>,
 }
 
-/// The head of a group's record before its extent: so its fields.
+/// Writes the head of a group's record, which is its fields before its extent.
 fn put_head(out: &mut Vec<u8>, (table, generation): (&QualifiedName, u32), (first, last): (RowId, RowId), extent: usize) {
     put_table(out, table);
     out.put_u32(generation);
@@ -63,7 +63,7 @@ pub(super) fn loaded_change(r: &mut Reader<'_>) -> Result<Change> {
 
 /// \[EXTENSION\] The bytes of the record of transaction `tx` loading a
 /// group of rows `first` to `last` into `table`'s storage of `generation`,
-/// before its extent of `extent` bytes: the record is these and the extent
+/// before its extent of `extent` bytes. The record is these and the extent
 /// end to end, as `Record::encode` writes a `Change::GroupLoaded`.
 pub fn group_record_head(tx: TxId, (table, generation): (&QualifiedName, u32), rows: (RowId, RowId), extent: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(64);
