@@ -9,10 +9,55 @@ use std::thread;
 use turborel::db::Standby;
 use turborel::error::{Result, SqlError};
 
-use super::{Driver, Effect, misuse, position};
+use super::{Core, Driver, Effect, misuse, position};
 use crate::{Input, Lsn};
 
 impl Driver {
+    /// \[EXTENSION\] The inputs moved on (`step_inputs`); a failure halts the
+    /// driver, telling who asked.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its journal's or transport's.
+    pub fn move_on(&self) -> Result<()> {
+        let moved = self.step_inputs();
+        if let Err(e) = &moved {
+            self.fail_stop(e);
+        }
+        moved
+    }
+
+    /// \[EXTENSION\] What the database `db` is asked carried out, in order,
+    /// until nothing is, unless a thread carries it out already. A failure
+    /// halts the driver, telling who asked.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or the database's replay, promotion while it
+    /// serves, or opening again; the driver then takes nothing.
+    pub fn carry_out(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
+        {
+            let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
+            if applying.is_some() {
+                return Ok(());
+            }
+            *applying = Some(thread::current().id());
+        }
+        let applied = self.apply(db);
+        *self.applying.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.applied.notify_all();
+        if let Err(e) = &applied {
+            self.fail_stop(e);
+        }
+        applied
+    }
+
+    /// \[EXTENSION\] Whether the database is asked anything not yet carried
+    /// out.
+    pub fn owes(&self) -> bool {
+        !self.core.lock().unwrap_or_else(PoisonError::into_inner).pending.is_empty()
+    }
+
     /// Carries out what the database is asked, in order, until nothing is.
     pub(super) fn apply(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         loop {
@@ -75,6 +120,9 @@ impl Driver {
         db.replay(&mut records.into_iter().map(Ok))?;
         let mut core = self.core()?;
         core.holds = last;
+        // [DESIGN] RULES.md D1413: what the database recovers through, opened again.
+        core.delivered = core.delivered.max(last);
+        core.journal.delivered(last)?;
         core.step(Input::Applied(last))
     }
 
@@ -123,5 +171,16 @@ impl Driver {
         core.watch.stopped();
         core.holds = holds;
         core.step(Input::Opened(holds))
+    }
+}
+
+impl Core {
+    /// `ticks` ticks of the consensus, and of a state transfer fetched.
+    pub(super) fn ticked(&mut self, ticks: u64) -> Result<()> {
+        for _ in 0..ticks {
+            self.step(Input::Tick)?;
+            self.tick_transfer()?;
+        }
+        Ok(())
     }
 }

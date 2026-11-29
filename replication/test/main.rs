@@ -22,6 +22,8 @@ mod contract;
 mod databases;
 mod driver;
 mod frames;
+mod lease;
+mod liveness;
 mod log;
 mod normal;
 mod plugged;

@@ -4,14 +4,15 @@
 //! outputs in order as the crate's contract says.
 //!
 //! It is a struct stepped without threads: a turn (`Driver::turn`) takes
-//! the frames arrived (`Inbox`), the ticks due (`Ticker`) and the journal
-//! writes made durable, steps the consensus with each, and then carries
+//! the frames arrived (`Inbox`), the ticks due (`Ticker`), each frame after
+//! those due before it arrived (D1423), and the journal writes made
+//! durable, steps the consensus with each, and then carries
 //! out what it asked of the database, in order: records delivered,
 //! replayed; a role, the database promoted over the driver's log
 //! (`GroupLog`), or deposed and opened again in place, the position it
-//! then holds the log through told back (`Input::Opened`). A job of the
-//! thread manager runs the turns (`DriverJob`, `turborel-replica`); the
-//! simulator of `turborel-test-support` calls the same turn.
+//! then holds the log through told back (`Input::Opened`). Two jobs of the
+//! thread manager run the two halves apart (`DriverJob`, D1425), and the
+//! simulator of `turborel-test-support` calls the whole turn.
 //!
 //! \[EXTENSION\] A state transfer (RULES.md D57, `transfer.rs`) crosses in
 //! frames the driver tells from the consensus's by their first byte: a
@@ -36,6 +37,7 @@
 mod effects;
 mod job;
 mod log;
+mod reads;
 mod seams;
 mod transfer;
 
@@ -48,9 +50,10 @@ use turborel::db::Standby;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::marks::{ByteMarks, place};
 
-pub use self::job::{DriverJob, JOB_LABEL};
+pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
-pub use self::seams::{Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
+use self::reads::{Gate, Reads};
+pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
 use crate::{Consensus, Input, Journal, Lsn, Output, ReplicaId, Role, Transport};
@@ -66,6 +69,10 @@ pub struct Parts {
     pub first: Lsn,
     /// The records its journal holds, from the position after `first` on.
     pub records: Vec<Vec<u8>>,
+    /// \[EXTENSION\] Through where its database was given the records
+    /// committed, as its journal recorded it (`Recovered::delivered`,
+    /// RULES.md D1413).
+    pub delivered: Lsn,
     /// \[EXTENSION\] How many bytes of records before the database's last
     /// checkpoint the journal keeps at least (RULES.md D57, log retention):
     /// a backup behind by less catches up from the log, by more from a
@@ -123,6 +130,8 @@ pub struct Driver {
     /// \[EXTENSION\] Who is told as it fails, the node's stop (RULES.md
     /// D270), if one asked.
     told: Mutex<Option<Halted>>,
+    /// \[DESIGN\] What its database's reads ask (RULES.md D1417).
+    reads: Arc<Reads>,
 }
 
 /// \[EXTENSION\] What brings a driver's frames into its inbox as it turns.
@@ -161,6 +170,9 @@ struct Core {
     pending: VecDeque<Effect>,
     /// Through where the database holds the log.
     holds: Lsn,
+    /// Through where the records the database was given are committed,
+    /// all held, which it recovers through, opened again (`Log::committed`).
+    delivered: Lsn,
     /// The position the last append was given, if one was.
     assigned: Option<Lsn>,
     /// \[EXTENSION\] How a state transfer crosses (RULES.md D57).
@@ -178,6 +190,8 @@ struct Core {
     /// \[EXTENSION\] Whether the database is retired, its replica removed:
     /// a state transfer fetched is not installed in it.
     retired: bool,
+    /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
+    gate: Gate,
 }
 
 /// An error of the driver's own (SQLCODE -910).
@@ -189,6 +203,7 @@ impl Driver {
     /// \[EXTENSION\] A driver of `parts`, not yet joined to its database.
     pub fn new(parts: Parts) -> Arc<Driver> {
         let durable = parts.journal.durable();
+        let reads = Arc::new(Reads::new());
         let core = Core {
             consensus: parts.consensus,
             journal: parts.journal,
@@ -206,6 +221,7 @@ impl Driver {
             doubted: BTreeMap::new(),
             pending: VecDeque::new(),
             holds: Lsn(0),
+            delivered: parts.delivered,
             assigned: None,
             transfer: parts.transfer,
             fetching: None,
@@ -213,6 +229,7 @@ impl Driver {
             exports: 0,
             failed: None,
             retired: false,
+            gate: Gate::new(Arc::clone(&reads)),
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
@@ -226,6 +243,7 @@ impl Driver {
             durable,
             pump: Mutex::new(None),
             told: Mutex::new(None),
+            reads,
         })
     }
 
@@ -244,9 +262,10 @@ impl Driver {
         Ok(())
     }
 
-    /// \[EXTENSION\] One turn: the inputs moved on (`step_inputs`), then what
-    /// the database `db` is asked carried out, in order, unless this thread
-    /// carries it out already, from within it.
+    /// \[EXTENSION\] One turn, the inputs moved on (`move_on`) and then what
+    /// the database `db` is asked carried out (`carry_out`). A driver's
+    /// jobs take the two apart, each on its own thread (`DriverJob`,
+    /// RULES.md D1425).
     ///
     /// # Errors
     ///
@@ -254,25 +273,8 @@ impl Driver {
     /// database's replay, promotion while it serves, or opening again; the
     /// driver then takes nothing.
     pub fn turn(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
-        if let Err(e) = self.step_inputs() {
-            self.fail_stop(&e);
-            return Err(e);
-        }
-        let me = thread::current().id();
-        {
-            let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
-            if applying.is_some() {
-                return Ok(());
-            }
-            *applying = Some(me);
-        }
-        let applied = self.apply(db);
-        *self.applying.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        self.applied.notify_all();
-        if let Err(e) = &applied {
-            self.fail_stop(e);
-        }
-        applied
+        self.move_on()?;
+        self.carry_out(db)
     }
 
     /// \[EXTENSION\] Has `pump` called first in each step of its inputs:
@@ -299,9 +301,10 @@ impl Driver {
         }
     }
 
-    /// \[EXTENSION\] The frames arrived, the ticks due and the journal's
-    /// writes made durable, each stepping the consensus, its outputs
-    /// carried out but what the database is asked, which waits for a turn.
+    /// \[EXTENSION\] The frames arrived, the ticks due and the journal's writes made durable, each stepping the
+    /// consensus, its outputs carried out but what the database is asked, which waits for a turn. \[DESIGN\] Each
+    /// frame is stepped after the ticks due before it arrived and before the others (RULES.md D1423). A replica
+    /// that did not run for a while so counts its primary's silence from the last frame it heard, not its pause.
     ///
     /// # Errors
     ///
@@ -316,17 +319,19 @@ impl Driver {
             }
         }
         let mut core = self.core()?;
-        for (from, frame) in self.inbox.take() {
+        for (from, frame, arrived) in self.inbox.take_arrived() {
+            let early = self.ticker.take_before(arrived);
+            self.reads.took(early);
+            core.ticked(early)?;
             match frame.first() {
                 Some(&REQUEST) => core.pending.push_back(Effect::Answer(from, frame)),
                 Some(&ANSWER) => core.took_answer(from, &frame)?,
                 Some(_) | None => core.step(Input::Received { from, frame })?,
             }
         }
-        for _ in 0..self.ticker.take() {
-            core.step(Input::Tick)?;
-            core.tick_transfer()?;
-        }
+        let due = self.ticker.take();
+        self.reads.took(due);
+        core.ticked(due)?;
         core.answer()?;
         drop(core);
         self.changed.notify_all();
@@ -340,6 +345,7 @@ impl Driver {
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         core.failed.get_or_insert(why);
         core.serving = None;
+        core.gate_reads();
         drop(core);
         self.changed.notify_all();
     }
@@ -418,6 +424,7 @@ impl Core {
     /// Steps the consensus with `input`, and carries out what it answers;
     /// a failure kept, after which the core takes nothing.
     fn step(&mut self, input: Input) -> Result<()> {
+        self.gate.stepping(&input);
         let mut out = Vec::new();
         self.consensus.step(input, &mut out);
         if let Some(e) = self.consensus.failed() {
@@ -430,6 +437,7 @@ impl Core {
                 return Err(e);
             }
         }
+        self.gate_reads();
         Ok(())
     }
 
@@ -460,8 +468,9 @@ impl Core {
                 self.watch.epoch(epoch, &configuration);
             }
             Output::Retire => self.pending.push_back(Effect::Retire),
+            Output::Lease { ticks } => self.leased(ticks),
             Output::Send { to, frame } => self.send(to, &frame)?,
-            Output::Committed(through) => self.commit(through),
+            Output::Committed(through) => self.commit(through)?,
             Output::Deliver { through } => {
                 let held = self.index(through).map_or(0, |n| n.saturating_add(1)).min(self.records.len());
                 self.watch.committed((self.first, through), self.records.get(..held).unwrap_or_default());
@@ -479,11 +488,18 @@ impl Core {
     }
 
     /// `Committed(through)`: syncs through it answered.
-    fn commit(&mut self, through: Lsn) {
+    fn commit(&mut self, through: Lsn) -> Result<()> {
         self.committed = self.committed.max(through);
+        // [DESIGN] RULES.md D1413: a primary's database holds what it wrote.
+        let delivered = through.min(self.op());
+        if delivered > self.delivered {
+            self.delivered = delivered;
+            self.journal.delivered(delivered)?;
+        }
         self.own.retain(|&at, _| at > through.0);
         let held = self.index(through).map_or(0, |n| n.saturating_add(1)).min(self.records.len());
         self.watch.committed((self.first, through), self.records.get(..held).unwrap_or_default());
+        Ok(())
     }
 
     /// `Role`: a service begun, the database to be promoted; or ended, its
@@ -547,7 +563,8 @@ impl Core {
             self.first = through;
         } else if through < self.first {
             // The log begun again before where it was let go: a state
-            // transfer's records follow.
+            // transfer's records follow, none known committed yet.
+            self.delivered = self.delivered.min(through);
             self.records.clear();
             self.marks.drain_front(self.marks.len());
             self.first = through;

@@ -11,6 +11,13 @@
 //! the records before the checkpoint's position are applied already, but
 //! those of the transactions it holds again (`db/standby.rs`).
 //!
+//! \[DESIGN\] RULES.md D1413: the records its group knows committed past
+//! the checkpoint, which its replica's log holds and tells
+//! (`Log::committed`), are then followed at once, as `Standby::replay`
+//! follows them, as no view change replaces a record committed. So it opens
+//! holding what it held before, not the state of its last checkpoint,
+//! whose users and rows a client would see go and come back.
+//!
 //! Opened again in place, it is the same handle, its jobs, settings,
 //! sinks and the system tables registered since kept: its state made
 //! again as it was before it was first opened from its files, and its
@@ -60,6 +67,28 @@ impl Database {
             super::import::clear_state_files(&**fs, dir)?;
         }
         self.open_files_to(fs, dir, options, Mode::Follow)?;
+        self.follow_committed()
+    }
+
+    /// \[DESIGN\] RULES.md D1413: the records of its log past where it
+    /// holds the log, through where its group knows them committed
+    /// (`Log::committed`), followed as `Standby::replay` follows them.
+    /// Through where it then holds the log.
+    fn follow_committed(&self) -> Result<Lsn> {
+        let holds = self.holds_through()?;
+        let Some(log) = self.snapshot()?.log.clone() else { return Ok(holds) };
+        let through = log.committed();
+        if through <= holds {
+            return Ok(holds);
+        }
+        let from = Lsn(holds.0.saturating_add(1));
+        let mut committed = log.read_from(from).take_while(|read| within(read, through)).peekable();
+        // A log let go past where it holds it gives it none, and its group
+        // gives it the state (RULES.md D57).
+        if committed.peek().is_some_and(|read| read.as_ref().is_ok_and(|(at, _)| *at != from)) {
+            return Ok(holds);
+        }
+        super::Standby::replay(self, &mut committed)?;
         self.holds_through()
     }
 
@@ -156,8 +185,10 @@ impl Database {
             self.restart_service(fresh)?;
         }
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
+        let holds = self.follow_committed()?;
         self.stay_retired(retired)?;
-        self.holds_through()
+        self.service_opened();
+        Ok(holds)
     }
 
     /// Retired before, the database is retired still: its replica was
@@ -168,6 +199,14 @@ impl Database {
             self.snapshot()?.tx.hold(Some(Held::Retired));
         }
         Ok(())
+    }
+}
+
+/// Whether `read` is a record at or before `through`, or an error.
+fn within(read: &Result<(Lsn, Vec<u8>)>, through: Lsn) -> bool {
+    match read {
+        Ok((at, _)) => *at <= through,
+        Err(_) => true,
     }
 }
 

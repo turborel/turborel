@@ -265,6 +265,9 @@ async fn authenticate(
 ) -> Result<Admitted> {
     let (version, given, mechanism, initial) = hello;
     let (logins, db) = (services.logins(), services.database());
+    // Its users are not yet those it holds (RULES.md D1413), and no failed
+    // login is counted.
+    db.refuse_while_reopening()?;
     logins.wait_turn(db, peer).await;
     let (user, authenticator) = match admitted(services, version, &given, &mechanism) {
         Ok(admitted) => admitted,
@@ -277,9 +280,11 @@ async fn authenticate(
     let exchange = authenticator.begin(&user, peer);
     let authorization = exchanged(wire, (peer, present), services, (exchange, initial)).await?;
     not_a_role(services, &authorization)?;
+    let session = db.session(&authorization);
+    // Opened again while it authenticated, its users were not those it holds.
+    session.check_service()?;
     // A user's session lasts while the user does (RULES.md D43).
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
-    let session = db.session(&authorization);
     let key = services.register_cancel(session.canceller())?;
     present.stoppable(session.canceller());
     present.authenticated(&authorization);

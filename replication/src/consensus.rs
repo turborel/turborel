@@ -47,6 +47,9 @@ use crate::{Configuration, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 ///   machine from what its journal holds ([`Recovered`]).
 /// * **Frames.** `Send` frames may be lost, delayed, duplicated or
 ///   reordered by the transport: the protocol sends again what it needs.
+/// * **Reads.** A `Lease` told a primary lapses before any later view can
+///   serve: no replica reads at a state a later view's primary changed
+///   (RULES.md D1417).
 pub trait Consensus: Send {
     /// Its name, as the operator sees it: `"vr"`.
     fn name(&self) -> &'static str;
@@ -208,6 +211,16 @@ pub enum Output {
     /// \[EXTENSION\] The replica is removed: its database is retired, to
     /// serve nothing more (`Standby::retire`).
     Retire,
+    /// \[DESIGN\] Reads on the replica as primary are confirmed for `ticks`
+    /// more ticks from this step, every tick of `u64` for ever, and none
+    /// for 0 (RULES.md D1417): a quorum followed its view as recently as
+    /// that allows. Answered whenever it changes; the driver of a primary
+    /// refuses reads past it. A consensus that never answers one has its
+    /// primary's reads served unconfirmed.
+    Lease {
+        /// The ticks from now.
+        ticks: u64,
+    },
     /// Report to the operator.
     Event(ReplicaEvent),
 }
@@ -226,4 +239,8 @@ pub struct Recovered {
     /// \[EXTENSION\] The reconfigurations among them, by position: each
     /// the epoch it begins and its members (`Output::Mark`).
     pub marks: BTreeMap<Lsn, Mark>,
+    /// \[EXTENSION\] Through where its database was given the records
+    /// committed, as the journal last recorded it (`Journal::delivered`),
+    /// no further than the records it holds: 0 if it recorded none.
+    pub delivered: Lsn,
 }

@@ -139,8 +139,10 @@ pub(super) async fn received(wire: &mut Wire, present: &Present, stopping: impl 
 /// SERVER.IDLE_TIMEOUT_MS, or SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS too
 /// while the session's transaction is active, from when the worker that
 /// gave it back began to wait on the client (`Lent::idle_since`); the client fast if it came
-/// within `lent::WAITED` (`Lent::fast`). Refused (SQLSTATE 28000) if the
-/// session is `user`'s, and the user has been dropped since it logged in.
+/// within `lent::WAITED` (`Lent::fast`). Refused (SQLSTATE 08) if the
+/// session's database was opened again since it began; (SQLSTATE 28000)
+/// if the session is `user`'s, and the user has been dropped since it
+/// logged in.
 pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, &Present), user: Option<&str>) -> Result<Next> {
     loop {
         let began = Instant::now();
@@ -154,6 +156,10 @@ pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, 
             continue;
         };
         lent.held.arrived();
+        // A database opened again under the session holds its user only
+        // as it holds it now, so the session is refused as a connection lost
+        // (SQLSTATE 08), not as of a user dropped (RULES.md D1413).
+        lent.held.session.check_service()?;
         let Some(name) = user else { return Ok(next) };
         if services.database().is_user(name)? {
             return Ok(next);

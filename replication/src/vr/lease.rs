@@ -1,0 +1,87 @@
+//! \[DESIGN\] A primary's reads confirmed by a lease (RULES.md D1417): a
+//! primary cut off from its group must not serve reads of a state a new
+//! view has since changed. Each heartbeat's COMMIT carries its beat, the
+//! tick of the primary it was sent at, and every backup normal in the
+//! view echoes it in a PREPAREOK. The beat a quorum has echoed, the
+//! primary's own now among them, is a moment at which a quorum followed
+//! its view; reads stay confirmed for `lease_ticks` from it, and the
+//! driver is told how long (`Output::Lease`).
+//!
+//! It holds because a backup that has heard from its primary within a view
+//! timeout takes no part in a view change another replica starts
+//! (`follows`): a later view needs a quorum, which shares a replica with
+//! the quorum that echoed the beat, and that replica takes part only a view
+//! timeout after it heard the beat, which was after it was sent. The lease
+//! is shorter than the view timeout, by a margin for clocks that run at
+//! different rates, so it lapses first. The primary itself, made again or
+//! giving its view up, is followed into the next view at once: it confirms
+//! nothing more.
+
+use super::{Status, Vr};
+use crate::{Output, ReplicaId};
+
+/// \[DESIGN\] Ticks a primary's reads stay confirmed from the beat a
+/// quorum last echoed, by default: half of `VIEW_TIMEOUT_TICKS`, so a
+/// lease lapses before a view change can begin even where the primary's
+/// clock runs at half the rate of the backups'.
+pub const LEASE_TICKS: u64 = 5;
+
+impl Vr {
+    /// The beat a COMMIT sent now carries: this tick.
+    pub(super) fn beat_now(&self) -> u64 {
+        self.timers.now
+    }
+
+    /// The beat `beat` echoed by `backup` in this view, kept if it is the
+    /// highest it echoed.
+    pub(super) fn echoed(&mut self, backup: ReplicaId, beat: u64) {
+        if beat == 0 {
+            return;
+        }
+        let kept = self.lead.beats.entry(backup).or_default();
+        *kept = beat.max(*kept);
+    }
+
+    /// The tick its reads are confirmed until: a primary normal in its
+    /// view, `lease_ticks` from the latest beat a quorum echoed, its own
+    /// now counted; never past, for a group of one, which no other view
+    /// can supersede; and none, 0, for any other replica.
+    fn lease_until(&self) -> u64 {
+        if self.status != Status::Normal || !self.is_primary() {
+            return 0;
+        }
+        if self.quorum() <= 1 {
+            return u64::MAX;
+        }
+        let mut beats: Vec<u64> = self.others().into_iter().filter_map(|backup| self.lead.beats.get(&backup).copied()).collect();
+        beats.push(self.timers.now);
+        beats.sort_unstable_by(|a, b| b.cmp(a));
+        let confirmed = beats.get(self.quorum().saturating_sub(1)).copied().unwrap_or(0);
+        if confirmed == 0 {
+            return 0;
+        }
+        confirmed.saturating_add(self.options.lease_ticks)
+    }
+
+    /// Tells the driver how many ticks from now its reads are confirmed,
+    /// whenever that moved: 0 once they are not, every tick of `u64` for
+    /// a lease that never lapses.
+    pub(super) fn tell_lease(&mut self, out: &mut Vec<Output>) {
+        let until = self.lease_until();
+        if until == self.leased {
+            return;
+        }
+        self.leased = until;
+        let ticks = if until == u64::MAX { u64::MAX } else { until.saturating_sub(self.timers.now) };
+        out.push(Output::Lease { ticks });
+    }
+
+    /// Whether this replica, a backup normal in its view, heard from its
+    /// primary within a view timeout, and so takes no part in a view change
+    /// `starter` begins: unless `starter` is that primary, which gives its
+    /// view up itself.
+    pub(super) fn follows(&self, starter: ReplicaId) -> bool {
+        let backup = self.status == Status::Normal && !self.is_primary();
+        backup && self.timers.heard < self.options.view_timeout_ticks && starter != self.primary_of(self.view)
+    }
+}

@@ -2,7 +2,8 @@
 //! "every committed operation survives into all subsequent views in the
 //! same position in the serial order"; at most one replica serving as
 //! primary in each view of each epoch, the one the view names; commits told only to a serving primary,
-//! never going back; outcomes of records in doubt as the log decided them.
+//! never going back; outcomes of records in doubt as the log decided them; no read confirmed on a
+//! primary once a later view has served (RULES.md D1417).
 
 use std::collections::BTreeMap;
 
@@ -86,6 +87,19 @@ impl Checker {
             return Err(format!("replicas {} and {} both served as primary of view {view} of epoch {epoch}", other.0, replica.0));
         }
         Ok(())
+    }
+
+    /// `replica`, serving as primary of `view` of `epoch`, confirms reads
+    /// now: no later view of any epoch has served, whose primary may have
+    /// changed what they read (RULES.md D1417).
+    pub fn reads(&self, replica: ReplicaId, (epoch, view): (u64, u64)) -> Result<(), Violation> {
+        match self.primaries.range((epoch, view.saturating_add(1))..).next() {
+            Some((&(e, v), later)) => Err(format!(
+                "replica {} confirms reads as primary of view {view} of epoch {epoch}, though replica {} served view {v} of epoch {e}",
+                replica.0, later.0
+            )),
+            None => Ok(()),
+        }
     }
 
     /// `replica` was told whether its record at `at` was kept, or that it

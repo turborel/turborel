@@ -3,17 +3,20 @@
 //! recovers from its last checkpoint alone, never from the records of its
 //! log after it, which a view change may yet replace; its checkpoints,
 //! taken following, log nothing; and deposed, it is opened again in place
-//! (`Standby::reopen`), the same handle, sessions begun before refused.
+//! (`Standby::reopen`), the same handle, sessions begun before refused
+//! as connections lost. The records its group knows committed past the
+//! checkpoint (`Log::committed`) it follows as it opens (RULES.md D1413).
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, Standby, StorePlace};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::error::{Code, Result};
+use turborel::error::{Code, Result, SqlState};
 use turborel::log::record::{Change, Record};
-use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 use turborel::value::Value;
 use turborel::value::types::TypeRegistry;
 
@@ -29,6 +32,58 @@ struct Given(Arc<MemoryLog>);
 impl LogStorage for Given {
     fn name(&self) -> &'static str {
         "given"
+    }
+    fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
+        Ok(Some(OpenedLog { log: Arc::clone(&self.0) as Arc<dyn Log>, cut: 0_u64 }))
+    }
+    fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
+        Ok(false)
+    }
+    fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
+        Ok(Arc::clone(&self.0) as Arc<dyn Log>)
+    }
+}
+
+/// A log its group knows committed through `committed`, as a replica's
+/// driver tells the records its database was given (RULES.md D1413).
+struct Knowing {
+    log: Arc<MemoryLog>,
+    committed: AtomicU64,
+}
+
+impl Log for Knowing {
+    fn capabilities(&self) -> LogCapabilities {
+        self.log.capabilities()
+    }
+    fn append(&self, record: &[u8]) -> Result<Lsn> {
+        self.log.append(record)
+    }
+    fn sync(&self, through: Lsn) -> Result<()> {
+        self.log.sync(through)
+    }
+    fn read_from(&self, from: Lsn) -> Records<'_> {
+        self.log.read_from(from)
+    }
+    fn truncate_before(&self, before: Lsn) -> Result<()> {
+        self.log.truncate_before(before)
+    }
+    fn end(&self) -> Lsn {
+        self.log.end()
+    }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.log.bytes_between(from, to)
+    }
+    fn committed(&self) -> Lsn {
+        Lsn(self.committed.load(Ordering::SeqCst))
+    }
+}
+
+/// A log storage giving one `Knowing` log.
+struct Known(Arc<Knowing>);
+
+impl LogStorage for Known {
+    fn name(&self) -> &'static str {
+        "known"
     }
     fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
         Ok(Some(OpenedLog { log: Arc::clone(&self.0) as Arc<dyn Log>, cut: 0_u64 }))
@@ -156,8 +211,10 @@ fn a_following_checkpoint_waits_for_its_image() {
 /// opened again in place (`Standby::reopen`): the same handle recovered
 /// from its last checkpoint, its settings and jobs kept, following again,
 /// through where it then holds the log given; a session begun before is
-/// refused (SQLCODE -910), one begun after reads. One serving, or not
-/// opened from its files, is refused (-910).
+/// refused as a connection lost (SQLCODE -919, SQLSTATE 08006, RULES.md
+/// D1413), one begun after reads. One serving, or not opened from its
+/// files, is refused (-910). A regression test: the session begun before
+/// was refused as a defect (-910), which no client tells from one.
 #[test]
 fn a_deposed_database_is_opened_again_in_place() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -176,7 +233,9 @@ fn a_deposed_database_is_opened_again_in_place() {
     db.depose().unwrap();
     let holds = db.reopen().unwrap();
     assert_eq!(holds, checkpointed, "the checkpoint's position");
-    assert_eq!(earlier.run("SELECT K FROM T").err().map(|e| e.code), Some(Code::Api));
+    let refused = earlier.run("SELECT K FROM T").unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "a connection lost");
+    assert_eq!(earlier.check_service().unwrap_err().sqlstate(), SqlState::CONNECTION_FAILURE);
     assert_eq!(shown(&db).len(), 2_usize, "recovered from the checkpoint");
     assert_eq!((db.setting("JOBS.POLICY").unwrap().to_string(), db.jobs().len()), ("MANUAL".to_owned(), jobs));
     give(&db, &log, holds, last(&log));
@@ -469,4 +528,46 @@ fn until_stale(log: &MemoryLog, moved: bool) -> (Arc<MemoryLog>, Vec<Vec<u8>>) {
     }
     let order = rest.iter().filter(|(_, b)| of_moved(b)).chain(rest.iter().filter(|(_, b)| !of_moved(b)));
     (given, order.map(|(_, bytes)| bytes.clone()).collect())
+}
+
+/// Verifies: [DESIGN] RULES.md D57, D1413: a following database follows,
+/// as it opens, the records of its log past its last checkpoint that its
+/// group knows committed (`Log::committed`), and no record after them:
+/// opened again in place, deposed, and opened from its files again after
+/// a crash, it holds the rows it held, through where they were known
+/// committed, and is given the rest. A regression test: opened, it held
+/// its checkpoint's rows alone, and a client saw the rows and users made
+/// after it go until the group gave them again.
+#[test]
+fn a_following_database_opens_through_what_its_group_knows_committed() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let log = Arc::new(MemoryLog::new());
+    let primary = primary(&log);
+    let knowing = Arc::new(Knowing { log: Arc::clone(&log), committed: AtomicU64::new(0) });
+    let open = |db: &Database| {
+        db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+        db.set_log_storage(Box::new(Known(Arc::clone(&knowing)))).unwrap();
+        db.open_following(&fs, Path::new(DIR), &OpenOptions::default()).unwrap()
+    };
+    let db = Database::new();
+    let holds = open(&db);
+    give(&db, &log, holds, last(&log));
+    db.checkpoint().unwrap();
+    let checkpointed = last(&log);
+    committed(&primary, &["INSERT INTO T VALUES (3, 'three')"]);
+    let through = last(&log);
+    give(&db, &log, checkpointed, through);
+    knowing.committed.store(through.0, Ordering::SeqCst);
+    committed(&primary, &["INSERT INTO T VALUES (4, 'four')"]);
+    let held = ["1,one       ", "2,two       ", "3,three     "];
+
+    db.depose().unwrap();
+    assert_eq!(db.reopen().unwrap(), through, "opened again in place");
+    assert_eq!(shown(&db), held);
+    drop(db);
+    let again = Database::new();
+    assert_eq!(open(&again), through, "opened after a crash");
+    assert_eq!(shown(&again), held);
+    give(&again, &log, through, last(&log));
+    assert_eq!(shown(&again), shown(&primary));
 }

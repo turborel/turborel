@@ -34,8 +34,8 @@ fn every_message() -> Vec<Message> {
     vec![
         Message::Prepare(Prepare { view: 1, record: vec![9], op: 7, commit: 6, mark: Some(mark()) }),
         Message::Prepare(Prepare { view: 1, record: Vec::new(), op: 8, commit: 6, mark: None }),
-        Message::PrepareOk(PrepareOk { view: 1, op: 7, replica: ReplicaId(2) }),
-        Message::Commit(Commit { view: 1, commit: 7 }),
+        Message::PrepareOk(PrepareOk { view: 1, op: 7, replica: ReplicaId(2), beat: 4 }),
+        Message::Commit(Commit { view: 1, number: 7, beat: 4 }),
         Message::StartViewChange(StartViewChange { view: 2, replica: ReplicaId(1) }),
         Message::DoViewChange(DoViewChange {
             view: 2,
@@ -112,7 +112,7 @@ fn each_frame_cut_short_is_refused() {
 /// from the position before it, or a mark outside its log, is refused.
 #[test]
 fn a_frame_of_wrong_numbers_is_refused() {
-    let mut no_tag = Message::Commit(Commit { view: 1, commit: 1 }).encode(1);
+    let mut no_tag = Message::Commit(Commit { view: 1, number: 1, beat: 1 }).encode(1);
     no_tag[0] = 99;
     assert!(Message::decode(&no_tag).is_err());
     let mut flagged = Message::Prepare(Prepare { view: 1, record: Vec::new(), op: 1, commit: 0, mark: None }).encode(1);

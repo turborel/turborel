@@ -58,6 +58,7 @@ mod join_table;
 mod joins;
 mod lane_parse;
 mod late;
+mod liveness;
 mod load_limits;
 mod monitoring;
 mod oltp;
@@ -398,8 +399,9 @@ fn closing() -> [&'static [Mutation]; 45] {
 /// sub-part's, the runs handed on an entry each's, a group's tables of
 /// symbols', the partitions split into sub-parts', the jemalloc
 /// allocator's, a wave's texts shared', the substring search's last
-/// step's and a session's end's, as `closing` holds no more.
-fn grouping() -> [&'static [Mutation]; 11] {
+/// step's, a database opened again's and a replica's liveness, as
+/// `closing` holds no more.
+fn grouping() -> [&'static [Mutation]; 12] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -412,6 +414,7 @@ fn grouping() -> [&'static [Mutation]; 11] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &liveness::LIVENESS,
     ]
 }
 

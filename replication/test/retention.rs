@@ -86,6 +86,7 @@ fn a_replica_made_again_from_a_window_stands_at_it_or_fetches_state() {
         first: Lsn(3),
         records: vec![record("r4"), record("r5")],
         marks: std::collections::BTreeMap::new(),
+        delivered: Lsn(0),
     };
     let made = Vr::restart(&config(3), BACKUP, options(), again, 1).unwrap();
     let standing = made.standing();
@@ -100,10 +101,10 @@ fn state0() -> Vec<u8> {
     bytes
 }
 
-/// A COMMIT frame of view 0 through `commit`, as the primary sends it.
+/// A COMMIT frame of view 0 through `commit`, of no beat, as the primary sends it.
 fn commit_frame(commit: u64) -> Vec<u8> {
     let mut bytes = vec![3];
-    for number in [0_u64, 0_u64, commit] {
+    for number in [0_u64, 0_u64, commit, 0_u64] {
         bytes.extend_from_slice(&number.to_le_bytes());
     }
     bytes
@@ -145,12 +146,7 @@ fn a_view_change_carries_windows() {
     // the window but whose commit-number does not, cannot take the view
     // from the STARTVIEW alone, the records between unverified: it asks
     // for the state.
-    let behind = Recovered {
-        state: Some(state0()),
-        first: Lsn(0),
-        records: vec![record("r1"), record("x2"), record("x3")],
-        marks: std::collections::BTreeMap::new(),
-    };
+    let behind = Recovered { state: Some(state0()), records: vec![record("r1"), record("x2"), record("x3")], ..Recovered::default() };
     let mut stale = Vr::restart(&config(3), PRIMARY, options(), behind, 1).unwrap();
     // The STARTVIEW the new primary sent, with its window.
     let start = group
@@ -164,8 +160,13 @@ fn a_view_change_carries_windows() {
     // A replica whose database, opened, holds less than its window begins
     // at fetches the state of the primary of its view first, or of another
     // member if the primary is itself, delivering nothing meanwhile.
-    let window =
-        || Recovered { state: Some(state0()), first: Lsn(5), records: vec![record("r6")], marks: std::collections::BTreeMap::new() };
+    let window = || Recovered {
+        state: Some(state0()),
+        first: Lsn(5),
+        records: vec![record("r6")],
+        marks: std::collections::BTreeMap::new(),
+        delivered: Lsn(0),
+    };
     let mut behind_files = Vr::restart(&config(3), BACKUP, options(), window(), 1).unwrap();
     let mut of_backup = Vec::new();
     behind_files.step(Input::Opened(Lsn(2)), &mut of_backup);
@@ -199,7 +200,8 @@ fn a_journal_lets_records_go_with_its_segments() {
             state: Some(b"view".to_vec()),
             first: Lsn(2),
             records: vec![record("r3"), record("r4")],
-            marks: std::collections::BTreeMap::new()
+            marks: std::collections::BTreeMap::new(),
+            delivered: Lsn(0)
         }
     );
     again.persist(Lsn(5), &record("r5")).unwrap();
@@ -207,7 +209,13 @@ fn a_journal_lets_records_go_with_its_segments() {
     let (_, emptied) = LogJournal::open(Arc::clone(&log)).unwrap();
     assert_eq!(
         emptied,
-        Recovered { state: Some(b"view".to_vec()), first: Lsn(9), records: Vec::new(), marks: std::collections::BTreeMap::new() }
+        Recovered {
+            state: Some(b"view".to_vec()),
+            first: Lsn(9),
+            records: Vec::new(),
+            marks: std::collections::BTreeMap::new(),
+            delivered: Lsn(0)
+        }
     );
 
     let scratch = Scratch::new("replication-retention");

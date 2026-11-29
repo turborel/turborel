@@ -137,8 +137,13 @@ fn a_replica_recovering_behind_the_primarys_window_fetches_state() {
     }
     in_view_1.extend_from_slice(&[0; 8]);
     in_view_1.push(0);
-    let changing =
-        Recovered { state: Some(in_view_1), first: Lsn(0), records: vec![record("r1")], marks: std::collections::BTreeMap::new() };
+    let changing = Recovered {
+        state: Some(in_view_1),
+        first: Lsn(0),
+        records: vec![record("r1")],
+        marks: std::collections::BTreeMap::new(),
+        delivered: Lsn(0),
+    };
     let mut changing_backup = Vr::restart(&config(3), BACKUP, options(), changing, 7).unwrap();
     assert_eq!(changing_backup.standing().status, Status::ViewChange);
     let mut recovery = vec![RECOVERY];

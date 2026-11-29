@@ -156,6 +156,7 @@ impl Group {
                 | Output::Epoch { .. }
                 | Output::Reach(_)
                 | Output::Retire
+                | Output::Lease { .. }
                 | Output::Event(_) => {}
             }
         }

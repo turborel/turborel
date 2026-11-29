@@ -7,7 +7,8 @@
 //! driver of Viewstamped Replication joined to the transport of
 //! `replication/net.rs`; opened to follow (`Database::open_following`),
 //! `Prepared::start` joins the driver to it, runs the driver as the
-//! database's job `turborel-replica` (`DriverJob`), has the transport
+//! database's jobs `turborel-replica` and `turborel-replica-apply`
+//! (`DriverJob`, RULES.md D1425), has the transport
 //! listen and link to the other members, and registers
 //! INFORMATION_SCHEMA.REPLICAS (`replication/shown.rs`). What the
 //! consensus and the transport do is told as `Event::Replica`
@@ -280,9 +281,9 @@ impl Prepared {
             }));
         }
         driver.join(holds)?;
-        let job = db.add_job(Arc::new(DriverJob::new(Arc::clone(&driver), self.tick)))?;
+        let job = DriverJob::add(db, &driver, self.tick)?;
         self.transport.serve(runtime, db, db.job_asker(job))?;
-        db.register_system_table(Box::new(Replicas(Arc::clone(&self.links))))?;
+        db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);
         Ok(Replication { driver, transport: self.transport, job })
     }

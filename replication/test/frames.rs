@@ -78,7 +78,7 @@ fn misattributed_frames_are_refused() {
         (ReplicaId(9), BACKUP, prepare.clone()),
         (BACKUP, BACKUP, prepare.clone()),
         (OTHER, BACKUP, prepare),
-        (OTHER, BACKUP, frame(3, &[0, 0])),
+        (OTHER, BACKUP, frame(3, &[0, 0, 1])),
         (OTHER, PRIMARY, get_state(0, BACKUP)),
     ];
     for (from, to, bytes) in cases {
@@ -105,6 +105,7 @@ fn messages_out_of_place_are_dropped() {
     no_marks_no_members(&mut to_primary);
     let mut prepare_ok = frame(2, &[0, 1]);
     prepare_ok.extend_from_slice(&OTHER.0.to_le_bytes());
+    prepare_ok.extend_from_slice(&0_u64.to_le_bytes());
     let mut later_get_state = frame(7, &[1, 0]);
     later_get_state.extend_from_slice(&OTHER.0.to_le_bytes());
     let cases = [

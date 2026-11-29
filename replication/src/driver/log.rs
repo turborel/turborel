@@ -146,8 +146,22 @@ impl Log for GroupLog {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).end()
     }
 
+    /// \[EXTENSION\] Through where the records its database was given, or
+    /// it committed serving, are committed (RULES.md D1413), as no view
+    /// change replaces them.
+    fn committed(&self) -> Lsn {
+        let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
+        core.delivered
+    }
+
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).bytes_between(from, to)
+    }
+
+    /// \[DESIGN\] As its driver confirms them (`driver/reads.rs`, RULES.md
+    /// D1417).
+    fn confirm_reads(&self) -> Result<()> {
+        if self.driver.confirms_reads() { Ok(()) } else { Err(super::reads::unconfirmed()) }
     }
 }
 
@@ -288,7 +302,7 @@ impl GroupLogs {
             return Ok(Arc::clone(driver));
         }
         let files = self.files.as_ref().ok_or_else(|| misuse("the log storage has no driver"))?;
-        let (first, records) = (recovered.first, recovered.records.clone());
+        let (first, records, delivered) = (recovered.first, recovered.records.clone(), recovered.delivered);
         let held = (!(created && files.new_group)).then_some(recovered);
         let consensus = (files.make)(&files.members, files.me, held)?;
         let joined = &files.joined;
@@ -297,6 +311,7 @@ impl GroupLogs {
             journal,
             first,
             records,
+            delivered,
             retain_bytes: files.retention.bytes,
             transport: Arc::clone(&joined.transport),
             inbox: Arc::clone(&joined.inbox),

@@ -115,6 +115,7 @@ impl Database {
         fs.sync_dir(dir)?;
         self.open_managed(fs, dir, &opening.options, Mode::Follow)?;
         self.stay_retired(retired)?;
+        self.service_opened();
         self.holds_through()
     }
 }

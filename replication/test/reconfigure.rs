@@ -246,7 +246,7 @@ fn a_replica_behind_its_epoch_votes_in_no_view_change() {
     state.extend_from_slice(&[0; 8]);
     state.push(0);
     let records = (1_u64..=8_u64).map(|n| record(&format!("r{n}"))).collect();
-    let recovered = Recovered { state: Some(state), first: Lsn(0), records, marks: std::collections::BTreeMap::new() };
+    let recovered = Recovered { state: Some(state), first: Lsn(0), records, marks: std::collections::BTreeMap::new(), delivered: Lsn(0) };
     let mut behind = Vr::restart(&config(3), TWO, options(), recovered, 1).unwrap();
     assert_eq!(behind.standing().status, Status::Transfer, "behind the mark, in a transfer");
     // A STARTVIEWCHANGE for view 1 of epoch 1 from the third member.

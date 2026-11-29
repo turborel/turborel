@@ -224,6 +224,14 @@ pub trait Log: Send + Sync {
     }
     /// The position after the last record appended.
     fn end(&self) -> Lsn;
+    /// \[EXTENSION\] Through where the group of replicas keeping it knows
+    /// its records committed, all of them held (RULES.md D57, D1413). A
+    /// database following the log, opened from its files, recovers through
+    /// it, not from its last checkpoint alone. Default: none known, a log
+    /// that no group keeps.
+    fn committed(&self) -> Lsn {
+        Lsn(0)
+    }
     /// \[DESIGN\] The bytes of the records appended from position `from` to
     /// position `to`, as the log's own layout tells them (RULES.md D1231):
     /// none if `to` comes first. A log whose positions are its bytes
@@ -233,6 +241,18 @@ pub trait Log: Send + Sync {
     /// bytes (CHECKPOINT.AFTER_BYTES, RULES.md D1137), so it takes no lock
     /// the appends contend for where the layout spares it.
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64;
+    /// \[DESIGN\] Whether the database writing to it may serve a
+    /// statement's reads now, asked as each statement begins: a log a
+    /// group of replicas keeps refuses them on a primary that has not
+    /// lately confirmed a quorum follows its view (RULES.md D1417). Asked
+    /// of every statement, it takes no lock. Default: every read served.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08006) if the reads are not confirmed.
+    fn confirm_reads(&self) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// \[DESIGN\] (RULES.md D882) The records of a run laid end to end in

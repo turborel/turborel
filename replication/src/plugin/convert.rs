@@ -31,7 +31,7 @@ pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
 pub fn recovered_from(held: Held) -> Recovered {
     let marks: BTreeMap<Lsn, Mark> =
         held.marks.into_iter().map(|(at, epoch, members)| (Lsn(at), Mark { epoch, configuration: configuration_from(members) })).collect();
-    Recovered { state: held.state, first: Lsn(held.first), records: held.records, marks }
+    Recovered { state: held.state, first: Lsn(held.first), records: held.records, marks, delivered: Lsn(0) }
 }
 
 /// An input, as STEP carries it.
@@ -83,6 +83,7 @@ pub fn output_to(output: Output) -> WireOutput {
         Output::Reach(configuration) => WireOutput::Reach(configuration_to(&configuration)),
         Output::Epoch { epoch, configuration } => WireOutput::Epoch(epoch, configuration_to(&configuration)),
         Output::Retire => WireOutput::Retire,
+        Output::Lease { ticks } => WireOutput::Lease(ticks),
         Output::Event(event) => WireOutput::Event(event_to(event)),
     }
 }
@@ -108,6 +109,7 @@ pub fn output_from(output: WireOutput) -> Output {
         WireOutput::Reach(members) => Output::Reach(configuration_from(members)),
         WireOutput::Epoch(epoch, members) => Output::Epoch { epoch, configuration: configuration_from(members) },
         WireOutput::Retire => Output::Retire,
+        WireOutput::Lease(ticks) => Output::Lease { ticks },
         WireOutput::Event(event) => Output::Event(event_from(event)),
     }
 }

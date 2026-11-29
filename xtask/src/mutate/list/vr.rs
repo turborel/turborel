@@ -12,14 +12,14 @@ const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 
 /// The mutations of replication, in the order they run.
-pub const VR: [Mutation; 17] = [
+pub const VR: [Mutation; 18] = [
     Mutation {
         name: "vr-ack-before-durable",
         package: Package::Replication,
         breaks: "VR: a backup acknowledges a record before its journal holds it durably",
         file: "replication/src/vr/normal.rs",
         original: "                self.persist(m.op, m.record, out);\n            }",
-        replacement: "                self.persist(m.op, m.record, out);\n                let early = Message::PrepareOk(PrepareOk { view: self.view, op: m.op, replica: self.me });\n                self.send(self.primary_of(self.view), &early, out);\n            }",
+        replacement: "                self.persist(m.op, m.record, out);\n                let early = Message::PrepareOk(PrepareOk { view: self.view, op: m.op, replica: self.me, beat: 0 });\n                self.send(self.primary_of(self.view), &early, out);\n            }",
         integration: &["normal::commit_waits_for_a_quorum_holding_the_record_durably"],
         unit: &[],
     },
@@ -184,6 +184,16 @@ pub const VR: [Mutation; 17] = [
         original: "if self.started.len() >= self.quorum() || m.commit > self.epoch_began {",
         replacement: "if self.started.len() >= self.quorum() {",
         integration: &["reconfigure::a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits"],
+        unit: &[],
+    },
+    Mutation {
+        name: "vr-backup-joins-while-hearing",
+        package: Package::Replication,
+        breaks: "VR: a backup still hearing its primary joins another's view change (RULES.md D1417)",
+        file: "replication/src/vr/view_change.rs",
+        original: "            if self.follows(starter) {",
+        replacement: "            if self.follows(starter) && false {",
+        integration: &["lease::a_backup_hearing_its_primary_takes_no_part_in_a_view_change"],
         unit: &[],
     },
 ];

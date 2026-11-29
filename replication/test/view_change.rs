@@ -218,15 +218,31 @@ fn a_damaged_state_is_refused() {
         bytes
     };
     for bytes in [vec![1], state(2, 1, 1), state(1, 1, 2), [state(1, 1, 1), vec![0]].concat()] {
-        let recovered =
-            Recovered { state: Some(bytes.clone()), first: Lsn(0), records: Vec::new(), marks: std::collections::BTreeMap::new() };
+        let recovered = Recovered {
+            state: Some(bytes.clone()),
+            first: Lsn(0),
+            records: Vec::new(),
+            marks: std::collections::BTreeMap::new(),
+            delivered: Lsn(0),
+        };
         assert_eq!(Vr::restart(&config(3), TWO, options(), recovered, 1).unwrap_err().sqlcode(), -916_i32, "{bytes:?}");
     }
-    let normal =
-        Recovered { state: Some(state(1, 3, 3)), first: Lsn(0), records: vec![record("a")], marks: std::collections::BTreeMap::new() };
+    let normal = Recovered {
+        state: Some(state(1, 3, 3)),
+        first: Lsn(0),
+        records: vec![record("a")],
+        marks: std::collections::BTreeMap::new(),
+        delivered: Lsn(0),
+    };
     let vr = Vr::restart(&config(3), TWO, options(), normal, 1).unwrap();
     assert_eq!((vr.standing().view, vr.standing().status, vr.standing().durable), (3, Status::Normal, Lsn(1)));
-    let changing = Recovered { state: Some(state(1, 5, 4)), first: Lsn(0), records: Vec::new(), marks: std::collections::BTreeMap::new() };
+    let changing = Recovered {
+        state: Some(state(1, 5, 4)),
+        first: Lsn(0),
+        records: Vec::new(),
+        marks: std::collections::BTreeMap::new(),
+        delivered: Lsn(0),
+    };
     assert_eq!(Vr::restart(&config(3), TWO, options(), changing, 1).unwrap().standing().status, Status::ViewChange);
 }
 

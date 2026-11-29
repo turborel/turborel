@@ -56,19 +56,25 @@ pub(crate) struct Prepare {
     pub(crate) mark: Option<Mark>,
 }
 
-/// ⟨PREPAREOK v, n, i⟩ [VRR §4.1 step 4].
+/// ⟨PREPAREOK v, n, i⟩ [VRR §4.1 step 4]. \[DESIGN\] With the beat of
+/// the COMMIT it answers, 0 if it answers none (RULES.md D1417).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PrepareOk {
     pub(crate) view: u64,
     pub(crate) op: u64,
     pub(crate) replica: ReplicaId,
+    pub(crate) beat: u64,
 }
 
-/// ⟨COMMIT v, k⟩ [VRR §4.1 step 6].
+/// ⟨COMMIT v, k⟩ [VRR §4.1 step 6]. \[DESIGN\] With its beat: the tick
+/// of its primary it was sent at, which a backup's PREPAREOK echoes, so
+/// the primary knows a quorum followed its view then (RULES.md D1417).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Commit {
     pub(crate) view: u64,
-    pub(crate) commit: u64,
+    /// k, the commit-number.
+    pub(crate) number: u64,
+    pub(crate) beat: u64,
 }
 
 /// ⟨STARTVIEWCHANGE v, i⟩ [VRR §4.2 step 1].
@@ -261,8 +267,9 @@ impl Message {
             Message::PrepareOk(m) => {
                 put_u64s(&mut out, PREPARE_OK, epoch, &[m.view, m.op]);
                 out.put_u32(m.replica.0);
+                out.put_u64(m.beat);
             }
-            Message::Commit(m) => put_u64s(&mut out, COMMIT, epoch, &[m.view, m.commit]),
+            Message::Commit(m) => put_u64s(&mut out, COMMIT, epoch, &[m.view, m.number, m.beat]),
             Message::StartViewChange(m) => {
                 put_u64s(&mut out, START_VIEW_CHANGE, epoch, &[m.view]);
                 out.put_u32(m.replica.0);
@@ -319,8 +326,8 @@ impl Message {
                 let record = r.bytes()?.to_vec();
                 Message::Prepare(Prepare { view, record, op, commit, mark: read_optional(&mut r)? })
             }
-            PREPARE_OK => Message::PrepareOk(PrepareOk { view: r.u64()?, op: r.u64()?, replica: ReplicaId(r.u32()?) }),
-            COMMIT => Message::Commit(Commit { view: r.u64()?, commit: r.u64()? }),
+            PREPARE_OK => Message::PrepareOk(PrepareOk { view: r.u64()?, op: r.u64()?, replica: ReplicaId(r.u32()?), beat: r.u64()? }),
+            COMMIT => Message::Commit(Commit { view: r.u64()?, number: r.u64()?, beat: r.u64()? }),
             START_VIEW_CHANGE => Message::StartViewChange(StartViewChange { view: r.u64()?, replica: ReplicaId(r.u32()?) }),
             DO_VIEW_CHANGE => do_view_change(&mut r)?,
             START_VIEW => {

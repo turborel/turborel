@@ -103,6 +103,9 @@ struct Shared {
     /// Its services: opened again in place, it begins another, and the
     /// sessions of earlier ones are refused (`database/service.rs`).
     service: AtomicU64,
+    /// Whether its service is being opened again in place, when no login
+    /// is taken (`database/service.rs`).
+    reopening: AtomicBool,
     /// What its prepared statements keep, shared by its sessions
     /// (`prepared/shared.rs`, RULES.md D610).
     prepared: super::prepared::Shared,
@@ -146,6 +149,7 @@ impl Database {
             in_doubt: Mutex::new(Vec::new()),
             opening: Mutex::new(None),
             service: AtomicU64::new(0),
+            reopening: AtomicBool::new(false),
             ended: Arc::default(),
             prepared: super::prepared::Shared::default(),
         });

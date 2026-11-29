@@ -168,7 +168,8 @@ fn the_journal_holds_what_its_writes_left() {
             state: Some(b"view".to_vec()),
             first: Lsn(0),
             records: vec![record(1), b"again".to_vec()],
-            marks: std::collections::BTreeMap::new()
+            marks: std::collections::BTreeMap::new(),
+            delivered: Lsn(0)
         }
     );
     for bad in [vec![9_u8], vec![1_u8, 1], entry(1, 0, b"none before 1"), entry(2, 1, b"more")] {
@@ -185,7 +186,13 @@ fn the_journal_holds_what_its_writes_left() {
     let (_, window) = LogJournal::open(cut).unwrap();
     assert_eq!(
         window,
-        Recovered { state: None, first: Lsn(3), records: vec![b"past".to_vec()], marks: std::collections::BTreeMap::new() },
+        Recovered {
+            state: None,
+            first: Lsn(3),
+            records: vec![b"past".to_vec()],
+            marks: std::collections::BTreeMap::new(),
+            delivered: Lsn(0)
+        },
         "a window begun by its first record"
     );
 }
@@ -366,4 +373,43 @@ fn the_replicated_log_carries_out_what_its_consensus_says() {
     noisy.truncate_before(Lsn(2)).unwrap();
     assert_eq!(all(&noisy, Lsn(0)).len(), 1, "nothing removed: the consensus keeps its whole log");
     assert_eq!(Scripted { answer: |_| vec![] }.name(), "scripted");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1413, the journal kept in a log: the
+/// position its database was last given the records through
+/// (`Journal::delivered`) is what it holds once opened again, the highest
+/// written, no further than a truncation or the records it holds, and
+/// none once retention begins the log again before it, the records after
+/// a state transfer's; written between a mark and its record, it leaves
+/// the mark the record's. A regression test: a replica's database, opened
+/// again, recovered from its checkpoint alone, though its journal held
+/// records it had been given committed.
+#[test]
+fn the_journal_holds_where_its_database_was_given_the_log() {
+    let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&log)).unwrap();
+    for n in 1..=4_u64 {
+        journal.persist(Lsn(n), &record(usize::try_from(n).unwrap())).unwrap();
+    }
+    journal.delivered(Lsn(3)).unwrap();
+    journal.delivered(Lsn(2)).unwrap();
+    assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(3), "the highest");
+    journal.truncate(Lsn(2)).unwrap();
+    assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(2), "no further than a truncation");
+    let mark = Mark { epoch: 1, configuration: vec![Member { id: ReplicaId(1), address: "a:1".into() }] };
+    journal.mark(Lsn(3), &mark).unwrap();
+    journal.delivered(Lsn(2)).unwrap();
+    journal.persist(Lsn(3), &record(3)).unwrap();
+    let (_, marked) = LogJournal::open(Arc::clone(&log)).unwrap();
+    assert_eq!((marked.delivered, marked.marks.get(&Lsn(3))), (Lsn(2), Some(&mark)), "the mark the record's");
+    journal.retain(Lsn(1)).unwrap();
+    assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(2), "retained before it");
+    journal.retain(Lsn(0)).unwrap();
+    assert_eq!(LogJournal::open(Arc::clone(&log)).unwrap().1.delivered, Lsn(0), "begun again before it");
+
+    let unheld: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (mut short, _) = LogJournal::open(Arc::clone(&unheld)).unwrap();
+    short.persist(Lsn(1), &record(1)).unwrap();
+    short.delivered(Lsn(5)).unwrap();
+    assert_eq!(LogJournal::open(unheld).unwrap().1.delivered, Lsn(1), "no further than the records held");
 }

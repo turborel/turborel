@@ -68,6 +68,9 @@ impl Log for Hooked {
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
         self.log.bytes_between(from, to)
     }
+    fn confirm_reads(&self) -> Result<()> {
+        self.log.confirm_reads()
+    }
 }
 
 impl Hooked {

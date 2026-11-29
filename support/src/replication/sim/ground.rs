@@ -99,6 +99,7 @@ impl Ground {
                 self.start(index)?;
             }
         }
+        self.check_reads();
         let count = self.world().replicas();
         let waiting = self.waiting.lock().unwrap().clone();
         for index in 0..count {
@@ -123,6 +124,7 @@ impl Ground {
                 }
             }
         }
+        self.check_reads();
         let standings = self.standings();
         let mut world = self.world();
         world.flush_sends();
@@ -130,6 +132,20 @@ impl Ground {
             return Err(world.fail(&format!("a sync was never answered; the replicas: {standings}")));
         }
         world.check()
+    }
+
+    /// Every replica serving as primary that confirms reads now, and so
+    /// shows itself primary, has no later view served (RULES.md D1417):
+    /// asked too before the replicas' turns, their ticks due and not yet
+    /// taken, as of a replica paused.
+    fn check_reads(&self) {
+        let count = self.world().replicas();
+        for index in 0..count {
+            let Some(driver) = self.driver(index) else { continue };
+            if let Some(view) = driver.confirmed_view() {
+                self.world().reads(index, view);
+            }
+        }
     }
 
     /// Replica `index`'s driver, while it is up.
@@ -180,6 +196,7 @@ impl Ground {
             journal: replica.parts.journal,
             first: replica.first,
             records: replica.records,
+            delivered: replica.parts.recovered.delivered,
             retain_bytes,
             transport: replica.parts.transport,
             inbox: Arc::clone(&replica.parts.inbox),

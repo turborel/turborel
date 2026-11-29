@@ -891,9 +891,13 @@ verification approach DO-178C expects (§8).
 | D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
+| D1413 | A following database opens through the records its group knows committed, and a session of a service ended is a connection lost |
 | D1415 | A session's end rolls back a transaction a conflict or a rollback failed a statement of |
+| D1417 | A primary serves reads only within a lease from the heartbeat a quorum last echoed |
 | D1419 | A text holding a delta table is kept parsed by no place that prepared statements share |
 | D1421 | A member added is numbered above every number the group gave, and a member leaving is removed once a record of the new epoch commits |
+| D1423 | A replica steps each frame after the ticks due before it arrived |
+| D1425 | A replica's database work runs on a job apart from its consensus |
 
 ### The project
 
@@ -2695,8 +2699,9 @@ none of it should need a replication change.
 `Transport`, `StateTransfer` and `Journal`, with Viewstamped Replication as
 the first consensus (`replication/src/vr.rs`). The core's seam is
 `Standby` (`db/standby.rs`), and the core never depends on the replication
-crate. `Driver` is content-blind and joins these together, and the job
-`turborel-replica` runs its turns. The network is in the server
+crate. `Driver` is content-blind and joins these together. The job
+`turborel-replica` moves its inputs on, and `turborel-replica-apply`
+carries out what it asks of the database (D1425). The network is in the server
 (`server/src/replication.rs`, `replication/net.rs`), with mutual TLS.
 
 We depart from [VRR] for durability. A record is durable before PREPAREOK,
@@ -2705,9 +2710,10 @@ primary serves only once the log it took over is delivered. `vr.rs` lists
 every departure.
 
 A database following a group refuses what it would log (SQLCODE -917) and
-keeps serving reads. It recovers from its last checkpoint alone
+keeps serving reads. It recovers from its last checkpoint
 (`Database::open_following`), because its log's later records may not be
-committed. A log that no longer holds every record before that
+committed, and then follows at once those its group knows committed
+(D1413). A log that no longer holds every record before that
 checkpoint's position, lost or cut back to where a state transfer left
 it, makes its files of no use, since the transactions open at the
 checkpoint cannot be undone without those records. The database is then
@@ -27219,6 +27225,65 @@ and that partitions holding shared chunks are spilled and read back
 whole. Mutations keep every chunk whatever is taken of it, and count
 no octet into the wave's sums.
 
+#### D1413. A following database opens through the records its group knows committed, and a session of a service ended is a connection lost
+
+A backup or a primary killed and started again, or a primary deposed, opened its
+database from its last checkpoint alone (D57) and was given the
+records after it again only as its group told it they were committed,
+seconds later after a restart, as the commit-number is learned again
+from the group. Meanwhile it served logins and reads of an older state
+than it had served. A user made after the checkpoint could not log in,
+and a session open on the node was ended as of a user dropped. A run
+that took no checkpoint opened every node with no users at all.
+
+The records a backup's database was given are committed, and no view
+change replaces a committed record [VRR §4.2]. So the driver writes to
+its journal, after each delivery, the position its database was given
+the log through (`Journal::delivered`, an entry of its own). It is
+written unsynced and goes durable with the next record the journal
+syncs, so a crash that loses it loses only what the database recovers
+at once. Opened again, the journal holds it no further than the records
+it holds, cut back by a truncation, and lowered to where retention
+begins the log again before it, since a state transfer's records
+after are not known given. A journal of a host plug-in keeps none, the
+trait's default, and its database recovers as before. A primary's
+database holds the records it wrote, so its driver writes the same
+entry as each sync answered tells it the group committed more, through
+the last record it holds.
+
+The driver's log tells the database that position (`Log::committed`,
+none for a log no group keeps). Opened to follow, in place or from its files, the
+database recovers from its checkpoint and then follows the records
+through it, by the continuous replay a delivery uses (`Standby::replay`),
+a transaction still open there held. The consensus learns from the
+database's position that the log is committed that far, as it did
+before (`Input::Opened`).
+
+While a database is opened again in place, its state is that before it
+was first opened, then its checkpoint's. A login meanwhile is refused
+with SQLSTATE 08004 (`Database::refuse_while_reopening`), not counted
+as a failed login. A session of an earlier service was refused with
+SQLCODE -910, the class of misuse and defects, which no client tells
+from a defect. It is now refused with SQLCODE -919, SQLSTATE 08006, a
+connection lost, which clients and pools take as a reason to connect
+again. A server asks a session for that (`Session::check_service`)
+before it looks its user up, so no session is told its user was
+dropped when its database was opened again.
+
+The tests open a following database in place and from its files with
+its log knowing records committed past the checkpoint, and find the
+rows through them and not one after. A driver delivers records to a
+real database, its journal is opened again, and a database opened over
+a driver made from it holds the rows before any turn, and so does one
+whose driver was told its own records committed, as a primary is. The journal
+keeps the highest position written, no further than a truncation or
+the records held, and none once begun again. A session begun before a
+reopen is refused with 08006. The simulator's journal keeps the entry
+as the file journal does, so its real databases are opened again
+through it under every plan. Mutations follow no record at open, keep
+no delivered position, keep none as a primary, and refuse an earlier
+session as a defect.
+
 #### D1415. A session's end rolls back a transaction a conflict or a rollback failed a statement of
 
 SESSION.COMMIT_AT_END ON commits the transaction open as a session ends,
@@ -27246,6 +27311,70 @@ The test fails a statement of a transaction by a conflict and ends the
 session both ways, its earlier write rolled back, and fails one by a
 data exception, the transaction committed. A mutation ends a session as
 the setting says alone.
+
+#### D1417. A primary serves reads only within a lease from the heartbeat a quorum last echoed
+
+D57 approved reads on the primary confirming its view, but nothing
+confirmed it. A primary cut off from every other member, its packets
+dropped both ways, kept calling itself PRIMARY in
+INFORMATION_SCHEMA.REPLICAS and served SERIALIZABLE reads for 25 seconds
+of a state the new primary had changed (issue 72). In VR a primary
+never times out, and its backups never answer a COMMIT, so it could not
+tell.
+
+Each heartbeat's COMMIT now carries its beat, the tick of the primary it
+was sent at, and every backup normal in the view answers it with a
+PREPAREOK echoing the beat. The highest beat a quorum has echoed, the
+primary's own now among them, is a moment at which a quorum followed its
+view. Its reads stay confirmed for a lease from that beat, 5 ticks by
+default (`VrOptions::lease_ticks`, `vr/lease.rs`). The consensus tells
+its driver how long, by `Output::Lease`. A statement on the primary asks
+its log before it begins (`Log::confirm_reads`), and the driver's log
+answers with two atomics and the ticker's count, the ticks due but not
+yet taken among them, so a lease lapses on time while the driver's turns
+are late or the process was paused. An unconfirmed statement fails with
+SQLCODE -919, SQLSTATE 08006, so a client connects again. Every
+statement asks, at every isolation level, and the ticks due while a
+paused process stood still count, so a primary resumed past its lease
+serves nothing before it hears a quorum again. REPLICAS shows the node's
+own ROLE PRIMARY only while its driver serves with reads confirmed
+(`Driver::confirmed_view`), never from the view it knows alone, so a
+node opened again in a persisted view naming it primary shows UNKNOWN
+until it serves. A backup's reads are not asked: stale
+snapshot reads on backups stay as D57 has them. A primary deposed but
+not yet opened again confirms none. A group of one, which no other view
+can supersede, confirms every read.
+
+The lease holds because a backup that has heard from its primary within
+a view timeout takes no part in a view change another replica starts.
+It starts its own once its timer runs out, or joins at once one its
+primary started. A later view needs a quorum, which shares a member with
+the quorum that echoed the beat, and that member takes part only a view
+timeout after it heard the beat, which came after the beat was sent. The
+lease is at most half the view timeout, so it lapses first even if the
+primary's clock runs at half the backups' rate. A backup cut off alone
+from its primary therefore does not move the others while they hear the
+primary, which still has a quorum.
+
+The other design asked the group before each read, as a read index
+does. It costs a round trip on every read while the lease costs none, on
+the path the OLTP work measures, so the lease was chosen. The lease is
+Gray and Cheriton's ("Leases", SOSP 1989), and the backups' rule is the
+check of a quorum a Raft leader's lease rests on (Ongaro's thesis,
+section 6.4.1).
+
+The COMMIT and PREPAREOK frames grew a field, version 1 still. A
+consensus served by a plug-in carries `Lease` as output 17; one that
+never tells a lease has its primary's reads served unconfirmed.
+
+The simulator checks every moment, before the replicas' turns and after,
+that no primary confirming reads has a later view served. Tests show an isolated primary's reads lapse within
+a lease of the last beat echoed and before the backups' new view serves,
+that a backup hearing its primary keeps out of another's view change,
+that a group of one confirms every read, and that a driver shows itself
+primary only while it serves within its lease, the ticks due in a pause
+counted. A mutation lets a backup
+join a view change whatever it hears.
 
 #### D1419. A text holding a delta table is kept parsed by no place that prepared statements share
 
@@ -27301,6 +27430,57 @@ member leaving is removed on hearing it from any one member. A group
 appending nothing in the new epoch still removes it by the count alone.
 VR [VRR §7] has the old replicas wait for the new ones' quorum in the
 same way.
+
+#### D1423. A replica steps each frame after the ticks due before it arrived
+
+A driver's turn took every frame arrived first and then every tick due
+(D57). A replica that did not run for a while, its thread starved of a
+processor or busy with its database, so heard its primary's heartbeats
+and then counted the whole pause as silence. A pause longer than the view
+timeout started a view change at once, though the primary had been heard
+throughout, and every other replica joins a view change of a later view
+[VRR §4.2]. Under load the deposed primary's own pause then started the
+next one, and the group changed views about once a second.
+
+The inbox now keeps when each frame arrived, and the ticker gives the
+ticks due by a time (`Ticker::take_before`). A turn steps the ticks due
+before a frame arrived, then the frame, and after the last frame the
+ticks left. A backup so counts its primary's silence from the last frame
+it heard. A pause with no frame still counts whole, so a primary that is
+gone is still noticed in the view timeout. A ticker whose ticks are given
+between frames, as the simulator's are, takes none before a frame.
+
+The test stalls a backup for three view timeouts while its primary's
+heartbeats arrive, and it stays in its view. The same stall with no
+frame starts a view change. A mutation steps every frame before every
+tick, as before.
+
+#### D1425. A replica's database work runs on a job apart from its consensus
+
+One job ran a replica's turns, its inputs and then what its database is
+asked (D57). The database's work, a replay, a promotion, and above all a
+deposed database opened again in place, which waits for a checkpoint in
+flight and recovers from its files, could take longer than the view
+timeout. The consensus waited all that time. It heard no frame, so a
+backup started a view change of its own pause (D1423), and as primary it
+sent no heartbeat, so its backups did.
+
+Now two jobs run the driver (`DriverJob::add`). `turborel-replica` moves
+the inputs on, each tick and as frames arrive (`Driver::move_on`), and
+asks for `turborel-replica-apply` while the database is asked anything.
+That one carries it out in order (`Driver::carry_out`). Only one thread
+carries it out at a time, as before, and the order of what the database
+is asked is unchanged. While the database is opened again the replica
+hears its primary, answers its PREPAREs, which need only its journal,
+and keeps the records committed meanwhile for the database once it is
+open. Its node refuses client work until then (D1413). `Driver::turn`
+still does both halves, for the simulator.
+
+The test opens a backup's database again for longer than the view
+timeout, its primary heard meanwhile, and it starts no view change. A
+primary promoting its database for as long sends its heartbeats
+meanwhile. A mutation carries out the database's work on the inputs'
+job, as before.
 
 ## 2. Project layout
 
