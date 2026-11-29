@@ -4,22 +4,23 @@
 //!
 //! ```text
 //! routine:    name, specific name, kind u8 (0 function, 1 procedure),
-//!             parameters (count u32, each a parameter), result type (0 none, or 1 and a
-//!             type), deterministic u8, access u8 (0 CONTAINS SQL, 1 READS
-//!             SQL DATA, 2 MODIFIES SQL DATA), null-call u8, text (str),
-//!             body (str), schema (str), reads (count u32, names),
-//!             horizon, invokes (count u32, names), sequences (count u32,
-//!             names), execute (as a domain's usage), debug (as a
-//!             domain's usage, RULES.md D1000), created u64,
-//!             stamps, module (0 none, or 1 and its name (str)), PTF (0 none, or
-//!             1 and a ptf), method, distance (0 none, or 1 and a distance)
+//!             parameters (count u32, each a parameter), result type (0
+//!             none, or 1 and a type), deterministic u8, access u8 (0
+//!             CONTAINS SQL, 1 READS SQL DATA, 2 MODIFIES SQL DATA),
+//!             null-call u8, text (str), body (str), schema (str), reads
+//!             (count u32, names), horizon, sequences (count u32, names),
+//!             execute (as a domain's usage), debug (as a domain's usage,
+//!             RULES.md D1000), created u64, stamps, module (0 none, or 1
+//!             and its name (str)), PTF (0 none, or 1 and a ptf), method (as
+//!             catalog/codec/structured.rs writes it), distance (0 none, or
+//!             1 and a distance)
 //! distance:   symmetric u8, non-negative u8, triangle u8, formats (count
 //!             u32, each a code u8), expression (str)
 //! parameter:  name (str), type, mode u8 (0 IN, 1 OUT, 2 INOUT), generic
 //!             u8 (0 none, 1 a generic table parameter, 2 a descriptor
 //!             parameter), and of a generic table parameter pass through
 //!             u8 and semantics u8 (0 row, 1 set KEEP ON EMPTY, 2 set
-//!             PRUNE ON EMPTY)
+//!             PRUNE ON EMPTY), default (0 none, or 1 and str)
 //! ptf:        columns (0 none, or 1 and count u32, each name (str) and
 //!             type), only pass through u8, private parameters (count u32,
 //!             parameters), describe, start (each 0 none, or 1 and a
@@ -63,9 +64,7 @@ const OUT: u8 = 1;
 /// INOUT's tag.
 const INOUT: u8 = 2;
 
-// The tags of the SQL-data access indications.
-
-// The tags of what a parameter of no <data type> is.
+// The tags of what a parameter is.
 
 /// A parameter of a `<data type>`'s tag.
 const DATA: u8 = 0;
@@ -83,6 +82,8 @@ const KEEP: u8 = 1;
 /// WITH SET SEMANTICS PRUNE ON EMPTY's tag.
 const PRUNE: u8 = 2;
 
+// The tags of the SQL-data access indications.
+
 /// CONTAINS SQL's tag.
 const CONTAINS: u8 = 0;
 /// READS SQL DATA's tag.
@@ -90,7 +91,7 @@ const READS: u8 = 1;
 /// MODIFIES SQL DATA's tag.
 const MODIFIES: u8 = 2;
 
-/// [ISO/IEC 9075-2:2023 §4.35.5] `routine` in bytes: every part of its
+/// [ISO/IEC 9075-2:2023 §4.35.5] `routine` in bytes, every part of its
 /// descriptor.
 pub(crate) fn put_routine(out: &mut Vec<u8>, routine: &SqlRoutineDesc) {
     put_name(out, &routine.name);
@@ -195,7 +196,8 @@ fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if it is not one: cut short, or a tag none of these.
+/// SQLCODE -916 if it is not one, because it is cut short or holds an
+/// unknown tag.
 pub(crate) fn routine(r: &mut Reader<'_>) -> Result<SqlRoutineDesc> {
     let (name, specific) = (qualified(r)?, qualified(r)?);
     let kind = match r.u8()? {
@@ -247,7 +249,7 @@ pub(crate) fn routine(r: &mut Reader<'_>) -> Result<SqlRoutineDesc> {
     })
 }
 
-/// [ISO/IEC 9075-4:2006 draft §9.21 GR3] `module` in bytes: every part of
+/// [ISO/IEC 9075-4:2006 draft §9.21 GR3] `module` in bytes, every part of
 /// its descriptor.
 pub(crate) fn put_module(out: &mut Vec<u8>, module: &ModuleDesc) {
     put_name(out, &module.name);
@@ -268,7 +270,7 @@ pub(crate) fn put_module(out: &mut Vec<u8>, module: &ModuleDesc) {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the bytes are not a module descriptor.
+/// SQLCODE -916 if the bytes are not a module descriptor.
 pub(crate) fn module(r: &mut Reader<'_>) -> Result<ModuleDesc> {
     let (name, schema) = (qualified(r)?, r.str()?);
     let path = get_all(r, schema_name)?;
@@ -289,7 +291,7 @@ pub(super) fn stamps(r: &mut Reader<'_>) -> Result<Stamps> {
     Ok(Stamps { created: instant(r)?, last_altered: instant(r)? })
 }
 
-/// A timestamp: its instant and its time zone displacement.
+/// A timestamp in bytes, its instant and its time zone displacement.
 pub(super) fn put_instant(out: &mut Vec<u8>, now: Now) {
     out.put_i128(i128::from(now.utc));
     out.put_i128(i128::from(now.zone));
@@ -302,7 +304,8 @@ pub(super) fn instant(r: &mut Reader<'_>) -> Result<Now> {
     Ok(Now { utc, zone })
 }
 
-/// An SQL parameter: its name, declared type, mode, kind and default.
+/// An SQL parameter in bytes, its name, declared type, mode, kind and
+/// default.
 pub(super) fn put_parameter(out: &mut Vec<u8>, p: &SqlParameter) {
     out.put_str(&p.name);
     put_type(out, &p.data_type);

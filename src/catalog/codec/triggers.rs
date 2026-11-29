@@ -46,7 +46,7 @@ const DELETE: u8 = 1;
 /// UPDATE's tag, its trigger column list after it.
 const UPDATE: u8 = 2;
 
-/// [ISO/IEC 9075-2:2023 §4.46.1] `trigger` in bytes: every part of its
+/// [ISO/IEC 9075-2:2023 §4.46.1] `trigger` in bytes, every part of its
 /// descriptor.
 pub(crate) fn put_trigger(out: &mut Vec<u8>, trigger: &TriggerDesc) {
     put_name(out, &trigger.name);
@@ -89,7 +89,8 @@ pub(crate) fn put_trigger(out: &mut Vec<u8>, trigger: &TriggerDesc) {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if it is not one: cut short, or a tag none of these.
+/// SQLCODE -916 if it is not one, because it is cut short or holds an
+/// unknown tag.
 pub(crate) fn trigger(r: &mut Reader<'_>) -> Result<TriggerDesc> {
     let (name, table) = (qualified(r)?, qualified(r)?);
     let time = match r.u8()? {
@@ -117,7 +118,7 @@ pub(crate) fn trigger(r: &mut Reader<'_>) -> Result<TriggerDesc> {
     Ok(TriggerDesc { name, table, time, level, event, names, text, schema, reads, horizon, columns, sequences, created, created_at })
 }
 
-/// A name that may be absent: 0, or 1 and the name.
+/// A name that may be absent, 0 or 1 and the name.
 pub(super) fn put_optional(out: &mut Vec<u8>, name: Option<&str>) {
     put_flag(out, name.is_some());
     if let Some(name) = name {

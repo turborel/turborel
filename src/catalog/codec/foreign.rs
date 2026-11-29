@@ -24,7 +24,7 @@ pub(super) fn put_foreign_key(out: &mut Vec<u8>, fk: &ForeignKey) {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 of a tag it knows not, or of one period without the other.
+/// SQLCODE -916 of an unknown tag, or of one period without the other.
 pub(super) fn foreign_key(r: &mut Reader<'_>) -> Result<ForeignKey> {
     let (columns, table, referenced) = (positions(r)?, qualified(r)?, positions(r)?);
     let (m, u, d) = (r.u8()?, r.u8()?, r.u8()?);

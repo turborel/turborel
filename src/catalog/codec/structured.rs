@@ -61,8 +61,8 @@ fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
     if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
 }
 
-/// A routine a type's definition makes: its name, specific name and
-/// EXECUTE grants.
+/// A routine a type's definition makes, its name, specific name, EXECUTE
+/// grants and timestamps.
 pub(super) fn put_routine_desc(out: &mut Vec<u8>, r: &RoutineDesc) {
     out.put_str(&r.name);
     out.put_str(&r.specific);
@@ -297,7 +297,7 @@ pub(super) fn method_of(r: &mut Reader<'_>) -> Result<Option<(QualifiedName, Met
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.10] A user-defined cast.
+/// [ISO/IEC 9075-2:2023 §4.13] A user-defined cast.
 pub(crate) fn put_cast(out: &mut Vec<u8>, c: &CastDesc) {
     put_type(out, &c.source);
     put_type(out, &c.target);
@@ -310,7 +310,7 @@ pub(crate) fn cast(r: &mut Reader<'_>) -> Result<CastDesc> {
     Ok(CastDesc { source: data_type(r)?, target: data_type(r)?, function: qualified(r)?, assignment: flag(r)? })
 }
 
-/// [ISO/IEC 9075-2:2023 §4.13] A user-defined ordering.
+/// [ISO/IEC 9075-2:2023 §4.9.5] A user-defined ordering.
 pub(crate) fn put_ordering(out: &mut Vec<u8>, o: &OrderingDesc) {
     put_name(out, &o.udt);
     put_flag(out, o.form == OrderingForm::Full);
@@ -343,7 +343,7 @@ pub(crate) fn ordering(r: &mut Reader<'_>) -> Result<OrderingDesc> {
     Ok(OrderingDesc { udt, form, category })
 }
 
-/// [ISO/IEC 9075-2:2023 §4.9.5] A type's transform groups.
+/// [ISO/IEC 9075-2:2023 §4.9.6] A type's transform groups.
 pub(crate) fn put_transforms(out: &mut Vec<u8>, (udt, groups): (&QualifiedName, &[TransformGroupDesc])) {
     put_name(out, udt);
     put_all(out, groups.iter(), |out, g| {

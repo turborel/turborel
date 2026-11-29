@@ -31,14 +31,14 @@ const RANGE: u8 = 1;
 const LIST: u8 = 2;
 /// WITH (...)
 const WITH: u8 = 3;
-/// The tags of a range datum's kinds: a value's is 0.
+/// The tags of a range datum's kinds. A value's is 0.
 const VALUE: u8 = 0;
 /// MINVALUE.
 const MIN_VALUE: u8 = 1;
 /// MAXVALUE.
 const MAX_VALUE: u8 = 2;
 
-/// `partitioning` in bytes: every descriptor.
+/// `partitioning` in bytes, every descriptor.
 pub(crate) fn put_partitioning(out: &mut Vec<u8>, partitioning: &Partitioning) {
     out.put_u64(partitioning.next_id());
     let all: Vec<&PartitionDesc> = partitioning.all().collect();

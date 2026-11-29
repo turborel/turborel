@@ -1,6 +1,6 @@
-//! Unit tests: each descriptor of a structured type, a typed table, a
-//! method, a cast, an ordering and a transform reads back as it was
-//! written, and a byte of no kind is refused as corrupt.
+//! The unit tests read each descriptor of a structured type, a typed
+//! table, a method, a cast, an ordering and a transform back as it was
+//! written, and refuse a byte of no kind as corrupt.
 
 use super::*;
 use crate::catalog::{ParameterMode, SqlParameter, Stamps, UsageDesc};
