@@ -1,5 +1,5 @@
-//! Unit tests of the frames of protocol 1: each message written and read
-//! back, and frames too long, cut short or of no message refused
+//! Unit tests of the frames of protocol 1. Each message is written and
+//! read back, and frames too long, cut short or of no message are refused
 //! (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
