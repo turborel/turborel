@@ -35,19 +35,19 @@ pub(super) fn part_of(hash: u64, parts: usize) -> usize {
     usize::try_from(((hash >> HALF).wrapping_mul(parts)) >> HALF).unwrap_or(0)
 }
 
-/// \[DESIGN\] (RULES.md D1405) The most bits of a hash below its
+/// \[DESIGN\] (RULES.md D1405, D1407) The most bits of a hash below its
 /// partition's that a Made orders a partition's groups by, for a grouping
 /// whose partitions may go wide. A wide partition's sub-parts are named
 /// by such bits (`wide/part.rs`), as many as give sub-parts of `SUB`
 /// groups and entries each, and a partition of a grouping of a hundred
-/// million rows takes five to seven. Eight name 256 sub-parts, enough for
-/// a partition of four million groups and entries in a wave, and the
-/// counts of a Made's 64 partitions by them are 16,385 words, a
-/// sixteenth of a second-level cache of a mebibyte. A sub-part named by
-/// more bits lies whole within one of these, so a partition split finer
-/// still reads a sub-part's entries of a Made from a stretch that holds
-/// those of its few siblings alone.
-pub(in crate::exec) const FINE: u32 = 8;
+/// million rows takes five to seven. With the 7 bits of a grouping's 128
+/// partitions they make 14, so a Made scatters its groups into 16,384
+/// buckets, as it did under 64 partitions and 8 bits, and its counts by
+/// them are 16,385 words, a sixteenth of a second-level cache of a
+/// mebibyte. A sub-part named by more bits lies whole within one of
+/// these, so a partition split finer still reads a sub-part's entries
+/// of a Made from a stretch that holds those of its few siblings alone.
+pub(in crate::exec) const FINE: u32 = 7;
 
 /// \[DESIGN\] (RULES.md D1405) The bits, at most `fine`, a Made of
 /// `groups` groups among `parts` partitions orders each partition's by,
@@ -307,6 +307,10 @@ impl GroupTable {
         let (mut groups, mut fresh) = std::mem::take(&mut self.merging);
         groups.clear();
         fresh.clear();
+        // Each place finds or makes one group, so the room for all is made
+        // once, not doubled as they come in a table thawed this wave (RULES.md D1407).
+        groups.reserve(places.len());
+        fresh.reserve(places.len());
         let (looked, long) = self.looked_up(made, places, (&mut groups, &mut fresh));
         self.keys.extend(&made.keys, &fresh);
         self.firsts.extend(fresh.iter().map(|&i| made.firsts.get(crate::storage::mask::index(i)).copied().unwrap_or(u64::MAX)));

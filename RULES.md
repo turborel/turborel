@@ -886,6 +886,7 @@ verification approach DO-178C expects (§8).
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
+| D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
 
 ### The project
 
@@ -26869,17 +26870,16 @@ finds, lists, takes up and merges, and in what order, is unchanged, as
 the entries of one key keep their order and those of other keys of one
 Made meet no group of each other.
 
-- `FINE` is 8. A partition of a grouping of a hundred million rows
-  takes five to seven bits of sub-parts at most, and eight name 256
-  sub-parts, as many as a partition of four million groups and entries
-  in a wave needs. A Made's counts by them are 16,385 words, a
-  sixteenth of a second-level cache of a mebibyte. Of a Made too small
-  to fill them, fewer bits order its groups, none past those that
-  leave a group or more a bucket (`fine_bits`), as more would order
-  nothing further. A sweep of 4, 6 and 8 bits over the analytic
-  workload's 43 statements found no lead for fewer bits in all: fewer
-  sped some groupings of few groups a partition and slowed others by
-  as much, so `FINE` stays 8.
+- `FINE` is 7, under 128 partitions (D1407). A partition and its
+  sub-parts are named by 14 bits of a hash, so a Made's buckets are
+  16,384 and its counts by them 16,385 words, a sixteenth of a
+  second-level cache of a mebibyte. A partition of a grouping of a
+  hundred million rows takes five to seven bits of sub-parts at most.
+  Of a Made too small to fill them, fewer bits order its groups, none
+  past those that leave a group or more a bucket (`fine_bits`), as
+  more would order nothing further. Under 64 partitions a sweep of 4,
+  6 and 8 bits over the analytic workload's 43 statements found no
+  lead for fewer bits in all, and `FINE` was 8.
 - A grouping whose partitions never go wide keeps the morsel's order,
   as what reads its tables reads their groups in the order of their
   first rows (D1123, D1125). Of one that may, a partition that stays a
@@ -26897,6 +26897,54 @@ and thawed between two waves, gathers into the table merged of the
 Mades in the morsels' order, the same groups, first rows and states.
 Rows written by partition put so hand on what the rows appended and
 gathered so hand on.
+
+#### D1407. A grouping hands its groups among 128 partitions, a join among 64
+
+A grouping run in parallel hands each morsel's groups among partitions
+that threads merge one at a time (D355, D1300). A join's build and the
+grouping's partitions were both 64 (`probe::PARTS`). A partition of
+many groups is merged in a table larger than the caches a thread
+reaches, and each merged entry's slot and key are read from memory.
+Partitions half the size hold tables half the size, and as many more of
+their lines stay in the last-level cache while the threads merge.
+
+The grouping's partitions are now 128 (`exec/parallel/grouped/waves.rs`,
+`PARTS`), a constant measured by a sweep, and a join's stay 64. The
+hash bits a partition takes are seven, so a sub-part is named by the
+bits below them (`made/wide/part.rs`, `ABOVE`, D1405) and a partition
+split again takes the seven bits below (`made/written.rs`, D1226).
+
+The sweep ran 64, 128 and 256 partitions over groupings of many groups
+by integer keys. 128 was ahead where a partition merges many groups of
+a wide key and level elsewhere, and a profile showed the merge of the
+grouping that gained most cut by nearly a third. 256 lost where a
+morsel's groups are many, as each morsel scatters its groups into twice
+the buckets. No count derived from the groups expected, the bytes of an
+entry and the threads merging, against the last-level cache, fits what
+was measured. The grouping of the most groups, of one integer key,
+gained nothing from 128 and lost at 256, while one of half as many
+groups of four keys gained the most, so the constant is the sweep's.
+
+A partition's table is frozen between waves and thawed for the next,
+so the vectors that note what a merge found for each entry of a Made,
+its group and whether it is new, began each wave empty and doubled
+while it merged. They are now given room for every entry of the Made
+before its entries are looked up (`made.rs`, `absorb_places`), as each
+entry finds or makes one group.
+
+A morsel whose groups go to the partitions writes each into a bucket of
+its partition and sub-part (D1405). Under 64 partitions and sub-parts of
+up to 8 bits a Made had 16,384 buckets. 128 partitions with the same
+sub-part bits doubled them, and a grouping whose morsels hand every row
+on ungrouped (D1260), so that the scatter is most of its morsels' work,
+lost by a tenth. The sub-parts now take up to 7 bits (`FINE`), so a
+partition and its sub-part are named by the 14 bits that named them
+before and a Made's buckets stay 16,384.
+
+The count changes no group, first row or result, only which partition a
+group is merged in, so no requirement fails without it and no mutation
+removes it, nor the room made once. The groupings' tests, run with them, hold the same
+groups, first rows and results as before.
 
 ## 2. Project layout
 

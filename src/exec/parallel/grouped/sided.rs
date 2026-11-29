@@ -28,8 +28,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use super::super::pipeline::Pipeline;
-use super::super::probe::PARTS;
 use super::waves::DIRECT_ROWS;
+use super::waves::PARTS;
 use super::{Grouping, Outer, first_of};
 use crate::error::{Result, SqlError};
 use crate::exec::batch::{Batches, Kept, Read, SideRows, Taken, groups_of, side_groups};

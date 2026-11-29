@@ -31,9 +31,9 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::super::super::Limit;
-use super::super::super::probe::PARTS;
 use super::super::super::run::Morsels;
 use super::super::{Given, Grouping};
+use super::PARTS;
 use crate::error::Result;
 use crate::exec::partition::{numbered, unnumbered};
 use crate::exec::table::{GroupTable, Made, PIECE};
