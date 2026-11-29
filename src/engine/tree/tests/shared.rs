@@ -126,6 +126,27 @@ fn a_node_past_its_page_is_split_until_each_part_fits() {
     assert_eq!(keys(&tree, Direction::Forward), want);
 }
 
+/// Verifies: [DESIGN] RULES.md R-CF-6, D500, `fit.rs`. A part of a node
+/// past its page, met at the deepest chain of splits, is refused with
+/// SQLCODE -916, and no split is made. One depth less splits it once. With
+/// no bound the part would be split at that depth, and the test fails.
+#[test]
+fn a_split_past_the_deepest_chain_is_refused() {
+    let tree = sized(4_096);
+    let want: Vec<Vec<u8>> = (0..12_u64).map(|n| long(tree.max_key(), 1, b'k', n)).collect();
+    let value = [7_u8; 8];
+    let entries: Vec<(&[u8], &[u8])> = want.iter().map(|k| (k.as_slice(), value.as_slice())).collect();
+    let shape = Shape { level: 0, high: None, right: None, first: PageId(0), tree: tree.meta.0 };
+    let content = node::build(&shape, &entries).unwrap();
+    let mut splits = Vec::new();
+    let refused = tree.fitted_at(content.clone(), &mut splits, fit::MOST_SPLIT_DEPTH).err().map(|e| e.code);
+    assert_eq!(refused, Some(Code::Corrupt));
+    assert!(splits.is_empty());
+    let nested = tree.fitted_at(content, &mut splits, fit::MOST_SPLIT_DEPTH - 1).err().map(|e| e.code);
+    assert_eq!(nested, Some(Code::Corrupt), "its halves are past the page, one level deeper");
+    assert_eq!(splits.len(), 1);
+}
+
 /// Verifies: [DESIGN] RULES.md D503, D500, `fit.rs`. Of 4 KiB and 64 KiB
 /// pages, keys of the longest length that share all but their last 8
 /// bytes, written in order, go to the rightmost leaf with no descent, as
