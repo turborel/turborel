@@ -58,6 +58,7 @@ mod negotiated;
 mod numbers;
 mod passwords;
 mod prepared;
+mod reopened;
 mod replication;
 mod savepoints;
 mod scram;
