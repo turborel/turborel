@@ -398,6 +398,12 @@ INSERT INTO STAFF VALUES
 COMMIT;
 ```
 
+```
+OK
+OK
+OK
+```
+
 Rows chosen and sorted:
 
 ```sql

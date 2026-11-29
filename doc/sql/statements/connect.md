@@ -112,7 +112,6 @@ none current in a transaction:
 ```sql
 CONNECT TO 'localhost:7492' AS 'OWNERDB';
 CONNECT TO 'localhost:7492';
-CONNECT TO 'localhost:1' AS 'NOWHERE';
 CONNECT TO 'localhost:7492' AS 'bad name';
 CONNECT TO 'localhost:7492' AS 'X2' USER '1x';
 CONNECT TO 'localhost:7492' AS OWNERDB;
@@ -121,14 +120,19 @@ CONNECT TO 'localhost:7492' AS OWNERDB;
 ```
 turborel: SQLCODE -919 (SQLSTATE 08002): the connection OWNERDB is established [ISO/IEC 9075:1992 §15.1 GR7]
 turborel: SQLCODE -919 (SQLSTATE 2E000): 'localhost:7492' is not an <identifier> [ISO/IEC 9075:1992 §15.1 GR6]
-turborel: SQLCODE -919 (SQLSTATE 08001): cannot connect: Connection refused (os error 61) [ISO/IEC 9075:1992 §15.1 GR10, GR11]
 turborel: SQLCODE -919 (SQLSTATE 2E000): 'bad name' is not an <identifier> [ISO/IEC 9075:1992 §15.1 GR6]
 turborel: SQLCODE -104 (SQLSTATE 28000): '1x' is not an <authorization identifier> [ISO/IEC 9075:1992 §15.1 GR3]
 turborel: SQLCODE -102 (SQLSTATE 42000): expected a <literal>, found OWNERDB (at character 31)
 ```
 
-The text of an error the system gives, as "Connection refused (os error
-61)", is the operating system's.
+A server that cannot be reached is refused too. The text of the error
+the system gives, here "Connection refused (os error 61)", is the
+operating system's, so it differs from one system to another.
+
+```
+CONNECT TO 'localhost:1' AS 'NOWHERE';
+turborel: SQLCODE -919 (SQLSTATE 08001): cannot connect: Connection refused (os error 61) [ISO/IEC 9075:1992 §15.1 GR10, GR11]
+```
 
 ## STANDARD
 

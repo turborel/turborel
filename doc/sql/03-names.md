@@ -15,11 +15,35 @@ A name written without a schema is of the session's default schema.
 That is the session's authorization identifier as it begins, and then
 the one [SET SCHEMA](statements/set-schema.md) sets.
 
+The examples of this chapter are run by ANN, of these tables:
+
+```sql
+CREATE SCHEMA SHOP CREATE TABLE ITEMS (ID INTEGER);
+CREATE TABLE STAFF (ID INTEGER, NAME VARCHAR(30), DEPT CHAR(3));
+CREATE TABLE DEPT (CODE CHAR(3), NAME VARCHAR(30));
+INSERT INTO STAFF VALUES (1, 'Ada', 'ENG');
+INSERT INTO DEPT VALUES ('ENG', 'Engineering'), ('OPS', 'Operations');
+COMMIT;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+```
+
+SHOP is the default schema once SET SCHEMA sets it, and ANN's again
+once SET SCHEMA USER does:
+
 ```sql
 SET SCHEMA 'SHOP';
 SELECT COUNT(*) FROM ITEMS;
 SELECT COUNT(*) FROM STAFF;
 SELECT COUNT(*) FROM ANN.STAFF;
+SET SCHEMA USER;
 ```
 
 ```
@@ -33,6 +57,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): table SHOP.STAFF is not defined [X3.135
 ----------------------
                     1
 (1 row)
+OK
 ```
 
 An index's name is of no schema, and no two indexes of the database have

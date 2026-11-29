@@ -193,6 +193,12 @@ GRANT INSERT ON TABLE STAFF TO PUBLIC;
 COMMIT;
 ```
 
+```
+OK
+OK
+OK
+```
+
 Then by BOB:
 
 ```sql

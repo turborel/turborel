@@ -7,6 +7,7 @@
 mod altered;
 mod backup;
 mod commands;
+mod connecting;
 mod debugging;
 mod delta;
 mod embedding;
@@ -14,10 +15,15 @@ mod explain;
 mod extensions;
 mod graph;
 mod hybrid;
+mod indexes;
 mod information;
 mod literals;
 mod monitoring;
+mod objects;
+mod operating;
 mod partitioning;
+mod privileges;
+mod queries;
 mod uuids;
 mod vector;
 mod xml;
@@ -180,6 +186,13 @@ impl Client {
         shown_over(&mut self.agent, given, sql)
     }
 
+    /// Runs `sql`, set up as the page's prose tells, which shows no
+    /// failure.
+    fn set_up(&mut self, sql: &str) {
+        let shown = self.shown(sql);
+        assert!(!shown.contains("turborel: "), "{sql}:\n{shown}");
+    }
+
     /// Runs each example of SQL of `page`, in order. Each shows the output
     /// printed after it. It returns how many there were.
     fn page(&mut self, page: &str) -> usize {
@@ -194,6 +207,10 @@ impl Client {
             match (example, scratch) {
                 (Example::Sql { sql, shown: printed }, _) => {
                     let shown = self.shown(sql);
+                    if std::env::var_os("MANUAL_SHOW").is_some() {
+                        eprintln!("@@@ {page}, example {n}\n{shown}@@@");
+                        continue;
+                    }
                     let printed = printed.as_deref().unwrap_or_else(|| panic!("{page}, example {n}, shows no output; it shows:\n{shown}"));
                     assert_eq!(shown, printed, "{page}, example {n}:\n{sql}");
                 }
@@ -339,21 +356,6 @@ fn the_savepoint_examples_run_as_printed() {
     }
     let scratch = Scratch::new("manual-savepoints");
     assert!(ann.section("user/06-transactions.md", "## Savepoints", &scratch) > 0, "the section shows its examples");
-}
-
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D92. The examples of
-/// CREATE INDEX of key parts that are expressions run as printed, as ANN.
-/// They are those of table PARCELS, made, read through its indexes and
-/// refused.
-#[test]
-fn the_expression_index_examples_run_as_printed() {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
-    let mut ann = Client::of(&db, "ANN");
-    let page = "sql/statements/create-index.md";
-    let parcels: Vec<Example> =
-        examples(page).into_iter().filter(|e| matches!(e, Example::Sql { sql, .. } if sql.contains("PARCELS"))).collect();
-    assert_eq!(ann.run(page, &parcels, None), 2, "it shows its examples' output");
 }
 
 /// Verifies: [DESIGN] RULES.md R-DOC-8, D65, D66. The examples of CREATE
@@ -566,21 +568,6 @@ fn the_linear_referencing_examples_run_as_printed() {
 fn the_spatial_network_examples_run_as_printed() {
     let db = spatial_database();
     assert!(Client::of(&db, "ANN").page("sql/18-spatial-networks.md") > 0, "it shows its examples' output");
-}
-
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D85. The examples of CREATE INDEX
-/// run as printed, as ANN, of its table STAFF and a view V of it, with
-/// GEOMETRY registered for its R-tree of locations.
-#[test]
-fn the_create_index_examples_run_as_printed() {
-    let db = spatial_database();
-    db.schema(
-        "CREATE SCHEMA AUTHORIZATION ANN \
-         CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(30), DEPT CHAR(3)) \
-         CREATE VIEW V AS SELECT ID FROM STAFF",
-    )
-    .unwrap();
-    assert!(Client::of(&db, "ANN").page("sql/statements/create-index.md") > 0, "it shows its examples' output");
 }
 
 /// Verifies: [DESIGN] RULES.md R-DOC-8. The SQL Reference Manual's

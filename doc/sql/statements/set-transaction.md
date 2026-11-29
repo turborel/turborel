@@ -109,7 +109,8 @@ definition fails with SQLSTATE 25000, SQLCODE -917.
 
 ## EXAMPLES
 
-A transaction that reads, at one snapshot, and may not write:
+Of a table ACCOUNTS of one row, a transaction that reads, at one
+snapshot, and may not write:
 
 ```sql
 SET TRANSACTION READ ONLY, ISOLATION LEVEL REPEATABLE READ;
