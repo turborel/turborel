@@ -3647,143 +3647,173 @@ list them.
 #### D42. The server has three modes over one core
 
 Turborel runs embedded (the `turborel` crate), served (`turboreld`), or
-both, with a program serving its embedded database through the server's
-library. One core serves every mode, so the embedded and served database
-are the same database. Each crate depends only on those below it. The
-server doesn't depend on the client, nor the library on the program.
+both, with a program that serves its embedded database through the
+server's library. One core serves every mode, so the embedded database
+and the served one are the same database. Each crate depends only on
+those below it. The server does not depend on the client, nor the library
+on the program.
 
-tokio 1.54.1 (MIT) handles network I/O only, and the core never sees it. It
-is Rust's most used and reviewed async runtime, and none of its `unsafe` is
-written here (R-SAFE-1). socket2 0.6.5 (MIT or Apache-2.0), feature `all`,
-sets keepalive times. tokio already takes that version and feature. Its one
-advisory, RUSTSEC-2020-0079, was fixed in 0.3.16. Times behind `all` are
-read back from a socket in the server's tests on each platform.
+tokio 1.54.1 (MIT) handles network I/O only, and the core never sees it.
+It is Rust's most used and most reviewed async runtime, and none of its
+`unsafe` is written here (R-SAFE-1). socket2 0.6.5 (MIT or Apache-2.0),
+with the feature `all`, sets keepalive times. tokio already takes that
+version and feature. Its one advisory, RUSTSEC-2020-0079, was fixed in
+0.3.16. The server's tests read the times behind `all` back from a socket
+on each platform.
 
-I/O that waits must not hold a thread, and a statement that waits must not
-hold an I/O thread. Tokio's tasks do I/O only. Statements run on at most
-SERVER.WORKERS blocking workers, and authentication on at most
-SERVER.MAX_LOGINS other threads. A worker writes the replies of the request
-it runs, a batch of SERVER.BATCH_BYTES at a time, each within
-SERVER.IDLE_TIMEOUT_MS, so a slow client holds its worker and a batch of
-memory, no more. A statement that fails, or is cancelled, before a batch
-of its result is sent sends only its failure, its notices and status
-with it, so a client never shows the columns of a result it never had
-(`Outgoing::unanswered`). A fast client's next request the worker reads itself. The
-socket is handed to it, the runtime's interest in it given up, and it waits
-a millisecond or so apart from the runtime (`transport::Direct`), its
-permit to run statements given up meanwhile. So a request answered wakes
-one thread, the one that runs it, and a request that comes while the worker
-waits wakes no other. A waiting worker holds no permit, so as many keep
-waiting as the blocking pool has threads for, while statements wait for
-permits too. A request that comes
-later the connection's task reads through the runtime, which takes the
-socket back, and hands to the connection's home, the one thread that runs
-its requests while they keep coming (D767). A stream TLS secures is read so too, through its session
-(D230); a named pipe is not handed so, and takes the task's path. Each
-connection runs one request at a time.
+I/O that waits must not hold a thread, and a statement that waits must
+not hold an I/O thread. Tokio's tasks do I/O only, on half the
+processors, rounded up (`server/src/runtime.rs`), since they only move
+requests and replies. Statements run on at most SERVER.WORKERS blocking
+workers, and authentication on at most SERVER.MAX_LOGINS other threads.
 
-Time limits bound every client, and memory is taken as bytes arrive, never
-as a header declares (`SERVER.*_TIMEOUT_MS`, `native::LOGIN_MESSAGE_BYTES`).
-A connection's place is given back before its socket closes, so a client
-reconnecting at the limit isn't refused (`holding.rs`).
+A worker writes the replies of the request it runs, a batch of
+SERVER.BATCH_BYTES at a time, each within SERVER.IDLE_TIMEOUT_MS. So a
+slow client holds its worker and a batch of memory, and no more. A
+statement that fails, or is cancelled, before a batch of its result is
+sent sends only its failure, with its notices and status. So a client
+never shows the columns of a result it never had
+(`Outgoing::unanswered`).
 
-An operator ends a connection with `END CONNECTION id`, or cancels its work
-with `CANCEL CONNECTION id` (owner only, SQLCODE -104). A connection that
-ends with a reply telling why has its row taken out before that reply, since
-its client takes the reply for the close (`native.rs`). Once the end is
-given, the connection runs no request more. Each request read is checked
-against the end after the read, since the end can land between the wait
-for it and the read (`native/next.rs`). The core reaches the
-server through the extension point `ServedConnections`. The other extension
-points are `auth::Authenticator`, `transport::Listener` and
-`server::Protocol`.
+The worker reads a fast client's next request itself.
+
+- The socket is handed to the worker, and the runtime's interest in it is
+  given up.
+- The worker waits for `WAITED` (a millisecond) apart from the runtime
+  (`transport::Direct`), and gives up its permit to run statements
+  meanwhile.
+- So a request answered wakes one thread, the one that runs it, and a
+  request that comes while the worker waits wakes no other.
+- A waiting worker holds no permit. So as many keep waiting as the
+  blocking pool has threads for, while statements wait for permits too.
+
+The connection's task reads a request that comes later through the
+runtime, which takes the socket back. It hands the request to the
+connection's home, the one thread that runs its requests while they keep
+coming (D767). A stream that TLS secures is read so too, through its
+session (D230). A named pipe is not handed so, and takes the task's path.
+Each connection runs one request at a time.
+
+Time limits bound every client, and memory is taken as bytes arrive,
+never as a header declares (`SERVER.*_TIMEOUT_MS`,
+`native::LOGIN_MESSAGE_BYTES`). A connection's place is given back before
+its socket closes, so a client that reconnects at the limit is not
+refused (`holding.rs`).
+
+SERVER.MAX_CONNECTIONS connections are served. Past them a connection is
+refused with a reply that tells why (SQLSTATE 08004), while fewer than
+SERVER.MAX_REFUSALS refusals are in flight. Past those it is closed at
+once (`server/src/server.rs`). A refused connection holds its place until
+its client closes it, or for a bounded while (`Wire::close_refusing`).
+So a flood of connections costs a bounded number of replies.
+
+An operator ends a connection with `END CONNECTION id`, or cancels its
+work with `CANCEL CONNECTION id` (the owner only, else SQLCODE -104). A
+connection that ends with a reply telling why has its row taken out
+before that reply, since its client takes the reply for the close
+(`native.rs`). Once the end is given, the connection runs no more
+requests. Each request read is checked against the end after the read,
+since the end can land between the wait for it and the read
+(`native/next.rs`).
+
+The core reaches the server through the extension point
+`ServedConnections`. The other extension points are
+`auth::Authenticator`, `transport::Listener` and `server::Protocol`.
 
 TLS (D26) runs on one port with cleartext, and the first byte tells them
-apart (RFC 8446 §5.1). SERVER.TLS is OFF, ON or REQUIRED. Certificates reload
-without a restart (`Tls::reload`). SERVER.TLS_CLIENT_CA asks clients for a
-certificate. The native protocol is version 1 (D45) on port 7422.
+apart (RFC 8446 §5.1). SERVER.TLS is OFF, ON or REQUIRED. Certificates
+reload without a restart (`Tls::reload`). SERVER.TLS_CLIENT_CA asks
+clients for a certificate. The native protocol is version 1 (D45), on
+port 7422.
 
-Each connection has one session, and each statement is a `<direct SQL
-statement>` [ISO/IEC 9075:1992 §20.1]. A terminated session ends as
-SESSION.COMMIT_AT_END says, and a lost one rolls back [§20.1 GR2a].
+Each connection has one session, and each statement is a
+`<direct SQL statement>` [ISO/IEC 9075:1992 §20.1]. A terminated session
+ends as SESSION.COMMIT_AT_END says, and a lost one rolls back
+[§20.1 GR2a].
 
 Configuration is the database's settings (D36). Command-line options say
-where the database, log and keys are, not how it behaves. The server's own
-errors are SQLCODE -919 [§22.1, Table 23]. Diagnostics go as JSON lines
-through a bounded queue (`log::Lines`), so a slow disk delays no statement.
+where the database, the log and the keys are, not how the server behaves.
+The server's own errors are SQLCODE -919 [§22.1, Table 23]. Diagnostics
+go as JSON lines through a bounded queue (`log::Lines`), so a slow disk
+delays no statement.
 
-SERVER.SOCKET is a Unix socket on Unix and a named pipe on Windows, refused
-elsewhere. Pipes keep default security because narrower needs `unsafe`
-system API (R-SAFE-1), and remote clients are refused. On stopping, each
-connection finishes its statement and closes. Past
-SERVER.SHUTDOWN_TIMEOUT_MS, or on a second stop, statements are cancelled.
+SERVER.SOCKET is a Unix socket on Unix and a named pipe on Windows, and
+is refused elsewhere. Pipes keep the default security, since narrower
+security needs `unsafe` system calls (R-SAFE-1), and remote clients are
+refused. On stopping, each connection finishes its statement and closes.
+Past SERVER.SHUTDOWN_TIMEOUT_MS, or on a second stop, statements are
+cancelled.
 
 #### D43. Users, passwords and the database's owner
 
-A server reached from other machines needs clients to prove who they are.
-Users are in the catalog with a verifier, logged and replayed as
-definitions. Verifiers are opaque to the core, which keeps what is proven
+A server reached from other machines needs clients to prove who they
+are. Users are in the catalog with a verifier, logged and replayed as
+definitions. Verifiers are opaque to the core. It keeps what is proven
 against without knowing how it was made, so mechanisms are plug-ins
 (`Credentials`, `Authenticator`). Any identifier may be an authorization
-identifier for a session the host program starts [ISO/IEC 9075:1992 §5.4,
-Annex B item 41].
+identifier for a session that the host program starts
+[ISO/IEC 9075:1992 §5.4, Annex B item 41].
 
 The server's verifier is PBKDF2-HMAC-SHA256 with SCRAM-SHA-256's keys,
 `$scram-sha-256$i=N$salt$StoredKey$ServerKey`. It keeps StoredKey and
-ServerKey, never the salted password, which would let its reader log in by
-SCRAM. Naming the scheme and iterations keeps old verifiers valid.
+ServerKey, never the salted password, which would let its reader log in
+by SCRAM. Naming the scheme and the iterations keeps old verifiers
+valid.
 
 There are five mechanisms.
 
-- `password` sends the password whole, so it needs TLS, a Unix socket or a
-  named pipe.
-- `scram-sha-256` (RFC 5802, RFC 7677) proves the password without sending
-  it and proves the server to the client. An eavesdropper can still guess
-  from an exchange, so plain TCP needs SERVER.SCRAM_WITHOUT_TLS ON. A
-  password is its UTF-8 bytes, without SASLprep.
-- `scram-sha-256-plus` binds the exchange to its TLS connection, so a relay
-  in the middle is refused. It uses `tls-exporter` (RFC 9266) over TLS 1.3
-  and `tls-server-end-point` (RFC 5929) otherwise. `tls-unique` is out
-  because rustls exposes no Finished message. A client claiming `y` where
-  the server has a binding is refused as a downgrade.
+- `password` sends the password whole, so it needs TLS, a Unix socket or
+  a named pipe.
+- `scram-sha-256` (RFC 5802, RFC 7677) proves the password without
+  sending it, and proves the server to the client. An eavesdropper can
+  still guess from an exchange, so plain TCP needs
+  SERVER.SCRAM_WITHOUT_TLS ON. A password is its UTF-8 bytes, without
+  SASLprep.
+- `scram-sha-256-plus` binds the exchange to its TLS connection, so a
+  relay in the middle is refused. It uses `tls-exporter` (RFC 9266) over
+  TLS 1.3 and `tls-server-end-point` (RFC 5929) otherwise. `tls-unique` is
+  left out, since rustls exposes no Finished message. A client that
+  claims `y` where the server has a binding is refused as a downgrade.
 - `certificate` takes a client whose verified certificate has exactly one
-  common name naming an existing user. One name compared whole is the
-  simplest mapping that can't be stretched.
+  common name, naming an existing user. One name compared whole is the
+  simplest mapping that cannot be stretched.
 - `trust` accepts a local client as the user it names, only while
-  SERVER.TRUST_LOCAL is ON. It is OFF by default, because on a shared machine
-  any account could otherwise connect as the owner.
+  SERVER.TRUST_LOCAL is ON. It is OFF by default, since on a shared
+  machine any account could otherwise connect as the owner.
 
-An unknown user is refused exactly like a wrong password, against a decoy
-verifier or a stable decoy salt. Failed logins slow their address, never
-their user, because lockout would let anyone lock out anyone. The delay
-starts at 100 ms and doubles up to SERVER.LOGIN_DELAY_MS.
+An unknown user is refused exactly as a wrong password is, against a
+decoy verifier or a stable decoy salt. Failed logins slow their address,
+never their user, since a lockout would let anyone lock out anyone. The
+delay starts at `FIRST_DELAY` (100 ms) and doubles up to
+SERVER.LOGIN_DELAY_MS.
 
-A dropped user's sessions end at their next request (SQLSTATE 28000). A new
-password ends none, because they proved themselves at login.
+A dropped user's sessions end at their next request (SQLSTATE 28000). A
+new password ends none, since they proved themselves at login.
 
-The owner is a user, the first created or another made owner, so a database
-never has users but no owner. Only the owner runs `CREATE USER`, `ALTER
-USER`, `DROP USER` and `ALTER DATABASE OWNER TO` (`parser/users.rs` gives
-the BNF). The owner can't be dropped until another owns the database.
-`turboreld user` manages users while no server holds the directory lock.
-Passwords are never read from the command line. SET SESSION AUTHORIZATION
-follows [§16.4 GR4, GR5]. User and owner changes go to diagnostics, never
-with a verifier.
+The owner is a user, the first one created or another made owner, so a
+database never has users but no owner. Only the owner runs
+`CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
+(`parser/users.rs` gives the BNF). The owner cannot be dropped until
+another user owns the database. `turboreld user` manages users while no
+server holds the directory's lock. Passwords are never read from the
+command line. SET SESSION AUTHORIZATION follows [§16.4 GR4, GR5]. User and
+owner changes go to diagnostics, never with a verifier.
 
 #### D44. A running statement is cancelled from another thread
 
-A server must stop a statement its client gives up on without ending its
-session, and never the wrong one. Statements are cancelled through the
-session's `Stop` (`Session::canceller`), which any thread may hold. Each call
-and cursor fetch is a window with its own generation, so a cancel arriving
-as a statement ends never stops the next.
+A server must stop a statement that its client gives up on, without
+ending its session, and must never stop the wrong one. Statements are
+cancelled through the session's `Stop` (`Session::canceller`), which any
+thread may hold. Each call and each cursor fetch is a window with its own
+generation, so a cancel that arrives as a statement ends never stops the
+next.
 
-A statement checks before and after reading each row, as a spilled operator
-reads back each record or batch, and while waiting for a lock. It fails with
-SQLCODE -920 (SQLSTATE TB920) and is undone as any failed statement
-[X3.135-1986 §7.3 GR3b i], and its transaction goes on. A cursor cut short
-stays failed. STATEMENT.TIMEOUT_MS cancels a statement that has run that
-long.
+A statement checks before and after reading each row, as a spilled
+operator reads back each record or batch, and while it waits for a lock.
+It fails with SQLCODE -920 (SQLSTATE TB920), and is undone as any failed
+statement is [X3.135-1986 §7.3 GR3b i], and its transaction goes on. A
+cursor cut short stays failed. STATEMENT.TIMEOUT_MS cancels a statement
+that has run that long.
 
 #### D45. Protocol version 1, and prepared statements
 
