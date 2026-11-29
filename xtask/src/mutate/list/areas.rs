@@ -71,6 +71,7 @@ mod probed_subqueries;
 mod range_joins;
 mod range_path;
 mod range_reads;
+mod reopened;
 mod review_fixes;
 mod rewrites;
 mod row_path;
@@ -396,9 +397,9 @@ fn closing() -> [&'static [Mutation]; 45] {
 /// whole's, the groups counted with no row fed's, a morsel's groups by
 /// sub-part's, the runs handed on an entry each's, a group's tables of
 /// symbols', the partitions split into sub-parts', the jemalloc
-/// allocator's, a wave's texts shared' and the substring search's last
-/// step's, as `closing` holds no more.
-fn grouping() -> [&'static [Mutation]; 10] {
+/// allocator's, a wave's texts shared', the substring search's last
+/// step's and a session's end's, as `closing` holds no more.
+fn grouping() -> [&'static [Mutation]; 11] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -410,6 +411,7 @@ fn grouping() -> [&'static [Mutation]; 10] {
         &allocator::ALLOCATOR,
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
+        &reopened::REOPENED,
     ]
 }
 

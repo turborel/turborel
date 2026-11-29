@@ -23,19 +23,33 @@ impl Session {
     /// [X3.135-1986 §7.1 GR2, ISO/IEC 9075:1992 §20.1 GR2a] Ends the
     /// session's transaction after its last statement: committed or rolled
     /// back as SESSION.COMMIT_AT_END says, and rolled back if a constraint is not
-    /// satisfied; its failure returned, where dropping the session would
-    /// lose it. A server calls it when its client terminates the session,
-    /// which then has no transaction left to end when it is dropped.
+    /// satisfied, or if a statement of it failed with an unrecoverable
+    /// error (RULES.md D1415); its failure returned, where dropping the
+    /// session would lose it. A server calls it when its client terminates
+    /// the session, which then has no transaction left to end when it is
+    /// dropped.
     ///
     /// # Errors
     ///
     /// As `commit`'s, or `rollback`'s, as SESSION.COMMIT_AT_END says.
     pub fn end(&self) -> Result<()> {
-        let ending = self.session_end(self.enter()?.state());
+        let ending = self.ending(self.enter()?.state());
         match ending {
             SessionEnd::Commit => self.commit(),
             SessionEnd::Rollback => self.rollback(),
         }
+    }
+
+    /// How its transaction ends as it ends, as SESSION.COMMIT_AT_END says,
+    /// but rolled back once a statement of it failed with an unrecoverable
+    /// error (RULES.md D1415).
+    pub(super) fn ending(&self, st: &State) -> SessionEnd {
+        // [ISO/IEC 9075:1992 §20.1 GR2a] "If an unrecoverable error has
+        // occurred ... then a <rollback statement> is performed."
+        if self.current_transaction().is_some_and(|tx| tx.failed_unrecoverably()) {
+            return SessionEnd::Rollback;
+        }
+        self.session_end(st)
     }
 
     /// \[DESIGN\] RULES.md D1259: ends its transaction as the session is

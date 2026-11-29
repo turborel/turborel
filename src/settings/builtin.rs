@@ -457,7 +457,7 @@ fn definitions() -> [Definition; 5] {
         defined(
             ("SESSION.COMMIT_AT_END", Kind::Choice(SWITCHES), text(ON)),
             (true, Effect::Statement),
-            "Whether a transaction open when its session ends is committed, ON, or rolled back, OFF [X3.135-1986 §7.1 GR2].",
+            "Whether a transaction open when its session ends is committed, ON, or rolled back, OFF; one that a conflict (TB911) or a rollback (class 40) failed a statement of is rolled back either way [X3.135-1986 §7.1 GR2, ISO/IEC 9075:1992 §20.1 GR2a].",
         ),
     ]
 }

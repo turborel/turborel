@@ -559,7 +559,7 @@ impl Drop for Session {
         // Drop cannot return an error. A failed commit has rolled back, and a
         // failed undo has marked its tables damaged, so neither goes unnoticed.
         // Of a database closed, or whose files another opened since, it rolls back in memory (RULES.md D56).
-        let _ = match (self.session_end(st), st.files.is_fenced()) {
+        let _ = match (self.ending(st), st.files.is_fenced()) {
             (SessionEnd::Commit, false) => self.commit_in(st),
             (SessionEnd::Commit, true) | (SessionEnd::Rollback, _) => self.rollback_in(st),
         };

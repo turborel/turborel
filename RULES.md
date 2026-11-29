@@ -891,6 +891,7 @@ verification approach DO-178C expects (§8).
 | D1407 | A grouping hands its groups among 128 partitions, a join among 64 |
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
+| D1415 | A session's end rolls back a transaction a conflict or a rollback failed a statement of |
 
 ### The project
 
@@ -27215,6 +27216,34 @@ partitions take of it, that a lane never writes to a chunk it shares,
 and that partitions holding shared chunks are spilled and read back
 whole. Mutations keep every chunk whatever is taken of it, and count
 no octet into the wave's sums.
+
+#### D1415. A session's end rolls back a transaction a conflict or a rollback failed a statement of
+
+SESSION.COMMIT_AT_END ON commits the transaction open as a session ends,
+a server's session ending as its client terminates it included. A
+statement refused by a conflict (SQLCODE -911, SQLSTATE TB911) undoes
+itself alone and the transaction goes on (D28). A client that saw it
+fail and closed the connection had its earlier writes committed by the
+Terminate, though it took the transaction for failed. A reader then saw
+writes of a transaction its writer thought aborted.
+
+[ISO/IEC 9075:1992 §20.1 GR2a] says a rollback is performed at the end
+of a session "if an unrecoverable error has occurred", and whether one
+has is left to the implementation. A statement failing with TB911 or a
+class 40 state (transaction rollback) is now one. The transaction
+records it (`Txn::failed_unrecoverably`, set as `fail_statement` undoes
+the statement), and its session's end, by `Session::end` or a drop,
+rolls it back whatever SESSION.COMMIT_AT_END says. An explicit COMMIT
+still commits it, as D28 lets a client go on after a conflict. Other
+failures, as a data exception or a constraint, are recoverable, and the
+setting decides as before. COMMIT_AT_END stays ON by default, as the
+standard leaves the choice to the implementation and an embedding
+program relies on it.
+
+The test fails a statement of a transaction by a conflict and ends the
+session both ways, its earlier write rolled back, and fails one by a
+data exception, the transaction committed. A mutation ends a session as
+the setting says alone.
 
 ## 2. Project layout
 

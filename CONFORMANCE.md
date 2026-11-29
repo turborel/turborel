@@ -122,7 +122,7 @@ notation, so it has none.
 
 | Clause | Status | Notes |
 |---|---|---|
-| §7.1 `<module>` | Not claimed | `Session` plays the module's part. GR2 (the implicit COMMIT or ROLLBACK at the end) is the setting SESSION.COMMIT_AT_END. SR1 (one procedure opens each cursor) is not checked. |
+| §7.1 `<module>` | Not claimed | `Session` plays the module's part. GR2 (the implicit COMMIT or ROLLBACK at the end) is the setting SESSION.COMMIT_AT_END, but a transaction an unrecoverable error failed a statement of is rolled back whatever it says [ISO/IEC 9075:1992 §20.1 GR2a] (RULES.md D1415). SR1 (one procedure opens each cursor) is not checked. |
 | §7.2 `<module name clause>` | Not claimed | |
 | §7.3 `<procedure>` | Not claimed | Parameters, the implicit transaction (GR2) and the SQLCODE outcomes (GR3) are implemented. Procedure text and the SQLCODE parameter declaration are not. |
 
@@ -4914,6 +4914,7 @@ topic. The Where column names the file that implements each.
 | 86 §4.12 a row inserted at a cursor's position | No effect. A cursor covers only the rows its table had at OPEN. | `db/cursor.rs` |
 | 86 §4.12 an error in a statement naming an open cursor | The cursor's state and position are unchanged. A FETCH failing to assign a value [86 §8.6 GR6] leaves the cursor on the row it fetched, the targets assigned before keeping their values. A failed OPEN leaves it closed. | `db/cursor.rs`, `db/assignment.rs` |
 | 86 §8.6 GR5 the order targets are assigned in | The order of the `<fetch target list>`, stopping at the first that fails | `db/assignment.rs` |
+| 92 §20.1 GR2a (implementation-dependent) which commit or rollback ends a session, and whether an unrecoverable error has occurred | As SESSION.COMMIT_AT_END says, COMMIT by default. An unrecoverable error is one that failed a statement of the transaction with SQLSTATE TB911 (a conflict refused) or of class 40 (a transaction rollback), and the transaction is then rolled back (RULES.md D1415). | `db/rollback.rs`, `txn/undo.rs` |
 | 2023 §14.10 GR2b, IA233, whether TRUNCATE TABLE's change is visible to a sensitive cursor held into a later transaction | No cursor of the transaction that reads the table may be open, so none sees it. The statement is refused, SQLSTATE 36002. | `db/truncate.rs` |
 | 2023 §14.12 GR2b, IA233, whether MERGE's change is visible to a sensitive cursor held into a later transaction | As of UPDATE and DELETE. A read-only cursor that reads the table reads the rest of its rows before the change, so it sees none. | `db/merge.rs`, `db/cursor.rs` |
 
