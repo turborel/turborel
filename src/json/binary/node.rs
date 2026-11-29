@@ -360,11 +360,12 @@ impl<'a> Node<'a> {
         if at != word_at(self.body(), WORD)? {
             return Err(corrupt("an object's size is not its members'"));
         }
+        // The starts ascend, so a binary search finds each offset.
         let mut previous: Option<(&str, usize)> = None;
         for i in 0..count {
             let (offset, _) = self.offset(i)?;
             let (key, _) = self.entry(i)?;
-            if !starts.contains(&offset) || previous.is_some_and(|(k, o)| (k.as_bytes(), o) >= (key.as_bytes(), offset)) {
+            if starts.binary_search(&offset).is_err() || previous.is_some_and(|(k, o)| (k.as_bytes(), o) >= (key.as_bytes(), offset)) {
                 return Err(corrupt("an object's key directory is not sorted"));
             }
             previous = Some((key, offset));
