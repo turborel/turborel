@@ -225,13 +225,12 @@ pub(crate) fn normalize_i64(
 
 /// `Kernels::xxh3_accumulate` at each set.
 pub(crate) fn xxh3_accumulate(isa: Isa, acc: &mut [u64; ACC_NB], stripes: &[Stripe], secret: &[u8]) {
-    let stripes = keyed(stripes, secret);
     match isa {
-        Isa::Portable => Scalar.accumulate(acc, stripes, secret),
+        Isa::Portable => Scalar.accumulate(acc, keyed(stripes, secret), secret),
         // SAFETY: an `Isa` of SSE2 is made only where the processor has it
-        // (`isa`), all a `#[target_feature]` function of it asks; the
-        // stripes are those whose keys the secret holds (`keyed`), all the
-        // function reads of it.
+        // (`isa`), all a `#[target_feature]` function of it asks. The
+        // function keeps only the stripes whose keys the secret holds
+        // (`keyed`), so it reads no key past the secret.
         Isa::Sse2 => unsafe { xxh3::sse2::xxh3_accumulate(acc, stripes, secret) },
         // SAFETY: as above, of AVX2.
         Isa::Avx2 => unsafe { xxh3::avx2::xxh3_accumulate(acc, stripes, secret) },
