@@ -72,15 +72,17 @@ enum Piece {
     Unordered,
 }
 
-/// \[DESIGN\] (RULES.md D1435) The units a split partition's sub-parts
-/// may be as small as, to a thread's share of the last wave's groups.
-/// Its units taken largest first, the last of the wave's units ends
-/// within the largest unit taken last past the share each thread would
-/// do of them evenly (Graham 1969), so a partition is split where it
-/// holds more than this part of a share. Of the counts of distinct
-/// users by region, by phone model and by search phrase on a hundred
-/// million rows, on 8 threads, a share of 2 and of 4 parts ran fastest
-/// among 1, 2, 4 and 8.
+/// \[DESIGN\] (RULES.md D1435) The parts a thread's share of the last
+/// wave's groups is cut into, a split partition's sub-parts each no
+/// larger than one. Taken largest first, the last unit to end began
+/// within a share, so the wave ends within a share and a part (Graham
+/// 1969). Of the counts of distinct users by region, by region with
+/// sums, by phone model and by search phrase on a hundred million rows
+/// on 8 threads, swept at 1, 2, 4 and 8 parts, the two by region ran
+/// 7 to 12 per cent faster at 2 than at 1 and a few per cent more at 4
+/// and 8, while the one by phone model, of few groups, ran 2 per cent
+/// slower at 2, 8 at 4 and 20 at 8, as each sub-part merges every
+/// morsel's run of its partition again.
 pub(super) const PIECES: usize = 2;
 
 /// The units of the partitions whose groups are `held`, a partition's
@@ -153,9 +155,9 @@ pub(super) fn finished_wave(
     if !grouping.outer.as_ref().is_some_and(splits) {
         return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen, sharing));
     }
-    let held = held_of(frozen, &wave);
-    let units = Arc::new(units(&held, (degree, PIECES)));
-    let order = Arc::new(taken_order(&units, &held));
+    let counts = held_of(frozen, &wave);
+    let units = Arc::new(units(&counts, (degree, PIECES)));
+    let order = Arc::new(taken_order(&units, &counts));
     let taken = Arc::new(taken_of(frozen, &units));
     let (grouping_for, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
     let (units_for, order_for, taken_for, wave_for) = (Arc::clone(&units), Arc::clone(&order), Arc::clone(&taken), Arc::clone(&wave));

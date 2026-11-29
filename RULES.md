@@ -27246,7 +27246,16 @@ work, 211 ms for each of 8 threads, and the merge ended after 269 ms.
   within a share and the size of that unit. Units of at most half a
   share bound the merge to one and a half shares where their sizes
   alone are known, and smaller parts split more partitions, each
-  sub-part reading every morsel's run of its partition again. SWEEP
+  sub-part reading every morsel's run of its partition again. Swept
+  at 1, 2, 4 and 8 parts on 8 threads over a hundred million rows,
+  two rounds each, least of three runs: the count of distinct users
+  by region with three sums (0.613 s mean at 1 part taken in order)
+  ran 0.604 s at 1 part largest first, 0.567 at 2, 0.543 at 4 and
+  0.539 at 8; the count by region alone 0.457, then 0.428, 0.422, 0.421
+  and 0.426; the one by phone model, of few groups, 0.103, then 0.103,
+  0.106, 0.112 and 0.124; the one by search phrase level at 0.39. 2
+  takes most of the gain by region and costs the one by phone model 2
+  per cent, where 4 would cost it 8.
 
 This is the rule of Graham, "Bounds on Multiprocessing Timing
 Anomalies" (SIAM Journal on Applied Mathematics 17(2), 1969), which
