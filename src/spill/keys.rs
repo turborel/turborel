@@ -9,9 +9,9 @@ pub fn bucket_key(key: &[Bucket]) -> Vec<u8> {
     let mut out = Vec::new();
     for b in key {
         match b {
-            Bucket::Char(s) => text(&mut out, 0, s),
+            Bucket::Char(s) => text(&mut out, CHAR_BUCKET, s),
             Bucket::Number(bits) => {
-                out.push(1);
+                out.push(NUMBER_BUCKET);
                 out.extend_from_slice(&bits.to_le_bytes());
             }
             Bucket::Bool(b) => {
@@ -19,20 +19,20 @@ pub fn bucket_key(key: &[Bucket]) -> Vec<u8> {
                 out.push(u8::from(*b));
             }
             Bucket::Instant(utc) => {
-                out.push(4);
+                out.push(INSTANT_BUCKET);
                 out.extend_from_slice(&utc.to_le_bytes());
             }
             Bucket::Span(units) => {
-                out.push(5);
+                out.push(SPAN_BUCKET);
                 out.extend_from_slice(&units.to_le_bytes());
             }
             Bucket::Binary(held) => {
-                out.push(3);
+                out.push(BINARY_BUCKET);
                 out.extend_from_slice(&u64::try_from(held.len()).unwrap_or(u64::MAX).to_le_bytes());
                 out.extend_from_slice(held);
             }
             Bucket::Extension(bytes) => {
-                out.push(2);
+                out.push(EXTENSION_BUCKET);
                 out.extend_from_slice(&u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
                 out.extend_from_slice(bytes);
             }
@@ -51,7 +51,22 @@ pub fn bucket_key(key: &[Bucket]) -> Vec<u8> {
     out
 }
 
-/// The tag of a truth value's bucket in a key of buckets (`bucket_key`).
+// The tags of the buckets in a key of buckets (`bucket_key`).
+
+/// The tag of a character string's bucket, then its length and text.
+const CHAR_BUCKET: u8 = 0;
+/// The tag of a number's bucket, then its bits.
+const NUMBER_BUCKET: u8 = 1;
+/// The tag of a value of a type beyond the standard, then its length and
+/// bytes.
+const EXTENSION_BUCKET: u8 = 2;
+/// The tag of a binary string's bucket, then its length and octets.
+const BINARY_BUCKET: u8 = 3;
+/// The tag of a datetime's bucket, then its instant.
+const INSTANT_BUCKET: u8 = 4;
+/// The tag of an interval's bucket, then its units.
+const SPAN_BUCKET: u8 = 5;
+/// The tag of a truth value's bucket.
 const BOOL_BUCKET: u8 = 6;
 /// The tag of an array's or a row's bucket, then its parts' count and
 /// their keys, each of which ends where it says.
