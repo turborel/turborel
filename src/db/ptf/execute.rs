@@ -121,6 +121,26 @@ fn product(sets: &[Partitions]) -> Vec<Vec<usize>> {
     out
 }
 
+/// The places among its rows of each partitioning key of a table, in the
+/// order of the rows. A table not partitioned has none. They are found
+/// once, so no virtual processor reads every row for its key again.
+type Grouped = HashMap<Vec<NormKey>, Vec<usize>>;
+
+/// The `Grouped` places of each of `inputs`, of rows `rows`.
+fn grouped(inputs: &[TableInput], rows: &[Vec<Row>]) -> Vec<Grouped> {
+    let mut out = Vec::with_capacity(inputs.len());
+    for (input, found) in inputs.iter().zip(rows) {
+        let mut by_key = Grouped::new();
+        if !input.partition.is_empty() {
+            for (n, row) in found.iter().enumerate() {
+                by_key.entry(key_of(input, row)).or_default().push(n);
+            }
+        }
+        out.push(by_key);
+    }
+    out
+}
+
 /// One virtual processor's partition.
 struct Partition {
     /// Of each table, its common values and whether it is present, if it is
@@ -151,11 +171,14 @@ impl Partition {
     /// `rows`, that its cursor reads. A partitioned table gives those of the
     /// partition's common values, or none if it is absent. Another gives
     /// all. They come in the order its ordering gives, each with its place
-    /// among `rows`.
-    fn rows<'r>(&self, t: usize, input: &TableInput, rows: &'r [Row]) -> Vec<(usize, &'r Row)> {
+    /// among `rows`. `grouped` holds the places of each key's rows.
+    fn rows<'r>(&self, (t, input): (usize, &TableInput), rows: &'r [Row], grouped: Option<&Grouped>) -> Vec<(usize, &'r Row)> {
         let mut out: Vec<(usize, &Row)> = match self.of.get(t).and_then(Option::as_ref) {
             Some((_, _, false)) => Vec::new(),
-            Some((key, _, true)) => rows.iter().enumerate().filter(|(_, r)| key_of(input, r) == *key).collect(),
+            Some((key, _, true)) => {
+                let places = grouped.and_then(|g| g.get(key)).map_or(&[][..], Vec::as_slice);
+                places.iter().filter_map(|&n| rows.get(n).map(|r| (n, r))).collect()
+            }
             None => rows.iter().enumerate().collect(),
         };
         if !input.sort.is_empty() {
@@ -187,10 +210,11 @@ pub(crate) fn execute(x: &Execution<'_>, rows: &[Vec<Row>], subqueries: &dyn Sub
         }
     }
     let sets = partitioned_sets(x.tables, rows);
+    let groups = grouped(x.tables, rows);
     let mut result = Vec::new();
     for chosen in product(&sets) {
         let partition = Partition::of(&sets, &chosen, x.tables.len());
-        let piped = processor(x, &partition, rows, subqueries)?;
+        let piped = processor(x, &partition, (rows, &groups), subqueries)?;
         for values in piped {
             result.push(result_row(x, &partition, rows, values)?);
         }
@@ -202,7 +226,12 @@ pub(crate) fn execute(x: &Execution<'_>, rows: &[Vec<Row>], subqueries: &dyn Sub
 /// its component procedures piped. Its PTF data area is a copy of the one
 /// compilation left, and its cursors hold its partition's rows. Its start,
 /// fulfill and finish component procedures run on it in turn.
-fn processor(x: &Execution<'_>, partition: &Partition, rows: &[Vec<Row>], subqueries: &dyn Subqueries) -> Result<Vec<Vec<Value>>> {
+fn processor(
+    x: &Execution<'_>,
+    partition: &Partition,
+    (rows, groups): (&[Vec<Row>], &[Grouped]),
+    subqueries: &dyn Subqueries,
+) -> Result<Vec<Vec<Value>>> {
     let mut area: DataArea = x.compiled.area.clone();
     let layout = &x.compiled.layout;
     for (t, input) in x.tables.iter().enumerate() {
@@ -214,7 +243,7 @@ fn processor(x: &Execution<'_>, partition: &Partition, rows: &[Vec<Row>], subque
             columns.push((name.clone(), surrogate_type()));
         }
         let read: Vec<Row> = partition
-            .rows(t, input, found)
+            .rows((t, input), found, groups.get(t))
             .into_iter()
             .map(|(n, row)| {
                 let mut r: Row = requested.iter().map(|&c| row.get(c).cloned().unwrap_or(Value::Null)).collect();
