@@ -253,7 +253,7 @@ fn ranged(equal: &[usize], bounds: &[OuterBound], value: impl Fn(usize) -> Resul
     let mut each = found.into_iter();
     match (each.next(), each.next()) {
         (Some(low), Some(high)) => Ok(Some(Probe::Range { equal: values, low: Box::new(low), high: Box::new(high) })),
-        (one, None) => Ok(Some(Probe::Prefix { equal: values, then: one })),
+        (one @ (Some(_) | None), None) => Ok(Some(Probe::Prefix { equal: values, then: one })),
         (None, Some(_)) => Err(SqlError::new(Code::Api, "[DESIGN] an index join's bounds are out of order")),
     }
 }
