@@ -12,6 +12,7 @@ use super::super::fsst::Symbols;
 use super::{Group, Part, Run, Zone, bounds_of};
 use crate::disk::pager::PageId;
 use crate::error::Result;
+use crate::spill::heap_bytes;
 use crate::storage::{Conjunct, Conjunction, RowId};
 use crate::value::Value;
 
@@ -124,55 +125,40 @@ impl Summary {
     }
 }
 
-/// The bytes of the heap a value's own holds besides itself.
-fn heap(v: &Value) -> usize {
-    match v {
-        Value::Char(s) => s.len(),
-        Value::Null
-        | Value::Exact(_)
-        | Value::Approx(_)
-        | Value::DecFloat(_)
-        | Value::Binary(_)
-        | Value::Lob(_)
-        | Value::Bool(_)
-        | Value::Datetime(_)
-        | Value::Interval(_)
-        | Value::Array(_)
-        | Value::Multiset(_)
-        | Value::Structured(_)
-        | Value::Reference(_)
-        | Value::Row(_)
-        | Value::Json(_)
-        | Value::Extension(_)
-        | Value::Xml(_) => 0,
-    }
-}
-
 /// The bytes of `bounds`, as held.
 fn bounds_bytes(bounds: Option<&(Value, Value)>) -> usize {
-    bounds.map_or(0, |(least, greatest)| heap(least).saturating_add(heap(greatest)))
+    bounds.map_or(0, |(least, greatest)| heap_bytes(least).saturating_add(heap_bytes(greatest)))
+}
+
+/// The bytes of `zones` and of their parts, as held.
+fn zones_bytes<'z>(zones: impl Iterator<Item = &'z Zone>) -> usize {
+    zones.fold(0_usize, |sum, z| {
+        let parts = z
+            .parts
+            .iter()
+            .fold(0_usize, |sum, p: &Part| sum.saturating_add(size_of::<Part>()).saturating_add(bounds_bytes(p.bounds.as_ref())));
+        sum.saturating_add(size_of::<Zone>()).saturating_add(bounds_bytes(z.bounds.as_ref())).saturating_add(parts)
+    })
 }
 
 impl Group {
     /// \[DESIGN\] About the bytes it takes in memory. They are its
-    /// structures, its bounds' texts and its tables of symbols, of the
-    /// columns its header was read for.
+    /// structures, its bounds' and imprint edges' values, and its tables of
+    /// symbols, of the columns its header was read for. A column's lengths
+    /// lane counts as its chunks do.
     pub fn bytes(&self) -> usize {
-        let zones: usize =
-            self.columns.iter().flatten().flatten().map(|z| size_of::<Zone>().saturating_add(bounds_bytes(z.bounds.as_ref()))).sum();
-        let parts: usize = self
-            .columns
+        let zones = zones_bytes(self.columns.iter().flatten().flatten());
+        let lanes = zones_bytes(self.lanes.iter().flatten().flatten());
+        let edges = self
+            .edges
             .iter()
             .flatten()
-            .flatten()
-            .flat_map(|z| &z.parts)
-            .map(|p| size_of::<Part>().saturating_add(bounds_bytes(p.bounds.as_ref())))
-            .sum();
+            .fold(0_usize, |sum, v: &Value| sum.saturating_add(size_of::<Value>()).saturating_add(heap_bytes(v)));
         let runs = self.ids.len().saturating_add(self.by_id.len()).saturating_mul(size_of::<Run>());
         let sketches: usize = self.sketches.iter().map(super::super::sketch::Edges::bytes).sum();
         // [DESIGN] RULES.md D1342. A column's table of symbols is counted once, though each of its chunks points at it.
         let tables = (0..self.columns.len()).filter(|&c| self.table(c).is_some()).count().saturating_mul(size_of::<Symbols>());
-        let held = zones.saturating_add(parts).saturating_add(runs).saturating_add(sketches).saturating_add(tables);
+        let held = [zones, lanes, edges, runs, sketches, tables].into_iter().fold(0, usize::saturating_add);
         size_of::<Group>().saturating_add(held)
     }
 }
