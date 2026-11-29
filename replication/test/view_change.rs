@@ -246,9 +246,9 @@ fn a_damaged_state_is_refused() {
         marks: std::collections::BTreeMap::new(),
         delivered: Lsn(0),
     };
-    let vr = Vr::restart(&config(3), TWO, options(), changing, 1).unwrap();
-    assert_eq!(vr.standing().status, Status::ViewChange);
-    assert!(vr.changing_view(), "`Consensus::changing_view` says so, as a simulator asks it");
+    let restarted = Vr::restart(&config(3), TWO, options(), changing, 1).unwrap();
+    assert_eq!(restarted.standing().status, Status::ViewChange);
+    assert!(restarted.changing_view(), "`Consensus::changing_view` says so, as a simulator asks it");
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] "If the sender is behind, the

@@ -224,14 +224,14 @@ mod tests {
     #[test]
     fn numbers_are_joined_of_their_words() {
         let ints = |units: Vec<i64>| Column::Ints(Ints::new(units, 2, None));
-        let (a, b) = (ints(vec![1, 2, 3]), ints(vec![4, 5]));
-        let joined = joined_column(&[(Some(&a), &[0, 1, 2]), (Some(&b), &[1, 0, 9])], 6);
-        let Column::Ints(i) = &joined else { panic!("not integers: {joined:?}") };
-        assert!(i.units == [1, 2, 3, 5, 4, 0] && i.scale == 2, "{joined:?}");
-        assert_eq!(marked(i.nulls.as_ref()), [false, false, false, false, false, true]);
-        let kept = joined_column(&[(Some(&a), &[0, 1, 2]), (Some(&b), &[1, 0])], 5);
-        let Column::Ints(k) = &kept else { panic!("not integers: {kept:?}") };
-        assert!(k.nulls.is_none(), "{kept:?}");
+        let (first, second) = (ints(vec![1, 2, 3]), ints(vec![4, 5]));
+        let joined = joined_column(&[(Some(&first), &[0, 1, 2]), (Some(&second), &[1, 0, 9])], 6);
+        let Column::Ints(joined_ints) = &joined else { panic!("not integers: {joined:?}") };
+        assert!(joined_ints.units == [1, 2, 3, 5, 4, 0] && joined_ints.scale == 2, "{joined:?}");
+        assert_eq!(marked(joined_ints.nulls.as_ref()), [false, false, false, false, false, true]);
+        let kept = joined_column(&[(Some(&first), &[0, 1, 2]), (Some(&second), &[1, 0])], 5);
+        let Column::Ints(kept_ints) = &kept else { panic!("not integers: {kept:?}") };
+        assert!(kept_ints.nulls.is_none(), "{kept:?}");
         let floats = Column::Floats(Floats::new(vec![1.5_f64, 2.5_f64], Some(vec![false, true].into())));
         let halves = joined_column(&[(Some(&floats), &[1, 0])], 2);
         let Column::Floats(f) = &halves else { panic!("not numbers: {halves:?}") };

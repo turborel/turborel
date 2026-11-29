@@ -216,10 +216,10 @@ mod tests {
     #[test]
     fn values_of_every_type_are_compared_by_their_parts() {
         let row = |x: f64| Value::Row(Arc::from(vec![Value::Bool(true), Value::Approx(x)]));
-        assert!(same(&row(1.0), &row(1.0)) && !same(&row(0.0), &row(-0.0)));
+        assert!(same(&row(1.0_f64), &row(1.0_f64)) && !same(&row(0.0_f64), &row(-0.0_f64)));
         let array = |n: i128| Value::Array(Arc::from(vec![Value::Exact(Decimal::new(n, 0))]));
-        assert!(same(&array(3), &array(3)) && !same(&array(3), &array(4)));
-        assert!(!same(&row(1.0), &Value::Multiset(Arc::from(vec![Value::Bool(true), Value::Approx(1.0)]))));
+        assert!(same(&array(3_i128), &array(3_i128)) && !same(&array(3_i128), &array(4_i128)));
+        assert!(!same(&row(1.0_f64), &Value::Multiset(Arc::from(vec![Value::Bool(true), Value::Approx(1.0_f64)]))));
         let lob = |text: &str| Value::Lob(Lob::of_text(text));
         assert!(same(&lob("ab"), &lob("ab")) && !same(&lob("ab"), &lob("ac")));
         assert!(!same(&Value::Lob(Lob::of_octets(b"ab")), &lob("ab")), "another kind");

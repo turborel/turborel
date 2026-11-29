@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn a_count_past_u32_is_estimated() {
         let many = usize::try_from(5_000_000_000_u64).unwrap();
-        assert!((rows_of(many) - 5.0e9).abs() < 1.0);
-        assert!((rows_of(3) - 3.0).abs() < f64::EPSILON);
+        assert!((rows_of(many) - 5.0e9_f64).abs() < 1.0_f64);
+        assert!((rows_of(3_usize) - 3.0_f64).abs() < f64::EPSILON);
     }
 }

@@ -77,7 +77,7 @@ fn a_frame_past_what_the_program_reads_is_not_sent() {
     let mut out = Vec::new();
     let refused = write_message_within(&mut out, &m, body.checked_sub(1).unwrap()).unwrap_err();
     assert_eq!(refused.state, Some(crate::plugin::errors::TOO_LONG));
-    assert!(out.is_empty());
+    assert_eq!(out, Vec::<u8>::new());
     write_message_within(&mut out, &m, body).unwrap();
     assert_eq!(out, frame);
 }
