@@ -82,7 +82,8 @@ impl Vr {
         // \[DESIGN\] Behind what is retained here: the asker's database must
         // take this one's state first (RULES.md D57).
         if m.op < self.log.first() {
-            let need = NeedState { view: self.view, op: m.op, configuration: self.configuration.clone(), began: self.epoch_began };
+            let (configuration, highest) = (self.configuration.clone(), self.highest);
+            let need = NeedState { view: self.view, op: m.op, configuration, highest, began: self.epoch_began };
             return self.send(m.replica, &Message::NeedState(need), out);
         }
         let (log, marks) = (self.log.after(m.op), self.log.marks_after(m.op));
@@ -95,6 +96,7 @@ impl Vr {
             op: self.op(),
             commit: self.commit,
             configuration,
+            highest: self.highest,
             began: self.epoch_began,
         });
         self.send(m.replica, &new, out);

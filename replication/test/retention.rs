@@ -95,8 +95,7 @@ fn a_replica_made_again_from_a_window_stands_at_it_or_fetches_state() {
 /// VR's state as written in view 0, normal there.
 fn state0() -> Vec<u8> {
     let mut bytes = vec![1];
-    bytes.extend_from_slice(&[0; 40]);
-    bytes.extend_from_slice(&0_u32.to_le_bytes());
+    bytes.extend_from_slice(&[0; 48]);
     bytes.push(0);
     bytes
 }

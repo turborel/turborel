@@ -38,7 +38,8 @@ listens at, by commas, as the node setting REPLICATION.MEMBERS does:
 A member not named leaves the group; one named for the first time
 joins it, once its server is started with settings naming the new
 members and itself. A member's number names it for the life of the
-group: a number is never given again to another node.
+group: a number is never given again to another node. A member added
+takes a number higher than every number the group has given.
 
 It is run on the primary, and returns once the group has committed it:
 the change is a record of the database's log, the last of the group's
@@ -56,7 +57,8 @@ they are ended as the service ends, as a view change ends them.
 3. OWNER TO: the `<authorization identifier>` is a user.
 4. REPLICATION MEMBERS: the literal names each member once, by a number
    above 0 and a host and port; the database is kept by a group of
-   replicas, and this node is its primary.
+   replicas, and this node is its primary; a member added is numbered
+   above every number the group has given (RULES.md D1421).
 
 ## PRIVILEGES
 
@@ -70,7 +72,7 @@ The database's owner's alone.
 | 42000 | -102 | OWNER, TO or the identifier is not written; REPLICATION, MEMBERS or the literal is not written |
 | 42000 | -103 | There is no such user; a member is named by no number, by 0, twice, or at no host and port |
 | 42000 | -104 | Its user is not the database's owner |
-| TB910 | -910 | REPLICATION MEMBERS of a database kept by no group of replicas |
+| TB910 | -910 | REPLICATION MEMBERS of a database kept by no group of replicas, or adding a member numbered no higher than every number the group has given |
 
 ## EXAMPLES
 

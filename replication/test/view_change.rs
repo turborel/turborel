@@ -206,13 +206,14 @@ fn a_group_of_one_serves_again_after_a_crash() {
 fn a_damaged_state_is_refused() {
     // The state: its format, the epoch, the position it began at, the
     // view, the normal view, the commit-number, then the configuration,
-    // empty here, then whether the replica was removed.
+    // empty here, the highest member number given, 0, then whether the
+    // replica was removed.
     let state = |format: u8, view: u64, normal: u64| {
         let mut bytes = vec![format];
         for number in [0_u64, 0_u64, view, normal, 0_u64] {
             bytes.extend_from_slice(&number.to_le_bytes());
         }
-        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        bytes.extend_from_slice(&[0; 8]);
         bytes.push(0);
         bytes
     };

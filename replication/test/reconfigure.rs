@@ -237,12 +237,13 @@ fn an_epoch_is_entered_only_as_its_mark_commits() {
 #[test]
 fn a_replica_behind_its_epoch_votes_in_no_view_change() {
     // The state: its format, epoch 1, begun at 10, view 0, normal view 0,
-    // commit-number 5, no configuration, not removed.
+    // commit-number 5, no configuration, no member number given, not
+    // removed.
     let mut state = vec![1_u8];
     for number in [1_u64, 10_u64, 0_u64, 0_u64, 5_u64] {
         state.extend_from_slice(&number.to_le_bytes());
     }
-    state.extend_from_slice(&0_u32.to_le_bytes());
+    state.extend_from_slice(&[0; 8]);
     state.push(0);
     let records = (1_u64..=8_u64).map(|n| record(&format!("r{n}"))).collect();
     let recovered = Recovered { state: Some(state), first: Lsn(0), records, marks: std::collections::BTreeMap::new() };
@@ -408,6 +409,110 @@ fn a_replica_restarted_out_of_its_epochs_configuration_is_leaving() {
     let again = &group.node(THREE).outputs[made_again..];
     assert!(again.contains(&Output::Retire) && again.contains(&Output::Event(ReplicaEvent::Removed)), "removed again: {again:?}");
     assert!(!again.iter().any(|o| matches!(o, Output::Send { .. })), "removed, it asks nothing: {again:?}");
+}
+
+/// A group of three whose nodes' settings name those three only, grown
+/// to four, the fourth recovering into epoch 1, and shrunk back to the
+/// three in epoch 2, the fourth removed.
+fn grown_and_shrunk() -> Group {
+    let first_three: Make = Arc::new(|setting: &[Member], me: ReplicaId, recovered: Option<Recovered>| {
+        let named: Vec<Member> = setting.iter().filter(|m| m.id.0 <= 3 || me == FOUR).cloned().collect();
+        make_vr(&named, me, recovered)
+    });
+    let mut group = Group::new(&[ONE, TWO, THREE], first_three);
+    group.tick();
+    group.settle();
+    group.step(ONE, Input::Append(record("a")));
+    group.settle();
+    for (ids, joining) in [(&[1, 2, 3, 4][..], Some(FOUR)), (&[1, 2, 3][..], None)] {
+        group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(ids) });
+        group.settle();
+        if let Some(id) = joining {
+            group.add(id);
+        }
+        for _ in 0_u32..4_u32 {
+            group.tick();
+            group.settle();
+        }
+    }
+    let two = &group.node(TWO).outputs;
+    assert_eq!(epochs(two), vec![(1, vec![1, 2, 3, 4]), (2, vec![1, 2, 3])], "{two:?}");
+    group
+}
+
+/// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]: a member's number names
+/// it for the life of the group: a reconfiguration adding a member
+/// numbered no higher than every number the group gave is refused, here
+/// number 4, given and removed; a replica whose journal was lost, its
+/// node's setting naming the first three only, learns the number from the
+/// recovery and, made primary, refuses it too, then adds member 5. A
+/// regression test: number 4 was given again.
+#[test]
+fn a_member_number_given_before_is_never_given_again() {
+    let mut group = grown_and_shrunk();
+    let again = group.step(ONE, Input::Reconfigure { record: record("s"), configuration: members(&[1, 2, 3, 4]) });
+    assert_eq!(again, [Output::Event(ReplicaEvent::AppendRefused)], "number 4 given before");
+    let kept = group.node(TWO).applied.len();
+    group.lose_journal(TWO, kept);
+    group.step(TWO, Input::Opened(Lsn(u64::try_from(kept).unwrap())));
+    for _ in 0_u32..3_u32 {
+        group.tick();
+        group.settle();
+    }
+    group.crash(ONE, usize::MAX);
+    group.step(ONE, Input::Opened(Lsn(0)));
+    for _ in 0_u32..14_u32 {
+        group.tick();
+        group.settle();
+    }
+    assert!(served(&group.node(TWO).outputs).contains(&1), "the second serves view 1: {:?}", group.node(TWO).outputs);
+    let reused = group.step(TWO, Input::Reconfigure { record: record("s"), configuration: members(&[1, 2, 3, 4]) });
+    assert_eq!(reused, [Output::Event(ReplicaEvent::AppendRefused)], "learned by the recovery");
+    let next = group.step(TWO, Input::Reconfigure { record: record("t"), configuration: members(&[1, 2, 3, 5]) });
+    assert!(next.iter().any(|o| matches!(o, Output::Mark { .. })), "the next number given: {next:?}");
+}
+
+/// Delivers the frames waiting until none is left, those between `cut`
+/// and each of `from` lost.
+fn settle_cut(group: &mut Group, cut: ReplicaId, from: &[ReplicaId]) {
+    loop {
+        group.drop_frames(|f| (f.from == cut && from.contains(&f.to)) || (f.to == cut && from.contains(&f.from)));
+        if !group.deliver() {
+            return;
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1421, D57 [VRR §7]: a member removed that
+/// hears two of the four new members only, no quorum of them, enters the
+/// epoch leaving and stays so while no record of the epoch is committed;
+/// once one is, a member that heard it committed tells so in its
+/// EPOCHSTARTED, and the replica leaving is removed, its database
+/// retired. A regression test: a removed member cut off from most new
+/// members served on.
+#[test]
+fn a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits() {
+    let mut group = serving(5);
+    group.step(ONE, Input::Append(record("a")));
+    group.settle();
+    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 3, 4, 5]) });
+    for _ in 0_u32..6_u32 {
+        settle_cut(&mut group, TWO, &[THREE, FOUR]);
+        group.tick();
+    }
+    settle_cut(&mut group, TWO, &[THREE, FOUR]);
+    let leaving = &group.node(TWO).outputs;
+    assert_eq!(epochs(leaving), vec![(1, vec![1, 3, 4, 5])], "{leaving:?}");
+    assert!(!leaving.contains(&Output::Retire), "two of the four new members heard: {leaving:?}");
+    group.step(ONE, Input::Append(record("c")));
+    for _ in 0_u32..4_u32 {
+        settle_cut(&mut group, TWO, &[THREE, FOUR]);
+        group.tick();
+    }
+    settle_cut(&mut group, TWO, &[THREE, FOUR]);
+    assert!(committed(&group.node(ONE).outputs).contains(&3), "{:?}", group.node(ONE).outputs);
+    let removed = &group.node(TWO).outputs;
+    assert!(removed.contains(&Output::Retire) && removed.contains(&Output::Event(ReplicaEvent::Removed)), "{removed:?}");
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §7] [VRR §8.1] groups reconfigured

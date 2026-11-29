@@ -4187,7 +4187,8 @@ the database's owner.
 ALTER DATABASE REPLICATION MEMBERS 'members'
 ```
 
-The view is INFORMATION_SCHEMA.REPLICAS, a server's.
+A member added is numbered above every number the group has given
+(D1421). The view is INFORMATION_SCHEMA.REPLICAS, a server's.
 
 ### Backups and recovery to a point in time
 

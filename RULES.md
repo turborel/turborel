@@ -893,6 +893,7 @@ verification approach DO-178C expects (§8).
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1415 | A session's end rolls back a transaction a conflict or a rollback failed a statement of |
 | D1419 | A text holding a delta table is kept parsed by no place that prepared statements share |
+| D1421 | A member added is numbered above every number the group gave, and a member leaving is removed once a record of the new epoch commits |
 
 ### The project
 
@@ -27271,6 +27272,35 @@ The test prepares such a query and such an INSERT alike in two
 sessions, runs them in turn, and checks that the place keeps neither
 parsed and that each run is told its own row's identity value. A
 mutation keeps the specification of a query over a delta table.
+
+#### D1421. A member added is numbered above every number the group gave, and a member leaving is removed once a record of the new epoch commits
+
+D57 approved member numbers never reused, but nothing kept the rule.
+ALTER DATABASE REPLICATION MEMBERS took a number the group had given and
+later removed, and the primary listed the old number again for a new
+node. Each replica now keeps the highest member number any epoch of its
+group named (`vr/reconfigure.rs`). It starts at its node's setting and
+rises with every epoch it enters. VR's state in the journal keeps it,
+and a replica recovering or taking the state of a later epoch learns it
+from the RECOVERYRESPONSE, NEWSTATE or NEEDSTATE it is sent, so it
+survives a lost journal too. The primary refuses a reconfiguration that
+adds a member numbered no higher than it, and the statement fails with
+SQLCODE -910. So the next node added takes the next number, as the
+operator's guide says. A mark of the log carries no number of its own,
+since a replica entering an epoch by its mark has known every epoch
+before it, or learned the highest number with the state it recovered.
+
+A member leaving waited to hear a quorum of the new members normal in
+the new epoch, each telling it by EPOCHSTARTED. A member cut off from
+half of them never heard enough and served reads on, though all were in
+the epoch within two seconds. EPOCHSTARTED now carries its sender's
+commit-number. One past the mark the epoch began at means a record of
+the epoch was committed, which a quorum of its members took while
+normal in it. That is what the count of EPOCHSTARTED stands for, so the
+member leaving is removed on hearing it from any one member. A group
+appending nothing in the new epoch still removes it by the count alone.
+VR [VRR §7] has the old replicas wait for the new ones' quorum in the
+same way.
 
 ## 2. Project layout
 

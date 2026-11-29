@@ -20,10 +20,12 @@ fn frame(tag: u8, values: &[u64]) -> Vec<u8> {
     bytes
 }
 
-/// A log's end, after its records: no mark, and an empty configuration.
+/// A NEWSTATE's end, after its records: no mark, an empty configuration,
+/// and no member number given.
 fn no_marks_no_members(bytes: &mut Vec<u8>) {
-    bytes.extend_from_slice(&0_u32.to_le_bytes());
-    bytes.extend_from_slice(&0_u32.to_le_bytes());
+    for _ in 0_u32..3_u32 {
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+    }
 }
 
 /// A GETSTATE of view 0, op-number `op`, from `replica`.

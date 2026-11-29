@@ -12,7 +12,7 @@ const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 
 /// The mutations of replication, in the order they run.
-pub const VR: [Mutation; 15] = [
+pub const VR: [Mutation; 17] = [
     Mutation {
         name: "vr-ack-before-durable",
         package: Package::Replication,
@@ -131,8 +131,8 @@ pub const VR: [Mutation; 15] = [
         package: Package::Replication,
         breaks: "VR: a replica leaving is removed before a quorum of the new members is normal in the epoch",
         file: "replication/src/vr/reconfigure.rs",
-        original: "        if self.started.len() >= self.quorum() {",
-        replacement: "        if !self.started.is_empty() {",
+        original: "        if self.started.len() >= self.quorum() || m.commit > self.epoch_began {",
+        replacement: "        if !self.started.is_empty() || m.commit > self.epoch_began {",
         integration: &["reconfigure::a_member_removed_leaves_and_is_retired"],
         unit: &[],
     },
@@ -164,6 +164,26 @@ pub const VR: [Mutation; 15] = [
         original: "while applying.is_some_and(|by| by != me) {",
         replacement: "while applying.is_some_and(|by| by == me) {",
         integration: &["driver::a_driver_settled_waits_for_its_turn_in_flight"],
+        unit: &[],
+    },
+    Mutation {
+        name: "vr-highest-number-given-again",
+        package: Package::Replication,
+        breaks: "VR: a reconfiguration gives again the highest member number the group gave (RULES.md D1421)",
+        file: "replication/src/vr/reconfigure.rs",
+        original: "!self.members.contains(&m.id) && m.id.0 <= self.highest);",
+        replacement: "!self.members.contains(&m.id) && m.id.0 < self.highest);",
+        integration: &["reconfigure::a_member_number_given_before_is_never_given_again"],
+        unit: &[],
+    },
+    Mutation {
+        name: "vr-leaving-waits-to-hear-a-quorum",
+        package: Package::Replication,
+        breaks: "VR: a replica leaving, cut off from most new members, is never removed though a record of the epoch committed",
+        file: "replication/src/vr/reconfigure.rs",
+        original: "if self.started.len() >= self.quorum() || m.commit > self.epoch_began {",
+        replacement: "if self.started.len() >= self.quorum() {",
+        integration: &["reconfigure::a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits"],
         unit: &[],
     },
 ];

@@ -58,7 +58,12 @@ impl Driver {
             return Err(misuse("the log's replica serves as no primary"));
         }
         core.step(Input::Reconfigure { record: record.to_vec(), configuration })?;
-        let at = core.assigned.take().ok_or_else(|| misuse("the log's replica serves as no primary, or reconfigures already"))?;
+        let at = core.assigned.take().ok_or_else(|| {
+            misuse(concat!(
+                "the log's replica serves as no primary, or reconfigures already, or a member added is numbered no higher ",
+                "than every number the group gave (RULES.md D1421)"
+            ))
+        })?;
         core.own.insert(at.0, record.to_vec());
         Ok(at)
     }

@@ -143,13 +143,18 @@ and its own number among them, once the statement has returned: it
 learns the group's state from the members as a new node does, and
 fetches the primary's database. A member's number names it for the
 life of the group and is never given again: the next node added is the
-next number.
+next number. The statement refuses a new member numbered no higher than
+every number the group has given (SQLCODE -910), even one given to a
+member since removed.
 
 A member that leaves answers the new members' requests for the state
 until a majority of them are in the new epoch, then stops, told as a
 `removed` event: its database serves nothing from then on, neither a
 change nor a read, every statement refused (SQLCODE -917), until its
-server is stopped. Its directory is of no use to the group any more.
+server is stopped. It learns this from the new members it can reach.
+Cut off from most of them, it stops once one it reaches has seen a
+change of the new epoch committed. Its directory is of no use to the
+group any more.
 
 Add or remove one member at a time, to a group whose members are all
 up and caught up: a group with a member recovering and another joining

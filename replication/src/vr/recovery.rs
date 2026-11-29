@@ -90,6 +90,7 @@ impl Vr {
             nonce: m.nonce,
             replica: self.me,
             configuration: self.configuration.clone(),
+            highest: self.highest,
             began: self.epoch_began,
             log,
         };
@@ -105,11 +106,13 @@ impl Vr {
     /// A RECOVERYRESPONSE, sent in `epoch`: kept if it echoes the nonce of
     /// this recovery; one of a later epoch than this replica knows has it
     /// adopt the epoch and its configuration, the responses of earlier
-    /// epochs let go.
+    /// epochs let go; the highest member number the group gave is learned
+    /// from each.
     pub(super) fn on_recovery_response(&mut self, m: RecoveryResponse, epoch: u64, out: &mut Vec<Output>) {
         if self.status != Status::Recovering || m.nonce != self.recovering.nonce || epoch < self.epoch {
             return;
         }
+        self.highest = self.highest.max(m.highest);
         if epoch > self.epoch {
             self.epoch = epoch;
             self.epoch_began = m.began;

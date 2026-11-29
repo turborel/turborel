@@ -197,6 +197,9 @@ pub struct Vr {
     /// The members' numbers, in order: the primary of view v is the
     /// (v mod n)th.
     members: Vec<ReplicaId>,
+    /// The highest member number any epoch of the group gave, never given
+    /// again to a member added (`vr/reconfigure.rs`).
+    highest: u32,
     me: ReplicaId,
     options: VrOptions,
     view: u64,
@@ -264,6 +267,7 @@ impl Vr {
         Ok(Vr {
             epoch: 0,
             configuration: configuration.to_vec(),
+            highest: sorted.last().map_or(0, |id| id.0),
             members: sorted,
             me,
             options,
@@ -329,6 +333,7 @@ impl Vr {
             vr.members = members_of(&state.configuration);
             vr.configuration = state.configuration;
         }
+        vr.highest = vr.highest.max(state.highest);
         vr.view = state.view;
         vr.normal_view = state.normal_view;
         // What it knew committed as the state was written: the records
@@ -425,6 +430,7 @@ impl Vr {
             epoch: self.epoch,
             began: self.epoch_began,
             configuration: self.configuration.clone(),
+            highest: self.highest,
             view: self.view,
             normal_view: self.normal_view,
             commit: self.commit,
