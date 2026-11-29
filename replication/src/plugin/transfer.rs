@@ -26,7 +26,7 @@ use turborel::plugin::payload::replication::{
 
 use super::{Pipe, Stopping};
 use crate::ReplicaId;
-use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, Staged, StateTransfer, owner_name};
+use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, Staged, StateTransfer, clear, owner_name};
 
 /// \[DESIGN\] The pieces SERVE may ask for one answer at most. A program
 /// asking more is taken as looping, and breaks the protocol.
@@ -124,15 +124,6 @@ impl PluginTransfer {
         piece.truncate(read);
         Ok(piece)
     }
-}
-
-/// Removes what `dir` stages, made if it is not there.
-fn clear(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
-    fs.create_dir_all(dir)?;
-    for stale in fs.read_dir(dir)? {
-        fs.remove(&stale)?;
-    }
-    Ok(())
 }
 
 /// A fetch of a plug-in's under way. The requests it gives are sent again

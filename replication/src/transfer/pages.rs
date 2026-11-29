@@ -21,7 +21,7 @@ use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
 use turborel::error::{Code, Result, SqlError};
 
 use super::{
-    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, Staged, StateTransfer, manifest_read, put_manifest, stamp,
+    ANSWER, ASK_AGAIN_TICKS, FRAME, Fetching, MANIFEST, PIECE, REQUEST, Staged, StateTransfer, clear, manifest_read, put_manifest, stamp,
 };
 use crate::ReplicaId;
 
@@ -76,10 +76,7 @@ impl StateTransfer for PageDifferences {
     }
 
     fn begin(&self, _from: ReplicaId) -> Result<Box<dyn Fetching>> {
-        self.fs.create_dir_all(&self.staging)?;
-        for stale in self.fs.read_dir(&self.staging)? {
-            self.fs.remove(&stale)?;
-        }
+        clear(&*self.fs, &self.staging)?;
         let number = stamp().wrapping_add(self.begun.fetch_add(1, Ordering::Relaxed));
         Ok(Box::new(Fetch {
             fs: Arc::clone(&self.fs),

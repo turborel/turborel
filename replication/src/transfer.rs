@@ -171,6 +171,15 @@ impl WholeFiles {
     }
 }
 
+/// Removes what `dir` stages, made if it is not there.
+pub(crate) fn clear(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
+    fs.create_dir_all(dir)?;
+    for stale in fs.read_dir(dir)? {
+        fs.remove(&stale)?;
+    }
+    Ok(())
+}
+
 /// A number no fetch or export of this process, or of one before it in
 /// this replica's place, has had. It is the clock's nanoseconds, to add a
 /// count to.
@@ -194,10 +203,7 @@ impl StateTransfer for WholeFiles {
     }
 
     fn begin(&self, _from: ReplicaId) -> Result<Box<dyn Fetching>> {
-        self.fs.create_dir_all(&self.dir)?;
-        for stale in self.fs.read_dir(&self.dir)? {
-            self.fs.remove(&stale)?;
-        }
+        clear(&*self.fs, &self.dir)?;
         let number = stamp().wrapping_add(self.begun.fetch_add(1, Ordering::Relaxed));
         Ok(Box::new(Fetch {
             fs: Arc::clone(&self.fs),
