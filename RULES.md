@@ -21383,12 +21383,11 @@ written by every delete of a frozen row.
 
 #### D1183. A collation of NO PAD that orders strings as their octets do is compared in place, no sort key made
 
-A comparison under any collation but the default made a sort key of each
-operand (D60), a binary string, and every operator that reads vectors
-gave way to rows for it. Under UCS_BASIC or SQL_TEXT with NO PAD the key
-is the text's own octets, so a key was built of each row to say what the
-row already said. A table whose character columns were all of such a
-collation ran its text queries slower than under the default.
+A comparison under any collation but the default makes a sort key of
+each operand (D60), a binary string, and every operator that reads
+vectors gives way to rows for it. Under UCS_BASIC or SQL_TEXT with NO
+PAD the key is the text's own octets. A key built of each row would say
+what the row already says.
 
 The two pad characteristics differ in two cases alone [ISO/IEC
 9075-2:2023 §4.3.2, §8.2 GR3b]. Strings that differ only in trailing
@@ -21398,15 +21397,15 @@ spaces, with a character below a space, the longer is the less padded
 and the greater unpadded. Everything else orders alike.
 
 The plan keeps its marks (`Expr::SortKey`, `Aggregate.collations`), so
-every rule of the optimizer reads it as before, and an index on such a
-column still holds sort keys, which are the strings' octets, so no index
-and no format changes. What changed is how the marks are carried out
-where `CollationRef::is_octets` holds.
+every rule of the optimizer reads them. An index on such a column holds
+sort keys, which are the strings' octets, so no index and no format
+changes. Where `CollationRef::is_octets` holds, the marks are carried
+out as follows.
 
 - A comparison of a marked column with a constant is judged over the
-  column's vector in place (`Judged::Unpadded`) and told to the scan
-  (`Conjunct::Unpadded`, `logical::compared_unpadded`), which judges it of
-  texts, of a dictionary's entries and of texts coded by symbols
+  column's vector in place (`Judged::Unpadded`). It is told to the scan
+  (`Conjunct::Unpadded`, `logical::compared_unpadded`), which judges it
+  of texts, of a dictionary's entries and of texts coded by symbols
   (`Symbols::compare_unpadded`). IN is an OR of them, NOT IN and BETWEEN
   ANDs of them.
 - A zone's least and greatest are in the padded order. Equal octets are
@@ -21416,80 +21415,88 @@ where `CollationRef::is_octets` holds.
   dictionary's order, a sketch and a Bloom filter take no such constant.
 - GROUP BY, and DISTINCT bound as a grouping, read by batches and in
   parallel. The grouping's seed says which key columns are unpadded
-  (`Seed::unpadded`), and a table made by it hashes those strings whole
+  (`Seed::unpadded`). A table made by it hashes those strings whole
   (`Kernels::hash_texts_unpadded`) and compares their octets
   (`Lane::equal`).
-- MAX and MIN compare the strings' octets (`CollatedAcc`), a vector of
-  them where it lies since D1290.
-- ORDER BY, a join's keys and COUNT(DISTINCT) still take a key, made of a
-  vector of texts in one pass as the text's octets (`calls::octets`), which
-  sort, join and compare as binary strings do. A sort by a column reads
-  the column in place since D1185.
-- LIKE never pads [§8.5 SR3d], so under UCS_BASIC or SQL_TEXT of either
-  pad characteristic its operands are no longer folded
+- MAX and MIN compare the strings' octets (`CollatedAcc`), of a vector
+  of them where it lies (D1290).
+- ORDER BY, a join's keys and COUNT(DISTINCT) take a key, made of a
+  vector of texts in one pass as the text's octets (`calls::octets`),
+  which sort, join and compare as binary strings do. A sort by a column
+  reads the column in place (D1185).
+- LIKE never pads [§8.5 SR3d]. So under UCS_BASIC or SQL_TEXT of either
+  pad characteristic its operands are not folded
   (`binder::collation::like_under`), and a constant pattern stays one.
 
-Which collation a comparison takes is §9.15's, unchanged. Two columns of
-different collations are refused [SR4e], and an explicit COLLATE on one
-side wins, so a join's keys are of one pad characteristic.
+Which collation a comparison takes is §9.15's. Two columns of different
+collations are refused [SR4e], and an explicit COLLATE on one side
+wins, so a join's keys are of one pad characteristic.
 
-These still compare sort keys, made a row at a time, and so are correct
-and no faster than before. Each is tested by
-`unpadded_collations::the_rest_compare_sort_keys_unpadded`. They are a
-window's partition and order, UNION, INTERSECT and EXCEPT, IN and a
-quantified comparison of a subquery, a comparison of rows, NULLIF and a
-simple CASE, GREATEST and LEAST, a grouping streamed in an index's order,
-and a range read of an index. A second grouping over a first run in
-parallel was among them until D1184. A join's condition under a collation is not
-moved by the join order's search (`enumerate/extract.rs`), as before.
+The following compare sort keys made a row at a time, and so are
+correct but gain nothing. Each is tested by
+`unpadded_collations::the_rest_compare_sort_keys_unpadded`. They are
+these:
+
+- a window's partition and order;
+- UNION, INTERSECT and EXCEPT;
+- IN and a quantified comparison of a subquery;
+- a comparison of rows;
+- NULLIF and a simple CASE;
+- GREATEST and LEAST;
+- a grouping streamed in an index's order;
+- a range read of an index.
+
+A second grouping over a first run in parallel runs as D1184 says. A
+join's condition under a collation is not moved by the join order's
+search (`enumerate/extract.rs`).
 
 #### D1184. A DISTINCT set function's pair of groupings under a collation of octets runs as one part
 
-A DISTINCT set function is computed by two groupings, one over the other
-(D340), and a part runs the pair whole, each partition's thread making
-both (D1113, D1123). `first_level` refused the pair if either grouping
-named a collation, so a query grouping by a column of a collation of NO
-PAD that orders strings as their octets do (D1183) ran its first grouping
-in parallel and its second above the part, a row at a time on the
-statement's thread, keyed by bytes made of each group.
+A DISTINCT set function is computed by two groupings, one over the
+other (D340), and a part runs the pair whole, each partition's thread
+making both (D1113, D1123). If `first_level` refused a pair either
+grouping of which named a collation, a query grouping by a column of a
+collation of NO PAD that orders strings as their octets do (D1183)
+would run its second grouping above the part. That is a row at a time
+on the statement's thread, keyed by bytes made of each group.
 
-The pair is now a part's if each column of either grouping is by no
+So the pair is a part's if each column of either grouping is by no
 collation or by one whose key is the text itself, and each column the
-second groups by is by the same in the first (`keyed_alike`). The rewrite
-gives the first the second's collations, so its pairs always agree. One
-written by hand whose second groups a column padded and whose first
-groups it unpadded, or the other way round, stays above the part, as does
-a pair under any other collation. The agreement is what keeps the
-partitions right. A partition's groups of the first are split by the
-first's own hashes of the second's columns (`Keys::hash_of`, by the
-seed's flags), so two groups that one group of the second takes are in
-one partition only if the first holds equal every string the second
-holds equal.
+second groups by is by the same in the first (`keyed_alike`). The
+rewrite gives the first the second's collations, so its pairs always
+agree. One written by hand whose second groups a column padded and
+whose first groups it unpadded, or the other way round, stays above the
+part, as does a pair under any other collation.
+
+The agreement is what keeps the partitions right. A partition's groups
+of the first are split by the first's own hashes of the second's
+columns (`Keys::hash_of`, by the seed's flags). So two groups that one
+group of the second takes are in one partition only if the first holds
+equal every string the second holds equal.
 
 The second grouping groups as its own collations say. Made in a table
 (D1123), it is handed the seed flagged by its own key's columns
 (`Seed::unpadded`), so its keys are hashed whole and compared by their
 octets. Made of rows, and of one that crosses the partitions (D1133),
 merged on the statement's thread, a group's key is `group_key`'s under
-its collations, the strings' octets, where it was the padded bytes
-before. A second that crosses the partitions takes any mix of the two
-kinds, since its groups are merged by its own keys whatever the
-partitions were split by.
+its collations, the strings' octets. A second that crosses the
+partitions takes any mix of the two kinds, since its groups are merged
+by its own keys whatever the partitions were split by.
 
-Nothing a query answers changes. `'a'` and `'a '` under such a collation
-were two groups before and are two groups now, counted by more threads.
+Nothing a query answers depends on this. `'a'` and `'a '` under such a
+collation are two groups either way.
+
 #### D1185. A sort by a column under a collation of NO PAD by octets reads the column in place, its key marked to order by octets
 
 ORDER BY under a collation sorts by a column the projection under the
-sort makes, each row's sort key [ISO/IEC 9075-2:2023 §10.10]. D1183 left
-that key in place where the collation's key is the text itself
-(`CollationRef::is_octets`), made of a vector of texts in one pass. It
-was still a binary string made of every row, held as a value beside its
-row, and a projection that computes reads every column of its input, so
-none was read late and each row's other columns were decoded before the
-sort chose its first rows.
+sort makes, each row's sort key [ISO/IEC 9075-2:2023 §10.10]. Where the
+collation's key is the text itself (`CollationRef::is_octets`), that
+key would be a binary string made of every row, held as a value beside
+its row. A projection that computes reads every column of its input, so
+none would be read late, and each row's other columns would be decoded
+before the sort chose its first rows.
 
-A sort key now says whether it orders its column's character strings by
+So a sort key says whether it orders its column's character strings by
 their octets (`SortKey::octets`, `logical/sort_key.rs`). Only the
 physical plan's pruning sets it (`physical/blind/pruned/octets.rs`), so
 no rule of the optimizer and no choice of the planner sees a key that
@@ -21497,9 +21504,9 @@ has it. Walking the plan from the top (D1167), a sort over a projection
 whose key column is the sort key of a column under such a collation,
 read by none above the sort, is keyed by the column instead, by octets.
 The key reads the first column of the projection that moves the column,
-and the place the key was made in, now read by none, is given null. With
-no such column the key's own place moves it. The projection is then one
-of columns, so it makes no value, the columns the keys do not read are
+and the place the key was made in, read by none, is given null. With no
+such column the key's own place moves it. The projection is then one of
+columns, so it makes no value, the columns the keys do not read are
 read late, and EXPLAIN shows NULL where the key was.
 
 Every way a sort runs honours the mark, as all compare through the same
@@ -21507,259 +21514,266 @@ two functions and one layout.
 
 - The normal key (D364) of a string of such a key is a binary string's
   field, its first octets padded with zeros and then its length
-  (`normal::seen_as`, `encode::value`), so the bytes order as the octets
-  do, a prefix the less.
+  (`normal::seen_as`, `encode::value`). So the bytes order as the
+  octets do, a prefix the less.
 - Strings alike in the octets a field holds are compared whole by their
   octets, where they lie in their vectors (`vectors::compare_cells`) or
-  as values (`SortKey::cmp`, which `compare_rows` calls). A sort of
-  batches held or spilled, the merge of its runs, a top-N of batches or
-  of rows, a sort run in parallel and its splitters, a merge of ordered
-  inputs and a SCROLL cursor's sort of its rows' keys order through
-  these.
+  as values (`SortKey::cmp`, which `compare_rows` calls). These order
+  through them: a sort of batches held or spilled, the merge of its
+  runs, a top-N of batches or of rows, a sort run in parallel and its
+  splitters, a merge of ordered inputs and a SCROLL cursor's sort of its
+  rows' keys.
 - A string's 8-byte prefix (`sort/prefix.rs`) is of the padded order, so
-  a key by octets has none. Where the keys have no normal form, a key of
-  a DECFLOAT beside it, the rows are compared whole.
-- The bound a top-N tells its scan (D379) held exact numbers and
-  datetimes alone, so none was told of a key by octets. D1187 tells one
-  that holds a string.
+  a key by octets has none. Where the keys have no normal form, as with
+  a key of a DECFLOAT beside it, the rows are compared whole.
+- The bound a top-N tells its scan (D379) of a key by octets is D1187's.
 
-A key stays made, and the sort as it was, where the mark would be
+A key stays made, and the sort sorts by it, where the mark would be
 wrong or is not known to be right. A key column read above the sort is
 kept, as its rows would hold strings where binary strings are read.
 FETCH FIRST WITH TIES reads its sort's keys of the rows it is given to
-find the last row's peers [§7.17 GR7d i], so the pruning now counts
-those columns as read above the sort, and its key stays made. A key of
-an expression that is no column, a collation that pads or orders by
+find the last row's peers [§7.17 GR7d i]. So the pruning counts those
+columns as read above the sort, and its key stays made. A key of an
+expression that is no column, a collation that pads or orders by
 anything but scalar values, and a sort whose input is no projection are
 left alone. Each refusal is tested
 (`pruned::octets::tests::a_key_read_above_or_not_of_octets_stays_made`,
 `octets_sorts::ties_and_expressions_sort_by_octets_7_17`).
+
 #### D1186. A part of a built-in set function is kept in that function's column of states, and gives its part of each group
 
 A query with a DISTINCT set function is computed by two groupings
 (D340), and its set functions without DISTINCT are computed in parts
 (D341). The first grouping computes PARTIAL of each, whose value of a
-group is the function's state as bytes, and the second merges them. The
-first grouping has a group for every distinct value of every group of
-the second, by far the more groups of the two. D356 keeps COUNT, SUM,
-AVG, MAX and MIN in columns of states, a slot a group, fed a batch's
-rows in one loop. PARTIAL told the table nothing of what it is a part
-of (`AggregateFunction::columnar` gives none of it), so each group of
-the first grouping held an accumulator of each part on the heap, and a
-batch's rows were sorted by group and fed to each group's accumulator in
-turn.
+group is the function's state as bytes, and the second merges them.
+The first grouping has a group for every distinct value of every group
+of the second, by far the more groups of the two. D356 keeps COUNT,
+SUM, AVG, MAX and MIN in columns of states, a slot a group, fed a
+batch's rows in one loop. A part that told the table nothing of what it
+is a part of would have each group hold an accumulator of each part on
+the heap, a batch's rows sorted by group and fed to each group's
+accumulator in turn.
 
-A part now tells the built-in function it is a part of and that
-function's result type (`AggregateFunction::part_of`, none by default),
-and the table keeps its states in that function's column
-(`States::Part`, `exec/table/states/parts.rs`). A part's accumulator
-forwards everything it is fed, merged and asked to write to its
-function's, so the column is fed, grown, merged with another table's,
-written past a work area and sent to another thread as the function's
-own column is, by the same code. Two things differ.
+So a part tells the built-in function it is a part of and that
+function's result type (`AggregateFunction::part_of`, none by default).
+The table keeps its states in that function's column (`States::Part`,
+`exec/table/states/parts.rs`). A part's accumulator forwards everything
+it is fed, merged and asked to write to its function's. So the column
+is fed, grown, merged with another table's, written past a work area
+and sent to another thread as the function's own column is, by the same
+code. Two things differ.
 
-- What a group gives is its part, the function's state after the tag of
-  a state, or its result after the tag of a result where the function
-  writes no state, as a sum of approximate numbers does. The part's
-  accumulator and the column both make it by `functions::part_value`, so
-  the bytes are the same whichever held the group.
-- A column fed values it does not hold, integers of another scale, turns
-  into the part's accumulators, each holding the function's accumulator
-  the group would have had (`functions::part_acc`). A column that comes
-  back from another thread is a part's again (`States::thawed`). One read
-  back from a spill (D1226) is read as the column of the function the
-  part is of (`Typed::read`).
+- What a group gives is its part. That is the function's state after
+  the tag of a state, or its result after the tag of a result where the
+  function writes no state, as a sum of approximate numbers does. The
+  part's accumulator and the column both make it by
+  `functions::part_value`, so the bytes are the same whichever held the
+  group.
+- A column fed values it does not hold, integers of another scale,
+  turns into the part's accumulators, each holding the function's
+  accumulator the group would have had (`functions::part_acc`). A column
+  that comes back from another thread is a part's again
+  (`States::thawed`). One read back from a spill (D1226) is read as the
+  column of the function the part is of (`Typed::read`).
 
-A group's state was written by making the accumulator the group would
-have had and asking it. A grouping of parts writes every group's state
-as it gives its groups, so that made an accumulator of each on the heap
-after all. A count's, a sum's and a mean's state are now written by the
-accumulator's own code of the slot the column holds, with none made on
-the heap (`typed/stated.rs`, `functions::count_written`,
-`sum_written`, `avg_written`). An extreme's still goes through its
-accumulator.
+A grouping of parts writes every group's state as it gives its groups.
+Writing it by making the accumulator the group would have had would
+make an accumulator of each on the heap after all. So a count's, a
+sum's and a mean's state are written by the accumulator's own code of
+the slot the column holds, with none made on the heap
+(`typed/stated.rs`, `functions::count_written`, `sum_written`,
+`avg_written`). An extreme's goes through its accumulator.
 
-The second grouping is as it was. It reads each part as a binary string
-and merges it into its own accumulator, of which there are few.
+The second grouping reads each part as a binary string and merges it
+into its own accumulator, of which there are few.
 
 #### D1187. A top-N by a key that orders strings by their octets tells its scan a bound that holds a string, judged of each row by octets
 
 D379's bound holds the first key of the last row a sort of its first
-rows keeps, and D1241 has the scan judge it of each row. It held exact
-numbers and datetimes. A sort by a column under a collation of NO PAD
-by octets (D1185) was told none, so a FETCH FIRST by such a column
-gave its sort every row its filter kept, and the sort made a key of
-each to drop nearly all of them.
+rows keeps, and D1241 has the scan judge it of each row. A sort by a
+column under a collation of NO PAD by octets (D1185) told no bound
+would be given every row its filter kept, and would make a key of each
+to drop nearly all of them. So such a sort tells one.
 
 - A bound of a key marked `octets` holds a character string
-  (`Threshold::by_octets`, made by `sort::topped_of`). It narrows by
-  the strings' octets, a prefix the less, as the sort compares them
-  (`SortKey::cmp`), and a bound shared by the morsels of a sort run in
+  (`Threshold::by_octets`, made by `sort::topped_of`). It narrows by the
+  strings' octets, a prefix the less, as the sort compares them
+  (`SortKey::cmp`). A bound shared by the morsels of a sort run in
   parallel counts the first keys offered in that order
   (`Threshold::among`, `Threshold::offer`). A value that is no string
   neither sets nor counts.
 - The test it is of a row (`Threshold::row_test`) is a comparison of
   octets with the string it holds (`Conjunct::Unpadded`), at most it of
   an ascending key and at least it of a descending one. The scan judges
-  it as it judges any such comparison (D1183), once an entry of a
-  dictionary and then by the rows' codes, of texts coded by symbols in
-  place with no text decoded, and of plain texts where they lie. A null
-  is left out, as D1241 says of every bound.
+  it as it judges any such comparison (D1183). It is judged once an
+  entry of a dictionary and then by the rows' codes, of texts coded by
+  symbols in place with no text decoded, and of plain texts where they
+  lie. A null is left out, as D1241 says of every bound.
 - It passes over a group or a part only where that is proved right
-  (`Threshold::may_match`, `threshold/octets.rs`). Their least and
-  greatest are kept in the padded order, which differs from the order
-  of octets in two cases alone (D1183). A string and the same with
-  spaces after it are one value padded and apart by octets, the shorter
-  the less. And a string that goes on past another with an octet below
-  a space, after any spaces, is the less padded and the greater by
-  octets. So a range whose ends look past the bound may hold a row at
-  or before it by octets, and comparing the ends with the bound as
-  values would lose rows. Each rule reads the first octet at which the
-  range's end and the bound differ, both having one there. Of a
-  descending key the range is past the bound if its greatest has the
-  lesser octet there. Of an ascending key it is past the bound if its
-  least has the greater octet there, that octet is above a space, and
-  no octet of the least before it is below a space. A range whose end
-  is a prefix of the bound, or the bound of it, is never passed over.
-  `octets.rs` gives the proof, and a test tries both rules over every
-  string of at most four octets of a tab, a space and two letters, as
-  a zone's contents and as the bound
-  (`a_zone_passed_over_holds_no_string_at_or_before_the_bound`).
+  (`Threshold::may_match`, `threshold/octets.rs`).
 
-The zones of a column of such a collation are not rebuilt in the order
-of octets. A zone's least and greatest are written once, when a group
-is frozen, as values of the column's type, and every other reader of
-them compares values padded, a comparison of the column under the
-default collation among them, which a column of any collation may
-still be asked. Keeping a second pair of ends by octets for such a
-column is a change of the store's format and is not made here. The
-rules above take from the ends that exist what they can prove.
+A group's or a part's least and greatest are kept in the padded order,
+which differs from the order of octets in two cases alone (D1183). A
+string and the same with spaces after it are one value padded and apart
+by octets, the shorter the less. And a string that goes on past another
+with an octet below a space, after any spaces, is the less padded and
+the greater by octets. So a range whose ends look past the bound may
+hold a row at or before it by octets, and comparing the ends with the
+bound as values would lose rows.
 
-What D1241 says of when a bound is read holds here unchanged. The
-bound only narrows, a run judged by a bound read before the sort last
-narrowed it keeps more rows and never fewer, and the sort judges every
-row it is given. So the rows given, their order and the errors are as
-before, and EXPLAIN ANALYZE counts fewer rows of the scan.
+Each rule reads the first octet at which the range's end and the bound
+differ, both having one there.
+
+- Of a descending key the range is past the bound if its greatest has
+  the lesser octet there.
+- Of an ascending key it is past the bound if its least has the greater
+  octet there, that octet is above a space, and no octet of the least
+  before it is below a space.
+- A range whose end is a prefix of the bound, or the bound of it, is
+  never passed over.
+
+`octets.rs` gives the proof. A test tries both rules over every string
+of at most four octets of a tab, a space and two letters, as a zone's
+contents and as the bound
+(`a_zone_passed_over_holds_no_string_at_or_before_the_bound`).
+
+The zones of a column of such a collation are not kept in the order of
+octets. A zone's least and greatest are written once, when a group is
+frozen, as values of the column's type. Every other reader of them
+compares values padded, a comparison of the column under the default
+collation among them, which a column of any collation may be asked.
+Keeping a second pair of ends by octets for such a column would change
+the store's format. The rules above take from the ends that exist what
+they can prove.
+
+What D1241 says of when a bound is read holds here. The bound only
+narrows. A run judged by a bound read before the sort last narrowed it
+keeps more rows and never fewer, and the sort judges every row it is
+given. So the rows given, their order and the errors do not depend on
+the bound, and EXPLAIN ANALYZE counts fewer rows of the scan.
 
 #### D1188. A regular expression with no back-reference is matched by an automaton for where it ends and by a matcher that marks for what it captured
 
 D61's matcher of a program with no back-reference keeps a list of
 threads at each position, each with a copy of what it has captured, and
-follows every thread at every character (`regex/pike.rs`). A copy of the
-captures was made on the heap for each thread at each position, a string
-was turned into a vector of characters before it was searched, and a
-function called for each row began all of it again. TRANSLATE_REGEX of a
-column spent nearly all its time there.
+follows every thread at every character (`regex/pike.rs`). It makes a
+copy of the captures on the heap for each thread at each position, and
+turns a string into a vector of characters before it is searched. A
+function called for each row would begin all of it again.
 
-Three things replace that path. None changes what matches. Each is held
-to the matcher of threads by tests over patterns of every instruction
-and texts from every starting position, with captures and without.
+Three matchers are put beside it. None changes what matches. Each is
+held to the matcher of threads by tests over patterns of every
+instruction and texts from every starting position, with captures and
+without.
 
-- `regex/bounded.rs` follows one way at a time, going back to the last
-  fork on failing, with one set of captures put back as it goes back. It
-  marks each instruction at each position it meets and gives up a way
-  that meets a mark. That is right because whether a match is found from
-  an instruction at a position depends on those two alone, on nothing
-  captured and not on where the search began. The way that met them
-  first is preferred to every later one and found no match from there,
-  or the search would have ended. So the marks are kept from one
-  starting position to the next, and a search of every start takes time
-  within the product of the text's length and the program's. A
-  back-reference breaks this, as what it matches depends on what was
-  captured, so a program with one never runs here
-  (`Regex::matcher`, tested by
-  `it_is_given_programs_of_no_back_reference_and_texts_within_its_marks`).
-  The marks are a bit each, `MARKS_MOST` of them at most. A sweep of
-  `bench/regex.rs` at five budgets found no length of text at which the
-  matcher of threads ran a text faster, to the largest budget swept, so
-  the budget is of what a search holds and is derived from that. It is
-  the octets the matcher of threads takes for its two lists of threads
-  of the longest program, what they captured not counted, so a search
-  here never holds more than a search there may. Past it the matcher of
-  threads runs. A program whose first instruction is `^` of the whole
-  string is tried from the string's start alone, as a way from any
-  later start fails at that instruction.
-- `regex/dfa.rs` is an automaton made as texts are read (Thompson, 1968).
-  A state is the ordered list of threads at a position, cut after the
-  first that matches, and whether a match was found before it. The state
-  a character leads to is kept once found. It gives where the preferred
-  match ends, not where it begins nor what it captured. `^` and `$` of
-  the whole string are judged at the first state and after the last. The
-  wildcard of the flag `s`, any character but a CR before an LF [ISO/IEC
-  9075-2:2023 §9.28 GR9a i], reads a CR before an LF as a character of
-  its own. A program with `^` or `$` of each line, or a back-reference,
-  has no automaton. Its states' steps, keys and threads are counted in
-  octets, and past `OCTETS_MOST`, as many as a search's marks may take,
-  it gives up and the search goes on without it. An automaton that still
-  meets new states there follows its texts no faster than the matchers.
-- `regex/searcher.rs` puts them together for text after text. A search
-  that asks only whether there is a match asks the automaton. A search
-  for captures runs the matcher that marks, which reads no further than
-  the end the automaton gave if it was asked. The automaton before such a
-  search is a pass more over a text that matches and the whole search of
-  one that does not. On the bench those balance where about half the
-  texts have no match, so the searcher counts what a window of its
-  searches found and asks the automaton first only while at least half
-  found none. The window is 64 searches. A share is known from n
-  searches to within 1/(2√n) near one half, one sixteenth of 64, so a
-  share two such errors from the half is taken for the other side about
-  once in forty windows, and nearer the half the two ways cost nearly
-  the same. It is one thirty-second of a vector's rows, so the first
-  window of a vector, which asks unasked, is a few hundredths of its
-  searches.
+The first is `regex/bounded.rs`. It follows one way at a time, going
+back to the last fork on failing, with one set of captures put back as
+it goes back. It marks each instruction at each position it meets and
+gives up a way that meets a mark. That is right because whether a match
+is found from an instruction at a position depends on those two alone,
+on nothing captured and not on where the search began. The way that met
+them first is preferred to every later one and found no match from
+there, or the search would have ended. So the marks are kept from one
+starting position to the next, and a search of every start takes time
+within the product of the text's length and the program's.
 
-The automaton's states are worth keeping only across texts, and a scalar
-function's call is given one row and nothing to keep them in. So they
-live in a searcher, which a call over a vector makes for the vector
-(D363), with the marks, the captures and the forks left to try of the
-matcher that marks, which a search clears and uses again. TRANSLATE_REGEX
-has such a call, taken when its subject is a vector of texts and its
-other operands are constants, and LIKE_REGEX has one, taken when its
-value is a vector of texts and its pattern and flag are constants. Each
-compiles the pattern and makes the searcher once for the vector, and
-TRANSLATE_REGEX reads the replacement once. No state is kept in the
-function, in the thread or in the session. A search of one text alone
-makes no automaton, which would be made only to be dropped. A call over
-a vector that fails gives way to the calls of each row, which raise what
-a row raises (D363).
+A back-reference breaks this, as what it matches depends on what was
+captured. So a program with one never runs here (`Regex::matcher`,
+tested by
+`it_is_given_programs_of_no_back_reference_and_texts_within_its_marks`).
+The marks are a bit each, `MARKS_MOST` of them at most. The matcher of
+threads ran no text faster at any budget a sweep of `bench/regex.rs`
+tried. So the budget is set by what a search holds. It is the octets
+the matcher of threads takes for its two lists of threads of the
+longest program, what they captured not counted. So a search here never
+holds more than a search there may. Past it the matcher of threads
+runs. A program whose first instruction is `^` of the whole string is
+tried from the string's start alone, as a way from any later start
+fails at that instruction.
+
+The second is `regex/dfa.rs`, an automaton made as texts are read
+(Thompson, 1968). A state is the ordered list of threads at a position,
+cut after the first that matches, and whether a match was found before
+it. The state a character leads to is kept once found. It gives where
+the preferred match ends, not where it begins nor what it captured. `^`
+and `$` of the whole string are judged at the first state and after the
+last. The wildcard of the flag `s`, any character but a CR before an LF
+[ISO/IEC 9075-2:2023 §9.28 GR9a i], reads a CR before an LF as a
+character of its own. A program with `^` or `$` of each line, or a
+back-reference, has no automaton. Its states' steps, keys and threads
+are counted in octets. Past `OCTETS_MOST`, as many as a search's marks
+may take, it gives up and the search goes on without it. An automaton
+that still meets new states there follows its texts no faster than the
+matchers.
+
+The third is `regex/searcher.rs`, which puts them together for text
+after text. A search that asks only whether there is a match asks the
+automaton. A search for captures runs the matcher that marks, which
+reads no further than the end the automaton gave if it was asked. The
+automaton before such a search is a pass more over a text that matches,
+and the whole search of one that does not. The two balance where about
+half the texts have no match. So the searcher counts what a window of
+its searches found, and asks the automaton first only while at least
+half found none.
+
+The window is 64 searches (`WINDOW`). A share is known from n searches
+to within 1/(2√n) near one half, one sixteenth of 64. So a share two
+such errors from the half is taken for the other side about once in
+forty windows, and nearer the half the two ways cost nearly the same.
+It is one thirty-second of a vector's rows, so the first window of a
+vector, which asks unasked, is a few hundredths of its searches.
+
+The automaton's states are worth keeping only across texts, and a
+scalar function's call is given one row and nothing to keep them in. So
+they live in a searcher, which a call over a vector makes for the
+vector (D363). The searcher also holds the marks, the captures and the
+forks left to try of the matcher that marks, which a search clears and
+uses again. TRANSLATE_REGEX has such a call, taken when its subject is
+a vector of texts and its other operands are constants. LIKE_REGEX has
+one, taken when its value is a vector of texts and its pattern and flag
+are constants. Each compiles the pattern and makes the searcher once
+for the vector, and TRANSLATE_REGEX reads the replacement once. No
+state is kept in the function, in the thread or in the session. A
+search of one text alone makes no automaton, which would be made only
+to be dropped. A call over a vector that fails gives way to the calls
+of each row, which raise what a row raises (D363).
 
 TRANSLATE_REGEX replaces a match as fn:replace replaces the match as a
-string of its own [ISO/IEC 9075-2:2023 §9.29], which was a second search
-of every match. That search finds the same groups where the match is the
-whole subject, which is that string, and where no instruction of the
-program reads beside the character it matches, no `^`, no `$`, no
-wildcard that looks for an LF after a CR and no back-reference. The way
-that matched then reads the same characters in both, and every way
-preferred to it failed on characters the string has too. So
-`Regex::matches_alone` says which matches are replaced from their own
-groups, and only the others are searched again. `(^a)|(a)` after a `b`
-is one of the others. It matches `a` by its second group and that `a`
-alone by its first.
+string of its own [ISO/IEC 9075-2:2023 §9.29], a second search of every
+match. That search finds the same groups where the match is the whole
+subject, which is that string. It finds them too where no instruction
+of the program reads beside the character it matches, that is, no `^`,
+no `$`, no wildcard that looks for an LF after a CR and no
+back-reference. The way that matched then reads the same characters in
+both, and every way preferred to it failed on characters the string has
+too. So `Regex::matches_alone` says which matches are replaced from
+their own groups, and only the others are searched again. `(^a)|(a)`
+after a `b` is one of the others. It matches `a` by its second group
+and that `a` alone by its first.
 
 Once a match of a subject is replaced the pattern is known to match no
-zero-length string, which `Regex::replacement` refuses, so no match
-begins at the subject's end and TRANSLATE_REGEX searches for none there.
-That search of each subject found nothing every time, which told the
-searcher that half its searches find nothing and kept it asking its
-automaton before every search of subjects that all match.
+zero-length string, which `Regex::replacement` refuses. So no match
+begins at the subject's end, and TRANSLATE_REGEX searches for none
+there. A search there would find nothing every time, and would tell the
+searcher that half its searches find nothing.
 
-A subject whose characters are all ASCII's is matched where it lies, its
-octets its characters (`regex::Ascii`), so no vector of characters is
-made of it.
+A subject whose characters are all ASCII's is matched where it lies,
+its octets its characters (`regex::Ascii`), so no vector of characters
+is made of it.
 
-A pattern that ends `.*$` under the flag `s` takes the rest of any text.
-Its program ends with a greedy loop of the wildcard that matches every
-character, CRLF as one, and then asks only that the string ends
+A pattern that ends `.*$` under the flag `s` takes the rest of any
+text. Its program ends with a greedy loop of the wildcard that matches
+every character, CRLF as one, and then asks only that the string ends
 (`regex/compile/rest.rs`). From the loop's first instruction the way
 preferred takes every character to the string's end, where `$` holds,
-whatever the characters are, and no way preferred to it matches, since
-the loop's fork takes its other branch only where the first fails. So
-the matcher that marks goes from that instruction to the string's end
-and walks no character between. The loop is found in the instructions,
-by its shape, and only where nothing but closing groups and the match
-follows `$`. A reluctant loop, a loop of a class, `$` of each line and a
-loop in a branch are walked as before, and so is every loop on the first
-matchers, which the corpus holds this one to.
+whatever the characters are. No way preferred to it matches, since the
+loop's fork takes its other branch only where the first fails. So the
+matcher that marks goes from that instruction to the string's end and
+walks no character between. The loop is found in the instructions, by
+its shape, and only where nothing but closing groups and the match
+follows `$`. A reluctant loop, a loop of a class, `$` of each line and
+a loop in a branch are walked character by character, and so is every
+loop on the first matchers, which the corpus holds this one to.
 
 OCCURRENCES_REGEX, POSITION_REGEX and SUBSTRING_REGEX take the matcher
 that marks and the text in place through the same `Regex` methods, each
@@ -21768,13 +21782,14 @@ call of a row a search of one text alone.
 The first matchers stay, and a search falls to them where the new ones
 do not hold. A program with a back-reference runs on the matcher that
 counts its steps and has no automaton. One with `^` or `$` of each line
-has no automaton. A text whose marks would pass `MARKS_MOST` runs on the
-matcher of threads. A corpus of several hundred patterns made of atoms,
-quantifiers, alternation, groups, anchors and back-references under the
-flags, in every text of at most three characters of two letters, CR, LF
-and a letter of two octets, from every position, holds a searcher kept
-across the texts to the first matchers
-(`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`).
+has no automaton. A text whose marks would pass `MARKS_MOST` runs on
+the matcher of threads. A corpus holds a searcher kept across the texts
+to the first matchers
+(`over_a_corpus_a_searcher_finds_what_the_first_matchers_find`). It is
+several hundred patterns made of atoms, quantifiers, alternation,
+groups, anchors and back-references under the flags. Each is tried in
+every text of at most three characters of two letters, CR, LF and a
+letter of two octets, from every position.
 
 #### D1189. A character string of any characters is matched where it lies, by the octets its characters begin at, and a match over a vector takes no memory of its own
 
