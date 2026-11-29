@@ -37,9 +37,6 @@ const STRING_AGG: &str = "STRING_AGG";
 const LAST_VALUE: &str = "LAST_VALUE";
 /// The graph path functions whose names are key words of SQL.
 const KEY_WORD_FUNCTIONS: [&str; 5] = [kw::COUNT, kw::SUM, kw::AVG, kw::MIN, kw::MAX];
-/// How far past its function's right parenthesis WITHIN GROUP ( GRAPH
-/// PATH ) ends.
-const CLAUSE_TOKENS: usize = 6;
 
 impl Parser {
     /// FOR PATH, after a table's name, if written.
@@ -139,9 +136,12 @@ impl Parser {
             None
         };
         self.expect_delim(delim::RIGHT_PAREN)?;
-        for _ in 0..CLAUSE_TOKENS {
-            self.advance();
-        }
+        self.expect_word(WITHIN)?;
+        self.expect_kw(kw::GROUP)?;
+        self.expect_delim(delim::LEFT_PAREN)?;
+        self.expect_word(GRAPH)?;
+        self.expect_word(PATH)?;
+        self.expect_delim(delim::RIGHT_PAREN)?;
         let value = measure(name, arg, separator, at);
         let frame = self.compat_frame("WITHIN GROUP (GRAPH PATH)", at)?;
         let column = format!("$PATH{}", frame.measures.len().saturating_add(1));

@@ -131,6 +131,15 @@ fn graph_path_needs_a_conjunct_match() {
     assert_eq!(refused("SELECT 1 FROM a WHERE MATCH(a-(e)-b)"), -102_i32);
 }
 
+/// Verifies: [EXTENSION] [GS §10.1] WITHIN GROUP ( GRAPH PATH ) ends in its
+/// right parenthesis, and another token there is refused with SQLCODE -102.
+/// A regression test, as the token was once passed over unread.
+#[test]
+fn graph_path_clause_is_read_to_its_end() {
+    let text = "SELECT COUNT(f.x) WITHIN GROUP (GRAPH PATH] FROM a, e FOR PATH f WHERE MATCH(a(-(f)->b)+)";
+    assert_eq!(refused(text), -102_i32);
+}
+
 /// Verifies: [EXTENSION] [GS §10.2], GS R16.8
 #[test]
 fn hints_are_read_and_checked() {
