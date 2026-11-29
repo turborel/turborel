@@ -1,5 +1,5 @@
-//! A spill provider for unit tests: areas whose runs are held in memory,
-//! read back, or, if broken, not; tables it has none of.
+//! A spill provider for unit tests. Its areas hold their runs in memory
+//! and read them back, or fail to if broken. It makes no tables.
 
 use std::sync::Arc;
 

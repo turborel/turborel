@@ -1,10 +1,10 @@
-//! \[DESIGN\] Byte records sorted bytewise, in a work area (RULES.md D38):
-//! held in memory up to the area's bytes and sorted there; past that, each
-//! area's worth sorted and written as a run of a spill area, the runs
-//! merged, as many at once as the area reads, in passes until one is left.
-//! For a plug-in's work that outgrows memory, as an index loaded whole
-//! (`Index::load`); the executor's sort orders rows by SQL instead
-//! (`exec/sort.rs`). A tie goes to the earlier record.
+//! \[DESIGN\] Byte records sorted bytewise, in a work area (RULES.md D38).
+//! Records are held in memory up to the area's bytes and sorted there.
+//! Past that, each area's worth is sorted and written as a run of a spill
+//! area. The runs are merged, as many at once as the area reads, in passes
+//! until one is left. It serves a plug-in's work that outgrows memory, such
+//! as an index loaded whole (`Index::load`). The executor's sort orders
+//! rows by SQL instead (`exec/sort.rs`).
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -12,16 +12,17 @@ use std::collections::BinaryHeap;
 use super::{Area, Records, SpillArea, SpillRun, WorkAreas};
 use crate::error::Result;
 
-/// The bytes a record held in memory takes beyond its own: its vector.
+/// The bytes a record held in memory takes beyond its own, which is its
+/// vector.
 const RECORD_BYTES: usize = 24;
 
-/// `records`, sorted bytewise, in an area of `areas` as `area` asks: one
-/// is made only if they outgrow its bytes.
+/// `records`, sorted bytewise, in an area of `areas` as `area` asks. The
+/// area is made only if they outgrow its bytes.
 ///
 /// # Errors
 ///
-/// The records' own; the spill area's: SQLCODE -918 if the budget cannot
-/// grant it.
+/// The records' own, and the spill area's, which include SQLCODE -918 if
+/// the budget cannot grant it.
 pub fn sorted_records(areas: &WorkAreas, area: Area, records: &mut dyn Iterator<Item = Result<Vec<u8>>>) -> Result<Records> {
     let (mut held, mut bytes, mut runs) = (Vec::new(), 0_usize, Vec::new());
     let mut spill: Option<Box<dyn SpillArea>> = None;
@@ -46,7 +47,9 @@ pub fn sorted_records(areas: &WorkAreas, area: Area, records: &mut dyn Iterator<
     if !held.is_empty() {
         runs.push(written(&*spill, held)?);
     }
-    // Each run read or written holds a batch, and its records.
+    // Each run read or written holds a batch, and as much again of its
+    // records. So the area reads as many runs at once as it holds two
+    // batches.
     let width = area.bytes.checked_div(area.batch.saturating_mul(2)).unwrap_or_default().max(2);
     while runs.len() > width {
         let (mut merged, mut rest) = (Vec::new(), runs.into_iter());
@@ -77,7 +80,7 @@ fn written(spill: &dyn SpillArea, mut records: Vec<Vec<u8>>) -> Result<Box<dyn S
 }
 
 /// The records of sorted `runs`, merged in order, each run freed as it is
-/// read; `spill`, the area they are in, kept until the merge is done.
+/// read. `spill`, the area they are in, is kept until the merge is done.
 fn merge(runs: Vec<Box<dyn SpillRun>>, spill: Option<Box<dyn SpillArea>>) -> Result<Merge> {
     let mut sources = Vec::new();
     for run in runs {
@@ -90,8 +93,8 @@ fn merge(runs: Vec<Box<dyn SpillRun>>, spill: Option<Box<dyn SpillArea>>) -> Res
     Ok(merge)
 }
 
-/// Runs being merged: each one's next record in the heap, the least first,
-/// of the earliest run among equal ones.
+/// Runs being merged. Each one's next record is in the heap, the least
+/// first, of the earliest run among equal ones.
 struct Merge {
     sources: Vec<Records>,
     heads: BinaryHeap<Reverse<(Vec<u8>, usize)>>,
@@ -121,7 +124,7 @@ mod tests {
     use super::*;
     use crate::spill::testing::{Held, areas};
 
-    /// Records that do not sort as given: a few hundred, with ties.
+    /// Records that do not sort as given, a few hundred, with ties.
     fn shuffled() -> Vec<Vec<u8>> {
         (0..600_u32).map(|n| (n.wrapping_mul(7919) % 450).to_be_bytes().to_vec()).collect()
     }
@@ -131,10 +134,10 @@ mod tests {
         sorted_records(&areas, area, &mut shuffled().into_iter().map(Ok))?.collect()
     }
 
-    /// Verifies: [DESIGN] RULES.md D38: records that fit the area are
-    /// sorted in memory; more are sorted in runs and merged, in several
-    /// passes when the area reads fewer runs than there are; either way
-    /// bytewise, ties kept; a spill area that fails, or records that do,
+    /// Verifies: [DESIGN] RULES.md D38. Records that fit the area are sorted
+    /// in memory. More are sorted in runs and merged, in several passes when
+    /// the area reads fewer runs than there are. Either way they sort
+    /// bytewise, ties kept. A spill area that fails, or records that do,
     /// fail the sort.
     #[test]
     fn records_sort_in_memory_or_in_runs() {

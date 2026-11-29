@@ -1,12 +1,10 @@
-//! \[DESIGN\] The built-in spill provider (`spill.rs`): an area is a temporary
-//! pager file of its own in a buffer pool of the area's size, reserved of the
-//! memory budget, so its pages are written to the file as the pool evicts
-//! them, through the encodings its temporary files are given as each is
-//! written (`TempFiles::pipeline`). Its tables are linear hash tables
-//! (`engine/hash.rs`); a value too long for one of their entries is kept in a
-//! page of its own, the entry holding its page. Its runs are pages of records,
-//! each page a batch of records written at once. The file is removed when the
-//! area and everything made in it are dropped.
+//! \[DESIGN\] The built-in spill provider (`spill.rs`). An area is a
+//! temporary pager file of its own (`ScratchFile`). Its tables are linear
+//! hash tables (`engine/hash.rs`). A value too long for one of their
+//! entries is kept in a page of its own, and the entry holds its page. Its
+//! runs are pages of records, each page a batch of records written at
+//! once. The file is removed when the area and everything made in it are
+//! dropped.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,7 +22,8 @@ use crate::memory::MemoryBudget;
 const INLINE: u8 = 0;
 const PAGED: u8 = 1;
 
-/// \[DESIGN\] The built-in spill provider: areas in temporary pager files.
+/// \[DESIGN\] The built-in spill provider, of areas in temporary pager
+/// files.
 #[derive(Debug, Default)]
 pub struct PagedSpill;
 
@@ -39,13 +38,13 @@ impl Spill for PagedSpill {
 }
 
 /// \[DESIGN\] A temporary pager file of `TempFiles` in a buffer pool of its
-/// own, reserved of the memory budget, so its pages are written to the
-/// file as the pool evicts them, through the encodings its temporary files
-/// are given as each is written (`TempFiles::pipeline`), so a table
-/// encrypted while it lives gets its later pages encrypted (RULES.md D48);
-/// its creation is not made durable
-/// (`Pager::create_scratch`). It is removed when dropped. An area's is
-/// shared by the area and what is made in it; a temporary table's
+/// own, reserved of the memory budget. Its pages are written to the file
+/// as the pool evicts them. Each page goes through the encodings its
+/// temporary files are given as it is written (`TempFiles::pipeline`). So a
+/// table encrypted while the file lives gets its later pages encrypted
+/// (RULES.md D48). Its creation is not made durable
+/// (`Pager::create_scratch`), and it is removed when dropped. An area's
+/// file is shared by the area and what is made in it. A temporary table's
 /// instance has one too (RULES.md D49).
 pub(crate) struct ScratchFile {
     pool: Option<Arc<BufferPool>>,
@@ -60,8 +59,8 @@ impl ScratchFile {
     ///
     /// # Errors
     ///
-    /// SQLCODE -918 if the budget cannot grant the pool; SQLCODE -915 if the
-    /// file cannot be made.
+    /// SQLCODE -918 if the budget cannot grant the pool, and SQLCODE -915 if
+    /// the file cannot be made.
     pub(crate) fn create(memory: &Arc<MemoryBudget>, temp: &Arc<TempFiles>, bytes: usize, what: &str) -> Result<ScratchFile> {
         let path = temp.path()?;
         let hash: Arc<dyn HashFunction> = Arc::new(crate::hash::xxhash::Xxh3Hash);
@@ -72,8 +71,8 @@ impl ScratchFile {
             Ok(pool) => pool,
             Err(e) => {
                 drop(pager);
-                // The file is new and holds nothing; a failure to remove it,
-                // told, leaves an empty file in the temporary directory.
+                // The file is new and holds nothing. A failure to remove it is
+                // told, and leaves an empty file in the temporary directory.
                 temp.fs().discard(&path);
                 return Err(e);
             }
@@ -86,7 +85,8 @@ impl ScratchFile {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 once it is gone, as it is only while the file is dropped.
+    /// SQLCODE -910 once it is gone, which it is only while the file is
+    /// dropped.
     pub(crate) fn pool(&self) -> Result<&Arc<BufferPool>> {
         self.pool.as_ref().ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a scratch file's pool is gone"))
     }
@@ -99,16 +99,16 @@ impl ScratchFile {
 
 impl Drop for ScratchFile {
     fn drop(&mut self) {
-        // The pool, and with it the pager's file, closed first.
+        // The pool, and with it the pager's file, is closed first.
         drop(self.pool.take());
-        // Nothing reads the file again; a failure to remove it, told,
-        // leaves it in the temporary directory, cleared when the database
-        // opens or closes again.
+        // Nothing reads the file again. A failure to remove it is told, and
+        // leaves it in the temporary directory, which is cleared when the
+        // database opens or closes again.
         self.temp.fs().discard(&self.path);
     }
 }
 
-/// An area: the batch of its runs, and its file.
+/// An area, of the batch of its runs and its file.
 struct PagedArea(usize, Arc<ScratchFile>);
 
 impl SpillArea for PagedArea {
@@ -122,15 +122,15 @@ impl SpillArea for PagedArea {
     }
 }
 
-/// A table of an area: shared with the reads of a key's values
-/// (`SpillTable::values`).
+/// A table of an area. Its hash table is shared with the reads of a key's
+/// values (`SpillTable::values`).
 struct PagedTable {
     file: Arc<ScratchFile>,
     table: Arc<HashTable>,
 }
 
 impl PagedTable {
-    /// What an entry holds of `value`: the value, or the page holding it.
+    /// What an entry holds of `value`, the value or the page holding it.
     fn stored(&self, key: &[u8], value: &[u8]) -> Result<Vec<u8>> {
         if key.len().saturating_add(value.len()).saturating_add(1) <= self.table.max_entry() {
             return Ok([&[INLINE], value].concat());
@@ -193,8 +193,8 @@ impl SpillTable for PagedTable {
     }
 }
 
-/// A run of an area: its pages, each a batch of records, and the batch
-/// being gathered.
+/// A run of an area. It holds its pages, each a batch of records, and the
+/// batch being gathered.
 struct PagedRun {
     file: Arc<ScratchFile>,
     pages: Vec<PageId>,
@@ -248,10 +248,11 @@ impl SpillRun for PagedRun {
     }
 }
 
-/// The records of a run: of its `pages` of `file`, a page at a time, each
-/// freed once read if `free`, then of the `batch` it gathered, read where
-/// it is, not written first: so reading a run never needs a page of the
-/// budget, as a commit's check or an undo reads it (RULES.md D38).
+/// The records of a run. Those of its `pages` of `file` come first, a page
+/// at a time, each freed once read if `free`. Then come those of the
+/// `batch` it gathered, read where it is and not written first. So reading
+/// a run never needs a page of the budget, as when a commit's check or an
+/// undo reads it (RULES.md D38).
 fn read(file: Arc<ScratchFile>, pages: Vec<PageId>, free: bool, batch: &[u8]) -> Result<Records> {
     let gathered = split(batch)?;
     let pages = pages.into_iter().map(move |id| {
@@ -277,7 +278,7 @@ fn split(page: &[u8]) -> Result<Vec<Vec<u8>>> {
 /// The bytes of a record's length before it in a run's page, a `u64`.
 const LEN_BYTES: usize = 8;
 
-/// Where each record of a run's page lies in it: its start and its end.
+/// Where each record of a run's page lies in it, by its start and its end.
 fn bounds(page: &[u8]) -> Result<Vec<(usize, usize)>> {
     let (mut bounds, mut at) = (Vec::new(), 0_usize);
     while at < page.len() {

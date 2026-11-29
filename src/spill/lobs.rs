@@ -1,11 +1,11 @@
-//! \[DESIGN\] The database's temporary large objects (RULES.md D79): what a
-//! function makes of large objects, UPPER, TRANSLATE or a regular
-//! expression's replacement, and a value a held locator keeps past its
-//! transaction, kept a chunk at a time in one scratch file of the work
-//! areas' temporary files (`paged.rs`), made when first needed. Each chunk
-//! is a page written once and passed through the file's pool, never kept
-//! in a frame (`disk/buffer/pool/passing.rs`), so the memory held is a
-//! chunk per reader, however many and however long. An object's pages are
+//! \[DESIGN\] The database's temporary large objects (RULES.md D79). These
+//! are what a function such as UPPER, TRANSLATE or a regular expression's
+//! replacement makes of large objects, and a value a held locator keeps
+//! past its transaction. They are kept a chunk at a time in one scratch
+//! file of the work areas' temporary files (`paged.rs`), made when first
+//! needed. Each chunk is a page written once and passed through the file's
+//! pool, never kept in a frame (`disk/buffer/pool/passing.rs`). So the
+//! memory held is a chunk per reader, however many and however long. An object's pages are
 //! freed when the last value holding it is dropped.
 
 use std::fmt;
@@ -17,8 +17,8 @@ use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::value::lob::{Chunk, Directory, Kept, LobSource, TempLobs, TempWriter};
 
-/// \[DESIGN\] The pool's bytes of the scratch file: a few pages, as its
-/// chunks pass through it.
+/// \[DESIGN\] The pool's bytes of the scratch file. A few pages are enough,
+/// because its chunks pass through it.
 const POOL_BYTES: usize = 65_536;
 
 /// The temporary large objects of a database.
@@ -39,7 +39,7 @@ impl TempLobStore {
         TempLobStore { work, file: Mutex::new(None) }
     }
 
-    /// Its scratch file, made now if not yet.
+    /// Its scratch file, made now if it has none.
     fn file(&self) -> Result<Arc<ScratchFile>> {
         let mut file = crate::sync::lock(&self.file)?;
         if let Some(made) = file.as_ref() {
@@ -87,8 +87,8 @@ impl Drop for Writer {
     }
 }
 
-/// Frees `pages` of `file`; one that cannot be is left to the file, which
-/// goes when the database closes.
+/// Frees `pages` of `file`. A page that cannot be freed is left to the
+/// file, which goes when the database closes.
 fn free(file: &ScratchFile, pages: &[PageId]) {
     if let Ok(pool) = file.pool() {
         for &page in pages {
@@ -97,7 +97,7 @@ fn free(file: &ScratchFile, pages: &[PageId]) {
     }
 }
 
-/// A temporary large object: its chunks' pages in the scratch file.
+/// A temporary large object, kept as its chunks' pages in the scratch file.
 struct Temp {
     file: Arc<ScratchFile>,
     pages: Vec<PageId>,
@@ -136,18 +136,17 @@ impl Drop for Temp {
     }
 }
 
-// Unit tests: a temporary large object written and read back, its pages
-// freed when it goes (RULES.md R-TEST-1).
+// Unit tests. A temporary large object is written and read back, and its
+// pages are freed when it goes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::memory::MemoryBudget;
     use crate::value::lob::{CHUNK_OCTETS, LobBuilder, LobKind};
 
-    /// Verifies: [DESIGN] RULES.md D79: a value of several chunks made
-    /// through the store reads back as written, by ranges across chunks;
-    /// its pages are freed when the last value holding it is dropped, and
-    /// reused by the next.
+    /// Verifies: [DESIGN] RULES.md D79. A value of several chunks made
+    /// through the store reads back as written, by ranges across chunks.
+    /// Its pages are freed when the last value holding it is dropped.
     #[test]
     fn temporary_large_objects_are_kept_and_freed() {
         let work = Arc::new(WorkAreas::new(MemoryBudget::new(64 << 20)));

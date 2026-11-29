@@ -21,7 +21,7 @@ fn decode(record: &[u8]) -> Result<N> {
 }
 
 /// A list holding two numbers before it writes them, of runs `broken` or
-/// not, holding 0 to `n` with a mark before each third.
+/// not. It holds the numbers below `n`, with a mark before each third.
 fn numbers(n: u64, broken: bool) -> SpillList<N> {
     let space = ListSpace {
         limit: 16,
@@ -44,9 +44,9 @@ fn all(list: SpillList<N>, newest: bool) -> Vec<u64> {
     list.into_segments(newest, &decode).flat_map(Result::unwrap).map(|n| n.0).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillList`: past its bytes, its items
-/// are written, the segments held to a run; read back oldest or newest segment
-/// first, each in order, they are as pushed; visited, the list is kept.
+/// Verifies: [DESIGN] RULES.md D38, `SpillList`. Past its bytes, its
+/// segments held are written to a run. Read back oldest or newest segment
+/// first, each in order, the items are as pushed. A visit keeps the list.
 #[test]
 fn items_are_read_back_as_pushed() {
     let mut list = numbers(10, false);
@@ -74,11 +74,11 @@ fn items_are_read_back_as_pushed() {
     assert_eq!(backwards.len(), 10);
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillList::take_from`: from a mark,
-/// the items on are taken whole, no run read, so even runs that cannot be
-/// read are parted; from inside a run, the run is read back, and if it
-/// cannot be, nothing is taken; the items before are kept, and appended
-/// lists keep their items and order.
+/// Verifies: [DESIGN] RULES.md D38, `SpillList::take_from`. From a mark at
+/// a run's start, the items on are taken whole and no run is read, so even
+/// runs that cannot be read are parted. From inside a run, the run is read
+/// back, and if it cannot be, nothing is taken. The items before are kept,
+/// and appended lists keep their items and order.
 #[test]
 fn items_are_taken_from_a_place() {
     let mut lost = numbers(10, true);
@@ -96,11 +96,11 @@ fn items_are_taken_from_a_place() {
     assert!(empty.is_empty() && empty.take_from(0, &decode).unwrap().is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillList::locate` and `take_oldest`:
-/// an item is found held, or in its run by segment and place; past the
-/// last, none. Taken oldest first, the segments give every item in order,
-/// the list emptied; a run that cannot be read back is taken, its error in
-/// its place.
+/// Verifies: [DESIGN] RULES.md D38, `SpillList::locate` and `take_oldest`.
+/// An item is found held, or in its run by segment and place. None is
+/// found past the last. Taken oldest first, the segments give every item
+/// in order and the list is emptied. A run that cannot be read back is
+/// taken, its error in its place.
 #[test]
 fn items_are_located_and_taken_oldest_first() {
     let mut list = numbers(10, false);
@@ -123,14 +123,14 @@ fn items_are_located_and_taken_oldest_first() {
     assert_eq!(unread.len(), 7, "the segment taken");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillList::push`: segments held one
-/// after another, a mark's of an item each, are written together as one
-/// run, not a run, and a page, each; an item among them is found in it,
-/// and a place among them is taken by reading it back. Regression test
-/// (R-TEST-7): a transaction of many single-row statements wrote each
+/// Verifies: [DESIGN] RULES.md D38, `SpillList::push`. Segments held one
+/// after another, each a mark's of one item, are written together as one
+/// run, not a run and a page each. An item among them is found in it, and
+/// a place among them is taken by reading it back. A list whose area is
+/// refused (SQLCODE -918) keeps every item held, in order. Regression test
+/// (R-TEST-7). A transaction of many single-row statements wrote each
 /// statement's changes to a run of its own, a page each as it was read, so
-/// it used up the memory budget of a database in memory. A list whose area
-/// is refused (SQLCODE -918) keeps every item held, in order.
+/// it used up the memory budget of a database in memory.
 #[test]
 fn small_segments_are_written_together() {
     let space = |areas| ListSpace { limit: 16, batch: 4096, areas: Some(areas), types: TypeRegistry::default() };

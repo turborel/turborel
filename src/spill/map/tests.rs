@@ -1,6 +1,6 @@
-//! Unit tests of `spill/map.rs`: entries held, then spilled, read,
-//! replaced and taken away alike; a provider without tables refused
-//! (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of `spill/map.rs`. Entries are held, then spilled, and read
+//! and replaced alike. A provider without tables is refused (RULES.md
+//! R-TEST-1, R-TEST-2).
 
 use std::sync::Arc;
 
@@ -21,9 +21,10 @@ fn key(n: u64) -> [u8; 8] {
     n.to_le_bytes()
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillMap`: entries held, then, past
-/// its bytes, moved to a spill area, are read as given: a value replaced,
-/// a key never given none; held and spilled alike.
+/// Verifies: [DESIGN] RULES.md D38, `SpillMap`. Entries held, then moved
+/// to a spill area past its bytes, are read as given. A value replaced
+/// reads as replaced, and a key never given reads as none. This holds of
+/// entries held and spilled alike.
 #[test]
 fn entries_are_read_back_held_and_spilled() {
     for (limit, spills) in [(usize::MAX, false), (512_usize, true)] {
@@ -41,9 +42,9 @@ fn entries_are_read_back_held_and_spilled() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillMap`: held, a value replaced
+/// Verifies: [DESIGN] RULES.md D38, `SpillMap`. A held value replaced
 /// gives back its bytes, so it spills only once what it holds passes its
-/// limit; with no work areas it never spills.
+/// limit. With no work areas it never spills.
 #[test]
 fn held_bytes_follow_the_entries() {
     let mut m = map(200, false);
@@ -56,8 +57,8 @@ fn held_bytes_follow_the_entries() {
     assert!(!unbounded.spilled());
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillMap`: a provider that gives no
-/// table refuses the spill; what was held stays held.
+/// Verifies: [DESIGN] RULES.md D38, `SpillMap`. A provider that gives no
+/// table refuses the spill, and what was held stays held.
 #[test]
 fn a_spill_refused_keeps_what_is_held() {
     let mut m = map(64, true);

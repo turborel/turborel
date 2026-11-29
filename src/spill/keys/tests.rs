@@ -41,10 +41,10 @@ fn values() -> Vec<Value> {
     ]
 }
 
-/// Verifies: [DESIGN] spill.rs: the key `norm_row` makes of values is the
-/// key `norm_key` makes of their normalized values, of a value of each
-/// kind and of all of them in a row; no two values not identical share
-/// one.
+/// Verifies: [DESIGN] spill.rs. The key `norm_row` makes of values is the
+/// key `norm_key` makes of their normalized values. This holds of a value
+/// of each kind and of all of them in a row. No two values not identical
+/// share one.
 #[test]
 fn a_rows_key_is_the_key_of_its_normalized_values() {
     let all = values();
@@ -58,9 +58,9 @@ fn a_rows_key_is_the_key_of_its_normalized_values() {
 }
 
 /// Verifies: [DESIGN] spill.rs [X3.135-1986 §5.11 GR5] values identical as
-/// DISTINCT takes them share a key: a character string and it with
-/// trailing spaces, an exact number at two scales, 0 and -0, and a
-/// multiset's elements in any order; the key of each column part written
+/// DISTINCT takes them share a key. These are a character string and it
+/// with trailing spaces, an exact number at two scales, 0 and -0, and a
+/// multiset's elements in any order. The key of each column part written
 /// alone is that of its value.
 #[test]
 fn identical_values_share_a_key() {
@@ -77,10 +77,10 @@ fn identical_values_share_a_key() {
     assert_eq!(parts, norm_row(&[Value::Char("z".into()), exact(7, 0), Value::Approx(1.5)]));
 }
 
-/// Verifies: [DESIGN] spill.rs: the key of buckets is the same bytes
-/// exactly when the buckets are: of a bucket of each kind, the null one of
-/// a key on which a null matches a null too, no two alike, and those of
-/// equal values alike.
+/// Verifies: [DESIGN] spill.rs. The key of buckets is the same bytes
+/// exactly when the buckets are. Buckets of each kind, and the null one of
+/// a key on which a null matches a null, have no two keys alike. The
+/// buckets of equal values have one key.
 #[test]
 fn bucket_keys_are_the_same_exactly_when_the_buckets_are() {
     let mut buckets: Vec<Bucket> = values().iter().filter_map(bucket).collect();

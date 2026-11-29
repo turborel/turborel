@@ -1,19 +1,19 @@
-//! \[DESIGN\] A map that spills (RULES.md D38): byte keys, each to one byte
-//! value, held in memory until they pass a number of bytes, then all moved
-//! to a table of a spill area made then, where the rest go too. As an
-//! operator's counted keys do (`exec/work.rs`), for what is kept by key
-//! beside a list that spills: the values a statement's referential actions
-//! gave each row, and which referenced rows each row is no longer
-//! associated with (`db/integrity/actions.rs`). A set is a map whose
-//! values are empty.
+//! \[DESIGN\] A map that spills (RULES.md D38). It maps byte keys, each to
+//! one byte value. They are held in memory until they pass a number of
+//! bytes. Then all are moved to a table of a spill area made then, and the
+//! rest go there too. It keeps by key what goes beside a list that spills,
+//! as an operator's counted keys do (`exec/work.rs`). These are the values
+//! a statement's referential actions gave each row, and which referenced
+//! rows each row is no longer associated with (`db/integrity/actions.rs`).
+//! A set is a map whose values are empty.
 
 use std::collections::HashMap;
 
 use super::{Area, ListSpace, SpillArea, SpillTable};
 use crate::error::{Code, Result, SqlError};
 
-/// The bytes an entry held in memory takes beyond its key's and value's:
-/// its place in the map, near enough.
+/// The bytes an entry held in memory takes beyond its key's and value's.
+/// This is its place in the map, near enough.
 const ENTRY_BYTES: usize = 48;
 
 /// \[DESIGN\] The map.
@@ -28,8 +28,8 @@ pub struct SpillMap {
 }
 
 impl SpillMap {
-    /// An empty map, spilling in `space`: past its limit, if it has work
-    /// areas.
+    /// An empty map, spilling in `space`. It spills past the space's limit,
+    /// if the space has work areas.
     pub fn new(space: ListSpace) -> SpillMap {
         SpillMap { space, held: HashMap::new(), bytes: 0, table: None, area: None }
     }
@@ -64,13 +64,13 @@ impl SpillMap {
         }
     }
 
-    /// Gives `key` the value `value`, in place of any it had; written to
-    /// the spill area, with every other, once what is held passes the
-    /// space's limit.
+    /// Gives `key` the value `value`, in place of any it had. Every entry is
+    /// written to the spill area once what is held passes the space's
+    /// limit.
     ///
     /// # Errors
     ///
-    /// The spill area's, SQLCODE -918 if it cannot be reserved.
+    /// The spill area's, and SQLCODE -918 if it cannot be reserved.
     pub fn insert(&mut self, key: &[u8], value: &[u8]) -> Result<()> {
         if let Some(table) = &mut self.table {
             if let Some(was) = table.get(key)?.into_iter().next() {
@@ -102,6 +102,6 @@ impl SpillMap {
     }
 }
 
-// Unit tests: held, spilled, read back (RULES.md R-TEST-1).
+// Unit tests of entries held, spilled and read back (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -28,9 +28,10 @@ fn files(fs: &Arc<dyn FileSystem>) -> usize {
     fs.read_dir(Path::new("/tmp")).map_or(0, |found| found.len())
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillTable`: a key's values come back
-/// in the order added, a value too long for an entry kept in a page of its
-/// own; removing takes the first equal value, and only one there is.
+/// Verifies: [DESIGN] RULES.md D38, `SpillTable`. A key's values come back
+/// in the order added. A value too long for an entry is kept in a page of
+/// its own. Removing takes the first equal value, and only one that is
+/// there.
 #[test]
 fn tables_keep_values_of_any_length_in_order() {
     let (_, temp) = temp();
@@ -48,9 +49,10 @@ fn tables_keep_values_of_any_length_in_order() {
     assert_eq!(table.get(b"k").unwrap(), vec![b"one".to_vec(), b"three".to_vec()]);
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillRun`: records come back in the
-/// order pushed, across many pages and of any length, an empty run none;
-/// read in batches, a page each, alike, each read where it lies.
+/// Verifies: [DESIGN] RULES.md D38, `SpillRun`. Records come back in the
+/// order pushed, across many pages and of any length. An empty run gives
+/// none. Read in batches, a page each, they come back alike, each read
+/// where it lies.
 #[test]
 fn runs_give_their_records_in_order() {
     let (_, temp) = temp();
@@ -70,10 +72,10 @@ fn runs_give_their_records_in_order() {
     assert_eq!(area.run().unwrap().into_batches().unwrap().count(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `Spill`: an area reserves its bytes of
-/// the budget while it or anything made in it lives, its file removed
-/// after; one the budget cannot grant is refused (SQLCODE -918), and leaves
-/// no file.
+/// Verifies: [DESIGN] RULES.md D38, `Spill`. An area reserves its bytes of
+/// the budget while it or anything made in it lives, and its file is
+/// removed after. One the budget cannot grant is refused (SQLCODE -918)
+/// and leaves no file.
 #[test]
 fn areas_reserve_the_budget_and_remove_their_files() {
     let (fs, temp) = temp();
@@ -89,8 +91,8 @@ fn areas_reserve_the_budget_and_remove_their_files() {
     assert_eq!((memory.reserved(), files(&fs)), (0, 0));
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `TempFiles::clear`: the files of spill
-/// areas left in a directory are removed, others kept; a directory not
+/// Verifies: [DESIGN] RULES.md D38, `TempFiles::clear`. The files of spill
+/// areas left in a directory are removed, and others kept. A directory not
 /// made is nothing to clear. `WorkAreas` makes its areas there once told.
 #[test]
 fn files_left_are_cleared() {
@@ -109,9 +111,9 @@ fn files_left_are_cleared() {
     assert!(format!("{work:?}").contains("/tmp"));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a row's record gives the row back; keys
-/// are the same bytes exactly when their buckets or values are identical;
-/// a malformed record or page is SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D38. A row's record gives the row back. Keys
+/// are the same bytes exactly when their buckets or values are identical.
+/// A malformed record or page is SQLCODE -916.
 #[test]
 fn byte_forms_round_trip_and_tell_keys_apart() {
     let row = vec![Value::Null, Value::Char("AB".into()), Value::Exact(Decimal::new(15, 1)), Value::Approx(2.5_f64)];
@@ -139,9 +141,9 @@ fn file_bytes(fs: &Arc<dyn FileSystem>) -> u64 {
     fs.open(only, crate::disk::io::OpenMode::ReadOnly).unwrap().size().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `SpillRun::into_records`: a run read
-/// once gives its pages back as they are read, so the next run of as many
-/// records is written in them and the area's file grows no more; a run
+/// Verifies: [DESIGN] RULES.md D38, `SpillRun::into_records`. A run read
+/// once gives its pages back as they are read. So the next run of as many
+/// records is written in them, and the area's file grows no more. A run
 /// read so that it may be read again keeps its pages, and the next grows
 /// the file. Read in batches, a run gives them back alike.
 #[test]

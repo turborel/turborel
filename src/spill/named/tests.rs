@@ -1,7 +1,7 @@
-//! Unit tests of `spill/named.rs`: rows and values whose large objects and
-//! XML values are kept apart, written and read back as they were; a
-//! table's objects named by one source of the table; records not as
-//! written refused (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of `spill/named.rs`. Rows and values whose large objects and
+//! XML values are kept apart are written and read back as they were. A
+//! table's objects are named by one source of the table. Records not as
+//! written are refused (RULES.md R-TEST-1, R-TEST-2).
 
 use std::collections::HashMap;
 
@@ -80,9 +80,9 @@ fn read_back(lobs: &SpilledLobs, again: &SpilledLobs, row: &Row) -> Row {
     again.record_row(&record, &TypeRegistry::default()).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D79: a row of values held inline
-/// alone is written as the value codec writes it, then one octet naming
-/// nothing, and read back as it was; the spill holds no source.
+/// Verifies: [DESIGN] RULES.md D38, D79. A row of values held inline alone
+/// is written as the value codec writes it, then one octet naming nothing.
+/// It is read back as it was, and the spill holds no source.
 #[test]
 fn a_row_held_inline_names_nothing() {
     let lobs = SpilledLobs::new();
@@ -95,12 +95,13 @@ fn a_row_held_inline_names_nothing() {
     assert_eq!(format!("{lobs:?}"), "SpilledLobs { tables: 0, others: 0 }");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D79, D106: a table's objects, whole and
-/// sliced, alone, in an XML value's stored form and inside an array, a
-/// row and a multiset, are read back with their octets after the values
-/// written are dropped, each a source the one source of their table held
-/// makes; a source no table keeps, whole or sliced, is held itself; a
-/// value of several parts, a reference and a locator keep their parts.
+/// Verifies: [DESIGN] RULES.md D38, D79, D106. A table's objects are read
+/// back with their octets after the values written are dropped. This holds
+/// whole and sliced, alone, in an XML value's stored form, and inside an
+/// array, a row and a multiset. Each is a source made by the one source of
+/// their table held. A source no table keeps, whole or sliced, is held
+/// itself. A value of several parts, a reference and a locator keep their
+/// parts.
 #[test]
 fn values_kept_apart_are_read_back_by_what_keeps_them() {
     let objects = table();
@@ -136,10 +137,10 @@ fn values_kept_apart_are_read_back_by_what_keeps_them() {
     assert_eq!(format!("{lobs:?}"), "SpilledLobs { tables: 1, others: 1 }", "one source a table, and the temporary one");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D79: a value written alone
-/// (`put_value`) is read back as one; records of one spill read by
-/// another are refused (SQLCODE -910) until it holds what the first does
-/// (`absorb`); a naming of no known form, a part of none, and a reference
+/// Verifies: [DESIGN] RULES.md D38, D79. A value written alone
+/// (`put_value`) is read back as one. Records of one spill read by another
+/// are refused (SQLCODE -910) until it holds what the first does
+/// (`absorb`). A naming of no known form, a part of none, and a reference
 /// to a value no record names are SQLCODE -916.
 #[test]
 fn records_name_only_what_their_spill_holds() {

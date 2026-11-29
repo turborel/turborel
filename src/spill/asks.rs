@@ -1,13 +1,12 @@
 //! \[DESIGN\] How a table's engine, which knows no database, tells its
 //! database that a read made maintenance wanted (RULES.md D1212). A write
-//! is told of by its transaction's end, which collects the table's
-//! garbage and notes the table then (`txn/collect.rs`). A transaction
-//! that read alone collects nothing, and its commit is the path of every
-//! read by key, so nothing is asked there. The engine tells here instead,
-//! once a table opened, as the first of its zones is asked for, in place
-//! of the noting the database's opening did before. The note is set
-//! and the maintenance job asked for, and the job, finding the note,
-//! notes each table that has maintenance due (`db/maintenance.rs`).
+//! is told of by its transaction's end, which collects the table's garbage
+//! and notes the table then (`txn/collect.rs`). A transaction that only
+//! read collects nothing, and its commit is the path of every read by key,
+//! so nothing is asked there. The engine tells here instead, as the first
+//! of an opened table's zones is asked for. The note is set and the
+//! maintenance job asked for, and the job, finding the note, notes each
+//! table that has maintenance due (`db/maintenance.rs`).
 //!
 //! Kept with the database's work areas, which its engines are attached
 //! to and its state holds, so no engine needs a seam of its own for it.
@@ -49,14 +48,14 @@ impl Asks {
     }
 }
 
-// Unit tests: a note is taken once (RULES.md R-TEST-1).
+// Unit tests. A note is taken once (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1212: a note that a read made
-    /// maintenance wanted is taken once, none before one is made, and one
-    /// made again is taken again.
+    /// Verifies: [DESIGN] RULES.md D1212. A note that a read made
+    /// maintenance wanted is taken once. None is taken before one is made,
+    /// and one made again is taken again.
     #[test]
     fn a_note_is_taken_once() {
         let asks = Asks::default();
