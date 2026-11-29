@@ -14,6 +14,7 @@ pub(super) use steps::{Table, holds};
 
 use super::class::{CharSet, fixed_escape, not_newline};
 use super::flags::{Flag, Flags};
+use super::onepass::OnePass;
 use super::parse::{MAX_NESTING, Node, Parsed, Quantity};
 use super::text::Lines;
 use crate::error::Result;
@@ -106,6 +107,9 @@ pub(super) struct Passed {
     /// every character past ASCII, if the program tells none of them
     /// from another (`compile/past.rs`).
     pub(super) past: Option<Vec<bool>>,
+    /// \[DESIGN\] (RULES.md D1444) Its steps, if its pattern is matched
+    /// so (`regex/onepass.rs`).
+    pub(super) onepass: Option<OnePass>,
 }
 
 /// Compiles `parsed` under `flags`, `.` matching newlines under `s`, `^`
@@ -131,8 +135,8 @@ pub(super) fn compile(parsed: &Parsed, flags: Flags) -> Result<Program> {
     let (meets, ascii) = (steps::meets(&c.insts, rest), steps::tables(&c.insts));
     let ends = steps::ends(&c.insts, &runs, LOOP_TAKES);
     let ((octets, straight), few_ways) = (steps::straight(&c.insts, &meets), steps::few_ways(&c.insts, &runs, rest));
-    let past = past::past(&c.insts);
-    let known = Box::new(Passed { rest, runs, meets, ascii, ends, octets, straight, few_ways, past });
+    let (past, onepass) = (past::past(&c.insts), OnePass::of(&parsed.node, flags));
+    let known = Box::new(Passed { rest, runs, meets, ascii, ends, octets, straight, few_ways, past, onepass });
     Ok(Program { passed: known, insts: c.insts, slots, loops: c.loops })
 }
 

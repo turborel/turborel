@@ -259,12 +259,13 @@ fn a_match_is_replaced_as_the_match_alone_is() {
 /// search each, every one finding a match, so their searcher stops
 /// asking its automaton first; subjects with no match keep it asking; and
 /// a pattern that matches no characters still fails at the end of a
-/// subject it has not matched before.
+/// subject it has not matched before. The pattern of a host is not
+/// anchored, so it is not matched as steps (D1444).
 #[test]
 fn no_match_is_searched_for_at_the_end_of_a_subject_replaced() {
     let (units, every, one) = (chars("CHARACTERS"), chars(kw::ALL), number(1));
     let asked = Asked { units: &units, every: &every, replacement: Cow::Borrowed("$2"), start: 1, occurrence: &one };
-    let regex = Regex::new("^https?://(www\\.)?([^/]+)/.*$", "s").unwrap();
+    let regex = Regex::new("https?://(www\\.)?([^/]+)/.*$", "s").unwrap();
     let (mut searcher, mut with, mut out, mut found) = (regex.searcher(), None, String::new(), Captures::default());
     let all = Chosen::Of(Which::All);
     assert!(searcher.asks_first(), "at first");
