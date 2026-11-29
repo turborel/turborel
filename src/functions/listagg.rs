@@ -84,7 +84,8 @@ impl AggregateFunction for Listagg {
             return fail(
                 Code::SyntaxRule,
                 format!(
-                    "[ISO/IEC 9075-2:2023 §10.9 SR11b, §9.12 SR3] LISTAGG(DISTINCT ...) groups values of {value}, and {these} are grouped by no operation"
+                    "[ISO/IEC 9075-2:2023 §10.9 SR11b, §9.12 SR3] LISTAGG(DISTINCT ...) groups values of {value}, \
+                     and {these} are grouped by no operation"
                 ),
             );
         }
