@@ -44,8 +44,8 @@ impl QName {
         QName { prefix: None, local: local.to_owned() }
     }
 
-    /// Whether it has no prefix and the local part `local`: whether it is
-    /// the keyword `local` where a keyword may be [XQuery Appendix A.2].
+    /// Whether it has no prefix and the local part `local`, so it is the
+    /// keyword `local` where a keyword may be [XQuery Appendix A.2].
     #[must_use]
     pub fn is(&self, local: &str) -> bool {
         self.prefix.is_none() && self.local == local

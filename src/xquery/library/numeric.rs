@@ -3,12 +3,12 @@
 //! two operands of different types promoted to one [XQueryFO §6.2]
 //! [XQuery Appendix B.1].
 //!
-//! \[DESIGN\] RULES.md D106: an integer or decimal is reckoned with by
-//! `Decimal`, of any digits up to `MAX_DIGITS`, a result past them
-//! err:FOAR0002 [XQueryFO §6.2]; a float or double by IEEE 754 arithmetic,
-//! a float's result rounded to single precision, an overflow infinity, as
-//! [XQueryFO §6.2] allows. An untyped operand is a double, as the
-//! arithmetic operators cast it [XQuery §3.4].
+//! \[DESIGN\] RULES.md D106. An integer or decimal is reckoned with by
+//! `Decimal`, of any digits up to `MAX_DIGITS`, and a result past them is
+//! err:FOAR0002 [XQueryFO §6.2]. A float or double is reckoned with by
+//! IEEE 754 arithmetic. A float's result is rounded to single precision,
+//! and an overflow is an infinity, as [XQueryFO §6.2] allows. An untyped
+//! operand is a double, as the arithmetic operators cast it [XQuery §3.4].
 
 use std::cmp::Ordering;
 use std::num::FpCategory;
@@ -285,8 +285,8 @@ pub fn numeric_integer_divide(a: &Atomic, b: &Atomic) -> Result<Atomic> {
     Number::Integer(integer).atomic()
 }
 
-/// [XQueryFO §6.2.5] `x idiv y` of floats, if `single`, or doubles: their
-/// quotient, of that precision, truncated.
+/// [XQueryFO §6.2.5] `x idiv y` of floats, if `single_precision`, or of
+/// doubles. It is their quotient, of that precision, truncated.
 fn real_integer_divide(x: f64, y: f64, single_precision: bool) -> Result<Decimal> {
     if y.classify() == FpCategory::Zero {
         return Err(by_zero());

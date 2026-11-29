@@ -2,9 +2,9 @@
 //! value without a time zone taken to be in the implicit time zone; the
 //! components of their local values; and their adjustment to a time zone.
 //!
-//! \[DESIGN\] RULES.md D54, D106: a value is a `Moment`, its local value
-//! days from 0001-01-01 and microseconds within the day, a time's days
-//! zero, the reference date [XQueryFO §10.4] being the same for both
+//! \[DESIGN\] RULES.md D54, D106. A value is a `Moment`. Its local value
+//! is days from 0001-01-01 and microseconds within the day. A time's days
+//! are zero, as the reference date [XQueryFO §10.4] is the same for both
 //! values compared. A Gregorian value is its starting instant, of the
 //! template its type reads [XQueryFO §10.4.17 to §10.4.21]. A value
 //! adjusted or computed to a year before 0001 or after 9999 is err:FODT0001
@@ -258,8 +258,8 @@ pub(super) fn adjusted(m: Moment, zone: Option<i32>) -> Moment {
     shifted(Moment { zone: i16::try_from(to).ok(), ..m }, i128::from(shift))
 }
 
-/// `m` with `micros` added to its local value: a date's time after it
-/// dropped, a time's days.
+/// `m` with `micros` added to its local value. A date's time is then
+/// dropped, and so are a time's days.
 pub(super) fn shifted(m: Moment, micros: i128) -> Moment {
     let day = i128::from(MICROS_PER_DAY);
     let total = i128::from(m.days).saturating_mul(day).saturating_add(i128::from(m.micros)).saturating_add(micros);
@@ -281,8 +281,8 @@ pub(super) fn shifted(m: Moment, micros: i128) -> Moment {
 ///
 /// # Errors
 ///
-/// err:FODT0003 of a zone that is none; err:FODT0001 of a date outside
-/// 0001 to 9999.
+/// err:FODT0003 of a duration that is no time zone; err:FODT0001 of a date
+/// outside 0001 to 9999.
 fn adjust_to_timezone(focus: &Context<'_>, args: &[Sequence], kind: AtomicType) -> Result<Sequence> {
     let zone = match args.get(1) {
         Some(given) => optional_of(given, AtomicType::DayTimeDuration)?.map(|z| zone_of(&z)).transpose()?,

@@ -3,11 +3,11 @@
 //! `xdt:yearMonthDuration` is a number of months, an `xdt:dayTimeDuration`
 //! a number of seconds, here microseconds [XQueryFO §10.3] (RULES.md D106).
 //!
-//! \[DESIGN\] RULES.md D106: a duration multiplied or divided by a double
-//! is reckoned exactly, the double as the shortest decimal that reads back
-//! as it, then rounded to the month or microsecond, a half up [XQueryFO
-//! §10.6.3]; a result past 128 bits of months or microseconds overflows,
-//! err:FODT0002 [XQueryFO §10.1.1].
+//! \[DESIGN\] RULES.md D106. A duration multiplied or divided by a double
+//! is reckoned exactly, the double taken as the shortest decimal that
+//! reads back as it. It is then rounded to the month or microsecond, a
+//! half up [XQueryFO §10.6.3]. A result past 128 bits of months or
+//! microseconds overflows, err:FODT0002 [XQueryFO §10.1.1].
 
 use std::cmp::Ordering;
 

@@ -1,16 +1,16 @@
 //! The functions based on substring matching [XQueryFO §7.5]:
 //! `fn:contains`, `fn:starts-with`, `fn:ends-with`, `fn:substring-before`
 //! and `fn:substring-after`, each by the collation units of a collation
-//! (`collation.rs`): of the codepoint collation and of one that compares a
-//! character at a time, a character each; of `UNICODE` and its tailorings,
-//! a character and what may not be cut from it, so a contraction or a
-//! character's marks.
+//! (`collation.rs`). Of the codepoint collation, and of one that compares a
+//! character at a time, each unit is a character. Of `UNICODE` and its
+//! tailorings, a unit is a character and what may not be cut from it, so a
+//! contraction or a character's marks.
 //!
-//! \[DESIGN\] RULES.md D106: a minimal match [XQueryFO §7.5.1] of the
+//! \[DESIGN\] RULES.md D106. A minimal match [XQueryFO §7.5.1] of the
 //! units sought is a run of the text's units whose weights at each level,
-//! joined, are those of the units sought, beginning and ending at a unit
+//! joined, are those of the units sought. It begins and ends at a unit
 //! that is not ignorable, so no unit at either end could be left out. A
-//! run's weights are its units', joined, as a unit is weighed alone, so a
+//! run's weights are its units', joined, as a unit is weighed alone. So a
 //! run is matched unit by unit, each level's weights so far a beginning of
 //! the sought's. The characters a match covers are its units', so a
 //! substring before or after one never splits a unit.
@@ -61,9 +61,9 @@ impl Operands {
     }
 
     /// The last unit of the minimal match of the units sought beginning at
-    /// the text's unit `first`, if one does: the units from it taken while
-    /// each level's weights so far begin the sought's, the match ending
-    /// at the first that makes them all the sought's. None of an
+    /// the text's unit `first`, if one does. The units from it are taken
+    /// while each level's weights so far begin the sought's. The match ends
+    /// at the first unit that makes them all the sought's. It is none of an
     /// ignorable unit, which no minimal match begins with.
     fn match_from(&self, first: usize) -> Option<usize> {
         if self.units.ignorable(first) {
@@ -86,8 +86,8 @@ impl Operands {
         None
     }
 
-    /// The first minimal match, the one beginning first: its first and
-    /// last units.
+    /// The first and last units of the first minimal match, the one
+    /// beginning first.
     fn first(&self) -> Option<(usize, usize)> {
         self.weighed().find_map(|f| self.match_from(f).map(|last| (f, last)))
     }

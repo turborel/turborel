@@ -14,7 +14,8 @@ use crate::error::Result;
 use crate::value::round_to_single;
 use crate::xml::Sequence;
 
-/// A half, the fraction a rounding to the nearest is between two at.
+/// A half, the fraction at which a rounding to the nearest is between two
+/// numbers.
 const HALF: f64 = 0.5;
 
 /// The functions of [XQueryFO §6.4].
@@ -77,7 +78,7 @@ pub(super) fn round_real(x: f64) -> f64 {
         return x;
     }
     let below = x.floor();
-    // x - floor(x) is exact: both are within one binade's spacing.
+    // x - floor(x) is exact, as both are within one binade's spacing.
     let rounded = if x - below >= HALF { below + 1.0_f64 } else { below };
     if rounded.classify() == FpCategory::Zero && x.is_sign_negative() { -0.0_f64 } else { rounded }
 }

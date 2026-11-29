@@ -84,13 +84,14 @@ impl Collator {
         self.compare(a, b) == Ordering::Equal
     }
 
-    /// The collation units of `text` [XQueryFO §7.5]: of the codepoint
-    /// collation its characters, each weighed as its UTF-8; of one of the
-    /// database's, those it splits it into (`Collation::units`): of one
-    /// that compares strings a character at a time each character, its
-    /// fold its weight; of `UNICODE` and its tailorings a character and
-    /// the marks after it, or a contraction, each weighed at every level
-    /// as it is weighed in the string.
+    /// The collation units of `text` [XQueryFO §7.5]. Of the codepoint
+    /// collation they are its characters, each weighed as its UTF-8. Of one
+    /// of the database's they are those it splits it into
+    /// (`Collation::units`). A collation that compares strings a character
+    /// at a time makes each character a unit, weighed by its fold. `UNICODE`
+    /// and its tailorings make a unit of a character and the marks after
+    /// it, or of a contraction, each weighed at every level as it is
+    /// weighed in the string.
     ///
     /// # Errors
     ///

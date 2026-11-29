@@ -78,7 +78,7 @@ fn summed(values: &[Atomic]) -> Result<Summed> {
     if values.iter().all(|v| of(v) == Some(first)) { Ok(first) } else { Err(mixed("the values are not of one type")) }
 }
 
-/// The sum of `values`, none empty, as `kind`.
+/// The sum of `values`, which is not empty, as `kind`.
 fn total(values: &[Atomic], kind: Summed) -> Result<Atomic> {
     let add = match kind {
         Summed::Numbers => numeric_add,

@@ -1,6 +1,6 @@
 //! The keywords of XQuery [XQuery Appendix A.1, A.2.2], each a name the
 //! parser recognizes where the grammar has it and the tree is written
-//! back with. None is reserved [Appendix A.2]: elsewhere each is a name.
+//! back with. None is reserved [Appendix A.2], so elsewhere each is a name.
 
 // [XQuery Appendix A.1] The keywords, as the productions write them.
 /// `xquery`.

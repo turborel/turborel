@@ -1,14 +1,14 @@
 //! \[EXTENSION\] The functions a query calls that it does not declare
-//! [XQuery §3.1.5]: the built-in functions of \[XQueryFO\], and functions
-//! a plug-in registers (`Database::register_xquery_function`), each an
-//! `XQueryFunction` in a `Library`, which an `external` function
-//! declaration [XQuery §4.15] and a call by its expanded QName and arity
-//! reach.
+//! [XQuery §3.1.5]. They are the built-in functions of \[XQueryFO\] and
+//! the functions a plug-in registers (`Database::register_xquery_function`).
+//! Each is an `XQueryFunction` in a `Library`. A call by its expanded QName
+//! and arity reaches it, and so does an `external` function declaration
+//! [XQuery §4.15].
 //!
 //! The built-in functions are every function of XQuery 1.0 Functions and
 //! Operators, the library `xquery::library` (`functions/builtin.rs`).
-//! The constructor functions of the atomic types are no functions of the
-//! library: a call of one is a cast [XQuery §3.12.5].
+//! The constructor functions of the atomic types are not in the library.
+//! A call of one is a cast [XQuery §3.12.5].
 
 mod builtin;
 
@@ -47,7 +47,7 @@ pub const FN_NAMESPACE: &str = "http://www.w3.org/2005/xpath-functions";
 pub trait XQueryFunction: Send + Sync {
     /// Its name, an expanded QName in a namespace [XQuery §2.1.1].
     fn name(&self) -> &QName;
-    /// The types of its parameters, one for each: its arity is their
+    /// The types of its parameters, one for each. Its arity is their
     /// number.
     fn parameters(&self) -> &[SeqType];
     /// The type of its result.
@@ -79,7 +79,7 @@ pub trait XQueryFunction: Send + Sync {
 pub struct Context<'a> {
     /// The context item, if one is defined.
     pub(super) item: Option<&'a Item>,
-    /// The context position and size, of a context item.
+    /// The context position, of a context item.
     pub(super) position: usize,
     /// The context size.
     pub(super) size: usize,
@@ -123,7 +123,7 @@ impl Context<'_> {
         self.size
     }
 
-    /// The current dateTime [XQuery §2.1.2]: one instant through the
+    /// The current dateTime [XQuery §2.1.2], one instant through the
     /// query, with a time zone.
     #[must_use]
     pub fn now(&self) -> Moment {
@@ -206,7 +206,7 @@ impl Library {
     /// # Errors
     ///
     /// SQLCODE -910 if it is in no namespace, or a function of its name
-    /// takes one of the arities it takes: none is replaced, so no query's
+    /// takes one of the arities it takes. None is replaced, so no query's
     /// calls change under it.
     pub fn add(&mut self, f: Arc<dyn XQueryFunction>) -> Result<()> {
         let name = f.name();

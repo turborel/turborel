@@ -12,7 +12,7 @@
 //! evaluation reads the settings and in-scope schema definitions of the
 //! module whose function body or initializing expression it is in.
 //!
-//! \[DESIGN\] RULES.md R-CF-6, D44, D106: the evaluation recurses as the
+//! \[DESIGN\] RULES.md R-CF-6, D44, D106. The evaluation recurses as the
 //! plan nests and as functions call functions, one level each operation
 //! evaluated within another and each call, to `MAX_DEPTH` in all, past
 //! which it is SQLCODE -900. Each item of a loop, a path step or a
@@ -44,9 +44,9 @@ pub(super) use sequence::ebv;
 /// \[DESIGN\] How deep the evaluation of a query nests at most: operations
 /// evaluated within others, and function calls within calls (RULES.md
 /// R-CF-6). \[XQuery\] sets no limit, so a deeper evaluation is SQLCODE
-/// -900 (D18). The value is no measurement: it is past what the queries
-/// an application writes nest, a recursive function of a body a few
-/// levels deep called some hundred deep, and the deepest evaluation runs
+/// -900 (D18). The value is not measured. It is past how deep the queries
+/// an application writes nest, and past a recursive function of a body a
+/// few levels deep called some hundred deep. The deepest evaluation runs
 /// within half of a thread's default stack, as a test checks.
 pub const MAX_DEPTH: usize = 256;
 
@@ -253,8 +253,8 @@ impl Evaluator<'_> {
         }
     }
 
-    /// The value of `op` as one sequence held once: a variable's own,
-    /// unchanged, so a large one is not copied to be read.
+    /// The value of `op` as one sequence held once. A variable's is its
+    /// own, unchanged, so a large one is not copied to be read.
     fn shared(&self, op: &Op, frame: &mut Frame, focus: &Focus) -> Result<Rc<Seq>> {
         match op {
             Op::Local(slot) => Ok(frame.get(*slot)),
@@ -305,8 +305,8 @@ impl Evaluator<'_> {
         Ok(out)
     }
 
-    /// `and` or `or` [XQuery §3.6]: the effective boolean value of each
-    /// operand in turn, until one is `or`'s value, `true` of `or`.
+    /// `and` or `or` [XQuery §3.6]. It takes the effective boolean value of
+    /// each operand in turn, until one is `true` of `or` or `false` of `and`.
     fn logical(&self, operands: &[Op], or: bool, frame: &mut Frame, focus: &Focus) -> Result<Seq> {
         for operand in operands {
             if ebv(&self.eval(operand, frame, focus)?)? == or {

@@ -10,7 +10,7 @@ use super::super::testing::collations;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::xml::{Atomic, AtomicType, Item, Moment, Node, NodeId, QName, Sequence, Shape, Syntax, Whitespace, parse};
 
-/// The dynamic context a test calls a function in, owned: what a
+/// The dynamic context a test calls a function in. It owns what a
 /// `Context` borrows of it.
 #[derive(Clone)]
 pub struct Focus {
@@ -54,10 +54,10 @@ pub fn collator(name: &str) -> Collator {
     Collator::named(&format!("{SQL_COLLATION}{name}"), known()).unwrap()
 }
 
-/// A focus with no context item at 2004-05-12T18:17:15.125Z, the instant
-/// [XQueryFO §16.3.1] shows, an implicit time zone of -05:00, as several
-/// of \[XQueryFO\]'s examples assume; the codepoint collation and no base
-/// URI.
+/// A focus with no context item. Its instant is 2004-05-12T18:17:15.125Z,
+/// the one [XQueryFO §16.3.1] shows. Its implicit time zone is -05:00, as
+/// several of \[XQueryFO\]'s examples assume. It has the codepoint
+/// collation and no base URI.
 pub fn focus() -> Focus {
     let now = Moment::parse("2004-05-12T18:17:15.125Z", Shape::DateTime).unwrap().unwrap();
     Focus { item: None, position: 0, size: 0, now, timezone: -300, collation: Collator::codepoint(), base_uri: None }
@@ -72,8 +72,8 @@ pub fn call_in(focus: &Focus, local: &str, args: &[Sequence]) -> Result<Sequence
     in_context(focus, |context| function.call(context, args.to_vec()))
 }
 
-/// The value of `f` of the dynamic context `focus` is, no statement ever
-/// cancelled.
+/// The value of `f` of the dynamic context of `focus`. No statement is
+/// ever cancelled there.
 pub fn in_context<T>(focus: &Focus, f: impl FnOnce(&Context<'_>) -> T) -> T {
     let never = || Ok(());
     let query = QueryContext {

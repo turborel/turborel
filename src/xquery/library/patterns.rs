@@ -1,14 +1,14 @@
 //! The functions on strings that use pattern matching [XQueryFO §7.6]:
 //! `fn:matches`, `fn:replace` and `fn:tokenize`, by turborel's matcher of
 //! XQuery regular expressions (`regex.rs`, RULES.md D61) in the dialect of
-//! [XQueryFO §7.6.1] (`Regex::xquery`): a newline is a line feed alone,
-//! the flags are `s`, `m`, `i` and `x` [XQueryFO §7.6.1.1].
+//! [XQueryFO §7.6.1] (`Regex::xquery`). In it a newline is a line feed
+//! alone, and the flags are `s`, `m`, `i` and `x` [XQueryFO §7.6.1.1].
 //!
-//! \[DESIGN\] RULES.md D106: the matcher's errors are raised as XQuery's:
-//! a pattern that is none err:FORX0002, flags that are none err:FORX0001,
-//! a pattern that matches the zero-length string err:FORX0003, a
-//! replacement that is none err:FORX0004. A pattern is compiled for each
-//! call, as the library keeps nothing between calls.
+//! \[DESIGN\] RULES.md D106. The matcher's errors are raised as XQuery's.
+//! A pattern that is none is err:FORX0002, and flags that are none are
+//! err:FORX0001. A pattern that matches the zero-length string is
+//! err:FORX0003, and a replacement that is none err:FORX0004. A pattern is
+//! compiled for each call, as the library keeps nothing between calls.
 
 use super::super::error::{ErrorCode, error};
 use super::super::functions::Context;

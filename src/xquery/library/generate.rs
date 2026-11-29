@@ -2,12 +2,12 @@
 //! `fn:idref`, `fn:doc`, `fn:doc-available` and `fn:collection`
 //! (`op:to` is with the functions of sequences).
 //!
-//! \[DESIGN\] RULES.md D106: no query reads an external resource, as the
-//! XML parser reads none: the available documents and the available
+//! \[DESIGN\] RULES.md D106. No query reads an external resource, as the
+//! XML parser reads none. The available documents and the available
 //! collections of the dynamic context are empty, and there is no default
 //! collection, each an implementation-defined choice [XQueryFO §15.5.4,
-//! §15.5.6]. So `fn:doc` of a URI is err:FODC0005, `fn:doc-available`
-//! false, and `fn:collection` err:FODC0002 or err:FODC0004. An element's
+//! §15.5.6]. So `fn:doc` of a URI is err:FODC0005, `fn:doc-available` is
+//! false, and `fn:collection` is err:FODC0002 or err:FODC0004. An element's
 //! or attribute's ID and IDREF properties are those its document type
 //! declaration gave it [XQueryDM §5.5, §5.6].
 
@@ -47,8 +47,8 @@ fn tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|t| !t.is_empty())
 }
 
-/// Whether element `id` of `tree` has the ID value `value`: of itself as
-/// an ID, or of an attribute of it that is one [XQueryFO §15.5.2].
+/// Whether element `id` of `tree` has the ID value `value`, as an ID
+/// itself or by an attribute of it that is one [XQueryFO §15.5.2].
 fn has_id(tree: &Tree, id: NodeId, value: &str) -> bool {
     let own = tree.is_id(id) && tree.string_value(id) == value;
     own || tree.attributes(id).any(|a| tree.is_id(a) && tree.content(a) == value)
