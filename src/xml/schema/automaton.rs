@@ -494,15 +494,4 @@ impl Automaton {
         })?;
         Some((leaves.get(found.0)?, found.1))
     }
-
-    /// The particles that may come next from `state`, for messages.
-    #[must_use]
-    pub fn expected(&self, state: StateId) -> Vec<&Leaf> {
-        match self {
-            Automaton::Dfa { leaves, states, .. } => {
-                states.get(state.0).map(|s| s.edges.iter().filter_map(|(l, _)| leaves.get(*l)).collect()).unwrap_or_default()
-            }
-            Automaton::All { .. } => Vec::new(),
-        }
-    }
 }
