@@ -5,7 +5,8 @@ use super::{bank, refused, rows};
 
 /// Verifies: [EXTENSION] [GS §11.1 R11.2] PREV of an edge variable in a
 /// quantified pattern's WHERE is its binding in the iteration before,
-/// null in the first: transfers each later than the one before.
+/// null in the first. Here it finds transfers each later than the one
+/// before.
 #[test]
 fn prev_is_the_iteration_before_11_1() {
     let (_db, s) = bank();
@@ -36,7 +37,8 @@ fn first_is_the_first_iteration_11_1() {
 }
 
 /// Verifies: [EXTENSION] [GS §11.1 R11.1] PREV and FIRST are of a
-/// prefilter, and not nested (GRF-0041); of no property it is GRF-0012.
+/// prefilter, and are not nested (GRF-0041). Of no property they are
+/// GRF-0012.
 #[test]
 fn prev_and_first_rules_11_1() {
     let (_db, s) = bank();
@@ -63,7 +65,7 @@ fn inverse_distribution_of_a_group_4_4() {
 }
 /// Verifies: [EXTENSION] [GS §11.1] FOR EACH SEGMENT (e1, e2) IN p keeps
 /// a match whose every two edges one after the other meet its condition,
-/// of a path or a subpath variable.
+/// of a path or a subpath variable. A variable of no path is refused.
 #[test]
 fn each_segment_11_1() {
     let (_db, s) = bank();

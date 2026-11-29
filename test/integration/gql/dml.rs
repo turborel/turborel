@@ -1,13 +1,13 @@
-//! GQL's data-modifying statements (graph standard §12): INSERT, SET,
-//! REMOVE, DELETE and DETACH DELETE over a graph over tables (Mode A,
-//! R12.1), over node and edge tables (Mode B), and all or none.
+//! GQL's data-modifying statements (graph standard §12). They are INSERT,
+//! SET, REMOVE, DELETE and DETACH DELETE over a graph over tables (Mode A,
+//! R12.1) and over node and edge tables (Mode B). Each writes all or none.
 
 use super::{bank, direct, failed, gql};
 use turborel::db::{Database, Session};
 
-/// Verifies: [EXTENSION] graph standard §12 R12.1: INSERT writes a
-/// vertex and an edge to the one table their labels name, SET a
-/// property's column, and the rows are SQL's.
+/// Verifies: [EXTENSION] graph standard §12 R12.1. INSERT writes a
+/// vertex and an edge to the one table their labels name, and SET writes a
+/// property's column. The rows are SQL's.
 #[test]
 fn insert_and_set_over_tables_12_1() {
     let (_db, s) = bank();
@@ -21,7 +21,7 @@ fn insert_and_set_over_tables_12_1() {
     assert_eq!(removed, ["Eve,NULL"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §12 R12.1, §22: a write no one
+/// Verifies: [EXTENSION] graph standard §12 R12.1, §22. A write no one
 /// table can take fails (GRF-0051), and a vertex with edges is deleted
 /// only by DETACH DELETE (GRF-0052), all or none.
 #[test]
@@ -47,7 +47,7 @@ fn delete_and_refusals_12_1() {
     assert_eq!(direct(&s, "SELECT TXN_ID FROM A.TRANSFER"), ["10"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §12 R12.3: a procedure's writes
+/// Verifies: [EXTENSION] graph standard §12 R12.3. A procedure's writes
 /// are its transaction's, undone by ROLLBACK, and a failing statement
 /// undoes the procedure's every write.
 #[test]
@@ -84,7 +84,7 @@ fn sys(s: &Session, text: &str) -> Vec<String> {
     direct(s, &format!("EXECUTE GQL ON GRAPH SYS_GRAPH '{}'", text.replace('\'', "''")))
 }
 
-/// Verifies: [EXTENSION] graph standard §4.2, §12: GQL writes node and
+/// Verifies: [EXTENSION] graph standard §4.2, §12. GQL writes node and
 /// edge tables through SYS_GRAPH, each node's identity drawn by its
 /// table, and reads them back.
 #[test]
@@ -102,7 +102,7 @@ fn native_tables_12() {
     assert_eq!(sys(&s, "MATCH (p:PERSON) RETURN p.name AS n"), ["Ann"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §12, [P2 §5.1]: an inline CALL
+/// Verifies: [EXTENSION] graph standard §12, [P2 §5.1]. An inline CALL
 /// whose procedure modifies data writes once for each binding of its
 /// scope, and NEXT goes on from what the statement before returned.
 #[test]

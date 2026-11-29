@@ -1,6 +1,6 @@
-//! ALTER PROPERTY GRAPH (§4.1): element tables, labels and properties
-//! added and dropped, each change checked by every rule as CREATE checks
-//! it, and COMPILE.
+//! ALTER PROPERTY GRAPH (§4.1). Element tables, labels and properties are
+//! added and dropped, and each change is checked by every rule CREATE
+//! checks. COMPILE is tested too.
 
 use super::{BANK, bank, refused_with, rows};
 
@@ -11,12 +11,12 @@ const LABELS: &str = "SELECT ELEMENT_TABLE_ALIAS, LABEL_NAME FROM INFORMATION_SC
 const PROPERTIES: &str = "SELECT ELEMENT_TABLE_ALIAS, LABEL_NAME, PROPERTY_NAME FROM INFORMATION_SCHEMA.PG_PROPERTIES \
                           ORDER BY 1, 2, ORDINAL_POSITION";
 
-/// Verifies: [EXTENSION] §4.1: ADD VERTEX TABLES and ADD EDGE TABLES add
-/// element tables, by the rules of CREATE, an edge's vertex tables among
-/// the graph's; DROP EDGE TABLES drops one; DROP VERTEX TABLES of one an
-/// edge table references is refused, or with CASCADE drops the edge table
-/// too; the last vertex table is not dropped; GRF-0012 of an alias the
-/// graph has not.
+/// Verifies: [EXTENSION] §4.1. ADD VERTEX TABLES and ADD EDGE TABLES add
+/// element tables by the rules of CREATE, an edge's vertex tables among
+/// the graph's. DROP EDGE TABLES drops one. DROP VERTEX TABLES of one an
+/// edge table references is refused, and with CASCADE it drops the edge
+/// table too. The last vertex table is not dropped. An alias the graph
+/// has not is GRF-0012. COMPILE of no graph is GRF-0001.
 #[test]
 fn element_tables_are_added_and_dropped_4_1() {
     let db = bank();
@@ -42,11 +42,11 @@ fn element_tables_are_added_and_dropped_4_1() {
     refused_with(&a, "ALTER PROPERTY GRAPH NOPE COMPILE", "GRF-0001");
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.4, R4.5: ALTER VERTEX TABLE and ALTER
-/// EDGE TABLE add a label, with its properties or all columns; drop one,
-/// but the last; add and drop properties of a label, a label of no
-/// properties left with none; GRF-0012 of a label or property not there;
-/// a label shared stays of one property set.
+/// Verifies: [EXTENSION] §4.1 R4.4, R4.5. ALTER VERTEX TABLE and ALTER
+/// EDGE TABLE add a label, with its properties or all columns. They drop
+/// one, but not the last. They add and drop properties of a label, and a
+/// label may be left with none. A label or property not there is GRF-0012.
+/// A label shared stays of one property set (GRF-0011).
 #[test]
 fn labels_and_properties_are_altered_4_1() {
     let db = bank();

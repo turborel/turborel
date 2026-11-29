@@ -4,9 +4,9 @@
 
 use super::{people, refused, rows};
 
-/// Verifies: [EXTENSION] [GS §10.3]: `-->`, `<--`, `--` and `<-->` are relationships
-/// of no detail, written between two nodes after MATCH; elsewhere `--`
-/// still begins a comment.
+/// Verifies: [EXTENSION] [GS §10.3]. `-->`, `<--`, `--` and `<-->` are
+/// relationships of no detail, written between two nodes after MATCH.
+/// Elsewhere `--` still begins a comment.
 #[test]
 fn cypher_abbreviated_relationships_10_3() {
     let (_db, s) = people();
@@ -20,9 +20,9 @@ fn cypher_abbreviated_relationships_10_3() {
     assert_eq!(rows(&s, "USE chain MATCH (a) -- every member\nRETURN count(a)"), ["5"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: MATCH clauses joined on the nodes and
+/// Verifies: [EXTENSION] [GS §10.3]. MATCH clauses joined on the nodes and
 /// relationships they share, each matching its relationships apart from
-/// the others'; a clause sharing none is joined to each row before it.
+/// the others'. A clause sharing none is joined to each row before it.
 #[test]
 fn cypher_match_clauses_join_10_3() {
     let (_db, s) = people();
@@ -38,10 +38,10 @@ fn cypher_match_clauses_join_10_3() {
     assert_eq!(rows(&s, q), ["Bob,Dave"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: OPTIONAL MATCH keeps each row it matches nowhere,
-/// its variables null; its WHERE filters what it matches, reading an
-/// earlier clause's variable as a condition of its join; a first
-/// OPTIONAL MATCH gives one row of nulls if nothing matches.
+/// Verifies: [EXTENSION] [GS §10.3]. OPTIONAL MATCH keeps each row it
+/// matches nowhere, its variables null. Its WHERE filters what it matches,
+/// and reads an earlier clause's variable as a condition of its join. A
+/// first OPTIONAL MATCH gives one row of nulls if nothing matches.
 #[test]
 fn cypher_optional_match_10_3() {
     let (_db, s) = people();
@@ -57,8 +57,9 @@ fn cypher_optional_match_10_3() {
     assert_eq!(rows(&s, q), ["Dave,NULL,Carol", "Dave,NULL,Erin"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]: a path, or a relationship of variable length, is
-/// bound by one clause only.
+/// Verifies: [EXTENSION] [GS §10.3]. A path, or a relationship of variable
+/// length, is bound by one clause only. A clause word missing is a syntax
+/// error.
 #[test]
 fn cypher_clause_refusals_10_3() {
     let (_db, s) = people();

@@ -1,12 +1,12 @@
 //! GRAPH_TABLE over SYS_GRAPH, the implicit graph of a schema's node and
-//! edge tables (RULES.md D143): its vertices the nodes, keyed by
-//! `$NODE_ID`, its edges joined by `$FROM_ID` and `$TO_ID`.
+//! edge tables (RULES.md D143). Its vertices are the nodes, keyed by
+//! `$NODE_ID`, and its edges are joined by `$FROM_ID` and `$TO_ID`.
 
 use turborel::db::{Database, Session};
 
 use super::rows;
 
-/// People who know each other and the cities they live in, of schema A:
+/// People who know each other and the cities they live in, of schema A.
 /// ANN knows BOB, BOB knows CY, and BOB lives in ROME.
 fn social() -> Session {
     let db = Database::new();

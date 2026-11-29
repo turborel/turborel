@@ -1,8 +1,8 @@
-//! How a GRAPH_TABLE's search is chosen [GS §15, §17]: MS-BFS or BFS from
-//! each start by cost, on workers when the work pays for them, as a
-//! PATH_ALGO hint names [GS §16 R16.8], and a frontier expanded at once
-//! through an adjacency index; the rows the same every way, and EXPLAIN
-//! showing the choice.
+//! How a GRAPH_TABLE's search is chosen [GS §15, §17]. It is MS-BFS or BFS
+//! from each start by cost, on workers when the work pays for them, or as
+//! a PATH_ALGO hint names [GS §16 R16.8]. A frontier is expanded at once
+//! through an adjacency index. The rows are the same every way, and
+//! EXPLAIN shows the choice.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -13,7 +13,7 @@ use super::{refused, rows};
 const PEOPLE: i64 = 40;
 
 /// A database of 40 people and who knows whom, a few edges out of each,
-/// and its graph SOCIAL; a session of S.
+/// and its graph SOCIAL, with a session of S.
 fn social() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION S").unwrap();
@@ -43,9 +43,9 @@ fn social() -> (Database, Session) {
     (db, s)
 }
 
-/// Searches from every person, and the PATH_ALGO hints each may take:
-/// ANY SHORTEST both ways along KNOWS and forward; ALL SHORTEST from
-/// people of city 2; TRAIL of one to three edges from ten people.
+/// Searches from every person, and the PATH_ALGO hints each may take.
+/// They are ANY SHORTEST both ways along KNOWS and forward, ALL SHORTEST
+/// from people of city 2, and TRAIL of one to three edges from ten people.
 const SEARCHES: [(&str, &[&str]); 4] = [
     ("ANY SHORTEST p = (a)-[k:KNOWS]-*(b)", &["BFS", "MSBFS"]),
     ("ANY SHORTEST p = (a)-[k:KNOWS]->+(b)", &["BFS", "MSBFS"]),
@@ -53,8 +53,9 @@ const SEARCHES: [(&str, &[&str]); 4] = [
     ("TRAIL p = (a WHERE a.id < 10)-[k:KNOWS]->{1,3}(b)", &["DFS"]),
 ];
 
-/// Search `pattern`, its paths' ends, lengths and edges, the same each
-/// run, of hint `hint` if it is not empty.
+/// The query of search `pattern`, which gives its paths' ends, lengths
+/// and edges, the same each run. It takes PATH_ALGO hint `hint` unless
+/// that is empty.
 fn query(pattern: &str, hint: &str) -> String {
     let hint = if hint.is_empty() { String::new() } else { format!(", PATH_ALGO({hint})") };
     format!(
@@ -65,9 +66,10 @@ fn query(pattern: &str, hint: &str) -> String {
 
 /// Verifies: [EXTENSION] [GS §15, §17] [GS §16 R16.8] each search gives
 /// the same rows whichever algorithm a PATH_ALGO hint forces, MS-BFS or
-/// BFS from each start, on one worker or four from any work, its edges
-/// listed by a scan or followed through the adjacency index its graph is
-/// given as it commits, read of its tree and of its compacted adjacency.
+/// BFS from each start. It does on one worker, and on four for any work.
+/// Its edges may be listed by a scan or followed through the adjacency
+/// index its graph is given as it commits. That index may be read of its
+/// tree or of its compacted adjacency.
 #[test]
 fn every_choice_gives_the_same_rows() {
     let (db, s) = social();
@@ -98,10 +100,11 @@ fn plan(s: &Session, query: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [GS §16 R16.9] EXPLAIN shows each search's
-/// algorithm and workers and the estimate they were chosen by: MS-BFS of
-/// ANY SHORTEST from every person; BFS from each as PATH_ALGO says; on
-/// four workers in morsels of starts once GRAPH.PARALLEL_MIN_STATES lets
-/// so little work use them.
+/// algorithm and workers and the estimate they were chosen by. ANY
+/// SHORTEST from every person is MS-BFS. It is BFS from each as PATH_ALGO
+/// says. It runs on four workers in morsels of starts once
+/// GRAPH.PARALLEL_MIN_STATES lets so little work use them. A hint that
+/// cannot answer is shown with GRF-0070.
 #[test]
 fn explain_shows_the_choice() {
     let (_db, s) = social();
@@ -121,9 +124,9 @@ fn explain_shows_the_choice() {
 }
 
 /// Verifies: [EXTENSION] [GS §16 R16.8] a PATH_ALGO hint whose algorithm
-/// cannot answer the pattern is refused, SQLCODE -103 (GRF-0070):
-/// DIJKSTRA of no CHEAPEST, BIBFS of starts not one with one end, DFS of
-/// a shortest selector, MSBFS of a TRAIL.
+/// cannot answer the pattern is refused, SQLCODE -103 (GRF-0070). So are
+/// DIJKSTRA of no CHEAPEST, BIBFS of starts not one with one end, DFS of a
+/// shortest selector, and MSBFS of a TRAIL. DIJKSTRA of CHEAPEST is taken.
 #[test]
 fn hints_that_cannot_answer_are_refused() {
     let (_db, s) = social();

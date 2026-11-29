@@ -1,5 +1,5 @@
-//! GQL's lowering checked against SQL written by hand [P2 Theorem 5.1]:
-//! each GQL query gives the rows of the relational query its clauses
+//! GQL's lowering checked against SQL written by hand [P2 Theorem 5.1].
+//! Each GQL query gives the rows of the relational query its clauses
 //! translate to, over graph BANK's tables.
 
 use super::{bank, direct, gql};
@@ -14,7 +14,7 @@ fn same(s: &turborel::db::Session, text: &str, sql: &str) {
     assert!(!ours.is_empty(), "{text} gives no row");
 }
 
-/// Verifies: [EXTENSION] [P2 Theorem 5.1]: MATCH is a join of the binding
+/// Verifies: [EXTENSION] [P2 Theorem 5.1]. MATCH is a join of the binding
 /// table with the pattern's rows, a fixed path a join of its element
 /// tables on their endpoints.
 #[test]
@@ -28,7 +28,7 @@ fn match_is_a_join_p2_5_1() {
     );
 }
 
-/// Verifies: [EXTENSION] [P2 Theorem 5.1]: OPTIONAL MATCH is a left outer
+/// Verifies: [EXTENSION] [P2 Theorem 5.1]. OPTIONAL MATCH is a left outer
 /// join, and LET and FILTER a projection and a selection.
 #[test]
 fn optional_let_and_filter_p2_5_1() {
@@ -41,7 +41,7 @@ fn optional_let_and_filter_p2_5_1() {
     );
 }
 
-/// Verifies: [EXTENSION] [P2 Theorem 5.1]: two MATCH clauses sharing a
+/// Verifies: [EXTENSION] [P2 Theorem 5.1]. Two MATCH clauses sharing a
 /// variable are joined on its identity, and RETURN with an aggregate
 /// groups by the other items.
 #[test]
@@ -55,7 +55,7 @@ fn shared_variables_and_grouping_p2_5_1() {
     );
 }
 
-/// Verifies: [EXTENSION] [P2 Theorem 5.1]: a quantified path is the
+/// Verifies: [EXTENSION] [P2 Theorem 5.1]. A quantified path is the
 /// transitive closure a recursive query computes, TRAIL its walks of
 /// distinct edges.
 #[test]
@@ -81,9 +81,10 @@ fn equivalent(s: &turborel::db::Session, text: &str, table: &str) {
     assert!(!ours.is_empty(), "{text} gives no row");
 }
 
-/// Verifies: [EXTENSION] graph standard §9, [GS §7]: GQL_TABLE of a MATCH
-/// gives the rows GRAPH_TABLE of its pattern does: of a fixed path, of a
-/// quantified one with its identities and group, and of CHEAPEST.
+/// Verifies: [EXTENSION] graph standard §9, [GS §7]. GQL_TABLE of a MATCH
+/// gives the rows GRAPH_TABLE of its pattern does. This holds of a fixed
+/// path, of a quantified one with its identities and group, and of
+/// CHEAPEST.
 #[test]
 fn gql_table_is_graph_table_9() {
     let (_db, s) = bank();

@@ -1,13 +1,13 @@
-//! [GS §10.2, R5.1, R5.2, R16.8] What GRAPH_TABLE may write besides: the
-//! identity functions VERTEX_ID and EDGE_ID and the predicates
+//! [GS §10.2, R5.1, R5.2, R16.8] What GRAPH_TABLE may write besides. The
+//! tests cover the identity functions VERTEX_ID and EDGE_ID, the predicates
 //! VERTEX_EQUAL and EDGE_EQUAL, the dot notation of a JSON property, and
-//! hints in a comment after GRAPH_TABLE's parenthesis; and the identity
-//! as `$node_id` and `$edge_id` spell it.
+//! hints in a comment after GRAPH_TABLE's parenthesis. They also cover the
+//! identity as `$node_id` and `$edge_id` spell it.
 
 use super::{people, refused, rows};
 
-/// Verifies: [EXTENSION] [GS §10.2], R5.1: VERTEX_ID and EDGE_ID give an element's
-/// identity as a JSON value, ELEMENT_ID's text, one per element.
+/// Verifies: [EXTENSION] [GS §10.2], R5.1. VERTEX_ID and EDGE_ID give an
+/// element's identity as a JSON value, ELEMENT_ID's text, one per element.
 #[test]
 fn identity_functions_10_2() {
     let (_db, s) = people();
@@ -19,8 +19,8 @@ fn identity_functions_10_2() {
     assert_eq!(rows(&s, q), ["5"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.2], R5.2: VERTEX_EQUAL and EDGE_EQUAL are SAME of two
-/// vertices and of two edges.
+/// Verifies: [EXTENSION] [GS §10.2], R5.2. VERTEX_EQUAL and EDGE_EQUAL are
+/// SAME of two vertices and of two edges.
 #[test]
 fn identity_predicates_10_2() {
     let (_db, s) = people();
@@ -31,8 +31,8 @@ fn identity_predicates_10_2() {
     assert_eq!(rows(&s, q), ["5"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.2]: a JSON property is read by the dot notation of
-/// the JSON type's simplified accessor.
+/// Verifies: [EXTENSION] [GS §10.2]. A JSON property is read by the dot
+/// notation of the JSON type's simplified accessor.
 #[test]
 fn json_property_dot_notation_10_2() {
     let (_db, s) = people();
@@ -44,10 +44,10 @@ fn json_property_dot_notation_10_2() {
     assert_eq!(rows(&s, q), [r#"1,"Rome","big""#]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.2], R16.8: hints in a comment after GRAPH_TABLE's
-/// parenthesis are read, an unknown one ignored, and change no row; a
-/// hint naming no node variable, or a search the selector does not call
-/// for, is refused.
+/// Verifies: [EXTENSION] [GS §10.2], R16.8. Hints in a comment after
+/// GRAPH_TABLE's parenthesis are read and change no row. A hint naming no
+/// node variable, or a search the selector does not call for, is refused
+/// (-103). A PATH_ALGO of an unknown word is a syntax error (-102).
 #[test]
 fn hints_change_no_row_10_2() {
     let (_db, s) = people();
@@ -69,9 +69,10 @@ fn hints_change_no_row_10_2() {
     assert_eq!(refused(&s, q, "PATH_ALGO"), -102);
 }
 
-/// Verifies: [EXTENSION] [GS §5 R5.1] `$node_id` and `$edge_id` of a variable inside
-/// GRAPH_TABLE are its identity; of a node or edge table's element, its
-/// table's pseudo-column.
+/// Verifies: [EXTENSION] [GS §5 R5.1] `$node_id` and `$edge_id` of a
+/// variable inside GRAPH_TABLE are its identity. Of a node or edge table's
+/// element, they equal its table's pseudo-column. `$node_id` of an edge is
+/// refused.
 #[test]
 fn identity_spellings_5_1() {
     let (_db, s) = people();

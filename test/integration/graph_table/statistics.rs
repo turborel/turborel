@@ -1,10 +1,11 @@
-//! A graph's statistics (RULES.md D151): INFORMATION_SCHEMA.GRAPH_STATISTICS,
-//! gathered as its tables' statistics are and gathered again once a
-//! database reopened asks for them; the planner's estimate of a probe of
-//! an edge table by its endpoint columns; and the end a GRAPH_TABLE's
-//! search starts from, by the statistics and by the hints GRAPH_START and
-//! GRAPH_DIRECTION, each way giving the same rows; and a search's estimate
-//! of a step, by the label transitions.
+//! A graph's statistics (RULES.md D151). The tests cover
+//! INFORMATION_SCHEMA.GRAPH_STATISTICS, gathered as its tables' statistics
+//! are and gathered again once a database reopened asks for them. They
+//! cover the planner's estimate of a probe of an edge table by its
+//! endpoint columns. They cover the end a GRAPH_TABLE's search starts
+//! from, chosen by the statistics or by the hints GRAPH_START and
+//! GRAPH_DIRECTION, each way giving the same rows. They also cover a
+//! search's estimate of a step, by the label transitions.
 
 use std::path::Path;
 
@@ -15,9 +16,10 @@ use turborel::threads::JobPolicy;
 use super::rows;
 use crate::common::{Scratch, os};
 
-/// Nodes 1 to 8, the first six of group 0; links from each of them to 7,
-/// from 7 to 8, and from 1 to 2 and 2 to 3: out-degrees 2, 2, 1, 1, 1, 1
-/// and 1, in-degrees 6 (of node 7), 1, 1 and 1.
+/// Nodes 1 to 8, the first six of group 0. There are links from each of
+/// those six to 7, from 7 to 8, and from 1 to 2 and 2 to 3. So the
+/// out-degrees are 2, 2, 1, 1, 1, 1 and 1, and the in-degrees 6 (of node
+/// 7), 1, 1 and 1.
 const FIXTURE: &[&str] = &[
     "CREATE TABLE N (ID INTEGER PRIMARY KEY, GRP INTEGER NOT NULL)",
     "CREATE TABLE E (ID INTEGER PRIMARY KEY, S INTEGER NOT NULL REFERENCES N, D INTEGER NOT NULL REFERENCES N, W INTEGER)",
@@ -31,8 +33,8 @@ const FIXTURE: &[&str] = &[
     "COMMIT WORK",
 ];
 
-/// The fixture in `db`, its background work done only when asked; a
-/// session of A.
+/// The fixture in `db`, its background work done only when asked. It
+/// returns a session of A.
 fn fixture(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
@@ -73,13 +75,13 @@ const GATHERED: &[&str] = &[
     "VERTEX,N,NULL,NULL,NULL,NULL,8.00,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL",
 ];
 
-/// Verifies: [EXTENSION] RULES.md D151: GRAPH_STATISTICS shows a graph's
-/// element tables, its properties and its label transitions, every
-/// statistic NULL until its tables' statistics are gathered; then each
-/// table's rows, an edge table's out-degree and in-degree distribution,
-/// a property's distinct values and share NULL (none of one that is an
-/// expression), and the edges of each transition; a user holding no
-/// SELECT on the graph sees none of it.
+/// Verifies: [EXTENSION] RULES.md D151. GRAPH_STATISTICS shows a graph's
+/// element tables, its properties and its label transitions. Every
+/// statistic is NULL until its tables' statistics are gathered. Then it
+/// shows each table's rows, an edge table's out-degree and in-degree
+/// distribution, a property's distinct values and share NULL, and the
+/// edges of each transition. A property that is an expression has none. A
+/// user holding no SELECT on the graph sees none of it.
 #[test]
 fn graph_statistics_show_degrees_properties_and_transitions() {
     let db = Database::new();
@@ -101,10 +103,10 @@ fn opened(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D151, D25: a graph's statistics are a
-/// database's again once it reopens and its maintenance has run, its
-/// tables' statistics gathered as they are first asked for (RULES.md
-/// D1092); and follow its changes once committed.
+/// Verifies: [EXTENSION] RULES.md D151, D25. A graph's statistics are a
+/// database's again once it reopens and its maintenance has run. Its
+/// tables' statistics are gathered as they are first asked for (RULES.md
+/// D1092). The statistics follow its changes once committed.
 #[test]
 fn graph_statistics_are_recovered_after_reopening() {
     let scratch = Scratch::new("graph-statistics-reopened");
@@ -134,10 +136,10 @@ fn each(s: &Session, sql: &str) -> String {
     line.split("est. rows each=").nth(1).and_then(|r| r.split(',').next()).unwrap().to_owned()
 }
 
-/// Verifies: [EXTENSION] RULES.md D151: the planner estimates the rows a
+/// Verifies: [EXTENSION] RULES.md D151. The planner estimates the rows a
 /// probe of an edge table's adjacency index by its source column finds as
 /// the average out-degree its graph's statistics know, once gathered, in
-/// place of its guess: 800 links of 200 nodes, 4 of each.
+/// place of its guess. Here 800 links of 200 nodes give 4 of each.
 #[test]
 fn explain_shows_the_fan_out_of_an_edge_table() {
     let db = Database::new();
@@ -153,8 +155,8 @@ fn explain_shows_the_fan_out_of_an_edge_table() {
     assert_eq!(each(&s, q), "4", "the average out-degree");
 }
 
-/// Of each node of group 0, the paths of one to three links to node 8,
-/// in `options`.
+/// The query of the paths of one to three links from each node of group 0
+/// to node 8, with `options`.
 fn to_eight(options: &str) -> String {
     format!(
         "SELECT A, B, N, J FROM GRAPH_TABLE (G MATCH p = (a WHERE a.GRP = 0)-[e]->{{1,3}}(b WHERE b.ID = 8) \
@@ -171,13 +173,13 @@ fn outcome(s: &Session, query: &str) -> String {
     got.map_or_else(|e| e.sqlstate().as_str().to_owned(), |()| "00000".to_owned())
 }
 
-/// Verifies: [EXTENSION] RULES.md D151, [GS §16 R16.8]: a search whose
+/// Verifies: [EXTENSION] RULES.md D151, [GS §16 R16.8]. A search whose
 /// both ends are filtered starts, once statistics are gathered, from the
-/// end of fewer candidates times fan-out, here its last vertex, and finds
-/// the same rows, each path in its order, as from its first; so do the
+/// end of fewer candidates times fan-out, here its last vertex. It finds
+/// the same rows, each path in its order, as from its first. So do the
 /// hints GRAPH_START of either end and GRAPH_DIRECTION of its edge
-/// variable; ANY SHORTEST, whose path depends on the order of the
-/// search, is searched from its first vertex.
+/// variable. ANY SHORTEST, whose path depends on the order of the search,
+/// is searched from its first vertex.
 #[test]
 fn a_search_starts_from_the_cheaper_end_with_the_same_rows() {
     let db = Database::new();
@@ -194,11 +196,11 @@ fn a_search_starts_from_the_cheaper_end_with_the_same_rows() {
     assert_eq!(rows(&s, &shortest).len(), 6);
 }
 
-/// Verifies: [EXTENSION] RULES.md D151: which end a search starts from is
-/// seen in the states it makes: from node 8 the search fits a
-/// MAX_SEARCH_STATES that from the six nodes of group 0 does not, once
-/// statistics are gathered or GRAPH_START names b, and not if GRAPH_START
-/// names a.
+/// Verifies: [EXTENSION] RULES.md D151. Which end a search starts from is
+/// seen in the states it makes. From node 8 the search fits a
+/// MAX_SEARCH_STATES that from the six nodes of group 0 does not. It
+/// starts there once statistics are gathered or GRAPH_START names b, and
+/// not if GRAPH_START names a.
 #[test]
 fn the_end_chosen_makes_fewer_states() {
     let db = Database::new();
@@ -211,12 +213,12 @@ fn the_end_chosen_makes_fewer_states() {
     assert_eq!(outcome(&s, &to_eight("OPTIONS (MAX_SEARCH_STATES 20, GRAPH_START(a))")), "54061");
 }
 
-/// Verifies: [EXTENSION] [GS §15, §17] RULES.md D152: a search's estimate
+/// Verifies: [EXTENSION] [GS §15, §17] RULES.md D152. A search's estimate
 /// of a step follows the edges its labels match, as the graph's label
-/// transitions count them: of 40 KNOWS edges among 80 people beside 800
-/// LIKES edges, ANY SHORTEST over KNOWS from every person is BFS from
-/// each, of the rows MS-BFS gives, and over LIKES, any edge or either
-/// label, MS-BFS.
+/// transitions count them. There are 40 KNOWS edges among 80 people
+/// beside 800 LIKES edges. ANY SHORTEST over KNOWS from every person is
+/// BFS from each, and gives the rows MS-BFS gives. Over LIKES, any edge or
+/// either label, it is MS-BFS.
 #[test]
 fn a_step_is_estimated_by_its_label_transitions() {
     let db = Database::new();
@@ -255,11 +257,11 @@ fn a_step_is_estimated_by_its_label_transitions() {
     assert_eq!(rows(&s, &format!("{})", q(":KNOWS"))), rows(&s, &forced));
 }
 
-/// Verifies: [EXTENSION] [GS §15, §17] RULES.md D152: a step's estimate
+/// Verifies: [EXTENSION] [GS §15, §17] RULES.md D152. A step's estimate
 /// counts the label transitions of its edge's labels between the labels of
-/// the node patterns beside it: of LINK edges, 40 between people and 800
-/// from people to cities, ANY SHORTEST over LINK from person to person is
-/// BFS from each start, and from person to city MS-BFS.
+/// the node patterns beside it. Of the LINK edges, 40 are between people
+/// and 800 from people to cities. ANY SHORTEST over LINK from person to
+/// person is BFS from each start, and from person to city MS-BFS.
 #[test]
 fn a_step_is_estimated_by_its_endpoint_labels() {
     let db = Database::new();

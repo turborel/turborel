@@ -1,12 +1,12 @@
 //! GQL's SET, REMOVE and DELETE (graph standard §12, RULES.md D144) of
-//! every item form: over an open graph's tables and over a graph over
-//! tables, and their refusals.
+//! every item form. They run over an open graph's tables and over a graph
+//! over tables. The tests cover their refusals too.
 
 use super::{bank, direct, failed, gql};
 use turborel::db::{Database, Session};
 
-/// A session of schema A with the open graph FREE: an A of X 1 and Y 2
-/// and an edge R to a B, and a C alone.
+/// A session of schema A with the open graph FREE. It holds an A of X 1
+/// and Y 2 with an edge R to a B, and a C alone.
 fn free() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
@@ -21,7 +21,7 @@ fn on(s: &Session, text: &str) -> Vec<String> {
     direct(s, &format!("EXECUTE GQL ON GRAPH FREE '{}'", text.replace('\'', "''")))
 }
 
-/// Verifies: [EXTENSION] graph standard §12: SET of all an open graph's
+/// Verifies: [EXTENSION] graph standard §12. SET of all an open graph's
 /// element's properties replaces its map, REMOVE of a property takes it
 /// out, and REMOVE of a label takes it away.
 #[test]
@@ -33,14 +33,15 @@ fn set_all_and_remove_over_an_open_graph_12() {
     assert_eq!(on(&s, "MATCH (b:D) RETURN b.z AS z, LABELS(b) AS l"), ["NULL,|D|"]);
 }
 
-/// Verifies: [EXTENSION] graph standard §12 R12.1: DELETE of an open
+/// Verifies: [EXTENSION] graph standard §12 R12.1. DELETE of an open
 /// graph's vertex with edges is refused (GRF-0052, SQLCODE -201) and
-/// deletes nothing; DELETE of an edge, of a vertex alone and DETACH DELETE
-/// of a vertex and its edges delete them; DELETE of a variable not in
+/// deletes nothing. DELETE of an edge, of a vertex alone and DETACH DELETE
+/// of a vertex and its edges delete them. DELETE of a variable not in
 /// scope is refused (SQLCODE -103). An empty element pattern of an open
-/// graph is matched. It is a regression test, since `()` lost its closing
-/// parenthesis when given its own variable, and was refused (SQLCODE
-/// -102).
+/// graph is matched.
+///
+/// Regression test (R-TEST-7). `()` lost its closing parenthesis when given
+/// its own variable, and was refused (SQLCODE -102).
 #[test]
 fn delete_over_an_open_graph_12_1() {
     let (_db, s) = free();
@@ -59,11 +60,11 @@ fn delete_over_an_open_graph_12_1() {
     assert_eq!(code, -103, "{msg}");
 }
 
-/// Verifies: [EXTENSION] graph standard §12: over a graph over tables, SET
-/// of all an element's properties makes each one it does not name null,
-/// REMOVE of a property makes it null, SET of a label the element's table
-/// has changes nothing, and SET of a label it lacks or REMOVE of one it
-/// has is refused (SQLCODE -103), its labels being its table's; SET of an
+/// Verifies: [EXTENSION] graph standard §12. Over a graph over tables, SET
+/// of all an element's properties makes each one it does not name null.
+/// REMOVE of a property makes it null. SET of a label the element's table
+/// has changes nothing. SET of a label it lacks, or REMOVE of one it has,
+/// is refused (SQLCODE -103), as its labels are its table's. SET of an
 /// unmatched optional binding writes nothing.
 #[test]
 fn set_and_remove_over_tables_12() {

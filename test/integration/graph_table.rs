@@ -1,9 +1,9 @@
-//! GRAPH_TABLE over property graphs [GS §8] (RULES.md D142):
-//! the conformance tests T1 to T12 of the standard (§23.2) on its bank
-//! fixture (§23.1), with the rows each gives, and the modules below of
-//! what else a GRAPH_TABLE does: its functions and predicates, rows
-//! clauses, limits, lateral and time-travel reads, adjacency indexes and
-//! the plans EXPLAIN shows.
+//! GRAPH_TABLE over property graphs [GS §8] (RULES.md D142). This file
+//! holds the bank fixture of the standard (§23.1). The modules below hold
+//! the conformance tests T1 to T12 (§23.2), each with the rows it gives,
+//! and what else a GRAPH_TABLE does. That is its functions and
+//! predicates, rows clauses, limits, lateral and time-travel reads,
+//! adjacency and graph indexes, and the plans EXPLAIN shows.
 
 use turborel::db::{Database, Session};
 
@@ -22,10 +22,10 @@ mod search_choice;
 mod statistics;
 mod subpaths;
 
-/// The bank of the standard's fixture (§23.1): accounts a1 to a6, the
-/// country Zembla c1 and the city Ankh-Morpork c2, which is a country too,
-/// phones p1 and p2, transfers t1 to t8, where each account is and which
-/// phones they share. Amounts are in millions.
+/// The bank of the standard's fixture (§23.1). It holds accounts a1 to a6,
+/// the country Zembla c1 and the city Ankh-Morpork c2, which is a country
+/// too, phones p1 and p2, transfers t1 to t8, where each account is and
+/// which phones they share. Amounts are in millions.
 const FIXTURE: &[&str] = &[
     "CREATE TABLE ACCOUNT (ID VARCHAR(4) PRIMARY KEY, OWNER VARCHAR(20), IS_BLOCKED VARCHAR(3))",
     "CREATE TABLE COUNTRY (ID VARCHAR(4) PRIMARY KEY, NAME VARCHAR(20))",

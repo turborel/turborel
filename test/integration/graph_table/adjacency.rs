@@ -1,7 +1,7 @@
-//! Adjacency indexes of a graph's edge tables [GS §13.2]: CREATE
-//! ADJACENCY INDEX ON GRAPH, the indexes an ENFORCED graph is given, and
-//! a GRAPH_TABLE followed through them as it is without, after changes,
-//! reopened and after a crash.
+//! Adjacency indexes of a graph's edge tables [GS §13.2]. The tests cover
+//! CREATE ADJACENCY INDEX ON GRAPH and the indexes an ENFORCED graph is
+//! given. A GRAPH_TABLE followed through them gives the rows it gives
+//! without them, after changes, reopened and after a crash.
 
 use std::path::Path;
 
@@ -29,8 +29,8 @@ fn adjacency_indexes(s: &Session) -> Vec<String> {
     rows(s, "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE METHOD_NAME = 'adjacency'")
 }
 
-/// The fixture in `db`, its graph made of BANK as `edit` changes it,
-/// committed; a session of A.
+/// The fixture in `db`, its graph made of BANK as `edit` changes it, and
+/// committed. It returns a session of A.
 fn fixture(db: &Database, edit: impl Fn(&str) -> String) -> Session {
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let s = db.session("A");
@@ -43,8 +43,8 @@ fn fixture(db: &Database, edit: impl Fn(&str) -> String) -> Session {
 }
 
 /// Verifies: [EXTENSION] [GS §13.2] an ENFORCED graph's edge tables are
-/// each given an adjacency index of their ends as it is created; a
-/// TRUSTED graph's are not, and its matches are the same without them.
+/// each given an adjacency index of their ends as it commits. A TRUSTED
+/// graph's are not, and its matches are the same without them.
 #[test]
 fn enforced_graphs_are_indexed_13_2() {
     let db = Database::new();
@@ -64,8 +64,8 @@ fn enforced_graphs_are_indexed_13_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §13.2] CREATE ADJACENCY INDEX names an edge
-/// table by its alias, keeps one way or both and the columns INCLUDE
-/// names; a table not an edge table of the graph is refused, GRF-0012.
+/// table by its alias, and keeps one way or both and the columns INCLUDE
+/// names. A table not an edge table of the graph is refused (GRF-0012).
 #[test]
 fn adjacency_index_statement_13_2() {
     let db = Database::new();
@@ -98,7 +98,9 @@ fn indexed_matches_follow_changes_13_2() {
     assert_eq!(one(&s), ["a3"]);
 }
 
-/// The database in `dir`, opened of `files`.
+/// The database in `dir`, opened on the files as a process sees them after
+/// a crash, where an earlier opener's lock stands against no one
+/// (`after_crash`).
 fn opened(dir: &Path, crashed: bool) -> Database {
     let db = Database::new();
     let files = if crashed { after_crash() } else { os() };
@@ -106,9 +108,9 @@ fn opened(dir: &Path, crashed: bool) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: a graph's adjacency indexes opened
-/// again, and after a crash, give the matches they gave, committed
-/// changes found and an uncommitted one not.
+/// Verifies: [EXTENSION] RULES.md D25. A graph's adjacency indexes, opened
+/// again and after a crash, give the matches they gave. Committed changes
+/// are found and an uncommitted one is not.
 #[test]
 fn indexed_graphs_are_reopened_and_recovered() {
     let scratch = Scratch::new("graph-table-adjacency");

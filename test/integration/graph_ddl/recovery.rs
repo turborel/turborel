@@ -1,7 +1,7 @@
-//! Property graphs kept with the definitions (§4.1 R4.7, §20): their
-//! CREATE and ALTER made again from the log, their DROP too, and the
-//! descriptors taken whole in a checkpoint's snapshot, valid or INVALID,
-//! with the privileges granted on them.
+//! Property graphs kept with the definitions (§4.1 R4.7, §20). Their
+//! CREATE, ALTER and DROP are made again from the log. A checkpoint's
+//! snapshot takes the descriptors whole, valid or INVALID, with the
+//! privileges granted on them.
 
 use turborel::db::Database;
 
@@ -10,7 +10,8 @@ use crate::common::Scratch;
 use super::{BANK, BANK_SCHEMA, rows};
 
 /// What the Information Schema shows of every graph to its owner and to
-/// B: their names, validity and definitions, labels, and B's privileges.
+/// B. That is their names, validity and definitions, labels, and B's
+/// privileges.
 fn shown(db: &Database) -> Vec<Vec<String>> {
     let a = db.session("A");
     vec![
@@ -20,10 +21,11 @@ fn shown(db: &Database) -> Vec<Vec<String>> {
     ]
 }
 
-/// Verifies: [EXTENSION] §4.1 R4.7, §20: graphs, altered, INVALID or
-/// valid, and their grants, are as they were after reopening without a
-/// checkpoint, made again from the log, and after a checkpoint, from its
-/// snapshot; a graph dropped stays dropped.
+/// Verifies: [EXTENSION] §4.1 R4.7, §20. Graphs, altered, INVALID or
+/// valid, and their grants, are as they were after reopening. Without a
+/// checkpoint they are made again from the log, and after one from its
+/// snapshot. A graph dropped stays dropped. A broken graph compiles once
+/// it holds again.
 #[test]
 fn graphs_are_kept_across_reopening_4_1() {
     let scratch = Scratch::new("graph-ddl-reopen");
