@@ -23866,9 +23866,8 @@ said only of a run given whole of which another conjunct was judged
 exactly, as the rows gathered of several runs have places of their own.
 
 A group or a zone passed over by its bounds says nothing of any row
-given. A batch of the
-rows kept of several runs holds only the conjuncts each of those runs
-judged exactly (`batches/pending.rs`). A batch of the tree's rows, which
+given. A batch of the rows kept of several runs holds only the
+conjuncts each of those runs judged exactly (`batches/pending.rs`). A batch of the tree's rows, which
 the scan judges nothing of, comes with nothing said, and so do the rows
 of a table of the row store.
 
@@ -23913,16 +23912,16 @@ method a scan by batch is read through, which also takes the columns
 asked late and measured, and `Split::morsel_vetted`. Their defaults say
 nothing. The filter is the one directly over the scan, with at most the
 counting of an analyzed plan and the judging of runtime filters
-between. The rows kept go beside the batch as a filter's kept
-rows do. The set of conjuncts is said to a value only that scan's
-stream and that filter hold (`exec/batch/vetted.rs`). It is heard only
-while the filter has judged exactly as many batches as the scan has
+between. The rows kept go beside the batch as a filter's kept rows do.
+The set of conjuncts is said to a value only that scan's stream and
+that filter hold (`exec/batch/vetted.rs`). It is heard only while the
+filter has judged exactly as many batches as the scan has
 given, so the batch in hand is the scan's last. Were a batch ever held
 back, repeated or made of two, the counts part, and from then on nothing
 is heard and every conjunct is judged. A filter over a projection, a
-join or another filter hears nothing. A filter
-whose subqueries are made constants judges by a filter made of that
-other condition, which hears nothing, of the rows the scan kept.
+join or another filter hears nothing. A filter whose subqueries are made
+constants judges by a filter made of that other condition, which hears
+nothing, of the rows the scan kept.
 
 A told conjunct past the sixty-fourth of a condition has no place in
 the set and is judged by the filter, as the set is one word.
