@@ -136,7 +136,7 @@ fn zones_bytes<'z>(zones: impl Iterator<Item = &'z Zone>) -> usize {
         let parts = z
             .parts
             .iter()
-            .fold(0_usize, |sum, p: &Part| sum.saturating_add(size_of::<Part>()).saturating_add(bounds_bytes(p.bounds.as_ref())));
+            .fold(0_usize, |held, p: &Part| held.saturating_add(size_of::<Part>()).saturating_add(bounds_bytes(p.bounds.as_ref())));
         sum.saturating_add(size_of::<Zone>()).saturating_add(bounds_bytes(z.bounds.as_ref())).saturating_add(parts)
     })
 }

@@ -165,7 +165,7 @@ fn read_node(
         list.clear();
         let mut before = 0_u32;
         for _ in 0..len {
-            before = stepped(before, r.varint()?).filter(|id| *id < n).ok_or_else(|| corrupt("a neighbour names no node"))?;
+            before = stepped(before, r.varint()?).filter(|next| *next < n).ok_or_else(|| corrupt("a neighbour names no node"))?;
             list.push(before);
         }
         graph.set_links_kept(id, l, list, kept);

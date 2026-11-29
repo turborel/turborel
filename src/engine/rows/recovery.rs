@@ -78,15 +78,14 @@ impl RowTable {
         self.mark_shadow(id);
         // A frozen row with no entry was there already. Given one now, it
         // counts toward its group's rewrite (`frozen/rewrite.rs`).
-        let was = match &old {
-            Some(o) => Version::parse(o).is_ok_and(|v| !v.deleted),
-            None => {
-                let frozen = self.frozen_row(id, Some(&[]))?.is_some();
-                if frozen {
-                    self.frozen.shadow();
-                }
-                frozen
+        let was = if let Some(o) = &old {
+            Version::parse(o).is_ok_and(|v| !v.deleted)
+        } else {
+            let frozen = self.frozen_row(id, Some(&[]))?.is_some();
+            if frozen {
+                self.frozen.shadow();
             }
+            frozen
         };
         if !was {
             self.counted.live.fetch_add(1, Ordering::AcqRel);
