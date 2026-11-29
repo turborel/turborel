@@ -31,7 +31,7 @@ use crate::params::{Gift, Given, Load, conformed_row};
 use crate::storage::Row;
 use crate::storage::lanes::{Lane, Lanes, Records, parse, set_null};
 use crate::sync::lock;
-use crate::value::{DataType, SqlType, Value, assign};
+use crate::value::{DataType, Value, assign};
 
 #[cfg(test)]
 thread_local! {
