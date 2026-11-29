@@ -52,9 +52,9 @@ fn specifiers(pattern: &str, escape: Option<char>) -> Result<Vec<Spec>> {
     let mut chars = pattern.chars();
     while let Some(c) = chars.next() {
         let spec = if Some(c) == escape {
-            match chars.next() {
-                Some(next) if Some(next) == escape || next == '_' || next == '%' => Spec::Character(next),
-                Some(_) | None => {
+            match chars.next().filter(|&next| Some(next) == escape || next == '_' || next == '%') {
+                Some(next) => Spec::Character(next),
+                None => {
                     return fail_with(
                         Code::Data,
                         SqlState::INVALID_ESCAPE_SEQUENCE,

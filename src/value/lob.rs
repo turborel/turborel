@@ -398,14 +398,15 @@ impl Lob {
     pub fn concat(&self, other: &Lob) -> Lob {
         let mut parts: Vec<Part> = self.parts.to_vec();
         for p in other.parts.iter() {
-            match (parts.last_mut(), p) {
-                (Some(Part::Inline(a, ac)), Part::Inline(b, bc)) if a.len().saturating_add(b.len()) <= INLINE_OCTETS => {
-                    let mut joined = a.to_vec();
-                    joined.extend_from_slice(b);
-                    *a = Arc::from(joined);
-                    *ac = ac.saturating_add(*bc);
-                }
-                (Some(Part::Inline(..) | Part::Slice(_) | Part::Locator(_) | Part::Reference(_)) | None, _) => parts.push(p.clone()),
+            if let (Some(Part::Inline(a, ac)), Part::Inline(b, bc)) = (parts.last_mut(), p)
+                && a.len().saturating_add(b.len()) <= INLINE_OCTETS
+            {
+                let mut joined = a.to_vec();
+                joined.extend_from_slice(b);
+                *a = Arc::from(joined);
+                *ac = ac.saturating_add(*bc);
+            } else {
+                parts.push(p.clone());
             }
         }
         Lob::of_parts(self.kind, parts)
