@@ -131,7 +131,7 @@ impl JsonProbe<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.1] Whether `t` is a datetime type WITH TIME ZONE.
-fn zoned_type(t: &DataType) -> bool {
+pub(super) fn zoned_type(t: &DataType) -> bool {
     matches!(t, DataType::Time { zoned: true, .. } | DataType::Timestamp { zoned: true, .. })
 }
 

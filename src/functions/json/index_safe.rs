@@ -17,6 +17,7 @@
 //! time zone, so neither is admitted. Nor is a large object, which a call
 //! reads whole only up to a chunk.
 
+use super::probe::zoned_type as zoned;
 use super::{JsonCall, JsonOperation, ValueSlot};
 use crate::index::expression::KeyArgument;
 use crate::json::{ExistsBehavior, IMPLICIT_RETURNING, QueryBehavior};
@@ -61,11 +62,6 @@ fn plain(t: &DataType) -> bool {
 fn scalar(t: &DataType) -> bool {
     let other = matches!(t, DataType::Boolean | DataType::Date | DataType::Json) || t.is_numeric();
     plain(t) || other || (t.is_datetime() && !zoned(t))
-}
-
-/// Whether `t` is a datetime type with a time zone.
-fn zoned(t: &DataType) -> bool {
-    matches!(t, DataType::Time { zoned: true, .. } | DataType::Timestamp { zoned: true, .. })
 }
 
 /// Whether the DEFAULT `d` is cast to `returning` without an error of any

@@ -119,8 +119,13 @@ pub struct JsonArrayAggregate {
 impl JsonArrayAggregate {
     /// The name of the function it is.
     fn function(&self) -> &'static str {
-        if self.by_query { super::construct::JSON_ARRAY } else { JSON_ARRAYAGG }
+        array_function(self.by_query)
     }
+}
+
+/// The name of JSON_ARRAY by query if `by_query`, else of JSON_ARRAYAGG.
+fn array_function(by_query: bool) -> &'static str {
+    if by_query { super::construct::JSON_ARRAY } else { JSON_ARRAYAGG }
 }
 
 impl AggregateFunction for JsonArrayAggregate {
@@ -246,6 +251,6 @@ impl Accumulator for Elements {
 impl Elements {
     /// The name of the function whose state it is.
     fn function_name(&self) -> &'static str {
-        if self.by_query { super::construct::JSON_ARRAY } else { JSON_ARRAYAGG }
+        array_function(self.by_query)
     }
 }
