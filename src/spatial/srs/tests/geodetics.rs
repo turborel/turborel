@@ -49,7 +49,8 @@ fn point_distance_reads_the_axes_and_the_unit() {
 /// Verifies: [ISO/IEC 13249-3:2016 §8.1.2 Description 2a ii, §8.1.4
 /// Description 2a ii] the area of a ring has no sign and its perimeter is
 /// the geodesics'. The octant measures as the Planimeter does, either way
-/// round.
+/// round. Its pole reads past 90 degrees through the rounded factor of a
+/// degree and is still the pole.
 #[test]
 fn ring_area_has_no_sign() {
     let g = geodetic(DEGREES);

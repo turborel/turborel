@@ -18,6 +18,10 @@ use super::transform::{Axes, axes};
 
 /// A latitude beyond this many degrees is not on the ellipsoid.
 const RIGHT_ANGLE: f64 = 90.0;
+/// \[DESIGN\] Degrees past a pole a latitude may read and still be the
+/// pole. An angular unit's factor is rounded, so 90 stored degrees can
+/// read a few units in the last place past 90.
+const POLE_SLACK: f64 = 1.0e-9;
 
 /// A geographic system prepared for its geodetic measures.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,17 +49,18 @@ impl Geodetic {
     ///
     /// # Errors
     ///
-    /// A fault if it is not finite or its latitude is beyond a pole.
+    /// A fault if it is not finite or its latitude is beyond a pole. One
+    /// within `POLE_SLACK` of a pole is the pole.
     pub fn lon_lat(&self, p: [f64; 2]) -> Outcome<[f64; 2]> {
         let [x, y] = p;
         let (east, north) = if self.axes.swap { (y, x) } else { (x, y) };
         let [east_sign, north_sign, _] = self.axes.signs;
         let lon = (east * east_sign * self.angular).to_degrees();
         let lat = (north * north_sign * self.angular).to_degrees();
-        if !(lon.is_finite() && lat.is_finite() && lat.abs() <= RIGHT_ANGLE) {
+        if !(lon.is_finite() && lat.is_finite() && lat.abs() <= RIGHT_ANGLE + POLE_SLACK) {
             return Err(Fault::argument(format!("[DESIGN] ({x}, {y}) is no longitude and latitude of its geographic system")));
         }
-        Ok([lon, lat])
+        Ok([lon, lat.clamp(-RIGHT_ANGLE, RIGHT_ANGLE)])
     }
 
     /// The stored point of longitude `lon` and latitude `lat`, degrees.
