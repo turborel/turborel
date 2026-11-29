@@ -1,5 +1,5 @@
-//! The join-order workload over an IMDB-shaped schema (RULES.md D308):
-//! each of its 100 queries over a small generated database gives the same
+//! The join-order workload over an IMDB-shaped schema (RULES.md D308).
+//! Each of its 100 queries over a small generated database gives the same
 //! rows with its joins enumerated as ordered greedily [X3.135-1986 §5.20
 //! GR2b, §5.22].
 //! The database and the queries are the joins benchmark's.
@@ -22,7 +22,7 @@ fn planned(s: &Session, word: &str, sql: &str) -> Vec<String> {
     sorted(s, sql)
 }
 
-/// Verifies: [DESIGN] RULES.md D300-D304, D308: all 100 queries give the
+/// Verifies: [DESIGN] RULES.md D300-D304, D308. All 100 queries give the
 /// greedy order's rows planned adaptively, and the data, skewed and
 /// correlated, gives a fifth of them rows to find even at this size.
 #[test]
@@ -48,7 +48,7 @@ fn reduced(s: &Session, word: &str, sql: &str) -> Vec<String> {
     sorted(s, sql)
 }
 
-/// Verifies: [DESIGN] RULES.md D542: every query of MIN alone gives the
+/// Verifies: [DESIGN] RULES.md D542. Every query of MIN alone gives the
 /// same rows with the joins of relations nothing above reads made semi
 /// joins as with every join made, planned adaptively and greedily; and
 /// most queries' plans show such semi joins.
@@ -73,7 +73,7 @@ fn every_query_agrees_reduced_to_semi_joins() {
     assert!(reduced_some >= 50, "{reduced_some} of 100 queries reduced");
 }
 
-/// Verifies: [DESIGN] RULES.md D542: the reduction leaves COUNT, SUM, a
+/// Verifies: [DESIGN] RULES.md D542. The reduction leaves COUNT, SUM, a
 /// set function of DISTINCT and a join whose relations a selected column
 /// reads, and makes semi joins of the joins of relations a MIN does not
 /// read.

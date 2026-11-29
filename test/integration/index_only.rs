@@ -1,11 +1,11 @@
-//! Index-only scans (RULES.md D34): a scan of an index whose key holds
-//! every column a query reads, each restored from it, gives a row of its
-//! zone's from the entry once maintenance settles the zone visible to
-//! every reader, and reads it otherwise: under writes, open snapshots,
-//! deletes, recovery and index entries collection could not take back.
-//! The index method of these tests says a false key for one row: a row
-//! read refuses it, a row made of its entry shows it, so each query shows
-//! which way its rows were made.
+//! Index-only scans (RULES.md D34). Take a scan of an index whose key holds
+//! every column a query reads, each restored from it. It gives a row of its
+//! zone from the entry once maintenance settles the zone visible to every
+//! reader, and reads the row otherwise. The tests run it under writes, open
+//! snapshots, deletes, recovery, and index entries collection could not
+//! take back. The index method of these tests says a false key for one
+//! row. A row read refuses it and a row made of its entry shows it, so each
+//! query shows which way its rows were made.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,11 +21,11 @@ use turborel::value::{CompOp, DataType, Value};
 
 use crate::common::{Scratch, number, os, rows, sorted};
 
-/// Rows of table T: three zones of row ids, the last in part.
+/// The rows of table T, three zones of row ids, the last in part.
 const ROWS: i32 = 2_100;
 
-/// What the tests tell their index method: to fail each removal, and to
-/// say row K = 1, V = 1's key is K = 1, V = 1001.
+/// What the tests tell their index method. It may fail each removal, and
+/// may say row K = 1, V = 1's key is K = 1, V = 1001.
 #[derive(Default)]
 struct Flags {
     fail: AtomicBool,
@@ -97,7 +97,7 @@ impl Index for ProbingIndex {
 }
 
 /// A database of JOBS.POLICY MANUAL, the method `Probing` told by
-/// `flags` registered; a level of an index's descent priced as a row
+/// `flags` registered. A level of an index's descent is priced as a row
 /// scanned, so its index is asked of a table whose settled zones are
 /// scanned for less than its descents cost by default.
 fn database(flags: &Arc<Flags>) -> Database {
@@ -108,9 +108,10 @@ fn database(flags: &Arc<Flags>) -> Database {
     db
 }
 
-/// Schema X of `db`: table T (K, V, W VARCHAR, X DOUBLE PRECISION), and
-/// S, of the same rows, of no index; K 0 to `ROWS` - 1, V K, W 'w' and K,
-/// X K / 10; T's index T_KV on (K, V) of `Probing`.
+/// Makes schema X of `db`. Table T (K, V, W VARCHAR, X DOUBLE PRECISION)
+/// and S hold the same rows, S of no index. K runs 0 to `ROWS` - 1, V is K,
+/// W is 'w' and K, and X is K / 10. T's index T_KV on (K, V) is of
+/// `Probing`.
 fn filled(db: &Database) -> Session {
     let columns = "K INTEGER NOT NULL, V INTEGER NOT NULL, W VARCHAR(8), X DOUBLE PRECISION";
     db.schema(&format!("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T ({columns}) CREATE TABLE S ({columns})")).unwrap();
@@ -135,8 +136,8 @@ fn settle(db: &Database) {
 }
 
 /// The rows of K = 1 that `s` reads of T, its index told by `flags` to
-/// lie meanwhile: "1,1001", made of the entry, or none, the row read and
-/// the entry refused.
+/// lie meanwhile. They are "1,1001" when made of the entry, or none when
+/// the row is read and the entry refused.
 fn row_one(s: &Session, flags: &Flags) -> Vec<String> {
     flags.lie.store(true, Ordering::SeqCst);
     let found = rows(s, "SELECT K, V FROM T WHERE K = 1").unwrap();
@@ -153,12 +154,12 @@ fn same_as_read(s: &Session, sql: &str) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.6 GR1]; [DESIGN] RULES.md
-/// D34: a scan of an index holding every column read is an index-only
-/// scan: a row of a zone settled visible is made of its entry, of one not
-/// yet settled read; ranges, prefixes and an order read backward answer
-/// as a scan of the table does. A column of a varying string or of an
-/// approximate number is not restored from a key, so a query reading one
-/// reads every row.
+/// D34. A scan of an index holding every column read is an index-only
+/// scan. A row of a zone settled visible is made of its entry, and one of
+/// a zone not yet settled is read. Ranges, prefixes and an order read
+/// backward answer as a scan of the table does. A column of a varying
+/// string or of an approximate number is not restored from a key, so a
+/// query reading one reads every row.
 #[test]
 fn rows_of_zones_settled_are_made_of_their_entries() {
     let flags = Arc::new(Flags::default());
@@ -187,11 +188,12 @@ fn rows_of_zones_settled_are_made_of_their_entries() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28]; [DESIGN] RULES.md
-/// D29, D34: a zone written is read from before its write is made, by
+/// D29, D34. A zone written is read from before its write is made, by
 /// every reader, until maintenance settles it again once no reader may
-/// see an older version of its rows: a transaction sees its own update
-/// and delete uncommitted, others the rows before them, a snapshot open
-/// across the commit the rows before them still, after maintenance too.
+/// see an older version of its rows. A transaction sees its own update and
+/// delete uncommitted, and others see the rows before them. A snapshot
+/// open across the commit still sees the rows before them, after
+/// maintenance too.
 #[test]
 fn rows_written_are_read_until_settled_again() {
     let flags = Arc::new(Flags::default());
@@ -224,8 +226,8 @@ fn rows_written_are_read_until_settled_again() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28]; [DESIGN] RULES.md
-/// D34: a zone of a row inserted while a reader of an older snapshot is
-/// open is left to settle once none is: no version of it is collected to
+/// D34. A zone of a row inserted while a reader of an older snapshot is
+/// open is left to settle once none is. No version of it is collected to
 /// look at it again.
 #[test]
 fn a_zone_inserted_into_settles_once_no_older_reader_is_open() {
@@ -247,13 +249,15 @@ fn a_zone_inserted_into_settles_once_no_older_reader_is_open() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28]; [DESIGN] RULES.md
-/// D34: the index entries of a version collected that its indexes fail
-/// to take back, of two indexes here, are owed: the row's zone is read
+/// D34. The index entries of a version collected that its indexes fail
+/// to take back, of two indexes here, are owed. The row's zone is read
 /// from, so a stale entry is refused, until a later collection takes the
-/// last back, and the zone settles visible again. Regression tests
-/// (R-TEST-7): collection left such an entry for readers to check, and an
-/// index-only scan gave its key for the row's; each entry taken back,
-/// not each version, was counted, so the zone never settled again.
+/// last back and the zone settles visible again.
+///
+/// Regression tests (R-TEST-7). Collection left such an entry for readers
+/// to check, and an index-only scan gave its key for the row's. Each entry
+/// taken back, not each version, was counted, so the zone never settled
+/// again.
 #[test]
 fn entries_not_taken_back_keep_their_zone_read() {
     let flags = Arc::new(Flags::default());
@@ -283,10 +287,10 @@ fn open(dir: &Path, flags: &Arc<Flags>) -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28]; [DESIGN] RULES.md
-/// D25, D34, D1163: a database opened reads every zone's rows until
+/// D25, D34, D1163. A database opened reads every zone's rows until
 /// maintenance settles them, whether it stopped without closing or closed
 /// owing index entries, which opening it again recovers, a zone written
-/// after it was settled among them; closed with its zones settled, it
+/// after it was settled among them. Closed with its zones settled, it
 /// opens with them settled, its rows read from the index alone.
 #[test]
 fn zones_are_read_after_opening_until_settled() {
@@ -323,8 +327,8 @@ fn zones_are_read_after_opening_until_settled() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28]; [DESIGN] RULES.md
-/// D29, D34: a writer, maintenance and a reader at once: each snapshot's
-/// index-only scan gives the rows a scan of the table gives it.
+/// D29, D34. A writer, maintenance and a reader run at once. Each
+/// snapshot's index-only scan gives the rows a scan of the table gives it.
 #[test]
 fn concurrent_writes_and_maintenance_keep_index_only_scans_right() {
     let flags = Arc::new(Flags::default());

@@ -1,5 +1,5 @@
-//! JSON_TABLE, the `<JSON table>` [ISO/IEC 9075-2:2023 §7.11]: a JSON
-//! text's items as rows, its columns of each, nested to any depth and
+//! JSON_TABLE, the `<JSON table>` [ISO/IEC 9075-2:2023 §7.11]. It gives a
+//! JSON text's items as rows, its columns of each, nested to any depth and
 //! joined by its plan, laterally over the FROM items before it, with
 //! PASSING, ON EMPTY and ON ERROR, in statements.
 
@@ -9,7 +9,7 @@ use turborel::value::Value;
 
 use crate::common::{failed, rows};
 
-/// Schema J: table D of an INTEGER ID and a VARCHAR(200) DOC, holding
+/// Schema J. Table D of an INTEGER ID and a VARCHAR(200) DOC holds
 /// (1, an order of two items), (2, an order of none), (3, null) and
 /// (4, text that is no JSON text).
 fn docs() -> Database {
@@ -50,8 +50,8 @@ fn table(doc: &str, path: &str, rest: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1e, SR1f, SR2, GR1e ii 1 to 3;
-/// Feature T821] A row of each item of the row pattern, in order: an
-/// ordinality column its ordinal from 1, an exact numeric of scale 0
+/// Feature T821] A row of each item of the row pattern, in order. An
+/// ordinality column holds its ordinal from 1, an exact numeric of scale 0
 /// (IV158, INTEGER); a regular column its path's item cast to its type;
 /// a formatted column FORMAT JSON its path's sequence serialized; a column
 /// of no path takes `$.` and its name as a JSON string, a regular
@@ -90,8 +90,8 @@ fn nulls_and_empty_sequences_7_11() {
     assert_eq!(query(&s, &q), ["1,NULL", "2,NULL", "3,NULL"]);
 }
 
-/// The nested document of NOTE 251's shape: a root of two NESTED
-/// COLUMNS siblings, `xs` and `ys`, the clauses `plan` after them.
+/// The nested document of NOTE 251's shape, a root of two NESTED COLUMNS
+/// siblings, `xs` and `ys`, with the clauses `plan` after them.
 fn siblings(xs: &str, ys: &str, plan: &str) -> String {
     let doc = format!(r#"{{"id":1,"xs":{xs},"ys":{ys}}}"#);
     let columns = "COLUMNS (ID INTEGER PATH 'lax $.id', \
@@ -102,8 +102,8 @@ fn siblings(xs: &str, ys: &str, plan: &str) -> String {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1i, SR1k iii 2 to 6; NOTE 243,
 /// NOTE 244, NOTE 251; Features T827, T838] The implicit plan is the
-/// parent OUTER the UNION of its children, PLAN (PR OUTER (PX UNION PY)):
-/// each child's rows, the other's columns null, then the parent's row
+/// parent OUTER the UNION of its children, PLAN (PR OUTER (PX UNION PY)).
+/// It gives each child's rows, the other's columns null, then the parent's row
 /// null extended of none. PLAN DEFAULT (CROSS) takes the product of the
 /// siblings, PLAN DEFAULT (INNER) drops a parent of no child rows, both
 /// choices in either order.
@@ -122,7 +122,7 @@ fn default_plans_7_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1j, SR1k; Feature T824] A
-/// specific plan joins as it says: OUTER and INNER, UNION and CROSS,
+/// specific plan joins as it says, by OUTER and INNER, UNION and CROSS,
 /// parenthesized, each path name once.
 #[test]
 fn specific_plans_7_11() {
@@ -186,8 +186,8 @@ fn plans_refused_7_11() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1e ii, SR1f ii, iv, vii, SR1e
 /// vi; §9.46 SR4; §10.14 SR1; §9.16 SR1u] The Syntax Rules of the
-/// columns and operands, SQLCODE -103: a regular column of a type JSON_VALUE
-/// does not return; a formatted column without FORMAT JSON, of no string
+/// columns and operands, SQLCODE -103, refuse a regular column of a type
+/// JSON_VALUE does not return; a formatted column without FORMAT JSON, of no string
 /// type, or of a quotes behavior WITH a wrapper; a column path that names
 /// a variable; a row pattern's variable no argument has; a context item
 /// of no string type; a JSON table in a constraint. DEFAULT of a
@@ -211,9 +211,10 @@ fn syntax_rules_7_11() {
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1b, GR1e i; §9.47; Feature
 /// T825] An exception condition of the context item's text or of a row
 /// pattern makes its primitive an empty table, EMPTY ON ERROR implicit;
-/// ERROR ON ERROR raises it: 22032 of no JSON text, 2203A of a member
+/// ERROR ON ERROR raises it, 22032 of no JSON text and 2203A of a member
 /// strict mode does not find. A nested row pattern's leaves its parent's
-/// row null extended.
+/// row null extended. An item of no JSON text gives the nested pattern
+/// the null value, or 22032 ERROR ON ERROR.
 #[test]
 fn table_error_behavior_7_11() {
     let db = docs();
@@ -232,8 +233,8 @@ fn table_error_behavior_7_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1e iii, iv, GR1e ii 2; §9.48
-/// GR4, GR5; Features T825, T826] Each behavior of a regular column: NULL
-/// ON EMPTY and NULL ON ERROR implicit, ERROR ON ERROR implicit of a table
+/// GR4, GR5; Features T825, T826] Each behavior of a regular column. NULL
+/// ON EMPTY and NULL ON ERROR are implicit, and ERROR ON ERROR implicit of a table
 /// ERROR ON ERROR; ERROR raises 22035 of no item, 22034 of two, 2203F of
 /// an array, 2203G of a type not cast, 22018 of a cast that fails; DEFAULT
 /// gives its value cast to the column's type, of any value expression.
@@ -258,8 +259,8 @@ fn regular_column_behaviors_7_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 SR1f v to xi, GR1e ii 3; §9.49]
-/// A formatted column FORMAT JSON serializes its sequence: WITHOUT ARRAY
-/// implicit, so two items are null, or 22034 ERROR ON ERROR; WITH
+/// A formatted column FORMAT JSON serializes its sequence. WITHOUT ARRAY
+/// is implicit, so two items are null, or 22034 ERROR ON ERROR; WITH
 /// [UNCONDITIONAL] WRAPPER and WITH CONDITIONAL WRAPPER wrap them; OMIT
 /// QUOTES gives a string bare; EMPTY ARRAY and EMPTY OBJECT ON EMPTY;
 /// 22001 of a text longer than its type.
@@ -299,7 +300,7 @@ fn passing_7_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR5, SR20a; §7.10 GR1d; §7.11
-/// SR1m] A JSON table is lateral: its context item and DEFAULTs read the
+/// SR1m] A JSON table is lateral. Its context item and DEFAULTs read the
 /// FROM items before it, of each of their rows; a LEFT join keeps a row
 /// of none of its rows, null extended; the null and the bad document give
 /// none; a `?` is its context item, CHARACTER VARYING.
@@ -321,7 +322,7 @@ fn lateral_7_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.11 GR1e ii 2; §9.48 GR4c, GR5d]
-/// [DESIGN] A DEFAULT is evaluated only of a row whose column takes it: a
+/// [DESIGN] A DEFAULT is evaluated only of a row whose column takes it. A
 /// DEFAULT that would divide by zero raises 22012 only of a row its
 /// column's path finds nothing in, or the cast of what it finds fails.
 #[test]

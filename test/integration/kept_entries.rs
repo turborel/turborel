@@ -1,9 +1,9 @@
-//! \[DESIGN\] Index entries an update keeps (RULES.md D443): an update
+//! \[DESIGN\] Index entries an update keeps (RULES.md D443). An update
 //! whose new version holds every column an index's key reads as the
-//! version it replaced shares that version's entry, so the index keeps one
+//! version it replaced shares that version's entry. So the index keeps one
 //! entry per run of versions with a key, which every snapshot finds the row
-//! through, and which collection, a rollback, an index built beside the
-//! writers and recovery from a checkpoint all leave exact.
+//! through. Collection, a rollback, an index built beside the writers and
+//! recovery from a checkpoint all leave it exact.
 
 use std::path::Path;
 use std::thread;
@@ -16,7 +16,8 @@ use crate::common::{Scratch, after_crash, count, number, rows, small_pool};
 /// The rows of T.
 const ROWS: usize = 200;
 
-/// Schema APP: T (ID, X, Y), an index on X, `ROWS` rows of X = ID, Y = 0.
+/// Schema APP with T (ID, X, Y), an index on X, and `ROWS` rows of X = ID,
+/// Y = 0.
 fn define(db: &Database) {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (ID INTEGER NOT NULL, X INTEGER, Y INTEGER)").unwrap();
     db.create_index("T_X", "APP.T", &["X"], "btree").unwrap();
@@ -56,7 +57,7 @@ fn by_x(s: &Session, x: i64) -> Vec<String> {
     rows(s, &sql).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D443, D34: updates keeping X leave row 7
+/// Verifies: [DESIGN] RULES.md D443, D34. Updates keeping X leave row 7
 /// found through T_X by a reader at the snapshot before them and by one
 /// after; once both end and the old versions are collected, the row has one
 /// entry, and a change of X then leaves one entry, of the new key, as each
@@ -84,8 +85,8 @@ fn a_kept_key_is_found_from_every_snapshot() {
     assert_eq!(by_x(&s, 1000), vec!["2".to_owned()]);
 }
 
-/// Verifies: [DESIGN] RULES.md D443, D34: a key changed, changed back and
-/// then kept, across three transactions: each snapshot finds the row under
+/// Verifies: [DESIGN] RULES.md D443, D34. A key changed, changed back and
+/// then kept, across three transactions. Each snapshot finds the row under
 /// the key it had then, and under no other; after all end, one entry.
 #[test]
 fn a_key_changed_and_back_is_found_by_each_snapshot() {
@@ -116,10 +117,10 @@ fn a_key_changed_and_back_is_found_by_each_snapshot() {
     assert_eq!(count(&s, "SELECT Y FROM T WHERE X = 8000"), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D443, [X3.135-1986 §8.9 GR1]: an update
+/// Verifies: [DESIGN] RULES.md D443, [X3.135-1986 §8.9 GR1]. An update
 /// keeping X rolled back, and one rolled back to a savepoint after a change
-/// of X, leave the index as it was: each kept key's entry stays, each added
-/// one goes.
+/// of X, leave the index as it was. Each kept key's entry stays, and each
+/// added one goes.
 #[test]
 fn kept_keys_survive_rollbacks() {
     let db = setup();
@@ -136,16 +137,17 @@ fn kept_keys_survive_rollbacks() {
     settle(&db);
     assert_eq!(db.index_entries("T_X").unwrap(), ROWS);
     assert_eq!(by_x(&s, 7), vec!["4".to_owned()]);
-    // Past the column's statistics, a plan may scan instead: the count of
-    // entries above has checked the index.
+    // Past the column's statistics, a plan may scan instead, so the count
+    // of entries above is what checks the index.
     assert_eq!(rows(&s, "SELECT Y FROM T WHERE X = 9000").unwrap().len(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D443, D27: an index built after updates
+/// Verifies: [DESIGN] RULES.md D443, D27. An index built after updates
 /// that kept its columns, while a reader still holds their old versions,
 /// counts each version, and collection takes each back; an index that was
 /// there shares them. A change of the key then leaves one entry in each.
-/// Without the fill's mark, the new index kept one entry too many.
+/// Regression test (R-TEST-7). Without the fill's mark, the new index kept
+/// one entry too many.
 #[test]
 fn an_index_built_over_kept_versions_counts_each() {
     let db = setup();
@@ -164,7 +166,7 @@ fn an_index_built_over_kept_versions_counts_each() {
     assert_eq!((db.index_entries("T_X").unwrap(), db.index_entries("T_X2").unwrap()), (ROWS, ROWS));
 }
 
-/// Verifies: [DESIGN] RULES.md D443, D27: an index built while writers go
+/// Verifies: [DESIGN] RULES.md D443, D27. An index built while writers go
 /// on updating a column it does not read finds, once they end, exactly the
 /// rows a scan does, with one entry a row.
 #[test]
@@ -208,10 +210,10 @@ fn open(dir: &Path) -> (Database, Opened) {
     (db, opened)
 }
 
-/// Verifies: [DESIGN] RULES.md D443, D25: a checkpoint taken while a
+/// Verifies: [DESIGN] RULES.md D443, D25. A checkpoint taken while a
 /// reader holds versions that share their entries logs none of those
 /// entries as stale, so recovery from it takes back none a live version
-/// holds: every row is found through the index after the crash.
+/// holds. Every row is found through the index after the crash.
 #[test]
 fn a_crash_keeps_shared_entries() {
     let scratch = Scratch::new("kept-entries-crash");
@@ -236,7 +238,7 @@ fn a_crash_keeps_shared_entries() {
     drop((db, old, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D447: a UNIQUE constraint added in a
+/// Verifies: [DESIGN] RULES.md D447. A UNIQUE constraint added in a
 /// transaction, while an older snapshot keeps row 7's versions, X changed
 /// away and back, and row 8 changed by the transaction itself, keeps an
 /// entry of each row once the old versions are collected.

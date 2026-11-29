@@ -8,11 +8,12 @@ use turborel::error::Code;
 use crate::common::{exec, sorted};
 
 /// Verifies: [X3.135-1986 §8.7 GR1]; [ISO/IEC 9075:1992 §13.8, §6.12
-/// GR4]; [DESIGN] RULES.md D419: rows of values computed of constants,
+/// GR4]; [DESIGN] RULES.md D419. Rows of values computed of constants,
 /// of a procedure's variables and of its parameters are inserted as
-/// written, cast to their columns' types; a value that raises an error
-/// refuses the statement, no row of it inserted; a row whose value reads
-/// a table is inserted as before.
+/// written, cast to their columns' types. A value or a CALL's argument
+/// that raises an error refuses the statement, and no row of it is
+/// inserted. A row whose value reads a table is inserted too, planned as
+/// a query.
 #[test]
 fn rows_of_values_are_inserted_as_computed() {
     let db = Database::new();

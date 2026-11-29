@@ -1,8 +1,8 @@
 //! \[DESIGN\] A long load within the process's limits (RULES.md D1136 to
-//! D1138): the log let go of by checkpoints that come due as it grows, so
-//! its segments, and their descriptors, do not pile up; and the rows an
-//! execution of a load is given held, never spilled, so a batch larger
-//! than a work area opens no spill file.
+//! D1138). Checkpoints that come due as the log grows let it go, so its
+//! segments, and their descriptors, do not pile up. The rows an execution
+//! of a load is given are held, never spilled, so a batch larger than a
+//! work area opens no spill file.
 
 use std::path::Path;
 use std::thread;
@@ -20,7 +20,7 @@ fn segments(dir: &Path) -> usize {
     std::fs::read_dir(dir.join("log")).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("segment")).count()
 }
 
-/// Whether `db` takes at least `n` checkpoints within a few seconds.
+/// Whether `db` takes at least `n` checkpoints before a bounded wait ends.
 fn checkpointed(db: &Database, n: u64) -> bool {
     (0..500).any(|_| {
         let taken = db.checkpoints_taken() >= n;
@@ -31,7 +31,7 @@ fn checkpointed(db: &Database, n: u64) -> bool {
     })
 }
 
-/// Verifies: [DESIGN] RULES.md D1137: with CHECKPOINT.AFTER_CHANGES far
+/// Verifies: [DESIGN] RULES.md D1137. With CHECKPOINT.AFTER_CHANGES far
 /// off and nothing written to the side file, CHECKPOINT.AFTER_BYTES
 /// written to the log bring a checkpoint, which lets the log's segments
 /// go; with neither due, none is taken and the segments stay.
@@ -62,9 +62,9 @@ fn a_log_grown_past_after_bytes_brings_a_checkpoint() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1137, D1231: a log a plug-in keeps, whose
+/// Verifies: [DESIGN] RULES.md D1137, D1231. A log a plug-in keeps, whose
 /// positions number its records, not its bytes, counts its records' bytes
-/// toward CHECKPOINT.AFTER_BYTES as the built-in log does: about 4 MB of
+/// toward CHECKPOINT.AFTER_BYTES as the built-in log does. About 4 MB of
 /// records in 8,000 positions bring a checkpoint after 256 KB, and none
 /// when the bytes never come due.
 #[test]
@@ -90,7 +90,7 @@ fn a_plugin_log_grown_past_after_bytes_brings_a_checkpoint() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1138: an execution of a load given rows
+/// Verifies: [DESIGN] RULES.md D1138. An execution of a load given rows
 /// of more bytes than any work area holds, MEMORY.WORK_BYTES set low,
 /// inserts them all and opens no spill file, of each store.
 #[test]
@@ -105,7 +105,7 @@ fn a_load_batch_past_work_memory_opens_no_spill_file() {
         faults.inject(Rule::fail(Op::Open).on(".spill"));
         let s = db.session("S");
         let p = s.prepare("INSERT INTO T (K, S) VALUES (?, ?)").unwrap();
-        // About 6 MB, past the most rows held apart from operators hold.
+        // About 6 MB of rows, more than any work area holds.
         let rows: Vec<Vec<Value>> =
             (0..12_000_i64).map(|k| vec![Value::Exact(Decimal::new(i128::from(k), 0)), Value::Char(format!("{k:y>500}").into())]).collect();
         s.execute_prepared_rows(&p, &rows, Load::Ending).unwrap();

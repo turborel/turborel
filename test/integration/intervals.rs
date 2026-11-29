@@ -1,5 +1,5 @@
-//! Intervals [ISO/IEC 9075:1992 §4.5.2, §6.1, §10.1]: year-month and
-//! day-time, their literals, arithmetic with datetimes and numbers, the
+//! Intervals [ISO/IEC 9075:1992 §4.5.2, §6.1, §10.1], year-month and
+//! day-time, with their literals, arithmetic with datetimes and numbers, the
 //! difference of datetimes, CAST, EXTRACT, `<time zone>`, SET TIME ZONE
 //! and OVERLAPS.
 
@@ -117,7 +117,7 @@ fn interval_arithmetic_6_14() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.15 SR5, GR6] (A - B) and an
-/// interval qualifier: the difference of two datetimes of the same fields,
+/// interval qualifier is the difference of two datetimes of the same fields,
 /// of years and months between their years and months, else of their
 /// instants, truncated to its least field (SQLSTATE 22015 if its leading
 /// field cannot hold it); a row of VALUES of one.
@@ -270,7 +270,7 @@ fn time_zones_6_14() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.11] OVERLAPS of two periods,
-/// each a datetime and another or an interval: true if they share an
+/// each a datetime and another or an interval, is true if they share an
 /// instant, a period of no length at the start of the other too; false if
 /// one ends where the other begins; unknown with a null; rows not of two,
 /// or of datetimes not comparable, refused (SQLCODE -103).
@@ -300,9 +300,10 @@ fn overlaps_8_11() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.5 SR3a vi; §11.7] RULES.md
-/// D25: intervals of both classes, a default of an interval literal and a
-/// unique index on one are kept: after a crash and after a clean close;
-/// 36 hours and 1 day 12 hours are one value of the index.
+/// D25. Intervals of both classes, a default of an interval literal and a
+/// unique index on one are kept after a crash and after a clean close.
+/// 36 hours and 1 day 12 hours are one value of the index. A default of
+/// the other class is refused (SQLCODE -103).
 #[test]
 fn intervals_are_kept() {
     let scratch = Scratch::new("intervals");

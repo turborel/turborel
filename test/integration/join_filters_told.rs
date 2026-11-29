@@ -1,9 +1,8 @@
 //! \[DESIGN\] Runtime filters below operators run row by row (RULES.md
-//! D600): an index scan judges a filter and bounds its probe by it, an
-//! inner index join and an inner merge join take one to their operands,
-//! and a grouping whose set functions raise nothing (RULES.md D1062)
-//! takes one of a grouping column to its input, warning as it would of
-//! every row. The rows are those of the filters off, at degree 1 and 4.
+//! D600). An index scan judges a filter and bounds its probe by it. An
+//! inner index join and an inner merge join take one to their operands. A
+//! grouping whose set functions raise nothing (RULES.md D1062) takes one
+//! of a grouping column to its input, warning as it would of every row. The rows are those of the filters off, at degree 1 and 4.
 
 use turborel::db::{Database, Session};
 use turborel::error::SqlState;
@@ -13,9 +12,9 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Rng, exec, rows, sorted};
 
-/// Schema A: F, of the column store, and R, of the row store, of random
-/// rows of `seed`, R indexed by G; L and M, column tables kept in the
-/// order of K; D, a dimension of 40 keys.
+/// Schema A. F, of the column store, and R, of the row store, hold random
+/// rows of `seed`, R indexed by G. L and M are column tables kept in the
+/// order of K. D is a dimension of 40 keys.
 fn tables(seed: u64) -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -49,8 +48,8 @@ fn tables(seed: u64) -> (Database, Session) {
     (db, a)
 }
 
-/// A random row of F and R of key `k`: G one of 200 or null, H one of 9
-/// or null.
+/// A random row of F and R of key `k`. G is one of 200 or null, and H one
+/// of 9 or null.
 fn row(rng: &mut Rng, k: usize) -> String {
     let group = if rng.chance(10) { "NULL".to_owned() } else { rng.below(200).to_string() };
     let h = if rng.chance(20) { "NULL".to_owned() } else { rng.below(9).to_string() };
@@ -58,11 +57,11 @@ fn row(rng: &mut Rng, k: usize) -> String {
 }
 
 /// Queries whose filters go below an index scan, an index join, a merge
-/// join, a grouping, a DISTINCT and a semi join, of `{t}`, F or R: groupings of each
-/// set function that takes a filter, SUM of an INTEGER column among them, a join
-/// by R's index of G, merge joins of L and M in K's order, IN and EXISTS,
-/// and NOT IN of a subquery with a null, which an antijoin's filter would
-/// change, and of one without.
+/// join, a grouping, a DISTINCT and a semi join, of `{t}`, F or R. They
+/// are groupings of each set function that takes a filter, SUM of an
+/// INTEGER column among them, a join by R's index of G, merge joins of L
+/// and M in K's order, IN and EXISTS, and NOT IN of a subquery with a
+/// null, which an antijoin's filter would change, and of one without.
 const QUERIES: [&str; 14] = [
     "SELECT X.G FROM (SELECT DISTINCT G FROM {t}) AS X JOIN D ON X.G = D.K WHERE D.TAG < 3",
     "SELECT D.K, X.H FROM D JOIN (SELECT DISTINCT G, H FROM {t}) AS X ON X.G = D.K WHERE D.TAG = 5",
@@ -95,7 +94,7 @@ fn queries_answer_alike(a: &Session, how: &str) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D600 (R-TEST-5): over random rows of
+/// Verifies: [DESIGN] RULES.md D600 (R-TEST-5). Over random rows of
 /// seeds fixed, every query of `QUERIES` gives the same rows with the
 /// filters on and off, read by batches and row by row, at degree 1 and 4.
 #[test]
@@ -120,16 +119,16 @@ fn given(a: &Session, sql: &str, label: &str) -> (u64, String) {
     (analyzed.operators.iter().filter(|o| o.label.starts_with(label)).map(|o| o.rows).sum(), analyzed.text)
 }
 
-/// Verifies: [DESIGN] RULES.md D600, D1062, D15: a grouping of COUNT(*)
+/// Verifies: [DESIGN] RULES.md D600, D1062, D15. A grouping of COUNT(*)
 /// alone takes the filter of the few keys of D a filter of TAG leaves to
-/// its scan of F, so the scan gives the rows of those keys, where with the
-/// filters off it gives every row; a grouping of SUM of an INTEGER
-/// column declared NOT NULL, whose sum always fits and which eliminates
-/// no null, takes it to its scan too, and gives the sums it gives with
-/// the filters off, as it does under a projection of `0.5 * SUM(H)`,
-/// which the types prove fits; a grouping of SUM of a column of 38
-/// digits, which can overflow, takes none, so its scan gives every row
-/// either way.
+/// its scan of F. So the scan gives the rows of those keys, where with the
+/// filters off it gives every row. A grouping of SUM of an INTEGER column
+/// declared NOT NULL, whose sum always fits and which eliminates no null,
+/// takes it to its scan too. It gives the sums it gives with the filters
+/// off, and does so under a projection of `0.5 * SUM(H)`, which the types
+/// prove fits. A DISTINCT by hash takes it too. A grouping of SUM of a
+/// column of 38 digits, which can overflow, takes none, so its scan gives
+/// every row.
 #[test]
 fn a_filter_reaches_the_scan_below_a_grouping() {
     let (_db, a) = tables(17);
@@ -163,7 +162,7 @@ fn a_filter_reaches_the_scan_below_a_grouping() {
     assert_eq!(wide_on, 6000, "SUM of 38 digits takes no filter");
 }
 
-/// Verifies: [DESIGN] RULES.md D600 [ISO/IEC 9075-2:2023 §10.9 GR4b]: a
+/// Verifies: [DESIGN] RULES.md D600 [ISO/IEC 9075-2:2023 §10.9 GR4b]. A
 /// grouping of COUNT(H) warns of the null H it would eliminate of a row
 /// the filter drops, with the filters on as off; with no null H, it
 /// warns of none either way.
@@ -189,14 +188,15 @@ fn a_grouping_told_a_filter_warns_as_of_every_row() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1063, D15 [ISO/IEC 9075-2:2023 §10.9
-/// GR4b]: a grouping run in parallel whose SUM is of a column declared
+/// GR4b]. A grouping run in parallel whose SUM is of a column declared
 /// NOT NULL takes the filter of the few keys of D to its pipeline, so it
 /// makes the groups of those keys alone, where with the filters off it
-/// makes every group, and gives the same sums; one whose SUM is of a
+/// makes every group, and gives the same sums. One whose SUM is of a
 /// column that may hold a null takes none, and warns of the null of a
-/// row the filter would have dropped, with the filters on as off. Of
-/// 5000 keys spread over half the groups, more than a range or a key set
-/// says, the morsels still make the groups of those keys alone.
+/// row the filter would have dropped, with the filters on as off. Of 5000
+/// keys spread over the first half of the groups, more than a range or a
+/// key set says, the morsels still make few groups beyond those of the
+/// keys.
 #[test]
 fn a_filter_reaches_a_grouping_run_in_parallel() {
     let (_db, a) = tables(31);
@@ -220,8 +220,8 @@ fn a_filter_reaches_a_grouping_run_in_parallel() {
     assert!(groups_on <= 6 && groups_off > 100, "{groups_on} groups told, {groups_off} untold, of\n{plan}");
     rows(&a, &summed("F")).unwrap();
     assert_eq!(a.warning(), SqlState::parse("01003"), "filters off");
-    // Keys too many for a filter's range or key set to say: every other
-    // key of 10000, of 20000 groups, which the morsels' own step judges.
+    // Keys too many for a filter's range or key set to say, every other
+    // key of 10000, of 20000 groups. The morsels' own step judges them.
     exec(&a, "SET EXECUTOR.RUNTIME_FILTERS = 'ON'").unwrap();
     exec(&a, "CREATE TABLE N2 (G INTEGER, H INTEGER NOT NULL) USING columnstore").unwrap();
     exec(&a, "CREATE TABLE D2 (K INTEGER PRIMARY KEY, TAG INTEGER)").unwrap();

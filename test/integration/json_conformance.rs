@@ -1,6 +1,6 @@
 //! SQL/JSON through statements, the cases the operators' and constructors'
-//! own modules leave [ISO/IEC 9075-2:2023 §4.48.4; RULES.md D84]: each
-//! type JSON_VALUE returns, constructors returning a CLOB, in views,
+//! own modules leave [ISO/IEC 9075-2:2023 §4.48.4; RULES.md D84]. They
+//! are each type JSON_VALUE returns, constructors returning a CLOB, in views,
 //! CHECK constraints and generated columns, JSON_OBJECTAGG filtered and
 //! windowed, dynamic parameters in every form, the SQLSTATEs of the path
 //! language raised from SQL, a DEFAULT evaluated only when taken, and
@@ -25,9 +25,10 @@ fn violated(s: &Session, sql: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28 SR3, GR5; §9.48 GR4b] JSON_VALUE
-/// RETURNING each type of the cast's targets: a time and a timestamp with
-/// and without a time zone, BIGINT, REAL, NUMERIC, DECFLOAT, a fixed-length
-/// character string padded, and a CLOB.
+/// RETURNING each type of the cast's targets. They are a time and a
+/// timestamp with and without a time zone, BIGINT, REAL, NUMERIC,
+/// DECFLOAT, a fixed-length character string padded, and a CLOB. A value
+/// not of its type is 22018, and one out of its range 22003.
 #[test]
 fn json_value_returns_each_type_6_28() {
     let db = setup();
@@ -46,8 +47,8 @@ fn json_value_returns_each_type_6_28() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.34 SR5, GR2e, GR3e; §10.11 SR6] the
-/// constructors RETURNING CLOB: of a text past a CHARACTER VARYING's
-/// default length, 32767, whole; without RETURNING, 22001.
+/// constructors RETURNING CLOB give a text past a CHARACTER VARYING's
+/// default length, 32767, whole. Without RETURNING it is 22001.
 #[test]
 fn constructors_return_a_clob_6_34() {
     let db = setup();
@@ -77,8 +78,8 @@ fn json_objectagg_filtered_and_windowed_10_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.34; §11.22; §11.4 SR10; §11.9] the
-/// constructors in a view, a CHECK constraint and a generated column; the
-/// CHECK's IS JSON refusing a row as a violation, 23000.
+/// constructors in a view, a CHECK constraint and a generated column. A
+/// CHECK refuses a row as a violation, 23000.
 #[test]
 fn constructors_in_definitions_6_34() {
     let db = setup();
@@ -98,10 +99,11 @@ fn constructors_in_definitions_6_34() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.6 GR; §6.28; §6.35; §8.23; §8.22;
 /// §6.34; §10.11; §6.36; §20.7 GR5] a dynamic parameter in every SQL/JSON
-/// form: the context item, a PASSING argument, a DEFAULT, IS JSON's
+/// form. It is the context item, a PASSING argument, a DEFAULT, IS JSON's
 /// input, a constructor's name and value, an aggregate's, its name and
-/// its value FORMAT JSON typed as a constructor's are, and JSON's. A
-/// regression test: a `?` as JSON_OBJECTAGG's name was refused 42000.
+/// its value FORMAT JSON typed as a constructor's are, and JSON's. An
+/// aggregate's value without FORMAT JSON takes no type (42000). Regression
+/// test (R-TEST-7). A `?` as JSON_OBJECTAGG's name was refused 42000.
 #[test]
 fn dynamic_parameters_in_every_form_20_6() {
     let db = setup();
@@ -125,9 +127,10 @@ fn dynamic_parameters_in_every_form_20_6() {
     assert_eq!(read("VALUES JSON_SERIALIZE(JSON(?))", &[text("[ 1 ]")]), "[1]");
     let q = "SELECT JSON_ARRAYAGG(ID + ? ORDER BY ID), JSON_OBJECTAGG(CAST(? AS VARCHAR(5)) VALUE ID) FROM T WHERE ID = 1";
     assert_eq!(read(q, &[int(10), text("n")]), r#"[11],{"n":1}"#);
-    // [§20.7 GR5a] JSON_OBJECTAGG types a `?` as JSON_OBJECT does: its
-    // name, and its value FORMAT JSON, CHARACTER VARYING; a value without
-    // FORMAT JSON none, refused 42000 [GR5b].
+    // JSON_OBJECTAGG types a `?` as JSON_OBJECT does [ISO/IEC 9075-2:2023
+    // §20.7 GR5a]. Its name,
+    // and its value FORMAT JSON, are CHARACTER VARYING. A value without
+    // FORMAT JSON has none, and is refused 42000 [GR5b].
     let named = s.prepare("SELECT JSON_OBJECTAGG(? VALUE ID) FROM T WHERE ID = 1").unwrap();
     assert_eq!(named.inputs().first().map(|t| t.clone().data_type().is_character()), Some(true));
     assert_eq!(read("SELECT JSON_OBJECTAGG(? VALUE ID) FROM T WHERE ID = 1", &[text("n")]), r#"{"n":1}"#);
@@ -140,8 +143,9 @@ fn dynamic_parameters_in_every_form_20_6() {
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 E III, 6 C III 1 a,
 /// GR11i iii 1, GR11g ii 3 B, GR11h ii, GR11g ii 2 A II, 6 C XV, XVI,
 /// XVIII; §6.34 GR3c ii 2] the SQLSTATEs of the path language raised
-/// from SQL under ERROR ON ERROR: 22033, 22036, 22038, 22039, 2203B,
-/// 2203C, 2202X, 2202Y and 2202Z.
+/// from SQL under ERROR ON ERROR. They are 22033, 22036, 22038, 22039,
+/// 2203B, 2203C, 2202X, 2202Y and 2202Z, and 22005 of time_tz() and
+/// timestamp_tz().
 #[test]
 fn path_exceptions_from_sql_9_46() {
     let db = setup();
@@ -165,7 +169,7 @@ fn path_exceptions_from_sql_9_46() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.34 GR2d ii 3, GR3c ii 2; §10.11 GR4b
 /// ii 4, GR5g] past turborel's limit of 2^20 elements or members a
-/// constructed array is 2203D and an object 2203E: of 1025 rows paired,
+/// constructed array is 2203D and an object 2203E. 1025 rows paired make
 /// 1,050,625.
 #[test]
 fn too_many_elements_or_members_6_34() {
@@ -181,12 +185,12 @@ fn too_many_elements_or_members_6_34() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4c iii, GR5d] a DEFAULT's value
-/// expression is evaluated only when its behavior is taken: a division by
-/// zero of DEFAULT ON ERROR or ON EMPTY is not of a row that takes
-/// neither; DEFAULT ON EMPTY's cast failing is replaced as ON ERROR says,
-/// DEFAULT ON ERROR's raised. Regression test (R-TEST-7): every DEFAULT
-/// was an argument, evaluated every row. [§6.14 GR1a, SR2] NEXT VALUE FOR
-/// of a DEFAULT draws of every row, and is in no CASE.
+/// expression is evaluated only when its behavior is taken. A division by
+/// zero of DEFAULT ON ERROR or ON EMPTY is not raised of a row that takes
+/// neither. DEFAULT ON EMPTY's cast failing is replaced as ON ERROR says,
+/// and DEFAULT ON ERROR's is raised. Regression test (R-TEST-7). Every
+/// DEFAULT was an argument, evaluated every row. NEXT VALUE FOR of a
+/// DEFAULT draws of every row, and is in no CASE [§6.14 GR1a, SR2].
 #[test]
 fn a_default_is_evaluated_when_taken_9_48() {
     let db = setup();
@@ -210,7 +214,7 @@ fn a_default_is_evaluated_when_taken_9_48() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.43 GR2a iii; §9.49] the string
 /// JSON_QUERY serializes too long for its RETURNING type is 22001,
-/// raised whatever ON ERROR says. Regression test (R-TEST-7): NULL ON
+/// raised whatever ON ERROR says. Regression test (R-TEST-7). NULL ON
 /// ERROR replaced it.
 #[test]
 fn a_serialization_too_long_is_raised_9_43() {
@@ -224,9 +228,10 @@ fn a_serialization_too_long_is_raised_9_43() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.42 GR3a iii 3 A IV; §5.3 SR29;
 /// §9.46 GR11g ii 6 C VII, VIII; §6.31 SR12] Regression tests (R-TEST-7)
-/// of numbers: a JSON number past 34 significant digits is 22003, not
-/// rounded, IS JSON included; trailing zeros are not significant; ceiling()
-/// gives no negative zero; `%` of an approximate operand is 22000.
+/// of numbers. A JSON number past 34 significant digits is 22003, not
+/// rounded, IS JSON included. Trailing zeros are not significant.
+/// ceiling() gives no negative zero. `%` of an approximate operand is
+/// 22000.
 #[test]
 fn numbers_of_json_text_9_42() {
     let db = setup();
@@ -244,8 +249,8 @@ fn numbers_of_json_text_9_42() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XX; §4.7.4] Regression
-/// test (R-TEST-7): datetime() takes a text of no time zone in the
-/// session's, with a template and without alike; keyvalue()'s id is the
+/// test (R-TEST-7). datetime() takes a text of no time zone in the
+/// session's, with a template and without alike. keyvalue()'s id is the
 /// same of one object however it is reached.
 #[test]
 fn datetime_and_keyvalue_9_46() {
@@ -267,7 +272,7 @@ fn reopened(dir: &Path) -> Database {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.22; §11.22; §11.9]; [DESIGN] RULES.md
-/// D25: a view and a CHECK constraint using IS JSON, and a view using
+/// D25. A view and a CHECK constraint using IS JSON, and a view using
 /// JSON_VALUE and JSON_OBJECT, are kept as written across a restart, and
 /// enforced and evaluated after it.
 #[test]
