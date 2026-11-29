@@ -137,19 +137,22 @@ pub struct RecoveryReport {
     pub cut: u64,
 }
 
-/// The most entries of one row under one key mending takes back. It bounds
-/// a loop that should take back only a few.
+/// The most entries of one row under one key mending takes back.
 const MOST_ENTRIES: usize = 1_024;
 
 /// Takes back every entry of `row` under `key` in `index`.
+///
+/// # Errors
+///
+/// The index's. SQLCODE -910 if it still holds the row at the bound.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
     for _ in 0..MOST_ENTRIES {
         if !index.rows(key)?.contains(&row) {
-            break;
+            return Ok(());
         }
         index.remove(key, row)?;
     }
-    Ok(())
+    Err(SqlError::new(Code::Api, format!("[DESIGN] an index holds row {row} under one key after {MOST_ENTRIES} removals")))
 }
 
 /// Whether `change` was made in the storage its table has now. A table not
@@ -592,3 +595,6 @@ impl State {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests;
