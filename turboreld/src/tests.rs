@@ -82,6 +82,36 @@ fn an_owner_is_named_for_a_database_served() {
     assert!(wrong("--memory --owner").contains("--owner needs a value"));
 }
 
+/// Verifies: [DESIGN] RULES.md D1446: `--password-file FILE` names the
+/// file a password is read from, not read yet: `--owner`'s, of a
+/// database kept nowhere or in a directory, or that of `user add` or
+/// `user password`. Refused, saying why, where no password is read:
+/// alone, with another user command, or with `rekey`. MC/DC of the
+/// refusal: the file named or not (`--dir /db` against `--dir /db
+/// --password-file f`), with no owner and no command taking a password;
+/// then the owner named alone (`--owner ann`), and a command taking one
+/// alone (`user add`), each against `user list`.
+#[test]
+fn a_password_file_is_named_where_a_password_is_read() {
+    let given = [
+        "--dir /db --owner ann --password-file f",
+        "--memory --owner ann --password-file f",
+        "--dir /db --password-file f user add ann --owner",
+    ];
+    for line in given.into_iter().chain(["--dir /db --password-file f user password ann", "--dir /db user list"]) {
+        assert!(parse(&args(line)).is_ok(), "{line}");
+    }
+    let wrong = |line: &str| parse(&args(line)).unwrap_err();
+    for line in [
+        "--dir /db --password-file f",
+        "--dir /db --password-file f user list",
+        "--dir /db --password-file f user drop ann",
+        "--dir /db --password-file f rekey",
+    ] {
+        assert_eq!(wrong(line), "--password-file gives the password of --owner, user add or user password", "{line}");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D43: `user` and the words after it are a
 /// user command, on the database named before; each command with its
 /// name, the owner asked for or not.
@@ -111,7 +141,7 @@ fn user_commands_are_read_after_the_database() {
 #[test]
 fn options_without_their_values_are_refused() {
     let wrong = |line: &str| parse(&args(line)).unwrap_err();
-    for option in ["--set", "--log", "--keys", "--checksum-key", "--owner", "--config"] {
+    for option in ["--set", "--log", "--keys", "--checksum-key", "--owner", "--config", "--password-file"] {
         assert_eq!(wrong(&format!("--memory {option}")), format!("{option} needs a value"), "{option}");
     }
     assert!(wrong("--dir /db user remove bob").contains("user takes"));
