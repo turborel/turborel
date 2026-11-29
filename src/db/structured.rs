@@ -32,7 +32,9 @@ use std::sync::Arc;
 
 use super::{State, rule};
 use crate::ast::{MethodKind, PrivilegeObject, RoutineDesignator};
-use crate::catalog::{MethodHost, QualifiedName, SqlRoutineDesc, StructuredDesc, Who, based_on, owner_of, sole, types_in, usage_held};
+use crate::catalog::{
+    MethodHost, QualifiedName, SqlParameter, SqlRoutineDesc, StructuredDesc, Who, based_on, owner_of, sole, types_in, usage_held,
+};
 use crate::error::Result;
 use crate::value::DataType;
 
@@ -90,6 +92,11 @@ pub(super) fn compatible(a: &DataType, b: &DataType) -> bool {
 /// Whether each of `a` is compatible with the one of `b` in its place.
 pub(super) fn all_compatible(a: &[DataType], b: &[DataType]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| compatible(x, y))
+}
+
+/// As `all_compatible`, of the types of the parameters `a`.
+pub(super) fn parameters_compatible(a: &[SqlParameter], b: &[DataType]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| compatible(&x.data_type, y))
 }
 
 /// [ISO/IEC 9075-2:2023 §4.9.3.1] Whether `a` is a subtype of `b`. A
