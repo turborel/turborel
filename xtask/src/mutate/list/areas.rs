@@ -95,6 +95,7 @@ mod vetted;
 // Unnesting's, UUID's and xxHash's mutations, here as `list.rs` holds no more
 // modules.
 mod first_groups;
+mod found_tail;
 mod group_tables;
 mod grouped_parts;
 mod kernels;
@@ -395,8 +396,9 @@ fn closing() -> [&'static [Mutation]; 45] {
 /// whole's, the groups counted with no row fed's, a morsel's groups by
 /// sub-part's, the runs handed on an entry each's, a group's tables of
 /// symbols', the partitions split into sub-parts', the jemalloc
-/// allocator's and a wave's texts shared', as `closing` holds no more.
-fn grouping() -> [&'static [Mutation]; 9] {
+/// allocator's, a wave's texts shared' and the substring search's last
+/// step's, as `closing` holds no more.
+fn grouping() -> [&'static [Mutation]; 10] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -407,6 +409,7 @@ fn grouping() -> [&'static [Mutation]; 9] {
         &split_pairs::SPLIT_PAIRS,
         &allocator::ALLOCATOR,
         &shared_chunks::SHARED_CHUNKS,
+        &found_tail::FOUND_TAIL,
     ]
 }
 

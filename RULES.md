@@ -884,6 +884,7 @@ verification approach DO-178C expects (§8).
 | D1359 | A LIKE's machine over codes skips the runs of its start by the scan's kernels, a vector of codes a step |
 | D1365 | A sort by a count shares a bound among a grouping's partitions whatever the order its nulls are written to sort in |
 | D1375 | A comparison with the empty string of a whole run reads its column's lengths lane whole and judges it as integers |
+| D1383 | The substring search ends with one step loaded over the places it searched, not with the portable body |
 | D1391 | A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups |
 | D1392 | A run of rows of one group is fed to a column of exact states or of counts in one add |
 | D1405 | A morsel of a grouping whose partitions may go wide hands each partition's groups on by the sub-parts of the hash bits below it |
@@ -26895,6 +26896,42 @@ nulls among them, and read a lane whole over runs of words, of empty
 strings and of nulls, across the lane's parts, and of a group with no
 lane. The tests of D1267 and D1319 judge the same conjuncts through the
 scan and keep the same rows.
+
+#### D1383. The substring search ends with one step loaded over the places it searched, not with the portable body
+
+The substring search on AVX2 and AVX-512 (D1119) compares 32 or 64
+places a step, and the steps stop where the next would load past the
+haystack's end. The places left, up to a step and the needle's length,
+were searched by the portable body, eight places a step and then one at
+a time. A text is short beside a step, so most texts ended in the
+portable body, and of a filter by a pattern of the form '%x%' over a
+column of web addresses that body took half the time the vector steps
+did.
+
+- The places left are searched by one step more, loaded to end where the
+  last place the needle may start ends (`last_step` in
+  `simd/src/x86/find.rs`). The two loads of that step lie in the
+  haystack, as each step's do, each checked to lie in it before it is
+  made.
+- Of that step, the marks of places the steps before searched are
+  dropped, so each place is compared with the needle once. A place below
+  them held no needle, or the search would have ended there, so the
+  first place found is the first there is, as before.
+- A haystack shorter than a step and the needle is searched by the
+  portable body as before. The kernel for NEON is the portable body
+  (D1119), so it has no tail to change.
+
+This is the overlapping last load of vector string kernels over the
+first and last byte filter Muła describes ("SIMD-friendly algorithms for
+substring searching", 2016), the place found the same place.
+
+A unit test searches haystacks of every length from 0 to 300 for needles
+of every length from 1 to 40 placed at every place, alone, with a second
+copy at the last place and with none, on every instruction set the
+processor has, against a naive search. The mutation that keeps the marks
+of the places searched before and drops the others fails it. Dropping no
+marks at all is no failure to find, as those places hold no needle, and
+costs only their compares.
 
 #### D1391. A count of the groups of a pair's first grouping by no column is read of its table, with no batch made of its groups
 
