@@ -225,11 +225,6 @@ impl Hnsw {
         self.inner.meta
     }
 
-    /// Its metric's name.
-    pub fn metric(&self) -> &str {
-        self.inner.metric.name()
-    }
-
     /// Each vector's dimensions.
     pub fn dims(&self) -> usize {
         self.inner.dims
