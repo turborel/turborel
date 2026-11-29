@@ -195,10 +195,7 @@ fn credentials_and_diagnostics() {
     assert_eq!(exec(&s, "CREATE EXTENSION keys2"), Err(Code::SyntaxRule), "credentials twice");
     s.rollback().unwrap();
     exec(&s, "DROP USER ann").unwrap();
-    let log = dir.join("events.log");
-    let told = (0..100).find_map(|_| {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        std::fs::read_to_string(&log).ok().filter(|t| t.lines().filter(|l| l.contains("UserChanged")).count() >= 2)
-    });
-    assert!(told.is_some(), "the sink was told: {:?}", std::fs::read_to_string(&log));
+    assert!(db.flush_events(std::time::Duration::from_secs(10)), "the sink's thread handed its program every event");
+    let told = std::fs::read_to_string(dir.join("events.log")).unwrap();
+    assert_eq!(told.lines().filter(|l| l.contains("UserChanged")).count(), 2, "the sink was told each: {told}");
 }
