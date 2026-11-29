@@ -104,7 +104,7 @@ pub(super) fn readied(cond: &Cond, mut input: Plan, db: &Db, tx: TxId) -> (Plan,
     for (_, plan) in &mut plans {
         noted(plan, &mut places, 0);
     }
-    let cells: HashMap<String, SharedRows> =
+    let cells: HashMap<Vec<u8>, SharedRows> =
         places.into_iter().filter(|(_, count)| *count > 1).map(|(key, _)| (key, SharedRows::default())).collect();
     if !cells.is_empty() {
         read_once(&mut input, &cells, 0);
@@ -141,7 +141,7 @@ fn scalar<'c>(e: &'c Expr, out: &mut Vec<&'c Subquery>, depth: usize) {
 /// Counts in `places` each grouping of `plan` that can be shared, by
 /// how it is written out, those within one another too, and returns
 /// whether it found any.
-fn noted(plan: &mut Plan, places: &mut HashMap<String, usize>, depth: usize) -> bool {
+fn noted(plan: &mut Plan, places: &mut HashMap<Vec<u8>, usize>, depth: usize) -> bool {
     if depth >= MAX_DEPTH || matches!(plan, Plan::Shared(_)) {
         return false;
     }
@@ -162,7 +162,7 @@ fn noted(plan: &mut Plan, places: &mut HashMap<String, usize>, depth: usize) -> 
 
 /// Makes each grouping of `plan` written as a key of `cells` a reader of
 /// that cell, the outermost of those within one another.
-fn read_once(plan: &mut Plan, cells: &HashMap<String, SharedRows>, depth: usize) {
+fn read_once(plan: &mut Plan, cells: &HashMap<Vec<u8>, SharedRows>, depth: usize) {
     if depth >= MAX_DEPTH || matches!(plan, Plan::Shared(_)) {
         return;
     }

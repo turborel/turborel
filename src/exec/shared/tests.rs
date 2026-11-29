@@ -126,7 +126,7 @@ fn only_a_grouping_two_places_hold_is_made_a_reader() {
     assert!(noted(&mut first, &mut places, 0));
     assert!(places.values().all(|&count| count == 1), "a marked grouping is one place: {places:?}");
     assert!(noted(&mut second, &mut places, 0));
-    let cells: HashMap<String, SharedRows> =
+    let cells: HashMap<Vec<u8>, SharedRows> =
         places.into_iter().filter(|(_, count)| *count > 1).map(|(key, _)| (key, SharedRows::default())).collect();
     assert_eq!(cells.len(), 1, "one grouping is held twice");
     read_once(&mut first, &cells, 0);
