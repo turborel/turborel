@@ -26,6 +26,7 @@
 //! distinct.
 
 mod conditions;
+mod determinism;
 mod keys;
 mod strict;
 mod tables;
@@ -35,12 +36,13 @@ mod tests;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
+use crate::catalog::Catalog;
 use crate::db::State;
 use crate::logical::{Cond, Expr, LogicalPlan, SetOp, Unnest, expr_columns};
 use crate::value::DataType;
 use crate::value::collation::CollationRef;
 
-pub(super) use conditions::deterministic;
+pub(super) use determinism::{chosen_type, deterministic};
 pub(crate) use keys::{DescribedKey, described_key};
 
 /// A set of attributes.
@@ -155,10 +157,10 @@ impl Known {
         self.depends(Attrs::from([y]), Attrs::from([x]));
     }
 
-    /// Adds that the columns an expression `e` reads, if deterministic,
-    /// determine the attribute `a`.
-    fn computed(&mut self, e: &Expr, a: usize) {
-        if !deterministic(e) {
+    /// Adds that the columns an expression `e` reads, if deterministic of
+    /// the types `catalog` declares, determine the attribute `a`.
+    fn computed(&mut self, e: &Expr, a: usize, catalog: &dyn Catalog) {
+        if !deterministic(e, catalog) {
             return;
         }
         let mut read = Vec::new();
@@ -270,7 +272,7 @@ fn known(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
 fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
     match plan {
         LogicalPlan::Scan { table, names, .. } => tables::base_table(w, table, names.len()),
-        LogicalPlan::Filter { cond, input } => known(w, input).filtered(cond).adopted(),
+        LogicalPlan::Filter { cond, input } => known(w, input).filtered(cond, &*w.db.catalog).adopted(),
         LogicalPlan::Product { left, right } => known(w, left).beside(known(w, right)).keyed(false),
         LogicalPlan::Aggregate { groups, collations, aggs, seeds, input } => {
             // Groups made by another collation than a column's own may be
@@ -285,7 +287,9 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
         // them, as OFFSET and FETCH FIRST keep, of which all that holds of
         // them holds [NOTE 71].
         LogicalPlan::Distinct { input } | LogicalPlan::Sort { input, .. } | LogicalPlan::Limit { input, .. } => known(w, input),
-        LogicalPlan::OuterJoin { kind, cond, left, right } => conditions::outer_joined(*kind, cond, (known(w, left), known(w, right))),
+        LogicalPlan::OuterJoin { kind, cond, left, right } => {
+            conditions::outer_joined(*kind, cond, (known(w, left), known(w, right)), &*w.db.catalog)
+        }
         // Some of the rows of its left operand, of which all that holds of
         // them holds.
         LogicalPlan::SemiJoin { left, .. } => known(w, left),
@@ -351,7 +355,7 @@ fn projected(w: &Walk<'_>, mut known: Known, exprs: &[Expr]) -> Known {
             continue;
         }
         let a = w.attribute();
-        known.computed(e, a);
+        known.computed(e, a, &*w.db.catalog);
         if let Some(x) = known.coalesced(e) {
             known.same(x, a);
         }
@@ -397,7 +401,9 @@ fn values(w: &Walk<'_>, rows: usize, width: usize) -> Known {
 fn unnested(w: &Walk<'_>, u: &Unnest<LogicalPlan>) -> Known {
     let mut known = known(w, &u.input);
     let own: Vec<usize> = (0..u.width()).map(|_| w.attribute()).collect();
-    let fixed = u.collections.iter().all(deterministic) && u.outer.as_ref().is_none_or(conditions::deterministic_cond);
+    let catalog = &*w.db.catalog;
+    let fixed = u.collections.iter().all(|e| deterministic(e, catalog))
+        && u.outer.as_ref().is_none_or(|c| determinism::deterministic_cond(c, catalog));
     // Strictly none, as collections of rows not distinct may differ.
     let fixed = fixed && !known.strict;
     if let Some(&ordinal) = own.last().filter(|_| u.ordinality && fixed) {
