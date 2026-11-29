@@ -90,7 +90,7 @@ fn attach_and_detach_change_a_global_index() {
     exec(&s, "INSERT INTO SALES VALUES (1, DATE '2026-05-01', 14), (2, DATE '2026-05-01', 15)").unwrap();
     exec(&s, "COMMIT").unwrap();
     assert_eq!(sorted(&s, "SELECT ID FROM SALES"), ["1", "2"]);
-    assert!(exec(&s, &format!("DROP INDEX \"{ONE_ID}\"")).is_err());
+    assert_eq!(exec(&s, &format!("DROP INDEX \"{ONE_ID}\"")).err(), Some(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] RULES.md D157. A constraint holding the partition

@@ -220,8 +220,8 @@ fn range_frames_over_datetimes_and_intervals_7_15() {
     assert_eq!(by_date(back), ["1", "3", "6", "14", "16"]);
     let on = "SUM(V) OVER (ORDER BY K RANGE BETWEEN CURRENT ROW AND INTERVAL '1' MONTH FOLLOWING)";
     assert_eq!(by_date(on), ["3", "2", "12", "8", "16"]);
-    let raised = rows(&a, "SELECT K + INTERVAL '1' MONTH FROM T WHERE K = DATE '2024-01-31'");
-    assert!(raised.is_err(), "an expression's date past its month's last day is 22008");
+    let raised = crate::common::refused(&a, "SELECT K + INTERVAL '1' MONTH FROM T WHERE K = DATE '2024-01-31'");
+    assert_eq!(raised.1, "22008", "an expression's date past its month's last day");
     let by_time = |call: &str| {
         ordered(&a, &format!("SELECT {call}, TS FROM H ORDER BY TS"))
             .into_iter()

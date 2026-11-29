@@ -101,8 +101,9 @@ fn operands_8_7() {
     let p = s.prepare("SELECT ID FROM T WHERE NAME LIKE_REGEX 'b' FLAG ?").unwrap();
     let mut c = s.open_prepared(&p, &[Value::Char("i".into())]).unwrap();
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("2".into()));
-    assert!(s.prepare("SELECT ID FROM T WHERE NAME LIKE_REGEX ? FLAG ?").is_err());
-    assert!(s.prepare("SELECT ID FROM T WHERE ? LIKE_REGEX 'a'").is_err());
+    for sql in ["SELECT ID FROM T WHERE NAME LIKE_REGEX ? FLAG ?", "SELECT ID FROM T WHERE ? LIKE_REGEX 'a'"] {
+        assert_eq!(s.prepare(sql).err().map(|e| e.code), Some(Code::SyntaxRule), "{sql}");
+    }
     exec(&s, "CREATE TABLE WORDS (LIKE_REGEX VARCHAR(5), FLAG VARCHAR(5))").unwrap();
     exec(&s, "INSERT INTO WORDS VALUES ('abc', 'i')").unwrap();
     assert_eq!(rows(&s, "SELECT FLAG FROM WORDS WHERE LIKE_REGEX LIKE_REGEX 'B' FLAG FLAG"), expected(&["i"]));

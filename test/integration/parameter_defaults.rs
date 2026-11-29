@@ -131,11 +131,10 @@ fn a_default_is_checked_as_the_procedure_is_defined_11_60() {
     assert_eq!(made("IN X INTEGER DEFAULT 'a', OUT N INTEGER"), (-103, rule("SR16e i, §9.2 SR2")));
     assert_eq!(made("INOUT N INTEGER DEFAULT DATE '2026-01-01'"), (-103, rule("SR16e i, §9.2 SR2")));
     assert_eq!(made("OUT N INTEGER DEFAULT 1").0, -103, "SR16e ii");
-    assert!(
-        a.run("CREATE PROCEDURE P (IN X INTEGER, IN Z INTEGER DEFAULT X) MODIFIES SQL DATA DELETE FROM L").is_err(),
-        "no parameter X in scope"
-    );
-    assert!(a.run("CREATE PROCEDURE P (IN X INTEGER DEFAULT (SELECT MAX(K) FROM NOWHERE)) MODIFIES SQL DATA DELETE FROM L").is_err());
+    let scope = refused(&a, "CREATE PROCEDURE P (IN X INTEGER, IN Z INTEGER DEFAULT X) MODIFIES SQL DATA DELETE FROM L");
+    assert_eq!(scope.0, -103, "no parameter X in scope");
+    let nowhere = refused(&a, "CREATE PROCEDURE P (IN X INTEGER DEFAULT (SELECT MAX(K) FROM NOWHERE)) MODIFIES SQL DATA DELETE FROM L");
+    assert_eq!(nowhere.0, -103, "no table NOWHERE");
     let function = refused(&a, "CREATE FUNCTION F (X INTEGER DEFAULT 1) RETURNS INTEGER CONTAINS SQL RETURN X");
     assert_eq!(function, (-900, rule("CR34")));
     a.run("CREATE PROCEDURE P (IN X SMALLINT DEFAULT 1.0, IN D DATE DEFAULT CURRENT_DATE) MODIFIES SQL DATA DELETE FROM L").unwrap();

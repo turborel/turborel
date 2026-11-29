@@ -93,7 +93,11 @@ fn a_rules_setting_outlives_the_database() {
     drop(db);
     let db = open();
     assert_eq!(db.setting(&switch_name(SIMPLIFY_CONDITIONS)).unwrap().to_string(), "OFF", "kept");
-    assert!(db.setting("OPTIMIZER.DROP_TRUE").is_err(), "not declared until the rule is added");
+    assert_eq!(
+        db.setting("OPTIMIZER.DROP_TRUE").err().map(|e| e.code),
+        Some(turborel::error::Code::Api),
+        "not declared until the rule is added"
+    );
     db.with_optimizer(|o| o.add(Box::new(DropTrue))).unwrap();
     let listed = db.settings().unwrap();
     let drop_true = listed.iter().find(|l| l.definition.name == "OPTIMIZER.DROP_TRUE").unwrap();

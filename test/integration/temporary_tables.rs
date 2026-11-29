@@ -219,7 +219,7 @@ fn what_a_declared_table_refuses_13_11() {
     let tables = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'MODULE'";
     assert_eq!(count(&s, tables), 0, "GR5");
     assert_eq!(db.schema("CREATE SCHEMA \"MODULE\" AUTHORIZATION A").err().map(|e| e.code), Some(Code::SyntaxRule));
-    assert!(s.prepare("DECLARE LOCAL TEMPORARY TABLE MODULE.F (K INTEGER)").is_err());
+    assert_eq!(s.prepare("DECLARE LOCAL TEMPORARY TABLE MODULE.F (K INTEGER)").err().map(|e| e.code), Some(Code::SyntaxRule));
     assert_eq!(count(&s, "SELECT K FROM MODULE.D"), 0);
 }
 

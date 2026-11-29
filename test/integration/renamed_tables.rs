@@ -146,7 +146,7 @@ fn a_rename_is_undone_by_rollback() {
         s.run("ALTER TABLE T RENAME TO U").unwrap();
         s.run("INSERT INTO U VALUES (2)").unwrap();
         assert_eq!(query(&s, "SELECT COUNT(*) FROM U"), ["2"]);
-        assert!(s.execute_prepared(&p, &[]).is_err(), "{engine}: T is no table now");
+        assert_eq!(s.execute_prepared(&p, &[]).err().map(|e| e.code), Some(Code::SyntaxRule), "{engine}: T is no table now");
         s.rollback().unwrap();
         assert_eq!(rows(&s, "SELECT * FROM U"), Err(Code::SyntaxRule));
         s.rollback().unwrap();

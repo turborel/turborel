@@ -192,7 +192,7 @@ fn operands_and_types_6_31() {
     let mut c =
         s.open_prepared(&p, &[Value::Char("b.".into()), Value::Char("abcabd".into()), Value::Exact(Decimal::new(3, 0)), five]).unwrap();
     assert_eq!(c.fetch().unwrap().map(|r| r[0].to_string()), Some("NULL".into()));
-    assert!(s.prepare("VALUES TRANSLATE_REGEX(? FLAG ? IN ? WITH ?)").is_err());
+    assert_eq!(s.prepare("VALUES TRANSLATE_REGEX(? FLAG ? IN ? WITH ?)").err().map(|e| e.code), Some(Code::SyntaxRule));
     exec(&s, "CREATE TABLE NAMES_OF (OCCURRENCES_REGEX INTEGER, SUBSTRING_REGEX INTEGER)").unwrap();
     exec(&s, "INSERT INTO NAMES_OF VALUES (1, 2)").unwrap();
     assert_eq!(rows(&s, "SELECT OCCURRENCES_REGEX + SUBSTRING_REGEX FROM NAMES_OF"), expected(&["3"]));

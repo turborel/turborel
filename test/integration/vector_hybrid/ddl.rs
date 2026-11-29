@@ -87,7 +87,7 @@ fn what_a_hybrid_index_refuses_11_1() {
                      ON COMMIT PRESERVE ROWS";
     db.schema(temporary).unwrap();
     let p = db.session("P");
-    assert!(crate::common::exec(&p, "CREATE INDEX TH ON TD (BODY, EMB) USING hybrid").is_err());
+    assert_eq!(crate::common::exec(&p, "CREATE INDEX TH ON TD (BODY, EMB) USING hybrid").err(), Some(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D19. The index is

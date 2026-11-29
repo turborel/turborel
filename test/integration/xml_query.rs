@@ -60,7 +60,8 @@ fn query_of_a_context_item_6_18() {
 fn variables_6_18() {
     let a = orders().session("A");
     let q = "SELECT XMLCAST(XMLQUERY('$n + 1, $\"low\", count($E)' PASSING BY REF 41 AS n, 'x' AS \"low\", S AS E RETURNING SEQUENCE EMPTY ON EMPTY) AS VARCHAR(30)) FROM T WHERE K = 3";
-    assert!(fetched(&a, q).is_err(), "more than one item is no SQL value");
+    let cast = fetched(&a, q).map_err(|e| e.sqlstate().as_str().to_owned());
+    assert_eq!(cast, Err("10000".to_owned()), "more than one item is no SQL value");
     let q = "SELECT XMLSERIALIZE(CONTENT XMLQUERY('($N + 1, $low, count($E))' PASSING BY REF 41 AS n, 'x' AS \"low\", S AS E EMPTY ON EMPTY) AS VARCHAR(30)) FROM T WHERE K = 3";
     assert_eq!(rows(&a, q).unwrap(), ["42 x 0"]);
     let q = "SELECT XMLCAST(XMLQUERY('$D instance of xs:date' PASSING BY REF DATE '2026-11-17' AS d RETURNING SEQUENCE EMPTY ON EMPTY) AS BOOLEAN) FROM T WHERE K = 1";

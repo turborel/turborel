@@ -131,7 +131,7 @@ fn transaction_isolation_is_the_level_of_one_that_names_none() {
     assert_eq!(level(&s), TransactionMode { access: AccessMode::ReadOnly, isolation: IsolationLevel::ReadUncommitted }, "§14.1 SR4");
 
     let refused = s.set_setting("TRANSACTION.ISOLATION", &word("SOMETIMES"));
-    assert!(refused.is_err(), "no level");
+    assert_eq!(refused.err().map(|e| e.code), Some(turborel::error::Code::Api), "no level");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §16.2, §4.30]. SET SCHEMA sets

@@ -184,7 +184,7 @@ fn privileges_and_dependencies_12_3() {
     assert_eq!(e.code, Code::SyntaxRule, "{e:?}");
     a.run("DROP PROCEDURE ECHO_F CASCADE").unwrap();
     a.run("COMMIT").unwrap();
-    assert!(b.open_cursor(q).is_err());
+    assert_eq!(b.open_cursor(q).err().map(|e| e.code), Some(Code::SyntaxRule), "the function went with CASCADE");
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §11.32 SR10, §11.62 SR4b; §4.35.4]

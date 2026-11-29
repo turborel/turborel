@@ -271,7 +271,7 @@ fn errors_are_those_alone_raises() {
         ["SELECT K, 10 / (K - 4000) FROM R", "SELECT G, SUM(10 / (K - 4000)) FROM R GROUP BY G", "SELECT K FROM R ORDER BY 10 / (K - 4000)"]
     {
         let (alone, together, _) = both(&a, sql);
-        assert!(alone.is_err(), "{sql}");
+        assert_eq!(alone.as_ref().err(), Some(&Code::Data), "{sql}");
         assert_eq!(alone, together, "{sql}");
     }
     let (alone, together, _) = both(&a, "SELECT K, 10 / (K - 4000) FROM R WHERE G = 1 FETCH FIRST 3 ROWS ONLY");

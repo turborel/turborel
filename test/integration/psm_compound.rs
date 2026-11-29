@@ -120,7 +120,8 @@ fn a_direct_compound_statement_is_not_atomic_4_10_4() {
     assert_eq!(e.sqlstate().as_str(), "75002");
     assert_eq!(e.msg, "stop");
     assert_eq!(rows(&a, "SELECT K FROM T"), ["1"]);
-    assert!(a.run("BEGIN ATOMIC INSERT INTO T VALUES (2, 2); SIGNAL SQLSTATE '75002'; END").is_err());
+    let atomic = a.run("BEGIN ATOMIC INSERT INTO T VALUES (2, 2); SIGNAL SQLSTATE '75002'; END").unwrap_err();
+    assert_eq!(atomic.sqlstate().as_str(), "75002");
     assert_eq!(rows(&a, "SELECT K FROM T"), ["1"]);
 }
 

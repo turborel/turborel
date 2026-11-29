@@ -214,7 +214,7 @@ fn prepared_statements_follow_the_definitions() {
     let db = defined();
     let a = db.session("A");
     a.run("INSERT INTO T VALUES (1, 10)").unwrap();
-    assert!(a.prepare("SELECT G(K) FROM T").is_err());
+    assert_eq!(a.prepare("SELECT G(K) FROM T").err().map(|e| e.code), Some(Code::SyntaxRule));
     a.run("CREATE FUNCTION G (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN X * 3").unwrap();
     a.commit().unwrap();
     let p = a.prepare("SELECT G(K) FROM T").unwrap();
@@ -223,7 +223,7 @@ fn prepared_statements_follow_the_definitions() {
     drop(c);
     a.run("DROP FUNCTION G RESTRICT").unwrap();
     a.commit().unwrap();
-    assert!(a.open_prepared(&p, &[]).and_then(|mut c| c.fetch()).is_err());
+    assert_eq!(a.open_prepared(&p, &[]).and_then(|mut c| c.fetch()).err().map(|e| e.code), Some(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.1, §16.2 SR1, §20.1]

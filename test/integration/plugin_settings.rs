@@ -385,7 +385,7 @@ fn a_plug_ins_setting_outside_its_name_is_refused() {
         let stray = Noted::new("OTHER.DEPTH");
         assert_eq!(register(&db, stray.clone()).map_err(|e| e.sqlcode()), Err(-910_i32), "{setting}");
         assert_eq!(stray.told(), -1, "{setting}: not told");
-        assert!(db.setting("OTHER.DEPTH").is_err(), "{setting}: not declared");
+        assert_eq!(db.setting("OTHER.DEPTH").err().map(|e| e.code), Some(Code::Api), "{setting}: not declared");
     }
     let db = Database::new();
     let builtin = Noted::new("LOCKS.WAIT");

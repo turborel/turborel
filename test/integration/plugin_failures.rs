@@ -75,7 +75,7 @@ fn determinism_is_the_manifests() {
     s.run("CREATE TABLE G (A INTEGER, B INTEGER GENERATED ALWAYS AS (TWICE(A)))").unwrap();
     s.run("INSERT INTO G (A) VALUES (3)").unwrap();
     assert_eq!(rows(&s, "SELECT B FROM G").unwrap(), ["6"]);
-    assert!(exec(&s, "CREATE TABLE H (A INTEGER, B BIGINT GENERATED ALWAYS AS (PID()))").is_err());
+    assert_eq!(exec(&s, "CREATE TABLE H (A INTEGER, B BIGINT GENERATED ALWAYS AS (PID()))").err(), Some(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] RULES.md D173. Only the database's owner loads

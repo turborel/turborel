@@ -40,7 +40,7 @@ fn cancelled_after_a_savepoint(db: &Database) {
     a.run("DROP TABLE W CASCADE").unwrap();
     a.run("INSERT INTO T VALUES (2, 'two', 2)").unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
-    assert!(a.run("INSERT INTO V VALUES (2)").is_err(), "V cancelled");
+    assert_eq!(a.run("INSERT INTO V VALUES (2)").err().map(|e| e.code), Some(turborel::error::Code::SyntaxRule), "V cancelled");
     a.run("INSERT INTO T VALUES (3, 'tri')").unwrap();
     a.run("INSERT INTO W VALUES (3)").unwrap();
     a.commit().unwrap();

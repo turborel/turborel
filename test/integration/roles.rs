@@ -61,7 +61,7 @@ fn the_owner_and_users_it_allows_create_roles_12_4() {
     for taken in ["R", "S", "B", "A", "\"_SYSTEM\""] {
         assert_eq!(exec(&o, &format!("CREATE ROLE {taken}")), Err(Code::SyntaxRule), "SR1: {taken} is known");
     }
-    assert!(db.create_user("R", b"x").is_err(), "R is a role's name");
+    assert_eq!(db.create_user("R", b"x").err().map(|e| e.code), Some(Code::SyntaxRule), "R is a role's name");
     assert_eq!(exec(&o, "CREATE ROLE R2 WITH ADMIN CURRENT_ROLE"), Err(Code::SyntaxRule), "§12.8 SR2c: OWNER has no role");
 }
 

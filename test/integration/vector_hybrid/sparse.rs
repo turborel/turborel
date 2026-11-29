@@ -99,7 +99,7 @@ fn the_inverted_index_follows_the_rows_and_refuses_as_the_call_does() {
                 FETCH APPROX FIRST 3 ROWS ONLY";
     let exact = wide.replace("APPROX", "EXACT");
     assert_eq!(crate::common::rows(&s, wide).err(), crate::common::rows(&s, &exact).err());
-    assert!(crate::common::rows(&s, wide).is_err());
+    assert_eq!(crate::common::rows(&s, wide).err(), Some(turborel::error::Code::Data));
     s.run(&format!("INSERT INTO TERMS VALUES (5000, {}, 0)", sparse(&[(7, 9.0)]))).unwrap();
     s.run("DELETE FROM TERMS WHERE ID = 1967").unwrap();
     s.commit().unwrap();

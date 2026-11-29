@@ -149,7 +149,7 @@ fn a_standby_holds_a_transaction_until_it_ends() {
     let mark = log.end();
     let open = primary.session("APP");
     exec(&open, "INSERT INTO T VALUES (5, 'five')").unwrap();
-    assert!(open.run("INSERT INTO T VALUES (1, 'again')").is_err(), "UNIQUE: the statement undone");
+    assert_eq!(exec(&open, "INSERT INTO T VALUES (1, 'again')").err(), Some(Code::Constraint), "UNIQUE: the statement undone");
     let rolled_back = primary.session("APP");
     exec(&rolled_back, "INSERT INTO T VALUES (8, 'eight')").unwrap();
     committed(&primary, &["INSERT INTO T VALUES (6, 'six')"]);

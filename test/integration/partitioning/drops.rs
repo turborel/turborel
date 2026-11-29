@@ -21,7 +21,7 @@ fn partitions_and_trees_are_dropped() {
     assert_eq!(sorted(&s, "SELECT ID FROM SOTHER"), ["3"]);
     exec(&s, "CREATE TABLE NOTE (ID INTEGER, SOLD DATE, FOREIGN KEY (ID, SOLD) REFERENCES SALES (ID, SOLD))").unwrap();
     exec(&s, "COMMIT").unwrap();
-    assert!(exec(&s, "DROP TABLE S2026 CASCADE").is_err());
+    assert_eq!(exec(&s, "DROP TABLE S2026 CASCADE").err(), Some(Code::SyntaxRule));
     exec(&s, "ROLLBACK").unwrap();
     exec(&s, "DROP TABLE NOTE CASCADE").unwrap();
     exec(&s, "DROP TABLE SALES CASCADE").unwrap();

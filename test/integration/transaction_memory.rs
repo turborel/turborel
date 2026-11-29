@@ -44,7 +44,7 @@ fn undo_entries_spill_and_are_read_back() {
         s.run("UPDATE T SET V = 'changed'").unwrap();
         assert!(spill_bytes(&db) > 0, "an area reserved");
         // Every K the same, so a UNIQUE violation at the statement's end.
-        assert!(exec(&s, "UPDATE T SET K = 7").is_err());
+        assert_eq!(exec(&s, "UPDATE T SET K = 7").err(), Some(Code::Constraint));
         assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE V = 'changed'"), Ok(vec![ROWS.to_string()]));
         assert_eq!(rows(&s, "SELECT COUNT(DISTINCT K) FROM T"), Ok(vec![ROWS.to_string()]), "the failed statement undone");
         s.rollback().unwrap();
@@ -167,7 +167,7 @@ fn row_store_changes_spill_and_are_read_back() {
     s.commit().unwrap();
     s.run("UPDATE T SET V = 'changed' WHERE K < 1500").unwrap();
     assert!(spill_bytes(&db) > 0, "an area reserved");
-    assert!(exec(&s, "UPDATE T SET K = 7").is_err());
+    assert_eq!(exec(&s, "UPDATE T SET K = 7").err(), Some(Code::Constraint));
     // Every row as it was before the failed statement, each its own.
     let expected: Vec<String> = (0..ROWS).map(|k| if k < 1500 { format!("{k},changed") } else { format!("{k},v{k}") }).collect();
     let mut found: Vec<String> = rows(&s, "SELECT K, V FROM T").unwrap().iter().map(|r| r.trim_end().to_owned()).collect();
@@ -367,7 +367,7 @@ fn a_rollbacks_garbage_is_collected_at_once() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K = V"), Ok(vec![ROWS.to_string()]));
     s.run("UPDATE T SET V = V + 1 WHERE K < 1500").unwrap();
     // Every K the same, so a UNIQUE violation, the statement undone.
-    assert!(exec(&s, "UPDATE T SET K = 7").is_err());
+    assert_eq!(exec(&s, "UPDATE T SET K = 7").err(), Some(Code::Constraint));
     s.rollback().unwrap();
     assert_eq!((spill_bytes(&db), spill_files(&dir)), (0, 0), "nor of the statement undone");
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K = V"), Ok(vec![ROWS.to_string()]));

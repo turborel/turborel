@@ -188,7 +188,8 @@ fn views_of_windows_are_filtered_after_them_7_15() {
     a.run("CREATE VIEW RANKED AS SELECT R, D, RANK() OVER (PARTITION BY R ORDER BY D) AS RK FROM S").unwrap();
     assert_eq!(sorted(&a, "SELECT R, D, RK FROM RANKED WHERE D > 1 AND R = 'n'"), ["n,2,2", "n,2,2", "n,4,4"]);
     assert_eq!(sorted(&a, "SELECT R, D FROM RANKED WHERE RK = 1"), ["NULL,2", "n,1", "s,1"]);
-    assert!(a.run("UPDATE RANKED SET D = 0").is_err(), "a view of a window function is not updatable");
+    let updated = a.run("UPDATE RANKED SET D = 0").err().map(|e| e.code);
+    assert_eq!(updated, Some(Code::SyntaxRule), "a view of a window function is not updatable");
     let p = a.prepare("SELECT D, SUM(AMOUNT) OVER (ORDER BY D ROWS UNBOUNDED PRECEDING) FROM S WHERE R = 's'").unwrap();
     for _ in 0_u32..2 {
         let mut cursor = a.open_prepared(&p, &[]).unwrap();

@@ -187,5 +187,5 @@ fn a_range_bound_overflowing_raises_its_error_over_batches() {
     let sql = "SELECT I, SUM(K) OVER (ORDER BY T RANGE BETWEEN INTERVAL '9999' YEAR(4) FOLLOWING AND UNBOUNDED FOLLOWING) FROM W";
     let (batched, by_rows) = both(&a, sql);
     assert_eq!(batched, by_rows);
-    assert!(batched.is_err());
+    assert_eq!(batched, Err(Code::Data));
 }
