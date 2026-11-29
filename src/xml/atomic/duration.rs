@@ -10,19 +10,23 @@ use super::moment::MONTHS;
 use super::types::Primitive;
 use super::{Atomic, xquery_error};
 use crate::error::Result;
-use crate::value::datetime::MICROS_PER_SECOND;
+use crate::value::datetime::{MICROS_PER_DAY, MICROS_PER_MINUTE, MICROS_PER_SECOND};
 
 /// The designators of a duration's components, in order [Schema2
 /// §3.2.6.1]. They are years, months and days, then, after T, hours,
 /// minutes and seconds.
 const DESIGNATORS: [char; 6] = ['Y', 'M', 'D', 'H', 'M', 'S'];
-/// The place in `DESIGNATORS` of the first component after T.
+/// The place in `DESIGNATORS` of the days, the first day-time component.
+const DAY_PLACE: usize = 2;
+/// The place of the first component after T.
 const TIME_PLACE: usize = 3;
 /// The place of the seconds.
 const SECOND_PLACE: usize = 5;
+/// Microseconds in an hour.
+const MICROS_PER_HOUR: i64 = 60 * MICROS_PER_MINUTE;
 /// What one of each day-time component is in microseconds, a day, an
 /// hour, a minute and a second.
-const UNITS: [i128; 4] = [86_400_000_000, 3_600_000_000, 60_000_000, 1_000_000];
+const UNITS: [i64; 4] = [MICROS_PER_DAY, MICROS_PER_HOUR, MICROS_PER_MINUTE, MICROS_PER_SECOND];
 /// Digits of a second's fraction kept, to the microsecond.
 const FRACTION_DIGITS: usize = 6;
 
@@ -81,7 +85,9 @@ fn too_large(text: &str) -> crate::error::SqlError {
 /// SQLSTATE 10000, err:FODT0002, if they are too many to hold.
 pub fn year_month(text: &str) -> Result<Option<i128>> {
     let Some((negative, body)) = signed(text) else { return Ok(None) };
-    let Some(parts) = components(body).filter(|p| p.iter().all(|&(place, n)| place < 2 && !n.contains('.'))) else { return Ok(None) };
+    let Some(parts) = components(body).filter(|p| p.iter().all(|&(place, n)| place < DAY_PLACE && !n.contains('.'))) else {
+        return Ok(None);
+    };
     let mut months: i128 = 0;
     for (place, n) in parts {
         let unit = if place == 0 { i128::from(MONTHS) } else { 1 };
@@ -101,7 +107,7 @@ pub fn year_month(text: &str) -> Result<Option<i128>> {
 /// SQLSTATE 10000, err:FODT0002, if they are too many to hold.
 pub fn day_time(text: &str) -> Result<Option<i128>> {
     let Some((negative, body)) = signed(text) else { return Ok(None) };
-    let Some(parts) = components(body).filter(|p| p.iter().all(|&(place, _)| place >= 2)) else { return Ok(None) };
+    let Some(parts) = components(body).filter(|p| p.iter().all(|&(place, _)| place >= DAY_PLACE)) else { return Ok(None) };
     let mut micros: i128 = 0;
     for (place, n) in parts {
         micros = match component_micros(place, n) {
@@ -127,7 +133,7 @@ pub fn general(text: &str) -> Result<Option<(i128, i128)>> {
     let Some(parts) = components(body) else { return Ok(None) };
     let (mut months, mut micros) = (0_i128, 0_i128);
     for (place, n) in parts {
-        if place < 2 {
+        if place < DAY_PLACE {
             let unit = if place == 0 { i128::from(MONTHS) } else { 1 };
             if n.contains('.') {
                 return Ok(None);
@@ -178,7 +184,7 @@ fn component_micros(place: usize, n: &str) -> Component {
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     let number = !whole.is_empty() && digits(whole) && digits(fraction);
     let point = !n.contains('.') || (!fraction.is_empty() && place == SECOND_PLACE);
-    let unit = place.checked_sub(2).and_then(|u| UNITS.get(u)).copied();
+    let unit = place.checked_sub(DAY_PLACE).and_then(|u| UNITS.get(u)).copied().map(i128::from);
     let kept = format!("{fraction:0<FRACTION_DIGITS$}");
     let micros = kept.get(..FRACTION_DIGITS).and_then(|f| f.parse::<i128>().ok());
     let (Some(unit), Some(micros), true, true) = (unit, micros, number, point) else { return Component::Invalid };
@@ -215,7 +221,7 @@ pub fn day_time_text(micros: i128) -> String {
     }
     let mut counts = [0_u128; 3];
     for (count, unit) in counts.iter_mut().zip(UNITS) {
-        let unit = unit.unsigned_abs();
+        let unit = u128::from(unit.unsigned_abs());
         *count = size.checked_div(unit).unwrap_or(0);
         size = size.checked_rem(unit).unwrap_or(0);
     }

@@ -60,7 +60,7 @@ pub fn hex_text(octets: &[u8]) -> String {
 pub fn base64_text(octets: &[u8]) -> String {
     let mut out = String::new();
     for group in octets.chunks(GROUP) {
-        let mut word = [0_u8; 4];
+        let mut word = [0_u8; QUAD];
         for (w, o) in word.iter_mut().skip(1).zip(group) {
             *w = *o;
         }
