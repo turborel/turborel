@@ -7,8 +7,9 @@
 //! as it streams, its places sorted in a work area (`postings.rs`, D38).
 //! It reads it before it takes the row's lock, and of an index whose
 //! language a plug-in serves it reads each term's stem then too. So no
-//! plug-in is called under the lock (RULES.md R-ERR-4). The one exception
-//! is a failed insert's undo, which reads the document again under it.
+//! plug-in is called under the lock (RULES.md R-ERR-4). A failed insert's
+//! undo reads no document. It takes back the terms the insert kept as it
+//! counted them, with their stems, in a list that spills to the work area.
 //!
 //! A document is numbered when first counted, from the totals entry's
 //! next number, which is never given again (`keys.rs`), and its postings
@@ -33,14 +34,15 @@ use super::FullTextIndex;
 use super::block::{Places, Posting};
 use super::document::{hash_of, single};
 use super::keys::{
-    COUNTS_KEY, Counts, Doc, DocumentValue, TermStatistics, count_of, count_value, document_key, hashed_key, number_key, number_value,
-    overflow_key, statistic_key, stem_key,
+    COUNTS_KEY, Counts, Doc, DocumentValue, TermStatistics, corrupt, count_of, count_value, document_key, hashed_key, number_key,
+    number_value, overflow_key, put_varint, statistic_key, stem_key, take_varint,
 };
 use super::postings::{Event, Read, Runs, read, stemmed};
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::{Language, stem};
 use crate::index::Key;
+use crate::spill::{ListItem, ListSpace, SpillList};
 use crate::storage::RowId;
 use crate::value::Value;
 
@@ -54,12 +56,60 @@ pub(super) enum Step {
 }
 
 /// How far a document's postings were written. It holds the last term
-/// anything was written of, and whether its statistics were counted. Terms come in
-/// order, so every term before it was done.
-#[derive(Default)]
+/// anything was written of, whether its statistics were counted, and each
+/// term counted with the stem it was counted by. Terms come in order, so
+/// every term before the last was done.
 struct Progress {
     term: Option<Vec<u8>>,
     counted: bool,
+    done: SpillList<Counted>,
+}
+
+/// A term whose posting and counts were written, and the stem given with
+/// it, if any. Of none, the language is built in, and its stem is found
+/// again with no plug-in called.
+struct Counted {
+    term: Vec<u8>,
+    stem: Option<Vec<u8>>,
+}
+
+impl ListItem for Counted {
+    fn bytes(&self) -> usize {
+        size_of::<Counted>().saturating_add(self.term.len()).saturating_add(self.stem.as_ref().map_or(0, Vec::len))
+    }
+}
+
+/// The record of `counted`. It is the term's length, the term, and then 1
+/// and the stem, or 0 if it has none.
+fn counted_record(counted: &Counted) -> Vec<u8> {
+    let mut out = Vec::with_capacity(counted.bytes());
+    put_varint(&mut out, u64::try_from(counted.term.len()).unwrap_or(u64::MAX));
+    out.extend_from_slice(&counted.term);
+    match &counted.stem {
+        Some(stem) => {
+            out.push(1);
+            out.extend_from_slice(stem);
+        }
+        None => out.push(0),
+    }
+    out
+}
+
+/// The term counted of a record `counted_record` made.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is malformed.
+fn counted_of(record: &[u8]) -> Result<Counted> {
+    let (length, rest) = take_varint(record)?;
+    let length = usize::try_from(length).map_err(|_| corrupt())?;
+    let (term, rest) = rest.split_at_checked(length).ok_or_else(corrupt)?;
+    let stem = match rest.split_first() {
+        Some((0, [])) => None,
+        Some((1, stem)) => Some(stem.to_vec()),
+        Some(_) | None => return Err(corrupt()),
+    };
+    Ok(Counted { term: term.to_vec(), stem })
 }
 
 impl FullTextIndex {
@@ -120,11 +170,11 @@ impl FullTextIndex {
         // A count only raised needs no read. One whose entry went since is
         // read, and tried again.
         let read = if self.tree.get(&document_key(doc))?.is_some() { None } else { Some(self.prepared(value)?) };
-        if self.add_held(value, doc, read)? {
+        if self.add_held(doc, read)? {
             return Ok(());
         }
         let again = self.prepared(value)?;
-        self.add_held(value, doc, Some(again)).map(|_| ())
+        self.add_held(doc, Some(again)).map(|_| ())
     }
 
     /// `add` under the row lock, of `read`, the document if it was read. It
@@ -134,7 +184,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As `post`; the tree's.
-    fn add_held(&self, value: &Value, doc: Doc, read: Option<Read>) -> Result<bool> {
+    fn add_held(&self, doc: Doc, read: Option<Read>) -> Result<bool> {
         let _row = self.row_lock(doc.row)?;
         let entry = document_key(doc);
         if let Some(old) = self.tree.get(&entry)? {
@@ -145,7 +195,7 @@ impl FullTextIndex {
         let Some(read) = read else { return Ok(false) };
         let docno = self.next_docno()?;
         self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: 1, docno, length: 0 }.encode())))?;
-        let posted = self.post(value, (doc, docno), read);
+        let posted = self.post((doc, docno), read);
         if posted.is_err() {
             // Taken back as far as storage lets it; the error given is the
             // write's, which says why. Its number is not given again.
@@ -169,20 +219,26 @@ impl FullTextIndex {
         Ok(given.get())
     }
 
-    /// Writes the entries of `read`, the document `value`, as `doc`'s,
-    /// numbered `docno`. It takes back what it wrote if it fails.
+    /// Writes the entries of `read` as `doc`'s, numbered `docno`. It takes
+    /// back what it wrote if it fails.
     ///
     /// # Errors
     ///
     /// As reading the document's runs; the tree's.
-    fn post(&self, value: &Value, (doc, docno): (Doc, u64), read: Read) -> Result<()> {
+    fn post(&self, (doc, docno): (Doc, u64), read: Read) -> Result<()> {
         let length = read.length;
-        let mut progress = Progress::default();
+        let space = ListSpace {
+            limit: self.spill.area.bytes,
+            batch: self.spill.area.batch,
+            areas: Some(self.spill.areas()),
+            ..ListSpace::default()
+        };
+        let mut progress = Progress { term: None, counted: false, done: SpillList::new(space) };
         let written = self.post_runs(read, docno, &mut progress).and_then(|()| self.post_document(doc, docno, length));
         if written.is_err() {
             // Taken back as far as storage lets it; the error given is the
             // write's.
-            let _ = self.undo(value, docno, &progress);
+            let _ = self.undo(docno, progress);
         }
         written
     }
@@ -196,7 +252,8 @@ impl FullTextIndex {
                 Event::Overflow(of, ..) | Event::End(of, ..) => of,
             };
             if progress.term.as_ref() != Some(begun) {
-                *progress = Progress { term: Some(begun.clone()), counted: false };
+                progress.term = Some(begun.clone());
+                progress.counted = false;
             }
             match event {
                 Event::Overflow(term, chunk, value) => self.tree.update(&overflow_key(&term, docno, chunk), |_| Ok(Update::Put(value)))?,
@@ -208,34 +265,44 @@ impl FullTextIndex {
                     }
                     self.count_term(&term, Step::Up, frequency, stem.as_deref())?;
                     progress.counted = true;
+                    // A term that cannot be spilled is held all the same,
+                    // so the error says nothing undo needs.
+                    let _ = progress.done.push(Counted { term, stem }, &mut counted_record);
                 }
             }
         }
         Ok(())
     }
 
-    /// Takes back what `post` wrote of `value` numbered `docno` up to
-    /// `progress`. It reads the document again and takes back each term
-    /// before the last done, then the last's postings, and its count if
-    /// made. It runs under the row lock, so it is the one read of a
-    /// document made under it.
+    /// Takes back what `post` wrote numbered `docno` up to `progress`. It
+    /// takes back each term counted, its postings and its counts by the
+    /// stem it was counted by, and then the last term's postings if it was
+    /// not counted. It reads no document and calls no plug-in, as it runs
+    /// under the row lock (RULES.md R-ERR-4).
     ///
     /// # Errors
     ///
-    /// As reading the document; the first of the tree's.
-    fn undo(&self, value: &Value, docno: u64, progress: &Progress) -> Result<()> {
-        let Some(last) = progress.term.as_deref() else { return Ok(()) };
+    /// The first of the tree's and the work area's.
+    fn undo(&self, docno: u64, progress: Progress) -> Result<()> {
+        let Progress { term: last, counted, done } = progress;
         let mut first = Ok(());
-        for event in self.runs(self.read_document(value)?) {
-            let Event::End(term, ..) = event? else { continue };
-            if term.as_slice() > last {
-                break;
+        for segment in done.into_segments(false, &counted_of) {
+            let items = match segment {
+                Ok(items) => items,
+                Err(e) => {
+                    first = first.and(Err(e));
+                    continue;
+                }
+            };
+            for each in items {
+                first = first
+                    .and(self.unpost(&each.term, docno).and_then(|()| self.count_term(&each.term, Step::Down, 0, each.stem.as_deref())));
             }
-            let counted = term.as_slice() < last || progress.counted;
-            let taken = self.unpost(&term, docno).and_then(|()| if counted { self.count_term(&term, Step::Down, 0, None) } else { Ok(()) });
-            if first.is_ok() {
-                first = taken;
-            }
+        }
+        if let Some(term) = last
+            && !counted
+        {
+            first = first.and(self.unpost(&term, docno));
         }
         first
     }
