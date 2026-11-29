@@ -352,7 +352,8 @@ impl Binder<'_> {
                 Some(a)
             }
             CaseExpression::Coalesce(values) => {
-                let (last, rest) = values.split_last().ok_or_else(|| rule("[ISO/IEC 9075:1992 §6.9 Format] COALESCE has two values or more"))?;
+                let (last, rest) =
+                    values.split_last().ok_or_else(|| rule("[ISO/IEC 9075:1992 §6.9 Format] COALESCE has two values or more"))?;
                 // [§17.6 GR5j] A `?` takes the first operand's type. The
                 // first is no `?` [GR4h].
                 let first = values.first().map(|v| self.value_expression(v, scope)).transpose()?.map(|(_, t)| t);
