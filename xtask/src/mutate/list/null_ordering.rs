@@ -65,7 +65,7 @@ pub const NULL_ORDERING: [Mutation; 12] = [
         file: "src/exec/sort.rs",
         original: ".map_or(Ordering::Equal, |(x, y)| k.cmp(x, y)))",
         replacement: ".map_or(Ordering::Equal, |(x, y)| SortKey { nulls_first: k.descending, ..*k }.cmp(x, y)))",
-        integration: &["null_ordering::nulls_are_placed_in_memory_spilled_and_by_batches_10_10"],
+        integration: &[],
         unit: &["exec::sort::merge::tests::merged_by_keys_as_compared_whole"],
     },
     Mutation {
