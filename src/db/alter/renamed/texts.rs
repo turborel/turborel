@@ -107,40 +107,46 @@ impl State {
     ///
     /// SQLCODE -103 if one does.
     pub(super) fn unnamed_table(&self, desc: &TableDesc) -> Result<()> {
-        let qn = &desc.name;
-        let ident = qn.ident.as_str();
+        let ident = desc.name.ident.as_str();
         let named = |text: &str| names_any(text, [ident, ident], false);
-        let mut found: Option<String> = None;
-        for v in self.catalog.views().into_iter().filter(|v| v.reads.contains(qn)) {
-            found = found.or_else(|| Some(format!("view {}", v.name)));
+        match self.naming_table(desc, &named) {
+            Some(what) => {
+                Err(rule(format!("[EXTENSION] {what} names {} in its text, so the table is renamed only once nothing does", desc.name)))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The first text read again that names table `desc`, as
+    /// `unnamed_table` lists them, if one does.
+    fn naming_table(&self, desc: &TableDesc, named: &dyn Fn(&str) -> bool) -> Option<String> {
+        let qn = &desc.name;
+        if let Some(v) = self.catalog.views().into_iter().find(|v| v.reads.contains(qn)) {
+            return Some(format!("view {}", v.name));
         }
         for t in self.catalog.tables() {
-            for c in t.constraints.iter().filter(|c| check_names(c, (qn, t.name == *qn), &named)) {
-                found = found.or_else(|| Some(format!("constraint {c}")));
+            if let Some(c) = t.constraints.iter().find(|c| check_names(c, (qn, t.name == *qn), named)) {
+                return Some(format!("constraint {c}"));
             }
         }
         let domains = self.catalog.domains().into_iter().flat_map(|d| d.constraints.iter());
-        for c in domains.chain(self.catalog.assertions()).filter(|c| check_names(c, (qn, false), &named)) {
-            found = found.or_else(|| Some(format!("constraint {c}")));
+        if let Some(c) = domains.chain(self.catalog.assertions()).find(|c| check_names(c, (qn, false), named)) {
+            return Some(format!("constraint {c}"));
         }
-        for t in self.catalog.triggers() {
+        let acts = |t: &&TriggerDesc| {
             let action = (t.table == *qn).then(|| trigger_definition(&t.text)).flatten();
-            let acts = action.is_some_and(|d| named(&d.action_text) || d.when_text.as_deref().is_some_and(named));
-            if t.reads.contains(qn) || acts {
-                found = found.or_else(|| Some(format!("trigger {}", t.name)));
-            }
+            t.reads.contains(qn) || action.is_some_and(|d| named(&d.action_text) || d.when_text.as_deref().is_some_and(named))
+        };
+        if let Some(t) = self.catalog.triggers().into_iter().find(acts) {
+            return Some(format!("trigger {}", t.name));
         }
-        for r in self.catalog.routines().into_iter().filter(|r| r.reads.contains(qn)) {
-            found = found.or_else(|| Some(format!("routine {}", r.specific)));
+        if let Some(r) = self.catalog.routines().into_iter().find(|r| r.reads.contains(qn)) {
+            return Some(format!("routine {}", r.specific));
         }
-        for g in self.catalog.graphs().into_iter().filter(|g| g.reads.contains(qn)) {
-            found = found.or_else(|| Some(format!("property graph {}", g.name)));
+        if let Some(g) = self.catalog.graphs().into_iter().find(|g| g.reads.contains(qn)) {
+            return Some(format!("property graph {}", g.name));
         }
-        found = found.or_else(|| self.named_by_own(desc, &named));
-        match found {
-            Some(what) => Err(rule(format!("[EXTENSION] {what} names {qn} in its text, so the table is renamed only once nothing does"))),
-            None => Ok(()),
-        }
+        self.named_by_own(desc, named)
     }
 
     /// What of table `desc`'s own, a generation expression or a key part
