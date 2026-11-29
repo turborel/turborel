@@ -78,6 +78,8 @@ fn datum(a: &Atomic) -> Option<Datum> {
             let local = text.split_once(':').map_or(text, |(_, local)| local);
             Datum::Name(a.namespace.clone(), local.into())
         }
+        // The dates and times were read above, as moments. They are listed
+        // here for the match to name every primitive.
         Primitive::Untyped
         | Primitive::String
         | Primitive::AnyUri
@@ -312,9 +314,8 @@ pub fn canonical(a: &Atomic) -> String {
 pub fn length(a: &Atomic) -> Option<usize> {
     match datum(a)? {
         Datum::Octets(o) => Some(o.len()),
-        Datum::Text(s) => {
-            matches!(a.kind.primitive(), Primitive::String | Primitive::Untyped | Primitive::AnyUri).then(|| s.chars().count())
-        }
+        // Text is only a string's, an untyped value's or a URI's.
+        Datum::Text(s) => Some(s.chars().count()),
         Datum::Name(..) | Datum::Truth(_) | Datum::Exact(_) | Datum::Real(_) | Datum::Duration(..) | Datum::Moment(_) => None,
     }
 }
