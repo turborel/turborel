@@ -1,9 +1,9 @@
 //! \[TOOL\] A file system in memory whose disk fills up and is freed again
 //! as a test says (RULES.md D25, D57, D1429). While full, what would take
 //! space fails as a full disk refuses it, of I/O (SQLCODE -915). That is a
-//! file made, a directory made, a write past a file's end, and a file
-//! grown. A write over bytes a file holds, a read, a sync and a removal
-//! still succeed, as they take no space.
+//! file made, a directory made, a file grown, and any write, as a file
+//! system that writes each block anew refuses one over bytes a file holds
+//! too. A read, a sync and a removal still succeed.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -108,7 +108,7 @@ impl DiskFile for FullFile {
     }
 
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
-        self.grows_to(offset.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX)))?;
+        room(&self.full)?;
         self.inner.write_all_at(data, offset)
     }
 
@@ -134,9 +134,9 @@ impl DiskFile for FullFile {
 mod tests {
     use super::*;
 
-    /// Verifies: [TOOL] RULES.md D25. Full, the disk refuses a file made and
-    /// a write past a file's end, of I/O, and takes a write over what a
-    /// file holds. Freed, it takes them again.
+    /// Verifies: [TOOL] RULES.md D25. Full, the disk refuses a file made, a
+    /// write and a file grown, of I/O, and takes a file cut. Freed, it
+    /// takes them again.
     #[test]
     fn a_full_disk_refuses_what_takes_space() {
         let fs = FullDisk::new();
@@ -145,8 +145,9 @@ mod tests {
         file.write_all_at(b"four", 0).unwrap();
         fs.fill(true);
         assert_eq!(fs.open(Path::new("/d/g"), OpenMode::CreateNew).err().map(|e| e.code), Some(Code::Io));
-        assert_eq!(file.write_all_at(b"more", 4).err().map(|e| e.code), Some(Code::Io));
-        file.write_all_at(b"FOUR", 0).unwrap();
+        assert_eq!(file.write_all_at(b"FOUR", 0).err().map(|e| e.code), Some(Code::Io));
+        assert_eq!(file.set_size(8_u64).err().map(|e| e.code), Some(Code::Io));
+        file.set_size(2_u64).unwrap();
         fs.fill(false);
         file.write_all_at(b"more", 4).unwrap();
         assert_eq!(file.size().unwrap(), 8_u64);
