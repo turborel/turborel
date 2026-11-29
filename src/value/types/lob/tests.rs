@@ -140,8 +140,10 @@ fn literals_of_values_held_inline() {
 
 /// Verifies: [DESIGN] RULES.md D79. A large object's value, record and
 /// parameter bytes read back, held inline, by the id its table keeps it by,
-/// as a whole slice of a kept source, and as no octets if neither. A record
-/// of a value not a large object of the type is refused. Bytes of an
+/// and as a whole slice of a kept source. One of neither form, or a value
+/// not a large object, is refused as a record, and its value is written as
+/// no octets. A regression test: such a record was written as no octets,
+/// silently. A record of a value not a large object of the type is refused. Bytes of an
 /// unknown form, or octets not UTF-8 of a character one, are malformed.
 /// No large object has a key or an anchor.
 #[test]
@@ -161,14 +163,16 @@ fn value_and_record_bytes_read_back() {
     assert!(BLOB.encode_record(&inline, &blob(4)).is_err(), "a character large object");
     assert!(BLOB.encode_record(&n(1), &blob(4)).is_err(), "a number");
     let mut none = Vec::new();
-    put_lob(&n(1), &mut none);
-    put_lob(&Value::Lob(chunked_by("abcd", 2)), &mut none);
+    let chunked = Value::Lob(chunked_by("abcd", 2));
+    assert_eq!(put_lob(&n(1), &mut none).unwrap_err().code, Code::Api, "not a large object");
+    assert_eq!(put_lob(&chunked, &mut none).unwrap_err().code, Code::Api, "a source no table keeps");
+    assert!(none.is_empty() && CLOB.encode_record(&chunked, &t).is_err(), "nothing written, no record");
+    CLOB.put_value(&chunked, &mut none);
     let mut r = Reader::new(&none, "none");
-    assert_eq!(octets_of(&read_lob(&mut r, LobKind::Character).unwrap()), b"");
-    assert_eq!(octets_of(&read_lob(&mut r, LobKind::Character).unwrap()), b"", "a source no table keeps");
+    assert_eq!(octets_of(&read_lob(&mut r, LobKind::Character).unwrap()), b"", "a value of it written as no octets");
     assert!(read_lob(&mut Reader::new(&[9], "tag"), LobKind::Binary).is_err(), "no such form");
     let mut bad = Vec::new();
-    put_lob(&Value::Lob(Lob::of_octets(&[0xFF])), &mut bad);
+    put_lob(&Value::Lob(Lob::of_octets(&[0xFF])), &mut bad).unwrap();
     assert!(read_lob(&mut Reader::new(&bad, "utf-8"), LobKind::Character).is_err(), "not UTF-8");
     assert!(CLOB.decode_record(&bad, &t).is_none());
     assert!(CLOB.encode_key(&inline, &t, &mut Vec::new()).is_err());

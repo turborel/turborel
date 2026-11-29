@@ -12,7 +12,7 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
-use super::lob::{put_lob, read_lob};
+use super::lob::{put_lob, put_lob_value, read_lob};
 use super::{Descriptor, SqlType, XmlSchemaNamed};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -163,7 +163,7 @@ impl SqlType for XmlKind {
     /// its octets, or the id its table keeps them by.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         let lob = if let Value::Xml(x) = v { x.lob().ok() } else { None };
-        put_lob(&lob.map_or(Value::Null, Value::Lob), out);
+        put_lob_value(&lob.map_or(Value::Null, Value::Lob), out);
     }
 
     fn value(&self, r: &mut Reader<'_>) -> Result<Value> {
@@ -223,7 +223,7 @@ impl SqlType for XmlKind {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a value of a column of type {t}")));
         };
         let mut out = Vec::new();
-        put_lob(&Value::Lob(x.lob()?), &mut out);
+        put_lob(&Value::Lob(x.lob()?), &mut out)?;
         Ok(out)
     }
 

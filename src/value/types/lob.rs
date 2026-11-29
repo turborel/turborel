@@ -397,7 +397,7 @@ impl SqlType for LobType {
     /// its value is one whole reference, as a row the log carries holds
     /// (`engine/rows/lobs.rs`).
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
-        put_lob(v, out);
+        put_lob_value(v, out);
     }
 
     fn value(&self, r: &mut Reader<'_>) -> Result<Value> {
@@ -426,7 +426,7 @@ impl SqlType for LobType {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a value of a column of type {t}")));
         }
         let mut out = Vec::new();
-        put_lob(v, &mut out);
+        put_lob(v, &mut out)?;
         Ok(out)
     }
 
@@ -451,35 +451,55 @@ impl SqlType for LobType {
 
 /// Writes `v`, a large object, as a record, the log and the catalog keep
 /// it. That is its octets if held inline, or the id of the large object
-/// its table keeps, with its octets and characters. A value of neither
-/// form, which a table never hands on, is written as no octets.
-pub(crate) fn put_lob(v: &Value, out: &mut Vec<u8>) {
-    let Value::Lob(l) = v else {
+/// its table keeps, with its octets and characters.
+///
+/// # Errors
+///
+/// SQLCODE -910 if `v` is no large object, or one of neither form, which
+/// a table never hands on: its octets are not at hand to write.
+pub(crate) fn put_lob(v: &Value, out: &mut Vec<u8>) -> Result<()> {
+    let Value::Lob(l) = v else { return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a large object"))) };
+    if let Some(bytes) = l.inline() {
+        out.put_u8(IN_ROW);
+        out.put_bytes(bytes);
+        return Ok(());
+    }
+    let Some(id) = kept_id(l) else {
+        return Err(SqlError::new(
+            Code::Api,
+            "[DESIGN] a large object neither held inline nor kept whole by a table has no record form (RULES.md D79)",
+        ));
+    };
+    out.put_u8(KEPT);
+    out.put_u64(id);
+    out.put_u64(l.octets());
+    out.put_u64(l.chars());
+    Ok(())
+}
+
+/// `put_lob` in a form that cannot fail, as `SqlType::put_value` is. A
+/// value `put_lob` refuses is written as no octets, and a record of one is
+/// refused (`encode_record`).
+pub(crate) fn put_lob_value(v: &Value, out: &mut Vec<u8>) {
+    if put_lob(v, out).is_err() {
         out.put_u8(IN_ROW);
         out.put_bytes(&[]);
-        return;
-    };
-    match (l.inline(), l.parts()) {
-        (Some(bytes), _) => {
-            out.put_u8(IN_ROW);
-            out.put_bytes(bytes);
+    }
+}
+
+/// The id its table keeps `l` by, if `l` is one whole reference, or one
+/// whole slice of a source a table keeps.
+fn kept_id(l: &Lob) -> Option<u64> {
+    match l.parts() {
+        [Part::Reference(id)] => Some(*id),
+        [Part::Slice(s)] => {
+            if s.whole() {
+                s.source.kept().map(|k| k.id)
+            } else {
+                None
+            }
         }
-        (None, [Part::Reference(id)]) => {
-            out.put_u8(KEPT);
-            out.put_u64(*id);
-            out.put_u64(l.octets());
-            out.put_u64(l.chars());
-        }
-        (None, [Part::Slice(s)]) if s.whole() && s.source.kept().is_some() => {
-            out.put_u8(KEPT);
-            out.put_u64(s.source.kept().map_or(0, |k| k.id));
-            out.put_u64(l.octets());
-            out.put_u64(l.chars());
-        }
-        (None, _) => {
-            out.put_u8(IN_ROW);
-            out.put_bytes(&[]);
-        }
+        [Part::Inline(..) | Part::Locator(_)] | [] | [_, _, ..] => None,
     }
 }
 
