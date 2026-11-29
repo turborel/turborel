@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::Open;
 use crate::hash::xxhash::Xxh3Map;
-use crate::sync::{Alone, lock_builtin};
+use crate::sync::{Alone, lock_builtin, read_builtin, write_builtin};
 use crate::txn::{Timestamp, TxId};
 
 /// \[DESIGN\] Shards of the map (RULES.md D784).
@@ -109,12 +109,15 @@ impl Opens {
         usize::try_from(tx % SHARDS).ok().and_then(|at| self.shards.get(at)).map(|shard| &shard.0)
     }
 
+    /// A shard taken for reading. Only map operations run under its lock,
+    /// no plug-in code, so it is a built-in lock (`sync::read_builtin`).
     fn read(shard: &Shard) -> RwLockReadGuard<'_, Map> {
-        shard.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+        read_builtin(shard)
     }
 
+    /// A shard taken for writing, as `read` takes it.
     fn write(shard: &Shard) -> RwLockWriteGuard<'_, Map> {
-        shard.write().unwrap_or_else(std::sync::PoisonError::into_inner)
+        write_builtin(shard)
     }
 
     /// What names the table (`found.rs`).
