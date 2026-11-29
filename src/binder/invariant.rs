@@ -15,7 +15,7 @@ use super::from::{Tree, from_plan};
 use super::{Binder, Grouping, Scope, nondeterministic, rule};
 use crate::ast::{ColumnSpecification, ValueExpression};
 use crate::error::Result;
-use crate::functions::{AggregateRef, GroupValue, RowOf, ScalarRef};
+use crate::functions::{AggregateRef, GroupValue, RowOf, ScalarRef, carried_column};
 use crate::logical::{AggCall, Cond, Expr, LogicalPlan};
 use crate::value::DataType;
 use crate::value::collation::CollationRef;
@@ -148,20 +148,13 @@ fn chosen_of_group(t: &DataType) -> bool {
     zoned || t.is_character() || matches!(t, DataType::Distinct(_) | DataType::Extension(_))
 }
 
-/// Whether the set function `a` keeps the value of the FROM-row column
-/// `pos`, that is, whether its argument is a row of that column alone.
-fn carries(a: &AggCall, pos: usize) -> bool {
-    let Some(Expr::Call(_, args)) = &a.arg else { return false };
-    if let [Expr::Column(c)] = args.as_slice() { *c == pos } else { false }
-}
-
 /// [§6.7 GR1e] The value of the group-invariant column `pos`, of type `t`
 /// and display name `name`, in a group of `g`. It is the column of the
 /// set function that keeps it, added once and compared by `collation` as
 /// a grouping column of it would be.
 fn carried(g: &Grouping, (pos, t): (usize, &DataType), name: String, collation: Option<CollationRef>) -> Expr {
     let mut aggs = g.aggs.borrow_mut();
-    let k = if let Some(k) = aggs.iter().position(|a| a.label == name && carries(a, pos)) {
+    let k = if let Some(k) = aggs.iter().position(|a| a.label == name && carried_column(a) == Some(pos)) {
         k
     } else {
         aggs.push(group_value(pos, t, name));
