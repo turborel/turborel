@@ -16,7 +16,7 @@ One reference page for each statement, in alphabetical order.
 - [ALTER TABLE](alter-table.md): change a base table
 - [ALTER TRANSFORM](alter-transform.md): add or drop the functions of a transform group
 - [ALTER TYPE](alter-type.md): add or drop a structured type's attributes and methods
-- [ALTER USER](alter-user.md): change a user's password, or whether it may create roles
+- [ALTER USER](alter-user.md): give a user a new password, or allow it to create roles
 - [ALTER XQUERY MODULE](alter-xquery-module.md): replace a registered XQuery module's text
 - [BACKUP DATABASE](backup-database.md): take a backup of the database while it serves *(extension)*
 - [BEGIN](begin.md): group statements with their own variables, conditions, cursors and handlers
@@ -61,10 +61,10 @@ One reference page for each statement, in alphabetical order.
 - [CREATE VIEW](create-view.md): define a viewed table
 - [CREATE XML SCHEMA](create-xml-schema.md): register an XML Schema
 - [CREATE XQUERY MODULE](create-xquery-module.md): register an XQuery library module
-- [DECLARE CURSOR](declare-cursor.md): declare a cursor
-- [DECLARE HANDLER](declare-handler.md): say what runs when a condition is raised *(in a compound statement)*
 - [DEALLOCATE DESCRIPTOR](deallocate-descriptor.md): deallocate an SQL descriptor area
 - [DEALLOCATE PREPARE](deallocate-prepare.md): forget a statement prepared
+- [DECLARE CURSOR](declare-cursor.md): declare a cursor
+- [DECLARE HANDLER](declare-handler.md): say what runs when a condition is raised *(in a compound statement)*
 - [DECLARE LOCAL TEMPORARY TABLE](declare-local-temporary-table.md): declare a session's own temporary table
 - [DELETE](delete.md): delete rows
 - [DESCRIBE](describe.md): describe a statement prepared in an SQL descriptor area
@@ -99,17 +99,18 @@ One reference page for each statement, in alphabetical order.
 - [EXECUTE](execute.md): run a statement prepared
 - [EXECUTE GQL](execute-gql.md): run a GQL request on a graph
 - [EXECUTE IMMEDIATE](execute-immediate.md): prepare a statement and run it at once
-- [EXPLAIN](explain.md): show how a query is planned
+- [EXPLAIN](explain.md): show how a query or a data change is planned, or run it and count what each step did *(extension)*
 - [FETCH](fetch.md): move a cursor and read its row
 - [FOR](for.md): run statements for each row of a query
 - [FREE LOCATOR](free-locator.md): end large object locators before their transaction does
 - [GET DESCRIPTOR](get-descriptor.md): read fields of an SQL descriptor area
 - [GET DIAGNOSTICS](get-diagnostics.md): read the diagnostics area
-- [GRANT](grant.md): grant privileges, or roles
+- [GRANT](grant.md): give privileges, or roles
 - [GRANT DEBUG](grant-debug.md): let a user debug a routine *(extension)*
 - [HOLD LOCATOR](hold-locator.md): keep large object locators past the end of their transaction
 - [IF](if.md): run statements if a condition is true
 - [INSERT](insert.md): insert rows
+- [INTO PROPERTY](into-property.md): write a graph algorithm's result to a column of the vertices' table *(extension)*
 - [ITERATE](iterate.md): begin the next iteration of a loop *(in a labelled statement)*
 - [LEAVE](leave.md): end a labelled statement
 - [LOOP](loop.md): run statements again and again until something leaves
@@ -122,19 +123,19 @@ One reference page for each statement, in alphabetical order.
 - [RESCAN BACKUP TARGET](rescan-backup-target.md): find again the backups and archived segments a target holds *(extension)*
 - [RESIGNAL](resignal.md): raise again the condition a handler handles *(in a handler)*
 - [RETURN](return.md): give the value of an SQL-invoked function
-- [REVOKE](revoke.md): revoke privileges, or roles
+- [REVOKE](revoke.md): take privileges, or roles, away
 - [ROLLBACK](rollback.md): end a transaction, undoing its changes, or undo them back to a savepoint
 - [SAVEPOINT](savepoint.md): mark a place in a transaction to roll back to
 - [SELECT](select.md): read rows
 - [SET](set-setting.md): change a session setting
 - [SET (assignment)](set-variable.md): assign a value to an SQL variable or parameter *(in a compound statement)*
 - [SET CATALOG](set-catalog.md): set the default catalog
-- [SET CONNECTION](set-connection.md): choose the current connection
+- [SET COLLATION](set-collation.md): set the session's collation
+- [SET CONNECTION](set-connection.md): make another connection current
 - [SET CONSTRAINTS](set-constraints.md): set constraint modes
 - [SET DATABASE](set-database.md): change a database setting
 - [SET DESCRIPTOR](set-descriptor.md): set fields of an SQL descriptor area
 - [SET ROLE](set-role.md): set the session's current role
-- [SET COLLATION](set-collation.md): set the session's collation
 - [SET SCHEMA](set-schema.md): set the default schema
 - [SET SESSION AUTHORIZATION](set-session-authorization.md): set the session's authorization identifier
 - [SET TIME ZONE](set-time-zone.md): set the session's time zone
@@ -148,8 +149,8 @@ One reference page for each statement, in alphabetical order.
 ## Valid SQL not processed
 
 These statements of SQL-92 are read in full, by their syntax, and then
-refused as valid SQL that turborel does not process: SQLCODE -900,
-SQLSTATE 0A000, the message naming what is not processed. A statement
+refused as valid SQL that Turborel does not process. The error is SQLCODE
+-900, SQLSTATE 0A000, and its message names what is not processed. A statement
 written against its syntax is a syntax error instead (SQLCODE -102).
 
 | Statements | Why |
@@ -158,6 +159,6 @@ written against its syntax is a syntax error instead (SQLCODE -102).
 | SET NAMES | The same |
 | CONNECT, SET CONNECTION, DISCONNECT, run by a session of an embedded database | They are the SQL-agent's, run by the client, not by a database ([CONNECT](connect.md)) |
 
-The standard: ISO/IEC 9075:1992 §11.28, §11.29, §11.32 and §11.33
-(character sets and translations), §16.3 (SET NAMES) and §15.1–§15.3
-(connections).
+The standard is ISO/IEC 9075:1992 §11.28, §11.29, §11.32 and §11.33
+for character sets and translations, §16.3 for SET NAMES, and §15.1 to
+§15.3 for connections.

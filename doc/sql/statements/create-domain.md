@@ -23,27 +23,28 @@ CREATE DOMAIN: define a domain
 The `<default option>` and `<constraint attributes>` are those of
 [CREATE TABLE](create-table.md). In a domain constraint, VALUE stands
 for the value of a column of the domain. The data types are in [Data
-Types](../02-data-types.md); a domain may also be of a type a plug-in
+Types](../02-data-types.md). A domain may also be of a type a plug-in
 registers *(extension)*, written by its name and, in parentheses, one or
 two unsigned integers it takes. A name alone here is that type, never
 another domain.
 
 ## DESCRIPTION
 
-CREATE DOMAIN defines a domain: a data type, with a default and
+CREATE DOMAIN defines a domain. That is a data type, with a default and
 constraints, that columns may be defined as. A column of a domain takes
-its data type; its default, unless the column has one of its own; and
-each of its constraints, which holds of the column, VALUE the column's
-value. A change to the domain, by ALTER DOMAIN, is a change to each
-column of it.
+its data type, and its default unless the column has one of its own. It
+takes each of its constraints too, which holds of the column with VALUE
+the column's value. A change to the domain, by ALTER DOMAIN, is a
+change to each column of it.
 
-CAST to a domain gives a value of its data type, which each of its
-constraints is checked of: one false of it refuses the CAST.
+CAST to a domain gives a value of its data type, and each of its
+constraints is checked of that value. One false of it refuses the CAST.
 
 A constraint's XML options, XMLNAMESPACES and XMLBINARY, are in scope of
-its condition, and kept with it on each column: see [XML Values](../19-xml.md#xml-options-of-a-scope).
+its condition, and kept with it on each column
+([XML Values](../19-xml.md#xml-options-of-a-scope)).
 
-CREATE DOMAIN runs within the session's transaction: ROLLBACK undoes it.
+CREATE DOMAIN runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
@@ -51,13 +52,13 @@ CREATE DOMAIN runs within the session's transaction: ROLLBACK undoes it.
    without a schema is of the session's default schema.
 2. No domain of the schema has the name.
 3. The default is of the data type, as a column's default is.
-4. The data type is not a domain; a name alone is a type a plug-in
+4. The data type is not a domain. A name alone is a type a plug-in
    registered, with the parameters it takes *(extension)*.
 5. A constraint's name is new in its schema, which exists, and which the
    domain's schema's owner owns *(extension)*. A name written without a
-   schema is of the session's default schema; in a CREATE SCHEMA, of the
-   schema being defined, and no other.
-6. A constraint's condition follows the rules of a CHECK; the only
+   schema is of the session's default schema. In a CREATE SCHEMA it is
+   of the schema being defined, and no other.
+6. A constraint's condition follows the rules of a CHECK, and the only
    column it names is VALUE.
 7. No constraint CASTs to the domain, nor to a domain one of whose
    constraints does, however far.
@@ -105,8 +106,8 @@ turborel: SQLCODE -201 (SQLSTATE 23000): CHECK ANN.NOT_NEGATIVE ON LEDGER.AMOUNT
 turborel: SQLCODE -201 (SQLSTATE 23000): CHECK ANN.NOT_NEGATIVE of domain ANN.MONEY is false for a value CAST to it [ISO/IEC 9075:1992 §6.10 GR13]
 ```
 
-The domain's default gave AMOUNT its value; its constraint, a CHECK of
-the column named `NOT_NEGATIVE ON LEDGER.AMOUNT`, refused -5, and the
+The domain's default gave AMOUNT its value. Its constraint, a CHECK of
+the column named `NOT_NEGATIVE ON LEDGER.AMOUNT`, refused -5 and the
 CAST of -3.
 
 ## STANDARD

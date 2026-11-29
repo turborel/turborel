@@ -20,17 +20,19 @@ ALTER INDEX: change an index's options *(extension)*
 
 ## DESCRIPTION
 
-ALTER INDEX sets options of an index, DEFAULT an option's default. An
-option its method takes in place changes the index at once; any other
-builds the index again with it, while other transactions go on reading
-and writing the table, and then puts it in the old one's place. It is
-made at once, apart from any transaction: no ROLLBACK undoes it.
+ALTER INDEX sets options of an index, and DEFAULT sets an option to its
+default. An option its method takes in place changes the index at once.
+Any other builds the index again with it, while other transactions go
+on reading and writing the table, and then puts it in the old one's
+place. It is made at once, apart from any transaction, so no ROLLBACK
+undoes it.
 
 The options are those the index's method declares and those plug-ins
-declare for every index; of the built-in methods, `btree`, `hash`,
+declare for every index. Of the built-in methods, `btree`, `hash`,
 `rtree`, `xml_path`, `xml_value`, `xml_property` and `xml_primary`
 declare none, and `fulltext` declares those of
-[Full-Text Search](../08-fulltext.md). INFORMATION_SCHEMA.INDEX_OPTIONS shows an index's options.
+[Full-Text Search](../08-fulltext.md).
+INFORMATION_SCHEMA.INDEX_OPTIONS shows an index's options.
 
 Of a `fulltext` index, FULLTEXT.K1, FULLTEXT.B and FULLTEXT.RANKING
 change in place, as the index's entries do not depend on how its rows
@@ -43,7 +45,7 @@ described with [CREATE VECTOR INDEX](create-vector-index.md).
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The index exists, and its user owns the schema of its table.
 3. Each option is declared, given once, of a value it accepts.
 
@@ -61,8 +63,8 @@ The schema of the index's table is its user's.
 
 ## EXAMPLES
 
-Of the index STAFF_NAME of [CREATE INDEX](create-index.md), of the
-method `hash`, which declares no options:
+The index STAFF_NAME of [CREATE INDEX](create-index.md) is of the
+method `hash`, which declares no options.
 
 ```sql
 ALTER INDEX STAFF_NAME SET (FILL = 50);
@@ -74,7 +76,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): hash takes no option FILL (at character
 
 ## STANDARD
 
-An extension: neither SQL-86 nor SQL-92 has indexes.
+An extension. Neither SQL-86 nor SQL-92 has indexes.
 
 ## SEE ALSO
 

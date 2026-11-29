@@ -34,10 +34,10 @@ SET TRANSACTION: set the next transaction's modes
 
 ## DESCRIPTION
 
-SET TRANSACTION sets the modes of the session's next transaction: how it
-reads, whether it may change data, and how many conditions its
-diagnostics area holds. It takes effect when the next transaction
-begins, and lasts for that transaction alone: the one after takes the
+SET TRANSACTION sets the modes of the session's next transaction. They
+are how it reads, whether it may change data, and how many conditions
+its diagnostics area holds. It takes effect when the next transaction
+begins, and lasts for that transaction alone. The one after takes the
 defaults again, unless SET TRANSACTION is run again. It begins no
 transaction itself.
 
@@ -71,12 +71,14 @@ wrote and has not committed waits for it to end under LOCKS.WAIT ON, as on
 a server, and is refused at once under OFF (SQLSTATE TB911). Once that
 transaction commits, or if it committed after this one's snapshot, a
 searched UPDATE or DELETE at READ COMMITTED writes the row it left if its
-search condition still holds of it, and leaves it if not; at the other
+search condition still holds of it, and leaves it if not. At the other
 levels the statement is refused (SQLSTATE TB911) and undone, and may be
-run again. Constraints
-are checked, and referential actions run, as at SERIALIZABLE at every
-level. A table of an engine that does not isolate transactions itself is
-read as at SERIALIZABLE at every level; the built-in row store does.
+run again.
+
+Constraints are checked, and referential actions run, as at
+SERIALIZABLE at every level. A table of an engine that does not isolate
+transactions itself is read as at SERIALIZABLE at every level. The
+built-in row store isolates them itself.
 
 A READ ONLY transaction changes no data, but that of a temporary table,
 and no definition.
@@ -147,10 +149,10 @@ turborel: SQLCODE -917 (SQLSTATE 25000): SET TRANSACTION while a transaction is 
 ## STANDARD
 
 ISO/IEC 9075:1992 §14.1. The defaults are those of SR2 and SR4. The
-isolation levels are as §4.28 requires: none shows a phenomenon its
+isolation levels are as §4.28 requires, and none shows a phenomenon its
 level excludes. REPEATABLE READ as snapshot isolation, and READ COMMITTED
 and READ UNCOMMITTED as a snapshot for each statement, are this
-implementation's choices [§14.1 GR5]; so is a diagnostics area of one
+implementation's choices [§14.1 GR5]. So is a diagnostics area of one
 condition [GR6, GR7]. Writing a temporary table in a READ ONLY
 transaction is allowed by §13.6 to §13.10 GR1. SQL-86 has no SET
 TRANSACTION.

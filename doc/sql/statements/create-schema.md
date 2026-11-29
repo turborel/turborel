@@ -35,7 +35,7 @@ CREATE SCHEMA: define a schema
 A `<grant statement>` grants privileges or roles (see [GRANT](grant.md)),
 and a `<role definition>` is [CREATE ROLE](create-role.md).
 
-Each element is the statement of its own page: [CREATE TABLE](create-table.md),
+Each element is the statement of its own page. They are [CREATE TABLE](create-table.md),
 [CREATE VIEW](create-view.md), [CREATE DOMAIN](create-domain.md),
 [CREATE ASSERTION](create-assertion.md), [CREATE FUNCTION](create-function.md),
 [CREATE PROCEDURE](create-procedure.md), [CREATE MODULE](create-module.md)
@@ -48,22 +48,22 @@ one of them is applied once they are made.
 CREATE SCHEMA defines a schema, and the tables, views, domains,
 assertions and privileges written in it. Without a name, the schema is
 named as its authorization identifier. Its owner is its AUTHORIZATION,
-or, written without one, the session's authorization identifier; a
+or, written without one, the session's authorization identifier. A
 session creates only its own schemas, and those of the role it has set
-(see [SET ROLE](set-role.md)) or of a role applicable for it. A schema a
+([SET ROLE](set-role.md)) or of a role applicable for it. A schema a
 role owns is used by each session that has set the role. Its roles are
 created and granted first, by its owner.
 
 A name written without a schema in an element is of this schema. The
-elements are made together: a view may read a table written after it, a
-CHECK a view of the schema, and the domains are made before the tables
-whose columns are of them. A schema definition is made whole, or not at
-all: if an element breaks a rule, none is made.
+elements are made together. A view may read a table written after it,
+and a CHECK may read a view of the schema. The domains are made before
+the tables whose columns are of them. A schema definition is made
+whole, or not at all, so if an element breaks a rule, none is made.
 
 Run by a session, CREATE SCHEMA is part of the session's transaction,
-and begins one if none is active: the session uses the schema at once,
+and begins one if none is active. The session uses the schema at once,
 other sessions once the transaction commits, and ROLLBACK undoes it.
-Until the transaction ends, it holds the schema's name: another
+Until the transaction ends, it holds the schema's name. Another
 transaction creating a schema of the name waits, or is refused if its
 locking is no-wait, the default. It is refused in a READ ONLY
 transaction, or when SET TRANSACTION has made the next one READ ONLY.
@@ -83,11 +83,11 @@ transaction, or when SET TRANSACTION has made the next one READ ONLY.
 6. The transaction, active or next, is not READ ONLY.
 
 A GRANT of a privilege the owner does not hold with grant option grants
-nothing; the schema is made, with the warning SQLSTATE 01007.
+nothing. The schema is made, with the warning SQLSTATE 01007.
 
 ## PRIVILEGES
 
-None, beyond rule 3; each element's own.
+None beyond rule 3, and each element's own.
 
 ## ERRORS
 
@@ -151,7 +151,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): table Z.T is not in schema Y [X3.135-19
 ISO/IEC 9075:1992 §11.1, and X3.135-1986 §6.1, whose `<schema>` is
 CREATE SCHEMA AUTHORIZATION with tables, views and privileges. Which
 privileges a schema definition needs is implementation-defined [§11.1
-AR1]: here, a session's is its own. A `<schema definition>` run directly
+AR1], and here a session's schema is its own. A `<schema definition>` run directly
 is part of the transaction [§20.1 GR6b ii, iii].
 
 ## SEE ALSO

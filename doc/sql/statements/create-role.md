@@ -17,28 +17,28 @@ CREATE ROLE: define a role
 
 ## DESCRIPTION
 
-CREATE ROLE defines a role: a name that privileges, and other roles,
-are granted to, and that is granted in turn to users, to roles and to
+CREATE ROLE defines a role. A role is a name that privileges, and other
+roles, are granted to, and that is granted in turn to users, to roles and to
 PUBLIC. A session takes on the privileges of a role granted to its user
 by [SET ROLE](set-role.md). A role may own a schema too, which is then
 used by a session that has set the role.
 
-The role is granted WITH ADMIN OPTION to its creator: to the session's
-user, or, with WITH ADMIN CURRENT_ROLE, to the role the session has
-set. Its holder may grant the role to others (see
-[GRANT](grant.md)), revoke it (see [REVOKE](revoke.md)) and drop it
-(see [DROP ROLE](drop-role.md)).
+The role is granted WITH ADMIN OPTION to its creator. That is the
+session's user, or, with WITH ADMIN CURRENT_ROLE, the role the session
+has set. Its holder may grant the role to others ([GRANT](grant.md)),
+revoke it ([REVOKE](revoke.md)) and drop it
+([DROP ROLE](drop-role.md)).
 
-CREATE ROLE runs within the session's transaction: ROLLBACK undoes it.
+CREATE ROLE runs within the session's transaction, so ROLLBACK undoes it.
 A role is an authorization identifier, so DEFINITION_SCHEMA.USERS lists
 it, but no client signs in as a role.
 
 ## RULES
 
-1. The name is no authorization identifier the database knows already:
-   no user's, no role's, no schema's owner, and no grantor or grantee of
-   a privilege or a role. Nor is it PUBLIC or _SYSTEM.
-2. With WITH ADMIN CURRENT_USER, the session has a current user; with
+1. The name is no authorization identifier the database knows already.
+   It is no user's, no role's, no schema's owner, and no grantor or
+   grantee of a privilege or a role. Nor is it PUBLIC or _SYSTEM.
+2. With WITH ADMIN CURRENT_USER, the session has a current user. With
    WITH ADMIN CURRENT_ROLE, it has set a role.
 3. The transaction is not READ ONLY.
 
@@ -100,8 +100,8 @@ SELECT USER_NAME, CREATE_ROLE FROM INFORMATION_SCHEMA.USERS ORDER BY 1;
 ## STANDARD
 
 ISO/IEC 9075-2:2023 §12.4, Feature T331. Who may create a role is
-implementation-defined (IW141): the database's owner, and the users it
-allows.
+implementation-defined (IW141). Here it is the database's owner, and
+the users it allows.
 
 ## SEE ALSO
 

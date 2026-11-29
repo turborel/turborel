@@ -31,19 +31,19 @@ kept too.
 
 A module imports only modules that are registered, so a module that
 imports one registered after it is altered once that one is. So modules
-of one namespace import one another, each calling the others' functions:
+of one namespace import one another, each calling the others' functions.
 XQuery allows such a cycle of imports. A cycle of modules not all of one
 namespace is refused.
 
-What depends on the module must still work with the new text: each
-module that imports it, at any remove, must still analyse, and each
-view, constraint, assertion, generated column, trigger and routine whose
-queries import it, or one of those modules, must still bind. Else the
-statement is refused. So a function or variable they use is not taken
+What depends on the module must still work with the new text. Each
+module that imports it, at any remove, must still analyse. Each view,
+constraint, assertion, generated column, trigger and routine whose
+queries import it, or one of those modules, must still bind. Otherwise
+the statement is refused. So a function or variable they use is not taken
 away, and the target namespace changes only if nothing imports the
 module by it.
 
-ALTER XQUERY MODULE runs within the session's transaction: ROLLBACK
+ALTER XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES
@@ -67,7 +67,7 @@ is found if that owner owns its schema too, or holds USAGE on it.
 | 42000 | -103 | There is none of its name, its target namespace is the empty string, or something depending on it would no longer analyse or bind |
 | 42000 | -104 | Its user does not own its schema |
 | 10000 | -301 | The text is no library module, raises a static error of XQuery, or closes a cycle of modules of more than one namespace (`err:XQST0073`) |
-| 0A000 | -900 | Its modules import modules more deeply than turborel allows |
+| 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
 
 ## EXAMPLES
 
@@ -105,7 +105,7 @@ calls, nor be dropped alone while ODD imports it.
 An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
 modules to the implementation, and §4.11 allows a cycle of imports of
-modules of one namespace; this statement is turborel's. See
+modules of one namespace. This statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

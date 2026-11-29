@@ -55,7 +55,7 @@ s.execute_prepared(&freeing, &[Value::Exact(Decimal::new(l.into(), 0))])?;   // 
 ## STANDARD
 
 ISO/IEC 9075-2:2023 §14.17, Features T039 and T049. A locator reference
-is an embedded or host parameter there; turborel has no host language,
+is an embedded or host parameter there. Turborel has no host language,
 so it is a dynamic parameter.
 
 ## SEE ALSO

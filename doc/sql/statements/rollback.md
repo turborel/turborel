@@ -52,7 +52,7 @@ As ROLLBACK TO SAVEPOINT runs:
    savepoint is undone, in tables, temporary tables, indexes and large
    objects.
 2. Each savepoint established after it is destroyed.
-3. Each large object locator given after it is invalid; those given
+3. Each large object locator given after it is invalid, and those given
    before stay valid.
 4. Each cursor the session has open is closed, one opened before the
    savepoint too.
@@ -132,7 +132,7 @@ OK
 ISO/IEC 9075:1992 §14.4, and X3.135-1986 §8.9, which requires WORK.
 WORK may be left out, as SQL-92 allows. Cursors are closed [§14.4 GR2]
 and the changes canceled [GR3]. Emptying a temporary table of ON COMMIT
-DELETE ROWS at ROLLBACK is this implementation's choice: the rows the
+DELETE ROWS at ROLLBACK is this implementation's choice. The rows the
 transaction wrote are undone, and those before it were emptied when the
 transaction before ended. TB914 is this implementation's own.
 

@@ -2,15 +2,16 @@
 
 [Contents](README.md)
 
-The schema INFORMATION_SCHEMA describes the database in tables: its
-schemas, tables, columns, constraints, privileges, roles and triggers,
-what of the standard it supports, and, of turborel's
-own, its indexes, settings and users. Every user may read it, and may
+The schema INFORMATION_SCHEMA describes the database in tables. They
+show its schemas, tables, columns, constraints, privileges, roles and
+triggers, what of the standard it supports, and, of Turborel's own,
+its indexes, settings and users. Every user may read it, and may
 grant SELECT on views of it. It is read like any table, in the
-session's transaction, as of its snapshot; it is never written.
+session's transaction, as of its snapshot, and it is never written.
 
-Each view shows only what the session's user may see: an object it
-owns, or holds a privilege on, or that PUBLIC does. Once the session
+Each view shows only what the session's user may see. That is an
+object it owns, or holds a privilege on, or that PUBLIC holds a
+privilege on. Once the session
 sets a role ([SET ROLE](statements/set-role.md)), each view shows too
 what that role, and every role applicable for it, owns or holds a
 privilege on, as the session's statements may use it.
@@ -19,11 +20,11 @@ privilege on, as the session's statements may use it.
 SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ANN';
 ```
 
-Run by BOB, who holds no privilege on ANN's tables, it gives no row;
-once ANN grants BOB SELECT on DEPT, it gives DEPT.
+Run by BOB, who holds no privilege on ANN's tables, it gives no row.
+Once ANN grants BOB SELECT on DEPT, it gives DEPT.
 
 Its names are of the types SQL_IDENTIFIER, CHARACTER VARYING(128), and
-its texts of CHARACTER_DATA, CHARACTER VARYING(32767); a text longer than
+its texts of CHARACTER_DATA, CHARACTER VARYING(32767). A text longer than
 that, as a long view's definition, is shown null. The catalog is named
 TURBOREL, unless the setting CATALOG.NAME names it otherwise.
 
@@ -295,8 +296,8 @@ The views that describe a type have INTERVAL_TYPE and INTERVAL_PRECISION
 after DATETIME_PRECISION, as ISO/IEC 9075-11 names them. Of an interval
 type, DATA_TYPE is INTERVAL, INTERVAL_TYPE its fields, as `YEAR TO
 MONTH` or `SECOND`, INTERVAL_PRECISION its leading field's precision, and
-DATETIME_PRECISION its seconds' fractional digits; of another type both
-are null.
+DATETIME_PRECISION its seconds' fractional digits. Of another type
+INTERVAL_TYPE and INTERVAL_PRECISION are null.
 
 TABLES has IS_INSERTABLE_INTO, YES of a base table and of an updatable
 view, and NO of another view and of the Information Schema's own tables
@@ -304,18 +305,19 @@ and views, and COMMIT_ACTION, DELETE or PRESERVE of a temporary table as
 its ON COMMIT says, and null of another. VIEWS has INSERTABLE_INTO, as
 TABLES has it, and COLUMNS has IS_UPDATABLE, YES of each column of a
 base table or an updatable view, NO of another. SCHEMATA has SQL_PATH,
-null, as no schema is defined with a PATH. KEY_COLUMN_USAGE has
-POSITION_IN_UNIQUE_CONSTRAINT: of a foreign key's column, the position,
-in the key it references, of the column it references, its
-ORDINAL_POSITION being its own position in the foreign key; null of a
-UNIQUE or PRIMARY KEY constraint's. CHARACTER_SETS has CHARACTER_REPERTOIRE, SQL_TEXT, and
-TRANSLATIONS has TRANSLATION_SOURCE_CATALOG, _SCHEMA and _NAME, of no
-row.
+null, as no schema is defined with a PATH.
+
+KEY_COLUMN_USAGE has POSITION_IN_UNIQUE_CONSTRAINT. Of a foreign key's
+column it is the position, in the key it references, of the column it
+references, and its ORDINAL_POSITION is its own position in the foreign
+key. Of a UNIQUE or PRIMARY KEY constraint's column it is null.
+CHARACTER_SETS has CHARACTER_REPERTOIRE, SQL_TEXT, and TRANSLATIONS has
+TRANSLATION_SOURCE_CATALOG, _SCHEMA and _NAME, of no row.
 
 ROUTINES has more columns ISO/IEC 9075-11 gives it. EXTERNAL_NAME,
 EXTERNAL_LANGUAGE and PARAMETER_STYLE are an external routine's, so
 null, as every routine is an SQL routine. SQL_PATH is the schemas a
-routine's names are found in: its module's PATH, or its own schema,
+routine's names are found in, its module's PATH or its own schema,
 each as `TURBOREL.ANN`. MAX_DYNAMIC_RESULT_SETS is 0. TO_SQL_SPECIFIC_
 CATALOG, _SCHEMA and _NAME are null, as only an external routine has a
 to-sql function. AS_LOCATOR is NO of a function and null of a
@@ -330,11 +332,13 @@ ROUTINES and METHOD_SPECIFICATIONS have CREATED and LAST_ALTERED, of
 the type TIMESTAMP(2) WITH TIME ZONE. CREATED is the value
 CURRENT_TIMESTAMP had in the statement that made the routine or method
 specification, in that session's time zone, to the hundredth of a
-second. LAST_ALTERED is the same, as no statement alters a routine: ALTER
-ROUTINE is of an external routine, and every routine here is an SQL
-routine. The observers, mutators and constructor of a structured type,
-and a distinct type's two functions, are of the CREATE TYPE, or of the
-ALTER TYPE that added their attribute; a method's body is of its CREATE
+second. LAST_ALTERED is the same, as no statement alters a routine.
+ALTER ROUTINE is of an external routine, and every routine here is an
+SQL routine.
+
+The observers, mutators and constructor of a structured type, and a
+distinct type's two functions, are of the CREATE TYPE, or of the ALTER
+TYPE that added their attribute. A method's body is of its CREATE
 METHOD, and its specification of the statement that specified it. They
 are kept with the definitions, so a database opened again, recovered
 after a crash, or followed by a standby shows the same. Run by ANN:
@@ -371,8 +375,8 @@ XML_PASSING_MECHANISM in PARAMETERS are BY REF of a result or parameter
 of an XML type, which is passed by reference, and null of another.
 ROUTINES and METHOD_SPECIFICATIONS have the seven XML columns of a result
 cast's type too, named RESULT_CAST_XML_PRIMARY_MODIFIER and so on, before
-those twelve in ROUTINES, and last in METHOD_SPECIFICATIONS; null, as
-there is none. [XML Values](19-xml.md#the-type) has an example.
+those twelve in ROUTINES, and last in METHOD_SPECIFICATIONS. They are
+null, as there is no result cast. [XML Values](19-xml.md#the-type) has an example.
 
 Three views of SQL/XML describe the registered XML Schemas the user, PUBLIC
 or an enabled role holds USAGE on ([XML Values](19-xml.md#registered-xml-schemas)),
@@ -387,38 +391,43 @@ them, which every user does:
 
 An element declaration is not deterministic if it holds or refers to a
 wildcard of any namespace, or of other than one, processed strictly or
-laxly, as `<xs:any processContents="lax"/>`, at any depth; a namespace
+laxly, as `<xs:any processContents="lax"/>`, at any depth. A namespace
 is not if one of its element declarations is not, and a schema is not if
 one of its namespaces is not. XML_SCHEMAS_S, XML_SCH_NSPACES_S and
 XML_SCH_ELEMENTS_S show them too, under short names ([The short name
 views](#the-short-name-views)).
 
 TABLE_CONSTRAINTS has one more column *(extension)*, NULLS_DISTINCT, as
-ISO/IEC 9075-11 names it: YES of a UNIQUE constraint of NULLS DISTINCT,
+ISO/IEC 9075-11 names it. It is YES of a UNIQUE constraint of NULLS DISTINCT,
 written or not, NO of one of NULLS NOT DISTINCT, and null of a PRIMARY
 KEY and of every other kind.
 
 NOT NULL is shown as a CHECK constraint, `C IS NOT NULL`. A constraint
-given no name has one made for it: the table's name, its kind and a
+given no name has one made for it, of the table's name, its kind and a
 number, as `EMPLOYEES_PRIMARY1`. A temporary table the session declares
 is in no view.
 
-The types, in COLUMNS and DOMAINS: a number's by the name it was
-declared with, INTEGER, SMALLINT, BIGINT, DECIMAL or NUMERIC, of its precision
-and scale, radix 10, or REAL, DOUBLE PRECISION or FLOAT, of the binary
-precision it holds values of, 24 or 53, radix 2; a national character
-string as CHARACTER, its octet length four octets a character.
+COLUMNS and DOMAINS show a number's type by the name it was declared
+with. INTEGER, SMALLINT, BIGINT, DECIMAL and NUMERIC are shown of their
+precision and scale, radix 10. REAL, DOUBLE PRECISION and FLOAT are
+shown of the binary precision they hold values of, 24 or 53, radix 2.
+A national character string is shown as CHARACTER, its octet length
+four octets a character.
 
 ## What depends on what
 
 Ten views of ISO/IEC 9075-11 show what definitions depend on. Each
 shows a row to the owner of one schema it names, or to an enabled role
-that owns it, as the standard chooses: of a table or column a routine
-names, the table's schema; of a routine a routine invokes, the invoked
-routine's; of a sequence generator drawn from, the routine's; of what a
-view invokes, the view's; of what a check constraint invokes, the
-routine's; of a generated column, its table's; of a column of a
-user-defined type, the type's; of a collation, its own.
+that owns it, as the standard chooses. The schema is this:
+
+- of a table or column a routine names, the table's schema
+- of a routine a routine invokes, the invoked routine's
+- of a sequence generator drawn from, the routine's
+- of what a view invokes, the view's
+- of what a check constraint invokes, the routine's
+- of a generated column, its table's
+- of a column of a user-defined type, the type's
+- of a collation, its own
 
 | View | One row of each |
 |---|---|
@@ -472,9 +481,9 @@ OK
 (1 row)
 ```
 
-## What turborel supports
+## What Turborel supports
 
-Six views of ISO/IEC 9075-11 say what of the standard turborel supports,
+Six views of ISO/IEC 9075-11 say what of the standard Turborel supports,
 and the limits it keeps:
 
 | View | One row of each |
@@ -482,7 +491,7 @@ and the limits it keeps:
 | SQL_FEATURES | feature and subfeature of ISO/IEC 9075-2 (Foundation), 9075-4 (SQL/PSM), 9075-11 and 9075-14 (SQL/XML): FEATURE_ID and FEATURE_NAME, a subfeature's SUB_FEATURE_ID and SUB_FEATURE_NAME, a single space of a feature; IS_SUPPORTED YES of what [CONFORMANCE.md](../../CONFORMANCE.md#features-claimed) claims, and of each subfeature of a feature it claims, else NO; IS_VERIFIED_BY null; COMMENTS the section of CONFORMANCE.md that says how it is done |
 | SQL_PARTS | part of ISO/IEC 9075: PART its number, NAME, IS_SUPPORTED NO, as none is claimed whole |
 | SQL_PACKAGES | package of features: none, as the standard's parts define none |
-| SQL_SIZING | limit ISO/IEC 9075-2 leaves to the implementation: SIZING_ID its number there, IL001 to IL208, SIZING_NAME its words, SUPPORTED_VALUE the limit, 0 if there is none, null of what turborel has no use for, and COMMENTS what the value is of |
+| SQL_SIZING | limit ISO/IEC 9075-2 leaves to the implementation: SIZING_ID its number there, IL001 to IL208, SIZING_NAME its words, SUPPORTED_VALUE the limit, 0 if there is none, null of what Turborel has no use for, and COMMENTS what the value is of |
 | SQL_IMPLEMENTATION_INFO | item of information on the implementation: none, as ISO/IEC 9075-2 and 9075-11 name none; those of the Call-Level Interface, ISO/IEC 9075-3, are not defined |
 | SQL_SIZING_PROFILES | limit a profile of the standard requires: none, as no profile is defined |
 
@@ -531,10 +540,9 @@ ISO/IEC 9075-11 defines most views again under a short name, and their
 columns too, and ISO/IEC 9075-4 and SQL/XML (ISO/IEC 9075-14) define
 those of theirs, for SQL written for a system whose names are 18
 characters at most, as one without Feature F391 (Long identifiers) has.
-Each short
-name view shows the rows its view shows the same user, column for
-column, in the order the standard gives them. A column whose name is
-longer is renamed: CHARACTER_MAXIMUM_LENGTH is CHAR_MAX_LENGTH,
+Each short name view shows the rows its view shows the same user,
+column for column, in the order the standard gives them. A column whose
+name is longer is renamed, so CHARACTER_MAXIMUM_LENGTH is CHAR_MAX_LENGTH,
 NUMERIC_PRECISION_RADIX NUMERIC_PREC_RADIX, MAXIMUM_CARDINALITY
 MAX_CARDINALITY, XML_SCHEMA_NAMESPACE XML_SCHEMA_NSPACE, and so on.
 
@@ -593,7 +601,7 @@ A short name view has every column the standard gives it.
 The views that describe a type end with the seven columns of an XML
 type, named XML_PRIMARY_MOD, XML_SECONDARY_MOD, XML_SCHEMA_CATALOG,
 XML_SCHEMA_SCHEMA, XML_SCHEMA_NAME, XML_SCHEMA_NSPACE and
-XML_SCHEMA_ELEMENT; ROUTINES_S has them after DTD_IDENTIFIER, named
+XML_SCHEMA_ELEMENT. ROUTINES_S has them after DTD_IDENTIFIER, named
 XML_PRIMARY_MOD, XML_SECOND_MOD, XML_SCHEMA_CAT, XML_SCH_SCH,
 XML_SCH_NAME, XML_SCH_NSPACE and XML_SCH_ELEMENT, as SQL/XML names them.
 ROUTINES_S and METHOD_SPECS have those of a result cast's type, named
@@ -682,17 +690,17 @@ OK
 | EMBEDDING_QUEUE | TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, MODEL_VERSION, PENDING, EMBEDDED, FAILURES, LAST_ERROR | column the queue after commit fills, of a table of a schema the user owns, or of any to the database's owner: its model's version; the rows waiting as its last round began; those given a vector and the rounds failed since the database opened; the last round's error, or NULL *(extension)* ([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)) |
 | EXTENSIONS | EXTENSION_NAME, VERSION, DIRECTORY, SIGNER, PROCESSES_RUNNING, PROCESSES_STARTED, PROCESSES_FAILED, CALLS, CALLS_FAILED | extension created: its version, its directory, the key that signed its package or NULL, and of its plug-in since the database opened, the processes running and started, those stopped after a failure, the calls made and those that failed *(extension)* ([CREATE EXTENSION](statements/create-extension.md)) |
 | EXTENSION_OBJECTS | EXTENSION_NAME, OBJECT_TYPE, OBJECT_NAME, IS_DETERMINISTIC, BATCH_SIZE, DECLARATION | object an extension's manifest declares: its kind, name, whether it is DETERMINISTIC, its BATCH or NULL, and its declaration as written; a SETTING row for each setting it declares and a READS SETTING row for each built-in one it reads *(extension)* |
-| EXTENSION_PACKAGES | PACKAGE_NAME, PACKAGE_VERSION, DIGEST, IS_EXPLICIT, REQUIRES, TURBOREL, LICENSE, LICENSE_FILE | the database's lock of packages: each extension's version, the SHA-256 digest of its manifest if installed from a package, YES if CREATE EXTENSION named it and NO if only required, the ranges it requires of others, the range of turborel releases it runs on, the SPDX expression of its license and the file of its text, each NULL if not declared *(extension)* ([Packages](../client/04-plugins-packages.md)) |
+| EXTENSION_PACKAGES | PACKAGE_NAME, PACKAGE_VERSION, DIGEST, IS_EXPLICIT, REQUIRES, TURBOREL, LICENSE, LICENSE_FILE | the database's lock of packages: each extension's version, the SHA-256 digest of its manifest if installed from a package, YES if CREATE EXTENSION named it and NO if only required, the ranges it requires of others, the range of Turborel releases it runs on, the SPDX expression of its license and the file of its text, each NULL if not declared *(extension)* ([Packages](../client/04-plugins-packages.md)) |
 | HOST_PLUGINS | PLUGIN_NAME, VERSION, DIRECTORY, IS_PINNED, OBJECT_TYPE, OBJECT_NAME, LICENSE, LICENSE_FILE, PROCESSES_RUNNING, CALLS, STOPPED | each object of each host plug-in the node started: its plug-in's version and directory, YES if PLUGINS.HOST pins its digest, its kind and name (SETTING for each setting it declares), its license's SPDX expression and file as the manifest declares them, its plug-in's processes running and calls made, and why the node stopped if a host plug-in's failure stopped it; the database's owner sees them, any other none *(extension)* ([Host Plug-ins](../client/04-plugins-host.md)) |
 | BACKUPS | BACKUP_ID, LOCATION, KIND, PARENT_ID, TIMELINE, START_POSITION, STOP_POSITION, BYTES, STATE, LABEL, STARTED, ENDED | backup of the database's history, to its owner: its id and target, FULL or INCREMENTAL, the backup it follows or NULL, its timeline, where in the log it starts and, once completed, stops, the bytes it wrote, RUNNING, COMPLETED, FAILED, CANCELLED, GONE or INTERRUPTED, its label or NULL, and when it started and ended *(extension)* ([Backups and Recovery](../operator/10-backups.md)) |
 | ARCHIVED_SEGMENTS | LOCATION, TIMELINE, FIRST_POSITION, LAST_POSITION, BYTES, ARCHIVED | segment of the log archived and not removed, to the owner: its target, timeline, first and last records' positions, bytes, and when it was archived *(extension)* |
 | RESTORE_POINTS | POINT_NAME, POSITION, CREATED | restore point, to the owner: its name, its record's position, and when it was made *(extension)* ([CREATE RESTORE POINT](statements/create-restore-point.md)) |
 
-VALUE_SOURCE says where a value comes from: DEFAULT, or the place it was
-set: DATABASE, SESSION, or NODE for a node's setting, whose value is
-this node's alone, kept nowhere ([Settings](../appendix/c-settings.md)).
-[SET](statements/set-setting.md) and
-[SET DATABASE](statements/set-database.md) set the settings;
+VALUE_SOURCE says where a value comes from. It is DEFAULT, or the place
+it was set, which is DATABASE, SESSION, or NODE for a node's setting,
+whose value is this node's alone, kept nowhere
+([Settings](../appendix/c-settings.md)). [SET](statements/set-setting.md)
+and [SET DATABASE](statements/set-database.md) set the settings, and
 [Settings](../appendix/c-settings.md) lists them.
 
 ```sql
@@ -714,16 +722,19 @@ SELECT * FROM INFORMATION_SCHEMA.MEMORY_RESERVATIONS;
 (1 row)
 ```
 
-The second, of a database kept in a directory: one in memory has no
-buffer pool. MEMORY_RESERVATIONS, FILES, JOBS,
-CONNECTION_ATTRIBUTES, SERVER, BACKUPS, ARCHIVED_SEGMENTS and
-RESTORE_POINTS show their rows to the database's
-owner alone, and a non-owner sees no rows. CONNECTIONS shows the owner,
-and a user granted the role MONITOR the owner created, every
-connection, and any other user their own. CONNECTIONS,
-CONNECTION_ATTRIBUTES and SERVER are a server's: a database a server serves, as `turboreld`'s, has them, and
-they show no connection, and counts of none, while it does not serve.
-JOBS.POLICY says how the jobs JOBS lists are run
+The second is of a database kept in a directory, as one in memory has
+no buffer pool.
+
+MEMORY_RESERVATIONS, FILES, JOBS, CONNECTION_ATTRIBUTES, SERVER,
+BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show their rows to the
+database's owner alone, and a non-owner sees no rows. CONNECTIONS shows
+the owner, and a user granted the role MONITOR the owner created, every
+connection, and any other user their own.
+
+CONNECTIONS, CONNECTION_ATTRIBUTES and SERVER are a server's. A
+database a server serves, as `turboreld`'s, has them, and they show no
+connection, and counts of none, while it does not serve. JOBS.POLICY
+says how the jobs JOBS lists are run
 ([Settings](../appendix/c-settings.md)).
 
 ## Column statistics
@@ -753,7 +764,7 @@ one type in every row. A CAST to the column's type reads it back, as
 `CAST(MIN_VALUE AS DATE)` does a date's. A large table is
 sampled, so its figures are estimates. The owner and a holder of
 MONITOR see every column. Any other user sees the columns on which it
-holds a privilege, as COLUMNS shows them: SELECT on the table, or
+holds a privilege, as COLUMNS shows them. That is SELECT on the table, or
 INSERT, UPDATE or REFERENCES on the column.
 
 ```sql
@@ -797,8 +808,8 @@ colours, so it is kept apart with its share. The histogram is of the
 rest, 'blue' and 'green'. NOTE is always NULL, so it has no value to
 show.
 
-The standard: an implementation may add views to INFORMATION_SCHEMA
-[ISO/IEC 9075:1992 §21.1]; one showing the planner's statistics is an
+An implementation may add views to INFORMATION_SCHEMA [ISO/IEC
+9075:1992 §21.1]. One showing the planner's statistics is an
 extension, and so is the column DISTINCT_KEYS of INDEX_STATISTICS.
 
 ## Column storage
@@ -873,12 +884,12 @@ GRAPH_STATISTICS *(extension)* shows what the planner knows of each
 property graph the user may query. They are made of the statistics of
 the graph's tables, as the database's maintenance gathers them, and
 are NULL until it has. A row of kind VERTEX or EDGE is of an element
-table: its rows and, of an edge table, its degrees. The out-degree of
+table, and gives its rows and, of an edge table, its degrees. The out-degree of
 a vertex is its edges at their source, the in-degree those at their
 destination. The average, median, 90th and 99th percentiles and
 maximum count each vertex with an edge there once. A row of kind
 PROPERTY gives a property's distinct values and its share of NULL, of
-a property that is a column alone; of one that is an expression they
+a property that is a column alone. Of one that is an expression they
 are NULL. A row of kind TRANSITION gives the edges from a vertex of one
 label along an edge of another to a vertex of a third.
 
@@ -968,8 +979,8 @@ SELECT A, B, KM FROM GRAPH_TABLE (ROADS
 (3 rows)
 ```
 
-The standard: ISO/IEC 9075:1992 §21.1, §21.2; the views of roles and of
-triggers, the short name views, and how each view reads the enabled
-roles, the 2006 draft of ISO/IEC 9075-11, Clauses 5 and 6; the short
-name views of modules and of SQL/XML, the 2006 drafts of ISO/IEC 9075-4,
-§18.8, and of ISO/IEC 9075-14, §20.15.
+The standard: ISO/IEC 9075:1992 §21.1 and §21.2. The views of roles and
+of triggers, the short name views, and how each view reads the enabled
+roles are the 2006 draft of ISO/IEC 9075-11, Clauses 5 and 6. The short
+name views of modules and of SQL/XML are the 2006 drafts of ISO/IEC
+9075-4, §18.8, and of ISO/IEC 9075-14, §20.15.

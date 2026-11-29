@@ -29,22 +29,27 @@ past the arguments written, or one no named argument names, takes its
 default value so, and must have one. An INOUT parameter given DEFAULT
 has no target, so its value out goes nowhere. A default is evaluated
 with the other arguments, as the owner of the procedure's schema, so a
-caller with EXECUTE alone may take a default that reads a table. An argument of an OUT or INOUT parameter
-is a target: a host or embedded variable, a parameter of the procedure
-whose body the CALL is, an SQL variable of a compound statement the
-CALL is in, or, in a BEFORE row trigger, a column of its new transition
-variable. Of the last two it may be one element of the
-array, `P[i]` or `N.C[i]`, as [CREATE PROCEDURE](create-procedure.md)
-says. Of a CALL prepared, the target may be a `?`, a dynamic parameter
-of the parameter's type, an output, and of an INOUT parameter an input
-too. An OUT parameter starts null. An INOUT
-parameter starts with its target's value. Once the body has run, the
-value of each OUT and INOUT parameter is assigned to its target, as
-SELECT INTO assigns a value.
+caller with EXECUTE alone may take a default that reads a table.
+
+An argument of an OUT or INOUT parameter is a target. It is one of
+these:
+
+- a host or embedded variable
+- a parameter of the procedure whose body the CALL is
+- an SQL variable of a compound statement the CALL is in
+- in a BEFORE row trigger, a column of its new transition variable
+
+Of the last two it may be one element of the array, `P[i]` or
+`N.C[i]`, as [CREATE PROCEDURE](create-procedure.md) says. Of a CALL
+prepared, the target may be a `?`, a dynamic parameter of the
+parameter's type. It is an output, and of an INOUT parameter an input
+too. An OUT parameter starts null. An INOUT parameter starts with its
+target's value. Once the body has run, the value of each OUT and INOUT
+parameter is assigned to its target, as SELECT INTO assigns a value.
 
 A CALL prepared with a `?` for an OUT or INOUT parameter is described
 with a column for each such `?`, named and typed as its parameter, in
-the parameters' order, as DESCRIBE OUTPUT shows; its input parameters
+the parameters' order, as DESCRIBE OUTPUT shows. Its input parameters
 are the other `?`s, an INOUT parameter's among them. Executed, it gives
 back the values of those columns. EXECUTE puts them where its INTO or
 USING SQL DESCRIPTOR says. Over [the native protocol](../../client/05-protocol.md)
@@ -63,7 +68,7 @@ that parameter's mode and position. A parameter left to its default
 holds no `?`, and the others keep their own positions.
 
 The body runs as the owner of the procedure's schema, of that schema,
-with a diagnostics area of its own, within the CALL statement: all it
+with a diagnostics area of its own, within the CALL statement. All it
 does shares the CALL's instant, and is undone if any part of it fails.
 A procedure may call another, and a triggered action may call one.
 Triggered actions and procedures nest at most 16 deep. An argument may
@@ -95,8 +100,8 @@ as PARAMETER_NAME, PARAMETER_MODE and PARAMETER_ORDINAL_POSITION.
 
 ## RULES
 
-1. A procedure of the name takes the arguments: it has at least as
-   many parameters, each one past those written, or named by none, has
+1. A procedure of the name takes the arguments. It has at least as
+   many parameters. Each one past those written, or named by none, has
    a default value, and each name names one of its parameters. Of those
    that take them, of the schema first in the path, the one of fewest
    parameters is invoked. Procedures of one name each have another
@@ -218,14 +223,13 @@ CALL LEFT_OF(2, ?);
 
 ISO/IEC 9075-2:2023 §16.1, §9.18, §10.4, Feature T321-04. NULL and
 DEFAULT as arguments, and arguments left out to their defaults, are of
-Features T522 and T523 [§10.4 CR6, CR7, §9.18 SR9h i]; named arguments
-of Feature T521. A `?` of an
-OUT or INOUT parameter is an output dynamic parameter [§20.7 GR7a,
-SR5a], described [§20.10], each `?` with its parameter's mode and
-position [§20.10 GR7e], and put where EXECUTE's `<result using
-clause>` says [§20.13 GR6, GR10]. An argument
-`P[i]` is a `<target array element specification>` [§6.4], Feature
-S097. SQL-86 and SQL-92 have no CALL.
+Features T522 and T523 [§10.4 CR6, CR7, §9.18 SR9h i], and named
+arguments of Feature T521. A `?` of an OUT or INOUT parameter is an
+output dynamic parameter [§20.7 GR7a, SR5a]. It is described [§20.10],
+each `?` with its parameter's mode and position [§20.10 GR7e], and put
+where EXECUTE's `<result using clause>` says [§20.13 GR6, GR10]. An
+argument `P[i]` is a `<target array element specification>` [§6.4],
+Feature S097. SQL-86 and SQL-92 have no CALL.
 
 ## SEE ALSO
 

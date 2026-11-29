@@ -28,7 +28,7 @@ an SQL schema. A query of [XMLQUERY, XMLEXISTS or
 XMLTABLE](../19-xml.md#querying-xml), or another library module, imports
 it by `import module`, and calls its functions and reads its variables.
 
-The text is a library module of XQuery 1.0: a module declaration, which
+The text is a library module of XQuery 1.0. That is a module declaration, which
 binds a prefix to the module's target namespace, then a prolog. Every
 function and variable it declares is in that namespace. A character
 string literal holds no line end, so a module written in one goes on in
@@ -36,17 +36,17 @@ quoted parts, one to a line, which are joined as one string. LOCATION is
 its location, the empty string if not written.
 
 The module is analysed as it is registered, in a static context of its
-own: none of the namespaces a statement declares, its own setters,
-namespaces and imports. Its schema imports import among the registered
+own. It holds none of the namespaces a statement declares, only its own
+setters, namespaces and imports. Its schema imports import among the registered
 XML Schemas, and its module imports among the registered XQuery modules,
 the owner of its schema may use, those of its own schemas and those it
 holds USAGE on ([GRANT](grant.md)). A module imports only modules
-registered: [ALTER XQUERY MODULE](alter-xquery-module.md) replaces its
+registered. [ALTER XQUERY MODULE](alter-xquery-module.md) replaces its
 text once one it would import is, so modules of one namespace may import
-one another. Those it imported are kept: it depends on them, and
+one another. Those it imported are kept. It depends on them, and
 imports them again whenever a query imports it, whoever runs the query.
 
-CREATE XQUERY MODULE runs within the session's transaction: ROLLBACK
+CREATE XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES
@@ -71,7 +71,7 @@ is found if that owner owns its schema too, or holds USAGE on it (see
 | 3F000 | -103 | Its schema does not exist |
 | 42000 | -104 | Its user does not own the schema |
 | 10000 | -301 | The text is no library module, or raises a static error of XQuery |
-| 0A000 | -900 | Its modules import modules more deeply than turborel allows |
+| 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
 
 ## EXAMPLES
 
@@ -108,7 +108,7 @@ no library module.
 
 An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
-modules to the implementation; this statement is turborel's. See
+modules to the implementation, and this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

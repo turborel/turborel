@@ -42,7 +42,7 @@ source key's column count.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The graph exists, and the alias is that of one of its edge tables
    (GRF-0012).
 3. The edge table is a base table, and its user owns the table's schema.
@@ -100,15 +100,15 @@ OK
 ```
 
 The one stop of zone 2 is Cedar. The search is not run from Elm, which
-the index says reaches no stop of zone 2; its EXPLAIN shows
+the index says reaches no stop of zone 2. Its EXPLAIN shows
 `path 1: starts pruned by reachability index TRANSIT_LEG_REACHABILITY`.
 Cedar is kept as a start, being one of the ends, and finds no path of
 one leg or more back to itself.
 
 ## STANDARD
 
-The property graph implementation standard has no such statement: it
-is an extension (RULES.md D150).
+The property graph implementation standard has no such statement, so
+it is an extension (RULES.md D150).
 
 ## SEE ALSO
 

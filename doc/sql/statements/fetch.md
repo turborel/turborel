@@ -33,11 +33,17 @@ and its areas ([CREATE FUNCTION](create-function.md)).
 ## DESCRIPTION
 
 FETCH moves an open cursor to a row and assigns the row's values to the
-targets, in order: NEXT, the default, to the row after; PRIOR, the row
-before; FIRST and LAST; ABSOLUTE n, the nth row, counting from the last
-if n is negative; RELATIVE n, n rows on, or back if negative. Past the
-last row, or before the first, the cursor is on no row and FETCH
-completes with no data, SQLSTATE 02000, the targets unchanged.
+targets, in order. The orientations are these:
+
+- NEXT, the default, moves to the row after.
+- PRIOR moves to the row before.
+- FIRST and LAST move to the first and last rows.
+- ABSOLUTE n moves to the nth row, counting from the last if n is
+  negative.
+- RELATIVE n moves n rows on, or back if n is negative.
+
+Past the last row, or before the first, the cursor is on no row. FETCH
+then completes with no data, SQLSTATE 02000, the targets unchanged.
 
 A cursor a compound statement declares ([BEGIN](begin.md)) is fetched by
 this statement within it, in a routine's body, a trigger's action or a
@@ -54,30 +60,30 @@ the describe component requested, then of PASS THROUGH a BIGINT that
 
 A null value sets the target's indicator to -1. A character string
 longer than its target is cut to fit, and the indicator holds its
-length in characters; FETCH then completes with a warning, SQLSTATE
+length in characters. FETCH then completes with a warning, SQLSTATE
 01004, SQLCODE 0. A binary string is cut so, its length in octets in the
-indicator; one shorter than a BINARY target is padded with X'00' octets,
+indicator. One shorter than a BINARY target is padded with X'00' octets,
 with no warning. Any other value is assigned to a target as to a column,
 by its type.
 
 INTO SQL DESCRIPTOR puts the row into the items of a descriptor area,
-as [EXECUTE](execute.md) puts a single SELECT's: each value cast to its
-item's type, INDICATOR 0 and DATA the value, or INDICATOR -1 of the null
-value. A cursor of an extended name is fetched from as one of a cursor
+as [EXECUTE](execute.md) puts a single SELECT's. Each value is cast to
+its item's type, with INDICATOR 0 and DATA the value, or INDICATOR -1 of
+the null value. A cursor of an extended name is fetched from as one of a cursor
 name. The diagnostics area names a dynamic FETCH `DYNAMIC FETCH`.
 
-FETCH runs only in a program that embeds turborel: see
-[DECLARE CURSOR](declare-cursor.md).
+FETCH runs only in a program that embeds Turborel
+([DECLARE CURSOR](declare-cursor.md)).
 
 ## RULES
 
 1. The cursor is open.
 2. An orientation other than NEXT is of a SCROLL cursor.
 3. The targets are as many as the cursor's columns, each a parameter of
-   a type its column's value may be assigned to; a null value has a
+   a type its column's value may be assigned to. A null value has a
    target with an indicator.
 4. A descriptor area's COUNT is the number of columns, each item of a
-   type its column's values are cast to; the clause is of INTO, not
+   type its column's values are cast to. The clause is of INTO, not
    USING.
 
 ## PRIVILEGES
@@ -98,10 +104,11 @@ None.
 
 ## EXAMPLES
 
-Of the table STAFF of [DECLARE CURSOR](declare-cursor.md), its third
-row's NAME null, C a cursor of `SELECT ID, NAME FROM STAFF ORDER BY ID`
-and S a SCROLL cursor of the same, each open; the targets MY_ID and
-MY_NAME, NAME_IND MY_NAME's indicator:
+The examples read the table STAFF of [DECLARE CURSOR](declare-cursor.md),
+whose third row's NAME is null. C is a cursor of
+`SELECT ID, NAME FROM STAFF ORDER BY ID`, and S a SCROLL cursor of the
+same, each open. The targets are MY_ID and MY_NAME, and NAME_IND is
+MY_NAME's indicator:
 
 ```
 FETCH C INTO MY_ID, MY_NAME INDICATOR NAME_IND               1, Ada
@@ -137,8 +144,8 @@ FETCH D USING MY_ID, MY_NAME    -103 (42000): the <using clause> of a FETCH is o
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.3, and of a dynamic cursor §17.15; X3.135-1986
-§8.6, whose FETCH moves to the next row alone. A local cursor's is ISO/IEC 9075-4:2006 draft §12.3, Feature P002.
+ISO/IEC 9075:1992 §13.3, and of a dynamic cursor §17.15, and
+X3.135-1986 §8.6, whose FETCH moves to the next row alone. A local cursor's is ISO/IEC 9075-4:2006 draft §12.3, Feature P002.
 
 ## SEE ALSO
 

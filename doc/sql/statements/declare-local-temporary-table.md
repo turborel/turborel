@@ -21,18 +21,18 @@ LIKE among them, which may copy another declared table's columns.
 ## DESCRIPTION
 
 DECLARE LOCAL TEMPORARY TABLE declares a table that is the session's
-alone: no other session sees it, nor its rows. It is named MODULE.T,
-and in no schema; its rows are kept as any temporary table's are
+alone. No other session sees it, nor its rows. It is named MODULE.T,
+and is in no schema. Its rows are kept as any temporary table's are
 ([Temporary Tables](../../user/09-temporary-tables.md)), never logged,
 never recovered. It is in no view of the Information Schema. The session's
 user holds every privilege on it.
 
 ON COMMIT DELETE ROWS, the default, empties it as each transaction
-ends; PRESERVE ROWS keeps its rows.
+ends, and PRESERVE ROWS keeps its rows.
 
-The declaration is made at once, apart from the session's transaction:
-no ROLLBACK undoes it. The table goes when the session ends; nothing
-else drops it.
+The declaration is made at once, apart from the session's transaction,
+so no ROLLBACK undoes it. The table goes when the session ends, and
+nothing else drops it.
 
 ## RULES
 
@@ -40,9 +40,9 @@ else drops it.
 2. The session has declared no table of the name.
 3. The table elements follow the rules of [CREATE TABLE](create-table.md).
    A foreign key or a CHECK of a declared table refers to temporary
-   tables only: to no persistent one.
+   tables only, and to no persistent one.
 4. Of the other statements, none alters the table, drops it, grants or
-   revokes a privilege on it, or defines a view that names it; and a
+   revokes a privilege on it, or defines a view that names it. A
    persistent table, or a global or created local temporary one, refers
    to it in no constraint.
 
@@ -110,8 +110,8 @@ turborel: SQLCODE -102 (SQLSTATE 42000): expected MODULE, found ANN (at characte
 ## STANDARD
 
 ISO/IEC 9075:1992 §13.11, a `<directly executable statement>` [§20.1].
-SQL-92 declares the table in a `<module>`; here a session is the module.
-MODULE is a reserved word; no schema may be named MODULE, even
+SQL-92 declares the table in a `<module>`, and here a session is the
+module. MODULE is a reserved word, so no schema may be named MODULE, even
 delimited. SQL-86 has no temporary tables.
 
 ## SEE ALSO

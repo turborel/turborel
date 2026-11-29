@@ -78,9 +78,8 @@ the keys and endpoints as written, the user vouching for them. An edge
 whose endpoint matches no vertex is then passed over by a query.
 
 The graph is its schema owner's. Defined with the owner's rights, a
-query of it needs SELECT on the graph alone; WITH INVOKER RIGHTS
-*(extension)*, it
-needs SELECT on each table it reads too.
+query of it needs SELECT on the graph alone. WITH INVOKER RIGHTS
+*(extension)*, it needs SELECT on each table it reads too.
 
 An element table may be a query in parentheses in place of a table,
 and AS VERTICES FROM ... EDGES FROM ... writes each such. Its rows are
@@ -93,7 +92,7 @@ its element tables.
 OR REPLACE *(extension)* replaces a graph of the name, keeping the
 privileges granted on it. IF NOT EXISTS *(extension)* leaves a graph of the name as it is.
 
-CREATE PROPERTY GRAPH runs within the session's transaction: ROLLBACK
+CREATE PROPERTY GRAPH runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES
@@ -102,9 +101,9 @@ undoes it.
    without a schema is of the session's default schema.
 2. No table, view or graph of the schema has the name, but with OR
    REPLACE a graph's, or with IF NOT EXISTS.
-3. Each element table is a base table or a view, of its user's SELECT;
-   no alias is written twice.
-4. Each element table has a key, written or found; each edge has its
+3. Each element table is a base table or a view, of its user's SELECT.
+   No alias is written twice.
+4. Each element table has a key, written or found. Each edge has its
    endpoints' vertex tables among the graph's vertex tables, and its
    endpoint columns are as many as those they match, of comparable
    types.
@@ -177,7 +176,7 @@ OK
 ## STANDARD
 
 ISO/IEC 9075-16:2023 (SQL/PGQ) defines the property graph over tables.
-turborel follows its implementation standard's Mode A (§4.1, rules
+Turborel follows its implementation standard's Mode A (§4.1, rules
 R4.1 to R4.7, conditions of §22), whose OR REPLACE, IF NOT EXISTS,
 OPTIONS, UNDIRECTED and WITH INVOKER RIGHTS are extensions (RULES.md
 D140).

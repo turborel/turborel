@@ -16,9 +16,9 @@ ALTER USER: give a user a new password, or allow it to create roles *(extension)
 
 ## DESCRIPTION
 
-ALTER USER gives a user a new password: the clients that sign in as it
-from then on prove it by that one. Sessions already signed in go
-on: they proved who they are as they signed in.
+ALTER USER gives a user a new password. The clients that sign in as it
+from then on prove it by that one. Sessions already signed in go on, as
+they proved who they are as they signed in.
 
 ALTER USER ... CREATE ROLE allows the user to create roles (see
 [CREATE ROLE](create-role.md)), and NO CREATE ROLE allows it no more.
@@ -26,15 +26,15 @@ The database's owner may always. INFORMATION_SCHEMA.USERS shows who may,
 in CREATE_ROLE. The roles a user created stay when it is allowed no
 more, and when it is dropped.
 
-It is made at once, apart from any transaction: no ROLLBACK undoes it.
+It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. Its user is the database's owner.
 3. The user exists.
 4. Of a password, the database has a credentials plug-in to make a
-   verifier: a server always has one.
+   verifier. A server always has one.
 
 ## PRIVILEGES
 

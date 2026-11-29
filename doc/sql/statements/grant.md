@@ -107,37 +107,40 @@ ALL PRIVILEGES is every privilege its user may grant on the object, of
 a routine EXECUTE alone, not DEBUG.
 PUBLIC is every authorization identifier, present and to come.
 
-The privileges granted are those its user holds with grant option: the
-owner of the object's schema holds every privilege on a base table
-with grant option, EXECUTE on a routine or a module of it with grant
-option if the routine's body, or each of the module's, needs only
-privileges it holds with grant option, USAGE on a registered XML
-Schema of it with grant option, and those of a view as the
-tables below give them,
-with TRIGGER on its own views too, but without grant option. An INSTEAD
-OF trigger gives the owner of its schema the privilege of its event on
-its view, with grant option.
-Every user holds USAGE on the permanently registered XML Schemas,
+The privileges granted are those its user holds with grant option. The
+owner of the object's schema holds these:
+
+- every privilege on a base table, with grant option
+- EXECUTE on a routine or a module of it, with grant option if the
+  routine's body, or each of the module's, needs only privileges it
+  holds with grant option
+- USAGE on a registered XML Schema of it, with grant option
+- the privileges of a view as the tables below give them, with TRIGGER
+  on its own views too, but without grant option
+
+An INSTEAD OF trigger gives the owner of its schema the privilege of its
+event on its view, with grant option. Every user holds USAGE on the
+permanently registered XML Schemas,
 INFORMATION_SCHEMA.XS, XSI and SQLXML, without grant option.
 A privilege it does not hold with grant option is not granted, and the
 statement completes with the warning SQLSTATE 01007. WITH GRANT OPTION
 lets the grantees grant the privileges in turn.
 
 The grantor is the session's user, or, with GRANTED BY CURRENT_ROLE,
-the role it has set (see [SET ROLE](set-role.md)); without a user, as
-in a trigger of a schema a role owns, the role. The privileges a grantor
+the role it has set ([SET ROLE](set-role.md)). Without a user, as in a
+trigger of a schema a role owns, the grantor is the role. The privileges a grantor
 holds are its own, and, of a role, those of each role applicable for it.
 A privilege a role granted stands while the role holds it with grant
 option, through its roles too.
 
 GRANT of roles grants each role to each grantee, a user, a role or
-PUBLIC. The grantor holds each role WITH ADMIN OPTION: granted so to it,
+PUBLIC. The grantor holds each role WITH ADMIN OPTION, granted so to it
 or to a role applicable for it. WITH ADMIN OPTION lets the grantees grant
 the role, revoke it and drop it in turn. A role granted to a user brings
-its privileges once the user's session sets it; a role granted to a role
+its privileges once the user's session sets it. A role granted to a role
 is applicable for that role, so its privileges are the role's too.
 
-GRANT runs within the session's transaction: ROLLBACK undoes it.
+GRANT runs within the session's transaction, so ROLLBACK undoes it.
 INFORMATION_SCHEMA.TABLE_PRIVILEGES, COLUMN_PRIVILEGES,
 USAGE_PRIVILEGES, UDT_PRIVILEGES, ROUTINE_PRIVILEGES and
 MODULE_PRIVILEGES show the privileges.
@@ -156,10 +159,10 @@ MODULE_PRIVILEGES show the privileges.
    specific name.
 4. Each column named is the table's.
 5. Of a temporary table, ALL PRIVILEGES alone is granted.
-6. Of GRANTED BY CURRENT_USER, the session has a current user; of
+6. Of GRANTED BY CURRENT_USER, the session has a current user. Of
    GRANTED BY CURRENT_ROLE, it has set a role.
 7. Each role granted exists, and no grantee is the role or a role
-   applicable for it: no role is granted to itself, in a cycle.
+   applicable for it, so no role is granted to itself in a cycle.
 8. The transaction is not READ ONLY.
 
 ## PRIVILEGES
@@ -211,8 +214,8 @@ OK
 OK, with a warning: SQLSTATE 01007
 ```
 
-BOB holds no DELETE to grant: CAROL is given none. The privileges, as
-the Information Schema shows them, ANN's own left out:
+BOB holds no DELETE to grant, so CAROL is given none. The privileges,
+as the Information Schema shows them, ANN's own left out:
 
 ```sql
 SELECT GRANTOR, GRANTEE, PRIVILEGE_TYPE, IS_GRANTABLE FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES
@@ -304,12 +307,12 @@ definition>` of a `<schema>`), whose privileges are on tables, with
 UPDATE alone of a column list. Outside a `<schema definition>`, GRANT is
 SQL-92's `<SQL schema statement>` [§20.1]. Of a collation or a sequence
 generator, ISO/IEC 9075-2:2023 §12.2 and §12.3. Of a registered XML
-Schema, ISO/IEC 9075-14 leaves how USAGE is granted to the
-implementation [§4.7.1], and XML SCHEMA is turborel's, granted as on a
-sequence generator; so is XQUERY MODULE, of the XQuery modules turborel
-registers. GRANT of roles is
+Schema, ISO/IEC 9075-14:2006 draft leaves how USAGE is granted to the
+implementation [§4.7.1]. XML SCHEMA is Turborel's, granted as on a
+sequence generator, and so is XQUERY MODULE, of the XQuery modules
+Turborel registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
-DEBUG is turborel's *(extension)*.
+DEBUG is Turborel's *(extension)*.
 
 ## SEE ALSO
 

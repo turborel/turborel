@@ -33,23 +33,25 @@ The `<element table definition>`, `<label and properties>` and
 
 ## DESCRIPTION
 
-ALTER PROPERTY GRAPH changes a graph, which is then checked by every
-rule of CREATE PROPERTY GRAPH, as if defined anew as it now is.
+ALTER PROPERTY GRAPH changes a graph. The graph is then checked by
+every rule of CREATE PROPERTY GRAPH, as if it were defined anew as
+changed.
 
 ADD VERTEX TABLES and ADD EDGE TABLES add element tables. DROP VERTEX
-TABLES drops vertex tables; RESTRICT, the default, refuses to drop one
+TABLES drops vertex tables. RESTRICT, the default, refuses to drop one
 an edge table joins, and CASCADE drops those edge tables too. ALTER
 VERTEX TABLE and ALTER EDGE TABLE add a label to an element table,
 drop one, or add or drop properties of one. A label whose properties
 are all dropped is left with none.
 
-A change to a table a graph reads that breaks a rule of the graph,
-dropping the key it takes, say, leaves the graph INVALID. It is kept,
-but not queried until COMPILE *(extension)* checks it again, when the rules hold
-once more. ALTER TABLE DROP COLUMN of a column a graph names is refused,
-or with CASCADE drops the graph; a column a graph names is not renamed.
+A change to a table a graph reads that breaks a rule of the graph, such
+as dropping the key it takes, leaves the graph INVALID. The graph is
+kept, but it is not queried until COMPILE *(extension)* checks it again
+once the rules hold. ALTER TABLE DROP COLUMN of a column a graph names
+is refused, or with CASCADE drops the graph. A column a graph names is
+not renamed.
 
-ALTER PROPERTY GRAPH runs within the session's transaction: ROLLBACK
+ALTER PROPERTY GRAPH runs within the session's transaction, so ROLLBACK
 undoes it.
 
 ## RULES
@@ -74,7 +76,8 @@ The graph's schema is its user's, who holds SELECT on each element table.
 
 ## EXAMPLES
 
-Of the graph FRIENDS of [CREATE PROPERTY GRAPH](create-property-graph.md):
+These change the graph FRIENDS of
+[CREATE PROPERTY GRAPH](create-property-graph.md).
 
 ```sql
 CREATE TABLE CITY (ID INTEGER NOT NULL, NAME VARCHAR(20), CONSTRAINT CITY_PK PRIMARY KEY (ID));
@@ -106,7 +109,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): GRF-0011 label NAMED has other properti
 OK
 ```
 
-A graph left INVALID, then compiled:
+A graph is left INVALID, then compiled.
 
 ```sql
 ALTER TABLE CITY DROP CONSTRAINT CITY_PK CASCADE;
@@ -137,7 +140,7 @@ OK
 ## STANDARD
 
 ISO/IEC 9075-16:2023 (SQL/PGQ) defines the ADD and DROP of element
-tables, labels and properties. turborel follows its implementation
+tables, labels and properties. Turborel follows its implementation
 standard's Mode A (§4.1, R4.7 of INVALID graphs and COMPILE), an
 extension (RULES.md D140).
 

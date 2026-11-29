@@ -16,7 +16,7 @@ RELEASE SAVEPOINT: destroy a savepoint, keeping the changes since
 
 RELEASE SAVEPOINT destroys the savepoint of that name at the session's
 current savepoint level, and every savepoint established at that level
-after it. Nothing is undone: the changes made since stay in the
+after it. Nothing is undone. The changes made since stay in the
 transaction, and commit or roll back with it.
 
 ## RULES

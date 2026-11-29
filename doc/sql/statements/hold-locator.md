@@ -57,7 +57,7 @@ s.read_lob(l, (0, 100), true)?;   // the value's first 100 characters, the row g
 ## STANDARD
 
 ISO/IEC 9075-2:2023 §14.18, Feature T561. A locator reference is an
-embedded or host parameter there; turborel has no host language, so it
+embedded or host parameter there. Turborel has no host language, so it
 is a dynamic parameter.
 
 ## SEE ALSO

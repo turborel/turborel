@@ -35,14 +35,14 @@ structured type's subtypes go with it, with their typed tables and
 views, and the casts, orderings and transform groups of each. A drop
 that would drop every column of a table is refused before it drops any.
 
-DROP TYPE runs within the session's transaction: ROLLBACK undoes it.
+DROP TYPE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
 1. The type exists, and its user owns the type's schema.
-2. RESTRICT: nothing is based on the type, names it or invokes its
+2. With RESTRICT, nothing is based on the type, names it or invokes its
    functions.
-3. CASCADE: no table would lose every column.
+3. With CASCADE, no table would lose every column.
 4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
@@ -97,7 +97,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): there is no type ANN.NOPE [ISO/IEC 9075
 
 ISO/IEC 9075-2:2023 §11.59, Feature S011. A transform counts against
 RESTRICT only if a CREATE TRANSFORM made it, as the one a type's
-definition makes goes with it, and turborel has no CREATE TRANSFORM. See
+definition makes goes with it, and Turborel has no CREATE TRANSFORM. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#distinct-types).
 
 ## SEE ALSO

@@ -29,31 +29,31 @@ that of [SELECT](select.md).
 ## DESCRIPTION
 
 A cursor reads a query's rows one at a time, into a program's
-parameters: [OPEN](open.md) runs its query, [FETCH](fetch.md) moves it
-to a row and reads the row, [CLOSE](close.md) ends it. Through a cursor
+parameters. [OPEN](open.md) runs its query, [FETCH](fetch.md) moves it
+to a row and reads the row, and [CLOSE](close.md) ends it. Through a cursor
 on a row, an UPDATE or DELETE ... WHERE CURRENT OF changes that row.
 
-Cursors run only in a program that embeds turborel. A cursor belongs to
+Cursors run only in a program that embeds Turborel. A cursor belongs to
 the program's module, not to a statement it runs, so it is declared
 through the Rust API, `Session::declare_cursor`, not by
-`Session::execute`; the statements that use it run by
+`Session::execute`. The statements that use it run by
 `Session::execute`, with the program's parameters. Direct SQL, and so
-the client, declares no cursor: DECLARE CURSOR given there is refused
+the client, declares no cursor. DECLARE CURSOR given there is refused
 (SQLCODE -102), and OPEN, FETCH, CLOSE and a positioned UPDATE or
 DELETE find no cursor of the name (SQLCODE -103). A query given there
-is read by a cursor of its own all the same, unnamed: its rows are sent
+is read by a cursor of its own all the same, unnamed. Its rows are sent
 a batch at a time as they are fetched, never held whole first
 ([The Embedded Library](../../client/03-embedding.md),
 [The Client Library](../../client/02-library.md)).
 
 The cursor specification is kept as written, and bound when the cursor
-is opened: a name in it that is a parameter's is the parameter, as of
+is opened. A name in it that is a parameter's is the parameter, as of
 any statement the program runs, so parameters are best named apart from
 columns.
 
-**A dynamic cursor.** Declared FOR a statement name, the cursor's
+A cursor declared FOR a statement name is a dynamic cursor. Its
 specification is the query [PREPARE](prepare.md) prepares by that name,
-read as the cursor is opened: [OPEN](open.md) gives its dynamic
+read as the cursor is opened. [OPEN](open.md) gives its dynamic
 parameters their values, USING parameters or an SQL descriptor area,
 and [FETCH](fetch.md) puts its rows into targets or into a descriptor
 area. The name may be prepared before the cursor is opened, and again,
@@ -61,17 +61,17 @@ of a query, once it is closed. [ALLOCATE CURSOR](allocate-cursor.md)
 allocates a cursor of a query prepared by an extended name, as a
 statement.
 
-SCROLL lets FETCH move the cursor any way; without it, FETCH moves to
-the next row alone. INSENSITIVE is taken: a cursor sees the rows as its
+SCROLL lets FETCH move the cursor any way. Without it, FETCH moves to
+the next row alone. INSENSITIVE is taken, as a cursor sees the rows as its
 transaction's snapshot has them, whatever the cursor is.
 
-**Updatability.** FOR UPDATE makes the cursor updatable, on the columns
-named or every column; FOR READ ONLY, read-only. With neither, a cursor
-is read-only if it is INSENSITIVE or SCROLL, has ORDER BY, OFFSET or
-FETCH FIRST, reads a read-only table, or has a column that is no column
-of its table, as an SQL parameter's; else updatable on every column.
-A query of OFFSET or FETCH FIRST is not updatable, so FOR UPDATE of one
-is refused; one of ORDER BY alone is.
+FOR UPDATE makes the cursor updatable, on the columns named or every
+column, and FOR READ ONLY makes it read-only. With neither, a cursor is
+read-only if it is INSENSITIVE or SCROLL, has ORDER BY, OFFSET or FETCH
+FIRST, reads a read-only table, or has a column that is no column of
+its table, as an SQL parameter's. Otherwise it is updatable on every
+column. A query of OFFSET or FETCH FIRST is not updatable, so FOR
+UPDATE of one is refused. One of ORDER BY alone is updatable.
 
 **Positioned UPDATE and DELETE.**
 
@@ -86,7 +86,7 @@ is refused; one of ORDER BY alone is.
 
 They change the row the cursor is on, of the table it reads. After a
 DELETE, the cursor is on no row until the next FETCH. Prepared, either
-may name no table, `DELETE WHERE CURRENT OF U`: it is of the table the
+may name no table, as `DELETE WHERE CURRENT OF U`. It is then of the table the
 cursor reads, a cursor declared or allocated, which is found as the
 statement is prepared.
 
@@ -94,9 +94,9 @@ statement is prepared.
 
 1. No cursor of the module has the name.
 2. An INSENSITIVE cursor is not FOR UPDATE.
-3. As it is opened, the specification follows the rules of a query;
-   FOR UPDATE is of an updatable query; the columns of FOR UPDATE OF are
-   the table's.
+3. As it is opened, the specification follows the rules of a query.
+   FOR UPDATE is of an updatable query, and the columns of FOR UPDATE OF
+   are the table's.
 4. A positioned UPDATE or DELETE names the cursor's table, and the
    cursor is updatable, open, and on a row. An UPDATE sets only columns
    of its FOR UPDATE, and none a sort key of its ORDER BY reads.
@@ -117,9 +117,9 @@ UPDATE or DELETE needs UPDATE on the columns set, or DELETE.
 
 ## EXAMPLES
 
-In a program, of a table STAFF (ID INTEGER PRIMARY KEY, NAME
-VARCHAR(30), SALARY DECIMAL(9,2)) of rows 1, Ada, 7200; 2, Grace, 8100;
-and 3, NULL, 6900:
+A program reads a table STAFF (ID INTEGER PRIMARY KEY, NAME
+VARCHAR(30), SALARY DECIMAL(9,2)) of the rows (1, Ada, 7200),
+(2, Grace, 8100) and (3, NULL, 6900):
 
 ```rust
 let s = db.session("ANN");
@@ -180,9 +180,9 @@ s.execute("EXECUTE PAY_RISE USING RAISE", &mut p)?;                   // Ada's S
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §13.1, §13.6 and §13.9; of a dynamic cursor, §17.12,
-§17.19 and §17.20; X3.135-1986 §8.3, §8.4 and
-§8.11, whose cursors are neither SCROLL nor INSENSITIVE. Neither
+ISO/IEC 9075:1992 §13.1, §13.6 and §13.9, and of a dynamic cursor
+§17.12, §17.19 and §17.20. X3.135-1986 §8.3, §8.4 and §8.11, whose
+cursors are neither SCROLL nor INSENSITIVE. Neither
 standard makes a cursor's statements `<directly executable statement>`s
 [ISO/IEC 9075:1992 §20.1].
 

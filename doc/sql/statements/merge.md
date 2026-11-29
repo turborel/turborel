@@ -29,7 +29,7 @@ MERGE: update, delete and insert rows of a table from one source
 ## DESCRIPTION
 
 MERGE changes a table, or the base table of an updatable view, from the
-rows of a source: a table, a view, a derived table or a table value
+rows of a source. The source is a table, a view, a derived table or a table value
 constructor. The ON condition pairs each source row with the target rows
 it matches. Each WHEN clause says what is done, and for each row the first
 clause that applies to it decides, so one statement does what an upsert
@@ -61,9 +61,9 @@ changed, and identity columns get their generators' next values as
 INSERT gives them.
 
 The target's triggers run as [CREATE TRIGGER](create-trigger.md) says,
-clause by clause: each clause runs the BEFORE triggers of its event on
-its own rows before it changes them, a statement trigger once for the
-statement whatever clauses share its event, and the AFTER triggers run
+clause by clause. Each clause runs the BEFORE triggers of its event on
+its own rows before it changes them. A statement trigger runs once for
+the statement, whatever clauses share its event. The AFTER triggers run
 at the end of the statement over the rows of every clause.
 
 A clause whose event an INSTEAD OF trigger of the view takes gives its
@@ -99,9 +99,9 @@ Its source may be such a delta table, whose statement runs first.
 
 ## RULES
 
-1. The table exists and is not read-only: a base table, or a view that
-   can be updated, and for a view with WHEN NOT MATCHED, one that can be
-   inserted into.
+1. The table exists and is not read-only. It is a base table, or a view
+   that can be updated, and for a view with WHEN NOT MATCHED, one that
+   can be inserted into.
 2. The source is not a joined table directly, though a derived table of
    one is. Its name, or its correlation name, differs from the target's.
 3. Each column set or inserted is a column of the table, named once in
@@ -192,7 +192,7 @@ turborel: SQLCODE -811 (SQLSTATE 21000): a target row is matched by more than on
 ## STANDARD
 
 ISO/IEC 9075-2:2023 §14.12, the `<merge statement>`, Features F312, F313
-and F314; WITH's XML options are ISO/IEC 9075-14:2006 draft §14.5,
+and F314. WITH's XML options are ISO/IEC 9075-14:2006 draft §14.5,
 Features X082 and X132. How a row another transaction changed is matched again is this
 implementation's own (RULES.md D29), as is TB911. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#merge).

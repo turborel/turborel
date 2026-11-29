@@ -17,14 +17,15 @@ The `<connection name>` is a character string literal.
 ## DESCRIPTION
 
 SET CONNECTION makes the connection named, or the default connection,
-current: the statements that follow run in its session. The connection
-current before stays, dormant, its session and what it holds kept: its
-temporary tables' rows, its settings, its prepared statements. The
+current, and the statements that follow run in its session. The
+connection current before stays, dormant, with its session and what it
+holds kept. That is its temporary tables' rows, its settings and its
+prepared statements. The
 client runs it, as it does [CONNECT](connect.md).
 
 ## RULES
 
-1. The current connection has no transaction active: COMMIT or
+1. The current connection has no transaction active. COMMIT or
    ROLLBACK first.
 2. The connection is established.
 

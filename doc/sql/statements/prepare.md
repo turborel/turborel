@@ -25,42 +25,43 @@ PREPARE: prepare a statement, by name *(in a program)*
 
 PREPARE prepares the statement a parameter holds, as text, and keeps it
 under a name until [DEALLOCATE PREPARE](deallocate-prepare.md) or the
-end of the session; [EXECUTE](execute.md) runs it, as often as asked,
+end of the session. [EXECUTE](execute.md) runs it, as often as asked,
 [DESCRIBE](describe.md) describes it, and a cursor may read its rows
 ([ALLOCATE CURSOR](allocate-cursor.md),
 [DECLARE CURSOR](declare-cursor.md)). A statement of the name prepared
 before is deallocated first.
 
-The statement prepared is one of those a program may prepare: a query,
-INSERT, a searched or positioned UPDATE or DELETE, a statement of
-schemas, of transactions or of the session. Each `?` in it is a dynamic
-parameter, whose type is that of where it stands, as the
-[client library](../../client/02-library.md) prepares a statement; it
+The statement prepared is one of those a program may prepare. That is
+a query, INSERT, a searched or positioned UPDATE or DELETE, or a
+statement of schemas, of transactions or of the session. Each `?` in it
+is a dynamic parameter, whose type is that of where it stands, as the
+[client library](../../client/02-library.md) prepares a statement. It
 takes its value as the statement is executed. Unlike the client
 library's prepare, PREPARE refuses a statement with a comment, and a
-positioned UPDATE or DELETE whose cursor is not there. The statement is
-checked against the definitions as it is prepared, and again as it runs: they
-may have changed meanwhile. It is kept across transactions. A query, an
-INSERT, and a searched or positioned UPDATE or DELETE keep their plan
-between executions, and a query between the OPENs of a cursor that
-reads it, made again as
+positioned UPDATE or DELETE whose cursor is not there.
+
+The statement is checked against the definitions as it is prepared, and
+again as it runs, as they may have changed meanwhile. It is kept across
+transactions. A query, an INSERT, and a searched or positioned UPDATE or
+DELETE keep their plan between executions, and a query keeps it between
+the OPENs of a cursor that reads it. The plan is made again as
 [The Embedded Library](../../client/03-embedding.md#prepared-statements)
 tells. A positioned UPDATE or DELETE finds its cursor as it is
-prepared: the cursor of the name declared, or allocated; one that names
+prepared, the cursor of the name declared or allocated. One that names
 no table, `DELETE WHERE CURRENT OF C`, changes the table the cursor
 reads.
 
-A name is the session's. A statement name is an identifier; an extended
-statement name is the value of a parameter, a character string, its
-leading and trailing spaces dropped, which is itself an identifier,
-LOCAL if neither GLOBAL nor LOCAL is written. The names of each kind,
-and LOCAL and GLOBAL ones, are apart. An identifier that is a
-parameter's name, where a statement's name stands, is that parameter, so
-the name is an extended one; statement names are best named apart from
-parameters.
+A name is the session's. A statement name is an identifier. An
+extended statement name is the value of a parameter, a character
+string, with its leading and trailing spaces dropped, and what is left
+is itself an identifier. It is LOCAL if neither GLOBAL nor LOCAL is
+written. The names of each kind, and LOCAL and GLOBAL ones, are apart.
+An identifier that is a parameter's name, where a statement's name
+stands, is that parameter, so the name is an extended one. Statements
+are best named apart from parameters.
 
-PREPARE runs only in a program that embeds turborel, through
-`Session::execute`, with the program's parameters: its statement is a
+PREPARE runs only in a program that embeds Turborel, through
+`Session::execute`, with the program's parameters. Its statement is a
 parameter's value, never a literal, and direct SQL, and so the client,
 has no parameters. It begins a transaction if none is active.
 
@@ -70,10 +71,10 @@ has no parameters. It begins a transaction if none is active.
    string type.
 2. An extended name's value, its spaces dropped, is an identifier.
 3. The statement is one a program may prepare, of no comment, and
-   follows the rules of its kind; each `?` takes a type from where it
+   follows the rules of its kind. Each `?` takes a type from where it
    stands.
 4. Of a positioned UPDATE or DELETE, one cursor of the name is declared
-   or allocated; of one that names no table, the cursor reads an
+   or allocated. Of one that names no table, the cursor reads an
    updatable table.
 5. A statement name for which a cursor is declared is of a query.
 
@@ -94,8 +95,8 @@ Those the statement prepared needs.
 
 ## EXAMPLES
 
-In a program, of the table STAFF of [DECLARE CURSOR](declare-cursor.md),
-of rows 1, Ada, 7200; 2, Grace, 8100; and 3, NULL, 6900:
+A program reads the table STAFF of [DECLARE CURSOR](declare-cursor.md),
+of the rows (1, Ada, 7200), (2, Grace, 8100) and (3, NULL, 6900):
 
 ```rust
 let s = db.session("ANN");

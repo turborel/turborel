@@ -25,17 +25,17 @@ UPDATE: update rows
 ## DESCRIPTION
 
 UPDATE changes the rows of a table, or through an updatable view of the
-table it is drawn from, for which the search condition is true; every
-row, without WHERE. Each SET clause gives a column its new value: a
-value, the null value, or its default.
+table it is drawn from, for which the search condition is true. Without
+WHERE it changes every row. Each SET clause gives a column its new
+value, which is a value, the null value, or its default.
 
 `SET A[i] = v` of an array column sets its element i alone, from 1. Past
 the array's last element, the array is first extended with nulls to i.
 The index is a literal or a parameter. The column is set once in the
 statement, whole or by one element.
 
-Each value is computed from the row as it was before the statement: SET
-A = B, B = A exchanges the two. The search condition is evaluated for
+Each value is computed from the row as it was before the statement, so
+SET A = B, B = A exchanges the two. The search condition is evaluated for
 every row before any is changed. Constraints are checked of the rows as
 the statement leaves them, so a change may pass through a value another
 row holds, as SET ID = ID + 1 on a key does. An UPDATE that changes no
@@ -46,34 +46,38 @@ identity column set to DEFAULT takes its generator's next value. A
 generated column, or an identity column GENERATED ALWAYS, is set only to
 DEFAULT.
 
-The table's triggers run as [CREATE TRIGGER](create-trigger.md) says:
-its BEFORE triggers once the rows and their new values are found, before any is changed, after which a generated column is computed again from each row as they left it, its AFTER triggers at the end of the
-statement. A view with an INSTEAD OF trigger of the statement's event
-runs it in place of the change, and nothing is written through the view:
-its row count is of the rows the trigger was given. SET DEFAULT gives a
-column of the view the default an [INSERT](insert.md) would. An
-updatable view
-over such a view runs its trigger the same way, and so does the
-positioned form through a cursor over either. A
-trigger of UPDATE OF its columns runs only if a SET clause names one.
+The table's triggers run as [CREATE TRIGGER](create-trigger.md) says.
+Its BEFORE triggers run once the rows and their new values are found,
+before any is changed. After them a generated column is computed again
+from each row as they left it. Its AFTER triggers run at the end of the
+statement. A trigger of UPDATE OF its columns runs only if a SET clause
+names one.
 
-FOR PORTION OF a period of the table (see [CREATE TABLE](create-table.md))
+A view with an INSTEAD OF trigger of the statement's event runs it in
+place of the change, and nothing is written through the view. Its row
+count is of the rows the trigger was given. SET DEFAULT gives a column
+of the view the default an [INSERT](insert.md) would. An updatable view
+over such a view runs its trigger the same way, and so does the
+positioned form through a cursor over either.
+
+FOR PORTION OF a period of the table ([CREATE TABLE](create-table.md))
 changes only the time from its first point to its second. Each row the
 WHERE condition is true of whose period overlaps that time is changed
 for the part within it, its period cut to that part, and its parts
 before and after are kept unchanged as rows of their own. A part kept
 takes its identity column's next value and its generated columns again,
 and is inserted as an INSERT inserts a row, its INSERT triggers
-running; the constraints judge it with the rest as the statement ends.
+running. The constraints judge it with the rest as the statement ends.
 Its row count is of the rows changed.
 
 WITH's XML options, XMLNAMESPACES and XMLBINARY, are in scope of the
-whole statement, its SET values, search condition and subqueries too, of the
-positioned form as well: see [XML Values](../19-xml.md#xml-options-of-a-scope).
+whole statement, its SET values, search condition and subqueries too,
+of the positioned form as well
+([XML Values](../19-xml.md#xml-options-of-a-scope)).
 
 The positioned form, WHERE CURRENT OF a cursor, of a cursor named by
 an extended name too ([ALLOCATE CURSOR](allocate-cursor.md)), runs only
-in a program that embeds turborel; see [DECLARE CURSOR](declare-cursor.md).
+in a program that embeds Turborel ([DECLARE CURSOR](declare-cursor.md)).
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
@@ -81,8 +85,8 @@ TABLE, NEW TABLE or FINAL TABLE around the statement
 
 ## RULES
 
-1. The table exists and is not read-only: a base table, or a view that
-   can be updated.
+1. The table exists and is not read-only. It is a base table, or a
+   view that can be updated.
 2. Each column set is a column of it, set once.
 3. Each value is assignable to its column's type, and contains no set
    function.
@@ -106,8 +110,8 @@ TABLE, NEW TABLE or FINAL TABLE around the statement
 
 ## PRIVILEGES
 
-UPDATE on each column set. SELECT on each other table a subquery reads;
-reading the table's own columns, in WHERE or in a value, needs no
+UPDATE on each column set. SELECT on each other table a subquery reads.
+Reading the table's own columns, in WHERE or in a value, needs no
 privilege beyond UPDATE.
 
 ## ERRORS

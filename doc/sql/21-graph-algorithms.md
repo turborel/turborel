@@ -35,7 +35,7 @@ GRAPH_ALGO . <algorithm> ( <edges> [ , <argument> ]... )
 ```
 
 The invocation may be written TABLE ( GRAPH_ALGO . ... ) too, as a
-polymorphic table function's is. The edges are a table argument: the
+polymorphic table function's is. The edges are a table argument, and the
 first two columns of each row are an edge's source and destination, the
 keys of its vertices. A row of a null key is no edge. The keys of every
 table argument are of types that compare, and the result's vertex
@@ -50,8 +50,8 @@ and an undirected edge joins them both ways. COST may name a column
 that every edge table has alike. A graph is read through its tables,
 with the statement's privileges on them.
 
-Of such a graph, a vertex is its identity, as ELEMENT_ID gives it: the
-text `{"table":"ACCOUNT","key":[6]}` of its element table's name and its
+Of such a graph, a vertex is its identity, as ELEMENT_ID gives it. That
+is the text `{"table":"ACCOUNT","key":[6]}` of its element table's name and its
 key's values in order, of VARCHAR(8192). So keys of two vertex tables,
 and keys of any number of columns, name vertices apart, and START is an
 identity too. Of a SYS_GRAPH, a vertex is its `$NODE_ID`, the identity
@@ -274,14 +274,15 @@ type, as the result's value column is. A row of no vertex keeps the
 value it had, null in a column just added. All of it is in the
 statement's transaction, so ROLLBACK undoes it. JACCARD_SIMILARITY,
 whose result is of pairs, writes no property. Of a table of edges, OF
-names the table.
+names the table. [INTO PROPERTY](statements/into-property.md) is the
+statement's reference page.
 
 Of a property graph named in place of the edges, the property is
 written to its vertex tables, each row's the value of the vertex its
 identity names, matched by the table's key. OF names one vertex table to
 write alone, and no key column is written. Each table without the
 column has it added, of DOUBLE PRECISION, BIGINT, or the type of an
-identity: VARCHAR(8192), or of a SYS_GRAPH a `$NODE_ID`'s. Each vertex
+identity. That type is VARCHAR(8192), or of a SYS_GRAPH a `$NODE_ID`'s. Each vertex
 table is written by a MERGE of its own, so the statement needs UPDATE
 of the column on each. The algorithm runs once, and each MERGE reads
 the rows that run gave.

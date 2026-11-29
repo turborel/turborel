@@ -12,14 +12,14 @@ DROP ASSERTION: drop an assertion
 <drop assertion statement> ::= DROP ASSERTION <constraint name>
 ```
 
-No `<drop behavior>` is written: nothing depends on an assertion.
+No `<drop behavior>` is written, as nothing depends on an assertion.
 
 ## DESCRIPTION
 
-DROP ASSERTION drops an assertion; no row changes. A deferred
+DROP ASSERTION drops an assertion, and no row changes. A deferred
 assertion dropped is not checked at commit.
 
-DROP ASSERTION runs within the session's transaction: ROLLBACK undoes
+DROP ASSERTION runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES

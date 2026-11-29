@@ -103,7 +103,7 @@ VECTOR column is refused with SQLCODE -103 before any method is asked
 
 ALTER INDEX REBUILD builds the index again, with the parameters given
 set first, each named as CREATE VECTOR INDEX names it. MERGE DELTA runs
-now the maintenance the index otherwise leaves to the database's
+at once the maintenance the index otherwise leaves to the database's
 maintenance job, such as merging the rows changed since it was built.
 A DiskANN index grown row by row also trains its codes then, once it
 holds DISKANN.TRAIN_AT rows, and caches again the nodes its searches
@@ -114,7 +114,7 @@ transaction.
 
 ## RULES
 
-1. The session has no transaction open: COMMIT or ROLLBACK first.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The table is a base table, and its user owns the table's schema.
 3. The column is the table's, of a type the method indexes.
 4. No index has the name.
@@ -259,7 +259,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the index is of one type: ivf or hnsw (
 
 ## STANDARD
 
-An extension: neither SQL-86 nor SQL-92 has indexes.
+An extension. Neither SQL-86 nor SQL-92 has indexes.
 
 ## SEE ALSO
 

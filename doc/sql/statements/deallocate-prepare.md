@@ -19,11 +19,11 @@ The `<SQL statement name>` is [PREPARE](prepare.md)'s.
 DEALLOCATE PREPARE forgets a statement prepared, so its name may be
 prepared again. With it go the cursors [ALLOCATE CURSOR](allocate-cursor.md)
 allocated for it, and the statements prepared that change a row through
-one of them, or through a cursor declared for it; a cursor declared for
+one of them, or through a cursor declared for it. A cursor declared for
 its name stays declared, without a statement until one of the name is
 prepared again. The session's statements are forgotten as it ends.
 
-DEALLOCATE PREPARE runs only in a program that embeds turborel, as
+DEALLOCATE PREPARE runs only in a program that embeds Turborel, as
 PREPARE does. It begins a transaction if none is active.
 
 ## RULES

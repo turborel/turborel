@@ -49,7 +49,7 @@ times it names the generator.
 
 NEXT VALUE FOR stands in the select list of a cursor's query, a SELECT INTO
 or an INSERT's query, in an INSERT's VALUES, and in an UPDATE's SET. It is
-refused elsewhere: in a CASE, a search condition, a set function, a grouped
+refused elsewhere, as in a CASE, a search condition, a set function, a grouped
 or DISTINCT query, a subquery, a view, a constraint or a default. Its type is
 the generator's.
 

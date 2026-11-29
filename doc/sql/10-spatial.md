@@ -74,7 +74,7 @@ of a type below it. A value of a type above it is stored only through
 `TREAT(value AS type)`, which raises SQLSTATE 0D000 of a value of
 another type. `value IS OF (type, ...)` tests a value's type, and
 `IS OF (ONLY type)` that type alone. `CAST(value AS type)` converts
-within the hierarchy as SQL/MM Spatial's Table 4 says: a point becomes
+within the hierarchy as SQL/MM Spatial's Table 4 says. A point becomes
 a multipoint of one point, a collection of one element becomes that
 element, an empty value becomes the empty value of the target, and
 anything else raises SQLSTATE 2FF08. `NEW type(...)` is refused of a
@@ -161,7 +161,7 @@ is not stored in a GEOMETRY column by assignment, so WKT is read with a
 constructor or CAST.
 
 The ordering of the types is EQUALS ONLY BY RELATIVE, with
-ST_ORDERINGEQUALS. `=` and `<>` compare two values by it: they are
+ST_ORDERINGEQUALS. `=` and `<>` compare two values by it, and they are
 equal if they have one SRID and are written alike, or are both empty.
 This is not the spatial equality of ST_Equals, and a line reversed is a
 different value. Byte order and the sign of a zero do not count. ORDER
@@ -261,7 +261,7 @@ Each routine of a value is also a method of its type, invoked as
 `value.ST_X()`, and a type has the methods of its supertypes. A method
 is found by the declared type of the value. ST_X of a column declared
 ST_GEOMETRY is refused until TREAT makes it an ST_POINT. A method that a
-subtype overrides runs as the value's most specific type chooses:
+subtype overrides runs as the value's most specific type chooses. So
 ST_GEOMETRIES of an ST_MULTIPOINT returns an ST_POINT ARRAY, whose
 elements have ST_X. `(value AS type).method()` runs the method of a
 supertype instead, here ST_GEOMCOLLECTION's, whose ARRAY is of
@@ -400,7 +400,7 @@ turborel: SQLCODE -301 (SQLSTATE 2FF16): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 
 `NEW ST_X(...)` builds a value of the type ST_X. Every type takes its
 text, binary or GML form with an SRID, 0 if not given. ST_POINT takes
-x and y with z and m if given; a null x and y make the empty point. A
+x and y with z and m if given, and a null x and y make the empty point. A
 curve takes its points, a circular string also a center, a radius and
 two angles, a circle a center, a radius and a normal. An elliptical
 curve, a NURBS curve, a clothoid and a spiral take their parameters, a
@@ -410,9 +410,9 @@ collection its elements.
 
 Each attribute a type observes, such as ST_X, ST_POINTS or
 ST_UAXISLENGTH, is also a mutator of one more argument. It returns the
-value with that attribute replaced, checked as the type checks it: a
+value with that attribute replaced, checked as the type checks it. So a
 circle's three points are not on one line, a polygon's rings are
-closed, a polyhedral surface's patches share their edges. A length may
+closed, and a polyhedral surface's patches share their edges. A length may
 be given with a unit, converted to the unit of the value's system. The
 start and end measures of a curve are both set or both removed.
 
@@ -1228,7 +1228,7 @@ combine them, solids too. Both values must have z.
 
 A solid has ST_3DVOLUME, ST_3DSURFACEAREA, ST_3DCENTROID and
 ST_3DPOINTONSOLID. A B-rep solid has its exterior and interior shells,
-which ST_ISSHELL tests: a shell is a closed surface whose patches meet
+which ST_ISSHELL tests. A shell is a closed surface whose patches meet
 only along their edges. ST_3DISCLOSED, also spelled ST_IS3DCLOSED as
 the standard spells it too, tests a curve or surface for closure.
 ST_BREPSOLID makes a B-rep solid of shells, or of its text, GML or WKB
@@ -1501,7 +1501,7 @@ cheaply, and the same rows scattered cost a fetch each. Before the
 statistics are gathered, the index estimates the rows itself and
 nothing else is priced.
 
-EXPLAIN shows these after the filter's condition: the rows estimated
+EXPLAIN shows these after the filter's condition. They are the rows estimated
 and by what, the mean vertices, the clustering from 0 to 1, and the
 cost of the cheapest probe of the index against the scan's. Here the
 same 20,000 points are inserted in order and scattered, and the same
@@ -1737,10 +1737,15 @@ system by `CALL ST_REGISTERGEOMETRYCOLUMN(schema, table, column, name)`
 and unregistered by `CALL ST_UNREGISTERGEOMETRYCOLUMN(schema, table,
 column)` *(extension)*. Each is a change to the catalog, made in the
 transaction and undone by ROLLBACK. Each keeps the constraints of the
-tables: a name and an identifier unique, an organization and its
-identifier both given or both NULL, a column registered with a system
-that is there and of its SRID if its type names one, a system no column
-is registered with dropped. A column's owner registers it. A
+tables:
+
+- a system's name and identifier are unique
+- an organization and its identifier are both given or both NULL
+- a column is registered with a system that is there, and of its SRID
+  if its type names one
+- a system dropped has no column registered with it
+
+A column's owner registers it. A
 registration goes with its column or table. A column registered with a
 system holds only values of its SRID. A row written with another is
 refused, as is the registration of a column that holds one. ST_TRANSFORM
@@ -1836,7 +1841,7 @@ POLYHEDSURFACE, GEOMCOLLECTION, MULTIPOINT, MULTICURVE,
 MULTILINESTRING, MULTISURFACE and MULTIPOLYGON name the ST_ types, as
 GEOMETRY names ST_GEOMETRY. A structured type a schema defines of one
 of these names is the type it names there. Every routine is called by
-its name without ST_ too: `Area(SHORE)` is `SHORE.ST_Area()`, and
+its name without ST_ too, so `Area(SHORE)` is `SHORE.ST_Area()`, and
 `PolyFromText` is `ST_PolyFromText`. A routine of a value whose declared
 type does not declare it, a collection held in a GEOMETRY column say,
 is the routine of the one subtype that does.
@@ -2001,6 +2006,7 @@ OK
 | 2FF59 | -301 | A unit form is given a value of an SRID no system has |
 | 2FF66, 2FF67, 2FF75 | -301 | A triangle is given interior rings, a TIN a patch that is not a triangle, or a triangle a ring of other than four points |
 | 2FF68, 2FF69, 2FF70 | -301 | ST_TOTRIANGLEARY, ST_TOPOLYHDRLARY (and ST_TOCOMPSURFARY, ST_TOBREPSOLIDARY) or ST_TOTINARY finds an element of another type |
+| 2FF71 | -301 | A TIN is made of fewer than three points, or of three on one line |
 | 2FF72 | -301 | A 3D routine of two values is given one without z |
 | 2FF74 | -301 | A TIN element's geometry is not of the type its element type takes |
 | 2FF76, 2FF79, 2FF80 | -301 | ST_CENTER of more than one arc, ST_POINTATDISTANCE beyond a curve's end, ST_DISTANCETOPOINT of a point off it |
@@ -2018,7 +2024,7 @@ Spatial, §4.2, §5.1.65, §5.1.68, §19 and §20. The text forms are those
 of OGC 06-103r4, Simple Feature Access Part 1, §§7–8. The functions
 named here are called as functions, or as methods, as
 `ST_POINT(1, 2).ST_X()`. Each routine of §5 to §10 is built, and
-turborel claims conformance to neither yet. The `rtree` index
+Turborel claims conformance to neither yet. The `rtree` index
 method is an extension. The choices made are listed in
 [CONFORMANCE.md](../../CONFORMANCE.md#geometry-representations).
 Simple feature access is that of OGC 06-104r4, the SQL option, in its

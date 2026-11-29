@@ -31,19 +31,19 @@ the one named. With CASCADE each that does is dropped too.
 
 A column, a domain or a user-defined type of a type of XMLSCHEMA of one
 of them keeps it from being dropped, even with CASCADE, as dropping it
-would change no value of the column: drop or alter that first.
+would change no value of the column. Drop or alter that first.
 
 The permanently registered XML Schemas, INFORMATION_SCHEMA.XS, XSI and
 SQLXML, are never dropped. DROP SCHEMA with CASCADE drops the registered
 XML Schemas of the schema, as this statement with CASCADE does.
 
-DROP XML SCHEMA runs within the session's transaction: ROLLBACK undoes
+DROP XML SCHEMA runs within the session's transaction, so ROLLBACK undoes
 it.
 
 ## RULES
 
 1. It names a registered XML Schema, not a permanently registered one.
-2. RESTRICT: nothing depends on it.
+2. With RESTRICT, nothing depends on it.
 3. No column, domain or user-defined type is of a type of XMLSCHEMA of it
    or of one that depends on it.
 
@@ -84,8 +84,8 @@ PRICES went with BASE, as it imports it.
 
 ## STANDARD
 
-An extension. ISO/IEC 9075-14 §4.2.6 leaves how an XML Schema is
-registered to the implementation; this statement is turborel's. See
+An extension. ISO/IEC 9075-14:2006 draft §4.2.6 leaves how an XML Schema is
+registered to the implementation, and this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO
