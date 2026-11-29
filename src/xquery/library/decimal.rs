@@ -79,17 +79,25 @@ fn add_magnitudes(a: &[u8], b: &[u8]) -> Vec<u8> {
     trimmed(out)
 }
 
-/// The difference of two magnitudes, `a` not less than `b`.
-fn subtract_magnitudes(a: &[u8], b: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(a.len());
+/// `a` less `b`, in place, `a` not less than `b`.
+fn subtract_in_place(a: &mut Vec<u8>, b: &[u8]) {
     let mut borrow = 0_u8;
-    for (at, &digit) in a.iter().enumerate() {
+    for (at, digit) in a.iter_mut().enumerate() {
         let take = b.get(at).copied().unwrap_or(0).wrapping_add(borrow);
-        let (value, under) = if digit >= take { (digit.wrapping_sub(take), 0) } else { (digit.wrapping_add(RADIX).wrapping_sub(take), 1) };
-        out.push(value);
+        let (value, under) = if *digit >= take { (digit.wrapping_sub(take), 0) } else { (digit.wrapping_add(RADIX).wrapping_sub(take), 1) };
+        *digit = value;
         borrow = under;
     }
-    trimmed(out)
+    while a.last() == Some(&0) {
+        a.pop();
+    }
+}
+
+/// The difference of two magnitudes, `a` not less than `b`.
+fn subtract_magnitudes(a: &[u8], b: &[u8]) -> Vec<u8> {
+    let mut out = a.to_vec();
+    subtract_in_place(&mut out, b);
+    out
 }
 
 /// The order of two magnitudes.
@@ -126,16 +134,22 @@ fn shifted(digits: &[u8], places: usize) -> Vec<u8> {
     out
 }
 
-/// The quotient of two magnitudes, truncated, `divisor` not zero.
+/// The quotient of two magnitudes, truncated, `divisor` not zero. The
+/// remainder is below the divisor after each step, so it is at most one
+/// digit longer, and each step shifts it and takes the divisor from it in
+/// place.
 fn divide_magnitudes(dividend: &[u8], divisor: &[u8]) -> Vec<u8> {
     let mut quotient = Vec::with_capacity(dividend.len());
-    let mut remainder: Vec<u8> = Vec::new();
+    let mut remainder: Vec<u8> = Vec::with_capacity(divisor.len().saturating_add(1));
     for &digit in dividend.iter().rev() {
-        remainder.insert(0, digit);
-        remainder = trimmed(remainder);
+        // Of a zero remainder a zero digit would be a zero most
+        // significant.
+        if !remainder.is_empty() || digit != 0 {
+            remainder.insert(0, digit);
+        }
         let mut count = 0_u8;
         while compare_magnitudes(&remainder, divisor) != Ordering::Less {
-            remainder = subtract_magnitudes(&remainder, divisor);
+            subtract_in_place(&mut remainder, divisor);
             count = count.wrapping_add(1);
         }
         quotient.push(count);
