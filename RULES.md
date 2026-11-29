@@ -27325,17 +27325,18 @@ query's specification, for every session that prepares the same text
 (D610), each through a copy of its own (D781). The parsed form of a
 `<data change delta table>` holds the rows its statement's run gave, for
 the query to be bound over (D174), and a copy of it shares that one slot.
-So two sessions running one text at once, `SELECT ID FROM FINAL TABLE
-(INSERT ...)` of a table with an identity column, could each give the
-slot its own row, and one bind over the other's: both were told the
-other's identity value, though the table held both rows.
+Kept in the shared place, two sessions running one text at once, as
+`SELECT ID FROM FINAL TABLE (INSERT ...)` of a table with an identity
+column, could each give the slot its own row, and one bind over the
+other's. Both would be told the other's identity value, though the table
+held both rows.
 
-A text holding a delta table, a query reading one or an INSERT or MERGE
-of one's rows (`SqlStatement::deltas`), is now parsed at each run and
-never kept in its place (`execute.rs` `parsed`,
-`Session::cursor_specification`). No plan of such a statement was kept
-before either, as each run binds over the rows it gave, so only the
-parse is repeated. Each run's parse is its own, and no other session's
+So a text holding a delta table, a query reading one or an INSERT or
+MERGE of one's rows (`SqlStatement::deltas`), is parsed at each run and
+never kept in its place (`parsed` in `execute.rs`,
+`Session::cursor_specification`). No plan of such a statement is kept
+either, as each run binds over the rows it gave, so only the parse is
+repeated. Each run's parse is its own, and no other session's
 run reaches its slot. Routines' bodies are a session's own (D406), so
 their delta tables are already apart.
 
@@ -27346,98 +27347,99 @@ mutation keeps the specification of a query over a delta table.
 
 #### D1421. A member added is numbered above every number the group gave, and a member leaving is removed once a record of the new epoch commits
 
-D57 approved member numbers never reused, but nothing kept the rule.
-ALTER DATABASE REPLICATION MEMBERS took a number the group had given and
-later removed, and the primary listed the old number again for a new
-node. Each replica now keeps the highest member number any epoch of its
-group named (`vr/reconfigure.rs`). It starts at its node's setting and
-rises with every epoch it enters. VR's state in the journal keeps it,
-and a replica recovering or taking the state of a later epoch learns it
-from the RECOVERYRESPONSE, NEWSTATE or NEEDSTATE it is sent, so it
-survives a lost journal too. The primary refuses a reconfiguration that
-adds a member numbered no higher than it, and the statement fails with
-SQLCODE -910. So the next node added takes the next number, as the
-operator's guide says. A mark of the log carries no number of its own,
-since a replica entering an epoch by its mark has known every epoch
-before it, or learned the highest number with the state it recovered.
+D57 approves member numbers never reused. Each replica keeps the
+highest member number any epoch of its group named
+(`vr/reconfigure.rs`). It starts at its node's setting and rises with
+every epoch it enters. VR's state in the journal keeps it. A replica
+recovering or taking the state of a later epoch learns it from the
+RECOVERYRESPONSE, NEWSTATE or NEEDSTATE it is sent, so it survives a
+lost journal too. The primary refuses a reconfiguration by ALTER
+DATABASE REPLICATION MEMBERS that adds a member numbered no higher than
+it, and the statement fails with SQLCODE -910. So the next node added
+takes the next number, as the operator's guide says, and a number the
+group gave and later removed is never listed again for a new node. A
+mark of the log carries no number of its own, since a replica entering
+an epoch by its mark has known every epoch before it, or learned the
+highest number with the state it recovered.
 
-A member leaving waited to hear a quorum of the new members normal in
-the new epoch, each telling it by EPOCHSTARTED. A member cut off from
-half of them never heard enough and served reads on, though all were in
-the epoch within two seconds. EPOCHSTARTED now carries its sender's
-commit-number. One past the mark the epoch began at means a record of
-the epoch was committed, which a quorum of its members took while
-normal in it. That is what the count of EPOCHSTARTED stands for, so the
-member leaving is removed on hearing it from any one member. A group
-appending nothing in the new epoch still removes it by the count alone.
-VR [VRR §7] has the old replicas wait for the new ones' quorum in the
-same way.
+A member leaving is removed once a record of the new epoch commits.
+EPOCHSTARTED carries its sender's commit-number. One past the mark the
+epoch began at means a record of the epoch was committed, which a quorum
+of its members took while normal in it. That is what the count of
+EPOCHSTARTED stands for, so the member leaving is removed on hearing it
+from any one member. A member waiting to hear a quorum of the new
+members normal in the new epoch, each by its own EPOCHSTARTED, would
+never hear enough if cut off from half of them, and would serve reads
+on. A group appending nothing in the new epoch still removes it by the
+count alone. VR [VRR §7] has the old replicas wait for the new ones'
+quorum in the same way.
 
 #### D1423. A replica steps each frame after the ticks due before it arrived
 
-A driver's turn took every frame arrived first and then every tick due
-(D57). A replica that did not run for a while, its thread starved of a
-processor or busy with its database, so heard its primary's heartbeats
-and then counted the whole pause as silence. A pause longer than the view
-timeout started a view change at once, though the primary had been heard
-throughout, and every other replica joins a view change of a later view
-[VRR §4.2]. Under load the deposed primary's own pause then started the
-next one, and the group changed views about once a second.
-
-The inbox now keeps when each frame arrived, and the ticker gives the
+A driver's turn steps each frame after the ticks due before it arrived
+(D57). The inbox keeps when each frame arrived, and the ticker gives the
 ticks due by a time (`Ticker::take_before`). A turn steps the ticks due
 before a frame arrived, then the frame, and after the last frame the
 ticks left. A backup so counts its primary's silence from the last frame
 it heard. A pause with no frame still counts whole, so a primary that is
-gone is still noticed in the view timeout. A ticker whose ticks are given
-between frames, as the simulator's are, takes none before a frame.
+gone is still noticed in the view timeout. A ticker whose ticks are
+given between frames, as the simulator's are, takes none before a
+frame.
+
+A turn that took every frame arrived first and then every tick due
+would count a pause as silence. A replica that did not run for a while,
+its thread starved of a processor or busy with its database, would hear
+its primary's heartbeats and then count the whole pause. A pause longer
+than the view timeout would start a view change at once, though the
+primary had been heard throughout, and every other replica joins a view
+change of a later view [VRR §4.2]. Under load the deposed primary's own
+pause would then start the next one, and the group would change views
+again and again.
 
 The test stalls a backup for three view timeouts while its primary's
 heartbeats arrive, and it stays in its view. The same stall with no
 frame starts a view change. A mutation steps every frame before every
-tick, as before.
+tick.
 
 #### D1425. A replica's database work runs on a job apart from its consensus
 
-One job ran a replica's turns, its inputs and then what its database is
-asked (D57). The database's work, a replay, a promotion, and above all a
+A replica's turns run its inputs and then what its database is asked
+(D57). The database's work, a replay, a promotion, and above all a
 deposed database opened again in place, which waits for a checkpoint in
-flight and recovers from its files, could take longer than the view
-timeout. The consensus waited all that time. It heard no frame, so a
-backup started a view change of its own pause (D1423), and as primary it
-sent no heartbeat, so its backups did.
+flight and recovers from its files, can take longer than the view
+timeout. Run on one job, the consensus would wait all that time. It
+would hear no frame, so a backup would start a view change of its own
+pause (D1423), and as primary it would send no heartbeat, so its
+backups would.
 
-Now two jobs run the driver (`DriverJob::add`). `turborel-replica` moves
+So two jobs run the driver (`DriverJob::add`). `turborel-replica` moves
 the inputs on, each tick and as frames arrive (`Driver::move_on`), and
 asks for `turborel-replica-apply` while the database is asked anything.
 That one carries it out in order (`Driver::carry_out`). Only one thread
-carries it out at a time, as before, and the order of what the database
-is asked is unchanged. While the database is opened again the replica
-hears its primary, answers its PREPAREs, which need only its journal,
-and keeps the records committed meanwhile for the database once it is
-open. Its node refuses client work until then (D1413). `Driver::turn`
-still does both halves, for the simulator.
+carries it out at a time, and the order of what the database is asked
+is the order of the inputs. While the database is opened again the
+replica hears its primary, answers its PREPAREs, which need only its
+journal, and keeps the records committed meanwhile for the database
+once it is open. Its node refuses client work until then (D1413).
+`Driver::turn` does both halves, for the simulator.
 
 The test opens a backup's database again for longer than the view
 timeout, its primary heard meanwhile, and it starts no view change. A
 primary promoting its database for as long sends its heartbeats
 meanwhile. A mutation carries out the database's work on the inputs'
-job, as before.
+job.
 
 #### D1427. A login the database was opened again during is rejected as a connection, never refused as a wrong password
 
-A node of a group listed a user in INFORMATION_SCHEMA.USERS and then
-refused its login with SQLSTATE 28000, the user or the password wrong,
-while the other nodes took it. Its database was deposed and opened again
-in place as views changed. A login checks the user's verifier as its
-exchange begins, and an opening in place begins from the state before
-the database was first opened, which has no users. An exchange that
-read the users then was checked against a decoy and refused as a wrong
-password, and counted as a failed login of its address. D1413 refuses a
-login while the database is opened again, but only one that begins
-then.
+A login checks the user's verifier as its exchange begins. A database
+deposed and opened again in place as views change begins from the state
+before it was first opened, which has no users. An exchange that read
+the users then would be checked against a decoy and refused with
+SQLSTATE 28000 as a wrong password, and counted as a failed login of its
+address, while the other nodes took it. D1413 refuses a login while the
+database is opened again, but only one that begins then.
 
-A login now keeps the service it began in (`Database::login_service`).
+So a login keeps the service it began in (`Database::login_service`).
 An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
 If it was, the login is rejected with SQLCODE -919, SQLSTATE 08004, as
@@ -27455,10 +27457,11 @@ through.
 
 A write or sync of a replica's journal that fails, as a full disk makes
 it, halts its driver (D57). The consensus counted on what failed, so
-the driver took nothing more, and its job failed at every turn until
-the node was started again. A disk filled for a few seconds on three
-members of five, at different times, so left the group with no majority
-until each server was restarted, though each had room again.
+the driver can take nothing more. Left halted, its job would fail at
+every turn until the node was started again. A disk filled for a few
+seconds on three members of five, at different times, would leave the
+group with no majority until each server was restarted, though each had
+room again. So the replica is started again in place.
 
 A failed journal may hold less than the consensus thinks, and a sync
 that failed claims nothing durable (D25), so nothing of the replica's
@@ -27471,7 +27474,7 @@ new nonce if it holds none [VRR §4.3]. Its database is deposed and
 opened again in place, holding the records its journal knows committed
 (D1413), and its commits that failed stay in doubt. Only a failure of
 I/O (SQLCODE -915) is started again this way. A defect stays a halt, and
-a replica served by host plug-ins stops its node as before (D270).
+a replica served by host plug-ins stops its node (D270).
 
 The first try is at once. Each try, one that fails or one that starts
 it, waits twice as long before the next, up to 64 ticks, so a disk still
@@ -27492,7 +27495,7 @@ length is then written once for each of its rows, before the lengths
 are judged once a run. Of a column the scan gives in full, whose
 lengths are not handed on, those writes serve nothing but the
 judgment. A text that is empty in most rows keeps long runs, so the
-writes were most of the cost of the comparison.
+writes would be most of the cost of the comparison.
 
 - Where the scan does not give the column measured, a run is judged of
   the lane's runs directly (`lane_kept` in
@@ -27502,10 +27505,10 @@ writes were most of the cost of the comparison.
   (`Runs::kept_of` in `engine/columns/runs.rs`). A chunk of one value
   is judged once. No length is written for a row.
 - A chunk with a null among the run's rows, or one whose lengths are
-  kept otherwise, judges the run as before, so a null's row is never
-  kept. A column measured holds its lengths for its batch as before.
+  kept otherwise, judges the run as D1375 does, so a null's row is never
+  kept. A column measured holds its lengths for its batch (D1375).
 - The rows kept are the same as those D1375 keeps, as the lengths are
-  the same and each is compared as before.
+  the same and each is compared the same way.
 
 This is late materialization of a column read only to be judged, as
 Abadi, Myers, DeWitt and Madden describe it ("Materialization
@@ -27521,14 +27524,14 @@ let a chunk with a null be judged of its runs.
 
 #### D1431. A replica is told removed only once its database is retired
 
-D1425 moved a replica's database work to a job of its own, the
-retirement of a removed member's database among it. The consensus told
-the driver its replica removed as it moved on, and the driver told its
-watch at once, so the server logged the member removed while its
-database still served reads, until the database's job ran. A removed
-member must serve nothing from then on (D57).
+D1425 runs a replica's database work on a job of its own, the
+retirement of a removed member's database among it. The consensus tells
+the driver its replica removed as it moves on. Told to its watch at
+once, the server would log the member removed while its database still
+served reads, until the database's job ran. A removed member must serve
+nothing from then on (D57).
 
-The driver now holds a removal the consensus tells before the database
+So the driver holds a removal the consensus tells before the database
 is retired (`Core::tell`), and tells it once the database's job has
 retired it (`Driver::retire`). A replica opened again that was removed
 before has its database retired as it opens, so its removal is told at
