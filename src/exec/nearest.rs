@@ -67,20 +67,22 @@ fn open(read: NearestRead, db: &Db, tx: TxId) -> Result<RowIter> {
     let projection = index.key_projection();
     let Some(entries) = index.nearest(&query, &db.memory)? else { return Ok(scanned(read, storage, db, tx, false)) };
     let reading = Reading::of(&key, Some(&read.columns), projection);
-    // Counted as the index's search (RULES.md D522).
+    // Counted as the index's search (RULES.md D522). Each entry is read
+    // only while the statement is not cancelled, and so each row, as the
+    // search reads entries alone, and its tail is a scan checked so.
     let entries = Box::new(checked(crate::index::used(entries, db.uses_of(&read.index)), db.tx.stop_of(tx)));
-    let rows = Search { read, storage, key, reading, entries, threshold, runner, db: db.clone(), tx, ended: false, tail: None };
-    Ok(Box::new(checked(rows, db.tx.stop_of(tx))))
+    Ok(Box::new(Search { read, storage, key, reading, entries, threshold, runner, db: db.clone(), tx, ended: false, tail: None }))
 }
 
 /// The rows of a scan of `read`'s table, each judged by its condition and
 /// measured as it is pulled. Of `nulls`, they are only those whose
 /// distance is null, the rows left once the index's candidates are all
-/// read.
+/// read. Each row of the table is read only while the statement is not
+/// cancelled.
 fn scanned(read: NearestRead, storage: Arc<dyn TableStorage>, db: &Db, tx: TxId, nulls: bool) -> RowIter {
     let runner = Runner::new(db, tx);
     let entries = checked(storage.scan(tx, &read.columns), db.tx.stop_of(tx));
-    let rows = entries.filter_map(move |entry| {
+    Box::new(entries.filter_map(move |entry| {
         entry
             .and_then(|entry| measured(&read, entry, &runner))
             .and_then(|row| {
@@ -89,8 +91,7 @@ fn scanned(read: NearestRead, storage: Arc<dyn TableStorage>, db: &Db, tx: TxId,
                 Ok((!nulls || distance.is_null()).then_some(row))
             })
             .transpose()
-    });
-    Box::new(checked(rows, db.tx.stop_of(tx)))
+    }))
 }
 
 fn measured(read: &NearestRead, (id, mut row): (RowId, Row), runner: &Runner) -> Result<Option<Row>> {
