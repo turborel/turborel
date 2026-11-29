@@ -36,7 +36,7 @@
 //! and `$` of each line, and a text not read by its octets leave it to
 //! those matchers too.
 
-use super::class::CharSet;
+use super::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 use super::flags::{Flag, Flags};
 use super::parse::{Node, Quantity};
 
@@ -47,12 +47,6 @@ const STOPS: usize = 3;
 /// \[DESIGN\] (RULES.md D1444) The most optional groups of a pattern, so
 /// a text is tried at most 2^4 ways.
 const MAYBES: usize = 4;
-
-/// The last character before the surrogates, which are no characters.
-const BEFORE_SURROGATES: u32 = 0xD7FF;
-
-/// The first character after them.
-const AFTER_SURROGATES: u32 = 0xE000;
 
 /// One step (see the module).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,7 +242,7 @@ fn literal(set: &CharSet) -> Option<char> {
 /// The octets of ASCII `set` leaves out, if it holds every other
 /// character and leaves out no more than `STOPS`, and at least one.
 fn stops(set: &CharSet) -> Option<Vec<u8>> {
-    let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, u32::from(char::MAX))]).minus(set);
+    let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]).minus(set);
     let count = left.ranges().iter().map(|&(first, last)| last.saturating_sub(first).saturating_add(1)).sum::<u32>();
     if count == 0 || count > u32::try_from(STOPS).ok()? {
         return None;

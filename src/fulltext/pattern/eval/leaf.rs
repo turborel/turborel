@@ -21,6 +21,8 @@
 //! - A phrase matches consecutive tokens, an optional word one token or
 //!   none [§6.6.2 Description 5e], across sentence ends.
 
+use std::cell::OnceCell;
+
 use crate::error::Result;
 use crate::fulltext::pattern::fuzzy::{allowed, within};
 use crate::fulltext::pattern::literal::is_stop_word;
@@ -221,6 +223,9 @@ pub(super) struct Seen<'t> {
     /// The characters of its stem in the document's language, if a leaf
     /// needs them.
     pub stem: Vec<char>,
+    /// Its Soundex code, taken once the first leaf that sounds words asks
+    /// it, so the leaves of a pattern share it.
+    sound: OnceCell<Option<String>>,
 }
 
 impl<'t> Seen<'t> {
@@ -231,7 +236,12 @@ impl<'t> Seen<'t> {
     /// Of a stem, a served language's call's.
     pub(super) fn new(token: &'t Token, language: Language, stems: bool) -> Result<Seen<'t>> {
         let stem = if stems { stem(language, &token.word)?.chars().collect() } else { Vec::new() };
-        Ok(Seen { token, chars: token.word.chars().collect(), stem })
+        Ok(Seen { token, chars: token.word.chars().collect(), stem, sound: OnceCell::new() })
+    }
+
+    /// Its Soundex code, if it has one.
+    fn sound(&self) -> Option<&str> {
+        self.sound.get_or_init(|| soundex(&self.token.word)).as_deref()
     }
 }
 
@@ -289,8 +299,7 @@ impl Leaf {
             }
             Matcher::AnyWord(words) => !seen.token.stop && words.iter().any(|w| like(&seen.chars, w)),
             Matcher::Sounds { word, code } => {
-                let alike = *word == seen.token.word || code.as_ref().is_some_and(|c| soundex(&seen.token.word).as_ref() == Some(c));
-                !seen.token.stop && alike
+                !seen.token.stop && (*word == seen.token.word || code.as_deref().is_some_and(|c| seen.sound() == Some(c)))
             }
             Matcher::Spelled { word, edits } => !seen.token.stop && within(&seen.chars, word, *edits),
         };

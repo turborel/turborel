@@ -96,13 +96,16 @@ pub const CORRVAL_FIELD: &str = "CORRVAL";
 /// greatest maximum cardinality of an array.
 pub const FT_MAX_ARRAY_LENGTH: u32 = MAX_ARRAY_CARDINALITY;
 
-/// The most characters canonical decomposition makes of one character
-/// [Unicode 13.0 UAX #15 §9, NFD]. Simple case folding makes one.
-const DECOMPOSED_CHARS: u32 = 4;
+/// The most characters a language's normalization makes of one character.
+/// Composition for compatibility (NFKC) makes the most of the forms used,
+/// U+FDFA's eighteen [Unicode 13.0 UAX #15 §9]. Canonical decomposition
+/// makes at most four and simple case folding one.
+pub(super) const NORMALIZED_CHARS: u32 = 18;
 
 /// FT_MaxTokenLength [§7.1 DR1], implementation-dependent. It is the
-/// longest normalized word, a word's kept characters each decomposed.
-pub const FT_MAX_TOKEN_LENGTH: u32 = MAX_WORD_CHARS.saturating_mul(DECOMPOSED_CHARS);
+/// longest normalized word, a word's kept characters each normalized to
+/// the most characters any language's normalization makes of one.
+pub const FT_MAX_TOKEN_LENGTH: u32 = MAX_WORD_CHARS.saturating_mul(NORMALIZED_CHARS);
 
 /// The type of POSITION and CORRVAL [§5.2.1].
 const INTEGER: DataType = DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer };

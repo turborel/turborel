@@ -10,9 +10,6 @@ use super::Inst;
 use crate::regex::class::CharSet;
 use crate::regex::text::Lines;
 
-/// The last code point.
-const LAST: u32 = 0x10_FFFF;
-
 /// The loop of `insts` that takes the rest of any text, if they have one.
 /// It is given as its first instruction and the one after it, which the
 /// string's end leads to.
@@ -35,7 +32,7 @@ pub(super) fn rest(insts: &[Inst]) -> Option<(usize, usize)> {
 /// else any character but a CR before an LF, or a character of the set of
 /// all.
 fn every_character(body: &[Inst], at: usize) -> bool {
-    let all = CharSet::of(vec![(0, LAST)]);
+    let all = CharSet::every();
     match body {
         [Inst::LoopEnter(_), Inst::Set(set), Inst::LoopCheck(_)] => *set == all,
         [

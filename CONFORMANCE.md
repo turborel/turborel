@@ -2518,7 +2518,7 @@ column answers that comparison.
 | FOR n LEVELS [§6.11.5] | n steps. The draft's query recurses while LEVEL < n from 0, which gives n+1. Without FOR, every level [NOTE 14] |
 | BROADER, NARROWER, SYNONYM, RELATED | Include the start term. PREFERRED and TOP include it only when nothing else is found |
 | TokenizeAndStem, TokenizePositionAndStem | Their own clauses' types, §5.1.7 and §5.1.8, over §5.1.1's FullText ARRAY |
-| FullText_Token, FT_TokenPosition [§7.1, §5.2.1] | CHARACTER VARYING(1024), and a ROW of TOKEN, POSITION and CORRVAL |
+| FullText_Token, FT_TokenPosition [§7.1, §5.2.1] | CHARACTER VARYING(4608), and a ROW of TOKEN, POSITION and CORRVAL |
 
 ### Ranking [EXTENSION]
 

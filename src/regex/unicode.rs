@@ -9,7 +9,7 @@
 //! normalized name lies in the names; the names, ASCII; and pairs of case
 //! variants [F&O 3.1 §5.6.2], sorted.
 
-use super::class::CharSet;
+use super::class::{CharSet, LAST};
 use crate::error::{Code, Result, SqlError};
 
 /// The table, generated, and no source to review (RULES.md D3).
@@ -28,8 +28,6 @@ const NAME_BYTES: usize = 1;
 const PAIR_BYTES: usize = 8;
 /// The bytes of each number in a record or the header.
 const PART_BYTES: usize = 4;
-/// The last code point.
-const LAST: u32 = 0x10_FFFF;
 
 /// The General Categories [Unicode 13.0 §4.5], in the order the table
 /// numbers them (`xtask/src/unicode/regex.rs`).
@@ -126,15 +124,20 @@ impl Table {
     /// The characters whose General Category is among `wanted`, places in
     /// `CATEGORIES`.
     pub(crate) fn categories(&self, wanted: &[usize]) -> CharSet {
+        // Each run ends where the next begins, so a run wanted is kept open
+        // until the next is read, and the last ends at the last code point.
         let mut ranges = Vec::new();
+        let mut open: Option<u32> = None;
         for i in 0..self.runs.records {
             let Some((first, category)) = self.runs.pair(i) else { continue };
-            let next =
-                i.checked_add(1).filter(|n| *n < self.runs.records).and_then(|n| self.runs.u32_at(n, 0)).unwrap_or(LAST.saturating_add(1));
+            if let Some(began) = open.take() {
+                ranges.push((began, first.saturating_sub(1)));
+            }
             if usize::try_from(category).is_ok_and(|c| wanted.contains(&c)) {
-                ranges.push((first, next.saturating_sub(1)));
+                open = Some(first);
             }
         }
+        ranges.extend(open.map(|began| (began, LAST)));
         CharSet::of(ranges)
     }
 

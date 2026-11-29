@@ -27,11 +27,10 @@ fn every_language_is_named_and_reads() {
         assert_eq!(Language::named(&language.name().to_ascii_lowercase()).ok(), Some(*language));
         assert_eq!(language.stems(), language.stemmer().is_some(), "{}", language.name());
         assert!(language.stems() != language.reads_bigrams() || *language == Language::None, "{}", language.name());
-        assert_eq!(language.has_stop_words(), !stop_list(*language).is_empty(), "{}", language.name());
     }
     assert_eq!(all.iter().filter(|language| language.stems()).count(), 35);
     assert_eq!(all.iter().filter(|language| language.reads_bigrams()).count(), 7);
-    assert_eq!(all.iter().filter(|language| language.has_stop_words()).count(), 17);
+    assert_eq!(all.iter().filter(|language| !stop_list(**language).is_empty()).count(), 17);
     assert!(Language::named("KLINGON").is_err());
 }
 

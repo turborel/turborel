@@ -121,22 +121,21 @@ fn a_searcher_asks_its_automaton_while_half_its_texts_have_no_match() {
     let regex = Regex::new("^a+(b)$", "").unwrap();
     let mut searcher = regex.searcher();
     let (yes, no): (Vec<char>, Vec<char>) = ("aab".chars().collect(), "aac".chars().collect());
-    let asks = |s: &super::super::Searcher<'_>| format!("{:?}", s.found).contains("asks: true");
-    assert!(asks(&searcher), "at first");
+    assert!(searcher.asks_first(), "at first");
     for _ in 0..64_usize {
         assert!(searcher.is_match_in(yes.as_slice()).unwrap());
         assert_eq!(searcher.find_in(yes.as_slice(), 0).unwrap(), regex.find_in(yes.as_slice(), 0).unwrap());
     }
-    assert!(!asks(&searcher), "after a window of matches");
+    assert!(!searcher.asks_first(), "after a window of matches");
     for _ in 0..64_usize {
         assert_eq!(searcher.find_in(no.as_slice(), 0).unwrap(), None);
     }
-    assert!(asks(&searcher), "after a window of none");
+    assert!(searcher.asks_first(), "after a window of none");
     for n in 0..64_usize {
         let text = if n % 2 == 0 { &yes } else { &no };
         assert_eq!(searcher.find_in(text.as_slice(), 0).unwrap(), regex.find_in(text.as_slice(), 0).unwrap());
     }
-    assert!(asks(&searcher), "after a window of half and half");
+    assert!(searcher.asks_first(), "after a window of half and half");
 }
 
 /// Verifies: [DESIGN] (RULES.md D1312) a scan stops where nothing can

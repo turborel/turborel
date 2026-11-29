@@ -4,9 +4,11 @@
 
 use super::super::{
     fulltext,
-    tokenizing::{FT_MAX_ARRAY_LENGTH, Tokenizing, token_position_type},
+    tokenizing::{FT_MAX_ARRAY_LENGTH, FT_MAX_TOKEN_LENGTH, NORMALIZED_CHARS, Tokenizing, token_position_type},
 };
 use super::*;
+use crate::fulltext::text::MAX_WORD_CHARS;
+use crate::fulltext::{Language, normalize_in};
 
 fn tokenize(f: Tokenizing, args: &[Value]) -> Value {
     f.call(args).unwrap()
@@ -166,4 +168,21 @@ fn declarations_and_signatures() {
     assert_eq!(Tokenizing::TokenizePosition.call(&[english("a")]).unwrap_err().code, Code::SyntaxRule);
     assert!(Tokenizing::Tokenize.call(&[text("not a FullText value")]).is_err());
     assert!(Tokenizing::Tokenize.deterministic());
+}
+
+/// Verifies: [ISO/IEC 13249-2:2002 §7.1 DR1] FT_MaxTokenLength holds the
+/// longest normalized word. No character normalizes to more than
+/// `NORMALIZED_CHARS` in a language composed for compatibility, U+FDFA
+/// to as many, so a word of `MAX_WORD_CHARS` of them fits. A regression
+/// test. The length was sized for canonical decomposition alone, a
+/// quarter of what composition for compatibility makes of U+FDFA.
+#[test]
+fn the_longest_normalized_word_fits_the_token_type() {
+    let most = usize::try_from(NORMALIZED_CHARS).unwrap();
+    let length = |s: &str| normalize_in(Language::Japanese, s).chars().count();
+    assert_eq!(length("\u{FDFA}"), most);
+    let longest = (0..=u32::from(char::MAX)).filter_map(char::from_u32).map(|c| length(c.encode_utf8(&mut [0; 4]))).max();
+    assert_eq!(longest, Some(most));
+    let word = "\u{FDFA}".repeat(usize::try_from(MAX_WORD_CHARS).unwrap());
+    assert!(length(&word) <= usize::try_from(FT_MAX_TOKEN_LENGTH).unwrap());
 }

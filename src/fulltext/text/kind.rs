@@ -7,6 +7,7 @@
 //! canonical decompositions of the collation table
 //! (`value/collation/table.rs`), each read once for the process.
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use super::language::Fold;
@@ -348,7 +349,7 @@ impl Tables {
     /// form `form`. Turkish folds the word composed, so `I` and a combining
     /// dot above are `İ`.
     fn composed(&self, word: &str, dotted: bool, form: Form) -> String {
-        let source = if dotted { normalized(word, Form::Nfc).unwrap_or_else(|_| word.to_owned()) } else { word.to_owned() };
+        let source = if dotted { Cow::Owned(normalized(word, Form::Nfc).unwrap_or_else(|_| word.to_owned())) } else { Cow::Borrowed(word) };
         let folded: String = source
             .chars()
             .map(|c| {

@@ -53,14 +53,14 @@ pub fn full_text(language: Language, text: &str) -> Result<Value> {
     if !fits(text, FT_MAX_TEXT_LENGTH) {
         return Err(too_long("FullText value", FT_MAX_TEXT_LENGTH));
     }
-    Ok(Value::Extension(ExtensionValue { kind: &FULLTEXT_TYPE, bytes: encode(language, text).into() }))
+    Ok(Value::Extension(ExtensionValue { kind: &FULLTEXT_TYPE, bytes: encode(language, text)?.into() }))
 }
 
 /// Whether `bytes` are a payload `encode` writes. Such a payload is one
 /// `decode` reads, its language's name spelled as `encode` spells it, so
 /// equal values have equal bytes.
 fn canonical(bytes: &[u8]) -> bool {
-    decode(bytes).is_ok_and(|(language, _)| bytes.starts_with(&encode(language, "")))
+    decode(bytes).is_ok_and(|(language, _)| encode(language, "").is_ok_and(|head| bytes.starts_with(&head)))
 }
 
 /// The language and text of `v`, a FullText value.

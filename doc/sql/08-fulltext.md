@@ -135,8 +135,8 @@ A pattern is checked when it is searched with, not when it is stored.
 | `doc."LANGUAGE"` | Its language's name, CHARACTER VARYING(32) |
 | `doc.Contains(pattern)`, `CONTAINS(doc, pattern)` | INTEGER 1 if `doc` matches `pattern`, else 0 |
 | `doc.Rank(pattern)`, `RANK(doc, pattern)` | DOUBLE PRECISION, 0 or more, higher for a better match |
-| `doc.Tokenize()`, `TOKENIZE(doc)` | Its words, VARCHAR(1024) ARRAY[65535] |
-| `doc.TokenizeAndStem()`, `TOKENIZEANDSTEM(doc)` | Their stems, VARCHAR(1024) ARRAY[65535] |
+| `doc.Tokenize()`, `TOKENIZE(doc)` | Its words, VARCHAR(4608) ARRAY[65535] |
+| `doc.TokenizeAndStem()`, `TOKENIZEANDSTEM(doc)` | Their stems, VARCHAR(4608) ARRAY[65535] |
 | `doc.TokenizePosition(unit)`, `TOKENIZEPOSITION(doc, unit)` | Its words and their places, an ARRAY of ROW(TOKEN, POSITION, CORRVAL) |
 | `doc.TokenizePositionAndStem()`, `TOKENIZEPOSITIONANDSTEM(doc)` | Their stems and their places in words, an ARRAY of ROW(TOKEN, POSITION, CORRVAL) |
 | `doc.Segmentize(unit)`, `SEGMENTIZE(doc, unit)` | Its sentences or paragraphs, a FULLTEXT ARRAY |
