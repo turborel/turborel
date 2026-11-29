@@ -84,8 +84,8 @@ for each that applies.
 
 File formats include the data file, log, catalog file, blocks, pages,
 records and sealed data. Say what happens to files written before the
-change. A file is never silently misread. It is either read as before or
-refused with a clear error.
+change. A file is never silently misread. It is either read as it was written
+or refused with a clear error.
 
 For the log, checkpoints and recovery (D25), add a test that crashes at the
 point the change concerns and recovers. Fault injection and damaged files

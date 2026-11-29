@@ -27,7 +27,7 @@ the crash and recovery, isolation, or result checks done. -->
 ## Compatibility
 
 <!-- What happens to existing files, the log, clients of the protocol,
-settings and SQL behaviour; "none" if nothing changes. -->
+settings and SQL behaviour. Write "none" if nothing changes. -->
 
 ## Performance
 

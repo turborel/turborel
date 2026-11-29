@@ -319,7 +319,7 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by
 PREPARE, EXECUTE IMMEDIATE or a client [ISO/IEC 9075-2:2023 §20.7 GR6c,
-§22.1 GR6a]. The SQLCODE tells which rule: -101, -102, -103 or -104.
+§22.1 GR6a]. The SQLCODE, -101, -102, -103 or -104, tells which kind of rule.
 
 ## SQLCODE values
 

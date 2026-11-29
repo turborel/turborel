@@ -63,9 +63,9 @@ as NULL, where by default the client shows nothing
 A citation names the clause of a standard a rule comes from.
 [ISO/IEC 9075-2:2023 §7.17] is clause 7.17 of SQL:2023,
 [ISO/IEC 9075:1992 §11.3] is clause 11.3 of SQL-92, and
-[X3.135-1986 §8.7] is clause 8.7 of SQL-86. A rule is cited further as Syntax Rule (SR),
-General Rule (GR) or Access Rule (AR) and its number: §11.9 AR1 is Access
-Rule 1 of clause 11.9. Turborel's own error messages cite rules the same
+[X3.135-1986 §8.7] is clause 8.7 of SQL-86. A rule is cited further as
+Syntax Rule (SR), General Rule (GR) or Access Rule (AR) and its number,
+so §11.9 AR1 is Access Rule 1 of clause 11.9. Turborel's own error messages cite rules the same
 way, so a message can be looked up.
 
 Extensions, the facilities the standards do not define, are marked
