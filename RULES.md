@@ -19428,271 +19428,254 @@ through a snapshot of its own.
 
 #### D1090. A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget
 
-The headers of frozen row groups were held in one map behind one mutex,
-ordered by when each was last read (D31). Every read of a header held
-took the mutex and moved the header in an ordered tree, so the scans of
-a parallel query, a group each, met on it once a group. Its bound was
-16 MiB whatever the database's memory. A header of a table of sixteen
-columns takes about 180 KiB, so the cache held some ninety of the 915
-groups of a table of sixty million rows. A scan of the table then read
-and parsed every header again on every query, and a join that fetched
-rows by id from groups all over the table parsed a header for most of
-its fetches.
+The headers of frozen row groups are cached (D31). One map behind one
+mutex, ordered by when each header was last read, would have every read
+of a header take the mutex and move the header in an ordered tree. The
+scans of a parallel query, a group each, would meet on it once a group.
+And a bound too small for a large table would have a scan read and
+parse every header again on every query, and a join that fetches rows
+by id from groups all over the table parse a header for most of its
+fetches.
 
-A header held is now kept in a slot of its group's entry of the
-directory. A read of it takes the slot's own lock shared and looks
-nothing up, so readers of different groups share no word. The cache
-keeps the bytes and a queue of the headers in the order they were put.
-When it must give one up it takes the first of the queue, but passes
-over once each header read since it was last passed over, so the
-headers read lately stay. The order is no longer exactly by last read,
-which cost the shared ordered tree.
+So a header held is kept in a slot of its group's entry of the
+directory (`engine/columns/cache.rs`). A read of it takes the slot's own
+lock shared and looks nothing up, so readers of different groups share
+no word. The cache keeps the bytes and a queue of the headers in the
+order they were put. When it must give one up it takes the first of the
+queue, but passes over once each header read since it was last passed
+over, so the headers read lately stay. The order is not exactly by last
+read, which would cost the shared ordered tree.
 
 COLUMNSTORE.HEADER_CACHE_BYTES is -1 by default, which bounds the cache
-at a 64th of MEMORY.BUDGET_BYTES. That is the share the old 16 MiB was
-of the default budget of 1 GiB, so a database of the default settings
-holds what it held, and one given more memory holds the headers of as
-much more data. A value of 0 or more is the bound in bytes as before.
-What the cache holds is still reserved of the budget (D38).
+at a 64th of MEMORY.BUDGET_BYTES (`BUDGET_SHARE`). That is 16 MiB of the
+default budget of 1 GiB (`HEADER_CACHE_BYTES`), and a database given
+more memory holds the headers of as much more data. A value of 0 or
+more is the bound in bytes. What the cache holds is reserved of the
+budget (D38).
 
-#### D1091. A frozen row read by its id reads the one chunk of each column asked for, and is priced as measured
+#### D1091. A frozen row read by its id reads the one chunk of each column asked for
 
-A read of a frozen row by its id found the chunk of each column by
-looking at the column's chunks one after another, made a row of the
-table's width for a read of a few listed columns, and listed every
-column's place for each read. It now finds the chunk by halving, as a
-column's chunks are in the order of their rows, and a read of listed
-columns appends their values alone (`TableStorage::get_listed`, D862).
-
-The planner priced a frozen fetch a tenth more than a fetch of the
-tree's, a figure never measured. `bench/fetch.rs` now reads the same
-table from the tree and from two groups of the column store with every
-header held. FROZEN_FETCH is set from its case of four columns read by
-scattered ids against the tree's case of scattered ids, as a join or an
-index scan fetches a few columns, each a page of its own
-(`engine/rows/frozen.rs`). A fetch of one column costs less than that,
-and one of every column more.
+A read of a frozen row by its id finds the chunk of each column by
+halving, as a column's chunks are in the order of their rows. A read of
+listed columns appends their values alone (`TableStorage::get_listed`,
+D862), with no row of the table's width made and no list of every
+column's place. How the planner prices such a fetch is D1097's.
 
 #### D1092. A table opened gathers its first statistics on the thread of the plan that asks, and a sampled pass costs its sample
 
-A table opened has no statistics, and they were left to the maintenance
-thread once a plan had asked for them (D35, D473). The first plans
-after a start were therefore made without them, on the fixed
-selectivities. A grouping of a table of sixty million rows was planned
-as a sort and a streamed grouping on one thread, where the plan made
-with statistics groups it in parts, and joins planned so were worse.
+A table opened with no statistics saved (D1093) has none. Were they
+left to the maintenance thread once a plan had asked for them (D35,
+D473), the first plans after a start would be made without them, on the
+fixed selectivities. A grouping of a large table would be planned as a
+sort and a streamed grouping on one thread, where the plan made with
+statistics groups it in parts, and joins planned so would be worse.
 
-The plan that first asks for the statistics of a table opened now
-gathers them itself, and plans asking meanwhile wait for that pass, so
+So the plan that first asks for the statistics of a table opened
+gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread as before. A table made in this run, and every later
-pass, are as they were, so D473 still keeps a table no plan reads from
-being gathered.
+maintenance thread. A table made in this run, and every later pass, are
+gathered by the maintenance thread, so D473 keeps a table no plan reads
+from being gathered.
 
-For the bound to hold of the column store a sampled pass had to cost
-its sample. It read the header of every group and listed and hashed
-every row id of every group to find those sampled. It now takes the
-runs of row ids chosen, passes over a group none of them lies in with
-its header unread, and of a group whose rows are every id of its range
-in order reckons a run's places from its ids
+For the bound to hold of the column store a sampled pass must cost its
+sample, not read the header of every group or list and hash every row
+id. So it takes the runs of row ids chosen, passes over a group none of
+them lies in with its header unread, and of a group whose rows are
+every id of its range in order reckons a run's places from its ids
 (`engine/rows/frozen/sampled.rs`).
 
 #### D1093. A table's statistics are saved with its pages at each checkpoint, sealed as its rows are, and are a table opened's from the first
 
-A table's statistics were kept in memory alone, so a database opened
-had none, and the first plan of each table read a sample of it before
-it could be made (D1092). A server started therefore paid a pass of
-every table its first statements named, and what a pass had learned of
-a column growing with insertion (D381) was lost at each start.
+Statistics kept in memory alone would be lost at each start. The first
+plan of each table would then read a sample of it before it could be
+made (D1092), and what a pass learned of a column growing with
+insertion (D381) would be lost.
 
-The row store now saves them. A table's meta page names a page of its
+So the row store saves them. A table's meta page names a page of its
 own for them, of any length, written at the checkpoint after each pass
 that gathered them (`engine/rows/stats/saved.rs`), and read as the
-table is opened. It holds every number the pass found, and each value,
-a bound, a histogram's bound, a common value or a sampled row's, as a
-record of the table's own format (`engine/rows/stats/image.rs`), so
-nothing new describes a value. A table opened with statistics saved
-plans by them at once and makes no first pass. The rows it holds more
-or fewer than they found count as changes since, so a table that
-changed much after its last pass is due as it would have been. A table
-with none saved gathers its first as D1092 says. An index's count of
-its keys was already kept, with its locator (D35).
+table is opened. It holds every number the pass found, and each value
+as a record of the table's own format (`engine/rows/stats/image.rs`).
+Those values are a bound, a histogram's bound, a common value or a
+sampled row's, so nothing new describes a value. A table opened with
+statistics saved plans by them at once and makes no first pass. The
+rows it holds more or fewer than they found count as changes since. So
+a table that changed much after its last pass is due as it would have
+been. A table with none saved gathers its first as D1092 says. An
+index's count of its keys is kept with its locator (D35).
 
 The page holds a sample of the table's rows, so it follows the table's
-protections. It is sealed by the table's encodings (D30, D48), its
-page number the context, with a bit of its own, and passes through
-the file's encodings as every page does. Statistics that cannot be
-sealed, their encodings not registered, are saved empty. The page is
-freed with the table's other pages when the table is dropped, and a
-table truncated is a new table with no such page.
+protections. It is sealed by the table's encodings (D30, D48), its page
+number the context, with a bit of its own, and passes through the
+file's encodings as every page does. Statistics that cannot be sealed,
+their encodings not registered, are saved empty. The page is freed with
+the table's other pages when the table is dropped, and a table
+truncated is a new table with no such page.
 
-Statistics are advice, so no failure of them fails a table. A page
-that is empty, that cannot be opened, or that is not what was saved is
-read as no statistics, and the table gathers them again.
+Statistics are advice, so no failure of them fails a table. A page that
+is empty, that cannot be opened, or that is not what was saved is read
+as no statistics, and the table gathers them again.
 
-The meta page gains one word, the statistics page. A meta page written
-before, which ends at the large objects' tree, is read as naming none,
-so a database written before this decision opens as it is and has its
-statistics saved at its next checkpoint. A build from before this
-decision refuses a meta page of the new length as not a table's of its
-format (SQLCODE -916), and does not misread it. Formats stay 1.
+The statistics page is one word of the meta page. A meta page that ends
+at the large objects' tree is read as naming none, and has its
+statistics saved at its next checkpoint. A build that knows only that
+shorter meta page refuses the longer one as not a table's of its format
+(SQLCODE -916), and does not misread it. Formats stay 1.
 
 #### D1094. A chunk whose page passed through no encoding is read in the pool by each run, and is not copied out of it
 
-A scan opened each chunk once for all its runs (D352) by copying the
+A scan opens each chunk once for all its runs (D352). Copying the
 chunk's bytes out of the buffer pool into a buffer of its own, since
-the page was not held between runs. On a scan of a few narrow columns
-that copy was the largest cost after decoding, a page copied for every
-page decoded.
+the page is not held between runs, would copy a page for every page
+decoded.
 
-A chunk whose page passed through no encoding is now read where it
-lies. What D352 keeps of a chunk, its table of symbols and its
-dictionary's entries, is still made once and kept. Its bytes are not.
-Each run finds the page in the pool again, holds it while it decodes
-its rows of it, and lets it go (`engine/columns/prepared.rs`). Finding
-a page the pool holds is a hash and a latch, which costs less
-than copying the page, and a run of a vector of rows touches a chunk
-once or twice. A group's pages are not written again while a reader
-holds the group, and a run never reads a second page while it holds
-one, so the page is held for one decode and by nothing that waits.
+So a chunk whose page passed through no encoding is read where it lies.
+What D352 keeps of a chunk, its table of symbols and its dictionary's
+entries, is made once and kept. Its bytes are not. Each run finds the
+page in the pool again, holds it while it decodes its rows of it, and
+lets it go (`engine/columns/prepared.rs`). Finding a page the pool
+holds is a hash and a latch, which costs less than copying the page,
+and a run of a vector of rows touches a chunk once or twice. A group's
+pages are not written again while a reader holds the group, and a run
+never reads a second page while it holds one. So the page is held for
+one decode and by nothing that waits.
 
-A chunk whose page its table's encodings open is read as before, its
-opened bytes kept for its runs, as opening it once is what D352 saves.
-Which a page is is known as it is read, page by page, so a table whose
-encodings changed reads each page as it was written. No format
-changes.
+A chunk whose page its table's encodings open has its opened bytes kept
+for its runs, as opening it once is what D352 saves. Which a page is is
+known as it is read, page by page, so a table whose encodings changed
+reads each page as it was written. No format changes.
 
 #### D1097. A fetch of a frozen row is priced by the number of columns it reads
 
-The planner priced a fetch of a frozen row as one of four columns
-(D1091), whatever it read. A frozen row read by its id reads one chunk
-of each column asked for, each on a page of its own, so a fetch of one
-column costs less than a fetch of the tree's row and one of every
-column of a wide table more. One figure could not be
-right for both, and a join that fetched one column of a frozen table
-was priced as if it read four.
+A frozen row read by its id reads one chunk of each column asked for,
+each on a page of its own (D1091). So a fetch of one column costs less
+than a fetch of the tree's row, and one of every column of a wide table
+costs more. One figure could not be right for both.
 
-`TableStorage::fetch_cost` is now given the number of columns read,
-and every planner's and executor's caller passes the columns its plan
-reads. A frozen row costs `FROZEN_FETCH` to find its group and place
+So `TableStorage::fetch_cost` is given the number of columns read, and
+every planner's and executor's caller passes the columns its plan
+reads. A frozen row costs `FROZEN_FETCH` to find its group and place,
 and `FROZEN_FETCH_COLUMN` for each column read, against a fetch of the
 tree's row costing 1 (`engine/rows/frozen.rs`). The two are the line
-through the cases of `bench/fetch.rs` that read one and four columns of
-a frozen table by scattered ids, against its case of the tree's row
+through the cases of `bench/fetch.rs` that read one and four columns
+of a frozen table by scattered ids, against its case of the tree's row
 read by scattered ids. Its cases of eight and of all seventeen columns
 lie near that line, the seventeen, wide texts among them, a little
-above it, so a column's cost is taken as one whatever its type. A
-table whose rows are
-in its tree reads them whole, and its fetch costs the same whatever is
-read. So does that of an engine that does not keep its columns apart,
-the default.
+above it. So a column's cost is taken as one whatever its type.
+
+A table whose rows are in its tree reads them whole, and its fetch
+costs the same whatever is read. So does that of an engine that does
+not keep its columns apart, the default.
 
 #### D1098. A join hashes a vector of integers of scale 0 by a loop with no branch, the kernels' hash of words, as their buckets hash
 
-A join hashed each integer of a key's vector one at a time (D368). It
-checked the row for a null, widened the units to 128 bits, looked up the
-power of 10 of the scale, made the nearest `f64` by `MAGIC` and divided
-it by that power, then hashed the bits as a word. A profile of TPC-H's
-ninth query put about a twelfth of its cycles on hashing keys, almost
-all of them integers of scale 0.
+Hashed one at a time as its bucket is (D368), each integer of a key's
+vector would be checked for a null, widened to 128 bits, given the
+power of 10 of its scale, made the nearest `f64` by `MAGIC` and divided
+by that power, and then hashed as a word. Integers of scale 0 are the
+common key.
 
-A vector of scale 0 is now hashed in two loops with no branch
-(`table/join/keys.rs`, `integers_hashed`). The first makes each row's
-`f64` by `MAGIC`, which is exact below 2^51 in magnitude and is the
-nearest `f64` the bucket gives, and notes whether any row is that wide.
-The second hashes the bits as words on the statement's kernels
-(`Kernels::hash_i64`), the XXH3-64 of 8 bytes that `Seed::word` gives,
-seeded alike (`Seed::word_seed`). Without kernels it hashes each by
-`Seed::word`, and for a direct table (D601) it gives the bits. A null is
-then given a null's hash and marked a miss unless nulls match
-(`nulls_marked`). A vector holding a value of 2^51 or more is hashed as
-before, as is one of another scale.
+So a vector of scale 0 is hashed in two loops with no branch
+(`table/join/keys.rs`, `integers_hashed`).
 
-Every hash is the one the bucket gives, so a table built one way and
+1. The first makes each row's `f64` by `MAGIC`, which is exact below
+   2^51 in magnitude and is the nearest `f64` the bucket gives. It
+   notes whether any row is that wide.
+2. The second hashes the bits as words on the statement's kernels
+   (`Kernels::hash_i64`), the XXH3-64 of 8 bytes that `Seed::word`
+   gives, seeded alike (`Seed::word_seed`). Without kernels it hashes
+   each by `Seed::word`, and for a direct table (D601) it gives the
+   bits.
+
+A null is then given a null's hash and marked a miss unless nulls match
+(`nulls_marked`). A vector holding a value of 2^51 or more is hashed one
+value at a time, as is one of another scale.
+
+Every hash is the one the bucket gives. So a table built one way and
 probed the other, a runtime filter and a Bloom filter (D369, D1087) all
 agree. A key of integers need not be one on both sides. The probe and
 build of a shared table pass the statement's kernels. Every other
 hashing passes none and takes the loop of words.
 
-#### D1099. A join keeps a vector of texts as codes of a dictionary: a built operand's parts of one, and a built operand's texts of no more rows than a batch
+#### D1099. A join keeps a vector of texts as codes of a dictionary, a built operand's parts of one, and a built operand's texts of no more rows than a batch
 
-A join gathered a vector of texts at its pairs by reading each row's
-text and copying it. It put the parts of its built operand together the
-same way, so a store's dictionary codes became texts at the first join.
-Every join above then read a row's end and its bytes at random from a
-vector that could hold millions of rows. A profile of TPC-H's ninth
-query put about a sixth of its last-level cache misses on those reads.
-They gathered a nation's name, of 25 values, from a built operand of
-three million rows.
+Gathered as texts at its pairs, a vector of texts would have each
+row's text read and copied, and a store's dictionary codes would become
+texts at the first join. Every join above would then read a row's end
+and its bytes at random from a vector that could hold millions of rows.
+A small dictionary, as a country's name, gathered from a large built
+operand is the common case.
 
-A vector of texts of a dictionary now keeps it (`storage/batch/coded.rs`).
-The parts of a built operand whose vectors are codes of one dictionary,
-the same entries for all, make a vector of their codes (`of_codes`), and
-parts of two dictionaries or of texts are put together as texts as
-before. A built operand of no more rows than a batch holds, 2,048, makes
-each vector of texts that is not coded a dictionary once as the table is
-made, each row an entry (`dictionaries`). A join gathers that
-vector as codes of it, a built row's code its row, a pick of none, past
-the end or of a null a null (`Column::gathered_coded`). Both the probe of
-a held operand (`batch/joined/pairs.rs`) and a shared table's
+So a vector of texts of a dictionary keeps it
+(`storage/batch/coded.rs`). The parts of a built operand whose vectors
+are codes of one dictionary, the same entries for all, make a vector of
+their codes (`of_codes`). Parts of two dictionaries or of texts are put
+together as texts. A built operand of no more rows than a batch holds,
+2,048 (`BATCH_ROWS`), makes each vector of texts that is not coded a
+dictionary once as the table is made, each row an entry
+(`dictionaries`). A join gathers that vector as codes of it, a built
+row's code its row (`Column::gathered_coded`). A pick of none, past the
+end or of a null is a null. Both the probe of a held operand
+(`batch/joined/pairs.rs`) and a shared table's
 (`batch/joined/shared.rs`) do so. A join above gathers four bytes a row
 of it, and puts its parts together as codes.
 
-Coded vectors were already given by a store's scan, and every reader of a
+Coded vectors are given by a store's scan too, and every reader of a
 batch's vectors reads them. Conditions, hashes, comparisons, groupings
 and sorts take each entry once, and none takes two codes for unequal
-texts. So entries that repeat a text, as a built operand's rows may, are
-read as a store's are, and a grouping by a name finds one group for each
-text (D1161).
+texts. So entries that repeat a text, as a built operand's rows may,
+are read as a store's are, and a grouping by a name finds one group for
+each text (D1161).
 
 The bound is derived from the batch, not tuned. A reader of codes takes
 each entry once per batch, so entries no more than a batch's rows cost
-it no more than reading the batch's rows as texts would. A batch of codes
-is charged its entries as well as its codes, so entries no more than a
-full batch of the same texts keep the charge at that batch's plus four
-bytes a row. The dictionary a table makes is a copy of at most a batch of
-its texts, charged to no grant.
+it no more than reading the batch's rows as texts would. A batch of
+codes is charged its entries as well as its codes. So entries no more
+than a full batch of the same texts keep the charge at that batch's
+plus four bytes a row. The dictionary a table makes is a copy of at
+most a batch of its texts, charged to no grant.
 
-A built operand of a row more is gathered as texts, as it was before, so
-past the bound a join costs what it did and never more. The step at the
-bound is the gain, not a loss.
+A built operand of a row more is gathered as texts. So past the bound
+a join costs what gathering texts costs and never more.
 
 #### D1100. A group's shadow bits are trusted only once the entries the tree held as it was published are marked
 
-A group is put in the directory first, and the entries the tree holds in
-its range of row ids are marked in its shadow bits after, so that a
+A group is put in the directory first, and the entries the tree holds
+in its range of row ids are marked in its shadow bits after. So a
 writer either finds the group or is found by the mark (D510). Between
-the two a reader could take the group with no bit set, and a scan by
-batch then read nothing of the tree over the group's range, and left
+the two a reader could take the group with no bit set. A scan by batch
+would then read nothing of the tree over the group's range, and leave
 that range out of the tree's rows it reads last
-(`engine/rows/frozen/batches.rs`). It missed every row of the range the
-group does not hold. A freeze leaves such rows out when their commit is
-not yet stamped on their entries as it reads them (D440), which a commit
-does a leaf at a time, so a freeze racing a commit made a group whose
-range held some of the commit's rows in the tree alone. The scan also
-read the frozen value of a row updated, and the row of one deleted, just
-before the group was published. A count read this way was of no state
-ever committed.
+(`engine/rows/frozen/batches.rs`). It would miss every row of the range
+the group does not hold.
 
-A group's bits are now settled only when its mark has read the tree
+Such rows exist. A freeze leaves rows out when their commit is not yet
+stamped on their entries as it reads them (D440), which a commit does a
+leaf at a time. So a freeze racing a commit makes a group whose range
+holds some of the commit's rows in the tree alone. The scan would also
+read the frozen value of a row updated, and the row of one deleted,
+just before the group was published. A count read so would be of no
+state ever committed.
+
+So a group's bits are settled only when its mark has read the tree
 (`engine/rows/frozen/shadow_bits.rs`). Until then every bit is taken as
-set, so a scan reads the tree over the group's range whole, as it did
-before there were bits, and a group is not said to have no bit. A reader
-reads that the bits are settled before it reads any of them, so the bits
-it trusts hold every mark made by then. A table opened settles its
-groups' bits once it has marked them. Publishing is two steps, the group
-put in the directory and its bits marked (`engine/rows/frozen/freeze.rs`),
-so a test reads between them.
+set. A scan then reads the tree over the group's range whole, as a
+group with no bits would have it read, and a group is not said to have
+no bit. A reader reads that the bits are settled before it reads any of
+them, so the bits it trusts hold every mark made by then. A table
+opened settles its groups' bits once it has marked them. Publishing is
+two steps, the group put in the directory and its bits marked
+(`engine/rows/frozen/freeze.rs`), so a test reads between them.
 
-Rejected was marking the bits before the group is in the directory,
-which misses the writer that writes between the mark and the directory.
-Rejected too was holding the directory's lock while the tree is read,
-which would stop every reader and writer of the table for as long as the
-mark takes. A scan in row id order, a morsel's by row and a scan in the
+Two other ways are rejected. Marking the bits before the group is in
+the directory misses the writer that writes between the mark and the
+directory. Holding the directory's lock while the tree is read would
+stop every reader and writer of the table for as long as the mark
+takes. A scan in row id order, a morsel's by row and a scan in the
 groups' order merge the tree's entries with the groups' rows by row id
-and never read the bits, so they were not at fault.
+and never read the bits, so they need none of this.
 
 #### D1110. A grouping run in parallel merges each morsel's groups a column at a time, into tables made with room
 
