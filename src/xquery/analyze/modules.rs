@@ -295,9 +295,11 @@ impl<'e> Analysis<'e> {
         }
         let depth = self.own.depth.saturating_add(1);
         let mut analysis = Analysis::library(self.env, found, std::mem::take(&mut self.linked), depth);
-        analysis.begin()?;
-        let exports = analysis.exported()?;
+        // What the modules analysed so far declare comes back whether the
+        // analysis of `found` succeeds or not.
+        let analysed = analysis.begin().and_then(|()| analysis.exported());
         self.linked = analysis.linked;
+        let exports = analysed?;
         self.linked.close(&found.name, exports.clone());
         Ok(exports)
     }

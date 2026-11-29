@@ -411,8 +411,28 @@ pub struct StaticNames {
 /// A processing instruction constructor [XQuery §3.7.2, §3.7.3.5].
 #[derive(Debug)]
 pub struct PiOp {
-    /// Its target, or the name expression of one.
-    pub(in crate::xquery) target: Result<Box<str>, Op>,
-    /// Its content expression, or the content of a direct one.
-    pub(in crate::xquery) content: Result<Box<str>, Option<Op>>,
+    /// Its target.
+    pub(in crate::xquery) target: PiTarget,
+    /// Its content.
+    pub(in crate::xquery) content: PiContent,
+}
+
+/// The target of a processing instruction constructor [XQuery §3.7.2,
+/// §3.7.3.5].
+#[derive(Debug)]
+pub enum PiTarget {
+    /// An NCName, as written.
+    Name(Box<str>),
+    /// A name expression.
+    Computed(Op),
+}
+
+/// The content of a processing instruction constructor [XQuery §3.7.2,
+/// §3.7.3.5].
+#[derive(Debug)]
+pub enum PiContent {
+    /// A direct constructor's, as written.
+    Direct(Box<str>),
+    /// A computed constructor's content expression, if it has one.
+    Computed(Option<Op>),
 }

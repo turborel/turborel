@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 pub use op::{
     Arith, Axis, CallOp, Callee, CastTarget, Clause, CompareOp, ComputedElement, Content, DirectElement, FlworOp, NameOp, Namespace, Op,
-    OrderKey, Part, PathOp, PathStart, PiOp, QuantifiedOp, StaticNames, StepOp, StepTest, TypeswitchOp,
+    OrderKey, Part, PathOp, PathStart, PiContent, PiOp, PiTarget, QuantifiedOp, StaticNames, StepOp, StepTest, TypeswitchOp,
 };
 
 use super::analyze::InScopeSchema;

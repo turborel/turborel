@@ -10,9 +10,9 @@
 //! closures of the child and parent axes, each item type met once
 //! [XQueryFS §8.2.2.1.7, §8.2.2.1.9].
 
+use super::super::error::beyond;
 use super::super::plan::{Axis, StepTest};
 use super::super::types::NodeKind;
-use super::beyond;
 use super::expand::expand;
 use super::names::names_both;
 use super::sequence::{any_document, any_element, node_type};

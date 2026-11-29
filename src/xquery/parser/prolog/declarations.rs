@@ -260,7 +260,9 @@ impl Parser {
     }
 
     /// `FunctionDecl` [XQuery Appendix A.1 \[26\]], its parameters each
-    /// named once \[err:XQST0039\] [XQuery §4.15].
+    /// named once as written \[err:XQST0039\] [XQuery §4.15]. The
+    /// analysis refuses two whose names differ as written but expand to
+    /// one.
     fn function_decl(&mut self) -> Result<FunctionDecl> {
         let rule = "a function declaration is 'declare function', a QName, its parameters in parentheses, 'as' and a type if declared, then its body in braces or 'external' [XQuery Appendix A.1 [26]]";
         self.skip(2);

@@ -8,6 +8,7 @@
 //! built-in function's are its signature's (`statics/signatures.rs`). A
 //! plug-in's are those it registers (`XQueryFunction::parameters`).
 
+use super::super::error::missing;
 use super::super::functions::{FN_NAMESPACE, XQueryFunction};
 use super::super::plan::{CallOp, Callee, Op};
 use super::operators::{numeric_at, rank};
@@ -60,7 +61,7 @@ enum Special {
 }
 
 /// [XQueryFS §7.2] The functions of rules of their own, by local name.
-const SPECIALS: [(&str, Special); 23] = [
+const SPECIALS: [(&str, Special); 25] = [
     (POSITION, Special::Focus),
     (LAST, Special::Focus),
     ("abs", Special::Rounding),
@@ -83,6 +84,8 @@ const SPECIALS: [(&str, Special); 23] = [
     ("remove", Special::Remove),
     ("subsequence", Special::Subsequence),
     ("insert-before", Special::InsertBefore),
+    ("zero-or-one", Special::Cardinality(Occ::Optional)),
+    ("one-or-more", Special::Cardinality(Occ::Plus)),
     ("exactly-one", Special::Cardinality(Occ::One)),
 ];
 
@@ -92,9 +95,6 @@ pub const DATA: &str = "data";
 pub const LAST: &str = "last";
 /// [XQueryFS §7.2.2] fn:position.
 pub const POSITION: &str = "position";
-
-/// [XQueryFS §7.2.16] The other two cardinality functions.
-const CARDINALITY: [(&str, Occ); 2] = [("zero-or-one", Occ::Optional), ("one-or-more", Occ::Plus)];
 
 /// [XQueryFS §7.2.10] The types fn:min and fn:max give.
 const MIN_MAX: [AtomicType; 10] = [
@@ -145,9 +145,9 @@ impl Statics<'_> {
         }
         match &call.callee {
             Callee::Declared(at) => {
-                let Some((parameters, result)) = self.functions.get(*at).cloned() else { return Ok(Type::None) };
-                converted(&args, &parameters, "a declared function")?;
-                Ok(result)
+                let Some((parameters, result)) = self.functions.get(*at) else { return Err(missing("function")) };
+                converted(&args, parameters, "a declared function")?;
+                Ok(result.clone())
             }
             Callee::Library(f) => {
                 if let Some(local) = builtin_name(&**f) {
@@ -165,7 +165,6 @@ impl Statics<'_> {
 /// or its signature.
 fn builtin(local: &str, call: &CallOp, args: &[Type], frame: &Frame) -> Result<Type> {
     let special = SPECIALS.iter().find(|(n, _)| *n == local).map(|(_, s)| *s);
-    let special = special.or_else(|| CARDINALITY.iter().find(|(n, _)| *n == local).map(|(_, o)| Special::Cardinality(*o)));
     let first = args.first().cloned().unwrap_or(Type::Empty);
     Ok(match special {
         Some(Special::Focus) => {

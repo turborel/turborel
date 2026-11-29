@@ -336,13 +336,19 @@ fn annotation_derives(node: &Node, untyped: &SchemaType, expected: &SchemaType, 
 /// `test`, among comments and processing instructions [XQuery §2.5.4.2].
 fn document_matches(test: &ElementKind, node: &Node) -> bool {
     let tree = node.tree();
-    let children: Vec<_> = tree.children(node.id()).collect();
-    let others = children.iter().all(|&c| matches!(tree.kind(c), Some(Kind::Element | Kind::Comment | Kind::ProcessingInstruction)));
-    let elements: Vec<_> = children.into_iter().filter(|&c| tree.kind(c) == Some(Kind::Element)).collect();
-    match elements.as_slice() {
-        [only] => others && element_matches(test, &node.at(*only)),
-        _ => false,
+    let mut element = None;
+    for child in tree.children(node.id()) {
+        match tree.kind(child) {
+            Some(Kind::Element) => {
+                if element.replace(child).is_some() {
+                    return false;
+                }
+            }
+            Some(Kind::Comment | Kind::ProcessingInstruction) => {}
+            Some(Kind::Document | Kind::Attribute | Kind::Text) | None => return false,
+        }
     }
+    element.is_some_and(|only| element_matches(test, &node.at(only)))
 }
 
 mod defined;

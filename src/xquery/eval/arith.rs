@@ -43,11 +43,8 @@ enum Kind {
 
 /// The kind of `a`.
 fn kind(a: &Atomic) -> Kind {
-    let p = a.kind.primitive();
-    if p.numeric() {
-        return Kind::Number;
-    }
-    match p {
+    match a.kind.primitive() {
+        Primitive::Decimal | Primitive::Integer | Primitive::Float | Primitive::Double => Kind::Number,
         Primitive::Date => Kind::Date,
         Primitive::Time => Kind::Time,
         Primitive::DateTime => Kind::DateTime,
@@ -56,10 +53,6 @@ fn kind(a: &Atomic) -> Kind {
         Primitive::Untyped
         | Primitive::String
         | Primitive::Boolean
-        | Primitive::Decimal
-        | Primitive::Integer
-        | Primitive::Float
-        | Primitive::Double
         | Primitive::Duration
         | Primitive::GYearMonth
         | Primitive::GYear

@@ -123,11 +123,6 @@ pub(super) fn type_error(why: &str) -> SqlError {
     error(ErrorCode::XPTY0004, why)
 }
 
-/// The error of an evaluation past turborel's limits, `why` (RULES.md D18).
-pub(super) fn beyond(why: &str) -> SqlError {
-    super::error::beyond(why)
-}
-
 /// [XQuery Appendix C.1] The error of reading the context item, by
 /// `what`, where its static type is none \[err:XPST0001\]. That is where
 /// no context item is passed, or within a function body [XQuery §4.15].
@@ -182,7 +177,10 @@ pub(super) struct Frame {
 /// -900 past turborel's limits.
 pub fn check(plan: &Plan, passed: &Passed, schemas: &[InScopeSchema]) -> Result<Type> {
     let functions = plan.functions.iter().map(|f| (f.parameters.iter().map(normalized).collect(), normalized(&f.result))).collect();
-    let context = passed.item.clone().or_else(|| passed.context.as_ref().map(|f| formal(f, true)));
+    let context = match &passed.item {
+        Some(item) => Some(item.clone()),
+        None => passed.context.as_ref().map(|f| formal(f, true)).transpose()?,
+    };
     let mut s = Statics { plan, globals: Vec::new(), functions, context, schemas, depth: 0, module: 0 };
     for global in &plan.globals {
         let t = s.global(global, passed)?;
@@ -209,7 +207,7 @@ impl Statics<'_> {
         let declared = global.declared.as_ref().map(normalized);
         self.module = global.module;
         let typed = match &global.value {
-            GlobalValue::Passed(at) => passed.variables.get(*at).map(|f| formal(f, false)),
+            GlobalValue::Passed(at) => passed.variables.get(*at).map(|f| formal(f, false)).transpose()?,
             GlobalValue::Initialized(body) => {
                 let focus = if global.module == 0 { self.context.clone() } else { None };
                 let mut frame = Frame { slots: vec![None; body.slots], focus };
@@ -255,8 +253,11 @@ impl Statics<'_> {
 
 /// [ISO/IEC 9075-14:2006 draft §10.21 SR5] The type `f` notes, of the
 /// context item if `context`, its suffix none [SR3a].
-#[must_use]
-pub fn formal(f: &Formal, context: bool) -> Type {
+///
+/// # Errors
+///
+/// SQLCODE -900 past `MAX_TYPE_DEPTH`.
+pub fn formal(f: &Formal, context: bool) -> Result<Type> {
     let occ = if context { Occ::One } else { Occ::from(f.occurrence) };
     let others = || Type::of_prime(vec![Item::Comment, Item::Pi], Occ::Star);
     let t = match &f.kind {
@@ -265,7 +266,7 @@ pub fn formal(f: &Formal, context: bool) -> Type {
             Type::Item(Item::Document(Box::new(children)))
         }
         FormalKind::Content(typed) => {
-            let mut items = sequence_items(&elements(typed));
+            let mut items = types::prime(&elements(typed))?;
             items.extend([Item::Comment, Item::Pi]);
             if !matches!(typed, Typed::Schema(..)) {
                 items.push(Item::Text);
@@ -279,7 +280,7 @@ pub fn formal(f: &Formal, context: bool) -> Type {
         }
         FormalKind::Atomic(a) => Type::atomic(*a),
     };
-    Type::occur(t, occ)
+    Ok(Type::occur(t, occ))
 }
 
 /// The element types of `typed` [§10.21 SR4, SR5]: `element * of type
@@ -302,9 +303,4 @@ fn elements(typed: &Typed) -> Type {
         }
     };
     Type::Item(Item::Element(Box::new(Node { name: Name::ANY, nillable: false, of })))
-}
-
-/// The item types of `t`, a choice of them.
-fn sequence_items(t: &Type) -> Vec<Item> {
-    types::prime(t).unwrap_or_default()
 }

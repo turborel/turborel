@@ -9,7 +9,7 @@
 
 use std::rc::Rc;
 
-use super::super::error::{ErrorCode, error};
+use super::super::error::{ErrorCode, error, missing};
 use super::super::functions::{Context, QueryContext, XQueryFunction};
 use super::super::plan::{CallOp, Callee, GlobalValue, Implementation};
 use super::super::types::SeqType;
@@ -115,10 +115,4 @@ impl Evaluator<'_> {
         }
         Ok(value)
     }
-}
-
-/// The error of a plan naming what it does not have, which no compiled
-/// plan does (SQLCODE -910).
-fn missing(what: &str) -> crate::error::SqlError {
-    crate::error::SqlError::new(crate::error::Code::Api, format!("[DESIGN] a plan calls or reads a {what} it does not have"))
 }

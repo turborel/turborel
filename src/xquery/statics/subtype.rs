@@ -18,10 +18,10 @@
 //! any other shape is false, so the analysis rejects, never admits, what it
 //! cannot decide.
 
-use super::names::name_within;
 use std::sync::Arc;
 
 use super::super::types::{SchemaType, value_derives};
+use super::names::name_within;
 use super::types::{Atom, Item, Occ, Type, deeper, prime, quantifier};
 use crate::error::Result;
 use crate::xml::{AtomicType, Primitive};
@@ -308,14 +308,12 @@ fn promoted(x: &Item, y: &Item, depth: usize) -> Result<bool> {
     }
     let (Item::Atomic(a), Item::Atomic(to)) = (x, y) else { return Ok(false) };
     let Some(from) = a.built_in() else { return Ok(false) };
-    let to_primitive = match to {
-        Atom::Of(t) => Some(t.primitive()),
-        Atom::Any | Atom::Numeric | Atom::Defined(_) => None,
-    };
+    // A number is promoted to `xs:float` or `xs:double` itself, not to a
+    // type a schema derives from one.
     Ok(match from.primitive() {
         Primitive::Untyped => true,
-        Primitive::Decimal | Primitive::Integer => matches!(to_primitive, Some(Primitive::Float | Primitive::Double)) && is_builtin(to),
-        Primitive::Float => to_primitive == Some(Primitive::Double) && is_builtin(to),
+        Primitive::Decimal | Primitive::Integer => matches!(to, Atom::Of(AtomicType::Float | AtomicType::Double)),
+        Primitive::Float => matches!(to, Atom::Of(AtomicType::Double)),
         Primitive::String
         | Primitive::Boolean
         | Primitive::Double
@@ -336,10 +334,4 @@ fn promoted(x: &Item, y: &Item, depth: usize) -> Result<bool> {
         | Primitive::QName
         | Primitive::Notation => false,
     })
-}
-
-/// Whether `to` is `xs:float` or `xs:double` itself, to which a number is
-/// promoted, not a type derived from one.
-fn is_builtin(to: &Atom) -> bool {
-    matches!(to, Atom::Of(AtomicType::Float | AtomicType::Double))
 }

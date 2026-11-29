@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use super::super::ast::Comparator;
+use super::super::error::{beyond, missing};
 use super::super::plan::{Arith, Callee, Clause, CompareOp, FlworOp, Op, PathOp, PathStart, QuantifiedOp, StepOp, TypeswitchOp};
 use super::axes::step;
 use super::functions::{DATA, LAST, Pick, calls, is_numeric_literal, is_one, pick};
@@ -28,7 +29,7 @@ impl Statics<'_> {
     pub(super) fn expr(&mut self, op: &Op, frame: &mut Frame) -> Result<Type> {
         self.depth = self.depth.saturating_add(1);
         let typed = if self.depth > super::super::MAX_DEPTH {
-            Err(super::beyond("the static typing nests deeper than turborel's limit"))
+            Err(beyond("the static typing nests deeper than turborel's limit"))
         } else {
             self.typed(op, frame)
         };
@@ -50,7 +51,10 @@ impl Statics<'_> {
             Op::Empty => Ok(Type::Empty),
             Op::Atomic(a) => Ok(Type::atomic(a.kind)),
             Op::Sequence(ops) => self.all(ops, frame).map(Type::seq),
-            Op::Local(slot) => Ok(frame.slots.get(*slot).cloned().flatten().unwrap_or(Type::None)),
+            Op::Local(slot) => frame.slots.get(*slot).cloned().flatten().ok_or_else(|| missing("variable")),
+            // A library module's globals are given places before the
+            // modules it imports, so through a cycle of imports one may be
+            // read before it is typed. It is then of no type.
             Op::Global(at) => Ok(self.globals.get(*at).cloned().unwrap_or(Type::None)),
             Op::ContextItem => frame.focus.clone().ok_or_else(|| super::no_focus(".")),
             Op::Path(p) => self.path(p, frame),
@@ -271,11 +275,8 @@ impl Statics<'_> {
         let (name, document) = match item {
             Item::Element(n) => (n.name.clone(), false),
             Item::Document(content) => {
-                let names: Vec<_> = prime(content)?
-                    .into_iter()
-                    .filter_map(|i| if let Item::Element(n) = i { Some(n.name.clone()) } else { None })
-                    .collect();
-                (names.into_iter().next().unwrap_or(super::types::Name::ANY), true)
+                let first = prime(content)?.into_iter().find_map(|i| if let Item::Element(n) = i { Some(n.name) } else { None });
+                (first.unwrap_or(super::types::Name::ANY), true)
             }
             Item::Attribute(_) | Item::Text | Item::Comment | Item::Pi | Item::Atomic(_) => return Ok(Type::None),
         };

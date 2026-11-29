@@ -152,9 +152,15 @@ impl Scope {
         self.variables.push((name, var));
     }
 
-    /// The last `n` variables bound, unbound. Their scope ends.
-    pub(super) fn unbind(&mut self, n: usize) {
-        self.variables.truncate(self.variables.len().saturating_sub(n));
+    /// How many variables are bound, a mark for `unbind_to`.
+    pub(super) fn bound(&self) -> usize {
+        self.variables.len()
+    }
+
+    /// The variables bound since `bound` gave `mark` unbound. Their scope
+    /// ends.
+    pub(super) fn unbind_to(&mut self, mark: usize) {
+        self.variables.truncate(mark);
     }
 
     /// The variable `name` refers to, the innermost bound so [XQuery
@@ -173,12 +179,12 @@ impl Scope {
         Ok(var)
     }
 
-    /// A new frame begun, of no slot, its globals and calls not yet noted,
-    /// and its variables `variables`. The frame's slot count, globals read
-    /// and functions called are what `end_frame` gives of it.
-    pub(super) fn begin_frame(&mut self, variables: Vec<(QName, Var)>) -> Frame {
+    /// A new frame begun, of no slot and no variable, its globals and calls
+    /// not yet noted. The frame's slot count, globals read and functions
+    /// called are what `end_frame` gives of it.
+    pub(super) fn begin_frame(&mut self) -> Frame {
         Frame {
-            variables: std::mem::replace(&mut self.variables, variables),
+            variables: std::mem::take(&mut self.variables),
             slots: std::mem::take(&mut self.slots),
             globals_read: std::mem::take(&mut self.globals_read),
             functions_called: std::mem::take(&mut self.functions_called),
