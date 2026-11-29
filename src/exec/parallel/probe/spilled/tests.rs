@@ -1,4 +1,4 @@
-// Unit tests: a build split into parts, given way as its morsels project
+// Unit tests of a build split into parts, given way as its morsels project
 // too many passes (RULES.md R-TEST-1, R-TEST-8).
 
 use super::super::super::Limit;

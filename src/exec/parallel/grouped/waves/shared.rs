@@ -1,28 +1,27 @@
 //! \[DESIGN\] (RULES.md D1411) A wave's merge with the texts of the groups
 //! it makes not copied where the chunks they lie in are mostly theirs.
-//! A Made holds the texts of all the partitions' groups in its chunks,
-//! and a group new to its partition copied its text into the
-//! partition's table; that copy was a third of a merge of millions of
-//! distinct texts.
+//! A Made holds the texts of all the partitions' groups in its chunks.
+//! A group new to its partition would copy its text into the
+//! partition's table, and of many distinct texts that copy is a large
+//! part of the merge.
 //!
 //! A wave before the last is merged in two passes. In the first every
-//! partition merges the wave as before, but its table's new groups'
-//! texts are left where they lie, the Made's chunk shared, and its
-//! groups frozen; how many octets of each chunk each partition took is
-//! counted into the wave's sums. Once every partition is merged the sums
+//! partition merges the wave, but its table's new groups' texts are left
+//! where they lie, the Made's chunk shared, and its groups frozen. How
+//! many octets of each chunk each partition took is counted into the
+//! wave's sums. Once every partition is merged the sums
 //! are whole. In the second each partition keeps a chunk shared where
 //! the partitions that share it took at least half its room, and copies
-//! out the texts of every other, then is held or written to the spill as
-//! before. So the chunks held past the wave are at most twice the texts
-//! they are held for, and each partition is charged a kept chunk's room
-//! in the share its texts are of those all took, all of them together
-//! the chunk's room. A later
-//! Made's lookups in the first pass compare with the texts an earlier
-//! one made where they lie, as the copies would read alike.
+//! out the texts of every other, then is held or written to the spill. So
+//! the chunks held past the wave are at most twice the texts they are
+//! held for. Each partition is charged a kept chunk's room in the share
+//! its texts are of those all took, all of them together the chunk's
+//! room. A later Made's lookups in the first pass compare with the texts
+//! an earlier one made where they lie, as the copies would read alike.
 //!
 //! The last wave is merged in one pass with every text shared, as each
 //! partition is finished in the same step and its groups given as rows
-//! or columns of their own, which copy each text once more: no shared
+//! or columns of their own, which copy each text once more. No shared
 //! chunk is held past the wave there.
 //!
 //! A chunk is shared as Pai, Druschel and Zwaenepoel, "IO-Lite" (OSDI
@@ -50,10 +49,10 @@ pub(in crate::exec::parallel::grouped) enum Sharing {
     /// Those the partitions that share them take at least half the room
     /// of.
     Bound,
-    /// Every one, whatever the partitions take of it: a test's.
+    /// Every one, whatever the partitions take of it, as a test asks.
     #[cfg(test)]
     Every,
-    /// None: the merge in one pass, every text copied, a test's.
+    /// None, the merge in one pass and every text copied, as a test asks.
     #[cfg(test)]
     Off,
 }
@@ -71,8 +70,8 @@ impl Sharing {
     }
 }
 
-/// A wave merged by its first pass: the chunks of its Mades, the octets
-/// the partitions took of each, and each partition's groups frozen.
+/// A wave merged by its first pass. It holds the chunks of its Mades, the
+/// octets the partitions took of each, and each partition's groups frozen.
 pub(super) struct Shared {
     /// The address of each chunk of the wave's Mades, in order.
     chunks: Vec<usize>,
@@ -99,9 +98,9 @@ impl Shared {
 
     /// \[DESIGN\] (RULES.md D1411) The first pass of the merge of `wave`
     /// into the partitions `frozen` holds, on up to `degree` threads, led
-    /// by `wide` partitions a thread (RULES.md D1282); none if its Mades
-    /// hold no text, as there is nothing to share then and the merge is
-    /// one pass as before, or if `sharing` says none is shared.
+    /// by `wide` partitions a thread (RULES.md D1282). It is none if its
+    /// Mades hold no text, as there is nothing to share then and the merge
+    /// is one pass, or if `sharing` says none is shared.
     ///
     /// # Errors
     ///
@@ -149,7 +148,7 @@ impl Shared {
     /// shared by an earlier wave, is kept as it is, no octets told. One of
     /// the wave is kept where the partitions took at least half its room,
     /// so what they hold of it is at most twice the texts they hold
-    /// there; none if they took less, and it is copied out.
+    /// there. It is none if they took less, and the chunk is copied out.
     fn judged(&self, at: usize, room: usize) -> Option<usize> {
         let Ok(n) = self.chunks.binary_search(&at) else { return Some(0) };
         let all = self.octets.get(n).map_or(0, |sum| sum.load(Ordering::Relaxed));
@@ -162,8 +161,8 @@ impl Shared {
         }
     }
 
-    /// The second pass's partition `p`: its groups, taken, each chunk
-    /// they share kept or copied out (`judged`).
+    /// The groups of partition `p` the second pass takes, each chunk they
+    /// share kept or copied out (`judged`).
     ///
     /// # Errors
     ///
@@ -180,9 +179,9 @@ impl Shared {
     }
 }
 
-/// Partition `p`'s groups after `wave`, frozen: the first pass's,
-/// settled, if `shared` holds them, else merged in one pass with every
-/// text copied.
+/// Partition `p`'s groups after `wave`, frozen. They are the first
+/// pass's, settled, if `shared` holds them, else merged in one pass with
+/// every text copied.
 ///
 /// # Errors
 ///
@@ -200,7 +199,7 @@ pub(super) fn kept_part(
     }
 }
 
-// Unit tests: a wave merged with its texts shared, or copied, gives the
-// same groups (RULES.md R-TEST-1).
+// Unit tests that a wave merged with its texts shared, or copied, gives
+// the same groups (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

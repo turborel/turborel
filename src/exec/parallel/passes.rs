@@ -35,7 +35,7 @@ use crate::physical::JoinKey;
 use crate::storage::{Batch, Sel};
 use crate::txn::TxId;
 
-/// A pass past the first: its rows, kept so a morsel read again after
+/// A pass past the first. It holds its rows, kept so a morsel read again after
 /// its pass was let go is read of its table made again, and its pipeline
 /// while held.
 struct Slot {
@@ -86,8 +86,8 @@ impl Passes {
     }
 
     /// Of morsel `n` of `template`, the pipeline whose passes these are, the
-    /// pipeline of its pass and its number there; none of the first pass's,
-    /// `template`'s own.
+    /// pipeline of its pass and its number there. There is none of the first
+    /// pass's, `template`'s own.
     ///
     /// # Errors
     ///
@@ -108,7 +108,7 @@ impl Passes {
         Ok(Some((made, m)))
     }
 
-    /// The pipeline of the pass `pass`: `template`'s branches, their scans
+    /// The pipeline of the pass `pass`. It is `template`'s branches, their scans
     /// shared, the first pass's step and table in their steps those of
     /// this pass, its table made of its rows.
     fn made(&self, template: &Pipeline, pass: &mut Pass) -> Result<Arc<Pipeline>> {
@@ -131,7 +131,7 @@ impl Passes {
     }
 
     /// `step`, of the first pass, as it is in the pass of `keep` and
-    /// `table`: the first pass's step and table those of this one.
+    /// `table`, the first pass's step and table those of this one.
     fn swapped(&self, step: &Step, (keep, table): (&Arc<Keep>, &Arc<Table>)) -> Step {
         let (first_keep, first_table) = &self.first;
         let of = |t: &Arc<Table>| Arc::clone(if Arc::ptr_eq(t, first_table) { table } else { t });

@@ -1,4 +1,4 @@
-// Unit tests: a pipeline over a hash join built in parts past the grant,
+// Unit tests of a pipeline over a hash join built in parts past the grant,
 // probed in passes (RULES.md R-TEST-1, R-TEST-8).
 
 use std::sync::Arc;

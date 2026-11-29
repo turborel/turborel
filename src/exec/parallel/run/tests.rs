@@ -10,7 +10,7 @@ use crate::exec::Db;
 use crate::txn::NO_TRANSACTION;
 use crate::value::{Decimal, Value};
 
-/// A gate morsels wait at: how many wait, and whether it is open.
+/// A gate morsels wait at. It holds how many wait, and whether it is open.
 #[derive(Default)]
 struct Gate {
     state: Mutex<(usize, bool)>,

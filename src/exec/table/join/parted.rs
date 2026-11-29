@@ -22,13 +22,13 @@ use super::{MIN_SLOTS, Part, placed};
 use crate::storage::mask::index;
 
 /// \[DESIGN\] The highest bits of a hash, or of a place in a span, that
-/// say its part: 6, so a table has `BUILD_PARTS` parts.
+/// say its part, 6, so a table has `BUILD_PARTS` parts.
 const PART_BITS: u32 = 6;
 
-/// \[DESIGN\] The parts a table built by many threads is made in: as many
-/// as a parallel grouping's partitions (`parallel/probe.rs`), enough that
-/// each thread of any degree takes several, a power of two, as a part is
-/// the high bits of a slot.
+/// \[DESIGN\] The parts a table built by many threads is made in. They are
+/// as many as the partitions of rows grouped row by row
+/// (`parallel/probe.rs`), enough that each thread of any degree takes
+/// several, a power of two, as a part is the high bits of a slot.
 pub(in crate::exec) const BUILD_PARTS: usize = 1 << PART_BITS;
 
 /// How a table made in parts places its rows.

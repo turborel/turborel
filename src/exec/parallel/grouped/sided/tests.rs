@@ -166,8 +166,8 @@ fn a_sided_pair_gives_the_groups_of_a_pair_of_parts() {
 
 /// Verifies: [DESIGN] RULES.md D1324, D1280: a pair keeps no side where
 /// its first grouping computes no set function, where one of its parts
-/// is no column of counts or exact totals, the least of strings; each
-/// runs as a pair of parts, as before. A sum or an average of
+/// is no column of counts or exact totals, the least of strings. Each
+/// runs as a pair of parts. A sum or an average of
 /// approximate numbers, and a grouping by no column, keep none either,
 /// whether the plan makes a pair of them or not.
 #[test]

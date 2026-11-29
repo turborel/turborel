@@ -1,4 +1,4 @@
-//! \[DESIGN\] A run of morsels (RULES.md D290): work cut into numbered
+//! \[DESIGN\] A run of morsels (RULES.md D290). Work is cut into numbered
 //! morsels that the database's workers and the statement's own thread take
 //! at once, each the next number not taken, by one atomic step, as the
 //! dispatcher of Leis et al., "Morsel-Driven Parallelism" (2014), hands
@@ -10,7 +10,7 @@
 //! No more than `degree` threads work for a run at once (RULES.md D1246).
 //! Its reader's thread is one of them whatever it does, so the workers
 //! run one morsel fewer than the degree at once, and the reader takes the
-//! morsels left: it takes one itself whenever it has to wait, so a run
+//! morsels left. It takes one itself whenever it has to wait, so a run
 //! ends though every worker is busy, and what it does with a result
 //! between two of them it does beside one worker fewer than the degree.
 //! No more than `window` morsels are taken past the one the reader waits
@@ -42,7 +42,7 @@ use crate::threads::{Pool, Task};
 use crate::txn::{Stop, TxId};
 
 /// \[DESIGN\] The morsels a run takes past the one its reader waits for, by
-/// thread it runs on: enough that no worker waits while the reader takes
+/// thread it runs on. They are enough that no worker waits while the reader takes
 /// one run's results, few enough that a reader stopping early wastes few.
 const AHEAD_PER_THREAD: usize = 2;
 
@@ -56,12 +56,12 @@ pub(super) fn window(degree: usize) -> usize {
 pub(in crate::exec) type Work<T> = Box<dyn Fn(usize) -> Result<T> + Send + Sync>;
 
 /// \[DESIGN\] (RULES.md D1262) How far a run may lead its reader past the
-/// window every run has: `wide` morsels a thread in place of
+/// window every run has. It takes `wide` morsels a thread in place of
 /// `AHEAD_PER_THREAD`, while the bytes of the results landed and not yet
 /// given, each `size` of it, are fewer than `room` says there is for
 /// them now. A reader that holds all its input, whose threads would
 /// else wait on the order of the results behind one slow morsel, asks
-/// it; the bytes pace the threads and decide nothing else.
+/// it. The bytes pace the threads and decide nothing else.
 pub(in crate::exec) struct Lead<T> {
     /// The morsels a thread, past the reader's.
     pub(in crate::exec) wide: usize,
@@ -116,7 +116,7 @@ struct Run<T> {
     led: Option<Led<T>>,
 }
 
-/// What a run's reader holds: the run's results, in order. Dropped, the
+/// What a run's reader holds, the run's results, in order. Dropped, the
 /// run takes no more morsels.
 pub(in crate::exec) struct Morsels<T: Send + 'static> {
     run: Arc<Run<T>>,
@@ -128,7 +128,7 @@ fn done_of<T>(run: &Run<T>) -> MutexGuard<'_, BTreeMap<usize, Result<T>>> {
     run.done.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Adds one to `count` if it is below `limit`: what it was.
+/// Adds one to `count` if it is below `limit`, and returns what it was.
 fn below(count: &AtomicUsize, limit: usize) -> Option<usize> {
     let mut seen = count.load(Ordering::Acquire);
     loop {
@@ -143,7 +143,7 @@ fn below(count: &AtomicUsize, limit: usize) -> Option<usize> {
 }
 
 impl<T: Send + 'static> Run<T> {
-    /// The number of a morsel it may take now: the next not taken, within
+    /// The number of a morsel it may take now. That is the next not taken, within
     /// the window and not past one that failed.
     fn claim(&self) -> Option<usize> {
         if self.ended.load(Ordering::Acquire) {
@@ -152,7 +152,7 @@ impl<T: Send + 'static> Run<T> {
         below(&self.taken, self.limit())
     }
 
-    /// The number past the last morsel that may be taken now: within the
+    /// The number past the last morsel that may be taken now. It is within the
     /// window past the one the reader waits for, or the lead its reader
     /// asked while the bytes held ahead leave room (RULES.md D1262), and
     /// not past one that failed.
@@ -164,7 +164,7 @@ impl<T: Send + 'static> Run<T> {
     }
 
     /// \[DESIGN\] (RULES.md D1246) The morsels the pool's workers run at
-    /// once at most: one fewer than the degree. The reader's thread is the
+    /// once at most, one fewer than the degree. The reader's thread is the
     /// last of the degree's whatever it does, a morsel as it waits or its
     /// own work on the results between two of them, so no more threads
     /// than the degree are busy for the run.
@@ -172,8 +172,8 @@ impl<T: Send + 'static> Run<T> {
         self.degree.saturating_sub(1)
     }
 
-    /// Runs morsel `m`, claimed, and keeps its result; nothing if its
-    /// reader has let go of the work.
+    /// Runs morsel `m`, claimed, and keeps its result. It does nothing if
+    /// its reader has let go of the work.
     fn run(&self, m: usize) {
         let held = self.work.read().unwrap_or_else(PoisonError::into_inner);
         if let Some(work) = held.as_ref() {
@@ -200,7 +200,7 @@ impl<T: Send + 'static> Run<T> {
     }
 
     /// The result of the next morsel in order, taking morsels itself while
-    /// it waits; none past the last, or the one that failed.
+    /// it waits. It is none past the last, or past the one that failed.
     fn next(&self) -> Option<Result<T>> {
         let want = self.given.load(Ordering::Acquire);
         if want >= self.count || want > self.failed.load(Ordering::Acquire) {
@@ -212,7 +212,7 @@ impl<T: Send + 'static> Run<T> {
                     led.held.fetch_sub(self.bytes_of(&result), Ordering::AcqRel);
                 }
                 self.given.store(want.saturating_add(1), Ordering::Release);
-                // The window moved on: idle workers may take more.
+                // The window moved on, so idle workers may take more.
                 self.pool.nudge();
                 return Some(result);
             }
@@ -222,7 +222,7 @@ impl<T: Send + 'static> Run<T> {
             }
             let done = done_of(self);
             if !done.contains_key(&want) {
-                // Woken as any morsel lands; `want` is running, as no
+                // Woken as any morsel lands. `want` is running, as no
                 // morsel could be claimed.
                 drop(self.landed.wait(done).unwrap_or_else(PoisonError::into_inner));
             }
@@ -317,7 +317,7 @@ impl<T: Send + 'static> Drop for Morsels<T> {
         // The wait is for morsels running on workers alone. The reader's
         // thread, which is the one dropping, runs a morsel only inside
         // `next`, and the last slot the cap leaves it (RULES.md D1246) is
-        // a slot, not a morsel kept for it: a morsel is taken by the
+        // a slot, not a morsel kept for it. A morsel is taken by the
         // thread that runs it at once. A worker paced by the lead (RULES.md
         // D1262) is in no morsel either, as it takes none and goes back to
         // the pool, which lets go of a run that has ended.
@@ -331,7 +331,7 @@ impl<T: Send + 'static> Drop for Morsels<T> {
     }
 }
 
-// Unit tests: who takes a run's morsels, how far it leads its reader, and
+// Unit tests of who takes a run's morsels, how far it leads its reader, and
 // what a run dropped lets go of (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

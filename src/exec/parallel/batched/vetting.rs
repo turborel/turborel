@@ -1,7 +1,7 @@
 //! Unit tests of a pipeline whose first filter hears what its scan judged
 //! of each batch (`parallel/batched.rs`, RULES.md D1266): the rows it
 //! gives are those it gives with the filter made deaf, which judges every
-//! conjunct of every row given, as it did before the scan said anything.
+//! conjunct of every row given.
 
 use super::super::pipeline::{Pipeline, Step};
 use super::super::{Held, Limit};

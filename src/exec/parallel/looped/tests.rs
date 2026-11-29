@@ -1,5 +1,5 @@
 //! Unit tests of which index joins probe on a part's threads (RULES.md
-//! D1114): the degree of the parts their left operands hold, and the left
+//! D1114), by the degree of the parts their left operands hold, and the left
 //! operand taken out below every join that takes part.
 
 use super::*;

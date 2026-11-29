@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1070) A pipeline run in parallel read by an
 //! operator that needs no order of its rows, as a semi join that builds
-//! its left operand reads its right (`batch/joined/semi/marked.rs`): each
+//! its left operand reads its right (`batch/joined/semi/marked.rs`). Each
 //! morsel's batches, taken through the pipeline's steps on up to the
 //! degree's threads (`parallel/batched.rs`), are handed to the operator's
 //! work on the thread that read them, so nothing of a morsel crosses to
@@ -23,7 +23,7 @@ use crate::txn::TxId;
 
 /// Hands `work` the batches of each morsel of the pipeline `plan`, each
 /// with the rows its steps kept, on up to `degree` threads, its scans
-/// told the runtime filters `told`; given way, no morsel read, if its
+/// told the runtime filters `told`. It gives way, no morsel read, if its
 /// morsels are not read by batch in `layout`, the columns its plan's
 /// batches hold and its rows' width.
 ///

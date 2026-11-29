@@ -90,7 +90,7 @@ fn handed(a: &Session, sql: &str, (morsels, still): (&[usize], bool)) -> Vec<(bo
 /// and not a row. Of runs of ten rows of seven keys in all the table
 /// finds its groups, and the morsels go on making tables. Of rows none
 /// of which repeats the one before it, the morsels hand on an entry a
-/// row, as before. And a morsel that hands its runs on is split among
+/// row. And a morsel that hands its runs on is split among
 /// the partitions though its entries are few beside its rows and
 /// morsels are still handed whole, as its entries do not lie in the
 /// order of their first rows. The morsels told are the second and
