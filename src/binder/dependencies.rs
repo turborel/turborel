@@ -1,12 +1,12 @@
 //! [ISO/IEC 9075-2:2023 §4.26] Known functional dependencies of the rows
-//! of a bound plan: which sets of its columns determine which. A grouped
-//! query's group-invariant column references need them of its FROM and
-//! WHERE [§6.7 SR8] (`binder/invariant.rs`).
+//! of a bound plan, that is, which sets of its columns determine which. A
+//! grouped query's group-invariant column references need them of its
+//! FROM and WHERE [§6.7 SR8] (`binder/invariant.rs`).
 //!
 //! They are found over the plan, node by node, by the rules the standard
-//! gives for the syntax each node is made of [§4.26.3 to §4.26.16]: a
-//! base table's keys and generated columns (`tables.rs`), the equalities
-//! of a condition and the outer joins (`conditions.rs`), the rest here.
+//! gives for the syntax each node is made of [§4.26.3 to §4.26.16]. A base
+//! table's keys and generated columns are in `tables.rs`, the equalities
+//! of a condition and the outer joins in `conditions.rs`, the rest here.
 //! Each column is named by an attribute, which a projection, a join or a
 //! grouping that keeps the column keeps. So a dependency found below holds
 //! above, through columns a projection drops too, as the rules of
@@ -55,12 +55,12 @@ pub(crate) struct Known {
     dependencies: Vec<(Attrs, Attrs)>,
     /// The attributes known not null.
     not_null: Attrs,
-    /// Pairs (x, y) of attributes such that y is null wherever x is: of a
-    /// LEFT join's equality of x, of its first operand, and y, of its
-    /// second, which matches no row where x is null.
+    /// Pairs (x, y) of attributes such that y is null wherever x is. Such
+    /// a pair comes of a LEFT join's equality of x, of its first operand,
+    /// and y, of its second, which matches no row where x is null.
     nulled_with: Vec<(usize, usize)>,
     /// The collation of each attribute of a base table's column that has
-    /// one: an equality by it is of the column's values.
+    /// one. An equality by it is of the column's values.
     collations: Vec<(usize, CollationRef)>,
     /// Its BUC-sets, each with whether it is a BPK-set too [§4.26.2]. The
     /// deduction rule for them is applied as a candidate key is found
@@ -79,8 +79,8 @@ pub(crate) struct Known {
     types: Vec<(usize, DataType)>,
 }
 
-/// A walk of a plan: the database it reads, and the next attribute not
-/// yet given.
+/// A walk of a plan, with the database it reads and the next attribute
+/// not yet given.
 struct Walk<'a> {
     db: &'a State,
     next: Cell<usize>,
@@ -109,15 +109,15 @@ impl Known {
     }
 
     /// [§4.26.1] Whether the columns `determinants` determine the column
-    /// `c`: whether its attribute is in the closure of theirs.
+    /// `c`, that is, whether its attribute is in the closure of theirs.
     pub(crate) fn determines(&self, determinants: &[usize], c: usize) -> bool {
         let start = determinants.iter().filter_map(|&d| self.attribute_of(d)).collect();
         self.attribute_of(c).is_some_and(|a| self.closure(start).contains(&a))
     }
 
-    /// [§4.26.1] The attributes `start` determines: by the rules of
-    /// deduction, each B of a dependency A ↦ B whose A it determines, until
-    /// no more are added.
+    /// [§4.26.1] The attributes `start` determines. By the rules of
+    /// deduction, each B of a dependency A ↦ B whose A it determines is
+    /// added, until no more are.
     fn closure(&self, mut start: Attrs) -> Attrs {
         loop {
             let before = start.len();
@@ -168,7 +168,7 @@ impl Known {
         }
     }
 
-    /// [§4.26.11] It, then `other`, side by side: what is known of each
+    /// [§4.26.11] It, then `other`, side by side. What is known of each
     /// holds of their product.
     fn beside(mut self, other: Known) -> Known {
         self.columns.extend(other.columns);
@@ -213,9 +213,9 @@ impl Known {
     }
 
     /// [§4.26.16] It, the first operand of an INTERSECT, and what is known
-    /// of `second`, its second, of the same columns: each row of it is a
-    /// row of both, so their dependencies hold of it. A column `second`
-    /// has twice is the same in each row of it.
+    /// of `second`, its second, of the same columns. Each row of the result
+    /// is a row of both, so their dependencies hold of it. A column
+    /// `second` has twice is the same in each row of it.
     fn meeting(mut self, second: &Known) -> Known {
         let mut map: Vec<(usize, usize)> = Vec::new();
         let mut alike = Vec::new();
@@ -241,8 +241,8 @@ impl Known {
 
     /// [§4.26.15] The attribute an expression `e` is, if it is a COALESCE
     /// of a column x and a column y [ISO/IEC 9075:1992 §6.9 SR2], as a
-    /// NATURAL or USING join's common column is [§4.26.7]: x's, wherever x
-    /// is known not null or y is null where x is.
+    /// NATURAL or USING join's common column is [§4.26.7]. It is x's where
+    /// x is known not null or y is null where x is.
     fn coalesced(&self, e: &Expr) -> Option<usize> {
         let Expr::Case(arms, other) = e else { return None };
         let [(Cond::IsNull(Expr::Column(tested), true), Expr::Column(x))] = &**arms else { return None };
@@ -253,8 +253,8 @@ impl Known {
     }
 }
 
-/// What is known of the rows of `plan`: its node's, the keys of a
-/// product's table references carried only to the condition over it.
+/// What is known of the rows of `plan`, by its node's rule. The keys of a
+/// product's table references are carried only to the condition over it.
 fn known(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
     let mut known = of_node(w, plan);
     if !matches!(plan, LogicalPlan::Product { .. }) {
@@ -281,13 +281,13 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
             grouped(w, known(w, input), groups, (aggs.len(), seeds.is_empty()))
         }
         LogicalPlan::Project { exprs, input } => projected(w, known(w, input), exprs),
-        // [§4.26.16] Rows of its input, once each or in order; or some of
-        // them, as OFFSET and FETCH FIRST keep, of which all that holds of
-        // them holds [NOTE 71].
+        // [§4.26.16] Rows of its input, once each or in order, or some of
+        // them as OFFSET and FETCH FIRST keep. All that holds of the input
+        // holds of them [NOTE 71].
         LogicalPlan::Distinct { input } | LogicalPlan::Sort { input, .. } | LogicalPlan::Limit { input, .. } => known(w, input),
         LogicalPlan::OuterJoin { kind, cond, left, right } => conditions::outer_joined(*kind, cond, (known(w, left), known(w, right))),
         // Some of the rows of its left operand, of which all that holds of
-        // them holds.
+        // that operand holds.
         LogicalPlan::SemiJoin { left, .. } => known(w, left),
         // Rows of its left operand, each with its mark.
         LogicalPlan::MarkJoin(m) => known(w, &m.left).widened(w, plan.width()),
@@ -296,15 +296,16 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
         LogicalPlan::Unnest(u) => unnested(w, u),
         // Rows of its input, each with the values of its window functions.
         LogicalPlan::Window(window) => known(w, &window.input).widened(w, plan.width()),
-        // [§4.26] Of row pattern recognition, which §4.26 gives no rule,
-        // nothing.
+        // [§4.26.8] Of row pattern recognition nothing is known, as of ONE
+        // ROW PER MATCH. Of ALL ROWS PER MATCH the input's dependencies
+        // hold too, and are not taken.
         LogicalPlan::Recognize(_) => w.fresh(plan.width()),
-        // [§4.26] Of a <PTF derived table>, whose rows its component
-        // procedures make, which §4.26 gives no rule, nothing.
+        // [§4.26.8] Of a <PTF derived table>, nothing.
         LogicalPlan::Polymorphic(p) => w.fresh(p.names.len()),
-        // [§4.26.8, §4.26.16] Of a system table, of a recursive query's
-        // (IA204), and of a transition table, which §4.26 gives no rule,
-        // nothing.
+        // Of a system table, whose rows are made anew, nothing is known. Of
+        // a recursive query nothing is known either (IA204) [§4.26.16]. Of a
+        // transition table nothing is taken, though §4.26.5 gives it its
+        // subject table's.
         LogicalPlan::System { names, .. }
         | LogicalPlan::Recursive { names, .. }
         | LogicalPlan::WorkTable { names, .. }
@@ -314,12 +315,12 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
 
 /// [§4.26.13] The groups of the rows `input` by its columns `groups`, then
 /// a column for each of `aggs` set functions. Each grouping column keeps
-/// its attribute, and they determine the rest [note 70]. What is known of
-/// the rows holds of the groups, as each group's grouping columns are those
-/// of any of its rows; but not where groups of no rows are made before any
-/// row (`rowed` false), of grouping sets, whose rows are a union's. The
-/// grouping columns are a BUC-set if each is known not null, and a BPK-set
-/// if they are a subset of one of the rows'.
+/// its attribute, and they determine the rest [NOTE 70]. What is known of
+/// the rows holds of the groups, as each group's grouping columns are
+/// those of any of its rows. It does not hold where groups of no rows are
+/// made before any row (`rowed` false), as of grouping sets, whose rows
+/// are a union's. The grouping columns are a BUC-set if each is known not
+/// null, and a BPK-set if they are a subset of a BPK-set of the rows.
 fn grouped(w: &Walk<'_>, input: Known, groups: &[usize], (aggs, rowed): (usize, bool)) -> Known {
     let mut columns: Vec<usize> = groups.iter().map(|&g| input.attribute_of(g).unwrap_or_else(|| w.attribute())).collect();
     let g: Attrs = columns.iter().copied().collect();
@@ -337,8 +338,8 @@ fn grouped(w: &Walk<'_>, input: Known, groups: &[usize], (aggs, rowed): (usize, 
     known
 }
 
-/// [§4.26.15] The select list `exprs` of the rows `known`: a column
-/// reference's column keeps its attribute; another expression's column is
+/// [§4.26.15] The select list `exprs` of the rows `known`. A column
+/// reference's column keeps its attribute. Another expression's column is
 /// new, determined by the columns it references if it is deterministic,
 /// and a COALESCE alike a column is alike it (`Known::coalesced`).
 fn projected(w: &Walk<'_>, mut known: Known, exprs: &[Expr]) -> Known {
@@ -365,9 +366,10 @@ fn projected(w: &Walk<'_>, mut known: Known, exprs: &[Expr]) -> Known {
     known
 }
 
-/// [§4.26.16] A set operation `op` of `width` columns of its operands:
-/// UNION's rows are made anew, of which nothing is known (IA226: nothing
-/// added); EXCEPT's are rows of its first operand, and INTERSECT's of both.
+/// [§4.26.16] A set operation `op` of `width` columns of its operands.
+/// UNION's rows are made anew, and nothing is known of them, as no rule
+/// is added (IA226). EXCEPT's are rows of its first operand, and
+/// INTERSECT's of both.
 fn set_operation(w: &Walk<'_>, op: SetOp, (left, right): (&LogicalPlan, &LogicalPlan), width: usize) -> Known {
     match op {
         SetOp::Union => w.fresh(width),
@@ -376,9 +378,9 @@ fn set_operation(w: &Walk<'_>, op: SetOp, (left, right): (&LogicalPlan, &Logical
     }
 }
 
-/// [§4.26.6] A table value constructor of `rows` rows of `width` columns:
-/// nothing (IA203), but of one row or none, every column determined by none
-/// (IE015).
+/// [§4.26.6] A table value constructor of `rows` rows of `width` columns.
+/// Nothing is known of it (IA203), but of one row or none every column is
+/// determined by none (IE015).
 fn values(w: &Walk<'_>, rows: usize, width: usize) -> Known {
     let mut known = w.fresh(width);
     if rows <= 1 {
@@ -387,13 +389,14 @@ fn values(w: &Walk<'_>, rows: usize, width: usize) -> Known {
     known
 }
 
-/// [§4.26.8] A collection derived table over the rows of its input: each
-/// is a row of it with elements of its collections, so what is known of
-/// the input holds. WITH ORDINALITY, the input's columns and the
-/// ordinality column determine its own columns, its collections and
-/// condition being deterministic: of an input of no columns, the
-/// ordinality column alone, as the rule gives; of another, they with it
-/// (IE015), as the ordinal starts again for each row of the input.
+/// [§4.26.8] A collection derived table over the rows of its input. Each
+/// of its rows is a row of the input with elements of its collections, so
+/// what is known of the input holds. WITH ORDINALITY, and if its
+/// collections and condition are deterministic, the input's columns and
+/// the ordinality column determine its own columns. Of an input of no
+/// columns that is the ordinality column alone, as the rule gives. Of
+/// another it is the input's columns with it (IE015), as the ordinal
+/// starts again for each row of the input.
 fn unnested(w: &Walk<'_>, u: &Unnest<LogicalPlan>) -> Known {
     let mut known = known(w, &u.input);
     let own: Vec<usize> = (0..u.width()).map(|_| w.attribute()).collect();
@@ -409,8 +412,8 @@ fn unnested(w: &Walk<'_>, u: &Unnest<LogicalPlan>) -> Known {
         }
     }
     // [§4.26.8] The ordinality column is a BPK-set of a collection derived
-    // table that reads no column before it; of one that does, the rows'
-    // keys are not, as each row of them is given many.
+    // table that reads no column before it. Of one that does, the input's
+    // keys are not keys, as each row of the input is given many.
     let alone = known.columns.is_empty() && u.outer.is_none();
     known.keys = own.last().filter(|_| u.ordinality && fixed && alone).map(|&o| (Attrs::from([o]), true)).into_iter().collect();
     known.grouping = None;
