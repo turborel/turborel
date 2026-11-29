@@ -89,11 +89,7 @@ impl Session {
         let ran = self.modify_procedure((&l, &mut params), p, Scoped { start: None, graph: None, carry: &[] });
         let lowered = match ran {
             Ok(lowered) => lowered,
-            Err(e) => {
-                self.run(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}"))?;
-                self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))?;
-                return Err(e);
-            }
+            Err(e) => return Err(self.undone(e)),
         };
         self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))?;
         if lowered.vars.is_empty() {

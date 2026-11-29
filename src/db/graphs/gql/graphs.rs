@@ -156,12 +156,21 @@ impl Session {
         self.run(&format!("SAVEPOINT {SAVEPOINT}"))?;
         for sql in statements {
             if let Err(e) = self.run(sql) {
-                self.run(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}"))?;
-                self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))?;
-                return Err(e);
+                return Err(self.undone(e));
             }
         }
         self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))
+    }
+
+    /// Undoes what was done since the savepoint, after `failed`, and gives
+    /// `failed`. The statement's own error is the one the user sees. An
+    /// error undoing, as when `failed` ended the transaction and its
+    /// savepoint with it, says less about what went wrong.
+    pub(super) fn undone(&self, failed: SqlError) -> SqlError {
+        // R-ERR-3. The error of undoing is dropped for `failed`, which
+        // caused it. A transaction it leaves in doubt ends as `failed` says.
+        let _ = self.run(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}")).and_then(|_| self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}")));
+        failed
     }
 
     /// Whether CREATE GRAPH `def` is yet to make its graph's property
@@ -377,4 +386,22 @@ fn type_text(qn: &QualifiedName, t: &GraphTypeDefinition) -> String {
         )
     }));
     format!("CREATE GRAPH TYPE {} {{{}}}", qualified_identifier(qn), types.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::db::Database;
+
+    /// Verifies: [EXTENSION] RULES.md D144. A regression test. When a
+    /// statement fails and its savepoint is already gone, the statement's
+    /// own error is given, not the error of rolling back to the savepoint.
+    /// The savepoint's error was given before the fix.
+    #[test]
+    fn the_statement_error_is_kept_over_the_savepoint_error() {
+        let db = Database::new();
+        let s = db.session("A");
+        let release = format!("RELEASE SAVEPOINT {}", super::SAVEPOINT);
+        let e = s.all_or_none([release.as_str(), "SELECT * FROM A.NOWHERE"].into_iter()).unwrap_err();
+        assert!(e.msg.contains("NOWHERE"), "{}", e.msg);
+    }
 }
