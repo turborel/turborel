@@ -42,7 +42,7 @@ fn key_of(row: &Row, columns: &[usize]) -> Key {
 /// # Errors
 ///
 /// Any error reading a vertex or the index.
-pub(super) fn pruned(shared: &Shared, path: &PathShape, starts: &[ElementId]) -> Result<Vec<ElementId>> {
+pub(super) fn pruned(shared: &Arc<Shared>, path: &PathShape, starts: &[ElementId]) -> Result<Vec<ElementId>> {
     let Some(p) = shared.graph.pruning(path) else { return Ok(starts.to_vec()) };
     let ends_of = shared.graph.tables.get(p.edges).and_then(|t| t.ends.as_ref());
     let (Some(reach), Some(ends_of)) = (reachability_of(&shared.db, &p.index), ends_of) else { return Ok(starts.to_vec()) };

@@ -110,7 +110,7 @@ impl Shared {
     /// # Errors
     ///
     /// Any error evaluating it.
-    pub(super) fn prefilter(&self, k: usize, bound: &Bound<'_>) -> Result<bool> {
+    pub(super) fn prefilter(self: &Arc<Self>, k: usize, bound: &Bound<'_>) -> Result<bool> {
         let Some(p) = self.graph.prefilters.get(k) else { return Ok(true) };
         let mut row = self.blank();
         if let (Some(own), Some(element)) = (p.own, bound.element()) {
@@ -192,10 +192,9 @@ impl Shared {
     /// # Errors
     ///
     /// Any error of the pattern or its prefilters.
-    pub(super) fn within(&self, k: usize, b: &PathBinding) -> Result<bool> {
+    pub(super) fn within(self: &Arc<Self>, k: usize, b: &PathBinding) -> Result<bool> {
         let Some(shape) = self.graph.within.get(k) else { return Ok(false) };
-        let held = Arc::new(self.with_fixed(self.fixed.clone()));
-        let pattern = shape.instantiate(&mut |i| filter(&held, i));
+        let pattern = shape.instantiate(&mut |i| filter(self, i));
         crate::graph::within::within(&pattern, &*self.store, &b.elements)
     }
 }

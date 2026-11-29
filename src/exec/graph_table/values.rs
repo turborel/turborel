@@ -6,6 +6,7 @@
 //! COLUMNS of the match, of each vertex of its paths, or of each step.
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use super::shared::Shared;
 use crate::error::Result;
@@ -29,7 +30,7 @@ impl Shared {
     /// # Errors
     ///
     /// Any error reading an element or computing a slot.
-    pub(super) fn match_row(&self, chosen: &Chosen<'_>, runner: &Runner) -> Result<Row> {
+    pub(super) fn match_row(self: &Arc<Self>, chosen: &Chosen<'_>, runner: &Runner) -> Result<Row> {
         let mut row = self.blank();
         for (v, shape) in self.graph.vars.iter().enumerate() {
             let bound = shape.bound.iter().find_map(|&(path, id)| chosen.get(path).and_then(|b| b.singleton(id)));
@@ -56,7 +57,7 @@ impl Shared {
                         // EXISTS IN PATH's prefilters read the match's other bindings.
                         (None, Some(b), _) | (Some(_), _, Some(b)) => match function {
                             PathFunction::Within(_) => {
-                                self.with_fixed(chosen.iter().map(|c| Some((*c).clone())).collect()).path_value(b, *function)?
+                                Arc::new(self.with_fixed(chosen.iter().map(|c| Some((*c).clone())).collect())).path_value(b, *function)?
                             }
                             PathFunction::Length
                             | PathFunction::Vertices
@@ -156,7 +157,7 @@ impl Shared {
     }
 
     /// \[GS §6.9\] Path function `f` of path `b`.
-    pub(super) fn path_value(&self, b: &PathBinding, f: PathFunction) -> Result<Value> {
+    pub(super) fn path_value(self: &Arc<Self>, b: &PathBinding, f: PathFunction) -> Result<Value> {
         Ok(match f {
             PathFunction::Length => Value::Exact(Decimal::new(i128::try_from(b.length()).unwrap_or(i128::MAX), 0)),
             PathFunction::Vertices => self.identities(&b.vertices())?,
