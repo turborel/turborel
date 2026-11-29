@@ -60,7 +60,7 @@ pub const CHARACTERS: &str = "CHARACTERS";
 /// use.
 pub const OCTETS: &str = "OCTETS";
 /// The regular expression functions. Each is a function name before "(",
-/// not an identifier. Their order is the one `regex_function` reads.
+/// not an identifier.
 pub const REGEX_FUNCTIONS: [&str; 4] = [OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX, TRANSLATE_REGEX];
 
 /// [§6.31 SR1] The type of a count or a position. It is exact numeric of
@@ -70,11 +70,12 @@ const COUNTED: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 
 /// A new regular expression function `name`. None if there is no such
 /// function.
 pub fn regex_function(name: &str) -> Option<Arc<dyn ScalarFunction>> {
-    let f: Arc<dyn ScalarFunction> = match REGEX_FUNCTIONS.iter().position(|f| *f == name)? {
-        0 => Arc::new(search::Occurrences::default()),
-        1 => Arc::new(search::Position::default()),
-        2 => Arc::new(search::Substring::default()),
-        _ => Arc::new(translate::Translate::default()),
+    let f: Arc<dyn ScalarFunction> = match name {
+        OCCURRENCES_REGEX => Arc::new(search::Occurrences::default()),
+        POSITION_REGEX => Arc::new(search::Position::default()),
+        SUBSTRING_REGEX => Arc::new(search::Substring::default()),
+        TRANSLATE_REGEX => Arc::new(translate::Translate::default()),
+        _ => return None,
     };
     Some(f)
 }
