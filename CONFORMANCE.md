@@ -805,7 +805,7 @@ Several choices are turborel's own (RULES.md D61). Categories, blocks and
 case variants are Unicode 13.0's, the version the collations have. `\i`
 and `\c` are the name characters of XML 1.0 Fifth Edition. A block may
 also be named by Unicode 3.1's superseded names, Greek,
-CombiningMarksforSymbols and PrivateUse, which XSD lists; an unknown block
+CombiningMarksforSymbols and PrivateUse, which XSD lists. An unknown block
 is 2201S [F&O 3.1 §5.6.1.5]. A range whose first character follows its
 last is 2201S, as XSD 1.0 Second Edition, the one F&O 3.1 names, has it,
 where XSD 1.1 would take it as empty. IA068, IA069, IV093 and IV094 do
@@ -860,7 +860,7 @@ UCS as SR8 requires.
 
 A substring in octets whose ends cut a character takes only the whole
 characters within them, as GR3 counts octets yet the result is a
-character string; this is UV074's choice for a start position too. A
+character string. This is UV074's choice for a start position too. A
 binary string's POSITION and SUBSTRING take no USING, their syntax having
 none, so USING there is SQLCODE -103. CHARACTERS and OCTETS are no key
 words of SQL-92, so each stays an identifier.
@@ -901,11 +901,11 @@ are, and NEXT VALUE FOR takes its next value [§6.14].
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| Definition | §9.36, §11.72 | Each option at most once. The type exact numeric of scale 0, NUMERIC(18) by default (ID157). Each value whole and held by the type, the increment not 0, the maximum above the minimum, the start within them, else SQLCODE -103. Of NO MAXVALUE, the type's greatest value ascending and -1 descending (ID112); of NO MINVALUE, 1 ascending and the type's least value descending (ID113). |
+| Definition | §9.36, §11.72 | Each option at most once. The type exact numeric of scale 0, NUMERIC(18) by default (ID157). Each value whole and held by the type, the increment not 0, the maximum above the minimum, the start within them, else SQLCODE -103. Of NO MAXVALUE, the type's greatest value ascending and -1 descending (ID112). Of NO MINVALUE, 1 ascending and the type's least value descending (ID113). |
 | Values | §9.35 | The first of the current base value plus a multiple of the increment within the bounds. Past them, 2200H of NO CYCLE, else the minimum ascending, the maximum descending. |
 | Alteration | §9.37, §11.73 | RESTART goes on from the start, RESTART WITH from its value, and neither from the current base value, which is checked to be within the new bounds. |
 | Drop | §11.74 SR3, GR1, §11.2 GR12 | A trigger's action or a routine's body that draws from the generator refuses RESTRICT (SQLCODE -103). CASCADE drops each such trigger, and each such routine with CASCADE, then the generator. USAGE on it goes with it. DROP SCHEMA drops each of its generators with CASCADE. |
-| Placement | §6.14 SR1, SR2 | In a select list of a cursor's query, a SELECT INTO's and an INSERT's, in an INSERT's VALUES and an UPDATE's SET; elsewhere SQLCODE -103, a sort key among them. A default takes no value expression, so there it is a syntax error. |
+| Placement | §6.14 SR1, SR2 | In a select list of a cursor's query, a SELECT INTO's and an INSERT's, in an INSERT's VALUES and an UPDATE's SET. Elsewhere, a sort key among them, it is SQLCODE -103. A default takes no value expression, so there it is a syntax error. |
 | One value a row | §6.14 GR1, §4.29.1 | Every NEXT VALUE FOR of one generator in a row gives the row's one value. |
 | USAGE | §6.14 AR1, §11.72 GR2, §12.2, §12.7 | The schema's owner holds it grantably. GRANT and REVOKE ON SEQUENCE give and take it, and REVOKE with RESTRICT is 2B000 while a grant made by it would be abandoned [§12.7 GR12q]. INFORMATION_SCHEMA.USAGE_PRIVILEGES shows it, of OBJECT_TYPE SEQUENCE. |
 
@@ -916,10 +916,10 @@ of values ahead, so a crash skips at most 1024 values and repeats none.
 
 Some readings fill gaps in the rules. An ALTER without RESTART of a
 generator that has given its last value is taken, whatever its bounds, as
-its current base value is then past them by the generator's own doing. The
-Information Schema of SQL:2023 is in ISO/IEC 9075-11, which this repository
-does not hold, so INFORMATION_SCHEMA.SEQUENCES is an extension, its values
-as text. SEQUENCE, INCREMENT, MAXVALUE, MINVALUE and RESTART are no key words
+its current base value is then past them by the generator's own doing.
+INFORMATION_SCHEMA.SEQUENCES is marked an extension. It has the columns of
+ISO/IEC 9075-11:2006 draft §5.51 and START_VALUE too, the bounds, start and
+increment as text, as a value of NUMERIC(38) may not fit CARDINAL_NUMBER. SEQUENCE, INCREMENT, MAXVALUE, MINVALUE and RESTART are no key words
 of SQL-92, so each stays an identifier, as do CYCLE and START, which
 SQL:2023 reserves.
 
@@ -961,10 +961,9 @@ only when its generation expression loses EXECUTE on a routine, and
 Either would leave an expression that no longer binds, so turborel loses
 such a column as the row above says. A statement that fails after it
 dropped such columns also leaves its transaction able only to roll back.
-The Information Schema of SQL:2023 is in
-ISO/IEC 9075-11, which this repository does not hold, so the columns of
-COLUMNS that describe identity and generation are an extension, named as
-that part names them, the generator's options as text. GENERATED, ALWAYS,
+The columns of COLUMNS that describe identity and generation are those
+ISO/IEC 9075-11:2006 draft §5.21 gives it, the generator's options as
+text. GENERATED, ALWAYS,
 EXPRESSION and OVERRIDING are non-reserved words, and SYSTEM, which
 SQL:2023 reserves and SQL-92 does not, stays an identifier too.
 
@@ -1008,8 +1007,8 @@ assertion, that reads the table is checked whole.
 
 The rows ALTER TABLE copies to a new generation, or checks against a
 constraint added, are no rows added either, so an assertion that reads its
-table is checked whole after it too. TRUNCATE, which SQL:2023 reserves and SQL-92 does not, stays an
-identifier, a key word only where TABLE follows it at the start of a
+table is checked whole after it too. TRUNCATE, which SQL:2023 reserves
+and SQL-92 does not, stays an identifier, a key word only where TABLE follows it at the start of a
 statement. RESTART is a non-reserved word.
 
 ### MERGE
@@ -1060,11 +1059,11 @@ statement [§7.6].
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| Where it stands | §7.5 SR3, §7.17 SR2, SR3d iv, GR1a, §7.19 SR1, §11.32 SR7 | As the one table reference of the FROM clause of a query specification that is the body of a cursor's query, directly run, prepared or declared, of a SELECT INTO, in a routine too, of a WITH list element, one each, or of an INSERT's query; or as a MERGE's source. WITH list elements' statements run in the order written, then the query's own (RULES.md D174, D175). In a subquery, a derived table, beside another table reference, in a set operation's operand or in a view, SQLCODE -103, its statement not run. |
+| Where it stands | §7.5 SR3, §7.17 SR2, SR3d iv, GR1a, §7.19 SR1, §11.32 SR7 | As the one table reference of the FROM clause of a query specification that is the body of a cursor's query, directly run, prepared or declared, of a SELECT INTO, in a routine too, of a WITH list element, one each, or of an INSERT's query. It may also be a MERGE's source. WITH list elements' statements run in the order written, then the query's own (RULES.md D174, D175). In a subquery, a derived table, beside another table reference, in a set operation's operand or in a view, SQLCODE -103, its statement not run. |
 | Its statement | SR11, SR11a | Not FOR PORTION OF, nor positioned. OLD of an INSERT, or of a MERGE that neither updates nor deletes, and NEW or FINAL of a DELETE, or of a MERGE that neither updates nor inserts, are SQLCODE -103. |
-| Its subject table | SR11b | A base table, or a view of CASCADED CHECK OPTION, its rows the base table's change made, in the view's columns; any other view is SQLCODE -103. Of a typed table, the rows of its subtables an UPDATE or DELETE reaches, by their superrows [§14.9 GR4, §14.14 GR6] (RULES.md D175). |
+| Its subject table | SR11b | A base table, or a view of CASCADED CHECK OPTION, its rows the base table's change made, in the view's columns. Any other view is SQLCODE -103. Of a typed table, the rows of its subtables an UPDATE or DELETE reaches, by their superrows [§14.9 GR4, §14.14 GR6] (RULES.md D175). |
 | Its rows | GR5b | The old or new delta table of the operation, each row as the statement writes it, after its BEFORE triggers, its defaults, identity and generated columns given, before its referential actions and AFTER triggers. A MERGE's OLD has the rows it updated and deleted, its NEW those it inserted and updated. A derived column list renames the columns [SR12b ii]. |
-| FINAL | GR5a, §15.18 GR15, §15.21 GR6i | A referential action of the statement that changes the subject table is SQLSTATE 27001; an AFTER trigger's statement that does is 0W001, told by the trigger's 09000 [§15.21 GR6m]. |
+| FINAL | GR5a, §15.18 GR15, §15.21 GR6i | A referential action of the statement that changes the subject table is SQLSTATE 27001. An AFTER trigger's statement that does is 0W001, told by the trigger's 09000 [§15.21 GR6m]. |
 | Failure | | A statement that fails gives no rows, and the query fails with it. The query's rows are read as its cursor opens, so its own error undoes the statement too. |
 
 ### Diagnostics
@@ -1135,7 +1134,7 @@ a unique constraint and of the UNIQUE predicate [§4.25.3.2, §8.11, §11.7].
 |---|---|---|
 | A unique constraint | §11.7 SR5, GR2d, GR3 | Written after UNIQUE in a table constraint. NULLS NOT DISTINCT refuses a second row of the same values, a null the same as a null, by any statement, at its end or at commit if deferred (SQLCODE -201). After PRIMARY KEY it is SQLCODE -103, and so in a column constraint [§11.4], whose grammar has none. Keys of both treatments on the same columns are two unique constraints on them [SR6c]. |
 | The UNIQUE predicate | §8.11 GR2 | NULLS NOT DISTINCT is false of two rows equal but for nulls in the same columns. NULLS DISTINCT counts no row with a null. |
-| Its description | §11.7 GR2d | INFORMATION_SCHEMA.TABLE_CONSTRAINTS gives NULLS_DISTINCT, as ISO/IEC 9075-11 names it: YES, NO, or null of a constraint not UNIQUE. |
+| Its description | §11.7 GR2d | INFORMATION_SCHEMA.TABLE_CONSTRAINTS gives NULLS_DISTINCT, as ISO/IEC 9075-11 names it. It is YES, NO, or null of a constraint not UNIQUE. |
 
 The index of a key of NULLS NOT DISTINCT holds the keys with a null,
 which no other index does, so a second null is found as a second value
@@ -1166,24 +1165,23 @@ operand that selects `*` of a NATURAL join or a join USING columns, is not
 supported (SQLCODE -900). A path holds at most 65,535 rows. Neither is an
 anchor operand of UNION CORRESPONDING without BY, nor a recursive query
 whose anchor UNION is within its `<query expression body>` rather than
-all of it, as `A UNION ALL B UNION ALL C` of two recursive operands. A query of a WITH is not
-updatable, so no view of one is. RECURSIVE is a key word only after WITH,
+all of it, as `A UNION ALL B UNION ALL C` of two recursive operands. A
+query of a WITH is not updatable, so no view of one is. RECURSIVE is a key word only after WITH,
 SEARCH and CYCLE only after a query of the list.
 
 A CHECK constraint whose subquery reads no table, such as one of a WITH of
-VALUES, is checked of each row written, as one that reads a table is;
-before, it was refused at its first check with SQLCODE -910.
+VALUES, is checked of each row written, as one that reads a table is.
 
 ### Partitioned joins
 
 Feature F403 (Partitioned join tables). An operand of an outer join
-PARTITION BY its columns is a `<partitioned join table>` [§7.10]: the
+PARTITION BY its columns is a `<partitioned join table>` [§7.10]. The
 other operand is joined with each of its partitions, and a row a
 partition does not match is given that partition's values [GR4].
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| Where it is written | §7.10 F, SR9a, SR9c, SR9d | An operand of a qualified or natural join that is LEFT, RIGHT or FULL: the second of LEFT, the first of RIGHT, either or both of FULL. Else SQLCODE -103, or -102 of a CROSS or UNION join or of no join. The operand is a table, a derived table, a collection derived table that reads nothing of the first operand, or a joined table in parentheses. |
+| Where it is written | §7.10 F, SR9a, SR9c, SR9d | An operand of a qualified or natural join that is LEFT, RIGHT or FULL. It is the second of LEFT, the first of RIGHT, and either or both of FULL. Else SQLCODE -103, or -102 of a CROSS or UNION join or of no join. The operand is a table, a derived table, a collection derived table that reads nothing of the first operand, or a joined table in parentheses. |
 | Its columns | SR9b, SR10d | Each names one column of the partitioned operand, else SQLCODE -103, an outer reference included. A corresponding join column of NATURAL or USING is none of them. |
 | Its partitions | GR4b, GR4c | Of values not distinct [§8.15], so the null value is a partition, and strings are partitioned by their collation. An array column partitions too, as arrays compare for equality. An empty operand has no partitions, so the join gives no row of the other [NOTE 239, NOTE 240]. |
 | Its rows | GR4d to GR4k, GR5 | The rows of the join, then each row unmatched in a partition, of the other operand's partitioned columns the partition's values and nulls in the rest. A matched row keeps its own values. |
