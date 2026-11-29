@@ -21133,238 +21133,253 @@ bound.
 
 #### D1167. Each operator carries only the columns read above it
 
-A scan reads the columns its statement uses, and each operator carried
-every column its input gave. A column a filter alone reads, or a join's
-key, was copied into each row of every join above it, though nothing
-read it again. A query that matches the names of its parts with LIKE
-copied each name once for every line item joined to the part, at
-every join, and each join's keys at every join above.
+A scan reads the columns its statement uses. If each operator carried
+every column its input gave, a column a filter alone reads, or a join's
+key, would be copied into each row of every join above it, though
+nothing read it again.
 
-A plan is now walked from the top, once it is planned, with the columns
+So a plan is walked from the top, once it is planned, with the columns
 of each operator's rows read above it (`physical/blind/pruned.rs`). The
-plan's own columns are all read. A scan reads those and the ones it is
-ordered by. A filter reads its condition's columns, a sort its keys', a
-grouping its groups' and its set functions', and a join its keys' and
-its conditions'. A projection's column moved is read only if one above
-reads it. Any other expression reads its columns whether or not it is
-read, so no error it raises is lost. An operator with a subquery reads
-every column of its input, as the subquery may read the row, and so
-does one of any other kind; the inputs below it are walked as plans of
-their own. A located scan, whose row's id follows its columns, reads
-them all.
+plan's own columns are all read. The walk takes these as read:
 
-An operand of a join, built or probing, or the input of a sort, that
-gives a column neither it nor one above reads is put under a projection
-of its columns giving that column null, or, if it is a projection of
-columns, gives the null itself. An operand whose columns holding a
-value are not known here, as an index's scan, is left as it is, and the
-join over it is the one put under the projection. The join or the sort
-carries a vector of nulls in its place, which costs nothing to copy.
+- a scan reads those and the ones it is ordered by;
+- a filter reads its condition's columns;
+- a sort reads its keys';
+- a grouping reads its groups' and its set functions';
+- a join reads its keys' and its conditions'.
+
+A projection's column moved is read only if one above reads it. Any
+other expression reads its columns whether or not it is read, so no
+error it raises is lost. An operator with a subquery reads every column
+of its input, as the subquery may read the row, and so does one of any
+other kind. The inputs below it are walked as plans of their own. A
+located scan, whose row's id follows its columns, reads them all.
+
+An operand of a join, built or probing, or the input of a sort, may give
+a column neither it nor one above reads. It is then put under a
+projection of its columns giving that column null, or, if it is a
+projection of columns, it gives the null itself. An operand whose
+columns holding a value are not known here, as an index's scan, is left
+as it is, and the join over it is the one put under the projection. The
+join or the sort carries a vector of nulls in its place, which costs
+nothing to copy.
 
 Such a vector is charged to a work area only once its values are made
-(`storage/batch/held.rs`). It was charged a value a row, so an operand
-mostly of nulls outgrew its work area and was joined row by row. A filter's
-column or a join's key drops out after its operator. Every column keeps its
-place, so nothing above is renumbered and the plan's columns and their
-order are as they were. EXPLAIN shows each such projection, the columns
-kept by name and the others as NULL. A projection of columns and the
-null value moves its vectors and makes a vector of nulls
-(`exec/batch/picks.rs`), so it costs a pipeline no more than a move.
-The plan is pruned in place, so the walk of a deep plan holds little
-on the stack. The texts gathered of a vector are found once and copied
-into a buffer made at their length (`storage/batch/gathered.rs`), not
-one grown as they are copied.
+(`storage/batch/held.rs`). Charged a value a row, an operand mostly of
+nulls would outgrow its work area. A filter's column or a join's key
+drops out after its operator. Every column keeps its place, so nothing
+above is renumbered and the plan's columns and their order are the
+same. EXPLAIN shows each such projection, the columns kept by name and
+the others as NULL. A projection of columns and the null value moves
+its vectors and makes a vector of nulls (`exec/batch/picks.rs`), so it
+costs a pipeline no more than a move. The plan is pruned in place, so
+the walk of a deep plan holds little on the stack. The texts gathered
+of a vector are found once and copied into a buffer made at their
+length (`storage/batch/gathered.rs`), not one grown as they are copied.
 
 #### D1170. A morsel of set functions of no grouping feeds one set of states by vectors, no row hashed
 
-Set functions of no grouping run in parallel were grouped as any
-grouping by batch is (D293, D356). Each morsel's table hashed every row
-on a key of no columns, found the one group by it, compared the key and
-took the row for the group, and then fed the group's states. So each
-row cost a hash, a probe, a compare and three pushes, and a sum of a
-column on eight threads took longer than it did on one.
+Set functions of no grouping run in parallel (D293, D356), grouped as
+any grouping by batch is, would hash every row of each morsel's table
+on a key of no columns, find the one group by it, compare the key and
+take the row for the group. So each row would cost a hash, a probe, a
+compare and three pushes.
 
-A morsel of no grouping columns now feeds one set of accumulators each
+So a morsel of no grouping columns feeds one set of accumulators each
 batch's vectors, as a set function of no grouping run alone is fed
 (`exec/batch.rs`, `exec/batch/groups/morsel.rs`). The vector kernels
 that sum a column, the null lane that counts it and the extremes taken
 a vector at a time all apply. Once the morsel's batches are fed, each
 state is written into the morsel's one group, which is made of its
-first row, numbered as before. The morsels' groups are then merged in
-morsel order as before, so a function keeping its first value keeps the
-first row's, and a grant refused gives way as before.
+first row and numbered as a grouping numbers it. The morsels' groups
+are then merged in morsel order. So a function keeping its first value
+keeps the first row's, and a grant refused gives way as any grouping's
+does.
 
 A morsel of no rows makes no group, and the set functions of no rows
-are one row as before. A set function whose accumulator writes no
-state, as a sum or an average of approximate or DECFLOAT numbers, is
-not run in parallel at all (D53, `physical/parallel.rs`). Its total
-depends on the order its values are added in, so partial totals merged
-would differ from the plan run alone. It keeps its serial plan, fed in
-the input's order, and a morsel that met one anyway would be grouped as
-before. DISTINCT and filtered set functions are not read by batch, so
-they never come here.
+are one row. A set function whose accumulator writes no state, as a sum
+or an average of approximate or DECFLOAT numbers, is not run in
+parallel at all (D53, `physical/parallel.rs`). Its total depends on the
+order its values are added in, so partial totals merged would differ
+from the plan run alone. It keeps its serial plan, fed in the input's
+order, and a morsel that met one anyway would be grouped by its key.
+DISTINCT and filtered set functions are not read by batch, so they
+never come here.
 
 #### D1171. A chunk of runs gives its values and its runs' ends of one reading, unpacked a block at a time
 
 A column whose chunks keep their values as runs (D31), as a table's
-sorted key does, was read for a batch twice over. Its values were
-written out run by run, each run's value and end read alone, and then
-each run's end was found again for the batch's runs (D1084). A value or
-an end read alone takes its bytes into a window of its own, so each run
-cost four such reads and the copies they make, and the vector of ends
-grew an entry at a time.
+sorted key does, is read for a batch's values and for its runs' ends
+(D1084). Read twice over, a value or an end read alone takes its bytes
+into a window of its own. So each run would cost four such reads and
+the copies they make.
 
-A chunk of runs now gives both of one reading (`engine/columns/runs.rs`,
+So a chunk of runs gives both of one reading (`engine/columns/runs.rs`,
 `engine/columns/scan.rs`). The runs from the one of the range's first
 position to the one of its last are found by two searches. Their values
 and ends are unpacked a block at a time, as a frame of reference is
 (D352). Each run's value then fills its rows among the range, and its
 end is pushed beside them, the vectors made room for once. A chunk of
-one value gives one run, as before. A chunk of another encoding gives
-its values as before, and the batch then holds no runs. The values,
-their nulls and the runs' ends are those read apart before.
+one value gives one run. A chunk of another encoding gives its values
+alone, and the batch then holds no runs. The values, their nulls and
+the runs' ends are those read apart.
+
 #### D1172. COUNT of a column known not null, or of a literal not null, counts rows and reads no value
 
-COUNT of a column read every value of the column, decoded a chunk at a
-time, though of a column declared NOT NULL its count is the count of the
-rows. So a COUNT, not DISTINCT, of a column known to hold no null, or of
-a literal that is not the null value, is rewritten to COUNT(*) (rule
-`count_rows_of_values`, `optimizer/counted_rows.rs`), its filter clause,
-type and label kept. A column is known so as `unnesting::never_null`
-traces it, declared NOT NULL through the operators that pass it on as it
-is and add no row of nulls, never through an outer join. Taking out the
-nulls of such a value takes out none and raises no warning
-[X3.135-1986 §5.8 GR1], so the count and the warnings are as they were
-[GR4]. The rows are then counted with no value read. A bare count of a
-table is answered by what its storage counts (D351, D1180), and of
-batches each batch adds its rows. The column, read by nothing else,
-drops out of the scan (D1167). A column that may hold a null is left, as
-its nulls are not counted and their taking out warns.
+COUNT of a column known to hold no null is the count of the rows, and
+reading its values would decode them a chunk at a time for nothing. So a
+COUNT, not DISTINCT, of such a column, or of a literal that is not the
+null value, is rewritten to COUNT(*) (rule `count_rows_of_values`,
+`optimizer/counted_rows.rs`). Its filter clause, type and label are
+kept.
+
+A column is known so as `unnesting::never_null` traces it. It is
+declared NOT NULL through the operators that pass it on as it is and
+add no row of nulls, never through an outer join. Taking out the nulls
+of such a value takes out none and raises no warning [X3.135-1986 §5.8
+GR1], so the count and the warnings are the same [GR4]. The rows are
+then counted with no value read. A bare count of a table is answered by
+what its storage counts (D351, D1180), and of batches each batch adds
+its rows. The column, read by nothing else, drops out of the scan
+(D1167). A column that may hold a null is not rewritten, as its nulls
+are not counted and their taking out warns.
 
 #### D1173. A group's header is read for the columns its reader asks for, the others passed over undecoded
 
 A group's header holds each column's chunks, each chunk with its count
 of nulls, its least and greatest values, and the same of each of its
-parts of 1,024 rows. A header was read whole: every column's bounds
-decoded as values, its texts made strings, whatever the query read. A
-table of a hundred columns and wide strings takes about 1.6 MB a group
-so decoded, and of a table of a hundred million rows its headers take
-more than the cache holds by default (D1090). Each scan then read and
-decoded every header again, and a header read for one query was given up
-before the next.
+parts of 1,024 rows (`PART_ROWS`). Read whole, every column's bounds
+would be decoded as values and its texts made strings, whatever the
+query read. A table of a hundred columns and wide strings would take
+megabytes a group so decoded, and a large table's headers more than the
+cache holds by default (D1090). Each scan would then read and decode
+every header again.
 
-A header is now read for the columns its reader asks for (`group::read`,
+So a header is read for the columns its reader asks for (`group::read`,
 `group/wanted.rs`). A scan asks for the columns it reads and those its
 condition reads, a fetch by row id for the columns it fetches, and a
 count for none. Every other column's chunks are passed over by their
 lengths, none of their bounds decoded, and the group holds none of
 them. A header held that lacks a column asked for is read again for it
 and the columns it held, and held in its place, so the cache counts
-what each holds as it is. A group asked for a column its header was not
-read for fails with SQLCODE -910, never taking it for a column with no
-chunks, which is one added after the group was written and reads as
-nulls. The pages of a group, its summary and its rewriting read every
-column, and ask for all. The format is unchanged, so no table is loaded
-again.
+what each holds as it is.
+
+A group asked for a column its header was not read for fails with
+SQLCODE -910. It never takes it for a column with no chunks, which is
+one added after the group was written and reads as nulls. The pages of
+a group, its summary and its rewriting read every column, and ask for
+all. The format does not change.
 
 #### D1175. A column's texts are judged UTF-8 by the database's kernels, on AVX2 32 bytes a step
 
 A batch holds a column's strings as text (D361), and text read of the
-store is judged UTF-8 before it is given as a `str`: the varying fields
-read, once for their range (D1131), and the texts an FSST chunk decodes,
-once for the run of them. The core forbids `unsafe` (R-SAFE-1), so it
-cannot take octets for text without judging them, though only text was
-written. The standard library judges a byte at a time past the first
-octet above 127, so text of other scripts than Latin, as of the titles
-and phrases of a web log, took the judging longer than the reading.
+store is judged UTF-8 before it is given as a `str`. That is the
+varying fields read, once for their range (D1131), and the texts an
+FSST chunk decodes, once for the run of them. The core forbids `unsafe`
+(R-SAFE-1), so it cannot take octets for text without judging them,
+though only text was written. The standard library judges a byte at a
+time past the first octet above 127. So text of other scripts than
+Latin would take longer to judge than to read.
 
-The judging is now a kernel (`Kernels::utf8`, D354), its portable body
+So the judging is a kernel (`Kernels::utf8`, D354), its portable body
 `str::from_utf8`. `turborel-simd` judges 32 bytes a step on AVX2 and on
 AVX-512's level, as Keiser and Lemire, "Validating UTF-8 In Less Than
-One Instruction Per Byte" (2021), §5, judge them. Each byte's high
-nibble and the byte before's high and low nibbles each look up the
-errors their pair may make, the errors all three allow are the pair's,
-and the bytes two and three back say where a continuation must be. A
-step of no octet above 127 looks nothing up. A step whose last bytes
-begin a character the next must end, and the text's end must end every
-character (`simd/src/x86/utf8.rs`).
+One Instruction Per Byte" (2021), §5, judge them
+(`simd/src/x86/utf8.rs`). The method runs as follows:
+
+- each byte's high nibble and the byte before's high and low nibbles
+  each look up the errors their pair may make, and the errors all three
+  allow are the pair's;
+- the bytes two and three back say where a continuation must be;
+- a step of no octet above 127 looks nothing up;
+- a step's last bytes may begin a character the next step must end, and
+  the text's end must end every character.
 
 The text so judged is given as a `str` only where `str::from_utf8`
 gives one. The contract tests (`turborel-test-support`, `kernels.rs`)
-hold every set to it, of every pair of octets and every lead of three
-and four with every second octet at each place on and across a lane's
-and a step's edges, of text cut within its characters, and of octets of
-no structure. A column's texts read by the varying fields, an FSST
+hold every set to it. They cover every pair of octets, every lead of
+three and four with every second octet at each place on and across a
+lane's and a step's edges, text cut within its characters, and octets
+of no structure. A column's texts read by the varying fields, an FSST
 chunk, a constant or a dictionary are judged by the set the table
 opened with (D570). A dictionary's entries, made text as its chunk is
-opened, are judged once from the first entry's start to the last's end,
-each entry then a slice of them, as the varying fields are (D1131).
+opened, are judged once from the first entry's start to the last's
+end, each entry then a slice of them, as the varying fields are
+(D1131).
 
 #### D1180. A bare COUNT(*) of a table that holds groups adds its groups' rows from its directory and reads only the tree
 
-A table that froze rows or held groups was counted by its scan. A count
-of all its rows then read every group's header and every chunk's run
-of row positions, on every core, as a scan of no column does. D351's
-zone counts do not apply to it. A freeze takes out the tree's entries
-of rows it froze without a change of their zones, so a zone's rows are
-not the table's.
+A count of all the rows of a table that froze rows or held groups,
+counted by its scan, would read every group's header and every chunk's
+run of row positions, as a scan of no column does. D351's zone counts
+do not apply to it. A freeze takes out the tree's entries of rows it
+froze without a change of their zones, so a zone's rows are not the
+table's.
 
-Such a table now answers `TableStorage::count` from its directory
-(`rows/frozen/counts.rs`). The directory is taken first, of the groups
-the reader sees (D533's stamps), as a scan by batch takes it before it
-reads the tree. Each group adds the rows its summary holds. The tree is
-read over the group's shadow bits alone (D1100), the same ids the scan
-reads there. Each entry the reader sees adds a row, and each of the
-group's own rows such an entry stands for takes one away, found by the
-group's row ids, which are read only then. Then the tree's entries
-outside every group's range are read, each the reader sees adding one.
-So a count is the scan's at every isolation level, of frozen rows
-updated and deleted, of rows frozen while it counts and of rows not yet
-frozen, and a group no entry shadows costs an addition. Under
+So such a table answers `TableStorage::count` from its directory
+(`rows/frozen/counts.rs`).
+
+1. The directory is taken first, of the groups the reader sees (D533's
+   stamps), as a scan by batch takes it before it reads the tree.
+2. Each group adds the rows its summary holds.
+3. The tree is read over the group's shadow bits alone (D1100), the
+   same ids the scan reads there. Each entry the reader sees adds a
+   row. Each of the group's own rows such an entry stands for takes one
+   away, found by the group's row ids, which are read only then.
+4. The tree's entries outside every group's range are read, each the
+   reader sees adding one.
+
+So a count is the scan's at every isolation level. That holds of frozen
+rows updated and deleted, of rows frozen while it counts and of rows
+not yet frozen. A group no entry shadows costs an addition. Under
 SERIALIZABLE the read is noted as the whole table's, as D351's is.
 
 The plan, EXPLAIN's line and the planner's choice not to split the
-count are D351's, now of the column store too. Rejected: summing the
-summaries' rows alone, which counts rows deleted or changed since the
-freeze; a count kept per group of its rows still live, which every
-delete of a frozen row would have to write and which is no snapshot's.
+count are D351's, of the column store too. Two other ways are rejected.
+Summing the summaries' rows alone counts rows deleted or changed since
+the freeze. A count kept per group of its rows still live would have to
+be written by every delete of a frozen row, and is no snapshot's.
 
 #### D1181. MIN and MAX of a table that holds groups take each group no entry shadows from its summary
 
-`SELECT MIN(EventDate), MAX(EventDate) FROM hits` read every value of
-the column, on every core. Yet a group's summary, held in memory, keeps
-each column's nulls and its least and greatest values that are not null
-(D31), exact as the group was written.
+A group's summary, held in memory, keeps each column's nulls and its
+least and greatest values that are not null (D31), exact as the group
+was written. So `SELECT MIN(D), MAX(D) FROM T` need not read every
+value of the column.
 
-`TableStorage::summarized` gives the rows a scan of some columns with no
-condition gives, in pieces (`rows/frozen/summarized.rs`). The directory
-is taken first, as D1180's is. A group whose shadow bits are all clear
-has no entry of the tree over its rows, so the reader sees each of them
-as frozen, and it is given whole: its rows, and of each column asked
-for its nulls and bounds, none of its values read. The other groups and
-the tree's rows past them are given by batch, by the scan itself
-(`Batched` over those groups alone, its tree's rows those outside every
-group), so each row the scan gives is given once. Under SERIALIZABLE the
-read is noted as the scan's of those columns is. The row store gives
-none, its zones' bounds being kept as rows change, not exact.
+`TableStorage::summarized` gives the rows a scan of some columns with
+no condition gives, in pieces (`rows/frozen/summarized.rs`). The
+directory is taken first, as D1180's is. A group whose shadow bits are
+all clear has no entry of the tree over its rows, so the reader sees
+each of them as frozen. It is given whole, its rows, and of each column
+asked for its nulls and bounds, none of its values read. The other
+groups and the tree's rows past them are given by batch, by the scan
+itself (`Batched` over those groups alone, its tree's rows those
+outside every group). So each row the scan gives is given once. Under
+SERIALIZABLE the read is noted as the scan's of those columns is. The
+row store gives none, as its zones' bounds are kept as rows change and
+are not exact.
 
-The executor feeds an aggregation of one group, over a bare scan, whose
-set functions are each COUNT(*), MIN or MAX, at least one of a column,
-the pieces in place of the scan's batches (`exec/batch/count.rs`). A
-piece given whole adds its rows to each COUNT(*), its least to each MIN
-and its greatest to each MAX, and its nulls raise the warning of a null
-taken out [X3.135-1986 §5.8 GR1]. A batch is fed as the scan's is. MIN
-and MAX are fed so only of a column of exact numbers or a datetime.
+The executor feeds the pieces in place of the scan's batches
+(`exec/batch/count.rs`) to an aggregation of one group, over a bare
+scan, whose set functions are each COUNT(*), MIN or MAX, at least one
+of a column. A piece given whole adds its rows to each COUNT(*), its
+least to each MIN and its greatest to each MAX. Its nulls raise the
+warning of a null taken out [X3.135-1986 §5.8 GR1]. A batch is fed as
+the scan's is.
 
-A summary's bounds are compared as values are, and a text's MIN and MAX
-are taken by its collation (§9.15), while an approximate number's
-bounds would also need NaN and signed zero ordered as the set functions
-order them. A bare COUNT(*) stays D1180's. EXPLAIN adds the line `--
-summarized by storage: <table>`, and the planner keeps the aggregation
-whole, as D351 keeps a count. Rejected: COUNT of a column from a
-group's rows less its nulls, whose accumulator takes values, not
-counts; keeping bounds of a group exact as its rows are deleted, which
-every delete of a frozen row would have to write.
+MIN and MAX are fed so only of a column of exact numbers or a datetime.
+A summary's bounds are compared as values are. A text's MIN and MAX are
+taken by its collation [ISO/IEC 9075-2:2023 §9.15], and an approximate
+number's bounds would also need NaN and signed zero ordered as the set
+functions order them. A bare COUNT(*) stays D1180's. EXPLAIN adds the
+line `-- summarized by storage: <table>`, and the planner keeps the
+aggregation whole, as D351 keeps a count.
+
+Two other ways are rejected. COUNT of a column from a group's rows less
+its nulls would need an accumulator that takes counts, not values.
+Keeping a group's bounds exact as its rows are deleted would have to be
+written by every delete of a frozen row.
 
 #### D1183. A collation of NO PAD that orders strings as their octets do is compared in place, no sort key made
 
