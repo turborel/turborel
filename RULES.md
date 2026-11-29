@@ -25768,18 +25768,17 @@ a row at a time.
 
 #### D1321. An older row version lost is told with what the store knew
 
-The undo store's error for an older row version it does not hold
-(SQLCODE -916) gave the position alone. When it is seen once in a
-suite of thousands, as a reader that went back past every committed
-version of its row, that position cannot say whether the reader's
-snapshot was old, whether a maker's status read it as open, or whether
-collection released the position early.
+The undo store's error for an older row version it does not hold is
+SQLCODE -916. It may be met once in many runs, as by a reader that went
+back past every committed version of its row. The position alone cannot
+say whether the reader's snapshot was old, whether a maker's status read
+it as open, or whether collection released the position early.
 
 So the read that fails adds what the store knew to the message
 (`rows/mvcc/gone.rs`). It names who went back, which is a reader with
-its transaction and snapshot, the validation or the undo of a
-transaction's change, collection, or the fill of an index with the
-horizon and the commit it reads through. It lists the versions walked
+its transaction and snapshot or one reading the latest committed, the
+validation or the undo of a transaction's change, collection, or the
+fill of an index with the horizon and the commit it reads through. It lists the versions walked
 from where the walk began, at most eight, each with its position and its
 maker as written and as its transaction's status reads it, up to the
 position not found. It gives the oldest position still pinned, the
