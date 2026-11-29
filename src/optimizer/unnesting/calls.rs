@@ -1,10 +1,10 @@
 //! \[DESIGN\] The functions unnesting writes into the plans it makes. A
 //! statement can name none of them, as none is registered.
 //!
-//! * `Single` checks, where a scalar subquery was evaluated, that its
-//!   binding had one row at most [ISO/IEC 9075:1992 §7.11 GR1; X3.135-1986
-//!   §5.11 GR1], so the error is raised for the rows that would have raised
-//!   it and no others (RULES.md D313).
+//! * `Single` checks, where a scalar subquery stood, that its binding has
+//!   one row at most [ISO/IEC 9075:1992 §7.11 GR1; X3.135-1986 §5.11 GR1],
+//!   so the error is raised for the rows the subquery raises it of and no
+//!   others (RULES.md D313).
 //! * `FirstValue` keeps the one value a binding's rows have of a column,
 //!   null too, given as a row of it so no null is eliminated.
 //! * `Trailing` counts the trailing spaces of a character string, so two

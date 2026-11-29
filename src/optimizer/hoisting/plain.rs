@@ -1,8 +1,8 @@
 //! \[DESIGN\] Which operands a guard may read again (RULES.md D373). The
 //! guard of a hoisted part evaluates each other operand of the product
 //! once more, in EXISTS. That is harmless only of an operand whose
-//! evaluation has no effect and gives the same rows each time: a read of
-//! tables and values through filters, projections, joins, groupings,
+//! evaluation has no effect and gives the same rows each time. That is a
+//! read of tables and values through filters, projections, joins, groupings,
 //! windows, sorts and set operations, of expressions that invoke no
 //! routine, draw no sequence value, call no function that is not
 //! deterministic and hold no subquery. A table function, polymorphic or

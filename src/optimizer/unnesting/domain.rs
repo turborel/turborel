@@ -21,7 +21,7 @@
 //!
 //! Each binding is a value of an outer expression and the count of its
 //! trailing spaces, so two strings that compare equal but differ are two
-//! bindings (`calls::Trailing`), as they are two values; and bindings are
+//! bindings (`calls::Trailing`), as they are two values. Bindings are
 //! matched as IS NOT DISTINCT FROM matches them [ISO/IEC 9075-2:2023
 //! §8.15], so a null binding is one. Every part of the subquery is then
 //! evaluated for the bindings the outer rows have and no others, as often
@@ -61,7 +61,7 @@ pub(super) struct Domain {
 }
 
 /// `sub`, applied to the rows of `rows`, unnested by its domain, if it
-/// can be, as the rows of its outer join, D's columns first; the keys,
+/// can be, as the rows of its outer join, D's columns first. The keys,
 /// matched as not distinct, are the outer rows' bindings.
 pub(super) fn pushed(sub: &Subquery, rows: &LogicalPlan) -> Option<Bound> {
     // D reads the outer rows again, so they must be the same rows.
@@ -78,9 +78,9 @@ pub(super) fn pushed(sub: &Subquery, rows: &LogicalPlan) -> Option<Bound> {
     Some(Bound { plan, keys, not_distinct: true, defaults: None, unique: super::one_row(&sub.plan) })
 }
 
-/// The rows D is made of, and `keys` over them: of a product whose one
-/// side the keys read, that side's rows, each once for any row of the
-/// other, so D has the bindings of the product's rows without making it.
+/// The rows D is made of, and `keys` over them. Of a product whose one
+/// side the keys read, they are that side's rows, each once if the other
+/// has any row, so D has the bindings of the product's rows without making it.
 fn narrowed(rows: &LogicalPlan, keys: Vec<Expr>) -> (LogicalPlan, Vec<Expr>) {
     let LogicalPlan::Product { left, right } = rows else { return (rows.clone(), keys) };
     let mut read = Vec::new();
@@ -207,8 +207,8 @@ impl Domain {
     }
 
     /// A grouping of no grouping columns, of each binding's rows, over
-    /// D's outer join with them, so a binding with none has its group;
-    /// each set function takes only the rows the join found, by a marker
+    /// D's outer join with them, so a binding with none has its group.
+    /// Each set function takes only the rows the join found, by a marker
     /// that is null on the row of nulls [ISO/IEC 9075-2:2023 §10.9 GR4].
     fn whole(&self, aggs: &[AggCall], input: &LogicalPlan) -> Option<LogicalPlan> {
         let by = self.width;

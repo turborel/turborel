@@ -8,7 +8,7 @@ use super::{Optimizer, Rule, RuleContext};
 use crate::db::Database;
 use crate::logical::{Cond, LogicalPlan, Truth};
 
-/// The driver replaced: a pass whose node stops at its first rewrite.
+/// The driver replaced, a pass whose node stops at its first rewrite.
 fn restarting(on: &[&dyn Rule], plan: LogicalPlan, ctx: &RuleContext<'_>, trace: &mut Vec<&'static str>) -> (LogicalPlan, bool) {
     let mut changed = false;
     let plan = plan.map_inputs(|input| {
@@ -39,7 +39,7 @@ fn restarted(optimizer: &Optimizer, mut plan: LogicalPlan, ctx: &RuleContext<'_>
     (plan, super::DEFAULT_MAX_PASSES)
 }
 
-/// `plan`, a plan's debug text, its subqueries' numbers taken out: each
+/// `plan`, a plan's debug text, its subqueries' numbers taken out, as each
 /// rewrite that makes a guard numbers its subquery anew.
 fn unnumbered(plan: &str) -> String {
     let mut out = String::new();
@@ -51,7 +51,7 @@ fn unnumbered(plan: &str) -> String {
     out
 }
 
-/// Queries that fire every built-in rule: inlining, unnesting, folding,
+/// Queries that fire every built-in rule, as inlining, unnesting, folding,
 /// simplifying, merging filters, pushing them through projections,
 /// DISTINCT, products and outer joins, factoring ORs, transitivity,
 /// guards, HAVING into WHERE and redundant DISTINCT.
@@ -70,7 +70,7 @@ const QUERIES: &[&str] = &[
     "SELECT * FROM T FULL JOIN U ON T.K = U.K AND T.G = 1",
 ];
 
-/// Verifies: [DESIGN] RULES.md D371: the driver that rewrites a node again
+/// Verifies: [DESIGN] RULES.md D371. The driver that rewrites a node again
 /// after it fired reaches the plan the restarted passes reached, on
 /// queries firing every built-in rule, in no more passes.
 #[test]
@@ -94,7 +94,7 @@ fn the_local_fixpoint_reaches_the_same_plan() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D371: the driver trying the rules again at
+/// Verifies: [DESIGN] RULES.md D371. The driver trying the rules again at
 /// a node it rewrote reaches the fixpoint in fewer passes, over the
 /// queries, than the driver restarting a pass after each rewrite.
 #[test]
@@ -127,8 +127,8 @@ fn rewriting_a_node_again_takes_fewer_passes() {
     assert!(local < restarting_passes, "{local} against {restarting_passes}");
 }
 
-/// A rule turning `TRUE` into `NOT FALSE`, and one turning it back: two
-/// rules that undo each other, as a faulty extension's may.
+/// A rule turning `TRUE` into `NOT FALSE`, and one turning it back. They
+/// are two rules that undo each other, as a faulty extension's may.
 struct Flip(bool);
 
 impl Rule for Flip {
@@ -160,11 +160,11 @@ fn plan_of(depth: usize) -> LogicalPlan {
     plan
 }
 
-/// Verifies: [DESIGN] RULES.md D371, regression test (R-TEST-7): rules that
+/// Verifies: [DESIGN] RULES.md D371, regression test (R-TEST-7). Rules that
 /// undo each other at every node of a deep plan stop once the budget of
 /// rewrites is spent, here as many as the plan has nodes, and the whole
-/// optimization at the passes' limit times that; the driver rewriting the
-/// inputs a rewrite made again with no bound ran for hours on such plans.
+/// optimization at the passes' limit times that. A driver that rewrote the
+/// inputs a rewrite made again, with no bound, did not end on such plans.
 #[test]
 fn rules_undoing_each_other_end_within_the_budget() {
     let db = Database::new();
@@ -185,7 +185,7 @@ fn rules_undoing_each_other_end_within_the_budget() {
     assert_eq!(all.len(), 41 * super::DEFAULT_MAX_PASSES);
 }
 
-/// Verifies: [DESIGN] RULES.md D1201: a late rule is applied once the
+/// Verifies: [DESIGN] RULES.md D1201. A late rule is applied once the
 /// others have reached their fixpoint, and they are not applied again.
 /// Of two rules that undo each other, the late one rewrites each node
 /// once and the other, which found nothing to rewrite before it, never.

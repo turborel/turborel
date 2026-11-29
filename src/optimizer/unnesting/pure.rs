@@ -129,7 +129,7 @@ pub(super) fn plan_raises(plan: &LogicalPlan, ctx: &RuleContext<'_>) -> bool {
 }
 
 /// `plan_raises`, of a plan `depth` subqueries deep, which no rule has
-/// walked yet: its expressions of constants alone are computed first, as
+/// walked yet. Its expressions of constants alone are computed first, as
 /// `constant_folding` computes them once the plan is unnested, so one
 /// that computes, as a date and an interval added, is seen to raise
 /// nothing. Past `MAX_NESTING_DEPTH` the plan is taken as raising
@@ -197,8 +197,8 @@ pub(super) fn cond_raises_over(c: &Cond, input: &LogicalPlan, ctx: &RuleContext<
     cond_raises(&folded, &Judge { types: &|column| plan_column_type(input, column, catalog), subquery: &subquery })
 }
 
-/// Whether evaluating `c` can raise an error: as `Cond::can_raise` judges
-/// it, and as its columns' types and its subqueries' plans do not disprove.
+/// Whether evaluating `c` can raise an error, as `Cond::can_raise` judges
+/// it and as its columns' types and its subqueries' plans do not disprove.
 fn cond_raises(c: &Cond, judge: &Judge<'_>) -> bool {
     c.can_raise() && cond_can_raise_judged(c, judge)
 }

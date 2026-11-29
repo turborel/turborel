@@ -1,24 +1,25 @@
 //! \[DESIGN\] Subqueries of existence and quantified comparisons made mark
 //! joins (RULES.md D641), after Neumann, Leis and Kemper, "The Complete
-//! Story of Joins (in HyPer)" (BTW 2017), §3.3. EXISTS of a correlated
+//! Story of Joins" (BTW 2017), §3.3. EXISTS of a correlated
 //! subquery, or a quantified comparison with one, that is not a conjunct
 //! of WHERE or HAVING, so no semi join keeps the rows it decides (`semi.rs`),
 //! stands under OR or NOT, in a CASE or in a select list. There its value
 //! is true, false or unknown for each row [X3.135-1986 §5.16 GR2, §5.17
 //! GR2], which is the mark of the row in the mark join of the node's rows
 //! with the subquery's on the condition that correlates them
-//! (`logical/mark.rs`); the place reads the mark.
+//! (`logical/mark.rs`). The place reads the mark.
 //!
 //! `x op SOME s` marks by `x op y`, `x op ALL s` is NOT of the mark by
 //! `NOT (x op y)`, written as the comparison of the negated operator, so
 //! that `x <> ALL s`, NOT IN, marks by `x = y` and is hashed.
 //!
-//! The rows matched are the subquery's, as `semi.rs` makes them: directly,
-//! if under its projections, a DISTINCT and its filters it reads no outer
-//! reference, else of each binding the subquery has rows for, joined on
-//! the binding's keys. The join reads its right rows only until one makes
-//! the mark true, and judges its conditions on the pairs its keys keep, so
-//! it is made only of a subquery and comparison that cannot raise (D15).
+//! The rows matched are the subquery's, as `semi.rs` makes them. They are
+//! taken directly if under its projections, a DISTINCT and its filters it
+//! reads no outer reference, else of each binding the subquery has rows
+//! for, joined on the binding's keys. The join reads its right rows only
+//! until one makes the mark true, and judges its conditions on the pairs
+//! its keys keep, so it is made only of a subquery and comparison that
+//! cannot raise (RULES.md D15).
 
 use super::found::{self, Found, Node, Reference};
 use super::joined::Replacing;
@@ -114,7 +115,7 @@ fn marked(node: &Node<'_>, found: &Found, ctx: &RuleContext<'_>) -> Option<Logic
 }
 
 /// [ISO/IEC 9075:1992 §8.2 GR7] The operator whose comparison is NOT of
-/// `op`'s, of a row as of a value: `<>` is NOT of `=` of rows too.
+/// `op`'s, of a row as of a value, as `<>` is NOT of `=` of rows too.
 fn negated(op: CompOp) -> CompOp {
     match op {
         CompOp::Eq => CompOp::Ne,
@@ -167,8 +168,9 @@ impl<'a> Widened<'a> {
 }
 
 /// The condition of the mark join of `left` with the rows of `sub`, the
-/// plan of those, and the subquery's columns over the pair's: directly
-/// (`semi::direct`), else of the rows of each binding, on its keys.
+/// plan of those, and the subquery's columns over the pair's. They are
+/// taken directly (`semi::direct`), else of the rows of each binding, on
+/// its keys.
 fn matched(sub: &Subquery, left: &mut Widened<'_>, ctx: &RuleContext<'_>) -> Option<(Cond, LogicalPlan, Vec<Expr>)> {
     let n = sub.plan.width();
     if let Some((cond, body, map)) = semi::direct(sub, left.width()) {
@@ -186,8 +188,9 @@ fn matched(sub: &Subquery, left: &mut Widened<'_>, ctx: &RuleContext<'_>) -> Opt
 }
 
 /// Of `bound`, the rows of each binding, its keys first, then the
-/// subquery's `n` columns: the condition on its keys of the mark join of
-/// `left` with them, the plan, and the subquery's columns over the pair's.
+/// subquery's `n` columns. It gives the condition on its keys of the mark
+/// join of `left` with them, the plan, and the subquery's columns over the
+/// pair's.
 fn keyed(bound: Bound, left: &mut Widened<'_>, n: usize) -> Option<(Cond, LogicalPlan, Vec<Expr>)> {
     let at: Vec<usize> = bound.keys.iter().map(|e| left.column(e)).collect();
     let w = left.width();

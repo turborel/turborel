@@ -3,17 +3,19 @@
 //! (RULES.md D373, D15). A conjunct of a filter over a chain of products
 //! that can raise and reads two operands stays whole over the chain, and
 //! the chain is then joined in the order written. Rarely does all of it
-//! raise: in `S.SALARY > SINGLE(M.CNT, M.AVG)` only the call does, and it
-//! reads one operand. The filter's condition is evaluated on every row of
-//! the product [X3.135-1986 §5.20 GR2b, §5.21 GR2], and each row of an
-//! operand is in some row of it exactly when every other operand has a
-//! row; a part that reads that operand alone, and gives the same value of
-//! the same row each time (`hoisting/found.rs`), has the same value in each
-//! of them. So it is computed once for each row of its operand, as a
-//! column after the operand's, over the guard that
+//! raise. In `S.SALARY > SINGLE(M.CNT, M.AVG)` only the call does, and it
+//! reads one operand.
+//!
+//! The filter's condition is evaluated on every row of the product
+//! [X3.135-1986 §5.20 GR2b, §5.21 GR2]. Each row of an operand is in some
+//! row of it exactly when every other operand has a row. A part that reads
+//! that operand alone, and gives the same value of the same row each time
+//! (`hoisting/found.rs`), has the same value in each of them. So it is
+//! computed once for each row of its operand, as a column after the
+//! operand's. It is computed over the guard that
 //! `push_raising_filter_into_product` uses, a row of no columns if every
-//! other operand has a row: it raises exactly when the product would. A
-//! sort key, which cannot raise, needs no guard. A part that cannot raise
+//! other operand has a row, so it raises exactly when the product would.
+//! A sort key, which cannot raise, needs no guard. A part that cannot raise
 //! by the declared types (`logical/raises.rs`) is not taken, as the
 //! enumeration already judges its conjunct movable. The conjunct reads the
 //! column in its place, no longer raises, and moves as any. A projection
@@ -21,13 +23,12 @@
 //!
 //! An ON condition is applied to every row of the product of its operands
 //! [ISO/IEC 9075:1992 §7.5 GR1c]. A part of the operand that supplies
-//! nulls is computed over a guard of the other, as of a product: the
+//! nulls is computed over a guard of the other, as of a product. The
 //! join's rows are then all made of a row of each or of the preserved
 //! operand alone, which has rows only when the join does. A part of a
 //! preserved operand is taken only when it is a sort key that cannot
 //! raise, as a guard would drop that operand's rows when the other has
-//! none. A part reading both
-//! operands is left, and so is the condition.
+//! none. A part reading both operands is left, and so is the condition.
 
 mod found;
 mod outer;
@@ -103,10 +104,10 @@ fn product_hoisted(cond: &Cond, chain: &LogicalPlan, catalog: &dyn Catalog) -> O
     Some(LogicalPlan::Project { exprs: hoisted.kept(), input: Box::new(wrap(product, conds)) })
 }
 
-/// The operands of a join with the parts taken as their columns: where
-/// each operand's columns began and begin now, the join's columns before,
-/// of each part taken its operand and its place there, and the operands so
-/// made.
+/// The operands of a join with the parts taken as their columns. It holds
+/// where each operand's columns began and begin now, the join's columns
+/// before, of each part taken its operand and its place there, and the
+/// operands so made.
 struct Hoisted {
     was: Vec<usize>,
     starts: Vec<usize>,
@@ -146,8 +147,8 @@ impl Hoisted {
     }
 
     /// The join's column `column`, among the columns of the operands as
-    /// they are: of the operands as they were, or past them, the
-    /// `column - width`th part taken.
+    /// they are. Below `width` it is a column of the operands as they were,
+    /// and past them the `column - width`th part taken.
     fn column(&self, column: usize) -> usize {
         let (at, offset) = if let Some(k) = column.checked_sub(self.width) {
             self.parts.get(k).copied().unwrap_or_default()

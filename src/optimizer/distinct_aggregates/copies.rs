@@ -4,8 +4,8 @@
 //! Rows of a table's scan, filtered and projected by expressions that
 //! give the same value of a row each time, are the same each time they
 //! are read. Of slots without a filter, each copy is then a projection of
-//! its own reading of them: the columns used, its marker, and the value
-//! of each slot, its argument for its own slot and null for the others.
+//! its own reading of them. It holds the columns used, its marker, and the
+//! value of each slot, its argument for its own slot and null for the others.
 //! The copies are a UNION ALL of those projections, which the first
 //! grouping reads by batches where a projection's expressions are its
 //! columns and constants, as the copies a collection derived table makes
@@ -52,8 +52,8 @@ pub(super) fn appended(groups: &[usize], shape: &Shape, input: &LogicalPlan) -> 
     Some((rows, Layout { used, marker: Some(wide), plain, truths: Vec::new(), width: groups.len() }))
 }
 
-/// Whether the rows of `plan` are the same each time it is read: of a
-/// table's scan, filtered and projected by steady expressions.
+/// Whether the rows of `plan` are the same each time it is read. They are
+/// so of a table's scan, filtered and projected by steady expressions.
 fn rereadable(plan: &LogicalPlan) -> bool {
     match plan {
         LogicalPlan::Scan { located, .. } => !located,
@@ -81,8 +81,8 @@ fn rereadable(plan: &LogicalPlan) -> bool {
 }
 
 /// Whether `e` gives the same value of a row each time, and nothing else
-/// of it: no subquery, no value drawn, no routine invoked, no warning, no
-/// function that may give another value.
+/// of it. It holds no subquery, draws no value, invokes no routine, warns
+/// of nothing and calls no function that may give another value.
 fn steady(e: &Expr) -> bool {
     let mut steady_here = match e {
         Expr::Subquery(..) | Expr::NextValue(_) | Expr::Invoked(_) | Expr::Warned(..) => false,

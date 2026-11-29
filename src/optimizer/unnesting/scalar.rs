@@ -1,23 +1,22 @@
 //! \[DESIGN\] A comparison with a subquery of one row at most made a semi
 //! join (RULES.md D773). A conjunct of WHERE or HAVING that compares a
 //! value of the node's row with a column of an uncorrelated scalar or
-//! row subquery, as `NO_O_ID = (SELECT MIN(NO_O_ID) FROM ...)` does, is
-//! true of a row exactly when the subquery has a row and the comparison
-//! with it is true [X3.135-1986 §5.11 GR1, §5.24 GR2]: of no row the
-//! value is null and the comparison unknown, which WHERE keeps no row of.
-//! So the node's rows are those of the semi join of its input with the
-//! subquery's rows on the comparisons, when the subquery gives one row at
-//! most by its shape: an ungrouped set function's, or one fetched first.
-//! Of several such subqueries the right is the product of their rows, one
-//! at most, so a bound of each, as STOCK-LEVEL's `OL_O_ID < (...)` and
-//! `OL_O_ID >= (...)`, bounds one probe.
+//! row subquery, as `K = (SELECT MIN(K) FROM ...)` does, is true of a row
+//! exactly when the subquery has a row and the comparison with it is true
+//! [X3.135-1986 §5.11 GR1, §5.24 GR2]. Of no row the value is null and the
+//! comparison unknown, which WHERE keeps no row of. So the node's rows are
+//! those of the semi join of its input with the subquery's rows on the
+//! comparisons, when the subquery gives one row at most by its shape, as an
+//! ungrouped set function's or one fetched first does. Of several such
+//! subqueries the right is the product of their rows, one at most, so a
+//! bound of each, as `K < (...)` and `K >= (...)`, bounds one probe.
 //! A subquery that could give more would raise its cardinality error
 //! [ISO/IEC 9075:1992 §7.11 GR1], which no join raises, so it is left.
 //!
 //! The planner may then probe the input's index from the subquery's row
 //! (`physical/semi/probed.rs`), its value read once, as a range of keys
 //! when the comparison is one of order. As the other semi joins are, it is
-//! made only of a subquery that cannot raise, is pure (D318), and of
+//! made only of a subquery that cannot raise, is pure (RULES.md D318), and of
 //! comparisons that cannot raise, and the subquery may stand nowhere else
 //! in the condition.
 
@@ -69,8 +68,8 @@ pub(super) fn joined(cond: &Cond, input: &LogicalPlan, ctx: &RuleContext<'_>) ->
 /// comparison, of the filter's `input`. A subquery that also warns of
 /// nothing and reads no parameter (`quiet`) is not, unless a column it is
 /// compared with is one an index of its table holds, which the join may
-/// probe: else, run once before the filter's rows and compared as a
-/// constant (RULES.md D1127, D1132), it costs no join.
+/// probe. Else it is run once before the filter's rows and compared as a
+/// constant (RULES.md D1127, D1132), and costs no join.
 fn joinable(conjuncts: &[Cond], (sub, input): (&Subquery, &LogicalPlan), ctx: &RuleContext<'_>) -> bool {
     let raises = pure::plan_raises(&sub.plan, ctx);
     if !sub.outer.is_empty() || !sub.plan.one_row_at_most() || raises || !pure::plan_pure(&sub.plan) {
@@ -87,8 +86,8 @@ fn joinable(conjuncts: &[Cond], (sub, input): (&Subquery, &LogicalPlan), ctx: &R
 
 /// Whether column `column` of `plan`'s rows, `depth` operators down, is
 /// a column of a table that an index holds, through filters, projections
-/// of columns and products; past `MAX_JUDGED_DEPTH` not known (RULES.md
-/// R-CF-6).
+/// of columns and products. Past `MAX_JUDGED_DEPTH` it is not known
+/// (RULES.md R-CF-6).
 fn indexed(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {
         return false;

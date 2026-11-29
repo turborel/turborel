@@ -3,7 +3,7 @@
 //!
 //! The reduction is made of a physical plan, its joins already ordered as
 //! they cost least (`physical/blind.rs`), so the rule rewrites no logical
-//! plan: it holds the setting OPTIMIZER.SEMI_REDUCTION that turns the
+//! plan. It holds the setting OPTIMIZER.SEMI_REDUCTION that turns the
 //! reduction on or off, as the other rules' settings do theirs.
 
 use super::{Rule, RuleContext};

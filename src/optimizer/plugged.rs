@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The optimizer rules of extensions, run as a statement is
 //! planned (RULES.md D275, D276, D277).
 //!
-//! Each rule's PHASE says when: BOUND rules rewrite the plan as bound,
+//! Each rule's PHASE says when it runs. BOUND rules rewrite the plan as bound,
 //! before the built-in rules, and REWRITTEN rules the plan they made,
 //! before the physical planner orders joins. A phase's rules run in the
 //! order of their extensions' names, then of their manifests, each a pass
@@ -33,8 +33,8 @@ use crate::plugin::bridge::rule::{Phase, PluginRule};
 use crate::plugin::plan::{form_of, plan_of};
 use crate::settings::OPTIMIZER_MAX_PASSES;
 
-/// \[DESIGN\] SQLSTATE 01T02, warning: an optimizer rule of an extension
-/// was skipped, as it failed or gave a plan not valid (RULES.md D277).
+/// \[DESIGN\] SQLSTATE 01T02, the warning that an optimizer rule of an
+/// extension was skipped, as it failed or gave a plan not valid (RULES.md D277).
 pub const RULE_SKIPPED: SqlState = SqlState::of_bytes(*b"01T02");
 
 /// What EXPLAIN shows after the name of a rule skipped.
@@ -58,7 +58,7 @@ fn pass(st: &State, rule: &PluginRule, plan: &LogicalPlan) -> Result<Option<Logi
 }
 
 /// `plan` rewritten by the rules of `phase`, the names of those that
-/// fired added to `trace`: and whether one was skipped.
+/// fired added to `trace`, and whether one was skipped.
 fn run(st: &State, phase: Phase, mut plan: LogicalPlan, trace: &mut Vec<&'static str>) -> (LogicalPlan, bool) {
     let most = u32::try_from(st.settings.integer(OPTIMIZER_MAX_PASSES)).unwrap_or(u32::MAX);
     let mut skipped = false;
@@ -84,8 +84,8 @@ fn run(st: &State, phase: Phase, mut plan: LogicalPlan, trace: &mut Vec<&'static
     (plan, skipped)
 }
 
-/// `logical` optimized: the extensions' BOUND rules, the built-in rules
-/// `st`'s settings leave on, and the extensions' REWRITTEN rules; with
+/// `logical` optimized by the extensions' BOUND rules, the built-in rules
+/// `st`'s settings leave on, and the extensions' REWRITTEN rules, with
 /// the names of the rules that fired, in order. A rule skipped raises
 /// RULE_SKIPPED to `heard`, if given. The built-in rules named in `except`
 /// are left off. Its rules see the statistics as `seen`, the statement's

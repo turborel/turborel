@@ -12,8 +12,8 @@
 //! C.ADDRESS ORDER BY 4 DESC FETCH FIRST 20 ROWS ONLY`, twenty names and
 //! addresses are read.
 //!
-//! The grouping, its groups and what each set function is given are as
-//! they were, so nothing is evaluated of a row or group it was not (RULES.md
+//! The grouping, its groups and what each set function is given do not
+//! change, so nothing is evaluated of a row or group it was not (RULES.md
 //! D15). The table stays joined below, for the rows it leaves out, its
 //! scan needing the columns fetched no more. A group
 //! has one value of the table's key, not null, as the key's columns are
@@ -25,7 +25,8 @@
 //! A column is fetched so only if nothing between the grouping and the
 //! FETCH FIRST reads it but to hand it on. A sort key, a HAVING condition
 //! or an expression of the select list that reads it needs it of every
-//! group, and it stays carried. The count is a constant of FETCH FIRST ... ROWS ONLY.
+//! group, and it stays carried. The count is a constant of
+//! FETCH FIRST ... ROWS ONLY.
 //!
 //! Fetching n rows of a table of r rows by its key reads n log2(r) keys of
 //! a tree of them, or the r rows once more, whichever is fewer. Carrying a
@@ -55,7 +56,7 @@ pub const FETCH_DEPENDENTS_LATE: &str = "fetch_dependents_late";
 /// after FETCH FIRST, as the module says.
 pub struct FetchDependentsLate;
 
-/// What is between a grouping and the sort over it: a select list, or a
+/// What is between a grouping and the sort over it, a select list or a
 /// HAVING condition.
 #[derive(Clone, Copy)]
 enum Step<'a> {
@@ -63,7 +64,7 @@ enum Step<'a> {
     Having(&'a Cond),
 }
 
-/// A FETCH FIRST over a grouping: its counts, the keys of the sort
+/// A FETCH FIRST over a grouping. It holds its counts, the keys of the sort
 /// between them, if any, the select lists and HAVING conditions between,
 /// the uppermost first, and the grouping's parts.
 struct Shape<'a> {
@@ -75,16 +76,16 @@ struct Shape<'a> {
     rows: &'a LogicalPlan,
 }
 
-/// A table read below the grouping: its scan, the place of its first
-/// column among the grouping's input's, and its key's columns with their
-/// types.
+/// A table read below the grouping. It holds its scan, the place of its
+/// first column among the grouping's input's, and its key's columns with
+/// their types.
 struct Leaf<'a> {
     scan: &'a LogicalPlan,
     base: usize,
     key: Vec<(usize, DataType)>,
 }
 
-/// A column fetched late: the set function that carried it, its table
+/// A column fetched late, with the set function that carried it, its table
 /// among the leaves, and its place among the table's columns.
 #[derive(Clone, Copy)]
 struct Late {
@@ -93,9 +94,9 @@ struct Late {
     column: usize,
 }
 
-/// What is built of a plan's columns as the select lists are rebuilt:
-/// each column's new place, or the set function whose column it hands on
-/// if that is fetched late, and where each leaf's key columns are.
+/// What is built of a plan's columns as the select lists are rebuilt. It
+/// holds each column's new place, or the set function whose column it
+/// hands on if that is fetched late, and where each leaf's key columns are.
 struct Places {
     at: Vec<Result<usize, usize>>,
     keys: Vec<Vec<usize>>,
@@ -123,8 +124,9 @@ impl Rule for FetchDependentsLate {
     }
 }
 
-/// The shape of `plan`, if it is a FETCH FIRST over a grouping of no
-/// group made before any row, a sort and select lists alone between them.
+/// The shape of `plan`, if it is a FETCH FIRST over a grouping of no group
+/// made before any row and of no collation, with a sort, select lists and
+/// HAVING conditions alone between them.
 fn shape_of(plan: &LogicalPlan) -> Option<Shape<'_>> {
     let LogicalPlan::Limit { limit, input } = plan else { return None };
     let (keys, mut at) =
@@ -166,7 +168,7 @@ fn shape_of(plan: &LogicalPlan) -> Option<Shape<'_>> {
     simple.then_some(Shape { limit, keys, steps, groups, aggs, rows })
 }
 
-/// What is passed on the way from a plan down to one of its scans: a
+/// What is passed on the way from a plan down to one of its scans. It is a
 /// filter's condition, with the place of its input's first column, or a
 /// product, of which the other operand and whether the way is its left.
 enum Passed<'a> {
@@ -246,8 +248,8 @@ fn narrowed(plan: &LogicalPlan, base: usize, late: &[usize], read: &[usize]) -> 
     Some(made)
 }
 
-/// The key of the table `scan` reads that a join may fetch its rows by:
-/// the columns of a PRIMARY KEY or UNIQUE constraint, not deferrable and
+/// The key of the table `scan` reads that a join may fetch its rows by. It
+/// is the columns of a PRIMARY KEY or UNIQUE constraint, not deferrable and
 /// of no period, each NOT NULL and of no collation, with their types.
 fn key_of(scan: &LogicalPlan, ctx: &RuleContext<'_>) -> Option<Vec<(usize, DataType)>> {
     let LogicalPlan::Scan { table, .. } = scan else { return None };
@@ -264,9 +266,9 @@ fn key_of(scan: &LogicalPlan, ctx: &RuleContext<'_>) -> Option<Vec<(usize, DataT
 }
 
 /// The tables below the grouping of `shape` whose columns it carries and
-/// may fetch for `kept` rows, and each such column: one of a table that
-/// has a key the grouping columns determine strictly, the column not of
-/// the key, where the fetch reads fewer rows than the grouping groups.
+/// may fetch for `kept` rows, and each such column. The table has a key
+/// the grouping columns determine strictly, the column is not of the key,
+/// and the fetch reads fewer rows than the grouping groups.
 fn candidates<'a>(shape: &Shape<'a>, kept: f64, ctx: &RuleContext<'_>) -> (Vec<Leaf<'a>>, Vec<Late>) {
     let known = Known::strict(ctx.db, shape.rows);
     let own: Vec<usize> =
@@ -438,7 +440,7 @@ fn fetched_of(plan: LogicalPlan, leaf: &Leaf<'_>, keys: &[usize], read: impl Ite
     LogicalPlan::Filter { cond, input: Box::new(LogicalPlan::Product { left: Box::new(plan), right: Box::new(scan) }) }
 }
 
-// Unit tests: what each scan of the table fetched of still needs, which
+// Unit tests of what each scan of the table fetched of still needs, which
 // no result shows (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -456,10 +458,10 @@ mod tests {
         plan.inputs().for_each(|input| needs(input, name, out));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1202: of a column fetched after FETCH
+    /// Verifies: [DESIGN] RULES.md D1202. Of a column fetched after FETCH
     /// FIRST, of tables of 20 and 200 rows, the table's scan below the
     /// grouping needs its key alone, and the scan above the key and the
-    /// column; a column a filter below still reads is needed by both.
+    /// column. A column a filter below still reads is needed by both.
     #[test]
     fn the_scan_below_needs_the_columns_fetched_no_more() {
         let db = Database::new();

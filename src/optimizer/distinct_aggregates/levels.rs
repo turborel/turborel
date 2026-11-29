@@ -1,26 +1,26 @@
 //! \[DESIGN\] The two groupings of an aggregation of DISTINCT set
-//! functions (RULES.md D340, D342), from the bottom:
+//! functions (RULES.md D340, D342). These are the plans, from the bottom.
 //!
-//! - of more than one copy (`Shape::copies`), each row made once for
-//!   each, a marker after its columns, 1 to their number: by reading the
-//!   rows again for each (`copies.rs`), or else by a collection derived
-//!   table of the markers, so the rows are read once;
-//! - of a slot with a filter, the filter's truth of each row, of its own
-//!   copy alone, in a projection of the columns used, so it is evaluated
-//!   once a row as before [ISO/IEC 9075-2:2023 §10.9 GR4a];
-//! - a projection of the columns used, those truths, and each slot's
-//!   value: its argument of a row of its copy its filter admits, else
-//!   null, so the argument is computed of the rows it was;
-//! - the first grouping: by the grouping columns, the marker, the truths
-//!   and the values, the functions without DISTINCT computed in parts of
-//!   the rows of one copy (`functions/partial.rs`);
-//! - the second: by the grouping columns, each DISTINCT function of the
-//!   value of its slot, of the groups of its copy its filter admitted,
-//!   each other merging the parts of its copy.
+//! - Of more than one copy (`Shape::copies`), each row is made once for
+//!   each, a marker after its columns, 1 to their number. The rows are read
+//!   again for each (`copies.rs`), or else a collection derived table of
+//!   the markers makes them, so the rows are read once.
+//! - Of a slot with a filter, the filter's truth of each row, of its own
+//!   copy alone, is in a projection of the columns used, so it is evaluated
+//!   once a row as before [ISO/IEC 9075-2:2023 §10.9 GR4a].
+//! - A projection holds the columns used, those truths, and each slot's
+//!   value. The value is its argument of a row of its copy its filter
+//!   admits, else null, so the argument is computed of the rows it was.
+//! - The first grouping groups by the grouping columns, the marker, the
+//!   truths and the values. It computes the functions without DISTINCT in
+//!   parts of the rows of one copy (`functions/partial.rs`).
+//! - The second groups by the grouping columns. Each DISTINCT function
+//!   takes the value of its slot, of the groups of its copy its filter
+//!   admitted, and each other function merges the parts of its copy.
 //!
 //! A null value of a slot, of rows its filter admitted, is a group of
 //! the first, so the second takes it out and warns [§10.9 GR7a], as the
-//! function did; no other null reaches a function. Groups of the second
+//! function did. No other null reaches a function. Groups of the second
 //! come in the order of their first rows, as each group's first group of
 //! the first comes of its first row. Groups of no rows, of empty
 //! grouping sets [§7.13 GR2a], are the second's alone.
@@ -64,8 +64,7 @@ fn marked(at: usize, n: usize) -> Cond {
     Cond::Compare(Expr::Column(at), CompOp::Eq, marker(n))
 }
 
-/// `e` if `when` is true, else null; or the truth `when` alone, false
-/// where it is not of its copy.
+/// `e` where `guard` is true, else `otherwise`.
 fn when(guard: Cond, e: Expr, otherwise: Value) -> Expr {
     Expr::Case(vec![(guard, e)].into(), Box::new(Expr::Const(otherwise)))
 }
@@ -95,8 +94,8 @@ impl Layout {
         self.truths.iter().flatten().count()
     }
 
-    /// The column of the first grouping's rows of the marker, after the
-    /// grouping columns: 0 or 1 of them.
+    /// How many of the first grouping's columns after the grouping columns
+    /// the marker takes, 0 or 1.
     fn marked(&self) -> usize {
         usize::from(self.marker.is_some())
     }
@@ -142,9 +141,9 @@ pub(super) fn two_levels(grouping: &Grouping<'_>, shape: &Shape, input: LogicalP
 
 /// \[DESIGN\] (RULES.md D1219) What the function `a` takes of `value`, a
 /// group's string the first grouping grouped under `collation` in place
-/// of its sort key: the key, made once a group, as the function took it
-/// before; but the string itself of a function that only counts its
-/// values, as a sort key is null exactly when its string is.
+/// of its sort key. It is the key, made once a group, which is what the
+/// function was written of. A function that only counts its values takes
+/// the string itself, as a sort key is null exactly when its string is.
 fn keyed(a: &AggCall, value: Expr, collation: &CollationRef) -> Expr {
     let counts = a.func.0.columnar().is_some_and(|c| c.0 == ColumnarKind::Count);
     if counts { value } else { Expr::sort_key(value, collation) }
@@ -221,9 +220,9 @@ fn valued(rows: LogicalPlan, layout: &Layout, slots: &[Slot]) -> LogicalPlan {
     LogicalPlan::Project { exprs, input: Box::new(rows) }
 }
 
-/// The first grouping, of `projected`: by the grouping columns, the
-/// marker, the truths and the values; each function without DISTINCT in
-/// parts, of the rows of its copy.
+/// The first grouping, of `projected`. It groups by the grouping columns,
+/// the marker, the truths and the values, and computes each function
+/// without DISTINCT in parts, of the rows of its copy.
 fn first(grouping: &Grouping<'_>, shape: &Shape, layout: &Layout, projected: LogicalPlan) -> LogicalPlan {
     let used = layout.used.len();
     let mut groups: Vec<usize> = grouping.groups.iter().map(|&g| layout.at(g)).collect();
