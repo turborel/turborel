@@ -29,6 +29,8 @@
 //!          hybrid, bit 2 if lengths lanes follow the sketches, bit 4 if
 //!          tables of symbols end the header) |
 //!          id runs u32 | each: run | by id runs u32 | each: run |
+//!          each run of by id, or of id if there are none: its least id
+//!          u64 |
 //!          columns u32 | each: runs u32 | each:
 //!          run | nulls u32 | bounds u8 (1 if any) | least | greatest |
 //!          parts u32 | each, of PART_ROWS rows: nulls u32 | bounds u8 |
@@ -51,8 +53,6 @@
 //! Integers are little-endian. Every page passes through the table's
 //! encodings, its page number their context.
 
-#[cfg(test)]
-mod before;
 mod column;
 mod header;
 mod ids;
@@ -350,6 +350,10 @@ pub struct Group {
     /// The chunks of its rows' positions by id, if its ids are not in
     /// increasing order. None if they are.
     pub by_id: Vec<Run>,
+    /// The least id of each chunk of `by_id`, or of `ids` if `by_id` is
+    /// empty, so a row is found by halving them and reading one page.
+    /// None if `ids` is empty.
+    pub keys: Vec<RowId>,
     /// Each column's chunks, in order, of those its header was read for
     /// (RULES.md D1173, `wanted.rs`). None of a column passed over.
     pub columns: Vec<Option<Vec<Zone>>>,
@@ -424,75 +428,9 @@ impl Group {
         Ok(out)
     }
 
-    /// Its row ids, in its rows' order.
-    ///
-    /// # Errors
-    ///
-    /// As `Pages::get`, and SQLCODE -916 if a page of them is malformed.
-    pub fn row_ids<S: Seal>(&self, pages: &Pages<'_, S>) -> Result<Vec<RowId>> {
-        if self.ids.is_empty() {
-            return Ok((self.first..=self.last).collect());
-        }
-        let mut out = Vec::with_capacity(usize::try_from(self.rows).unwrap_or(0));
-        for run in &self.ids {
-            out.extend(pages.with(run.page, ids_of)?);
-        }
-        Ok(out)
-    }
-
-    /// The position of row `id` in the group, if it is there.
-    ///
-    /// # Errors
-    ///
-    /// As `row_ids`.
-    pub fn position<S: Seal>(&self, pages: &Pages<'_, S>, id: RowId) -> Result<Option<u32>> {
-        if id < self.first || id > self.last {
-            return Ok(None);
-        }
-        if self.ids.is_empty() {
-            return Ok(u32::try_from(id.saturating_sub(self.first)).ok());
-        }
-        if !self.by_id.is_empty() {
-            return self.position_by_id(pages, id);
-        }
-        // Ids ascend here, so `id` can be only in the last run whose first
-        // id is at most `id`.
-        let mut found = None;
-        for run in &self.ids {
-            let ids = pages.with(run.page, ids_of)?;
-            if ids.first().is_some_and(|&f| f > id) {
-                break;
-            }
-            found = ids.binary_search(&id).ok().map(|at| run.first.saturating_add(u32::try_from(at).unwrap_or(u32::MAX)));
-        }
-        Ok(found)
-    }
-
     /// Whether its rows are in another order than their ids'.
     pub fn sorted(&self) -> bool {
         !self.by_id.is_empty()
-    }
-
-    /// The position of row `id`, found by id, if it is there.
-    fn position_by_id<S: Seal>(&self, pages: &Pages<'_, S>, id: RowId) -> Result<Option<u32>> {
-        for run in &self.by_id {
-            let found = pages.with(run.page, |bytes| {
-                let (entries, rest) = bytes.as_chunks::<BY_ID>();
-                if !rest.is_empty() {
-                    return Err(corrupt("a page of positions by id is not whole"));
-                }
-                let id_of = |e: &[u8; BY_ID]| e.first_chunk::<ID>().map_or(0, |b| u64::from_le_bytes(*b));
-                if entries.last().is_none_or(|e| id_of(e) < id) {
-                    return Ok(None);
-                }
-                let at = entries.binary_search_by_key(&id, id_of).ok().and_then(|n| entries.get(n));
-                Ok(Some(at.and_then(|e| e.last_chunk::<4>()).map(|b| u32::from_le_bytes(*b))))
-            })?;
-            if let Some(found) = found {
-                return Ok(found);
-            }
-        }
-        Ok(None)
     }
 
     /// The value of column `column`, of type `t`, of the row at `position`.
@@ -526,15 +464,6 @@ impl Group {
     pub fn table_bytes(&self, column: usize) -> usize {
         self.table(column).map_or(0, |table| table.written())
     }
-}
-
-/// The ids a page of them holds.
-fn ids_of(bytes: &[u8]) -> Result<Vec<RowId>> {
-    let (ids, rest) = bytes.as_chunks::<ID>();
-    if !rest.is_empty() {
-        return Err(corrupt("a page of row ids is not whole"));
-    }
-    Ok(ids.iter().map(|b| u64::from_le_bytes(*b)).collect())
 }
 
 /// Writes `bytes` on a chain of pages and gives its pages, the first

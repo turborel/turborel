@@ -275,6 +275,7 @@ mod tests {
             rows: 1,
             ids: Vec::new(),
             by_id: Vec::new(),
+            keys: Vec::new(),
             columns: Vec::new(),
             order: Vec::new(),
             pax: false,

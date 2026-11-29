@@ -109,8 +109,9 @@ impl Group {
         let (Some(&first), Some(&last)) = (ids.iter().min(), ids.iter().max()) else {
             return Err(SqlError::new(Code::Api, "[DESIGN] a frozen row group of no rows"));
         };
-        let id_runs = write_ids(pages, ids, written)?;
-        let by_id = write_by_id(pages, ids, written)?;
+        let (id_runs, id_keys) = write_ids(pages, ids, written)?;
+        let (by_id, by_id_keys) = write_by_id(pages, ids, written)?;
+        let keys = if by_id.is_empty() { id_keys } else { by_id_keys };
         let mut columns = if pages.pax {
             pax::write_pax(pages, types, (fields, values, bloom), written)?
         } else {
@@ -128,6 +129,7 @@ impl Group {
             rows: count32(values.first().map_or(ids.len(), Column::len))?,
             ids: id_runs,
             by_id,
+            keys,
             columns: columns.into_iter().map(Some).collect(),
             order: order.to_vec(),
             pax: pages.pax,

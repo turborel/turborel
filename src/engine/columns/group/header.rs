@@ -61,6 +61,9 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
             put_run(&mut out, run);
         }
     }
+    for &key in &group.keys {
+        put_u64(&mut out, key);
+    }
     put_u32(&mut out, count32(group.columns.len())?);
     for (c, t) in types.iter().enumerate().take(group.columns.len()) {
         put_zones(&mut out, group.zones(c)?.unwrap_or_default(), t)?;
@@ -246,6 +249,16 @@ impl<'a> Reader<'a> {
 
     fn run(&mut self) -> Result<Run> {
         Ok(Run { first: self.u32()?, rows: self.u32()?, page: PageId(self.u64()?), at: self.u32()?, len: self.u32()? })
+    }
+
+    /// The least ids of `runs` runs a row is found by. They must ascend,
+    /// since a row's run is found by halving them.
+    fn keys(&mut self, runs: usize) -> Result<Vec<u64>> {
+        let keys = (0..runs).map(|_| self.u64()).collect::<Result<Vec<_>>>()?;
+        if !super::ids::increasing(&keys) {
+            return Err(corrupt("its runs' least ids do not ascend"));
+        }
+        Ok(keys)
     }
 
     /// A group's layout as its summary holds it, whether it is the hybrid.
@@ -435,6 +448,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     let (pax, with_lanes, with_tables) = r.header_layout()?;
     let ids = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let by_id = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
+    let keys = r.keys(if by_id.is_empty() { ids.len() } else { by_id.len() })?;
     if r.count()? != types.len() {
         return Err(corrupt("its columns are not its table's"));
     }
@@ -456,7 +470,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
         return Err(corrupt("its header has bytes past its end"));
     }
     let place = (pages.file, pages.base);
-    Ok(Group { first: first_id, last, rows, ids, by_id, columns, order, pax, edges, sketched: named, sketches, lanes, header, place })
+    Ok(Group { first: first_id, last, rows, ids, by_id, keys, columns, order, pax, edges, sketched: named, sketches, lanes, header, place })
 }
 
 /// Appends `summary`, its columns of `types`, as a table's directory holds

@@ -70,7 +70,7 @@ fn written(pages: &Pages<'_, Plain>, (first, step): (u64, u64), count: i128) -> 
 /// back by position and by row id, whether every id between first and
 /// last is the group's or not, with a column on many pages and nulls and
 /// texts among them. Its header read back from its pages gives the same
-/// group.
+/// group, with the least id of each page of ids a row is found by.
 #[test]
 fn groups_read_back() {
     let (pool, file) = file();
@@ -83,6 +83,7 @@ fn groups_read_back() {
             (back.first, back.last, back.rows, back.ids.clone(), back.header.clone()),
             (group.first, group.last, group.rows, group.ids.clone(), group.header.clone())
         );
+        assert_eq!((back.keys.len(), &back.keys), (group.ids.len(), &group.keys), "a least id of each run of ids");
         let bounds = |g: &Group| {
             g.columns.iter().flatten().flatten().map(|z| (z.run, z.nulls, format!("{:?} {:?}", z.bounds, z.parts))).collect::<Vec<_>>()
         };

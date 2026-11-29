@@ -93,6 +93,7 @@ mod tests {
             rows: 300,
             ids: Vec::new(),
             by_id: Vec::new(),
+            keys: Vec::new(),
             columns: vec![
                 Some(vec![zone(0, 100, 10), zone(100, 100, 11), zone(200, 100, 12)]),
                 Some(vec![zone(0, 150, 20), zone(150, 150, 21)]),
