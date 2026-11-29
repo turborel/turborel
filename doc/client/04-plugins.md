@@ -93,6 +93,7 @@ folded to upper case as an identifier is.
     | DIAGNOSTICS <identifier> [ BATCH <unsigned integer> ]
     | LANGUAGE <identifier> SERVES ( SEGMENT | STEM | STOP, ... ) [ LIKE <identifier> ]
           [ BATCH <unsigned integer> ]
+    | OPTIMIZER RULE <identifier> [ PHASE BOUND | REWRITTEN ] [ PASSES <unsigned integer> ]
     | SETTING <identifier> TYPE <setting type>
           [ MIN <literal> ] [ MAX <literal> ] [ CHOICES ( <identifier>, ... ) ]
           [ DEFAULT <literal> ] [ SCOPE SESSION | DATABASE | NODE ]
@@ -118,7 +119,8 @@ transaction, and one that does not may only query. An XQuery function is
 named by one literal, its namespace's URI in braces before its local
 name, as `'{http://example.com/fn}twice'`. [Kinds of
 Plug-in](04-plugins-kinds.md) tells what each of the later kinds
-declares. SETTING and READS SETTINGS are the program's settings, which
+declares, and [Optimizer Rules and Statistics](04-plugins-planner.md)
+what an optimizer rule declares. SETTING and READS SETTINGS are the program's settings, which
 the next section describes.
 
 ## Settings
@@ -286,7 +288,7 @@ Statistics](04-plugins-planner.md).
 ## The plug-in SDK
 
 A program written in Rust serves its objects through the plug-in SDK,
-the module `plugin` of the crate `turborel-protocol`. It builds a
+the crate `turborel-plugin`. It builds a
 `Plugin` of its objects, each an implementation of its kind's trait
 under the name its manifest declares, and hands it to `serve`, which
 reads its standard input and writes its standard output until the
@@ -597,8 +599,9 @@ CANCEL and waits PLUGINS.CANCEL_GRACE_MS for an answer before it stops
 the process. At most PLUGINS.PROCESSES processes of an extension run at
 once. HELLO tells a program PLUGINS.MEMORY_BYTES, the memory it may use,
 and what it sends is reserved of the database's memory budget as it is
-read. A program starts in its directory with no environment but PATH and
-the temporary directory's variables.
+read. A program starts in its directory with no environment but PATH,
+SYSTEMROOT on Windows, the temporary directory's variables TMPDIR, TEMP
+and TMP, and LLVM_PROFILE_FILE, which a coverage run sets.
 
 ```sql
 VALUES (FAIL('no such thing'));

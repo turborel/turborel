@@ -242,13 +242,13 @@ columns, and its pages a probe's descent.
 ## Statistics a plug-in asks
 
 While a call runs, its program may send STATISTICS, type 11, and the
-database answers STATISTICSDONE, type 12, or ERROR.
+database answers STATISTICS_DONE, type 12, or ERROR.
 
 ```text
 STATISTICS      call u64 | u8 1 table | name str
                          | u8 2 column | table name str | column name str
                          | u8 3 index | name str
-STATISTICSDONE  call u64 | table statistics, of a table or a column, or index statistics
+STATISTICS_DONE  call u64 | table statistics, of a table or a column, or index statistics
 ```
 
 A table is written SCHEMA.TABLE. A column's answer is its table's, with
