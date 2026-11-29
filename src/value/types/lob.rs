@@ -456,13 +456,16 @@ impl SqlType for LobType {
 /// # Errors
 ///
 /// SQLCODE -910 if `v` is no large object, or one of neither form, which
-/// a table never hands on: its octets are not at hand to write.
+/// a table never hands on: its octets are not at hand to write. SQLCODE
+/// -900 if it is held inline and longer than a length holds.
 pub(crate) fn put_lob(v: &Value, out: &mut Vec<u8>) -> Result<()> {
     let Value::Lob(l) = v else { return Err(SqlError::new(Code::Api, format!("[DESIGN] {v} is not a large object"))) };
     if let Some(bytes) = l.inline() {
+        // `MAX_LOB_LENGTH` octets are one more than a length holds. What
+        // was written of it is taken back then.
+        let start = out.len();
         out.put_u8(IN_ROW);
-        out.put_bytes(bytes);
-        return Ok(());
+        return out.try_put_bytes(bytes).inspect_err(|_| out.truncate(start));
     }
     let Some(id) = kept_id(l) else {
         return Err(SqlError::new(

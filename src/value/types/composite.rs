@@ -297,7 +297,8 @@ pub(crate) fn read_parts(r: &mut Reader<'_>) -> Result<Arc<[Value]>> {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if a part is not a value of its type.
+/// SQLCODE -910 if a part is not a value of its type; -900 if a part's
+/// record is longer than its length holds.
 pub(crate) fn encode_parts<'t>(parts: &[Value], mut types: impl FnMut(usize) -> Option<&'t DataType>, t: &DataType) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     out.put_u32(u32::try_from(parts.len()).map_err(|_| mismatch(&Value::Null, t))?);
@@ -308,7 +309,7 @@ pub(crate) fn encode_parts<'t>(parts: &[Value], mut types: impl FnMut(usize) -> 
         }
         let part_type = types(i).ok_or_else(|| mismatch(p, t))?;
         out.put_u8(PRESENT);
-        out.put_bytes(&part_type.encode_record(p)?);
+        out.try_put_bytes(&part_type.encode_record(p)?)?;
     }
     Ok(out)
 }
