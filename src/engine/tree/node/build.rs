@@ -64,7 +64,12 @@ fn prefix_of(entries: &[(KeyRef<'_>, &[u8])]) -> usize {
 /// The bytes a node of `entries` and a high key `high` bytes long takes,
 /// built with its own prefix (`prefix_of`).
 pub(in crate::engine::tree) fn built_size(high: usize, entries: &[(KeyRef<'_>, &[u8])]) -> usize {
-    let prefix = prefix_of(entries);
+    size_with(high, prefix_of(entries), entries)
+}
+
+/// The bytes a node of `entries` and a high key `high` bytes long takes,
+/// keeping the first `prefix` bytes its keys share once.
+fn size_with(high: usize, prefix: usize, entries: &[(KeyRef<'_>, &[u8])]) -> usize {
     entries.iter().fold(HEADER.saturating_add(high).saturating_add(prefix), |n, (k, v)| {
         n.saturating_add(super::entry_size(&[], v)).saturating_add(k.len().saturating_sub(prefix))
     })
@@ -90,9 +95,7 @@ pub(in crate::engine::tree) fn built_in(
     let high = shape.high.unwrap_or_default();
     let shared = entries.first().map(|(k, _)| k.to_vec()).unwrap_or_default();
     let prefix = shared.get(..prefix.unwrap_or_else(|| prefix_of(entries)).min(shared.len())).unwrap_or_default();
-    let size = entries.iter().fold(HEADER.saturating_add(high.len()).saturating_add(prefix.len()), |n, (k, v)| {
-        n.saturating_add(super::entry_size(&[], v)).saturating_add(k.len().saturating_sub(prefix.len()))
-    });
+    let size = size_with(high.len(), prefix.len(), entries);
     let mut out = Vec::with_capacity(size.max(room.min(MOST_ROOM)));
     out.push(shape.level);
     out.push(if shape.high.is_some() { HAS_HIGH } else { 0 });
