@@ -93,7 +93,7 @@ fn fits(text: &str, length: u32) -> Result<()> {
     if u32::try_from(count).is_ok_and(|c| c <= length) {
         return Ok(());
     }
-    let msg = format!("[ISO/IEC 9075-2:2023 §9.2 GR3b ii] a value of {count} characters does not fit CHARACTER VARYING({length})");
+    let msg = format!("[ISO/IEC 9075-2:2023 §9.2 GR3b v] a value of {count} characters does not fit CHARACTER VARYING({length})");
     Err(SqlError::new(Code::Data, msg).with_state(SqlState::STRING_DATA_RIGHT_TRUNCATION))
 }
 

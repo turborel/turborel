@@ -203,7 +203,7 @@ impl TableFunction for ShortestPath {
 fn result_row(ids: Vec<i32>, total: f64) -> Result<Vec<Value>> {
     if ids.len() > usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX) {
         let msg = format!(
-            "[ISO/IEC 9075-2:2023 §9.2 GR3] a shortest path of {} paths is longer than an array of {MAX_ARRAY_CARDINALITY}",
+            "[ISO/IEC 9075-2:2023 §9.2 GR3b xxii 2B] a shortest path of {} paths is longer than an array of {MAX_ARRAY_CARDINALITY}",
             ids.len()
         );
         return Err(SqlError::new(Code::Data, msg).with_state(SqlState::ARRAY_DATA_RIGHT_TRUNCATION));

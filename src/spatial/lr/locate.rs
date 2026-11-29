@@ -214,7 +214,7 @@ pub(crate) fn same_place(position: &Geom, location: &PositionExp, cat: &Catalog<
 /// ST_LRCurve; as `locate_on`.
 pub(crate) fn locate(pe: &PositionExp, cat: &Catalog<'_>, depth: usize) -> Result<Located> {
     let element = pe.element.as_deref().or_else(|| cat.element(pe.element_id)).ok_or_else(|| {
-        failed(SqlState::SPATIAL_INVALID_ARGUMENT, "§15.6.1 Description 13", &format!("no linear element has the leid {}", pe.element_id))
+        failed(SqlState::SPATIAL_INVALID_ARGUMENT, "§15.9.1 Description 13", &format!("no linear element has the leid {}", pe.element_id))
     })?;
     let curve = element.as_curve().ok_or_else(|| {
         failed(
@@ -235,7 +235,7 @@ pub(crate) fn locate(pe: &PositionExp, cat: &Catalog<'_>, depth: usize) -> Resul
 /// values); 2FF02; as the units and offsets fail.
 pub(crate) fn locate_on(curve: &LrCurve, pe: &PositionExp, cat: &Catalog<'_>, depth: usize) -> Result<Located> {
     let next = deeper(depth)?;
-    let lrm = pe.lrm.as_ref().or_else(|| cat.lrm(pe.lrm_id)).ok_or_else(|| no_lrm(pe.lrm_id, "§15.6.1 Description 12"))?;
+    let lrm = pe.lrm.as_ref().or_else(|| cat.lrm(pe.lrm_id)).ok_or_else(|| no_lrm(pe.lrm_id, "§15.6.1 Description 4"))?;
     let path = Path::of_curve(&curve.curve)?;
     let along = Along { curve, path: &path, lrm, cat };
     let station = along.station(&pe.distance, next)?;
