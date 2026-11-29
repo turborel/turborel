@@ -98,12 +98,12 @@ fn qname(_: &Context<'_>, args: &[Sequence]) -> Result<Sequence> {
 /// err:XPTY0004 of an operand that is no QName.
 pub fn qname_equal(a: &Atomic, b: &Atomic, collation: &Collator) -> Result<bool> {
     let (x, y) = (as_qname(a)?, as_qname(b)?);
-    Ok(x.namespace == y.namespace && collation.equal(parts(&x).1, parts(&y).1))
+    Ok(x.namespace == y.namespace && collation.equal(parts(x).1, parts(y).1))
 }
 
 /// `a`, which must be an `xs:QName`.
-fn as_qname(a: &Atomic) -> Result<Atomic> {
-    if a.kind == AtomicType::QName { Ok(a.clone()) } else { Err(wrong_type("an xs:QName", &format!("it is an {}", a.kind.name()))) }
+fn as_qname(a: &Atomic) -> Result<&Atomic> {
+    if a.kind == AtomicType::QName { Ok(a) } else { Err(wrong_type("an xs:QName", &format!("it is an {}", a.kind.name()))) }
 }
 
 /// The QName of `args`'s first; none of the empty sequence.
