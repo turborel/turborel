@@ -232,16 +232,20 @@ fn what_is_not_a_record_is_refused() {
         },
     }
     .encode();
+    let refused = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).unwrap_err();
+    // After "ab" come its engines' count u32, its displacement and instant,
+    // each an i128, its epochs' count u32, and whether typed, a u8.
+    let tail = 4 + 16 + 16 + 4 + 1;
     let mut not_utf8 = schema.clone();
-    // "ab", then its engines' count, its displacement and instant, and
-    // whether typed.
-    let last = not_utf8.len() - 5 - 32 - 1;
+    let last = not_utf8.len() - tail - 1;
     not_utf8[last] = 0xFF;
-    assert_eq!(corrupt(&not_utf8), Some(Code::Corrupt));
+    let error = refused(&not_utf8);
+    assert!(error.code == Code::Corrupt && error.msg.contains("not UTF-8"), "{}", error.msg);
     let mut far = schema.clone();
-    let zone = far.len() - 16 - 1;
+    let zone = far.len() - tail + 4;
     far[zone..zone + 16].copy_from_slice(&i128::MAX.to_le_bytes());
-    assert_eq!(corrupt(&far), Some(Code::Corrupt), "a displacement out of range");
+    let error = refused(&far);
+    assert!(error.code == Code::Corrupt && error.msg.contains("time zone displacement is out of range"), "{}", error.msg);
     let mut huge = Record { tx: 1, change: Change::Delete { table: table(), generation: 0, row: 1, before: vec![] } }.encode();
     let count = huge.len() - 4;
     huge[count..].copy_from_slice(&u32::MAX.to_le_bytes());
