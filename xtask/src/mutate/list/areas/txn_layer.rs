@@ -125,8 +125,8 @@ pub const TXN_LAYER: [Mutation; 22] = [
         file: "src/db/session.rs",
         original: "            if !owed.is_empty() {",
         replacement: "            if owed.is_empty() {",
-        integration: &[],
-        unit: &["db::tests::a_served_session_collects_the_tables_it_wrote"],
+        integration: &["collection::a_session_collects_once_its_reply_is_sent"],
+        unit: &[],
     },
     Mutation {
         name: "writing-never-prepared",

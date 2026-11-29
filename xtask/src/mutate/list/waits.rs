@@ -179,7 +179,7 @@ pub const WAITS: [Mutation; 18] = [
         integration: &[],
         unit: &[
             "txn::row_waits::tests::a_claim_holds_back_only_others",
-            "txn::row_waits::tests::a_newcomer_never_overtakes_a_rows_first_waiter",
+            "txn::row_waits::tests::a_newcomer_takes_a_row_its_first_waiter_has_not_written",
         ],
     },
     Mutation {

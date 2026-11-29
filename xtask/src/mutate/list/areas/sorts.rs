@@ -75,7 +75,7 @@ pub const SORTS: [Mutation; 25] = [
         file: "src/exec/sort/merge.rs",
         original: "Some((x, Some(y))) => compared(keys, x, y).then(a.cmp(&b)).is_lt(),",
         replacement: "Some((x, Some(y))) => compared(keys, x, y).then(b.cmp(&a)).is_lt(),",
-        integration: &["spilled_sorts::"],
+        integration: &["spilled_sorts::spilled_sorts_give_the_rows_held_sorts_give"],
         unit: &["exec::sort::merge::tests::merged_by_keys_as_compared_whole"],
     },
     Mutation {
@@ -106,7 +106,11 @@ pub const SORTS: [Mutation; 25] = [
         original: "let past = if self.descending { Ordering::Greater } else { Ordering::Less };",
         replacement: "let past = if self.descending { Ordering::Less } else { Ordering::Greater };",
         integration: &[],
-        unit: &["storage::condition", "exec::sort::top::tests::a_top_raises_its_bound_to_its_greatest_held"],
+        unit: &[
+            "storage::condition::threshold::tests::a_threshold_narrows_and_passes_over_ranges_past_it",
+            "storage::condition::threshold::tests::a_shared_threshold_is_the_last_of_the_first_offered",
+            "exec::sort::top::tests::a_top_raises_its_bound_to_its_greatest_held",
+        ],
     },
     Mutation {
         name: "sort-top-bound-untold",
@@ -125,7 +129,11 @@ pub const SORTS: [Mutation; 25] = [
         file: "src/kernels/portable/normal.rs",
         original: "let flip = if invert { u8::MAX } else { 0 };",
         replacement: "let flip = if invert { 0 } else { 0 };",
-        integration: &["kernels::", "normal_sorts::"],
+        integration: &[
+            "kernels::portable_kernels_keep_the_contract",
+            "normal_sorts::normal_sorts_give_what_rows_give",
+            "normal_sorts::first_rows_of_batches_are_those_of_rows",
+        ],
         unit: &[],
     },
     Mutation {

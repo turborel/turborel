@@ -66,7 +66,7 @@ pub const NULL_ORDERING: [Mutation; 12] = [
         original: ".map_or(Ordering::Equal, |(x, y)| k.cmp(x, y)))",
         replacement: ".map_or(Ordering::Equal, |(x, y)| SortKey { nulls_first: k.descending, ..*k }.cmp(x, y)))",
         integration: &["null_ordering::nulls_are_placed_in_memory_spilled_and_by_batches_10_10"],
-        unit: &["exec::sort::merge::tests::merged_by_prefixes_as_compared_whole"],
+        unit: &["exec::sort::merge::tests::merged_by_keys_as_compared_whole"],
     },
     Mutation {
         name: "null-ordering-cells-unplaced",
