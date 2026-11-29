@@ -475,7 +475,7 @@ fn a_dropped_procedures_body_is_forgotten() {
     a.run("CREATE PROCEDURE ONE (IN OF_K INTEGER) MODIFIES SQL DATA BEGIN INSERT INTO L VALUES (OF_K, 1); END").unwrap();
     a.run("CALL ONE(1)").unwrap();
     assert_eq!(bodies(&a).len(), 1);
-    a.run("DROP PROCEDURE ONE").unwrap();
+    a.run("DROP PROCEDURE ONE RESTRICT").unwrap();
     a.run("CREATE PROCEDURE TWO (IN OF_K INTEGER) MODIFIES SQL DATA BEGIN INSERT INTO L VALUES (OF_K, 2); END").unwrap();
     a.run("CALL TWO(2)").unwrap();
     let kept = bodies(&a);
