@@ -134,10 +134,12 @@ impl Escrow {
     }
 
     /// Takes every reservation of `tx` away, in the order of `of`, to be
-    /// applied before it commits.
+    /// applied before it commits. One lock take reads and ends them, so no
+    /// reservation made between is lost.
     pub(crate) fn take_own(&self, tx: TxId) -> Vec<(RowId, Reservation)> {
-        let own = self.of(tx);
-        self.end(tx);
+        let mut rows = lock_builtin(&self.rows);
+        let own = own_of(&rows, tx);
+        self.held.fetch_sub(end_in(&mut rows, tx), Ordering::AcqRel);
         own
     }
 
@@ -149,26 +151,36 @@ impl Escrow {
 
     /// Ends every reservation of `tx`, its transaction ended.
     pub(crate) fn end(&self, tx: TxId) {
-        let mut rows = lock_builtin(&self.rows);
-        let mut ended = 0_usize;
-        rows.retain(|_, held| {
-            let before = held.len();
-            held.retain(|r| r.tx != tx);
-            ended = ended.saturating_add(before.saturating_sub(held.len()));
-            !held.is_empty()
-        });
+        let ended = end_in(&mut lock_builtin(&self.rows), tx);
         self.held.fetch_sub(ended, Ordering::AcqRel);
     }
 
     /// The reservations of `tx`, in the order of their rows, then of their
     /// columns, then as made.
     pub(crate) fn of(&self, tx: TxId) -> Vec<(RowId, Reservation)> {
-        let rows = lock_builtin(&self.rows);
-        let mut own: Vec<(RowId, Reservation)> =
-            rows.iter().flat_map(|(&id, held)| held.iter().filter(|r| r.tx == tx).map(move |r| (id, r.clone()))).collect();
-        own.sort_by_key(|(id, r)| (*id, r.column));
-        own
+        own_of(&lock_builtin(&self.rows), tx)
     }
+}
+
+/// The reservations of `tx` among `rows`, as `Escrow::of` gives them.
+fn own_of(rows: &Xxh3Map<RowId, Vec<Reservation>>, tx: TxId) -> Vec<(RowId, Reservation)> {
+    let mut own: Vec<(RowId, Reservation)> =
+        rows.iter().flat_map(|(&id, held)| held.iter().filter(|r| r.tx == tx).map(move |r| (id, r.clone()))).collect();
+    own.sort_by_key(|(id, r)| (*id, r.column));
+    own
+}
+
+/// Removes the reservations of `tx` from `rows`, and returns how many it
+/// removed.
+fn end_in(rows: &mut Xxh3Map<RowId, Vec<Reservation>>, tx: TxId) -> usize {
+    let mut ended = 0_usize;
+    rows.retain(|_, held| {
+        let before = held.len();
+        held.retain(|r| r.tx != tx);
+        ended = ended.saturating_add(before.saturating_sub(held.len()));
+        !held.is_empty()
+    });
+    ended
 }
 
 impl Txn {
