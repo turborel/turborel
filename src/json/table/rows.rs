@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use super::{JsonTable, PlanNode, TableErrorBehavior, column, has_text};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::json::query::json_input;
+use crate::json::query::{json_input, passed};
 use crate::json::{Item, Keys, is_exception};
 use crate::value::Value;
 
@@ -35,9 +35,6 @@ type Variables = Vec<(String, Vec<Item>)>;
 
 /// The Syntax Rule a context item's type breaks if it is no string.
 const CONTEXT_RULE: &str = "[ISO/IEC 9075-2:2023 §10.14 SR1] the context item of JSON_TABLE is a string";
-/// The Syntax Rule a FORMAT JSON argument's type breaks if it is no
-/// string.
-const ARGUMENT_RULE: &str = "[ISO/IEC 9075-2:2023 §10.12 SR6] an argument FORMAT JSON is a string";
 
 /// The rows of a JSON table of one context item, read one at a time
 /// (`Cursor::next`), of the `JsonTable` it was opened of.
@@ -100,16 +97,6 @@ impl JsonTable {
     fn swallows(&self, error: &SqlError) -> bool {
         self.on_error == TableErrorBehavior::Empty && is_exception(error)
     }
-}
-
-/// [§9.46 GR11b] The SQL/JSON sequence of a PASSING argument's `value`.
-/// Of FORMAT JSON or the JSON type it is the item it is, none of the null
-/// value. Else it is the item its value is.
-fn passed(value: &Value, format_json: bool) -> Result<Vec<Item>> {
-    if !format_json && !matches!(value, Value::Json(_)) {
-        return Ok(vec![Item::of_value(value)?]);
-    }
-    Ok(json_input(value, ARGUMENT_RULE, Keys::Any)?.into_iter().collect())
 }
 
 impl Cursor {

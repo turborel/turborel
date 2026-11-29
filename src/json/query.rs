@@ -117,7 +117,7 @@ pub fn process(common: &CommonSyntax<'_>) -> Result<Option<Vec<Item>>> {
     // the fast path below reads no variable.
     let mut variables = Vec::with_capacity(common.passing.len());
     for argument in common.passing {
-        variables.push((argument.name.to_owned(), passed(argument)?));
+        variables.push((argument.name.to_owned(), passed(argument.value, argument.format_json)?));
     }
     // [DESIGN] A value of the JSON type is read in place, its path
     // evaluated on its stored form if `binary::fast_path` takes its shape.
@@ -187,19 +187,20 @@ const JSON_TEXT: &str = "JSON text";
 /// What a character large object read whole as an argument is.
 const ARGUMENT_TEXT: &str = "an argument of an SQL/JSON query operator";
 
-/// [§9.46 GR11b] The SQL/JSON sequence `argument` is. \[GR11b i 1\] Of a
-/// FORMAT JSON one, or one of the JSON type, it is the item its JSON is,
-/// none of the null value \[GR11b i 1 A\]. \[GR11b i 2\] Else it is the
-/// item its value is (`Item::of_value`).
+/// [§9.46 GR11b] The SQL/JSON sequence of a PASSING argument's `value`,
+/// of the SQL/JSON query operators and JSON_TABLE alike. \[GR11b i 1\]
+/// Of FORMAT JSON it is the item its JSON text is, none of the null value
+/// \[GR11b i 1 A\]. Else it is the item its value is (`Item::of_value`),
+/// a value of the JSON type its item \[GR11b i 1\].
 ///
 /// # Errors
 ///
 /// As `process`, of the argument.
-fn passed(argument: &Passing<'_>) -> Result<Vec<Item>> {
-    if !argument.format_json && !matches!(argument.value, Value::Json(_)) {
-        return Ok(vec![Item::of_value(argument.value)?]);
+pub(super) fn passed(value: &Value, format_json: bool) -> Result<Vec<Item>> {
+    if !format_json {
+        return Ok(vec![Item::of_value(value)?]);
     }
-    Ok(json_input(argument.value, ARGUMENT_RULE, Keys::Any)?.into_iter().collect())
+    Ok(json_input(value, ARGUMENT_RULE, Keys::Any)?.into_iter().collect())
 }
 
 /// [§10.12] The SQL/JSON item `value` is as JSON. \[SR5\] Of the JSON
