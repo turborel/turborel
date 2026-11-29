@@ -318,10 +318,12 @@ impl ScalarFunction for Concatenation {
         if let (Value::Char(a), Value::Char(b)) = (a, b) {
             return Ok(Value::Char(a.joined(b)));
         }
-        Ok(match (text(a)?, text(b)?) {
-            (Some(a), Some(b)) => Value::Char(format!("{a}{b}").into()),
-            (None, _) | (_, None) => Value::Null,
-        })
+        // Not both character strings, so of two values `text` takes one is
+        // null and so is the result [GR2a]. Any other value is a fault of
+        // binding, which `text` refuses.
+        text(a)?;
+        text(b)?;
+        Ok(Value::Null)
     }
 }
 
