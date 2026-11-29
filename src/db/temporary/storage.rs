@@ -263,12 +263,15 @@ impl Rows_ {
     /// Any error of the rows or the index as entries are made.
     fn fill(&self, entries: &Entries, tx: TxId) -> Result<bool> {
         let Some(rows) = self.made() else { return Ok(true) };
-        let open = lock_builtin(&self.open).clone();
-        if open.iter().any(|&t| t != tx) {
+        let (other, own) = {
+            let open = lock_builtin(&self.open);
+            (open.iter().any(|&t| t != tx), open.contains(&tx))
+        };
+        if other {
             return Ok(false);
         }
         let columns = &entries.index.reads();
-        let read = if open.contains(&tx) { rows.scan(tx, columns) } else { rows.versions(Timestamp::MAX, Timestamp::MAX, columns) };
+        let read = if own { rows.scan(tx, columns) } else { rows.versions(Timestamp::MAX, Timestamp::MAX, columns) };
         entries.add(read)?;
         Ok(true)
     }
