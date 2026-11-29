@@ -360,10 +360,12 @@ impl<'s> Run<'s> {
             TypeDef::Complex(c) => self.schema.complex(c).map(|d| (c, d)),
             TypeDef::Simple(_) => None,
         };
+        // A nilled element has no child, as `nil` showed, so its content is
+        // empty whatever its type's.
         let (content, mixed) = match def.filter(|_| !nil) {
             Some((ComplexId::ANY_TYPE, _)) => (Content::Any(Assess::Lax), true),
             Some((c, d)) => (self.model(c), matches!(d.content, ContentType::Mixed(_))),
-            None => (if nil { Content::Nil } else { Content::Empty }, false),
+            None => (Content::Empty, false),
         };
         let value = declared.and_then(|d| d.decl.value.as_ref()).filter(|_| mixed);
         Ok(Frame { next: self.tree.first_child(input), content, mixed, value, text: String::new(), filled: false })

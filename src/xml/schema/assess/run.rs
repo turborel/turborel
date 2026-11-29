@@ -36,11 +36,9 @@ pub(super) enum Content<'s> {
     /// whether the group may be absent, and which have come.
     All(&'s [(ElementId, u64)], bool, Vec<bool>),
     /// Empty content, of no element and no character child [Schema1 §3.4.4
-    /// clause 2.1].
+    /// clause 2.1]. A nilled element's content is empty too, its children
+    /// refused before [Schema1 §3.3.4 cvc-elt.3.2.1].
     Empty,
-    /// A nilled element, of no element and no character child [Schema1
-    /// §3.3.4 cvc-elt.3.2.1].
-    Nil,
     /// The ur-type's content, laxly assessed or skipped, of any element
     /// and text [Schema1 §3.4.7].
     Any(Assess),
