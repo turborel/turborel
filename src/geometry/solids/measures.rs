@@ -206,9 +206,16 @@ pub fn is_shell(g: &Geom) -> Result<Value> {
 ///
 /// # Errors
 ///
-/// \[DESIGN\] SQLSTATE 2FF02 for a vertical triangle, which has no slope.
+/// SQLSTATE 2FF73 for a triangle without z [§8.4.4 Description 2a ii],
+/// and \[DESIGN\] 2FF02 for a vertical triangle, which has no slope.
 pub fn slope(g: &Geom) -> Result<Value> {
     let Body::Surface(Surface::Triangle(ring)) = &g.body else { return Ok(Value::Null) };
+    if g.is_empty() {
+        return Ok(Value::Null);
+    }
+    if !g.dims.has_z() {
+        return Err(spatial(SqlState::SPATIAL_GEOMETRY_IS_NOT_3D, "§8.4.4 Description 2a ii", "geometry needs to be 3D"));
+    }
     let corners: Vec<[f64; 3]> = ring.chunks(g.dims.stride()).take(3).map(|p| coord(p, g.dims).space()).collect();
     let [a, b, c] = corners.as_slice() else { return Ok(Value::Null) };
     measure::slope([*a, *b, *c])
