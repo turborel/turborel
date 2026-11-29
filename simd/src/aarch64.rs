@@ -195,16 +195,22 @@ pub(crate) fn cosine_f32(isa: Isa, a: &[f32], b: &[f32]) -> (f32, f32, f32) {
 }
 
 /// `Kernels::distance_packed`. FLOAT32 runs as `distance_f32`, its chunks
-/// read as the `f32`s they hold. FLOAT16 runs by the portable body.
+/// read as the `f32`s they hold. FLOAT16 runs by the portable body. Packed
+/// `f32`s are little-endian, so a big-endian processor runs the portable
+/// body too, which reads them as little-endian.
 pub(crate) fn distance_packed(isa: Isa, a: &[u8], b: &[u8], shape: (Packed, DistanceTerm)) -> f32 {
     let (Packed::Single, term) = shape else { return distances::distance_packed(a, b, shape) };
+    if cfg!(target_endian = "big") {
+        return distances::distance_packed(a, b, shape);
+    }
     let ((ca, ra), (cb, rb)) = (a.as_chunks::<SINGLE_STEP>(), b.as_chunks::<SINGLE_STEP>());
     let (rest, chunks) = ((ra, rb), ca.len().min(cb.len()));
     let lanes = match isa {
         Isa::Portable => return distances::distance_packed(a, b, shape),
         // SAFETY: an `Isa` of NEON is made only where the processor has it
         // (`isa`), and each start has `chunks` whole chunks of sixteen
-        // little-endian `f32`s, the processor's order, read at any alignment.
+        // `f32`s, read at any alignment. They are little-endian, and so is
+        // the processor, as a big-endian one returned above.
         Isa::Neon | Isa::NeonCrc => unsafe { distance::floats_neon(term, (a.as_ptr(), b.as_ptr()), chunks) },
     };
     distances::finish_packed(lanes, rest, shape)

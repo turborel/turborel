@@ -47,8 +47,9 @@ fn term4<const TERM: u8>(p: float32x4_t, q: float32x4_t) -> float32x4_t {
     }
 }
 
-/// The four `f32`s of the 16 bytes at `p`, little-endian, the processor's
-/// order.
+/// The four `f32`s of the 16 bytes at `p`, in the processor's order. The
+/// bytes of packed `f32`s are little-endian, so `distance_packed` calls
+/// this only on a little-endian processor.
 ///
 /// # Safety
 ///
