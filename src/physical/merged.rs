@@ -1,11 +1,11 @@
-//! \[DESIGN\] The plan of a merge join (RULES.md D303): the rows of
-//! `left` and `right`, each in ascending order of its `key` column,
-//! paired where the keys are equal and `cond` is true of the pair, the
-//! rows of a product its equalities keep [X3.135-1986 §5.20 GR2b, §5.21
-//! GR2], or, `outer`, of a LEFT outer join [ISO/IEC 9075:1992 §7.5], each
-//! left row no pair keeps with nulls; in the key's order
-//! (`exec/join/merge.rs`). The enumeration chooses it
-//! (`physical/enumerate/methods.rs`).
+//! \[DESIGN\] The plan of a merge join (RULES.md D303). It reads the rows
+//! of `left` and `right`, each in ascending order of its `key` column. It
+//! pairs them where the keys are equal and `cond` is true of the pair, as
+//! the rows of a product its equalities keep [X3.135-1986 §5.20 GR2b,
+//! §5.21 GR2]. If `outer`, it is a LEFT outer join [ISO/IEC 9075:1992
+//! §7.5], and each left row no pair keeps is given with nulls. Its rows
+//! come in the key's order (`exec/join/merge.rs`). The enumeration chooses
+//! it (`physical/enumerate/methods.rs`).
 
 use super::{JoinKey, Plan};
 use crate::logical::Cond;

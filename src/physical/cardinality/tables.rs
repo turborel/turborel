@@ -1,9 +1,9 @@
 //! \[DESIGN\] A conjunction over a plan's columns, estimated a table at a
-//! time (RULES.md D370, D382): the conjuncts whose columns all come from
+//! time (RULES.md D370, D382). The conjuncts whose columns all come from
 //! one scan are one conjunction of that table's columns, estimated
 //! together by its statistics (`estimate::conjunction`), so conjuncts
-//! that go together are not taken as independent; each other conjunct,
-//! an equality of two relations' columns among them, by itself
+//! that go together are not taken as independent. Each other conjunct, an
+//! equality of two relations' columns among them, is estimated by itself
 //! (`Estimates::share`). Tables are taken as independent of each other.
 
 use super::Estimates;
@@ -22,7 +22,7 @@ struct OfScan<'p> {
 
 impl Estimates<'_> {
     /// The fraction of the rows the conjuncts `conjuncts`, over `over`'s
-    /// columns, keep: of each scan, its conjuncts together; of the rest,
+    /// columns, keep. Those of each scan are taken together, and the rest
     /// each alone.
     pub(super) fn conjunction(&self, conjuncts: &[Cond], over: Over<'_>) -> f64 {
         let mut scans: Vec<OfScan<'_>> = Vec::new();

@@ -5,31 +5,31 @@
 //! one pair in as many as the product of each column's larger distinct
 //! values. Where the columns go together, as a part and its supplier do
 //! in an offer of a part by a supplier, that is the pairs the columns
-//! could make, not those they hold, and a join of every line item to its
-//! one offer is estimated thousands of times too few.
+//! could make, not those they hold. So a join of every line item to its
+//! one offer would be estimated far too few.
 //!
 //! So each pair of relations the classes join gets a correction, applied
 //! whenever both are in a set, which keeps every way of joining the set
-//! at the same rows (D302): the product over the pair's classes of each
-//! class's larger distinct values, over the larger of the two relations'
-//! joint distinct values of their columns. A relation's joint distinct
-//! values are, in order:
+//! at the same rows (D302). The correction is the product over the pair's
+//! classes of each class's larger distinct values, over the larger of the
+//! two relations' joint distinct values of their columns. A relation's
+//! joint distinct values are found in this order.
 //!
-//! * of columns holding a key of it (`cardinality/keys.rs`), the key's;
-//! * of one column, its distinct values;
-//! * of several, as its statistics count them together, an index whose
-//!   key they are among them (`Statistics::group_distinct`), or an index
-//!   of exactly them asked itself;
-//! * else guessed, the product of each column's, at most the table's
-//!   rows.
+//! * Of columns holding a key of it (`cardinality/keys.rs`), they are the
+//!   key's.
+//! * Of one column, they are its distinct values.
+//! * Of several, they are as its statistics count them together, an index
+//!   whose key they are among them (`Statistics::group_distinct`), or an
+//!   index of exactly them asked itself.
+//! * Else they are guessed, the product of each column's, at most the
+//!   table's rows.
 //!
 //! A guess of one side is at most the other side's key, as the values a
 //! join matches to a key are taken to be among the key's, the assumption
 //! of containment the formula of distinct values already makes. So too
 //! a guessed column of a class is at most the values of a key NOT NULL the
-//! class equates, declared alone (D1157). A
-//! referential constraint makes it exact: the referencing columns' values
-//! are among the referenced key's, so their join keeps one pair in as many
+//! class equates, declared alone (D1157). A referential constraint makes it
+//! exact, as the referencing columns' values are among the referenced key's, so their join keeps one pair in as many
 //! as the referenced table has rows. The correction never lowers an
 //! estimate.
 
@@ -37,7 +37,7 @@ use super::lineage::{Over, one_table, origin};
 use super::{Classes, Estimates};
 use crate::logical::LogicalPlan;
 
-/// A column of a class: its relation, its place among the relation's
+/// A column of a class, with its relation, its place among the relation's
 /// columns, and its distinct values.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::physical) struct Member {
@@ -50,7 +50,7 @@ pub(in crate::physical) struct Member {
 /// they are known.
 #[derive(Debug, Clone, Copy)]
 enum Joint {
-    /// The columns hold a key: as many as the key's rows.
+    /// The columns hold a key, so they are as many as the key's rows.
     Key(f64),
     /// Counted by the statistics or an index.
     Counted(f64),
@@ -103,7 +103,7 @@ fn linked(members: &[Vec<Member>]) -> Vec<(usize, usize)> {
     linked
 }
 
-/// One side of a pair of relations: its plan and its columns the pair's
+/// One side of a pair of relations, its plan and its columns the pair's
 /// classes join, with their distinct values.
 struct Side<'p> {
     plan: &'p LogicalPlan,
@@ -154,14 +154,14 @@ impl Estimates<'_> {
     }
 
     /// The values of `plan`'s column `column` if it is NOT NULL and alone
-    /// a declared key of its table (`TableKeys::domain`): the table's
-    /// rows, whatever filters `plan` holds.
+    /// a declared key of its table (`TableKeys::domain`). They are the
+    /// table's rows, whatever filters `plan` holds.
     fn domain(&self, plan: &LogicalPlan, column: usize) -> Option<f64> {
         let found = origin(plan, column)?;
         self.table_keys(found.table).domain(found.column).then(|| self.table_rows(found.table)).flatten()
     }
 
-    /// Whether `member`'s distinct values are guessed: neither statistics
+    /// Whether `member`'s distinct values are guessed, as neither statistics
     /// count them nor a key of its relation proves them.
     fn guessed(&self, leaves: &[&LogicalPlan], member: &Member) -> bool {
         let Some(&plan) = leaves.get(member.rel) else { return false };
@@ -169,8 +169,8 @@ impl Estimates<'_> {
         counted.is_none() && self.key_of(plan, &[member.column]).is_none()
     }
 
-    /// The correction of the join of `r` and `s`: their classes' larger
-    /// distinct values multiplied, over the larger joint distinct values,
+    /// The correction of the join of `r` and `s`. It is their classes'
+    /// larger distinct values multiplied, over the larger joint distinct values,
     /// at least 1.
     fn pair_factor(&self, r: &Side<'_>, s: &Side<'_>) -> f64 {
         let classes: f64 = r.distinct.iter().zip(&s.distinct).map(|(a, b)| a.max(*b).max(1.0_f64)).product();

@@ -1,10 +1,10 @@
-//! \[DESIGN\] (RULES.md D650) The order a filter judges its conjuncts in:
-//! ascending by rank, a conjunct's cost a row over the share of rows it
+//! \[DESIGN\] (RULES.md D650) The order a filter judges its conjuncts in.
+//! It is ascending by rank, a conjunct's cost a row over the share of rows it
 //! drops, as Hellerstein and Stonebraker, "Predicate Migration", SIGMOD
 //! 1993, §2, order the predicates of a selection. The batch filter passes
 //! each conjunct only the rows the one before kept (RULES.md D354), so a
 //! cheap conjunct dropping many rows first spares the rest of them. A
-//! filter that can raise an error keeps its order: each of its conjuncts
+//! filter that can raise an error keeps its order. Each of its conjuncts
 //! is judged of every row anyway (RULES.md D15), and the error it raises
 //! first stays the one its query's text gives first.
 
@@ -15,8 +15,8 @@ use crate::logical::{Cond, compared_with_constant};
 use crate::physical::estimate::{Known, selectivity};
 
 /// \[DESIGN\] The cost a row of a column compared with a constant, or
-/// tested for null: one kernel's pass over a vector (`bench/analytics/costs.rs`,
-/// its conjunct judged).
+/// tested for null, one kernel's pass over a vector
+/// (`bench/analytics/costs.rs`, its conjunct judged).
 const SIMPLE: f64 = 1.0;
 /// \[DESIGN\] The cost a row of a set of constants searched, a hash and a
 /// probe of its table.
@@ -27,14 +27,15 @@ const EVALUATED: f64 = 3.0;
 /// \[DESIGN\] The cost a row of a pattern matched, the text walked.
 const MATCHED: f64 = 4.0;
 /// \[DESIGN\] The cost a row of a conjunct with a subquery, which may run
-/// it for each row: past every other, so it is judged last.
+/// it for each row. It is past every other, so it is judged last.
 const SUBQUERY: f64 = 1_000.0;
 /// \[DESIGN\] The least share of rows a conjunct is taken to drop, so a
 /// conjunct estimated to keep every row ranks by its cost, not at infinity.
 const LEAST_DROPPED: f64 = 1e-6;
 
-/// `conds`, the conjuncts of one filter, in the order it judges them best:
-/// ascending by rank, ties as given; as given if any can raise an error.
+/// `conds`, the conjuncts of one filter, in the order it judges them best.
+/// That is ascending by rank, ties as given, or as given if any can raise
+/// an error.
 pub(in crate::physical) fn ranked(conds: Vec<Cond>, known: Known<'_>) -> Vec<Cond> {
     if conds.len() < 2 || conds.iter().any(Cond::can_raise) {
         return conds;
@@ -44,7 +45,7 @@ pub(in crate::physical) fn ranked(conds: Vec<Cond>, known: Known<'_>) -> Vec<Con
     ranked.into_iter().map(|(_, c)| c).collect()
 }
 
-/// The rank of `cond`: its cost a row over the share of rows it drops.
+/// The rank of `cond`, its cost a row over the share of rows it drops.
 pub(in crate::physical) fn rank(cond: &Cond, known: Known<'_>) -> f64 {
     let dropped = (1.0_f64 - selectivity(cond, known)).max(LEAST_DROPPED);
     cost(cond) / dropped

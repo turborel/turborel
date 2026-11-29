@@ -1,4 +1,4 @@
-//! \[DESIGN\] The keys a join's estimate reads (RULES.md D384): of each
+//! \[DESIGN\] The keys a join's estimate reads (RULES.md D384). Of each
 //! table, its unique keys and its referential constraints, from the
 //! catalog, so they are known before any statistics are.
 //!
@@ -34,11 +34,11 @@ pub(in crate::physical) struct TableKeys {
     /// Each unique key's columns.
     unique: Vec<Vec<usize>>,
     /// \[DESIGN\] (RULES.md D1157) Each column NOT NULL that a unique key
-    /// is of alone: no two rows hold one value of it and none holds a
+    /// is of alone. No two rows hold one value of it and none holds a
     /// null, so its values are as many as the table's rows.
     domains: Vec<usize>,
     /// Each referential constraint that gives each row one referenced
-    /// row: its referencing columns, the referenced table and columns.
+    /// row, by its referencing columns, the referenced table and columns.
     references: Vec<(Vec<usize>, QualifiedName, Vec<usize>)>,
 }
 
@@ -118,8 +118,8 @@ impl Estimates<'_> {
     }
 
     /// The distinct values `plan`'s columns `columns` hold together, if
-    /// they hold a key of it: of a table's key, the table's rows; of a
-    /// grouping's or DISTINCT's, its estimated rows.
+    /// they hold a key of it. Of a table's key they are the table's rows,
+    /// and of a grouping's or DISTINCT's its estimated rows.
     pub(in crate::physical) fn key_of(&self, plan: &LogicalPlan, columns: &[usize]) -> Option<f64> {
         let (mut at, mut columns) = (plan, columns.to_vec());
         for _ in 0..MAX_ESTIMATE_DEPTH {

@@ -1,8 +1,8 @@
-//! Spatial window candidates preserve D15 errors. The indexed column
-//! enforces an SRID; every other conjunct is non-raising. The index must
+//! \[DESIGN\] Spatial window candidates preserve D15 errors. The indexed
+//! column enforces an SRID, and every other conjunct is non-raising. The index must
 //! fall back to all entries when a later prepared argument changes
 //! reference, and the full SQL comparison remains a residual. A relate
-//! pattern is a constant that implies meeting; a distance unit is a
+//! pattern is a constant that implies meeting. A distance unit is a
 //! constant that converts for the column's SRID, or no window is planned,
 //! so the scan raises its error (D135).
 
@@ -17,8 +17,8 @@ use crate::physical::{Place, ProbeSlot};
 use crate::spatial::window;
 use crate::value::{DataType, Value};
 
-/// What window candidates are planned against: the index and its key
-/// types, the statement's values, and the reference systems units name.
+/// What window candidates are planned against. These are the index and its
+/// key types, the statement's values, and the reference systems units name.
 pub(super) struct Against<'a> {
     pub(super) ix: &'a IndexDesc,
     pub(super) types: &'a [DataType],
@@ -28,6 +28,9 @@ pub(super) struct Against<'a> {
     pub(super) known: Known<'a>,
 }
 
+/// The window probes of the index `against` names, one for each spatial
+/// conjunct of `conds` on its one column, of a table of `all` rows. There
+/// are none if another conjunct can raise (D15).
 pub(super) fn candidates(conds: &[Cond], against: &Against<'_>, all: f64) -> Vec<Candidate> {
     let [data_type] = against.types else { return Vec::new() };
     let Some(srid) = fixed_srid(data_type).filter(|_| !against.ix.is_collated()) else { return Vec::new() };
@@ -58,8 +61,8 @@ pub(super) fn candidates(conds: &[Cond], against: &Against<'_>, all: f64) -> Vec
 }
 
 /// The probe's value of the geometry and what is read beside it, and the
-/// places of its `?`s: the geometry's alone, or the first field of a ROW
-/// and a distance limit's the second.
+/// places of its `?`s. The geometry's is alone, or the first field of a ROW
+/// with a distance limit's the second.
 fn probed(
     (geometry, slot): (Value, Option<Slot>),
     beside: &Beside<'_>,
@@ -85,10 +88,10 @@ fn probed(
 }
 
 /// A conjunct an index scan may decide of each entry
-/// (`Plan::IndexScan::decided`): its position among the conjuncts, the
-/// table column its call is of, whether nothing else reads that column,
-/// so an entry decided needs no row, and the conjunct once taken from
-/// the filter (`Probed::answered`).
+/// (`Plan::IndexScan::decided`). It holds its position among the
+/// conjuncts, the table column its call is of, and whether nothing else
+/// reads that column, so an entry decided needs no row. It holds the
+/// conjunct once taken from the filter (`Probed::answered`).
 pub(super) struct Decision {
     pub(super) at: usize,
     pub(super) column: usize,
@@ -97,8 +100,8 @@ pub(super) struct Decision {
 }
 
 /// The conjunct of `conds` the candidate `c`'s probe lets the scan decide
-/// of each entry: the one its predicate is of, a call declaring a spatial
-/// operation (D85), unread if neither the node above the filter, reading
+/// of each entry. It is the one its predicate is of, a call declaring a
+/// spatial operation (D85), unread if neither the node above the filter, reading
 /// `above` of the rows, nor another conjunct reads the call's column.
 pub(super) fn decision(c: &Candidate, conds: &[Cond], above: &[usize]) -> Option<Decision> {
     let ([Probe::Predicate { predicate, .. }], [at]) = (c.probes.as_slice(), c.used.as_slice()) else { return None };

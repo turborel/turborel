@@ -1,6 +1,6 @@
-//! Unit tests of the physical planner: its response to a state that
-//! breaks its invariants (RULES.md R-TEST-2 robustness), and the orders it
-//! takes its plans to give.
+//! Unit tests of the physical planner. They cover its response to a state
+//! that breaks its invariants (RULES.md R-TEST-2 robustness), and the
+//! orders it takes its plans to give.
 
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use crate::exec::execute;
 use crate::txn::NO_TRANSACTION;
 use crate::value::{DataType, Spelled};
 
-/// Verifies: [DESIGN] a catalog table without storage is planned as a
+/// Verifies: [DESIGN] A catalog table without storage is planned as a
 /// scan, which then reports SQLCODE -910 instead of the planner panicking.
 #[test]
 fn a_table_without_storage_is_scanned_and_reported() {
@@ -46,8 +46,8 @@ fn a_table_without_storage_is_scanned_and_reported() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.13 GR2a]; [DESIGN]
-/// RULES.md D35: groups of an index's rows in its order are in that order,
-/// so ORDER BY their column needs no Sort; with a group made before any
+/// RULES.md D35. Groups of an index's rows in its order are in that order,
+/// so ORDER BY their column needs no Sort. With a group made before any
 /// row, as of an empty grouping set, they are not, so it does.
 #[test]
 fn groups_made_before_any_row_are_sorted() {

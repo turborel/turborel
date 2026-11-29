@@ -6,8 +6,8 @@
 //! keeps at most the most rows of one value of that column, and one row
 //! if such columns hold a key. A join of a set of relations to one more
 //! on an equality gives each row of the set at most the most rows of one
-//! value of the new relation's column, 1 of a key: the degree bound of
-//! Cai, Balazinska and Suciu, "Pessimistic Cardinality Estimation",
+//! value of the new relation's column, 1 of a key. This is the degree
+//! bound of Cai, Balazinska and Suciu, "Pessimistic Cardinality Estimation",
 //! SIGMOD 2019, and Hertzschuch et al., "Simplicity Done Right for Join
 //! Ordering", CIDR 2021. The most rows of one value are the statistics'
 //! (`Frequencies::most`), scaled from a sample to the table, and of a
@@ -16,7 +16,7 @@
 //!
 //! The bound is the planner's proof as far as its statistics are true, so
 //! it clamps the estimate and tells how far an estimate may be wrong
-//! (`physical/robust.rs`); it is never taken as the estimate, which at
+//! (`physical/robust.rs`). It is never taken as the estimate, which at
 //! depth it overstates many times.
 
 use super::lineage::origin;
@@ -24,11 +24,11 @@ use super::{Card, Estimates};
 use crate::logical::{Cond, Expr, LogicalPlan, split_and};
 use crate::value::CompOp;
 
-/// An equality of two relations' columns: of each side, the relation and
-/// its column's place among the relation's.
+/// An equality of two relations' columns, giving of each side the relation
+/// and its column's place among the relation's.
 pub(super) type Equality = ((usize, usize), (usize, usize));
 
-/// The column `c` holds equal to one value, if it is such an equality.
+/// The column `cond` holds equal to one value, if it is such an equality.
 fn pinned(cond: &Cond) -> Option<usize> {
     let Cond::Compare(left, CompOp::Eq, right) = cond else { return None };
     let one = |e: &Expr| matches!(e, Expr::Const(_) | Expr::Outer(..) | Expr::Dynamic(_));
@@ -43,8 +43,8 @@ fn pinned(cond: &Cond) -> Option<usize> {
 }
 
 impl Estimates<'_> {
-    /// The most rows of `plan` one value of its column `column` is in: 1
-    /// if it is a key, else as its table's statistics count, at most
+    /// The most rows of `plan` one value of its column `column` is in. It is
+    /// 1 if it is a key, else as its table's statistics count, at most
     /// `plan`'s bound.
     pub(in crate::physical) fn most_of(&self, plan: &LogicalPlan, column: usize) -> f64 {
         if self.key_of(plan, &[column]).is_some() {
@@ -56,7 +56,7 @@ impl Estimates<'_> {
     }
 
     /// The bound of the rows of the filter of `cond` over `input`, as the
-    /// module says; infinite if none of its conjuncts tells one.
+    /// module says. It is infinite if none of its conjuncts tells one.
     pub(super) fn filter_upper(&self, cond: &Cond, input: &LogicalPlan) -> f64 {
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
@@ -74,10 +74,11 @@ impl Estimates<'_> {
 
     /// The bound of the join of the relations `leaves`, of cards `cards`,
     /// by the equalities `keys`, each a relation and its column on either
-    /// side: from the relation of least bound, each relation an equality
-    /// joins to those reached multiplying the bound by the most rows of
-    /// one value of its column, the least such first; a relation no
-    /// equality reaches by its own bound. At most the bounds' product.
+    /// side. From the relation of least bound, each relation an equality
+    /// joins to those reached multiplies the bound by the most rows of one
+    /// value of its column, the least such first. A relation no equality
+    /// reaches multiplies it by its own bound. The bound is at most the
+    /// bounds' product.
     pub(super) fn chain_upper(&self, leaves: &[&LogicalPlan], cards: &[Card], keys: &[Equality]) -> f64 {
         let product = cards.iter().map(|c| c.upper).product::<f64>();
         let least = |reached: &[bool]| {

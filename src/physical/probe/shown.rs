@@ -22,7 +22,7 @@ pub(in crate::physical) fn render_probe(probe: &Probe, columns: &[usize], names:
             let Some(argument) = predicate.argument else { return json_call(predicate, column, value, names) };
             vec![called(predicate, (column, argument), value)]
         }
-        // RULES.md D106: the path and comparisons the lookup selects by, of
+        // RULES.md D106. The path and comparisons the lookup selects by, of
         // the column's values.
         Probe::Xml(lookup) => {
             let column = columns.first().and_then(|&c| names.get(c)).map_or("?", String::as_str);
@@ -42,9 +42,10 @@ pub(in crate::physical) fn render_probe(probe: &Probe, columns: &[usize], names:
 }
 
 /// A lookup of a call of the column and a value, at the column's
-/// `argument` position: a spatial window as the comparison it serves, a
-/// relate's pattern and a distance's limit read from the probe's ROW, a
-/// unit's scale shown as the factor of the distance (D85, D135).
+/// `argument` position. A spatial window is shown as the comparison it
+/// serves, a relate's pattern and a distance's limit read from the
+/// probe's ROW, and a unit's scale as the factor of the distance (D85,
+/// D135).
 fn called(predicate: &Predicate, (column, argument): (Expr, usize), value: &Value) -> Cond {
     let operation = predicate.function.0.spatial_operation();
     let read = matches!(operation, Some(SpatialOperation::Relate | SpatialOperation::Distance));
@@ -69,9 +70,9 @@ fn called(predicate: &Predicate, (column, argument): (Expr, usize), value: &Valu
 }
 
 /// \[EXTENSION\] A json index's lookup of a call of an SQL/JSON operator
-/// or JSON_CONTAINS shown as its condition: the call of the column and the
-/// values the probe holds, its PASSING arguments' and, of JSON_VALUE, the
-/// value it is compared equal to.
+/// or JSON_CONTAINS shown as its condition. That is the call of the column
+/// and the values the probe holds, its PASSING arguments' and, of
+/// JSON_VALUE, the value it is compared equal to.
 fn json_call(predicate: &Predicate, column: Expr, value: &Value, names: &[String]) -> String {
     let mut fields: Vec<Expr> = match value {
         Value::Row(fields) => fields.iter().cloned().map(Expr::Const).collect(),

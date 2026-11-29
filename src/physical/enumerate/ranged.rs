@@ -1,12 +1,12 @@
-//! \[DESIGN\] Range joins in join enumeration (RULES.md D580, D303): which
+//! \[DESIGN\] Range joins in join enumeration (RULES.md D580, D303). Which
 //! conjuncts compare a value of two relations by `<`, `<=`, `>` or `>=`,
 //! a `<period predicate>` of two of them among them (RULES.md D581), so a
 //! join judging one may be a range join (`physical/range.rs`), costed with
-//! the other methods (`enumerate/methods.rs`); and the plan of one chosen,
-//! the operand of fewer rows sorted unless the join is LEFT, whose left
-//! rows must search. A join whose conditions
-//! can raise by their columns' declared types, or whose search finds no
-//! comparison in the end, is a nested loop instead.
+//! the other methods (`enumerate/methods.rs`). It also makes the plan of
+//! one chosen. The operand of fewer rows is sorted unless the join is LEFT,
+//! whose left rows must search. A join whose conditions can raise by their
+//! columns' declared types, or whose search finds no comparison in the
+//! end, is a nested loop instead.
 
 use super::bits::Set;
 use super::conflicts::Kind;
@@ -46,7 +46,7 @@ pub(super) fn range_join_cost(cost: &CostModel, rows: (f64, f64), est: f64) -> f
 
 impl PhysicalPlanner<'_> {
     /// The ranges of `q`'s conjuncts and predicates, if PLANNER.RANGE_JOINS
-    /// is ON; none else.
+    /// is ON, else none.
     pub(super) fn ranges(&self, q: &Query) -> Ranges {
         if !self.db.settings.is_on(RANGE_JOINS) {
             return Ranges::default();
@@ -67,7 +67,7 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The range join of `l` and `r`, of kind `kind`, judging `conds`, its
-    /// operands giving `rows`, it `est`; none if it cannot be one.
+    /// operands giving `rows`, it `est`. It is none if it cannot be one.
     pub(super) fn range_realized(
         &self,
         cx: &Context<'_>,

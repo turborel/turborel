@@ -1,24 +1,22 @@
 //! \[DESIGN\] A join's probe of the inner table's index whose first columns
-//! the inner table's own filter fixes (RULES.md D761). A join of
-//! ORDER_LINE and STOCK on `S_I_ID = OL_I_ID`, STOCK filtered by
-//! `S_W_ID = ?`, probes STOCK's key (S_W_ID, S_I_ID) only if S_W_ID's
-//! value comes with each left row. A filter's equality with a constant
-//! gets it by transitivity, as the left is filtered by the same constant,
-//! but a slot of its own does not, nor a constant the left is not
-//! filtered by. So the value the filter fixes is made a column of the
-//! left operand, equated with the inner table's column, and a projection
-//! takes it away after: the join's keys then give each column of the
-//! index's prefix, and it is planned as any. The plan made with values
-//! takes the same way, so a plan with slots keeps one shape with it
-//! (D45).
+//! the inner table's own filter fixes (RULES.md D761). Take a join of `L`
+//! and `R` on `R.B = L.B`, with `R` filtered by `R.A = ?`. It probes `R`'s
+//! key (A, B) only if A's value comes with each left row. A filter's
+//! equality with a constant gets it by transitivity, as the left is
+//! filtered by the same constant. A slot of its own does not, nor does a
+//! constant the left is not filtered by. So the value the filter fixes is
+//! made a column of the left operand, equated with the inner table's
+//! column, and a projection takes it away after. The join's keys then give
+//! each column of the index's prefix, and it is planned as any. The plan
+//! made with values takes the same way, so a plan with slots keeps one
+//! shape with it (D45).
 //!
 //! A column is so fixed only where it makes a prefix of an index with the
-//! join's keys: each column of the prefix fixed or keyed, at least one of
-//! each, or fixed alone where the join bounds the index's next column by
-//! the left's values, as STOCK-LEVEL's lines are bounded by the district's
-//! next order (RULES.md D776). A column the left already gives as a
-//! constant or slot of its own is not fixed again, so the plan made so is
-//! not rewritten twice.
+//! join's keys. Each column of the prefix is fixed or keyed, with at least
+//! one of each. Or the prefix is fixed alone and the join bounds the
+//! index's next column by the left's values (RULES.md D776). A column the
+//! left already gives as a constant or slot of its own is not fixed again,
+//! so the plan made so is not rewritten twice.
 
 use super::read_table;
 use crate::logical::{Cond, Expr, LogicalPlan, and_all, expr_columns, map_cond_columns, split_and};
@@ -37,7 +35,8 @@ pub(in crate::physical) struct Fixed {
     pub(in crate::physical) kept: Vec<Expr>,
 }
 
-/// `c`, a column equal to a constant or a slot: the column and the value.
+/// The column and the value of `c`, if it equates a column with a constant
+/// or a slot.
 fn fixing(c: &Cond) -> Option<(usize, Expr)> {
     let Cond::Compare(a, CompOp::Eq, b) = c else { return None };
     let ((Expr::Column(column), value) | (value, Expr::Column(column))) = (a, b) else { return None };
@@ -49,9 +48,9 @@ fn fixing(c: &Cond) -> Option<(usize, Expr)> {
 /// values.
 type Columns<'a> = (&'a [usize], &'a [usize], &'a [usize]);
 
-/// Of `c`, a comparison by order of a column of the right, past the
-/// left's `width`, with a value of the left's columns alone, the right's
-/// column.
+/// The right's column of `c`, if `c` compares by order a column of the
+/// right, past the left's `width`, with a value of the left's columns
+/// alone.
 fn ordered_with(c: &Cond, width: usize) -> Option<usize> {
     let Cond::Compare(a, op, b) = c else { return None };
     let ((Expr::Column(r), value) | (value, Expr::Column(r))) = (a, b) else { return None };
@@ -67,11 +66,12 @@ fn given(left: &LogicalPlan, l: usize) -> bool {
     matches!(exprs.get(l), Some(Expr::Const(_) | Expr::Dynamic(_)))
 }
 
-/// Of `ix_columns`, an index's, the fixes among `fixes` that make its
-/// prefix with the right columns `keyed` the join equates, each column of
-/// the prefix one or the other, `given` ones as keyed; none unless at
-/// least one of each, or the column after the prefix is one of `ordered`,
-/// those the join compares by order with the left's values.
+/// The fixes among `fixes` that make a prefix of an index's `ix_columns`
+/// with the right columns `keyed` the join equates. Each column of the
+/// prefix is one or the other, and `given` ones count as keyed. It is none
+/// unless there is at least one of each, or the column after the prefix is
+/// one of `ordered`, those the join compares by order with the left's
+/// values.
 fn prefix_fixes(ix_columns: &[usize], fixes: &[(usize, Expr)], (keyed, given, ordered): Columns<'_>) -> Option<Vec<(usize, Expr)>> {
     let (mut used, mut by_key) = (Vec::new(), false);
     for column in ix_columns {

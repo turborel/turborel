@@ -34,7 +34,7 @@ use crate::logical::{Cond, Expr};
 use crate::stats::sample::Asked;
 
 /// The question `question` asked of the conjuncts `conds`, and of
-/// `more`, written after them, as a sample remembers it: its key, and
+/// `more`, written after them, as a sample remembers it. It is its key and
 /// the functions the conjuncts call (RULES.md D1299).
 pub(super) fn key_of(question: &str, conds: &[&Cond], more: &dyn Fn(&mut Xxh3Hasher)) -> Asked {
     let mut each: Vec<u64> = conds

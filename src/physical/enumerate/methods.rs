@@ -4,13 +4,13 @@
 //! (`physical/cost.rs`), and each join adds the rows it gives, as Cout
 //! does (Neumann and Radke, 2018, §2).
 //!
-//! * A hash join, on the equalities of a column of each operand: both read,
-//!   each row hashed (`HASH_ROW`); the build side, chosen as the plan is
-//!   made, is the operand of fewer rows (`enumerate/realize.rs`). It keeps
+//! * A hash join, on the equalities of a column of each operand. Both are
+//!   read and each row hashed (`HASH_ROW`). The build side, chosen as the
+//!   plan is made, is the operand of fewer rows (`enumerate/realize.rs`). It keeps
 //!   the order of the side probing it.
 //! * An index nested-loop join, of an inner, LEFT or semi join or an
 //!   antijoin whose right operand is one relation an index of whose table
-//!   answers an equality: each left row probes it (`physical/indexed.rs`),
+//!   answers an equality. Each left row probes it (`physical/indexed.rs`),
 //!   a semi join's stopping at the first match. It keeps the left's order.
 //!   Where both it and the hash join may be made, only the one of least
 //!   regret over the left's estimate and its pessimistic rows is offered
@@ -18,14 +18,15 @@
 //! * A merge join, of an inner or LEFT join on an equality of columns
 //!   whose types order as they compare, if one operand has a plan in the
 //!   key's order, as Selinger et al., "Access Path Selection in a
-//!   Relational Database Management System", 1979, §5, keep: the other
-//!   from a plan of that order too or sorted, then each row compared once
+//!   Relational Database Management System", 1979, §5, keep. The other
+//!   comes from a plan of that order too or is sorted, then each row is
+//!   compared once
 //!   (`CostModel::sort_compare`). Its rows are in the key's order. Where
 //!   both would be sorted the hash join is taken, which reads each once.
 //! * A nested loop, which pairs every row, when no equality joins them.
 //! * A range join, of an inner or LEFT join judging a comparison by order
-//!   of a value of each operand: the right sorted, each left row searching
-//!   it (`enumerate/ranged.rs`, RULES.md D580). Its rows keep no order, so
+//!   of a value of each operand. The right is sorted, and each left row
+//!   searches it (`enumerate/ranged.rs`, RULES.md D580). Its rows keep no order, so
 //!   it is offered as a plan of none (D1045).
 
 use super::bits::Set;
@@ -35,7 +36,7 @@ use super::ranged::range_join_cost;
 use super::space::{Applied, Cand, Entry, Method, Space, Tree};
 use crate::physical::robust::{Linear, choose, pessimistic};
 
-/// A join's operands as it is costed: each side's entry.
+/// A join's operands as it is costed, each side's entry and set.
 struct Sides<'e> {
     left: &'e Entry,
     right: &'e Entry,
@@ -45,8 +46,8 @@ struct Sides<'e> {
 impl Space<'_> {
     /// The plans of the join of the sets `l` and `r`, the left and right
     /// operands, applying `applied` on the equalities `keys` of the left's
-    /// columns and the right's (`Space::keys`), giving `rows` rows: the
-    /// cheapest of each method for each plan of the left.
+    /// columns and the right's (`Space::keys`), giving `rows` rows. They are
+    /// the cheapest of each method for each plan of the left.
     pub(super) fn offers(&self, applied: &Applied, (l, r): (Set, Set), (rows, keys): (f64, &[(usize, usize)])) -> Vec<(Cand, Tree)> {
         let (Some(left), Some(right)) = (self.table.get(&l), self.table.get(&r)) else { return Vec::new() };
         let sides = Sides { left, right, sets: (l, r) };
@@ -129,7 +130,7 @@ impl Space<'_> {
     }
 
     /// The merge joins of `sides` on each of `keys` whose columns a merge
-    /// join may join by, of an inner or LEFT join: each with its class and
+    /// join may join by, of an inner or LEFT join. Each has its class and
     /// the trees of its operands.
     fn merges(&self, sides: &Sides<'_>, kind: Kind, keys: &[(usize, usize)], rows: f64) -> Vec<(Cand, usize, (usize, usize))> {
         if !matches!(kind, Kind::Inner | Kind::Left) {
@@ -164,8 +165,8 @@ impl Space<'_> {
     }
 
     /// The cheapest way to have the rows of `entry` in the order of class
-    /// `class`: a plan of that order, or its best sorted; its cost, tree,
-    /// and whether it is in the order unsorted.
+    /// `class`, a plan of that order or its best sorted. It gives the cost,
+    /// the tree, and whether it is in the order unsorted.
     fn ordered(&self, (entry, s): (&Entry, Set), class: usize) -> Option<(f64, usize, bool)> {
         let best = entry.best()?;
         let sorted = (best.cost + self.model.sorted(s, entry.rows), best.tree, false);

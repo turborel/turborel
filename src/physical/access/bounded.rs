@@ -19,8 +19,8 @@
 //! than that share. Where it reads most of them, the zones the scan reads
 //! hold little else, so its rows lie together, in the order of their row
 //! ids, and each fetch starts at the leaf of the last (`engine/tree/near.rs`).
-//! A range of most
-//! of the table, whose zones may not tell, is left to the costs.
+//! A range of most of the table, whose zones may not tell, is left to the
+//! costs.
 
 use super::{Candidate, On, Path, keyed};
 use crate::catalog::IndexDesc;
@@ -60,7 +60,7 @@ impl PhysicalPlanner<'_> {
     }
 }
 
-// Unit tests: which candidates a scan bounds, and the cost it bounds
+// Unit tests of which candidates a scan bounds, and the cost it bounds
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

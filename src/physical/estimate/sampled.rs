@@ -4,20 +4,20 @@
 //! a conjunct no synopsis answers (a LIKE with no prefix or with more than
 //! `%` after it, a function of a column, an OR across columns), is
 //! evaluated on the sample's rows, at most `SAMPLE_ROWS` of them however
-//! large the table: k of n kept give k/n when k is at least `SAMPLE_HITS`
-//! or the sample is the whole table; fewer say only that the share is
-//! small, and the estimate is that of the equalities' joint distinct
-//! values in the sample (`estimate/joint.rs`), else the synopses', at
-//! most the bound the sample allows: (k + 3(1 - f))/n of a sample of the
-//! share f of the table, the rule of three (Hertzschuch et al., "Small
-//! selectivities matter", SIGMOD 2021) narrowed as the sample nears the
-//! whole table, where it is exact.
+//! large the table. If k of n are kept, the share is k/n when k is at
+//! least `SAMPLE_HITS` or the sample is the whole table. Fewer say only
+//! that the share is small. The estimate is then that of the equalities'
+//! joint distinct values in the sample (`estimate/joint.rs`), else the
+//! synopses'. It is at most the bound the sample allows, (k + 3(1 - f))/n
+//! of a sample of the share f of the table. That is the rule of three
+//! (Hertzschuch et al., "Small selectivities matter", SIGMOD 2021),
+//! narrowed as the sample nears the whole table, where it is exact.
 //!
-//! Only conjuncts the sample can tell are evaluated: deterministic, of
-//! no subquery, routine, sequence value or `?` not yet given, and of
-//! the table's own columns. A row whose evaluation fails is taken as
-//! kept, and nothing is raised: planning raises nothing of a condition
-//! the statement evaluates (RULES.md D15).
+//! Only conjuncts the sample can tell are evaluated. They are
+//! deterministic, of no subquery, routine, sequence value or `?` not yet
+//! given, and of the table's own columns. A row whose evaluation fails is
+//! taken as kept, and nothing is raised, as planning raises nothing of a
+//! condition the statement evaluates (RULES.md D15).
 
 use super::Known;
 use super::fingerprint::key_of;
@@ -27,17 +27,17 @@ use crate::stats::RowSample;
 use crate::storage::cost_of;
 
 /// \[DESIGN\] The fewest sampled rows kept for their share to be the
-/// estimate: below eight, a share is mostly chance.
+/// estimate. Below eight, a share is mostly chance.
 pub(super) const SAMPLE_HITS: usize = 8;
 /// \[DESIGN\] What bounds the share of a conjunction a sample keeps fewer
-/// than `SAMPLE_HITS` rows of: (k + 3)/n, about the 95% bound of a share
+/// than `SAMPLE_HITS` rows of. It is (k + 3)/n, about the 95% bound of a share
 /// none of n rows showed (the rule of three), of a sample of a large
 /// table.
 pub(super) const EMPTY_BOUND: usize = 3;
 
-/// The sample `conds` are to be evaluated on, by what is `known`: if
-/// the table keeps one, each conjunct can be evaluated on it, and they
-/// go together or a synopsis cannot answer one.
+/// The sample `conds` are to be evaluated on, by what is `known`. There is
+/// one if the table keeps one, each conjunct can be evaluated on it, and
+/// they go together or a synopsis cannot answer one.
 pub(super) fn eligible<'a>(conds: &[&Cond], known: Known<'a>) -> Option<&'a RowSample> {
     let stats = known.stats?;
     let sample = stats.sample()?;
@@ -53,8 +53,8 @@ pub(super) fn eligible<'a>(conds: &[&Cond], known: Known<'a>) -> Option<&'a RowS
     (told && (together || conds.iter().any(|c| !answered(c)))).then_some(sample)
 }
 
-/// The share of rows `conds` keep, by `sample` of a table of `of` rows:
-/// of too few kept rows to count, of a sample less than the table,
+/// The share of rows `conds` keep, by `sample` of a table of `of` rows. Of
+/// too few kept rows to count, of a sample less than the table, it is
 /// `rare`'s estimate if it gives one, else `synopses`, at most the bound
 /// the sample allows.
 pub(super) fn kept(conds: &[&Cond], (sample, of): (&RowSample, f64), synopses: f64, rare: impl FnOnce() -> Option<f64>) -> f64 {
@@ -76,8 +76,8 @@ pub(super) fn kept(conds: &[&Cond], (sample, of): (&RowSample, f64), synopses: f
     rare().unwrap_or(synopses).min(bound)
 }
 
-/// Whether a column's synopsis answers `c`: a comparison, an IN or a
-/// null test of a column with constants, a LIKE of a constant prefix and
+/// Whether a column's synopsis answers `c`. It answers a comparison, an IN
+/// or a null test of a column with constants, a LIKE of a constant prefix and
 /// `%` after it, an OR of such of one column, a negation of one.
 pub(super) fn answered(c: &Cond) -> bool {
     match c {
@@ -105,7 +105,7 @@ pub(super) fn answered(c: &Cond) -> bool {
 }
 
 /// Whether a synopsis answers each disjunct of the OR `c`, its columns
-/// already found one: the disjuncts' own ORs are not asked for their
+/// already found one. The disjuncts' own ORs are not asked for their
 /// columns again, so an IN list written as a chain of ORs is walked once.
 fn disjuncts_answered(c: &Cond) -> bool {
     match c {
@@ -127,8 +127,8 @@ fn disjuncts_answered(c: &Cond) -> bool {
     }
 }
 
-/// Whether `c` can be evaluated on a sampled row `width` columns wide:
-/// of no subquery, and each of its expressions so.
+/// Whether `c` can be evaluated on a sampled row `width` columns wide, as
+/// it is of no subquery and each of its expressions can be.
 pub(super) fn evaluable(c: &Cond, width: usize) -> bool {
     if c.has_subquery() {
         return false;
@@ -138,8 +138,8 @@ pub(super) fn evaluable(c: &Cond, width: usize) -> bool {
     told
 }
 
-/// Whether `e` can be evaluated on a sampled row `width` columns wide:
-/// deterministic, of none of the row's columns past it, and of no outer
+/// Whether `e` can be evaluated on a sampled row `width` columns wide. It
+/// must be deterministic, of none of the row's columns past it, and of no outer
 /// reference, `?`, subquery, sequence value or routine.
 pub(in crate::physical) fn evaluable_expr(e: &Expr, width: usize) -> bool {
     let own = match e {
@@ -161,8 +161,8 @@ pub(in crate::physical) fn evaluable_expr(e: &Expr, width: usize) -> bool {
     children
 }
 
-/// The answer `answer`, an option, as the sample remembers it: none as
-/// less than nothing.
+/// The answer `answer`, an option, as the sample remembers it. None is
+/// remembered as less than nothing.
 pub(super) fn remembered_as(answer: Option<f64>) -> f64 {
     answer.unwrap_or(-1.0_f64)
 }

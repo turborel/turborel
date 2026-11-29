@@ -7,8 +7,8 @@
 //! column's distinct values are (`stats::scaled_distinct`), give a
 //! combination the sample holds its average share, where the product of
 //! each column's share takes every pair as possible. A combination the
-//! sample does not hold shares what the sample did not see: by Good and
-//! Turing, the share of rows of combinations seen once, among those
+//! sample does not hold shares what the sample did not see. By Good and
+//! Turing that is the share of rows of combinations seen once, among those
 //! combinations never seen. Of columns whose every combination the sample
 //! saw more than once, that is none, and a conjunction of values that
 //! never go together is estimated to keep no row.
@@ -25,7 +25,7 @@ use crate::value::{NormKey, Value, compare};
 
 /// The share of a table of `rows` rows whose columns `columns` hold the
 /// values `values`, by the joint distinct values of those columns in
-/// `sample`; none if the sample holds no row of them all present.
+/// `sample`. It is none if the sample holds no row of them all present.
 pub(super) fn share(columns: &[usize], values: &[&Value], sample: &RowSample, rows: f64) -> Option<f64> {
     let key = key_of("joint", &[], &|h| {
         columns.hash(h);

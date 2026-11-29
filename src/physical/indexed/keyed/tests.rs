@@ -5,11 +5,11 @@ use crate::catalog::QualifiedName;
 use crate::logical::LogicalPlan;
 use crate::physical::PhysicalPlanner;
 
-/// Verifies: [DESIGN] RULES.md D1297: of a table keyed by two columns, the
-/// first of one value and the second of a value a row, a join equating
-/// both may probe by both together, as one probe of the whole key, which
-/// finds a row and costs less than a probe of the first alone, which finds
-/// every row.
+/// Verifies: [DESIGN] RULES.md D1297. A table is keyed by two columns, the
+/// first of one value and the second of a value a row. A join equating
+/// both may probe by both together, as one probe of the whole key. That
+/// probe finds a row and costs less than a probe of the first alone, which
+/// finds every row.
 #[test]
 fn a_key_of_two_columns_is_probed_by_both_at_once() {
     let db = crate::db::Database::new();

@@ -73,7 +73,7 @@ impl Graph {
         members(a).filter_map(|r| self.implied.get(r)).any(|&to| to & b != 0)
     }
 
-    /// The work exact dynamic programming does of the graph: each
+    /// The work exact dynamic programming does of the graph. It is each
     /// connected subgraph DPhyp's traversal meets and each complement it
     /// offers one (`enumerate/dphyp.rs`), counted until past `budget`. Of
     /// a graph of simple edges these are DPccp's connected subgraphs and

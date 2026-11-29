@@ -31,7 +31,7 @@ pub struct NearestRead {
     /// The index supplying candidates.
     pub index: String,
     /// \[EXTENSION\] The position in the index's key of the column it
-    /// orders by: of a hybrid index's vector column, 1 (`index/vector/hybrid.rs`).
+    /// orders by. Of a hybrid index's vector column it is 1 (`index/vector/hybrid.rs`).
     pub position: usize,
     /// Its method, for EXPLAIN.
     pub method: String,
@@ -43,8 +43,8 @@ pub struct NearestRead {
     pub width: usize,
     /// The full distance call, evaluated once per qualifying row.
     pub measure: Expr,
-    /// Whether it is read greatest first: a score (D87), or a geometry
-    /// distance farthest first (D135).
+    /// Whether it is read greatest first, as a score is (D87), or a
+    /// geometry distance farthest first (D135).
     pub descending: bool,
     /// The full WHERE condition, evaluated before ranking.
     pub condition: Option<Cond>,
@@ -130,8 +130,8 @@ pub(crate) fn vector_measure(expr: &Expr) -> Option<(String, usize)> {
 }
 
 /// `exprs` over `source`, through a projection of columns alone below
-/// it, as a select list naming every column it needs makes: each column
-/// the one it projects.
+/// it, as a select list naming every column it needs makes. Each column
+/// becomes the one it projects.
 fn flattened<'p>(exprs: &[Expr], source: &'p LogicalPlan) -> (Vec<Expr>, &'p LogicalPlan) {
     let LogicalPlan::Project { exprs: inner, input } = source else { return (exprs.to_vec(), source) };
     if !inner.iter().all(|e| matches!(e, Expr::Column(_))) {
@@ -160,9 +160,9 @@ fn farthest_first(measure: &Expr) -> bool {
     distance_call(measure).is_some_and(|(_, _, f, _)| f.0.spatial_operation() == Some(SpatialOperation::Distance))
 }
 
-/// Whether `condition` is never true of a row whose `column` is null: one
-/// of its conjuncts is a lookup of a call of it (`predicate_call`), which is
-/// null of a null column (D34, D87).
+/// Whether `condition` is never true of a row whose `column` is null. It
+/// is not if one of its conjuncts is a lookup of a call of it
+/// (`predicate_call`), which is null of a null column (D34, D87).
 fn excludes_nulls(condition: Option<&Cond>, column: usize) -> bool {
     let Some(condition) = condition else { return false };
     if let Cond::And(a, b) = condition {
@@ -176,8 +176,8 @@ fn excludes_nulls(condition: Option<&Cond>, column: usize) -> bool {
 
 impl NearestRead {
     /// A candidate's distance bound, in the column's unit, as a bound of
-    /// its measure: converted as the measure is, a conversion that never
-    /// lowers a greater distance below a lesser one's.
+    /// its measure. It is converted as the measure is, by a conversion that
+    /// never lowers a greater distance below a lesser one's.
     pub(crate) fn bound(&self, native: f64) -> f64 {
         self.scale.map_or(native, |(from, to)| convert(native, from, to))
     }
@@ -197,8 +197,8 @@ impl NearestRead {
     }
 }
 
-/// What `nearest` reads: the table scanned, its columns needed, and its
-/// filter.
+/// What `nearest` reads. That is the table scanned, its columns needed,
+/// and its filter.
 struct Scanned<'p> {
     table: &'p QualifiedName,
     needed: &'p [usize],
@@ -262,9 +262,9 @@ impl PhysicalPlanner<'_> {
 
     /// The index a nearest read takes, of those on `column`, with the
     /// column's position in its key, what it asks of it if it is
-    /// approximate, and the read's cost: a certified index if cheaper than
-    /// a scan and a sort, else an approximate one if the query asks for an
-    /// approximate search and its metric is the call's (R13.1,
+    /// approximate, and the read's cost. It takes a certified index if
+    /// cheaper than a scan and a sort, else an approximate one if the query
+    /// asks for an approximate search and its metric is the call's (R13.1,
     /// `nearest/approx.rs`). An index of several columns is asked of its
     /// column by its position, which no built-in method but the hybrid one
     /// serves.
@@ -360,7 +360,7 @@ impl PhysicalPlanner<'_> {
             return None;
         }
         // Overlap can require more refinement than this estimate. That
-        // affects cost alone: only runtime bounds decide when to stop.
+        // affects cost alone, as only runtime bounds decide when to stop.
         let read = (cost_of(first) / fraction).min(all);
         let cost = model.index_descent * (all + 1.0_f64).log2() + read * storage.fetch_cost(columns.len());
         let sorted = model.sort(all * fraction);

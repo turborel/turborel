@@ -45,16 +45,16 @@
 //! reads the columns of more than one table or cannot be evaluated on a
 //! row alone (`estimate::evaluable_expr`), where no sampled row gave a
 //! value, where a column it reads may have been cut in the sample
-//! (`may_be_cut`), where it tells neither a count nor a lattice, and
-//! where no two rows that differ in the columns read
-//! gave one value. In the last case the sample shows no values merged,
+//! (`may_be_cut`), where it tells neither a count nor a lattice, and where
+//! no two rows that differ in the columns read gave one value. In the last
+//! case the sample shows no values merged,
 //! and of the columns' own values the statistics know more than its rows
 //! do. A row whose evaluation raises is left out and nothing is raised,
 //! as planning raises nothing of what the statement evaluates (D15).
 //!
 //! Nothing is asked of a plan of no more rows than the sample has, which
 //! evaluating the sample would cost more than its own rows do, so a
-//! statement of few rows plans as before. An answer is kept for the
+//! statement of few rows evaluates no sample. An answer is kept for the
 //! statement (`Seen::shown`), so each expression is evaluated once however
 //! many plans are weighed, and it is the same for the same statistics
 //! whenever it is asked.

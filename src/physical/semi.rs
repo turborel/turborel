@@ -1,6 +1,7 @@
-//! \[DESIGN\] Semi joins and antijoins planned (RULES.md D540): the rows of
-//! the left operand that some row of the right matches, or that none does,
-//! each once, in the left's order but of a right semi join.
+//! \[DESIGN\] Semi joins and antijoins planned (RULES.md D540). They give
+//! the rows of the left operand that some row of the right matches, or
+//! that none does, each once. The rows come in the left's order, but of a
+//! right semi join.
 //!
 //! * A hash semi join builds the right's rows by its keys, the equalities
 //!   of a column of each operand, and stops at the first match of each
@@ -8,7 +9,7 @@
 //!   first row of each key is kept.
 //! * A right semi join builds the left instead, when the left is the
 //!   operand of fewer estimated rows, each row with a mark of whether a
-//!   right row matched it; the right is read once, and the left's rows
+//!   right row matched it. The right is read once, and the left's rows are
 //!   given in their order, those marked, or of an antijoin those not.
 //! * An index semi join probes an index of the right's table for each
 //!   left row and stops at the first visible row the condition is true of
@@ -44,7 +45,8 @@ pub enum SemiMethod {
 /// \[DESIGN\] A semi join or an antijoin (`LogicalPlan::SemiJoin`).
 #[derive(Debug, Clone)]
 pub struct SemiJoin {
-    /// An antijoin: a left row is kept if no right row matches it.
+    /// Whether it is an antijoin, which keeps a left row if no right row
+    /// matches it.
     pub anti: bool,
     /// How it is made.
     pub method: SemiMethod,
@@ -82,8 +84,8 @@ impl SemiJoin {
 /// it probes by and the rest of its condition.
 type IndexSemi = (Probing, f64, Vec<(usize, usize)>, Vec<Cond>);
 
-/// What a semi join is made of: whether an antijoin, its condition over
-/// the pair's columns, and its operands' degrees.
+/// What a semi join is made of. It holds whether it is an antijoin, its
+/// condition over the pair's columns, and its operands' degrees.
 pub(super) struct Semi {
     pub(super) anti: bool,
     pub(super) cond: Cond,
@@ -122,9 +124,9 @@ pub(super) fn semi_plan(semi: Semi, (left, right): (Plan, Plan), (shown, est): (
 
 impl PhysicalPlanner<'_> {
     /// The semi join, or of `anti` the antijoin, of `left` and `right` on
-    /// `cond`, not of a chain the enumeration plans: by an index of the
-    /// right's table if its probes cost less, else hashed, the left built
-    /// if it has fewer rows than the right.
+    /// `cond`, not of a chain the enumeration plans. It probes an index of
+    /// the right's table if its probes cost less, else it is hashed, the
+    /// left built if it has fewer rows than the right.
     pub(super) fn semi_join(&self, (anti, cond): (bool, &Cond), (left, right): (&LogicalPlan, &LogicalPlan), want: &[SortKey]) -> Built {
         let width = left.width();
         let est = self.estimating(|e| e.semi_card((anti, cond), (left, right))).rows;

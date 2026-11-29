@@ -1,18 +1,18 @@
 //! \[DESIGN\] The share of a table's rows a conjunction keeps (RULES.md
-//! D381, D382, D383), each step answering what the one before cannot:
+//! D381, D382, D383). Each step answers what the one before cannot.
 //!
-//! * conjuncts on one column are one factor: its bounds one range, a
-//!   BETWEEN's two halves its share between them, not the product of
-//!   each, and any other conjunct on it bounding it further;
-//! * equalities with constants of columns that are together an index's
-//!   key, or hold a unique key, are one factor, one in the distinct
-//!   keys the index counts (`Statistics::group_distinct`), which counts
-//!   correlated columns once;
-//! * conjuncts that go together, or that no synopsis answers, are
-//!   evaluated on the table's sample of rows (`estimate/sampled.rs`),
-//!   and equalities of several columns too rare for it to count by
-//!   their joint distinct values in it (`estimate/joint.rs`);
-//! * the factors left are combined by exponential backoff
+//! * Conjuncts on one column are one factor. Its bounds are one range, so
+//!   a BETWEEN's two halves give the share between them, not the product
+//!   of each. Any other conjunct on it bounds it further.
+//! * Equalities with constants of columns that are together an index's
+//!   key, or hold a unique key, are one factor, one in the distinct keys
+//!   the index counts (`Statistics::group_distinct`). That counts
+//!   correlated columns once.
+//! * Conjuncts that go together, or that no synopsis answers, are
+//!   evaluated on the table's sample of rows (`estimate/sampled.rs`).
+//!   Equalities of several columns too rare for it to count are taken by
+//!   their joint distinct values in it (`estimate/joint.rs`).
+//! * The factors left are combined by exponential backoff
 //!   (`estimate/backoff.rs`).
 
 use super::{Known, backoff, joint, sampled, selectivity};
@@ -21,7 +21,7 @@ use crate::stats::RowSample;
 use crate::value::{CompOp, Value};
 
 /// \[DESIGN\] The most columns of equalities whose sets an index's key
-/// is looked for among, each of two or more: six, 57 sets, and no index
+/// is looked for among, each of two or more. Six give 57 sets, and no index
 /// of the planner's shapes is wider.
 const MOST_GROUPED: usize = 6;
 
@@ -38,8 +38,8 @@ pub fn conjunction(conds: &[Cond], known: Known<'_>) -> f64 {
 /// `conjunction`, of `conds` as they are.
 fn of_conds(conds: &[Cond], known: Known<'_>) -> f64 {
     // One conjunct a synopsis answers is never asked of the sample, nor
-    // combined with another: its own estimate, found without walking it
-    // for the sample's sake.
+    // combined with another. It takes its own estimate, found without
+    // walking it for the sample's sake.
     if let [only] = conds
         && sampled::answered(only)
     {
@@ -58,7 +58,7 @@ fn of_conds(conds: &[Cond], known: Known<'_>) -> f64 {
     backoff::combined(&factors(&all, known)).clamp(0.0, 1.0)
 }
 
-/// The factors of `conds` the backoff combines: one for each column's
+/// The factors of `conds` the backoff combines. There is one for each column's
 /// conjuncts, one for each set of equalities an index's key answers, one
 /// for each conjunct of several columns or none.
 fn factors(conds: &[&Cond], known: Known<'_>) -> Vec<f64> {
@@ -90,9 +90,8 @@ fn one_column(c: &Cond) -> Option<usize> {
     columns.iter().all(|&at| at == first).then_some(first)
 }
 
-/// The share of rows the conjuncts `of`, each of `column` alone, keep:
-/// its bounds by constants as one range, at most what each other one
-/// keeps.
+/// The share of rows the conjuncts `of`, each of `column` alone, keep. Its
+/// bounds by constants are one range, at most what each other one keeps.
 fn column_share(column: usize, of: &[&Cond], known: Known<'_>) -> f64 {
     let (mut low, mut high, mut least) = (None::<f64>, None::<f64>, 1.0_f64);
     for &c in of {
@@ -105,9 +104,9 @@ fn column_share(column: usize, of: &[&Cond], known: Known<'_>) -> f64 {
     }
     let range = match (low, high) {
         (Some(a), Some(b)) => {
-            // Of one column, both hold where either does not fail: a + b
-            // less its rows not null, if the statistics know; else as if
-            // independent, as an index's range is priced (`access/keys.rs`).
+            // Of one column, both hold where neither fails, so the share is
+            // a + b less its rows not null, if the statistics know. Else it
+            // is taken as if independent, as an index's range is priced (`access/keys.rs`).
             let present = 1.0_f64 - known.stats.and_then(|s| s.nulls(column)).unwrap_or(0.0_f64);
             let between = a + b - present;
             if known.stats.is_some() && between >= 0.0_f64 { between } else { a * b }
@@ -120,8 +119,8 @@ fn column_share(column: usize, of: &[&Cond], known: Known<'_>) -> f64 {
 
 /// Of the columns `columns` each with its conjuncts, those that are one
 /// equality with a constant not common, the largest set of two or more
-/// whose joint distinct values the statistics know: its share, rows not
-/// null over those distinct values, and its columns.
+/// whose joint distinct values the statistics know. It gives its share,
+/// rows not null over those distinct values, and its columns.
 fn grouped(columns: &[(usize, Vec<&Cond>)], known: Known<'_>) -> Option<(f64, Vec<usize>)> {
     let stats = known.stats?;
     let equal: Vec<usize> = columns.iter().filter_map(|(column, of)| single_equality(of, known).then_some(*column)).collect();
@@ -167,7 +166,7 @@ fn has(mask: usize, at: usize) -> bool {
 /// Of `conds`, which the sample keeps too few rows of to count, the share
 /// they keep with their equalities of two or more columns with constants
 /// not common taken by those columns' joint distinct values in `sample`,
-/// the others by backoff; none if fewer than two columns have one.
+/// the others by backoff. It is none if fewer than two columns have one.
 fn rare(conds: &[&Cond], sample: &RowSample, known: Known<'_>) -> Option<f64> {
     let (mut columns, mut values, mut others) = (Vec::new(), Vec::new(), Vec::new());
     for &c in conds {

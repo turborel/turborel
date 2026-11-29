@@ -29,8 +29,8 @@ fn columns(conds: &[Cond]) -> Vec<usize> {
         .collect()
 }
 
-/// Verifies: [DESIGN] (RULES.md D650) of conjuncts of the same cost, the
-/// one dropping more rows is judged first: an equality, keeping one row in
+/// Verifies: [DESIGN] (RULES.md D650) Of conjuncts of the same cost, the
+/// one dropping more rows is judged first, as an equality, keeping one row in
 /// a hundred by default, before an order comparison, keeping a third,
 /// though written after it.
 #[test]
@@ -41,9 +41,9 @@ fn the_conjunct_dropping_more_is_judged_first() {
     assert_eq!(columns(&ranked(conds, known)), vec![1, 0]);
 }
 
-/// Verifies: [DESIGN] (RULES.md D650) of conjuncts dropping the same
+/// Verifies: [DESIGN] (RULES.md D650) Of conjuncts dropping the same
 /// share, the cheaper is judged first, a column compared with a constant
-/// before a comparison of two columns, which a program evaluates; and
+/// before a comparison of two columns, which a program evaluates. And
 /// conjuncts of the same rank keep their written order.
 #[test]
 fn the_cheaper_conjunct_is_judged_first_and_ties_keep_their_order() {
@@ -55,7 +55,7 @@ fn the_cheaper_conjunct_is_judged_first_and_ties_keep_their_order() {
     assert!(cost(&compared(0, CompOp::Gt, 5)) < cost(&Cond::Compare(Expr::Column(2), CompOp::Gt, Expr::Column(3))));
 }
 
-/// Verifies: [DESIGN] (RULES.md D650, D15) a filter one of whose
+/// Verifies: [DESIGN] (RULES.md D650, D15) A filter one of whose
 /// conjuncts can raise an error keeps the order it was given, though
 /// another order would rank better.
 #[test]

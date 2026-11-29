@@ -1,4 +1,4 @@
-//! Unit tests of the probes an index answers: ranges merged, numbers
+//! Unit tests of the probes an index answers, of ranges merged, numbers
 //! placed among a column's values, `?`s noted, and probes written
 //! (RULES.md R-TEST-1).
 
@@ -40,11 +40,11 @@ fn same(c: &(CompOp, Value), op: CompOp, v: &Value) -> bool {
     c.0 == op && compare(&c.1, v) == Some(Ordering::Equal)
 }
 
-/// Verifies: [DESIGN] RULES.md D34: an OR of ranges of one column, an IN
+/// Verifies: [DESIGN] RULES.md D34. An OR of ranges of one column, an IN
 /// list among them, is probed a range at a time, the ranges that overlap
 /// or touch joined, so each value is found by one probe at most and
-/// exactly by those its operands are true of; equal values once; one
-/// range unbounded both ways, or a comparison `<>`, is no probe.
+/// exactly by those its operands are true of. Equal values are probed
+/// once. One range unbounded both ways, or a comparison `<>`, is no probe.
 #[test]
 fn ranges_of_an_or_are_merged() {
     let eq = |n: i128| vec![(CompOp::Eq, int(n))];
@@ -55,7 +55,7 @@ fn ranges_of_an_or_are_merged() {
         let expected = usize::from(n < 2 || n == 3 || (7..=9).contains(&n));
         assert_eq!(finding(&probes, n), expected, "{n}");
     }
-    // Touching at a value one of them keeps: one range; at one neither keeps: two.
+    // Touching at a value one of them keeps makes one range, and at one neither keeps two.
     let touching = any_of(&[], vec![vec![(CompOp::Lt, int(5))], vec![(CompOp::Ge, int(5)), (CompOp::Lt, int(8))]]).unwrap();
     assert_eq!(touching.len(), 1, "{touching:?}");
     assert_eq!((finding(&touching, 5), finding(&touching, 8)), (1, 0));
@@ -76,13 +76,13 @@ fn ranges_of_an_or_are_merged() {
     };
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR4] a number of the other kind than its
-/// column's is placed among the column's values: one of them if it
+/// Verifies: [X3.135-1986 §5.11 GR4] A number of the other kind than its
+/// column's is placed among the column's values. It is one of them if it
 /// equals one, else between the two on either side, the operator turned
-/// so the comparisons keep the same values; `<>` of one between none.
+/// so the comparisons keep the same values. `<>` of one between is none.
 #[test]
 fn numbers_are_placed_among_a_columns_values() {
-    // 0.1 is between two f64s; 0.5 is one.
+    // 0.1 is between two f64s, and 0.5 is one.
     let tenth = Value::Exact(Decimal::new(1, 1));
     let [eq, lt, gt] = [CompOp::Eq, CompOp::Lt, CompOp::Gt].map(|op| coerce(op, &tenth, &approximate()).unwrap());
     let [(CompOp::Gt, Value::Approx(below)), (CompOp::Lt, Value::Approx(above))] = eq.as_slice() else { panic!("{eq:?}") };
@@ -94,7 +94,7 @@ fn numbers_are_placed_among_a_columns_values() {
     assert_eq!(negative.len(), 2, "{negative:?}");
     let half = only(&coerce(CompOp::Eq, &Value::Exact(Decimal::new(5, 1)), &approximate()).unwrap());
     assert!(same(&half, CompOp::Eq, &Value::Approx(0.5_f64)));
-    // Of a column of scale 2: 3.25 is one of its values, 3.3 and -0.001 are not.
+    // Of a column of scale 2, 3.25 is one of its values, and 3.3 and -0.001 are not.
     let at = only(&coerce(CompOp::Eq, &Value::Approx(3.25_f64), &exact(2)).unwrap());
     assert_eq!((at.0, compare(&at.1, &Value::Exact(Decimal::new(325, 2)))), (CompOp::Eq, Some(Ordering::Equal)));
     let up_to = only(&coerce(CompOp::Le, &Value::Approx(3.3_f64), &exact(2)).unwrap());
@@ -109,13 +109,13 @@ fn numbers_are_placed_among_a_columns_values() {
     assert!(coerce(CompOp::Eq, &Value::Char("A".into()), &exact(2)).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D45: a column compared with a `?` is
-/// compared with its value, cast to the slot's type, its slot noted;
-/// the value is placed in a probe only as it is, a `?` of a type the
-/// column's values are placed otherwise than as it is in none, as
-/// another execution's value could fall between two; a constant's as
-/// it falls. MC/DC pairs of refusing: a `?` or a constant, its type
-/// placed as it is or not, each alone.
+/// Verifies: [DESIGN] RULES.md D45. A column compared with a `?` is
+/// compared with its value, cast to the slot's type, its slot noted.
+/// The value is placed in a probe only as it is. A `?` of a type the
+/// column's values are placed otherwise than as it is is in none, as
+/// another execution's value could fall between two. A constant is
+/// placed as it falls. The MC/DC pairs of refusing are a `?` or a
+/// constant, and its type placed as it is or not, each alone.
 #[test]
 fn a_slots_value_is_placed_only_as_it_is() {
     let first = |data_type| Slot { index: 0, data_type, at: 1 };
@@ -140,9 +140,9 @@ fn a_slots_value_is_placed_only_as_it_is() {
     assert_eq!(tenth(None).placed(&exact(1)).map(|each| each.len()), Some(2), "a constant between two values");
 }
 
-/// Verifies: [DESIGN] RULES.md D613: a column compared with a `?` less a
+/// Verifies: [DESIGN] RULES.md D613. A column compared with a `?` less a
 /// constant is compared with their difference, the slot and the
-/// expression noted to be evaluated again as each execution places it; a
+/// expression noted to be evaluated again as each execution places it. A
 /// product of them is not compared.
 #[test]
 fn a_slot_shifted_by_a_constant_is_compared_with_its_value() {
@@ -161,13 +161,13 @@ fn a_slot_shifted_by_a_constant_is_compared_with_its_value() {
     assert!(products.iter().all(|p| p.slot.is_none()), "a product compared with no slot");
 }
 
-/// Verifies: [DESIGN] RULES.md D793: a column compared with an element of
+/// Verifies: [DESIGN] RULES.md D793. A column compared with an element of
 /// an array a `?` holds, at a place another `?` holds, is compared with
 /// the element, as a kept write's object rows take it, the expression
-/// kept to place again. MC/DC pairs of `slot_bound`: raising allowed and
-/// an element, compared; raising not allowed, not, as an element can
-/// raise; raising allowed and a call that is no element, not; an index
-/// out of the array, which raises, not.
+/// kept to place again. The MC/DC pairs of `slot_bound` follow. Raising
+/// allowed and an element is compared. Raising not allowed is not, as an
+/// element can raise. Raising allowed and a call that is no element is
+/// not. An index out of the array, which raises, is not.
 #[test]
 fn an_element_of_a_slots_array_is_compared_with_its_value() {
     let array = Slot { index: 0, data_type: DataType::array(exact(0), 15), at: 1 };
@@ -198,7 +198,7 @@ fn an_element_of_a_slots_array_is_compared_with_its_value() {
     assert!(raised.iter().all(|p| p.slot.is_none()), "an element out of the array, which raises, compared with no slot");
 }
 
-/// Verifies: [DESIGN] a probe is shown as the comparisons it makes of
+/// Verifies: [DESIGN] A probe is shown as the comparisons it makes of
 /// the index's columns.
 #[test]
 fn probes_are_written_as_comparisons() {

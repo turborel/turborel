@@ -1,6 +1,6 @@
 //! \[DESIGN\] Independent comparisons for index methods that can
 //! constrain several key columns without an equality prefix. Existing
-//! SQL comparisons supply the bounds; this adds no SQL syntax.
+//! SQL comparisons supply the bounds, and this adds no SQL syntax.
 
 use super::{Candidate, probes};
 use crate::index::{ColumnComparison, IndexMethod, Probe};
@@ -9,6 +9,10 @@ use crate::physical::kept::Place;
 use crate::physical::probe::{Alternatives, Compared};
 use crate::value::{CompOp, DataType};
 
+/// The candidates of an index on `columns`, of `types`, of method
+/// `method`: its probes of an equality prefix and a range after it, and
+/// one probe of every comparison of a key column on its own, if the
+/// method takes them.
 pub(super) fn candidates(
     (columns, types): (&[usize], &[DataType]),
     (compared, alternatives): (&[Compared], &[Alternatives]),
@@ -22,6 +26,8 @@ pub(super) fn candidates(
     out
 }
 
+/// The one probe of every comparison but `<>` of a key column, each
+/// column bounded on its own, if `method` supports those operators.
 fn independent(
     (columns, types): (&[usize], &[DataType]),
     compared: &[Compared],

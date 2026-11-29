@@ -23,8 +23,8 @@ use crate::logical::{Expr, SortKey};
 const COLLATE: &str = " COLLATE ";
 
 /// Of a sort by `keys` of `input`, those above it reading its columns
-/// `needed`: each key that reads a sort key the projection `input` makes
-/// of a column under a collation by octets, read above by none, read of
+/// `needed`. Each key that reads a sort key the projection `input` makes
+/// of a column under a collation by octets, read above by none, is read of
 /// the column in place, by octets.
 pub(super) fn in_place(keys: &mut [SortKey], input: &mut Plan, needed: &[usize]) {
     let Plan::Project { exprs, detail, .. } = input else { return };
@@ -40,7 +40,7 @@ pub(super) fn in_place(keys: &mut [SortKey], input: &mut Plan, needed: &[usize])
             let end = piece.rfind(COLLATE).filter(|at| piece.get(at.saturating_add(COLLATE.len())..) == Some(collation.as_str()));
             piece.truncate(end.unwrap_or(piece.len()));
         }
-        // The first column that moves it: the key's own place at the latest.
+        // The first column that moves it, the key's own place at the latest.
         let read = exprs.iter().position(|e| if let Expr::Column(c) = e { *c == of } else { false }).unwrap_or(made);
         for key in keys.iter_mut().filter(|k| k.column == made) {
             *key = SortKey { column: read, octets: true, ..*key };
@@ -59,7 +59,7 @@ fn made_of(e: Option<&Expr>) -> Option<(usize, String)> {
     collation.is_octets().then(|| (c, collation.collation.name().to_owned()))
 }
 
-// Unit tests: which keys are read in place, and which are left as made
+// Unit tests of which keys are read in place, and which are left as made
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -87,11 +87,11 @@ mod tests {
         (keys, format!("{given:?}"), detail)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1185: a sort by the key a projection
+    /// Verifies: [DESIGN] RULES.md D1185. A sort by the key a projection
     /// makes of a column under a collation by octets, read above by none,
     /// reads the first column that moves it, by octets, direction and null
     /// ordering kept, and the projection moves the column in the key's
-    /// place; with no column that moves it, the key's own place does.
+    /// place. With no column that moves it, the key's own place does.
     #[test]
     fn a_key_of_a_columns_octets_reads_the_column() {
         let octets = unpadded_scalar();
@@ -107,13 +107,13 @@ mod tests {
         assert_eq!(moved, format!("{:?}", [Expr::Column(0), Expr::Column(0), Expr::Column(1)]));
     }
 
-    /// Verifies: [DESIGN] RULES.md D1185: a key is left as made, the
-    /// projection untouched, if its column is read above the sort; if its
-    /// collation pads, or orders otherwise than by octets; if it is made
-    /// of an expression that is no column; if it is a column moved; and of
-    /// an input that is no projection.
+    /// Verifies: [DESIGN] RULES.md D1185. A key is left as made, the
+    /// projection untouched, if its column is read above the sort, if its
+    /// collation pads or orders otherwise than by octets, if it is made of
+    /// an expression that is no column, if it is a column moved, and of an
+    /// input that is no projection.
     ///
-    /// MC/DC of the conditions that keep a key made: each case differs
+    /// MC/DC of the conditions that keep a key made. Each case differs
     /// from the one read in place above in one of them alone.
     #[test]
     fn a_key_read_above_or_not_of_octets_stays_made() {

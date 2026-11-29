@@ -1,6 +1,6 @@
 //! The names EXPLAIN gives the columns a pruning projection keeps
-//! (`blind/pruned.rs`, RULES.md D1167): a table's column by its table and
-//! its name, through the operators that move it, a window's call by the
+//! (`blind/pruned.rs`, RULES.md D1167). A table's column is named by its
+//! table and its name, through the operators that move it, a window's call by the
 //! call as written, and any other by its place.
 
 use super::super::super::{PhysicalPlanner, Plan};
@@ -68,7 +68,7 @@ impl PhysicalPlanner<'_> {
         }
     }
 
-    /// The names of the columns of `window`'s rows: its input's, then its
+    /// The names of the columns of `window`'s rows, its input's, then its
     /// calls' as written.
     fn window_named(&self, window: &Window<Plan>) -> Vec<String> {
         let Some(width) = self.sized(&window.input).width else { return Vec::new() };

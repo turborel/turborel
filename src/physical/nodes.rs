@@ -1,8 +1,8 @@
 //! \[DESIGN\] The physical plans of single logical nodes, each built apart
 //! from `build_node`, which only chooses among them. A walk of the plan
-//! recurs through `build_node` once for each level, and a debug build
-//! gives every plan value a function makes a stack slot of its own, so
-//! the frame it recurs through holds none: a statement nested to
+//! recurs through `build_node` once for each level. A debug build gives
+//! every plan value a function makes a stack slot of its own, so the frame
+//! it recurs through must hold none. Then a statement nested to
 //! `MAX_NESTING_DEPTH` is planned within half the default stack (RULES.md
 //! R-CF-6).
 
@@ -24,7 +24,7 @@ impl PhysicalPlanner<'_> {
     }
 
     /// Duplicate elimination of `input`, which keeps the first occurrence,
-    /// so order is kept; or, of rows in the order of every column, each
+    /// so order is kept. Of rows in the order of every column, each is
     /// compared with the one before (`physical/streamed.rs`).
     pub(super) fn distinct(&self, input: &LogicalPlan, want: &[SortKey]) -> Built {
         let est = self.estimating(|e| e.distinct_card(input)).rows;
@@ -47,10 +47,10 @@ impl PhysicalPlanner<'_> {
     }
 
     /// OFFSET and FETCH FIRST of `input`. It keeps its input's order, the
-    /// one `want` asks of it if it gives that: of no ORDER BY, which rows
-    /// it keeps is implementation-dependent [ISO/IEC 9075-2:2023 §7.17
-    /// GR5a]. Its input is planned knowing how many of its first rows
-    /// are read, if it is known.
+    /// one `want` asks of it if it gives that. Of no ORDER BY, which rows it
+    /// keeps is implementation-dependent [ISO/IEC 9075-2:2023 §7.17 GR5a].
+    /// Its input is planned knowing how many of its first rows are read, if
+    /// it is known.
     pub(super) fn limited(&self, limit: &Limit, input: &LogicalPlan, want: &[SortKey]) -> Built {
         let b = PhysicalPlanner { first: limit.read_rows(), fetch: limit.fetch.as_ref(), ..*self }.build(input, want);
         let est = self.estimating(|e| e.limit_card(limit, input)).rows;
@@ -68,9 +68,9 @@ impl PhysicalPlanner<'_> {
         Built::unordered(Plan::WorkTable { member, rows: None })
     }
 
-    /// A collection derived table over its input, planned: of XMLTABLE
-    /// joined to the rows of a table, its input filtered by its row
-    /// pattern, implied (`implied_filter`).
+    /// A collection derived table over its input, planned. Of XMLTABLE
+    /// joined to the rows of a table, its input is filtered by its row
+    /// pattern, which it implies (`implied_filter`).
     pub(super) fn unnest(&self, u: &Unnest<LogicalPlan>) -> Built {
         let filtered = implied_filter(u);
         let input = self.plan(filtered.as_deref().unwrap_or(&u.input));
@@ -78,8 +78,8 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The set operation `op` of the plans `left`, whose order is kept,
-    /// and `right`, estimated to give `est` rows: UNION ALL an append of
-    /// them, UNION one without duplicates, in no order.
+    /// and `right`, estimated to give `est` rows. UNION ALL is an append of
+    /// them, and UNION one without duplicates, in no order.
     pub(super) fn combined(op: SetOp, (all, compared, est): (bool, Option<usize>, f64), left: Built, right: Plan) -> Built {
         let (l, r) = (Box::new(left.plan), Box::new(right));
         if op != SetOp::Union {
@@ -91,10 +91,10 @@ impl PhysicalPlanner<'_> {
     }
 }
 
-/// \[EXTENSION\] RULES.md D106: of `u`, XMLTABLE of a row pattern of the
-/// context item alone, joined to the rows of a table it is of, not LEFT,
-/// the table read with its row pattern as an implied filter
-/// (`functions::XmlRowsOf`): a row it gives the empty sequence of gives no
+/// \[EXTENSION\] RULES.md D106. Take `u`, XMLTABLE of a row pattern of the
+/// context item alone, joined to the rows of a table it is of, not LEFT.
+/// The table is read with its row pattern as an implied filter
+/// (`functions::XmlRowsOf`). A row it gives the empty sequence of gives no
 /// row, so an XML index may find the others, each checked by XMLTABLE.
 fn implied_filter(u: &Unnest<LogicalPlan>) -> Option<Box<LogicalPlan>> {
     let [Expr::Call(f, args)] = u.collections.as_slice() else { return None };

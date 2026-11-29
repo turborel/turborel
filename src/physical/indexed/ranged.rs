@@ -5,18 +5,16 @@
 //!
 //! A range past the greatest value a pass of the statistics saw, of a
 //! column growing with insertion, keeps the share of the rows written
-//! since (`stats/selectivity.rs`, RULES.md D381). STOCK LEVEL's lines of
-//! a district's last twenty orders lie past it as soon as orders are
-//! written, so between two passes their estimate grew with every order,
-//! to many times their rows, and faster as more terminals wrote at once.
-//! Times PLANNER.ESTIMATE_MARGIN, its probes of STOCK then cost more than
-//! a hash join reading all of STOCK, which each run then read, a
-//! hundredfold the rows of the probes. The index of the range has no
-//! such lag, as it counts the entries of a small range and takes a larger
-//! one's share of its tree as it is now (`index/blink.rs`). A filter
-//! over the range keeps no more rows than the range holds, so the left's
-//! rows are the lesser of the two estimates, and the margin still
-//! weighs the probes against their rows being some times more.
+//! since (`stats/selectivity.rs`, RULES.md D381). A range of the latest
+//! keys lies past it as soon as rows are written. So between two passes
+//! its estimate grows with every row, to many times its rows. Times
+//! PLANNER.ESTIMATE_MARGIN, the probes then cost more than a hash join
+//! reading all of the inner table. The index of the range has no such
+//! lag. It counts the entries of a small range and takes a larger one's
+//! share of its tree as it is now (`index/blink.rs`). A filter over the
+//! range keeps no more rows than the range holds. So the left's rows are
+//! the lesser of the two estimates, and the margin still weighs the
+//! probes against their rows being some times more.
 
 use crate::physical::Plan;
 use crate::physical::access::keyed;
@@ -39,7 +37,7 @@ fn ranged(plan: &Plan) -> Option<f64> {
     keyed(probe).then_some(*est)
 }
 
-// Unit tests: which plans give their range's estimate, and the lesser
+// Unit tests of which plans give their range's estimate, and of the lesser
 // taken (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -78,12 +76,12 @@ mod tests {
         Plan::Filter { cond, detail: String::new(), est, of_read: true, input: Box::new(input) }
     }
 
-    /// Verifies: [DESIGN] RULES.md D890: a left operand reading a range of
+    /// Verifies: [DESIGN] RULES.md D890. A left operand reading a range of
     /// an index under a filter is estimated at the range's rows where they
     /// are fewer than the statistics', and at the statistics' where those
-    /// are fewer; one reading every entry, or with no plan, at the
-    /// statistics'. MC/DC of `keyed(probe)`: a range taken, a whole index
-    /// not.
+    /// are fewer. One reading every entry, or with no plan, is estimated at
+    /// the statistics'. MC/DC of `keyed(probe)` is shown by a range, which
+    /// is taken, and a whole index, which is not.
     #[test]
     fn a_left_reading_an_index_range_is_estimated_at_its_rows_if_fewer() {
         let range = || Probe::Prefix { equal: vec![int(1), int(3)], then: Some((CompOp::Ge, int(5_710))) };

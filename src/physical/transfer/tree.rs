@@ -1,22 +1,22 @@
-//! \[DESIGN\] (RULES.md D666) The tree a phase transfers along: of a
-//! chain's leaves, joined by its hash joins' keys, a maximum spanning tree
-//! rooted at the leaf of the most rows, each edge weighed by the keys its
-//! two leaves share, as LargestRoot builds it (Zhao et al., Robust
-//! Predicate Transfer, SIGMOD 2025, §4). For a chain acyclic once its
-//! equalities are classes, as every query of the join-order workload is,
-//! one pass from the leaves to the root and one back reduce each leaf to
-//! the rows some row of the chain holds. A key no edge of the tree is,
-//! of a cycle, transfers nothing; its join still filters as any.
+//! \[DESIGN\] (RULES.md D666) The tree a phase transfers along. It is a
+//! maximum spanning tree of a chain's leaves, joined by its hash joins'
+//! keys, rooted at the leaf of the most rows. Each edge is weighed by the
+//! keys its two leaves share, as LargestRoot builds it (Zhao et al.,
+//! Robust Predicate Transfer, SIGMOD 2025, §4). For a chain acyclic once
+//! its equalities are classes, one pass from the leaves to the root and
+//! one back reduce each leaf to the rows some row of the chain holds. A
+//! key of a cycle that is no edge of the tree transfers nothing. Its join
+//! still filters as any.
 //!
-//! The steps are in order: from each leaf to its parent, a leaf's after
-//! those of the leaves below it; then from each parent to its leaves, a
+//! The steps go first from each leaf to its parent, a leaf's after those
+//! of the leaves below it. Then they go from each parent to its leaves, a
 //! leaf's before those below it.
 
 use super::Step;
 
 /// The steps along the tree of `rows.len()` leaves of `rows` estimated
-/// rows each, joined by `keys`, in order: up, then down. None of a chain
-/// whose keys do not join every leaf.
+/// rows each, joined by `keys`, in order, up and then down. None of a
+/// chain whose keys do not join every leaf.
 pub(super) fn schedule(rows: &[f64], keys: &[Step]) -> Option<(Vec<Step>, Vec<Step>)> {
     let root = rows.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(n, _)| n)?;
     let mut held = vec![false; rows.len()];
@@ -62,7 +62,7 @@ fn joins(k: &Step, (a, b): (usize, usize)) -> bool {
     (k.from.0 == a && k.to.0 == b) || (k.from.0 == b && k.to.0 == a)
 }
 
-// Unit tests: the tree and its order (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of the tree and its order (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,7 +72,7 @@ mod tests {
         Step { from: (a, 0), to: (b, 1), nulls: false }
     }
 
-    /// Verifies: [DESIGN] RULES.md D666: a star's root is its largest
+    /// Verifies: [DESIGN] RULES.md D666. A star's root is its largest
     /// leaf; each other leaf sends up before the root sends down, and the
     /// root sends to each.
     #[test]
@@ -84,7 +84,7 @@ mod tests {
         assert_eq!(up.iter().find(|s| s.from.0 == 3).unwrap().from, (3_usize, 1_usize), "the root's key turned around");
     }
 
-    /// Verifies: [DESIGN] RULES.md D666: of a path, each leaf sends up
+    /// Verifies: [DESIGN] RULES.md D666. Of a path, each leaf sends up
     /// after the leaves below it and down before them.
     #[test]
     fn a_path_goes_up_from_its_end_and_back() {
@@ -93,8 +93,8 @@ mod tests {
         assert_eq!(down.iter().map(|s| (s.from.0, s.to.0)).collect::<Vec<_>>(), vec![(2_usize, 1_usize), (1, 0)]);
     }
 
-    /// Verifies: [DESIGN] RULES.md D666 (MC/DC): the pair of leaves most
-    /// keys join is the edge taken; a chain whose keys leave a leaf alone
+    /// Verifies: [DESIGN] RULES.md D666 (MC/DC). The pair of leaves most
+    /// keys join is the edge taken. A chain whose keys leave a leaf alone
     /// has no tree.
     #[test]
     fn the_heaviest_pair_is_taken_and_a_lone_leaf_has_none() {

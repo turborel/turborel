@@ -1,36 +1,37 @@
-//! \[DESIGN\] Equality joins: a filter over a product whose condition
-//! equates a column of each operand is planned as a hash join, which reads
+//! \[DESIGN\] Equality joins. A filter over a product whose condition
+//! equates a column of each operand is planned as a hash join. It reads
 //! one operand once into a hash table and pairs each row of the other with
 //! only the rows whose keys are equal, rather than with every row.
 //!
-//! The rows are those the filter keeps: each left row's matches in the
+//! The rows are those the filter keeps, each left row's matches in the
 //! order of the right operand, the right built. The equalities are
 //! evaluated only on the pairs they could hold for, and the rest of the
-//! condition only on the pairs they keep, so the condition must not be
-//! able to raise an error (RULES.md D15): a conjunct that can, reading one
-//! operand's columns alone, is moved onto that operand before, over a guard
-//! (`optimizer::PushRaisingFilterIntoProduct`), and the rest is then this
-//! filter's. An outer join is planned the same way, on the equalities of
-//! its `<join condition>`, a conjunct that can raise and reads one
-//! operand's columns alone evaluated on every row of that operand when the
-//! other has a row, before it is matched. Of an inner or a LEFT outer
-//! join, few left rows each probe an index of the right operand's table
-//! instead, and of a RIGHT one few right rows the left's, if that is
-//! estimated cheaper than reading it whole (`physical/indexed.rs`).
+//! condition only on the pairs they keep. So the condition must not be
+//! able to raise an error (RULES.md D15). A conjunct that can, reading one
+//! operand's columns alone, is moved onto that operand before, over a
+//! guard (`optimizer::PushRaisingFilterIntoProduct`). The rest is then
+//! this filter's. An outer join is planned the same way, on the equalities
+//! of its `<join condition>`. A conjunct of it that can raise and reads
+//! one operand's columns alone is evaluated on every row of that operand
+//! when the other has a row, before it is matched. In an inner or a LEFT
+//! outer join, a few left rows may each probe an index of the right
+//! operand's table instead. In a RIGHT one, a few right rows may probe the
+//! left's. This is done if it is estimated cheaper than reading the table
+//! whole (`physical/indexed.rs`).
 //!
-//! The operand built is the one of fewer estimated rows (`rows_of`): an
+//! The operand built is the one of fewer estimated rows (`rows_of`). An
 //! inner join whose right operand has more is the join of its operands
 //! swapped, the left built, unless the left's order is the order asked
-//! for; a RIGHT outer join is the LEFT one of its operands swapped, unless
-//! its left has more; each under a projection putting the columns back in
-//! order (`Flip`). Swapped, the other operand is read first: of operands
-//! that can both raise an error, the other's may be raised, as evaluation
-//! order is implementation-dependent [ISO/IEC 9075:1992 §3.3.4.4]
-//! (D15); whether one is raised is the same, as each operand is read
-//! whole either way. A RIGHT join keeping a conjunct that can raise, an
-//! operand's own, is swapped too: the LEFT join judges each operand's own
-//! of its rows when the other has a row, as the RIGHT one does, so whether
-//! one is raised is the same.
+//! for. A RIGHT outer join is the LEFT one of its operands swapped, unless
+//! its left has more. Each is under a projection putting the columns back
+//! in order (`Flip`). Swapped, the other operand is read first. Of
+//! operands that can both raise an error, the other's may be raised, as
+//! evaluation order is implementation-dependent [ISO/IEC 9075:1992
+//! §3.3.4.4] (D15). Whether one is raised is the same, as each operand is
+//! read whole either way. A RIGHT join keeping a conjunct that can raise,
+//! an operand's own, is swapped too. The LEFT join judges each operand's
+//! own conjunct of its rows when the other has a row, as the RIGHT one
+//! does, so whether one is raised is the same.
 
 mod single;
 
@@ -46,11 +47,12 @@ use crate::logical::{
 };
 use crate::value::CompOp;
 
-/// \[DESIGN\] A key of a join on keys: a column of its left operand and a
-/// column of its right whose values match, each row found through a hash
-/// table of them. They match if equal [X3.135-1986 §5.11], a null
-/// matching nothing; or, if `nulls`, if not distinct [ISO/IEC 9075-2:2023
-/// §8.15], a null matching a null, as IS NOT DISTINCT FROM says.
+/// \[DESIGN\] A key of a join on keys. It is a column of its left operand
+/// and a column of its right whose values match, each row found through a
+/// hash table of them. They match if equal [X3.135-1986 §5.11], a null
+/// matching nothing. If `nulls`, they match if not distinct [ISO/IEC
+/// 9075-2:2023 §8.15], a null matching a null, as IS NOT DISTINCT FROM
+/// says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JoinKey {
     /// The left operand's column.
@@ -70,7 +72,7 @@ impl PhysicalPlanner<'_> {
     pub(super) fn hash_join(&self, cond: &Cond, input: &LogicalPlan, want: &[SortKey]) -> Option<Built> {
         let LogicalPlan::Product { left, right } = input else { return None };
         // A conjunct raises nothing by its columns' declared types, as a
-        // bound `D_NEXT_O_ID - 20` of an INTEGER column (RULES.md D776).
+        // bound `NEXT_ID - 20` of an INTEGER column (RULES.md D776).
         if cond.can_raise() && self.cond_raises(cond, (left, right)) {
             return self.whole().spatial_join(cond, (left, right), want);
         }
@@ -157,9 +159,9 @@ pub(super) fn hashed(
 }
 
 /// A join of operands `width` and `right_width` columns wide, planned as
-/// the join of its operands swapped: the columns of its pairs, its keys and
-/// its conditions, of the swapped join's, which a projection puts back in
-/// order.
+/// the join of its operands swapped. The columns of its pairs, its keys
+/// and its conditions are the swapped join's, and a projection puts them
+/// back in order.
 #[derive(Clone, Copy)]
 pub(super) struct Flip {
     pub(super) width: usize,
@@ -199,14 +201,14 @@ fn swapped_keys(keys: &[JoinKey]) -> Vec<JoinKey> {
 }
 
 /// `keys` as the pairs of columns an index join probes by, if each is an
-/// equality: a probe by a null finds nothing, so a key on which a null
+/// equality. A probe by a null finds nothing, so a key on which a null
 /// matches a null [ISO/IEC 9075-2:2023 §8.15] is hashed alone.
 fn plain(keys: &[JoinKey]) -> Option<Vec<(usize, usize)>> {
     keys.iter().map(|k| (!k.nulls).then_some((k.left, k.right))).collect()
 }
 
 /// The keys `keys` of a join whose left operand is `width` columns wide,
-/// as text, of its pairs' column `names`: each an equality, or IS NOT
+/// as text, of its pairs' column `names`. Each is an equality, or IS NOT
 /// DISTINCT FROM.
 pub(super) fn keys_detail(keys: &[JoinKey], names: &[String], width: usize) -> String {
     keys.iter()
@@ -218,11 +220,10 @@ pub(super) fn keys_detail(keys: &[JoinKey], names: &[String], width: usize) -> S
         .join(" AND ")
 }
 
-/// The key `c` is, of a column of the left operand of a product whose
-/// left operand is `width` columns wide and one of the right, numbered in
-/// it: "left = right" or "right = left", or of IS NOT DISTINCT FROM,
-/// NOT (left IS DISTINCT FROM right) [ISO/IEC 9075-2:2023 §8.15 SR6],
-/// either way round.
+/// The key `c` is, of a column of the left operand of a product and one of
+/// the right, numbered in it, the left `width` columns wide. It is "left =
+/// right" or "right = left". A key of IS NOT DISTINCT FROM is NOT (left IS
+/// DISTINCT FROM right) [ISO/IEC 9075-2:2023 §8.15 SR6], either way round.
 pub(super) fn equated(c: &Cond, width: usize) -> Option<JoinKey> {
     let (a, b, nulls) = match c {
         Cond::Compare(Expr::Column(a), CompOp::Eq, Expr::Column(b)) => (*a, *b, false),
@@ -254,13 +255,13 @@ pub(super) fn equated(c: &Cond, width: usize) -> Option<JoinKey> {
     }
 }
 
-/// The conjuncts of an outer join's `<join condition>`, of operands the
-/// first `width` columns of whose pairs are the left's, parted: the
-/// equalities of a column of each, its keys; the rest that cannot raise an
-/// error; and those that can, of the left's columns alone, or of none, and
-/// of the right's alone, renumbered as its own. If one that can raise
-/// reads both operands' columns, every conjunct is the rest's: every pair
-/// is then judged (RULES.md D15).
+/// The conjuncts of an outer join's `<join condition>` parted, the first
+/// `width` columns of its pairs the left's. Its keys are the equalities of
+/// a column of each. The rest are those that cannot raise an error. Its
+/// own are those that can, of the left's columns alone or of none, and of
+/// the right's alone, renumbered as its own. If one that can raise reads
+/// both operands' columns, every conjunct is the rest's, and every pair is
+/// then judged (RULES.md D15).
 pub(super) struct Parted {
     keys: Vec<JoinKey>,
     rest: Vec<Cond>,
@@ -300,8 +301,8 @@ impl Parted {
         parted
     }
 
-    /// It, of the join planned as `flip` says: each operand's own
-    /// conditions, over its own columns, the other's.
+    /// It, of the join planned as `flip` says. Each operand's own
+    /// conditions, over its own columns, become the other's.
     fn flipped(self, flip: Flip) -> Parted {
         let Parted { keys, rest, own: (of_left, of_right) } = self;
         Parted { keys: swapped_keys(&keys), rest: rest.into_iter().map(|c| flip.cond(c)).collect(), own: (of_right, of_left) }
@@ -316,13 +317,13 @@ impl Parted {
 
 impl PhysicalPlanner<'_> {
     /// [ISO/IEC 9075:1992 §7.5] The outer join of `left` and `right` on
-    /// `cond`: on the equalities of a column of each, through a hash
-    /// table, the rest of the condition on the pairs they keep. A conjunct
-    /// that can raise an error is evaluated on every row of the operand
-    /// whose columns it reads alone when the other has a row, as on every
-    /// row of their product [GR1c], before the row is matched; if one
-    /// reads both's, or the join has no keys, all of the condition is
-    /// evaluated on every pair (RULES.md D15). Its rows come in the order
+    /// `cond`. It joins on the equalities of a column of each, through a
+    /// hash table, and judges the rest of the condition on the pairs they
+    /// keep. A conjunct that can raise an error is evaluated on every row
+    /// of the operand whose columns it reads alone when the other has a
+    /// row, as on every row of their product [GR1c], before the row is
+    /// matched. If one reads both's, or the join has no keys, all of the
+    /// condition is evaluated on every pair (RULES.md D15). Its rows come in the order
     /// of `left`, unless the unmatched rows of a preserved `right` follow
     /// them, or it is a RIGHT join planned as the LEFT one of its operands
     /// swapped.
@@ -353,8 +354,8 @@ impl PhysicalPlanner<'_> {
         let want_left = if kind.keeps_right() { &[] } else { of_left(want, width) };
         let (l, r) = (self.build_node(left, want_left), self.build_node(right, &[]));
         let ordered = !want_left.is_empty() && l.ordered;
-        // Of a LEFT join, a few left rows each probing an index of the
-        // right's table; of a RIGHT join, a few right rows the left's.
+        // A LEFT join may have a few left rows each probe an index of the
+        // right's table. A RIGHT join may have a few right rows probe the left's.
         let pairs = plain(&parted.keys).unwrap_or_default();
         let swapped: Vec<(usize, usize)> = pairs.iter().map(|&(a, b)| (b, a)).collect();
         let probed = if !parted.keyed_alone() || pairs.len() != parted.keys.len() {

@@ -1,9 +1,9 @@
 //! \[DESIGN\] A filter over a product planned as a range join (RULES.md
-//! D580), and the plan node made of what the search answers: the operand
-//! of fewer estimated rows sorted, if the range join is estimated cheaper
-//! than the nested loop, the hash join on the condition's equalities, and
-//! an index probed by its comparisons, whichever the condition allows
-//! (`physical/range/cost.rs`).
+//! D580), and the plan node made of what the search answers. The operand
+//! of fewer estimated rows is sorted. A range join is planned if it is
+//! estimated cheaper than the nested loop, the hash join on the
+//! condition's equalities, and an index probed by its comparisons,
+//! whichever the condition allows (`physical/range/cost.rs`).
 
 use super::{RangeJoin, Ranged, expanded_periods, range_cost, ranged};
 use std::fmt::Write;
@@ -16,16 +16,16 @@ use crate::physical::shown::Shown;
 use crate::physical::{Built, PhysicalPlanner, Plan};
 use crate::settings::RANGE_JOINS;
 
-/// One way round of a range join: what its search answers, its cost, and
-/// whether it is the join of its operands swapped.
+/// One way round of a range join. It holds what its search answers, its
+/// cost, and whether it is the join of its operands swapped.
 pub(super) struct Way {
     pub(super) ranged: Ranged,
     pub(super) cost: f64,
     pub(super) swapped: bool,
 }
 
-/// What makes a range join's plan node: whether it keeps the left rows
-/// matching none, its operands' degrees, its whole condition over its
+/// What makes a range join's plan node. It holds whether it keeps the left
+/// rows matching none, its operands' degrees, its whole condition over its
 /// pairs, how it is described, and its estimated rows.
 pub(in crate::physical) struct Made<'s> {
     pub(in crate::physical) outer: bool,
@@ -39,8 +39,8 @@ impl PhysicalPlanner<'_> {
     /// `cond` over `input` as a range join, if `input` is a product,
     /// PLANNER.RANGE_JOINS is ON, `cond` cannot raise and compares a value
     /// of each operand by order, and it is estimated cheapest.
-    /// Its rows keep no order: past the work area they come a part of the
-    /// sorted operand at a time (`exec/join/range.rs`).
+    /// Its rows keep no order, as past the work area they come a part of
+    /// the sorted operand at a time (`exec/join/range.rs`).
     pub(in crate::physical) fn range_join(&self, cond: &Cond, input: &LogicalPlan) -> Option<Built> {
         let LogicalPlan::Product { left, right } = input else { return None };
         if !self.searchable(cond, left.width()) {
@@ -78,8 +78,9 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The cheaper way round of a range join of `left` and `right` on
-    /// `cond`, estimated to give `est` rows, if it may be one: not swapped,
-    /// if `kept`, as the preserved operand of an outer join searches.
+    /// `cond`, estimated to give `est` rows, if it may be one. It is not
+    /// swapped if `kept`, as the preserved operand of an outer join
+    /// searches.
     pub(super) fn range_way(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan), (est, kept): (f64, bool)) -> Option<Way> {
         if !self.db.settings.is_on(RANGE_JOINS) || self.cond_raises(cond, (left, right)) {
             return None;
@@ -109,11 +110,11 @@ impl PhysicalPlanner<'_> {
     }
 
     /// The cost of the cheapest other plan of the join of `left` and
-    /// `right` on `cond`, whose search `ranged` is: the hash join on its
-    /// equalities, if it has any and no conjunct can raise as the hash
-    /// join judges it (`physical/join.rs`); the nested loop; an index
-    /// probed by its comparisons; or one probed by its equalities and
-    /// bounds of the key's next column (RULES.md D776).
+    /// `right` on `cond`, whose search `ranged` is. The others are the hash
+    /// join on its equalities, if it has any and no conjunct can raise as
+    /// the hash join judges it (`physical/join.rs`), and the nested loop.
+    /// They are also an index probed by its comparisons, and one probed by
+    /// its equalities and bounds of the key's next column (RULES.md D776).
     pub(super) fn joined_otherwise(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan), ranged: &Ranged) -> f64 {
         let rows = (self.rows_of(left), self.rows_of(right));
         let nested = rows.0 * rows.1;

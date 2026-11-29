@@ -1,25 +1,25 @@
-//! \[DESIGN\] (RULES.md D665) A chain of predicate transfer: inner hash
-//! joins, LEFT outer joins of no condition of an operand's own, and
-//! filters and projections over them, its links; below them its leaves,
-//! each any other plan, a filter over a scan among them. The planner and
-//! the executor walk a chain alike, past the operators EXPLAIN ANALYZE
-//! counts, so a leaf has the same number in both: its place in a walk of
-//! the chain's left inputs before its right ones.
+//! \[DESIGN\] (RULES.md D665) A chain of predicate transfer. Its links are
+//! inner hash joins, LEFT outer joins of no condition of an operand's own,
+//! and filters and projections over them. Below them are its leaves, each
+//! any other plan, a filter over a scan among them. The planner and the
+//! executor walk a chain alike, past the operators EXPLAIN ANALYZE counts.
+//! So a leaf has the same number in both, its place in a walk of the
+//! chain's left inputs before its right ones.
 //!
-//! A key of a LEFT join transfers from its left operand to its right
-//! alone: a right row no left row matches is in no row of the join, but a
-//! left row no right row matches is, with nulls [ISO/IEC 9075:1992 §7.5
-//! GR4]. A key of a join above it of a column of its right operand
-//! transfers both ways, as a row the LEFT join made with nulls matches
-//! none of it; but for a key on which nulls match, which then would.
+//! A key of a LEFT join transfers only from its left operand to its right.
+//! A right row no left row matches is in no row of the join, but a left
+//! row no right row matches is, with nulls [ISO/IEC 9075:1992 §7.5 GR4]. A
+//! key of a join above it of a column of its right operand transfers both
+//! ways, as a row the LEFT join made with nulls matches none of it. A key
+//! on which nulls match is the exception, as such a row would match it.
 
 use super::Step;
 use crate::db::State;
 use crate::logical::{Expr, OuterJoin};
 use crate::physical::{JoinKey, Plan};
 
-/// \[DESIGN\] The deepest a chain is walked, past which it is no chain:
-/// more links than a chain the enumeration plans has (RULES.md R-CF-6).
+/// \[DESIGN\] The deepest a chain is walked, past which it is no chain. It
+/// is more links than a chain the enumeration plans has (RULES.md R-CF-6).
 pub(crate) const LINKS: usize = 512;
 
 /// A key of a chain as a step from its join's left leaf to its right's,
@@ -43,8 +43,8 @@ fn joined(plan: &Plan) -> Option<Joined<'_>> {
     Some((left, right, keys, Some(widths.0), true))
 }
 
-/// Whether `plan` is a link of a chain: a join `joined` takes, or a
-/// filter or a projection over a link.
+/// Whether `plan` is a link of a chain. That is a join `joined` takes, or
+/// a filter or a projection over a link.
 pub(crate) fn link(plan: &Plan) -> bool {
     let mut at = plan.bare();
     for _ in 0..LINKS {
@@ -132,8 +132,8 @@ fn origin(plan: &Plan, column: usize, (first, depth): (usize, usize), db: &State
 }
 
 /// Each key of each join of the chain at `plan` that is a column of a leaf
-/// on each side, as the module says; of a chain with a LEFT join, none on
-/// which nulls match.
+/// on each side, as the module says. Of a chain with a LEFT join, none on
+/// which nulls match is taken.
 pub(super) fn keys(plan: &Plan, db: &State) -> Vec<Key> {
     let mut out = Vec::new();
     let outer = keys_of(plan, (0, 0), db, &mut out);
@@ -142,7 +142,7 @@ pub(super) fn keys(plan: &Plan, db: &State) -> Vec<Key> {
 }
 
 /// `keys`' walk of `plan`, whose first leaf is `first`, `depth` links
-/// down: whether it holds a LEFT join.
+/// down. It gives whether the plan holds a LEFT join.
 fn keys_of(plan: &Plan, (first, depth): (usize, usize), db: &State, out: &mut Vec<Key>) -> bool {
     if depth >= LINKS || !link(plan) {
         return false;

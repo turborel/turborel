@@ -1,7 +1,8 @@
 //! \[DESIGN\] The rows a physical plan carries as estimated (RULES.md
-//! D370): each operator's own estimate where it holds one, a projection's
-//! and a sort's their input's, so a plan's rows can be read at any node,
-//! as the executor's hash tables are sized by and an EXPLAIN may show.
+//! D370). An operator gives its own estimate where it holds one, and a
+//! projection and a sort give their input's. So a plan's rows can be read
+//! at any node, as the executor's hash tables are sized by and an EXPLAIN
+//! may show.
 
 use super::{Plan, Preserved};
 use crate::storage::cost_of;
