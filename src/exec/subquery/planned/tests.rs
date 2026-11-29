@@ -234,9 +234,9 @@ fn a_variable_named_twice_is_one_slot() {
     assert_eq!(places(&constants), [0, 1], "a constant is no name");
 }
 
-/// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D793) what a
-/// kept plan's subqueries settled is kept and found after a panic poisoned
-/// its lock, as every other lock of the executor is used then.
+/// Verifies: [DESIGN] RULES.md D793. What a kept plan's subqueries settled is
+/// kept and found after a panic poisoned its lock, as every other lock of the
+/// executor is used then. Regression test (R-TEST-7).
 #[test]
 fn settled_plans_outlive_a_poisoned_lock() {
     let kept = KeptSubqueries::default();

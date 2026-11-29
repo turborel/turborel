@@ -460,10 +460,10 @@ mod tests {
         assert!(few.judging(), "no row kept");
     }
 
-    /// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D369) a
-    /// filter does not stop on the sums of a batch counted but not yet
-    /// added. Its first batches keep 89 rows in 100, and its last has
-    /// added the rows it kept but not those it judged.
+    /// Verifies: [DESIGN] RULES.md D369. A filter does not stop on the sums of
+    /// a batch counted but not yet added. Its first batches keep 89 rows in
+    /// 100, and its last has added the rows it kept but not those it judged.
+    /// Regression test (R-TEST-7).
     #[test]
     fn a_filter_reads_whole_sums() {
         let built: Vec<i64> = (0..100).collect();

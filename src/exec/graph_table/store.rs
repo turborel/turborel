@@ -287,9 +287,9 @@ mod tests {
     use super::key_of;
     use crate::value::{Decimal, Value};
 
-    /// Regression test (R-TEST-7). Verifies: [GS §4.1 R4.3] an end's key
-    /// matches the vertex key its values equal, whatever their scales. Of
-    /// 1, 1.0 and 1.00, one key. A null gives none, and 2 another key.
+    /// Verifies: [EXTENSION] [GS §4.1 R4.3] an end's key matches the vertex key
+    /// its values equal, whatever their scales. Of 1, 1.0 and 1.00, one key. A
+    /// null gives none, and 2 another key. Regression test (R-TEST-7).
     #[test]
     fn keys_equal_as_values_are() {
         let exact = |units, scale| Value::Exact(Decimal::new(units, scale));

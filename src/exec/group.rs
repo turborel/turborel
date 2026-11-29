@@ -452,9 +452,9 @@ mod tests {
         assert_eq!(grouped(vec![vec![int(5)]]), [format!("{nine},{:?}", int(0)), format!("{five},{:?}", int(1))]);
     }
 
-    /// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D38) a
-    /// group's key counts against the work area once for each copy held,
-    /// the map's and the group's.
+    /// Verifies: [DESIGN] RULES.md D38. A group's key counts against the work
+    /// area once for each copy held, the map's and the group's. Regression test
+    /// (R-TEST-7).
     #[test]
     fn both_copies_of_a_key_are_counted() {
         let values: Row = vec![Value::Null];

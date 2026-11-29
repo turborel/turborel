@@ -325,9 +325,9 @@ mod tests {
     use super::*;
     use crate::value::{Binary, Decimal};
 
-    /// Regression test (R-TEST-7). Verifies: [DESIGN] (RULES.md D38) a
-    /// count past 32 bits is refused, not written as the most 32 bits
-    /// count, which would misread the chunk.
+    /// Verifies: [DESIGN] RULES.md D38. A count past 32 bits is refused, not
+    /// written as the most 32 bits count, which would misread the chunk.
+    /// Regression test (R-TEST-7).
     #[test]
     fn counts_past_32_bits_are_refused() {
         assert_eq!(count(7).unwrap(), 7);

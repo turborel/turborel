@@ -155,10 +155,10 @@ fn read_as_of_an_scn_8() {
     }
 }
 
-/// Regression test (R-TEST-7). Verifies: [GS §4.1 R4.3] an edge's end is
-/// the vertex whose key its values equal, of exact numbers of two scales.
-/// A vertex keyed 1.0 is the end of an edge whose source is 1.00, and an
-/// edge whose end no key equals is no edge.
+/// Verifies: [EXTENSION] [GS §4.1 R4.3] an edge's end is the vertex whose key
+/// its values equal, of exact numbers of two scales. A vertex keyed 1.0 is the
+/// end of an edge whose source is 1.00, and an edge whose end no key equals is
+/// no edge. Regression test (R-TEST-7).
 #[test]
 fn ends_match_keys_of_another_scale_4_1() {
     let (_db, s) = bank();
