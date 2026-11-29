@@ -32,7 +32,7 @@ As COMMIT runs:
    DEFERRED or SET CONSTRAINTS, is checked, as if SET CONSTRAINTS ALL
    IMMEDIATE ran.
 4. If a constraint is not satisfied, the transaction is rolled back
-   instead: none of its changes is kept.
+   instead, and none of its changes is kept.
 5. If anything else prevents the commit, the transaction is likewise
    rolled back.
 
@@ -108,7 +108,7 @@ temporary tables of ON COMMIT DELETE ROWS emptied [GR3], and then
 deferred constraints checked [GR4, GR5a]. Of the other failures that roll the
 transaction back [GR5b], SQLSTATE 40001 is the standard's serialization
 failure, and 40000, without a subclass, is the class alone. 08007 is the
-standard's transaction resolution unknown [§4.29]: whether the
+standard's transaction resolution unknown [§4.29]. Whether the
 transaction committed cannot be verified until the database is opened
 again.
 

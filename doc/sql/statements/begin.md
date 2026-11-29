@@ -55,10 +55,11 @@ no DEFAULT of its own starts as the domain's default. The default is a
 `<default option>`, as a column's is, not an expression over the
 parameters or other variables.
 
-DECLARE's XML options, XMLNAMESPACES and XMLBINARY, first of all, are
-in scope of all it holds, a compound statement within it too, whose
-own are more inner, and a statement's own WITH more inner still: see
-[XML Values](../19-xml.md#xml-options-of-a-scope).
+DECLARE's XML options, XMLNAMESPACES and XMLBINARY, written first of
+all, are in scope of all it holds, a compound statement within it too.
+That compound statement's own options are more inner, and a statement's
+own WITH is more inner still
+([XML Values](../19-xml.md#xml-options-of-a-scope)).
 
 A variable is named in any value, condition or query within, and
 assigned by [SET](set-variable.md), SELECT INTO, FETCH INTO and GET

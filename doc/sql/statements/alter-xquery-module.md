@@ -31,15 +31,15 @@ kept too.
 
 A module imports only modules that are registered, so a module that
 imports one registered after it is altered once that one is. So modules
-of one namespace import one another, each calling the others' functions:
+of one namespace import one another, each calling the others' functions.
 XQuery allows such a cycle of imports. A cycle of modules not all of one
 namespace is refused.
 
-What depends on the module must still work with the new text: each
-module that imports it, at any remove, must still analyse, and each
-view, constraint, assertion, generated column, trigger and routine whose
-queries import it, or one of those modules, must still bind. Else the
-statement is refused. So a function or variable they use is not taken
+What depends on the module must still work with the new text. Each
+module that imports it, at any remove, must still analyse. Each view,
+constraint, assertion, generated column, trigger and routine whose
+queries import it, or one of those modules, must still bind. Otherwise
+the statement is refused. So a function or variable they use is not taken
 away, and the target namespace changes only if nothing imports the
 module by it.
 
@@ -105,7 +105,7 @@ calls, nor be dropped alone while ODD imports it.
 An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
 modules to the implementation, and §4.11 allows a cycle of imports of
-modules of one namespace; this statement is Turborel's. See
+modules of one namespace. This statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO

@@ -18,12 +18,12 @@ The `<extended cursor name>` is [ALLOCATE CURSOR](allocate-cursor.md)'s.
 
 ## DESCRIPTION
 
-CLOSE ends an open cursor: its rows are let go, and it may be opened
+CLOSE ends an open cursor. Its rows are let go, and it may be opened
 again, its query run anew. The transaction goes on. COMMIT and ROLLBACK
 close every open cursor of the transaction.
 
 Out of a compound statement, CLOSE runs only in a program that embeds
-Turborel: see [DECLARE CURSOR](declare-cursor.md).
+Turborel ([DECLARE CURSOR](declare-cursor.md)).
 
 A cursor a compound statement declares ([BEGIN](begin.md)) is closed by
 this statement within it, in a routine's body, a trigger's action or a
