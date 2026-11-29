@@ -433,8 +433,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §8.4] The rest of an `<in predicate>`, after
-    /// \[NOT\] IN. It is a `<table subquery>`, or (`<in value list>`), two or
-    /// more `<value expression>`s.
+    /// \[NOT\] IN. It is a `<table subquery>`, or (`<in value list>`), one
+    /// or more `<value expression>`s [ISO/IEC 9075-2:2023 §8.4].
     fn in_predicate(&mut self, value: RowValue, not: bool) -> Result<Predicate> {
         if self.at_subquery() {
             return Ok(Predicate::InSubquery { value, subquery: Box::new(self.subquery()?), not });
@@ -444,8 +444,12 @@ impl Parser {
         while self.accept_delim(delim::COMMA) {
             list.push(self.common_value_expression()?);
         }
-        if list.len() < 2 {
-            return Err(self.syntax("[ISO/IEC 9075:1992 §8.4 F] an <in value list> has two or more <value expression>s"));
+        // [ISO/IEC 9075-2:2023 §8.4] An <in value list> may hold one <row
+        // value expression>, where SQL-92 asks two or more (RULES.md D32),
+        // but no <scalar subquery> alone [SR1].
+        if let [ValueExpression::Subquery(_)] = list.as_slice() {
+            let msg = "[ISO/IEC 9075-2:2023 §8.4 SR1] an <in value list> of one <row value expression> is no <scalar subquery>";
+            return Err(self.rule(msg));
         }
         self.expect_delim(delim::RIGHT_PAREN)?;
         Ok(Predicate::InList { value, list, not })
