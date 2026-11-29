@@ -24,7 +24,6 @@ pub type Systems<'a> = Option<&'a SpatialCatalog>;
 /// called on null input, and the systems the call knows.
 pub type Run = fn(&[Value], Systems<'_>) -> Result<Value>;
 
-
 /// A parameter's or a result's type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ty {

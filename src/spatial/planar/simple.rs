@@ -11,7 +11,6 @@
 //! Repeated consecutive positions add no point to a curve and are not
 //! an anomaly.
 
-
 use super::Point;
 use super::chain::Piece;
 use super::label::Location;
