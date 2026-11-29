@@ -5650,74 +5650,106 @@ a parameter read twice is one parameter.
 #### D101. Embedding models are schema objects bound to registered plug-ins
 
 An embedding model is a schema object (`catalog/embedding.rs`), made by
-CREATE EMBEDDING MODEL and bound to the plug-in (`Embedder`) its TYPE
-option names, which the host registers (`Database::register_embedder`).
-The database reads VERSION, BATCH_SIZE, ON_ERROR, MAX_RETRIES and the
-shape options itself (`vector/embed/bind.rs`). The others go to
-`Embedder::configured`, with FROM FILE's path as the option FILE.
-CREATE and ALTER refuse a plug-in not registered. HASH_DENSE and
-HASH_SPARSE are built in (`vector/embed/hashed.rs`), feature hashing
-that gives equal vectors of equal texts on every machine. The database
-has no networked plug-in of its own, so a host registers one.
+CREATE EMBEDDING MODEL. It is bound to the plug-in (`Embedder`) that its
+TYPE option names, which the host registers
+(`Database::register_embedder`).
+
+- The database reads VERSION, BATCH_SIZE, ON_ERROR, MAX_RETRIES and the
+  shape options itself (`vector/embed/bind.rs`). The others go to
+  `Embedder::configured`, with FROM FILE's path as the option FILE.
+- CREATE and ALTER refuse a plug-in that is not registered.
+- HASH_DENSE and HASH_SPARSE are built in (`vector/embed/hashed.rs`).
+  They are feature hashing, which gives equal vectors for equal texts on
+  every machine.
+- The database has no networked plug-in of its own, so a host registers
+  one.
 
 The session appends `SHAPE = 'dims ELEMENT LAYOUT'` to the CREATE text
-it logs. Recovery re-parses that text before the host registers any
-plug-in, so a model of an unregistered plug-in is still defined, of its
-shape, bound to a stand-in that refuses each call with VEC-0030, SQLCODE
--103. A table whose generated column calls the model is defined again
-with it. A binding is cached by the model's description and whether its
-plug-in is registered, so ALTER or a late registration binds again.
+that it logs. Recovery parses that text again before the host registers
+any plug-in. So a model of a plug-in not registered is still defined, of
+its shape, and bound to a stand-in that refuses each call with VEC-0030,
+SQLCODE -103. A table whose generated column calls the model is defined
+again with it. A binding is cached by the model's description and by
+whether its plug-in is registered, so ALTER or a late registration binds
+again.
 
-EMBED, VECTOR_EMBEDDING and EMBED_VERSION whose first argument is a
-literal or bare name naming a model of the catalog bind in the binder
-(`binder/embedding.rs`), which checks EXECUTE, and give VECTOR of the
-model's shape (R12.1). A call naming no model calls the plug-in its
-argument names. A literal that names neither is refused, so what named
-a model dropped is found by binding it again. EXECUTE on a model is the
-schema owner's, grantably, granted and revoked as USAGE on a sequence
-generator is (`db/embedding/grants.rs`). DROP EMBEDDING MODEL RESTRICT
-is refused while a pipeline or a generated column embeds by the model,
-and CASCADE drops them.
+EMBED, VECTOR_EMBEDDING and EMBED_VERSION, whose first argument is a
+literal or a bare name naming a model of the catalog, bind in the binder
+(`binder/embedding.rs`). The binder checks EXECUTE, and the call gives a
+VECTOR of the model's shape (R12.1).
+
+- A call that names no model calls the plug-in that its argument names.
+- A literal that names neither is refused. So what named a model that
+  was dropped is found by binding it again.
+- EXECUTE on a model is the schema owner's, grantable, and granted and
+  revoked as USAGE on a sequence generator is (`db/embedding/grants.rs`).
+- DROP EMBEDDING MODEL RESTRICT is refused while a pipeline or a
+  generated column embeds by the model, and CASCADE drops them.
 
 #### D102. A vector pipeline is four row triggers on its source
 
-A vector pipeline (CREATE VECTOR PIPELINE, §12.5) is four AFTER row
-triggers on its source, made with it and named after it (`_INSERT`,
-`_DELETE`, `_UPDATE_OLD`, `_UPDATE_NEW`), whose actions insert
-CHUNK_TEXT's chunks into the target and delete them
-(`db/embedding/pipeline.rs`). The target exists already, and is filled
-in the creating transaction. Triggers were chosen over a new write hook
-so that pipelines inherit statement atomicity, MERGE, cascaded changes,
-recovery and privileges from triggers unchanged. MODE SYNC embeds a
-chunk as it is inserted, with the model's version tag if the target
-names a version column (R12.5). MODE ASYNC leaves both null for the
-queue (D103). DROP of the pipeline drops the triggers and keeps the
-target's rows. DROP TABLE of source or target and DROP EMBEDDING MODEL
-drop it only with CASCADE.
+A vector pipeline (CREATE VECTOR PIPELINE, vector implementation
+standard §12.5) is four AFTER row triggers on its source, made with it
+and named after it (`_INSERT`, `_DELETE`, `_UPDATE_OLD`, `_UPDATE_NEW`).
+Their actions insert CHUNK_TEXT's chunks into the target, and delete them
+(`db/embedding/pipeline.rs`). The target must exist already, and is
+filled in the creating transaction. Triggers are used, not a new hook on
+writes, so that pipelines take statement atomicity, MERGE, cascaded
+changes, recovery and privileges from triggers unchanged.
+
+- MODE SYNC embeds a chunk as it is inserted, with the model's version
+  tag if the target names a version column (R12.5).
+- MODE ASYNC leaves both null for the queue (D103).
+- DROP of the pipeline drops the triggers and keeps the target's rows.
+- DROP TABLE of the source or the target, and DROP EMBEDDING MODEL, drop
+  it only with CASCADE.
 
 #### D103. What waits for an embedding is found in the rows, filled after commit
 
 What waits for an embedding is found in the rows themselves, never in a
-separate queue table (`db/embedding/queue.rs`). It is a null embedding
-of an ASYNC pipeline, a version column whose tag is not its model's, or
-a null ASYNC generated column whose inputs are not null. It therefore
-survives a crash with no log of its own. A round is one UPDATE per
-column, in a transaction of the table schema's owner, run by the job
-`turborel-embedding` after a commit that wrote and as the database
-opens. Before it, the texts waiting are embedded ahead, BATCH_SIZE at a
-time (R12.3), up to `MOST_PRIMED` (4096), so the UPDATE asks the model
-for none of them. A round failing leaves its rows waiting for the next,
-and INFORMATION_SCHEMA.EMBEDDING_QUEUE shows its error. A statement
-whose text begins with `/*+ VECTOR_WAIT_FRESH */` (D105), run outside a
+separate queue table (`db/embedding/queue.rs`). It is one of these:
+
+- a null embedding of an ASYNC pipeline;
+- a version column whose tag is not its model's;
+- a null ASYNC generated column whose inputs are not null.
+
+So it survives a crash with no log of its own.
+
+A round of the queue is run by the job `turborel-embedding` after a
+commit that wrote, and as the database opens. It reads only the tables
+that commits wrote since the last round. It reads all of them as the
+database opens, or once a column the queue fills is defined. Its own
+commits mark none.
+
+A round gives each column's rows their vectors in slices, each in a
+transaction of the owner of the table's schema.
+
+- A slice takes the least `MOST_PRIMED` (4096) distinct texts waiting
+  past the last slice's, in the order of the text column. They are
+  embedded ahead, the model asked for BATCH_SIZE of them at a time
+  (R12.3).
+- Then one UPDATE of the rows waiting whose texts are no greater than the
+  last of them gives each the chunk's EMBED and version tag, or the
+  generated column's DEFAULT. So the UPDATE asks the model for none of
+  them.
+- A round passes each text once. So a text that the model gives no
+  vector, as ON_ERROR = 'NULL' leaves it, waits for the next round rather
+  than holding this one.
+
+A slice that fails, as the plug-in or the UPDATE may, leaves its rows
+waiting and its table marked for the next round, and
+INFORMATION_SCHEMA.EMBEDDING_QUEUE shows its error. A statement whose
+text begins with `/*+ VECTOR_WAIT_FRESH */` (D105), run outside a
 transaction, and `Database::wait_for_embeddings` run a round first.
 
-A generation clause may end `[STORED] [SYNC | ASYNC]` (§12.4). An ASYNC
-column, kept in the catalog codec as generation tag 6, is the null value
-on INSERT (`binder/generated.rs`, `written_generations`). On UPDATE and
-MERGE's update it is the null value if a column it reads is set, kept
+A generation clause may end `[STORED] [SYNC | ASYNC]` (§12.4 of the
+vector implementation standard). An ASYNC column, kept in the catalog
+codec as generation tag 6, is the null value on INSERT
+(`binder/generated.rs`, `written_generations`). On UPDATE, and MERGE's
+update, it is the null value if a column it reads is set, kept
 otherwise, and computed if it is set to DEFAULT. The queue sets it to
-DEFAULT later. The writing statement therefore never waits on a model,
-and D63's computing of generated columns is unchanged for SYNC.
+DEFAULT later. So the writing statement never waits on a model, and
+D63's computing of generated columns is the same for SYNC.
 
 #### D104. A scalar function may take a batch's rows at once
 
