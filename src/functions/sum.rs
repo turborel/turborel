@@ -135,12 +135,12 @@ impl Accumulator for SumAcc {
     /// Exact numbers are summed as decimals in place, nothing cloned. Others
     /// are added by `update`.
     fn update_many(&mut self, values: &[Value], rows: Option<&[u32]>) -> Result<()> {
-        let mut add = |v: &Value| match (&mut self.total, v) {
-            (Total::Exact(sum), Value::Exact(d)) => {
+        let mut add = |v: &Value| {
+            if let (Total::Exact(sum), Value::Exact(d)) = (&mut self.total, v) {
                 *sum = sum.wide_add(*d).map_or_else(beyond, Ok)?;
-                Ok(())
+                return Ok(());
             }
-            (_, _) => self.update(v),
+            self.update(v)
         };
         match rows {
             Some(rows) => rows.iter().filter_map(|&r| values.get(crate::storage::mask::index(r))).try_for_each(&mut add),
@@ -257,10 +257,7 @@ fn in_range(d: Option<DecFloat>) -> Result<Value> {
 ///
 /// SQLSTATE 22015 if they cannot hold it.
 fn in_fields(v: Value, t: DataType) -> Result<Value> {
-    match (&v, t) {
-        (Value::Interval(i), DataType::Interval(q)) => crate::value::types::interval::fitted(i, q),
-        _ => Ok(v),
-    }
+    if let (Value::Interval(i), DataType::Interval(q)) = (&v, t) { crate::value::types::interval::fitted(i, q) } else { Ok(v) }
 }
 
 /// AVG's accumulator. It holds the sum so far, how many values, and the
@@ -335,7 +332,9 @@ impl Accumulator for AvgAcc {
                 in_range(DecFloat::new(self.count, 0, crate::value::MAX_DECFLOAT_PRECISION).and_then(|n| d.over_unbounded(n)?.within()))
             }
             // An interval's mean is an interval in its fields.
-            (sum, _) => in_fields(arith(ArithOp::Div, &sum.value(), &Value::Exact(count))?, self.result.clone()),
+            (sum @ (Total::Exact(_) | Total::Interval(_) | Total::Other(_)), _) => {
+                in_fields(arith(ArithOp::Div, &sum.value(), &Value::Exact(count))?, self.result.clone())
+            }
         }
     }
 }
