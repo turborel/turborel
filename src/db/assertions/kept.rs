@@ -359,7 +359,7 @@ pub(super) fn parse_row(row: &Row) -> Result<(usize, Totals)> {
     let corrupt = || SqlError::new(Code::Corrupt, "[DESIGN] a row of an assertion's kept totals is not one they write");
     let int = |at: usize| match row.get(at) {
         Some(Value::Exact(d)) => (d.scale == 0).then_some(d.units).ok_or_else(corrupt),
-        _ => Err(corrupt()),
+        Some(_) | None => Err(corrupt()),
     };
     let Some(Value::Char(units)) = row.get(UNITS) else { return Err(corrupt()) };
     let units: i128 = units.trim_end().parse().map_err(|_| corrupt())?;
