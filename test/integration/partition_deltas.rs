@@ -60,6 +60,6 @@ fn delta_tables_route_to_partitions_d174() {
     assert_eq!(rows(&s, "SELECT ID FROM SOTHER ORDER BY ID").unwrap(), vec!["3", "4", "5"]);
     let gone = rows(&s, "SELECT ID FROM OLD TABLE (DELETE FROM SALES WHERE ID > 2) AS O ORDER BY ID");
     assert_eq!(gone.unwrap(), vec!["3", "4", "5"]);
-    assert_eq!(rows(&s, "SELECT ID FROM OLD TABLE (DELETE FROM SALES) AS O").unwrap().len(), 2);
+    assert_eq!(rows(&s, "SELECT ID FROM OLD TABLE (DELETE FROM SALES) AS O ORDER BY ID").unwrap(), vec!["1", "2"]);
     s.rollback().unwrap();
 }

@@ -375,7 +375,7 @@ fn a_cancelled_parallel_part_fails() {
     assert!(a.physical_plan(long, &Params::new()).unwrap().contains("Parallel"));
     assert_eq!(rows(&a, long).err(), Some(Code::Cancelled));
     exec(&a, "SET STATEMENT.TIMEOUT_MS = 0").unwrap();
-    assert_eq!(rows(&a, "SELECT COUNT(*) FROM R").map(|r| r.len()), Ok(1));
+    assert_eq!(rows(&a, "SELECT COUNT(*) FROM R"), Ok(vec!["5899".to_owned()]), "the session goes on");
 }
 
 /// Verifies: [DESIGN] RULES.md D356, D357. Groupings and DISTINCT of

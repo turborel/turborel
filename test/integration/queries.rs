@@ -32,7 +32,7 @@ fn distinct_removes_duplicate_rows_5_25() {
     let db = setup();
     let s = db.session("APP");
     assert_eq!(rows(&s, "SELECT DISTINCT ID FROM U"), Ok(vec!["1".into()]));
-    assert_eq!(rows(&s, "SELECT ALL ID FROM U").map(|r| r.len()), Ok(2));
+    assert_eq!(rows(&s, "SELECT ALL ID FROM U"), Ok(vec!["1".into(), "1".into()]));
 }
 
 /// Verifies: [X3.135-1986 §5.11 GR7] for DISTINCT, nulls are duplicates of each other.
@@ -361,8 +361,9 @@ fn union_removes_duplicates_and_union_all_keeps_them_8_3() {
     let db = setup();
     let s = db.session("APP");
     // [X3.135-1986 §8.3 GR2b] UNION removes duplicates, UNION ALL keeps them.
-    assert_eq!(rows(&s, "SELECT ID FROM T UNION SELECT ID FROM T").map(|r| r.len()), Ok(3));
-    assert_eq!(rows(&s, "SELECT ID FROM T UNION ALL SELECT ID FROM T").map(|r| r.len()), Ok(6));
+    assert_eq!(rows(&s, "SELECT ID FROM T UNION SELECT ID FROM T ORDER BY ID"), Ok(["1", "2", "3"].map(String::from).to_vec()));
+    let all = rows(&s, "SELECT ID FROM T UNION ALL SELECT ID FROM T ORDER BY ID");
+    assert_eq!(all, Ok(["1", "1", "2", "2", "3", "3"].map(String::from).to_vec()));
     assert_eq!(
         rows(&s, "SELECT ID FROM T WHERE ID = 1 UNION (SELECT ID FROM U UNION ALL SELECT ID FROM T WHERE ID > 2) ORDER BY 1 DESC"),
         Ok(vec!["3".into(), "1".into()])

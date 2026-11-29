@@ -28,7 +28,7 @@ fn between_is_a_range_5_12() {
     let big = big();
     let plan = big.session("APP").physical_plan("SELECT ID FROM T WHERE ID BETWEEN 58 AND 60", &Params::new()).unwrap();
     assert!(plan.contains("IndexOnlyScan"), "a selective bound probes an index, of every column read: {plan}");
-    assert_eq!(rows(&big.session("APP"), "SELECT ID FROM T WHERE ID BETWEEN 58 AND 60 ORDER BY ID").unwrap().len(), 3);
+    assert_eq!(rows(&big.session("APP"), "SELECT ID FROM T WHERE ID BETWEEN 58 AND 60 ORDER BY ID").unwrap(), ["58", "59", "60"]);
 }
 
 /// Verifies: [X3.135-1986 §5.13 GR2, §5.16 GR2c-e] "x IN (s1, s2, ...)"

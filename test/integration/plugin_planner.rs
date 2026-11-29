@@ -6,6 +6,7 @@
 //! database.
 
 use turborel::db::{Completion, Database, Session};
+use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
@@ -162,7 +163,9 @@ fn a_procedure_asks_the_database() {
     s.run("CALL SKEW('U.T', 'B')").unwrap();
     assert_eq!(rows(&s, "SELECT CAST(N AS INTEGER), CAST(D AS INTEGER) FROM SEEN").unwrap(), ["20,4"]);
     let refused = s.run("CALL SKEW('W.WT', 'X')").unwrap_err();
+    assert_eq!(refused.code, Code::Privilege, "U may not read W.WT: {refused:?}");
     assert!(refused.msg.contains("no SELECT privilege on W.WT"), "U may not read W.WT: {refused:?}");
     let none = s.run("CALL SKEW('U.NONE', 'X')").unwrap_err();
+    assert_eq!(none.sqlstate().as_str(), "38T03", "a plan of no table breaks the protocol: {none:?}");
     assert!(none.msg.contains("there is no table U.NONE"), "{none:?}");
 }
