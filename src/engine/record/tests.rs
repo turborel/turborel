@@ -98,8 +98,8 @@ fn spill(format: &RecordFormat, row: &Row, spill: Spill, store: &mut Vec<(usize,
 
 /// Verifies: [DESIGN] RULES.md D31, values out of line. A character
 /// value longer than the threshold is stored out of line. The record holds
-/// a reference, which is where, how long, and its first 16 bytes cut at a
-/// character's start. One at the threshold stays in line. Reading the row
+/// a reference, which is where and how long. One at the threshold stays
+/// in line. Reading the row
 /// fetches the value and pads it again. Reading other columns fetches
 /// nothing. `outside` lists the references. A reader without a store is
 /// refused with SQLCODE -910, and a fetched value of another length with
@@ -117,8 +117,8 @@ fn long_values_go_out_of_line() {
     let bytes = spill(&format, &row, Spill { threshold: 5, most: 1000 }, &mut store).unwrap();
     assert_eq!(store, [(1, long.as_bytes().to_vec())], "\"short\" is at the threshold, so stays");
     // Header, bitmap, a number and two ends. Then the reference of 8 + 4
-    // bytes, and 16 bytes cut to 8 two-byte characters. Then "short".
-    assert_eq!(bytes.len(), 1 + 1 + 8 + 2 * 4 + 12 + 16 + 5);
+    // bytes, and then "short".
+    assert_eq!(bytes.len(), 1 + 1 + 8 + 2 * 4 + 12 + 5);
     let mut fetch = |r: Reference| Ok(store[usize::try_from(r.at).unwrap()].1.clone());
     assert_eq!(shown(&format.decode_with(&bytes, &mut fetch).unwrap()), shown(&row));
     let mut none = |r: Reference| -> Result<Vec<u8>> { panic!("fetched {r:?}") };
@@ -172,18 +172,15 @@ fn values_of_every_varying_type_are_measured() {
     assert!(fitted.len() <= 400, "{} bytes", fitted.len());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, values out of line. A malformed
-/// reference (shorter than where and how long, or with a prefix longer
-/// than 16 bytes or than its value) is refused with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D31, values out of line. A reference is
+/// where the value is and how long, twelve bytes. One shorter or longer is
+/// refused with SQLCODE -916.
 #[test]
 fn malformed_references_are_refused() {
-    assert!(reference(&[0; 11], 0).is_err());
-    assert!(reference(&[0; 12 + 17], 0).is_err());
-    let mut short_value = vec![0; 8];
-    short_value.extend_from_slice(&3_u32.to_le_bytes());
-    short_value.extend_from_slice(b"four");
-    assert_eq!(reference(&short_value, 0).err().map(|e| e.code), Some(Code::Corrupt));
-    assert_eq!(prefix("ab".as_bytes()), b"ab");
+    let code = |field: &[u8]| reference(field, 0).err().map(|e| e.code);
+    assert_eq!(code(&[0; 11]), Some(Code::Corrupt));
+    assert_eq!(code(&[0; 13]), Some(Code::Corrupt));
+    assert!(reference(&[0; 12], 0).is_ok());
 }
 
 /// Verifies: [DESIGN] RULES.md D31, record format. Bytes that are not a

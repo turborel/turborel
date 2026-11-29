@@ -21,9 +21,8 @@
 //! variable: each such column's bytes as its type writes them, a
 //!          CHARACTER string's UTF-8 without trailing spaces, a VARCHAR's
 //!          as it is; or, for a column kept out of line, a reference:
-//!          where the value is (u64, the layout's to interpret), its length
-//!          in bytes (u32), and its first bytes, up to 16, cut at a
-//!          character's boundary
+//!          where the value is (u64, the layout's to interpret) and its
+//!          length in bytes (u32)
 //! ```
 //!
 //! Every column is found from the format alone, without decoding the
@@ -36,8 +35,7 @@
 //! a threshold goes out of line. Then the longest others go until the
 //! record fits the most a row may take. The layout decides where values out
 //! of line are kept. It stores and fetches them through closures given to
-//! `encode_spilling` and the `_with` decoders. The reference holds a prefix
-//! of the value, which no reader uses.
+//! `encode_spilling` and the `_with` decoders.
 
 use std::borrow::Cow;
 
@@ -60,11 +58,8 @@ const HEADER_BYTES: usize = 1;
 const END_BYTES: usize = 4;
 /// The bit of an end marking its column as kept out of line.
 const OUTSIDE: u32 = 1 << 31;
-/// Bytes of a reference before its prefix, which say where the value is
-/// and how long.
+/// Bytes of a reference, which say where the value is and how long.
 const REFERENCE: usize = 12;
-/// The most bytes of a value a reference repeats.
-const PREFIX: usize = 16;
 /// Bits in a byte of the null bitmap.
 const BITS: usize = 8;
 
@@ -233,7 +228,7 @@ impl RecordFormat {
         let mut outside: Vec<bool> = lengths.iter().map(|l| l.is_some_and(|l| l > spill.threshold)).collect();
         let size = |marks: &[bool]| {
             lengths.iter().zip(marks).fold(self.variable_at(), |n, (length, &out)| {
-                let bytes = length.map_or(0, |l| if out { REFERENCE.saturating_add(l.min(PREFIX)) } else { l });
+                let bytes = length.map_or(0, |l| if out { REFERENCE } else { l });
                 n.saturating_add(bytes)
             })
         };
@@ -243,7 +238,7 @@ impl RecordFormat {
                 .iter()
                 .zip(&outside)
                 .enumerate()
-                .filter(|(_, (length, out))| !**out && length.is_some_and(|l| l > REFERENCE.saturating_add(PREFIX)))
+                .filter(|(_, (length, out))| !**out && length.is_some_and(|l| l > REFERENCE))
                 .max_by_key(|(_, (length, _))| **length)
                 .map(|(i, _)| i);
             let Some(slot) = longest.and_then(|i| outside.get_mut(i)) else {
@@ -325,7 +320,6 @@ impl RecordFormat {
             (Some(bytes), Place::Variable(_), true) => {
                 out.extend_from_slice(&store(i, bytes)?.to_le_bytes());
                 out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_le_bytes());
-                out.extend_from_slice(prefix(bytes));
                 flag = OUTSIDE;
             }
         }
@@ -549,21 +543,10 @@ fn reference(field: &[u8], column: usize) -> Result<Reference> {
     let at = field.get(..8).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes).ok_or_else(malformed)?;
     let length = field.get(8..REFERENCE).and_then(|b| <[u8; 4]>::try_from(b).ok()).map(u32::from_le_bytes).ok_or_else(malformed)?;
     let length = usize::try_from(length).map_err(|_| malformed())?;
-    let prefix = field.len().saturating_sub(REFERENCE);
-    if prefix > PREFIX || prefix > length {
+    if field.len() != REFERENCE {
         return Err(malformed());
     }
     Ok(Reference { column, at, length })
-}
-
-/// The first bytes of `bytes`, up to `PREFIX`, cut at a character's start.
-/// A UTF-8 continuation byte is `10xxxxxx`.
-fn prefix(bytes: &[u8]) -> &[u8] {
-    let mut end = PREFIX.min(bytes.len());
-    while end > 0 && bytes.get(end).is_some_and(|b| b & 0xC0 == 0x80) {
-        end = end.saturating_sub(1);
-    }
-    bytes.get(..end).unwrap_or_default()
 }
 
 /// Where column `i`'s null bit is. That is the byte's offset in the record,
