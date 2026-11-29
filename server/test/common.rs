@@ -7,6 +7,10 @@ use turborel_client::tls;
 pub use turborel_test_support::Scratch;
 pub use turborel_test_support::client::{done, rows, state};
 pub use turborel_test_support::server::{Running, set, start, start_with};
+
+/// The fewest iterations SERVER.PASSWORD_ITERATIONS takes, so the tests'
+/// verifiers are quick to make.
+pub const FEW_ITERATIONS: std::num::NonZeroU32 = turborel_server::settings::MIN_PASSWORD_ITERATIONS;
 pub use turborel_test_support::tls::{Pki, client_certificate, ed25519_certificate, pki, secured};
 
 /// A connection over TLS to `server` as X, trusting `pki`'s authority.

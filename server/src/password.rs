@@ -40,9 +40,8 @@ pub const SCHEME: &str = "scram-sha-256";
 /// \[DESIGN\] The bytes of a salt, 128 bits, the least NIST SP 800-132
 /// asks.
 pub const SALT_BYTES: usize = 16;
-/// The iterations if the setting cannot be read, which are its default
-/// (`settings::DEFAULT_PASSWORD_ITERATIONS`).
-const DEFAULT: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
+/// The iterations if the setting cannot be read, which are its default.
+const DEFAULT: NonZeroU32 = settings::DEFAULT_PASSWORD_ITERATIONS;
 
 /// \[DESIGN\] What makes verifiers, by PBKDF2-HMAC-SHA256 at `iterations`
 /// and SCRAM's keys of it. It is given to the database as its credentials.

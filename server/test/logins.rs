@@ -3,7 +3,6 @@
 //! time bounds TLS and authentication together.
 
 use std::net::TcpStream;
-use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,7 +15,7 @@ use turborel_server::native::LOGIN_MESSAGE_BYTES;
 use turborel_server::password::{self as pbkdf2, Pbkdf2};
 use turborel_server::settings::{BATCH_BYTES, LOGIN_DELAY_MS, LOGIN_TIMEOUT_MS, MAX_LOGINS, PASSWORD_ITERATIONS, WORKERS};
 
-use crate::common::{Pki, Running, busy, pki, secured, set, start, start_with, state};
+use crate::common::{FEW_ITERATIONS, Pki, Running, busy, pki, secured, set, start, start_with, state};
 
 /// Verifies: [DESIGN] RULES.md D42, D43. A login is checked on threads
 /// apart from the statements' workers, SERVER.MAX_LOGINS at once. With the
@@ -63,8 +62,8 @@ fn logins_never_wait_for_the_workers() {
 fn of_ann(pki: &Pki, delay: i128) -> Running {
     let db = Database::new();
     secured(&db, pki, "ON");
-    set(&db, PASSWORD_ITERATIONS, 10_000);
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    set(&db, PASSWORD_ITERATIONS, i128::from(FEW_ITERATIONS.get()));
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     let password = Arc::new(pbkdf2::Password::new(db.clone(), &made).unwrap());
     start_with(&db, &[(LOGIN_DELAY_MS, delay)], vec![password])

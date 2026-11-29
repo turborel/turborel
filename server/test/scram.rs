@@ -8,7 +8,6 @@
 //! downgraded is refused.
 
 use std::net::TcpStream;
-use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -29,7 +28,7 @@ use turborel_server::scram::{MECHANISM, MECHANISM_PLUS, Scram as Scrammed};
 use turborel_server::settings::{SCRAM_WITHOUT_TLS, TLS_CERTIFICATE, TLS_KEY};
 use turborel_test_support::server::Raw;
 
-use crate::common::{Kept, Pki, Running, ed25519_certificate, pki, secured, start_with, state};
+use crate::common::{FEW_ITERATIONS, Kept, Pki, Running, ed25519_certificate, pki, secured, start_with, state};
 
 /// A server of `pki`, its TLS offered, whose user ANN's password is
 /// "ann's", proved by SCRAM-SHA-256 or SCRAM-SHA-256-PLUS beside trust; at
@@ -42,7 +41,7 @@ fn served(pki: &Pki) -> (Database, Running) {
 fn served_by(pki: &Pki, plus_only: bool) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, "ON");
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     #[cfg(any(unix, windows))]
     db.set_setting(turborel_server::settings::SOCKET, &Value::Char(pki.scratch.socket("s").display().to_string().into())).unwrap();

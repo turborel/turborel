@@ -26,7 +26,7 @@ use turborel_client::packages::Crypto;
 pub const SCHEME: &str = "scram-sha-256";
 /// \[DESIGN\] The iterations of PBKDF2, the default of the server's
 /// SERVER.PASSWORD_ITERATIONS.
-pub const ITERATIONS: u32 = 600_000;
+pub const ITERATIONS: u32 = turborel_server::settings::DEFAULT_PASSWORD_ITERATIONS.get();
 /// The bytes of a salt, 128 bits, as NIST SP 800-132 asks at least.
 pub const SALT_BYTES: usize = 16;
 /// The bytes of a SHA-256 digest.

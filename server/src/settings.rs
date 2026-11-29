@@ -8,7 +8,7 @@
 
 mod protocol;
 
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
 
 use turborel::db::Database;
 use turborel::error::Result;
@@ -46,10 +46,10 @@ pub const TRUST_LOCAL: &str = "SERVER.TRUST_LOCAL";
 pub const PASSWORD_ITERATIONS: &str = "SERVER.PASSWORD_ITERATIONS";
 /// \[DESIGN\] The default of `PASSWORD_ITERATIONS`, OWASP's least for
 /// PBKDF2-HMAC-SHA256.
-pub const DEFAULT_PASSWORD_ITERATIONS: usize = 600_000;
+pub const DEFAULT_PASSWORD_ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 /// \[DESIGN\] The fewest `PASSWORD_ITERATIONS`, for tests and for machines
 /// too slow for more. Below it, a password is too quickly guessed.
-const MIN_PASSWORD_ITERATIONS: i128 = 10_000;
+pub const MIN_PASSWORD_ITERATIONS: NonZeroU32 = NonZeroU32::new(10_000).unwrap();
 /// Statements run at once, at most, which are the workers.
 pub const WORKERS: &str = "SERVER.WORKERS";
 /// Connections open at once, at most.
@@ -388,8 +388,8 @@ fn started() -> [Definition; 6] {
         ),
         setting(
             PASSWORD_ITERATIONS,
-            Kind::Integer { min: MIN_PASSWORD_ITERATIONS, max: i128::from(u32::MAX) },
-            whole(DEFAULT_PASSWORD_ITERATIONS),
+            Kind::Integer { min: i128::from(MIN_PASSWORD_ITERATIONS.get()), max: i128::from(u32::MAX) },
+            whole(usize::try_from(DEFAULT_PASSWORD_ITERATIONS.get()).unwrap_or(usize::MAX)),
             Effect::Start,
             "The PBKDF2 iterations of a password's verifier made from the start on.",
         ),

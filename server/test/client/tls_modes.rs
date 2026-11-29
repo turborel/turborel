@@ -1,7 +1,6 @@
 //! TLS by mode and channel binding (RULES.md D204), the password file
 //! (D203) and the SCRAM key cache (D205), as settings connect to a server.
 
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use turborel::db::Database;
@@ -11,7 +10,7 @@ use turborel_server::auth::Authenticator;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::Scram as Scrammed;
 
-use crate::common::{Pki, Running, pki, rows, secured, start, start_with};
+use crate::common::{FEW_ITERATIONS, Pki, Running, pki, rows, secured, start, start_with};
 
 /// A server of `pki` whose TLS is `tls`, and whose user ANN proves the
 /// password "ann's" by SCRAM-SHA-256, or SCRAM-SHA-256-PLUS, beside
@@ -19,7 +18,7 @@ use crate::common::{Pki, Running, pki, rows, secured, start, start_with};
 fn served(pki: &Pki, tls: &str) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, tls);
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
     let scram = Scrammed::new(db.clone(), &made).unwrap();

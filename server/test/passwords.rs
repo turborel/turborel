@@ -1,7 +1,6 @@
 //! Passwords. A user proves itself by its password, over a secure
 //! connection only. The owner manages users over the wire, in SQL.
 
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use turborel::db::Database;
@@ -13,11 +12,12 @@ use turborel_server::password::{self as pbkdf2, Pbkdf2};
 use turborel_server::server::Server;
 use turborel_server::settings::{PASSWORD_ITERATIONS, mark_started};
 
-use crate::common::{Pki, Running, done, pki, rows, secured, set, start_with, state};
+use crate::common::{FEW_ITERATIONS, Pki, Running, done, pki, rows, secured, set, start_with, state};
 
-/// \[DESIGN\] The iterations of the tests' verifiers. They are the fewest
-/// the setting takes, so the tests run quickly.
-const FEW: i128 = 10_000;
+/// The iterations of the tests' verifiers, as the setting takes them.
+fn few() -> i128 {
+    i128::from(FEW_ITERATIONS.get())
+}
 
 /// A server of a database whose users are ANN, the owner, with the
 /// password "ann's", and BOB, with "bob's". It offers TLS of `pki`, and
@@ -25,8 +25,8 @@ const FEW: i128 = 10_000;
 fn served(pki: &Pki) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, "ON");
-    set(&db, PASSWORD_ITERATIONS, FEW);
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    set(&db, PASSWORD_ITERATIONS, few());
+    let made = Pbkdf2::new(FEW_ITERATIONS);
     for (user, password) in [("ANN", "ann's"), ("BOB", "bob's")] {
         db.create_user(user, made.make(password).unwrap().as_bytes()).unwrap();
     }
@@ -159,15 +159,15 @@ fn verifiers_take_the_iterations_as_the_server_starts() {
         ann.run(&format!("CREATE USER {user} PASSWORD 'x'")).unwrap();
         pbkdf2::Verifier::read(&db.verifier(user).unwrap().unwrap()).unwrap().iterations.get()
     };
-    set(&db, PASSWORD_ITERATIONS, FEW.checked_mul(2_i128).unwrap());
+    set(&db, PASSWORD_ITERATIONS, few().checked_mul(2_i128).unwrap());
     assert_eq!(made("BOB"), 20_000_u32, "the value set, before the server starts");
     mark_started(&db).unwrap();
-    set(&db, PASSWORD_ITERATIONS, FEW);
+    set(&db, PASSWORD_ITERATIONS, few());
     assert_eq!(made("CAROL"), 20_000_u32, "kept as it started");
     let pending = "SELECT STARTED_VALUE, IS_PENDING FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.PASSWORD_ITERATIONS'";
     let shown = ann.open_cursor(pending).unwrap().fetch().unwrap().unwrap();
     assert_eq!(shown.iter().map(|v| v.to_string().trim().to_owned()).collect::<Vec<_>>(), ["20000", "YES"]);
     ann.run("COMMIT").unwrap();
     mark_started(&db).unwrap();
-    assert_eq!(made("DAN"), 10_000_u32, "started again");
+    assert_eq!(made("DAN"), FEW_ITERATIONS.get(), "started again");
 }
