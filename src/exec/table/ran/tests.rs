@@ -54,7 +54,7 @@ fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Option<Vec<String>>
     let mut hashes = Vec::new();
     hash_rows(&batch, (&[0], None), (&seed, &Portable), &mut hashes);
     if runs {
-        if !table.takes_runs(&batch, taken) {
+        if !table.takes_ran(&batch, taken) {
             return None;
         }
         let ends = [3_usize, 5, 6, 10, 12];
@@ -65,7 +65,7 @@ fn grouped(aggs: &[AggCall], taken: &[Taken], runs: bool) -> Option<Vec<String>>
             each.push(ran(g, (from, end)));
             from = end;
         }
-        table.feed_runs(&each, &batch, taken, &runner).unwrap();
+        table.feed_ran(&each, &batch, taken, &runner).unwrap();
     } else {
         for (n, &hash) in hashes.iter().enumerate() {
             let g = table.found_or_made(hash, Key::Row(&batch, &[0], n), u64::try_from(n).unwrap());

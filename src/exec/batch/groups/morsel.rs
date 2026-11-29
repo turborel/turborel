@@ -250,7 +250,7 @@ pub(super) fn hashed(
 /// whole, each set function as `taken` says, warnings heard by `runner`:
 /// whether it did. It does only of every row of a batch, given as it
 /// lies, that makes fewer runs than rows, where each of the table's set
-/// functions takes runs so (`GroupTable::takes_runs`).
+/// functions takes runs so (`GroupTable::takes_ran`).
 ///
 /// # Errors
 ///
@@ -261,7 +261,7 @@ pub(super) fn ran_by(
     (taken, (number, seed, runner)): (&[Taken], (u64, &Seed, &Runner)),
     hashes: &mut Vec<u64>,
 ) -> Result<bool> {
-    if rows.is_some() || !table.takes_runs(batch, taken) {
+    if rows.is_some() || !table.takes_ran(batch, taken) {
         return Ok(false);
     }
     let Some(ends) = super::run_ends(batch, at, None).filter(|ends| ends.len() < batch.rows) else { return Ok(false) };
@@ -274,6 +274,6 @@ pub(super) fn ran_by(
         let g = table.found_or_made(hash, Key::Row(batch, at, from), number.saturating_add(u64::try_from(from).unwrap_or(u64::MAX)));
         runs.push(ran(g, (from, end)));
     }
-    table.feed_runs(&runs, batch, taken, runner)?;
+    table.feed_ran(&runs, batch, taken, runner)?;
     Ok(true)
 }
