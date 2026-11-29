@@ -131,7 +131,8 @@ impl Session {
             }
         };
         self.write(&sql, &values)?;
-        Ok((id.clone(), vec![id_value(&id), labels, (json, DataType::Json)]))
+        let written = vec![id_value(&id), labels, (json, DataType::Json)];
+        Ok((id, written))
     }
 
     /// An element of a graph over tables inserted.
