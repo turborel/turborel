@@ -18,6 +18,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::json::Item;
 use crate::json::text::{HEX, HIGH_SURROGATES, approximate, exact, paired};
 use crate::regex::general_category;
+use crate::value::decfloat::MAX_EXPONENT;
 
 // [ECMAScript 5.1 §7.2, §7.3, §7.1 Table 1] Characters each class of
 // which is named, not found by its Unicode General Category.
@@ -57,11 +58,10 @@ const HEX_PREFIX_LENGTH: usize = 2;
 /// The radix of decimal digits.
 const DECIMAL: u32 = 10;
 /// \[DESIGN\] The most decimal digits a HexIntegerLiteral's value is
-/// written in as it is read. A value of more is past the range of every
-/// decimal floating-point number, whose exponent is at most 6144 and
-/// coefficient of 34 digits. So its reading stops, and with it the work of
-/// a text of many digits.
-const MAX_HEX_VALUE_DIGITS: usize = 6144 + 34;
+/// written in as it is read. A value of more has an adjusted exponent past
+/// `MAX_EXPONENT`, out of the range of every decimal floating-point number.
+/// So its reading stops, and with it the work of a text of many digits.
+const MAX_HEX_VALUE_DIGITS: i64 = MAX_EXPONENT + 1;
 
 /// [ECMAScript 5.1 §7.8.4] How many hexadecimal digits a HexEscapeSequence
 /// has.
@@ -472,7 +472,7 @@ impl Lexer {
         while let Some(digit) = self.peek().and_then(|c| c.to_digit(HEX)) {
             self.bump();
             times_sixteen_plus(&mut decimal, digit);
-            if decimal.len() > MAX_HEX_VALUE_DIGITS {
+            if decimal.len() > usize::try_from(MAX_HEX_VALUE_DIGITS).unwrap_or(usize::MAX) {
                 return Err(unheld("a number is out of the range of a decimal floating-point number"));
             }
         }
