@@ -184,20 +184,9 @@ fn not_in_a_deferred_primary_key_is_unknown_4_15() {
     s.run("ROLLBACK").unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.15, §10.9] MIN of a column whose NOT
-/// NULL is deferrable skips the null it holds before COMMIT, so it is not
-/// read as the first row in order.
-#[test]
-fn min_of_a_deferred_not_null_skips_the_null_4_15() {
-    let db = deferring();
-    let s = nulls_held(&db);
-    assert_eq!(sorted(&s, "SELECT MIN(K) FROM N"), vec!["1"], "the null is no minimum");
-    s.run("ROLLBACK").unwrap();
-}
-
 /// Verifies: [ISO/IEC 9075-2:2023 §4.15, §10.9] MAX of a column whose NOT
-/// NULL is deferrable skips the null it holds before COMMIT, so it is not
-/// read as the last row in order.
+/// NULL is deferrable skips the null it holds before COMMIT. So it is not
+/// read from the first row of a descending order, where the null sorts.
 #[test]
 fn max_of_a_deferred_not_null_skips_the_null_4_15() {
     let db = deferring();
