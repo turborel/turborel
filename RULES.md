@@ -26165,9 +26165,10 @@ locked shared, every thread of a scan run in parallel over a table the
 pool holds whole would take a shard's lock a page to learn nothing, the
 lock's word passed from one processor to the next.
 
-The pool keeps a hint a page, a word read without a lock that names the
-frame the page was last found in, and a read of a page goes by it
-(`disk/buffer/hits.rs`). Read-ahead asks the hint first
+The pool keeps hints, a table of words read without a lock, twice as
+many as its frames rounded up to a power of two (`disk/buffer/hits.rs`).
+A page's hint is the slot its hash places it at, and names the frame the
+page was last found in. A read of a page goes by it. Read-ahead asks the hint first
 (`BufferPool::hinted`, `pool/ahead.rs`). If the frame it names holds the
 page, the page is in the pool and nothing is locked. A page its hint
 does not vouch for is asked of the map, so a page in the pool
