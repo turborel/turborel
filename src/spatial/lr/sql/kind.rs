@@ -132,9 +132,11 @@ impl LrType {
     }
 
     /// The value of the stored form `bytes`, checked to be of this type.
+    /// The bytes are decoded to check them and kept as they are.
     fn stored(&self, bytes: &[u8]) -> Option<Value> {
-        let v = LrValue::decode(bytes).ok()?;
-        v.kind().is_subtype_of(self.kind).then(|| to_value(&v).ok()).flatten()
+        let own = LrValue::decode(bytes).ok()?.kind();
+        let kind: &'static dyn SqlType = *kind_of(own);
+        own.is_subtype_of(self.kind).then(|| Value::Extension(ExtensionValue { kind, bytes: Arc::from(bytes) }))
     }
 }
 
