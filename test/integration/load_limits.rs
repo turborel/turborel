@@ -5,11 +5,10 @@
 //! work area opens no spill file.
 
 use std::path::Path;
-use std::thread;
-use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions};
 use turborel::params::Load;
+use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Scratch, number, os};
@@ -20,15 +19,11 @@ fn segments(dir: &Path) -> usize {
     std::fs::read_dir(dir.join("log")).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("segment")).count()
 }
 
-/// Whether `db` takes at least `n` checkpoints before a bounded wait ends.
-fn checkpointed(db: &Database, n: u64) -> bool {
-    (0..500).any(|_| {
-        let taken = db.checkpoints_taken() >= n;
-        if !taken {
-            thread::sleep(Duration::from_millis(10));
-        }
-        taken
-    })
+/// Whether `db`, its background work left to the program (JOBS.POLICY
+/// MANUAL), takes a checkpoint as the work due now is done.
+fn checkpointed(db: &Database) -> bool {
+    db.run_due().unwrap();
+    db.checkpoints_taken() > 0
 }
 
 /// Verifies: [DESIGN] RULES.md D1137. With CHECKPOINT.AFTER_CHANGES far
@@ -43,6 +38,7 @@ fn a_log_grown_past_after_bytes_brings_a_checkpoint() {
         let db = Database::new();
         db.set_setting("LOG.SEGMENT_BYTES", &number(16 * 1024)).unwrap();
         db.open_files(&os(), &dir, &OpenOptions::default()).unwrap();
+        db.set_job_policy(JobPolicy::Manual).unwrap();
         db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
         db.set_setting("CHECKPOINT.AFTER_BYTES", &number(bytes)).unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION W CREATE TABLE W (S CHAR(240))").unwrap();
@@ -54,7 +50,7 @@ fn a_log_grown_past_after_bytes_brings_a_checkpoint() {
                 s.commit().unwrap();
             }
         }
-        assert_eq!(checkpointed(&db, 1), due, "after bytes {bytes}");
+        assert_eq!(checkpointed(&db), due, "after bytes {bytes}");
         let kept = segments(&dir);
         assert!(if due { kept < 40 } else { kept > 100 }, "after bytes {bytes}: {kept} segments");
         drop(s);
@@ -74,6 +70,7 @@ fn a_plugin_log_grown_past_after_bytes_brings_a_checkpoint() {
         let db = Database::new();
         db.set_log_storage(Box::new(crate::contracts::HeldLogs::default())).unwrap();
         db.open_files(&os(), &scratch.path(&format!("db-{due}")), &OpenOptions::default()).unwrap();
+        db.set_job_policy(JobPolicy::Manual).unwrap();
         db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
         db.set_setting("CHECKPOINT.AFTER_BYTES", &number(bytes)).unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION W CREATE TABLE W (S CHAR(240))").unwrap();
@@ -84,7 +81,7 @@ fn a_plugin_log_grown_past_after_bytes_brings_a_checkpoint() {
                 s.commit().unwrap();
             }
         }
-        assert_eq!(checkpointed(&db, 1), due, "after bytes {bytes}");
+        assert_eq!(checkpointed(&db), due, "after bytes {bytes}");
         drop(s);
         db.close().unwrap();
     }

@@ -230,7 +230,8 @@ fn paying(s: &Session, t: usize) {
     for n in 0..20_usize {
         let id = ((n >> 1_u32) + t) % 2 + 1;
         let sql = format!("CALL PAY({id}, 1.25, ?, ?)");
-        while called(s, &sql).and_then(|_| s.commit().map_err(|e| e.code)).is_err() {
+        while let Err(code) = called(s, &sql).and_then(|_| s.commit().map_err(|e| e.code)) {
+            assert_eq!(code, Code::Conflict, "{sql}");
             s.rollback().unwrap();
         }
     }

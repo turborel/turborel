@@ -158,7 +158,8 @@ fn trading(s: &Session, t: usize) {
     for n in 0..20_usize {
         let id = ((n >> 1_u32) + t) % 2 + 1;
         let sql = if (n + t).is_multiple_of(2) { format!("CALL PAY({id}, 1.25)") } else { format!("CALL TAKE({id})") };
-        while s.run(&sql).and_then(|_| s.commit()).is_err() {
+        while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+            assert_eq!(e.code, Code::Conflict, "{sql}");
             s.rollback().unwrap();
         }
     }

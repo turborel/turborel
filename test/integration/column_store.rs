@@ -4,7 +4,7 @@
 //! a table of the row store's are.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -350,39 +350,41 @@ fn first_thousands(got: &[String]) -> bool {
     count % 1000 == 0 && expected.as_deref() == Some(sum)
 }
 
-/// Verifies: [DESIGN] RULES.md D31. Rows frozen as they are read. A reader
-/// of a table of the column store counts the rows of a state a writer
-/// committed, by a column and by an expression alike, none missed nor seen
-/// twice, while the maintenance thread freezes them and takes out their
-/// entries.
+/// Verifies: [DESIGN] RULES.md D31. Rows frozen as they are read. A reader of
+/// a table of the column store counts the rows of a state a writer committed,
+/// by a column and by an expression alike, none missed nor seen twice, while
+/// the maintenance thread freezes them and takes out their entries.
 #[test]
 fn rows_read_as_they_are_frozen_are_read_once() {
     let db = Database::new();
     crate::common::serializable(&db);
     let w = table_c(&db);
     let done = AtomicBool::new(false);
+    let seen = AtomicU32::new(0);
     thread::scope(|scope| {
         let reader = scope.spawn(|| {
             let r = db.session("A");
-            let mut reads = 0_u32;
             while !done.load(Ordering::Acquire) {
                 let by_batch = rows(&r, "SELECT COUNT(*), SUM(K) FROM C").unwrap();
                 let by_row = rows(&r, "SELECT COUNT(K + 0), SUM(K) FROM C").unwrap();
                 r.commit().unwrap();
                 assert_eq!(by_batch, by_row, "one snapshot, either way");
                 assert!(first_thousands(&by_batch), "a state committed: {by_batch:?}");
-                reads = reads.saturating_add(1);
+                seen.fetch_add(1, Ordering::Release);
             }
-            reads
         });
         for round in 0..40_i64 {
             let first = round.checked_mul(1000).unwrap();
             insert_c(&w, (first, first.checked_add(999).unwrap()));
             w.commit().unwrap();
-            thread::sleep(Duration::from_millis(5));
+            let one_begun_since = seen.load(Ordering::Acquire).saturating_add(2);
+            while seen.load(Ordering::Acquire) < one_begun_since && !reader.is_finished() {
+                thread::yield_now();
+            }
         }
         done.store(true, Ordering::Release);
-        assert!(reader.join().unwrap() > 0, "the reader read");
+        reader.join().unwrap();
+        assert!(seen.load(Ordering::Acquire) >= 80, "each commit read after it");
     });
 }
 
@@ -585,8 +587,6 @@ fn groups_read_in_their_order_answer_alike() {
     exec(&a, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
     alike("read a row at a time");
     exec(&a, "SET EXECUTOR.BATCHES = 'ON'").unwrap();
-    // Once the option names others, its groups are sorted otherwise until
-    // written again. Each is read and sorted.
     a.run("ALTER TABLE O SET (COLUMNSTORE.ORDER = 'G')").unwrap();
     a.commit().unwrap();
     for by_g in ["SELECT G, K FROM {t} ORDER BY G", "SELECT G, K FROM {t} ORDER BY G DESC"] {

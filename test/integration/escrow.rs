@@ -79,7 +79,8 @@ fn adding(s: &Session, t: usize) {
             1 => format!("UPDATE T SET X = X - 0.5 WHERE ID = {id}"),
             _ => format!("UPDATE T SET N = N + 1 WHERE ID = {id} AND Y <= 0"),
         };
-        while s.run(&sql).and_then(|_| s.commit()).is_err() {
+        while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+            assert_eq!(e.code, Code::Conflict, "{sql}");
             s.rollback().unwrap();
         }
     }

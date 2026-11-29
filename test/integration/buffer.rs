@@ -113,6 +113,17 @@ fn held_pages_pin_their_frames() {
 /// takes it to be spinning, far more than any refusal takes.
 pub(crate) const REFUSAL_LIMIT: Duration = Duration::from_secs(10);
 
+/// Waits until `pool` has slept more than `after` rounds in all for frames
+/// held (`PoolCounts::held_waits`), so another thread waits now for a
+/// frame or a page this one holds. It fails once `REFUSAL_LIMIT` is past.
+pub(crate) fn until_held_waits(pool: &BufferPool, after: u64) {
+    let began = std::time::Instant::now();
+    while pool.counts().held_waits <= after {
+        assert!(began.elapsed() < REFUSAL_LIMIT, "no wait for a frame held");
+        thread::yield_now();
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. A page read by its
 /// hint holds its frame's latch and no pin. With that the only frame,
 /// another page is refused at once (SQLCODE -918), as with a pin.
@@ -173,8 +184,8 @@ fn freeing_a_page_its_caller_holds_by_hint_is_refused() {
 /// Verifies: [DESIGN] RULES.md D30, buffer pool. `free_when_released` of a
 /// page the calling thread holds pinned, read on a miss, waits a bounded
 /// while, then is refused (SQLCODE -910) naming the page, not waiting for
-/// itself for ever. A page another thread pins for a moment is waited
-/// for, and freed once released.
+/// itself for ever. A page another thread pins until the free waits is
+/// waited for, and freed once released.
 ///
 /// Regression test (R-TEST-7). Without the fix a page pinned was waited for
 /// without limit, so a caller holding a pin on the page it freed never
@@ -208,8 +219,10 @@ fn freeing_a_page_its_caller_pins_is_refused() {
             let misses = pool.counts().misses;
             let held = pool.read(file, b.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"b"[..], misses + 1), "a miss: pinned");
+            let waits = pool.counts().held_waits;
             sender.send(()).unwrap();
-            thread::sleep(LATCH_MOMENT);
+            until_held_waits(&pool, waits);
+            drop(held);
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();
@@ -219,14 +232,10 @@ fn freeing_a_page_its_caller_pins_is_refused() {
     assert_eq!(get(&pool, file, c).unwrap(), b"c");
 }
 
-/// How long a thread holds a page read by its hint, in a test where
-/// another waits for its latch, a moment well within a claim's wait.
-const LATCH_MOMENT: Duration = Duration::from_millis(1);
-
 /// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. With the only frame
 /// latched by another thread's read by its hint, unpinned, a read of
-/// another page waits for the latch to be let go, a moment later, and then
-/// takes the frame, rather than being refused (SQLCODE -918).
+/// another page waits for the latch to be let go, once it is seen waiting,
+/// and then takes the frame, rather than being refused (SQLCODE -918).
 #[test]
 fn a_claim_waits_for_a_frame_latched_for_a_moment() {
     let scratch = Scratch::new("buffer-hinted-moment");
@@ -239,8 +248,10 @@ fn a_claim_waits_for_a_frame_latched_for_a_moment() {
         thread::spawn(move || {
             let held = pool.read(file, b.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"b"[..], 0_u64), "a hit: by its hint");
+            let waits = pool.counts().held_waits;
             sender.send(()).unwrap();
-            thread::sleep(LATCH_MOMENT);
+            until_held_waits(&pool, waits);
+            drop(held);
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();

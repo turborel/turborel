@@ -9,6 +9,7 @@ use std::path::Path;
 use std::thread;
 
 use turborel::db::{Database, OpenOptions, Opened, Session};
+use turborel::error::Code;
 use turborel::params::Params;
 
 use crate::common::{Scratch, after_crash, count, number, rows, settle, small_pool};
@@ -172,8 +173,9 @@ fn an_index_built_beside_kept_updates_is_exact() {
                 let s = db.session("APP");
                 for n in 0..150 {
                     let sql = format!("UPDATE T SET Y = Y + 1 WHERE ID = {}", (n * 7 + t) % ROWS);
-                    while s.run(&sql).and_then(|_| s.commit()).is_err() {
-                        let _ = s.rollback();
+                    while let Err(e) = s.run(&sql).and_then(|_| s.commit()) {
+                        assert_eq!(e.code, Code::Conflict, "{sql}");
+                        s.rollback().unwrap();
                     }
                 }
             })
