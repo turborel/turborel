@@ -37,7 +37,7 @@ use std::collections::BTreeSet;
 
 use crate::catalog::QualifiedName;
 use crate::db::State;
-use crate::logical::{Cond, Expr, LogicalPlan, SetOp, Unnest, expr_columns};
+use crate::logical::{Cond, Expr, LogicalPlan, Recognize, RowsPerMatch, SetOp, Unnest, expr_columns};
 use crate::value::DataType;
 use crate::value::collation::CollationRef;
 
@@ -297,10 +297,7 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
         LogicalPlan::Unnest(u) => unnested(w, u),
         // Rows of its input, each with the values of its window functions.
         LogicalPlan::Window(window) => known(w, &window.input).widened(w, plan.width()),
-        // [§4.26.8] Of row pattern recognition nothing is known, as of ONE
-        // ROW PER MATCH. Of ALL ROWS PER MATCH the input's dependencies
-        // hold too, and are not taken.
-        LogicalPlan::Recognize(_) => w.fresh(plan.width()),
+        LogicalPlan::Recognize(r) => recognized(w, r, plan.width()),
         // [§4.26.8] Of a <PTF derived table>, nothing.
         LogicalPlan::Polymorphic(p) => w.fresh(p.names.len()),
         LogicalPlan::Transition { names, subject, .. } => transition(w, subject.as_ref(), names),
@@ -308,6 +305,22 @@ fn of_node(w: &Walk<'_>, plan: &LogicalPlan) -> Known {
         // a recursive query nothing is known either (IA204) [§4.26.16].
         LogicalPlan::System { names, .. } | LogicalPlan::Recursive { names, .. } | LogicalPlan::WorkTable { names, .. } => {
             w.fresh(names.len())
+        }
+    }
+}
+
+/// [§4.26.8] The rows of row pattern recognition `r`, `width` columns. Of
+/// ONE ROW PER MATCH nothing is known. Of ALL ROWS PER MATCH each row is
+/// a row of the input with the measures after it, so the input's known
+/// functional dependencies hold. A row may be given once for each match
+/// it is in, so there is no BPK-set and no BUC-set.
+fn recognized(w: &Walk<'_>, r: &Recognize<LogicalPlan>, width: usize) -> Known {
+    match r.rows {
+        RowsPerMatch::One => w.fresh(width),
+        RowsPerMatch::AllShowEmpty | RowsPerMatch::AllOmitEmpty | RowsPerMatch::AllWithUnmatched => {
+            let input = known(w, &r.input);
+            let rows = Known { columns: input.columns, dependencies: input.dependencies, strict: input.strict, ..Known::default() };
+            rows.widened(w, width)
         }
     }
 }

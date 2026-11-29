@@ -302,3 +302,24 @@ fn transition_and_delta_tables_keep_their_subjects_dependencies_4_26_5() {
     let renamed = "SELECT I, NAME FROM FINAL TABLE (UPDATE STAFF SET SALARY = 2 WHERE ID = 6) AS F (I, NAME, D, S, C, K, B) GROUP BY I";
     assert_eq!(rows(&a, renamed), expected(&["6,Kurt"]));
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.26.8, §6.7 SR8] of row pattern
+/// recognition of ALL ROWS PER MATCH, the input's known functional
+/// dependencies hold, so a column its key determines is named in a
+/// grouping by the key; of ONE ROW PER MATCH, nothing is known.
+/// Regression: of ALL ROWS PER MATCH nothing was known, and it was refused.
+#[test]
+fn all_rows_per_match_keeps_its_inputs_dependencies_4_26_8() {
+    let (_db, a) = crate::common::prices();
+    let pattern = "PATTERN (STRT DOWN+ UP+) DEFINE DOWN AS PRICE < PREV(PRICE), UP AS PRICE > PREV(PRICE)) AS R";
+    let all = format!(
+        "SELECT TICKER, D, PRICE FROM T MATCH_RECOGNIZE (PARTITION BY TICKER ORDER BY D MEASURES COUNT(*) AS N \
+         ALL ROWS PER MATCH AFTER MATCH SKIP PAST LAST ROW {pattern} WHERE D = 2 GROUP BY TICKER, D ORDER BY TICKER"
+    );
+    assert_eq!(rows(&a, &all), expected(&["A,2,9", "B,2,4"]));
+    let one = format!(
+        "SELECT TICKER, N, F FROM T MATCH_RECOGNIZE (PARTITION BY TICKER ORDER BY D MEASURES COUNT(*) AS N, FIRST(D) AS F \
+         ONE ROW PER MATCH AFTER MATCH SKIP PAST LAST ROW {pattern} GROUP BY TICKER, N"
+    );
+    assert_eq!(code(&a, &one), Code::SyntaxRule);
+}
