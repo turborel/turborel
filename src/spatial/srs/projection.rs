@@ -250,8 +250,7 @@ impl Projector {
     /// F15 failed to transform geometry if the projection or a parameter
     /// is unsupported, or the parameters define no projection.
     pub fn new(ellipsoid: &Ellipsoid, name: &str, parameters: &[Parameter], angular: f64, linear: f64) -> Outcome<Projector> {
-        let params = params(parameters, angular, linear)?;
-        let method = method(name, &params)?;
+        let (method, params) = resolve(name, parameters, angular, linear)?;
         Self::prepare(ellipsoid, method, &params)
     }
 
