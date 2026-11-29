@@ -62,7 +62,8 @@ fn numbers_and_truth_values() {
 /// shortest decimal. A double cast as a float has its mantissa truncated
 /// to 24 bits, and past the float's exponents it is an infinity or a zero
 /// [XQueryFO §17.1.3.1]. NaN and infinity have no decimal, err:FOCA0002.
-/// Zero and NaN are false.
+/// Zero and NaN are false. That is a regression test for a decimal of a
+/// lexical form of zero not canonical, `0.0`, which was true.
 #[test]
 fn casts_among_numbers() {
     let of = |kind, lexical: &str| Atomic::new(kind, lexical);
@@ -85,6 +86,9 @@ fn casts_among_numbers() {
         (of(AtomicType::Float, "0.1"), AtomicType::Double, "0.10000000149011612"),
         (of(AtomicType::Boolean, "true"), AtomicType::Decimal, "1"),
         (of(AtomicType::Decimal, "0"), AtomicType::Boolean, "false"),
+        (of(AtomicType::Decimal, "0.0"), AtomicType::Boolean, "false"),
+        (of(AtomicType::Integer, "-00"), AtomicType::Boolean, "false"),
+        (of(AtomicType::Decimal, "0.01"), AtomicType::Boolean, "true"),
         (of(AtomicType::Double, "NaN"), AtomicType::Boolean, "false"),
         (of(AtomicType::Float, "-2"), AtomicType::Boolean, "true"),
         (of(AtomicType::Integer, "5"), AtomicType::String, "5"),
