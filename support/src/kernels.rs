@@ -543,8 +543,8 @@ fn utf8s(kernels: &dyn Kernels) {
     }
     for len in 0..300 {
         same(kernels, &pattern(len, 11));
-        let high: Vec<u8> = pattern(len, 3).iter().map(|b| b & 0x7F).collect();
-        same(kernels, &high);
+        let ascii: Vec<u8> = pattern(len, 3).iter().map(|b| b & 0x7F).collect();
+        same(kernels, &ascii);
     }
     assert_eq!(kernels.utf8(bytes).map(str::as_bytes), Some(bytes));
 }
