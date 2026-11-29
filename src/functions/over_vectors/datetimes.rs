@@ -39,6 +39,16 @@ fn shift(zone: i16) -> i64 {
     i64::from(zone).saturating_mul(MICROS_PER_MINUTE)
 }
 
+/// A cast's instant in UTC of `utc`, shown in the displacement `taken`
+/// and read back, as `convert` makes it through `Datetime::of_local`
+/// (`value/types/datetime.rs`). It is `utc` itself, but where adding the
+/// displacement saturates, as it does of a null's slot of the least or
+/// greatest word. There it is what the cast of a value gives, so the
+/// vector's rows and the value's cast agree on every slot.
+fn instant(utc: i64, taken: i16) -> i64 {
+    utc.saturating_add(shift(taken)).saturating_sub(shift(taken))
+}
+
 /// What `f` gives of each row's microseconds in UTC and displacement. The
 /// displacement is 0 of a vector that keeps none. None if the vector keeps
 /// displacements of other rows than it has.
@@ -178,7 +188,7 @@ impl Cast {
         let (made, carried) = match self.rule {
             Rule::Day => (midnight_of(local), 0),
             Rule::Midnight => (midnight_of(local).saturating_sub(shift(self.session.0)), self.session.0),
-            Rule::Instant => (utc.saturating_add(shift(taken)).saturating_sub(shift(taken)), taken),
+            Rule::Instant => (instant(utc, taken), taken),
             Rule::Today => {
                 let at = self.session.1.saturating_mul(MICROS_PER_DAY).saturating_add(floor_rem(local, MICROS_PER_DAY));
                 (at.saturating_sub(shift(taken)), taken)
@@ -199,7 +209,7 @@ impl Cast {
         match self.rule {
             Rule::Day => self.each(datetimes, |local, _, _| (midnight_of(local), 0)),
             Rule::Midnight => self.each(datetimes, |local, _, _| (midnight_of(local).saturating_sub(shift(session)), session)),
-            Rule::Instant => self.each(datetimes, |_, utc, taken| (utc.saturating_add(shift(taken)).saturating_sub(shift(taken)), taken)),
+            Rule::Instant => self.each(datetimes, |_, utc, taken| (instant(utc, taken), taken)),
             Rule::Today => self.each(datetimes, |local, _, taken| {
                 (today.saturating_add(floor_rem(local, MICROS_PER_DAY)).saturating_sub(shift(taken)), taken)
             }),

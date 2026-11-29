@@ -289,3 +289,21 @@ fn every_rule_s_loop_casts_a_row_as_the_row_s_cast_does() {
     }
     assert!(casts > 500 && rows > 100_000, "{casts} casts, {rows} rows");
 }
+
+/// Verifies: [DESIGN] RULES.md D1341 [ISO/IEC 9075:1992 §6.10 GR10c], a
+/// cast's instant is a row's microseconds in UTC, but where showing them
+/// in the displacement taken saturates the word. There a slot of the
+/// greatest word cast from a timestamp to a time gives the time of day
+/// the cast of its value gives, not that of the word itself.
+#[test]
+fn an_instant_saturates_as_the_cast_of_a_value_does() {
+    assert_eq!([instant(LAST_INSTANT, MAX_DISPLACEMENT), instant(0, MIN_DISPLACEMENT)], [LAST_INSTANT, 0]);
+    assert_eq!(instant(i64::MAX, 330), i64::MAX - shift(330));
+    let now = Now { utc: 0, zone: 330 };
+    let vector = Datetimes::new(vec![i64::MAX], None, (Moment::Timestamp, false, 6), None);
+    let made = cast(&vector, (Moment::Time, 6, false), now).unwrap();
+    let want = cast_at(Value::Datetime(vector.get(0).unwrap()), &DataType::Time { precision: 6, zoned: false }, now).unwrap();
+    let Value::Datetime(want) = want else { panic!("{want:?}") };
+    assert_eq!(made.get(0).unwrap(), want);
+    assert_ne!(want.utc, floor_rem(i64::MAX, MICROS_PER_DAY));
+}
