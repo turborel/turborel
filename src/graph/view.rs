@@ -293,6 +293,11 @@ pub trait ElementRows: Send + Sync {
 /// edges of `table` at the vertex of key `vertex`, in `direction`.
 pub type Fallback = Arc<dyn Fn(&EdgeTable, &Key, Direction, &mut Vec<Step>) -> Result<()> + Send + Sync>;
 
+/// How a side of an edge table is followed. It is the way, the direction,
+/// the vertex table of the other ends and the row of a self-loop already
+/// followed.
+type Side = (Way, Direction, TableId, Option<RowId>);
+
 /// \[DESIGN\] A graph over element tables whose edges are found through
 /// adjacencies, or through the fallback where an edge table has none.
 pub struct IndexedGraph {
@@ -316,9 +321,10 @@ impl IndexedGraph {
         }
     }
 
-    /// Pushes the hops of `table` at `vertex`, of key `key`, followed
-    /// `way` in `direction`, whose other ends are of vertex table `other`.
-    fn push(&self, table: &EdgeTable, key: &Key, (way, direction, other): (Way, Direction, TableId), out: &mut Vec<Hop>) -> Result<()> {
+    /// Pushes the hops of `table` at key `key`, followed `way` in
+    /// `direction`, whose other ends are of vertex table `other`, but a
+    /// hop back to row `looped`.
+    fn push(&self, table: &EdgeTable, key: &Key, (way, direction, other, looped): Side, out: &mut Vec<Hop>) -> Result<()> {
         let mut steps = Vec::new();
         self.steps(table, key, direction, &mut steps)?;
         for step in steps {
@@ -329,7 +335,7 @@ impl IndexedGraph {
             if !self.rows.visible(edge)? {
                 continue;
             }
-            if let Some(row) = self.rows.vertex(other, &step.vertex)? {
+            if let Some(row) = self.rows.vertex(other, &step.vertex)?.filter(|&row| Some(row) != looped) {
                 out.push(Hop { edge, vertex: ElementId::new(other, row), way });
             }
         }
@@ -347,10 +353,12 @@ impl GraphView for IndexedGraph {
         for table in &self.edges {
             let (out_way, in_way) = if table.directed { (Way::Right, Way::Left) } else { (Way::Undirected, Way::Undirected) };
             if table.source == vertex.table && orientation.allows(out_way) {
-                self.push(table, &key, (out_way, Direction::Out, table.destination), out)?;
+                self.push(table, &key, (out_way, Direction::Out, table.destination, None), out)?;
             }
+            // An undirected self-loop is followed once, from its source.
+            let looped = (!table.directed && table.source == table.destination).then_some(vertex.row);
             if table.destination == vertex.table && orientation.allows(in_way) {
-                self.push(table, &key, (in_way, Direction::In, table.source), out)?;
+                self.push(table, &key, (in_way, Direction::In, table.source, looped), out)?;
             }
         }
         Ok(())
