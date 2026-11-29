@@ -1,6 +1,6 @@
-//! Unit tests: a plan taken back from a form a rule gave, each node the
-//! form makes accepted, and each form not valid refused, SQLSTATE 38T03
-//! (RULES.md R-TEST-1, R-TEST-2). The fixtures here serve `exprs.rs`'s
+//! Unit tests of a plan taken back from a form a rule gave. Each node the
+//! form makes is accepted, and each form not valid is refused with
+//! SQLSTATE 38T03 (RULES.md R-TEST-1, R-TEST-2). The fixtures here serve `exprs.rs`'s
 //! tests too.
 
 use std::sync::Arc;
@@ -84,7 +84,7 @@ fn row(n: i128) -> Vec<Expression> {
     vec![int("INTEGER"), int("INTEGER"), Expression::Literal { data_type: "CHARACTER(3)".into(), value: Value::Char("abc".into()) }]
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D277: a form a rule made of joins of
+/// Verifies: [DESIGN] RULES.md D275, D277. A form a rule made of joins of
 /// each kind, each set operator, VALUES, ORDER BY and DISTINCT, keeping
 /// the plan's columns and types, is taken back as the planner's nodes of
 /// each.
@@ -118,7 +118,7 @@ fn each_node_a_rule_makes_is_taken_back() {
     assert!(shown.contains("Distinct") && shown.contains("Sort"), "{shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D277: a node of the wrong count of inputs,
+/// Verifies: [DESIGN] RULES.md D277. A node of the wrong count of inputs,
 /// a body of another operator, a scan of no table, a cross join with a
 /// condition or an outer join without one, set operands of other degrees
 /// or types not comparable, VALUES untyped or of rows of other degrees, a
@@ -153,10 +153,10 @@ fn each_node_not_valid_is_refused() {
     refused(g.back(other), "a column of another type");
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D277: a node the form keeps, a
-/// limit, is taken back from the planner's with its input the rule gave,
-/// of its input's types; one the form did not keep, one kept twice, one
-/// of other inputs' count, or one whose input's types changed is refused.
+/// Verifies: [DESIGN] RULES.md D275, D277. A node the form keeps, a limit,
+/// is taken back from the planner's with the input the rule gave, of its
+/// input's types. One the form did not keep, one kept twice, one of
+/// another count of inputs, or one whose input's types changed is refused.
 #[test]
 fn a_kept_node_is_taken_back_once() {
     let limit = Limit { offset: Some(Expr::Const(Value::Exact(Decimal::new(1, 0)))), fetch: None };
@@ -175,11 +175,11 @@ fn a_kept_node_is_taken_back_once() {
     refused(g.back(Node { inputs: vec![turned], ..root() }), "an input of other types");
 }
 
-/// The stack of the thread a test of the deepest forms runs on: a test
+/// The stack of the thread a test of the deepest forms runs on. A test
 /// build's frames of a plan taken back are larger than a release's.
 const DEEP_STACK: usize = 16 * 1024 * 1024;
 
-/// Verifies: [DESIGN] RULES.md D277, R-CF-6: a form of nodes nested to
+/// Verifies: [DESIGN] RULES.md D277, R-CF-6. A form of nodes nested to
 /// `MAX_DEPTH` is taken back, and one nested past it is refused, never
 /// followed.
 #[test]

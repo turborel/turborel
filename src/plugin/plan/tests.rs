@@ -1,4 +1,4 @@
-//! Unit tests: the plan form written and read, a plan's form made and
+//! Unit tests of the plan form written and read, a plan's form made and
 //! taken back, and the forms refused (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
@@ -25,9 +25,9 @@ fn state() -> std::sync::Arc<State> {
     db.snapshot().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D275: a plan form of every expression and
-/// node it says made is read back as written, and one of another format,
-/// an operator unknown, or a node only kept but made is refused.
+/// Verifies: [DESIGN] RULES.md D275. A plan form of every expression and
+/// node it says made is read back as written. One of another format, an
+/// operator unknown, or a node only kept but made is refused.
 #[test]
 fn a_form_is_read_as_written() {
     let literal = Expression::Literal { data_type: "INTEGER".into(), value: Value::Exact(Decimal::new(3, 0)) };
@@ -45,9 +45,9 @@ fn a_form_is_read_as_written() {
     assert!(again(&kept_only).is_err(), "an aggregate is kept alone");
 }
 
-/// Verifies: [DESIGN] RULES.md D275, D277: a plan's form names its
+/// Verifies: [DESIGN] RULES.md D275, D277. A plan's form names its
 /// columns' types, and the form given back unchanged makes the plan
-/// again; a form whose output loses a column, names a column its input
+/// again. A form whose output loses a column, names a column its input
 /// lacks, or uses a kept node twice is refused.
 #[test]
 fn a_form_is_taken_back_checked() {

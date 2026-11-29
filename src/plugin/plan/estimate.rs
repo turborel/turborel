@@ -1,8 +1,8 @@
-//! \[DESIGN\] The estimates a plan form carries (RULES.md D279): what the
-//! planner has of each node, from the statistics the database keeps of
-//! its tables (`stats.rs`) and the selectivities it prices conditions by
-//! (`physical/estimate.rs`). A node the planner prices no estimate of,
-//! or whose input is not known, is not known (negative).
+//! \[DESIGN\] The estimates a plan form carries (RULES.md D275). They are
+//! what the planner has of each node, from the statistics the database
+//! keeps of its tables (`stats.rs`) and the selectivities it prices
+//! conditions by (`physical/estimate.rs`). A node the planner prices no
+//! estimate of, or whose input is not known, is not known (negative).
 
 use crate::catalog::QualifiedName;
 use crate::db::State;
@@ -18,9 +18,9 @@ pub const UNKNOWN: f64 = -1.0;
 /// Rows and a row's width.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sized {
-    /// Rows; negative if not known.
+    /// Rows, negative if not known.
     pub rows: f64,
-    /// Bytes of a row; negative if not known.
+    /// Bytes of a row, negative if not known.
     pub width: f64,
 }
 
@@ -39,8 +39,8 @@ fn or_unknown(x: Option<f64>) -> f64 {
     x.filter(|n| n.is_finite() && *n >= 0.0_f64).unwrap_or(UNKNOWN)
 }
 
-/// What the database keeps of `table`: its rows and width, and each of
-/// its `width` columns' distinct values, nulls and bounds.
+/// What the database keeps of `table`. It is its rows and width, and the
+/// distinct values, nulls and bounds of each of its `width` columns.
 pub fn scanned(st: &State, table: &QualifiedName, width: usize) -> (Sized, Vec<ColumnStatistics>) {
     let stats = st.statistics(table);
     let counted = st.row_count(table).and_then(|n| u32::try_from(n).ok()).map(f64::from);
@@ -80,7 +80,8 @@ pub fn of_node(st: &State, plan: &LogicalPlan, inputs: &[Sized]) -> Sized {
             let second = inputs.get(1).copied().unwrap_or(Sized::UNKNOWN);
             Sized { rows: first.rows * second.rows, width: first.width + second.width }
         }
-        // A semi join keeps at most its left's rows, as wide.
+        // A semi join keeps at most its left's rows, as wide. A mark join
+        // keeps each of them and adds one column.
         LogicalPlan::Sort { .. } | LogicalPlan::SemiJoin { .. } | LogicalPlan::MarkJoin(_) => first,
         LogicalPlan::Project { .. } => Sized { rows: first.rows, width: UNKNOWN },
         LogicalPlan::Limit { limit, .. } => {

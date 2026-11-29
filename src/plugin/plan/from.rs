@@ -1,8 +1,8 @@
-//! \[DESIGN\] The plan form of a logical plan (RULES.md D275): each node
-//! the form says whole made of its parts, the rest kept, with what the
-//! planner knows of each node's columns and size. What the form keeps, of
-//! nodes and expressions alike, is held here (`Kept`), so the plan of the
-//! form rewritten (`back.rs`) takes it back unopened.
+//! \[DESIGN\] The plan form of a logical plan (RULES.md D275). Each node
+//! the form says whole is made of its parts, and the rest are kept. Each
+//! node carries what the planner knows of its columns and size. What the
+//! form keeps, of nodes and expressions alike, is held here (`Kept`). So
+//! the plan of the form rewritten (`back.rs`) takes it back unopened.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,8 +16,8 @@ use crate::logical::{Cond, Expr, LogicalPlan, OuterJoin, SetOp, cond_columns, ex
 use crate::plugin::errors::violation;
 use crate::value::{ArithOp, CompOp, DataType, Value};
 
-/// A node of the planner's the form keeps: it with its inputs taken out,
-/// its inputs' types and its own.
+/// A node of the planner's that the form keeps. It is held with its inputs
+/// taken out, beside its inputs' types and its own.
 #[derive(Debug, Clone)]
 pub(super) struct KeptNode {
     pub(super) node: LogicalPlan,
@@ -25,8 +25,8 @@ pub(super) struct KeptNode {
     pub(super) types: Vec<Typed>,
 }
 
-/// An expression of the planner's the form shows opaque: a value's or a
-/// condition's.
+/// An expression of the planner's that the form shows opaque, a value or a
+/// condition.
 #[derive(Debug, Clone)]
 pub(super) enum Held {
     Expr(Expr),
@@ -98,9 +98,9 @@ fn kept_op(plan: &LogicalPlan) -> Op {
     }
 }
 
-/// Whether a node kept shows its inputs: all but a recursive query's
-/// members and a polymorphic table function's tables, whose plans are
-/// read by a fixpoint or its components alone.
+/// Whether a node kept shows its inputs. All do but a recursive query's
+/// members and a polymorphic table function's tables, whose plans only a
+/// fixpoint or its components read.
 fn opens_inputs(plan: &LogicalPlan) -> bool {
     !matches!(plan, LogicalPlan::Recursive { .. } | LogicalPlan::Polymorphic(_))
 }
@@ -177,8 +177,9 @@ impl Making<'_> {
             LogicalPlan::Values { rows, .. } => {
                 (Op::Values, Body::Values(rows.iter().map(|row| self.exprs(row, depth)).collect::<Result<_>>()?))
             }
-            // A mark's three values are no join kind of the form: the node is
-            // kept (RULES.md D641).
+            // A mark's three values are no join kind of the form, so the node
+            // is kept (RULES.md D641). A scan that reads its rows' ids, and
+            // a set operator that compares only leading columns, are kept too.
             LogicalPlan::Scan { .. }
             | LogicalPlan::MarkJoin(_)
             | LogicalPlan::SetOp { .. }
@@ -289,13 +290,14 @@ fn column(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
-/// Whether `v` is a literal the form says: the null value, or a value of
-/// a type it writes, which protocol 1 carries as itself.
+/// Whether `v` is a literal the form says. It is the null value, or a
+/// value of a type the form writes, which protocol 1 carries as itself.
 fn literal(v: &Value) -> bool {
     v.is_null() || of_value(v).is_some()
 }
 
-/// Whether the form says CAST to `t`: its text read again is it.
+/// Whether the form says CAST to `t`, which it does when `t`'s text reads
+/// back as `t`.
 fn says(t: &DataType) -> bool {
     let typed: Typed = Some(t.clone());
     parsed(&t.to_string()).is_ok_and(|back| same(&back, &typed))

@@ -1,15 +1,16 @@
-//! \[DESIGN\] The plan form, format 1 (RULES.md D275): the logical plan as
-//! an optimizer rule of a plug-in reads and writes it, apart from the
-//! planner's own types, so a program built against one release rewrites
-//! another's plans.
+//! \[DESIGN\] The plan form, format 1 (RULES.md D275). It is the logical
+//! plan as an optimizer rule of a plug-in reads and writes it. It stands
+//! apart from the planner's own types, so a program built against one
+//! release rewrites another's plans.
 //!
 //! A plan is a tree of nodes. Each node has a stable operator code, the
 //! planner's id of it (0 for a node the rule made), whether it is kept,
 //! its output columns with their types, the planner's estimates of its
 //! rows and of a row's width, a body, and its inputs. A kept node is
-//! rebuilt from the planner's node of its id, its body a label for people,
-//! its inputs open (each must keep the columns it had). A node the form
-//! cannot say whole is shown kept, so a rule may move it but not open it.
+//! rebuilt from the planner's node of its id. Its body is a label for
+//! people, and its inputs are open, each keeping the columns it had. A
+//! node the form cannot say whole is shown kept, so a rule may move it but
+//! not open it.
 //!
 //! ```text
 //! plan:        format u32 (1) | node
@@ -19,13 +20,13 @@
 //! 1  SCAN      table str | statistics: count u32 | (distinct f64 | nulls f64 | u8 0, or u8 1 | low value | high value)...
 //! 2  FILTER    condition expr
 //! 3  PROJECT   count u32 | expr...
-//! 4  JOIN      kind u8 (0 cross, 1 left, 2 right, 3 full) | u8 0, or u8 1 | condition expr
+//! 4  JOIN      kind u8 (0 cross, 1 left, 2 right, 3 full, 4 semi, 5 anti) | u8 0, or u8 1 | condition expr
 //! 6  SORT      count u32 | (column u32 | descending u8 | nulls first u8)...
 //! 8  DISTINCT  (nothing)
 //! 9  SET       op u8 (1 union, 2 except, 3 intersect) | all u8
 //! 10 VALUES    rows: count u32 | (count u32 | expr...)...
 //! 5 AGGREGATE, 7 LIMIT, 11 SYSTEM, 12 RECURSIVE, 13 WORK TABLE, 14 TRANSITION,
-//! 15 UNNEST, 16 WINDOW, 17 RECOGNIZE, 18 POLYMORPHIC: kept alone
+//! 15 UNNEST, 16 WINDOW, 17 RECOGNIZE, 18 POLYMORPHIC   kept alone
 //! expr:        1 COLUMN   index u32
 //!              2 LITERAL  type str | value
 //!              3 CALL     name str | count u32 | expr...
@@ -39,10 +40,10 @@
 //! A type is a `<data type>` as SQL writes it, empty where the planner
 //! does not know it. A number not known is negative. A value is one of
 //! protocol 1 (`values.rs`). An opaque expression is one of the planner's
-//! the form cannot say, over the columns it names, which a rule may name
-//! again as other columns of the same row but never open. `from.rs`
-//! makes the form of a plan, and `back.rs` and `exprs.rs` the plan of a
-//! form, checking it whole.
+//! that the form cannot say, over the columns it names. A rule may name
+//! those columns again as other columns of the same row, but never open
+//! the expression. `from.rs` makes the form of a plan. `back.rs` and
+//! `exprs.rs` make the plan of a form and check it whole.
 
 mod back;
 mod codec;
@@ -60,24 +61,24 @@ use crate::value::Value;
 /// The plan form's format, version 1 (VERSIONING.md).
 pub const FORMAT: u32 = 1;
 
-/// \[DESIGN\] The deepest a plan form nests, nodes and expressions: past
-/// it a form is refused (RULES.md R-CF-6), as a plan nested so deep is
-/// one no rule needs.
+/// \[DESIGN\] The deepest a plan form nests, nodes and expressions alike.
+/// A form past it is refused (RULES.md R-CF-6), as no rule needs a plan
+/// nested so deep.
 pub const MAX_DEPTH: usize = 400;
 
-/// A plan form: its root.
+/// A plan form, held by its root.
 #[derive(Debug, Clone)]
 pub struct Form {
     /// The root node.
     pub root: Node,
 }
 
-/// An output column: its name, and its type, empty if not known.
+/// An output column, its name and its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
     /// Its name, for people.
     pub name: String,
-    /// Its `<data type>`, as SQL writes it; empty if not known.
+    /// Its `<data type>`, as SQL writes it, empty if not known.
     pub data_type: String,
 }
 
@@ -97,7 +98,7 @@ pub struct ColumnStatistics {
 pub struct Node {
     /// Its operator.
     pub op: Op,
-    /// The planner's id of it; 0 of a node a rule made.
+    /// The planner's id of it, 0 of a node a rule made.
     pub id: u32,
     /// Whether it is rebuilt from the planner's node `id`.
     pub kept: bool,
@@ -177,7 +178,7 @@ impl Op {
         Op::Polymorphic,
     ];
 
-    /// Its code: its place in `ALL`, from 1.
+    /// Its code, its place in `ALL` from 1.
     pub fn code(self) -> u8 {
         let place = Op::ALL.iter().position(|o| *o == self).unwrap_or(0);
         u8::try_from(place).unwrap_or(u8::MAX).saturating_add(1)
@@ -188,8 +189,8 @@ impl Op {
         Op::ALL.into_iter().find(|o| o.code() == code)
     }
 
-    /// Whether a rule may make a node of it, its body said whole; else
-    /// it is kept alone.
+    /// Whether a rule may make a node of it, its body said whole. A node
+    /// of another operator is only ever kept.
     pub fn made(self) -> bool {
         match self {
             Op::Scan | Op::Filter | Op::Project | Op::Join | Op::Sort | Op::Distinct | Op::Set | Op::Values => true,
@@ -210,7 +211,7 @@ impl Op {
 /// What a node does, as its operator says.
 #[derive(Debug, Clone)]
 pub enum Body {
-    /// Of a kept node: a label, for people.
+    /// The label of a kept node, for people.
     Kept(String),
     /// A base table, "SCHEMA.TABLE", and what the database keeps of each
     /// column (none of a table it keeps nothing of).
@@ -224,7 +225,7 @@ pub enum Body {
     Filter(Expression),
     /// One expression per output column.
     Project(Vec<Expression>),
-    /// A join's kind, and an outer join's condition.
+    /// A join's kind, and the condition of a join other than a cross join.
     Join {
         /// Cross, left, right, full, semi or anti.
         kind: JoinKind,
@@ -258,10 +259,10 @@ pub enum JoinKind {
     Right,
     /// FULL OUTER.
     Full,
-    /// \[DESIGN\] A semi join: the left's rows some right row matches,
-    /// its columns the left's (RULES.md D540).
+    /// \[DESIGN\] A semi join, the left's rows that some right row
+    /// matches, with the left's columns (RULES.md D540).
     Semi,
-    /// \[DESIGN\] An antijoin: the left's rows no right row matches.
+    /// \[DESIGN\] An antijoin, the left's rows that no right row matches.
     Anti,
 }
 
@@ -276,7 +277,7 @@ pub enum SetKind {
     Intersect,
 }
 
-/// A sort key: a column of the input, and its direction.
+/// A sort key, a column of the input and its direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key {
     /// The column, from 0.
@@ -387,7 +388,7 @@ impl Operator {
         Operator::Negate,
     ];
 
-    /// Its code: its place in `ALL`, from 1.
+    /// Its code, its place in `ALL` from 1.
     pub fn code(self) -> u8 {
         let place = Operator::ALL.iter().position(|o| *o == self).unwrap_or(0);
         u8::try_from(place).unwrap_or(u8::MAX).saturating_add(1)
