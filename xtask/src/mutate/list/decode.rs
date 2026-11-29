@@ -7,7 +7,8 @@
 //! not tested in the loop, one field cut to 64 bits, a constant past 64
 //! bits read as 0, the chunks' bounds not tested, the chunks before a run
 //! or of no position tested with its own, and a wide column's conjunct
-//! not the scan's.
+//! not the scan's; and of D1434, a zone's note of its page's frame left
+//! unwritten, or naming the frame after it.
 
 use super::super::{Mutation, Package};
 
@@ -38,7 +39,7 @@ const WIDE_RUNS: &str = "engine::columns::prepared::tests::wide::a_wide_column_r
 const WIDE_PLACES: &str = "engine::columns::prepared::tests::wide::a_wide_column_reads_as_integers_at_positions";
 
 /// Mechanisms of the decode kernels whose removal must fail their tests.
-pub const DECODE: [Mutation; 16] = [
+pub const DECODE: [Mutation; 18] = [
     Mutation {
         name: "decode-block-spill-shift",
         package: Package::Core,
@@ -198,5 +199,25 @@ pub const DECODE: [Mutation; 16] = [
         replacement: "    Some(window)",
         integration: &[],
         unit: &["engine::columns::packed::tests::packed_values_read_back"],
+    },
+    Mutation {
+        name: "frame-note-left-unwritten",
+        package: Package::Core,
+        breaks: "a page read through its zone's note leaves the note naming no frame, so every read takes the hint (RULES.md D1434)",
+        file: "src/disk/buffer/noted.rs",
+        original: "        note.note(page.frame.index);\n",
+        replacement: "",
+        integration: &[],
+        unit: &["disk::buffer::noted::tests::a_read_through_a_note_finds_the_frame_noted_and_keeps_it_as_a_hint_would"],
+    },
+    Mutation {
+        name: "frame-note-one-past",
+        package: Package::Core,
+        breaks: "a note names the frame after the one its page was found in (RULES.md D1434)",
+        file: "src/disk/buffer/noted.rs",
+        original: "u64::try_from(index).unwrap_or(u64::MAX).saturating_add(1);",
+        replacement: "u64::try_from(index).unwrap_or(u64::MAX).saturating_add(2);",
+        integration: &[],
+        unit: &["disk::buffer::noted::tests::a_read_through_a_note_finds_the_frame_noted_and_keeps_it_as_a_hint_would"],
     },
 ];

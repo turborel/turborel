@@ -378,7 +378,14 @@ fn approximate_numbers_are_decimals() {
 /// its texts were coded by, as its group's would (RULES.md D1342).
 pub(super) fn zone_of(fields: &Fields<'_>) -> group::Zone {
     let run = group::Run::whole(0, u32::try_from(fields.len()).unwrap(), crate::disk::pager::PageId(1));
-    group::Zone { run, nulls: 0, bounds: None, parts: Vec::new(), table: fields.coded_by() }
+    group::Zone {
+        run,
+        nulls: 0,
+        bounds: None,
+        parts: Vec::new(),
+        table: fields.coded_by(),
+        found: crate::disk::buffer::FrameNote::default(),
+    }
 }
 
 /// The values of `chunk`, of texts, each read alone.

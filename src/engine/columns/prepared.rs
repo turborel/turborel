@@ -153,7 +153,7 @@ impl Prepared {
         let tables = Tables { group: zone.table.as_ref(), own: held.table.as_ref().map(|(s, len)| (&**s, *len)) };
         if held.in_place {
             // Its page is held while the run is decoded of it.
-            return pages.with_run(&zone.run, |bytes| read(&Chunk::parse_with(bytes, tables)?, &held.made));
+            return pages.with_zone(zone, |bytes| read(&Chunk::parse_with(bytes, tables)?, &held.made));
         }
         read(&Chunk::parse_with(&held.bytes, tables)?, &held.made)
     }
@@ -171,7 +171,7 @@ fn open<S: Seal, T>(
     read: impl FnOnce(&Chunk<'_>, &Made) -> Result<T>,
 ) -> Result<(Held, Result<T>)> {
     bytes.clear();
-    let (table, made, in_place, read) = pages.with_run_told(&zone.run, |octets, in_place| {
+    let (table, made, in_place, read) = pages.with_zone_told(zone, |octets, in_place| {
         if !in_place {
             bytes.extend_from_slice(octets);
         }

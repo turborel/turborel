@@ -179,7 +179,14 @@ impl BufferPool {
     /// is made once a read (RULES.md D951).
     #[inline]
     pub(super) fn read_hinted_at(&self, key: Key, hash: u64) -> Option<PageRef<'_>> {
-        let index = self.hints.frame_at(hash)?;
+        self.read_in_frame(key, self.hints.frame_at(hash)?)
+    }
+
+    /// Page or block `key` held for reading if frame `index` holds it now,
+    /// as `read_hinted_at` holds it of its hint's frame: the frame latched
+    /// shared without waiting, holding it, not filling, and no pin taken.
+    #[inline]
+    pub(super) fn read_in_frame(&self, key: Key, index: usize) -> Option<PageRef<'_>> {
         let frame = self.frames.get(index)?;
         self.eviction.accessed(index);
         let content = match frame.content.try_read() {

@@ -29,6 +29,7 @@
 mod ahead;
 mod eviction;
 mod hits;
+mod noted;
 mod owned;
 mod policy;
 mod pool;
@@ -43,6 +44,7 @@ use std::time::{Duration, Instant};
 
 pub use ahead::{Ahead, AheadReader};
 pub use eviction::{Clock, Eviction};
+pub use noted::FrameNote;
 pub use owned::Owned;
 pub use policy::{DEFAULT_SAMPLE, EVICTED_KEPT, NEUTRAL, Policy, RANGES, Range, Report, Sampled, Table, Weighted};
 pub use policy::{EvictionSlot, MakeEviction};
