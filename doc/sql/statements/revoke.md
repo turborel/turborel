@@ -250,6 +250,14 @@ SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
 
 ```
 OK
+OK
+OK, with a warning: SQLSTATE 01006
+OK
+ GRANTOR                                                      | GRANTEE                                                      | IS_GRANTABLE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN                                                          | BOB                                                          | NO
+ _SYSTEM                                                      | PUBLIC                                                       | YES
+(2 rows)
 ```
 
 ANN had granted PUBLIC nothing, so PUBLIC's USAGE stays.

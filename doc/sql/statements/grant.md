@@ -317,6 +317,15 @@ SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
 
 ```
 OK
+OK
+turborel: SQLCODE -900 (SQLSTATE 0A000): a privilege on the character set LATIN1 is valid SQL, but a character set other than SQL_TEXT and a translation are never implemented (at character 15)
+OK
+ GRANTOR                                                      | GRANTEE                                                      | IS_GRANTABLE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN                                                          | BOB                                                          | YES
+ ANN                                                          | CAROL                                                        | NO
+ _SYSTEM                                                      | PUBLIC                                                       | YES
+(3 rows)
 ```
 
 ## STANDARD
