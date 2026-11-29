@@ -158,6 +158,15 @@ pub fn text_of(v: &Value) -> Result<Option<String>> {
     String::from_utf8(bytes).map(Some).map_err(|_| SqlError::new(Code::Data, "[DESIGN] the text is not UTF-8"))
 }
 
+/// The argument `v` of a null-call routine, which is never null.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is null all the same.
+pub fn given<T>(v: Option<T>) -> Result<T> {
+    v.ok_or_else(|| SqlError::new(Code::Corrupt, "[DESIGN] a null-call routine was given the null value"))
+}
+
 /// The INTEGER `n`.
 pub fn int(n: i32) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
