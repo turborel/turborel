@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use super::{Database, Session, State};
 
+mod options;
 mod own;
 use crate::ast::IsolationLevel;
 use crate::binder::Context;
@@ -21,6 +22,7 @@ use crate::system::{self, SystemTable};
 use crate::txn::{LockWait, SessionEnd};
 use crate::value::Value;
 use crate::value::datetime::Clocked;
+use options::{new_option, retaken};
 pub(super) use own::OwnValues;
 
 impl State {
@@ -394,24 +396,16 @@ impl Database {
     pub fn declare_table_option(&self, by: &str, option: TableOption) -> Result<()> {
         let name = option.name.clone();
         let done = self.change(|st| {
-            let misuse = |what: String| SqlError::new(Code::Api, format!("[DESIGN] {what}"));
-            if name.is_empty() || name.chars().count() > crate::lexer::MAX_IDENTIFIER_LENGTH {
-                return Err(misuse(format!("{name} is not a table option's name")));
-            }
             let engines = st.engines.values().flat_map(|e| e.table_options());
-            if st.table_options.iter().any(|(_, o)| o.name == name) || engines.into_iter().any(|o| o.name == name) {
-                return Err(misuse(format!("the table option {name} is declared")));
-            }
-            settings::accepted(&name, &option.kind, &option.default)?;
-            // Values kept as written while the database was opened, taken
-            // of the option's kind now.
+            let declared = st.table_options.iter().any(|(_, o)| o.name == name) || engines.into_iter().any(|o| o.name == name);
+            new_option(("a", "table"), &option, declared)?;
             let mut catalog = st.catalog.duplicate();
             for t in st.catalog.tables() {
-                let Some((_, v)) = t.options.iter().find(|(n, _)| *n == name) else { continue };
-                let taken = settings::accepted(&name, &option.kind, v).map_err(|e| misuse(format!("{}: {}", t.name, e.msg)))?;
-                let mut desc = t.clone();
-                desc.options.iter_mut().filter(|(n, _)| *n == name).for_each(|(_, value)| *value = taken.clone());
-                catalog.replace_table(desc);
+                if let Some(options) = retaken(&option, &t.name, &t.options)? {
+                    let mut desc = t.clone();
+                    desc.options = options;
+                    catalog.replace_table(desc);
+                }
             }
             st.catalog = Arc::from(catalog);
             st.table_options.push((by.to_owned(), option));
@@ -437,26 +431,18 @@ impl Database {
     pub fn declare_index_option(&self, by: &str, option: TableOption) -> Result<()> {
         let name = option.name.clone();
         let done = self.change(|st| {
-            let misuse = |what: String| SqlError::new(Code::Api, format!("[DESIGN] {what}"));
-            if name.is_empty() || name.chars().count() > crate::lexer::MAX_IDENTIFIER_LENGTH {
-                return Err(misuse(format!("{name} is not an index option's name")));
-            }
             let methods = st.methods.values().flat_map(|m| m.index_options());
-            if st.index_options.iter().any(|(_, o)| o.name == name) || methods.into_iter().any(|o| o.name == name) {
-                return Err(misuse(format!("the index option {name} is declared")));
-            }
-            settings::accepted(&name, &option.kind, &option.default)?;
-            // Values kept as written while the database was opened, taken
-            // of the option's kind now.
+            let declared = st.index_options.iter().any(|(_, o)| o.name == name) || methods.into_iter().any(|o| o.name == name);
+            new_option(("an", "index"), &option, declared)?;
             let mut catalog = st.catalog.duplicate();
             let indexes: Vec<_> = st.catalog.tables().iter().flat_map(|t| st.catalog.indexes(&t.name)).cloned().collect();
             for ix in indexes {
-                let Some((_, v)) = ix.options.iter().find(|(n, _)| *n == name) else { continue };
-                let taken = settings::accepted(&name, &option.kind, v).map_err(|e| misuse(format!("{}: {}", ix.name, e.msg)))?;
-                let mut desc = ix.clone();
-                desc.options.iter_mut().filter(|(n, _)| *n == name).for_each(|(_, value)| *value = taken.clone());
-                catalog.remove_index(&desc.name);
-                catalog.add_index(desc);
+                if let Some(options) = retaken(&option, &ix.name, &ix.options)? {
+                    let mut desc = ix;
+                    desc.options = options;
+                    catalog.remove_index(&desc.name);
+                    catalog.add_index(desc);
+                }
             }
             st.catalog = Arc::from(catalog);
             st.index_options.push((by.to_owned(), option));
