@@ -334,13 +334,14 @@ impl RowTable {
         let horizon = self.collected_horizon(horizon);
         let keep: Box<dyn Fn(Timestamp, bool) -> bool + Send> = Box::new(move |at, own| if own { at <= as_of } else { at <= horizon });
         let unreadable = self.pending(keep, Some(columns)).map(|read| read.map(|(id, row, _)| (id, row)));
-        let frozen = match self.frozen.directory() {
-            Ok(directory) => Merged::new(Arc::clone(&self), (Merging::FrozenOnly, directory), columns.to_vec(), None),
+        let held = match self.frozen.directory() {
+            Ok(directory) => directory,
             Err(e) => return Box::new(iter::once(Err(e))),
         };
+        let frozen = Merged::new(Arc::clone(&self), (Merging::FrozenOnly, Arc::clone(&held)), columns.to_vec(), None);
         let columns = columns.to_vec();
-        // Held to the end, so no entry of a row frozen meanwhile is taken out before it is read.
-        let held = self.frozen.directory();
+        // The directory the frozen rows are read of is held to the end, so
+        // no entry of a row frozen since is taken out before it is read.
         Box::new(unreadable.chain(frozen).chain(Self::entries(&self).flat_map(move |entry| {
             let _held = &held;
             let found = entry.and_then(|(key, newest)| self.versions_of(row_id(&key)?, newest, (horizon, as_of), &columns));
