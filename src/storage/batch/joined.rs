@@ -154,9 +154,12 @@ fn may_hold_null(column: &Column) -> bool {
 }
 
 /// Which of the parts' rows are null, if any is. A row of a part with no
-/// vector is null. No row is looked at unless some part may hold a null.
+/// vector is null, and so is a place past a vector's end, as of texts. No
+/// row is made a mask of unless some part may hold a null or has a place
+/// past its end.
 fn nulls(parts: &[Part<'_>]) -> Option<Mask> {
-    if !parts.iter().any(|(column, _)| column.is_none_or(may_hold_null)) {
+    let none = |&(column, places): &Part<'_>| column.is_some_and(|c| !may_hold_null(c) && places.iter().all(|&r| !c.null_at(r)));
+    if parts.iter().all(none) {
         return None;
     }
     let each = parts.iter().flat_map(|&(column, places)| places.iter().map(move |&r| (column, r)));
@@ -216,14 +219,19 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D1053. Integers and approximate numbers
     /// joined are their parts' words. A part kept whole is copied as it is,
-    /// and a place past a part's rows is a 0.
+    /// and a place past a part's rows is a null, as of texts. It was once a
+    /// 0 that was not null.
     #[test]
     fn numbers_are_joined_of_their_words() {
         let ints = |units: Vec<i64>| Column::Ints(Ints::new(units, 2, None));
         let (a, b) = (ints(vec![1, 2, 3]), ints(vec![4, 5]));
         let joined = joined_column(&[(Some(&a), &[0, 1, 2]), (Some(&b), &[1, 0, 9])], 6);
         let Column::Ints(i) = &joined else { panic!("not integers: {joined:?}") };
-        assert!(i.units == [1, 2, 3, 5, 4, 0] && i.scale == 2 && i.nulls.is_none(), "{joined:?}");
+        assert!(i.units == [1, 2, 3, 5, 4, 0] && i.scale == 2, "{joined:?}");
+        assert_eq!(marked(i.nulls.as_ref()), [false, false, false, false, false, true]);
+        let kept = joined_column(&[(Some(&a), &[0, 1, 2]), (Some(&b), &[1, 0])], 5);
+        let Column::Ints(k) = &kept else { panic!("not integers: {kept:?}") };
+        assert!(k.nulls.is_none(), "{kept:?}");
         let floats = Column::Floats(Floats::new(vec![1.5_f64, 2.5_f64], Some(vec![false, true].into())));
         let halves = joined_column(&[(Some(&floats), &[1, 0])], 2);
         let Column::Floats(f) = &halves else { panic!("not numbers: {halves:?}") };

@@ -82,7 +82,7 @@ impl Datetimes {
     pub(super) fn gathered(&self, picks: &[Option<usize>]) -> Datetimes {
         let utc = picks.iter().map(|p| p.and_then(|r| self.utc.get(r)).copied().unwrap_or(0)).collect();
         let zones = self.zones.as_ref().map(|z| picks.iter().map(|p| p.and_then(|r| z.get(r)).copied().unwrap_or(0)).collect());
-        let nulls = super::gathered::nulls(picks, |r| self.is_null(r));
+        let nulls = super::gathered::nulls(picks, |r| self.get(r).is_none());
         Datetimes::new(utc, zones, (self.moment, self.zoned, self.precision), nulls)
     }
 }
@@ -143,6 +143,6 @@ impl Bools {
                 bits.set(n);
             }
         }
-        Bools::new(bits, super::gathered::nulls(picks, |r| self.is_null(r)))
+        Bools::new(bits, super::gathered::nulls(picks, |r| self.get(r).is_none()))
     }
 }

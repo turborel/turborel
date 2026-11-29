@@ -2,8 +2,9 @@
 //! the rows of a batch a join pairs, in the order paired. A row is taken
 //! again as often as it is paired, and a null stands where it is paired with
 //! none. A vector is gathered as one of the same kind, so what reads it
-//! after a join reads it as from the scan, no value made. Picks given as row
-//! numbers (`Picks`) gather integers on the vector kernels (RULES.md D570).
+//! after a join reads it as from the scan, no value made. A pick past the
+//! end is null, of every kind. Picks given as row numbers (`Picks`) gather
+//! integers on the vector kernels (RULES.md D570).
 
 use std::cell::OnceCell;
 
@@ -46,11 +47,11 @@ impl Column {
             }
             Column::Ints(ints) => {
                 let units = picks.iter().map(|p| p.and_then(|r| ints.units.get(r)).copied().unwrap_or(0)).collect();
-                Column::Ints(Ints::new(units, ints.scale, nulls(picks, |r| ints.is_null(r))))
+                Column::Ints(Ints::new(units, ints.scale, nulls(picks, |r| r >= ints.units.len() || ints.is_null(r))))
             }
             Column::Floats(floats) => {
                 let numbers = picks.iter().map(|p| p.and_then(|r| floats.numbers.get(r)).copied().unwrap_or(0.0_f64)).collect();
-                Column::Floats(Floats::new(numbers, nulls(picks, |r| floats.is_null(r))))
+                Column::Floats(Floats::new(numbers, nulls(picks, |r| floats.get(r).is_none())))
             }
             Column::Texts(texts) => Column::Texts(texts_gathered(texts, picks)),
             Column::Datetimes(datetimes) => Column::Datetimes(datetimes.gathered(picks)),
@@ -62,7 +63,7 @@ impl Column {
 
     /// The values of the rows `picks` picks, in order, as `gathered`. Integers
     /// are gathered by `kernels`. A pick of no row or past the end reads 0,
-    /// and its null is marked as `gathered` marks it.
+    /// and is null.
     #[must_use]
     pub fn gathered_by(&self, picks: &Picks<'_>, kernels: &dyn Kernels) -> Column {
         if let Column::Ints(ints) = self
@@ -72,7 +73,7 @@ impl Column {
             kernels.gather_i64(&ints.units, picks.rows, &mut units);
             let mut made = Mask::none(picks.rows.len());
             for (n, &r) in picks.rows.iter().enumerate() {
-                if r == NO_ROW || ints.is_null(index(r)) {
+                if r == NO_ROW || index(r) >= ints.units.len() || ints.is_null(index(r)) {
                     made.set(n);
                 }
             }
@@ -130,7 +131,8 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D570. Integers gathered by row numbers on
     /// the kernels are those gathered by options. A row's null is kept, a
-    /// pick of no row is null, and a row past the end is 0 and not null.
+    /// pick of no row is null, and a row past the end is null, as of texts.
+    /// A row past the end of integers with no nulls was once 0, not null.
     #[test]
     fn integers_gathered_by_the_kernels_keep_their_nulls() {
         let ints = Column::Ints(Ints::new(vec![4, 9, -2], 0, Some(vec![false, true, false].into())));
@@ -138,5 +140,10 @@ mod tests {
         let options = [Some(2), None, Some(1), Some(0), Some(7)];
         let by_kernels = ints.gathered_by(&Picks::new(&rows), &Portable);
         assert_eq!(format!("{:?}", by_kernels.values()), format!("{:?}", ints.gathered(&options).values()));
+        let plain = Column::Ints(Ints::new(vec![4, 9], 0, None));
+        let past = [Some(1), Some(5)];
+        for gathered in [plain.gathered(&past), plain.gathered_by(&Picks::new(&[1, 5]), &Portable)] {
+            assert!(!gathered.values()[0].is_null() && gathered.values()[1].is_null(), "{gathered:?}");
+        }
     }
 }
