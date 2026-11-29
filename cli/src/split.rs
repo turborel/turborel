@@ -116,14 +116,12 @@ pub struct Splitter {
     /// The last character, if it is a `/` in code or a bracketed comment,
     /// or a `*` in one, which the next may pair with.
     pair: Option<char>,
-    /// Whether the statement had a character outside separators before
-    /// that `/`, as if a `*` after makes the two a comment, it was none.
-    before_slash: bool,
     /// Whether the statement has a character outside separators.
     significant: bool,
-    /// Whether it had one before that minus sign, as if a second makes the
-    /// two a comment, the first was none.
-    before_dash: bool,
+    /// Whether it had one before the last minus sign or `/` in code. A
+    /// second minus sign, or a `*`, makes the two a comment, so the first
+    /// was none. Only the last can begin one, so one flag serves both.
+    before_opener: bool,
     /// Where the `<newline>` ending the last comment ends, in `text`.
     comment_end: usize,
     /// The word of code being read, if one is.
@@ -231,7 +229,7 @@ impl Splitter {
     fn bracketed(&mut self, c: char) -> bool {
         match (self.state, self.pair.take(), c) {
             (State::Code, Some('/'), '*') => {
-                (self.state, self.significant) = (State::Block(1), self.before_slash);
+                (self.state, self.significant) = (State::Block(1), self.before_opener);
                 true
             }
             (State::Block(depth), Some('/'), '*') => {
@@ -243,7 +241,7 @@ impl Splitter {
                 true
             }
             (State::Code, _, '/') => {
-                (self.pair, self.before_slash) = (Some(c), self.significant);
+                (self.pair, self.before_opener) = (Some(c), self.significant);
                 false
             }
             (State::Block(_), _, '/' | '*') => {
@@ -265,9 +263,9 @@ impl Splitter {
             (State::Code, '-') => {
                 if was_dash {
                     self.state = State::Comment;
-                    self.significant = self.before_dash;
+                    self.significant = self.before_opener;
                 } else {
-                    (self.dash, self.before_dash) = (true, self.significant);
+                    (self.dash, self.before_opener) = (true, self.significant);
                 }
             }
             (State::Quote, '\'') | (State::Ident, '"') | (State::Comment, '\n') => self.state = State::Code,
