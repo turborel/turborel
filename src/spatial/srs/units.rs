@@ -81,6 +81,21 @@ pub fn find(name: &str) -> Option<Unit> {
     all().find(|unit| unit.name.eq_ignore_ascii_case(name.trim()))
 }
 
+/// The unit name a GML `uom` of an angle stands for. An EPSG unit URN or
+/// code names its unit, and `rad`, `deg`, `grad` and `gon` name theirs.
+/// Any other `uom` is taken as a unit name.
+pub fn angular_uom(uom: &str) -> &str {
+    let code = uom.rsplit(':').next().unwrap_or(uom);
+    match code.to_ascii_lowercase().as_str() {
+        "9101" | "rad" => RADIAN,
+        "9102" | "9122" | "deg" => DEGREE,
+        "9103" => "ARC-MINUTE",
+        "9104" => "ARC-SECOND",
+        "9105" | "grad" | "gon" => "GRAD",
+        _ => code,
+    }
+}
+
 /// The unit `name` of kind `kind`, a supported `<unit name>` in the sense of
 /// §5.1.41 Description 4a to 4c, which for distances is a 'LINEAR' row.
 ///

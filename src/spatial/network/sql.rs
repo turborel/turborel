@@ -21,7 +21,9 @@ use super::{Change, Changes, Link, Network, damaged, fault};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::builtin::ProcedureContext;
 use crate::geometry::model::Geom;
-use crate::value::{DataType, Decimal, Spelled, Value};
+use crate::value::{DataType, Value};
+
+pub(super) use crate::spatial::routines::{INTEGER, int_value};
 
 pub(super) mod routines;
 pub(super) mod tables;
@@ -37,9 +39,6 @@ pub const MAX_NETWORK_NAME: usize = crate::lexer::MAX_IDENTIFIER_LENGTH;
 pub const NODE_TABLE: &str = "ST_NET_NODE";
 /// The base table under the view ST_LINK.
 pub const LINK_TABLE: &str = "ST_NET_LINK";
-
-/// The type INTEGER.
-pub(super) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 
 /// The type of a network's name, CHARACTER VARYING(ST_MaxNetworkName).
 pub(super) fn name_type() -> DataType {
@@ -74,14 +73,16 @@ pub(super) fn schema_name(v: Option<&Value>, rules: (&str, &str), invalid: SqlSt
 }
 
 /// [§12.3 Description 2a, 2b] The network's name `v`, of the routine
-/// whose Description is `rule`.
+/// whose Description is `rule`. ST_InitTopoNet has no 2b of an invalid
+/// name, so `init` cites its 2c i, the schema it cannot create.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF03 (null argument) if it is null, and 2FF64 (invalid
 /// network name) if no schema may have it.
-pub(super) fn network_name(v: Option<&Value>, rule: &str) -> Result<String> {
-    schema_name(v, (&format!("{rule} 2a"), &format!("{rule} 2b")), SqlState::SPATIAL_INVALID_NETWORK_NAME)
+pub(super) fn network_name(v: Option<&Value>, rule: &str, init: bool) -> Result<String> {
+    let invalid = format!("{rule} {}", if init { "2c i" } else { "2b" });
+    schema_name(v, (&format!("{rule} 2a"), &invalid), SqlState::SPATIAL_INVALID_NETWORK_NAME)
 }
 
 /// The integer `v`, none if it is null.
@@ -125,11 +126,6 @@ pub(super) fn optional_geometry(v: Option<&Value>) -> Result<Option<Geom>> {
     }
 }
 
-/// The value of integer `n`.
-pub(super) fn int_value(n: i32) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
 /// The value of geometry `g`, or the null value.
 fn geometry_value(g: Option<&Geom>) -> Value {
     g.map_or(Value::Null, Geom::to_value)
@@ -152,15 +148,16 @@ pub(super) fn reads(name: &str) -> Vec<String> {
 }
 
 /// [§12.3 Description 2b, 2c] What a failure to read a network's views
-/// is. It is SQLSTATE 2FF65 (network privilege denied) of a privilege the
-/// user lacks, and 2FF64 (invalid network name) of a view that is not
-/// there, whose name is then no network's. 2c applies only where the view
-/// is there, as no privilege is granted on what is not.
-pub fn read_failed(e: SqlError) -> SqlError {
+/// is, for the routine whose Description is `rule`. It is SQLSTATE 2FF65
+/// (network privilege denied) of a privilege the user lacks, and 2FF64
+/// (invalid network name) of a view that is not there, whose name is then
+/// no network's. 2c applies only where the view is there, as no privilege
+/// is granted on what is not.
+pub fn read_failed(e: SqlError, rule: &str) -> SqlError {
     if e.code == Code::Privilege {
-        fault("§12.3 Description 2c", SqlState::SPATIAL_NETWORK_PRIVILEGE_DENIED, &e.msg)
+        fault(&format!("{rule} 2c"), SqlState::SPATIAL_NETWORK_PRIVILEGE_DENIED, &e.msg)
     } else if e.code == Code::SyntaxRule {
-        fault("§12.3 Description 2b", SqlState::SPATIAL_INVALID_NETWORK_NAME, &e.msg)
+        fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_NETWORK_NAME, &e.msg)
     } else {
         e
     }
@@ -213,13 +210,14 @@ pub(super) fn read_all(cx: &mut dyn ProcedureContext, queries: &[String]) -> Res
     queries.iter().map(|q| cx.rows(q, &[]).map(|rows| rows.into_iter().map(fields).collect())).collect()
 }
 
-/// Network `name`, read in `cx`.
+/// Network `name`, read in `cx` for the routine whose Description is
+/// `rule`.
 ///
 /// # Errors
 ///
 /// As `read_failed`, and SQLCODE -916 of a row that is not one of a view.
-pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str) -> Result<Network> {
-    from_rows(&read_all(cx, &reads(name)).map_err(read_failed)?)
+pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str, rule: &str) -> Result<Network> {
+    from_rows(&read_all(cx, &reads(name)).map_err(|e| read_failed(e, rule))?)
 }
 
 /// The statements that make `changes` to the base tables of network

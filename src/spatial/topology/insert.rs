@@ -48,17 +48,18 @@ impl Topology {
     /// 2FF33; 2FF34 (geometry crosses a node); 2FF35 (geometry crosses an
     /// edge); 2FF27 (coincident edge); 2FF10.
     pub fn add_edge(&mut self, start: i32, end: i32, curve: &Geom, faces: Faces) -> Result<i32> {
-        let rule = match faces {
-            Faces::New => "§11.3.12 Description 2h",
-            Faces::Modify => "§11.3.13 Description 2h",
+        let clause = match faces {
+            Faces::New => "§11.3.12",
+            Faces::Modify => "§11.3.13",
         };
-        self.same_srid(curve, "§11.3.12 Description 3")?;
-        let line = simple_line(curve, "§11.3.12 Description 2g")?;
+        let rule = format!("{clause} Description 2h");
+        self.same_srid(curve, &format!("{clause} Description 3"))?;
+        let line = simple_line(curve, &format!("{clause} Description 2g"))?;
         self.node(start, &format!("{rule} i"))?;
         self.node(end, &format!("{rule} ii"))?;
-        let (p1, p2) = self.ends_at(&line, (start, end), &format!("{rule} iii"))?;
+        let (p1, p2) = self.ends_at(&line, (start, end), (&format!("{rule} iii"), &format!("{rule} iv")))?;
         self.no_isolated_node_on(&line, &format!("{rule} v"))?;
-        self.coincident(&line, (start, end), &format!("{rule} vii"))?;
+        self.coincident(&line, (start, end), &rule)?;
         self.meets_no_edge(&line, (None, &[p1, p2]), (&format!("{rule} vi"), SqlState::SPATIAL_GEOMETRY_CROSSES_AN_EDGE))?;
         self.insert_edge((start, end), curve, faces)
     }
@@ -67,7 +68,8 @@ impl Topology {
     /// along the same curve, either way. Such an edge also meets the new
     /// curve along its length, which the check of crossings refuses. This
     /// check is made first, although the text lists it after that one, so
-    /// the error names the coincident edge.
+    /// the error names the coincident edge. An edge the same way is item
+    /// vii of `rule`, and one the other way item viii.
     fn coincident(&self, line: &[Point], (start, end): (i32, i32), rule: &str) -> Result<()> {
         for (id, e) in &self.edges {
             let joins = (e.start == start && e.end == end) || (e.start == end && e.end == start);
@@ -75,12 +77,14 @@ impl Topology {
                 continue;
             }
             let mut other = line_of(&e.geometry)?;
-            if e.start != start {
+            let reversed = e.start != start;
+            if reversed {
                 other.reverse();
             }
             let same = other.len() == line.len() && other.iter().zip(line).all(|(a, b)| super::predicates::same(*a, *b));
             if same {
-                return Err(fault(rule, SqlState::SPATIAL_COINCIDENT_EDGE, &format!("edge {id} joins the nodes along the same curve")));
+                let item = format!("{rule} {}", if reversed { "viii" } else { "vii" });
+                return Err(fault(&item, SqlState::SPATIAL_COINCIDENT_EDGE, &format!("edge {id} joins the nodes along the same curve")));
             }
         }
         Ok(())

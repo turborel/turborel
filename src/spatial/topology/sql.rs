@@ -20,7 +20,9 @@ use super::{Change, Changes, Edge, Face, Node, Topology};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::builtin::ProcedureContext;
 use crate::geometry::model::Geom;
-use crate::value::{DataType, Decimal, Spelled, Value};
+use crate::value::{DataType, Value};
+
+pub(super) use crate::spatial::routines::{INTEGER, int_value};
 
 pub(super) mod routines;
 pub(super) mod tables;
@@ -31,9 +33,6 @@ pub use tables::tables;
 /// [§11.2.2 Definitional Rule 1] ST_MaxTopologyName, the most characters
 /// of a topology's name. It is the most an identifier has.
 pub const MAX_TOPOLOGY_NAME: usize = crate::lexer::MAX_IDENTIFIER_LENGTH;
-
-/// The type INTEGER.
-pub(super) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 
 /// The type of a topology's name, CHARACTER VARYING(ST_MaxTopologyName).
 pub(super) fn name_type() -> DataType {
@@ -54,19 +53,23 @@ pub(super) fn given<'v>(v: Option<&'v Value>, rule: &str) -> Result<&'v Value> {
     v.filter(|v| !v.is_null()).ok_or_else(|| fault(rule, SqlState::SPATIAL_NULL_ARGUMENT, "an argument is null"))
 }
 
-/// [Description 2a, 2b of a routine of §11.3] The topology's name `v`.
+/// [Description 2a, 2b of a routine of §11.3] The topology's name `v`,
+/// of the routine whose Description is `rule`. ST_InitTopoGeo has no 2b
+/// of an invalid name, so `init` cites its 2c i, the schema it cannot
+/// create.
 ///
 /// # Errors
 ///
 /// SQLSTATE 2FF03 (null argument) if it is null; 2FF62 (invalid topology
 /// name) if it is empty or longer than ST_MaxTopologyName, so no schema
 /// has it.
-pub(super) fn topology_name(v: Option<&Value>, rule: &str) -> Result<String> {
+pub(super) fn topology_name(v: Option<&Value>, rule: &str, init: bool) -> Result<String> {
+    let invalid = format!("{rule} {}", if init { "2c i" } else { "2b" });
     let Value::Char(name) = given(v, &format!("{rule} 2a"))? else {
-        return Err(fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, "the name is no character string"));
+        return Err(fault(&invalid, SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, "the name is no character string"));
     };
     if name.is_empty() || name.chars().count() > MAX_TOPOLOGY_NAME {
-        return Err(fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &format!("'{name}' is no valid schema name")));
+        return Err(fault(&invalid, SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &format!("'{name}' is no valid schema name")));
     }
     Ok(name.to_string())
 }
@@ -110,11 +113,6 @@ pub(super) fn geometry(v: Option<&Value>, rule: &str) -> Result<Geom> {
     Geom::from_value(given(v, rule)?)
 }
 
-/// The value of integer `n`.
-pub(super) fn int_value(n: i32) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
-}
-
 /// The value of integer `n`, or the null value.
 fn optional(n: Option<i32>) -> Value {
     n.map_or(Value::Null, int_value)
@@ -144,17 +142,16 @@ pub(super) fn reads(name: &str) -> Vec<String> {
 }
 
 /// [Description 2b, 2c of a routine of §11.3] What a failure to read a
-/// topology's views is. A privilege the user lacks is SQLSTATE 2FF63
-/// (topology privilege denied). A view that is not there is 2FF62 (invalid
-/// topology name), because its name is then no topology's. The text's 2c
-/// applies only where the view is there, as no privilege is granted on
-/// what is not.
-pub fn read_failed(e: SqlError) -> SqlError {
-    let rule = "§11.3 Description 2";
+/// topology's views is, for the routine whose Description is `rule`. A
+/// privilege the user lacks is SQLSTATE 2FF63 (topology privilege
+/// denied). A view that is not there is 2FF62 (invalid topology name),
+/// because its name is then no topology's. The text's 2c applies only
+/// where the view is there, as no privilege is granted on what is not.
+pub fn read_failed(e: SqlError, rule: &str) -> SqlError {
     if e.code == Code::Privilege {
-        fault(&format!("{rule}c"), SqlState::SPATIAL_TOPOLOGY_PRIVILEGE_DENIED, &e.msg)
+        fault(&format!("{rule} 2c"), SqlState::SPATIAL_TOPOLOGY_PRIVILEGE_DENIED, &e.msg)
     } else if e.code == Code::SyntaxRule {
-        fault(&format!("{rule}b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &e.msg)
+        fault(&format!("{rule} 2b"), SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &e.msg)
     } else {
         e
     }
@@ -198,13 +195,14 @@ pub fn from_rows(read: &[Vec<Vec<Value>>]) -> Result<Topology> {
     Ok(topo)
 }
 
-/// Topology `name`, read in `cx`.
+/// Topology `name`, read in `cx` for the routine whose Description is
+/// `rule`.
 ///
 /// # Errors
 ///
 /// As `read_failed`; SQLCODE -916 of a row that is not one of a view.
-pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str) -> Result<Topology> {
-    let read = reads(name).iter().map(|q| cx.rows(q, &[]).map_err(read_failed)).collect::<Result<Vec<_>>>()?;
+pub(super) fn load(cx: &mut dyn ProcedureContext, name: &str, rule: &str) -> Result<Topology> {
+    let read = reads(name).iter().map(|q| cx.rows(q, &[]).map_err(|e| read_failed(e, rule))).collect::<Result<Vec<_>>>()?;
     from_rows(&read.into_iter().map(|rows| rows.into_iter().map(fields).collect()).collect::<Vec<_>>())
 }
 

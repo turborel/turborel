@@ -1,22 +1,17 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3] The routines that
-//! change a topology, each a procedure written in Rust. Those the text
-//! defines as procedures are invoked by CALL. Those it defines as
-//! functions are invoked in a value expression that may invoke a function
-//! that possibly modifies SQL-data (RULES.md D125). Each reads the
-//! topology's views and makes its change to the topology read, checking in
-//! the order its Description gives. It then writes the rows that changed.
+//! change a topology, as `crate::spatial::routines` runs them.
 
 use std::sync::Arc;
 
-use super::{
-    INTEGER, delimited, fault, geometry, given, init_statements, int_value, integer, load, name_type, required, save, topology_name,
-};
+use super::{delimited, fault, geometry, given, init_statements, integer, load, name_type, required, save, topology_name};
 use crate::error::{Result, SqlState};
 use crate::functions::builtin::{Procedure, ProcedureContext};
-use crate::geometry::data_type_of;
-use crate::geometry::model::Kind;
+use crate::spatial::routines::{Param, Routine, Store, changed};
 use crate::spatial::topology::{Faces, Topology, create};
 use crate::value::{DataType, Value};
+
+/// How a routine reads and writes a topology.
+const STORE: Store<Topology> = Store { load, save };
 
 /// A routine of §11.3 that changes a topology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,25 +72,11 @@ const ALL: [TopoRoutine; 16] = [
 
 /// The routines, built in.
 pub fn procedures() -> Vec<Arc<dyn Procedure>> {
-    ALL.into_iter().map(|r| -> Arc<dyn Procedure> { Arc::new(r) }).collect()
+    crate::spatial::routines::procedures(&ALL)
 }
 
-/// Its kinds of parameter after the topology's name.
-#[derive(Debug, Clone, Copy)]
-enum Param {
-    /// An INTEGER.
-    Int,
-    /// An ST_Point.
-    Point,
-    /// An ST_Curve.
-    Curve,
-    /// An ST_GeomCollection.
-    Collection,
-}
-
-impl TopoRoutine {
-    /// Its name, as an identifier folds.
-    pub fn sql_name(self) -> &'static str {
+impl Routine for TopoRoutine {
+    fn sql_name(self) -> &'static str {
         match self {
             Self::AddIsoNode => "ST_ADDISONODE",
             Self::MoveIsoNode => "ST_MOVEISONODE",
@@ -116,6 +97,64 @@ impl TopoRoutine {
         }
     }
 
+    fn params(self) -> &'static [Param] {
+        match self {
+            Self::AddIsoNode | Self::MoveIsoNode | Self::NewEdgesSplit | Self::ModEdgeSplit => &[Param::Int, Param::Point],
+            Self::RemIsoNode | Self::RemIsoEdge | Self::RemEdgeNewFace | Self::RemEdgeModFace => &[Param::Int],
+            Self::AddIsoEdge | Self::AddEdgeNewFaces | Self::AddEdgeModFace => &[Param::Int, Param::Int, Param::Curve],
+            Self::ChangeEdgeGeom => &[Param::Int, Param::Curve],
+            Self::NewEdgeHeal | Self::ModEdgeHeal => &[Param::Int, Param::Int],
+            Self::InitTopoGeo => &[],
+            Self::CreateTopoGeo => &[Param::Collection],
+        }
+    }
+
+    fn is_function(self) -> bool {
+        matches!(
+            self,
+            Self::AddIsoNode
+                | Self::AddIsoEdge
+                | Self::NewEdgesSplit
+                | Self::ModEdgeSplit
+                | Self::NewEdgeHeal
+                | Self::AddEdgeNewFaces
+                | Self::AddEdgeModFace
+                | Self::RemEdgeNewFace
+        )
+    }
+
+    fn name_type() -> DataType {
+        name_type()
+    }
+
+    fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
+        let name = topology_name(args.first(), self.rule(), self == Self::InitTopoGeo)?;
+        match self {
+            Self::InitTopoGeo => init(&name, cx).map(|()| None),
+            Self::CreateTopoGeo => {
+                let (before, mut after) = for_create(&name, args, cx)?;
+                self.edit(&mut after, args)?;
+                save(cx, &name, (&before, &after)).map(|()| None)
+            }
+            Self::AddIsoNode
+            | Self::MoveIsoNode
+            | Self::RemIsoNode
+            | Self::AddIsoEdge
+            | Self::ChangeEdgeGeom
+            | Self::RemIsoEdge
+            | Self::NewEdgesSplit
+            | Self::ModEdgeSplit
+            | Self::NewEdgeHeal
+            | Self::ModEdgeHeal
+            | Self::AddEdgeNewFaces
+            | Self::AddEdgeModFace
+            | Self::RemEdgeNewFace
+            | Self::RemEdgeModFace => changed(cx, &STORE, (&name, self.rule()), |topo| self.edit(topo, args)),
+        }
+    }
+}
+
+impl TopoRoutine {
     /// The subclause of its Description.
     fn rule(self) -> &'static str {
         match self {
@@ -136,34 +175,6 @@ impl TopoRoutine {
             Self::InitTopoGeo => "§11.3.17 Description",
             Self::CreateTopoGeo => "§11.3.18 Description",
         }
-    }
-
-    /// Its parameters after the topology's name.
-    fn params(self) -> &'static [Param] {
-        match self {
-            Self::AddIsoNode | Self::MoveIsoNode | Self::NewEdgesSplit | Self::ModEdgeSplit => &[Param::Int, Param::Point],
-            Self::RemIsoNode | Self::RemIsoEdge | Self::RemEdgeNewFace | Self::RemEdgeModFace => &[Param::Int],
-            Self::AddIsoEdge | Self::AddEdgeNewFaces | Self::AddEdgeModFace => &[Param::Int, Param::Int, Param::Curve],
-            Self::ChangeEdgeGeom => &[Param::Int, Param::Curve],
-            Self::NewEdgeHeal | Self::ModEdgeHeal => &[Param::Int, Param::Int],
-            Self::InitTopoGeo => &[],
-            Self::CreateTopoGeo => &[Param::Collection],
-        }
-    }
-
-    /// Whether the text defines it as a function, of an INTEGER result.
-    pub fn is_function(self) -> bool {
-        matches!(
-            self,
-            Self::AddIsoNode
-                | Self::AddIsoEdge
-                | Self::NewEdgesSplit
-                | Self::ModEdgeSplit
-                | Self::NewEdgeHeal
-                | Self::AddEdgeNewFaces
-                | Self::AddEdgeModFace
-                | Self::RemEdgeNewFace
-        )
     }
 
     /// Its change of `topo`, of its arguments `args`, the topology's name
@@ -190,50 +201,6 @@ impl TopoRoutine {
             Self::CreateTopoGeo => create(topo, &geom(1)?).map(|()| None)?,
             Self::InitTopoGeo => None,
         })
-    }
-
-    /// Its run of `args` in `cx`. It gives the identifier it returns, if
-    /// any.
-    fn run(self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Option<i32>> {
-        let name = topology_name(args.first(), self.rule())?;
-        match self {
-            Self::InitTopoGeo => init(&name, cx).map(|()| None),
-            Self::CreateTopoGeo => {
-                let (before, mut after) = for_create(&name, args, cx)?;
-                self.edit(&mut after, args)?;
-                save(cx, &name, (&before, &after)).map(|()| None)
-            }
-            Self::AddIsoNode
-            | Self::MoveIsoNode
-            | Self::RemIsoNode
-            | Self::AddIsoEdge
-            | Self::ChangeEdgeGeom
-            | Self::RemIsoEdge
-            | Self::NewEdgesSplit
-            | Self::ModEdgeSplit
-            | Self::NewEdgeHeal
-            | Self::ModEdgeHeal
-            | Self::AddEdgeNewFaces
-            | Self::AddEdgeModFace
-            | Self::RemEdgeNewFace
-            | Self::RemEdgeModFace => {
-                let before = load(cx, &name)?;
-                let mut after = before.clone();
-                let made = self.edit(&mut after, args)?;
-                save(cx, &name, (&before, &after))?;
-                Ok(made)
-            }
-        }
-    }
-}
-
-/// The type of parameter `p`.
-fn type_of(p: Param) -> DataType {
-    match p {
-        Param::Int => INTEGER,
-        Param::Point => data_type_of(Kind::Point),
-        Param::Curve => data_type_of(Kind::Curve),
-        Param::Collection => data_type_of(Kind::GeomCollection),
     }
 }
 
@@ -275,7 +242,7 @@ fn init(name: &str, cx: &mut dyn ProcedureContext) -> Result<()> {
 /// null collection; 2FF47 (non-existent schema) if no schema has the
 /// name; 2FF48 (non-existent view) if one of its views is not there.
 fn for_create(name: &str, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<(Topology, Topology)> {
-    let loaded = load(cx, name);
+    let loaded = load(cx, name, "§11.3.18 Description");
     if let Err(e) = &loaded
         && e.sqlstate() == SqlState::SPATIAL_TOPOLOGY_PRIVILEGE_DENIED
     {
@@ -311,27 +278,4 @@ fn missing(name: &str, cx: &mut dyn ProcedureContext) -> Result<crate::error::Sq
         }
     }
     Ok(fault("§11.3.18 Description 2b", SqlState::SPATIAL_INVALID_TOPOLOGY_NAME, &format!("{} is no topology", delimited(name))))
-}
-
-impl Procedure for TopoRoutine {
-    fn name(&self) -> &str {
-        self.sql_name()
-    }
-
-    fn parameters(&self, count: usize) -> Option<Vec<DataType>> {
-        let params = self.params();
-        (count == params.len().saturating_add(1)).then(|| std::iter::once(name_type()).chain(params.iter().map(|p| type_of(*p))).collect())
-    }
-
-    fn returns(&self, count: usize) -> Option<DataType> {
-        (self.is_function() && self.parameters(count).is_some()).then_some(INTEGER)
-    }
-
-    fn call(&self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<()> {
-        self.run(args, cx).map(|_| ())
-    }
-
-    fn evaluate(&self, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<Value> {
-        Ok(self.run(args, cx)?.map_or(Value::Null, int_value))
-    }
 }

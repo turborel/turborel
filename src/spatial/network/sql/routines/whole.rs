@@ -120,7 +120,7 @@ fn topology_failed(e: SqlError) -> SqlError {
 /// the network is not empty.
 pub(super) fn from_topology(name: &str, args: &[Value], spatial: bool, cx: &mut dyn ProcedureContext) -> Result<()> {
     let rule = if spatial { "§12.3.15 Description" } else { "§12.3.14 Description" };
-    let network = load(cx, name);
+    let network = load(cx, name, rule);
     if let Err(e) = &network
         && !absent(e)
     {
@@ -166,7 +166,7 @@ pub(super) fn from_topology(name: &str, args: &[Value], spatial: bool, cx: &mut 
 /// and 2FF02 of a surface or solid.
 pub(super) fn from_geometry(name: &str, args: &[Value], cx: &mut dyn ProcedureContext) -> Result<()> {
     let rule = "§12.3.16 Description";
-    let network = load(cx, name);
+    let network = load(cx, name, rule);
     if let Err(e) = &network
         && !absent(e)
     {

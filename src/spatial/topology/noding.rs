@@ -122,19 +122,26 @@ pub(super) fn node(points: &[Point], lines: &[Vec<Point>]) -> Result<Graph> {
     }
     let mut ends: Vec<Point> = points.to_vec();
     ends.extend(lines.iter().flat_map(|l| [l.first(), l.last()]).flatten());
-    Ok(chains(&segments, &ends))
+    chains(&segments, &ends)
 }
 
 /// The graph of noded `segments`. The positions `ends` are nodes, among
 /// others.
-fn chains(segments: &[[Point; 2]], ends: &[Point]) -> Graph {
+///
+/// # Errors
+///
+/// SQLCODE -916 if a position is not among the vertices made of them,
+/// which `same` and `by_position` agreeing rules out.
+fn chains(segments: &[[Point; 2]], ends: &[Point]) -> Result<Graph> {
     let mut vertices: Vec<Point> = segments.iter().flatten().chain(ends).copied().collect();
     vertices.sort_by(by_position);
     vertices.dedup_by(|a, b| same(*a, *b));
-    let index = |p: &Point| vertices.binary_search_by(|q| by_position(q, p)).unwrap_or_default();
+    let index = |p: &Point| {
+        vertices.binary_search_by(|q| by_position(q, p)).map_err(|_| super::damaged("a noded position is not among the vertices"))
+    };
     let mut links: BTreeSet<(usize, usize)> = BTreeSet::new();
     for [a, b] in segments {
-        let (i, j) = (index(a), index(b));
+        let (i, j) = (index(a)?, index(b)?);
         links.insert((i.min(j), i.max(j)));
     }
     let mut next: Vec<Vec<usize>> = vec![Vec::new(); vertices.len()];
@@ -148,7 +155,7 @@ fn chains(segments: &[[Point; 2]], ends: &[Point]) -> Graph {
     }
     let mut is_node: Vec<bool> = next.iter().map(|n| n.len() != 2).collect();
     for p in ends {
-        if let Some(v) = is_node.get_mut(index(p)) {
+        if let Some(v) = is_node.get_mut(index(p)?) {
             *v = true;
         }
     }
@@ -164,7 +171,7 @@ fn chains(segments: &[[Point; 2]], ends: &[Point]) -> Graph {
         walk_from(start, (&next, &mut is_node), &mut used, &mut graph, &vertices);
     }
     graph.nodes = vertices.iter().zip(&is_node).filter(|(_, n)| **n).map(|(p, _)| *p).collect();
-    graph
+    Ok(graph)
 }
 
 /// Each chain from vertex `start` walked to the next node and added to

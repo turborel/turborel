@@ -84,17 +84,19 @@ impl Network {
             Split::Modify => ("§12.3.11 Description 2f", "§12.3.11 Description 3"),
         };
         let old = self.link(link, &format!("{rule} i"))?.clone();
-        let g = old.geometry.clone().ok_or_else(|| {
+        let g = old.geometry.as_ref().ok_or_else(|| {
             fault(&format!("{rule} ii"), SqlState::SPATIAL_LINK_HAS_NULL_GEOMETRY, &format!("link {link} has no geometry"))
         })?;
-        let coords = coords_of(&g)?;
+        // A point of another system is refused as such, before it is
+        // placed on the link in coordinates that do not compare.
+        self.same_srid(Some(point), Replacing::Nothing, systems)?;
+        let coords = coords_of(g)?;
         let at = point_xy(point).and_then(|p| within(p, &coords, g.dims));
         let k = at.ok_or_else(|| {
             fault(&format!("{rule} iii"), SqlState::SPATIAL_POINT_NOT_ON_LINK, &format!("the point is not within link {link}"))
         })?;
-        self.same_srid(Some(point), Replacing::Nothing, systems)?;
         let (first, second) = cut(&coords, g.dims, k, point);
-        let parts = (Some(linestring(first, &g)?), Some(linestring(second, &g)?));
+        let parts = (Some(linestring(first, g)?), Some(linestring(second, g)?));
         let node = self.new_node_id()?;
         self.put((link, old), (node, Some(point.clone())), how, parts)?;
         Ok(node)

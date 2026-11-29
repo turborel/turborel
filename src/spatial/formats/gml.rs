@@ -4,6 +4,7 @@
 //! through [`Srs`], which the caller gives.
 
 pub mod curves;
+mod flat;
 mod read;
 mod write;
 pub mod xml;

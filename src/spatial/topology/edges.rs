@@ -36,14 +36,16 @@ pub(super) fn simple_line(curve: &Geom, rule: &str) -> Result<Vec<Point>> {
 
 impl Topology {
     /// [§11.3.4 Description 2h vii, viii] That `line` starts at node `start`
-    /// and ends at node `end`.
-    pub(super) fn ends_at(&self, line: &[Point], (start, end): (i32, i32), rule: &str) -> Result<(Point, Point)> {
+    /// and ends at node `end`. The start's rule is `rules.0` and the end's
+    /// `rules.1`.
+    pub(super) fn ends_at(&self, line: &[Point], (start, end): (i32, i32), rules: (&str, &str)) -> Result<(Point, Point)> {
         let (p1, p2) = (self.at(start)?, self.at(end)?);
         if !line.first().is_some_and(|p| same(*p, p1)) {
-            return Err(fault(rule, SqlState::SPATIAL_START_NODE_NOT_GEOMETRY_START, &format!("the curve does not start at node {start}")));
+            let detail = format!("the curve does not start at node {start}");
+            return Err(fault(rules.0, SqlState::SPATIAL_START_NODE_NOT_GEOMETRY_START, &detail));
         }
         if !line.last().is_some_and(|p| same(*p, p2)) {
-            return Err(fault(rule, SqlState::SPATIAL_END_NODE_NOT_GEOMETRY_END, &format!("the curve does not end at node {end}")));
+            return Err(fault(rules.1, SqlState::SPATIAL_END_NODE_NOT_GEOMETRY_END, &format!("the curve does not end at node {end}")));
         }
         Ok((p1, p2))
     }
@@ -123,7 +125,7 @@ impl Topology {
                 &format!("the curve is not within face {face}"),
             ));
         }
-        self.ends_at(&line, (start, end), &format!("{ADD} vii"))?;
+        self.ends_at(&line, (start, end), (&format!("{ADD} vii"), &format!("{ADD} viii")))?;
         self.no_isolated_node_on(&line, &format!("{ADD} ix"))?;
         self.meets_no_edge(&line, (None, &[]), (&format!("{ADD} x"), SqlState::SPATIAL_GEOMETRY_INTERSECTS_AN_EDGE))?;
         if start == end {
@@ -206,7 +208,7 @@ impl Topology {
         self.same_srid(curve, "§11.3.6 Description 3")?;
         let line = simple_line(curve, "§11.3.6 Description 2f")?;
         let e = self.edge(edge, CHANGE)?.clone();
-        let (p1, p2) = self.ends_at(&line, (e.start, e.end), &format!("{CHANGE} i"))?;
+        let (p1, p2) = self.ends_at(&line, (e.start, e.end), (&format!("{CHANGE} i"), &format!("{CHANGE} ii")))?;
         self.no_isolated_node_on(&line, &format!("{CHANGE} iii"))?;
         self.meets_no_edge(&line, (Some(edge), &[p1, p2]), (&format!("{CHANGE} iv"), SqlState::SPATIAL_GEOMETRY_INTERSECTS_AN_EDGE))?;
         if let Some(row) = self.edges.get_mut(&edge) {

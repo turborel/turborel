@@ -182,7 +182,9 @@ impl Angle {
     fn components(self) -> (f64, f64, f64) {
         let degrees = self.degrees();
         let whole = degrees.floor();
-        let minutes = ((degrees - whole) * SIXTY).abs().floor();
+        // The degrees less their floor are never negative, so the ABS of
+        // §16.1.6 changes nothing here.
+        let minutes = ((degrees - whole) * SIXTY).floor();
         (whole, minutes, (degrees - whole - minutes / SIXTY) * SIXTY * SIXTY)
     }
 
@@ -228,6 +230,8 @@ impl Angle {
         if minutes >= SIXTY {
             minutes = 0.0_f64;
             degrees += 1.0_f64;
+            // The carry can take the degrees past the INTEGER range.
+            integer(degrees)?;
         }
         Ok(format!("{} {} {text}", number::fixed(degrees, 0), number::fixed(minutes, 0)))
     }

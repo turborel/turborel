@@ -5,7 +5,7 @@
 //! or the first edge itself.
 
 use super::split::coords_of;
-use super::{Edge, Topology, damaged, fault, linestring};
+use super::{Edge, Topology, fault, linestring};
 use crate::error::{Result, SqlState};
 use crate::geometry::model::{Coords, Dims};
 
@@ -105,9 +105,6 @@ impl Topology {
         }
         self.edges.insert(id, Edge { start, end, geometry, ..e1 });
         self.relink(&[start, end])?;
-        if !self.edges.contains_key(&id) {
-            return Err(damaged("the healed edge is not there"));
-        }
         Ok(new_edge.then_some(id))
     }
 }

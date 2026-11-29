@@ -11,6 +11,8 @@ pub enum Fault {
     InvalidArgument,
     /// F11 non-contiguous curves.
     NonContiguousCurves,
+    /// F14 unsupported unit specified.
+    UnsupportedUnit,
     /// F22 invalid well-known text representation.
     InvalidText,
     /// F24 invalid GML representation.
@@ -49,6 +51,7 @@ impl Fault {
         match self {
             Fault::InvalidArgument => "2FF02",
             Fault::NonContiguousCurves => "2FF11",
+            Fault::UnsupportedUnit => "2FF14",
             Fault::InvalidText => "2FF22",
             Fault::InvalidGml => "2FF24",
             Fault::MixedDimensions => "2FF25",
@@ -72,6 +75,7 @@ impl Fault {
         match self {
             Fault::InvalidArgument => "invalid argument",
             Fault::NonContiguousCurves => "non-contiguous curves",
+            Fault::UnsupportedUnit => "unsupported unit specified",
             Fault::InvalidText => "invalid well-known text representation",
             Fault::InvalidGml => "invalid GML representation",
             Fault::MixedDimensions => "mixed coordinate dimensions",
@@ -141,6 +145,7 @@ mod tests {
         let table = [
             (Fault::InvalidArgument, "2FF02", "invalid argument"),
             (Fault::NonContiguousCurves, "2FF11", "non-contiguous curves"),
+            (Fault::UnsupportedUnit, "2FF14", "unsupported unit specified"),
             (Fault::InvalidText, "2FF22", "invalid well-known text representation"),
             (Fault::InvalidGml, "2FF24", "invalid GML representation"),
             (Fault::MixedDimensions, "2FF25", "mixed coordinate dimensions"),

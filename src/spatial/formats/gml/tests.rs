@@ -145,3 +145,21 @@ fn errors_and_reference_systems() {
         assert_eq!(state(text), "2FF24", "{text}");
     }
 }
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.60, §22 Table 16]
+/// an angle's uom names an angular unit, by name, EPSG code or short
+/// form, and any other uom raises 2FF14. Regression test: an unknown uom
+/// was read as degrees.
+#[test]
+fn an_angle_uom_names_an_angular_unit() {
+    let arc = |uom: &str| {
+        let angles = format!("<startAngle uom='{uom}'>0</startAngle><endAngle uom='{uom}'>1</endAngle>");
+        format!("<ArcByCenterPoint><pos>0 0</pos><radius>1</radius>{angles}</ArcByCenterPoint>")
+    };
+    for uom in ["rad", "urn:ogc:def:uom:EPSG::9101", "RADIAN"] {
+        let Body::Curve(Curve::CircularString(points)) = read(&arc(uom)).unwrap().0.body else { panic!("{uom}") };
+        assert!((points[2].x - 1.0_f64.cos()).abs() < 1e-12_f64, "{uom}");
+    }
+    assert_eq!(state(&arc("furlong")), "2FF14");
+    assert_eq!(state(&arc("metre")), "2FF14");
+}

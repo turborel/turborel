@@ -103,7 +103,7 @@ pub fn count(x: f64, most: usize) -> usize {
     if x >= cap {
         return most.max(1);
     }
-    format!("{:.0}", x.ceil()).parse::<usize>().map_or(1, |n| n.clamp(1, most.max(1)))
+    crate::vector::integral(x.ceil()).and_then(|n| usize::try_from(n).ok()).map_or(1, |n| n.clamp(1, most.max(1)))
 }
 
 /// A sample, its parameter and its point.

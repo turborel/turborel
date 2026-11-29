@@ -107,6 +107,18 @@ fn degree_minute_second_strings() {
     }
 }
 
+/// Verifies: [ISO/IEC 13249-3:2016 §16.1.8 Description 5] seconds that
+/// round to 60 carry into degrees, and degrees the carry takes past the
+/// INTEGER range raise F02. Regression test: the carried degrees were
+/// written past the range.
+#[test]
+fn a_carry_past_the_integer_range_is_refused() {
+    let most = f64::from(i32::MAX);
+    let edge = Angle::from_degrees(most + 59.0_f64 / 60.0_f64 + 59.9_f64 / 3600.0_f64);
+    assert_eq!(edge.degree_component().unwrap(), i32::MAX);
+    assert_eq!(condition(edge.string(0)), Condition::InvalidArgument);
+}
+
 /// Verifies: [ISO/IEC 13249-3:2016 §16.1.10 to §16.1.13, §16.1.19]
 /// arithmetic, division by zero raising F13, and the ordering function.
 #[test]

@@ -39,8 +39,10 @@ fn points_triangulate_their_hull() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.6.3 D5, §17.1]
-/// A breakline's edges appear in the triangulation; a hole cuts out its
-/// area and takes z from the surface; a 2D boundary clips to its area.
+/// A breakline's edges appear in the triangulation. A hole's ring is in it
+/// with z from the surface, and the area it bounds stays part of the
+/// surface [§17.1.1 D23]. A 2D boundary clips to its area. Regression
+/// test: the hole's triangles were cut out.
 #[test]
 fn breaklines_holes_and_boundaries() {
     let breakline = points(ElementKind::Breakline, &[&[(0.5_f64, 0.2_f64, 9.0_f64), (3.5_f64, 3.7_f64, 9.0_f64)]], true);
@@ -61,7 +63,7 @@ fn breaklines_holes_and_boundaries() {
         false,
     );
     let holed = triangulate(&[grid(), hole], None).unwrap();
-    assert!((area(&holed) - 12.0).abs() < 1e-9_f64);
+    assert!((area(&holed) - 16.0).abs() < 1e-9_f64);
     assert!(holed.iter().flatten().all(|p| (p.z - p.x - p.y).abs() < 1e-9_f64));
     let boundary = points(
         ElementKind::Boundary,

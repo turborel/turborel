@@ -114,16 +114,7 @@ fn angular_factor(uom: Option<&str>) -> Outcome<f64> {
     let Some(uom) = uom else {
         return Ok(1.0_f64);
     };
-    let code = uom.rsplit(':').next().unwrap_or(uom);
-    let name = match code.to_ascii_lowercase().as_str() {
-        "9101" | "rad" => units::RADIAN,
-        "9102" | "9122" | "deg" => units::DEGREE,
-        "9103" => "ARC-MINUTE",
-        "9104" => "ARC-SECOND",
-        "9105" | "grad" | "gon" => "GRAD",
-        _ => code,
-    };
-    units::require(name, Kind::Angular).map(|unit| unit.factor)
+    units::require(units::angular_uom(uom), Kind::Angular).map(|unit| unit.factor)
 }
 
 /// The radians the GML measure element `local` in `gml` holds.

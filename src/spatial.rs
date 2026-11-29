@@ -14,6 +14,7 @@ pub(crate) mod packed;
 pub(crate) mod partition;
 pub mod paths;
 pub mod planar;
+pub(crate) mod routines;
 pub mod solids;
 pub mod srs;
 pub mod topology;

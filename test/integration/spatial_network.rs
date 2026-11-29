@@ -383,3 +383,34 @@ fn the_longest_network_name() {
     a.run(&format!("CALL ST_INITTOPONET('{}')", "M".repeat(128))).unwrap();
     assert_eq!(state(&a, &format!("CALL ST_INITTOPONET('{}')", "M".repeat(129))), "22001");
 }
+
+/// The message of the error of statement `sql` in `s`, which begins
+/// with the rule it cites.
+fn cited(s: &Session, sql: &str) -> String {
+    s.run(sql).unwrap_err().msg
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7
+/// Description 2c i] ST_InitTopoNet refuses a name no schema may have
+/// under the item that creates the schema, as its 2b is of a schema that
+/// exists. Regression test: it cited 2b.
+#[test]
+fn an_invalid_name_to_init_cites_the_schema_it_creates() {
+    let db = database();
+    let a = network(&db);
+    assert_eq!(state(&a, "CALL ST_INITTOPONET('')"), "2FF64");
+    assert!(cited(&a, "CALL ST_INITTOPONET('')").contains("§12.3.7 Description 2c i]"));
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.1, §12.3.17
+/// Description 2b] a name that is no network's is refused under the
+/// clause of the routine called. Regression test: every routine cited
+/// §12.3 alone.
+#[test]
+fn no_network_cites_the_routine_called() {
+    let db = database();
+    let a = network(&db);
+    assert!(cited(&a, "INSERT INTO R VALUES (ST_ADDISONETNODE('NOWHERE', ST_POINT(5, 5)))").contains("§12.3.1 Description 2b]"));
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").msg;
+    assert!(validate.contains("§12.3.17 Description 2b]"));
+}

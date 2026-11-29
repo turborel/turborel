@@ -3,8 +3,9 @@
 //! D6 and D25 leave the element types' effects implementation defined.
 //! Points and spots are vertices. Breaklines, soft breaks and control
 //! contours are vertices and constrained edges. A boundary keeps only what
-//! it encloses. Voids, break voids, drape voids and holes cut out what
-//! they enclose. Stop lines remove the triangles they pass through (ISO
+//! it encloses. The rings of voids, break voids, drape voids and holes are
+//! constrained edges, and the area they enclose stays part of the surface
+//! (§17.1.1 D17 to D23). Stop lines remove the triangles they pass through (ISO
 //! 19107 GM_Tin). Drape voids, holes and a boundary without z take z from
 //! the surface the other elements make. The maximum side length peels
 //! long-sided triangles off the outside (§8.6.1 D6, an
@@ -249,7 +250,9 @@ fn barycentric(corners: [V3; 3], x: f64, y: f64) -> Option<f64> {
     (l1 >= slack && l2 >= slack && l3 >= slack).then(|| l1.mul_add(az, l2.mul_add(bz, l3 * cz)))
 }
 
-/// The mesh's triangles that the area elements and stop lines keep.
+/// The mesh's triangles that the boundaries and stop lines keep. A void or
+/// a hole removes no triangle, because the area it bounds is still part of
+/// the TIN surface (§17.1.1 D23).
 fn keep(mesh: &Mesh, elements: &[Constraint]) -> Vec<[Coord; 3]> {
     let points = mesh.vertices();
     let boundaries: Vec<&Constraint> = elements.iter().filter(|e| e.kind == ElementKind::Boundary).collect();
@@ -259,9 +262,8 @@ fn keep(mesh: &Mesh, elements: &[Constraint]) -> Vec<[Coord; 3]> {
         let [a, b, c] = corners;
         let middle = [THIRD_OF * (a[0] + b[0] + c[0]), THIRD_OF * (a[1] + b[1] + c[1])];
         let outside = !boundaries.is_empty() && !boundaries.iter().any(|e| encloses(e, middle));
-        let voided = elements.iter().any(|e| e.kind.is_area() && e.kind != ElementKind::Boundary && encloses(e, middle));
         let stopped = elements.iter().any(|e| e.kind == ElementKind::StopLine && e.parts.iter().any(|line| pierces(line, corners)));
-        if !outside && !voided && !stopped {
+        if !outside && !stopped {
             out.push(corners.map(|p| Coord::at(p, 0.0)));
         }
     }

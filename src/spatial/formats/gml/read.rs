@@ -4,6 +4,7 @@
 //! (D7).
 
 use super::curves::Reader;
+use super::flat::flatten;
 use super::xml::{Node, invalid, parse};
 use crate::error::Result;
 use crate::spatial::curves::fault::{Fault, fault};
@@ -62,12 +63,6 @@ pub fn read(text: &str) -> Result<(Geometry, Option<String>)> {
 /// Whether the document holds any position.
 fn has_position(node: &Node) -> bool {
     matches!(node.name.as_str(), "pos" | "posList" | "coordinates" | "coord" | "location") || node.children.iter().any(has_position)
-}
-
-/// The value with every z set to zero, through the text form.
-fn flatten(body: Body) -> Body {
-    let g = Geometry { dims: Dims::Xy, body };
-    crate::spatial::formats::wkt::read(&crate::spatial::formats::wkt::write(&g)).map_or(g.body, |back| back.body)
 }
 
 impl Reader {

@@ -163,7 +163,7 @@ fn expand(nurbs: &Nurbs, degree: usize) -> Result<Vec<f64>> {
         let end = at == 0 || at == last;
         let limit = if end { degree.saturating_add(1) } else { degree };
         if count == 0 || count > limit || !knot.value.is_finite() || knot.value <= previous {
-            return Err(invalid("its knots must increase, each repeated between once and the degree"));
+            return Err(invalid("its knots must increase, each repeated once to the degree, and an end knot to one more"));
         }
         previous = knot.value;
         knots.extend(std::iter::repeat_n(knot.value, count));

@@ -3,14 +3,14 @@
 //! segments of every kind the table names, composite curves, and the
 //! positions of D3 to D5 (pos, posList, coordinates, coord).
 
-use super::xml::{Node, invalid};
+use super::xml::{CLAUSE, Node, invalid};
 use crate::error::Result;
 use crate::spatial::curves::circular::{circle_from_center, from_bulges, from_center};
+use crate::spatial::curves::fault::{Fault, fault};
 use crate::spatial::curves::types::{Clothoid, Coord, Curve, Elliptical, Knot, Nurbs, NurbsPoint, Placement, Spiral, SpiralKind, Vector};
-use std::f64::consts::{PI, TAU};
+use crate::spatial::srs::units;
+use std::f64::consts::TAU;
 
-/// Gradians in a half turn.
-const HALF_TURN_GRADIANS: f64 = 200.0;
 /// The coordinates of a position with z.
 const SPACE: usize = 3;
 
@@ -40,21 +40,25 @@ fn field(node: &Node, name: &str) -> Result<f64> {
     number(node.child(name).ok_or_else(|| invalid(&format!("<{}> has no <{name}>", node.name)))?)
 }
 
-/// An angle in radians, by the element's uom. It is rad, grad or gon, and
-/// degrees for any other uom or none.
+/// An angle in radians, by the element's uom, degrees when it has none.
+/// The uom is an angular unit of the catalog, by name, EPSG code or one of
+/// `rad`, `deg`, `grad` and `gon`.
+///
+/// # Errors
+///
+/// SQLSTATE 2FF14 for a uom that names no angular unit.
 fn angle(node: &Node, name: &str) -> Result<f64> {
     let child = node.child(name).ok_or_else(|| invalid(&format!("<{}> has no <{name}>", node.name)))?;
     let value = number(child)?;
-    Ok(match child.attr("uom").unwrap_or("deg") {
-        "rad" => value,
-        "grad" | "gon" => value * (PI / HALF_TURN_GRADIANS),
-        _ => value.to_radians(),
-    })
+    let Some(uom) = child.attr("uom") else { return Ok(value.to_radians()) };
+    let unit = units::find(units::angular_uom(uom)).filter(|unit| unit.kind == units::Kind::Angular);
+    let unit = unit.ok_or_else(|| fault(Fault::UnsupportedUnit, CLAUSE, &format!("{uom} is not an angular unit")))?;
+    Ok(value * unit.factor)
 }
 
 /// A whole number that is not negative.
 fn count(value: f64) -> Result<u32> {
-    format!("{value}").parse::<u32>().map_err(|_| invalid(&format!("{value} is not a count")))
+    crate::vector::integral(value).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| invalid(&format!("{value} is not a count")))
 }
 
 impl Reader {
