@@ -98,7 +98,8 @@ mod tests {
         let less = |a: Expr, b: Expr| Expr::Arith(Box::new(a), ArithOp::Sub, Box::new(b));
         let compared = |e: Expr| Cond::Compare(Expr::Column(0), CompOp::Ge, e);
         let got = estimated(&compared(less(slot.clone(), num(20))), &[Value::Exact(Decimal::new(3000, 0))]);
-        assert!(matches!(&got, Some(Cond::Compare(_, _, Expr::Const(Value::Exact(d)))) if d.to_string() == "2980"), "{got:?}");
+        let Some(Cond::Compare(_, _, Expr::Const(Value::Exact(d)))) = &got else { panic!("{got:?}") };
+        assert_eq!(d.to_string(), "2980");
         let column = compared(less(Expr::Column(1), num(20)));
         assert!(matches!(estimated(&column, &[]), Some(Cond::Compare(_, _, Expr::Arith(..)))), "a column's");
         let zero = Expr::Arith(Box::new(num(1)), ArithOp::Div, Box::new(num(0)));

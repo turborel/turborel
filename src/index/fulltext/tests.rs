@@ -209,7 +209,8 @@ fn documents_project_to_the_hash_of_their_tokens() {
     assert_eq!(apple, project(&Key(vec![Value::Lob(Lob::of_text("Apple pie"))])));
     assert_ne!(apple, project(&doc("apple tart")));
     assert_ne!(apple, project(&doc("pie apple")));
-    assert!(matches!(apple.0.as_slice(), [Value::Binary(b)] if b.bytes().len() == keys::HASH_BYTES));
+    let [Value::Binary(hash)] = apple.0.as_slice() else { panic!("one binary key") };
+    assert_eq!(hash.bytes().len(), keys::HASH_BYTES);
     assert!(project(&Key(vec![Value::Null])).0[0].is_null());
     assert_eq!(projection.project(&Key(vec![Value::Bool(true)])).unwrap_err().code, Code::Api);
     assert_eq!(projection.project(&Key(Vec::new())).unwrap_err().code, Code::Api);

@@ -116,7 +116,8 @@ fn the_option_takes_default_none_or_words() {
     let declared = FullTextMethod::in_memory().index_options();
     let option = declared.iter().find(|o| o.name == STOP_WORDS_OPTION).unwrap();
     assert!(matches!(option.kind, crate::settings::Kind::Text { .. }));
-    assert!(matches!(&option.default, Value::Char(d) if d == DEFAULT_STOP_WORDS));
+    let Value::Char(default) = &option.default else { panic!("the default is text") };
+    assert_eq!(default, DEFAULT_STOP_WORDS);
     assert_eq!(option.rebuild, crate::storage::Rebuild::Yes);
     let method = FullTextMethod::in_memory();
     let column = [DataType::varying(100)];

@@ -40,7 +40,8 @@ fn a_table_without_storage_is_scanned_and_reported() {
         conds,
         &[],
     );
-    assert!(matches!(&built.plan, Plan::Filter { input, .. } if matches!(**input, Plan::SeqScan { .. })));
+    let Plan::Filter { input, .. } = &built.plan else { panic!("a filter") };
+    assert!(matches!(**input, Plan::SeqScan { .. }));
     let failed = execute(built.plan, &st, NO_TRANSACTION).collect::<Result<Vec<_>>>();
     assert_eq!(failed.err().map(|e| e.code), Some(Code::Api));
 }
