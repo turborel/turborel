@@ -20,6 +20,11 @@ concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The checks only read the tree. No step writes to the repository, its
+# packages or its pull requests, so the token can do no more than read.
+permissions:
+  contents: read
+
 jobs:
   verify:
     strategy:
