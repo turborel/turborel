@@ -139,11 +139,7 @@ fn slot_equal(conds: &[Cond], column: usize, data_type: &DataType) -> Option<(Sl
     conds.iter().enumerate().find_map(|(at, c)| {
         let slot = match c {
             Cond::Compare(Expr::Column(col), CompOp::Eq, Expr::Dynamic(slot))
-            | Cond::Compare(Expr::Dynamic(slot), CompOp::Eq, Expr::Column(col))
-                if *col == column =>
-            {
-                slot
-            }
+            | Cond::Compare(Expr::Dynamic(slot), CompOp::Eq, Expr::Column(col)) => (*col == column).then_some(slot)?,
             Cond::Compare(..)
             | Cond::Distinct(..)
             | Cond::Const(_)
