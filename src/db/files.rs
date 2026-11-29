@@ -459,7 +459,7 @@ impl Database {
     /// SQLCODE -910 if it finds none, though a catalog is there, as the log
     /// is kept by another storage. The storage's errors.
     fn log_at(&self, place: &Place<'_>, through: Lsn) -> Result<OpenedLog> {
-        let logs = self.log_storage(&place.log_options());
+        let logs = self.log_storage(&place.log_options())?;
         logs.open(&place.store().through(through))?.ok_or_else(|| {
             api(format!(
                 "[DESIGN] {} holds a catalog, but its log storage, {}, finds no log: open it with the storage that keeps its log (`Database::set_log_storage`)",
@@ -477,9 +477,9 @@ impl Database {
     /// SQLCODE -910 if it finds none, but a database's log is there, as the
     /// catalog is kept by another storage. The storage's errors.
     fn catalog_at(&self, place: &StorePlace<'_>) -> Result<Option<Box<dyn CatalogStore>>> {
-        let storage = self.catalog_storage();
+        let storage = self.catalog_storage()?;
         let found = storage.open(place)?;
-        let logs = self.log_storage(&FileLogOptions::default());
+        let logs = self.log_storage(&FileLogOptions::default())?;
         // Only looked for, because opening it would recover it.
         if found.is_none() && logs.exists(place)? {
             return Err(api(format!(
@@ -494,13 +494,13 @@ impl Database {
     /// New files for a database at `place`. Its first image records its
     /// settings, those fixed at its creation among them.
     fn create_files(&self, place: &Place<'_>, given: &[(String, Value)], mode: Mode) -> Result<Opened> {
-        let catalog = self.catalog_storage().create(&place.store())?;
+        let catalog = self.catalog_storage()?.create(&place.store())?;
         self.attach_pager(place, Pagers::Create)?;
         place.shadows.commit()?;
-        let log = self.log_storage(&place.log_options()).create(&place.store())?;
+        let log = self.log_storage(&place.log_options())?.create(&place.store())?;
         let snapshot = Snapshot::of(&*self.snapshot()?)?;
         catalog.record(
-            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode(),
+            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode()?,
             self.snapshot()?.compact_after(),
         )?;
         let first = mode.end(&*log);

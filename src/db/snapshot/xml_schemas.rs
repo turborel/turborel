@@ -153,4 +153,15 @@ mod tests {
         bad.put_xml_schema(desc("M", ("m.xsd", "<notschema/>"), &[]));
         assert_eq!(read_all(&mut bad).unwrap_err().sqlcode(), -916_i32);
     }
+
+    /// Verifies: [DESIGN] RULES.md D106. Two registered XML Schemas that
+    /// use each other are never ready to read, so the catalog is damaged,
+    /// SQLCODE -916, rather than read forever.
+    #[test]
+    fn schemas_that_use_each_other_are_refused() {
+        let mut cycle = MemoryCatalog::default();
+        cycle.put_xml_schema(desc("A", ("a.xsd", &doc("urn:a", "")), &["B"]));
+        cycle.put_xml_schema(desc("B", ("b.xsd", &doc("urn:b", "")), &["A"]));
+        assert_eq!(read_all(&mut cycle).unwrap_err().sqlcode(), -916_i32);
+    }
 }

@@ -42,12 +42,10 @@ use crate::value::Value;
 /// A shared handle to a database. Cloning it is cheap, and clones may be used
 /// from any thread (`Send + Sync`).
 ///
-/// A plug-in (or a closure given to `with_optimizer` or `with_cost_model`)
-/// must not call back into the database (RULES.md R-ERR-4). If one does, a
-/// call into the session already running is refused with SQLCODE -910, and so
-/// is a change of definitions from inside one; a call into another session
-/// runs as a separate transaction, which may conflict with the caller's locks
-/// (SQLCODE -911).
+/// A plug-in, or a closure given to `with_optimizer` or `with_cost_model`,
+/// must not call back into the database (RULES.md R-ERR-4). A call back
+/// into the running session, or a change of definitions, is refused with
+/// SQLCODE -910. One into another session may conflict with its locks (-911).
 ///
 /// The program's handles, and its sessions', are counted apart from those
 /// a job of its own holds while it works (`handles.rs`). As the program's
@@ -57,7 +55,8 @@ use crate::value::Value;
 #[derive(Clone)]
 pub struct Database(
     Arc<Shared>,
-    #[expect(dead_code, reason = "held for its count: the program's last, dropped, joins the jobs (RULES.md D55)")] Option<Arc<Program>>,
+    // Held for its count. The program's last, dropped, joins the jobs (RULES.md D55).
+    Option<Arc<Program>>,
 );
 
 /// What every handle to one database shares.
@@ -128,7 +127,7 @@ impl Database {
         // The system's threads asked once, by the thread starting it
         // (RULES.md D682), not by a statement's, which may be held to fewer.
         crate::physical::system_threads();
-        state.published();
+        state.keep_index_uses();
         // Its backups' views read what its background work keeps (RULES.md D166).
         let backups = Arc::default();
         crate::system::backup_tables(&mut state.system, &backups);
@@ -170,6 +169,7 @@ impl Database {
         let mut st = State::with_builtins(catalog);
         st.attach_catalog_objects()?;
         st.attach_extensions()?;
+        st.published()?;
         Ok(Database::over(st))
     }
 
@@ -216,7 +216,7 @@ impl Database {
         let mut next = State::clone(&*self.snapshot()?);
         next.generation = next.generation.saturating_add(1);
         let out = change(&mut next)?;
-        next.published();
+        next.published()?;
         self.publish(next)?;
         Ok(out)
     }
@@ -398,7 +398,7 @@ impl Database {
     ///
     /// SQLCODE -910 if no engine has that name.
     pub fn use_engine(&self, name: &str) -> Result<()> {
-        self.set_setting("TABLES.ENGINE", &Value::Char(name.into()))
+        self.set_builtin(settings::TABLES_ENGINE, &Value::Char(name.into()))
     }
 
     /// \[DESIGN\] Chooses the storage engine for one table, "AUTH.TABLE", before
@@ -471,7 +471,7 @@ impl Database {
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_transaction_policy(&self, policy: Policy) -> Result<()> {
-        self.set_setting("TRANSACTION.STRICT", &Value::Char(settings::policy_word(policy).into()))
+        self.set_builtin(settings::TRANSACTION_STRICT, &Value::Char(settings::policy_word(policy).into()))
     }
 
     /// What happens to an open transaction when a session ends. The choice
@@ -482,7 +482,7 @@ impl Database {
     ///
     /// SQLCODE -910 if called back from a plug-in, or a lock is poisoned.
     pub fn set_session_end(&self, end: SessionEnd) -> Result<()> {
-        self.set_setting("SESSION.COMMIT_AT_END", &Value::Char(settings::session_end_word(end).into()))
+        self.set_builtin(settings::SESSION_COMMIT_AT_END, &Value::Char(settings::session_end_word(end).into()))
     }
 
     /// \[DESIGN\] Sets the log transactions begun from now on write to, their

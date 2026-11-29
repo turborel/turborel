@@ -101,7 +101,7 @@ impl Database {
     /// transactions in doubt let go, as recovery from its files decides
     /// them. The sessions of earlier services are refused from now on.
     pub(in crate::db) fn restart_service(&self, mut state: State) -> Result<()> {
-        state.published();
+        state.published()?;
         let _turn = self.take_turn()?;
         *lock(&self.0.files)? = None;
         lock(&self.0.in_doubt)?.clear();

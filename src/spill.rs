@@ -40,7 +40,7 @@ pub(crate) mod testing;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 pub use asks::Asks;
@@ -271,6 +271,8 @@ pub struct WorkAreas {
     granted: Arc<AtomicUsize>,
     /// What its database's engines tell of a read that made maintenance wanted (`spill/asks.rs`, RULES.md D1212).
     asks: Arc<Asks>,
+    /// Whether what spills is encrypted (`WorkAreas::set_encodings`).
+    hidden: Arc<AtomicBool>,
 }
 
 impl WorkAreas {
@@ -280,7 +282,7 @@ impl WorkAreas {
         let files = MemoryFileSystem::within(Arc::clone(&memory), "a spill file");
         let temp = TempFiles::new(Arc::new(files), Path::new("/tmp"));
         let place: RwLock<(Arc<dyn Spill>, Arc<TempFiles>)> = RwLock::new((Arc::new(PagedSpill), Arc::new(temp)));
-        WorkAreas { memory, place, covered: false, granted: Arc::default(), asks: Arc::default() }
+        WorkAreas { memory, place, covered: false, granted: Arc::default(), asks: Arc::default(), hidden: Arc::default() }
     }
 
     /// What an engine tells of a read that made maintenance wanted.
@@ -354,8 +356,15 @@ impl WorkAreas {
     /// Writes the pages of areas' files through `pipeline` from now on
     /// (`TempFiles::pipeline`): of areas made before too (RULES.md D48).
     pub(crate) fn set_encodings(&self, pipeline: Pipeline) {
+        self.hidden.store(pipeline.confidential(), Ordering::Relaxed);
         let temp = Arc::clone(&self.place.read().unwrap_or_else(PoisonError::into_inner).1);
         temp.pipeline.set(pipeline);
+    }
+
+    /// Whether what spills is encrypted, as its encodings were last set: a
+    /// compression alone hides nothing (RULES.md D1043).
+    pub(crate) fn hidden(&self) -> bool {
+        self.hidden.load(Ordering::Relaxed)
     }
 }
 

@@ -38,7 +38,7 @@ pub(super) fn begun(
     (opened, image): (Opened, &Image),
 ) -> Result<()> {
     if opened != Opened::Reopened {
-        return catalog.record(&Image { clean: false, ..image.clone() }.encode(), compact_after);
+        return catalog.record(&Image { clean: false, ..image.clone() }.encode()?, compact_after);
     }
     let path = dir.join(OPENED);
     if !fs.exists(&path)? {

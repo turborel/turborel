@@ -66,23 +66,43 @@ impl State {
     /// confidential encoding the database's files or a table use, with its
     /// ephemeral key. If the two make too many stages, the encryption is
     /// used alone, so what spills is never left in the clear for a
-    /// compression's sake. A SPILL.ENCODINGS that cannot be had counts as
-    /// naming none.
-    pub(crate) fn spill_encodings(&self) -> Pipeline {
+    /// compression's sake (RULES.md D48). SET refuses a name not
+    /// registered, but one kept may be gone as the database opens again: it
+    /// then counts as naming none, as the encryption is added all the same.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database's files' encodings cannot be had.
+    /// Spilling as if they named none would risk what is encrypted in the
+    /// clear, so it fails instead.
+    pub(crate) fn spill_encodings(&self) -> Result<Pipeline> {
         let named = self.encodings.named(self.settings.word(SPILL_ENCODINGS)).unwrap_or_default();
-        let encryption = if named.confidential() { None } else { self.spill_encryption() };
-        let Some(encryption) = encryption else { return named };
+        let encryption = if named.confidential() { None } else { self.spill_encryption()? };
+        let Some(encryption) = encryption else { return Ok(named) };
         let stages = named.stages().iter().cloned().chain([Arc::clone(&encryption)]).collect();
-        Pipeline::new(stages).or_else(|_| Pipeline::new(vec![encryption])).unwrap_or_default()
+        Pipeline::new(stages).or_else(|_| Pipeline::new(vec![encryption]))
     }
 
     /// The first confidential encoding the database's files or a table
-    /// use, unbound, so with its ephemeral key.
-    fn spill_encryption(&self) -> Option<Arc<dyn Encoding>> {
-        let files = self.created.then(|| self.layout(&self.settings).ok()).flatten().map(|l| l.formats.pipeline);
-        let tables: Vec<Arc<Pipeline>> = self.catalog.tables().into_iter().filter_map(|t| self.seal_of_desc(t).ok().flatten()).collect();
+    /// use, unbound, so with its ephemeral key. A table whose encodings
+    /// cannot be had is passed over: its rows are refused, read and
+    /// written, so none of them spills, and the database still opens
+    /// (RULES.md D41).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the files' encodings cannot be had.
+    fn spill_encryption(&self) -> Result<Option<Arc<dyn Encoding>>> {
+        let files = if self.created { Some(self.layout(&self.settings)?.formats.pipeline) } else { None };
+        let mut tables = Vec::new();
+        for t in self.catalog.tables() {
+            if let Ok(Some(seal)) = self.seal_of_desc(t) {
+                tables.push(seal);
+            }
+        }
         let used = files.iter().chain(tables.iter().map(|p| &**p)).flat_map(Pipeline::stages).find(|s| s.confidential()).map(|s| s.id());
-        used.and_then(|id| self.encodings.all().ok()?.into_iter().find(|e| e.id() == id))
+        let Some(id) = used else { return Ok(None) };
+        Ok(self.encodings.all()?.into_iter().find(|e| e.id() == id))
     }
 
     /// Whether the database's files are encrypted, or kept nowhere. Only
@@ -133,3 +153,8 @@ impl State {
         Ok(())
     }
 }
+
+// Unit tests of what spills when encodings cannot be had
+// (RULES.md R-TEST-2 robustness).
+#[cfg(test)]
+mod tests;
