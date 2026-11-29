@@ -26704,14 +26704,14 @@ So of codes the column keeps, for each entry of the vector, the
 group it last gave that entry to (`best.rs`, `Best::feed_coded`). A
 row whose entry was last given to its own group is passed, with no
 entry read and no string compared. One given to another group is fed
-and its group noted. It is the evaluation of an aggregate
-over a dictionary's codes rather than its values (Abadi, Madden and
+and its group noted. It is the evaluation of an aggregate over a
+dictionary's codes rather than its values (Abadi, Madden and
 Ferreira, "Integrating Compression and Execution in Column-Oriented
 Database Systems", SIGMOD 2006), kept within a vector.
 
 Each group's result is that of every row fed, under every collation
-the column takes (D1290), as a passed row's string is one
-its group was given. A unit test holds MAX and MIN, padded and not,
+the column takes (D1290), as a passed row's string is one its group
+was given. A unit test holds MAX and MIN, padded and not,
 over rows of one code in one group and in two, a code met again after
 another bettered it and a null row, to an accumulator of each group's
 strings in order.
