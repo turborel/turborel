@@ -61,7 +61,6 @@ impl State {
             temporaries: Arc::default(),
             sequences: Arc::default(),
             work: Arc::clone(&work),
-            spill_hidden: false,
             temp_lobs: Arc::new(crate::spill::TempLobStore::new(work)),
             jobs: Arc::default(),
             ran: Arc::default(),

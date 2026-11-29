@@ -20,9 +20,7 @@ impl State {
     ///
     /// As `State::spill_encodings`.
     pub(crate) fn published(&mut self) -> Result<()> {
-        let spill = self.spill_encodings()?;
-        self.spill_hidden = spill.confidential();
-        self.work.set_encodings(spill);
+        self.work.set_encodings(self.spill_encodings()?);
         self.keep_index_uses();
         Ok(())
     }
