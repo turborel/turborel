@@ -1,9 +1,10 @@
-//! \[DESIGN\] A selection vector (RULES.md D354): the rows of a batch an
-//! operator kept, in ascending order, each a `u32` below the batch's row
-//! count, passed from one step to the next in place of the rows copied,
-//! as Boncz, Zukowski and Nes, "MonetDB/X100" (2005), §4, pass them. One
-//! width serves every batch: a join's held build side is one batch of all
-//! its rows, past what 16 bits count.
+//! \[DESIGN\] A selection vector (RULES.md D354). It holds the rows of a
+//! batch an operator kept, in ascending order, each a `u32` below the
+//! batch's row count. It passes from one step to the next in place of the
+//! rows copied, as Boncz, Zukowski and Nes, "Hyper-Pipelining Query
+//! Execution" (CIDR 2005), §4, pass them. One width serves every batch,
+//! because a join's held build side is one batch of all its rows, past what
+//! 16 bits count.
 
 use super::mask::index;
 
@@ -73,7 +74,7 @@ impl FromIterator<usize> for Sel {
     }
 }
 
-/// The places `rows`, as rows of a selection: each below a batch's row
+/// The places `rows`, as rows of a selection. Each is below a batch's row
 /// count, which fits.
 pub fn rows_of(rows: impl IntoIterator<Item = usize>) -> Vec<u32> {
     rows.into_iter().map(|r| u32::try_from(r).unwrap_or(u32::MAX)).collect()

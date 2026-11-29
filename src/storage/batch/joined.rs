@@ -1,30 +1,29 @@
-//! \[DESIGN\] (RULES.md D38, D1053) One vector of many batches' vectors
-//! at one place, the rows of each at the places beside it, in order, as
-//! a join holds its built operand (`held.rs`): of the kind every part's
-//! is, integers of one scale, approximate numbers, datetimes of one type,
-//! truth values, character strings or nulls, else of values. A vector of
-//! words is made of its parts' words, never of a value made for each row,
-//! a part all of whose rows are kept, in order, copied whole; the nulls
-//! are looked for only where a part may hold one.
+//! \[DESIGN\] (RULES.md D38, D1053) One vector of many batches' vectors at
+//! one place, the rows of each at the places beside it, in order, as a join
+//! holds its built operand (`held.rs`). It is of the kind every part's is,
+//! else of values. The kinds are integers of one scale, approximate numbers,
+//! datetimes of one type, truth values, character strings and nulls. A
+//! vector of words is made of its parts' words, never of a value made for
+//! each row. A part all of whose rows are kept, in order, is copied whole.
+//! The nulls are looked for only where a part may hold one.
 
 use super::{Bools, Column, Datetimes, Floats, Ints, Mask, Texts};
 use crate::value::Value;
 use crate::value::datetime::Moment;
 
-/// A part: its vector, if its batch has one at the place, and the places
-/// of its rows kept.
+/// A part. It holds its vector, if its batch has one at the place, and the
+/// places of its rows kept.
 type Part<'p> = (Option<&'p Column>, &'p [usize]);
 
 /// The vector of `rows` rows of each part's column, if it has one, at the
-/// places beside it, in order: of the kind every part's is, as
-/// `Batch::joined` says.
+/// places beside it, in order. It is of the kind every part's is.
 pub(super) fn joined_column(parts: &[Part<'_>], rows: usize) -> Column {
     if let Some(typed) = of_words(parts, rows) {
         return typed;
     }
     let each = || parts.iter().flat_map(|&(column, places)| places.iter().map(move |&r| (column, r)));
     let all = |kind: fn(&Column) -> bool| parts.iter().all(|(c, _)| c.is_some_and(kind));
-    // Codes of one dictionary kept codes (RULES.md D1099).
+    // Codes of one dictionary stay codes (RULES.md D1099).
     if let Some(codes) = super::coded::of_codes(parts, rows, || nulls(parts)) {
         return codes;
     }
@@ -47,8 +46,8 @@ pub(super) fn joined_column(parts: &[Part<'_>], rows: usize) -> Column {
 }
 
 /// The vector of the parts' words, if every part's is of one kind of
-/// words: integers of one scale, approximate numbers, datetimes of one
-/// type, or truth values.
+/// words. The kinds are integers of one scale, approximate numbers,
+/// datetimes of one type, and truth values.
 fn of_words(parts: &[Part<'_>], rows: usize) -> Option<Column> {
     let all = |kind: fn(&Column) -> bool| parts.iter().all(|(c, _)| c.is_some_and(kind));
     let scales: Vec<Option<u32>> = parts.iter().map(|(c, _)| c.and_then(Column::scale)).collect();
@@ -70,15 +69,15 @@ fn of_words(parts: &[Part<'_>], rows: usize) -> Option<Column> {
     None
 }
 
-/// Whether `places` are all of `len` rows, in order: the part is kept
+/// Whether `places` are all of `len` rows, in order, so the part is kept
 /// whole.
 fn whole(places: &[usize], len: usize) -> bool {
     places.len() == len && places.iter().enumerate().all(|(n, &r)| n == r)
 }
 
 /// The words `of` gives of each part's vector, at its places, in order,
-/// `rows` in all; a part kept whole copied at once, and a part with no
-/// such words given the default for each of its rows.
+/// `rows` in all. A part kept whole is copied at once. A part with no such
+/// words gives the default for each of its rows.
 fn words<T: Copy + Default>(parts: &[Part<'_>], rows: usize, of: fn(&Column) -> Option<&[T]>) -> Vec<T> {
     let mut out = Vec::with_capacity(rows);
     for &(column, places) in parts {
@@ -125,7 +124,7 @@ fn datetimes_of(parts: &[Part<'_>]) -> Option<((Moment, bool, u8), bool)> {
 }
 
 /// The truth of each row of the parts' vectors of truth values, at its
-/// places, in order; a part kept whole added a word at a time.
+/// places, in order. A part kept whole is added a word at a time.
 fn truths(parts: &[Part<'_>]) -> Mask {
     let mut bits = Mask::none(0);
     for &(column, places) in parts {
@@ -141,8 +140,8 @@ fn truths(parts: &[Part<'_>]) -> Mask {
     bits
 }
 
-/// Whether `column` may hold a null: a typed vector with no mask of
-/// nulls holds none.
+/// Whether `column` may hold a null. A typed vector with no mask of nulls
+/// holds none.
 fn may_hold_null(column: &Column) -> bool {
     match column {
         Column::Ints(ints) => ints.nulls.is_some(),
@@ -154,8 +153,8 @@ fn may_hold_null(column: &Column) -> bool {
     }
 }
 
-/// Which of the parts' rows are null, if any is: a row of a part with no
-/// vector is. No row is looked at unless some part may hold a null.
+/// Which of the parts' rows are null, if any is. A row of a part with no
+/// vector is null. No row is looked at unless some part may hold a null.
 fn nulls(parts: &[Part<'_>]) -> Option<Mask> {
     if !parts.iter().any(|(column, _)| column.is_none_or(may_hold_null)) {
         return None;
@@ -164,7 +163,7 @@ fn nulls(parts: &[Part<'_>]) -> Option<Mask> {
     super::mask::mask_of(&each.map(|(c, r)| c.is_none_or(|c| c.null_at(r))).collect::<Vec<bool>>())
 }
 
-// Unit tests: vectors of words joined (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of vectors of words joined (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,14 +183,15 @@ mod tests {
         nulls.map(Mask::to_bools).unwrap_or_default()
     }
 
-    /// Verifies: [DESIGN] RULES.md D1053: datetimes of one type and truth
-    /// values joined stay vectors of their kind, a part kept whole and a
-    /// part picked out of order alike, each row's word and null its own;
-    /// parts with no null give no mask.
+    /// Verifies: [DESIGN] RULES.md D1053. Datetimes of one type and truth
+    /// values joined stay vectors of their kind. A part kept whole and a
+    /// part picked out of order are alike, each row's word and null its own.
+    /// Parts with no null give no mask.
     ///
-    /// Decision: every part's vector is of datetimes, of one type. Each
-    /// alone makes the joined vector one of values: a part of another
-    /// type, and a part with no vector at the place.
+    /// The decision is that every part's vector is of datetimes, of one
+    /// type. Two conditions each alone make the joined vector one of values.
+    /// They are a part of another type, and a part with no vector at the
+    /// place.
     #[test]
     fn datetimes_and_truth_values_stay_vectors_of_words() {
         let (first, second) = (dates(vec![10, 20, 30], None), dates(vec![40, 50, 60], Some(vec![false, false, true])));
@@ -214,9 +214,9 @@ mod tests {
         assert!(v.get(1).is_some_and(Value::is_null), "{lacking:?}");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1053: integers and approximate numbers
-    /// joined are their parts' words, a part kept whole copied as it is, a
-    /// place past a part's rows a 0.
+    /// Verifies: [DESIGN] RULES.md D1053. Integers and approximate numbers
+    /// joined are their parts' words. A part kept whole is copied as it is,
+    /// and a place past a part's rows is a 0.
     #[test]
     fn numbers_are_joined_of_their_words() {
         let ints = |units: Vec<i64>| Column::Ints(Ints::new(units, 2, None));

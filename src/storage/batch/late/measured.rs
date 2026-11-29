@@ -20,8 +20,8 @@ use super::Late;
 
 impl Late {
     /// It, holding `lengths`, the octet length of the value at each of
-    /// its places in order, a null's null. Lengths not as many as its
-    /// places are not held.
+    /// its places in order, with a null's length null. Lengths not as many
+    /// as its places, or not of scale 0, are not held.
     #[must_use]
     pub fn measured(mut self, lengths: Ints) -> Late {
         if lengths.units.len() == self.positions.len() && lengths.scale == 0 {
@@ -36,8 +36,8 @@ impl Late {
     }
 
     /// The octet length of each of its rows' values, as exact numbers of
-    /// scale 0, a null of a row that is null or that a join paired with
-    /// none. None if its scan did not measure it.
+    /// scale 0. A row that is null, or that a join paired with none, has a
+    /// null. None if its scan did not measure it.
     pub fn lengths(&self) -> Option<Ints> {
         let held = self.lengths.as_deref()?;
         let Some(picks) = &self.picks else { return Some(Ints::new(held.units.clone(), 0, held.nulls.clone())) };

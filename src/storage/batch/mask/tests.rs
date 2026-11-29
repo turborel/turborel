@@ -8,10 +8,10 @@ fn pattern(len: usize) -> Vec<bool> {
     (0..len).map(|n| n % 3 == 0 || n % 64 == 63 || n % 64 == 0).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D354 a mask of every length from none to
-/// past two words keeps each bit as the `bool`s it is made of, counts
-/// them, writes them as bytes and reads them back, and its bits past its
-/// length stay unset under each operation.
+/// Verifies: [DESIGN] RULES.md D354. A mask of every length from none to
+/// past two words keeps each bit as the `bool`s it is made of. It counts
+/// them, writes them as bytes and reads them back. Its bits past its length
+/// stay unset under each operation.
 #[test]
 fn masks_keep_their_bits_at_every_length() {
     for len in 0..=130 {
@@ -47,9 +47,9 @@ fn joined_alike(mask: &Mask, bits: &[bool]) {
     assert!(!mask.get(len) && !mask.get(len.saturating_add(64)), "past {len}");
 }
 
-/// Verifies: [DESIGN] RULES.md D354 bits read from bytes at an offset not
+/// Verifies: [DESIGN] RULES.md D354. Bits read from bytes at an offset not
 /// on a byte's edge are those from the offset on, as a chunk's bitmap of
-/// a group read from a row within it keeps them, none past its length.
+/// a group read from a row within it keeps them. None is set past its length.
 #[test]
 fn masks_read_from_bytes_at_any_offset() {
     let bits = pattern(200);
@@ -64,9 +64,10 @@ fn masks_read_from_bytes_at_any_offset() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D354 masks appended one after another at
-/// every length, each of the last on or off a word's edge, and unset bits
-/// added between them, keep each bit and its count, none past the length.
+/// Verifies: [DESIGN] RULES.md D354. Masks appended one after another at
+/// every length, the last of each on or off a word's edge, with unset bits
+/// added between them, keep each bit and its count. None is set past the
+/// length.
 #[test]
 fn masks_append_at_any_length() {
     let bits = pattern(300);
@@ -86,8 +87,9 @@ fn masks_append_at_any_length() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D354 a mask's bits gathered at rows, and
-/// whether any of them is set; none of a mask of no bit set.
+/// Verifies: [DESIGN] RULES.md D354. A mask's bits are gathered at rows,
+/// and it tells whether any of them is set. A mask of no bit set gathers
+/// none.
 #[test]
 fn masks_gather_and_look_at_rows() {
     let mask = Mask::from_bools(&pattern(130));
@@ -100,8 +102,8 @@ fn masks_gather_and_look_at_rows() {
     assert_eq!(mask_of(&[false, true]).unwrap().to_bools(), [false, true]);
 }
 
-/// Verifies: [DESIGN] RULES.md D354 a selection's rows, counts and places,
-/// and the `n`th row of a selection or of all.
+/// Verifies: [DESIGN] RULES.md D354. A selection names its rows, counts and
+/// places, and the `n`th row of a selection or of all.
 #[test]
 fn selections_name_their_rows() {
     let sel = Sel::of(vec![1, 4, 9]);

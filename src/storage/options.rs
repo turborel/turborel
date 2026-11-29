@@ -1,10 +1,11 @@
-//! \[EXTENSION\] Table settings (RULES.md D41): the options a storage engine
-//! declares for its tables (`StorageEngine::table_options`), and the values
-//! a table sets of them, written `CREATE TABLE ... USING engine WITH (name =
-//! value, ...)` and changed by ALTER TABLE. A table keeps only the values it
-//! sets (`TableDesc::options`); the rest are their defaults. An option
-//! changes in place, the table's storage told (`TableStorage::reconfigure`),
-//! or by a rebuild, the rows copied to new storage made with it.
+//! \[EXTENSION\] Table settings (RULES.md D41). These are the options a
+//! storage engine declares for its tables (`StorageEngine::table_options`),
+//! and the values a table sets of them. A table sets them by `CREATE TABLE
+//! ... USING engine WITH (name = value, ...)` and changes them by ALTER
+//! TABLE. A table keeps only the values it sets (`TableDesc::options`), and
+//! the rest are their defaults. An option changes in place, with the table's
+//! storage told (`TableStorage::reconfigure`). Or it changes by a rebuild,
+//! which copies the rows to new storage made with it.
 
 use crate::error::{Code, Result, SqlError};
 use crate::settings::{Kind, accepted};
@@ -13,16 +14,16 @@ use crate::value::Value;
 /// How a change of a table option is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rebuild {
-    /// In place: the table's storage is told (`TableStorage::reconfigure`).
+    /// In place. The table's storage is told (`TableStorage::reconfigure`).
     No,
-    /// By a rebuild: new storage, made with the option, the rows copied to it.
+    /// By a rebuild. New storage is made with the option, and the rows are copied to it.
     Yes,
 }
 
 /// \[EXTENSION\] An option of an engine's tables, as the engine declares it.
 #[derive(Debug, Clone)]
 pub struct TableOption {
-    /// Its name: an `<identifier>`, upper case, its parts joined by periods.
+    /// Its name. It is an `<identifier>` in upper case, its parts joined by periods.
     pub name: String,
     /// The values it takes.
     pub kind: Kind,
@@ -42,10 +43,10 @@ impl TableOption {
 }
 
 /// \[EXTENSION\] The database's own option of every table, of any engine
-/// (RULES.md D41, D48): the registered encodings, by commas, each with its
-/// argument after a colon, that the table's rows pass through: in its
-/// engine's storage, for an engine that seals it
-/// (`StorageEngine::seals`), and in the log.
+/// (RULES.md D41, D48). It names the registered encodings the table's rows
+/// pass through, by commas, each with its argument after a colon. The rows
+/// pass through them in the log, and in the engine's storage for an engine
+/// that seals it (`StorageEngine::seals`).
 pub const ENCODINGS: &str = "ENCODINGS";
 
 /// The option `ENCODINGS`, as the database declares it.
@@ -66,16 +67,17 @@ pub fn encodings_of(options: &[(String, Value)]) -> &str {
 }
 
 /// The value of option `name` for a table that sets `set`, of those
-/// `declared`: the table's, else the option's default; none if it is not
-/// declared.
+/// `declared`. It is the table's value, else the option's default. It is
+/// none if the option is not declared.
 pub fn option_value<'a>(declared: &'a [TableOption], set: &'a [(String, Value)], name: &str) -> Option<&'a Value> {
     let option = declared.iter().find(|o| o.name == name)?;
     Some(set.iter().find(|(n, _)| *n == name).map_or(&option.default, |(_, v)| v))
 }
 
 /// `set`, a table's values, with option `name` of those `declared` by
-/// engine `engine` given `value`, or its default again if none: the value
-/// taken of the option's kind, the values kept in order of name.
+/// engine `engine` given `value`, or its default again if none. The value
+/// is taken as of the option's kind, and the values are kept in order of
+/// name.
 ///
 /// # Errors
 ///
@@ -106,7 +108,7 @@ pub fn needs_rebuild(declared: &[TableOption], before: &[(String, Value)], after
     })
 }
 
-/// A table option refused: a Syntax Rule of this extension (SQLCODE -103).
+/// A table option refused, by a Syntax Rule of this extension (SQLCODE -103).
 fn refused(msg: &str) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[EXTENSION] {msg}"))
 }

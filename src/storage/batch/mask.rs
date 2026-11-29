@@ -1,5 +1,5 @@
-//! \[DESIGN\] A bit for each row of a vector (RULES.md D354): which rows of
-//! a column are null, or which truth values are true. The bits are kept
+//! \[DESIGN\] A bit for each row of a vector (RULES.md D354). It marks which
+//! rows of a column are null, or which truth values are true. The bits are kept
 //! least significant first in 64-bit words, as the column store's chunks
 //! keep their bitmaps, so a kernel reads 64 rows a word, and the bits set
 //! are counted once, as they are set.
@@ -18,7 +18,7 @@ const IN_BYTE: usize = 7;
 const WORD_BYTES: usize = 8;
 
 /// \[DESIGN\] A bit for each of `len` rows, least significant first in
-/// 64-bit words; no bit past `len` is set.
+/// 64-bit words. No bit past `len` is set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Mask {
     words: Vec<u64>,
@@ -48,7 +48,7 @@ impl Mask {
     }
 
     /// `len` bits of `bytes`, least significant first, from bit `from`, as
-    /// a chunk's bitmap keeps them; a bit past the bytes unset.
+    /// a chunk's bitmap keeps them. A bit past the bytes is unset.
     pub fn from_lsb_bytes(bytes: &[u8], from: usize, len: usize) -> Mask {
         let mut mask = Mask::none(len);
         let bit = |n: usize| bytes.get(n >> BYTE_SHIFT).is_some_and(|b| (b >> (n & IN_BYTE)) & 1 == 1);
@@ -86,13 +86,13 @@ impl Mask {
         }
     }
 
-    /// Whether bit `n` is set: never past `len`.
+    /// Whether bit `n` is set. No bit past `len` is.
     pub fn get(&self, n: usize) -> bool {
         let (w, bit) = place(n);
         self.words.get(w).is_some_and(|word| word & bit != 0)
     }
 
-    /// Sets bit `n`; none past `len`.
+    /// Sets bit `n`, unless it is past `len`.
     pub fn set(&mut self, n: usize) {
         let (w, bit) = place(n);
         if n < self.len
@@ -115,10 +115,10 @@ impl Mask {
         }
     }
 
-    /// \[DESIGN\] Adds `other`'s bits past its last, a word at a time:
-    /// each of `other`'s words split at its own last word's free bits, the
-    /// low part into that word and the high part a word of its own, as a
-    /// chunk's bitmap is joined to the bits of the chunks before it.
+    /// \[DESIGN\] Adds `other`'s bits past its last, a word at a time. Each
+    /// of `other`'s words is split at the free bits of its own last word. The
+    /// low part goes into that word and the high part is a word of its own.
+    /// So a chunk's bitmap is joined to the bits of the chunks before it.
     pub fn append(&mut self, other: &Mask) {
         let shift = self.len & IN_WORD;
         if shift == 0 {
@@ -175,7 +175,7 @@ impl Mask {
         }
     }
 
-    /// The bits at `picks`, in order; none if no bit of them is set.
+    /// The bits at `picks`, in order. None if no bit of them is set.
     pub fn gathered(&self, picks: &[u32]) -> Option<Mask> {
         if !self.any() {
             return None;
@@ -190,8 +190,8 @@ impl Mask {
     }
 
     /// \[DESIGN\] (RULES.md D362) `len` bits of `words`, least significant
-    /// first, as a kernel writes them a word at a time: a bit past `len`
-    /// cleared, a word missing unset.
+    /// first, as a kernel writes them a word at a time. A bit past `len` is
+    /// cleared, and a word missing is unset.
     pub fn from_words(words: Vec<u64>, len: usize) -> Mask {
         Mask::none(len).with_words(words)
     }
@@ -233,7 +233,7 @@ impl Mask {
     }
 
     /// Its bits as bytes, least significant first, as `from_lsb_bytes`
-    /// reads them: `lsb_len(len)` of them.
+    /// reads them. There are `lsb_len(len)` of them.
     pub fn lsb_bytes(&self) -> Vec<u8> {
         let mut out: Vec<u8> = self.words.iter().flat_map(|w| w.to_le_bytes()).collect();
         out.truncate(lsb_len(self.len));
@@ -252,7 +252,7 @@ impl From<Vec<bool>> for Mask {
     }
 }
 
-/// A row's place in a vector as a `usize`: every place of a batch, and of
+/// A row's place in a vector as a `usize`. Every place of a batch, and of
 /// a held build side, fits.
 pub fn index(r: u32) -> usize {
     usize::try_from(r).unwrap_or(usize::MAX)
@@ -263,10 +263,11 @@ pub fn lsb_len(len: usize) -> usize {
     len.div_ceil(WORD_BYTES)
 }
 
-/// Of nulls marked one a row, a mask, none if none is null.
+/// A mask of nulls marked one a row. None if none is null.
 pub fn mask_of(nulls: &[bool]) -> Option<Mask> {
     nulls.contains(&true).then(|| Mask::from_bools(nulls))
 }
 
+// Unit tests of masks and selections (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

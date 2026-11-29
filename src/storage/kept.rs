@@ -1,7 +1,7 @@
-//! \[DESIGN\] Index entries an update keeps (RULES.md D443): of a version
-//! superseded, the columns its successor holds unchanged, so an index whose
-//! key reads only those shares one entry between the two, which neither the
-//! update adds nor collection takes back.
+//! \[DESIGN\] Index entries an update keeps (RULES.md D443). Of a version
+//! superseded, these are the columns its successor holds unchanged. An index
+//! whose key reads only those shares one entry between the two. The update
+//! does not add it, and collection does not take it back.
 
 use crate::error::Result;
 use crate::txn::Timestamp;
@@ -9,11 +9,11 @@ use crate::value::Value;
 
 use super::{Row, RowId};
 
-/// \[DESIGN\] Of a version collection removes, or a checkpoint finds
-/// awaiting collection: the commit that superseded it, and the columns, as
-/// bits by position below `COLUMN_BITS`, its successor holds unchanged
-/// (`TableStorage::keep_entries`). No bit for a column not compared, nor for
-/// one past the last bit.
+/// \[DESIGN\] What a version kept, of one collection removes or a checkpoint
+/// finds awaiting collection. It names the commit that superseded it, and the
+/// columns its successor holds unchanged, as bits by position below
+/// `COLUMN_BITS` (`TableStorage::keep_entries`). A column not compared has no
+/// bit, nor does one past the last bit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Kept {
     /// The commit timestamp of the transaction that superseded it.
@@ -22,35 +22,36 @@ pub struct Kept {
     pub unchanged: u64,
 }
 
-/// \[DESIGN\] The columns a mask of `Kept::unchanged` has a bit for: those
-/// at positions below it. An index reading a column past them shares no
-/// entry.
+/// \[DESIGN\] The columns a mask of `Kept::unchanged` has a bit for, which
+/// are those at positions below it. An index reading a column past them
+/// shares no entry.
 pub const COLUMN_BITS: usize = 64;
 
-/// \[DESIGN\] Where a collection gives each version it removes: its row id,
-/// its row and what its successor kept; whether every index entry of it
-/// is gone (`TableStorage::gc`).
+/// \[DESIGN\] Where a collection gives each version it removes, with its row
+/// id, its row and what its successor kept. It answers whether every index
+/// entry of it is gone (`TableStorage::gc`).
 pub type Removed<'a> = &'a mut dyn Removal;
 
-/// \[DESIGN\] What a collection does with each version it removes: the
-/// row of one it `needs` is read and given to `removed`; one it does not
-/// need, every entry of it shared with its successor, is not read, its
-/// entries counted gone (RULES.md D750).
+/// \[DESIGN\] What a collection does with each version it removes. The row
+/// of one it `needs` is read and given to `removed`. One it does not need
+/// shares every entry with its successor, so it is not read, and its entries
+/// count as gone (RULES.md D750).
 pub trait Removal {
     /// Whether a version its successor `kept` has entries of its own to
-    /// take back, so its row is read. Default: every one has.
+    /// take back, so its row is read. By default every one has.
     fn needs(&self, _kept: Kept) -> bool {
         true
     }
 
-    /// The columns of a row read for it, the others left null: those its
-    /// entries' keys read (RULES.md D751). Default: all.
+    /// The columns of a row read for it, which are those its entries' keys
+    /// read (RULES.md D751). The others are left null. The default is all.
     fn columns(&self) -> Option<&[usize]> {
         None
     }
 
     /// Takes back the entries of row `id`, the row of a version removed,
-    /// that its successor `kept`: whether every one is gone.
+    /// that its successor did not keep (`kept`). It returns whether every
+    /// one is gone.
     fn removed(&mut self, id: RowId, row: Row, kept: Kept) -> bool;
 }
 
@@ -91,14 +92,14 @@ impl<N: Fn(Kept) -> bool, R: FnMut(RowId, Row, Kept) -> bool> Removal for Needed
 /// each with what its successor kept (`TableStorage::garbage`).
 pub type Garbage = Box<dyn Iterator<Item = Result<(RowId, Row, Kept)>> + Send>;
 
-/// The bit of column `c` in a mask of `Kept::unchanged`, none past the last.
+/// The bit of column `c` in a mask of `Kept::unchanged`. A column past the last bit has none.
 pub fn column_bit(c: usize) -> Option<u64> {
     (c < COLUMN_BITS).then(|| 1u64.checked_shl(u32::try_from(c).unwrap_or(u32::MAX))).flatten()
 }
 
 /// The columns of `columns` that `old` and `new`, two versions of a row,
-/// hold the same value in, as written out: a value identical in every
-/// part, so every key made of it is too (RULES.md D92, D443).
+/// hold the same value in, as written out. Such a value is identical in
+/// every part, so every key made of it is too (RULES.md D92, D443).
 pub fn unchanged(old: &Row, new: &Row, columns: u64) -> u64 {
     let mut kept = 0;
     for at in 0..COLUMN_BITS {
@@ -112,8 +113,8 @@ pub fn unchanged(old: &Row, new: &Row, columns: u64) -> u64 {
     kept
 }
 
-/// Whether `a` and `b` are one value as written out: of the common types
-/// compared by their parts, of the others by their written form.
+/// Whether `a` and `b` are one value as written out. The common types are
+/// compared by their parts, and the others by their written form.
 pub fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Null, Value::Null) => true,
@@ -126,14 +127,14 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-// Unit tests: the comparison by column (RULES.md R-TEST-1).
+// Unit tests of the comparison by column (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::value::Decimal;
 
-    /// Verifies: [DESIGN] RULES.md D443: a column is kept only when both
-    /// versions hold one value as written out; an exact number of another
+    /// Verifies: [DESIGN] RULES.md D443. A column is kept only when both
+    /// versions hold one value as written out. An exact number of another
     /// scale, a float's other zero, or a column not asked about is not.
     #[test]
     fn columns_are_kept_only_when_written_alike() {

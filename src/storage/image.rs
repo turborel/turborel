@@ -6,8 +6,8 @@
 //! The image is the values of the row after, in column order, each as
 //! `value::codec` writes a value, and where the values of the columns set
 //! lie among them. An update's log record is made of it and of the values
-//! those columns had before (`log::record::put_update_record_image`), the
-//! bytes the record of the two rows whole would be. A table that reads the
+//! those columns had before (`log::record::put_update_record_image`). Its
+//! bytes are those the record of the two rows whole would be. A table that reads the
 //! row whole to write it gives the image of that row (`Patch::whole`).
 
 use std::ops::Range;
@@ -33,8 +33,8 @@ pub struct AfterImage {
 }
 
 impl AfterImage {
-    /// An image of no row yet, holding no room: one a thread keeps is
-    /// written again by each update.
+    /// An image of no row yet, holding no room. A thread keeps one, and
+    /// each update writes it again.
     pub const fn new() -> AfterImage {
         AfterImage { values: Vec::new(), columns: 0, set: Vec::new() }
     }
@@ -51,7 +51,7 @@ impl AfterImage {
     ///
     /// # Errors
     ///
-    /// `write`'s; the image is then to be cleared.
+    /// `write`'s. The image is then to be cleared.
     pub fn put(&mut self, set: bool, write: impl FnOnce(&mut Vec<u8>) -> Result<()>) -> Result<()> {
         let start = self.values.len();
         write(&mut self.values)?;
@@ -87,7 +87,7 @@ impl AfterImage {
 /// sets alone tells `TableStorage::replace_set` (RULES.md D916).
 #[derive(Debug)]
 pub struct Patch<'a> {
-    /// The columns set, in ascending order, each once: the row written
+    /// The columns set, in ascending order, each once. The row written
     /// keeps every other as the table holds it.
     pub set: &'a [usize],
     /// The row after, for the table to give as it writes it.
@@ -96,8 +96,8 @@ pub struct Patch<'a> {
 
 impl Patch<'_> {
     /// Row `id` of `storage` as `tx` sees it, read whole, with each column
-    /// set given its value in `row`, and its image taken: the row a table
-    /// that patches nothing writes whole.
+    /// set given its value in `row`, and its image taken. It is the row a
+    /// table that patches nothing writes whole.
     ///
     /// # Errors
     ///
@@ -109,7 +109,7 @@ impl Patch<'_> {
     }
 }
 
-// Unit tests: an image's values and where those set lie (RULES.md
+// Unit tests of an image's values and where those set lie (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -117,10 +117,10 @@ mod tests {
     use crate::value::codec::put_value;
     use crate::value::{Decimal, Value};
 
-    /// Verifies: [DESIGN] RULES.md D916: the image of a row is its values
+    /// Verifies: [DESIGN] RULES.md D916. The image of a row is its values
     /// as the codec writes them, one after another, with the place of each
-    /// column set; written a value at a time it is the same; and cleared,
-    /// it is of no row.
+    /// column set. Written a value at a time it is the same. Cleared, it is
+    /// of no row.
     #[test]
     fn an_image_holds_its_rows_values_and_where_those_set_lie() {
         let row = vec![Value::Exact(Decimal::new(7, 0)), Value::Null, Value::Char("text".into())];

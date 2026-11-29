@@ -1,10 +1,9 @@
-//! \[DESIGN\] A column's values gathered by row (RULES.md D31): the rows a
-//! join pairs of a batch, in the order paired, a row taken again as often
-//! as it is paired and a null where it is paired with none. A vector of
-//! integers, numbers or texts is gathered as one of the same kind, so what
-//! reads it after a join reads it as from the scan, no value made. Picks
-//! given as row numbers (`Picks`) gather integers on the vector kernels
-//! (RULES.md D570).
+//! \[DESIGN\] A column's values gathered by row (RULES.md D31). These are
+//! the rows of a batch a join pairs, in the order paired. A row is taken
+//! again as often as it is paired, and a null stands where it is paired with
+//! none. A vector is gathered as one of the same kind, so what reads it
+//! after a join reads it as from the scan, no value made. Picks given as row
+//! numbers (`Picks`) gather integers on the vector kernels (RULES.md D570).
 
 use std::cell::OnceCell;
 
@@ -16,9 +15,9 @@ use crate::value::Value;
 /// A pick of no row, whose values are nulls (`Picks`).
 pub const NO_ROW: u32 = u32::MAX;
 
-/// \[DESIGN\] The rows a gathering picks, each a row's number or `NO_ROW`,
-/// made as options once, the first time a vector not of integers is
-/// gathered of them.
+/// \[DESIGN\] The rows a gathering picks, each a row's number or `NO_ROW`.
+/// They are made into options once, the first time a vector not of integers
+/// is gathered of them.
 pub struct Picks<'a> {
     pub(super) rows: &'a [u32],
     options: OnceCell<Vec<Option<usize>>>,
@@ -37,8 +36,8 @@ impl<'a> Picks<'a> {
 }
 
 impl Column {
-    /// The values of the rows at `picks`, in order, a null for none: a
-    /// vector of the same kind.
+    /// The values of the rows at `picks`, in order, with a null for none, as
+    /// a vector of the same kind.
     #[must_use]
     pub fn gathered(&self, picks: &[Option<usize>]) -> Column {
         match self {
@@ -61,9 +60,9 @@ impl Column {
         }
     }
 
-    /// The values of the rows `picks` picks, in order, as `gathered`:
-    /// integers gathered by `kernels`, a pick of no row or past the end
-    /// read as 0, its null marked as `gathered` marks it.
+    /// The values of the rows `picks` picks, in order, as `gathered`. Integers
+    /// are gathered by `kernels`. A pick of no row or past the end reads 0,
+    /// and its null is marked as `gathered` marks it.
     #[must_use]
     pub fn gathered_by(&self, picks: &Picks<'_>, kernels: &dyn Kernels) -> Column {
         if let Column::Ints(ints) = self
@@ -90,7 +89,7 @@ impl Column {
 }
 
 /// Whether the row each of `picks` names is null, as `null` says, or it
-/// names none; none if no row is null.
+/// names none. None if no row is null.
 pub(super) fn nulls(picks: &[Option<usize>], null: impl Fn(usize) -> bool) -> Option<Mask> {
     let mut made = Mask::none(picks.len());
     for (n, p) in picks.iter().enumerate() {
@@ -101,8 +100,9 @@ pub(super) fn nulls(picks: &[Option<usize>], null: impl Fn(usize) -> bool) -> Op
     made.any().then_some(made)
 }
 
-/// The texts of `texts` at `picks`: of a store's dictionaries, each row's
-/// entry, the entries kept; else each text copied into one buffer.
+/// The texts of `texts` at `picks`. Of a store's dictionaries, each row
+/// takes its entry and the entries are kept. Else each text is copied into
+/// one buffer.
 fn texts_gathered(texts: &Texts, picks: &[Option<usize>]) -> Texts {
     let null = nulls(picks, |r| texts.is_null(r) || r >= texts.len());
     if let Some(coded) = &texts.coded {
@@ -121,16 +121,16 @@ fn texts_gathered(texts: &Texts, picks: &[Option<usize>]) -> Texts {
     Texts::new(text, ends, null)
 }
 
-// Unit tests: integers gathered by the kernels as by options (RULES.md
+// Unit tests of integers gathered by the kernels as by options (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::{Column, Ints, NO_ROW, Picks};
     use crate::kernels::Portable;
 
-    /// Verifies: [DESIGN] RULES.md D570 integers gathered by row numbers on
-    /// the kernels are those gathered by options: a row's null kept, a
-    /// pick of no row null, a row past the end 0 and not null.
+    /// Verifies: [DESIGN] RULES.md D570. Integers gathered by row numbers on
+    /// the kernels are those gathered by options. A row's null is kept, a
+    /// pick of no row is null, and a row past the end is 0 and not null.
     #[test]
     fn integers_gathered_by_the_kernels_keep_their_nulls() {
         let ints = Column::Ints(Ints::new(vec![4, 9, -2], 0, Some(vec![false, true, false].into())));

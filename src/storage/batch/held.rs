@@ -1,9 +1,9 @@
-//! \[DESIGN\] Batches held by an operator (RULES.md D31, D38): the bytes
-//! their vectors hold, near enough to bound a work area by; and many
-//! batches' rows joined into one batch, each vector of the kind the
-//! batches' vectors at its place all are (`joined.rs`), so what a join
-//! holds of its right operand is gathered into its joined rows as a scan's
-//! is (`gathered.rs`).
+//! \[DESIGN\] Batches held by an operator (RULES.md D31, D38). It counts the
+//! bytes their vectors hold, near enough to bound a work area by. It also
+//! joins many batches' rows into one batch, each vector of the kind the
+//! batches' vectors at its place all are (`joined.rs`). So what a join holds
+//! of its right operand is gathered into its joined rows as a scan's is
+//! (`gathered.rs`).
 
 use super::{Batch, Column};
 use crate::spill::heap_bytes;
@@ -16,10 +16,9 @@ impl Batch {
     }
 
     /// The rows of `parts`, each batch's at the places beside it, in
-    /// order, as one batch of the first's width: each vector of integers
-    /// of one scale, of approximate numbers, of character strings or of
-    /// nulls if every part's at its place is, else of values. One part of
-    /// all its rows is that batch as it is.
+    /// order, as one batch of the first's width. Each vector is of the kind
+    /// every part's at its place is (`joined.rs`), else of values. One part
+    /// of all its rows is that batch as it is.
     #[must_use]
     pub fn joined(mut parts: Vec<(Batch, Vec<usize>)>) -> Batch {
         let rows = parts.iter().fold(0_usize, |n, (_, places)| n.saturating_add(places.len()));
@@ -40,9 +39,8 @@ impl Batch {
     }
 
     /// \[DESIGN\] (RULES.md D1080) The vector at place `at` of the rows of
-    /// `parts`, every row of each, in order, as `joined` makes it: one
-    /// vector of a batch joined of the parts, which threads make at once,
-    /// each its own.
+    /// `parts`, every row of each, in order, as `joined` makes it. Threads
+    /// make the vectors of a batch joined of the parts at once, each its own.
     #[must_use]
     pub fn joined_at(parts: &[Batch], at: usize) -> Column {
         let rows = parts.iter().fold(0_usize, |n, part| n.saturating_add(part.rows));
@@ -68,7 +66,7 @@ impl Column {
                 d.utc.len().saturating_mul(size_of::<i64>()).saturating_add(zones).saturating_add(nulls(d.nulls.as_ref()))
             }
             Column::Bools(b) => nulls(Some(&b.bits)).saturating_add(nulls(b.nulls.as_ref())),
-            // None held, but as values once they are asked for, so a
+            // None are held until they are asked for as values, so a
             // projection's columns given null (RULES.md D1167) charge nothing
             // of a join's work area.
             Column::Nulls(held) => held.made.get().map_or(0, |made| made.len().saturating_mul(size_of::<Value>())),
@@ -112,7 +110,7 @@ impl Column {
         }
     }
 
-    /// Row `r`'s value, made; a null past the end.
+    /// Row `r`'s value, made. A place past the end gives a null.
     pub(super) fn value_at(&self, r: usize) -> Value {
         match self {
             Column::Values(values) => values.get(r).cloned().unwrap_or(Value::Null),
