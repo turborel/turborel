@@ -266,9 +266,15 @@ impl Splitter {
     fn ended_word(&mut self) {
         let word = std::mem::take(&mut self.word);
         let is = |keyword: &str| word.eq_ignore_ascii_case(keyword);
+        let control = CONTROL.iter().any(|w| is(w));
         self.lead = match self.lead {
-            Lead::Start if CONTROL.iter().any(|w| is(w)) => Lead::Control,
-            Lead::Start => Lead::One,
+            Lead::Start => {
+                if control {
+                    Lead::Control
+                } else {
+                    Lead::One
+                }
+            }
             Lead::One | Lead::Other => Lead::Other,
             Lead::Control => Lead::Control,
         };
