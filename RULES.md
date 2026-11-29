@@ -24659,11 +24659,9 @@ A column store gives a character string column's rows as the codes of
 its chunks' dictionaries (D31, D1161), and many rows read one entry.
 UPPER, LOWER, SUBSTRING and the lengths already run once an entry and
 give their rows the same codes (D363, D1126). LIKE_REGEX and
-TRANSLATE_REGEX read each row's string through its code and searched
-it again for every row that read it (D1188).
-
-Over a vector of codes they now run once of each entry a row reads
-(`functions/regex/entries.rs`).
+TRANSLATE_REGEX over a vector of codes run once of each entry a row
+reads (`functions/regex/entries.rs`), not once a row through its code
+(D1188).
 
 - One pass over the codes marks the entries a row that is not null
   reads. TRANSLATE_REGEX translates each marked entry once, in the
@@ -24680,30 +24678,28 @@ Over a vector of codes they now run once of each entry a row reads
 - A row is given a null if it is null, or if its entry was given one,
   as where the start position is not of the string [§6.33 GR9b ii].
 - A dictionary of more entries than the vector has rows is run a row
-  at a time, as before, since marking its entries would cost more than
-  the rows. A vector of texts one after another, and a call whose other
-  operands are not all constants, are run as before too.
+  at a time, since marking its entries would cost more than the rows. A
+  vector of texts one after another, and a call whose other operands
+  are not all constants, are run a row at a time too.
 
-Which error a statement raises when several of its rows would raise
-one is that of the entry met first, where it was that of the row met
-first. The standard orders neither.
+Which error a statement raises when several of its rows would raise one
+is that of the entry met first, not of the row met first. The standard
+orders neither.
 
 #### D1292. What a searcher keeps is left with its expression for the next searcher
 
 A call over a vector of texts makes one searcher for the vector (D1188),
 which keeps the expression's automaton, what its last window of
-searches found and its scratch from one text to the next. The next
-vector's searcher began with none of it. It built the automaton's
-states again from the texts it read, and asked the automaton first for
-a window of searches before it learned again what the last searcher
-knew, that most of the column's texts match. A column is some tens of
-thousands of vectors.
-
-A searcher of text after text now leaves what it kept with its
-expression as it is dropped (`searcher::Leavings`), and
-`Regex::searcher` takes up what one left before it makes anything anew.
-The automaton's states and the window's verdict so last as long as the
-expression does, the statement's plan.
+searches found and its scratch from one text to the next. A searcher of
+text after text leaves what it kept with its expression as it is
+dropped (`searcher::Leavings`), and `Regex::searcher` takes up what one
+left before it makes anything anew. The automaton's states and the
+window's verdict so last as long as the expression does, the statement's
+plan. A column is some tens of thousands of vectors. A searcher that
+began with nothing would build the automaton's states again from the
+texts it read, and ask the automaton first for a window of searches
+before it learned again what the last searcher knew, as that most of
+the column's texts match.
 
 - A searcher takes one `Left` out and puts one back, so the expression
   holds no more of them than the searchers that were at work on it at
@@ -24713,54 +24709,58 @@ expression does, the statement's plan.
 - Two searchers at work at once hold states of their own, and the lock
   is taken to take one up and to leave one, never during a search.
 - An automaton that outgrew its states is left as none, so the
-  expression's next searchers ask none, where each vector's searcher
-  grew one to the bound before it gave up.
+  expression's next searchers ask none and do not each grow one to the
+  bound before giving up.
 - A search of one text alone (`Regex::once`) takes up nothing and
   leaves nothing, as it makes no automaton.
 - A copy of an expression starts with nothing left.
 
-What a search finds is unchanged, as an automaton's states are of its
-program alone and the scratch is cleared by each search.
+What a search finds does not depend on what was left, as an
+automaton's states are of its program alone and the scratch is cleared
+by each search.
 
 #### D1293. A column store's scan does not judge a comparison that the bounds of every part of a run prove
 
 A chunk of a frozen group is written with the least and the greatest of
 its values and the count of its nulls, and with the same of each part of
-1,024 of its rows (`engine/columns/group/zones.rs`). A scan read them one
-way only. A part whose bounds a told conjunct cannot match is passed
-over (`columns/scan.rs`). A part it may match was decoded and judged a
-row at a time (D360), also where the bounds say it matches every row.
+1,024 of its rows (`engine/columns/group/zones.rs`). A part whose bounds
+a told conjunct cannot match is passed over (`columns/scan.rs`). A part
+whose bounds prove the conjunct of every row is not judged a row at a
+time either.
 
-That case is common. A hash join tells its probing side's scan the
-least and the greatest of its built keys (D369), and where the built
-rows span the table's keys nearly every part lies inside that range. A
-profile showed the two bounds of such a range judged of every row of the
-probing table in most joins of the reference queries, by runs of a
-column kept as runs, and it was the largest single cost of a semi join
-over that table. A range of a column a table is written in the order of,
-a day of a log, holds every part between its two ends.
+That case is common. A hash join tells its probing side's scan the least
+and the greatest of its built keys (D369), and where the built rows span
+the table's keys nearly every part lies inside that range. Judged of
+every row, the two bounds of such a range would be the largest single
+cost of a semi join over a large table whose key is kept as runs. A
+range of a column a table is written in the order of, as a day of a
+log, holds every part between its two ends.
 
-So a run now asks its parts first (`columns/judged/proved.rs`). Of a
+So a run asks its parts first (`columns/judged/proved.rs`). Of a
 comparison of a column with a constant, the run is proved if every part
 it lies in holds no null and has bounds that satisfy the comparison at
-the end that decides it. `>=` is decided by the least value and `>` by
-the least being above the constant. `<=` and `<` are decided by the
-greatest in the same way. `=` needs both ends equal to the constant, and
-`<>` needs the constant below the least or above the greatest. A
-comparison proved keeps every row, so the scan does not decode its
+the end that decides it.
+
+- `>=` is decided by the least value, and `>` by the least being above
+  the constant.
+- `<=` and `<` are decided by the greatest in the same way.
+- `=` needs both ends equal to the constant.
+- `<>` needs the constant below the least or above the greatest.
+
+A comparison proved keeps every row, so the scan does not decode its
 column to judge it and tests no row. A null proves nothing, as no
-comparison is true of one [X3.135-1986 §5.11 GR2]. A run must lie
-wholly in chunks whose parts prove it, so a header that lacks a chunk
-proves nothing of the rows it held. The bound of a sort's first rows is
-proved as the comparison it is at that moment (D1241).
+comparison is true of one [X3.135-1986 §5.11 GR2]. A run must lie wholly
+in chunks whose parts prove it, so a header that lacks a chunk proves
+nothing of the rows it held. The bound of a sort's first rows is proved
+as the comparison it is at that moment (D1241).
 
 The bounds are those of every row frozen in a part. A run gives those
 rows or fewer. A row changed or deleted since the freeze has an entry in
-the tree, its frozen row is left out of the run, and what the tree holds
+the tree. Its frozen row is left out of the run, and what the tree holds
 of it is given apart and judged by the filter alone
 (`rows/frozen/batches.rs`). So the bounds cover every row a run gives,
-whatever was written since, and no row is given that the scan would
-have left out. The filter judges every row given as before (D15).
+whatever was written since, and no row is given that the scan would have
+left out. The filter judges every row given (D15).
 
 Only columns of exact numbers and of datetimes of no time zone are
 proved so. Their bounds are their values whole, and a bound compares
@@ -24774,74 +24774,69 @@ The tests ask each comparison at the bound its parts reach and one unit
 past it, a part with a null, runs that are not whole parts and that
 cross chunks, and a header with a chunk missing
 (`judged/proved/tests.rs`). An integration test changes, deletes and
-adds rows in parts whose stored bounds prove a comparison and compares
+adds rows in parts whose stored bounds prove a comparison, and compares
 every answer with the row store's (`test/integration/proved_bounds.rs`).
 
 #### D1294. A column store's scan asks a hash join's runtime filter's keys of each run before it decodes the other columns, while they keep few of its rows
 
 A hash join tells the scan of its other operand the range of its built
 keys, and judges its Bloom filter, key set or bitmap in a step over the
-batches the scan gives (D369, D389, D600). The scan decoded every column
-the pipeline reads of every row in the range before that step ran. A
-semi join of the orders of one quarter with the lines of every order
-showed the cost. The lines' scan decoded two dates of every row for a
-filter over the scan, the filter judged every row, and only then did
-the join's keys leave a few of them. The key's column is kept as runs
-there, several rows a key, and each key was hashed and looked up a row
-at a time.
+batches the scan gives (D369, D389, D600). A filter of an exact key also
+tells the scan its keys (`Conjunct::Among`, `storage::Members`). These
+are its bitmap, its key set, or, of whole numbers, its Bloom filter's
+words with the seed of the hashes the join made. Told only the range,
+the scan would decode every column the pipeline reads of every row in
+the range before that step ran, and a filter over the scan would judge
+every row, before the join's keys left a few of them.
 
-A filter of an exact key now tells the scan its keys too
-(`Conjunct::Among`, `storage::Members`): its bitmap, its key set, or, of
-whole numbers, its Bloom filter's words with the seed of the hashes the
-join made. A column store's scan asks them of the key's column
-(`columns/judged/among.rs`), after its comparisons and before a LIKE,
-once a run of equal keys where the column is kept as runs (D1084) and of
-each row otherwise. The rows kept then go the way of any conjunct the
-scan judges (D360, D366). A run of which fewer than one row in eight is
-kept is decoded at those rows alone, so the filter over the scan and
-the join see those rows and no others of it. A run of more is given
-whole.
+A column store's scan asks the keys of the key's column
+(`columns/judged/among.rs`), after its comparisons and before a LIKE. It
+asks once a run of equal keys where the column is kept as runs (D1084),
+and of each row otherwise. The rows kept then go the way of any
+conjunct the scan judges (D360, D366). A run of which fewer than one row
+in eight is kept is decoded at those rows alone, so the filter over the
+scan and the join see those rows and no others of it. A run of more is
+given whole.
 
 A row the scan leaves out is one no built row matches, which the join
-drops. A bitmap and a key set are exact. A Bloom filter also keeps a
-few rows no built key equals, and that is harmless only because the
-rows are judged again. So the join's filter step and its probe stay
-exactly where they were and judge every row the scan gives, and the
-rows a statement gives, and the rows every operator above the join
-counts, are unchanged. Only the rows a scan and the operators between
-it and the join count in an analyzed plan fall. An integer the keys
-cannot be asked of is kept: one of another scale than the built keys',
-and under a Bloom filter one of 2^51 or more in magnitude, whose hash
-the join made another way. A null is left out, as the keys are told
-only of a key no null matches. Keys are told of a column of exact
-numbers alone.
+drops. A bitmap and a key set are exact. A Bloom filter also keeps a few
+rows no built key equals, and that is harmless only because the rows are
+judged again. So the join's filter step and its probe judge every row
+the scan gives. The rows a statement gives, and the rows every operator
+above the join counts, do not depend on the scan's asking. Only the rows
+a scan and the operators between it and the join count in an analyzed
+plan fall.
+
+Some rows are kept unasked. An integer the keys cannot be asked of is
+kept, which is one of another scale than the built keys', or under a
+Bloom filter one of 2^51 or more in magnitude, whose hash the join made
+another way. A null is left out, as the keys are told only of a key no
+null matches. Keys are told of a column of exact numbers alone.
 
 Asking costs a hash and a read of the filter a run or a row, and gains
 nothing where the run is given whole. So the keys count the rows the
 scan asked them of in its first 16 runs, the count a filter's own stop
-uses (D369), and after those the scan asks them only while they kept
-fewer than one row in eight of them, the share a run is given whole at
+uses (D369). After those the scan asks them only while they kept fewer
+than one row in eight of them, the share a run is given whole at
 (D360). No constant is new. The counts are shared by the threads of a
 statement and written only through those first runs.
 
-D389 said a morsel's scan judges no Bloom filter, as judging one cost
-more than the probes it spared. That was measured when a morsel's
-batches were decoded whole whatever the filter kept, so a scan that
-asked the filter saved the probe alone and paid a hash for it, and
-every thread wrote the filter's counts for every batch. Both reasons
-are gone. A scan now decodes the other columns at the rows kept, and
-the counts are written through the first runs only. D389's paragraph is
-rewritten to say so.
+A morsel's scan asks a Bloom filter too, though D389 judges none in a
+morsel's own step. The cost D389 weighs was of a scan that decoded a
+morsel's batches whole whatever the filter kept, saving the probe alone
+for a hash, with every thread writing the filter's counts for every
+batch. A scan decodes the other columns at the rows kept, and the counts
+are written through the first runs only.
 
-The tests ask each form of keys what it holds, compare the keys told
-with what the filter itself keeps of the same rows, ask a scan's runs
-of a group, by rows and by runs, and show a scan that stops asking keys
-that keep one row in eight (`storage/condition/members/tests.rs`,
-`exec/table/runtime.rs`, `columns/judged/among/tests.rs`). An
-integration test counts the rows a scan gives under a join and a semi
-join of few keys, with the filters off and on, and compares every
-answer with the row store's and with the filters off
-(`test/integration/scan_keys.rs`).
+The tests ask each form of keys what it holds, and compare the keys
+told with what the filter itself keeps of the same rows. They ask a
+scan's runs of a group, by rows and by runs, and show a scan that stops
+asking keys that keep one row in eight
+(`storage/condition/members/tests.rs`, `exec/table/runtime.rs`,
+`columns/judged/among/tests.rs`). An integration test counts the rows a
+scan gives under a join and a semi join of few keys, with the filters
+off and on. It compares every answer with the row store's and with the
+filters off (`test/integration/scan_keys.rs`).
 
 #### D1295. An IN list of exact constants is judged of integers by its units folded to their scale once, found by a bit or by halving
 
