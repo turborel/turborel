@@ -1283,7 +1283,7 @@ types](#data-types).
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| LOCALTIME, LOCALTIMESTAMP | §6.43 SR2, SR3, GR1 to GR3 | CAST(CURRENT_TIME(p) AS TIME(p) WITHOUT TIME ZONE) and CAST(CURRENT_TIMESTAMP(p) AS TIMESTAMP(p) WITHOUT TIME ZONE), so of the statement's one instant, their fields in the session's displacement. Of an omitted precision 0 and 6 [§6.1 SR38]; a precision past 6 is SQLCODE -900. |
+| LOCALTIME, LOCALTIMESTAMP | §6.43 SR2, SR3, GR1 to GR3 | CAST(CURRENT_TIME(p) AS TIME(p) WITHOUT TIME ZONE) and CAST(CURRENT_TIMESTAMP(p) AS TIMESTAMP(p) WITHOUT TIME ZONE), so of the statement's one instant, their fields in the session's displacement. An omitted precision is 0 and 6 [§6.1 SR38]. A precision past 6 is SQLCODE -900. |
 | WITHOUT TIME ZONE | §6.1 SR39 | Written after TIME or TIMESTAMP in a data type, as its default is. WITHOUT is a word there alone. |
 | Defaults | §11.5 SR4d, GR2c | A column's default of either is taken as the statement that takes it runs, shown in COLUMNS.COLUMN_DEFAULT with its precision. |
 | The names | §5.2 | SQL-92 does not reserve them, so each is the function standing alone or before its precision, a column's name qualified or delimited (RULES.md D330). |
@@ -1296,15 +1296,15 @@ functions), of §6.31.
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| ABS | §6.31 SR11, GR8 | Of a number, of its declared type; null of null. −N is always of the type, so 22003 is never raised (RULES.md D333). |
-| MOD | §6.31 SR12, GR9 | Of exact numbers of scale 0, of the divisor's type, or DECFLOAT(34) if either is DECFLOAT (IV140), else SQLCODE -103. The remainder of the dividend's sign, found exactly. A divisor of 0 is SQLSTATE 22012; a null operand gives null first (RULES.md D332). |
+| ABS | §6.31 SR11, GR8 | Of a number, of its declared type, and null of null. −N is always of the type, so 22003 is never raised (RULES.md D333). |
+| MOD | §6.31 SR12, GR9 | Of exact numbers of scale 0, of the divisor's type, or DECFLOAT(34) if either is DECFLOAT (IV140), else SQLCODE -103. The remainder of the dividend's sign, found exactly. A divisor of 0 is SQLSTATE 22012, but a null operand gives null first (RULES.md D332). |
 | SIN, COS, TAN, SINH, COSH, TANH, ASIN, ACOS, ATAN | §6.31 SR13, GR10 | Of a number in radians, DOUBLE PRECISION (IV144), or DECFLOAT(34) of a DECFLOAT (IV143). ASIN and ACOS of a value outside −1 to 1 are 22003, as is a result past the range (RULES.md D331). |
 | LOG, LOG10 | §6.31 SR14, SR15, GR11 | LOG(base, argument), and LOG10(x) as LOG(10, x). DOUBLE PRECISION (IV142), or DECFLOAT(34) if either is DECFLOAT (IV141). An argument of 0 or below, or a base of 0 or below or of 1, is 22003. |
 | The names | §5.2 | ABS, MOD and the others, which SQL-92 does not reserve, are the functions only before "(", so a column may still be named one. |
 
 ### Enhanced numeric functions
 
-Feature T621 (Enhanced numeric functions): the numeric value functions
+Feature T621 (Enhanced numeric functions) is the numeric value functions
 LN, EXP, POWER, SQRT, FLOOR and CEIL or CEILING of ISO/IEC 9075-2:2023
 §6.31, and the set functions STDDEV_POP, STDDEV_SAMP, VAR_POP, VAR_SAMP
 and the binary set functions of §10.9.
@@ -1312,12 +1312,12 @@ and the binary set functions of §10.9.
 | Feature | Rules | What turborel does |
 |---|---|---|
 | LN, EXP | §6.31 SR16, SR17, GR12, GR13 | Of a number, DOUBLE PRECISION, or DECFLOAT(34) of a DECFLOAT. LN of 0 or below is SQLSTATE 2201E. EXP past the range of the result is 22003. Null of a null. |
-| POWER, SQRT | §6.31 SR18, SR19, GR14 | DOUBLE PRECISION, or DECFLOAT(34) if either operand is DECFLOAT. 0 to a negative power, and a negative base to a power not a whole number, are 2201F; 0 to the power 0 is 1, to a positive power 0; a negative base to a whole power is signed as the power is odd or even. SQRT(x) is POWER(x, 0.5), so SQRT of a negative number is 2201F. Past the range, 22003. |
-| FLOOR, CEIL, CEILING | §6.31 SR20, GR15, GR16 | Of an exact number, exact of scale 0, found exactly, of precision enough for its whole part and one digit more (IV151); of an approximate number or a DECFLOAT, of its type. |
+| POWER, SQRT | §6.31 SR18, SR19, GR14 | DOUBLE PRECISION, or DECFLOAT(34) if either operand is DECFLOAT. 0 to a negative power, and a negative base to a power not a whole number, are 2201F. 0 to the power 0 is 1, and to a positive power 0. A negative base to a whole power is signed as the power is odd or even. SQRT(x) is POWER(x, 0.5), so SQRT of a negative number is 2201F. Past the range, 22003. |
+| FLOOR, CEIL, CEILING | §6.31 SR20, GR15, GR16 | Of an exact number, exact of scale 0, found exactly, of precision enough for its whole part and one digit more (IV151). Of an approximate number or a DECFLOAT, it is of its type. |
 | The names | §6.31, §10.9 | LN, EXP, POWER, SQRT, FLOOR, CEIL, CEILING, STDDEV_POP, STDDEV_SAMP, VAR_POP, VAR_SAMP, COVAR_POP, COVAR_SAMP, CORR and the REGR_ names, which SQL-92 does not reserve, are the functions only before "(", so a column may still be named one. |
-| VAR_POP, VAR_SAMP, STDDEV_POP, STDDEV_SAMP | §10.9 SR2, SR7h, SR7i, SR7j, GR7d ix | Of a number; DISTINCT or ALL written is SQLCODE -103 [SR2]. DOUBLE PRECISION, or DECFLOAT(34) of a DECFLOAT. VAR_POP is (SXS − SX²/N)/N; VAR_SAMP divides by N − 1 and is null of one value; STDDEV_ is the square root. Null of no values. |
-| The binary set functions | §10.9 SR9, GR8 | COVAR_POP, COVAR_SAMP, CORR, REGR_SLOPE, REGR_INTERCEPT, REGR_COUNT, REGR_R2, REGR_AVGX, REGR_AVGY, REGR_SXX, REGR_SYY and REGR_SXY of Y and X, each a number, else -103. A pair with a null Y or X is left out, with SQLSTATE 01003. REGR_COUNT is NUMERIC(18), 0 of no pairs; the others are DOUBLE PRECISION, or DECFLOAT(34) if Y or X is, and null of no pairs. COVAR_SAMP is null of one pair. |
-| CORR, REGR_R2, REGR_SLOPE, REGR_INTERCEPT | §10.9 GR8c x to xiii | Null where X is all alike. CORR is null where Y is all alike, REGR_R2 1. CORR is SQRT(POWER(N·SXY − SX·SY, 2) / ...), as GR8c x 3 writes it, so it is never below 0: of Y falling as X rises it is 1. A result past the range is null. |
+| VAR_POP, VAR_SAMP, STDDEV_POP, STDDEV_SAMP | §10.9 SR2, SR7h, SR7i, SR7j, GR7d ix | Of a number. DISTINCT or ALL written is SQLCODE -103 [SR2]. DOUBLE PRECISION, or DECFLOAT(34) of a DECFLOAT. VAR_POP is (SXS − SX²/N)/N. VAR_SAMP divides by N − 1 and is null of one value. STDDEV_POP and STDDEV_SAMP are their square roots. Null of no values. |
+| The binary set functions | §10.9 SR9, GR8 | COVAR_POP, COVAR_SAMP, CORR, REGR_SLOPE, REGR_INTERCEPT, REGR_COUNT, REGR_R2, REGR_AVGX, REGR_AVGY, REGR_SXX, REGR_SYY and REGR_SXY of Y and X, each a number, else -103. A pair with a null Y or X is left out, with SQLSTATE 01003. REGR_COUNT is NUMERIC(18), 0 of no pairs. The others are DOUBLE PRECISION, or DECFLOAT(34) if Y or X is, and null of no pairs. COVAR_SAMP is null of one pair. |
+| CORR, REGR_R2, REGR_SLOPE, REGR_INTERCEPT | §10.9 GR8c x to xiii | Null where X is all alike. CORR is null where Y is all alike, REGR_R2 1. CORR is SQRT(POWER(N·SXY − SX·SY, 2) / ...), as GR8c x 3 writes it, so it is never below 0. Of Y falling as X rises it is 1. A result past the range is null. |
 | Their uses | §10.9 GR4, §6.10, §7.9 | Each takes FILTER, is computed for each group of GROUP BY, ROLLUP, CUBE and GROUPING SETS, and is a window function with OVER. |
 | Out of range | §10.9 GR3e | A sum on the way past the range of the result's type is 22003, judged once the sum is finished. |
 
@@ -1340,7 +1340,7 @@ below.
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| Its syntax | §10.10 | NULLS FIRST or NULLS LAST after a key's direction, in a cursor's ORDER BY, ARRAY(query ORDER BY ...), ARRAY_AGG's ORDER BY and LISTAGG's WITHIN GROUP. NULLS followed by neither is SQLCODE -104. |
+| Its syntax | §10.10 | NULLS FIRST or NULLS LAST after a key's direction, in a cursor's ORDER BY, ARRAY(query ORDER BY ...), ARRAY_AGG's ORDER BY and LISTAGG's WITHIN GROUP. NULLS followed by neither is SQLCODE -102. |
 | Where nulls go | GR1e ii | Under NULLS FIRST a null is before every value, under NULLS LAST after, ascending and descending alike. Two nulls are peers. Without one, nulls are last ascending and first descending (ID133). |
 | Its plans | | A sort places nulls so in memory, spilled and by batches, a null's sort prefix the least or the greatest as its key places it. A column store kept in order of a column is read in that order only for the null ordering implied. An index read in key order gives no null, so it serves either. EXPLAIN shows a key's null ordering where it is not the one implied. |
 
@@ -1360,7 +1360,7 @@ candidate key as KEY_TYPE and KEY_MEMBER [§4.27, §20.10 GR6d, GR7c].
 | Feature | Rules | What turborel does |
 |---|---|---|
 | Base tables | §4.26.3 | A non-deferrable PRIMARY KEY, or a non-deferrable UNIQUE of columns known not null, determines every column. A column is known not null of a non-deferrable NOT NULL or PRIMARY KEY. A generated column is determined by its parametric columns. A non-deferrable UNIQUE NULLS NOT DISTINCT determines every column too (IE015). |
-| Equalities | §4.26.2, §4.26.12 | Of WHERE, each equality AND-component, of rows field by field: of two columns each determines the other, and of a column and a literal none determines it. A column compared with another deterministic expression of no column has one value too, and one compared with a deterministic expression of columns is determined by them (IE015, notes 68 and 69). A column compared by a collation not its own determines nothing. |
+| Equalities | §4.26.2, §4.26.12 | Of WHERE, each equality AND-component, of rows field by field. Of two columns each determines the other, and of a column and a literal none determines it. A column compared with another deterministic expression of no column has one value too, and one compared with a deterministic expression of columns is determined by them (IE015, notes 68 and 69). A column compared by a collation not its own determines nothing. |
 | Joins | §4.26.7 | An inner join keeps both operands' dependencies and adds its condition's equalities. Of the operand an outer join extends with nulls, a dependency holds only if a column of its determinant is known not null. A LEFT join on a deterministic condition adds that its condition's columns of the preserved operand determine each column of the other its equalities compare with a constant or a preserved column, and RIGHT the mirror. A NATURAL or USING join's common column is alike the column it is the value of, where that is known not null or null with the other. |
 | Groups | §4.26.13 | The grouping columns determine the columns of the set functions. A grouping column written with COLLATE determines nothing. Of grouping sets, a column is dependent on each set's columns, else SQLCODE -103. |
 | Queries | §4.26.4, §4.26.8, §4.26.15, §4.26.16 | A view, a derived table and a WITH query that is not recursive keep their query's dependencies, and a column of a select list is determined by the columns of its expression if it is deterministic. EXCEPT keeps its first operand's, INTERSECT both's. A collection derived table WITH ORDINALITY's ordinality column with its input's columns determines its elements, if its collections are deterministic. |
@@ -1378,14 +1378,14 @@ select list, HAVING, a sort or a window, is taken as grouped, its
 grouping columns of the result a strong candidate key.
 
 A table constraint a grouped query needs to know a column dependent is
-one the query depends on [§11.26 SR4]. So do a view, a CHECK, a domain
-constraint, an assertion and a trigger that contain the query [SR5, SR7,
-SR8]. DROP CONSTRAINT finds them by binding each that reads the table
-again without the constraint. One that bound with it and binds no more
-depends on it. With RESTRICT such a one refuses the drop, SQLCODE -103 citing SR13a, SR13c, SR13e or SR13f. With
-CASCADE each is dropped as GR1 and GR3 to GR5 say, a domain constraint
-from its domain as NOTE 568 says. A routine depends on none, since there
-are no SQL routines [SR6, SR13b, SR13d].
+one the query depends on [§11.26 SR4]. So do a view, an SQL routine, a
+CHECK, a domain constraint, an assertion and a trigger that contain the
+query [SR5 to SR8]. DROP CONSTRAINT finds them by binding each that reads
+the table again without the constraint. One that bound with it and binds
+no more depends on it. With RESTRICT such a one refuses the drop,
+SQLCODE -103 citing SR13a, SR13c, SR13d, SR13e or SR13f. With CASCADE
+each is dropped as GR1 to GR5 say, a domain constraint from its domain
+as NOTE 568 says.
 
 A refused column is SQLCODE -103 citing §6.7 SR8. A partitioned join's
 plan is read as the nodes it is made of, so its join partitioning
@@ -1429,15 +1429,15 @@ WITH TIES option), the `<order by clause>`, `<result offset clause>` and
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| Where the clauses are | §7.17 | After the body of any query expression: at the top of a cursor or a direct query, of a subquery, correlated too, a derived table, a view's query, a WITH element's query and its body, an INSERT's query, ARRAY's query [§6.49 NOTE 207] and a query in parentheses, an operand of a set operation among them. OFFSET, which SQL-92 does not reserve, is the clause only where a count and ROW or ROWS follow it, else an identifier. |
-| Counts | SR27, SR28, §6.4 | A count is a `<simple value specification>`: a literal, signed too, a parameter or an embedded variable, of a type exact numeric of scale 0, else SQLCODE -103. \[EXTENSION\] A `?` of a prepared statement is a count too, typed INTEGER, as NTILE's count is [§20.7 GR5a xxxii], since §20.7 gives a row count no type. A count is evaluated once, as the rows are first asked for. |
+| Where the clauses are | §7.17 | After the body of any query expression. That is at the top of a cursor or a direct query, of a subquery, correlated too, a derived table, a view's query, a WITH element's query and its body, an INSERT's query, ARRAY's query [§6.49 NOTE 207] and a query in parentheses, an operand of a set operation among them. OFFSET, which SQL-92 does not reserve, is the clause only where a count and ROW or ROWS follow it, else an identifier. |
+| Counts | SR27, SR28, §6.4 | A count is a `<simple value specification>`, which is a literal, signed too, a parameter or an embedded variable, of a type exact numeric of scale 0, else SQLCODE -103. \[EXTENSION\] A `?` of a prepared statement is a count too, typed INTEGER, as NTILE's count is [§20.7 GR5a xxxii], since §20.7 gives a row count no type. A count is evaluated once, as the rows are first asked for. |
 | Their rows | GR5, GR6, GR7 | The body's rows sorted by ORDER BY, then OFFSET's count of them passed over, all past the last, then at most FETCH FIRST's count kept, one if it has none [GR7b iii]. No row past those kept is read, unless reading the body's rows can raise an exception, as a division can. Then every row is read, so one past those kept raises it as reading them all would [SQL-92 §3.3.4.4]. |
 | Counts out of range | GR6b, GR7c | An offset below 0 is SQLSTATE 2201X, a count of FETCH FIRST below 1 2201W. A null count raises the same, since it is no number of rows. |
 | Updatability | SR7, SR8, SR11 | A query expression of OFFSET or FETCH FIRST is neither updatable nor insertable-into, so a view of one is read-only and a cursor of one FOR UPDATE SQLCODE -103. One of ORDER BY alone is as its body is. |
 | Recursive queries | SR3j ix 3, ix 4, GR2c ii | A recursive query has no FETCH FIRST, nor does a query primary in it that references its stratum, each SQLCODE -103. ORDER BY and OFFSET of a recursive query, or OFFSET of a query over its work table, are found as the General Rules find its fixpoint, of all its rows each time. |
 | Functional dependencies | §4.26, NOTE 71 | A query of OFFSET or FETCH FIRST keeps the dependencies and candidate keys of its body, as its rows are some of the body's. |
-| PERCENT | SR29, GR7b ii, NOTE 328, Feature F866 | A percentage is a `<simple value specification>` of a numeric type, else SQLCODE -103, or \[EXTENSION\] a `?` typed DOUBLE PRECISION. Its count is CEILING ( FFP * LOCT / 100.0E0 ), LOCT the rows before OFFSET, in SQL's arithmetic: approximate, or DECFLOAT of a DECFLOAT percentage, whose ceiling is exact. The rows are held to be counted, spilling past MEMORY.WORK_BYTES. A count below 1, of a percentage of 0 or below or of a table of no rows, is SQLSTATE 2201W, as GR7c says. |
-| WITH TIES | SR30, GR7d i, Feature F867 | Of a query expression with an ORDER BY, else SQLCODE -103. After the last row its count keeps, the rows after it that are its peers by every sort key are kept [§10.10], compared as the sort compares them, by each key's collation, nulls peers of each other; no row past them is read, unless a row can raise an exception, as for ONLY. The peers OFFSET passed over stay passed over. |
+| PERCENT | SR29, GR7b ii, NOTE 328, Feature F866 | A percentage is a `<simple value specification>` of a numeric type, else SQLCODE -103, or \[EXTENSION\] a `?` typed DOUBLE PRECISION. Its count is CEILING ( FFP * LOCT / 100.0E0 ), LOCT the rows before OFFSET, in SQL's arithmetic. That is approximate, or DECFLOAT of a DECFLOAT percentage, whose ceiling is exact. The rows are held to be counted, spilling past MEMORY.WORK_BYTES. A count below 1, of a percentage of 0 or below or of a table of no rows, is SQLSTATE 2201W, as GR7c says. |
+| WITH TIES | SR30, GR7d i, Feature F867 | Of a query expression with an ORDER BY, else SQLCODE -103. After the last row its count keeps, the rows after it that are its peers by every sort key are kept [§10.10], compared as the sort compares them, by each key's collation, nulls peers of each other. No row past them is read, unless a row can raise an exception, as for ONLY. The peers OFFSET passed over stay passed over. |
 | Its plans | GR5, GR7 | A Limit node over the sort, the sort spilling past MEMORY.WORK_BYTES, by batches or row by row. \[DESIGN\] As it runs, the sort is told how many of its first rows are asked for, OFFSET's and FETCH FIRST's counts together, and holds only those as it reads, with the peers of the last of WITH TIES, so it holds about that many rows however many it reads. Equal rows keep the order the whole sort gives them. Once those held outgrow MEMORY.WORK_BYTES, they and the rest are sorted whole, spilling. A scan already in the order ORDER BY asks for is limited without a sort. The planner prices a path in that order, an index's or a table's kept in it, by the rows it reads, those of OFFSET's and FETCH FIRST's constant counts of ONLY, so a few rows are read of an index in order and not sorted of the whole table. Through a filter, a join or a grouping, and of WITH TIES or PERCENT, it is priced by all its rows. A scan of the column store in COLUMNSTORE.ORDER's order is told the same of ONLY, and sorts no more than those first rows of the rows not yet frozen and of each group sorted otherwise. Neither is told through a filter, a percentage or a projection that can raise an exception. |
 
 ### Window functions
@@ -1447,8 +1447,7 @@ operations), T614 (NTILE function), T615 (LEAD and LAG functions), T616
 (Null treatment option for LEAD and LAG functions), T617 (FIRST_VALUE and
 LAST_VALUE functions), T618 (NTH_VALUE function), T619 (Nested window
 functions), T620 (WINDOW clause: GROUPS option) and T627 (Window framed
-COUNT DISTINCT), of ISO/IEC
-9075-2:2023 §6.10, §6.11, §6.31, §7.15, §9.20, §9.23 and §10.9. T612 is
+COUNT DISTINCT), of ISO/IEC 9075-2:2023 §6.10, §6.11, §6.31, §7.15, §9.20, §9.23 and §10.9. T612 is
 the window name, the WINDOW clause, an existing window name, frame
 exclusion, PERCENT_RANK, CUME_DIST, ROW_NUMBER of no ordering,
 WIDTH_BUCKET, the FILTER clause, and the hypothetical set and inverse
@@ -1524,8 +1523,8 @@ and SQL-92 does not, are key words only where they are read. So are
 PRECEDING, FOLLOWING, UNBOUNDED, EXCLUDE, TIES, OTHERS, RESPECT and
 IGNORE, which neither reserves. A function registered as RANK stays
 callable, RANK read as the window function only where `() OVER` follows,
-and one registered as LAG where OVER does not follow its arguments. VALUE_OF
-and the six row markers, which SQL:2023 reserves and SQL-92 does not,
+and one registered as LAG where OVER does not follow its arguments.
+VALUE_OF and the six row markers, which SQL:2023 reserves and SQL-92 does not,
 are read only in a nested window function, ROW_NUMBER so only of one
 marker alone in its parentheses, and VALUE_OF only where AT and a marker
 are among its arguments, so a function registered as VALUE_OF stays
@@ -1544,7 +1543,7 @@ to §7.9, §7.15 and §9.41.
 | In FROM | §7.6, §7.7 SR3, SR11 | `<table primary> MATCH_RECOGNIZE (...)` of a table, a view or a derived table, its correlation name optional. Its input's name is seen only in its PARTITION BY and ORDER BY [§7.6 SR8b i 5]. PARTITION BY names columns of the input of a type grouping takes, COLLATE only of a character string, and ORDER BY sort keys an ordering takes, else SQLCODE -103. A result of no columns is -103. |
 | Its output | §7.7 SR7 to SR10, GR5 | ONE ROW PER MATCH gives the partition columns and the measures, one row of each match. ALL ROWS PER MATCH gives the partition columns, the ordering columns, the measures and the rest of the input's columns, of each row of each match, SHOW EMPTY MATCHES the default. A match of no rows gives the row it was sought at, its measures of no rows, COUNT 0 and a navigation null. OMIT EMPTY MATCHES gives none of it, and WITH UNMATCHED ROWS gives each row no match covered, its measures null. Rows `{- -}` excludes give no row. |
 | Variables | §7.9 SR4, SR7 to SR15, SR18 | The primary row pattern variables are those PATTERN names. SUBSET names a union of them, not a primary one, each once. DEFINE names primary ones, each once, and one it leaves out is true of every row. The universal variable, of every row, is the one a bare column names. Else SQLCODE -103. |
-| The pattern | §7.9 SR19 to SR22, §9.41 | Concatenation, `|`, PERMUTE, `^`, `$`, `{- -}`, `()` and the quantifiers `*`, `+`, `?`, `{n}`, `{n,}`, `{,m}` and `{n,m}`, each reluctant with a `?` after it but `{n}`. A quantifier's m is at least its n and above 0, else -103. The match taken from a row is the first in §9.41's order of preference, the alternatives of `|` left to right, of PERMUTE in the lexicographic order of its permutations, a greedy quantifier the most iterations first and a reluctant one the fewest. An iteration of a quantifier that matches no rows ends it [§9.41 GR6b i]. WITH UNMATCHED ROWS with `{- -}` is -103 [SR22]. |
+| The pattern | §7.9 SR19 to SR22, §9.41 | Concatenation, `\|`, PERMUTE, `^`, `$`, `{- -}`, `()` and the quantifiers `*`, `+`, `?`, `{n}`, `{n,}`, `{,m}` and `{n,m}`, each reluctant with a `?` after it but `{n}`. A quantifier's m is at least its n and above 0, else -103. The match taken from a row is the first in §9.41's order of preference, the alternatives of `\|` left to right, of PERMUTE in the lexicographic order of its permutations, a greedy quantifier the most iterations first and a reluctant one the fewest. An iteration of a quantifier that matches no rows ends it [§9.41 GR6b i]. WITH UNMATCHED ROWS with `{- -}` is -103 [SR22]. |
 | Where the next match is sought | §7.9 SR23, GR2 | AFTER MATCH SKIP PAST LAST ROW, the default, TO NEXT ROW, TO FIRST v and TO LAST v, v a primary or union variable, and TO v as TO LAST v. Skipping to a variable that mapped no row is SQLSTATE 2202K, and to the match's first row 2202L. |
 | References | §4.23, §6.27 | `v.c` is the column c of the last row v mapped, as far as the current row, and a bare `c` the universal variable's. Of a row no variable mapped, null. |
 | Navigation | §6.27 SR1 to SR5, GR | PREV and NEXT move by a physical offset from a row, 1 by default, and FIRST and LAST by a logical offset among the rows a variable mapped, 0 by default. The two nest, a logical one within a physical one. The offset is a literal, its sign written against its number, or a parameter, exact of scale 0, a negative literal SQLCODE -103 and a negative or null parameter SQLSTATE 2202J. Its value expression names columns of one variable, and holds no navigation but that nesting, no set function and no query expression, else -103. A physical offset may pass the match within the partition. Past the partition, or a logical offset past the rows the variable mapped, null. |
@@ -1579,7 +1578,7 @@ Features S090 (Minimal array support), S099 (Array expressions), S301
 (Enhanced UNNEST), S403 (ARRAY_MAX_CARDINALITY), S404 (TRIM_ARRAY), T051
 (Row types) and T053 (Explicit aliases for all-fields reference). An
 array is an ordered collection of elements of one type, at most its
-maximum cardinality of them [§4.12.2]; a row is a sequence of fields, each
+maximum cardinality of them [§4.12.2]. A row is a sequence of fields, each
 of a name and a type [§4.10].
 
 | Feature | Rules | What turborel does |
