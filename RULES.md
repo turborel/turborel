@@ -27934,52 +27934,71 @@ lets a loop stand before a literal it does not stop at.
 ## 2. Project layout
 
 ```
-Cargo.toml              workspace and package; lint levels (D10)
-clippy.toml             lint thresholds
+Cargo.toml              workspace and package, lint levels (D10)
+clippy.toml             lint thresholds (D10)
 rustfmt.toml            formatting (D9)
 rust-toolchain.toml     pinned toolchain (D8)
 .cargo/config.toml      the `cargo xtask` alias
+.githooks/pre-commit    runs `cargo xtask verify` before each commit (D21)
+.gitattributes          text checked out with LF line ends everywhere
 Dockerfile              the server's image (D241)
 .dockerignore           what the image's build does not read
-README.md               what turborel is; how to build and test it
+README.md               what turborel is, and how to build and test it
 RULES.md                this file
 CONFORMANCE.md          what is implemented of the standards, and the
                         choices they leave to an implementation
 TODO.md                 open work
+VERSIONING.md           how releases are numbered (R-PROC-5)
 CONTRIBUTING.md         changes, commit messages, pull requests, issues
+CLA.md                  the contributor license agreement
+LICENSE                 the license, BSD-2-Clause Plus Patent
+TRADEMARK.md            the use of the name and the logos
 SECURITY.md             how to report a vulnerability
 AGENTS.md               the guide for coding agents
 CLAUDE.md               points Claude Code to AGENTS.md
-.github/                CI (workflows/), issue forms, pull request
-                        template
-src/                    the library (lib.rs); one concept per module
-protocol/src/           the native wire protocol: messages, codec (D42)
-client/src/             the client: a connection over the protocol (D42)
+artwork/                the logos
+.github/                CI (workflows/), issue forms, labels, the pull
+                        request template
+src/                    the library (lib.rs), one concept per module
+protocol/src/           the native wire protocol, its messages and
+                        codec (D42)
+client/src/             the client, a connection over the protocol (D42)
 server/src/             the server, as a library (D42)
 server/test/            the server's integration tests, with a client
-turboreld/src/          the server program: command line, signals (D42)
+server/examples/        benchmarks through the protocol, on the
+                        harness of bench/ (R-BENCH-1)
+turboreld/src/          the server program, its command line and
+                        signals (D42)
 turboreld/test/         the program's integration tests
 cli/src/                the command-line client `turborel` (D46)
 cli/test/               its integration tests
+plugin/src/             the SDK for external plug-ins (D167, D220)
+plugin/examples/        the example plug-in the extension tests start
 lz4/src/                LZ4 compression, an encoding plug-in (D48)
 aes/src/                encryption (AES-256-GCM, ChaCha20-Poly1305) and
                         cryptographic hash functions (D26, D48)
-support/src/            fixtures shared by the crates' tests (R-TEST-10)
+simd/src/               the kernels in vector instructions (D460)
+simd/examples/          benchmarks of the kernels
+jemalloc/               the server program's allocator, over the C
+                        source vendored in vendor/ (D765)
 replication/src/        the replication crate (D57)
+replication/test/       its integration tests
+support/src/            fixtures shared by the crates' tests
+                        (R-TEST-10), and the tools in bin/
 doc/                    the manual (R-DOC-8)
-test/integration/       the integration test binary: public API only
+test/integration/       the library's integration test binary, public
+                        API only (D5)
   main.rs               crate root and module list
   common.rs             shared fixtures and helpers
   <area>.rs             one module per area
 bench/                  benchmarks, run by `cargo xtask bench`
   harness.rs            the harness every benchmark uses
-xtask/                  project tools: verify, coverage, trace, bench,
-                        mutate
+xtask/                  project tools, run as `cargo xtask` (D7)
 ```
 
-`Cargo.toml` declares each test and benchmark target with its path, with
-discovery off, so the directories are `test/` and `bench/`. Every other file
-under a target's directory is a module of that target.
+Each `Cargo.toml` declares its test and benchmark targets by path, with
+discovery off, so the directories are `test/` and `bench/`. Every other
+file under a target's directory is a module of that target.
 
 ---
 
@@ -27990,20 +28009,20 @@ under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-STYLE-1 | Code **shall** be formatted by `rustfmt`. | `cargo fmt --check` |
-| R-STYLE-2 | Code **shall** pass clippy `pedantic` and restriction lints, `-D warnings`. | clippy |
-| R-STYLE-3 | Names **shall** follow Rust API Guidelines casing; code implementing a production is named after it: `QuerySpecification`, `query_specification`. | review |
-| R-STYLE-4 | Modules are `foo.rs`, submodules in `foo/`; no `mod.rs`. | `mod_module_files` |
-| R-STYLE-5 | No wildcard imports, except `use super::*` in unit tests. | `wildcard_imports` |
+| R-STYLE-2 | Code **shall** pass clippy's `pedantic` lints and the restriction lints `Cargo.toml` turns on, with `-D warnings`. | clippy |
+| R-STYLE-3 | Names **shall** follow the casing of the Rust API Guidelines. Code implementing a production is named after it, as `QuerySpecification` or `query_specification`. | review |
+| R-STYLE-4 | A module is `foo.rs`, and its submodules are in `foo/`. No file is a `mod.rs`. | `mod_module_files` |
+| R-STYLE-5 | No import is a wildcard, but `use super::*` in unit tests. | `wildcard_imports` |
 | R-STYLE-6 | A name **shall not** shadow an unrelated binding. | `shadow_unrelated` |
-| R-STYLE-7 | No `dbg!`; production code **shall not** print. | `dbg_macro`, `print_stdout`, `print_stderr` |
+| R-STYLE-7 | No code uses `dbg!`, and production code **shall not** print. | `dbg_macro`, `print_stdout`, `print_stderr` |
 
 ### R-SIZE: short functions and files
 
 | ID | Rule | Checked by |
 |---|---|---|
 | R-SIZE-1 | A function **shall** have at most 50 lines of code. | `too_many_lines` |
-| R-SIZE-2 | A source file **shall** have at most 600 lines; split by the standard's clauses or pipeline stages. | `cargo xtask file-length` |
-| R-SIZE-3 | A function **shall** take at most 5 parameters, at most 1 a `bool`; else use a struct, tuple or enum. | `too_many_arguments`, `fn_params_excessive_bools` |
+| R-SIZE-2 | A source file **shall** have at most 600 lines. A longer one is split by the standard's clauses or by the stages of a pipeline. | `cargo xtask file-length` |
+| R-SIZE-3 | A function **shall** take at most 5 parameters, and at most 1 of them a `bool`. More are passed as a struct, tuple or enum. | `too_many_arguments`, `fn_params_excessive_bools` |
 | R-SIZE-4 | A module **should** hold one concept, stated in its `//!` doc. | review |
 
 ### R-DOC: comments and documentation
@@ -28011,65 +28030,65 @@ under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-DOC-1 | Every public item **shall** have a doc comment, with `# Errors` if it returns `Result` and `# Panics` if it can panic. | `missing_docs`, `missing_errors_doc`, `missing_panics_doc` |
-| R-DOC-2 | Comments **shall** say *why*: the rule implemented, the choice made, the invariant relied on. | review |
+| R-DOC-2 | Comments **shall** say *why*. They name the rule implemented, the choice made or the invariant relied on. | review |
 | R-DOC-3 | Documentation **shall** build without warnings. | `cargo doc` with `-D warnings` |
-| R-DOC-4 | Behaviour the standard governs **shall** cite it as printed: `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]`, `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. Implementation-defined choices say so and state the choice. Beyond the standards: `[EXTENSION]`; ungoverned internals: `[DESIGN]`. BNF in doc comments goes in backticks. | review |
-| R-DOC-5 | No commented-out code, no `TODO` or `FIXME` comments: open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
-| R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and clauses implemented. | review |
+| R-DOC-4 | Behaviour the standard governs **shall** cite it as printed, as in `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]` or `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. An implementation-defined choice says so and states the choice. Behaviour beyond the standards is tagged `[EXTENSION]`, and internals no standard governs are tagged `[DESIGN]`. BNF in doc comments goes in backticks. | review |
+| R-DOC-5 | No code is commented out, and no comment says `TODO` or `FIXME`. Open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
+| R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and the clauses it implements. | review |
 | R-DOC-7 | Each implementation-defined choice **shall** be listed in CONFORMANCE.md with its implementing file. | review |
-| R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit: every page stating what changed, in its format (statement pages: NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD, SEE ALSO; chapters: sections). New statements, settings, program options and events get a page or entry. Claims are checked against the code; examples are run, with the changed output pasted. | review |
-| R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manuals, and CONFORMANCE.md lists every feature. | review |
+| R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. | review |
+| R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for, in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manual, and CONFORMANCE.md lists every feature. | review |
 
 ### R-CONST: no magic numbers or strings
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-CONST-1 | Production numeric literals other than `0` or `1` **shall** be named `const`s, documenting the value's source. | review; `default_numeric_fallback` |
-| R-CONST-2 | Strings matched or looked up (key words, plug-in names, settings, paths) **shall** be named `const`s, defined once. Messages for people are not, but cite their rule (R-ERR-2). | review |
+| R-CONST-1 | Numeric literals in production code other than `0` or `1` **shall** be named `const`s, each documenting the source of its value. | review; `default_numeric_fallback` |
+| R-CONST-2 | Strings that are matched or looked up, such as key words, plug-in names, settings and paths, **shall** be named `const`s, defined once. Messages for people are not, but they cite their rule (R-ERR-2). | review |
 | R-CONST-3 | Related constants **shall** live together in the concept's module, under a header naming their source. | review |
-| R-CONST-4 | Tests may use literal fixtures; expected values restating a constant **should** use it. | review |
+| R-CONST-4 | Tests may use literal fixtures. An expected value that restates a constant **should** use it. | review |
 
 ### R-ERR: errors, not panics
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-ERR-1 | Production code **shall not** panic: no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a plain-words message. In source, a message begins with the broken rule, `"[X3.135-1986 §8.3 SR6] ..."`, kept apart as the error's `rule`; or, if no standard governs, `[DESIGN]` or `[EXTENSION]`, which the error drops. Format errors name tokens instead (D24). | review; `error.rs` tests |
-| R-ERR-3 | No `Result` **shall** be silently discarded: `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
-| R-ERR-4 | A `RefCell` borrow or lock guard **shall** be scoped to the block needing it, never held across a plug-in call or any call that could take it again. A poisoned lock is reported (SQLCODE -910), never unwrapped. | review |
-| R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]; writes go through the transaction coordinator's undo. | tests |
+| R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
+| R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. | review |
+| R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |
 
 ### R-NUM: arithmetic and conversions
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-NUM-1 | Integer arithmetic **shall** be explicit about overflow: `checked_*`, `wrapping_*`, `saturating_*` or `overflowing_*`. | `arithmetic_side_effects` |
-| R-NUM-2 | `as` **shall not** be used on numbers; use `From`, `TryFrom` or a checked helper. | `as_conversions`, `cast_*` |
-| R-NUM-3 | A divisor **shall** be shown non-zero, and `MIN / -1` handled. | `integer_division`; review |
+| R-NUM-1 | Integer arithmetic **shall** be explicit about overflow, by `checked_*`, `wrapping_*`, `saturating_*` or `overflowing_*`. | `arithmetic_side_effects` |
+| R-NUM-2 | `as` **shall not** be used on numbers. Code uses `From`, `TryFrom` or a checked helper. | `as_conversions`, `cast_*` |
+| R-NUM-3 | A divisor **shall** be shown to be non-zero, and `MIN / -1` handled. | `integer_division`; review |
 | R-NUM-4 | Floats **shall not** be compared for equality except by the standard's comparison rules in `value.rs`. | `float_cmp`; review |
-| R-NUM-5 | A numeric literal whose type would default **shall** carry a suffix or typed binding. | `default_numeric_fallback` |
+| R-NUM-5 | A numeric literal whose type would default **shall** carry a suffix or a typed binding. | `default_numeric_fallback` |
 
 ### R-CF: control flow testable to MC/DC
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-CF-1 | A boolean decision **shall** have at most 4 conditions; else extract a named predicate. | review |
-| R-CF-2 | Cognitive complexity **shall** be at most 15, block nesting at most 5. | `cognitive_complexity`, `excessive_nesting` |
+| R-CF-1 | A boolean decision **shall** have at most 4 conditions. One with more is split by a named predicate. | review |
+| R-CF-2 | Cognitive complexity **shall** be at most 15, and block nesting at most 5. | `cognitive_complexity`, `excessive_nesting` |
 | R-CF-3 | A `match` on an enum **shall** list every variant, with no `_`. | `wildcard_enum_match_arm` |
 | R-CF-4 | Conditions **shall** have no side effects, except R-DEV-5's consuming idioms. | review |
-| R-CF-5 | Or-patterns **should** appear only at a pattern's root, and match guards **should** be avoided: both hide conditions from MC/DC test design. | review |
-| R-CF-6 | Recursion **shall** be bounded by a named depth constant, failing with a `SqlError` past it. | review; tests |
+| R-CF-5 | Or-patterns **should** appear only at a pattern's root, and match guards **should** be avoided. Both hide conditions from MC/DC test design. | review |
+| R-CF-6 | Recursion **shall** be bounded by a named depth constant, and fail with a `SqlError` past it. | review; tests |
 
 ### R-SAFE: language subset and resources
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-SAFE-1 | No `unsafe` code, but in the crate `turborel-simd` (D460), where each block **shall** follow a check of the processor's features and carry a SAFETY comment, and in the crate `turborel-jemalloc` (D765), where each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
-| R-SAFE-2 | No `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
-| R-SAFE-3 | `dyn Trait` **shall** appear only at the extension points listed atop `src/db.rs`, the traits they hand out, the storage foundation's traits (D30), and row streams, and at a boundary that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit, marked `[DESIGN]`. Each extension trait **shall** document its contract; every built-in implementation **shall** pass the same contract tests. | review; tests |
-| R-SAFE-4 | Each dependency **shall** have a §1 decision covering rationale, version, license and review; only cryptography and compression plug-ins, the server crate, the command-line client and the server program's allocator, jemalloc's vendored source among them, may have any (D3, D26, D42, D46, D48, D765). | review |
-| R-SAFE-5 | No thread **shall** be started except through the thread manager (`src/threads.rs`, D55), and none unnamed. | xtask; review |
-| R-SAFE-6 | Every hash table, filter, partitioner, sketch, sampler and digest **shall** hash by XXH3 or XXH64 (`src/hash/xxhash.rs`), a checksum by them or the CRC family, and an attacker's keys by SipHash where D357 falls back to it; none by an identity, a bare multiply, FNV or a mix of its own (D460). | review only: clippy cannot tell a hash from arithmetic |
+| R-SAFE-1 | No code is `unsafe`, but in two crates. In `turborel-simd` (D460) each block **shall** follow a check of the processor's features and carry a SAFETY comment. In `turborel-jemalloc` (D765) each block **shall** be one call of jemalloc and carry a SAFETY comment. | `unsafe_code = "forbid"`; `undocumented_unsafe_blocks` in `simd/` and `jemalloc/` |
+| R-SAFE-2 | No code uses `mem::forget`, `process::exit` or global mutable state. | `mem_forget`, `exit`; review |
+| R-SAFE-3 | `dyn Trait` **shall** appear only at the extension points listed atop `src/db.rs`, in the traits they hand out, in the storage foundation's traits (D30), in row streams, and at a boundary marked `[DESIGN]` that keeps a proof of `Send` or `Sync` within the compiler's default recursion limit. Each extension trait **shall** document its contract, and every built-in implementation **shall** pass the same contract tests. | review; tests |
+| R-SAFE-4 | Each dependency **shall** have a §1 decision covering its rationale, version, license and review. Only the crates and features D3 lists may have any (D26, D42, D46, D48, D765). | review |
+| R-SAFE-5 | No thread **shall** be started but through the thread manager (`src/threads.rs`, D55), and none without a name. | xtask; review |
+| R-SAFE-6 | Every hash table, filter, partitioner, sketch, sampler and digest **shall** hash by XXH3 or XXH64 (`src/hash/xxhash.rs`). A checksum is one of them or of the CRC family, and an attacker's keys are hashed by SipHash where D357 falls back to it. Nothing hashes by an identity, a bare multiply, FNV or a mix of its own (D460). | review only, as clippy cannot tell a hash from arithmetic |
 
 ---
 
@@ -28079,15 +28098,16 @@ under a target's directory is a module of that target.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-TEST-1 | Each test **shall** sit at the lowest level showing its requirement: unit (`#[cfg(test)] mod tests`, private logic), integration (`test/integration/`, public API only) or doc (examples in `///` docs). | review |
-| R-TEST-2 | Tests **shall** derive from requirements, not code: normal-range (boundaries included) and robustness (invalid inputs, exact SQLCODE expected). | review |
-| R-TEST-3 | A test's name **shall** say the behaviour checked; an integration test may end in its clause: `fetch_targets_8_6`. | review |
-| R-TEST-4 | Test code may `unwrap`, index and panic: a panic is a failure. Every other rule applies. | lints |
-| R-TEST-5 | Tests **shall** be deterministic and independent: no clock, randomness, network beyond loopback (the server's tests, D42) or order dependence; each builds its own `Database`. Case generators use a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). | review |
-| R-TEST-7 | Every fixed defect **shall** get a regression test, failing without the fix, its doc comment saying so. | review |
+| R-TEST-1 | Each test **shall** sit at the lowest level that shows its requirement. A unit test (`#[cfg(test)] mod tests`) shows private logic. An integration test, in a crate's test binary (D5), uses the public API only. A doc test is an example in a `///` doc. | review |
+| R-TEST-2 | Tests **shall** derive from requirements, not from code. They cover the normal range, boundaries included, and robustness, with invalid inputs and the exact SQLCODE expected. | review |
+| R-TEST-3 | A test's name **shall** say the behaviour checked. An integration test's name may end in its clause, as `fetch_targets_8_6`. | review |
+| R-TEST-4 | Tests may `unwrap`, index and panic, since a panic is a failure. Every other rule applies. | lints |
+| R-TEST-5 | Tests **shall** be deterministic and independent. No test reads a clock, uses randomness, reaches a network beyond loopback (the server's tests, D42) or depends on the order tests run in, and each builds its own `Database`. A case generator uses a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). | review |
+| R-TEST-7 | Every fixed defect **shall** get a regression test that fails without the fix, and its doc comment says so. | review |
 | R-TEST-8 | New decisions of two or more conditions **shall** have tests showing MC/DC, naming the condition pairs in doc comments. | review |
-| R-TEST-9 | Tests **should** be mutation-checked periodically. `cargo xtask mutate [NAME]` applies each mutation in `xtask/src/mutate/list.rs` and its submodules (package, file, snippet occurring once, replacement, tests that must fail) in turn, runs its tests, restores the file, and reports uncaught mutations and named tests that passed. Run it when changing a mechanism the list breaks; a new mechanism adds a mutation. | `cargo xtask mutate`, periodic; `verify` checks each mutation still applies |
-| R-TEST-10 | A fixture or helper shared by modules **shall** be written once: in the test binary's `common.rs`, or, if shared by crates, in `turborel-test-support` (`support/`). Tests use `#[test]`, no other framework. | review |
+| R-TEST-9 | Tests **should** be mutation-checked periodically. `cargo xtask mutate [NAME]` applies in turn each mutation in `xtask/src/mutate/list.rs` and its submodules, which names its package, its file, a snippet occurring once there, the replacement and the tests that must fail. It runs those tests, restores the file, and reports each mutation not caught and each named test that passed. Run it when changing a mechanism the list breaks, and add a mutation for a new mechanism. | `cargo xtask mutate`, periodically; `verify` checks that each mutation still applies |
+| R-TEST-10 | A fixture or helper shared by modules **shall** be written once, in the test binary's `common.rs`, or in `turborel-test-support` (`support/`) when crates share it. Tests use `#[test]` and no other framework. | review |
+| R-TEST-11 | A change that adds or extends a feature a case generator can reach **shall** extend that generator, and what it compares, in the same change. The generators are the random queries (`test/integration/random_queries.rs`), the replication simulator (`support/src/replication/sim.rs`) and the kernels' differential tests (`support/src/differential.rs`). | review |
 
 R-TEST-6 was withdrawn with the golden-file tests (D6).
 
@@ -28095,7 +28115,7 @@ R-TEST-6 was withdrawn with the golden-file tests (D6).
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-TRACE-1 | Every test **shall** have a `/// Verifies:` paragraph starting with a tag: `[X3.135-1986 §…]`, `[ISO/IEC 9075…]` of any part, `[ISO/IEC 13249…]` (SQL/MM) of any part, `[OGC 06-10…]` (Simple feature access) of either part, `[EXTENSION]`, `[DESIGN]` or `[TOOL] R-…`. | `cargo xtask verify` |
+| R-TRACE-1 | Every test **shall** have a `/// Verifies:` paragraph that starts with one of these tags: `[X3.135-1986 §…]`, `[ISO/IEC 9075…]` of any part, `[ISO/IEC 13249…]` (SQL/MM) of any part, `[OGC 06-10…]` (Simple feature access) of either part, `[EXTENSION]`, `[DESIGN]` or `[TOOL] R-…`. | `cargo xtask verify` |
 | R-TRACE-2 | Code implementing a requirement **shall** cite it (R-DOC-4). `cargo xtask trace '§8.6'` lists a clause's tests. | review; `xtask trace` |
 | R-TRACE-3 | CONFORMANCE.md **shall** change with the change implementing or changing a clause. | review |
 
@@ -28103,8 +28123,8 @@ R-TEST-6 was withdrawn with the golden-file tests (D6).
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-BENCH-1 | Every benchmark **shall** run on `bench/harness.rs`: benchmarks hold workloads; the harness times, reports and keeps them, and holds what they share. | review |
-| R-BENCH-2 | Benchmarks measure, not test: no timing assertions; `verify` skips them. A performance claim **shall** cite `cargo xtask bench --compare` against the prior code. | review |
+| R-BENCH-1 | Every benchmark **shall** run on `bench/harness.rs`. A benchmark holds its workload, and the harness times, reports and keeps it, and holds what benchmarks share. | review |
+| R-BENCH-2 | Benchmarks measure and do not test. They make no timing assertions, and `verify` does not run them. A performance claim **shall** cite `cargo xtask bench --compare` against the prior code. | review |
 
 ---
 
