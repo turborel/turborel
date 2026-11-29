@@ -370,15 +370,10 @@ fn chain(n: usize) -> String {
 /// SQLCODE -900, never a stack overflow.
 #[test]
 fn chains_of_simple_types_are_bounded() {
-    const HALF_DEFAULT_STACK: usize = 1024 * 1024;
-    let deepest = std::thread::Builder::new()
-        .name("schema-chain".to_owned())
-        .stack_size(HALF_DEFAULT_STACK)
-        .spawn(|| {
-            let s = schema(&chain(MAX_CHAIN.saturating_sub(1))).unwrap();
-            valid_for(&s, "t0", "7") && !valid_for(&s, "t0", "seven")
-        })
-        .unwrap();
-    assert!(deepest.join().unwrap());
+    let deepest = on_half_stack(|| {
+        let s = schema(&chain(MAX_CHAIN.saturating_sub(1))).unwrap();
+        valid_for(&s, "t0", "7") && !valid_for(&s, "t0", "seven")
+    });
+    assert!(deepest);
     assert_eq!(schema(&chain(MAX_CHAIN)).unwrap_err().sqlcode(), -900_i32);
 }

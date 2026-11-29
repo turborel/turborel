@@ -9,15 +9,6 @@
 use super::*;
 use crate::xml::{MAX_NESTING, Node};
 
-/// Half of a thread's default stack of 2 MiB, which the deepest case of
-/// each shape runs within.
-const HALF_DEFAULT_STACK: usize = 1024 * 1024;
-
-/// The value of `run` on a thread of `HALF_DEFAULT_STACK`.
-fn on_half_stack<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> T {
-    std::thread::Builder::new().name("schema-depth".to_owned()).stack_size(HALF_DEFAULT_STACK).spawn(run).unwrap().join().unwrap()
-}
-
 /// `n` local element declarations, each of an anonymous complex type of a
 /// sequence holding the next, in a global one.
 fn local_elements(n: usize) -> String {
