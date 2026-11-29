@@ -27246,6 +27246,14 @@ Madden, "Materialization Strategies in a Column-Oriented DBMS" (ICDE
 2007): a predicate is judged of the one column it reads, and the tuple
 is put together only of the positions it keeps.
 
+Of a web log of a hundred million rows, a grouping of referring hosts
+by a regular expression, of a mean length, a count and a least string,
+kept where the count passes 100,000, took 1.82, 1.82, 1.84 and 1.87
+seconds before and 1.76, 1.73, 1.70 and 1.74 after, in rounds that
+alternate the two builds. Its instructions fell by 2.9% and its cycles
+by 5.1%. Groupings under no such condition, or of one set function,
+ran as before.
+
 The unit test reads the set function each condition names, of
 groupings of one and of two, on either side of the comparison, and of
 none where the condition reads two columns, and shows the groups are
