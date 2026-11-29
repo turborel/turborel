@@ -57,8 +57,7 @@ impl Claims {
     /// Runs `f` on the claim of row `id` of `table`, which it may set,
     /// replace or remove.
     fn with<T>(&self, (table, id): (&QualifiedName, RowId), f: impl FnOnce(&mut Option<Claim>) -> T) -> Option<T> {
-        let of_shard = usize::try_from(xxh3_64(&id.to_le_bytes()) % SHARDS).ok()?;
-        let mut shard = lock_builtin(self.shards.get(of_shard)?);
+        let mut shard = lock_builtin(self.shard(id)?);
         let of_row = shard.entry(id).or_default();
         let held = of_row.iter().position(|(t, _)| t == table);
         let mut claim = held.map(|at| of_row.swap_remove(at).1);
@@ -81,6 +80,18 @@ impl Claims {
         Some(done)
     }
 
+    /// The shard of the claims of rows numbered `id`.
+    fn shard(&self, id: RowId) -> Option<&Mutex<Shard>> {
+        self.shards.get(usize::try_from(xxh3_64(&id.to_le_bytes()) % SHARDS).ok()?)
+    }
+
+    /// A copy of the claim of row `id` of `table`, if it has one. It only
+    /// looks, so it adds no entry to the shard.
+    fn held(&self, (table, id): (&QualifiedName, RowId)) -> Option<Claim> {
+        let shard = lock_builtin(self.shard(id)?);
+        shard.get(&id)?.iter().find(|(t, _)| t == table).map(|(_, claim)| claim.clone())
+    }
+
     /// The claim of the row of `row` that `tx` must queue behind. It is
     /// none if the row has none, or if `tx` is its first waiter or writes
     /// the row now. A claim whose first waiter has ended, as `open` tells,
@@ -90,7 +101,7 @@ impl Claims {
         if self.count.load(Ordering::SeqCst) == 0 {
             return None;
         }
-        let claim = self.with(row, |held| held.clone()).flatten()?;
+        let claim = self.held(row)?;
         if !open(claim.first) {
             self.with(row, |held| {
                 if held.as_ref().is_some_and(|h| h.first == claim.first && Arc::ptr_eq(&h.line, &claim.line)) {
