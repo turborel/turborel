@@ -211,7 +211,7 @@ fn privileges_are_described_21_2_10() {
     assert_eq!(
         seen(&other, usage),
         [
-            "_SYSTEM|PUBLIC|SQL_TEXT|CHARACTER SET|USAGE|YES",
+            "_SYSTEM|PUBLIC|SQL_TEXT|CHARACTER SET|USAGE|NO",
             "_SYSTEM|PUBLIC|SQL_TEXT|COLLATION|USAGE|NO",
             "_SYSTEM|PUBLIC|CASE_INSENSITIVE|COLLATION|USAGE|NO",
             "_SYSTEM|PUBLIC|UCS_BASIC|COLLATION|USAGE|NO",

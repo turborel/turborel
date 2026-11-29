@@ -119,11 +119,10 @@ with TRIGGER on its own views too, but without grant option. An INSTEAD
 OF trigger gives the owner of its schema the privilege of its event on
 its view, with grant option.
 Every user holds USAGE on the permanently registered XML Schemas,
-INFORMATION_SCHEMA.XS, XSI and SQLXML, without grant option, and on the
-character set INFORMATION_SCHEMA.SQL_TEXT, the one there is, with grant
-option. So any user grants USAGE on SQL_TEXT, and no REVOKE takes the
-privilege from anyone, as each grant made of it is in addition to
-PUBLIC's.
+INFORMATION_SCHEMA.XS, XSI and SQLXML, and on the character set
+INFORMATION_SCHEMA.SQL_TEXT, the one there is, each without grant
+option. So no user holds USAGE on SQL_TEXT to grant, and a GRANT of it
+grants nothing.
 A privilege it does not hold with grant option is not granted, and the
 statement completes with the warning SQLSTATE 01007. WITH GRANT OPTION
 lets the grantees grant the privileges in turn.
@@ -304,7 +303,8 @@ OK
 
 ### USAGE on the character set
 
-Run by ANN, who holds USAGE on SQL_TEXT as every user does:
+Run by ANN, who holds USAGE on SQL_TEXT as every user does, but not
+to grant:
 
 ```sql
 GRANT USAGE ON CHARACTER SET SQL_TEXT TO BOB WITH GRANT OPTION;
@@ -316,16 +316,14 @@ SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
 ```
 
 ```
-OK
-OK
+OK, with a warning: SQLSTATE 01007
+OK, with a warning: SQLSTATE 01007
 turborel: SQLCODE -900 (SQLSTATE 0A000): a privilege on the character set LATIN1 is valid SQL, but a character set other than SQL_TEXT and a translation are never implemented (at character 15)
 OK
  GRANTOR                                                      | GRANTEE                                                      | IS_GRANTABLE
 --------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
- ANN                                                          | BOB                                                          | YES
- ANN                                                          | CAROL                                                        | NO
- _SYSTEM                                                      | PUBLIC                                                       | YES
-(3 rows)
+ _SYSTEM                                                      | PUBLIC                                                       | NO
+(1 row)
 ```
 
 ## STANDARD
@@ -334,10 +332,10 @@ ISO/IEC 9075:1992 §11.36, and X3.135-1986 §6.6 (the `<privilege
 definition>` of a `<schema>`), whose privileges are on tables, with
 UPDATE alone of a column list. Outside a `<schema definition>`, GRANT is
 SQL-92's `<SQL schema statement>` [§20.1]. Of a collation, a character
-set or a sequence generator, ISO/IEC 9075-2:2023 §12.2 and §12.3. PUBLIC's
-USAGE on SQL_TEXT is WITH GRANT OPTION, as ISO/IEC 9075:1992 §10.4 SR2 has
-it; ISO/IEC 9075-2:2023 §10.5 SR2 grants it without, which would leave
-no user able to grant it. Of a registered XML
+set or a sequence generator, ISO/IEC 9075-2:2023 §12.2 and §12.3.
+PUBLIC's USAGE on SQL_TEXT is not grantable, as ISO/IEC 9075-2:2023
+§10.5 SR2 has it; ISO/IEC 9075:1992 §10.4 SR2 granted it WITH GRANT
+OPTION, and the newer text prevails. Of a registered XML
 Schema, ISO/IEC 9075-14 leaves how USAGE is granted to the
 implementation [§4.7.1], and XML SCHEMA is turborel's, granted as on a
 sequence generator; so is XQUERY MODULE, of the XQuery modules turborel

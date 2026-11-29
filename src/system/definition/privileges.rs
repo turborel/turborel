@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::{CHARACTER_SET, Columns, Object, defined, ids, objects, schemas, sql_text, usage};
+use super::{Columns, Object, defined, ids, objects, schemas, sql_text, usage};
 use crate::catalog::{Actions, ColumnDesc, QualifiedName, applicable, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
@@ -196,8 +196,7 @@ fn usage_privileges_columns() -> Vec<ColumnDesc> {
     Columns::of().id("GRANTOR", true).id("GRANTEE", true).ids("OBJECT", true).id("OBJECT_TYPE", true).data("IS_GRANTABLE", true).done()
 }
 
-/// USAGE on the character set and collation SQL_TEXT (`definition::usage`),
-/// and each grant on the character set;
+/// USAGE on the character set and collation SQL_TEXT (`definition::usage`);
 /// on each domain, its owner's, grantable as [§11.21 GR4] says
 /// (`State::owner_grantable`), and each granted; on each collation, its
 /// owner's [ISO/IEC 9075-2:2023 §11.43 GR2], and each granted; and on each
@@ -219,11 +218,6 @@ fn usage_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let object = |(name, kind): (&QualifiedName, &str), grantor: &str, grantee: &str, grantable: bool| {
         [vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), vec![text(kind), yes(grantable)]].concat()
     };
-    // [ISO/IEC 9075-2:2023 §12.2 GR3] Each grant of USAGE on SQL_TEXT made
-    // (RULES.md D1445).
-    let granted = seen.state.catalog.character_set_usage().iter();
-    let charset = sql_text();
-    rows.extend(granted.map(|u| object((&charset, CHARACTER_SET), &u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
     let collation =
         |name: &QualifiedName, grantor: &str, grantee: &str, grantable: bool| object((name, "COLLATION"), grantor, grantee, grantable);
     // The built-ins, as SQL_TEXT, PUBLIC's.

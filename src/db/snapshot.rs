@@ -39,8 +39,7 @@
 //!           then the spatial reference systems defined and the geometry
 //!           columns registered (as `catalog/codec/spatial.rs` writes them),
 //!           then the partitioning descriptors (as
-//!           `catalog/codec/partitions.rs` writes them), then the grants
-//!           of USAGE on SQL_TEXT (as a domain's are written)
+//!           `catalog/codec/partitions.rs` writes them)
 //! ```
 
 pub(super) mod xml_schemas;
@@ -136,8 +135,6 @@ pub(super) struct Snapshot {
     partitioning: crate::catalog::Partitioning,
     /// \[EXTENSION\] The extensions created, in the order made.
     extensions: Vec<crate::catalog::ExtensionDesc>,
-    /// The grants of USAGE on SQL_TEXT, in the order made.
-    character_set_usage: Vec<crate::catalog::UsageDesc>,
 }
 
 impl Snapshot {
@@ -162,6 +159,7 @@ impl Snapshot {
         schemas.sort();
         let users = st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect();
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
+        let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
             schemas,
@@ -173,7 +171,7 @@ impl Snapshot {
             views,
             indexes,
             privileges,
-            sequences: st.catalog.sequences().into_iter().cloned().collect(),
+            sequences,
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
             users,
@@ -198,7 +196,6 @@ impl Snapshot {
             spatial: st.catalog.spatial().clone(),
             partitioning: st.catalog.partitioning().clone(),
             extensions: st.catalog.extensions().to_vec(),
-            character_set_usage: st.catalog.character_set_usage().to_vec(),
         })
     }
 
@@ -297,7 +294,6 @@ impl Snapshot {
         self.xquery_modules.iter().for_each(|m| put_xquery_module(out, m));
         crate::catalog::codec::put_spatial(out, &self.spatial);
         crate::catalog::codec::put_partitioning(out, &self.partitioning);
-        crate::catalog::codec::put_usage(out, &self.character_set_usage);
     }
 
     /// The snapshot `put` wrote.
@@ -358,7 +354,6 @@ impl Snapshot {
             spatial: crate::catalog::codec::spatial(r)?,
             partitioning: crate::catalog::codec::partitioning(r)?,
             extensions,
-            character_set_usage: crate::catalog::codec::usage(r)?,
         })
     }
 }
@@ -454,7 +449,6 @@ impl State {
         }
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         catalog.set_roles(snapshot.roles.clone());
-        catalog.set_character_set_usage(snapshot.character_set_usage.clone());
         self.catalog = Arc::from(catalog);
         Ok(())
     }

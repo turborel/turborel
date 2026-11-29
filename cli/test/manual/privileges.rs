@@ -11,10 +11,10 @@ use crate::common::Scratch;
 const SECTION: &str = "### USAGE on the character set";
 
 /// Verifies: [ISO/IEC 9075-2:2023 §12.2, §12.7] RULES.md R-DOC-8, D1445:
-/// GRANT's and REVOKE's sections of USAGE on SQL_TEXT run as printed, in
-/// that order, as ANN: the grants shown in USAGE_PRIVILEGES beside
-/// PUBLIC's, a character set but SQL_TEXT refused (SQLCODE -900), and the
-/// revokes taking what ANN granted alone.
+/// GRANT's and REVOKE's sections of USAGE on SQL_TEXT run as printed, as
+/// ANN: each grant and revoke warned of (SQLSTATE 01007, 01006), a
+/// character set but SQL_TEXT refused (SQLCODE -900), and PUBLIC's
+/// privilege, not grantable, the only one shown.
 #[test]
 fn the_character_set_grants_run_as_printed() {
     let db = Database::new();

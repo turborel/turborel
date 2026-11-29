@@ -475,7 +475,7 @@ changes, and constraints are checked serializably at every level.
 |---|---|---|
 | Leap seconds | By choice. Table 10 of §6.1 allows a SECOND of 60 or 61. A minute is always 60 seconds here, so datetime arithmetic, whose results over a leap second are implementation-defined [§6.1 Table 10, note], is exact. | A literal of one is SQLCODE -103, a CAST of one SQLSTATE 22018. |
 | The module language and embedded SQL | RULES.md D32 | A parameter written with a colon, `:P`, is SQLCODE -900, in dynamic SQL's statements too, where it would be an `<embedded variable name>`. |
-| Character sets other than SQL_TEXT, and translations | Never (RULES.md D32) | SQLCODE -900 for CHARACTER SET of another, its `<introducer>`, CONVERT, TRANSLATE, CREATE and DROP of a character set or translation, a privilege on one (USAGE on SQL_TEXT is granted, see [USAGE on the character set](#usage-on-the-character-set)), a schema's DEFAULT CHARACTER SET of another, and SET NAMES. |
+| Character sets other than SQL_TEXT, and translations | Never (RULES.md D32) | SQLCODE -900 for CHARACTER SET of another, its `<introducer>`, CONVERT, TRANSLATE, CREATE and DROP of a character set or translation, a privilege on one (USAGE on SQL_TEXT is granted and revoked, see [USAGE on the character set](#usage-on-the-character-set)), a schema's DEFAULT CHARACTER SET of another, and SET NAMES. |
 
 ---
 
@@ -925,13 +925,12 @@ SQL_TEXT, the one character set (RULES.md D32, D1445).
 
 | Feature | Rules | What turborel does |
 |---|---|---|
-| PUBLIC's USAGE | 92 §10.4 SR2, §10.5 SR2 | PUBLIC holds USAGE on SQL_TEXT of the grantor _SYSTEM WITH GRANT OPTION, as SQL-92 grants it. SQL:2023 grants it without the option, which would leave no user able to grant it, so SQL-92's is kept (RULES.md D1445). No statement names _SYSTEM a grantor [§12.8], so it is never revoked. |
+| PUBLIC's USAGE | §10.5 SR2 | PUBLIC holds USAGE on SQL_TEXT of the grantor _SYSTEM, not grantable. SQL-92 granted it WITH GRANT OPTION [92 §10.4 SR2], and the newer text prevails (RULES.md D32, D1445). |
 | Its name | §12.3, §5.4 | `CHARACTER SET SQL_TEXT`, alone or of INFORMATION_SCHEMA, of any catalog. Another character set or a translation is SQLCODE -900. |
-| GRANT | §12.2 AR1, GR2, GR3, GR7, §12.3 SR4a | USAGE alone, or ALL PRIVILEGES, which is USAGE; another privilege is SQLCODE -103. Every grantor holds it grantably, so each grantee is granted it; one granted again WITH GRANT OPTION gains the option. In a `<schema definition>` too, by its owner. |
-| REVOKE | §12.7 SR1b, GR1a, GR9a, GR12q, GR12s, GR12ai | The grants the revoker made to each grantee go, or with GRANT OPTION FOR their option alone. None is abandoned, as every grantor keeps USAGE grantably by PUBLIC's, so RESTRICT and CASCADE do the same. A grantee the revoker had not granted it, PUBLIC's of _SYSTEM among them, is warned of (01006). HIERARCHY OPTION FOR is SQLCODE -103. |
+| GRANT | §12.2 AR1, GR9, GR10, §12.3 SR4a | USAGE alone, or ALL PRIVILEGES, which is USAGE; another privilege is SQLCODE -103. No grantor holds it grantably, so nothing is granted and the statement completes with the warning 01007, in a `<schema definition>` too. |
+| REVOKE | §12.7 SR1b, GR12ai | No grant of it is made but PUBLIC's of _SYSTEM, so nothing is revoked and the statement completes with the warning 01006, with RESTRICT, CASCADE or GRANT OPTION FOR. HIERARCHY OPTION FOR is SQLCODE -103. |
 | Access Rules | §10.5 AR1, §12.2 AR1, §12.7 AR1a | They need USAGE on SQL_TEXT, which every user holds by PUBLIC's, so they always hold and are not checked. |
-| Roles | §12.6 GR1, GR2, §12.8 | A grant to a role or by one, GRANTED BY CURRENT_ROLE, goes with the role dropped. DROP ROLE RESTRICT is refused while the role granted one (2B000). |
-| Kept | §12.2, RULES.md D25 | Each grant is logged with its statement and kept in a checkpoint's image. INFORMATION_SCHEMA.USAGE_PRIVILEGES shows it, of OBJECT_TYPE CHARACTER SET, beside PUBLIC's. |
+| Shown | 92 §21.2.12 | INFORMATION_SCHEMA.USAGE_PRIVILEGES shows PUBLIC's alone, of OBJECT_TYPE CHARACTER SET, IS_GRANTABLE NO. |
 
 ### Identity columns and generated columns
 

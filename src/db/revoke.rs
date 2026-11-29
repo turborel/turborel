@@ -228,7 +228,7 @@ impl State {
     fn revoke_of_other(&mut self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Option<Result<Defined>> {
         let revoked = match r.object {
             PrivilegeObject::Collation => self.revoke_collation_usage((auth, schema), r),
-            PrivilegeObject::CharacterSet => self.revoke_character_set_usage(auth, r).or_at(r.table.at),
+            PrivilegeObject::CharacterSet => Self::revoke_character_set_usage(r).or_at(r.table.at),
             PrivilegeObject::Domain => self.revoke_usage((auth, schema), r).or_at(r.table.at),
             PrivilegeObject::Sequence => self.revoke_sequence_usage((auth, schema), r).or_at(r.table.at),
             PrivilegeObject::Module => self.revoke_on_module((auth, schema), r).or_at(r.table.at),

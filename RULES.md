@@ -909,7 +909,7 @@ verification approach DO-178C expects (§8).
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
-| D1445 | USAGE on the character set SQL_TEXT is granted and revoked, PUBLIC holding it with grant option |
+| D1445 | A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable |
 
 ### The project
 
@@ -27930,56 +27930,48 @@ group to the matcher of threads over links with a host and without,
 characters past ASCII, from the text's start and past it. A mutation
 lets a loop stand before a literal it does not stop at.
 
-#### D1445. USAGE on the character set SQL_TEXT is granted and revoked, PUBLIC holding it with grant option
+#### D1445. A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable
 
 GRANT and REVOKE of USAGE ON CHARACTER SET were refused as never
-implemented (SQLCODE -900), SQL_TEXT's among them. Now USAGE on SQL_TEXT,
-named alone or of INFORMATION_SCHEMA, is granted and revoked as on any
-other object [ISO/IEC 9075-2:2023 §12.2, §12.3, §12.7]
-(`db/character_sets.rs`). Another character set and a translation stay
-refused (D32).
+implemented (SQLCODE -900), SQL_TEXT's among them. Now one of SQL_TEXT,
+named alone or of INFORMATION_SCHEMA, is made [ISO/IEC 9075-2:2023
+§12.2, §12.3, §12.7] (`db/character_sets.rs`). Another character set and
+a translation stay refused (D32).
 
-PUBLIC holds USAGE on SQL_TEXT of the grantor "_SYSTEM" with grant
-option, as ISO/IEC 9075:1992 §10.4 SR2 grants it and USAGE_PRIVILEGES
-always showed it. ISO/IEC 9075-2:2023 §10.5 SR2 grants it without the
-option. That rule is written for an environment of many character sets,
-where CREATE CHARACTER SET gives a schema's owner grantable USAGE on the
-one it makes [§11.41 GR4]. Turborel has one character set and no such
-statement (D32), so under the newer rule no user could ever grant USAGE
-on it, and §12's rules would have nothing to act on. This is the one
-place SQL-92's text is kept over SQL:2023's, and it is a choice of one
-grant's option, `definition/characters.rs`'s `usage`.
+PUBLIC holds USAGE on SQL_TEXT of the grantor "_SYSTEM" not grantable,
+as ISO/IEC 9075-2:2023 §10.5 SR2 grants it. ISO/IEC 9075:1992 §10.4 SR2
+granted it WITH GRANT OPTION, and USAGE_PRIVILEGES showed it so. The
+newer text prevails (D32), so `definition/characters.rs`'s `usage` now
+shows it not grantable.
 
-A grant is recorded in the catalog (`Catalog::character_set_usage`),
-kept in the checkpoint's image after the partitioning descriptors, at
-the image's version 1, and logged and replayed as every GRANT is. It is
-shown in USAGE_PRIVILEGES beside PUBLIC's, and goes with a role dropped,
-as granted to it or by it [§12.6].
-
-No statement has "_SYSTEM" its grantor [§12.8], so PUBLIC's grant is
-never revoked. Every grantor then holds the privilege grantably whatever
-is revoked, so a revoke abandons no grant [§12.7 GR9a] and no object, and
-RESTRICT and CASCADE do the same. For the same reason the Access Rules
-that need USAGE on SQL_TEXT, of a `<character set specification>`
-[§10.5 AR1] and of a GRANT or REVOKE [§12.2 AR1, §12.7 AR1a], always
-hold, and no statement checks them. The modified
-privilege descriptors of §12.7 GR4, whose grant option a revoke would
-take though they stand, are not made, as no other kind of grant here
-makes them: a grant stands with its option while its grantor holds the
-privilege grantably.
+So no user holds the privilege grantably. A GRANT of it identifies no
+privilege its grantor may grant, grants nothing and completes with the
+warning SQLSTATE 01007 [§12.2 GR9, GR10], whoever its grantor and
+grantees, WITH GRANT OPTION or not, by ALL PRIVILEGES or USAGE. No grant
+of it is ever made but PUBLIC's, so a REVOKE of it identifies none,
+revokes nothing and completes with the warning 01006 [§12.7 GR12ai], with
+RESTRICT, CASCADE or GRANT OPTION FOR. Neither changes the catalog, so
+nothing of them is kept in the checkpoint's image and the image's format
+is unchanged. Both refuse another privilege, and REVOKE the HIERARCHY
+OPTION FOR, as SQLCODE -103 [§12.3 SR4a, §12.7 SR1b]. The Access Rules
+that need USAGE on SQL_TEXT, of a `<character set specification>` [§10.5
+AR1] and of a GRANT or REVOKE [§12.2 AR1, §12.7 AR1a], hold by PUBLIC's
+privilege, and no statement checks them.
 
 A GRANT or REVOKE was looked up as a table's while the session held a
-declared local temporary table, so one of any other object was refused.
-Now only one of a table or view is (`db/declared.rs`).
+declared local temporary table, so one of any other object, a sequence
+generator's among them, was refused. Now only one of a table or view is
+(`db/declared.rs`).
 
-The integration tests grant USAGE on SQL_TEXT, to a user and PUBLIC, by
-ALL PRIVILEGES, WITH GRANT OPTION and again with it, read the grants back
-from USAGE_PRIVILEGES as their grantors and grantees see them, revoke the
-option and the grant with RESTRICT and CASCADE, one not made and
-PUBLIC's, drop a role holding and granting it, and open the database
-again after a close and after a failure. The manual's examples run as
-printed. Mutations drop a grant's record, keep a revoked one, and leave
-the grants out of the image.
+The integration tests grant USAGE on SQL_TEXT as a schema's owner, a
+user and the database's owner, to a user and PUBLIC, by ALL PRIVILEGES
+and WITH GRANT OPTION, and in a schema definition, and revoke it with
+RESTRICT, CASCADE and GRANT OPTION FOR, each warned of and
+USAGE_PRIVILEGES left showing PUBLIC's alone, not grantable. They grant
+and revoke USAGE on a sequence generator and on SQL_TEXT while a
+declared table is held. The manual's examples run as printed. Mutations
+show PUBLIC's privilege grantable, complete a GRANT with no warning, and
+look up every GRANT as a table's while a declared table is held.
 
 ## 2. Project layout
 

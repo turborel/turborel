@@ -90,10 +90,10 @@ XQuery module that imported it and each view, constraint, assertion,
 trigger and routine whose query imported it. RESTRICT refuses the revoke (SQLSTATE
 2B000), and CASCADE drops them as DROP XQUERY MODULE with CASCADE does.
 
-USAGE taken on the character set SQL_TEXT abandons nothing. PUBLIC
-holds it with grant option, of the grantor "_SYSTEM", which no REVOKE
-names, so every grantee keeps the privilege, and the grants it made stand.
-RESTRICT and CASCADE do the same.
+USAGE on the character set SQL_TEXT is never taken. PUBLIC holds it
+without grant option, of the grantor "_SYSTEM", so no user has granted
+it, and a REVOKE of it finds nothing to take and completes with the
+warning SQLSTATE 01006.
 
 A privilege named that its user had not granted the grantee is not
 taken, and the statement completes with the warning SQLSTATE 01006.
@@ -237,7 +237,7 @@ turborel: SQLCODE -104 (SQLSTATE 0P000): no role SENIOR is granted to CAROL or t
 
 ### USAGE on the character set
 
-Of the grants of [GRANT](grant.md) on SQL_TEXT. Run by ANN:
+Run by ANN, who granted USAGE on SQL_TEXT to no one, as no one can:
 
 ```sql
 REVOKE GRANT OPTION FOR USAGE ON CHARACTER SET SQL_TEXT FROM BOB RESTRICT;
@@ -249,18 +249,17 @@ SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
 ```
 
 ```
-OK
-OK
+OK, with a warning: SQLSTATE 01006
+OK, with a warning: SQLSTATE 01006
 OK, with a warning: SQLSTATE 01006
 OK
  GRANTOR                                                      | GRANTEE                                                      | IS_GRANTABLE
 --------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
- ANN                                                          | BOB                                                          | NO
- _SYSTEM                                                      | PUBLIC                                                       | YES
-(2 rows)
+ _SYSTEM                                                      | PUBLIC                                                       | NO
+(1 row)
 ```
 
-ANN had granted PUBLIC nothing, so PUBLIC's USAGE stays.
+PUBLIC's USAGE stays, so every user still uses SQL_TEXT.
 
 ## STANDARD
 

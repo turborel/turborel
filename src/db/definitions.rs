@@ -460,7 +460,7 @@ impl State {
             return self.grant_collation_usage(auth, p).or_at(p.table.at);
         }
         if p.object == PrivilegeObject::CharacterSet {
-            return self.grant_character_set_usage(auth, p).or_at(p.table.at);
+            return Self::grant_character_set_usage(p).or_at(p.table.at);
         }
         if p.object == PrivilegeObject::Domain {
             return self.grant_usage(auth, schema, p).or_at(p.table.at);

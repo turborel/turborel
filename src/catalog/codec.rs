@@ -332,7 +332,7 @@ pub(crate) fn domain(r: &mut Reader<'_>) -> Result<DomainDesc> {
 
 /// Each USAGE grant, its grantor, grantee (0, or 1 then the name; none is
 /// PUBLIC) and grant option.
-pub(crate) fn put_usage(out: &mut Vec<u8>, usage: &[UsageDesc]) {
+fn put_usage(out: &mut Vec<u8>, usage: &[UsageDesc]) {
     put_all(out, usage.iter(), |out, u| {
         out.put_str(&u.grantor);
         put_flag(out, u.grantee.is_some());
@@ -344,7 +344,7 @@ pub(crate) fn put_usage(out: &mut Vec<u8>, usage: &[UsageDesc]) {
 }
 
 /// The grants `put_usage` wrote.
-pub(crate) fn usage(r: &mut Reader<'_>) -> Result<Vec<UsageDesc>> {
+fn usage(r: &mut Reader<'_>) -> Result<Vec<UsageDesc>> {
     get_all(r, |r| {
         let grantor = r.str()?;
         let grantee = if flag(r)? { Some(r.str()?) } else { None };

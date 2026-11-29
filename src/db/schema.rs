@@ -247,7 +247,7 @@ impl State {
                 }
                 PrivilegeObject::Domain => self.grant_usage(owner, &s.name, p),
                 PrivilegeObject::Collation => self.grant_collation_usage(owner, p),
-                PrivilegeObject::CharacterSet => self.grant_character_set_usage(owner, p),
+                PrivilegeObject::CharacterSet => Self::grant_character_set_usage(p),
                 PrivilegeObject::Sequence => self.grant_sequence_usage(owner, &s.name, p),
                 PrivilegeObject::Model => self.grant_model_execute(owner, &s.name, p),
                 PrivilegeObject::XmlSchema => self.grant_xml_schema_usage(owner, &s.name, p),
