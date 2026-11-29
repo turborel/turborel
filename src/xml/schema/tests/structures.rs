@@ -358,6 +358,21 @@ fn identity_constraints_read() {
     assert!(refused(&attribute).contains("c-selector-xpath"));
 }
 
+/// Verifies: [EXTENSION] [Schema1 §3.11.2, §3.13.2] a `<key>` quoted in an
+/// annotation's `<appinfo>` or `<documentation>` represents no identity
+/// constraint. Regression: one was indexed as a definition, so it clashed
+/// with the real key of its name, or was refused for having no name.
+#[test]
+fn identity_constraints_in_annotations_are_not_read() {
+    let key = r#"<xs:key name="k"><xs:selector xpath="a"/><xs:field xpath="@b"/></xs:key>"#;
+    let body = format!(
+        r#"<xs:annotation><xs:documentation><xs:key/></xs:documentation></xs:annotation>
+        <xs:element name="root"><xs:annotation><xs:appinfo>{key}</xs:appinfo></xs:annotation>{key}</xs:element>"#
+    );
+    let s = schema(&body).unwrap();
+    assert_eq!(s.constraint_names.len(), 1);
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.11.6] the XPath subset: selectors of
 /// child steps after an optional `.//`, unions, `*` and `p:*`, the child
 /// axis written out; fields ending in an attribute; nothing else.
