@@ -1,5 +1,5 @@
 //! \[DESIGN\] The steps a morsel's batches are taken through (RULES.md
-//! D290, D354): a filter's, judged over the vectors (`judge.rs`), a
+//! D290, D354). They are a filter's, judged over the vectors (`judge.rs`), a
 //! projection's, of columns moved (`picks::pick`) or of expressions
 //! evaluated (`project::computed`), a hash join's probe of a table its
 //! built operand made (`joined/shared.rs`), a semi join's or an antijoin's
@@ -76,7 +76,7 @@ pub(in crate::exec) fn runtime_step(told: &[Told], layout: &[usize]) -> Shaped {
 
 /// The step of a probe of `table` by keys of the columns `left` of
 /// batches of `layout` of rows `width` wide, and the layout and width
-/// after it; none if a key's column is not among the layout's.
+/// after it, or none if a key's column is not among the layout's.
 pub(in crate::exec) fn probe_step(
     table: &Arc<SharedTable>,
     left: &[usize],
@@ -100,7 +100,7 @@ pub(in crate::exec) fn outer_step(
 
 /// The step of the semi join, or of `anti` the antijoin, on `keys` and
 /// `cond` beyond them, of operands of `widths`, probing `table` from
-/// batches of `layout`, which it leaves as they are; none if a batch
+/// batches of `layout`, which it leaves as they are, or none if a batch
 /// lacks a column it reads (RULES.md D1075).
 pub(in crate::exec) fn semi_step(
     table: &Arc<SharedTable>,
@@ -117,14 +117,14 @@ pub(in crate::exec) fn filter_step(cond: &Cond, layout: &[usize]) -> Shaped {
 }
 
 /// \[DESIGN\] (RULES.md D1266) As `filter_step`, of the filter directly
-/// over its branch's scan, which was told `cond`'s conjuncts: it passes
+/// over its branch's scan, which was told `cond`'s conjuncts. It passes
 /// over those the scan says it judged exactly (`Judging::over_scan`).
 pub(in crate::exec) fn told_step(cond: &Cond, layout: &[usize]) -> Shaped {
     Shaped::Filter(Box::new(Judging::over_scan(cond, layout)))
 }
 
 /// The step of a projection by `exprs` over batches of `layout`, and the
-/// layout after it, of every expression in order; none if one of them is
+/// layout after it, of every expression in order, or none if one of them is
 /// not evaluated over batches (`project::place_of`).
 pub(in crate::exec) fn project_step(exprs: &[Expr], layout: &[usize]) -> Option<(Shaped, Vec<usize>)> {
     let after = (0..exprs.len()).collect();
@@ -136,7 +136,7 @@ pub(in crate::exec) fn project_step(exprs: &[Expr], layout: &[usize]) -> Option<
 }
 
 /// `batches` taken through `steps`, the first first, their expressions
-/// evaluated for the statement of `tx`; `said` what the scan that gives
+/// evaluated for the statement of `tx`, and `said` what the scan that gives
 /// `batches` says it judged of each, if it says so, heard by the filter
 /// its conjuncts were told of alone (`told_step`, RULES.md D1266).
 pub(in crate::exec) fn through(batches: Batches, steps: &[Shaped], said: Option<&Arc<Said>>, (db, tx): (&Db, TxId)) -> Batches {
@@ -181,7 +181,7 @@ pub(in crate::exec) fn through(batches: Batches, steps: &[Shaped], said: Option<
 
 /// `batches`, each kept row joined with each built row of `table` its
 /// keys at `places` match, in order, a batch of pairs made as it is asked
-/// for (RULES.md D1151); an error after the pairs before it.
+/// for (RULES.md D1151), and an error after the pairs before it.
 fn probed(batches: Batches, table: Arc<SharedTable>, places: Vec<usize>) -> Batches {
     Box::new(batches.flat_map(move |kept| -> Batches {
         match kept {

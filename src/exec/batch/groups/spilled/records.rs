@@ -1,10 +1,10 @@
-//! \[DESIGN\] RULES.md D31, D38: the records a grouping by batch writes
-//! past its work area, and reads back. A record of rows: a tag, their
-//! count and numbers, then each column, of a vector of integers its
-//! units, scale and nulls, of any other its values, each with what it
+//! \[DESIGN\] (RULES.md D31, D38) The records a grouping by batch writes
+//! past its work area, and reads back. A record of rows holds a tag, their
+//! count and numbers, then each column. A vector of integers gives its
+//! units, scale and nulls, and any other its values, each with what it
 //! names (`SpilledLobs::put_value`). A record of pieces, groups partly
-//! made: a tag, their count, then each piece: its first row's number, its
-//! grouping values (`SpilledLobs::put_row`), then each set function's
+//! made, holds a tag and their count. Each piece holds its first row's
+//! number, its grouping values (`SpilledLobs::put_row`), then each set function's
 //! state (`Accumulator::write_state`).
 
 use crate::bytes::{Put, Reader};
@@ -24,13 +24,13 @@ const PIECE_TAG: u8 = 1;
 const VALUES: u8 = 0;
 const INTEGERS: u8 = 1;
 
-/// What a record holds: rows of a batch, and their numbers; or pieces.
+/// What a record holds, rows of a batch and their numbers, or pieces.
 pub(super) enum Record {
     Rows(Batch, Vec<u64>),
     Pieces(Vec<Piece>),
 }
 
-/// A group partly made, as written: its first row's number, its grouping
+/// A group partly made, as written, of its first row's number, its grouping
 /// values, and each set function's state, in order.
 pub(in crate::exec::batch::groups) struct Piece {
     pub(in crate::exec::batch::groups) first: u64,
@@ -53,9 +53,9 @@ pub(super) fn record_of(record: &[u8], types: &TypeRegistry, lobs: &SpilledLobs)
     }
 }
 
-/// Appends to `out` group `g` of `table`, partly made, as a piece: its
-/// first row's number, its grouping values, then each set function's
-/// state, each after its length; whether each has one.
+/// Appends to `out` group `g` of `table`, partly made, as a piece. It
+/// writes its first row's number, its grouping values, then each set
+/// function's state, each after its length and whether each has one.
 pub(super) fn put_group((table, g): (&GroupTable, usize), out: &mut Vec<u8>, lobs: &SpilledLobs) -> bool {
     out.put_u64(table.first(g));
     lobs.put_row(out, &table.values(g));
@@ -123,11 +123,11 @@ fn piece_of(reader: &mut Reader<'_>, lobs: &SpilledLobs) -> Result<Piece> {
 }
 
 /// The bytes of a row's number, a `u64`, the least a record holds of each
-/// of its rows: a count of rows past its bytes is not believed.
+/// of its rows. A count of rows past its bytes is not believed.
 const NUMBER_BYTES: usize = 8;
 
 /// Writes to `out`, emptied first, the rows `rows` of `batch`, each its
-/// partition, place and number, as a record: their count and numbers,
+/// partition, place and number, as a record of their count and numbers,
 /// then each column's tag and values.
 pub(super) fn put_batch(batch: &Batch, rows: &[(usize, usize, u64)], out: &mut Vec<u8>, lobs: &SpilledLobs) {
     out.clear();
@@ -227,7 +227,7 @@ pub(super) fn malformed() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a spilled batch's record is malformed")
 }
 
-// Unit tests: records of batches and pieces written and read back, and
+// Unit tests of records of batches and pieces written and read back, and
 // records not so (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {

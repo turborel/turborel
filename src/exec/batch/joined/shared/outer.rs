@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1076) A LEFT outer join's probe of a table built
-//! for a pipeline's morsels: each row of a batch paired with each built
+//! for a pipeline's morsels. Each row of a batch is paired with each built
 //! row its key matches, as an inner join's probe pairs them, and a row no
 //! built row matches paired with none, its right columns null [ISO/IEC
 //! 9075:1992 §7.5 GR4, GR5b], in the order of the batch's rows, as the

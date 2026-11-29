@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D540, D1070) How a semi join or an antijoin of
-//! streams matches a pair of rows beyond their keys: the rest of its
+//! streams matches a pair of rows beyond their keys, by the rest of its
 //! condition, judged of a row of the pair's values, the left operand's
 //! columns first [ISO/IEC 9075:1992 §7.5 GR1c]. Only the columns the
 //! condition reads are put in that row, each from the vector of its
@@ -49,7 +49,7 @@ impl Pairing {
 
     /// Whether the condition is true of the pair of row `p` of `left`
     /// and row `r` of `right`, of a row of the columns it reads made in
-    /// `scratch`; of no condition, true.
+    /// `scratch`, or of no condition true.
     ///
     /// # Errors
     ///

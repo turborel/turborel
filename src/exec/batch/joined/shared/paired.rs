@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1083) A probing batch paired with a shared table
 //! on a key of one column of integers, of one scale in the batch and in
-//! the built operand, a null matching nothing: the usual key of a join,
+//! the built operand, a null matching nothing. That is the usual key of a join,
 //! a number of a row. Such a key is paired in its vectors' units, one
 //! loop of one kind of vector. A probing row's units are compared with a
 //! built row's as they stand, equal units of one scale being equal
@@ -11,7 +11,7 @@
 //! key.
 //!
 //! Any other key, of several columns, of texts, of scales apart, or one
-//! whose nulls match, is paired as before, hashed a column at a time and
+//! whose nulls match, is paired by hash, hashed a column at a time and
 //! compared a pair at a time (`table/join/equal.rs`). The pairs are the
 //! same, in the same order, of either, and either is made a batch at a
 //! time (`probing.rs`, RULES.md D1151).
@@ -32,7 +32,7 @@ impl SharedTable {
     }
 }
 
-// Unit tests: a key of integers paired in its units against the pairs
+// Unit tests of a key of integers paired in its units against the pairs
 // compared as values (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -57,7 +57,7 @@ mod tests {
         SharedTable::of(vec![built], (vec![0, 1], 2), &keys, (Seed::fixed(0x5EED), true)).unwrap()
     }
 
-    /// The rows `probe` gives probing `table` by batch: of each, its
+    /// The rows `probe` gives probing `table` by batch, of each its
     /// values as text.
     fn probed(table: &SharedTable, probe: &Batch) -> Vec<String> {
         let mut rows = Vec::new();

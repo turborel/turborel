@@ -1,13 +1,13 @@
-//! \[DESIGN\] RULES.md D31: a conjunct judged over a vector of character
-//! strings as their text (`storage::Texts`), no value made of each: LIKE a
-//! constant pattern of each text in place [X3.135-1986 §5.14], or of all
-//! at once by its piece between two `%`s (RULES.md D1119); a
-//! comparison with a constant string, IN and NOT IN a list of them, each
+//! \[DESIGN\] (RULES.md D31) A conjunct judged over a vector of character
+//! strings as their text (`storage::Texts`), no value made of each. LIKE a
+//! constant pattern is judged of each text in place [X3.135-1986 §5.14],
+//! or of all at once by its piece between two `%`s (RULES.md D1119). A
+//! comparison with a constant string, IN and NOT IN a list of them, is
 //! padded with spaces as strings compare [§5.11 GR5], or unpadded under a
 //! collation of NO PAD that orders strings as their octets do (RULES.md
-//! D1183); IS NULL [§5.15]; of
-//! a store's entries no more than the rows asked, each once of each entry,
-//! a row then kept by its entry (RULES.md D1316). A constant not a string
+//! D1183). IS NULL is judged too [§5.15]. Of a store's entries no more
+//! than the rows asked, each is judged once of each entry, a row then kept
+//! by its entry (RULES.md D1316). A constant not a string
 //! is judged of the values instead.
 
 use std::cmp::Ordering;
@@ -21,9 +21,9 @@ use crate::storage::{Coded, Mask, Texts};
 use crate::value::{LikePattern, Value, compare_strings};
 
 /// The rows of `over`, or of all, that `judged` keeps of `texts`, if it is
-/// judged of text: of a store's entries no more than the rows asked
+/// judged of text. Of a store's entries no more than the rows asked
 /// (RULES.md D1316), each entry judged once into a mask of the entries
-/// kept, the rows then by the kernel `select_codes`; of more entries than
+/// kept, the rows then by the kernel `select_codes`. Of more entries than
 /// rows asked, each row's text, as an entry no row asked reads is not
 /// worth judging.
 pub(super) fn kept(judged: &Judged, texts: &Texts, over: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
@@ -52,7 +52,7 @@ pub(super) fn kept(judged: &Judged, texts: &Texts, over: Option<&[u32]>, kernels
                 .map_or_else(Vec::new, |pattern| arena(pattern, texts, over, kernels).unwrap_or_else(|| keep(&|s| pattern.matches(s)))),
         ),
         Judged::Compare(_, op, Value::Char(constant)) => Some(keep(&|s| holds(*op, Some(compare_strings(s, constant))))),
-        // [X3.135-1986 §5.13 GR2, §5.18] an OR of equalities; NOT of it.
+        // [X3.135-1986 §5.13 GR2, §5.18] An OR of equalities, or NOT of it.
         Judged::In(_, set, not) => {
             // A long list of strings by its set, each looked for unpadded.
             if set.hashed() {
@@ -79,7 +79,7 @@ pub(super) fn kept(judged: &Judged, texts: &Texts, over: Option<&[u32]>, kernels
 }
 
 /// Whether a conjunct is judged of each entry of `coded`, the codes of
-/// `texts`, and not of each row of `over`, or of all: where the entries
+/// `texts`, and not of each row of `over`, or of all. It is where the entries
 /// are no more than those rows (RULES.md D1316), so no entry is judged
 /// for nothing.
 pub(super) fn by_entries(coded: &Coded, texts: &Texts, over: Option<&[u32]>) -> bool {
@@ -89,7 +89,7 @@ pub(super) fn by_entries(coded: &Coded, texts: &Texts, over: Option<&[u32]>) -> 
 /// The rows of `over`, or of all, of `texts` that match `pattern`, the
 /// batch's text searched at once by `kernels` (`value/like/arena.rs`,
 /// RULES.md D1119), of a store's entries the entries' text, each row then
-/// kept by its code (RULES.md D1316): none of entries more than the rows
+/// kept by its code (RULES.md D1316). It is none of entries more than the rows
 /// asked, of rows `over` keeps fewer than half of, or of a pattern of no
 /// piece between two `%`s.
 fn arena(pattern: &LikePattern, texts: &Texts, over: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {

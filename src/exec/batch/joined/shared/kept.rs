@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1242) A probe of a table built for a pipeline's
 //! morsels that pairs some of a batch's rows alone, as a probe in passes
-//! does: each pass pairs the rows whose keys fall in the parts it holds
+//! does. Each pass pairs the rows whose keys fall in the parts it holds
 //! and leaves the rest to the pass that holds theirs. Which rows it keeps
 //! the caller says of each row's key hash, the hash a hashed table's
 //! probe makes, seeded as the table's, never a direct table's number of a
@@ -19,7 +19,7 @@ use crate::error::Result;
 use crate::exec::table::KeyHashes;
 use crate::storage::Batch;
 
-/// Of a probing row, whether a pass pairs it: told its key's seeded hash,
+/// Of a probing row, whether a pass pairs it, told its key's seeded hash,
 /// or none of a key that matches no row.
 pub(in crate::exec) type PassKept<'k> = &'k dyn Fn(Option<u64>) -> bool;
 
@@ -63,7 +63,7 @@ fn retained<V>(values: &mut Vec<V>, keep: &[bool]) {
     values.retain(|_| marks.next().copied().unwrap_or(false));
 }
 
-// Unit tests: a probe in passes (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of a probe in passes (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
     use super::super::SharedTable;
@@ -85,7 +85,7 @@ mod tests {
     /// The pairs, left key and built tag, of the probe of built rows of
     /// keys k times `stride` tagged k for k below 300, direct if `stride`
     /// is 1, by the left `keys`, of a LEFT join, the rows `kept` keeps
-    /// alone; then those `matched_kept` gives of the same.
+    /// alone, then those `matched_kept` gives of the same.
     fn probed(keys: &[Option<usize>], stride: usize, kept: Option<PassKept<'_>>) -> Probed {
         let built: Vec<i64> = (0..300).map(|k| key(k, stride)).collect();
         let tags: Vec<i64> = (0..300).collect();

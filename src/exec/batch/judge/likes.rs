@@ -1,11 +1,11 @@
-//! \[DESIGN\] RULES.md D31: a LIKE whose pattern, or escape character, is
-//! not a constant, judged over a batch's vectors: of a column, its pattern
+//! \[DESIGN\] (RULES.md D31) A LIKE whose pattern, or escape character, is
+//! not a constant, judged over a batch's vectors. It is of a column, its pattern
 //! a column or a constant, its escape character too if given, each row's
 //! read in place, as text where the batch holds text, and matched as a
-//! row's LIKE matches [X3.135-1986 §5.14 GR4, GR5] (`eval:: like_escape`,
+//! row's LIKE matches [X3.135-1986 §5.14 GR4, GR5] (`eval::like_escape`,
 //! `like_truth`), each pattern split once for the statement
 //! (`Subqueries::like`). A row whose judgment raises an error has none
-//! judged so: the batch is then judged a row at a time, in order, so the
+//! judged so. The batch is then judged a row at a time, in order, so the
 //! error is the row's it would be.
 
 use crate::exec::Subqueries;
@@ -13,7 +13,7 @@ use crate::exec::eval::{Escape, like_escape};
 use crate::storage::{Batch, Cell};
 use crate::value::Value;
 
-/// A LIKE's pattern or escape character over a batch: the column at a
+/// A LIKE's pattern or escape character over a batch, the column at a
 /// place of it, or a constant.
 #[derive(Debug, Clone)]
 pub(in crate::exec::batch) enum Operand {
@@ -30,7 +30,7 @@ enum Text<'b> {
 }
 
 /// The rows of `over`, rows of `batch`, of which the column at `at` LIKE
-/// `pattern` ESCAPE `escape` is true, matched by `subqueries`: none if it
+/// `pattern` ESCAPE `escape` is true, matched by `subqueries`, or none if it
 /// raises an error of one of them.
 pub(super) fn kept(
     (at, pattern, escape): (usize, &Operand, Option<&Operand>),
@@ -50,7 +50,7 @@ pub(super) fn kept(
         let truth = match (text_of(&Operand::At(at), batch, r), text_of(pattern, batch, r)) {
             (Text::Of(x), Text::Of(y)) => subqueries.like(x, y, escape).ok()?,
             (Text::Null, _) | (_, Text::Null) => false,
-            // [X3.135-1986 §5.14 SR1, SR2] not strings: a row's judgment
+            // [X3.135-1986 §5.14 SR1, SR2] Not strings, so a row's judgment
             // raises (`like_truth`).
             (Text::Other, _) | (_, Text::Other) => return None,
         };

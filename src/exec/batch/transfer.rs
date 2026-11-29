@@ -1,9 +1,10 @@
 //! \[DESIGN\] (RULES.md D665, D668) A phase of predicate transfer run
-//! (`physical/transfer.rs`): the chain's leaves taken out of it; each
-//! step's leaf read, told the filters made for it so far, its batches
-//! held within the work area, each with the rows those filters kept; a
-//! Bloom filter and a range of the keys of a column of its rows kept made
-//! (`RuntimeFilter`, RULES.md D369), and told the leaf the step judges.
+//! (`physical/transfer.rs`). The chain's leaves are taken out of it. Each
+//! step's leaf is read, told the filters made for it so far, its batches
+//! held within the work area, each with the rows those filters kept. A
+//! Bloom filter and a range of the keys of a column of its rows kept are
+//! made (`RuntimeFilter`, RULES.md D369), and told the leaf the step
+//! judges.
 //! A leaf already held is judged by the filters made for it since, as its
 //! held batches are read again. Once every step is taken, each leaf goes
 //! back into the chain held, or, if it was not, told its filters, and the
@@ -11,12 +12,12 @@
 //!
 //! A leaf past what is left of the work area is read again in the chain,
 //! told every filter made for it, as Robust Predicate Transfer streams its
-//! largest relation: its filter is made of its key's column alone while
+//! largest relation. Its filter is made of its key's column alone while
 //! it is read. A filter that kept more than nine in ten of the rows of the
 //! first batches it judged stops judging (`RuntimeFilter::judging`), and
 //! the step back along its edge is not taken, as RPT+ drops a transfer
 //! that does not pay (Qiao, Boncz and Zhang, PVLDB 2026). The answers do
-//! not change: a filter drops only rows no row of the chain holds.
+//! not change, as a filter drops only rows no row of the chain holds.
 
 mod held;
 
@@ -47,7 +48,7 @@ struct Slot {
     kept: Option<Vec<Kept>>,
     /// Whether it was read and could not be held.
     past: bool,
-    /// The filters made for it, each with the leaf it is made of: those it
+    /// The filters made for it, each with the leaf it is made of, those it
     /// was judged by, and those not yet.
     judged: Vec<(usize, Told)>,
     waiting: Vec<(usize, Told)>,
@@ -58,7 +59,7 @@ struct Slot {
 ///
 /// # Errors
 ///
-/// A leaf's errors; SQLCODE -910 of a held leaf read twice.
+/// A leaf's errors. SQLCODE -910 of a held leaf read twice.
 pub(super) fn batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let Plan::Transfer(t) = plan else { return Err(broken("a predicate transfer is not one")) };
     match *t {
@@ -101,14 +102,14 @@ pub(crate) fn batch_layout(plan: &Plan, db: &State) -> Option<(Vec<usize>, usize
     stream::layout(plan, db)
 }
 
-/// Whether a phase of predicate transfer may run over the chain `plan`:
-/// it gives batches, every table it reads reads by batch, and its rows
+/// Whether a phase of predicate transfer may run over the chain `plan`,
+/// as it gives batches, every table it reads reads by batch, and its rows
 /// are asked for in no order a held leaf would not keep (`joined::in_order`).
 pub(crate) fn transferable(plan: &Plan, db: &State) -> bool {
     stream::layout(plan, db).is_some() && stream::reads_by_batch(plan, db) && !super::joined::ordered(plan)
 }
 
-/// The layout of `t`'s batches: its chain's, or its held leaf's.
+/// The layout of `t`'s batches, its chain's or its held leaf's.
 pub(super) fn layout(t: &Transfer, db: &State) -> Option<(Vec<usize>, usize)> {
     match t {
         Transfer::Phase(p) => stream::layout(&p.input, db),
@@ -116,7 +117,7 @@ pub(super) fn layout(t: &Transfer, db: &State) -> Option<(Vec<usize>, usize)> {
     }
 }
 
-/// `phase` run: its chain, each leaf held or told its filters, and the
+/// `phase` run, its chain, each leaf held or told its filters, and the
 /// work area its leaves are held in.
 ///
 /// # Errors
@@ -156,13 +157,13 @@ fn ran(phase: Phase, (db, tx): (&Db, TxId)) -> Result<(Plan, Work)> {
 
 impl Slot {
     /// The filter of the keys of column `column` of its rows kept, whose
-    /// nulls match as `nulls` says: of its batches held, judged by the
-    /// filters made for it since; else read, told every one, and held
+    /// nulls match as `nulls` says. It is of its batches held, judged by the
+    /// filters made for it since, else read, told every one, and held
     /// within `room`, which they then take, or its column's alone.
     ///
     /// # Errors
     ///
-    /// Its plan's errors; SQLCODE -910 of a column its batches lack.
+    /// Its plan's errors. SQLCODE -910 of a column its batches lack.
     fn filter(&mut self, (column, nulls): (usize, bool), (db, tx): (&Db, TxId), room: &mut usize) -> Result<Option<Arc<RuntimeFilter>>> {
         let at = self.layout.0.iter().position(|&c| c == column).ok_or_else(|| broken("a key column a leaf's batch lacks"))?;
         let waiting = std::mem::take(&mut self.waiting);
@@ -190,8 +191,8 @@ impl Slot {
         Ok(filter)
     }
 
-    /// Its plan in the chain: its batches held, judged by the filters made
-    /// for it since; else its plan, told every filter made for it, if any.
+    /// Its plan in the chain, its batches held, judged by the filters made
+    /// for it since, else its plan, told every filter made for it, if any.
     ///
     /// # Errors
     ///
@@ -228,7 +229,7 @@ fn judged(kept: Vec<Kept>, told: Vec<Told>, columns: &[usize], db: &Db) -> Resul
 }
 
 /// The batches of `read`, held while their bytes fit `room`, which they
-/// then take, and whether they did; past it, of the batches, the vector
+/// then take, and whether they did. Past it, of the batches, it gives the vector
 /// at `at` alone, to make a filter of.
 ///
 /// # Errors
@@ -262,7 +263,7 @@ fn only(batch: Batch, at: usize) -> Batch {
 
 /// \[DESIGN\] (RULES.md D369) The runtime filter of the keys of the vector
 /// at `at` of the rows `kept` keeps, whose nulls match as `nulls` says,
-/// hashed as a join's table hashes them; of no row, one that keeps none.
+/// hashed as a join's table hashes them, or of no row one that keeps none.
 ///
 /// # Errors
 ///
@@ -283,7 +284,7 @@ fn filter_of(kept: &[Kept], (at, nulls): (usize, bool), db: &State) -> Result<Op
     Ok(RuntimeFilter::of_built(&keys, (0, nulls), &hashes, how).map(Arc::new))
 }
 
-// Unit tests: a phase's leaves held, judged and given back (RULES.md
+// Unit tests of a phase's leaves held, judged and given back (RULES.md
 // R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

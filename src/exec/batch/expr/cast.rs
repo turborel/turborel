@@ -1,8 +1,8 @@
 //! \[DESIGN\] CAST over vectors (RULES.md D362) [ISO/IEC 9075:1992
-//! §6.10]: of exact numbers as integers to an exact type, each rescaled
+//! §6.10]. Exact numbers as integers are cast to an exact type each rescaled
 //! as an assignment rescales it, its digits past the new scale truncated,
-//! then judged against the type's precision [GR3a, §9.2 GR3k]; of
-//! anything else each row's value cast as a row's is (`cast_warned`). A
+//! then judged against the type's precision [GR3a, §9.2 GR3k]. Anything
+//! else is cast a row's value at a time, as a row's is (`cast_warned`). A
 //! row whose cast would raise an error, or a warning, gives none, and the
 //! batch is evaluated a row at a time, which raises it in order.
 
@@ -11,7 +11,7 @@ use super::vector::{Vector, values};
 use crate::storage::{Column, Ints};
 use crate::value::{DataType, cast_warned, pow10};
 
-/// `x` CAST to `to`, `count` rows of it: none if a row's would raise.
+/// `x` CAST to `to`, `count` rows of it, or none if a row's would raise.
 pub(super) fn cast(x: &Vector<'_>, to: &DataType, count: usize) -> Option<Vector<'static>> {
     if let (Some(Column::Ints(ints)), DataType::Exact { precision, scale, .. }) = (x.column(), to) {
         return exact(ints, (*precision, *scale)).map(|made| Vector::Owned(Column::Ints(made)));
@@ -34,7 +34,7 @@ pub(super) fn cast(x: &Vector<'_>, to: &DataType, count: usize) -> Option<Vector
 }
 
 /// [ISO/IEC 9075:1992 §6.10 GR3a, §9.2 GR3k] `ints` as exact numbers of
-/// `precision` and `scale`: none if one not null does not fit.
+/// `precision` and `scale`, or none if one not null does not fit.
 fn exact(ints: &Ints, (precision, scale): (u32, u32)) -> Option<Ints> {
     let limit = pow10(precision)?.unsigned_abs();
     let mut units: Vec<i64> = if scale >= ints.scale {

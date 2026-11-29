@@ -3,7 +3,7 @@
 //! batches in order (`parallel/batches.rs`). A grouping by hash run in
 //! parallel that takes filters (`batch::filterable`) is read by batch by
 //! a hash join, which tells it its runtime filters, as the join reads
-//! the grouping run alone (`told.rs`, RULES.md D600): the part's pipeline
+//! the grouping run alone (`told.rs`, RULES.md D600). The part's pipeline
 //! is told the filters of its grouping columns, and each morsel judges
 //! them of its batches, so a group the join's other operand has no key
 //! for is never made.
@@ -41,7 +41,7 @@ pub(super) fn grouping_of(plan: &Plan) -> Option<&Plan> {
 }
 
 /// The grouping by hash `input`, what a part runs in parallel, is, if it
-/// is one, a DISTINCT by hash among them: the part's operator, or the
+/// is one, a DISTINCT by hash among them, the part's operator or the
 /// operator an analyzed plan counts there.
 pub(super) fn grouping_in(input: &Plan) -> Option<&Plan> {
     let top = if let Plan::Counted(c) = input { &c.input } else { input };
@@ -93,9 +93,9 @@ pub(in crate::exec) fn built_by_batch(plan: &Plan, db: &State) -> bool {
     stream::reads_by_batch(plan, db) || matches!(grouping_of(under(plan, Vec::new()).0), Some(Plan::Aggregate { .. }))
 }
 
-/// The batches of `plan`, a part run in parallel: a grouping's groups
+/// The batches of `plan`, a part run in parallel, a grouping's groups
 /// gathered (`grouped_batches`), or a pipeline's batches in order
-/// (`parallel/batches.rs`); of a pipeline that gives way, those of its
+/// (`parallel/batches.rs`), or, of a pipeline that gives way, those of its
 /// plan alone.
 ///
 /// # Errors
@@ -125,18 +125,18 @@ pub(super) fn batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) ->
 }
 
 /// The batches of `part`, a grouping run in parallel that takes filters
-/// (`grouping`), its groups gathered: its pipeline told the filters of
+/// (`grouping`), its groups gathered. Its pipeline is told the filters of
 /// its grouping columns `deferred` tells it, each morsel judging them of
 /// its batches, if no set function takes a column that may hold a null,
 /// whose warning a row dropped would lose [ISO/IEC 9075-2:2023 §10.9
-/// GR4b]; else told none, and every row grouped. Its groups come in the
+/// GR4b]. Else it is told none, and every row grouped. Its groups come in the
 /// order of their first rows unless `deferred` asks for them in any
 /// (RULES.md D1221). A part that gives way is grouped alone
 /// (`told::grouped_batches`).
 ///
 /// # Errors
 ///
-/// As its input's; SQLCODE -910 of a part not such a grouping.
+/// As its input's. SQLCODE -910 of a part not such a grouping.
 fn grouped_batches(part: Parallel, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let Parallel { degree, input } = part;
     // An analyzed plan's count of the grouping's rows, taken of the part's
@@ -163,7 +163,7 @@ fn grouped_batches(part: Parallel, (db, tx): (&Db, TxId), deferred: &Deferred) -
     }
 }
 
-// Unit tests: which groupings a join's keys find one group of a key in
+// Unit tests of which groupings a join's keys find one group of a key in
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -196,7 +196,7 @@ mod tests {
     /// Verifies: [DESIGN] (RULES.md D1221) a join's keys find at most one
     /// group of a grouping run in parallel when every grouping column is
     /// a key's right column, whatever else is a key and in any order, and
-    /// under an analyzed plan's counts; not when a grouping column is no
+    /// under an analyzed plan's counts, and not when a grouping column is no
     /// key, when a column is grouped by a collation of its own, of a
     /// grouping not run in parallel, of a DISTINCT, or of a part that is
     /// no grouping.
@@ -230,7 +230,7 @@ mod tests {
     /// Verifies: [DESIGN] (RULES.md D1221) a join reads the operand it
     /// builds of by batch where it is a grouping by hash run in parallel,
     /// alone, under projections or under an analyzed plan's counts,
-    /// whatever its tables are read by; not a grouping run alone, a
+    /// whatever its tables are read by, and not a grouping run alone, a
     /// DISTINCT, a grouping under its HAVING condition, nor a part that
     /// is no grouping, none of whose tables read by batch.
     #[test]

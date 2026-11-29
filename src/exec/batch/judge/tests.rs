@@ -233,7 +233,7 @@ fn conjuncts_judged_over_integers_keep_what_values_keep() {
 /// twice, with a null constant, of which NOT IN keeps no row, with a
 /// constant the scale cannot hold and one past 64 bits, and of constants
 /// far apart; a long list with an approximate constant is judged by its
-/// set as before, and a short one is left to the values.
+/// set, and a short one is left to the values.
 #[test]
 fn lists_of_exact_constants_over_integers_keep_what_values_keep() {
     let hundredths = |n: i128| Value::Exact(Decimal::new(n, 2));

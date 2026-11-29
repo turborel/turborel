@@ -1,7 +1,9 @@
-//! Evaluate a scalar comparison directly over batch columns. Constant
-//! arguments are retained for the batch; only column arguments change.
-//! Calls run in the same row order as the general evaluator, stopping at
-//! the first error and preserving the successful prefix (D15, D31).
+//! \[DESIGN\] (RULES.md D15, D31) A comparison of a scalar function's
+//! call with a constant, judged over a batch's columns. A constant
+//! argument is kept for the batch, and only a column argument changes
+//! from row to row. The calls run in the order a row's judgment runs
+//! them. They stop at the first error, and the rows judged before it are
+//! kept.
 
 use crate::error::SqlError;
 use crate::exec::eval::compared_read;
@@ -85,7 +87,7 @@ impl<'a> Call<'a> {
 }
 
 /// "`function(args) op value`", or the constant first if `reversed`, by
-/// the call's value. Reading either large object can fail; the written
+/// the call's value. Reading either large object can fail. The written
 /// operand order is kept, as is the comparison's truth (D15).
 fn measured(
     function: &ScalarRef,
@@ -101,7 +103,7 @@ fn measured(
 
 /// "`function(args) op value`" decided by the function without the call's
 /// value, where it does (`ScalarFunction::call_compared`), `op` turned
-/// where the constant is written first; none to make the call and compare
+/// where the constant is written first, or none to make the call and compare
 /// its value.
 fn decided(function: &ScalarRef, args: &[&Value], op: CompOp, value: &Value) -> Option<Result<Truth, SqlError>> {
     let truth = |holds: Option<bool>| holds.map_or(Truth::Unknown, |holds| if holds { Truth::True } else { Truth::False });

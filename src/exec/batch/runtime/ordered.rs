@@ -46,7 +46,7 @@ impl Placed {
 /// The rows of `batch` each of `placed` keeps, judged in turn of those
 /// `rows` gives and those the filters before it kept, each while it
 /// judges, a filter moved across an equality only of exact numbers,
-/// whose equality is their value's whatever their types; then `placed`
+/// whose equality is their value's whatever their types, then `placed`
 /// put in the order of the share each kept, least first.
 ///
 /// # Errors
@@ -67,7 +67,7 @@ pub(super) fn judged(placed: &mut [Placed], (batch, mut rows): (&Batch, Option<S
     Ok(rows)
 }
 
-// Unit tests: the order filters are judged in (RULES.md R-TEST-1).
+// Unit tests of the order filters are judged in (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
