@@ -36,10 +36,10 @@ pub(super) fn walked(table: &GraphTable, top: &Exposure) -> Result<Vec<Parenthes
     let pattern = &table.pattern;
     for path in &pattern.paths {
         let mut seen = expression_exposure(&path.expression)?;
-        if restricts(path.prefix.as_ref()) || restricts(pattern.keep.as_ref()) {
+        let restricted = restricts(path.prefix.as_ref()) || restricts(pattern.keep.as_ref());
+        if restricted {
             bound(&mut seen);
         }
-        let restricted = restricts(path.prefix.as_ref()) || restricts(pattern.keep.as_ref());
         let mut walk = Walk { scopes: vec![top.clone(), seen], prefilter: true, restricted, found: Rc::clone(&found) };
         walk.expression(&path.expression)?;
     }
@@ -56,7 +56,6 @@ pub(super) fn walked(table: &GraphTable, top: &Exposure) -> Result<Vec<Parenthes
             GraphColumn::All(v) => post.operand(v, VariableKind::Element, false)?,
         }
     }
-    drop(post);
     Ok(found.take())
 }
 
