@@ -122,3 +122,20 @@ fn damaged_keys_are_refused() {
     let Item::Scalar(truth) = item_of(&[4, 0]) else { panic!("not a scalar") };
     assert!(matches!(truth.value(), Value::Bool(false)));
 }
+
+/// Verifies: [DESIGN] RULES.md D84: a key decodes to an exact number only
+/// of a scale a JSON text's exact number has, at most `JSON_EXACT_DIGITS`;
+/// a small number of more decimal places is the decimal floating-point
+/// number it parses to. Regression: 0.(50 zeros)1 decoded to an exact
+/// number of scale 51, past every exact type.
+#[test]
+fn a_key_of_a_small_number_decodes_as_it_parses() {
+    let text = format!("0.{}1", "0".repeat(50));
+    let parsed = parse(&text, Keys::Any).unwrap();
+    let decoded = item_of(&key_of(&parsed));
+    assert!(matches!(decoded.as_scalar().unwrap().value(), Value::DecFloat(_)), "{decoded:?}");
+    assert!(decoded.equivalent(&parsed).unwrap());
+    let small = item_of(&key_of(&parse("0.000001", Keys::Any).unwrap()));
+    let Value::Exact(d) = small.as_scalar().unwrap().value() else { panic!("{small:?}") };
+    assert_eq!(d.scale, 6_u32);
+}

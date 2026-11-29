@@ -395,8 +395,9 @@ fn number_of_key(rest: &mut &[u8]) -> Result<Value> {
 }
 
 /// The number `0.digits` × 10^`exponent`, negated if `negative`. It is
-/// exact if an exact number holds it, else decimal floating-point if one
-/// holds its digits, else approximate, the nearest.
+/// exact if a JSON text's exact number holds it, of at most
+/// `JSON_EXACT_DIGITS` digits and scale, else decimal floating-point if
+/// one holds its digits, else approximate, the nearest.
 fn number_of_digits(negative: bool, digits: &str, exponent: i64) -> Result<Value> {
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(malformed("a number's digits are not digits"));
@@ -404,7 +405,8 @@ fn number_of_digits(negative: bool, digits: &str, exponent: i64) -> Result<Value
     let count = i64::try_from(digits.len()).unwrap_or(i64::MAX);
     let scale = count.saturating_sub(exponent);
     let precision = u32::try_from(count.max(exponent)).unwrap_or(u32::MAX);
-    if let (Ok(scale), true) = (u32::try_from(scale), precision <= JSON_EXACT_DIGITS) {
+    let exact_scale = u32::try_from(scale).ok().filter(|scale| *scale <= JSON_EXACT_DIGITS);
+    if let (Some(scale), true) = (exact_scale, precision <= JSON_EXACT_DIGITS) {
         let units: i128 = digits.parse().map_err(|_| malformed("a number's digits are not digits"))?;
         return Ok(Value::Exact(Decimal::new(if negative { units.saturating_neg() } else { units }, scale)));
     }
