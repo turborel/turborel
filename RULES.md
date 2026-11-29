@@ -13922,10 +13922,11 @@ holds, and no hash is written to a file that outlives the process.
 #### D580. A join on comparisons by order is a range join, one operand sorted and searched by each row of the other
 
 A join whose condition compares a value of each operand by `<`, `<=`,
-`>` or `>=` had no plan but a filter over the product, which judges
-every pair. A band such as `A.X BETWEEN B.Y - 5 AND B.Y + 5`, an
-inequality, or the overlap of two periods is now planned as a range join
+`>` or `>=` would otherwise be a filter over the product, which judges
+every pair. So a band such as `A.X BETWEEN B.Y - 5 AND B.Y + 5`, an
+inequality, or the overlap of two periods is planned as a range join
 (`physical/range.rs`, `exec/join/range.rs`) where its cost is the least.
+
 The right operand is read whole and its rows sorted by the compared
 value, grouped first by any equalities of a column of each operand. Each
 left row computes its bounds and finds the run of rows between them by
@@ -13934,41 +13935,42 @@ of an overlap, is answered by a tree of the greatest or least of those
 values over the sorted rows, which skips the parts no row of which can
 match. The rest of the condition is judged of each pair found.
 
-A sorted array with a pruning tree is used in place of a plane sweep over
-both operands sorted. It keeps the left operand streaming in its own
-order, holds only the right in memory, and gives each left row's matches
-in one search, so a LEFT join knows at once which left rows match none.
+A sorted array with a pruning tree is used in place of a plane sweep
+over both operands sorted. It keeps the left operand streaming in its
+own order, holds only the right in memory, and gives each left row's
+matches in one search, so a LEFT join knows at once which left rows
+match none.
 
 The semantics hold for these reasons.
 
-- A pair is kept only when the whole condition is True. The search finds
-  every pair whose searched comparisons are True: a null value, of either
-  side, makes a comparison Unknown, so a row of one finds nothing and is
-  not sorted. The rest is judged of the pairs found, as the filter judges
-  it.
-- The matches of a left row are put back in the right's order before they
-  are judged, so while the right fits the work area the rows come in the
-  order of the filter over the product. The plan claims no order of its
-  rows all the same, since past the work area they come part by part, and
-  no order is defined without ORDER BY.
-- The search computes each compared value once for each row, not for each
-  pair, so the whole condition must be unable to raise by its columns'
-  declared types (D15). A part that can is made a column of its operand
-  first (D373), or the join stays a nested loop. A value compared must be
-  of one operand's columns, deterministic, and of no subquery, CASE,
-  outer reference or routine.
-- Values of a kind not wholly ordered, or two that do not compare, give no
-  search: the join judges the whole condition of every pair instead.
+- A pair is kept only when the whole condition is True. The search
+  finds every pair whose searched comparisons are True. A null value, of
+  either side, makes a comparison Unknown, so a row of one finds nothing
+  and is not sorted. The rest is judged of the pairs found, as the
+  filter judges it.
+- The matches of a left row are put back in the right's order before
+  they are judged. So while the right fits the work area the rows come
+  in the order of the filter over the product. The plan claims no order
+  of its rows all the same, since past the work area they come part by
+  part, and no order is defined without ORDER BY.
+- The search computes each compared value once for each row, not for
+  each pair. So the whole condition must be unable to raise by its
+  columns' declared types (D15). A part that can is made a column of its
+  operand first (D373), or the join stays a nested loop. A value
+  compared must be of one operand's columns, deterministic, and of no
+  subquery, CASE, outer reference or routine.
+- Values of a kind not wholly ordered, or two that do not compare, give
+  no search. The join judges the whole condition of every pair instead.
 - Past MEMORY.WORK_BYTES (D38) the right operand is written to a run of
-  the spill area and read back once, a part at a time, each part as many
-  rows as the work area holds, sorted and searched as before. The left is
-  gathered in memory or a run and read again for each part, so every pair
-  is judged by exactly one part. A LEFT join keeps a flag for each left
-  row, whether it matched in some part, and reads the left a last time
-  for those that matched in none.
+  the spill area and read back once, a part at a time. Each part is as
+  many rows as the work area holds, sorted and searched as a right held
+  whole is. The left is gathered in memory or a run and read again for
+  each part, so every pair is judged by exactly one part. A LEFT join
+  keeps a flag for each left row, whether it matched in some part, and
+  reads the left a last time for those that matched in none.
 - A LEFT join keeps each left row with nulls when no pair of it is kept.
-  A RIGHT join is the LEFT join of its operands swapped, put back in order
-  by a projection. A FULL join stays as it was.
+  A RIGHT join is the LEFT join of its operands swapped, put back in
+  order by a projection. A FULL join is not planned so.
 
 The cost counts each operand's rows read, the sort of the right, two
 searches for each left row, and the pairs found, as a hash join's
@@ -13979,26 +13981,30 @@ relations.
 
 #### D581. A period predicate of two period references is the comparisons of its bounds
 
-A `<period predicate>` [ISO/IEC 9075-2:2023 §8.20] was one call judged
-of each pair, so a join on OVERLAPS judged every pair. A predicate of two
-`<period reference>`s, or of one and a point in time after CONTAINS, is
-now read by a join as the comparisons GR4 defines it by: OVERLAPS as
-`S1 < E2 AND E1 > S2`, CONTAINS as `S1 <= S2 AND E1 >= E2` or of a point
-`S1 <= P AND E1 > P`, PRECEDES as `E1 <= S2`, SUCCEEDS as `S1 >= E2`,
-EQUALS and the IMMEDIATELY ones as equalities. These are range joins
-(D580) or hash joins on the bounds.
+A `<period predicate>` [ISO/IEC 9075-2:2023 §8.20] judged as one call of
+each pair would make a join on OVERLAPS judge every pair. So a predicate
+of two `<period reference>`s, or of one and a point in time after
+CONTAINS, is read by a join as the comparisons GR4 defines it by:
+
+- OVERLAPS as `S1 < E2 AND E1 > S2`;
+- CONTAINS as `S1 <= S2 AND E1 >= E2`, or of a point as
+  `S1 <= P AND E1 > P`;
+- PRECEDES as `E1 <= S2`, and SUCCEEDS as `S1 >= E2`;
+- EQUALS and the IMMEDIATELY ones as equalities.
+
+These are range joins (D580) or hash joins on the bounds.
 
 The semantics hold for these reasons.
 
 - The predicate is True exactly when each of its comparisons is. A null
   bound, of a row an outer join made, makes the predicate False and a
-  comparison Unknown, and a join keeps a pair only when its condition is
+  comparison Unknown. A join keeps a pair only when its condition is
   True, so the two keep the same pairs. Only a top level conjunct is
-  read so; one under NOT or OR is judged whole.
+  read so. One under NOT or OR is judged whole.
 - The bounds are the casts to TIMESTAMP WITH TIME ZONE the binder made
   [GR4a ii, GR4b iii], compared as the call compares them.
 - A period written `PERIOD (start, end)` can raise 22020 [GR2b] and is
-  Unknown of a null bound [GR2a], so a predicate of one is never read so
+  Unknown of a null bound [GR2a]. So a predicate of one is never read so
   and stays a call. A predicate of `<period reference>`s alone raises
   nothing, which `ScalarFunction::raise_free` says.
 
@@ -14006,110 +14012,122 @@ The semantics hold for these reasons.
 
 PLANNER.RANGE_JOINS, ON by default and of a session's scope, lets the
 planner choose range joins (D580). OFF plans such joins as nested loops,
-or hash joins on their equalities, as to compare the two. Period
+or hash joins on their equalities, so the two can be compared. Period
 predicates are still read as comparisons (D581) when it is OFF, so their
 equalities can be a hash join's keys.
 
-#### D600. A hash join's runtime filter goes down both operands of an inner hash join below it by their keys, and below index scans, index and merge joins and groupings of COUNT, MIN and MAX; a build of few keys is judged as a set and told the scan as spans
+#### D600. A hash join's runtime filter goes down both operands of an inner hash join below it by their keys, and below index scans, index and merge joins and groupings of COUNT, MIN and MAX, and a build of few keys is judged as a set and told the scan as spans
 
-A runtime filter (D369) went down a hash join's left operand alone, and
-through an inner hash join below it only to that join's left. Such a
-join's keys equate a column of its left with one of its right, so a
-filter of one is the same filter of the other, as Ives and Taylor
-(ICDE 2008) pass a join's filter sideways. An inner hash join now takes
-a filter to both its operands (`batch/runtime.rs`). Its left is told it
-of a left column, or of the left key a right key it judges equals; its
-right, as the join builds it, of a right column, or of the right key a
-left key equals (`built_side`). A hash join reads its right operand
-first, so every build inside a join's left is built after that join's
-filter is made, and can be told it. A row of the right the filter drops
-matches only left rows whose joined rows it drops. A filter so moved
-across an equality judges a vector of exact numbers alone, whose
-equality is their value's whatever their scales, never a text whose
-equality is its collation's. An analyzed plan's count of an operator's
-rows (D378) passes a filter on, so EXPLAIN ANALYZE counts the rows the
-filter left.
+A runtime filter (D369) goes down a hash join's left operand. An inner
+hash join's keys equate a column of its left with one of its right, so
+a filter of one is the same filter of the other, as Ives and Taylor
+(ICDE 2008) pass a join's filter sideways. So an inner hash join below
+takes a filter to both its operands (`exec/batch/runtime.rs`). Its left
+is told it of a left column, or of the left key a right key it judges
+equals. Its right, as the join builds it, is told it of a right column,
+or of the right key a left key equals (`built_side`).
 
-The walk keeps D15 as before. It stops above a condition that can
-raise, a projection that can, and any operator but these, so a filter
+A hash join reads its right operand first, so every build inside a
+join's left is built after that join's filter is made, and can be told
+it. A row of the right the filter drops matches only left rows whose
+joined rows it drops. A filter so moved across an equality judges a
+vector of exact numbers alone, whose equality is their value's whatever
+their scales, never a text whose equality is its collation's. An
+analyzed plan's count of an operator's rows (D378) passes a filter on,
+so EXPLAIN ANALYZE counts the rows the filter left.
+
+The walk keeps D15. It stops above a condition that can raise, a
+projection that can, and any operator but those named here. So a filter
 reaches a build only through operators that cannot raise, and never a
 guard's operand (D389).
 
 A range skips a group or a part only if it lies wholly outside the
-least and greatest built keys. An exact key of a build of no more than
-2^20 rows now gives its distinct values (`table/runtime.rs`), as Qiao,
-Boncz and Zhang's RPT+ (PVLDB 2026) cascade a range, a key set and a
-Bloom filter. Of no more than 4,096 of them, a row's key is found in
-the set by halving, exactly, at any scale, the Bloom filter left for a
-vector of other values, and the scan
-is told each as a span. Of more, the scan is told the spans between
-the 63 widest gaps among them, of more than one unit, and none of keys
-without such a gap. A scan is told spans as a conjunct true of every
-row (`Conjunct::Spans`), which a store judges only against a group's or
-a part's least and greatest, finding the first span not below them by
-halving, so a group that lies in a gap is skipped and no row is judged
+least and greatest built keys. So an exact key of a build of no more
+than 2^20 rows (`SPANS_MAX_ROWS`) gives its distinct values
+(`exec/table/runtime.rs`), as Qiao, Boncz and Zhang's RPT+ (PVLDB 2026)
+cascade a range, a key set and a Bloom filter. Of no more than 4,096 of
+them (`KEYSET_MAX`), a row's key is found in the set by halving,
+exactly, at any scale, the Bloom filter left for a vector of other
+values, and the scan is told each as a span. Of more, the scan is told
+the spans between the 63 widest gaps among them, of more than one unit
+(`SPANS`), and none of keys without such a gap.
+
+A scan is told spans as a conjunct true of every row
+(`Conjunct::Spans`). A store judges it only against a group's or a
+part's least and greatest, finding the first span not below them by
+halving. So a group that lies in a gap is skipped and no row is judged
 by a list.
 
 Several filters judged of one stream are judged in the order of the
 share of the rows each kept so far, the one that kept the least first,
 as Zhu et al. (PVLDB 2017) order a scan's filters by their observed
-misses between batches (`runtime/ordered.rs`). Each judges only the rows
-those before it kept, so the one that drops the most spares the others
-the most work, and the order changes the work, never the rows kept.
+misses between batches (`exec/batch/runtime/ordered.rs`). Each judges
+only the rows those before it kept. So the one that drops the most
+spares the others the most work, and the order changes the work, never
+the rows kept.
 
 Operators run row by row take filters too, their rows gathered into
-batches (`batch/told.rs`). An index scan judges the filters of the rows
-it finds. Where its probe reads every entry of a B-tree whose key
-begins with the filter's column, an exact number, the probe reads only
-the entries between the least and greatest built keys, as a row out of
-them, or of a null key, the filter drops. An inner index join, not
-spatial, takes a filter of a column of its left operand to that
-operand, so a left row the filter drops probes nothing. An inner merge
-join takes a filter to the operand whose column it judges, and of its
-key to the other operand's key too. Each passes one only if the rest
-of its condition cannot raise. A whole sort keeps a row's columns, so a
-filter goes through it. Their rows come in an order the planner may rely
-on, which a hash join's left operand keeps only read row by row (D31),
-so a hash join tells them its filters where they build its right
-operand, or lie below a grouping by hash or a sort. A semi join tells the right operand it builds
-a filter of a left key, as the right key it equals, if its condition
-cannot raise, as a right row the filter drops matches only left rows it
-drops. An antijoin tells it none, as dropping a right row of a null key
-would change what NOT IN finds of every left row.
+batches (`exec/batch/told.rs`):
 
-A grouping takes a filter of a grouping column to its input, as a
-group the filter drops gives no row the join keeps (Yang et al.,
-"Predicate Transfer", CIDR 2024, §3). It does so only if every set
-function is COUNT, MIN or MAX, or it has none. These never raise. SUM
-and AVG can overflow, and a group the filter drops can overflow with
-the filters off. D15 forbids a filter that hides that exception, so a
-grouping of SUM or AVG keeps every row of its input. COUNT, MIN and MAX of
-a column warn of a null they eliminate [ISO/IEC 9075-2:2023 §10.9
-GR4b], so such a grouping judges the filter of its input's batches
-itself, and warns if a row it dropped held a null in a set function's
-column. A grouping of none, or of COUNT(*) alone, tells its input's
-scans the filter, so a scan below it skips what the filter drops.
+- An index scan judges the filters of the rows it finds. Where its probe
+  reads every entry of a B-tree whose key begins with the filter's
+  column, an exact number, the probe reads only the entries between the
+  least and greatest built keys, as a row out of them, or of a null key,
+  the filter drops.
+- An inner index join, not spatial, takes a filter of a column of its
+  left operand to that operand, so a left row the filter drops probes
+  nothing.
+- An inner merge join takes a filter to the operand whose column it
+  judges, and of its key to the other operand's key too.
+- A whole sort keeps a row's columns, so a filter goes through it.
+
+Each join passes one only if the rest of its condition cannot raise.
+These operators' rows come in an order the planner may rely on, which a
+hash join's left operand keeps only read row by row (D31). So a hash
+join tells them its filters where they build its right operand, or lie
+below a grouping by hash or a sort. A semi join tells the right operand
+it builds a filter of a left key, as the right key it equals, if its
+condition cannot raise, as a right row the filter drops matches only
+left rows it drops. An antijoin tells it none, as dropping a right row
+of a null key would change what NOT IN finds of every left row.
+
+A grouping takes a filter of a grouping column to its input, as a group
+the filter drops gives no row the join keeps (Yang et al., "Predicate
+Transfer", CIDR 2024, §3). It does so only if every set function is
+COUNT, MIN or MAX, or it has none. These never raise. SUM and AVG can
+overflow, and a group the filter drops could overflow with the filters
+off. D15 forbids a filter that hides that exception, so a grouping of
+SUM or AVG keeps every row of its input.
+
+COUNT, MIN and MAX of a column warn of a null they eliminate [ISO/IEC
+9075-2:2023 §10.9 GR7a]. So such a grouping judges the filter of its
+input's batches itself, and warns if a row it dropped held a null in a
+set function's column. A grouping of none, or of COUNT(*) alone, tells
+its input's scans the filter, so a scan below it skips what the filter
+drops.
 
 #### D601. A hash join of one key of whole numbers dense in their span finds a probe's rows at its key's place, and its runtime filter is a bitmap of the span
 
-A hash join whose one key is a vector of exact numbers, every built
-value whole and below 2^51 in magnitude, and whose span, the greatest
+A hash join may have one key that is a vector of exact numbers, every
+built value whole and below 2^51 in magnitude, whose span, the greatest
 less the least and one, is at most `DENSE_SPAN`, 4, times the rows it
-builds, builds a direct table (exec/table/join/direct.rs). Pedreira et
-al. (VLDB 2022, §4.5.2) index an array by a key of a small range, and
+builds. It builds a direct table (`exec/table/join/direct.rs`). Pedreira
+et al. (VLDB 2022, §4.5.2) index an array by a key of a small range, and
 Boncz, Zukowski and Nes (CIDR 2005, §4.1.2) join a key to a dense row
-number by its place. A probe gives its key's number as the bits of its
-nearest double, as a hashed table's probe would hash it (D369), and
-finds the rows at that number's place in the span. A number that is a
-fraction or lies outside the span finds none. Each row found is
-compared by its keys, as a hashed table's candidates are, so the rows
-a probe finds are the same either way.
+number by its place.
+
+A probe gives its key's number as the bits of its nearest double, as a
+hashed table's probe would hash it (D369), and finds the rows at that
+number's place in the span. A number that is a fraction or lies outside
+the span finds none. Each row found is compared by its keys, as a
+hashed table's candidates are, so the rows a probe finds are the same
+either way.
 
 The rows are put by a counting sort of their keys, which keeps each
 key's rows in the order built, so the join's rows come in the order a
 hashed table gives (D368). Its places and rows take 20 bytes a row at
-most, below the 32 a hashed table's row is charged. On a key whose
-nulls match, as a join a subquery is unnested into matches its outer
+most, below the 32 a hashed table's row is charged. On a key whose nulls
+match, as a join a subquery is unnested into matches its outer
 references by IS NOT DISTINCT FROM, a null is given as a not-a-number
 of no place in the span, and its rows are kept apart in the order
 built. A spilled join builds each partition's table of its own rows,
@@ -14117,68 +14135,69 @@ direct if their keys are dense in their own span, so the test costs a
 pass of the partition's keys.
 
 A runtime filter of keys dense in their range, at most `DENSE_SPAN`
-times the rows built, is a bitmap of the range, a bit a value, in
-place of the key set and the Bloom filter. It finds a row's key
-exactly, with no false hit, in fewer bits a key than the Bloom
-filter's 8. The filter's hashes are always the hashed table's, never a
-direct table's numbers.
+times the rows built, is a bitmap of the range, a bit a value, in place
+of the key set and the Bloom filter. It finds a row's key exactly, with
+no false hit, in fewer bits a key than the Bloom filter's 8. The
+filter's hashes are always the hashed table's, never a direct table's
+numbers.
 
 EXECUTOR.DENSE_JOINS, ON by default, turns direct tables on and off for
-a session's statements, as to compare the two. Its rows are the same
-either way.
+a session's statements, so the two can be compared. Its rows are the
+same either way.
 
 #### D610. A kept plan is shared and never filled, its slots read where they are, and statements prepared alike share what they keep
 
-A kept plan (D45, D414, D422) was copied at each execution, its slots
-replaced by the execution's values and its scalar calls folded again, so
-a point query or write paid for a whole plan's copy and walk before it
-read a row. Now a kept plan is prepared once, its scalar calls folded
-as it is kept, and held behind a shared pointer. An execution opens it
-in a `Db` (`exec/db.rs`), the state with its statement's slot values,
-which every operator hands to those it opens and to the runner of its
-subqueries. The evaluator reads a slot's value from there and casts it
-to the slot's type as it is read, and an index scan places its probe's
-slots as it opens. An UPDATE's SET values and its search condition read
-their slots the same way, and an INSERT's row of values too. A kept
-procedure body's leaf reads its frame's values as slots and its outer
-values as outer references where they stand (`exec/program/framed.rs`),
-and its subqueries' kept plans read those values as slots.
+A kept plan (D45, D414, D422) copied at each execution, its slots
+replaced by the execution's values and its scalar calls folded again,
+would make a point query or write pay for a whole plan's copy and walk
+before it read a row. So a kept plan is prepared once, its scalar calls
+folded as it is kept, and held behind a shared pointer.
+
+An execution opens it in a `Db` (`exec/db.rs`), the state with its
+statement's slot values, which every operator hands to those it opens
+and to the runner of its subqueries. The evaluator reads a slot's value
+from there and casts it to the slot's type as it is read, and an index
+scan places its probe's slots as it opens. An UPDATE's SET values and
+its search condition read their slots the same way, and so does an
+INSERT's row of values. A kept procedure body's leaf reads its frame's
+values as slots and its outer values as outer references where they
+stand (`exec/program/framed.rs`). Its subqueries' kept plans read those
+values as slots.
 
 A kept plan holding a scalar call that takes a slot is filled and
-prepared again at each execution, as it was, since a call prepared from
-its constant operands (`optimizer/prepared.rs`) is prepared from the
+prepared again at each execution, since a call prepared from its
+constant operands (`optimizer/prepared.rs`) is prepared from the
 execution's values. A plan that is not kept, as one whose paths follow
-its values, is still planned with them filled in, so its paths are
-chosen by them. A MERGE keeps its bound statement and fills it at each
-execution, its join planned with its values.
+its values, is planned with them filled in, so its paths are chosen by
+them. A MERGE keeps its bound statement and fills it at each execution,
+its join planned with its values.
 
 What a prepared statement keeps is shared by every session of the
 database that prepares a statement alike in its text, its collation and
 its parameters' types (`db/prepared/shared.rs`). Each execution takes a
-kept plan only while the definitions, the authorization, the schema, the
-time zone and the settings are those it was kept with, so a change of
-the definitions or of privileges drops it, and a learned plan is learned
-again once a table it reads moves as its statistics would be gathered
-again for (D422). The places are found by an XXH3 hash of what the
-statements were prepared alike in (D460), compared whole, and a place no
-statement holds is gone.
+kept plan only while the definitions, the authorization, the schema,
+the time zone and the settings are those it was kept with. So a change
+of the definitions or of privileges drops it. A learned plan is learned
+again once a table it reads moves enough for its statistics to be
+gathered again (D422). The places are found by an XXH3 hash of what the
+statements were prepared alike in (D460), compared whole, and a place
+no statement holds is gone.
 
-#### D613. A kept statement or body plans nothing again in a steady state: its instant is a slot, its probes take slot arithmetic, and a plan of index probes is learned again only once a probe outgrows it
+#### D613. A kept statement or body plans nothing again in a steady state, its instant a slot, its probes taking slot arithmetic, and a plan of index probes learned again only once a probe outgrows it
 
 A procedure called again and again with new values should make no plan
 after its first calls. `physical::plannings()` counts the physical plans
-the thread makes, wherever they start, and an order entry test
-(`tpcc_plans.rs`) asserts that each of its five procedures makes none
-once warm. Five things kept them planning.
+the thread makes, wherever they start. An integration test of five
+stored procedures asserts that each makes none once warm. Five things are needed for that.
 
 A statement that reads its instant (CURRENT_TIMESTAMP and the others of
-ISO/IEC 9075-2:2023 §6.43) bound it as a constant, so its binding was
-held and bound and planned at each execution. A prepared statement's
-write, and an INSERT of one or of a kept body, now binds the instant as
-the slot past its `?`s (`Params::clock_slot`), which each execution
-fills with its statement's instant, the one value every read of it in the
-statement gives [ISO/IEC 9075:1992 §6.8 GR3]. A CAST of a date or a
-timestamp reads only the session's displacement, which a kept plan
+ISO/IEC 9075-2:2023 §6.43) would bind it as a constant, so its binding
+would be held and bound and planned at each execution. So a prepared
+statement's write, and an INSERT of one or of a kept body, binds the
+instant as the slot past its `?`s (`Params::clock_slot`). Each execution
+fills it with its statement's instant, the one value every read of it
+in the statement gives [ISO/IEC 9075:1992 §6.8 GR3]. A CAST of a date or
+a timestamp reads only the session's displacement, which a kept plan
 compares, so it holds no instant.
 
 A comparison of a column with a slot plus or minus a constant probes an
@@ -14186,87 +14205,95 @@ index as one with a slot does. The probe carries its expression and
 evaluates it as it is placed, cast to the column's type as the plan made
 with values casts it. Arithmetic of slots and constants alone is judged
 by their types for whether it can raise (D373), so a sum that cannot
-overflow its type no longer keeps the comparison out of the index.
+overflow its type does not keep the comparison out of the index.
 
 The estimates of a learning run read a slot's value, so the plan made
 with slots and the plan made with values are costed alike and agree. A
-hash join whose keys the plan made with values has more of, keys that
-equal two columns to one value give, is of the same shape.
+hash join of more keys in the plan made with values, keys that equate
+two columns to one value give, is of the same shape.
 
 A FOR statement's cursor of no `<cursor name>` can be named by no
-statement [ISO/IEC 9075-4:2006 draft §14.13 SR4]. When its body runs no
-statement and no CALL, no change can be made while it is open, so it is
-opened read only, from the plan its body keeps, not planned again for an
-update at each open. A body that writes opens it as before.
+statement, as its name is implementation-dependent and equivalent to no
+other [ISO/IEC 9075-4:2006 draft §14.13 SR4]. When its body runs no
+statement and no CALL, no change can be made while it is open. So it is
+opened read only, from the plan its body keeps, not planned again for
+an update at each open. A body that writes opens it for update.
 
 A plan learned is learned again once a table it reads drifts (D610). A
-plan that reads every table only through index probes is not: it is
+plan that reads every table only through index probes is not. It is
 learned again only once a probe's estimated rows per probe, its table's
 rows over the distinct values of the columns it fixes, grows past ten
-times its figure as the plan was learned (`prepared/plans/grown.rs`).
-Until then each drift moves the rows it is measured from. A figure taken
-before its table had statistics is the whole table's rows, so a plan
-learned then is learned again once they are gathered, its figures taken
-anew. A statement or leaf whose plans varied tries to learn again once a table it reads
-drifts, so a plan that varied while its tables were small can be kept
-once they settle.
+times its figure as the plan was learned (`OUTGROWN`,
+`db/prepared/plans/grown.rs`). Until then each drift moves the rows it
+is measured from. A figure taken before its table had statistics is the
+whole table's rows, so a plan learned then is learned again once they
+are gathered, its figures taken anew. A statement or leaf whose plans
+varied tries to learn again once a table it reads drifts, so a plan that
+varied while its tables were small can be kept once they settle.
 
 #### D620. EXPLAIN ANALYZE shows what an operator spilled, by notes a pull makes the thread's and a spill area takes as it is made
 
 Each counted operator has notes beside its rows (`noted.rs`). While a
 counted operator is opened and while each of its rows or batches is
-pulled, its notes are the thread's, put back as they were after, so
-work done below a pull is noted of the innermost operator pulled and an
+pulled, its notes are the thread's, put back as they were after. So work
+done below a pull is noted of the innermost operator pulled, and an
 input's own pulls note theirs. What does the work takes the thread's
-notes once, as it is made, and adds to them as it works. A spill area
-made so is wrapped (`spill/noted.rs`): each table and run it makes is
-one partition, each record written to them adds its bytes, and each
-time it reads back after writing is a pass, so partitions written then
-read are one pass and each level of a merge another. A part run in
-parallel gives each worker the notes of the thread that started it
-(`exec/parallel/run.rs`), so the part's top operator notes what its
-workers spill. A statement not analyzed has no notes, so each thing made
-for it reads the thread's once and notes nothing, never a row at a time.
-The thread's notes are scoped to one pull and restored after it, as the
-thread's warnings are, so they are no global state (R-SAFE-2).
-EXPLAIN ANALYZE shows `spilled=N bytes, partitions=P, passes=Q` on the
-line of an operator that spilled, and nothing of one that did not.
+notes once, as it is made, and adds to them as it works.
+
+A spill area made so is wrapped (`spill/noted.rs`). Each table and run
+it makes is one partition, each record written to them adds its bytes,
+and each time it reads back after writing is a pass. So partitions
+written then read are one pass, and each level of a merge another. A
+part run in parallel gives each worker the notes of the thread that
+started it (`exec/parallel/run.rs`), so the part's top operator notes
+what its workers spill.
+
+A statement not analyzed has no notes, so each thing made for it reads
+the thread's once and notes nothing, never a row at a time. The
+thread's notes are scoped to one pull and restored after it, as the
+thread's warnings are, so they are no global state (R-SAFE-2). EXPLAIN
+ANALYZE shows `spilled=N bytes, partitions=P, passes=Q` on the line of
+an operator that spilled, and nothing of one that did not.
 
 #### D621. EXPLAIN ANALYZE shows an operator's batches and mean rows, and of an index read its entries, leaf pages, fetches and rechecks
 
 An operator run by batches notes each batch it gives, by its counted
-wrapper or by its step of a pipeline run in parallel, and EXPLAIN
-ANALYZE shows `batches=B, mean rows=M`, its rows over its batches
-rounded. One run a row at a time shows none. An index scan's reading
-(`exec/entries.rs`) counts each entry it takes, each row it fetches by
-an entry's row id, and each row whose condition it judges again of the
-row as the index could not decide it of the entry (D85), and notes them
-once, as it is dropped. A scan of a B-link tree notes each leaf it reads
-(`engine/tree/scan.rs`), an index's or the tree a table of the row
-store is kept in, so a scan of such a table shows its leaves too. Each
-shows as `entries=`, `leaf pages=`,
+wrapper or by its step of a pipeline run in parallel. EXPLAIN ANALYZE
+shows `batches=B, mean rows=M`, its rows over its batches rounded. One
+run a row at a time shows none.
+
+An index scan's reading (`exec/entries.rs`) counts each entry it takes,
+each row it fetches by an entry's row id, and each row whose condition
+it judges again of the row as the index could not decide it of the
+entry (D85). It notes them once, as it is dropped. A scan of a B-link
+tree notes each leaf it reads (`engine/tree/scan.rs`), of an index or of
+the tree a table of the row store is kept in, so a scan of such a table
+shows its leaves too. Each shows as `entries=`, `leaf pages=`,
 `fetched=` and `rechecked=`, a count of none left out. An index nested
 loop's probes note alike, of the join.
 
 #### D622. EXPLAIN ANALYZE runs INSERT, UPDATE, DELETE and MERGE in the session's transaction and counts the plan of the rows they read
 
-`EXPLAIN ANALYZE` takes a data change statement as well as a query,
-read so when INSERT, UPDATE or DELETE, or MERGE followed by INTO,
-follows ANALYZE. EXPLAIN alone took only a query then, as it runs
-nothing; D980 has it take a data change too. The statement runs for real, as it would run alone, in the
-session's transaction, so its changes stay until the transaction ends
-and a ROLLBACK undoes them. The session's `Stop`, which the statement
-reaches through its transaction, is told to want a counted plan
-(`txn/stop/changed.rs`). The first plan the statement makes of the
-rows it reads takes the want and is counted as a query's plan is
-(`db/explain/changed.rs`): an INSERT's query, an UPDATE's or DELETE's
-object rows (`exec/entries.rs` reads a counted access too), MERGE's
-joined rows. So a plan a trigger it fires makes after is not. The text
-heads the plan with a line naming the statement and its table with
-`actual rows changed=N`, and ends with the rows changed. A statement
-that makes no such plan, as an INSERT of VALUES, shows the head line
-alone. A statement that raises makes EXPLAIN ANALYZE raise the same,
-undone as any failed statement is.
+`EXPLAIN ANALYZE` takes a data change statement as well as a query, read
+so when INSERT, UPDATE or DELETE, or MERGE followed by INTO, follows
+ANALYZE. EXPLAIN alone takes one too (D980). The statement runs for
+real, as it would run alone, in the session's transaction. So its
+changes stay until the transaction ends, and a ROLLBACK undoes them.
+
+The session's `Stop`, which the statement reaches through its
+transaction, is told to want a counted plan (`txn/stop/changed.rs`). The
+first plan the statement makes of the rows it reads takes the want and
+is counted as a query's plan is (`db/explain/changed.rs`). That is an
+INSERT's query, an UPDATE's or DELETE's object rows (`exec/entries.rs`
+reads a counted access too), or MERGE's joined rows. So a plan that a
+trigger it fires makes after is not counted.
+
+The text heads the plan with a line naming the statement and its table
+with `actual rows changed=N`, and ends with the rows changed. A
+statement that makes no such plan, as an INSERT of VALUES, shows the
+head line alone. A statement that raises makes EXPLAIN ANALYZE raise
+the same, undone as any failed statement is.
+
 #### D650. A filter judges its conjuncts in ascending order of rank, and the planner's weights are measured
 
 The batch filter passes each conjunct only the rows the one before it
