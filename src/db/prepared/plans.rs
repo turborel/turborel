@@ -532,7 +532,7 @@ impl Session {
     }
 
     /// [X3.135-1986 §8.8 GR3a] The `<cursor specification>` `sql`, parsed
-    /// with `params`: of a prepared statement, as it keeps it.
+    /// with `params`: of a prepared statement, as it keeps it, but one holding a delta table, never kept (RULES.md D1419).
     ///
     /// # Errors
     ///
@@ -547,7 +547,7 @@ impl Session {
             return Ok(kept);
         }
         let spec = Arc::new(Self::parse_cursor(st, sql, params)?);
-        if let Some(k) = keeping {
+        if let Some(k) = keeping.filter(|_| spec.query.deltas().is_empty()) {
             k.keep(|kept| kept.specification = Some(Arc::clone(&spec)))?;
         }
         Ok(spec)

@@ -892,6 +892,7 @@ verification approach DO-178C expects (§8).
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1415 | A session's end rolls back a transaction a conflict or a rollback failed a statement of |
+| D1419 | A text holding a delta table is kept parsed by no place that prepared statements share |
 
 ### The project
 
@@ -27244,6 +27245,32 @@ The test fails a statement of a transaction by a conflict and ends the
 session both ways, its earlier write rolled back, and fails one by a
 data exception, the transaction committed. A mutation ends a session as
 the setting says alone.
+
+#### D1419. A text holding a delta table is kept parsed by no place that prepared statements share
+
+A prepared statement's place keeps its text parsed, a statement's or a
+query's specification, for every session that prepares the same text
+(D610), each through a copy of its own (D781). The parsed form of a
+`<data change delta table>` holds the rows its statement's run gave, for
+the query to be bound over (D174), and a copy of it shares that one slot.
+So two sessions running one text at once, `SELECT ID FROM FINAL TABLE
+(INSERT ...)` of a table with an identity column, could each give the
+slot its own row, and one bind over the other's: both were told the
+other's identity value, though the table held both rows.
+
+A text holding a delta table, a query reading one or an INSERT or MERGE
+of one's rows (`SqlStatement::deltas`), is now parsed at each run and
+never kept in its place (`execute.rs` `parsed`,
+`Session::cursor_specification`). No plan of such a statement was kept
+before either, as each run binds over the rows it gave, so only the
+parse is repeated. Each run's parse is its own, and no other session's
+run reaches its slot. Routines' bodies are a session's own (D406), so
+their delta tables are already apart.
+
+The test prepares such a query and such an INSERT alike in two
+sessions, runs them in turn, and checks that the place keeps neither
+parsed and that each run is told its own row's identity value. A
+mutation keeps the specification of a query over a delta table.
 
 ## 2. Project layout
 

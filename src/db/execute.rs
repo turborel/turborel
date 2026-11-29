@@ -179,7 +179,9 @@ impl Session {
         let lexed = lexed.unwrap_or_else(|| crate::lexer::lexed(sql))?;
         let st = call.state();
         let stmt = Arc::new(params.parser(lexed, st.settings.is_on(FUNCTION_CALLS), &st.catalog_name()).sql_statement()?);
-        if let Some(k) = keeping {
+        // [DESIGN] RULES.md D1419: one holding a delta table, whose rows
+        // each run gives, is kept by no place another's run shares.
+        if let Some(k) = keeping.filter(|_| stmt.deltas().is_empty()) {
             k.keep_statement(Arc::clone(&stmt))?;
         }
         Ok(stmt)

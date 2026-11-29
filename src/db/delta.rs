@@ -19,9 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use super::prepared::Keeping;
 use super::{Session, State, StatementContext};
-use crate::ast::{
-    CheckLevels, CursorSpecification, DeltaResult, DeltaTable, InsertSource, MatchedAction, MergeWhen, SqlStatement, TableReference,
-};
+use crate::ast::{CheckLevels, CursorSpecification, DeltaResult, DeltaTable, MatchedAction, MergeWhen, SqlStatement};
 use crate::binder::{qualify, write_target};
 use crate::catalog::{ColumnDesc, QualifiedName, proper_subtables};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -208,17 +206,7 @@ impl Session {
     ///
     /// As `run_delta`.
     pub(super) fn run_change_deltas(&self, st: &Arc<State>, tx: &Txn, stmt: &SqlStatement, params: &Params) -> Result<bool> {
-        let mut deltas: Vec<&DeltaTable> = Vec::new();
-        if let SqlStatement::Insert(i) = stmt
-            && let InsertSource::Query(q) = &i.source
-        {
-            deltas = q.deltas();
-        }
-        if let SqlStatement::Merge(m) = stmt
-            && let TableReference::Delta(d) = &m.source
-        {
-            deltas.push(d);
-        }
+        let deltas = stmt.deltas();
         for d in &deltas {
             self.run_delta_table(st, tx, d, (params, None))?;
         }
