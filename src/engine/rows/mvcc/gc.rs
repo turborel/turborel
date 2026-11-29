@@ -330,7 +330,7 @@ impl RowTable {
         Ok(gone)
     }
 
-    /// Counts a change undone: an insert taken out, or a deletion put back.
+    /// Counts a change undone, an insert taken out or a deletion put back.
     pub(super) fn count_undone(&self, version: &Version<'_>, inserted: bool) {
         if inserted {
             self.counted.live.fetch_sub(1, Ordering::AcqRel);
