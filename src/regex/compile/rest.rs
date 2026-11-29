@@ -7,7 +7,7 @@
 //! matcher that goes back need not walk them (`regex/bounded.rs`).
 
 use super::Inst;
-use crate::regex::class::{CharSet, LAST};
+use crate::regex::class::CharSet;
 use crate::regex::text::Lines;
 
 /// The loop of `insts` that takes the rest of any text, if they have one.
@@ -32,7 +32,7 @@ pub(super) fn rest(insts: &[Inst]) -> Option<(usize, usize)> {
 /// else any character but a CR before an LF, or a character of the set of
 /// all.
 fn every_character(body: &[Inst], at: usize) -> bool {
-    let all = CharSet::of(vec![(0, LAST)]);
+    let all = CharSet::every();
     match body {
         [Inst::LoopEnter(_), Inst::Set(set), Inst::LoopCheck(_)] => *set == all,
         [

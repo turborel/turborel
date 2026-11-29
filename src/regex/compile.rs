@@ -208,8 +208,7 @@ impl Compiler {
     /// 1.0 it is any character under `s`, and else any but a line feed.
     fn dot(&mut self) -> Result<()> {
         if self.line_feeds {
-            let line_feed = CharSet::single('\n');
-            return self.set(&if self.dot_all { line_feed.union(&line_feed.complement()) } else { line_feed.complement() });
+            return self.set(&if self.dot_all { CharSet::every() } else { CharSet::single('\n').complement() });
         }
         if self.dot_all { self.crlf_or(Inst::AnyButCrlf) } else { self.set(&not_newline()) }
     }

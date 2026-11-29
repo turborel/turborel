@@ -89,6 +89,11 @@ impl CharSet {
         CharSet::of(self.ranges.iter().chain(&other.ranges).copied().collect())
     }
 
+    /// Every character.
+    pub(super) fn every() -> CharSet {
+        CharSet { ranges: vec![(0, LAST)] }
+    }
+
     /// Every character not in it.
     pub(super) fn complement(&self) -> CharSet {
         let mut out = Vec::with_capacity(self.ranges.len().saturating_add(1));
