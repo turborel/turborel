@@ -238,13 +238,13 @@ VALUES ('café' IS NORMALIZED, 'café' IS NFD NORMALIZED, 'ﬁ' IS NFC NORMALIZE
 ```
 
 ```
-                     
----------------------
+
+----------------------
                     4
 (1 row)
-      |       |       |
-------+-------+-------+------
- TRUE | FALSE | TRUE  | TRUE
+       |       |       |
+-------+-------+-------+-------
+ TRUE  | FALSE | TRUE  | TRUE
 (1 row)
 ```
 
