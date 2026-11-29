@@ -25928,20 +25928,21 @@ and a merge into its partition a side group, which costs what grouping
 two rows does (D1247). Two conditions keep it.
 
 - The states saved must be three for every five lookups at least
-  (`STATES_FOR_LOOKUPS`). The ratio was found by running pairs of one to
-  five plain parts beside two grouping keys whose side keys recur, both
-  ways. Every pair at that ratio or above ran faster sided, and every
-  pair that ran slower saved fewer. Where the DISTINCT argument is fixed
-  by the grouping columns, every group of the first is a side group too,
-  and the side saves too little.
+  (`STATES_FOR_LOOKUPS`). The states saved are the plain parts times the
+  first grouping's groups. The lookups are the morsel's rows and two for
+  each side group, its merge. Of pairs of one to five plain parts beside
+  two grouping keys whose side keys recur, that ratio parts those that
+  cost less sided from those that cost more. Where the DISTINCT argument
+  is fixed by the grouping columns, every group of the first is a side
+  group too, and the side saves too little.
 - The side's keys must recur. Of the keys the later half of the morsel
   makes, one in four at least must be keys the earlier half made
   (`RECURRING`). A key that never recurs is a group the partitions' side
   tables grow by, each looked up again by later morsels and by the
   second grouping, and tables that grow so leave the threads' caches.
-  The share was found by running side keys of many counts of values
-  both ways. One in four lies, by ratio, between the shares that ran
-  faster sided and those that ran slower.
+  One in four lies, by ratio, between one in two, from which keys that
+  recur cost less sided, and one in seven, below which they cost
+  more.
 
 A pair that keeps no side runs as a pair of parts. The morsel's batches
 are kept and given to its worker, so no row is read twice. An analyzed
@@ -25991,8 +25992,8 @@ partition gives it again.
   looked up (`exec/parallel/grouped/waves.rs`, `Reduction`), and the
   bound of D1260 is read of those. After a table that left more than
   750 groups a thousand rows looked up, the next morsels are handed on.
-  The bound holds as derived, as every row of the groupings it was
-  found by was looked up. What a table spends is a lookup and a slot,
+  D1260's bound is of groupings whose every row is looked up, so it
+  holds of lookups as it stands. What a table spends is a lookup and a slot,
   and what it saves is an entry the partition need not merge, and both
   are counted of the same rows. So groupings whose rows repeat only the
   row before them are handed on too. The probes and their gaps are those
