@@ -39,6 +39,12 @@ fn no_op(op: u8) -> SqlError {
     SqlError::new(Code::Api, format!("[TOOL] the stand-in has no operation {op}"))
 }
 
+/// What a call naming a fetch or an export the stand-in does not hold
+/// fails with. `what` says which, and `number` is the one named.
+fn not_held(what: &str, number: u64) -> SqlError {
+    SqlError::new(Code::Api, format!("[TOOL] the stand-in holds no {what} numbered {number}"))
+}
+
 /// A journal's program, over the simulator's journal.
 pub struct JournalServe {
     journal: Box<dyn Journal>,
@@ -169,7 +175,7 @@ impl Serve for ConsensusServe {
 
     /// While it changes views.
     fn hot(&self) -> bool {
-        self.consensus.as_ref().is_some_and(|c| c.describe().contains("ViewChange"))
+        self.consensus.as_ref().is_some_and(|c| c.changing_view())
     }
 }
 
@@ -205,7 +211,7 @@ impl Serve for TransferServe {
             }
             TRANSFER_TAKE => {
                 let (fetch, frame) = (r.u64()?, r.bytes()?);
-                let f = self.fetches.get_mut(&fetch).ok_or_else(|| no_op(op))?;
+                let f = self.fetches.get_mut(&fetch).ok_or_else(|| not_held("fetch", fetch))?;
                 let done = f.take(frame)?;
                 out.put_u8(u8::from(done));
                 put_optional(&mut out, if done { None } else { f.request() }.as_deref());
@@ -213,7 +219,7 @@ impl Serve for TransferServe {
             TRANSFER_FETCHED => fetched(self, &mut r, &mut out)?,
             TRANSFER_CHUNK => {
                 let (fetch, file, at, max) = (r.u64()?, r.u32()?, r.u64()?, r.u32()?);
-                let source = self.fetched.get_mut(&fetch).ok_or_else(|| no_op(op))?;
+                let source = self.fetched.get_mut(&fetch).ok_or_else(|| not_held("fetched export", fetch))?;
                 let mut chunk = vec![0; usize::try_from(max).unwrap()];
                 let read = source.read(usize::try_from(file).unwrap(), at, &mut chunk)?;
                 chunk.truncate(read);
@@ -234,7 +240,7 @@ impl Serve for TransferServe {
 /// FETCHED takes the fetch's export and answers its manifest.
 fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     let fetch = r.u64()?;
-    let f = t.fetches.remove(&fetch).ok_or_else(|| no_op(TRANSFER_FETCHED))?;
+    let f = t.fetches.remove(&fetch).ok_or_else(|| not_held("fetch", fetch))?;
     let source = f.fetched()?;
     let files = source
         .files()
@@ -257,7 +263,7 @@ fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Resu
 fn serve(t: &mut TransferServe, r: &mut Reader<'_>) -> Result<Served> {
     let (to, export, frame) = (ReplicaId(r.u32()?), r.u64()?, r.bytes()?.to_vec());
     let piece = given(r)?;
-    let source = t.exports.get_mut(&export).ok_or_else(|| no_op(TRANSFER_SERVE))?;
+    let source = t.exports.get_mut(&export).ok_or_else(|| not_held("export", export))?;
     if let Some((file, at, bytes)) = piece {
         source.pieces.insert((file, at), bytes);
     }
