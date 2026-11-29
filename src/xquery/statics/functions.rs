@@ -8,6 +8,7 @@
 //! built-in function's are its signature's (`statics/signatures.rs`). A
 //! plug-in's are those it registers (`XQueryFunction::parameters`).
 
+use super::super::error::missing;
 use super::super::functions::{FN_NAMESPACE, XQueryFunction};
 use super::super::plan::{CallOp, Callee, Op};
 use super::operators::{numeric_at, rank};
@@ -145,9 +146,9 @@ impl Statics<'_> {
         }
         match &call.callee {
             Callee::Declared(at) => {
-                let Some((parameters, result)) = self.functions.get(*at).cloned() else { return Ok(Type::None) };
-                converted(&args, &parameters, "a declared function")?;
-                Ok(result)
+                let Some((parameters, result)) = self.functions.get(*at) else { return Err(missing("function")) };
+                converted(&args, parameters, "a declared function")?;
+                Ok(result.clone())
             }
             Callee::Library(f) => {
                 if let Some(local) = builtin_name(&**f) {

@@ -158,6 +158,13 @@ pub(super) fn beyond(why: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[DESIGN] the XQuery evaluation is beyond turborel's limits: {why}"))
 }
 
+/// The error of a plan naming a `what` it does not have, or reading a
+/// variable before it is bound, which no compiled plan does (SQLCODE
+/// -910).
+pub(super) fn missing(what: &str) -> SqlError {
+    SqlError::new(Code::Api, format!("[DESIGN] a plan calls or reads a {what} it does not have"))
+}
+
 /// The error of a query nested deeper than `MAX_NESTING`, at `place`
 /// (RULES.md D18, R-CF-6).
 pub(super) fn too_deep(place: Place) -> SqlError {

@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use super::super::ast::Comparator;
+use super::super::error::missing;
 use super::super::plan::{Arith, Callee, Clause, CompareOp, FlworOp, Op, PathOp, PathStart, QuantifiedOp, StepOp, TypeswitchOp};
 use super::axes::step;
 use super::functions::{DATA, LAST, Pick, calls, is_numeric_literal, is_one, pick};
@@ -50,7 +51,10 @@ impl Statics<'_> {
             Op::Empty => Ok(Type::Empty),
             Op::Atomic(a) => Ok(Type::atomic(a.kind)),
             Op::Sequence(ops) => self.all(ops, frame).map(Type::seq),
-            Op::Local(slot) => Ok(frame.slots.get(*slot).cloned().flatten().unwrap_or(Type::None)),
+            Op::Local(slot) => frame.slots.get(*slot).cloned().flatten().ok_or_else(|| missing("variable")),
+            // A library module's globals are given places before the
+            // modules it imports, so through a cycle of imports one may be
+            // read before it is typed. It is then of no type.
             Op::Global(at) => Ok(self.globals.get(*at).cloned().unwrap_or(Type::None)),
             Op::ContextItem => frame.focus.clone().ok_or_else(|| super::no_focus(".")),
             Op::Path(p) => self.path(p, frame),
