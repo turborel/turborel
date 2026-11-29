@@ -398,18 +398,20 @@ impl Binder<'_> {
         let operand = || args.first().ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §6.31] {name} has an operand")));
         let array = |p: &Self| -> Result<(Expr, DataType)> {
             let (e, t) = p.value_expression(operand()?, scope)?;
-            if !matches!(t, DataType::Array(_)) {
+            if !matches!(t.represented(), DataType::Array(_)) {
                 return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.31, §6.47 SR2, §6.48] the operand of {name} is an array, not of {t}")));
             }
             Ok((e, t))
         };
         // [§6.31] `<cardinality expression> ::= CARDINALITY ( <collection
         // value expression> )`, of an array or a multiset, or a distinct
-        // type of a multiset [§6.50 SR1].
+        // type of either [§6.47 SR2, §6.50 SR1].
         let collection = |p: &Self| -> Result<Expr> {
             let (e, t) = p.value_expression(operand()?, scope)?;
-            if !matches!(t, DataType::Array(_)) && t.multiset_type().is_none() {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.31 SR1] the operand of CARDINALITY is a collection, not of {t}")));
+            if !matches!(t.represented(), DataType::Array(_)) && t.multiset_type().is_none() {
+                return Err(rule(format!(
+                    "[ISO/IEC 9075-2:2023 §6.47 SR2, §6.50 SR1] the operand of CARDINALITY is a collection, not of {t}"
+                )));
             }
             Ok(e)
         };
@@ -417,7 +419,7 @@ impl Binder<'_> {
             CARDINALITY => collection(self).map(|e| (call(CardinalityOf(integer()), vec![e]), integer())),
             // [§6.31 GR1a] The maximum cardinality of the declared type.
             ARRAY_MAX_CARDINALITY => array(self).map(|(_, t)| {
-                let max = if let DataType::Array(a) = &t { a.max } else { 0 };
+                let max = if let DataType::Array(a) = t.represented() { a.max } else { 0 };
                 (Expr::Const(Value::Exact(Decimal::new(i128::from(max), 0))), integer())
             }),
             crate::functions::TRIM_ARRAY => array(self).and_then(|(e, t)| {
