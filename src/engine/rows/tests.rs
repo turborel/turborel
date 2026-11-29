@@ -43,6 +43,8 @@ fn stale_references_are_refused() {
     let meta = Meta { tree: PageId(3), reserved: 9, directory: 11, zones: 13, rows: 17, lobs: 19, statistics: 23 };
     assert_eq!(parse_meta(&meta_content(meta)), Some(meta));
     assert_eq!(parse_meta(&[TABLE_FORMAT; 3]), None);
+    let content = meta_content(meta);
+    assert_eq!(parse_meta(&content[..content.len() - 8]), None, "a meta page cut short");
     let mut other_format = meta_content(meta);
     other_format[0] = 3;
     assert_eq!(parse_meta(&other_format), None);

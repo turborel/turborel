@@ -1,7 +1,6 @@
 //! Unit tests of a table's statistics kept with its pages (`saved.rs`,
 //! `image.rs`, RULES.md R-TEST-1, R-TEST-2). They are saved and read
-//! again, of a table of the shorter meta page, sealed, freed, and refused
-//! where malformed.
+//! again, sealed, freed, and refused where malformed.
 
 use std::sync::Arc;
 
@@ -12,7 +11,7 @@ use crate::disk::encoding::{Encoding, EncodingId, Encodings, Pipeline};
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::{PageId, Pager};
 use crate::engine::record::RecordFormat;
-use crate::engine::rows::meta::{meta_content, parse_meta};
+use crate::engine::rows::meta::parse_meta;
 use crate::engine::rows::sealing::Sealing;
 use crate::engine::rows::{RowTable, TableFiles, TableOptions};
 use crate::error::{Code, Result};
@@ -127,36 +126,6 @@ fn rows_written_after_the_pass_are_a_table_openeds_changes() {
     let again = opened(&files, meta);
     assert!(again.statistics().is_some() && again.gathered.passes() == 0);
     assert!(again.gather_wanted(), "400 rows more than the 1,000 they found: due");
-}
-
-/// Verifies: [DESIGN] RULES.md D1093, a meta page that names no
-/// statistics. A meta page ending at its large objects' tree opens, naming
-/// no statistics, so the plan first asking gathers them (D1092). The next
-/// checkpoint gives it a page, and opened again it has them.
-#[test]
-fn a_meta_page_of_no_statistics_word_opens_with_none() {
-    let (_, files) = paged();
-    let table = table_of(&files, 300);
-    let meta = table.meta();
-    files.save_counts().unwrap();
-    drop(table);
-    {
-        let mut page = files.pool.write(files.file, meta).unwrap();
-        let named = parse_meta(&page).unwrap();
-        let mut before = meta_content(named);
-        before.truncate(before.len().saturating_sub(8));
-        assert_eq!(parse_meta(&before), Some(named));
-        *page = before;
-    }
-    let old = opened(&files, meta);
-    assert!(old.gathered.get().is_none() && old.gathered.page() == 0);
-    assert!(old.statistics().is_some());
-    assert_eq!(old.gathered.passes(), 1, "gathered by the asking");
-    files.save_statistics().unwrap();
-    drop(old);
-    let again = opened(&files, meta);
-    assert!(again.gathered.get().is_some_and(|s| s.rows == 300));
-    assert!(parse_meta(&[crate::engine::rows::TABLE_FORMAT; 50]).is_none(), "of neither length");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18 GR2], RULES.md D1093.

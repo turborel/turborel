@@ -1,9 +1,7 @@
 //! \[DESIGN\] What finds a table of the row store (RULES.md D31). Its meta
 //! page names its tree, the row ids reserved, its frozen row groups and its
 //! zone maps, and keeps its count of rows. Its locator, which the catalog
-//! keeps (`StorageEngine::open_table`), names the meta page. A meta page
-//! that ends at the large objects' tree is read as naming no statistics
-//! page.
+//! keeps (`StorageEngine::open_table`), names the meta page.
 //!
 //! ```text
 //! meta page:  format u8 (TABLE_FORMAT) | tree's meta page u64 |
@@ -23,10 +21,8 @@ use crate::disk::pager::PageId;
 
 /// The format of a table's meta page.
 pub const TABLE_FORMAT: u8 = 1;
+/// The bytes of a meta page, its format and its seven words.
 const META_LEN: usize = 57;
-/// The bytes of a meta page that ends at the large objects' tree, and so
-/// names no statistics page.
-const META_LEN_BEFORE: usize = 49;
 /// Bytes of a page number or a position.
 const WORD: usize = 8;
 
@@ -76,7 +72,7 @@ pub(super) fn meta_content(meta: Meta) -> Vec<u8> {
 pub(super) fn parse_meta(content: &[u8]) -> Option<Meta> {
     let word = |at: usize| content.get(at..at.checked_add(WORD)?).and_then(|b| <[u8; WORD]>::try_from(b).ok()).map(u64::from_le_bytes);
     match (content.first().copied(), content.len()) {
-        (Some(TABLE_FORMAT), META_LEN | META_LEN_BEFORE) => {}
+        (Some(TABLE_FORMAT), META_LEN) => {}
         (Some(_) | None, _) => return None,
     }
     Some(Meta {
@@ -86,6 +82,6 @@ pub(super) fn parse_meta(content: &[u8]) -> Option<Meta> {
         zones: word(1 + 3 * WORD)?,
         rows: word(1 + 4 * WORD)?,
         lobs: word(1 + 5 * WORD)?,
-        statistics: word(1 + 6 * WORD).unwrap_or(0),
+        statistics: word(1 + 6 * WORD)?,
     })
 }
