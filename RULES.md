@@ -17263,7 +17263,8 @@ itself are not buffered. Their options leave the buffer at 0.
 The size of the buffer matters little. What it takes away is a write
 from each commit, and with it the file's lock each session's commit
 would take in turn, and a buffer of any size does that. 64 KiB holds
-the records of some tens of small commits. It stays well under half of
+the records of many small commits, each of a row or a few. It stays
+well under half of
 the zeros a segment keeps written ahead (`DEFAULT_FILL_AHEAD`, 1 MiB),
 so a refill of those never passes through it.
 
@@ -17457,8 +17458,8 @@ are written as sorted runs (D38).
 A grouping by a column, and a sort that keeps its first rows alone,
 take the rows read and then group or sort them by the executor's own
 functions. So their order and their groups are the executor's. They
-hold 1024 rows at most (`MOST_HELD`), a few hundred kilobytes of rows
-of a hundred bytes. A range of more reads nothing direct and is run by
+hold 1024 rows at most (`MOST_HELD`), about 100 KiB of rows of a
+hundred bytes. A range of more reads nothing direct and is run by
 the executor, whose operators hold their rows in work areas. So is
 every later run of that plan.
 
@@ -20424,8 +20425,8 @@ set function that raises as it finishes raises as it would.
 #### D1136. A file the process has no descriptor left for closes one of the database's, and FILES.MAX_OPEN is 512
 
 A log keeps a segment for each 64 MiB written since the last
-checkpoint, each open through the file manager (D56). A long load into
-a wide table opens many. A manager that let as many files be open as a
+checkpoint, by default (`DEFAULT_SEGMENT_SIZE`), each open through the
+file manager (D56). A long load into a wide table opens many. A manager that let as many files be open as a
 process gets by default would stay under its limit while the process
 ran out, and the spill file an execution then needed could not be
 opened.
@@ -20455,8 +20456,8 @@ after CHECKPOINT.AFTER_BYTES written to the tables file's side file or
 to the log (`Transactions::bytes_since_checkpoint`). A load into a
 large pool writes almost nothing to the side file, and wide rows make
 each change many bytes. Counting the side file alone, the log would
-grow by tens of gigabytes, its segments all kept, before the changes
-came due, and recovery after a crash would replay all of it.
+grow by CHECKPOINT.AFTER_CHANGES wide rows, its segments all kept,
+before the changes came due, and recovery after a crash would replay all of it.
 
 So a checkpoint is due once either the side file or the log has grown
 by CHECKPOINT.AFTER_BYTES since the last. The log's position is noted
@@ -20469,7 +20470,7 @@ of the rows.
 #### D1138. The rows an execution of a load is given are held, never spilled
 
 An execution of a prepared INSERT may be given many rows, as the
-client's import sends them. A list that spilled past 4 MiB (D298) would
+client's import sends them. A list that spilled past 4 MiB (`WORK_FLOOR`, D298) would
 have each execution of a wide batch make a spill area, write the batch
 to it and read it straight back. A load would make thousands of spill
 files that way, one descriptor each while it lasted.
@@ -20625,13 +20626,17 @@ it is written, each page a block numbered by its offset within the
 extent, after a head block that names its rows, its length and a digest
 of the rest (`group/sink.rs`). The directory names a group by its
 segment, its offset and its length. The pool reads an extent's blocks
-as it reads any block file's, clean, and a scan reads ahead of it a
-megabyte at a time.
+as it reads any block file's, clean. A scan asks the pool to read the
+group's pages ahead, as many as the pool's window has room for
+(`columns/ahead.rs`, STORAGE.READ_AHEAD_PAGES).
 
-A segment takes no more extents past 1 GiB (`SEGMENT_BYTES`). Below
-that it holds some fifty of the largest groups, some 20 MB each. A
-segment is given back only whole, once no group stored names it, so its
-size bounds the space a table's dropped groups can hold.
+A segment takes no more extents past 1 GiB (`SEGMENT_BYTES`). The
+bound trades the files a large table takes against the space its
+dropped groups hold. A group holds at most COLUMNSTORE.GROUP_ROWS
+rows, 65,536 by default (`DEFAULT_GROUP_ROWS`), so a segment of 1 GiB
+holds many groups even of a wide table, and a large table takes few
+files. A segment is given back only whole, once no group stored names
+it, so its size bounds the space a table's dropped groups can hold.
 
 The group is logged as one record, its extent the record's last field
 (GROUP_LOADED), in place of a record of its rows. So its bytes are
@@ -20788,10 +20793,10 @@ told once.
 #### D1149. A load's group held in memory is charged to the budget until it is logged
 
 A group a load writes to a segment (D1146) is framed whole in memory,
-some 20 MB of a wide table's 65,536 rows (`DEFAULT_GROUP_ROWS`), and
-held until its record is in the log. Its bytes are charged to the
-budget of the work areas from when it is framed until its record is
-written. The load fails with SQLCODE -918 if the budget cannot hold
+its rows at most COLUMNSTORE.GROUP_ROWS, 65,536 by default
+(`DEFAULT_GROUP_ROWS`), and held until its record is in the log. Its
+bytes are charged to the budget of the work areas from when it is
+framed until its record is written. The load fails with SQLCODE -918 if the budget cannot hold
 them, as a work area's grant does (D38). So the memory of loads at once
 is bounded by one group in flight a stream, and is seen by the budget.
 The rows of the batch each group is made of are held as the statement's
@@ -21130,7 +21135,7 @@ The ceiling of an estimate as a count (`linearize::count`,
 `parallel::rows_of`) is the most a count holds only of one reaching it.
 
 A count capped at the most a `u32` holds would cut a table's bytes past
-4 GB to 4 GB. Its mean width, its bytes over its rows, would then be
+2^32 to 2^32. Its mean width, its bytes over its rows, would then be
 short by as many times, and the planner would price its sorts and
 hashes (`cost/spill.rs`) as if the table were far smaller. An estimate
 of more than 2^32 rows or bytes would likewise be counted as that
@@ -21255,8 +21260,8 @@ A group's header holds each column's chunks, each chunk with its count
 of nulls, its least and greatest values, and the same of each of its
 parts of 1,024 rows (`PART_ROWS`). Read whole, every column's bounds
 would be decoded as values and its texts made strings, whatever the
-query read. A table of a hundred columns and wide strings would take
-megabytes a group so decoded, and a large table's headers more than the
+query read. A table of a hundred columns and wide strings would hold
+every column's bounds of every group so decoded, and a large table's headers more than the
 cache holds by default (D1090). Each scan would then read and decode
 every header again.
 
