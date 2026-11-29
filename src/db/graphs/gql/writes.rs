@@ -127,7 +127,7 @@ fn edge_source(
 ) -> Result<(String, String, Params)> {
     let n = values.len();
     values.extend([id_value(src), id_value(dst)]);
-    let (p, written) = params(values);
+    let (given, written) = params(values);
     let mut selected: Vec<String> = written.iter().take(n).cloned().collect();
     let (mut from, mut wheres) = (Vec::new(), Vec::new());
     for (q, end, id) in [("\"$s\"", &ep.source, src), ("\"$d\"", &ep.destination, dst)] {
@@ -141,7 +141,7 @@ fn edge_source(
         let param = written.get(n.saturating_add(wheres.len())).cloned().unwrap_or_default();
         wheres.push(s.keyed(v, q, &param)?);
     }
-    Ok((selected.join(", "), format!("{} WHERE {}", from.join(", "), wheres.join(" AND ")), p))
+    Ok((selected.join(", "), format!("{} WHERE {}", from.join(", "), wheres.join(" AND ")), given))
 }
 
 /// Whether `e` is over a node or edge table (§4.2).
