@@ -64,3 +64,18 @@ fn a_value_binding_never_gives_is_refused() {
     let reference = TreatReference { result: int(), same: true };
     assert_eq!(reference.call(&[Value::Null]).unwrap_err().sqlcode(), -910_i32);
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.17 GR1] TREAT of a value of a type
+/// in its list is the value itself. Regression test (R-TEST-7) of TREAT
+/// rebuilding the value without its comparison key (RULES.md D81), so
+/// TREAT of a keyed value compared without it.
+#[test]
+fn treat_keeps_the_comparison_key() {
+    let key = Value::Exact(Decimal::new(3, 0));
+    let keyed = Keyed { result: int() }.call(&[instance(), key.clone()]).unwrap();
+    let treat = Treat { types: vec![UdtName::new("S", "POINT")], result: int() };
+    let treated = treat.call(&[keyed]).unwrap();
+    let s = treated.structured().unwrap();
+    assert_eq!(format!("{:?}", s.key), format!("{:?}", Some(key)));
+    assert!(*s.of == *point() && s.attributes.len() == 1, "{s:?}");
+}

@@ -133,7 +133,8 @@ impl ScalarFunction for Constructed {
 /// [ISO/IEC 9075-2:2023 §6.17 GR1] TREAT of a value as a subtype. It is
 /// the value itself if its most specific type is one of `types`, the
 /// target and its subtypes, and null of the null value. Else it raises
-/// invalid target type specification.
+/// invalid target type specification. The value keeps its comparison
+/// key, so TREAT of a keyed value compares as the value does.
 #[derive(Debug)]
 pub struct Treat {
     /// The target type and each of its proper subtypes.
@@ -152,7 +153,7 @@ impl ScalarFunction for Treat {
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(s) = structured(args.first(), TREAT)? else { return Ok(Value::Null) };
         if self.types.iter().any(|t| *t == *s.of) {
-            return Ok(Value::Structured(Arc::new(Structured::new(Arc::clone(&s.of), Arc::clone(&s.attributes)))));
+            return Ok(Value::Structured(Arc::new(s.clone())));
         }
         let msg = format!("[ISO/IEC 9075-2:2023 §6.17 GR1b] a value of most specific type {} is no value of {}", s.of, self.result);
         fail_with(Code::Data, SqlState::INVALID_TARGET_TYPE, msg)
