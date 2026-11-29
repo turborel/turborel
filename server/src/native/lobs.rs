@@ -108,7 +108,7 @@ fn placed_lob(session: &Session, l: Lob, inline: usize, located: &mut bool) -> R
     }
     let (kind, totals) = (l.kind(), (l.octets(), l.chars()));
     *located = true;
-    Ok(Lob::of_locator(kind, session.locator_of(l), totals))
+    Ok(Lob::of_locator(kind, session.locator_of(l)?, totals))
 }
 
 impl Held {
@@ -125,7 +125,7 @@ impl Held {
             LobRequest::Read { locator, from, count, characters } => {
                 self.session.read_lob(locator, (from, count), characters).map(|bytes| Reply::Lob(LobReply::Data(bytes)))
             }
-            LobRequest::Create(kind) => Ok(Reply::Lob(LobReply::Locator(self.session.create_lob(kind)))),
+            LobRequest::Create(kind) => self.session.create_lob(kind).map(|l| Reply::Lob(LobReply::Locator(l))),
             LobRequest::Append { locator, bytes } => self.session.append_lob(locator, &bytes).map(|()| done()),
             LobRequest::Free(locator) => self.session.free_locator(locator).map(|()| done()),
             LobRequest::Hold(locator) => self.session.hold_locator(locator).map(|()| done()),

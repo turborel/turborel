@@ -1,12 +1,12 @@
 //! [ISO/IEC 9075:1992 §17.1] SQL descriptor areas and their item
-//! descriptor areas: the fields of Table 17, the codes of Tables 18 to 20,
-//! a data type described in them [§17.9 GR3e, GR4e], and the data type
-//! their fields describe, if valid \[SR3\], and whether a value's or a
-//! target's type matches it \[SR2\].
+//! descriptor areas. This module holds the fields of Table 17 and the codes
+//! of Tables 18 to 20. It describes a data type in them \[§17.9 GR3e,
+//! GR4e\]. It reads the data type their fields describe, if valid \[SR3\],
+//! and tells whether a value's or a target's type matches it \[SR2\].
 //!
 //! A field never set reads as 0, or as the empty string, and DATA as the
-//! null value: what an undefined value reads as is
-//! implementation-dependent [§17.2 GR2].
+//! null value. What an undefined value reads as is
+//! implementation-dependent \[§17.2 GR2\].
 
 use std::collections::BTreeMap;
 
@@ -20,8 +20,9 @@ use crate::value::{DataType, Decimal, Spelled, Value, spelling};
 
 pub(super) mod code;
 
-/// [ISO/IEC 9075:1992 §17.1 Table 19] The codes of the datetime types:
-/// DATE, TIME, TIMESTAMP, TIME WITH TIME ZONE, TIMESTAMP WITH TIME ZONE.
+/// [ISO/IEC 9075:1992 §17.1 Table 19] The codes of the datetime types, in
+/// order DATE, TIME, TIMESTAMP, TIME WITH TIME ZONE and TIMESTAMP WITH TIME
+/// ZONE, with the type each writes.
 const DATETIME_CODES: [(i64, &str); 5] =
     [(1, "DATE"), (2, "TIME({p})"), (3, "TIMESTAMP({p})"), (4, "TIME({p}) WITH TIME ZONE"), (5, "TIMESTAMP({p}) WITH TIME ZONE")];
 
@@ -43,32 +44,40 @@ const INTERVAL_CODES: [(i64, Field, Field); 13] = [
     (13, Field::Minute, Field::Second),
 ];
 
-/// [ISO/IEC 9075:1992 §6.1 SR27] The length in positions of a DATE, a
-/// TIME, a TIME WITH TIME ZONE, a TIMESTAMP and a TIMESTAMP WITH TIME
-/// ZONE, without a fraction of a second.
+/// [ISO/IEC 9075:1992 §6.1 SR27] The length in positions of a DATE.
 const DATE_POSITIONS: i64 = 10;
+/// [ISO/IEC 9075:1992 §6.1 SR27] The length in positions of a TIME,
+/// without a fraction of a second.
 const TIME_POSITIONS: i64 = 8;
+/// [ISO/IEC 9075:1992 §6.1 SR27] The length in positions of a TIME WITH
+/// TIME ZONE, without a fraction of a second.
 const TIME_ZONED_POSITIONS: i64 = 14;
+/// [ISO/IEC 9075:1992 §6.1 SR27] The length in positions of a TIMESTAMP,
+/// without a fraction of a second.
 const TIMESTAMP_POSITIONS: i64 = 19;
+/// [ISO/IEC 9075:1992 §6.1 SR27] The length in positions of a TIMESTAMP
+/// WITH TIME ZONE, without a fraction of a second.
 const TIMESTAMP_ZONED_POSITIONS: i64 = 25;
 
-/// [ISO/IEC 9075:1992 §10.4 SR3, §21.3.23 Description 5] The one character
-/// set, SQL_TEXT, of INFORMATION_SCHEMA, and its one collation, of its
-/// name: a character string's [§17.9 GR3e iv 1], and the SQL-session's
-/// default [§17.5 GR5a].
+/// [ISO/IEC 9075:1992 §10.4 SR3, §21.3.23 Description 5] The name of the
+/// one character set, SQL_TEXT, of INFORMATION_SCHEMA, and of its one
+/// collation. It is a character string's \[§17.9 GR3e iv 1\], and the
+/// SQL-session's default \[§17.5 GR5a\].
 pub(super) const SQL_TEXT: &str = "SQL_TEXT";
 
-/// The fields of a character set's name, and of a collation's.
+/// The fields of a character set's name.
 const CHARACTER_SET: [DescriptorItem; 3] =
     [DescriptorItem::CharacterSetCatalog, DescriptorItem::CharacterSetSchema, DescriptorItem::CharacterSetName];
+/// The fields of a collation's name.
 const COLLATION: [DescriptorItem; 3] = [DescriptorItem::CollationCatalog, DescriptorItem::CollationSchema, DescriptorItem::CollationName];
 
-/// [ISO/IEC 9075:1992 §17.1] An item descriptor area: the fields set.
+/// [ISO/IEC 9075:1992 §17.1] An item descriptor area.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Item {
+    /// The fields set.
     fields: BTreeMap<DescriptorItem, Value>,
-    /// The type described, of a TYPE less than 0: a plug-in's, which no
-    /// field gives (RULES.md D53).
+    /// The type described when no field gives it. That is a plug-in's, of
+    /// a TYPE less than 0 (RULES.md D53), or an XML type.
     extension: Option<DataType>,
 }
 
@@ -77,7 +86,9 @@ pub(super) fn exact(n: i64) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
-/// The value of the `usize` `n`, at most `i64::MAX`.
+/// The value of the `usize` `n`, a count or length of a value held in
+/// memory. Such a value is at most `isize::MAX` bytes, so `i64::MAX` is
+/// never reached on a 64-bit target.
 pub(super) fn number(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
@@ -97,7 +108,9 @@ impl Item {
         }
     }
 
-    /// The value of the numeric field `f`.
+    /// The value of the numeric field `f`. Each is set from an `i64`, by
+    /// `set_number` or by SET DESCRIPTOR through `field_whole`, so it is
+    /// read back exact.
     pub(super) fn number(&self, f: DescriptorItem) -> i64 {
         match self.fields.get(&f) {
             Some(Value::Exact(d)) => i64::try_from(d.units).unwrap_or(i64::MIN),
@@ -133,46 +146,44 @@ impl Item {
         self.set(f, exact(n));
     }
 
-    /// Field `f` made undefined.
+    /// Makes field `f` undefined.
     pub(super) fn forget(&mut self, f: DescriptorItem) {
         self.fields.remove(&f);
     }
 
-    /// Every field but `kept` made undefined, the type described too.
+    /// Makes every field but `kept` undefined, and the type described too.
     pub(super) fn keep_only(&mut self, kept: &[DescriptorItem]) {
         self.fields.retain(|f, _| kept.contains(f));
         self.extension = None;
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.5 GR4c iii 1] The default collation of
-    /// SQL_TEXT, its own name, in its COLLATION fields.
+    /// [ISO/IEC 9075-2:2023 §20.5 GR4c iii 1] Puts the default collation of
+    /// SQL_TEXT, of its own name, in its COLLATION fields.
     pub(super) fn default_collation(&mut self, catalog: &str) {
         self.sql_text(COLLATION, catalog);
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.6 GR7h iii 2] The type `other` describes
-    /// beyond its fields, of a type of this implementation, described by
-    /// it too.
+    /// [ISO/IEC 9075-2:2023 §20.6 GR7h iii 2] Copies the type `other`
+    /// describes beyond its fields, a type of this implementation, so this
+    /// item describes it too.
     pub(super) fn copy_described(&mut self, other: &Item) {
         self.extension.clone_from(&other.extension);
     }
 
-    /// The name of three parts `parts` in the fields `fields`.
+    /// Puts the name of three parts `parts` in the fields `fields`.
     fn names(&mut self, fields: [DescriptorItem; 3], parts: [&str; 3]) {
         for (f, part) in fields.into_iter().zip(parts) {
             self.set(f, Value::Char(part.into()));
         }
     }
 
-    /// The `<character set name>` of SQL_TEXT in the fields `fields`.
+    /// Puts the three-part name of SQL_TEXT in the fields `fields`.
     fn sql_text(&mut self, fields: [DescriptorItem; 3], catalog: &str) {
-        for (f, part) in fields.into_iter().zip([catalog, INFORMATION_SCHEMA, SQL_TEXT]) {
-            self.set(f, Value::Char(part.into()));
-        }
+        self.names(fields, [catalog, INFORMATION_SCHEMA, SQL_TEXT]);
     }
 
-    /// [ISO/IEC 9075:1992 §17.5 GR5a] The SQL-session's default character
-    /// set, SQL_TEXT, in its CHARACTER_SET fields.
+    /// [ISO/IEC 9075:1992 §17.5 GR5a] Puts the SQL-session's default
+    /// character set, SQL_TEXT, in its CHARACTER_SET fields.
     pub(super) fn default_character_set(&mut self, catalog: &str) {
         self.sql_text(CHARACTER_SET, catalog);
     }
@@ -186,7 +197,7 @@ impl Item {
     pub(super) fn described(t: DataType, name: Option<&str>, nullable: bool, catalog: &str) -> Item {
         let mut item = Item::default();
         item.set_number(DescriptorItem::KeyMember, 0);
-        item.set_number(DescriptorItem::Type, type_code(&t.clone()));
+        item.set_number(DescriptorItem::Type, type_code(&t));
         item.set_number(DescriptorItem::Nullable, i64::from(nullable));
         item.set(DescriptorItem::Name, Value::Char(name.unwrap_or_default().into()));
         item.set_number(DescriptorItem::Unnamed, i64::from(name.is_none()));
@@ -194,20 +205,23 @@ impl Item {
         item
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.10 GR7e iv to vi] (RULES.md D977) The fields
-    /// of a `?` of a CALL of the procedure of specific name `specific`, in
-    /// catalog `catalog`: the code of its parameter's mode [Table 33], the
-    /// parameter's ordinal position, and the procedure's specific name.
+    /// [ISO/IEC 9075-2:2023 §20.10 GR7e iv to vi] (RULES.md D977) Sets the
+    /// fields of a `?` of a CALL of the procedure of specific name
+    /// `specific`, in catalog `catalog`. They are the code of its
+    /// parameter's mode \[Table 33\], the parameter's ordinal position, and
+    /// the procedure's specific name.
     pub(super) fn describe_call(&mut self, (mode, ordinal): (u8, u32), specific: &QualifiedName, catalog: &str) {
         self.set_number(DescriptorItem::ParameterMode, i64::from(mode));
         self.set_number(DescriptorItem::ParameterOrdinalPosition, i64::from(ordinal));
         self.names(PARAMETER_SPECIFIC, [catalog, specific.auth.as_str(), specific.ident.as_str()]);
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.10 GR7d i, ii] The fields of a large object
-    /// type of `kind` and `length`: LENGTH its maximum length, OCTET_LENGTH
-    /// `octets`; a character one's character set and collation.
+    /// [ISO/IEC 9075-2:2023 §20.10 GR7d i, ii] Sets the fields of a large
+    /// object type of `kind` and `length`. LENGTH is its maximum length and
+    /// OCTET_LENGTH is `octets`. A character one also takes its character
+    /// set and collation.
     fn describe_lob(&mut self, kind: crate::value::lob::LobKind, length: u64, octets: i64, catalog: &str) {
+        // At most MAX_LOB_LENGTH, so it is exact.
         self.set_number(DescriptorItem::Length, i64::try_from(length).unwrap_or(i64::MAX));
         self.set_number(DescriptorItem::OctetLength, octets);
         if kind == crate::value::lob::LobKind::Character {
@@ -216,9 +230,9 @@ impl Item {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.10 GR7d ix] The fields of the reference
-    /// type `r`: its referenced type's name, its scope's, and LENGTH and
-    /// OCTET_LENGTH its octets' (IV071).
+    /// [ISO/IEC 9075-2:2023 §20.10 GR7d ix] Sets the fields of the
+    /// reference type `r`. They are its referenced type's name, its
+    /// scope's, and LENGTH and OCTET_LENGTH as its octets (IV071).
     fn describe_reference(&mut self, r: &crate::value::types::RefType, catalog: &str) {
         let named = &r.referenced.name;
         self.names(USER_DEFINED_TYPE, [catalog, named.schema.as_str(), named.name.as_str()]);
@@ -230,8 +244,8 @@ impl Item {
         self.set_number(DescriptorItem::OctetLength, length);
     }
 
-    /// [ISO/IEC 9075:1992 §17.9 GR3e iv, GR4e iv] The fields of `t` that its
-    /// TYPE says.
+    /// [ISO/IEC 9075:1992 §17.9 GR3e iv, GR4e iv] Sets the fields of `t`
+    /// that its TYPE says.
     fn describe_type(&mut self, t: DataType, catalog: &str) {
         let octets = t.kind().descriptor(&t).octets.map(|o| number(usize::try_from(o).unwrap_or(usize::MAX)));
         match t {
@@ -241,8 +255,8 @@ impl Item {
                 self.sql_text(CHARACTER_SET, catalog);
                 self.sql_text(COLLATION, catalog);
             }
-            // [ISO/IEC 9075-2:2023 §20.10 GR7d ii] LENGTH and OCTET_LENGTH the
-            // length in octets.
+            // [ISO/IEC 9075-2:2023 §20.10 GR7d ii] LENGTH and OCTET_LENGTH are
+            // the length in octets.
             DataType::Binary { length } | DataType::VarBinary { length } => {
                 self.set_number(DescriptorItem::Length, i64::from(length));
                 self.set_number(DescriptorItem::OctetLength, octets.unwrap_or(0));
@@ -252,7 +266,7 @@ impl Item {
                 self.set_number(DescriptorItem::Precision, i64::from(precision));
                 self.set_number(DescriptorItem::Scale, i64::from(scale));
             }
-            // [ISO/IEC 9075-2:2023 §20.10 GR7d iv, v] PRECISION its precision.
+            // [ISO/IEC 9075-2:2023 §20.10 GR7d iv, v] PRECISION is its precision.
             DataType::Approximate { precision, .. } | DataType::DecFloat { precision } => {
                 self.set_number(DescriptorItem::Precision, i64::from(precision));
             }
@@ -268,13 +282,13 @@ impl Item {
                 self.set_number(DescriptorItem::DatetimeIntervalPrecision, i64::from(q.leading));
                 self.set_number(DescriptorItem::Precision, i64::from(q.fraction));
             }
-            // [ISO/IEC 9075-2:2023 §20.1 SR6j, SR6r] Of BOOLEAN, TYPE alone;
-            // of a multiset too, its subordinate item describing its
+            // [ISO/IEC 9075-2:2023 §20.1 SR6j, SR6r] BOOLEAN takes TYPE alone.
+            // So does a multiset, whose subordinate item describes its
             // element type.
             DataType::Boolean | DataType::Multiset(_) => {}
-            // [ISO/IEC 9075-2:2023 §20.10 GR7d x, xi] DEGREE of a row type,
-            // CARDINALITY an array type's maximum; its subordinate items
-            // describe the rest (`nested.rs`).
+            // [ISO/IEC 9075-2:2023 §20.10 GR7d x, xi] A row type takes DEGREE,
+            // and an array type takes CARDINALITY its maximum. The
+            // subordinate items describe the rest (`nested.rs`).
             DataType::Row(r) => self.set_number(DescriptorItem::Degree, number(r.fields.len())),
             DataType::Array(a) => self.set_number(DescriptorItem::Cardinality, i64::from(a.max)),
             // [ISO/IEC 9075-2:2023 §20.10 GR7d viii] Its name and category.
@@ -292,9 +306,9 @@ impl Item {
     }
 
     /// [ISO/IEC 9075:1992 §17.1 SR3] The data type its fields describe, if
-    /// it is valid: TYPE a code of Table 18, and the fields its type takes
-    /// valid for it, a character string's of SQL_TEXT, of the catalog
-    /// `catalog`.
+    /// it is valid, of the catalog `catalog`. TYPE must be a code of Table
+    /// 18, and the fields its type takes valid for it. A character string's
+    /// must be of SQL_TEXT.
     pub(super) fn data_type(&self, catalog: &str) -> Option<DataType> {
         let n = |f| self.number(f);
         let (length, precision, scale) = (n(DescriptorItem::Length), n(DescriptorItem::Precision), n(DescriptorItem::Scale));
@@ -333,8 +347,8 @@ impl Item {
             }
             code::INTERVAL => self.interval_text()?,
             code::EXTENSION => return self.extension.clone(),
-            // [ISO/IEC 9075-14:2006 draft §17.1 GR1] XML: the type it was
-            // set from, if one was, else XML, XML(SEQUENCE) (RULES.md D106).
+            // [ISO/IEC 9075-14:2006 draft §17.1 GR1] XML is the type it was
+            // set from, if one was, or else XML(SEQUENCE) (RULES.md D106).
             code::XML => {
                 return Some(
                     self.extension.clone().filter(|t| matches!(t, DataType::Xml(_))).unwrap_or(DataType::Xml(crate::value::xml::IMPLICIT)),
@@ -384,7 +398,7 @@ pub(super) fn is_text(f: DescriptorItem) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §20.1, Table 29] The fields of a user-defined
-/// type's name: its catalog, schema and identifier.
+/// type's name, its catalog, schema and identifier.
 const USER_DEFINED_TYPE: [DescriptorItem; 3] =
     [DescriptorItem::UserDefinedTypeCatalog, DescriptorItem::UserDefinedTypeSchema, DescriptorItem::UserDefinedTypeName];
 
@@ -393,7 +407,7 @@ const USER_DEFINED_TYPE: [DescriptorItem; 3] =
 const PARAMETER_SPECIFIC: [DescriptorItem; 3] =
     [DescriptorItem::ParameterSpecificCatalog, DescriptorItem::ParameterSpecificSchema, DescriptorItem::ParameterSpecificName];
 
-/// [ISO/IEC 9075-2:2023 §20.1, Table 29] The items of a reference type's
+/// [ISO/IEC 9075-2:2023 §20.1, Table 29] The fields of a reference type's
 /// scope's name.
 const SCOPE: [DescriptorItem; 3] = [DescriptorItem::ScopeCatalog, DescriptorItem::ScopeSchema, DescriptorItem::ScopeName];
 
@@ -467,15 +481,18 @@ fn datetime_shape(t: &DataType) -> (i64, i64, i64) {
     }
 }
 
-/// [ISO/IEC 9075:1992 §17.1 SR2] Whether a value's type `t`, or a
-/// target's if `target`, matches the type `described`: a number of the
-/// same name, precision and scale; a fixed-length string of the same
-/// length; a varying one of the same, or a target of no shorter.
-/// \[DESIGN\] SR2 lists no datetime, interval or plug-in's type: one matches
-/// the type it is. [ISO/IEC 9075-2:2023 §20.1 SR7t, SR7u] A row type of
-/// the same degree whose fields' types match, and an array type whose
-/// element type matches, of the same maximum cardinality, or of a target
-/// of one no less; a multiset type whose element type matches \[SR7w\].
+/// [ISO/IEC 9075:1992 §17.1 SR2] Whether a value's type `t`, or a target's
+/// if `target`, matches the type `described`. A number matches one of the
+/// same name, precision and scale. A fixed-length string matches one of the
+/// same length. A varying one matches one of the same length, or a target
+/// of no shorter.
+///
+/// \[DESIGN\] SR2 lists no datetime, interval or plug-in's type, so one
+/// matches the type it is. [ISO/IEC 9075-2:2023 §20.1 SR7t, SR7u] A row
+/// type matches one of the same degree whose fields' types match. An array
+/// type matches one whose element type matches, of the same maximum
+/// cardinality, or for a target of one no less. A multiset type matches
+/// one whose element type matches \[SR7w\].
 pub(super) fn matches(described: &DataType, t: &DataType, target: bool) -> bool {
     matches_at(described, t, target, 0)
 }
@@ -499,7 +516,7 @@ fn matches_at(described: &DataType, t: &DataType, target: bool, depth: usize) ->
         return matches_at(&m.element, &its.element, target, depth.saturating_add(1));
     }
     let named = std::mem::discriminant(&spelling(described)) == std::mem::discriminant(&spelling(t));
-    match (described.clone(), t.clone()) {
+    match (described, t) {
         (DataType::Exact { precision, scale, .. }, DataType::Exact { precision: its_precision, scale: its_scale, .. }) => {
             named
                 && (matches!(spelling(t), Spelled::Integer | Spelled::Smallint | Spelled::Bigint)
@@ -518,23 +535,24 @@ fn matches_at(described: &DataType, t: &DataType, target: bool, depth: usize) ->
         (DataType::VarBinary { length }, DataType::VarBinary { length: its_length }) => {
             its_length == length || (target && its_length > length)
         }
-        // [ISO/IEC 9075-14:2006 draft §17.1 GR1] XML is one code, 137, of
-        // no modifiers: an item of it matches any XML type.
+        // [ISO/IEC 9075-14:2006 draft §17.1 GR1] XML is one code, 137, of no
+        // modifiers. So an item of it matches any XML type.
         (DataType::Xml(_), DataType::Xml(_)) => true,
         (_, _) => described == t,
     }
 }
 
-/// [ISO/IEC 9075:1992 §17.1] An SQL descriptor area: its occurrences of
-/// item descriptor areas [§17.2 GR2], COUNT, and the items set.
+/// [ISO/IEC 9075:1992 §17.1] An SQL descriptor area. It holds its
+/// occurrences of item descriptor areas \[§17.2 GR2\], COUNT, and the items
+/// set.
 #[derive(Debug, Clone)]
 pub(crate) struct Descriptor {
     /// The `<occurrences>` it was allocated with.
     pub(super) occurrences: i64,
     /// COUNT [§17.4 GR7a, §17.5 GR3a].
     pub(super) count: i64,
-    /// [ISO/IEC 9075-2:2023 §20.10 GR6b] TOP_LEVEL_COUNT: of the items
-    /// DESCRIBE set, those of LEVEL 0.
+    /// [ISO/IEC 9075-2:2023 §20.10 GR6b] TOP_LEVEL_COUNT, the number of the
+    /// items DESCRIBE set that are of LEVEL 0.
     pub(super) top_level: i64,
     /// [ISO/IEC 9075-2:2023 §20.10 GR6d] KEY_TYPE, as DESCRIBE set it.
     pub(super) key_type: i64,
@@ -548,16 +566,22 @@ impl Descriptor {
         Descriptor { occurrences, count: 0, top_level: 0, key_type: 0, items: BTreeMap::new() }
     }
 
-    /// Its `n`-th item descriptor area.
+    /// A copy of its `n`-th item descriptor area, or an undefined one.
     pub(super) fn item(&self, n: i64) -> Item {
         self.items.get(&n).cloned().unwrap_or_default()
     }
 
+    /// LEVEL of its `n`-th item descriptor area, read in place. An
+    /// undefined one's is 0.
+    pub(super) fn level_of(&self, n: i64) -> i64 {
+        self.items.get(&n).map_or(0, Item::level)
+    }
+
     /// [ISO/IEC 9075:1992 §17.9 GR3c-e, GR4c-e; ISO/IEC 9075-2:2023 §20.10
-    /// GR6] Described: COUNT the number of `items`, TOP_LEVEL_COUNT `top`,
-    /// those of LEVEL 0, KEY_TYPE `key_type`, and they the first item
-    /// descriptor areas, unless there are more than its occurrences; then
-    /// whether there were more.
+    /// GR6] Describes `items` in it. COUNT is their number, TOP_LEVEL_COUNT
+    /// is `top`, the number of LEVEL 0, and KEY_TYPE is `key_type`. They are
+    /// its first item descriptor areas, unless there are more than its
+    /// occurrences. Returns whether there were more.
     pub(super) fn describe(&mut self, items: Vec<Item>, (top, key_type): (usize, i64)) -> bool {
         let d = number(items.len());
         self.count = d;

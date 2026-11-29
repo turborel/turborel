@@ -1,13 +1,15 @@
 //! What depends on a registered XML Schema [ISO/IEC 9075-14:2006 draft
-//! §4.2.6], for `State::xml_schema_dependents`: the tables, domains and
-//! user-defined types of a column, data type, source or attribute of an
-//! XML type of XMLSCHEMA of it [§4.2.2, §6.1 GR1d], which nothing drops;
-//! and the definitions that name it, which DROP ... CASCADE drops: the
+//! §4.2.6], for `State::xml_schema_dependents`.
+//!
+//! The tables, domains and user-defined types of a column, data type,
+//! source or attribute of an XML type of XMLSCHEMA of it \[§4.2.2, §6.1
+//! GR1d\] depend on it, and nothing drops them. The definitions that name
+//! it depend on it too, and DROP ... CASCADE drops them. Those are the
 //! routines of a parameter or result of such a type, and the views,
 //! constraints, assertions, triggers and routines whose `<XML valid
-//! according to what>`s indicated it as they were defined [§4.2.6], as
-//! their horizons keep it (`catalog::Horizon::xml_schemas`), with what
-//! invokes such a routine.
+//! according to what>`s indicated it as they were defined \[§4.2.6\], as
+//! their horizons keep it (`catalog::Horizon::xml_schemas`). What invokes
+//! such a routine goes with it.
 
 use super::super::super::State;
 use super::super::super::revoke::Abandoned;
@@ -21,7 +23,7 @@ fn names_any(t: &DataType, gone: &[QualifiedName]) -> bool {
     xml_schemas_of(t).iter().any(|n| gone.contains(n))
 }
 
-/// `more` added to `into`, each not there already.
+/// Adds to `into` each of `more` not there already.
 fn add(into: &mut Vec<QualifiedName>, more: Vec<QualifiedName>) {
     for name in more {
         if !into.contains(&name) {
@@ -32,9 +34,9 @@ fn add(into: &mut Vec<QualifiedName>, more: Vec<QualifiedName>) {
 
 impl State {
     /// The tables, domains and user-defined types of the schemas `within`
-    /// takes that hold an XML type of XMLSCHEMA of one of `gone`: a
-    /// column's type, a domain's data type, a distinct type's source, a
-    /// structured type's attribute's type.
+    /// takes that hold an XML type of XMLSCHEMA of one of `gone`. It may be
+    /// a column's type, a domain's data type, a distinct type's source, or
+    /// a structured type's attribute's type.
     pub(super) fn typed_by_xml_schemas(&self, gone: &[QualifiedName], within: &dyn Fn(&str) -> bool) -> Vec<QualifiedName> {
         let catalog = &*self.catalog;
         let of = |t: &DataType| names_any(t, gone);
@@ -47,12 +49,13 @@ impl State {
     }
 
     /// The definitions of the schemas `within` takes that name one of
-    /// `gone`, as DROP ... CASCADE takes them: the routines of a parameter
-    /// or result of an XML type of XMLSCHEMA of one, and the views,
-    /// constraints, assertions, triggers and routines that indicated one
-    /// as they were defined; each routine that invokes such a routine, at
-    /// any remove, and what else invokes one [ISO/IEC 9075-2:2023 §11.62
-    /// GR1]. Generated columns among them are in `columns`.
+    /// `gone`, as DROP ... CASCADE takes them. They are the routines of a
+    /// parameter or result of an XML type of XMLSCHEMA of one, and the
+    /// views, constraints, assertions, triggers and routines that indicated
+    /// one as they were defined. Each routine that invokes such a routine,
+    /// at any remove, goes too, with what else invokes one [ISO/IEC
+    /// 9075-2:2023 §11.62 GR1]. Generated columns among them are in
+    /// `columns`.
     pub(super) fn naming_xml_schemas(&self, gone: &[QualifiedName], within: &dyn Fn(&str) -> bool) -> Abandoned {
         let on = |h: &Horizon| h.xml_schemas.iter().any(|s| gone.contains(s));
         let of = |t: &DataType| names_any(t, gone);
@@ -61,12 +64,13 @@ impl State {
     }
 
     /// The definitions of the schemas `within` takes whose horizons `on`
-    /// takes, as DROP ... CASCADE takes them: the views, constraints,
-    /// assertions, triggers and routines, and the routines `typed` takes,
-    /// with each routine that invokes such a routine, at any remove, and
-    /// what else invokes one [ISO/IEC 9075-2:2023 §11.62 GR1]. Generated
-    /// columns among them are in `columns`. The one walk of the horizons
-    /// of what a registered XML Schema or XQuery module dropped leaves.
+    /// takes, as DROP ... CASCADE takes them. They are the views,
+    /// constraints, assertions, triggers and routines, and the routines
+    /// `typed` takes. Each routine that invokes such a routine, at any
+    /// remove, goes too, with what else invokes one [ISO/IEC 9075-2:2023
+    /// §11.62 GR1]. Generated columns among them are in `columns`. This is
+    /// the one walk of the horizons for a registered XML Schema or XQuery
+    /// module dropped.
     pub(in crate::db) fn horizons_naming(
         &self,
         on: &dyn Fn(&Horizon) -> bool,
@@ -99,8 +103,12 @@ impl State {
                     abandoned.constraints.push((t.name.clone(), c.clone()));
                 }
             }
-            let generated = t.columns.iter().filter(|c| c.generation().is_some_and(|g| on(&g.horizon)));
-            abandoned.columns.extend(generated.map(|c| (t.name.clone(), c.name.clone())));
+            for c in t.columns.iter().filter(|c| c.generation().is_some_and(|g| on(&g.horizon))) {
+                let named = (t.name.clone(), c.name.clone());
+                if !abandoned.columns.contains(&named) {
+                    abandoned.columns.push(named);
+                }
+            }
         }
         for d in catalog.domains().into_iter().filter(|d| within(&d.name.auth)) {
             for c in d.constraints.iter().filter(|c| checks(c)) {

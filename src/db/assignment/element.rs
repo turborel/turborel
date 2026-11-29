@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §6.4 SR8] A `<target array element specification>`
-//! (Feature S097): a FETCH, SELECT INTO or CALL target `A[i]` that assigns
+//! (Feature S097) is a FETCH, SELECT INTO or CALL target `A[i]`. It assigns
 //! one element of the array an SQL parameter or a new row column holds.
 //! The value is one a site of the element type may take [§14.5 SR9b iii
 //! 1, §14.7 SR3b ii 1]. The array with that element the value is stored
@@ -8,10 +8,11 @@
 //! value too.
 
 use crate::ast::{ElementPosition, Literal, ParameterSpecification, TargetKind};
+use crate::db::rule;
 use crate::error::{Code, Result, SqlError};
 use crate::params::Params;
 use crate::value::types::array::with_element;
-use crate::value::{DataType, Value};
+use crate::value::{DataType, Decimal, Value};
 
 /// The rules of an element of a null array assigned, case A of each.
 const NULL_ARRAY: &str = "§14.5 GR5b i 1 A, §14.7 GR4b ii 1 A, §10.4 GR10b ii 1 A";
@@ -20,13 +21,13 @@ const NULL_ARRAY: &str = "§14.5 GR5b i 1 A, §14.7 GR4b ii 1 A, §10.4 GR10b ii
 const NO_ELEMENT: &str = "§14.5 GR5b i 1 B V 3, §14.7 GR4b ii 1 B V 3, §10.4 GR10b ii 1 B V 3";
 
 /// [ISO/IEC 9075-2:2023 §6.4 SR8] The declared type of target `t`, whose
-/// array, if it has an element, is of declared type `declared`: the
-/// element type of that array \[SR8b\]; else `declared` itself.
+/// array, if it has an element, is of declared type `declared`. It is the
+/// element type of that array \[SR8b\], else `declared` itself.
 ///
 /// # Errors
 ///
 /// SQLCODE -103 if the array is not of an array type, nor of a distinct
-/// type whose source is one \[SR8a\]; or the position is not exact
+/// type whose source is one \[SR8a\], or if the position is not exact
 /// numeric of scale 0 \[SR8c\].
 pub(super) fn target_type(params: &Params, t: &ParameterSpecification, declared: DataType) -> Result<DataType> {
     let Some(position) = &t.element else { return Ok(declared) };
@@ -52,14 +53,15 @@ pub(super) fn target_type(params: &Params, t: &ParameterSpecification, declared:
 }
 
 /// [ISO/IEC 9075-2:2023 §14.5 GR5b i 1, §14.7 GR4b ii 1, §10.4 GR10b ii
-/// 1] The value target `spec` takes as `fetched` is assigned to it: of an
-/// element, the array it holds with that element `fetched`; else
-/// `fetched`.
+/// 1] The value target `spec` takes as `fetched` is assigned to it. Of an
+/// element it is the array it holds with that element `fetched`. Else it
+/// is `fetched`.
 ///
 /// # Errors
 ///
-/// SQLSTATE 2200E if the array is null \[A\]; 2202E if the position is
-/// null, below 1 or past the array's maximum cardinality \[B V 3\].
+/// SQLSTATE 2200E if the array is null \[A\]. SQLSTATE 2202E if the
+/// position is null, below 1 or past the array's maximum cardinality
+/// \[B V 3\].
 pub(super) fn assigned(params: &Params, spec: &ParameterSpecification, fetched: Value) -> Result<Value> {
     let Some(position) = &spec.element else { return Ok(fetched) };
     let held = match spec.kind {
@@ -72,20 +74,15 @@ pub(super) fn assigned(params: &Params, spec: &ParameterSpecification, fetched: 
         return Err(design(&format!("{} holds no array whose element a target may assign", spec.name)));
     };
     let i = match &**position {
-        ElementPosition::Literal(Literal::Exact(d)) if d.scale == 0 => Some(d.units),
+        ElementPosition::Literal(Literal::Exact(Decimal { scale: 0, units, .. })) => Some(*units),
         ElementPosition::Parameter(p) => match params.routine_value(None, p) {
-            Some(Value::Exact(d)) if d.scale == 0 => Some(d.units),
+            Some(Value::Exact(Decimal { scale: 0, units, .. })) => Some(units),
             Some(Value::Null) => None,
             Some(_) | None => return Err(design(&format!("SQL parameter {p} holds no position in an array"))),
         },
         ElementPosition::Literal(_) => return Err(design("a position in an array is not an integer literal")),
     };
     with_element(&array, i, (a.max, fetched), (NULL_ARRAY, NO_ELEMENT))
-}
-
-/// A Syntax Rule violation, SQLCODE -103.
-fn rule(msg: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, msg)
 }
 
 /// A target the checks of its statement should have refused.

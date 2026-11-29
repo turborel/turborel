@@ -1,33 +1,33 @@
 //! \[EXTENSION\] The totals an assertion keeps [ISO/IEC 9075:1992 §11.34
-//! GR2] (RULES.md D51): of each form of SUM or AVG of exact numbers, and of
-//! each form of one table's rows whose set function's argument may be
-//! null, the values counted, the nulls among the rows passing, and the
-//! sum, each as a transaction sees them, so a change is judged with them
-//! and not by reading the table whole.
+//! GR2] (RULES.md D51). They are kept of each form of SUM or AVG of exact
+//! numbers, and of each form of one table's rows whose set function's
+//! argument may be null. They hold the values counted, the nulls among the
+//! rows passing, and the sum, each as a transaction sees them. So a change
+//! is judged with them and not by reading the table whole.
 //!
-//! - **Where.** A table of the row store in DEFINITION_SCHEMA of each
+//! - They live in a table of the row store in DEFINITION_SCHEMA of each
 //!   assertion keeping any, named for it (`kept_name`), which no statement
 //!   names [§21.1]. Each statement that changes a table the assertion reads
-//!   appends a row of each form whose totals it changes: the form, its
-//!   change of the count, of the nulls and of the sum, and which way it
-//!   moves the form's value (`Move`). Writers never meet on a row.
-//! - **Made.** As the assertion is made, of the tables as its transaction
-//!   sees them, which it holds exclusive and marks changed, so a writer
-//!   whose snapshot predates it changes them only once it is published.
-//! - **Read.** A form's totals are the sum of its rows the transaction
-//!   sees, read unrecorded, and a read recorded, as a constraint's are
-//!   (RULES.md D29), of the rows that move its value as the transaction's
-//!   own change does: those two, moving it the same way, may break it
-//!   together, so the second to commit fails; one moving it the other way
-//!   cannot. SUM's sum is in range either way [§6.5 GR2b iv], so it is of
-//!   either way; AVG's mean has no range of its own [GR2b ii], so only
-//!   toward the bound. Of a value equal or unequal to a constant, every
-//!   change counts.
-//! - **Judged.** The totals after are judged by the set function's own
-//!   accumulator, as its state merged (RULES.md D53), so as the whole
-//!   check judges them: out of range, 22003; of no value, null.
-//! - **Folded.** A job of the thread manager folds a table's rows into one
-//!   of each form, its writes keeping every total (`fold.rs`).
+//!   appends a row of each form whose totals it changes. The row holds the
+//!   form, its change of the count, of the nulls and of the sum, and which
+//!   way it moves the form's value (`Move`). Writers never meet on a row.
+//! - They are made as the assertion is made, of the tables as its
+//!   transaction sees them. It holds those exclusive and marks them changed,
+//!   so a writer whose snapshot predates it changes them only once it is
+//!   published.
+//! - A form's totals are read as the sum of its rows the transaction sees,
+//!   read unrecorded. A read is recorded, as a constraint's are (RULES.md
+//!   D29), of the rows that move its value as the transaction's own change
+//!   does. Two changes moving it the same way may break it together, so the
+//!   second to commit fails. One moving it the other way cannot. SUM's sum
+//!   is in range either way [§6.5 GR2b iv], so it is recorded of either way.
+//!   AVG's mean has no range of its own [GR2b ii], so only toward the bound.
+//!   Of a value equal or unequal to a constant, every change counts.
+//! - The totals after are judged by the set function's own accumulator, as
+//!   its state merged (RULES.md D53), so as the whole check judges them. Out
+//!   of range is 22003, and of no value is null.
+//! - A job of the thread manager folds a table's rows into one of each
+//!   form, its writes keeping every total (`fold.rs`).
 
 use std::sync::Arc;
 
@@ -46,9 +46,9 @@ use crate::txn::{ReadMode, Txn};
 use crate::value::codec::put_value;
 use crate::value::{BIGINT_PRECISION, CharUnits, CompOp, DataType, Decimal, INTEGER_PRECISION, Spelled, Value};
 
-/// The columns of a table of kept totals, by place: the form, the change
-/// of the values counted, of the nulls, the sum's units and scale, and
-/// which way the change moves the form's value.
+/// The columns of a table of kept totals, by place. They are the form, the
+/// change of the values counted, of the nulls, the sum's units and scale,
+/// and which way the change moves the form's value.
 const FORM: usize = 0;
 const COUNTED: usize = 1;
 const NULLED: usize = 2;
@@ -56,8 +56,11 @@ const UNITS: usize = 3;
 const SCALE: usize = 4;
 const MOVE: usize = 5;
 pub(super) const WIDTH: usize = 6;
+/// The characters of UNITS. The longest i128 in decimal is 39 digits, and
+/// its sign makes 40.
+const UNITS_LENGTH: u32 = 40;
 
-/// The table of the totals assertion `assertion` keeps: in
+/// The table of the totals assertion `assertion` keeps. It is in
 /// DEFINITION_SCHEMA, its schema's length first, so no two assertions'
 /// names meet.
 pub(in crate::db) fn kept_name(assertion: &QualifiedName) -> QualifiedName {
@@ -82,7 +85,7 @@ pub(super) fn kept_desc(name: QualifiedName, generation: u32) -> TableDesc {
         column("FORM", integer.clone()),
         column("COUNTED", count.clone()),
         column("NULLED", count),
-        column("UNITS", DataType::Varying { length: 40, units: CharUnits::Characters }),
+        column("UNITS", DataType::Varying { length: UNITS_LENGTH, units: CharUnits::Characters }),
         column("SCALE", integer.clone()),
         column("MOVE", integer),
     ];
@@ -99,16 +102,16 @@ pub(super) fn kept_desc(name: QualifiedName, generation: u32) -> TableDesc {
     }
 }
 
-/// Whether `form` keeps totals: SUM or AVG; or, of a table's rows, COUNT,
-/// or a set function's argument that may be null, whose nulls tell
+/// Whether `form` keeps totals. SUM and AVG do. Of a table's rows, so do
+/// COUNT and a set function's argument that may be null, whose nulls tell
 /// whether the warning of a null eliminated is raised [§6.5 GR1b].
 pub(super) fn keeps(form: &Form) -> bool {
     let of_table = matches!(form.source, Source::Table(_));
     matches!(form.kind, Kind::Total(_)) || (of_table && (form.nulls.is_some() || matches!(form.kind, Kind::Count(..))))
 }
 
-/// A form's totals, or a change of them: the values counted, the nulls,
-/// and the sum of the values, none of no value.
+/// A form's totals, or a change of them. They are the values counted, the
+/// nulls, and the sum of the values, none of no value.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Totals {
     pub(super) counted: i128,
@@ -148,15 +151,15 @@ impl Totals {
     }
 }
 
-/// SQLCODE -900: totals 128 bits cannot hold, a limit of this
-/// implementation, as SUM's own (`functions/sum.rs`).
+/// SQLCODE -900 for totals 128 bits cannot hold, a limit of this
+/// implementation, as SUM's own is (`functions/sum.rs`).
 fn beyond() -> SqlError {
     SqlError::new(Code::Unsupported, "[DESIGN] a total kept needs more than the 128 bits this implementation sums in")
 }
 
-/// Which way a change moves a form's value: SUM's sum, or of AVG the sum
-/// less the bound times the count, whose sign the mean's side of the bound
-/// follows.
+/// Which way a change moves a form's value. Of SUM it is the sum. Of AVG it
+/// is the sum less the bound times the count, whose sign the mean's side of
+/// the bound follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Move {
     Up,
@@ -165,7 +168,7 @@ pub(super) enum Move {
 }
 
 impl Move {
-    /// As kept: 1, -1 or 0.
+    /// As kept, 1, -1 or 0.
     fn sign(self) -> i128 {
         match self {
             Move::Up => 1,
@@ -191,21 +194,23 @@ pub(super) fn moves(t: &Totalled, delta: &Totals) -> Move {
         return Move::of(sum.units.cmp(&0));
     }
     let Expr::Const(Value::Exact(k)) = &t.k else { return Move::Still };
-    // sum - k * count, at the larger scale; past 128 bits, as f64s, whose
-    // sign is then sure, the magnitudes far from zero.
+    // sum - k * count, at the larger scale. Past 128 bits it is found
+    // exactly in wider integers, so a sign is never guessed.
     let scale = sum.scale.max(k.scale);
-    let lift = |d: &Decimal| 10_i128.checked_pow(scale.saturating_sub(d.scale)).and_then(|p| d.units.checked_mul(p));
-    let exact = lift(&sum).zip(lift(k).and_then(|kk| kk.checked_mul(delta.counted))).and_then(|(s, kc)| s.checked_sub(kc));
-    match exact {
+    let (ds, dk) = (scale.saturating_sub(sum.scale), scale.saturating_sub(k.scale));
+    let lift = |units: i128, d: u32| 10_i128.checked_pow(d).and_then(|p| units.checked_mul(p));
+    let narrow =
+        lift(sum.units, ds).zip(lift(k.units, dk).and_then(|kk| kk.checked_mul(delta.counted))).and_then(|(s, kc)| s.checked_sub(kc));
+    match narrow {
         Some(difference) => Move::of(difference.cmp(&0)),
-        None => Move::of((sum.to_f64() - k.to_f64() * Decimal::new(delta.counted, 0).to_f64()).total_cmp(&0.0_f64)),
+        None => Move::of(exact::difference_sign((sum.units, ds), (k.units, dk), delta.counted)),
     }
 }
 
 /// What reading a form's totals records, to be checked at commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Register {
-    /// Nothing: the change cannot move the value toward breaking it.
+    /// Nothing, as the change cannot move the value toward breaking it.
     Nothing,
     /// Every row of the form.
     Form,
@@ -215,9 +220,9 @@ pub(super) enum Register {
 
 impl Register {
     /// What a transaction whose change moves a value compared by `op`, the
-    /// value first, `mv` records: of a value in range either way, as SUM's
-    /// [§6.5 GR2b iv], if `ranged`; else, as AVG's and COUNT's, toward the
-    /// bound alone.
+    /// value first, `mv` records. It is of either way for a value in range
+    /// either way, as SUM's [§6.5 GR2b iv], if `ranged`. Else, as for AVG's
+    /// and COUNT's, it is toward the bound alone.
     pub(super) fn of(op: CompOp, ranged: bool, mv: Move) -> Register {
         match (mv, op, ranged) {
             (Move::Still, _, _) | (Move::Up, CompOp::Gt | CompOp::Ge, false) | (Move::Down, CompOp::Lt | CompOp::Le, false) => {
@@ -254,7 +259,7 @@ fn number(n: i128) -> Value {
 ///
 /// # Errors
 ///
-/// A step's or the argument's evaluation's.
+/// As a step's or the argument's evaluation fails.
 pub(super) fn row_totals(form: &Form, row: &Row, tx: &Txn) -> Result<Totals> {
     let heard = Heard(tx.stop.warnings());
     let mut out = Totals::default();
@@ -297,13 +302,13 @@ pub(super) fn row_totals(form: &Form, row: &Row, tx: &Txn) -> Result<Totals> {
     Ok(out)
 }
 
-/// The judgment of `t` by its totals `after`: a value of no row is null,
-/// so unknown; else as the set function finishes it.
+/// The judgment of `t` by its totals `after`. A value of no row is null,
+/// so unknown. Else it is as the set function finishes it.
 ///
 /// # Errors
 ///
-/// Its finish's, SQLSTATE 22003 out of range [ISO/IEC 9075:1992 §6.5 GR2b
-/// iv], as the whole check raises it.
+/// As its finish fails, such as SQLSTATE 22003 out of range [ISO/IEC
+/// 9075:1992 §6.5 GR2b iv], as the whole check raises it.
 pub(super) fn judged(t: &Totalled, after: &Totals, tx: &Txn) -> Result<Truth> {
     if after.counted == 0 {
         return Ok(Truth::Unknown);
@@ -322,13 +327,13 @@ pub(super) fn judged(t: &Totalled, after: &Totals, tx: &Txn) -> Result<Truth> {
 ///
 /// # Errors
 ///
-/// The comparison's.
+/// As the comparison fails.
 fn compared(value: Value, op: CompOp, k: &Expr, tx: &Txn) -> Result<Truth> {
     eval_cond(&Cond::Compare(Expr::Const(value), op, k.clone()), &Vec::new(), &Heard(tx.stop.warnings()))
 }
 
-/// Which way `delta` moves the value of `form`: of SUM, AVG or COUNT; of
-/// nulls alone, none.
+/// Which way `delta` moves the value of `form`, of SUM, AVG or COUNT. Of
+/// nulls alone it is none.
 fn moved(form: &Form, delta: &Totals) -> Move {
     match &form.kind {
         Kind::Total(t) => moves(t, delta),
@@ -337,7 +342,7 @@ fn moved(form: &Form, delta: &Totals) -> Move {
     }
 }
 
-/// A row of kept totals: of form `at`, the change `delta`, moving `mv`.
+/// A row of kept totals, of form `at`, the change `delta`, moving `mv`.
 pub(super) fn kept_row(at: usize, delta: &Totals, mv: Move) -> Row {
     let sum = delta.sum.unwrap_or(Decimal::new(0, 0));
     vec![
@@ -359,7 +364,7 @@ pub(super) fn parse_row(row: &Row) -> Result<(usize, Totals)> {
     let corrupt = || SqlError::new(Code::Corrupt, "[DESIGN] a row of an assertion's kept totals is not one they write");
     let int = |at: usize| match row.get(at) {
         Some(Value::Exact(d)) => (d.scale == 0).then_some(d.units).ok_or_else(corrupt),
-        _ => Err(corrupt()),
+        Some(_) | None => Err(corrupt()),
     };
     let Some(Value::Char(units)) = row.get(UNITS) else { return Err(corrupt()) };
     let units: i128 = units.trim_end().parse().map_err(|_| corrupt())?;
@@ -368,8 +373,8 @@ pub(super) fn parse_row(row: &Row) -> Result<(usize, Totals)> {
     Ok((form, Totals { counted: int(COUNTED)?, nulled: int(NULLED)?, sum: Some(Decimal::new(units, scale)) }))
 }
 
-/// What the totals kept of a form show of a change: of SUM or AVG, its
-/// truth after; whether a null is eliminated after it; and the change, to
+/// What the totals kept of a form show of a change. That is its truth after,
+/// of SUM or AVG, whether a null is eliminated after it, and the change, to
 /// be appended.
 pub(super) struct KeptSeen {
     pub(super) truth: Option<Truth>,
@@ -379,13 +384,14 @@ pub(super) struct KeptSeen {
 
 impl super::super::State {
     /// What the change `changes` shows of `form`, form `at` of an
-    /// assertion whose totals are kept in `table`: read, recording what
-    /// the change's move needs (`Register`), and judged with the change's.
+    /// assertion whose totals are kept in `table`. They are read, recording
+    /// what the change's move needs (`Register`), and judged with the
+    /// change's.
     ///
     /// # Errors
     ///
-    /// Reading the rows', or the totals'; a step's; SQLSTATE 22003 of a sum
-    /// out of range, as the whole check raises it.
+    /// As reading the rows or the totals, or a step, fails, and SQLSTATE
+    /// 22003 of a sum out of range, as the whole check raises it.
     pub(super) fn kept_seen(
         &self,
         tx: &Txn,
@@ -410,12 +416,12 @@ impl super::super::State {
     }
 
     /// The totals of form `at` kept in `table`, as transaction `tx` sees
-    /// them: every row read unrecorded, then a read recorded as `register`
-    /// says (`Register::condition`), to be checked at commit.
+    /// them. Every row is read unrecorded, then a read is recorded as
+    /// `register` says (`Register::condition`), to be checked at commit.
     ///
     /// # Errors
     ///
-    /// Reading the table's; its rows', if not ones written here.
+    /// As reading the table fails, or its rows if not ones written here.
     pub(super) fn read_totals(&self, tx: &Txn, (table, at): (&QualifiedName, usize), register: Register) -> Result<Totals> {
         self.read_lock(tx, table)?;
         let storage = Arc::clone(self.storage_of(table)?);
@@ -428,27 +434,26 @@ impl super::super::State {
             if form == at { total.plus(totals) } else { Ok(total) }
         });
         storage.read_mode(tx.id, tx.read_mode())?;
-        // Many rows, to be folded (`fold.rs`).
+        // Many rows are to be folded (`fold.rs`).
         if seen > super::fold::FOLD_ROWS {
             self.tx.note_fold(table);
         }
         if let Some(condition) = register.condition(at) {
-            // Begun, the scan has recorded its read.
+            // Once begun, the scan has recorded its read.
             drop(Arc::clone(&storage).scan_where(tx.id, &[FORM], &condition));
         }
         read
     }
 
     /// Adds to `table` the change `delta` of `form`, form `at` of its
-    /// assertion: to the row transaction `tx` wrote of it before, if a
-    /// statement undone has not taken it, else as a row of its own, so a
-    /// transaction keeps one row of each form, which way its changes
-    /// together move the form's value written in it. A change of nothing
-    /// writes none.
+    /// assertion. It is added to the row transaction `tx` wrote of it before,
+    /// if a statement undone has not taken it, else as a row of its own. So a
+    /// transaction keeps one row of each form, holding which way its changes
+    /// together move the form's value. A change of nothing writes none.
     ///
     /// # Errors
     ///
-    /// The write's; a row of `tx`'s not one written here.
+    /// As the write fails, or a row of `tx`'s not one written here.
     pub(super) fn append_totals(&self, tx: &Txn, (table, at): (&QualifiedName, usize), (delta, form): (Totals, &Form)) -> Result<()> {
         if delta.is_zero() {
             return Ok(());
@@ -465,11 +470,11 @@ impl super::super::State {
     }
 
     /// The change `changes` makes of `form`'s totals, of the rows of
-    /// `table`: each as it is now, less as it was.
+    /// `table`, each as it is now, less as it was.
     ///
     /// # Errors
     ///
-    /// Reading the rows', or a step's.
+    /// As reading the rows, or a step, fails.
     pub(super) fn change_totals(&self, tx: &Txn, (form, table): (&Form, &QualifiedName), changes: &mut dyn Changes) -> Result<Totals> {
         let storage = self.storage_of(table)?;
         let mut delta = Totals::default();
@@ -489,7 +494,7 @@ impl super::super::State {
     ///
     /// # Errors
     ///
-    /// Reading the rows', or a step's.
+    /// As reading the rows, or a step, fails.
     pub(super) fn whole_totals(&self, tx: &Txn, (form, table): (&Form, &QualifiedName)) -> Result<Totals> {
         let width = self.catalog.table(table).map_or(0, |d| d.columns.len());
         let storage = Arc::clone(self.storage_of(table)?);
@@ -499,7 +504,9 @@ impl super::super::State {
     }
 }
 
-// Unit tests: totals added and taken, the way a change moves a value, what
+mod exact;
+
+// Unit tests of totals added and taken, the way a change moves a value, what
 // is recorded of it, and a row written read back (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,22 +1,23 @@
 //! [ISO/IEC 9075-2:2023 §12.6, §12.7] REVOKE of roles, and DROP ROLE.
 //!
-//! The role authorizations a REVOKE identifies, those its grantor granted
-//! of the roles named to the grantees named [GR1b], are destroyed, or with
-//! ADMIN OPTION FOR made not grantable. One depends on another of its role
-//! granted grantably to its grantor, to PUBLIC, or, of a grantor that is a
-//! role, to a role applicable for it [GR5]; one reached from an
-//! independent one by no path but through those identified is abandoned
-//! [GR7]. With those identified and abandoned destroyed, every privilege is
-//! settled again (`roles/settle.rs`) [GR8, GR9]. RESTRICT refuses to
-//! abandon a privilege or an object [GR12q]; an abandoned role
-//! authorization stays, destroyed only with CASCADE [GR12s ii].
+//! The role authorizations a REVOKE identifies are destroyed, or made not
+//! grantable with ADMIN OPTION FOR. They are those its grantor granted of
+//! the roles named to the grantees named [GR1b]. One depends on another of
+//! its role granted grantably to its grantor or to PUBLIC, or, if the
+//! grantor is a role, to a role applicable for it [GR5]. One that no path
+//! reaches from an independent one but through those identified is
+//! abandoned [GR7]. With those identified and abandoned destroyed, every
+//! privilege is settled again (`roles/settle.rs`) [GR8, GR9]. RESTRICT
+//! refuses to abandon a privilege or an object [GR12q]. An abandoned role
+//! authorization stays, and is destroyed only with CASCADE [GR12s ii].
 //!
-//! DROP ROLE revokes the role from each grantee, by any grantor
-//! [§12.6 GR1]; \[DESIGN\] and each role and privilege granted to it or
-//! by it, so no descriptor names a role no more there (RULES.md D75). With
-//! RESTRICT it refuses if the role granted any, or a role authorization is
-//! abandoned, as dependencies on the role are refused \[§12.6 NOTE 652\];
-//! and it never drops the owner of a schema, which no statement hands on.
+//! DROP ROLE revokes the role from each grantee, by any grantor [§12.6
+//! GR1]. \[DESIGN\] It also revokes each role and privilege granted to it or
+//! by it, so no descriptor names a role that is gone (RULES.md D75). With
+//! RESTRICT it refuses if the role granted any, or if a role authorization
+//! is abandoned, as dependencies on the role are refused \[§12.6 NOTE
+//! 652\]. It never drops the owner of a schema, because no statement hands
+//! a schema on.
 
 use std::sync::Arc;
 
@@ -34,8 +35,8 @@ use crate::txn::LockMode;
 pub(super) struct RoleRevoked {
     /// The role authorizations left, and the roles.
     roles: Roles,
-    /// The role authorizations abandoned, kept but with CASCADE [GR12s ii
-    /// 1].
+    /// The role authorizations abandoned, kept unless with CASCADE [GR12s
+    /// ii 1].
     abandoned: Vec<RoleAuthorization>,
     /// The definitions as the privileges are left, settled.
     after: State,
@@ -53,11 +54,19 @@ struct Identified<'a> {
     gone: Option<&'a str>,
 }
 
-/// What DROP ROLE `name` identifies [ISO/IEC 9075-2:2023 §12.6 GR1]: each
-/// authorization of the role, by any grantor; \[DESIGN\] and each granted
-/// to it or by it, so none names it once it is gone (RULES.md D75).
+/// What DROP ROLE `name` identifies [ISO/IEC 9075-2:2023 §12.6 GR1]. That is
+/// each authorization of the role, by any grantor. \[DESIGN\] It is also
+/// each granted to it or by it, so none names it once it is gone (RULES.md
+/// D75).
 fn dropping(name: &str) -> impl Fn(&RoleAuthorization) -> bool + '_ {
     move |x: &RoleAuthorization| x.role == name || x.grantee.as_deref() == Some(name) || x.grantor == name
+}
+
+/// What REVOKE of `revoked` from `grantees` by `a` identifies
+/// [ISO/IEC 9075-2:2023 §12.7 GR1b]. That is each authorization of a role
+/// named, to a grantee named, by `a`.
+fn revoking<'a>(a: &'a str, revoked: &'a [(String, usize)], grantees: &'a [Option<String>]) -> impl Fn(&RoleAuthorization) -> bool + 'a {
+    move |x: &RoleAuthorization| x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role)
 }
 
 /// [ISO/IEC 9075-2:2023 §12.7 GR5] Whether `d` directly depends on `rd`,
@@ -68,10 +77,10 @@ fn depends(roles: &Roles, rd: &RoleAuthorization, d: &RoleAuthorization) -> bool
 }
 
 /// [ISO/IEC 9075-2:2023 §12.7 GR6, GR7] Which role authorizations of
-/// `roles` are abandoned, those `identified` identifies by `of`: each not
-/// independent nor identified that no path reaches from an independent one
-/// but through one identified. One of the special grantor, a role's
-/// creation's, is independent.
+/// `roles` are abandoned, when `of` identifies those revoked. One is
+/// abandoned if it is neither independent nor identified, and no path
+/// reaches it from an independent one but through one identified. One of
+/// the special grantor, made as its role was created, is independent.
 fn abandoned_roles(roles: &Roles, of: &dyn Fn(&RoleAuthorization) -> bool) -> Vec<bool> {
     let all = &roles.authorizations;
     let independent: Vec<bool> = all.iter().map(|d| d.grantor == SYSTEM_GRANTOR || !all.iter().any(|rd| depends(roles, rd, d))).collect();
@@ -96,9 +105,9 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if a role named is not one; -104 if `a` holds a role
-    /// named WITH ADMIN OPTION by none of its applicable roles \[AR1b\];
-    /// with RESTRICT, -103 and SQLSTATE 2B000 if a privilege or object is
+    /// SQLCODE -103 if a role named is not one. -104 if `a` holds a role
+    /// named WITH ADMIN OPTION by none of its applicable roles \[AR1b\].
+    /// With RESTRICT, -103 and SQLSTATE 2B000 if a privilege or object is
     /// abandoned \[GR12q\].
     pub(super) fn revoke_role(
         &mut self,
@@ -114,8 +123,7 @@ impl State {
                 return Err(SqlError::new(Code::Privilege, msg).or_at(*at));
             }
         }
-        let of =
-            |x: &RoleAuthorization| x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role);
+        let of = revoking(a, revoked, grantees);
         let outcome = self.role_revoked(&Identified { of: &of, admin_option, gone: None })?;
         self.made(outcome, behavior, false)
     }
@@ -125,9 +133,9 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no role `name`; -104 if no enabled
-    /// identifier of the cell holds it WITH ADMIN OPTION \[AR1\]; SQLCODE
-    /// -103 and SQLSTATE 2B000 if it owns a schema, or, with RESTRICT, it
+    /// SQLCODE -103 if there is no role `name`. -104 if no enabled
+    /// identifier of the cell holds it WITH ADMIN OPTION \[AR1\]. SQLCODE
+    /// -103 and SQLSTATE 2B000 if it owns a schema, or if with RESTRICT it
     /// abandons a role authorization, a privilege or an object \[GR1\].
     pub(super) fn drop_role(&mut self, cell: Who<'_>, name: &str, behavior: DropBehavior) -> Result<Defined> {
         let roles = self.catalog.roles();
@@ -156,8 +164,9 @@ impl State {
         self.made(outcome, behavior, true)
     }
 
-    /// `revoked` made, with `behavior`: refused with RESTRICT if it abandons
-    /// a privilege or an object, or, `strict`, a role authorization.
+    /// `revoked` made, with `behavior`. With RESTRICT it is refused if it
+    /// abandons a privilege or an object, or, if `strict`, a role
+    /// authorization.
     ///
     /// # Errors
     ///
@@ -166,14 +175,15 @@ impl State {
         if behavior == DropBehavior::Restrict {
             refuse_restricted(&revoked, strict)?;
         }
-        // Reverted already, with CASCADE (`Session::revert_role_impacted`).
+        // With CASCADE the impacted columns were reverted already
+        // (`Session::revert_role_impacted`).
         for (qn, schemas) in &revoked.lost.collations {
             if let Some(t) = self.tables_of_collation(qn, None).into_iter().find(|t| schemas.contains(&t.auth)) {
                 return Err(super::super::api(format!("[DESIGN] the columns of {qn} in table {t} are impacted, and not reverted")));
             }
         }
         let RoleRevoked { mut roles, abandoned, after, lost } = revoked;
-        // [GR12s ii 1] destroyed only with CASCADE.
+        // [GR12s ii 1] Abandoned ones are destroyed only with CASCADE.
         if behavior == DropBehavior::Restrict {
             roles.authorizations.extend(abandoned);
         }
@@ -224,15 +234,16 @@ impl State {
                 (false, _, false) => kept.authorizations.push(a.clone()),
             }
         }
-        // [GR8] the privileges as the abandoned are destroyed too.
+        // [GR8] The privileges are settled as if the abandoned ones were
+        // destroyed too.
         let (after, grant) = self.settled(kept.clone(), identified.gone)?;
         let lost = self.lost_in(&after, grant);
         Ok(RoleRevoked { roles: kept, abandoned, after, lost })
     }
 
-    /// What revoking role authorizations as REVOKE or DROP ROLE of `cell`
-    /// would with CASCADE, so the generated columns it loses are dropped
-    /// and the columns it impacts reverted before it is made
+    /// What the REVOKE or DROP ROLE `r` of the cell `(auth, role)` would
+    /// leave with CASCADE. So the generated columns it loses are dropped and
+    /// the columns it impacts reverted before it is made
     /// (`Session::role_generations`, `Session::revert_role_impacted`).
     ///
     /// # Errors
@@ -244,9 +255,7 @@ impl State {
         match r {
             crate::ast::RoleStatement::Revoke { admin_option, roles: revoked, grantees, grantor, .. } => {
                 let a = super::grantor_of(cell, *grantor)?;
-                let of = |x: &RoleAuthorization| {
-                    x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role)
-                };
+                let of = revoking(&a, revoked, grantees);
                 self.role_revoked(&Identified { of: &of, admin_option: *admin_option, gone: None }).map(Some)
             }
             crate::ast::RoleStatement::Drop { name: (name, _), .. } => {
@@ -258,8 +267,8 @@ impl State {
 }
 
 /// [ISO/IEC 9075-2:2023 §12.7 GR12q] That `revoked`, with RESTRICT,
-/// abandons no privilege, no object and impacts no column; and, `strict`,
-/// abandons no role authorization.
+/// abandons no privilege or object and impacts no column. If `strict`, it
+/// must abandon no role authorization either.
 ///
 /// # Errors
 ///

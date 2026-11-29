@@ -1,36 +1,40 @@
-//! \[DESIGN\] Recovery on start (RULES.md D25): a
-//! database brought back from its log. Either the log's definitions are its
-//! catalog, the database recovered into a new one with its engines, index
-//! methods and functions registered but no schema (`Database::recover`), or
-//! its last checkpoint is, its tables reopened as the checkpoint left them
-//! (`db/files.rs`). Reading the log from where the checkpoint says, or its
-//! start:
+//! \[DESIGN\] Recovery on start (RULES.md D25). A database is brought back
+//! from its log in one of two ways. In the first the log's definitions are
+//! its catalog. The database is recovered into a new one that has its
+//! engines, index methods and functions registered but no schema
+//! (`Database::recover`). In the second its last checkpoint is its catalog,
+//! and its tables are reopened as the checkpoint left them (`db/files.rs`).
+//! The log is read from where the checkpoint says, or from its start, in
+//! four steps.
 //!
-//! 1. **Analysis**: which transactions committed, and where; which rolled
-//!    back, and where; which statements were undone (`StatementUndone`),
-//!    cancelling their changes; definitions replayed (not logged again),
-//!    those the checkpoint holds left out.
-//! 2. **Undo**, in reverse order: each change that does not stand (its
-//!    transaction did not commit, or a statement undone cancelled it) and
-//!    whose undo the engine may not hold. For a `Logged` table, whose pages
-//!    hold every change logged before its `durable_through` (L), that is
-//!    one whose undo, its rollback's abort record or its statement's
-//!    undone record, is not before L, or never came; for a `Forced` table,
-//!    one of a transaction a crash interrupted.
-//! 3. **Redo**, in order: each change that stands, of a `Logged` table, at
-//!    or after L, or whose commit record is: its version in the pages, made
-//!    before L, is not yet stamped committed; of a `Forced` table, every
-//!    one, as a transaction in doubt (RULES.md D25) logged its commit
-//!    record but never told the engine it committed.
-//! 4. The indexes made whole, as index entries are not logged: rebuilt from
-//!    their tables, or, for indexes reopened as the checkpoint left them,
-//!    mended where recovery touched rows (`State::mend_indexes`); the
-//!    transaction counter moved past every id and timestamp read.
+//! 1. Analysis finds which transactions committed and where, and which
+//!    rolled back and where. It finds which statements were undone
+//!    (`StatementUndone`), which cancels their changes. It replays the
+//!    definitions, without logging them again, but those the checkpoint
+//!    holds.
+//! 2. Undo runs in reverse order. It takes each change that does not stand,
+//!    because its transaction did not commit or a statement undone
+//!    cancelled it, and whose undo the engine may not hold. A `Logged`
+//!    table's pages hold every change logged before its `durable_through`,
+//!    called L here. Of such a table it takes a change whose undo, the
+//!    abort record or the statement's undone record, is not before L or
+//!    never came. Of a `Forced` table it takes a change of a transaction a
+//!    crash interrupted.
+//! 3. Redo runs in order. It takes each change that stands, of a `Logged`
+//!    table, at or after L, or whose commit record is. Its version in the
+//!    pages, made before L, is not yet stamped committed. Of a `Forced`
+//!    table it takes every change, because a transaction in doubt logged its
+//!    commit record but may never have told the engine (RULES.md D25).
+//! 4. The indexes are made whole, because index entries are not logged.
+//!    They are rebuilt from their tables. Indexes reopened as the checkpoint
+//!    left them are mended where recovery touched rows
+//!    (`State::mend_indexes`). The transaction counter moves past every id
+//!    and timestamp read.
 //!
-//! The row changes read are kept in a list that spills past MEMORY.WORK_BYTES
-//! (`recovery/changes.rs`, RULES.md D38), read a segment at a time by each
-//! pass, so recovery holds a work area's bytes of them however much of the
-//! log it reads.
+//! The row changes read are kept in a list that spills past
+//! MEMORY.WORK_BYTES (`recovery/changes.rs`, RULES.md D38). Each pass reads
+//! it a segment at a time. So recovery holds a work area's bytes of them
+//! however much of the log it reads.
 //!
 //! A row is written by one transaction at a time, until it ends, so undoing
 //! then redoing in log order leaves each row as the last change that stands
@@ -59,14 +63,14 @@ use crate::index::{Index, Key};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::spill::Area;
-use crate::storage::{Row, RowId};
+use crate::storage::RowId;
 use crate::txn::Timestamp;
 use crate::txn::{NO_TRANSACTION, Persistence, TxId};
 use crate::value::types::TypeRegistry;
 
-/// Which of the log's definitions reading it replays: those after the
-/// checkpoint whose image gave the others (`db/files.rs`), or all; and
-/// whose entries of versions awaiting collection it takes back
+/// Which of the log's definitions reading it replays. They are all, or those
+/// after the checkpoint whose image gave the others (`db/files.rs`). It also
+/// says whose entries of versions awaiting collection are taken back
 /// (`recovery/stale.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Definitions {
@@ -80,11 +84,12 @@ pub(super) enum Definitions {
     Following(Lsn),
 }
 
-/// How reading the log replays definitions: which (`Definitions`), and
-/// those each transaction made, each with its place in the log, until its
-/// commit record makes them, or its abort record forgets them; and the
-/// large objects of a transaction that made definitions, kept until them,
-/// as the table of one may be among them (RULES.md D79).
+/// How reading the log replays definitions. It holds which it replays
+/// (`Definitions`). It holds those each transaction made, each with its
+/// place in the log, until the commit record makes them or the abort record
+/// forgets them. It also holds the large objects of a transaction that made
+/// definitions until those are made, because a large object's table may be
+/// among them (RULES.md D79).
 struct Replaying {
     definitions: Definitions,
     pending: HashMap<TxId, Vec<(Lsn, Change)>>,
@@ -93,8 +98,8 @@ struct Replaying {
 
 impl Replaying {
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Forgets the definitions `tx` made
-    /// from `from` on: a failed statement, or a rollback to a savepoint,
-    /// cancelled them.
+    /// from `from` on, because a failed statement or a rollback to a
+    /// savepoint cancelled them.
     fn cancel(&mut self, tx: TxId, from: Lsn) {
         if let Some(made) = self.pending.get_mut(&tx) {
             made.retain(|(at, _)| *at < from);
@@ -115,62 +120,59 @@ impl Replaying {
 pub struct RecoveryReport {
     /// Records read.
     pub records: u64,
-    /// Definitions replayed: `<schema>`s and indexes.
+    /// Definitions replayed, such as `<schema>`s and indexes.
     pub definitions: u64,
     /// Transactions that changed rows or definitions and committed.
     pub committed: u64,
-    /// Transactions that changed rows or definitions and did not commit:
-    /// rolled back, or interrupted after changing rows.
+    /// Transactions that changed rows or definitions and did not commit.
+    /// They rolled back, or were interrupted after changing rows.
     pub not_committed: u64,
     /// Row changes redone.
     pub redone: u64,
     /// Row changes undone.
     pub undone: u64,
-    /// Bytes cut from the end of the log as it opened: what writes a crash
-    /// interrupted left, of records never synced, so of no transaction
-    /// committed (`OpenedLog::cut`).
+    /// Bytes cut from the end of the log as it opened. They are what writes
+    /// a crash interrupted left, of records never synced, so they hold no
+    /// committed transaction (`OpenedLog::cut`).
     pub cut: u64,
 }
 
-/// The most entries of one row under one key mending takes back: a bound
-/// on a loop that should take back a few.
+/// The most entries of one row under one key mending takes back.
 const MOST_ENTRIES: usize = 1_024;
 
-/// The key of `row`'s entry in the index `ix`, if it holds one
-/// (`IndexDesc::entry_of`).
-fn key_of(row: &Row, ix: &IndexDesc) -> Option<Key> {
-    ix.entry_of(row)
-}
-
 /// Takes back every entry of `row` under `key` in `index`.
+///
+/// # Errors
+///
+/// The index's. SQLCODE -910 if it still holds the row at the bound.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
     for _ in 0..MOST_ENTRIES {
         if !index.rows(key)?.contains(&row) {
-            break;
+            return Ok(());
         }
         index.remove(key, row)?;
     }
-    Ok(())
+    Err(SqlError::new(Code::Api, format!("[DESIGN] an index holds row {row} under one key after {MOST_ENTRIES} removals")))
 }
 
-/// Whether `change` was made in the storage its table has now. A table no
-/// longer in the catalog was dropped, and one of another generation was
-/// given a new storage by ALTER TABLE, its rows copied there by changes
-/// logged after (`db/ddl.rs`), or is another table defined under the name
-/// of one dropped, its generation later (`State::retired`): the changes of
-/// each need nothing.
+/// Whether `change` was made in the storage its table has now. A table not
+/// in the catalog was dropped. A table of another generation was given a
+/// new storage by ALTER TABLE, its rows copied there by changes logged after
+/// (`db/ddl.rs`). Or it is another table defined under the name of one
+/// dropped, with a later generation (`State::retired`). The changes of each
+/// need nothing.
 fn current(st: &State, change: &RowChange) -> bool {
     st.catalog.table(&change.table).is_some_and(|t| t.generation == change.generation)
 }
 
 impl Database {
-    /// \[DESIGN\] Rebuilds this database from `log`, then logs to it: see the
-    /// module's documentation. The engines, index methods and functions the
-    /// log's definitions name must be registered first.
+    /// \[DESIGN\] Rebuilds this database from `log`, then logs to it, as the
+    /// module's documentation says. The engines, index methods and functions
+    /// the log's definitions name must be registered first.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database already holds a schema; the errors of
+    /// SQLCODE -910 if the database already holds a schema. The errors of
     /// reading the log (SQLCODE -916 for a malformed record), of replaying
     /// a definition, or of an engine applying a change.
     pub fn recover(&self, log: Arc<dyn Log>) -> Result<RecoveryReport> {
@@ -185,17 +187,18 @@ impl Database {
         Ok(report)
     }
 
-    /// \[DESIGN\] The one replay of the database (RULES.md D57): applies
-    /// `records`, each a position and the bytes a `Log` holds there, opaque
-    /// to whoever reads them, in position order: analysis, definitions
-    /// replayed as `definitions` says, then undo and redo; the counters
-    /// moved past the ids and timestamps read. What it did, and the rows it
-    /// read changes of. Recovery is this replay of its log from a
-    /// checkpoint's start, or from the log's; whatever else follows a log
-    /// (a standby) runs it too, so a kind of record recovery handles needs
-    /// nothing more. Each kind is matched without a wildcard, in
-    /// `replay_record`, `replay_definition` and `Analysis::note`, so a kind
-    /// added does not compile until it is replayed.
+    /// \[DESIGN\] The one replay of the database (RULES.md D57). It applies
+    /// `records` in position order, each a position and the bytes a `Log`
+    /// holds there, opaque to whoever reads them. It runs analysis, replays
+    /// definitions as `definitions` says, then undoes and redoes, and moves
+    /// the counters past the ids and timestamps read. It gives what it did
+    /// and the rows it read changes of.
+    ///
+    /// Recovery is this replay of its log, from a checkpoint's start or the
+    /// log's. A standby runs it too, so a kind of record recovery handles
+    /// needs nothing more. Each kind is matched without a wildcard, in
+    /// `replay_record`, `replay_definition` and `Analysis::note`, so a new
+    /// kind does not compile until it is replayed.
     pub(super) fn replay(
         &self,
         records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>,
@@ -206,8 +209,8 @@ impl Database {
         self.replay_records(&mut opened, definitions)
     }
 
-    /// What opens a log's records: the database's encodings, of sealed
-    /// ones (`log/sealed.rs`), and its types.
+    /// What opens a log's records. That is the database's encodings, for
+    /// sealed ones (`log/sealed.rs`), and its types.
     pub(super) fn openers(&self) -> Result<(Arc<Encodings>, TypeRegistry)> {
         let st = self.snapshot()?;
         Ok((Arc::clone(&st.encodings), st.types.clone()))
@@ -232,7 +235,8 @@ impl Database {
                 changes.push(change, &mut encode_change)?;
             }
         }
-        // [EXTENSION] the groups of loads open as a table was stored, kept or dropped first (RULES.md D533).
+        // [EXTENSION] The groups of loads still open as a table was stored are
+        // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
         changes.visit_newest(&|record| decode_change(record, &types), &mut |change| {
             if !analysis.stands(change) && self.undo(change, &analysis)? {
@@ -246,8 +250,9 @@ impl Database {
             }
             Ok(())
         })?;
-        // The large objects no row names now, of transactions that did not
-        // commit or of versions replaced, freed (RULES.md D79).
+        // The large objects no row names now are freed. They are those of
+        // transactions that did not commit, or of versions replaced
+        // (RULES.md D79).
         for storage in self.snapshot()?.storage.values() {
             storage.recovered()?;
         }
@@ -256,15 +261,17 @@ impl Database {
         report.not_committed = u64::try_from(analysis.transactions.len()).unwrap_or(u64::MAX).saturating_sub(committed);
         let st = self.snapshot()?;
         st.tx.advance_past(analysis.highest);
-        // [DESIGN] RULES.md D920: the garbage it left, for the pass.
+        // [DESIGN] RULES.md D920. The maintenance pass collects the garbage
+        // the replay left.
         st.note_replayed();
         Ok((report, changes))
     }
 
-    /// Replays a definition: one made outside transactions at once, one a
-    /// transaction made at its commit record, if `replaying` says so;
-    /// returns its row changes, kept for undo and redo: \[EXTENSION\] of
-    /// rows inserted together, one for each (RULES.md D530).
+    /// Replays the record `record`. A definition made outside a transaction
+    /// is replayed at once, and one a transaction made at its commit record,
+    /// if `replaying` says so. Returns its row changes, kept for undo and
+    /// redo. \[EXTENSION\] Rows inserted together give one change each
+    /// (RULES.md D530).
     fn replay_record(&self, lsn: Lsn, record: Record, replaying: &mut Replaying, report: &mut RecoveryReport) -> Result<Vec<RowChange>> {
         let tx = record.tx;
         let one = |table, generation, row, before, after| RowChange { lsn, tx, table, generation, row, before, after, group: None };
@@ -315,8 +322,9 @@ impl Database {
         }))
     }
 
-    /// [ISO/IEC 9075:1992 §20.1 GR6b ii] The definitions `tx`, committed at
-    /// `lsn`, made, if replayed; then its large objects (`kept_at`).
+    /// [ISO/IEC 9075:1992 §20.1 GR6b ii] Makes the definitions `tx` made,
+    /// committed at `lsn`, if they are replayed. Then replays its large
+    /// objects (`kept_at`).
     fn committed(&self, (lsn, tx): (Lsn, TxId), replaying: &mut Replaying, report: &mut RecoveryReport) -> Result<()> {
         let made = replaying.pending.remove(&tx).unwrap_or_default();
         if replaying.replays(lsn) {
@@ -331,9 +339,10 @@ impl Database {
         Ok(())
     }
 
-    /// The definition `definition`, logged at `lsn` by `tx`: made now, if
-    /// replayed; but a session's `<schema definition>`, of its transaction,
-    /// as that commits [ISO/IEC 9075:1992 §20.1 GR6b ii].
+    /// The definition `definition`, logged at `lsn` by `tx`, made now if it
+    /// is replayed. A session's `<schema definition>` is part of its
+    /// transaction, so it is made as that commits [ISO/IEC 9075:1992 §20.1
+    /// GR6b ii].
     fn definition_at(
         &self,
         (lsn, tx): (Lsn, TxId),
@@ -351,7 +360,7 @@ impl Database {
     }
 
     /// Makes the definition `change` again, as it was first made, without
-    /// logging it; it is recorded among the definitions.
+    /// logging it. It is recorded among the definitions.
     pub(super) fn replay_definition(&self, change: &Change) -> Result<()> {
         self.change(|st| {
             match change {
@@ -373,15 +382,16 @@ impl Database {
                 }
                 Change::AlterIndex { name, options } => st.replay_index_options(name, options.clone())?,
                 Change::DropIndex { name } => st.drop_index(name)?,
-                // As it was set: an engine registered later is found as the setting is used,
-                // and a plug-in's setting is kept until it is declared.
+                // Set as it was. An engine registered later is found as the
+                // setting is used, and a plug-in's setting is kept until it is
+                // declared.
                 Change::Setting { name, value } => st.settings.set(name, value.as_ref())?,
                 Change::User { name, verifier } => st.users.replay_user(name, verifier.clone()),
                 Change::Owner { name } => st.users.replay_owner(name),
                 Change::RoleCreator { name, allowed } => st.users.replay_creator(name, *allowed),
-                // The group's, not the database's: the replica knows it.
+                // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
-                // [DESIGN] RULES.md D62: its counter goes on from there.
+                // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
                     st.apply_change(change, None)?.discard();
@@ -404,10 +414,10 @@ impl Database {
         })
     }
 
-    /// Redoes `change`, which stands, if its table's engine is recovered
-    /// from the log and its pages lack it, or hold it unstamped, or makes
-    /// its own writes durable but may not have been told it committed;
-    /// whether it did.
+    /// Redoes `change`, which stands, and says whether it did. It redoes it
+    /// if its table's engine is recovered from the log and its pages lack
+    /// it or hold it unstamped. It redoes it too if the engine makes its own
+    /// writes durable but may not have been told it committed.
     fn redo(&self, change: &RowChange, analysis: &Analysis) -> Result<bool> {
         let st = self.snapshot()?;
         if !current(&st, change) {
@@ -430,8 +440,8 @@ impl Database {
         Ok(lacks)
     }
 
-    /// Undoes `change`, which does not stand, if its table's engine may
-    /// hold it without its undo; whether it did.
+    /// Undoes `change`, which does not stand, if its table's engine may hold
+    /// it without its undo. Says whether it did.
     fn undo(&self, change: &RowChange, analysis: &Analysis) -> Result<bool> {
         let st = self.snapshot()?;
         if !current(&st, change) {
@@ -482,16 +492,15 @@ impl State {
         Ok(())
     }
 
-    /// Makes every index `kept` chooses hold, for each row recovery
-    /// touched, one entry, under its key now, and none under any key its
-    /// images had: what recovery leaves of an index reopened as a
-    /// checkpoint left it, which holds the entries of versions undone,
-    /// redone or folded into one. Rows not touched keep their entries.
-    /// Two passes over the changes, read a segment at a time: every entry
-    /// of a row under the keys of a change's images taken back, which takes
-    /// back its key now too, as a row recovery touched is as one of its
-    /// images left it; then its entry under its key now made, once, by its
-    /// first change.
+    /// Makes every index `kept` chooses hold one entry for each row recovery
+    /// touched, under its key now, and none under any other key its images
+    /// had. An index reopened as a checkpoint left it holds the entries of
+    /// versions undone, redone or folded into one, and this mends it. Rows
+    /// not touched keep their entries. There are two passes over the
+    /// changes, read a segment at a time. The first takes back every entry
+    /// of a row under the keys of a change's images. That takes back its key
+    /// now too, because a row recovery touched is as one of its images left
+    /// it. The second makes its entry under its key now, once.
     pub(super) fn mend_indexes(&self, touched: &mut Touched, kept: impl Fn(&IndexDesc) -> bool) -> Result<()> {
         let types = self.types.clone();
         touched.visit(&|record| decode_change(record, &types), &mut |change| self.take_back_images(change, &kept))?;
@@ -507,7 +516,7 @@ impl State {
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            for key in change.before.iter().chain(&change.after).filter_map(|r| key_of(r, &ix)) {
+            for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
                 take_back(&**index, &key, id)?;
             }
         }
@@ -526,23 +535,23 @@ impl State {
         let Some(now) = self.storage_of(&change.table)?.get(NO_TRANSACTION, change.row)? else { return Ok(()) };
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            if let Some(key) = key_of(&now, &ix).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+            if let Some(key) = ix.entry_of(&now).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
                 index.insert(key, id)?;
             }
         }
         Ok(())
     }
 
-    /// Adds to `index` an entry for each version of each row of `table`
-    /// readers may still see, keyed as `ix` says; keys with a null are left
-    /// out (`Index::insert`). As writers may add to it too
-    /// (`Index::load_beside_writers`).
+    /// Adds to `index` an entry for each version of each row of `ix`'s table
+    /// that readers may still see, keyed as `ix` says. Keys the index does
+    /// not hold are left out (`IndexDesc::holds`). Writers may add to the
+    /// index meanwhile (`Index::load_beside_writers`).
     pub(super) fn fill_index(&self, index: &dyn Index, ix: &IndexDesc, as_of: Timestamp) -> Result<()> {
         index.load_beside_writers(&mut self.entries_for(ix, as_of)?, (&self.work, self.load_area()))
     }
 
-    /// As `fill_index`, into `index`, new, which nothing else reads or
-    /// writes meanwhile: loaded whole (`Index::load`).
+    /// As `fill_index`, into `index`, a new index that nothing else reads or
+    /// writes meanwhile, so it is loaded whole (`Index::load`).
     pub(super) fn load_index(&self, index: &dyn Index, ix: &IndexDesc, as_of: Timestamp) -> Result<()> {
         index.load(&mut self.entries_for(ix, as_of)?, (&self.work, self.load_area()))
     }
@@ -553,23 +562,21 @@ impl State {
         Area::new(held_bytes(self.settings.get(MEMORY_WORK_BYTES)), batch_bytes(self.settings.get(SPILL_BATCH_BYTES)))
     }
 
-    /// The entries the index `ix` holds, of each version
-    /// readers may still see: keys the index does not hold left out
-    /// (`IndexDesc::holds`).
+    /// The entries the index `ix` holds, of each version readers may still
+    /// see. Keys the index does not hold are left out (`IndexDesc::holds`).
     fn entries_for<'a>(&self, ix: &'a IndexDesc, as_of: Timestamp) -> Result<impl Iterator<Item = Result<(Key, RowId)>> + 'a> {
-        // [EXTENSION] a global index's, of its table's partitions (RULES.md D157).
+        // [EXTENSION] A global index holds its table's partitions' versions
+        // (RULES.md D157).
         let versions = if crate::catalog::is_global_index(&ix.name) {
             self.global_versions(ix, as_of)?
         } else {
-            // [DESIGN] RULES.md D443: every version it counts shares no
-            // entry; with no snapshot given, the table's writers are kept
-            // out, and every commit given is counted: through the latest
-            // commit timestamp, which a later commit's is compared with,
-            // never an id, which runs ahead of them (D844).
+            // [DESIGN] RULES.md D443. No version it counts shares an entry.
+            // With no snapshot given, the table's writers are kept out, and
+            // every commit through the latest commit timestamp is counted.
+            // A later commit's timestamp is compared with that, never with an
+            // id, because ids run ahead of timestamps (D844).
             let through = if as_of == Timestamp::MAX { self.tx.latest_commit() } else { as_of };
-            if let Ok(lock) = self.lock_of(&ix.table) {
-                lock.filled(&ix.name, through);
-            }
+            self.lock_of(&ix.table)?.filled(&ix.name, through);
             Arc::clone(self.storage_of(&ix.table)?).versions(self.tx.horizon(), as_of, &ix.reads())
         };
         Ok(versions.filter_map(move |read| {
@@ -586,3 +593,6 @@ impl State {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests;

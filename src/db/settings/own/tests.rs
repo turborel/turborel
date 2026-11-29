@@ -1,6 +1,6 @@
-//! Unit tests of the state overlaid with a session's own settings: kept
-//! while the published state and the session's values stay (RULES.md D36,
-//! R-TEST-1).
+//! Unit tests of the state overlaid with a session's own settings, which is
+//! kept while the published state and the session's values stay (RULES.md
+//! D36, R-TEST-1).
 
 use std::sync::Arc;
 
@@ -32,10 +32,10 @@ fn set() -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a session of no setting of its own
-/// runs against its copy of the published state (D780); one that set one, against a
-/// copy made once and kept for its next statements, its value read
-/// there; a new SET makes the copy anew, of the new value.
+/// Verifies: [DESIGN] RULES.md D36. A session of no setting of its own
+/// runs against its copy of the published state (D780). One that set one
+/// runs against a copy made once and kept for its next statements, its
+/// value read there. A new SET makes the copy anew, of the new value.
 #[test]
 fn the_overlaid_state_is_kept_until_a_set() {
     let db = Database::new();
@@ -57,7 +57,7 @@ fn the_overlaid_state_is_kept_until_a_set() {
     assert_eq!(work(&second), bytes(262_144));
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a definition another session
+/// Verifies: [DESIGN] RULES.md D36. A definition another session
 /// publishes, a new state, is seen by the next statement of a session
 /// that set a setting of its own, its value kept over it.
 #[test]
@@ -74,8 +74,8 @@ fn a_definition_published_by_another_session_is_seen() {
     s.run("INSERT INTO U VALUES (1)").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a role set does not change what a
-/// session's settings are: its next statements read its own value over
+/// Verifies: [DESIGN] RULES.md D36. A role set does not change what a
+/// session's settings are. Its next statements read its own value over
 /// the published state still, and see a definition published since.
 #[test]
 fn a_role_change_reads_the_same_settings() {

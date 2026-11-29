@@ -1,13 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §14.15 SR7, SR9] The `<set clause list>` of an
 //! UPDATE of a view an INSTEAD OF trigger takes, each `<mutated set
 //! clause>` `OC.M1 ... Mn = RCVE` replaced by the `<set clause>` it is
-//! equivalent to, `OC = OC.M1(OC.M1.M2( ... Mn(RCVE)))`, its methods those
-//! of the view's column's type. NULL and DEFAULT are typed by the last
-//! attribute [SR9; §6.5 SR3]. Of a column an earlier mutated set clause
-//! sets, the value is that clause's in place of the column's, and the
-//! earlier clause is deleted [SR7c ii].
+//! equivalent to, `OC = OC.M1(OC.M1.M2( ... Mn(RCVE)))`. Its methods are
+//! those of the type of the view's column. NULL and DEFAULT are typed by
+//! the last attribute [SR9; §6.5 SR3]. For a column an earlier mutated set
+//! clause sets, the value is that clause's in place of the column's, and
+//! the earlier clause is deleted [SR7c ii].
 
 use super::super::{State, rule};
+use super::rerouted::UPDATE_COLUMN;
 use crate::ast::{ColumnSpecification, SetClause, StructuredExpression, TypeName, UpdateSource, ValueExpression};
 use crate::catalog::{AttributeDesc, ViewDesc, udt_qualified};
 use crate::error::{Code, Result, SqlError};
@@ -25,7 +26,7 @@ fn cast(v: Option<ValueExpression>, t: &DataType, at: usize) -> ValueExpression 
     ValueExpression::Cast { operand: v.map(Box::new), target: TypeName::Data(t.clone()), format: None, passing: None, at }
 }
 
-/// Of the structured type `t` in `st`, its attribute `name`.
+/// The attribute `name` of the structured type `t` in `st`.
 fn attribute(st: &State, t: &DataType, name: &str) -> Result<AttributeDesc> {
     let DataType::Structured(s) = t else {
         return Err(rule(format!(
@@ -36,8 +37,9 @@ fn attribute(st: &State, t: &DataType, name: &str) -> Result<AttributeDesc> {
         .catalog
         .structured_type(&udt_qualified(&s.name))
         .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.15 SR7] there is no type {}", s.name)))?;
-    let (_, a) =
-        desc.attribute(name).ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §9.18 SR10] type {} has no attribute {name}", desc.name)))?;
+    let (_, a) = desc
+        .attribute(name)
+        .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.15 SR7b vi, §9.18 SR10] type {} has no attribute {name}", desc.name)))?;
     Ok(a.clone())
 }
 
@@ -77,8 +79,8 @@ fn equivalent(st: &State, (sc, t): (&SetClause, &DataType), current: ValueExpres
 /// # Errors
 ///
 /// SQLCODE -103 if a column or an attribute before the last is of no
-/// structured type, or an attribute is not there; -900 of an update source
-/// of a later mutated set clause of a column that reads the column, whose
+/// structured type, or an attribute is not there; -900 if a later mutated
+/// set clause of a column has an update source that reads the column, whose
 /// value would be the earlier clause's (RULES.md D81).
 pub(super) fn unmutated(st: &State, view: &ViewDesc, set: &[SetClause]) -> Result<Vec<SetClause>> {
     let mut out: Vec<SetClause> = Vec::with_capacity(set.len());
@@ -89,7 +91,7 @@ pub(super) fn unmutated(st: &State, view: &ViewDesc, set: &[SetClause]) -> Resul
             continue;
         }
         let t = view.columns.iter().find(|c| c.name == sc.column).map(|c| c.data_type.clone());
-        let t = t.ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §14.11 SR10] view {} has no column {}", view.name, sc.column)))?;
+        let t = t.ok_or_else(|| rule(format!("[{UPDATE_COLUMN}] view {} has no column {}", view.name, sc.column)))?;
         let column = ValueExpression::Column(ColumnSpecification { qualifier: None, column: sc.column.clone(), catalog: None, at: sc.at });
         let earlier = mutated.contains(&sc.column).then(|| out.iter().position(|o| o.column == sc.column)).flatten();
         let current = match earlier.map(|k| out.remove(k)) {

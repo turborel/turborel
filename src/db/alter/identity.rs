@@ -1,22 +1,18 @@
 //! [ISO/IEC 9075-2:2023 §11.20 to §11.22] ALTER COLUMN of an identity
-//! column or a generated column: SET GENERATED and the options of its
-//! sequence generator, DROP IDENTITY and DROP EXPRESSION. Each changes the
+//! column or a generated column. That is SET GENERATED and the options of
+//! its sequence generator, DROP IDENTITY and DROP EXPRESSION. Each changes the
 //! column's descriptor alone, and no row.
 
 use crate::ast::AlterColumnAction;
 use crate::catalog::{ColumnDesc, Generated, QualifiedName};
 use crate::db::State;
+use crate::db::rule;
 use crate::db::sequences::Epochs;
-use crate::error::{Code, Result, SqlError};
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
+use crate::error::Result;
 
 impl State {
     /// Column `c` of table `qn` altered as `action` says, an action of
-    /// §11.20 to §11.22, written at `at`: a restart's epoch from `epochs`.
+    /// §11.20 to §11.22, written at `at`. A restart takes its epoch from `epochs`.
     ///
     /// # Errors
     ///

@@ -272,10 +272,10 @@ fn rollback_to_closes_cursors_and_invalidates_later_locators_17_8() {
     a.declare_cursor("DECLARE BEFORE_SP CURSOR FOR SELECT K FROM T").unwrap();
     a.declare_cursor("DECLARE AFTER_SP CURSOR FOR SELECT K FROM T").unwrap();
     a.run("OPEN BEFORE_SP").unwrap();
-    let kept = a.locator_of(Lob::of_text("kept"));
+    let kept = a.locator_of(Lob::of_text("kept")).unwrap();
     a.run("SAVEPOINT S").unwrap();
     a.run("OPEN AFTER_SP").unwrap();
-    let given = a.locator_of(Lob::of_text("given"));
+    let given = a.locator_of(Lob::of_text("given")).unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
     let mut p = dynamic_host();
     assert_eq!(state(a.execute("FETCH BEFORE_SP INTO N", &mut p)), "24000");

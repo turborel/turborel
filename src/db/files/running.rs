@@ -1,12 +1,9 @@
 //! \[DESIGN\] The mark a database reopened clean keeps in its directory
 //! while it runs (RULES.md D1164), in place of an image recorded again.
 //!
-//! A database reopened from the image of a clean close used to record
-//! that image again, not clean, before anything else ran, so a crash from
-//! then on was recovered; and its close recorded one more, clean. A start
-//! that changed nothing so grew the catalog by two images. A crash cannot
-//! be told by the log alone: a transaction open at the crash may have
-//! logged nothing and still left its older versions or pages behind.
+//! A crash cannot be told by the log alone. A transaction open at the
+//! crash may have logged nothing and still left its older versions or
+//! pages behind.
 //!
 //! So a database reopened clean makes the file `opened` in its directory,
 //! durably, before anything else runs, and its clean close takes it out
@@ -32,15 +29,16 @@ pub(super) fn as_left(fs: &Arc<dyn FileSystem>, dir: &Path, image: Option<Image>
     Ok(image.map(|image| Image { clean: image.clean && !ran, ..image }))
 }
 
-/// As a database in `dir` opened as `opened`, from `image`: marked as
-/// running, if reopened clean; else its image recorded again, not clean.
+/// Begins a database in `dir` opened as `opened`, from `image`. One
+/// reopened clean is marked as running. Else its image is recorded again,
+/// not clean.
 pub(super) fn begun(
     (fs, dir): (&Arc<dyn FileSystem>, &Path),
     (catalog, compact_after): (&dyn CatalogStore, usize),
     (opened, image): (Opened, &Image),
 ) -> Result<()> {
     if opened != Opened::Reopened {
-        return catalog.record(&Image { clean: false, ..image.clone() }.encode(), compact_after);
+        return catalog.record(&Image { clean: false, ..image.clone() }.encode()?, compact_after);
     }
     let path = dir.join(OPENED);
     if !fs.exists(&path)? {
@@ -55,7 +53,7 @@ impl DatabaseFiles {
     ///
     /// # Errors
     ///
-    /// The file system's: the database is then recovered as it opens again.
+    /// The file system's. The database is then recovered as it opens again.
     pub(in crate::db) fn ended(&self) -> Result<()> {
         let (fs, dir) = &self.dir;
         let path = dir.join(OPENED);

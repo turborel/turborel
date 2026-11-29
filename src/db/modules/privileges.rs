@@ -1,6 +1,6 @@
 //! EXECUTE on an SQL-server module [ISO/IEC 9075-4:2006 draft §10.1 to
-//! §10.3]: granted, revoked, and made grantable to the owner of its
-//! schema once the privileges its routines need are.
+//! §10.3]. It is granted and revoked here. It is made grantable to the
+//! owner of its schema once the privileges its routines need are.
 //!
 //! What invokes a routine of a module needs EXECUTE on the module [§8.1
 //! SR1], so a revoke abandons the routines, views, constraints, generated
@@ -30,13 +30,14 @@ struct Revoked {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §12.2; ISO/IEC 9075-4:2006 draft §10.2] GRANT
-    /// EXECUTE ON MODULE `p` by `auth`, its names in schema `schema`:
-    /// granted if `auth` holds it grantably, else a warning \[GR9\].
+    /// EXECUTE ON MODULE `p` by `auth`, its names in schema `schema`. It is
+    /// granted if `auth` holds it grantably, else it is a warning \[GR9\].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it grants other than EXECUTE [§10.2 SR1], or there
-    /// is no such module; -104 if `auth` holds no EXECUTE on it \[AR1\].
+    /// SQLCODE -103 if it grants other than EXECUTE [§10.2 SR1], or if there
+    /// is no such module. SQLCODE -104 if `auth` holds no EXECUTE on it
+    /// \[AR1\].
     pub(in crate::db) fn grant_on_module(&mut self, auth: &str, schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
         execute_alone(p.actions.as_deref())?;
         let mut desc = self.module_named(&qualify(&p.table, schema))?;
@@ -59,17 +60,17 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.7; ISO/IEC 9075-4:2006 draft §10.3] REVOKE
-    /// EXECUTE ON MODULE `r` by `auth`, its names in schema `schema`: the
-    /// grants `auth` made those it names, or their grant option alone,
-    /// gone; with CASCADE, what that abandons gone too, the generated
-    /// columns it loses gone already (`Session::dropping_generations`). A
-    /// warning if `auth` granted it to one it names not \[GR4\].
+    /// EXECUTE ON MODULE `r` by `auth`, its names in schema `schema`. The
+    /// grants `auth` made those it names go, or their grant option alone
+    /// does. With CASCADE what that abandons goes too. The generated
+    /// columns it loses are gone already (`Session::dropping_generations`).
+    /// It is a warning if `auth` did not grant it to one it names \[GR4\].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it revokes other than EXECUTE, or there is no such
-    /// module; with RESTRICT, -103 and SQLSTATE 2B000 if it abandons
-    /// anything \[GR12q\]; as each drop's.
+    /// SQLCODE -103 if it revokes other than EXECUTE, or if there is no such
+    /// module. With RESTRICT, SQLCODE -103 and SQLSTATE 2B000 if it abandons
+    /// anything \[GR12q\]. As each drop.
     pub(in crate::db) fn revoke_on_module(&mut self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Defined> {
         let revoked = self.module_revoked((auth, schema), r)?;
         if r.behavior == DropBehavior::Restrict && (revoked.lost || !revoked.abandoned.is_empty()) {
@@ -91,7 +92,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// As `revoke_on_module`'s refusals of the module and the privilege.
+    /// As `revoke_on_module` refuses the module and the privilege.
     pub(in crate::db) fn module_columns_revoked(&self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Vec<Column>> {
         Ok(self.module_revoked((auth, schema), r)?.abandoned.columns)
     }
@@ -109,9 +110,9 @@ impl State {
         } else {
             desc.execute.retain(|u| !named(u));
         }
-        // [GR9] a grant whose grantor holds no grant option is abandoned,
-        // the owner's of _SYSTEM standing [§9.21 GR2]; each pass takes one
-        // at least, so there are no more than grants.
+        // [GR9] A grant whose grantor holds no grant option is abandoned.
+        // The owner's grant of _SYSTEM stands [§9.21 GR2]. Each pass takes
+        // one at least, so there are no more passes than grants.
         for _ in 0..before.len() {
             let kept = desc.clone();
             desc.execute.retain(|u| u.grantor == SYSTEM_GRANTOR || kept.execute_of(sole(&*self.catalog, &u.grantor)).1);
@@ -128,17 +129,16 @@ impl State {
         Ok(Revoked { desc, warned, lost, abandoned })
     }
 
-    /// [ISO/IEC 9075-4:2006 draft §10.1 GR1] Of each module whose owner's
-    /// EXECUTE of `_SYSTEM` is not grantable, made grantable once the
-    /// owner holds grantably every privilege its routines need, as a GRANT
-    /// may have made it.
+    /// [ISO/IEC 9075-4:2006 draft §10.1 GR1] Makes the owner's EXECUTE of
+    /// `_SYSTEM` on each module grantable once the owner holds grantably
+    /// every privilege its routines need, as a GRANT may have made it.
     pub(in crate::db) fn module_grants_upgraded(&mut self) {
         let mut upgraded = Vec::new();
         for m in self.catalog.modules() {
             let Some(system) = m.execute.iter().position(|u| u.grantor == SYSTEM_GRANTOR && !u.grantable) else { continue };
             let owner = owner_of(&*self.catalog, &m.name.auth);
-            let routines = self.catalog.routines().into_iter().filter(|r| r.module_name().as_ref() == Some(&m.name));
-            if routines.into_iter().all(|r| self.execute_grantable((owner, Some(m.name.clone())), &r.reads, r.invokes())) {
+            let mut routines = self.catalog.routines().into_iter().filter(|r| r.module_name().as_ref() == Some(&m.name));
+            if routines.all(|r| self.execute_grantable((owner, Some(m.name.clone())), &r.reads, r.invokes())) {
                 let mut desc = m.clone();
                 if let Some(u) = desc.execute.get_mut(system) {
                     u.grantable = true;
@@ -151,12 +151,13 @@ impl State {
         }
     }
 
-    /// The grants of EXECUTE ON MODULE of `<schema definition>` `s`, by the
-    /// owner of its schema, made once its modules are: whether one was not.
+    /// Makes the grants of EXECUTE ON MODULE of `<schema definition>` `s`,
+    /// by the owner of its schema, once its modules are made. It says
+    /// whether one was not granted.
     ///
     /// # Errors
     ///
-    /// As `grant_on_module`'s.
+    /// As `grant_on_module`.
     pub(in crate::db) fn schema_module_grants(&mut self, s: &Schema) -> Result<bool> {
         let owner = owner_of(&*self.catalog, &s.name).to_owned();
         let mut warned = false;
@@ -177,8 +178,8 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-4:2006 draft §10.2 SR1] That `actions` are EXECUTE alone,
-/// as of a module only EXECUTE is granted or revoked.
+/// [ISO/IEC 9075-4:2006 draft §10.2 SR1] Checks that `actions` are EXECUTE
+/// alone, because of a module only EXECUTE is granted or revoked.
 ///
 /// # Errors
 ///

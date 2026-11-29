@@ -1,12 +1,12 @@
-//! [ISO/IEC 9075-2:2023 §14.12] A `<merge statement>` run: its source's
-//! rows joined to the target rows they match, all read before any row is
-//! changed [GR5], then each WHEN clause's updates, deletes and inserts, in
-//! the order written [GR6].
+//! [ISO/IEC 9075-2:2023 §14.12] A `<merge statement>` run. Its source's
+//! rows are joined to the target rows they match, and all are read before
+//! any row is changed [GR5]. Then each WHEN clause's updates, deletes and
+//! inserts are made, in the order written [GR6].
 //!
-//! It is bound, or taken as a prepared statement keeps it (RULES.md D45),
-//! here; each joined row is read and what it does decided in
-//! `merge/decide.rs`; the changes are made and checked in
-//! `merge/apply.rs`; a clause a view's INSTEAD OF trigger takes is given
+//! It is bound here, or taken as a prepared statement keeps it (RULES.md
+//! D45). Each joined row is read, and what it does decided, in
+//! `merge/decide.rs`. The changes are made and checked in
+//! `merge/apply.rs`. A clause a view's INSTEAD OF trigger takes is given
 //! to it in `merge/routed.rs`.
 
 mod apply;
@@ -44,22 +44,22 @@ pub(super) const MERGE_INSERT_RULES: InsertRules = InsertRules {
     privilege: "ISO/IEC 9075-2:2023 §14.12 AR1b iii",
 };
 
-/// What a MERGE did: its row count, and whether its source gave any row,
-/// of which none is no data [GR8].
+/// What a MERGE did. It holds its row count, and whether its source gave
+/// any row, since none is no data [GR8].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Merged {
-    /// Its ROW_COUNT, of the rows of its target joined to its source
-    /// before it ran [ISO/IEC 9075-2:2023 §23.1 GR2f ii].
+    /// Its ROW_COUNT, which counts the rows of its target joined to its
+    /// source before it ran [ISO/IEC 9075-2:2023 §23.1 GR2f ii].
     pub(super) changed: usize,
     /// Whether the source's table Q had a row.
     pub(super) read: bool,
 }
 
 impl Session {
-    /// `merge_statement`, its completion placed in the diagnostics area:
-    /// no data only of a source of no rows [ISO/IEC 9075-2:2023 §14.12
-    /// GR8], so one whose rows change none completes, its ROW_COUNT as
-    /// §23.1 GR2f ii says.
+    /// `merge_statement`, its completion placed in the diagnostics area.
+    /// It is no data only of a source of no rows [ISO/IEC 9075-2:2023
+    /// §14.12 GR8]. So one whose rows change none completes, its ROW_COUNT
+    /// as §23.1 GR2f ii says.
     ///
     /// # Errors
     ///
@@ -79,14 +79,14 @@ impl Session {
         Ok(if m.read { Completion::Success } else { completion })
     }
 
-    /// [ISO/IEC 9075-2:2023 §14.12] `<merge statement>` `stmt`; of a
-    /// prepared statement, with the plans it keeps (RULES.md D45).
+    /// [ISO/IEC 9075-2:2023 §14.12] `<merge statement>` `stmt`. Of a
+    /// prepared statement it runs with the plans it keeps (RULES.md D45).
     ///
     /// # Errors
     ///
-    /// As `merge_bound`; a row's search condition or value fails; a source
+    /// As `merge_bound`. A row's search condition or value fails. A source
     /// row is the matching row of more than one target row of a clause
-    /// (SQLSTATE 21000); a constraint or a view's CHECK OPTION is broken.
+    /// (SQLSTATE 21000). A constraint or a view's CHECK OPTION is broken.
     fn merge_statement(
         &self,
         cx: StatementContext<'_>,
@@ -96,8 +96,8 @@ impl Session {
     ) -> Result<Merged> {
         let StatementContext { st, tx } = cx;
         let routed = routing(st, stmt, &self.default_schema());
-        // [ISO/IEC 9075-2:2023 §15.10 GR3a, §15.13 GR3a, §15.16 GR3a] of a
-        // view its triggers take whole, its rows read first.
+        // [ISO/IEC 9075-2:2023 §15.10 GR3a, §15.13 GR3a, §15.16 GR3a] The
+        // rows of a view its triggers take whole are read first.
         let rows_held = if routed.held { Some(held_rows(cx, &qualify(&stmt.target, &self.default_schema()))?) } else { None };
         let (bound, targets) = self.merge_kept(st, stmt, params, (keeping, &routed, rows_held.as_ref()))?;
         let physical = locked_rows(cx, &bound, routed.held)?;
@@ -114,17 +114,17 @@ impl Session {
         let (mut planned, read) = decide::planned(cx, &merge, physical)?;
         let mut effects = self.effects(st);
         let again = apply::applied((self, cx), &merge, &mut planned, &mut effects)?;
-        // [GR7] Each row updated or inserted checked once all are written.
+        // [GR7] Each row updated or inserted is checked once all are written.
         apply::checked(&merge, &mut planned, &again)?;
         st.end_statement(tx, effects)?;
         Ok(Merged { changed: read.row_count(&bound.clauses), read: read.rows > 0 })
     }
 
     /// `stmt`, bound as `params` say, and where each of its WHEN NOT
-    /// MATCHED clauses inserts, in order: the table (`insert_target_of`),
-    /// or the INSTEAD OF trigger that takes it (`merge/routed.rs`). T is
-    /// read as its rows `held`, if given; of a view its triggers take
-    /// whole, as no rows if not.
+    /// MATCHED clauses inserts, in order. That is the table
+    /// (`insert_target_in`), or the INSTEAD OF trigger that takes it
+    /// (`merge/routed.rs`). Of a view its triggers take whole, T is read as
+    /// its rows `held` if given, and as no rows if not.
     ///
     /// # Errors
     ///
@@ -147,10 +147,11 @@ impl Session {
         Ok((bound, targets))
     }
 
-    /// `stmt` bound, and where it inserts: of a prepared statement, as it
-    /// keeps them, filled with its values and its defaults those of now
-    /// (RULES.md D45). Of a view its triggers take whole, as `routed` says,
-    /// bound each time over its rows `held`, as those are of the time.
+    /// `stmt` bound, and where it inserts. Of a prepared statement they are
+    /// as it keeps them, filled with its values, with its defaults those of
+    /// now (RULES.md D45). Of a view its triggers take whole, as `routed`
+    /// says, it is bound each time over its rows `held`, as those are of
+    /// the time.
     fn merge_kept(
         &self,
         st: &State,
@@ -179,10 +180,10 @@ impl Session {
 }
 
 /// Where each WHEN NOT MATCHED clause of `stmt` inserts, in order, of a
-/// statement `user`'s, its unqualified names in `schema`, its
-/// defaults those of `now`, bound with `params`: the table, or the INSTEAD
-/// OF trigger that takes it (`merge/routed.rs`); and whether T is a view
-/// its triggers take whole, read as its rows.
+/// statement of `user`, its unqualified names in `schema`, its defaults
+/// those of `now`, bound with `params`. Each is the table, or the INSTEAD
+/// OF trigger that takes it (`merge/routed.rs`). It also says whether T is
+/// a view its triggers take whole, read as its rows.
 ///
 /// # Errors
 ///
@@ -215,9 +216,9 @@ pub(super) fn inserting(
 }
 
 /// The plan of the joined rows of `bound`, sorted by their target rows'
-/// row ids so the pairs of each target row come together, its tables
-/// locked: T to be written, unless it is a view `held`, and every table
-/// it or its clauses read.
+/// row ids so the pairs of each target row come together, with its tables
+/// locked. T is locked to be written, unless it is a view `held`, and
+/// every table it or its clauses read is locked to be read.
 ///
 /// # Errors
 ///
@@ -246,7 +247,8 @@ fn locked_rows(StatementContext { st, tx }: StatementContext<'_>, bound: &BoundM
 pub(super) fn joined_rows(bound: &BoundMerge) -> Result<LogicalPlan> {
     // [DESIGN] A sort holds what passes the work area in runs of a spill
     // area (RULES.md D38), so the rows may outgrow memory.
-    // Each target row's pairs together: of T's family, by its table too.
+    // Each target row's pairs come together. Of T's family, they are sorted
+    // by its table too.
     let id = row_id_column(bound)?;
     let mut keys = vec![SortKey::ascending(id)];
     if !bound.members.is_empty() {
@@ -255,7 +257,7 @@ pub(super) fn joined_rows(bound: &BoundMerge) -> Result<LogicalPlan> {
     Ok(LogicalPlan::Sort { keys, input: Box::new(bound.rows.clone()) })
 }
 
-/// The tables the subqueries of the clauses of `bound` read: of their
+/// The tables the subqueries of the clauses of `bound` read, in their
 /// search conditions, SET values and insert values.
 fn clause_tables(bound: &BoundMerge) -> Vec<QualifiedName> {
     let mut tables = bound.on.tables();
@@ -274,9 +276,9 @@ fn clause_tables(bound: &BoundMerge) -> Vec<QualifiedName> {
     tables
 }
 
-/// Where a joined row of `bound` holds its target row's row id: after the
-/// target's columns, the source's and each WHEN NOT MATCHED clause's flag
-/// (`BoundMerge`).
+/// Where a joined row of `bound` holds its target row's row id. It is after
+/// the target's columns, the source's and each WHEN NOT MATCHED clause's
+/// flag (`BoundMerge`).
 ///
 /// # Errors
 ///
@@ -292,8 +294,8 @@ fn row_id_column(bound: &BoundMerge) -> Result<usize> {
         .ok_or_else(|| api("[DESIGN] a joined row of a MERGE is too wide"))
 }
 
-/// `bound`, a kept plan, its slots filled with `values`: its rows, its ON
-/// condition, and each clause's condition and values.
+/// `bound`, a kept plan, its slots filled with `values`. Its rows, its ON
+/// condition, and each clause's condition and values are filled.
 ///
 /// # Errors
 ///
@@ -325,6 +327,6 @@ fn filled_when(clause: BoundWhen, values: &[Value]) -> Result<BoundWhen> {
     })
 }
 
-// Unit tests: the choice of each row's clause (RULES.md R-TEST-1).
+// Unit tests of the choice of each row's clause (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

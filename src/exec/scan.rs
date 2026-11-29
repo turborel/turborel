@@ -254,7 +254,7 @@ pub(super) struct Probed {
 fn probed(db: &State, table: &QualifiedName, index: &str, probe: &Probe) -> Result<Probed> {
     let global = crate::catalog::is_global_index(index);
     let storage: Arc<dyn TableStorage> =
-        if global { Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)) } else { Arc::clone(db.storage_of(table)?) };
+        if global { Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)?) } else { Arc::clone(db.storage_of(table)?) };
     let ix =
         db.catalog.index(index).map(IndexDesc::key_shape).ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no index {index}")))?;
     let uses = db.uses_of(index);

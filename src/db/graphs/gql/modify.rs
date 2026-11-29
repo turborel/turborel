@@ -3,24 +3,25 @@
 //!
 //! Its reading clauses are lowered as a query's are. At each
 //! data-modifying statement the binding table so far is read whole, with
-//! the values the statement writes as columns of it; each row's writes
-//! are made (`gql/writes.rs`, `gql/changes.rs`); and the table goes on
-//! from its rows, as parameters of a table value constructor, an
-//! INSERT's new elements' columns added and a SET's properties as set.
-//! The whole procedure runs under a savepoint: all or none.
+//! the values the statement writes as columns of it. Each row's writes are
+//! made (`gql/writes.rs`, `gql/changes.rs`). Then the table goes on from
+//! its rows, as parameters of a table value constructor, with an INSERT's
+//! new elements' columns added and a SET's properties as set. The whole
+//! procedure runs under a savepoint, so all of it takes effect or none.
 
+use super::LABELS_LENGTH;
 use super::graphs::SAVEPOINT;
 use super::writes::Typed;
 use crate::ast::{GqlCall, GqlClause, GqlLinear, GqlProcedure, GqlResult, GqlSetItem, PathPrimary, TableName};
-use crate::binder::gql::{Kind, Lowered, Lowering, Table, Var, quote};
+use crate::binder::gql::{Kind, LABELS_TYPE, Lowered, Lowering, Table, Var, quote};
 use crate::db::{Completion, Direct, Session};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::lex;
 use crate::params::Params;
 use crate::value::{DataType, Value};
 
-/// A binding table read whole: its columns' names, SQL types and value
-/// types, its rows, and its variables.
+/// A binding table read whole. It has its columns' names, SQL types and
+/// value types, its rows, and its variables.
 pub(super) struct Binding {
     /// Its columns' names, "$UNIT" first.
     pub(super) names: Vec<String>,
@@ -58,8 +59,8 @@ impl Binding {
 /// read.
 type Run<'a, 'l> = (&'a Lowering<'l>, &'a mut Params);
 
-/// Where a procedure begins: its first statement's table, if not I∅;
-/// the graph its statements read unless they USE another; and the
+/// Where a procedure begins. It has its first statement's table, if not
+/// I∅, the graph its statements read unless they USE another, and the
 /// variables each returns too, an inline CALL's imported ones.
 struct Scoped<'a> {
     /// The first statement's table.
@@ -72,8 +73,8 @@ struct Scoped<'a> {
 
 impl Session {
     /// \[EXTENSION\] Runs the data-modifying procedure `p`, read from
-    /// `source`, of the graph `graph` unless it USEs another: the rows of
-    /// its RETURN, if any.
+    /// `source`, of the graph `graph` unless it USEs another. It gives the
+    /// rows of its RETURN, if any.
     ///
     /// # Errors
     ///
@@ -89,11 +90,7 @@ impl Session {
         let ran = self.modify_procedure((&l, &mut params), p, Scoped { start: None, graph: None, carry: &[] });
         let lowered = match ran {
             Ok(lowered) => lowered,
-            Err(e) => {
-                self.run(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}"))?;
-                self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))?;
-                return Err(e);
-            }
+            Err(e) => return Err(self.undone(e)),
         };
         self.run(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))?;
         if lowered.vars.is_empty() {
@@ -153,10 +150,10 @@ impl Session {
         Ok(table)
     }
 
-    /// An inline CALL whose procedure modifies data: run for each row of
-    /// `table`, duplicates each their own, seeing the variables its scope
-    /// imports; each row joined with the rows its run returns, or kept as
-    /// it is if the procedure returns none [P2 §5.1].
+    /// An inline CALL whose procedure modifies data. It runs for each row
+    /// of `table`, duplicates each their own, and sees the variables its
+    /// scope imports. Each row is joined with the rows its run returns, or
+    /// kept as it is if the procedure returns none [P2 §5.1].
     fn modifying_call(
         &self,
         (l, params): Run<'_, '_>,
@@ -312,13 +309,13 @@ fn materialized(l: &Lowering<'_>, b: &Binding, params: &mut Params) -> Table {
     for row in &b.rows {
         let mut values = Vec::new();
         for (k, v) in row.iter().enumerate() {
-            let text = b.texts.get(k).map_or("VARCHAR(1000)", String::as_str);
+            let text = b.texts.get(k).map_or(LABELS_TYPE, String::as_str);
             if v.is_null() {
                 values.push(format!("CAST(NULL AS {text})"));
                 continue;
             }
             let name = l.fresh("GQL_M");
-            let t = b.types.get(k).cloned().unwrap_or(DataType::varying(1000));
+            let t = b.types.get(k).cloned().unwrap_or(DataType::varying(LABELS_LENGTH));
             *params = std::mem::take(params).declare(&name, t, v.clone());
             values.push(format!("CAST({name} AS {text})"));
         }

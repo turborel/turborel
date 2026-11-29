@@ -1,4 +1,4 @@
-//! Unit tests of the built-in catalog store: records read back as written,
+//! Unit tests of the built-in catalog store. Records read back as written,
 //! the last whole one stands, the file is compacted into the other and a
 //! crash during the switch leaves one standing (RULES.md R-TEST-1,
 //! R-TEST-2).
@@ -31,10 +31,10 @@ fn opened(fs: &Arc<dyn FileSystem>, dir: &str) -> Option<Box<dyn CatalogStore>> 
     CatalogFiles.open(&StorePlace::new(fs, Path::new(dir), &formats())).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, the built-in catalog store: none is
-/// where none was made, and one cannot be made where one is; a new one
-/// has no record; each record stands until the next; opened again, it
-/// gives its last.
+/// Verifies: [DESIGN] RULES.md D25, the built-in catalog store. None is
+/// where none was made, and one cannot be made where one is. A new one has
+/// no record. Each record stands until the next. Opened again, it gives its
+/// last.
 #[test]
 fn records_read_back_as_written() {
     let fs = disk();
@@ -50,12 +50,12 @@ fn records_read_back_as_written() {
     assert_eq!(CatalogFiles.name(), "files");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, compaction: after `COMPACT_AFTER`
+/// Verifies: [DESIGN] RULES.md D25, compaction. After `COMPACT_AFTER`
 /// records the next is written alone to the other file and the first
-/// removed, so the catalog never grows past that; opened again it gives the
-/// last record. A crash during the switch: with the new file made but
-/// holding no record, the old stands; with both holding records, the later
-/// stands; the other is removed.
+/// removed, so the catalog never grows past that. Opened again it gives the
+/// last record. Then a crash during the switch is opened. With the new file
+/// made but holding no record, the old stands. With both holding records,
+/// the later stands. The other is removed.
 #[test]
 fn the_catalog_is_compacted_into_the_other_file() {
     let fs = disk();
@@ -69,11 +69,11 @@ fn the_catalog_is_compacted_into_the_other_file() {
     assert_eq!(store.last(), Some(last.clone()));
     drop(store);
     assert_eq!(opened(&fs, DIR).unwrap().last(), Some(last.clone()));
-    // The switch began: the other file made, no record in it yet.
+    // The switch began, with the other file made and no record in it yet.
     drop(BlockFile::create(&*fs, &dir.join(name(0)), hash(), Pipeline::none(), BlockOptions::default()).unwrap());
     assert_eq!(opened(&fs, DIR).unwrap().last(), Some(last));
     assert!(!fs.exists(&dir.join(name(0))).unwrap(), "the empty file is removed");
-    // The switch wrote the new file, the old not yet removed.
+    // The switch wrote the new file, and the old is not yet removed.
     let newer = BlockFile::create(&*fs, &dir.join(name(0)), hash(), Pipeline::none(), BlockOptions::default()).unwrap();
     newer.append(&framed(u64::try_from(COMPACT_AFTER).unwrap() + 1, b"newer")).unwrap();
     drop(newer);
@@ -81,7 +81,7 @@ fn the_catalog_is_compacted_into_the_other_file() {
     assert!(!fs.exists(&dir.join(name(1))).unwrap(), "the older file is removed");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, R-ERR-1: a record too short to hold its
+/// Verifies: [DESIGN] RULES.md D25, R-ERR-1. A record too short to hold its
 /// sequence number is SQLCODE -916.
 #[test]
 fn a_record_without_its_sequence_is_corrupt() {
@@ -89,18 +89,18 @@ fn a_record_without_its_sequence_is_corrupt() {
     assert_eq!(unframed(&framed(7, b"x")).unwrap(), (7, b"x".to_vec()));
 }
 
-/// What a call back got: the last record, and the outcome of the record
+/// What a call back got, so the last record and the outcome of the record
 /// it asked for.
 type CalledBack = (Option<Vec<u8>>, Option<Code>);
 
 /// A file system in memory that, as it syncs a directory, asks the
-/// catalog store it watches for its last record and to write another: as
-/// a plug-in that called back would.
+/// catalog store it watches for its last record and to write another, as a
+/// plug-in that called back would.
 #[derive(Default)]
 struct CallingBack {
     files: MemoryFileSystem,
     store: std::sync::OnceLock<std::sync::Weak<CatalogFile>>,
-    /// What each call back got: the last record, and the outcome of the
+    /// What each call back got, so the last record and the outcome of the
     /// record asked for.
     got: Mutex<Vec<CalledBack>>,
 }
@@ -133,12 +133,12 @@ impl FileSystem for CallingBack {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-4, D25: a record is written with no
-/// lock held over the file system, a plug-in: called back as it syncs the
-/// directory, the store gives its last record, the one before, and
-/// refuses another record (SQLCODE -910) rather than wait for itself.
-/// Regression test (R-TEST-7): the store's lock was held across the file
-/// system's calls, and the call back waited for it for ever.
+/// Verifies: [DESIGN] RULES.md R-ERR-4, D25. A record is written with no
+/// lock held over the file system, which may be a plug-in. Called back as
+/// it syncs the directory, the store gives its last record, the one
+/// before, and refuses another record (SQLCODE -910) rather than wait for
+/// itself. Regression test (R-TEST-7). The store's lock was held across the
+/// file system's calls, and the call back waited for it for ever.
 #[test]
 fn a_record_is_written_with_no_lock_held() {
     let fs = Arc::new(CallingBack::default());
@@ -147,11 +147,96 @@ fn a_record_is_written_with_no_lock_held() {
     let store = Arc::new(CatalogFile::create(files, Path::new(DIR).to_path_buf(), (hash(), Pipeline::none())).unwrap());
     store.record(b"first", COMPACT_AFTER).unwrap();
     fs.store.set(Arc::downgrade(&store)).unwrap();
-    // Compacted at once: the directory synced as the file is made and
-    // after, and as the other is removed.
+    // Compacted at once, so the directory is synced as the file is made and
+    // as the other is removed.
     store.record(b"second", 0).unwrap();
     let got = lock_builtin(&fs.got).clone();
     assert!(!got.is_empty(), "called back");
     assert!(got.iter().all(|g| *g == (Some(b"first".to_vec()), Some(Code::Api))), "{got:?}");
     assert_eq!(store.last().as_deref(), Some(&b"second"[..]));
+}
+
+/// A file system in memory whose directory syncs fail while `failing` is
+/// set, so a new file of the store is not made.
+#[derive(Default)]
+struct FailingSync {
+    files: MemoryFileSystem,
+    failing: AtomicBool,
+}
+
+impl FileSystem for FailingSync {
+    fn open(&self, path: &Path, mode: crate::disk::io::OpenMode) -> Result<Box<dyn crate::disk::io::DiskFile>> {
+        self.files.open(path, mode)
+    }
+    fn remove(&self, path: &Path) -> Result<()> {
+        self.files.remove(path)
+    }
+    fn exists(&self, path: &Path) -> Result<bool> {
+        self.files.exists(path)
+    }
+    fn create_dir_all(&self, path: &Path) -> Result<()> {
+        self.files.create_dir_all(path)
+    }
+    fn read_dir(&self, path: &Path) -> Result<Vec<PathBuf>> {
+        self.files.read_dir(path)
+    }
+    fn sync_dir(&self, path: &Path) -> Result<()> {
+        if self.failing.load(Ordering::Acquire) {
+            return Err(SqlError::new(Code::Io, "[DESIGN] a test's directory sync fails"));
+        }
+        self.files.sync_dir(path)
+    }
+    fn lock(&self, path: &Path) -> Result<crate::disk::io::FileLock> {
+        self.files.lock(path)
+    }
+}
+
+/// An encoding that copies its input, so a pipeline of it differs from
+/// none.
+struct Copied;
+
+impl crate::disk::encoding::Encoding for Copied {
+    fn id(&self) -> crate::disk::encoding::EncodingId {
+        crate::disk::encoding::EncodingId(77)
+    }
+    fn name(&self) -> &'static str {
+        "copied"
+    }
+    fn overhead(&self, _: &str) -> usize {
+        0
+    }
+    fn encode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        out.extend_from_slice(input);
+        Ok(())
+    }
+    fn decode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        out.extend_from_slice(input);
+        Ok(())
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D25. A switch of formats asked for is
+/// still asked for while the new file cannot be made, and is done by the
+/// record after. A file compacted as it was full takes the new formats, so
+/// the next record is not compacted again. Regression test (R-TEST-7). The
+/// request was cleared before the new file was made, and a full file's
+/// compaction left it standing.
+#[test]
+fn a_switch_of_formats_stands_until_its_file_is_made() {
+    let fs = Arc::new(FailingSync::default());
+    fs.create_dir_all(Path::new(DIR)).unwrap();
+    let files: Arc<dyn FileSystem> = fs.clone();
+    let store = CatalogFile::create(files, Path::new(DIR).to_path_buf(), (hash(), Pipeline::none())).unwrap();
+    store.record(b"first", COMPACT_AFTER).unwrap();
+    let copied: Arc<dyn crate::disk::encoding::Encoding> = Arc::new(Copied);
+    store.set_formats(hash(), Pipeline::new(vec![copied]).unwrap());
+    fs.failing.store(true, Ordering::Release);
+    assert!(store.record(b"second", COMPACT_AFTER).is_err());
+    assert_eq!(store.formats_behind(), 1, "still asked for");
+    fs.failing.store(false, Ordering::Release);
+    store.record(b"third", COMPACT_AFTER).unwrap();
+    assert_eq!(store.formats_behind(), 0, "done");
+    store.set_formats(hash(), Pipeline::none());
+    store.record(b"fourth", 0).unwrap();
+    assert_eq!(store.formats_behind(), 0, "the full file's compaction took the new formats");
 }

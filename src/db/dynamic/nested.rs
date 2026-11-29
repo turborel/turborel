@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §20.1 SR3-SR6] The item descriptor areas of a row
-//! type's fields and of an array type's element: each subordinate to the
-//! one before it of a LEVEL one less, in the order SR5 implies, so an item
-//! of TYPE ROW is followed by DEGREE items, each with its own, and one of
-//! TYPE ARRAY by one. The type an item represents is its own and theirs
-//! [SR8]; the value it gives a dynamic parameter is its DATA, or of a row
-//! the values its fields' items give [§20.11 GR6b i 3]; a value put in it
-//! goes to them as well [§20.12 GR5e i].
+//! type's fields and of a collection type's element. Each is subordinate
+//! to the one before it of a LEVEL one less, in the order SR5 implies. So
+//! an item of TYPE ROW is followed by DEGREE items, each with its own, and
+//! one of TYPE ARRAY or MULTISET by one. The type an item represents is
+//! its own and theirs \[SR8\]. The value it gives a dynamic parameter is
+//! its DATA, or for a row the values its fields' items give \[§20.11 GR6b
+//! i 3\]. A value put in it goes to them as well \[§20.12 GR5e i\].
 
 use std::sync::Arc;
 
@@ -16,15 +16,17 @@ use crate::error::{Result, SqlError, SqlState};
 use crate::value::types::{Field, MAX_ARRAY_CARDINALITY, MAX_TYPE_NESTING};
 use crate::value::{DataType, Value};
 
-/// [ISO/IEC 9075-2:2023 §20.5 GR4b] A LEVEL that would leave the items
-/// out of the order SR5 gives them (SQLSTATE 0700E): `msg`.
+/// [ISO/IEC 9075-2:2023 §20.5 GR4b] The error `msg` of a LEVEL that would
+/// leave the items out of the order SR5 gives them (SQLSTATE 0700E), as
+/// `rule` says.
 fn invalid_level(rule: &str, msg: &str) -> SqlError {
     dynamic_error(SqlState::INVALID_LEVEL_VALUE, format!("[ISO/IEC 9075-2:2023 §20.5 {rule}] {msg}"))
 }
 
 /// [ISO/IEC 9075-2:2023 §20.10 GR6f, GR7] The items that describe a value
-/// of type `t`: `top`, of LEVEL 0, then, if `nesting`, each subordinate
-/// descriptor of `t` in the order SR5 gives them, of the catalog `catalog`.
+/// of type `t`, of the catalog `catalog`. First comes `top`, of LEVEL 0.
+/// Then, if `nesting`, come the subordinate descriptors of `t` in the order
+/// SR5 gives them.
 pub(super) fn described(t: &DataType, top: Item, nesting: bool, catalog: &str) -> Vec<Item> {
     let mut items = vec![top];
     if nesting {
@@ -34,12 +36,12 @@ pub(super) fn described(t: &DataType, top: Item, nesting: bool, catalog: &str) -
 }
 
 /// Adds to `out` the subordinate descriptors of `t`, of an item of LEVEL
-/// `level` [§20.1 SR4, SR5]: of each field of a row type, or of an array
-/// type's element, an item of LEVEL `level` + 1, NULLABLE 1, then its own
-/// [§20.10 GR7a, GR7c iii]. A field's NAME is its name, UNNAMED 1 if the
-/// name was made for it. An element's NAME is the empty string, its
-/// UNNAMED 1. Types nest at most `MAX_TYPE_NESTING` deep, so `level` does
-/// too (RULES.md R-CF-6).
+/// `level` \[§20.1 SR4, SR5\]. Each field of a row type, or the element of
+/// an array or multiset type, gets an item of LEVEL `level` + 1 and
+/// NULLABLE 1, then its own \[§20.10 GR7a, GR7c iii\]. A field's NAME is
+/// its name, with UNNAMED 1 if the name was made for it. An element's NAME
+/// is the empty string, with UNNAMED 1. Types nest at most
+/// `MAX_TYPE_NESTING` deep, so `level` does too (RULES.md R-CF-6).
 fn subordinates(t: &DataType, level: i64, catalog: &str, out: &mut Vec<Item>) {
     if usize::try_from(level).map_or(true, |l| l >= MAX_TYPE_NESTING) {
         return;
@@ -80,19 +82,19 @@ fn subordinates(t: &DataType, level: i64, catalog: &str, out: &mut Vec<Item>) {
 
 impl Descriptor {
     /// Whether item `k`, of the first `bound`, is immediately subordinate
-    /// to an item of LEVEL `level`, if it follows it before any of LEVEL
-    /// `level` or less [§20.1 SR3].
+    /// to an item of LEVEL `level` \[§20.1 SR3\]. The caller makes sure it
+    /// follows that item before any of LEVEL `level` or less.
     fn below(&self, k: i64, bound: i64, level: i64) -> bool {
-        k <= bound && self.item(k).level() == level.saturating_add(1)
+        k <= bound && self.level_of(k) == level.saturating_add(1)
     }
 
     /// [ISO/IEC 9075-2:2023 §20.1 SR6, SR8] The type item `n`, of the first
     /// `bound`, represents with its subordinate items, if it is valid, and
-    /// the number of the item after them: of TYPE ROW, DEGREE 1 or more
-    /// and exactly that many immediately subordinate items, each valid
-    /// \[SR6p\]; of TYPE ARRAY, a valid CARDINALITY and exactly one \[SR6q\];
-    /// of TYPE MULTISET, exactly one \[SR6r\]; else as its own fields give
-    /// it, of the catalog `catalog`.
+    /// the number of the item after them, of the catalog `catalog`. An item
+    /// of TYPE ROW needs DEGREE 1 or more and exactly that many immediately
+    /// subordinate items, each valid \[SR6p\]. One of TYPE ARRAY needs a
+    /// valid CARDINALITY and exactly one \[SR6q\]. One of TYPE MULTISET
+    /// needs exactly one \[SR6r\]. Any other is as its own fields give it.
     pub(super) fn represented(&self, n: i64, bound: i64, catalog: &str) -> Option<(DataType, i64)> {
         self.represented_at(n, (bound, 0), catalog)
     }
@@ -133,11 +135,12 @@ impl Descriptor {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.1 SR6q, SR6r] The element type the one
-    /// item immediately subordinate to item `n`, of a collection, represents
-    /// at `depth`, of the first `bound`, and the number of the item after it.
+    /// [ISO/IEC 9075-2:2023 §20.1 SR6q, SR6r] The element type that the one
+    /// item immediately subordinate to item `n`, of a collection,
+    /// represents at `depth`, of the first `bound`. Also the number of the
+    /// item after it.
     fn element(&self, n: i64, (bound, depth): (i64, usize), catalog: &str) -> Option<(DataType, i64)> {
-        let level = self.item(n).level();
+        let level = self.level_of(n);
         let first = n.saturating_add(1);
         if !self.below(first, bound, level) {
             return None;
@@ -146,15 +149,15 @@ impl Descriptor {
         (!self.below(after, bound, level)).then_some((element, after))
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.11 GR5c, GR5d i; §20.12 GR4d, GR4e] Of the
-    /// first COUNT items, each of LEVEL 0 and the type it represents with
-    /// its subordinate items, if every one is valid and subordinate to
-    /// one of LEVEL 0.
+    /// [ISO/IEC 9075-2:2023 §20.11 GR5c, GR5d i; §20.12 GR4d, GR4e] Each of
+    /// the first COUNT items of LEVEL 0, with the type it represents with
+    /// its subordinate items. None unless every item is valid and is of
+    /// LEVEL 0 or subordinate to one.
     pub(super) fn tops(&self, catalog: &str) -> Option<Vec<(i64, DataType)>> {
         let mut out = Vec::new();
         let mut n = 1_i64;
         while n <= self.count {
-            if self.item(n).level() != 0 {
+            if self.level_of(n) != 0 {
                 return None;
             }
             let (t, next) = self.represented(n, self.count, catalog)?;
@@ -178,14 +181,14 @@ impl Descriptor {
     }
 
     /// [ISO/IEC 9075-2:2023 §20.11 GR6b i 3] The associated value of item
-    /// `n`, of type `t` as it represents it: null if INDICATOR is negative;
-    /// of TYPE ROW, the row of its immediately subordinate items' values;
-    /// else DATA. Types nest at most `MAX_TYPE_NESTING` deep, so this does
-    /// too (RULES.md R-CF-6).
+    /// `n`, of type `t` as it represents it. It is null if INDICATOR is
+    /// negative. Of TYPE ROW it is the row of its immediately subordinate
+    /// items' values. Otherwise it is DATA. Types nest at most
+    /// `MAX_TYPE_NESTING` deep, so this does too (RULES.md R-CF-6).
     ///
     /// # Errors
     ///
-    /// SQLSTATE 07001 if a DATA it needs is undefined [GR5d ii].
+    /// SQLSTATE 07001 if a DATA it needs is undefined \[GR5d ii\].
     pub(super) fn associated(&self, n: i64, t: &DataType, catalog: &str) -> Result<Value> {
         let item = self.item(n);
         if item.number(DescriptorItem::Indicator) < 0 {
@@ -204,15 +207,17 @@ impl Descriptor {
         Ok(data)
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.12 GR5e i] Item `n`, of type `t` as it
-    /// represents it, and its subordinate items set to reflect `tv`, cast
-    /// from `sv` of type `sdt`: of TYPE ROW, null, INDICATOR -1 in it and
-    /// in each subordinate item not subordinate to one of TYPE ARRAY, else
-    /// each field in its item; else INDICATOR -1 of the null value, else 0
-    /// and DATA `tv`, RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a
-    /// varying string's, and RETURNED_CARDINALITY of an array's. Types
-    /// nest at most `MAX_TYPE_NESTING` deep, so this does too (RULES.md
-    /// R-CF-6).
+    /// [ISO/IEC 9075-2:2023 §20.12 GR5e i] Sets item `n`, of type `t` as it
+    /// represents it, and its subordinate items to reflect `tv`, cast from
+    /// `sv` of type `sdt`.
+    ///
+    /// A null row sets INDICATOR -1 in its item and in each subordinate
+    /// item not subordinate to one of TYPE ARRAY. Another row puts each
+    /// field in its item. Any other value sets INDICATOR -1 if null, or else
+    /// 0 with DATA `tv` (`using::reflected`). A varying string also sets
+    /// RETURNED_LENGTH and RETURNED_OCTET_LENGTH, and an array
+    /// RETURNED_CARDINALITY. Types nest at most `MAX_TYPE_NESTING` deep, so
+    /// this does too (RULES.md R-CF-6).
     pub(super) fn reflect(&mut self, n: i64, (t, catalog): (&DataType, &str), tv: &Value, (sv, sdt): (&Value, &DataType)) {
         let mut item = self.item(n);
         let fields = self.immediate(n, t, catalog);
@@ -237,7 +242,7 @@ impl Descriptor {
     /// Whether item `n` is subordinate to an item of TYPE ARRAY or MULTISET
     /// [§20.1 SR3].
     pub(super) fn under_collection(&self, n: i64) -> bool {
-        let mut level = self.item(n).level();
+        let mut level = self.level_of(n);
         for k in (1..n).rev() {
             let item = self.item(k);
             if item.level() < level {
@@ -253,11 +258,11 @@ impl Descriptor {
         false
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.5 GR4b] Whether LEVEL `v` may be set in
-    /// item `n`: 0 of the first; of another, one more than LEVEL `k` of the
-    /// item before it if that one is of TYPE ROW, ARRAY or MULTISET, or else no more
-    /// than `k`, each row it closes given all its fields \[A\] and the one
-    /// the item is then a field of given fewer than DEGREE \[B\].
+    /// [ISO/IEC 9075-2:2023 §20.5 GR4b] Checks that LEVEL `v` may be set in
+    /// item `n`. The first item takes 0. Another takes one more than LEVEL
+    /// `k` of the item before it if that one is of TYPE ROW, ARRAY or
+    /// MULTISET. Otherwise it takes no more than `k`, as `rows_closed`
+    /// checks.
     ///
     /// # Errors
     ///
@@ -285,17 +290,23 @@ impl Descriptor {
         self.rows_closed(n, v)
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.5 GR4b ii 3] Of item `n` set to LEVEL `v`,
-    /// no more than that of the item before it: each item of TYPE ROW that
-    /// item is subordinate to, of LEVEL `v` or more, has its DEGREE of
-    /// immediately subordinate items before `n` \[A\]; and, of `v` more
-    /// than 0, the one of LEVEL `v` - 1, which `n` is then immediately
-    /// subordinate to, is of TYPE ROW and has fewer \[B\]. A names the
-    /// rows of LEVEL more than `v`, yet `n` follows the one of LEVEL `v`
-    /// as well and so closes it too. B names the one of the LEVEL of the
-    /// item before `n`, which none it is subordinate to has.
+    /// [ISO/IEC 9075-2:2023 §20.5 GR4b ii 3] Checks item `n` set to LEVEL
+    /// `v`, no more than that of the item before it.
+    ///
+    /// Each item of TYPE ROW of LEVEL `v` or more that the item before is
+    /// subordinate to must have its DEGREE of fields before `n` \[A\]. The
+    /// rule names the rows of LEVEL more than `v`. Yet `n` also closes the
+    /// one of LEVEL `v`, so that is checked too. If `v` is more than 0, the
+    /// item of LEVEL `v` - 1 that `n` is then a field of must be of TYPE ROW
+    /// and have fewer fields \[B\]. The rule names the LEVEL of the item
+    /// before `n`, which no item it is subordinate to has, so `v` - 1 is
+    /// read for it.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 0700E if either fails.
     fn rows_closed(&self, n: i64, v: i64) -> Result<()> {
-        let mut level = self.item(n.saturating_sub(1)).level();
+        let mut level = self.level_of(n.saturating_sub(1));
         let mut parent_found = v == 0;
         for k in (1..n).rev() {
             let item = self.item(k);
@@ -303,7 +314,7 @@ impl Descriptor {
                 continue;
             }
             level = item.level();
-            let fields = (k.saturating_add(1)..n).filter(|&j| self.item(j).level() == level.saturating_add(1)).count();
+            let fields = (k.saturating_add(1)..n).filter(|&j| self.level_of(j) == level.saturating_add(1)).count();
             let degree = usize::try_from(item.number(DescriptorItem::Degree)).unwrap_or(0);
             let row = item.code() == code::ROW;
             if row && level >= v && fields != degree {

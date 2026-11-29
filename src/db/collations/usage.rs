@@ -1,11 +1,13 @@
 //! \[EXTENSION\] USAGE on a collation a definition made [ISO/IEC 9075:1992
-//! §11.36, §11.37; ISO/IEC 9075-2:2023 §12.7]: granted, and revoked, with
-//! the columns and domains its revoke impacts and what it abandons.
+//! §11.36, §11.37; ISO/IEC 9075-2:2023 §12.7]. It is granted and revoked
+//! here, with the columns and domains a revoke impacts and what it
+//! abandons.
 //!
 //! SQL-92 has no rule for a column of a collation whose schema's owner
-//! loses USAGE on it, so the newer text governs (RULES.md D32): such a
-//! column or domain is impacted [GR12n], refused with RESTRICT [GR12q] and
-//! reverted to the default with CASCADE [GR12ad] (`collations/revert.rs`).
+//! loses USAGE on it, so the newer text governs (RULES.md D32). Such a
+//! column or domain is impacted [GR12n]. RESTRICT then refuses the revoke
+//! [GR12q], and CASCADE reverts it to the default [GR12ad]
+//! (`collations/revert.rs`).
 
 use std::sync::Arc;
 
@@ -46,12 +48,13 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is no collation definitions made, or the
-    /// privilege is other than USAGE; -104 if `auth` holds none grantably.
+    /// SQLCODE -103 if it is no collation a definition made, or the
+    /// privilege is other than USAGE. SQLCODE -104 if `auth` holds no
+    /// USAGE on it.
     pub(in crate::db) fn grant_collation_usage(&mut self, auth: &str, p: &PrivilegeDefinition) -> Result<Defined> {
         usage_alone(p.actions.as_deref())?;
         let qn = collation_name(&p.table);
-        let mut desc = self.made_collation(&qn)?;
+        let mut desc = self.made_collation(&qn)?.clone();
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let (held, grantable) = desc.usage_of(sole(&*self.catalog, auth), &owner);
         if !held {
@@ -70,18 +73,19 @@ impl State {
         Ok(defined)
     }
 
-    /// The USAGE REVOKE `r` on a collation by `auth` leaves: the grants
-    /// named, or their grant option, gone, then each grant whose grantor
-    /// holds it no longer grantably [ISO/IEC 9075:1992 §11.37 SR7].
+    /// The USAGE that REVOKE `r` on a collation by `auth` leaves. The
+    /// grants named, or their grant option, go. Then each grant whose
+    /// grantor no longer holds it grantably goes too [ISO/IEC 9075:1992
+    /// §11.37 SR7].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it revokes other than USAGE [SR1], or there is no
+    /// SQLCODE -103 if it revokes other than USAGE \[SR1\], or there is no
     /// such collation a definition made.
     fn usage_after(&self, auth: &str, r: &RevokeStatement) -> Result<Revoked> {
         usage_alone(r.actions.as_deref())?;
         let qn = collation_name(&r.table);
-        let mut desc = self.made_collation(&qn)?;
+        let mut desc = self.made_collation(&qn)?.clone();
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let named = |u: &UsageDesc| u.grantor == auth && r.grantees.contains(&u.grantee);
         let granted = |grantee: &Option<String>| desc.usage.iter().any(|u| u.grantor == auth && u.grantee == *grantee);
@@ -103,9 +107,9 @@ impl State {
         Ok(Revoked { qn, desc, owner, warned, lost })
     }
 
-    /// [ISO/IEC 9075-2:2023 §12.7 GR12n] The tables REVOKE USAGE `r` on a
-    /// collation by `auth` impacts: those with a column of it in a schema
-    /// whose owner it leaves without USAGE. And the collation.
+    /// [ISO/IEC 9075-2:2023 §12.7 GR12n] The collation, and the tables that
+    /// REVOKE USAGE `r` on it by `auth` impacts. Those are the tables with
+    /// a column of it in a schema whose owner it leaves without USAGE.
     ///
     /// # Errors
     ///
@@ -117,9 +121,9 @@ impl State {
         Ok((after.qn, tables))
     }
 
-    /// The generated columns REVOKE USAGE `r` on a collation by `auth`
-    /// loses: those that name it of the tables of each schema whose owner it
-    /// leaves with no USAGE (`db/generated/named.rs`).
+    /// The generated columns that REVOKE USAGE `r` on a collation by `auth`
+    /// abandons. Those are the columns that name it, of the tables of each
+    /// schema whose owner it leaves with no USAGE (`db/generated/named.rs`).
     ///
     /// # Errors
     ///
@@ -130,17 +134,17 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.37; ISO/IEC 9075-2:2023 §12.7] REVOKE USAGE `r`
-    /// on a collation, by `auth`: with CASCADE, the impacted domains
-    /// reverted [GR12ad], their columns reverted already
-    /// (`Session::revert_impacted`), and the views, CHECKs, domain
-    /// constraints and assertions of a schema left without it that name it
-    /// gone [GR12a, GR12c, GR12d, GR12f].
+    /// on a collation, by `auth`. With CASCADE, the impacted domains are
+    /// reverted \[GR12ad\], their columns having been reverted already
+    /// (`Session::revert_impacted`). The views, CHECKs, domain constraints
+    /// and assertions that name it, of a schema left without it, are
+    /// dropped \[GR12a, GR12c, GR12d, GR12f\].
     ///
     /// # Errors
     ///
-    /// As `usage_after`; with RESTRICT, SQLCODE -103 if a column or domain
-    /// is impacted (SQLSTATE 2B000) [GR12q], or a grant or object is
-    /// abandoned [ISO/IEC 9075:1992 §11.37 SR18]; with CASCADE, SQLCODE
+    /// As `usage_after`. With RESTRICT, SQLCODE -103 if a column or domain
+    /// is impacted (SQLSTATE 2B000) \[GR12q\], or a grant or object is
+    /// abandoned \[ISO/IEC 9075:1992 §11.37 SR18\]. With CASCADE, SQLCODE
     /// -910 if a column impacted is not reverted.
     pub(in crate::db) fn revoke_collation_usage(&mut self, (auth, _): (&str, &str), r: &RevokeStatement) -> Result<Defined> {
         let after = self.usage_after(auth, r)?;
@@ -184,9 +188,10 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §12.7 GR12q; ISO/IEC 9075:1992 §11.37 SR18] That a
-/// REVOKE with RESTRICT, leaving `after`, impacts no column or domain, the
-/// first `impacted` if any, nor abandons a grant or anything of `abandoned`.
+/// [ISO/IEC 9075-2:2023 §12.7 GR12q; ISO/IEC 9075:1992 §11.37 SR18] Checks
+/// that a REVOKE with RESTRICT, leaving `after`, impacts no column or
+/// domain, and abandons no grant and nothing of `abandoned`. `impacted` is
+/// the first column's table or domain impacted, if any.
 fn refuse_abandoning(after: &Revoked, impacted: Option<&QualifiedName>, abandoned: &Abandoned) -> Result<()> {
     let qn = &after.qn;
     if let Some(first) = impacted {

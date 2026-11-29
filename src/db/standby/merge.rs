@@ -1,9 +1,10 @@
 //! \[DESIGN\] The records a following database replays at once, in
-//! position order (RULES.md D57): those of one call to `Standby::replay`
-//! that replay as they come, and those held of each transaction they end,
-//! each already in position order, merged as they are read, so a
-//! transaction's records spilled (`txn/followed.rs`) are read back a
-//! segment at a time, never all at once.
+//! position order (RULES.md D57). They are those of one call to
+//! `Standby::replay` that replay as they come, and those held of each
+//! transaction they end, each already in position order. They are merged
+//! as they are read, so a transaction's records spilled
+//! (`txn/followed.rs`) are read back a segment at a time, never all at
+//! once.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -15,8 +16,9 @@ use crate::log::record::Record;
 /// Records in position order, or the error reading them.
 pub(super) type Stream<'a> = Box<dyn Iterator<Item = Result<(Lsn, Record)>> + 'a>;
 
-/// \[DESIGN\] Streams in position order, merged: the record of least
-/// position each time; an error of any stream once met, and then nothing.
+/// \[DESIGN\] Streams in position order, merged. Each time it gives the
+/// record of least position. Once any stream fails, it gives that error,
+/// and then nothing.
 pub(super) struct Merged<'a> {
     streams: Vec<Stream<'a>>,
     /// The record each stream gave next, not yet taken.
@@ -70,7 +72,7 @@ impl Iterator for Merged<'_> {
     }
 }
 
-// Unit tests: the order merged, an error met (RULES.md R-TEST-1).
+// Unit tests of the order merged and of an error met (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,9 +85,9 @@ mod tests {
         Box::new(records.into_iter())
     }
 
-    /// Verifies: [DESIGN] RULES.md D57: streams each in position order are
+    /// Verifies: [DESIGN] RULES.md D57. Streams each in position order are
     /// merged into one, the least position first, each record once, of
-    /// the stream it came from; an empty stream gives nothing.
+    /// the stream it came from. An empty stream gives nothing.
     #[test]
     fn streams_merge_in_position_order() {
         let merged =
@@ -95,7 +97,7 @@ mod tests {
         assert_eq!(taken, expected);
     }
 
-    /// Verifies: [DESIGN] RULES.md D57: a stream's error is given as it is
+    /// Verifies: [DESIGN] RULES.md D57. A stream's error is given as it is
     /// met, and nothing after it.
     #[test]
     fn an_error_ends_the_merge() {

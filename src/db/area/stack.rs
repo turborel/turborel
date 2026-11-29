@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §23.2] The diagnostics area stack: a handler
+//! [ISO/IEC 9075-2:2023 §23.2] The diagnostics area stack. A handler
 //! pushes it as it is activated and pops it as its action completes
 //! [ISO/IEC 9075-4:2006 draft §14.2 GR3b], so the condition it handles is
 //! the stacked diagnostics area's, which GET STACKED DIAGNOSTICS reads
@@ -9,8 +9,8 @@ use crate::db::Session;
 use crate::error::{Code, Result, SqlState, fail_with};
 
 impl Area {
-    /// [§23.2 GR2] PUSH: a copy of the first diagnostics area placed below
-    /// it, the second.
+    /// [§23.2 GR2] PUSH, which places a copy of the first diagnostics area
+    /// below it, as the second.
     pub(in crate::db) fn push(&mut self) {
         let below = std::mem::take(&mut self.stacked);
         let copy = Area { stacked: Vec::new(), ..self.clone() };
@@ -18,8 +18,8 @@ impl Area {
         self.stacked.push(copy);
     }
 
-    /// [§23.2 GR3] POP: the first diagnostics area taken away, the second
-    /// the first; none if none was pushed.
+    /// [§23.2 GR3] POP, which takes the first diagnostics area away and
+    /// makes the second the first. It does nothing if none was pushed.
     pub(in crate::db) fn pop(&mut self) {
         let mut below = std::mem::take(&mut self.stacked);
         if let Some(second) = below.pop() {
@@ -30,7 +30,7 @@ impl Area {
     }
 
     /// [ISO/IEC 9075-2:2023 §23.1 GR1] The diagnostics area GET
-    /// DIAGNOSTICS reads: the stacked one if `stacked`, else the first.
+    /// DIAGNOSTICS reads, the stacked one if `stacked`, else the first.
     ///
     /// # Errors
     ///

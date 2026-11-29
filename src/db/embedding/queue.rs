@@ -1,28 +1,24 @@
 //! \[EXTENSION\] The queue of embeddings after commit (the vector design's
 //! R12.6), and the vectors of a model's older version made again (R12.5).
 //!
-//! What waits is in the rows themselves, so it lasts as they do, through
-//! a crash: a chunk of a pipeline of MODE ASYNC whose embedding is null, a
-//! chunk whose version column names a version of its model other than
-//! the model's, and a row of a generated column of ASYNC that is null
-//! though the columns it reads are not. A round of the queue, run by the
-//! job `turborel-embedding` after a commit that wrote and as the database
-//! opens, reads only the tables commits wrote since the last round, or
-//! all as the database opens or a column the queue fills is defined. Its
-//! own commits mark none. It gives each column's rows their vectors in
-//! slices, each in a transaction of the owner of the table's schema: the
-//! least `MOST_PRIMED` distinct texts waiting past the last slice's, in
-//! the order of the text column, embedded ahead, the model asked for
-//! BATCH_SIZE of them at a time (R12.3); then one UPDATE of the rows
-//! waiting whose texts are no greater than the last of them, giving each
-//! the chunk's EMBED and version tag, or the generated column's DEFAULT,
-//! so the UPDATE asks for none of them. A round passes each text once,
-//! so a text the model gives no vector, as ON_ERROR = 'NULL' leaves it,
-//! waits for the next round rather than holding this one.
+//! What waits is found in the rows themselves, so it survives a crash
+//! (RULES.md D103). A round runs as the job `turborel-embedding`, after a
+//! commit that wrote and as the database opens. It reads only the tables
+//! written since the last round. As the database opens, or a column the
+//! queue fills is defined, it reads them all. Its own commits mark no
+//! table.
 //!
-//! A slice failing, as the plug-in or the UPDATE does, leaves its rows
-//! waiting and its table marked for the next round, and
-//! INFORMATION_SCHEMA.EMBEDDING_QUEUE shows its error.
+//! A round fills each column in slices, each in a transaction of the
+//! owner of the table's schema. A slice takes the least `MOST_PRIMED`
+//! distinct texts waiting past the last slice's, in the order of the text
+//! column. It embeds them ahead, BATCH_SIZE at a time (R12.3). Then one
+//! UPDATE sets the rows waiting whose texts are no greater than the last
+//! of them, so the UPDATE asks the model for none. A round passes each
+//! text once. A text the model gives no vector, as ON_ERROR = 'NULL'
+//! leaves it, waits for the next round and does not hold this one.
+//!
+//! A slice that fails leaves its rows waiting and its table marked for the
+//! next round. INFORMATION_SCHEMA.EMBEDDING_QUEUE shows its error.
 //! `Database::wait_for_embeddings`, and a statement whose text begins with
 //! the hint `/*+ VECTOR_WAIT_FRESH */`, run a round first, so what is read
 //! is fresh.
@@ -52,8 +48,8 @@ const WAIT_FRESH: &str = "VECTOR_WAIT_FRESH";
 /// The label of a database's job and thread of the queue.
 pub(in crate::db) const EMBEDDING: &str = "turborel-embedding";
 
-/// One column the queue fills: its table, the column, the model it
-/// embeds by, if known, its texts' column, and the condition and SET
+/// One column the queue fills. It holds the table, the column, the model
+/// it embeds by if known, its texts' column, and the condition and SET
 /// clause of its UPDATE.
 struct Work {
     table: QualifiedName,
@@ -75,22 +71,45 @@ pub(in crate::db) fn in_round() -> bool {
     IN_ROUND.with(Cell::get)
 }
 
-/// The job's work: a round of the queue.
+/// The mark of a round on this thread. It is set as the mark is made and
+/// cleared as it drops, so a round that ends early by an error leaves the
+/// thread free to mark tables again.
+struct InRound;
+
+impl InRound {
+    /// Marks this thread as running a round.
+    fn enter() -> InRound {
+        IN_ROUND.with(|r| r.set(true));
+        InRound
+    }
+}
+
+impl Drop for InRound {
+    fn drop(&mut self) {
+        IN_ROUND.with(|r| r.set(false));
+    }
+}
+
+/// The job's work, a round of the queue.
 ///
 /// # Errors
 ///
-/// The first column's error; the others are shown by EMBEDDING_QUEUE.
+/// The first column's error. The others are shown by EMBEDDING_QUEUE.
 pub(in crate::db) fn embedded(db: &Database) -> Result<Option<Duration>> {
     let st = db.snapshot()?;
     let _turn = st.embedders.round()?;
     let dirty = st.embedders.take_dirty()?;
-    IN_ROUND.with(|r| r.set(true));
+    let _round = InRound::enter();
     let mut first = None;
     for work in st.queue_work().into_iter().filter(|w| dirty.holds(&w.table)) {
         let model = work.model.as_ref().map_or_else(String::new, |m| m.tag());
-        let (schema, table, column) = (work.table.auth.clone(), work.table.ident.clone(), work.column.clone());
-        let mut state = st.embedders.queue()?.into_iter().find(|s| (&s.schema, &s.table, &s.column) == (&schema, &table, &column));
-        let state = state.get_or_insert_with(|| QueueState { schema, table, column, ..QueueState::default() });
+        let mut state = st.embedders.queue()?.into_iter().find(|s| of_work(s, &work));
+        let state = state.get_or_insert_with(|| QueueState {
+            schema: work.table.auth.clone(),
+            table: work.table.ident.clone(),
+            column: work.column.clone(),
+            ..QueueState::default()
+        });
         state.model = model;
         state.pending = 0;
         match round(db, &st, &work, state) {
@@ -104,13 +123,17 @@ pub(in crate::db) fn embedded(db: &Database) -> Result<Option<Duration>> {
         }
         st.embedders.record(state.clone())?;
     }
-    IN_ROUND.with(|r| r.set(false));
     first.map_or(Ok(None), Err)
 }
 
+/// Whether `state` is the queue's state of the column of `work`.
+fn of_work(state: &QueueState, work: &Work) -> bool {
+    state.schema == work.table.auth && state.table == work.table.ident && state.column == work.column
+}
+
 /// The round of `work` run on the database `db`, whose definitions are
-/// `st`, slice by slice, each in a transaction of its own: the texts it
-/// found and the rows it embedded counted in `state`.
+/// `st`, slice by slice, each in a transaction of its own. The texts it
+/// finds and the rows it embeds are counted in `state`.
 fn round(db: &Database, st: &State, work: &Work, state: &mut QueueState) -> Result<()> {
     let mut past = None;
     loop {
@@ -139,8 +162,8 @@ fn round(db: &Database, st: &State, work: &Work, state: &mut QueueState) -> Resu
 }
 
 /// One slice of `round`, in the transaction of `session`, of the texts
-/// past `past`, if a slice was before, the distinct texts it found
-/// counted in `found`: the last of them if there may be more.
+/// past `past` if a slice came before. The distinct texts it finds are
+/// counted in `found`. It gives the last of them if there may be more.
 fn slice(session: &Session, work: &Work, past: Option<Value>, found: &mut u64) -> Result<Option<Value>> {
     let table = written(&work.table);
     let (Some(model), Some(text)) = (&work.model, &work.text) else {
@@ -164,7 +187,8 @@ fn slice(session: &Session, work: &Work, past: Option<Value>, found: &mut u64) -
     let Some(last) = values.pop() else { return Ok(None) };
     *found = found.saturating_add(u64::try_from(texts.len()).unwrap_or(0));
     model.prime(&texts)?;
-    // A text not a string, a large object's, is embedded in one slice.
+    // A text that is not a character string, such as a large object, is
+    // embedded in one slice.
     let Some((data_type, last)) = typed(last) else {
         session.execute(&format!("UPDATE {table} SET {} WHERE {waiting}", work.set), &mut params)?;
         return Ok(None);
@@ -188,8 +212,8 @@ impl State {
         !self.queue_work().is_empty()
     }
 
-    /// What the queue fills: each pipeline of MODE ASYNC or of a version
-    /// column, and each generated column of ASYNC.
+    /// What the queue fills. That is each pipeline of MODE ASYNC or of a
+    /// version column, and each generated column of ASYNC.
     fn queue_work(&self) -> Vec<Work> {
         let mut all: Vec<Work> = self.catalog.embeddings().pipelines.iter().filter_map(|p| self.pipeline_work(p)).collect();
         for t in self.catalog.tables() {
@@ -226,7 +250,8 @@ impl State {
     }
 
     /// The work of the generated column `column` of ASYNC, of generation
-    /// `g`, of `table`: its rows null whose columns it reads are not.
+    /// `g`, of `table`. Its rows wait while null and the columns it reads
+    /// are not.
     fn column_work(&self, table: &QualifiedName, (column, g): (&str, &Generation), desc: &crate::catalog::TableDesc) -> Work {
         let mut waiting = vec![format!("{} IS NULL", delimited(column))];
         let at = desc.columns.iter().position(|c| c.name == column).unwrap_or(0);
@@ -284,7 +309,7 @@ impl Session {
 
 impl Database {
     /// \[EXTENSION\] Runs a round of the queue of embeddings after commit
-    /// now (R12.6): each vector waiting given, so what is read after is
+    /// now (R12.6). Each vector waiting is given, so what is read after is
     /// fresh, as `/*+ VECTOR_WAIT_FRESH */` asks.
     ///
     /// # Errors
@@ -292,5 +317,33 @@ impl Database {
     /// SQLCODE -910 if the database is closed; the first column's error.
     pub fn wait_for_embeddings(&self) -> Result<()> {
         embedded(self).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::{Code, SqlError};
+
+    /// A round's work that fails after the mark is made. It notes in
+    /// `marked` whether the thread was marked while it ran.
+    fn failing_round(marked: &mut bool) -> Result<()> {
+        let _round = InRound::enter();
+        *marked = in_round();
+        let failed: Result<()> = Err(SqlError::new(Code::Api, "[DESIGN] the round failed"));
+        failed?;
+        Ok(())
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D103. A regression test. A round
+    /// that ends early by an error clears the thread's mark, so later
+    /// commits on the thread mark their tables for the next round. The
+    /// mark stayed set before the fix.
+    #[test]
+    fn a_round_ended_by_an_error_leaves_the_thread_unmarked() {
+        let mut marked = false;
+        assert!(failing_round(&mut marked).is_err());
+        assert!(marked);
+        assert!(!in_round());
     }
 }

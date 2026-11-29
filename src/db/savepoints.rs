@@ -10,10 +10,10 @@
 //! names only those of the level current as it runs. Destroying a level
 //! destroys its savepoints, what was changed since each staying.
 //!
-//! Each savepoint is one of the transaction's (`txn/savepoints.rs`),
-//! with what the session itself undoes going back to it: the changes of
-//! definitions staged after it (`db/ddl.rs`), and the locators given
-//! after it [§17.8 GR3f]. Every open cursor is closed as one is gone back
+//! Each savepoint is one of the transaction's (`txn/savepoints.rs`). Going
+//! back to it, the session itself undoes the changes of definitions staged
+//! after it (`db/ddl.rs`) and the locators given after it [§17.8 GR3f].
+//! Every open cursor is closed as one is gone back
 //! to [GR3g], those opened before it too (IA168), and no prepared
 //! statement is deallocated (IA167), nor are the diagnostics and
 //! descriptor areas changed but as the statement completes (IA211). As
@@ -21,7 +21,7 @@
 //!
 //! \[DESIGN\] Going back to a savepoint established before the statement
 //! running began, from a routine's body, cancels no change of definitions,
-//! as that statement runs on the definitions it began with: it is refused
+//! as that statement runs on the definitions it began with. It is refused
 //! if one was staged after the savepoint.
 
 use super::{Call, Completion, Session, StatementContext};
@@ -48,8 +48,8 @@ pub(in crate::db) enum Level {
 }
 
 impl Level {
-    /// Whether it runs in an atomic execution context [§4.41.5]: all but a
-    /// procedure, which a CALL, not atomic, invokes.
+    /// Whether it runs in an atomic execution context [§4.41.5]. All do but
+    /// a procedure, which a CALL, not atomic, invokes.
     fn atomic(self) -> bool {
         match self {
             Level::Atomic | Level::Function | Level::Trigger => true,
@@ -61,8 +61,8 @@ impl Level {
 /// A savepoint, by its name, at its level, with what is `T` of it.
 struct Entry<T> {
     name: String,
-    /// Its level: how many were established beyond the session's own when
-    /// it was.
+    /// Its level, which is how many were established beyond the session's
+    /// own when it was.
     level: usize,
     /// How many atomic execution contexts were active as it was
     /// established [§17.8 GR3c].
@@ -91,7 +91,7 @@ impl<T> Levels<T> {
     }
 
     /// The current savepoint level destroyed, with its savepoints [§9.18
-    /// GR15, §15.21 GR6j]: what is `T` of each, oldest first.
+    /// GR15, §15.21 GR6j]. It gives what is `T` of each, oldest first.
     pub(in crate::db) fn close(&mut self) -> Vec<T> {
         self.levels.pop();
         let depth = self.levels.len();
@@ -99,14 +99,14 @@ impl<T> Levels<T> {
         self.named.split_off(at).into_iter().map(|e| e.held).collect()
     }
 
-    /// Whether a triggered action is executing: a level of one is
+    /// Whether a triggered action is executing, so a level of one is
     /// established.
     pub(in crate::db) fn triggered(&self) -> bool {
         self.levels.contains(&Level::Trigger)
     }
 
     /// Whether a function or a triggered action is executing, within a
-    /// statement that is still running: a level of one is established.
+    /// statement that is still running, so a level of one is established.
     pub(in crate::db) fn in_statement(&self) -> bool {
         self.levels.iter().any(|l| matches!(l, Level::Function | Level::Trigger))
     }
@@ -116,8 +116,8 @@ impl<T> Levels<T> {
         self.levels.iter().filter(|l| l.atomic()).count()
     }
 
-    /// Only the savepoints of which `keep` holds kept: what is `T` of
-    /// those not.
+    /// Only the savepoints of which `keep` holds kept. It gives what is `T`
+    /// of those not.
     pub(in crate::db) fn retain(&mut self, keep: impl Fn(&T) -> bool) -> Vec<T> {
         let (kept, gone) = std::mem::take(&mut self.named).into_iter().partition(|e| keep(&e.held));
         self.named = kept;
@@ -126,7 +126,7 @@ impl<T> Levels<T> {
 
     /// [ISO/IEC 9075-2:2023 §17.5 GR2, GR3] The savepoint `name` of the
     /// current level destroyed, if there is one, and room left for one
-    /// more: what is `T` of the one destroyed.
+    /// more. It gives what is `T` of the one destroyed.
     ///
     /// # Errors
     ///
@@ -155,8 +155,8 @@ impl<T> Levels<T> {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.6 GR2, GR3] The savepoint `name` of the
-    /// current level destroyed, and every one established after it: what
-    /// is `T` of each, oldest first.
+    /// current level destroyed, and every one established after it. It
+    /// gives what is `T` of each, oldest first.
     ///
     /// # Errors
     ///
@@ -167,7 +167,7 @@ impl<T> Levels<T> {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3b, GR3c] The savepoint `name` a
-    /// ROLLBACK TO SAVEPOINT goes back to: what is `T` of it.
+    /// ROLLBACK TO SAVEPOINT goes back to. It gives what is `T` of it.
     ///
     /// # Errors
     ///
@@ -182,8 +182,8 @@ impl<T> Levels<T> {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3e] Every savepoint established after
-    /// the savepoint `name` of the current level destroyed: what is `T`
-    /// of each, oldest first.
+    /// the savepoint `name` of the current level destroyed. It gives what
+    /// is `T` of each, oldest first.
     pub(in crate::db) fn after(&mut self, name: &str) -> Vec<T> {
         let at = self.find(name).map_or(self.named.len(), |at| at.saturating_add(1));
         self.named.split_off(at).into_iter().map(|e| e.held).collect()
@@ -191,8 +191,8 @@ impl<T> Levels<T> {
 }
 
 /// [ISO/IEC 9075-2:2023 §17.6 GR2, §17.8 GR3b, GR3c] SQLSTATE 3B001,
-/// savepoint exception, invalid specification: `rule` finds no savepoint
-/// `name` to name.
+/// savepoint exception, invalid specification. It says `rule` finds no
+/// savepoint `name` to name.
 pub(in crate::db) fn invalid(rule: &str, name: &str) -> SqlError {
     let msg = format!("[ISO/IEC 9075-2:2023 {rule}] no savepoint {name} is established at the current savepoint level");
     SqlError::new(Code::TransactionState, msg).with_state(SqlState::SAVEPOINT_INVALID_SPECIFICATION)
@@ -205,9 +205,9 @@ pub(in crate::db) fn none_named(s: &SavepointStatement) -> SqlError {
     invalid(rule, s.name())
 }
 
-/// What a session's savepoint is, beside its name: its transaction, the
-/// transaction's savepoint, how many changes of definitions were staged,
-/// and how many locators given, when it was established.
+/// What a session's savepoint holds beside its name. That is its
+/// transaction, the transaction's savepoint, and how many changes of
+/// definitions were staged and locators given when it was established.
 pub(in crate::db) struct Held {
     tx: TxId,
     id: u64,
@@ -216,9 +216,9 @@ pub(in crate::db) struct Held {
 }
 
 impl Session {
-    /// [ISO/IEC 9075-2:2023 §17.5, §17.6, §17.8] The savepoint's statement
-    /// `s`, run directly in `call`: SAVEPOINT initiates a transaction if
-    /// none is active [§4.41.2.4]; with none, no savepoint exists to name.
+    /// [ISO/IEC 9075-2:2023 §17.5, §17.6, §17.8] The savepoint statement
+    /// `s`, run directly in `call`. SAVEPOINT initiates a transaction if
+    /// none is active [§4.41.2.4]. With none, no savepoint exists to name.
     ///
     /// # Errors
     ///
@@ -236,7 +236,7 @@ impl Session {
         self.savepoint_statement(StatementContext { st, tx: &tx }, s, false)
     }
 
-    /// The savepoint's statement `s` in `cx`, `within` the statement
+    /// The savepoint statement `s` in `cx`, `within` the statement
     /// running if it is in a routine's body.
     ///
     /// # Errors
@@ -313,9 +313,9 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] The changes of definitions of
-    /// `tx` from the `kept`th on cancelled: the definitions it sees made
-    /// again with those before, and what the cancelled ones made, which no
-    /// other transaction ever saw, discarded.
+    /// `tx` from the `kept`th on cancelled. The definitions it sees are
+    /// made again with those before. What the cancelled ones made, which no
+    /// other transaction ever saw, is discarded.
     pub(super) fn cancel_definitions(&self, tx: &Txn, kept: usize) -> Result<()> {
         let published = self.db.snapshot()?;
         let made = {
@@ -354,7 +354,7 @@ impl Session {
 
     /// [ISO/IEC 9075-2:2023 §9.18 GR15, §15.21 GR6j; ISO/IEC 9075-4:2006
     /// draft §14.1 GR6] The current savepoint level destroyed, with its
-    /// savepoints: what was changed since each stays.
+    /// savepoints. What was changed since each stays.
     pub(in crate::db) fn close_level(&self) {
         let gone = self.nesting.savepoints.borrow_mut().close();
         let Some(tx) = self.current_transaction() else { return };
@@ -364,7 +364,7 @@ impl Session {
     }
 }
 
-// Unit tests: names at levels, replaced, released and gone back to, the
-// limit, atomic contexts (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of names at levels, replaced, released and gone back to, of
+// the limit, and of atomic contexts (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

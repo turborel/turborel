@@ -57,8 +57,8 @@ pub(in crate::db::dynamic) const DISTINCT: i64 = 1;
 /// [ISO/IEC 9075-2:2023 §20.1, Table 34] STRUCTURED, the category of a
 /// structured type.
 pub(in crate::db::dynamic) const STRUCTURED: i64 = 2;
-/// \[DESIGN\] An implementation-defined data type, of a code less than 0:
-/// a plug-in's (RULES.md D53), each described by this one code.
+/// \[DESIGN\] An implementation-defined data type, of a code less than 0.
+/// Each plug-in's type is described by this one code (RULES.md D53).
 pub(in crate::db::dynamic) const EXTENSION: i64 = -1;
 /// [ISO/IEC 9075-14:2006 draft §17.1 GR1, Table 12] XML.
 pub(in crate::db::dynamic) const XML: i64 = 137;

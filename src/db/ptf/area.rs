@@ -1,13 +1,14 @@
-//! [ISO/IEC 9075-2:2023 §9.24 GR2] A PTF data area: its private
-//! variables, its PTF descriptor areas and PTF cursors, each by its PTF
-//! extended name, and its status variable; and the arguments an
-//! invocation of a component procedure passes of it [§9.27 GR3a].
+//! [ISO/IEC 9075-2:2023 §9.24 GR2] A PTF data area. It holds private
+//! variables, PTF descriptor areas and PTF cursors, each by its PTF
+//! extended name, and a status variable. This file also gives the
+//! arguments an invocation of a component procedure passes of it [§9.27
+//! GR3a].
 //!
-//! \[DESIGN\] The PTF extended names are implementation-dependent (UV131):
-//! `PTF_` and what each is, then the ordinal of its generic table
-//! parameter among them, or of its descriptor parameter among the
-//! function's parameters; each an `<identifier>`, as an extended name's
-//! value is [§5.4].
+//! \[DESIGN\] The PTF extended names are implementation-dependent (UV131).
+//! Each is `PTF_` and what it is, then an ordinal. That is the ordinal of
+//! its generic table parameter among those, or of its descriptor parameter
+//! among the function's parameters. Each is an `<identifier>`, as an
+//! extended name's value is [§5.4].
 
 use std::collections::HashMap;
 
@@ -38,11 +39,11 @@ pub(crate) enum Component {
     Finish,
 }
 
-/// [ISO/IEC 9075-2:2023 §9.24 GR2b vi, §9.25 GR20c i] A PTF cursor: the
-/// rows of its cursor specification, each of the requested columns and,
-/// of a table argument of PASS THROUGH, its pass-through input surrogate
-/// column; of the types `types`; and where FETCH is among them, if it is
-/// open.
+/// [ISO/IEC 9075-2:2023 §9.24 GR2b vi, §9.25 GR20c i] A PTF cursor. It
+/// holds the rows of its cursor specification, of the types `types`. Each
+/// row has the requested columns and, of a table argument of PASS THROUGH,
+/// its pass-through input surrogate column. It also holds where FETCH is
+/// among them, if it is open.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cursor {
     /// Its rows.
@@ -90,7 +91,8 @@ impl DataArea {
         }
     }
 
-    /// Whether its status variable is other than successful completion.
+    /// Its status variable's value, if other than successful completion. A
+    /// null status is given as five spaces.
     pub(crate) fn failed(&self) -> Option<String> {
         if let Value::Char(s) = &self.status {
             return (s != SUCCESSFUL).then(|| s.to_string());
@@ -103,8 +105,8 @@ impl DataArea {
 }
 
 /// The PTF extended names of a PTF data area, and what an invocation of a
-/// component procedure passes of it: the function's parameters, of each
-/// generic table parameter its semantics, in order.
+/// component procedure passes of it. It holds the function's parameters in
+/// order, with each generic table parameter's semantics.
 #[derive(Debug, Clone)]
 pub(crate) struct Layout {
     /// Of each parameter, its generic table parameter's ordinal among
@@ -130,11 +132,11 @@ impl Layout {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.27 GR3a] The arguments an invocation of
-    /// `component` passes, of an area of private variables `private` and
-    /// of the function's arguments `arguments`, a descriptor argument's
-    /// whether it is null: the private variables, then of each parameter
-    /// what it passes, then the name of the result row type descriptor area
-    /// it passes, then its status variable.
+    /// `component` passes, of the area `area` and the function's arguments
+    /// `arguments`. Of a descriptor argument only whether it is null counts.
+    /// The private variables come first, then what each parameter passes,
+    /// then the name of the result row type descriptor area, if one is
+    /// passed, then the status variable.
     pub(crate) fn arguments(&self, component: Component, area: &DataArea, arguments: &[Value]) -> Vec<Value> {
         let mut out = area.private.clone();
         let mut t = 0_usize;
@@ -164,8 +166,11 @@ impl Layout {
             }
         }
         match component {
-            Component::Describe if self.describes_result => out.push(name(INITIAL_RESULT)),
-            Component::Describe => {}
+            Component::Describe => {
+                if self.describes_result {
+                    out.push(name(INITIAL_RESULT));
+                }
+            }
             Component::Start | Component::Fulfill | Component::Finish => out.push(name(INTERMEDIATE_RESULT)),
         }
         out.push(area.status.clone());

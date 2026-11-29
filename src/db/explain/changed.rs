@@ -2,12 +2,12 @@
 //! UPDATE, DELETE or MERGE (RULES.md D622). The statement runs for real,
 //! as `Session::execute` runs it, in the session's transaction, so the
 //! caller may roll it back. The first plan it makes of the rows it reads
-//! is counted as a query's is (`analyzing`): an INSERT's query, the object
-//! rows of an UPDATE or DELETE, MERGE's joined rows. Its text is a line
-//! naming the statement and its table with the rows it changed, that plan
-//! below it, and a last line of those rows. A statement that raises makes
-//! EXPLAIN ANALYZE raise the same, its changes undone as any failed
-//! statement's are.
+//! is counted as a query's is (`analyzing`). That plan is an INSERT's
+//! query, the object rows of an UPDATE or DELETE, or MERGE's joined rows.
+//! Its text is a line naming the statement and its table with the rows it
+//! changed, that plan below it, and a last line of those rows. A statement
+//! that raises makes EXPLAIN ANALYZE raise the same, its changes undone as
+//! any failed statement's are.
 
 use std::fmt::Write;
 
@@ -40,8 +40,8 @@ pub(in crate::db) fn analyzing(tx: &Txn, st: &State, (plan, optimized): (Plan, O
 
 impl Session {
     /// \[EXTENSION\] EXPLAIN ANALYZE of `sql`, a data change statement,
-    /// its parameters `params`: the statement run in the session's
-    /// transaction, and what it and its plan did.
+    /// its parameters `params`. The statement runs in the session's
+    /// transaction, and this gives what it and its plan did.
     ///
     /// # Errors
     ///

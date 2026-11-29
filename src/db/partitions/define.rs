@@ -1,7 +1,7 @@
 //! \[EXTENSION\] CREATE TABLE ... PARTITION BY and CREATE TABLE ...
-//! PARTITION OF (RULES.md D153): a partitioned table's key recorded, and
-//! a partition described from its parent, its bound checked against its
-//! siblings', and given an id.
+//! PARTITION OF (RULES.md D153). A partitioned table's key is recorded
+//! here. A partition is described from its parent, its bound is checked
+//! against its siblings', and it is given an id.
 
 use super::super::State;
 use crate::ast::{BoundDatum, BoundSpec, Literal, PartitionBy, PartitionKeyPart, PartitionOfClause, TableDefinition};
@@ -18,13 +18,14 @@ use crate::value::Value;
 
 impl State {
     /// [EXTENSION] The descriptor of the partition `t` defines in schema
-    /// `schema`, of `of`'s parent: the parent's columns, its own engine
-    /// and options, a generation after `placed`'s or the last of its name.
+    /// `schema`, of `of`'s parent. It has the parent's columns, its own
+    /// engine and options, and a generation after `placed`'s or the last of
+    /// its name.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the parent is no partitioned base table of the
-    /// schema, or the two differ in being temporary.
+    /// schema, or if the two differ in being temporary.
     pub(in crate::db) fn partition_described(
         &self,
         schema: &str,
@@ -60,8 +61,8 @@ impl State {
         Ok(desc)
     }
 
-    /// The parent `of` names, of the partition `qn`: a partitioned base
-    /// table of its schema.
+    /// The parent `of` names, of the partition `qn`. It must be a
+    /// partitioned base table of its schema.
     fn partition_parent(&self, qn: &QualifiedName, of: &PartitionOfClause) -> Result<TableDesc> {
         let parent = qualify(&of.parent, &qn.auth);
         let desc = self.catalog.table(&parent).cloned();
@@ -76,8 +77,8 @@ impl State {
 
     /// Records in `catalog` how the table `desc`, defined by `t` in schema
     /// `schema`, takes part in partitioning, its datetimes of displacement
-    /// `zone`: its key, and of a partition its place. The locks it needs
-    /// beside its own.
+    /// `zone`. That is its key, and of a partition its place. It gives the
+    /// locks it needs beside its own.
     ///
     /// # Errors
     ///
@@ -91,7 +92,12 @@ impl State {
     ) -> Result<Vec<(QualifiedName, LockMode)>> {
         let Some(p) = t.partitioning.as_deref() else { return Ok(Vec::new()) };
         if t.typed.is_some() || t.graph.is_some() {
-            return refused(format!("[EXTENSION] {} is a typed table or a node or edge table, whose rows have identities of their own, so it is neither partitioned nor a partition (RULES.md D153)", desc.name)).or_at(t.name.at);
+            let msg = format!(
+                "[EXTENSION] {} is a typed table or a node or edge table, whose rows have identities of their own, \
+                 so it is neither partitioned nor a partition (RULES.md D153)",
+                desc.name
+            );
+            return refused(msg).or_at(t.name.at);
         }
         let key = p.by.as_ref().map(|by| self.key_of(desc, by)).transpose()?;
         let (of, locks) = match &p.of {
@@ -106,9 +112,9 @@ impl State {
         Ok(locks)
     }
 
-    /// The key `by` gives the table `desc`, checked: each part a column of
-    /// it or an expression an index's key could be, of types its strategy
-    /// divides by, none of a collation not the default.
+    /// The key `by` gives the table `desc`, checked. Each part is a column
+    /// of it or an expression an index's key could be, of types its
+    /// strategy divides by. None is of a collation not the default.
     fn key_of(&self, desc: &TableDesc, by: &PartitionBy) -> Result<PartitionKey> {
         let (mut columns, mut expressions) = (Vec::new(), Vec::new());
         for (place, part) in by.parts.iter().enumerate() {
@@ -137,13 +143,13 @@ impl State {
     }
 
     /// The place in `catalog` of the partition `table` of `parent`, of the
-    /// bound `spec`, its literals' datetimes of displacement `zone`: its
-    /// bound checked against its siblings', given an id.
+    /// bound `spec`, its literals' datetimes of displacement `zone`. Its
+    /// bound is checked against its siblings', and it is given an id.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if the parent is too deep, the bound is not its
-    /// strategy's or overlaps a sibling's, or a second DEFAULT.
+    /// SQLCODE -103 if the parent is too deep, if the bound is not its
+    /// strategy's or overlaps a sibling's, or if it is a second DEFAULT.
     pub(in crate::db) fn place_partition(
         &self,
         catalog: &mut dyn Catalog,
@@ -196,7 +202,7 @@ impl State {
 }
 
 /// The bound `spec` writes, its literals made values, of displacement
-/// `zone` where a datetime writes none; not yet of the key's types.
+/// `zone` where a datetime writes none. It is not yet of the key's types.
 pub(in crate::db) fn bound_value(spec: &BoundSpec, zone: i16) -> PartitionBound {
     let value = |d: &BoundDatum| match d {
         BoundDatum::Literal(l) => literal(l, zone),

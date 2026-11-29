@@ -1,15 +1,18 @@
-//! \[DESIGN\] An image of a database as of a checkpoint (RULES.md D25):
-//! what its catalog store records (`db/stores.rs`). Its definitions
-//! as they are, not every one made (`db/snapshot.rs`), so it is as large as
-//! they are, whatever made them; each table's and index's locator; the log
-//! position the checkpoint holds every change before (`through`); the
+//! \[DESIGN\] An image of a database as of a checkpoint (RULES.md D25),
+//! which its catalog store records (`db/stores.rs`).
+//!
+//! It holds its definitions as they are, not every one made
+//! (`db/snapshot.rs`), so it is as large as they are, whatever made them.
+//! It holds each table's and index's locator, and the log position the
+//! checkpoint holds every change before (`through`). It holds the
 //! position of the first record of the oldest transaction open then
-//! (`start`), from which recovery reads the log; and the highest
-//! transaction id or timestamp given. `clean` says the database was closed
-//! there: nothing has changed since, so, the log ending there, it is
-//! reopened with nothing replayed (`db/files.rs`). A
-//! database opened records its image again, not clean, before anything
-//! else runs.
+//! (`start`), from which recovery reads the log. And it holds the highest
+//! transaction id or timestamp given.
+//!
+//! `clean` says the database was closed there, so nothing has changed
+//! since. If the log ends there, it is reopened with nothing replayed
+//! (`db/files.rs`). A database opened records its image again, not clean,
+//! before anything else runs.
 //!
 //! ```text
 //! image:  format u8 (IMAGE_FORMAT), clean u8 (0 or 1), through u64,
@@ -26,9 +29,19 @@
 use super::snapshot::Snapshot;
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::log::Lsn;
 use crate::value::types::TypeRegistry;
+
+/// The count `n` of the list `what`, as a count is written, in 32 bits.
+///
+/// # Errors
+///
+/// SQLCODE -910 past `u32::MAX`, which a count cannot hold, so no list is
+/// written with a count short of its entries.
+pub(super) fn written_count(n: usize, what: &str) -> Result<u32> {
+    u32::try_from(n).map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] {what} has {n} entries, more than a count holds")))
+}
 
 /// The format of an image.
 pub const IMAGE_FORMAT: u8 = 1;
@@ -45,8 +58,8 @@ pub(super) struct Image {
     pub(super) clean: bool,
     /// The log position the checkpoint holds every change before.
     pub(super) through: Lsn,
-    /// Where recovery reads the log from: the first record of the oldest
-    /// transaction open at the checkpoint, or `through`.
+    /// Where recovery reads the log from. It is the first record of the
+    /// oldest transaction open at the checkpoint, or `through`.
     pub(super) start: Lsn,
     /// The highest transaction id or timestamp it had given.
     pub(super) highest: u64,
@@ -59,17 +72,20 @@ pub(super) struct Image {
 }
 
 impl Image {
-    /// It in bytes: its tables and indexes by name, so an image of the
-    /// same database is the same bytes (RULES.md D1164).
-    pub(super) fn encode(&self) -> Vec<u8> {
+    /// It in bytes, its tables and indexes in order of name, so an image of
+    /// the same database is the same bytes (RULES.md D1164).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it lists more tables or indexes than a count holds.
+    pub(super) fn encode(&self) -> Result<Vec<u8>> {
         let mut out = vec![IMAGE_FORMAT];
         out.put_u8(u8::from(self.clean));
         out.put_u64(self.through.0);
         out.put_u64(self.start.0);
         out.put_u64(self.highest);
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        self.snapshot.put(&mut out);
-        out.put_u32(count(self.tables.len()));
+        self.snapshot.put(&mut out)?;
+        out.put_u32(written_count(self.tables.len(), "an image's list of tables")?);
         let mut tables: Vec<_> = self.tables.iter().collect();
         tables.sort_by(|a, b| (&a.0.auth, &a.0.ident).cmp(&(&b.0.auth, &b.0.ident)));
         for (name, generation, locator) in tables {
@@ -78,7 +94,7 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
-        out.put_u32(count(self.indexes.len()));
+        out.put_u32(written_count(self.indexes.len(), "an image's list of indexes")?);
         let mut indexes: Vec<_> = self.indexes.iter().collect();
         indexes.sort_by(|a, b| a.0.cmp(&b.0));
         for (name, generation, locator) in indexes {
@@ -86,16 +102,16 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
-        out
+        Ok(out)
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
-    /// highest id given, no higher than its own (RULES.md D1164): recording
-    /// it again would change nothing, as an image of the same log position
+    /// highest id given, no higher than its own (RULES.md D1164). Recording
+    /// it again would change nothing. An image of the same log position
     /// follows no record logged, so nothing kept holds an id given since.
     pub(super) fn recorded_in(&self, last: &[u8]) -> bool {
         let Some(highest) = last.get(HIGHEST).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes) else { return false };
-        let mut mine = self.encode();
+        let Ok(mut mine) = self.encode() else { return false };
         let Some(at) = mine.get_mut(HIGHEST) else { return false };
         at.copy_from_slice(&highest.to_le_bytes());
         highest <= self.highest && mine == last
@@ -134,12 +150,11 @@ impl Image {
     }
 }
 
-// Unit tests: an image reads back as written, and malformed ones are
+// Unit tests. An image reads back as written, and malformed ones are
 // refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::Code;
 
     fn image(clean: bool) -> Image {
         Image {
@@ -153,22 +168,33 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D25, an image: its flag, positions,
+    /// Verifies: [DESIGN] RULES.md D25, an image. Its flag, positions,
     /// highest id, definitions and locators read back as written.
     #[test]
     fn an_image_reads_back_as_written() {
-        let read = Image::decode(&image(true).encode(), &TypeRegistry::default()).unwrap();
+        let read = Image::decode(&image(true).encode().unwrap(), &TypeRegistry::default()).unwrap();
         assert_eq!((read.clean, read.through, read.start, read.highest), (true, Lsn(77), Lsn(40), 9));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
     }
 
-    /// Verifies: [DESIGN] RULES.md D25: an image of an unknown format, a
+    /// Verifies: [DESIGN] RULES.md D25. A regression test. A count past
+    /// `u32::MAX` is refused with SQLCODE -910. It was cut to `u32::MAX`
+    /// before, so an image or an export could be written with a count short
+    /// of its entries.
+    #[test]
+    fn a_count_past_32_bits_is_refused() {
+        let past = usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap();
+        assert_eq!(written_count(past, "a list").err().map(|e| e.code), Some(Code::Api));
+        assert_eq!(written_count(3, "a list").unwrap(), 3);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D25. An image of an unknown format, a
     /// clean flag neither 0 nor 1, bytes past its end, or cut short, is
     /// refused with SQLCODE -916.
     #[test]
     fn malformed_images_are_refused() {
-        let whole = image(false).encode();
+        let whole = image(false).encode().unwrap();
         let mut flag = whole.clone();
         flag[1] = 2;
         let mut format = whole.clone();

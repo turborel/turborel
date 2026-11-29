@@ -1,11 +1,11 @@
-//! \[DESIGN\] Checkpoints overdue (RULES.md D25, D40): while none is taken,
+//! \[DESIGN\] Checkpoints overdue (RULES.md D25, D40). While none is taken,
 //! or one is but an open transaction keeps the log from its first record,
-//! the log, and the tables file's side file, only grow. As a transaction
+//! the log and the tables file's side file only grow. As a transaction
 //! ends, once either has grown past CHECKPOINT.OVERDUE_FACTOR times what
-//! makes a checkpoint due, it is told, at most once a minute, with why: each
-//! checkpoint refused (a damaged table, a failed sync of the log, a failure
-//! of its own), the oldest open transaction and how long ago it began
-//! logging, or none taken as JOBS.POLICY stands.
+//! makes a checkpoint due, it is told at most once a minute, with why. The
+//! cause is each checkpoint refused (a damaged table, a failed sync of the
+//! log, a failure of its own), or the oldest open transaction and how long
+//! ago it began logging, or none taken as JOBS.POLICY stands.
 
 use std::time::{Duration, Instant};
 
@@ -14,17 +14,17 @@ use crate::diagnostics::{Event, Overdue};
 use crate::settings::{CHECKPOINT_AFTER_BYTES, CHECKPOINT_AFTER_CHANGES, CHECKPOINT_OVERDUE_FACTOR};
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The default of CHECKPOINT.OVERDUE_FACTOR: how many times
-/// what makes a checkpoint due (CHECKPOINT.AFTER_CHANGES,
+/// \[DESIGN\] The default of CHECKPOINT.OVERDUE_FACTOR. It is how many
+/// times what makes a checkpoint due (CHECKPOINT.AFTER_CHANGES,
 /// CHECKPOINT.AFTER_BYTES) the log, or the side file, grows to with none
-/// letting it be given up before it is told: four, so a checkpoint merely
-/// slow, or taken a little late, is not.
+/// letting it be given up before it is told. It is four, so a checkpoint
+/// merely slow, or taken a little late, is not told.
 pub const OVERDUE: u64 = 4;
 
-/// \[DESIGN\] How seldom it is told: once a minute at most, as files
-/// opened again too often are (`Event::FilesReopened`). Fixed, not a
-/// setting (RULES.md D36): how often the diagnostics hear of one trouble,
-/// not a pace of work, the same minute for every such warning.
+/// \[DESIGN\] How seldom it is told, once a minute at most, as files opened
+/// again too often are (`Event::FilesReopened`). It is fixed, not a setting
+/// (RULES.md D36). It is how often the diagnostics hear of one trouble, not
+/// a pace of work, and the same minute serves every such warning.
 const TOLD_EVERY: Duration = Duration::from_secs(60);
 
 impl Database {
@@ -41,7 +41,7 @@ impl Database {
             }
             *told = Some(now);
         }
-        // Told with no lock held: the sink is a plug-in (RULES.md R-ERR-4).
+        // Told with no lock held, as the sink is a plug-in (RULES.md R-ERR-4).
         self.emit(&event);
     }
 

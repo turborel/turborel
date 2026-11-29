@@ -1,16 +1,17 @@
-//! [ISO/IEC 9075-2:2023 §4.46.2] The state changes of a statement: for
-//! each subject table and trigger event, the transitions the statement
-//! made, each with the columns its update operation updated (OC), held as
-//! lists that spill past MEMORY.WORK_BYTES (RULES.md D38).
+//! [ISO/IEC 9075-2:2023 §4.46.2] The state changes of a statement. For
+//! each subject table and trigger event they hold the transitions the
+//! statement made, each with the columns its update operation updated
+//! (OC). They are held as lists that spill past MEMORY.WORK_BYTES (RULES.md
+//! D38).
 //!
 //! A state change is identified by its subject table, its trigger event
-//! and a column list: of an UPDATE, the empty list and every set of the
-//! table's columns that meets OC. A trigger of a trigger column list L is
-//! activated by the state change whose column list is L, so the
-//! transitions it sees are those whose OC meets L, or every one of its
-//! event if L is empty. A state change arises as its statement decides
-//! its rows, of no rows too, so a statement-level trigger is executed
-//! for a statement that changes none.
+//! and a column list. An UPDATE has one for the empty list and one for
+//! every set of the table's columns that meets OC. A trigger of a trigger
+//! column list L is activated by the state change whose column list is L.
+//! So the transitions it sees are those whose OC meets L, or every one of
+//! its event if L is empty. A state change arises as its statement decides
+//! its rows, even of no rows, so a statement-level trigger is executed for
+//! a statement that changes none.
 
 use crate::catalog::{QualifiedName, TriggerDesc, TriggerEvent};
 use crate::error::Result;
@@ -30,8 +31,8 @@ pub(in crate::db) enum Event {
 }
 
 /// The transitions of one subject table and trigger event that one update
-/// operation made, of one OC: each its row's id, its old row and its new
-/// row, an empty row for one it has not.
+/// operation made, of one OC. Each is its row's id, its old row and its new
+/// row, with an empty row for one it has not.
 struct Segment {
     table: QualifiedName,
     event: Event,
@@ -49,16 +50,22 @@ pub(in crate::db) struct StateChanges {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.46.2] Whether trigger `t` is activated by the
-/// state change of table `table`, event `event` and OC `columns`: its
+/// state change of table `table`, event `event` and OC `columns`. Its
 /// subject table and event are theirs, and its trigger column list is
 /// empty or meets `columns`.
 pub(in crate::db) fn activates(t: &TriggerDesc, (table, event, columns): (&QualifiedName, Event, &[String])) -> bool {
-    if t.table != *table {
-        return false;
-    }
-    match (&t.event, event) {
-        (TriggerEvent::Insert, Event::Insert) | (TriggerEvent::Delete, Event::Delete) => true,
-        (TriggerEvent::Update(list), Event::Update) => list.is_empty() || list.iter().any(|c| columns.contains(c)),
+    let listed = match &t.event {
+        TriggerEvent::Update(list) => list.is_empty() || list.iter().any(|c| columns.contains(c)),
+        TriggerEvent::Insert | TriggerEvent::Delete => true,
+    };
+    t.table == *table && of_event(&t.event, event) && listed
+}
+
+/// Whether a trigger of the event `of` is one of `event`, its trigger
+/// column list aside.
+pub(in crate::db) fn of_event(of: &TriggerEvent, event: Event) -> bool {
+    match (of, event) {
+        (TriggerEvent::Insert, Event::Insert) | (TriggerEvent::Delete, Event::Delete) | (TriggerEvent::Update(_), Event::Update) => true,
         (TriggerEvent::Insert, Event::Delete | Event::Update)
         | (TriggerEvent::Delete, Event::Insert | Event::Update)
         | (TriggerEvent::Update(_), Event::Insert | Event::Delete) => false,
@@ -86,7 +93,7 @@ impl StateChanges {
     ///
     /// # Errors
     ///
-    /// Its list's, spilled.
+    /// Any error of its list as it spills.
     pub(in crate::db) fn add(&mut self, of: (&QualifiedName, Event, &[String]), change: (RowId, Row, Row)) -> Result<()> {
         let (table, event, columns) = of;
         let last = self.segments.iter().rposition(|s| s.table == *table && s.event == event && s.columns == columns);
@@ -122,7 +129,7 @@ impl StateChanges {
     ///
     /// # Errors
     ///
-    /// Their lists'.
+    /// Any error of their lists.
     pub(in crate::db) fn transitions(&mut self, t: &TriggerDesc) -> Result<HeldRows<(RowId, Row, Row)>> {
         let mut all = HeldRows::new(self.space.clone());
         for s in &mut self.segments {

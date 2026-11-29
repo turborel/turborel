@@ -1,22 +1,21 @@
-//! A read-only cursor's rows: read from its plan as the cursor is fetched
-//! from, rather than all at OPEN, with bounded lookahead for eligible
-//! spatial output instead of retaining the complete result.
+//! A read-only cursor's rows. They are read from its plan as the cursor is
+//! fetched from, rather than all at OPEN, with bounded lookahead for
+//! eligible spatial output instead of retaining the complete result.
 //!
-//! OPEN creates the cursor's table [X3.135-1986 §8.8 GR3b]; reading it
-//! later must give the same rows, and fail as OPEN would have. So:
+//! OPEN creates the cursor's table [X3.135-1986 §8.8 GR3b]. Reading it
+//! later must give the same rows, and fail as OPEN would have. So a plan
+//! that can raise an error of a General Rule, such as an overflow or a
+//! division by zero, is read in full at OPEN, which raises it. Whether it
+//! is raised cannot depend on how far the cursor is fetched (RULES.md D15).
+//! And before the transaction changes a table the cursor reads, the cursor
+//! reads the rest of its rows (`settle`), so it never sees the change.
+//! Other transactions' changes it cannot see, as they wait for its locks,
+//! or its engine reads as of its snapshot (RULES.md D29).
 //!
-//! * a plan that can raise an error of a General Rule (an overflow, a
-//!   division by zero) is read in full at OPEN, which raises it: whether it
-//!   is raised cannot depend on how far the cursor is fetched (RULES.md
-//!   D15);
-//! * before the transaction changes a table the cursor reads, the cursor
-//!   reads the rest of its rows (`settle`), so it never sees the change.
-//!   Other transactions' changes it cannot see: they wait for its locks, or
-//!   its engine reads as of its snapshot (RULES.md D29).
-//!
-//! Rows read ahead of their fetch so are held up to `settings::held_bytes`, the rest
-//! spilled (`exec/held.rs`, RULES.md D38). Reading ahead stops at the first
-//! error, which is fetched after the rows read before it, and ends them.
+//! Rows read ahead of their fetch so are held up to `settings::held_bytes`,
+//! and the rest spilled (`exec/held.rs`, RULES.md D38). Reading ahead stops
+//! at the first error, which is fetched after the rows read before it, and
+//! ends them.
 
 use std::sync::{Arc, Mutex};
 
@@ -51,7 +50,7 @@ pub(super) struct Stream {
     /// The base tables the plan reads, its subqueries' too; shared with a
     /// prepared statement's kept plan (`db/prepared/plans.rs`).
     reads: Arc<[QualifiedName]>,
-    /// Where rows read ahead are held: its statement's work area.
+    /// Where rows read ahead are held, its statement's work area.
     space: ListSpace,
 }
 
@@ -65,8 +64,8 @@ impl Stream {
     /// A lock is not granted; as `open`.
     pub(super) fn planned(st: &Arc<State>, tx: &Txn, logical: LogicalPlan) -> Result<Stream> {
         let (optimized, _, physical) = super::plan_heard(st, logical, Some(tx.stop.warnings()));
-        // [DESIGN] RULES.md D452: of the columns it reads, its increments
-        // reserved applied first, others left reserved.
+        // [DESIGN] Of the columns it reads, its increments reserved are
+        // applied first, and others left reserved (RULES.md D452).
         for (table, needed) in optimized.columns_read() {
             st.read_lock_of(tx, (&table, needed))?;
         }
@@ -75,9 +74,10 @@ impl Stream {
 
     /// The rows of `run`, a prepared query's plan kept, which reads
     /// `reads`, run with the values `slots` for transaction `tx` after
-    /// taking shared locks on them: its point read's row, read now and
-    /// fetched, or its error, as the plan's would be (RULES.md D752); or
-    /// its plan's.
+    /// taking shared locks on them. Of a point read, its row is read now
+    /// and fetched, or its error, as the plan's would be (RULES.md D752).
+    /// Of a direct range read, its rows are read as `ranged` reads them.
+    /// Else they are its plan's.
     ///
     /// # Errors
     ///
@@ -125,8 +125,9 @@ impl Stream {
         Stream::open(physical, reads, st, tx.id)
     }
 
-    /// The rows of `physical`, which reads `reads`, for transaction `tx`:
-    /// read now if the plan can raise an error, else as they are fetched.
+    /// The rows of `physical`, which reads `reads`, for transaction `tx`.
+    /// They are read now if the plan can raise an error, else as they are
+    /// fetched.
     ///
     /// # Errors
     ///
@@ -147,7 +148,7 @@ impl Stream {
         Ok(stream)
     }
 
-    /// \[DESIGN\] The rows `rows`, already made, which read no table: of
+    /// \[DESIGN\] The rows `rows`, already made, which read no table, as of
     /// EXPLAIN (`db/explain.rs`).
     ///
     /// # Errors
@@ -233,8 +234,8 @@ impl Stream {
     }
 }
 
-/// \[EXTENSION\] What a `<direct SQL statement>` gives (`Session::direct`):
-/// the rows of a `<direct select statement: multiple rows>`, or the
+/// \[EXTENSION\] What a `<direct SQL statement>` gives (`Session::direct`).
+/// That is the rows of a `<direct select statement: multiple rows>`, or the
 /// completion of any other [ISO/IEC 9075:1992 §20.1, §20.2].
 pub enum Direct {
     /// Its rows, as a cursor reads them.
@@ -244,11 +245,12 @@ pub enum Direct {
 }
 
 /// \[DESIGN\] The rows of an unnamed cursor opened with `Session::open_cursor`.
-/// `fetch` returns `Ok(None)` after the last row: SQLCODE 100 [X3.135-1986 §8.6 GR2].
+/// `fetch` returns `Ok(None)` after the last row, as of SQLCODE 100
+/// [X3.135-1986 §8.6 GR2].
 ///
-/// Its rows are read in its session's transaction as it is fetched from
-/// (`db/stream.rs`); the session's statements and the cursor's fetches may
-/// run on different threads.
+/// Its rows are read in its session's transaction as it is fetched from.
+/// The session's statements and the cursor's fetches may run on different
+/// threads.
 pub struct Cursor {
     /// The columns of the rows, with their names and types.
     pub columns: Vec<OutColumn>,
@@ -304,7 +306,7 @@ impl Cursor {
     }
 }
 
-// Unit tests: which cursors read their rows as they are fetched from
+// Unit tests of which cursors read their rows as they are fetched from
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {

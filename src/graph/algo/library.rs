@@ -112,7 +112,8 @@ const fn p(name: &'static str, kind: Kind) -> Parameter {
 const EDGES: Parameter = p("EDGES", Kind::Edges);
 const VERTICES: Parameter = p("VERTICES", Kind::Vertices);
 const START: Parameter = p("START", Kind::Start);
-const COST: Parameter = p("COST", Kind::Cost);
+/// The cost column of a weighted algorithm, which a PTF names by its value.
+pub(crate) const COST: Parameter = p("COST", Kind::Cost);
 const SEED: Parameter = p("SEED", Kind::Count);
 const ITERATIONS: Parameter = p("ITERATIONS", Kind::Count);
 const TOLERANCE: Parameter = p("TOLERANCE", Kind::Number);

@@ -2,30 +2,29 @@
 //! (RULES.md D27).
 //!
 //! An index holds an entry for every run of versions of a row that has its
-//! key, which garbage collection takes back when it removes the run's last
-//! (`Index`, RULES.md D443). The build counts each version it finds, and
-//! notes so (`TableLock::filled`). Building one while transactions write
-//! the table, without
-//! stopping them:
+//! key. Garbage collection takes the entry back when it removes the run's
+//! last version (`Index`, RULES.md D443). The build counts each version it
+//! finds, and notes so (`TableLock::filled`). An index is built while
+//! transactions write the table, without stopping them, in three steps.
 //!
-//! 1. **Published** with the gate shut, so no write or commit is half done:
-//!    in the catalog, being built. Every write from then on keeps it up to
-//!    date, under its transaction's undo, but no query reads it. Its table's
-//!    definitions are marked changed: a transaction that wrote the table
-//!    before can then neither commit nor go on, and is refused with SQLCODE
-//!    -911, to run again (`Txn::check_definitions`). The build takes its
-//!    snapshot at that moment.
-//! 2. **Filled** with an entry for every version committed by that snapshot
-//!    that a reader may read or garbage collection will report
-//!    (`TableStorage::versions`); later versions are their writers'. The
-//!    table's garbage is not collected meanwhile, and no checkpoint is
+//! 1. It is published with the gate shut, so no write or commit is half
+//!    done. It is then in the catalog, being built. Every write from then
+//!    on keeps it up to date under its transaction's undo, but no query
+//!    reads it. Its table's definitions are marked changed. A transaction
+//!    that wrote the table before can then neither commit nor go on, and is
+//!    refused with SQLCODE -911, to run again (`Txn::check_definitions`).
+//!    The build takes its snapshot at that moment.
+//! 2. It is filled with an entry for every version committed by that
+//!    snapshot that a reader may read or garbage collection will report
+//!    (`TableStorage::versions`). Later versions are their writers' to add.
+//!    The table's garbage is not collected meanwhile, and no checkpoint is
 //!    taken.
-//! 3. **Published ready** to read, and logged. If filling fails, it is
-//!    taken out of the catalog instead; its structure stays, for the undo
+//! 3. It is published ready to read, and logged. If filling fails, it is
+//!    taken out of the catalog instead. Its structure stays, for the undo
 //!    of the writes that kept it up to date.
 //!
 //! A table whose engine leaves concurrency to the coordinator keeps no
-//! versions: its index is built under the table's exclusive lock.
+//! versions, so its index is built under the table's exclusive lock.
 
 mod accuracy;
 
@@ -49,13 +48,13 @@ use crate::txn::{Concurrency, LockMode, NO_TRANSACTION, TableLock, Timestamp, Tr
 use crate::value::Value;
 pub use accuracy::AccuracyReport;
 
-/// \[EXTENSION\] An index to make: its name, its table, its columns by
-/// name, its method, the method's options it sets (RULES.md D41), and
-/// whether it holds keys with a null (`IndexDesc::nulls`): only one built
-/// again to take the place of a UNIQUE NULLS NOT DISTINCT constraint's,
-/// which holds every key the old one held once it does. Of its key parts
-/// that are expressions, each its place and text (RULES.md D92);
-/// `columns` are the others'.
+/// \[EXTENSION\] An index to make. It has a name, a table, its columns by
+/// name, its method and the method's options it sets (RULES.md D41).
+/// `nulls` says whether it holds keys with a null (`IndexDesc::nulls`).
+/// Only an index built again in place of a UNIQUE NULLS NOT DISTINCT
+/// constraint's index sets it, so that it holds every key the old one held.
+/// Each key part that is an expression is given by its place and text
+/// (RULES.md D92), and `columns` names the others.
 #[derive(Debug, Clone)]
 pub(crate) struct IndexSpec {
     pub(crate) name: String,
@@ -75,9 +74,8 @@ impl IndexSpec {
     }
 }
 
-/// An index build under way, counted where it matters until dropped: by its
-/// table, whose garbage waits, and by the transactions, whose checkpoints
-/// wait.
+/// An index build under way. Until it is dropped, its table counts it and
+/// holds its garbage, and the transactions count it and hold checkpoints.
 struct Building {
     lock: Arc<TableLock>,
     transactions: Arc<Transactions>,
@@ -100,20 +98,23 @@ impl Drop for Building {
 }
 
 impl State {
-    /// The options an index of `method` takes: the method's, then those
-    /// plug-ins declared for every index (`Database::declare_index_option`).
+    /// The options an index of `method` takes. They are the method's own,
+    /// then those plug-ins declared for every index
+    /// (`Database::declare_index_option`).
     pub(crate) fn index_options_of(&self, method: &str) -> Vec<TableOption> {
         let own = self.methods.get(method).map(|m| m.index_options()).unwrap_or_default();
         own.into_iter().chain(self.index_options.iter().map(|(_, o)| o.clone())).collect()
     }
 
-    /// Index `name` built again, `built`, put in its place: under its name,
-    /// and enforcing what it enforced; its old structure discarded, read
-    /// still by earlier snapshots.
+    /// Puts index `built`, which is `name` built again, in the place of
+    /// `name`. It takes the old one's name and enforces what the old one
+    /// enforced. The old structure is discarded, and earlier snapshots
+    /// still read it.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if either is not there: the old one dropped meanwhile.
+    /// SQLCODE -910 if either is not there, as when the old one was dropped
+    /// meanwhile.
     fn swap_index(&mut self, (built, name): (&str, &str)) -> Result<()> {
         let old = self.catalog.index(name).cloned().ok_or_else(|| api(format!("[EXTENSION] index {name} was dropped")))?;
         let new = self.catalog.index(built).cloned().ok_or_else(|| api(format!("[EXTENSION] no index {built}")))?;
@@ -129,14 +130,17 @@ impl State {
         Ok(())
     }
 
-    /// Index `name`'s options made `options`, as replayed: in place, or,
-    /// if one fixed when it is made changes, with a structure made anew of
-    /// its table's rows, never one opened, which has the old.
+    /// Sets index `name`'s options to `options` as the log replays them.
+    /// They change in place, unless one fixed when the index is made
+    /// changes. Then a new structure is made of the table's rows. It is
+    /// never opened from files, which hold the old options. An index
+    /// template of a partitioned table takes them as its template.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such index, table or method; the
-    /// method's, making it; the table's, read.
+    /// SQLCODE -910 if there is no such index, table or method. The
+    /// method's errors in making the structure, and the table's in reading
+    /// its rows.
     pub(super) fn replay_index_options(&mut self, name: &str, options: Vec<(String, Value)>) -> Result<()> {
         if let Some((table, _)) = self.template(name).filter(|_| self.catalog.index(name).is_none()) {
             return self.set_template(&table, name, Some(options));
@@ -149,7 +153,7 @@ impl State {
         let method = Arc::clone(self.methods.get(&ix.method).ok_or_else(|| api(format!("[EXTENSION] no index method {}", ix.method)))?);
         let next = IndexDesc { options, ..ix };
         let structure: Arc<dyn Index> = Arc::from(method.create_on(&next.key_types(&table).unwrap_or_default(), (&table, &next))?);
-        // Opened from its files, it is filled once the tables are (`Database::reopen`).
+        // A database opening from its files fills it once the tables are filled (`Database::reopen`).
         if !self.leave_unbuilt(name) {
             self.fill_index(&*structure, &next, Timestamp::MAX)?;
         }
@@ -163,7 +167,7 @@ impl State {
         Ok(())
     }
 
-    /// Index `name`'s options made `options`, its structure told.
+    /// Sets index `name`'s options to `options` and tells its structure.
     ///
     /// # Errors
     ///
@@ -180,9 +184,9 @@ impl State {
         Ok(())
     }
 
-    /// \[EXTENSION\] Drops the index `name`: out of the catalog and the
-    /// state, its structure discarded (`Index::discard`), so its storage is
-    /// released once no snapshot holds it.
+    /// \[EXTENSION\] Drops the index `name`. It goes out of the catalog and
+    /// the state, and its structure is discarded (`Index::discard`), so its
+    /// storage is released once no snapshot holds it.
     ///
     /// # Errors
     ///
@@ -193,7 +197,7 @@ impl State {
             return self.drop_template(name);
         }
         let desc = self.catalog.index(name).ok_or_else(|| api(format!("[EXTENSION] no index {name}")))?;
-        // [EXTENSION] a global index enforces one too (RULES.md D157).
+        // [EXTENSION] A global index enforces one too (RULES.md D157).
         if desc.unique || crate::catalog::is_global_index(name) {
             return fail(
                 Code::Api,
@@ -216,8 +220,9 @@ impl State {
         Ok(())
     }
 
-    /// Takes the index `name` out of the catalog: its build failed. Its
-    /// structure stays, for the undo of the writes that kept it up to date.
+    /// Takes the index `name` out of the catalog after its build failed.
+    /// Its structure stays, for the undo of the writes that kept it up to
+    /// date.
     fn forget_index(&mut self, name: &str) {
         let mut catalog = self.catalog.duplicate();
         catalog.remove_index(name);
@@ -234,7 +239,7 @@ const TEMPORARY_METHODS: [&str; 8] =
 ///
 /// # Errors
 ///
-/// It is of another method, 42000.
+/// SQLSTATE 42000 if it is of another method.
 fn temporary_method(qn: &QualifiedName, method: &str) -> Result<()> {
     if crate::index::vector::is_vector_method(method) || TEMPORARY_METHODS.contains(&method) {
         return Ok(());
@@ -248,9 +253,9 @@ fn temporary_method(qn: &QualifiedName, method: &str) -> Result<()> {
 }
 
 impl Database {
-    /// \[DESIGN\] The entries index `name` holds, each (key, row) pair once:
-    /// a diagnostic. An engine keeping versions has one per run of versions
-    /// with one key a reader may still see (RULES.md D443).
+    /// \[DESIGN\] A diagnostic that counts the entries index `name` holds,
+    /// each (key, row) pair once. An engine keeping versions has one per run
+    /// of versions with one key a reader may still see (RULES.md D443).
     ///
     /// # Errors
     ///
@@ -260,10 +265,11 @@ impl Database {
         entries.into_iter().try_fold(0_usize, |n, entry| entry.map(|_| n.saturating_add(1)))
     }
 
-    /// \[EXTENSION\] RULES.md D106: a diagnostic, as `index_entries` is: the
-    /// rows index `name`, an XML index, gives for `lookup`, each once, as
-    /// its table holds them now, of the transactions committed: candidates,
-    /// which a caller checks again (`XmlLookup::matches`).
+    /// \[EXTENSION\] A diagnostic, as `index_entries` is (RULES.md D106). It
+    /// gives the rows that index `name`, an XML index, gives for `lookup`,
+    /// each once, as its table holds them now of the transactions
+    /// committed. They are candidates, which a caller checks again
+    /// (`XmlLookup::matches`).
     ///
     /// # Errors
     ///
@@ -300,7 +306,7 @@ impl Database {
 
     /// `create_index`'s work, and CREATE INDEX's (`db/index_statements.rs`).
     pub(super) fn make_index(&self, spec: &IndexSpec) -> Result<()> {
-        // [EXTENSION] of a partitioned table, a template (RULES.md D158).
+        // [EXTENSION] An index of a partitioned table is a template (RULES.md D158).
         if self.snapshot()?.catalog.partitioning().is_partitioned(&spec.table) {
             return self.make_template(spec);
         }
@@ -308,15 +314,16 @@ impl Database {
     }
 
     /// Builds the index `spec` describes, as the module's documentation
-    /// says, `ready` making the last change, with the gate open, once it is
-    /// built: logging it, or putting it in another's place. If `ready`
-    /// fails, the index is taken out.
+    /// says. Once it is built, `ready` makes the last change with the gate
+    /// open, which logs it or puts it in another's place. If `ready` fails,
+    /// the index is taken out.
     pub(in crate::db) fn build_index(&self, spec: &IndexSpec, ready: &dyn Fn(&mut State, &Txn) -> Result<()>) -> Result<()> {
         let (name, qn) = (spec.name.as_str(), &spec.table);
         let current = self.snapshot()?;
-        // [ISO/IEC 9075:1992 §4.9] Of a temporary table, only defined: each
-        // session's instance makes its entries, in memory, of its own rows,
-        // once no transaction has them open (`db/temporary/storage.rs`).
+        // [ISO/IEC 9075:1992 §4.9] An index of a temporary table is only
+        // defined here. Each session's instance makes its entries in memory,
+        // of its own rows, once no transaction has them open
+        // (`db/temporary/storage.rs`).
         if current.catalog.table(qn).is_some_and(|t| t.temporary.is_some()) {
             temporary_method(qn, &spec.method)?;
             return self.create_index_locked(spec, ready);
@@ -324,16 +331,17 @@ impl Database {
         if current.capabilities(qn)?.concurrency == Concurrency::Coordinator {
             return self.create_index_locked(spec, ready);
         }
-        // Shared with the table's writers, but not with a transaction
-        // dropping or changing the table (`db/ddl.rs`); taken before the gate
-        // is shut, so a wait for it never holds the gate.
+        // The lock is shared with the table's writers, but not with a
+        // transaction dropping or changing the table (`db/ddl.rs`). It is
+        // taken before the gate is shut, so a wait for it never holds the
+        // gate.
         let holder = current.begin();
         current.acquire(&holder, qn, LockMode::Shared)?;
-        // [DESIGN] RULES.md D920: the table collected as far as the horizon
-        // lets before it is filled, which counts every version it finds,
-        // so one of a quiet table finds none a batch left.
+        // [DESIGN] The fill counts every version it finds, so the table is
+        // first collected as far as the horizon lets. A fill of a quiet
+        // table then finds no garbage a batch left (RULES.md D920).
         current.gc_waiting(std::iter::once(qn));
-        // 1. Published shut; the build's snapshot taken there.
+        // Step 1 publishes it with the gate shut and takes the build's snapshot.
         let shut = current.tx.gate.shut();
         let tx = current.begin();
         let defined = self.change(|st| {
@@ -343,9 +351,9 @@ impl Database {
         });
         drop(shut);
         let (index, ix, building) = defined?;
-        // 2. Filled.
+        // Step 2 fills it.
         let filled = self.snapshot().and_then(|st| st.fill_index(&*index, &ix, tx.snapshot()));
-        // 3. Ready, or taken out.
+        // Step 3 makes it ready, or takes it out.
         let done = match filled.and_then(|()| {
             self.change(|st| {
                 st.building.remove(name);
@@ -365,16 +373,16 @@ impl Database {
         done
     }
 
-    /// \[EXTENSION\] Drop the index named `name`. It waits for, or under
-    /// `LockWait::NoWait` is refused by, the transactions writing its
-    /// table, as it takes the table's exclusive lock: none of them can then
+    /// \[EXTENSION\] Drop the index named `name`. It takes the table's
+    /// exclusive lock, so it waits for the transactions writing its table,
+    /// or under `LockWait::NoWait` is refused by them. None of them can then
     /// have a change of the index to undo. Readers of earlier snapshots go
-    /// on reading it; its storage is released when they are done.
+    /// on reading it, and its storage is released when they are done.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if there is no such index, it enforces a UNIQUE
-    /// constraint, or it is being built; SQLCODE -911 if another
+    /// constraint, or it is being built. SQLCODE -911 if another
     /// transaction holds its table's lock and locking is no-wait, or waiting
     /// would deadlock.
     pub fn drop_index(&self, name: &str) -> Result<()> {
@@ -394,8 +402,8 @@ impl Database {
 
     /// Creates an index under the table's exclusive lock, held by a
     /// transaction of its own, so no open transaction has an uncommitted
-    /// change to it: for an engine leaving concurrency to the coordinator,
-    /// whose tables keep no versions.
+    /// change to it. It serves a temporary table, and an engine leaving
+    /// concurrency to the coordinator, whose tables keep no versions.
     fn create_index_locked(&self, spec: &IndexSpec, ready: &dyn Fn(&mut State, &Txn) -> Result<()>) -> Result<()> {
         // The table's lock is shared by every snapshot, so this one's holds
         // it while the new snapshot is published; dropping the transaction
@@ -416,13 +424,14 @@ impl Database {
     /// told (`Index::reconfigure`) as the change is published. If one fixed
     /// when the index is made changes, the index is built again with them,
     /// while transactions go on writing its table, as CREATE INDEX builds
-    /// one; readers go on reading the old until the new takes its place
+    /// one. Readers go on reading the old until the new takes its place
     /// and name.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such index; -103 for an option not
-    /// declared, or a value not of its kind; as `create_index`, building it.
+    /// SQLCODE -910 if there is no such index. SQLCODE -103 for an option
+    /// not declared, or a value not of its kind. As `create_index`, building
+    /// it.
     pub(super) fn alter_index(&self, name: &str, given: &[(String, Option<Value>)]) -> Result<()> {
         self.altered_index(name, given, false)
     }
@@ -470,6 +479,6 @@ impl Database {
     }
 }
 
-// Unit tests: an index built again that cannot take its place (RULES.md R-TEST-1).
+// Unit tests of an index built again that cannot take its place (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

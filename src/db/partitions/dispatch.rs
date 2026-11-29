@@ -1,10 +1,10 @@
 //! \[EXTENSION\] The rows a global index names, read from their partitions
-//! (RULES.md D157): a storage of the partitioned table that holds none of
-//! its own, whose every row id is a partition's id and a row's id in it
-//! (`global::packed`), so an index scan of a global index, and a key's
-//! check through it, read each row from the partition it names. A row of
-//! a partition no longer in the tree is none. Its rows are written to its
-//! partitions, never through it.
+//! (RULES.md D157). This is a storage of the partitioned table that holds
+//! no rows of its own. Its every row id is a partition's id and a row's id
+//! in it (`global::packed`). So an index scan of a global index, and a
+//! key's check through it, read each row from the partition it names. A
+//! row of a partition no longer in the tree is none. Its rows are written
+//! to its partitions, never through it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -23,15 +23,20 @@ pub(crate) struct Dispatched {
 
 impl Dispatched {
     /// The partitions of `table` in `st`'s tree.
-    pub(crate) fn of(st: &State, table: &QualifiedName) -> Dispatched {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a partition's storage is not open. It is refused,
+    /// because its rows would else read as none.
+    pub(crate) fn of(st: &State, table: &QualifiedName) -> Result<Dispatched> {
         let p = st.catalog.partitioning();
         let mut leaves = HashMap::new();
         for leaf in p.leaves(table) {
-            if let (Some(of), Ok(storage)) = (p.of(&leaf), st.storage_of(&leaf)) {
-                leaves.insert(of.id, Arc::clone(storage));
+            if let Some(of) = p.of(&leaf) {
+                leaves.insert(of.id, Arc::clone(st.storage_of(&leaf)?));
             }
         }
-        Dispatched { leaves }
+        Ok(Dispatched { leaves })
     }
 
     /// The storage of the partition `id` names, if in the tree, and the
@@ -88,6 +93,6 @@ impl TableStorage for Dispatched {
     }
 }
 
-// Unit tests: rows read from the partition their id names, writes refused.
+// Unit tests of rows read from the partition their id names, and of writes refused.
 #[cfg(test)]
 mod tests;

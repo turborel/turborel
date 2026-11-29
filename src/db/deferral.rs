@@ -1,10 +1,10 @@
 //! \[EXTENSION\] Deferred constraints [ISO/IEC 9075:1992 §10.6, §14.2,
-//! §14.3]: SET CONSTRAINTS, which sets the constraint modes of the
-//! session's transaction, or of its next if none is active, and checks the
-//! constraints it makes immediate [§10.6 GR3]; and COMMIT, which first
-//! checks every constraint still deferred, as if SET CONSTRAINTS ALL
-//! IMMEDIATE ran [§14.3 GR4], and rolls back if one is not satisfied
-//! [GR5a]. The checks wait in the session (`integrity::Deferral`).
+//! §14.3]. SET CONSTRAINTS sets the constraint modes of the session's
+//! transaction, or of its next if none is active, and checks the
+//! constraints it makes immediate \[§10.6 GR3\]. COMMIT first checks every
+//! constraint still deferred, as if SET CONSTRAINTS ALL IMMEDIATE ran
+//! \[§14.3 GR4\], and rolls back if one is not satisfied \[GR5a\]. The
+//! checks wait in the session (`integrity::Deferral`).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -18,21 +18,21 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::exec::HeldRows;
 use crate::txn::Txn;
 
-/// Which waiting checks are made: those of the constraints named, or of
-/// all; and which are dropped first.
+/// Which waiting checks are made, those of the constraints named or of
+/// all, and which are dropped first.
 type Chosen<'a> = (Option<&'a [QualifiedName]>, &'a dyn Fn(&Check) -> bool);
 
 impl Session {
-    /// What a statement of this session does, nothing yet: run under its
-    /// authorization identifier, with its constraint modes, held in the
-    /// work areas of `st` (RULES.md D38).
+    /// What a statement of this session does, with nothing done yet. It
+    /// runs under its authorization identifier, with its constraint modes,
+    /// held in the work areas of `st` (RULES.md D38).
     pub(super) fn effects(&self, st: &State) -> Effects<'_> {
         let cursors = Cursored { rows: self.cursor_changes(), conflict: &self.conflict };
         let mut effects = Effects::new(self.authorization(), &self.deferral, cursors, st.list_space());
         effects.now = self.now.get();
         effects.triggered = super::triggers::Triggered::of(self, st);
         effects.host = Some(self);
-        // [ISO/IEC 9075-2:2023 §7.6 GR5] of a delta table's statement
+        // [ISO/IEC 9075-2:2023 §7.6 GR5] Those of a delta table's statement
         // (RULES.md D174).
         let (delta, restricted) = self.delta_effects();
         effects.delta = delta;
@@ -40,15 +40,16 @@ impl Session {
         effects
     }
 
-    /// [ISO/IEC 9075:1992 §14.2] SET CONSTRAINTS: the constraints `names`,
-    /// or every deferrable one if none, made deferred or, if not
-    /// `deferred`, immediate, and then checked [§10.6 GR3].
+    /// [ISO/IEC 9075:1992 §14.2] SET CONSTRAINTS. The constraints `names`,
+    /// or every deferrable one if none, are made deferred, or immediate if
+    /// not `deferred`. Those made immediate are then checked \[§10.6 GR3\].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if a name is not a constraint's [SR1], or of one not
-    /// deferrable [SR2]; -201, SQLSTATE 23000, if a constraint made
-    /// immediate is not satisfied, the modes left as they were.
+    /// SQLCODE -103 if a name is not a constraint's \[SR1\], or is of one
+    /// not deferrable \[SR2\]. SQLCODE -201, SQLSTATE 23000, if a
+    /// constraint made immediate is not satisfied, the modes left as they
+    /// were.
     pub(super) fn set_constraints(&self, call: &Call<'_>, names: Option<&[TableName]>, deferred: bool) -> Result<Completion> {
         let st = call.state();
         let chosen = names.map(|list| list.iter().map(|n| self.deferrable(st, n)).collect::<Result<Vec<_>>>()).transpose()?;
@@ -60,7 +61,7 @@ impl Session {
         }
         let mut deferral = self.deferral.borrow_mut();
         match chosen {
-            // [GR2a, GR3a] ALL: every deferrable constraint.
+            // [GR2a, GR3a] ALL, every deferrable constraint.
             None => {
                 deferral.all = Some(deferred);
                 deferral.named.clear();
@@ -74,7 +75,7 @@ impl Session {
     /// [§14.2 SR1, SR2] The constraint `name` names, which is deferrable.
     fn deferrable(&self, st: &State, name: &TableName) -> Result<QualifiedName> {
         let qn = qualify(name, &self.default_schema());
-        // Of a table, a domain [§11.21 GR5], or an assertion.
+        // A constraint of a table, a domain \[§11.21 GR5\], or an assertion.
         let tables = st.catalog.tables().into_iter().flat_map(|t| t.constraints.iter());
         let domains = st.catalog.domains().into_iter().flat_map(|d| d.constraints.iter());
         let found = tables.chain(domains).chain(st.catalog.assertions()).find(|c| c.name == qn).map(|c| c.attributes);
@@ -87,21 +88,21 @@ impl Session {
         Ok(qn)
     }
 
-    /// The waiting checks of the constraints `named`, or of all, made, in
-    /// transaction `tx`: done with if they hold, else kept; those `gone`
-    /// says dropped first. Each check over all a constraint reads waits
-    /// once (`Deferral::wholes`), so it is made once [ISO/IEC 9075:1992
-    /// §4.10.1]. The checks are read back from the list they wait in, which
-    /// is kept until they are done with, so none is lost if one cannot be
-    /// read.
+    /// Makes the waiting checks of the constraints `named`, or of all, in
+    /// transaction `tx`. They are done with if they hold, or else kept.
+    /// Those `gone` says are dropped first. Each check over all a
+    /// constraint reads waits once (`Deferral::wholes`), so it is made once
+    /// [ISO/IEC 9075:1992 §4.10.1]. The checks are read back from the list
+    /// they wait in, which is kept until they are done with, so none is
+    /// lost if one cannot be read.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201, SQLSTATE 23000, for the first that does not hold; the
-    /// spill area's.
+    /// SQLCODE -201, SQLSTATE 23000, for the first that does not hold. The
+    /// spill area's errors.
     fn check_deferred(&self, st: &Arc<State>, tx: &Txn, (named, gone): Chosen<'_>) -> Result<()> {
         if self.deferral.borrow().nothing_waits() {
-            // Nothing to make: the participants are not even told of a
+            // Nothing to make, so the participants are not even told of a
             // check (`Txn::check_reads`), as a statement that read alone
             // commits.
             return Ok(());
@@ -120,7 +121,7 @@ impl Session {
             }
         })?;
         let mut checking = Checking::default();
-        // [ISO/IEC 9075:1992 §4.28] serializable at every level.
+        // [ISO/IEC 9075:1992 §4.28] Serializable at every level.
         let checked = tx
             .check_reads(true)
             .and_then(|()| now.visit(&mut |check| st.check(tx, check, &mut checking)))
@@ -136,19 +137,19 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §14.3 GR4, GR5a] Before COMMIT ends transaction
-    /// `tx`: every constraint checked as if SET CONSTRAINTS ALL IMMEDIATE
+    /// `tx`, checks every constraint as if SET CONSTRAINTS ALL IMMEDIATE
     /// ran.
     ///
     /// # Errors
     ///
-    /// SQLCODE -913, SQLSTATE 40002 (transaction rollback: integrity
-    /// constraint violation), if one is not satisfied: the caller rolls
-    /// back.
+    /// SQLCODE -913, SQLSTATE 40002 (transaction rollback, integrity
+    /// constraint violation), if one is not satisfied. The caller then
+    /// rolls back.
     pub(super) fn check_at_commit(&self, st: &Arc<State>, tx: &Arc<Txn>) -> Result<()> {
         self.runs(tx);
         // [§14.3 GR3] The rows of a temporary table of ON COMMIT DELETE ROWS
-        // are deleted first, so what they would break holds; and no table
-        // that keeps its rows refers to one [§11.8 SR5, §11.9 SR4].
+        // are deleted first, so what they would break holds. No table that
+        // keeps its rows refers to one \[§11.8 SR5, §11.9 SR4\].
         let deleted = |c: &Check| c.table().and_then(|t| st.catalog.table(t)).is_some_and(|d| d.temporary.is_some_and(|t| t.delete_rows));
         self.check_deferred(st, tx, (None, &deleted)).map_err(|e| {
             SqlError::new(Code::CommitFailed, format!("[ISO/IEC 9075:1992 §14.3 GR5a] the transaction is rolled back: {}", e.described()))

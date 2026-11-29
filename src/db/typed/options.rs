@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.3 SR11g, SR11d v, SR14] The `<column options>`
-//! of a typed table's definition applied to the columns it stands for:
-//! each of an originally-defined column, its scope replacing the scope of
-//! the column's reference type, its default replacing the column's, its
-//! constraints added to the column's.
+//! of a typed table's definition, applied to the columns they stand for.
+//! Each is of an originally-defined column. Its scope replaces the scope of
+//! the column's reference type, its default replaces the column's, and its
+//! constraints are added to the column's.
 
 use super::TypedColumn;
 use crate::ast::{ColumnConstraintKind, ColumnOptions, TableDefinition, TableElement, TableName, TypeName};
@@ -13,10 +13,11 @@ use crate::error::Result;
 use crate::value::DataType;
 
 impl State {
-    /// [ISO/IEC 9075-2:2023 §11.3 SR11g] `columns`, of the typed table
-    /// `table` defined by `t`, its names of schema `names`, each named by
-    /// `<column options>` of `t` changed as they say \[SR11g iv to vi\],
-    /// those deleted from its elements \[SR11g vii\].
+    /// [ISO/IEC 9075-2:2023 §11.3 SR11g] Changes `columns`, of the typed
+    /// table `table` defined by `t`, its names of schema `names`. Each one
+    /// that `<column options>` of `t` names is changed as they say \[SR11g
+    /// iv to vi\]. The options then count as deleted from its elements
+    /// \[SR11g vii\].
     ///
     /// # Errors
     ///
@@ -51,9 +52,9 @@ impl State {
         Ok(())
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.3 SR11g iv, SR14] Column `c` of the table
-    /// defined by `t` given the scope `scope`, its names of schema
-    /// `names`: its reference type's scope replaced.
+    /// [ISO/IEC 9075-2:2023 §11.3 SR11g iv, SR14] Gives column `c` of the
+    /// table defined by `t` the scope `scope`, its names of schema `names`.
+    /// It replaces the scope of the column's reference type.
     ///
     /// # Errors
     ///
@@ -86,7 +87,7 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.3 SR11g v, vi] Column `c` given the default
+/// [ISO/IEC 9075-2:2023 §11.3 SR11g v, vi] Gives column `c` the default
 /// and the constraints of `o`.
 fn apply(c: &mut TypedColumn, o: &ColumnOptions) {
     if o.default.is_some() {

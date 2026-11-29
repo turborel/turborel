@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §11.63, §11.64] User-defined casts: CREATE CAST,
-//! checked against its function, and DROP CAST, RESTRICT refused while a
-//! definition binds only with it, CASCADE dropping each.
+//! [ISO/IEC 9075-2:2023 §11.63, §11.64] User-defined casts. CREATE CAST
+//! is checked against its function. DROP CAST RESTRICT is refused while a
+//! definition binds only with the cast, and CASCADE drops each such one.
 
 use std::sync::Arc;
 
@@ -25,7 +25,7 @@ pub(super) fn type_schema(t: &DataType) -> Option<String> {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.63] CREATE CAST `c`, its names in schema
-    /// `schema` if it names none: a cast descriptor [GR1].
+    /// `schema` if it names none. It makes a cast descriptor [GR1].
     ///
     /// # Errors
     ///
@@ -84,26 +84,30 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.63 SR3, §11.51 GR2b] Whether there is a
-    /// user-defined cast from `source` to `target`: one created, or of a
-    /// distinct type and its source type, which its definition makes.
+    /// user-defined cast from `source` to `target`. It is one created, or
+    /// one between a distinct type and its source type, which the distinct
+    /// type's definition makes.
     pub(in crate::db) fn cast_exists(&self, source: &DataType, target: &DataType) -> bool {
-        let distinct = |a: &DataType, b: &DataType| matches!(a, DataType::Distinct(d) if d.source == *b);
+        let distinct = |a: &DataType, b: &DataType| if let DataType::Distinct(d) = a { d.source == *b } else { false };
+        self.cast_created(source, target) || distinct(source, target) || distinct(target, source)
+    }
+
+    /// Whether a cast from `source` to `target` was created [§11.63].
+    fn cast_created(&self, source: &DataType, target: &DataType) -> bool {
         self.catalog.casts().iter().any(|c| c.source == *source && c.target == *target)
-            || distinct(source, target)
-            || distinct(target, source)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.64] Drops the cast from `source` to
-    /// `target`: with CASCADE, each routine, view, constraint, assertion and
-    /// trigger that binds only with it [GR1 to GR7], the generated columns
-    /// that do gone already.
+    /// `target`. With CASCADE it drops each routine, view, constraint,
+    /// assertion and trigger that binds only with it [GR1 to GR7]. The
+    /// generated columns that do are gone already.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if there is no such cast \[SR2\], or, not `cascade`,
     /// something binds only with it \[SR7\].
     pub(in crate::db) fn drop_cast(&mut self, source: &DataType, target: &DataType, cascade: bool) -> Result<Dropped> {
-        if !self.catalog.casts().iter().any(|c| c.source == *source && c.target == *target) {
+        if !self.cast_created(source, target) {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.64 SR2] there is no user-defined cast from {source} to {target}")));
         }
         let mut after = self.clone();
@@ -114,8 +118,8 @@ impl State {
     }
 
     /// The definitions `after`, which lack what is dropped, `what`, made
-    /// the definitions: with CASCADE, what binds no more without it dropped
-    /// too, as the Syntax Rule `cited` refuses with RESTRICT.
+    /// the definitions. With CASCADE what binds no more without it is
+    /// dropped too, as the Syntax Rule `cited` refuses with RESTRICT.
     ///
     /// # Errors
     ///
@@ -128,7 +132,8 @@ impl State {
                 abandoned.first()
             )));
         }
-        // Lost first, as their rows are copied (`generations_without`).
+        // The generated columns were lost first, as their rows are copied
+        // (`generations_without`).
         abandoned.columns.clear();
         let (mut dropped, locks) = self.destroy(Arc::clone(&after.catalog), &abandoned)?;
         dropped.names.extend(locks.into_iter().map(|(name, _): (QualifiedName, LockMode)| name));

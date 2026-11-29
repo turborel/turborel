@@ -1,16 +1,16 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §17] Prepared statements: a
-//! `<preparable statement>` [§17.6] prepared once, its `<dynamic parameter
-//! specification>`s' types deduced and its result described [§17.8, §17.9
-//! GR3, GR4]; then executed [§17.10], or, a `<dynamic select statement>`,
-//! opened as a cursor [§17.13, §17.14], as often as asked, each time with values
-//! for its parameters [§17.9 GR5].
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §17] Prepared statements. A
+//! `<preparable statement>` is prepared once [§17.6]. The types of its
+//! `<dynamic parameter specification>`s are deduced and its result is
+//! described [§17.8, §17.9 GR3, GR4]. It is then executed [§17.10] as often
+//! as asked, or opened as a cursor if it is a `<dynamic select statement>`
+//! [§17.13, §17.14]. Each time it takes values for its parameters [§17.9 GR5].
 //!
 //! A query, an INSERT and a searched or positioned UPDATE or DELETE keep
-//! their plan between executions, a query opened as a dynamic cursor's
-//! too, bound again only when what it was bound with changed
-//! (`prepared/plans.rs`, RULES.md D45); each execution fills in its values
-//! and chooses the access paths by them. The statement is checked
-//! against the definitions as they are when an execution binds it: what it
+//! their plan between executions, and so does a query opened as a dynamic
+//! cursor. The plan is bound again only when what it was bound with changed
+//! (`prepared/plans.rs`, RULES.md D45). Each execution fills in its values
+//! and chooses the access paths by them. The statement is checked against
+//! the definitions as they are when an execution binds it, because what it
 //! was prepared against may have changed [§17.6 GR10].
 //!
 //! The same preparation serves PREPARE in SQL text (`db/dynamic.rs`).
@@ -45,7 +45,7 @@ use crate::value::{Value, held};
 /// What a prepared statement is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// A `<dynamic select statement>`: a `<cursor specification>`.
+    /// A `<dynamic select statement>`, which is a `<cursor specification>`.
     Query,
     /// A `<schema definition>`, processed as `Session::direct` does.
     Schema,
@@ -67,8 +67,8 @@ pub struct Prepared {
     /// rows DESCRIBE OUTPUT describes.
     key: DescribedKey,
     plans: Arc<Plans>,
-    /// Whether it is a `<dynamic single row select statement>` [§17.6]: a
-    /// `<query specification>` alone.
+    /// Whether it is a `<dynamic single row select statement>` [§17.6], that
+    /// is, a `<query specification>` alone.
     single_row: bool,
     /// Of a positioned DELETE or UPDATE, the cursor its `<cursor name>`
     /// names [§17.6 GR2], and the table it changes if it names none
@@ -76,7 +76,7 @@ pub struct Prepared {
     cursor: Option<Name>,
     implicit: Option<TableName>,
     /// [ISO/IEC 9075-2:2023 §9.15 SR4c] The session's collation as it was
-    /// prepared: its Syntax Rules were applied then, so a later SET
+    /// prepared. Its Syntax Rules were applied then, so a later SET
     /// COLLATION changes no statement prepared.
     collation: Option<QualifiedName>,
     /// [ISO/IEC 9075-2:2023 §20.7 GR7a] Of a CALL, its output dynamic
@@ -91,17 +91,17 @@ impl Prepared {
     }
 
     /// [ISO/IEC 9075-2:2023 §20.10 GR7] (RULES.md D977) Each of its
-    /// `<dynamic parameter specification>`s, in the order written: its
-    /// type, and, of a CALL, the mode and the ordinal position of the
-    /// parameter whose argument holds it [§20.10 GR7e].
+    /// `<dynamic parameter specification>`s, in the order written. Each
+    /// gives its type. Of a CALL, each also gives the mode and the ordinal
+    /// position of the parameter whose argument holds it [§20.10 GR7e].
     pub fn parameters(&self) -> &[DynamicParameter] {
         &self.parameters
     }
 
     /// [§17.9 GR4] The types of the `<dynamic parameter specification>`s an
     /// execution gives values for, in the order written, each possibly
-    /// null \[GR4e ii\]: those of `parameters` but, of a CALL, those of
-    /// output parameters alone [ISO/IEC 9075-2:2023 §20.10 GR5].
+    /// null \[GR4e ii\]. They are those of `parameters`, but of a CALL they
+    /// leave out those of OUT parameters [ISO/IEC 9075-2:2023 §20.10 GR5].
     pub fn inputs(&self) -> &[ParameterType] {
         &self.inputs
     }
@@ -130,10 +130,10 @@ impl Prepared {
         self.kind == Kind::Query
     }
 
-    /// \[DESIGN\] How many plans its executions, its clones' too, made: one
-    /// kept while what it was made with holds, another each time that
-    /// changed, and one for each execution whose plan holds a value it read
-    /// (RULES.md D45). Only a query, an INSERT, a MERGE, a CALL, and a
+    /// \[DESIGN\] How many plans its executions and its clones' made. One is
+    /// kept while what it was made with holds. Another is made each time
+    /// that changed, and one for each execution whose plan holds a value it
+    /// read (RULES.md D45). Only a query, an INSERT, a MERGE, a CALL, and a
     /// searched or positioned UPDATE or DELETE make one.
     pub fn plans_made(&self) -> u64 {
         self.plans.made()
@@ -156,22 +156,23 @@ impl Prepared {
     }
 }
 
-/// Who prepares a statement: the API (`Session::prepare`, a server's
-/// protocol), or SQL text's PREPARE or EXECUTE IMMEDIATE, of §17's rules
-/// in full (RULES.md D58).
+/// Who prepares a statement. It is the API (`Session::prepare`, a server's
+/// protocol), or SQL text's PREPARE or EXECUTE IMMEDIATE, which follow
+/// §17's rules in full (RULES.md D58).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Preparer {
-    /// `Session::prepare`: a statement with a `<comment>` is taken, as
-    /// clients send them, and a positioned statement's cursor that is not
-    /// there is looked for as it runs.
+    /// `Session::prepare`. A statement with a `<comment>` is taken, as
+    /// clients send them. A positioned statement's cursor that is not there
+    /// is looked for as it runs.
     Api,
     /// PREPARE or EXECUTE IMMEDIATE [§17.6, §17.11].
     Sql,
 }
 
 /// [ISO/IEC 9075:1992 §17.6 GR4q] Whether `sql`, made of `tokens`, has a
-/// `<comment>` in a `<separator>`: between them, or between the parts of a
-/// literal continued over lines [§5.3 SR1-SR4], one token.
+/// `<comment>` in a `<separator>`. One may stand between two tokens, or
+/// between the parts of a literal continued over lines, which is one token
+/// [§5.3 SR1-SR4].
 fn has_comment(sql: &str, tokens: &[Token]) -> bool {
     let chars: Vec<char> = sql.chars().collect();
     let mut from = 0;
@@ -189,7 +190,7 @@ fn has_comment(sql: &str, tokens: &[Token]) -> bool {
 }
 
 /// Whether the characters of a literal hold a `<comment>` outside its
-/// quotes: a doubled `'` closes and opens them again.
+/// quotes. A doubled `'` closes them and opens them again.
 fn between_parts(literal: &[char]) -> bool {
     let mut quoted = false;
     let mut last = None;
@@ -221,7 +222,7 @@ fn dynamic(state: SqlState, msg: String) -> SqlError {
     SqlError::new(Code::Dynamic, msg).with_state(state)
 }
 
-/// What `tokens` are, by the first, as `Session::direct` tells.
+/// What `tokens` are, told by the first two as `Session::direct` tells.
 fn kind_of(tokens: &[Token]) -> Kind {
     let mut words = tokens.iter().map(|t| &t.tok);
     let (first, second) = (words.next(), words.next());
@@ -232,9 +233,10 @@ fn kind_of(tokens: &[Token]) -> Kind {
         return Kind::Statement;
     }
     match (first, second) {
-        // [ISO/IEC 9075:1992 §7.10] a query, a <joined table> of a table's
-        // name too, MODULE's: no other statement begins so, but TRUNCATE
-        // TABLE and MERGE INTO [ISO/IEC 9075-2:2023 §14.10, §14.12].
+        // [ISO/IEC 9075:1992 §7.10] A query. So is a <joined table> that
+        // begins with a table's name, or with MODULE. No other statement
+        // begins so, but TRUNCATE TABLE and MERGE INTO do, and they are
+        // told apart above [ISO/IEC 9075-2:2023 §14.10, §14.12].
         (
             Some(
                 Tok::KeyWord(kw::SELECT | kw::VALUES | kw::TABLE | kw::WITH)
@@ -252,18 +254,19 @@ fn kind_of(tokens: &[Token]) -> Kind {
 
 impl Session {
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §17.6] Prepares `sql`, a
-    /// `<preparable statement>`: checks it against the definitions,
-    /// deduces each `?`'s type from where it stands \[GR5\], and describes
-    /// its result.
+    /// `<preparable statement>`. Checks it against the definitions, deduces
+    /// each `?`'s type from where it stands \[GR5\], and describes its
+    /// result.
     ///
     /// # Errors
     ///
     /// Those of the statement's Format, Syntax and Access Rules, of SQLSTATE
     /// 42000 as when it runs directly \[ISO/IEC 9075-2:2023 §20.7 GR6c,
-    /// §22.1 GR6a\] (RULES.md D971): so too if it is not a `<preparable statement>`, or a
-    /// `?` takes no type where it stands \[GR4\]; of a positioned DELETE or
-    /// UPDATE that names no table, SQLSTATE 34000 if no cursor of its name
-    /// is declared or allocated; of any, 3C000 if more than one is \[GR2\].
+    /// §22.1 GR6a\] (RULES.md D971). So too if it is not a `<preparable
+    /// statement>`, or if a `?` takes no type where it stands \[GR4\]. Of a
+    /// positioned DELETE or UPDATE that names no table, SQLSTATE 34000 if no
+    /// cursor of its name is declared or allocated. Of any, 3C000 if more
+    /// than one is \[GR2\].
     /// \[DESIGN\] A `<comment>` is taken, which SQL's PREPARE refuses
     /// \[GR4q\] (RULES.md D58).
     pub fn prepare(&self, sql: &str) -> Result<Prepared> {
@@ -279,8 +282,8 @@ impl Session {
         self.prepared_with(call.state(), sql, Preparer::Api)
     }
 
-    /// `sql` prepared as `prepare` prepares it, the diagnostics area left
-    /// as it is: of EXECUTE IMMEDIATE [ISO/IEC 9075:1992 §17.11 GR4].
+    /// `sql` prepared as `prepare` prepares it, with the diagnostics area
+    /// left as it is, as EXECUTE IMMEDIATE needs [ISO/IEC 9075:1992 §17.11 GR4].
     pub(super) fn prepared_quietly(&self, sql: &str) -> Result<Prepared> {
         let call = self.enter()?;
         self.prepared_with(call.state(), sql, Preparer::Sql)
@@ -339,13 +342,13 @@ impl Session {
         let collation = self.collation.borrow().clone();
         // Shared by the statements prepared alike (RULES.md D610).
         let alike = format!("{kind:?}\u{0}{collation:?}\u{0}{inputs:?}\u{0}{sql}");
-        let plans = Arc::new(Plans::in_place(self.db.prepared().place(alike)));
+        let plans = Arc::new(Plans::in_place(self.db.prepared().place(alike)?));
         let sql = sql.to_owned();
         Ok(Prepared { sql, kind, parameters, inputs, columns, key, plans, single_row, cursor, implicit, collation, outputs })
     }
 
-    /// INSERT `ins`, bound as `bind_only` binds it: its target, and its
-    /// query if its rows are one's.
+    /// INSERT `ins`, bound as `bind_only` binds it. Its target is bound, and
+    /// its query if its rows come from one.
     fn insert_only(&self, st: &State, ins: &InsertStatement, params: &Params) -> Result<()> {
         let target = self.insert_target(st, ins, (None, &WHOLE))?;
         if let crate::ast::InsertSource::Query(query) = &ins.source {
@@ -392,8 +395,8 @@ impl Session {
     }
 
     /// The MERGE `merge` bound as it would be run. INTO PROPERTY of a
-    /// graph's name is bound as it runs: its MERGEs are made of the
-    /// graph's vertex tables then.
+    /// graph's name is bound only as it runs, because its MERGEs are made of
+    /// the graph's vertex tables then.
     fn merge_only(&self, st: &State, merge: &crate::ast::MergeStatement, params: &Params) -> Result<()> {
         if let crate::ast::TableReference::Delta(d) = &merge.source {
             self.bind_only(st, &d.statement, params)?;
@@ -405,7 +408,7 @@ impl Session {
     }
 
     /// `stmt`, a `<preparable statement>` other than a query, bound as it
-    /// would be run, without running it: so each `?` takes its type.
+    /// would be run, without running it, so that each `?` takes its type.
     fn bind_only(&self, st: &State, stmt: &SqlStatement, params: &Params) -> Result<()> {
         match stmt {
             SqlStatement::Insert(ins) => self.insert_only(st, ins, params)?,
@@ -428,15 +431,15 @@ impl Session {
             SqlStatement::Schema { statement: SchemaStatement::XmlSchema(x), .. } => self.document_only(st, &x.document, params)?,
             // [ISO/IEC 9075-2:2023 §4.37.5] a locator, a four-octet integer.
             SqlStatement::Locator { references, .. } => self.locators_only(st, references, params)?,
-            // Of a module's cursors and targets: FETCH and SELECT ... INTO
-            // name parameters, which a prepared statement has none of, so
-            // only OPEN and CLOSE reach here.
+            // A module's cursor statements and SELECT ... INTO. FETCH and
+            // SELECT ... INTO name a module's parameters, which a prepared
+            // statement has none of.
             SqlStatement::Open(_) | SqlStatement::Fetch { .. } | SqlStatement::Close(_) | SqlStatement::Select { .. } => {
                 return Err(not_preparable("a statement of a module's cursor"));
             }
             SqlStatement::GetDiagnostics(_) => return Err(not_preparable("a <get diagnostics statement>")),
             // [ISO/IEC 9075-4:2006 draft §4.10.6] SIGNAL and RESIGNAL are
-            // preparable, no SQL control statement is.
+            // preparable. No SQL control statement is.
             SqlStatement::Control(_) => return Err(not_preparable("an <SQL control statement>")),
             SqlStatement::Signal(_) => self.bind_program_only(st, stmt, params)?,
             SqlStatement::Dynamic(_) | SqlStatement::Execute(_) => return Err(not_preparable("an <SQL dynamic statement>")),
@@ -535,11 +538,10 @@ impl Session {
         done
     }
 
-    /// `p`, not a query, run with `values` for its parameters, as `via`,
-    /// EXECUTE or EXECUTE IMMEDIATE, runs it: as `execute` runs a
-    /// statement, its positioned DELETE or UPDATE through the cursor found
-    /// as it was prepared [§17.6 GR2]; or a schema definition as `direct`
-    /// runs it.
+    /// `p`, not a query, run with `values` for its parameters, as `via`
+    /// runs it, EXECUTE or EXECUTE IMMEDIATE. A statement runs as `execute`
+    /// runs it, a positioned DELETE or UPDATE through the cursor found as it
+    /// was prepared [§17.6 GR2]. A schema definition runs as `direct` runs it.
     pub(super) fn run_prepared(&self, p: &Prepared, values: Vec<Value>, via: Command) -> Result<Completion> {
         self.run_prepared_out(p, values, via).map(|(c, _)| c)
     }

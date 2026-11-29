@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A table constraint added [ISO/IEC 9075:1992 §11.16] or
-//! dropped [§11.17] by ALTER TABLE: its descriptor and, for a unique
-//! constraint, its index; the table's rows and storage stay as they are.
+//! dropped [§11.17] by ALTER TABLE. Its descriptor changes, and a unique
+//! constraint's index with it. The table's rows and storage stay as they are.
 
 use std::sync::Arc;
 
@@ -11,22 +11,18 @@ use crate::catalog::{Catalog, ConstraintKind, IndexDesc, QualifiedName};
 use crate::db::State;
 use crate::db::constraints::{Described, Within};
 use crate::db::ddl::Dropped;
+use crate::db::rule;
 use crate::db::schema::constraint_index_name;
 use crate::error::{Code, Result, SqlError};
 use crate::index::Index;
 use crate::txn::{Concurrency, Timestamp, Txn};
 
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
-
 impl State {
     /// [ISO/IEC 9075:1992 §11.16] Adds the constraint `c`, its names of
-    /// schema `names`, to base table `qn`, with the index of a unique one:
-    /// `made`'s, if given; else made
-    /// and filled with the rows transaction `tx` sees, or, without one
-    /// (making the change again from the log), its table's.
+    /// schema `names`, to base table `qn`, with the index of a unique one.
+    /// The index is `made`'s, if given. Else it is made and filled with the
+    /// rows transaction `tx` sees, or, without one (making the change again
+    /// from the log), with its table's.
     pub(in crate::db) fn add_constraint(
         &mut self,
         (qn, names): (&QualifiedName, &str),
@@ -71,8 +67,8 @@ impl State {
                 None => self.unique_index(qn, &name, &columns, tx)?,
             };
             self.indexes.insert(name.clone(), Arc::clone(&structure));
-            // Of what the table's columns and its new constraint make it:
-            // its key's collations, and whether it holds nulls.
+            // Its key's collations, and whether it holds nulls, follow from
+            // the table's columns and its new constraint.
             let ix = self.with_derived(self.constraint_index(qn, &name, columns), &desc)?;
             let mut with_index = self.catalog.duplicate();
             with_index.add_index(ix);
@@ -89,7 +85,7 @@ impl State {
 
     /// The descriptor of index `name` of a UNIQUE constraint on `columns`
     /// of `qn`.
-    fn constraint_index(&self, qn: &QualifiedName, name: &str, columns: Vec<usize>) -> IndexDesc {
+    pub(super) fn constraint_index(&self, qn: &QualifiedName, name: &str, columns: Vec<usize>) -> IndexDesc {
         let method = self.constraint_method().to_owned();
         IndexDesc {
             name: name.to_owned(),
@@ -118,7 +114,7 @@ impl State {
         );
         let types = ix.key_types(&desc).unwrap_or_default();
         let (structure, built) = self.index_structure(&*method, (&ix, &desc), &types)?;
-        // [DESIGN] A temporary table's own storage holds no row: each
+        // [DESIGN] A temporary table's own storage holds no row. Each
         // session's instance makes its entries of its own rows (RULES.md
         // D49), which `storage_of` gives in a session's definitions.
         if desc.temporary.is_some() {
@@ -126,8 +122,11 @@ impl State {
         }
         match tx {
             Some(tx) => self.fill_for(tx, qn, (&*structure, &ix))?,
-            None if !built => self.fill_index(&*structure, &ix, Timestamp::MAX)?,
-            None => {}
+            None => {
+                if !built {
+                    self.fill_index(&*structure, &ix, Timestamp::MAX)?;
+                }
+            }
         }
         Ok(structure)
     }
@@ -138,8 +137,8 @@ impl State {
     /// D447), and with each row `tx` itself changed as it left it; else
     /// with the rows `tx` sees.
     fn fill_for(&self, tx: &Txn, qn: &QualifiedName, (index, ix): (&dyn Index, &IndexDesc)) -> Result<()> {
-        // Joined first: its engine reads only for a transaction begun in
-        // it, though none of the statement's has read it.
+        // The table is joined first. Its engine reads only for a transaction
+        // begun in it, though none of the statement's has read it.
         self.read_lock(tx, qn)?;
         let storage = Arc::clone(self.storage_of(qn)?);
         let versions = matches!(storage.capabilities().concurrency, Concurrency::Engine { .. });

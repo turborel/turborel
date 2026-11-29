@@ -1,6 +1,7 @@
-//! \[EXTENSION\] The table of an assertion's kept totals (`kept.rs`) made
-//! with the assertion, filled as it is checked made, dropped with it, and
-//! put right of a change past what a deferred check holds (RULES.md D51).
+//! \[EXTENSION\] The table of an assertion's kept totals (`kept.rs`). It is
+//! made with the assertion, filled as it is checked once made, and dropped
+//! with it. It is put right of a change past what a deferred check holds
+//! (RULES.md D51).
 
 use std::sync::Arc;
 
@@ -27,12 +28,13 @@ type KeptForms = (QualifiedName, Vec<(usize, Form)>);
 
 impl State {
     /// \[EXTENSION\] The rows of INFORMATION_SCHEMA.ASSERTION_TOTALS that
-    /// `auth` sees (`system/totals.rs`): of each assertion of a schema it
-    /// owns, in order of name, each form keeping totals, as committed.
+    /// `auth` sees (`system/totals.rs`). There is one of each form keeping
+    /// totals of each assertion of a schema it owns, in order of name, as
+    /// committed.
     ///
     /// # Errors
     ///
-    /// An assertion's condition does not bind; its totals' reads'.
+    /// An assertion's condition does not bind, or reading its totals fails.
     pub(crate) fn assertion_totals(&self, auth: &str) -> Result<Vec<Row>> {
         let catalog = self.catalog_name();
         let mut assertions: Vec<QualifiedName> = self
@@ -46,7 +48,7 @@ impl State {
         let mut out = Vec::new();
         for name in assertions {
             let Some((kept, forms)) = self.kept_forms(&name)? else { continue };
-            // Committed, outside any transaction.
+            // Read as committed, outside any transaction.
             let mut by_form: BTreeMap<usize, (Totals, i128)> = BTreeMap::new();
             for found in Arc::clone(self.storage_of(&kept)?).scan(NO_TRANSACTION, &(0..WIDTH).collect::<Vec<_>>()) {
                 let (form, totals) = parse_row(&found?.1)?;
@@ -62,11 +64,11 @@ impl State {
         Ok(out)
     }
 
-    /// Of assertion `name`, whose bound query is `plan`: if a form of it
-    /// keeps totals, their table, made in `catalog` of what `made` holds
-    /// for it, if given, and each table it reads marked changed, so a
-    /// writer whose snapshot predates it changes them only once it is
-    /// published (`State::prepare_write`). What was made.
+    /// Of assertion `name`, whose bound query is `plan`, the table of its
+    /// totals if a form of it keeps any. It is made in `catalog` of what
+    /// `made` holds for it, if given. Each table it reads is marked changed,
+    /// so a writer whose snapshot predates it changes them only once it is
+    /// published (`State::prepare_write`). Returns what was made.
     ///
     /// # Errors
     ///
@@ -112,7 +114,7 @@ impl State {
     }
 
     /// The forms of assertion `name` that keep totals, each with its place
-    /// among the forms, and their table: none if it keeps none.
+    /// among the forms, and their table. Returns none if it keeps none.
     ///
     /// # Errors
     ///
@@ -130,7 +132,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// Reading the tables', or writing the totals'.
+    /// As reading the tables, or writing the totals, fails.
     pub(in crate::db) fn start_totals(self: &Arc<Self>, tx: &Txn, name: &QualifiedName) -> Result<()> {
         let Some((kept, forms)) = self.kept_forms(name)? else { return Ok(()) };
         for (at, form) in &forms {
@@ -143,28 +145,29 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.34 GR2] That assertion `name` is not false,
-    /// checked whole, as a check of it waiting whole, or of a table whose
-    /// rows a statement wrote again whole or took away at once, checks it
-    /// (`db/integrity/rewritten.rs`); and the totals it keeps put right of
-    /// its tables as transaction `tx` sees them, as no row written since it
-    /// began to wait, nor such a statement, tells their change.
+    /// checked whole. A check of it waiting whole checks it so, as does one
+    /// of a table whose rows a statement wrote again whole or took away at
+    /// once (`db/integrity/rewritten.rs`). The totals it keeps are then put
+    /// right of its tables as transaction `tx` sees them, since no row
+    /// written since it began to wait, nor such a statement, tells their
+    /// change.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201, SQLSTATE 23000, about the assertion, if it is false;
-    /// reading the tables', or writing the totals'.
+    /// SQLCODE -201, SQLSTATE 23000, about the assertion, if it is false,
+    /// and as reading the tables, or writing the totals, fails.
     pub(in crate::db) fn check_assertion_whole(self: &Arc<Self>, tx: &Txn, name: &QualifiedName) -> Result<()> {
         self.check_assertion(tx, name)?;
         self.rebuild_totals(tx, name)
     }
 
     /// The totals assertion `name` keeps put right, of a change past what
-    /// a deferred check held: each form's of its table whole, less what is
-    /// kept, every row of the form read recorded.
+    /// a deferred check held. Each form's change is its table's whole totals
+    /// less what is kept, every row of the form read recorded.
     ///
     /// # Errors
     ///
-    /// Reading the tables', or writing the totals'.
+    /// As reading the tables, or writing the totals, fails.
     pub(super) fn rebuild_totals(self: &Arc<Self>, tx: &Txn, name: &QualifiedName) -> Result<()> {
         let Some((kept, forms)) = self.kept_forms(name)? else { return Ok(()) };
         for (at, form) in &forms {
@@ -177,10 +180,10 @@ impl State {
     }
 }
 
-/// A row of INFORMATION_SCHEMA.ASSERTION_TOTALS, of catalog `catalog`:
-/// form `at` of assertion `name`, its totals as committed, kept in `rows`
-/// rows. Of nulls alone, no count of values; of them and of a count, no
-/// sum.
+/// A row of INFORMATION_SCHEMA.ASSERTION_TOTALS, of catalog `catalog`. It
+/// is of form `at` of assertion `name`, its totals as committed, kept in
+/// `rows` rows. Of nulls alone it has no count of values, and of them and
+/// of a count, no sum.
 fn totals_row((catalog, name): (&str, &QualifiedName), (at, form): (usize, &Form), (totals, rows): (&Totals, i128)) -> Row {
     let number = |n: i128| Value::Exact(Decimal::new(n, 0));
     let (kind, of_values, summed) = match &form.kind {

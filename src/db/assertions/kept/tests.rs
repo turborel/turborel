@@ -1,5 +1,5 @@
-//! Unit tests of `db/assertions/kept.rs`: totals added and taken, the way
-//! a change moves a form's value, what a read of the totals records of it,
+//! Unit tests of `db/assertions/kept.rs`. They cover totals added and taken,
+//! the way a change moves a form's value, what a read of the totals records of it,
 //! and a row of totals read back as written (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
@@ -22,8 +22,9 @@ fn totalled(avg: bool, op: CompOp, k: Decimal) -> Totalled {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b iv]; [DESIGN]
-/// RULES.md D51: totals add and take back at any scale, exactly; one
-/// changing nothing is zero; past 128 bits, SQLCODE -900, as SUM's own.
+/// RULES.md D51. Totals add and take back at any scale, exactly; one
+/// changing nothing is zero. Past 128 bits they fail with SQLCODE -900, as
+/// SUM's own does.
 #[test]
 fn totals_add_and_take_back() {
     let a = totals(2, 1, Some((150, 2)));
@@ -41,9 +42,11 @@ fn totals_add_and_take_back() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b ii, iv]; [DESIGN]
-/// RULES.md D51: a change moves SUM's value as its sum's sign, and AVG's
+/// RULES.md D51. A change moves SUM's value as its sum's sign, and AVG's
 /// as the sign of its sum less the bound times its count, at the larger
-/// scale, or past 128 bits as approximate numbers, whose sign is then sure.
+/// scale, exactly past 128 bits. A regression test (R-TEST-7), as past
+/// 128 bits the sign was once taken from approximate numbers, and near
+/// values of 39 digits read as equal.
 #[test]
 fn a_change_moves_a_value_by_its_sign() {
     let sum = totalled(false, CompOp::Le, Decimal::new(10, 0));
@@ -51,21 +54,25 @@ fn a_change_moves_a_value_by_its_sign() {
     assert_eq!(moves(&sum, &totals(1, 0, Some((-5, 0)))), Move::Down);
     assert_eq!(moves(&sum, &totals(1, 0, None)), Move::Still);
     let avg = totalled(true, CompOp::Le, Decimal::new(25, 1));
-    // Two values of 3: 6 - 2.5 * 2 = 1, up; one of 2: 2 - 2.5, down.
+    // Two values of 3 give 6 - 2.5 * 2 = 1, up. One of 2 gives 2 - 2.5, down.
     assert_eq!(moves(&avg, &totals(2, 0, Some((6, 0)))), Move::Up);
     assert_eq!(moves(&avg, &totals(1, 0, Some((2, 0)))), Move::Down);
     assert_eq!(moves(&avg, &totals(2, 0, Some((5, 0)))), Move::Still);
-    // A value of 3 taken: -3 + 2.5, down.
+    // A value of 3 taken gives -3 + 2.5, down.
     assert_eq!(moves(&avg, &totals(-1, 0, Some((-3, 0)))), Move::Down);
     let far = totalled(true, CompOp::Le, Decimal::new(i128::MAX.checked_div(10).unwrap(), 0));
     assert_eq!(moves(&far, &totals(1_000, 0, Some((0, 0)))), Move::Down, "past 128 bits");
+    let near = totalled(true, CompOp::Le, Decimal::new(i128::MAX.checked_sub(2).unwrap(), 1));
+    assert_eq!(moves(&near, &totals(10, 0, Some((i128::MAX.checked_sub(1).unwrap(), 0)))), Move::Up, "exact past 128 bits");
+    let same = totalled(true, CompOp::Le, Decimal::new(i128::MAX.checked_sub(1).unwrap(), 1));
+    assert_eq!(moves(&same, &totals(10, 0, Some((i128::MAX.checked_sub(1).unwrap(), 0)))), Move::Still, "equal past 128 bits");
 }
 
-/// Verifies: [DESIGN] RULES.md D29, D51: a change recorded as read is the
-/// one that may break the form with another moving it so: SUM's either
-/// way, its sum in range [§6.5 GR2b iv]; AVG's only toward the bound
-/// [GR2b ii]; of equal or unequal, every row of the form; of none moved,
-/// nothing.
+/// Verifies: [DESIGN] RULES.md D29, D51. A change recorded as read is the
+/// one that may break the form with another moving it so. SUM's is either
+/// way, its sum in range [§6.5 GR2b iv]. AVG's is only toward the bound
+/// [GR2b ii]. Of equal or unequal it is every row of the form, and of none
+/// moved, nothing.
 #[test]
 fn a_move_records_what_may_break_it_with_it() {
     let k = Decimal::new(10, 0);
@@ -96,9 +103,9 @@ fn a_move_records_what_may_break_it_with_it() {
     assert!(form.conjuncts().iter().all(|c| c.matches(&row(3, 0))) && !form.conjuncts().iter().all(|c| c.matches(&row(4, 0))));
 }
 
-/// Verifies: [DESIGN] RULES.md D51: a row of totals is read back as it is
-/// written, its sum's 128 bits exactly; one of another shape is refused
-/// with SQLCODE -916; each assertion's table has a name of its own.
+/// Verifies: [DESIGN] RULES.md D51. A row of totals is read back as it is
+/// written, its sum's 128 bits exactly. One of another shape is refused
+/// with SQLCODE -916. Each assertion's table has a name of its own.
 #[test]
 fn a_row_of_totals_is_read_back() {
     let written = totals(-4, 2, Some((i128::MIN + 1, 7)));

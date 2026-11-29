@@ -1,22 +1,21 @@
 //! [ISO/IEC 9075-2:2023 §20.7 GR7a, §20.10, §20.13 GR6, GR10] (RULES.md
-//! D336) The output
-//! dynamic parameters of a prepared CALL: each `?` that is the argument
-//! of an output parameter, or of one both input and output, of the
-//! parameter's type [§20.7 SR5a].
+//! D336) The output dynamic parameters of a prepared CALL. Each is a `?`
+//! that is the argument of an output parameter, or of one both input and
+//! output, of the parameter's type [§20.7 SR5a].
 //!
 //! The prepared statement is described with a column for each, in the
 //! order of the procedure's parameters, which DESCRIBE OUTPUT describes
-//! [§20.10]; its input parameters are the other `?`s and those of
-//! parameters both input and output, which DESCRIBE INPUT describes and
-//! an execution gives values for. An execution gives back the output
+//! [§20.10]. Its input parameters are the other `?`s and those of
+//! parameters both input and output. DESCRIBE INPUT describes them, and
+//! an execution gives values for them. An execution gives back the output
 //! parameters' values, in the order of the columns. A server sends them
 //! as a row, and EXECUTE puts them where its `<result using clause>` says
 //! \[§20.13 GR10\].
 //!
 //! Each `?` of a CALL is described with the mode and the ordinal position
 //! of the parameter whose argument holds it, and the procedure's specific
-//! name [§20.10 GR7e] (RULES.md D977): an IN parameter's argument may hold
-//! several, an output one's holds one alone.
+//! name [§20.10 GR7e] (RULES.md D977). An IN parameter's argument may hold
+//! several, and an output one's holds one alone.
 
 use super::super::{Session, State};
 use super::Prepared;
@@ -35,12 +34,12 @@ pub(super) struct Outputs {
     /// Each one's place among the statement's `?`s, from 0, in the order
     /// of the columns.
     pub(super) places: Vec<usize>,
-    /// The places of those that are output parameters alone, ascending:
-    /// an execution gives them no value.
+    /// The places of those that are output parameters alone, ascending. An
+    /// execution gives them no value.
     pub(super) only: Vec<usize>,
-    /// [§20.10 GR7e] Of each `?` of an argument of a CALL of an SQL-invoked
-    /// procedure, by its number, the mode and the ordinal position, from
-    /// 1, of that argument's parameter.
+    /// [§20.10 GR7e] The mode and the ordinal position, from 1, of the
+    /// parameter of each `?` of an argument of a CALL of an SQL-invoked
+    /// procedure, by its number.
     pub(super) questions: Vec<(usize, ParameterMode, u32)>,
     /// [§20.10 GR7e vi] The specific name of the procedure such a CALL
     /// invokes.
@@ -67,7 +66,7 @@ impl Outputs {
         }
         let mut given = values.into_iter();
         let all = given.len().saturating_add(self.only.len());
-        (0..all).map(|i| if self.only.contains(&i) { Value::Null } else { given.next().unwrap_or(Value::Null) }).collect()
+        (0..all).map(|i| if self.only.binary_search(&i).is_ok() { Value::Null } else { given.next().unwrap_or(Value::Null) }).collect()
     }
 
     /// The output parameters' values, as an execution with `params` left
@@ -92,8 +91,8 @@ impl Prepared {
 }
 
 impl Session {
-    /// `call` bound as `bind_only` binds it, so each `?` takes its type:
-    /// its output dynamic parameters. Of a procedure written in Rust its
+    /// The output dynamic parameters of `call`, bound as `bind_only` binds
+    /// it, so each `?` takes its type. Of a procedure written in Rust its
     /// arguments alone are bound, all input.
     pub(super) fn call_outputs(&self, st: &State, call: &CallStatement, params: &Params) -> Result<Outputs> {
         if let Some(p) = Session::rust_procedure(st, call) {

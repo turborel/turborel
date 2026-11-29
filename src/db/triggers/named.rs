@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.31 SR7g, §11.33 SR4g] The tables and views a
-//! triggered action names, as written: those it references, which are
-//! not dropped while it is defined unless with CASCADE. Its transition
-//! table names name none, nor does a transition variable: of its subject
-//! table, the action names it only by a `<table name>`.
+//! triggered action names, as written. These are those it references, which
+//! are not dropped while it is defined unless with CASCADE. Its transition
+//! table names name none, and nor does a transition variable. The action
+//! names its subject table only by a `<table name>`.
 
 use std::slice;
 
@@ -15,8 +15,8 @@ use crate::binder::qualify;
 use crate::catalog::{QualifiedName, TransitionNames};
 
 /// The tables and views the statements `action` and the condition `when`
-/// name, once each, those written without a schema in `schema`; not a
-/// transition table name of `names`.
+/// name, once each, with those written without a schema in `schema`. A
+/// transition table name of `names` is not one.
 pub(in crate::db) fn named(
     action: &[SqlStatement],
     when: Option<&SearchCondition>,
@@ -41,8 +41,8 @@ pub(in crate::db) fn named(
 }
 
 /// The tables and views the subqueries of the values `of` name, once
-/// each, those written without a schema in `schema`: a procedure's
-/// parameter defaults' [ISO/IEC 9075-2:2023 §11.31 SR7f].
+/// each, with those written without a schema in `schema`. The values are a
+/// procedure's parameter defaults [ISO/IEC 9075-2:2023 §11.31 SR7f].
 pub(in crate::db) fn named_by_values<'v>(of: impl Iterator<Item = &'v ValueExpression>, schema: &str) -> Vec<QualifiedName> {
     let mut written: Vec<TableName> = Vec::new();
     values(of, &mut written);
@@ -86,11 +86,11 @@ fn statement(stmt: &SqlStatement, out: &mut Vec<TableName>) {
         // [ISO/IEC 9075-2:2023 §16.2] A function's `<return value>`.
         SqlStatement::Return(r) => values(r.value.iter(), out),
         SqlStatement::Control(c) => control(c, out),
-        // [ISO/IEC 9075-4:2006 draft §12.5, §12.6] of a local cursor.
+        // [ISO/IEC 9075-4:2006 draft §12.5, §12.6] Of a local cursor.
         SqlStatement::UpdatePositioned { table, set, .. } => changed(table, set, None, out),
         SqlStatement::DeletePositioned { table, .. } => changed(table, &[], None, out),
-        // What a triggered action may not contain names nothing it reads;
-        // SIGNAL's values are simple.
+        // What a triggered action may not contain names nothing it reads,
+        // and SIGNAL's values are simple.
         SqlStatement::GetDiagnostics(_)
         | SqlStatement::Signal(_)
         | SqlStatement::Close(_)
@@ -127,8 +127,8 @@ fn statement(stmt: &SqlStatement, out: &mut Vec<TableName>) {
 }
 
 /// [ISO/IEC 9075-4:2006 draft Clause 14] Adds to `out` the table names
-/// written in the control statement `statement_of`: in its conditions, values and
-/// cursors' queries, and in each statement it holds.
+/// written in the control statement `statement_of`. They are in its
+/// conditions, values and cursors' queries, and in each statement it holds.
 fn control(statement_of: &ControlStatement, out: &mut Vec<TableName>) {
     match statement_of {
         ControlStatement::Assignment(a) => match &a.source {
@@ -175,16 +175,16 @@ fn argued(a: &SqlArgument) -> Option<&ValueExpression> {
     if let SqlArgument::Value(v) = a { Some(v) } else { None }
 }
 
-/// Adds to `out` the table names written in the subqueries of `of`: a
-/// CALL's arguments, or a RETURN's value.
+/// Adds to `out` the table names written in the subqueries of `of`, such as
+/// a CALL's arguments or a RETURN's value.
 fn values<'v>(of: impl Iterator<Item = &'v ValueExpression>, out: &mut Vec<TableName>) {
     for v in of {
         v.for_each_subquery(&mut |s| subquery(s, out));
     }
 }
 
-/// Adds to `out` the table names written in MERGE `m`: its target's,
-/// its source's and those of its subqueries.
+/// Adds to `out` the table names written in MERGE `m`, in its target, its
+/// source and its subqueries.
 fn merge(m: &MergeStatement, out: &mut Vec<TableName>) {
     out.push(m.target.clone());
     let mut tables = Vec::new();

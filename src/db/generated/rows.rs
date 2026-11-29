@@ -11,16 +11,17 @@ use crate::ast::{InsertSource, Overriding, QueryExpression, RowElement, ValuesRo
 use crate::binder::written_generations;
 use crate::catalog::{Generated, SequenceDesc, TableDesc};
 use crate::db::State;
-use crate::error::{Code, Result, SqlError, SqlState};
+use crate::db::rule;
+use crate::error::{Result, SqlError, SqlState};
 use crate::exec::{Subqueries, eval};
 use crate::logical::Expr;
 use crate::storage::Row;
 use crate::value::{DataType, assign};
 
-/// What a statement gives each row it writes of a table: its identity
-/// column's next value, if it is unassigned in each, the value of its
-/// self-referencing column, if an INSERT generates it, and each generated
-/// column's value.
+/// What a statement gives each row it writes of a table. That is its
+/// identity column's next value, if it is unassigned in each, the value of
+/// its self-referencing column, if an INSERT generates it, and each
+/// generated column's value.
 #[derive(Debug, Clone, Default)]
 pub(in crate::db) struct Generating {
     /// The identity column, its position, type and sequence generator, if
@@ -41,7 +42,7 @@ pub(in crate::db) struct Generating {
 /// column is made.
 #[derive(Debug, Clone)]
 enum Referencing {
-    /// [GR7d i] The REF value of the candidate row: the next value of the
+    /// [GR7d i] The REF value of the candidate row, the next value of the
     /// sequence generator its subtable family shares.
     System(Arc<SequenceDesc>),
     /// [GR7d ii] Derived from the columns at these positions, those of the
@@ -49,11 +50,12 @@ enum Referencing {
     Derived(Vec<usize>),
 }
 
-/// What a statement draws for each row it writes: whether its identity
-/// column takes its generator's next value, unassigned in every row, and
-/// whether its system-generated or derived self-referencing column is
-/// given its value, as only an INSERT's rows are, but those OVERRIDING
-/// SYSTEM VALUE gives one [ISO/IEC 9075-2:2023 §14.11 GR7d, GR7e ii].
+/// What a statement draws for each row it writes. It says whether its
+/// identity column takes its generator's next value, unassigned in every
+/// row. It says whether its system-generated or derived self-referencing
+/// column is given its value. Only an INSERT's rows are, but those that
+/// OVERRIDING SYSTEM VALUE gives one [ISO/IEC 9075-2:2023 §14.11 GR7d, GR7e
+/// ii].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::db) struct Drawing {
     /// The identity column's next value.
@@ -66,7 +68,7 @@ pub(in crate::db) struct Drawing {
 }
 
 impl From<bool> for Drawing {
-    /// Of a statement that inserts no row: `identity`, and no
+    /// Of a statement that inserts no row. It draws `identity`, and no
     /// self-referencing column's value, which no update changes [§14.15
     /// SR3].
     fn from(identity: bool) -> Drawing {
@@ -75,9 +77,9 @@ impl From<bool> for Drawing {
 }
 
 impl Generating {
-    /// Of table `desc`: its generated columns; its identity column's next
-    /// value if `draw` says, the column unassigned in every row; and its
-    /// self-referencing column's value, if `draw` says.
+    /// Of table `desc`, its generated columns. If `draw` says, it gives its
+    /// identity column's next value, the column unassigned in every row,
+    /// and its self-referencing column's value.
     ///
     /// # Errors
     ///
@@ -90,7 +92,8 @@ impl Generating {
             crate::db::typed::insertable_into(st, desc)?;
         }
         let typed = |at: usize| desc.columns.get(at).map(|c| c.data_type.clone());
-        // A column computed after commit null in a row inserted, else kept.
+        // A column computed after commit is null in a row inserted, and
+        // kept otherwise.
         let written = if draw.inserting { None } else { Some(&[][..]) };
         let exprs = written_generations(st, desc, written)?.into_iter().filter_map(|(at, e)| Some((at, typed(at)?, e))).collect();
         let identity =
@@ -101,8 +104,8 @@ impl Generating {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.11 GR2] Of the column at `at` of `desc`
-    /// alone, a column added: its next value of an identity column, its
-    /// generation expression's of a generated column; nothing of another.
+    /// alone, a column added. An identity column takes its next value, a
+    /// generated column its generation expression's, and another nothing.
     ///
     /// # Errors
     ///
@@ -143,8 +146,8 @@ impl Generating {
 
     /// `row` given its self-referencing column's value, if it is given
     /// one, and its identity column's next value, if each row takes it,
-    /// then each generated column's value, by store assignment [§9.2], its
-    /// generation expression's subqueries run by `subqueries`: it has none.
+    /// then each generated column's value, by store assignment [§9.2]. A
+    /// generation expression has no subqueries, so `subqueries` runs none.
     ///
     /// # Errors
     ///
@@ -200,14 +203,18 @@ fn referencing(desc: &TableDesc) -> Result<Option<(usize, Referencing)>> {
 }
 
 /// `value` in the column at `at` of `row`.
-fn put(row: &mut Row, at: usize, value: crate::value::Value) -> Result<()> {
+///
+/// # Errors
+///
+/// SQLCODE -910 if `row` has no column `at`.
+pub(in crate::db) fn put(row: &mut Row, at: usize, value: crate::value::Value) -> Result<()> {
     let slot = row.get_mut(at).ok_or_else(|| crate::db::api(format!("[DESIGN] a row has no column {at}")))?;
     *slot = value;
     Ok(())
 }
 
-/// `e`, raised drawing from the generator `seq` of an identity column:
-/// said to be of the identity column of its table, whose name it has.
+/// `e`, raised drawing from the generator `seq` of an identity column. It
+/// is said to be of the identity column of its table, whose name it has.
 fn of_identity(e: SqlError, seq: &SequenceDesc) -> SqlError {
     if e.state != Some(SqlState::SEQUENCE_GENERATOR_LIMIT_EXCEEDED) {
         return e;
@@ -224,7 +231,7 @@ fn of_identity(e: SqlError, seq: &SequenceDesc) -> SqlError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Given {
     /// By DEFAULT VALUES, or DEFAULT in every row of its VALUES
-    /// [ISO/IEC 9075-2:2023 §14.11 SR11b]: it is defaulted.
+    /// [ISO/IEC 9075-2:2023 §14.11 SR11b], so it is defaulted.
     Defaulted,
     /// By a query expression other than VALUES.
     Queried,
@@ -242,8 +249,8 @@ impl Given {
     }
 }
 
-/// Where the values an INSERT gives come from: an `<insert columns and
-/// source>` [ISO/IEC 9075-2:2023 §14.11], or the one row of a MERGE's
+/// Where the values an INSERT gives come from. That is an `<insert columns
+/// and source>` [ISO/IEC 9075-2:2023 §14.11], or the one row of a MERGE's
 /// `<merge insert value list>` [§14.12].
 #[derive(Debug, Clone, Copy)]
 pub(in crate::db) enum Inserted<'a> {
@@ -254,8 +261,8 @@ pub(in crate::db) enum Inserted<'a> {
 }
 
 impl Inserted<'_> {
-    /// The rule giving a generated column only DEFAULT: §14.11 SR12 of an
-    /// INSERT, §14.12 SR18f of a MERGE.
+    /// The rule giving a generated column only DEFAULT. It is §14.11 SR12
+    /// of an INSERT, and §14.12 SR18f of a MERGE.
     fn generated_rule(self) -> &'static str {
         match self {
             Inserted::Source(_) => "§14.11 SR12",
@@ -263,10 +270,11 @@ impl Inserted<'_> {
         }
     }
 
-    /// The rules of the `<override clause>`: when it is written at all,
-    /// of an identity column always generated, of one generated by
-    /// default, and of a system-generated or derived self-referencing
-    /// column; §14.11 SR13 of an INSERT, §14.12 SR18h of a MERGE.
+    /// The rules of the `<override clause>`, in order. They are when it is
+    /// written at all, of an identity column always generated, of one
+    /// generated by default, and of a system-generated or derived
+    /// self-referencing column. They are §14.11 SR13 of an INSERT, and
+    /// §14.12 SR18h of a MERGE.
     fn override_rules(self) -> [&'static str; 4] {
         match self {
             Inserted::Source(_) => ["§14.11 SR13", "§14.11 SR13b", "§14.11 SR13c", "§14.11 SR13a"],
@@ -275,8 +283,8 @@ impl Inserted<'_> {
     }
 
     /// The rule of the `<override clause>` of a system-time period start
-    /// or end column: §14.11 SR13d of an INSERT, §14.12 SR18h iv of a
-    /// MERGE.
+    /// or end column. It is §14.11 SR13d of an INSERT, and §14.12 SR18h iv
+    /// of a MERGE.
     fn system_time_rule(self) -> &'static str {
         match self {
             Inserted::Source(_) => "§14.11 SR13d",
@@ -310,18 +318,21 @@ fn placed(e: SqlError, at: Option<usize>) -> SqlError {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §14.11 SR12, SR13, §14.12 SR18f, SR18h] That an INSERT, or a MERGE's, into base table
-/// `desc`, its object columns `object` by their positions, from `source`,
-/// with the `<override clause>` `overriding`, gives no generated column a
-/// value, and gives an identity column one as its override says, and a
-/// system-generated or derived self-referencing column one only with an
-/// `<override clause>` \[SR13a\], and a system-time period column one only
-/// with OVERRIDING USER VALUE, which ignores it \[SR13d\]. What each row draws: the identity
-/// column, if the table has one, its generator's next value if it is no
-/// object column, or its values are given by DEFAULT VALUES, or
-/// OVERRIDING USER VALUE ignores them \[GR7e\]; the self-referencing
-/// column its generated value unless it is an object column and
-/// OVERRIDING SYSTEM VALUE keeps the value given \[GR7d, GR7e ii\].
+/// [ISO/IEC 9075-2:2023 §14.11 SR12, SR13, §14.12 SR18f, SR18h] Checks an
+/// INSERT, or a MERGE's, into base table `desc`, its object columns
+/// `object` by their positions, from `source`, with the `<override clause>`
+/// `overriding`. It gives no generated column a value. It gives an
+/// identity column one as its override says. It gives a system-generated
+/// or derived self-referencing column one only with an `<override clause>`
+/// \[SR13a\]. It gives a system-time period column one only with
+/// OVERRIDING USER VALUE, which ignores it \[SR13d\].
+///
+/// It gives what each row draws. The identity column, if the table has
+/// one, draws its generator's next value if it is no object column, or its
+/// values are given by DEFAULT VALUES, or OVERRIDING USER VALUE ignores
+/// them \[GR7e\]. The self-referencing column draws its generated value
+/// unless it is an object column and OVERRIDING SYSTEM VALUE keeps the
+/// value given \[GR7d, GR7e ii\].
 ///
 /// # Errors
 ///
@@ -344,7 +355,7 @@ pub(in crate::db) fn check_override(
             );
             return Err(placed(rule(msg), given.at()));
         }
-        // [EXTENSION] (§4.2) a node's or edge's identity is the table's.
+        // [EXTENSION] (§4.2) A node's or edge's identity is the table's.
         if column.graph_column().is_some_and(|g| g.sequence().is_some()) && given != Given::Defaulted {
             let msg = format!("[EXTENSION] column {} is the identity of a node or edge (§4.2), so it is given only DEFAULT", column.name);
             return Err(placed(rule(msg), given.at()));
@@ -437,9 +448,4 @@ fn override_refused(
         | (Some((_, true, Given::Defaulted)), None)
         | (Some((_, false, _)), None | Some(Overriding::User)) => None,
     }
-}
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
 }

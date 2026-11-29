@@ -1,8 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §14.12 GR6a, GR7] What a MERGE decided, done:
-//! each clause's updates, deletes or inserts in the order the clauses are
-//! written, a target row another transaction changed since the snapshot
-//! checked again (RULES.md D29), then each row updated or inserted
-//! checked against the views WITH CHECK OPTION the MERGE spans.
+//! [ISO/IEC 9075-2:2023 §14.12 GR6a, GR7] What a MERGE decided is done
+//! here. Each clause's updates, deletes or inserts are made in the order
+//! the clauses are written. A target row another transaction changed since
+//! the snapshot is checked again (RULES.md D29). Then each row updated or
+//! inserted is checked against the views WITH CHECK OPTION the MERGE
+//! spans.
 
 use std::collections::HashMap;
 
@@ -22,18 +23,20 @@ use crate::txn::Again;
 /// [ISO/IEC 9075-2:2023 §14.12 GR7] The rule `check_option` cites.
 const CHECK_RULE: &str = "ISO/IEC 9075-2:2023 §14.12 GR7";
 
-/// Of each target row an update wrote, a version another transaction
-/// committed since the snapshot, the row written in its place; none of
-/// one left alone.
+/// The row written in place of each target row an update found in a
+/// version another transaction committed since the snapshot. It is none
+/// of a row left alone.
 pub(super) type Rewritten = HashMap<RowId, Option<Row>>;
 
-/// [GR6a] Does `planned`, clause by clause in order, into `effects`: the
-/// rows updates wrote in place of those planned. A clause an INSTEAD OF
-/// trigger takes is given to it by `session` (`merge/routed.rs`).
+/// [GR6a] Does `planned`, clause by clause in order, into `effects`. It
+/// gives the rows updates wrote in place of those planned. A clause an
+/// INSTEAD OF trigger takes is given to it by `session`
+/// (`merge/routed.rs`).
 ///
 /// # Errors
 ///
-/// A row's write fails, or a value of a row checked again; a trigger's.
+/// A row's write fails, or a value of a row checked again does. A
+/// trigger's errors.
 pub(super) fn applied(
     (session, cx): (&Session, StatementContext<'_>),
     merge: &Merge<'_>,
@@ -47,8 +50,8 @@ pub(super) fn applied(
             continue;
         }
         let unplanned = || api("[DESIGN] a clause of a MERGE is not the clause of its plan");
-        // [ISO/IEC 9075-2:2023 §15.19] each clause's BEFORE triggers as its
-        // rows are decided, before they are written.
+        // [ISO/IEC 9075-2:2023 §15.19] Each clause's BEFORE triggers run as
+        // its rows are decided, before they are written.
         if effects.triggered.is_some() {
             before_clause(cx, (merge, clause, j), plan, effects)?;
         }
@@ -67,17 +70,17 @@ pub(super) fn applied(
     Ok(again)
 }
 
-/// [ISO/IEC 9075-2:2023 §15.8 GR2, §15.11 GR4, §15.14 GR5] The BEFORE
-/// triggers of `clause`, planned as `plan`, executed: its rows as they
-/// left them.
+/// [ISO/IEC 9075-2:2023 §15.8 GR2, §15.11 GR4, §15.14 GR5] Executes the
+/// BEFORE triggers of `clause`, planned as `plan`. Its rows are left as
+/// the triggers left them.
 fn before_clause(
     cx: StatementContext<'_>,
     (merge, clause, j): (&Merge<'_>, &BoundWhen, usize),
     plan: &mut Planned,
     effects: &mut Effects<'_>,
 ) -> Result<()> {
-    // Of each row of a table of T's family, its whole row [ISO/IEC
-    // 9075-2:2023 §4.17.9].
+    // A trigger sees the whole row of each row of a table of T's family
+    // [ISO/IEC 9075-2:2023 §4.17.9].
     let target = |joined: &Row, id: RowId| merge.whole(cx, (joined, id), target_part(merge, joined)?);
     match plan {
         Planned::Updates(rows) => {
@@ -125,9 +128,9 @@ fn before_clause(
 type Clause<'c> = (Option<&'c Cond>, &'c [(usize, Option<Expr>)], usize);
 
 /// [GR6a i 5] A WHEN MATCHED clause's updates, of search condition
-/// `condition` and SET values `set`. A row another
-/// transaction changed is written in the version it committed, if it still
-/// matches by the clause, its values computed from it.
+/// `condition` and SET values `set`. A row another transaction changed is
+/// written in the version it committed, if it still matches by the
+/// clause, its values computed from it.
 fn updates(
     StatementContext { st, tx }: StatementContext<'_>,
     (merge, again): (&Merge<'_>, &mut Rewritten),
@@ -139,12 +142,12 @@ fn updates(
     let columns = set_columns_of(set, generated_of(merge, j));
     let assigned = Assigned { desc: &bound.desc, set, generated: generated_of(merge, j) };
     rows.visit(&mut |(id, joined, new)| {
-        // [ISO/IEC 9075-2:2023 §4.17.9] the row of the table of T's family it is of.
+        // [ISO/IEC 9075-2:2023 §4.17.9] The table of T's family the row is of.
         let table = merge.member(joined)?;
-        // [GR6a i 4] a row changed through a cursor: a cursor operation conflict.
+        // [GR6a i 4] A row changed through a cursor is a cursor operation conflict.
         effects.cursors.acted_on(table, *id);
-        // [EXTENSION] a row whose key leaves its partition moves (RULES.md D155).
-        if st.moves((&bound.table, table), new) {
+        // [EXTENSION] A row whose key leaves its partition moves (RULES.md D155).
+        if st.moves((&bound.table, table), new)? {
             return moved((StatementContext { st, tx }, merge, condition), (table, *id, joined, new), (effects, &mut *again), &columns);
         }
         let mut recomputed = None;
@@ -171,9 +174,9 @@ fn updates(
 
 /// \[EXTENSION\] Row `id` of the partition `table`, joined as `joined`,
 /// updated to `new` by a WHEN MATCHED clause of search condition
-/// `condition`, its key now another partition's: deleted, then inserted
-/// where the target routes it (RULES.md D155); left alone if another
-/// transaction changed it so it no longer matches.
+/// `condition`, with its key now another partition's (RULES.md D155). It
+/// is deleted, then inserted where the target routes it. It is left alone
+/// if another transaction changed it so it no longer matches.
 fn moved(
     (cx, merge, condition): (StatementContext<'_>, &Merge<'_>, Option<&Cond>),
     (table, id, joined, new): (&QualifiedName, RowId, &Row, &Row),
@@ -191,8 +194,8 @@ fn moved(
 }
 
 /// [GR6a i 7] A WHEN MATCHED clause's deletes, of search condition
-/// `condition`. A row another transaction changed is
-/// deleted in the version it committed, if it still matches by the clause.
+/// `condition`. A row another transaction changed is deleted in the
+/// version it committed, if it still matches by the clause.
 fn deletes(
     StatementContext { st, tx }: StatementContext<'_>,
     merge: &Merge<'_>,
@@ -202,7 +205,7 @@ fn deletes(
 ) -> Result<()> {
     rows.visit(&mut |(id, joined)| {
         let table = merge.member(joined)?;
-        // [GR6a i 4] a row deleted through a cursor: a cursor operation conflict.
+        // [GR6a i 4] A row deleted through a cursor is a cursor operation conflict.
         effects.cursors.acted_on(table, *id);
         let mut recheck =
             |newest: &Row| Ok(if still_matched(merge, condition, newest, joined)?.is_some() { Again::Delete } else { Again::Skip });
@@ -223,24 +226,25 @@ fn inserts(
     effects: &mut Effects<'_>,
 ) -> Result<()> {
     let table = table_of(merge, target)?.name();
-    // [EXTENSION] each in the partition that holds it (RULES.md D155).
+    // [EXTENSION] Each goes in the partition that holds it (RULES.md D155).
     rows.visit(&mut |row| st.insert_routed(tx, table, row).and_then(|(leaf, id)| effects.inserted(&leaf, id, row)))
 }
 
-/// [GR7] Each row `planned` updated or inserted, once all are written,
-/// of the views WITH CHECK OPTION its update or insert spans: of a row
-/// another transaction changed since the snapshot, the row written in
-/// its place (`again`), none of one left alone.
+/// [GR7] Checks each row `planned` updated or inserted, once all are
+/// written, against the views WITH CHECK OPTION its update or insert
+/// spans. Of a row another transaction changed since the snapshot, the row
+/// written in its place is checked (`again`), and none of a row left
+/// alone.
 ///
 /// # Errors
 ///
-/// SQLSTATE 44000 if a row is not in such a view; a held row cannot be
-/// read back.
+/// SQLSTATE 44000 if a row is not in such a view. The error of a held row
+/// that cannot be read back.
 pub(super) fn checked(merge: &Merge<'_>, planned: &mut [Planned], again: &Rewritten) -> Result<()> {
     let checks = &merge.bound.checks;
     for (j, plan) in planned.iter_mut().enumerate() {
-        // [ISO/IEC 9075-2:2023 §11.32 SR19] no view WITH CHECK OPTION
-        // reads a view whose trigger takes a clause.
+        // [ISO/IEC 9075-2:2023 §11.32 SR19] No view WITH CHECK OPTION reads
+        // a view whose trigger takes a clause.
         if merge.route(j).is_some() {
             continue;
         }
@@ -272,7 +276,7 @@ pub(super) fn checked(merge: &Merge<'_>, planned: &mut [Planned], again: &Rewrit
 /// since the snapshot, joined to the source row of `joined`, if the ON
 /// condition and `condition` both still hold of it (RULES.md D29).
 fn still_matched(merge: &Merge<'_>, condition: Option<&Cond>, newest: &Row, joined: &Row) -> Result<Option<Row>> {
-    // Of a row of a proper subtable, its superrow's columns, T's.
+    // Of a row of a proper subtable, only its superrow's columns, T's, are joined.
     let width = merge.bound.desc.columns.len();
     let rejoined: Row = newest.iter().take(width).chain(joined.iter().skip(width)).cloned().collect();
     let holds = |c: &Cond| eval_cond(c, &rejoined, merge.runner).map(|t| t == Truth::True);
@@ -286,14 +290,14 @@ fn still_matched(merge: &Merge<'_>, condition: Option<&Cond>, newest: &Row, join
     Ok(chosen.then_some(rejoined))
 }
 
-/// The tables of `merge`'s target rows: T, then each proper subtable of it
-/// read with it.
+/// The tables of `merge`'s target rows. They are T, then each proper
+/// subtable of it read with it.
 fn tables_of<'m>(merge: &'m Merge<'_>) -> Vec<&'m QualifiedName> {
     std::iter::once(&merge.bound.table).chain(&merge.bound.members).collect()
 }
 
-/// The table the `at`th WHEN NOT MATCHED clause of `merge` inserts into:
-/// none of one a trigger takes, which is not written.
+/// The table the `at`th WHEN NOT MATCHED clause of `merge` inserts into.
+/// One a trigger takes has none, because it is not written.
 fn table_of<'m>(merge: &'m Merge<'_>, at: usize) -> Result<&'m super::super::write::Target> {
     merge
         .targets

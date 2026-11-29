@@ -1,10 +1,10 @@
-//! \[EXTENSION\] SELECT on a property graph (§20): granted and revoked as
-//! a privilege on a view is, its owner's found from what the graph reads
-//! (`GraphDesc::select_of`). A grant stands while its grantor holds SELECT
-//! on the graph with grant option [ISO/IEC 9075:1992 §11.37 SR9]: one whose
-//! grantor no longer does is abandoned with it, found as a fixed point
-//! from the owner's up. A revoke abandons the views whose owners it leaves
-//! without SELECT on a graph they read, which RESTRICT refuses.
+//! \[EXTENSION\] SELECT on a property graph (§20). It is granted and
+//! revoked as a privilege on a view is. Its owner's is found from what the
+//! graph reads (`GraphDesc::select_of`). A grant stands while its grantor
+//! holds SELECT on the graph with grant option [ISO/IEC 9075:1992 §11.37
+//! SR9]. One whose grantor does not is abandoned with it, found as a fixed
+//! point from the owner's up. A revoke abandons the views whose owners it
+//! leaves without SELECT on a graph they read, which RESTRICT refuses.
 
 use std::sync::Arc;
 
@@ -29,8 +29,8 @@ struct Revoked {
 
 impl State {
     /// GRANT SELECT ON PROPERTY GRAPH `p` by `auth`, its names in schema
-    /// `schema`: granted if `auth` holds it grantably, else a warning
-    /// [ISO/IEC 9075:1992 §11.36 GR14].
+    /// `schema`. It is granted if `auth` holds it grantably, and else it
+    /// warns [ISO/IEC 9075:1992 §11.36 GR14].
     ///
     /// # Errors
     ///
@@ -58,10 +58,9 @@ impl State {
     }
 
     /// REVOKE SELECT ON PROPERTY GRAPH `r` by `auth`, its names in schema
-    /// `schema`: the grants `auth` made those it names, or their grant
-    /// option alone, gone; with CASCADE, what that abandons gone too. A
-    /// warning if `auth` granted it to one it names not [ISO/IEC 9075:1992
-    /// §11.37 GR].
+    /// `schema`. The grants `auth` made those it names go, or their grant
+    /// option alone. With CASCADE, what that abandons goes too. It warns if
+    /// `auth` granted it to one it names not [ISO/IEC 9075:1992 §11.37 GR8].
     ///
     /// # Errors
     ///
@@ -121,8 +120,9 @@ impl State {
         }
     }
 
-    /// [ISO/IEC 9075:1992 §11.37 SR9] Of `desc`, the grants that stand:
-    /// each pass takes one at least, so there are no more than grants.
+    /// [ISO/IEC 9075:1992 §11.37 SR9] Keeps the grants of `desc` that
+    /// stand. Each pass but the last takes one at least, so there are no
+    /// more passes than grants.
     fn standing_of(&self, desc: &mut GraphDesc) {
         for _ in 0..desc.select.len() {
             let kept = desc.clone();
@@ -134,8 +134,8 @@ impl State {
     }
 }
 
-/// That `actions` are SELECT alone, as of a graph only SELECT is granted
-/// or revoked (§20); ALL PRIVILEGES is SELECT.
+/// Checks that `actions` are SELECT alone, as of a graph only SELECT is
+/// granted or revoked (§20). ALL PRIVILEGES is SELECT.
 ///
 /// # Errors
 ///

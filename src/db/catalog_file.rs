@@ -1,18 +1,20 @@
-//! \[DESIGN\] The built-in catalog store (`db/stores.rs`, RULES.md
-//! D25): a block file (`disk/block.rs`) of catalog records in the
-//! database's directory, each appended and synced; the last whole one says
-//! what state the database's files are in. A record cut short by a crash is cut off when
-//! the file is opened, so the one before it stands; a record damaged, valid
-//! ones after it, refuses the file (SQLCODE -916, `disk/block/tail.rs`).
+//! \[DESIGN\] The built-in catalog store (`db/stores.rs`, RULES.md D25).
+//! It is a block file (`disk/block.rs`) of catalog records in the
+//! database's directory, each appended and synced. The last whole one says
+//! what state the database's files are in. A record cut short by a crash
+//! is cut off when the file is opened, so the one before it stands. A
+//! record damaged, with valid ones after it, refuses the file (SQLCODE
+//! -916, `disk/block/tail.rs`).
 //!
-//! The file is `catalog.0` or `catalog.1`. Once one holds CATALOG.COMPACT_AFTER_IMAGES
-//! records, or an append to it failed (a block file then takes no more),
-//! the next is written alone to the other, made anew, which is
-//! synced with its directory before the first is removed: the catalog
-//! never grows past that, and has no rename to rely on. Each record has a
-//! sequence number; opening takes the file whose last record's is higher,
-//! so a crash during the switch leaves either the old file or the new one
-//! standing, and removes the other.
+//! The file is `catalog.0` or `catalog.1`. Once one holds
+//! CATALOG.COMPACT_AFTER_IMAGES records, or an append to it failed, the
+//! next record is written alone to the other, made anew. A block file whose
+//! append failed takes no more. The new file is synced with its directory
+//! before the first is removed. So the catalog never grows past that, and
+//! has no rename to rely on. Each record has a sequence number. Opening
+//! takes the file whose last record's is higher, so a crash during the
+//! switch leaves either the old file or the new one standing, and removes
+//! the other.
 //!
 //! ```text
 //! record:     sequence u64, then the record given (`db/image.rs`)
@@ -33,8 +35,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
 
-/// \[EXTENSION\] The built-in kind of catalog store: two files of the
-/// database's directory, by turns.
+/// \[EXTENSION\] The built-in kind of catalog store. It is two files of the
+/// database's directory, used by turns.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CatalogFiles;
 
@@ -75,13 +77,14 @@ fn unframed(bytes: &[u8]) -> Result<Numbered> {
     Ok((sequence, r.rest().to_vec()))
 }
 
-/// The name of catalog file `which` (0 or 1): a catalog alternates between
+/// The name of catalog file `which` (0 or 1). A catalog alternates between
 /// the two.
 fn name(which: usize) -> &'static str {
     if which == 0 { "catalog.0" } else { "catalog.1" }
 }
-/// \[DESIGN\] The default of CATALOG.COMPACT_AFTER_IMAGES: the records a catalog
-/// file holds before the next goes to a new one.
+
+/// \[DESIGN\] The default of CATALOG.COMPACT_AFTER_IMAGES. It is the records
+/// a catalog file holds before the next goes to a new one.
 pub const COMPACT_AFTER: usize = 64;
 
 /// The file a catalog writes to now.
@@ -90,7 +93,7 @@ struct Active {
     /// Which of the two files it is (`name`).
     which: usize,
     records: usize,
-    /// Set once an append failed: a block file then takes no more, so the
+    /// Set once an append failed. A block file then takes no more, so the
     /// next record goes to the other file.
     broken: bool,
 }
@@ -99,13 +102,13 @@ struct Active {
 struct CatalogFile {
     fs: Arc<dyn FileSystem>,
     dir: PathBuf,
-    /// What its next file is checksummed with, and encoded through: as the
-    /// one before it was, or as `set_formats` said.
+    /// What its next file is checksummed with, and encoded through. It is as
+    /// the one before it was, or as `set_formats` said.
     formats: Mutex<(Arc<dyn HashFunction>, Pipeline)>,
     /// Whether the next record goes to a new file, as the formats changed.
     switch: AtomicBool,
-    /// The file it writes to; taken out while a record is written, so no
-    /// lock is held over the file system's calls (RULES.md R-ERR-4).
+    /// The file it writes to. It is taken out while a record is written, so
+    /// no lock is held over the file system's calls (RULES.md R-ERR-4).
     active: Mutex<Option<Active>>,
     /// Its last record, with its sequence number, kept apart from the file
     /// so it is read while one is written.
@@ -130,7 +133,8 @@ impl CatalogFile {
     ///
     /// # Errors
     ///
-    /// The block file's: SQLCODE -915 if it exists or cannot be written.
+    /// As the block file fails, SQLCODE -915 if it exists or cannot be
+    /// written.
     fn create(fs: Arc<dyn FileSystem>, dir: PathBuf, (hash, pipeline): (Arc<dyn HashFunction>, Pipeline)) -> Result<CatalogFile> {
         let blocks = BlockFile::create(&*fs, &dir.join(name(0)), Arc::clone(&hash), pipeline.clone(), BlockOptions::default())?;
         let active = Active { blocks, which: 0, records: 0, broken: false };
@@ -138,15 +142,15 @@ impl CatalogFile {
         Ok(CatalogFile { fs, dir, formats, switch: AtomicBool::new(false), active: Mutex::new(Some(active)), last: Mutex::new(None) })
     }
 
-    /// Opens the catalog in `dir`: of its two files, the one whose last
-    /// record is the later, the other removed; records a crash cut short
-    /// are cut off. Each is read with the hash function and encodings it
-    /// names, of `formats`'.
+    /// Opens the catalog in `dir`. Of its two files it takes the one whose
+    /// last record is the later, and removes the other. Records a crash cut
+    /// short are cut off. Each file is read with the hash function and
+    /// encodings it names, of `formats`'.
     ///
     /// # Errors
     ///
-    /// The block file's: SQLCODE -916 if one is not a block file or holds
-    /// a malformed record, -915 if one cannot be read or removed.
+    /// As the block file fails. SQLCODE -916 if one is not a block file or
+    /// holds a malformed record, -915 if one cannot be read or removed.
     fn open(fs: Arc<dyn FileSystem>, dir: PathBuf, formats: &FileFormats) -> Result<CatalogFile> {
         let mut found = Vec::new();
         for which in 0..2 {
@@ -188,17 +192,17 @@ impl CatalogStore for CatalogFile {
         lock_builtin(&self.last).as_ref().map(|(_, record)| record.clone())
     }
 
-    /// Records `record`, durably, with the next sequence number; in a new
-    /// file once this one holds `compact_after` records. Its file is taken
-    /// out while it is written, so no lock is held over the file system,
-    /// a plug-in (RULES.md R-ERR-4); records take turns already, as
-    /// checkpoints do (`db/checkpoint.rs`), so one asked for meanwhile is
-    /// refused, never waited for.
+    /// Records `record`, durably, with the next sequence number. It goes to
+    /// a new file once this one holds `compact_after` records. Its file is
+    /// taken out while it is written, so no lock is held over the file
+    /// system, which may be a plug-in (RULES.md R-ERR-4). Records take turns
+    /// already, as checkpoints do (`db/checkpoint.rs`). So one asked for
+    /// meanwhile is refused, never waited for.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if another record is being written; the file system's
-    /// and the block file's.
+    /// SQLCODE -910 if another record is being written. Else as the file
+    /// system or the block file fails.
     fn record(&self, record: &[u8], compact_after: usize) -> Result<()> {
         let taken = lock_builtin(&self.active).take();
         let mut active = taken
@@ -213,37 +217,52 @@ impl CatalogStore for CatalogFile {
 }
 
 impl CatalogFile {
-    /// Writes `bytes`, a record framed, to `active`, durably; or, once it
-    /// holds `compact_after` records or an append to it failed, alone to
-    /// the other file, made anew, which `active` then is.
+    /// Writes `bytes`, a record framed, to `active`, durably. Once it holds
+    /// `compact_after` records, an append to it failed, or its formats are
+    /// to change, `bytes` goes alone to the other file, made anew, which
+    /// `active` then is.
     fn write(&self, active: &mut Active, bytes: &[u8], compact_after: usize) -> Result<()> {
-        if active.records < compact_after && !active.broken && !self.switch.swap(false, Ordering::AcqRel) {
+        if active.records < compact_after && !active.broken && !self.switch.load(Ordering::Acquire) {
             let appended = active.blocks.append(bytes).and_then(|_| active.blocks.sync(Durability::Full));
             if let Err(e) = appended {
                 active.broken = true;
                 return Err(e);
             }
             active.records = active.records.saturating_add(1);
-        } else {
-            let which = 1_usize.saturating_sub(active.which);
-            let (path, old) = (self.dir.join(name(which)), self.dir.join(name(active.which)));
-            if self.fs.exists(&path)? {
-                self.fs.remove(&path)?;
-            }
-            let (hash, pipeline) = lock_builtin(&self.formats).clone();
-            let blocks = BlockFile::create(&*self.fs, &path, hash, pipeline, BlockOptions::default())?;
-            blocks.append(bytes)?;
-            blocks.sync(Durability::Full)?;
-            self.fs.sync_dir(&self.dir)?;
-            self.fs.remove(&old)?;
-            self.fs.sync_dir(&self.dir)?;
-            *active = Active { blocks, which, records: 1, broken: false };
+            return Ok(());
         }
+        // A switch of formats asked for is taken before the formats are
+        // read, so one asked for meanwhile stays asked. It is asked again if
+        // the new file is not made, so no record goes on in the old formats.
+        let asked = self.switch.swap(false, Ordering::AcqRel);
+        let made = self.compacted(active, bytes);
+        if made.is_err() && asked {
+            self.switch.store(true, Ordering::Release);
+        }
+        made
+    }
+
+    /// Writes `bytes` alone to the other file, made anew in the current
+    /// formats, and removes `active`'s, which the new file then is.
+    fn compacted(&self, active: &mut Active, bytes: &[u8]) -> Result<()> {
+        let which = 1_usize.saturating_sub(active.which);
+        let (path, old) = (self.dir.join(name(which)), self.dir.join(name(active.which)));
+        if self.fs.exists(&path)? {
+            self.fs.remove(&path)?;
+        }
+        let (hash, pipeline) = lock_builtin(&self.formats).clone();
+        let blocks = BlockFile::create(&*self.fs, &path, hash, pipeline, BlockOptions::default())?;
+        blocks.append(bytes)?;
+        blocks.sync(Durability::Full)?;
+        self.fs.sync_dir(&self.dir)?;
+        self.fs.remove(&old)?;
+        self.fs.sync_dir(&self.dir)?;
+        *active = Active { blocks, which, records: 1, broken: false };
         Ok(())
     }
 }
 
-// Unit tests: records read back as written, the last whole one stands, and
-// the file is compacted into the other (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of records read back as written, the last whole one standing,
+// and the file compacted into the other (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

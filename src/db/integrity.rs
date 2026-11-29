@@ -1,30 +1,32 @@
 //! \[EXTENSION\] Constraints checked at the end of each statement [ISO/IEC
-//! 9075:1992 §10.6 GR3]: what a statement did to rows (`Effects`), its
+//! 9075:1992 §10.6 GR3]. `Effects` holds what a statement did to rows. Its
 //! referential actions run first [§11.8 GR5, GR6] (`integrity/actions.rs`),
-//! which may do more, then each constraint those rows may have broken
-//! (`Check`): NOT NULL, CHECK [§11.6 GR3], each FOREIGN KEY of the rows
-//! [§11.8 GR2], UNIQUE and PRIMARY KEY [§11.7 GR2], those to the rows
-//! deleted or re-keyed [NO ACTION], each CHECK with a subquery that
-//! reads a table written, over all of its own [§11.6 GR3], and each
-//! assertion that reads one [§11.34 GR2] (`db/assertions.rs`).
+//! and they may do more. Then each constraint those rows may have broken
+//! is checked (`Check`). These are NOT NULL, CHECK [§11.6 GR3], each
+//! FOREIGN KEY of the rows [§11.8 GR2], UNIQUE and PRIMARY KEY [§11.7 GR2],
+//! and the foreign keys to the rows deleted or re-keyed [NO ACTION]. Each
+//! CHECK with a subquery that reads a table written is checked over all of
+//! its own table [§11.6 GR3], and so is each assertion that reads one
+//! [§11.34 GR2] (`db/assertions.rs`).
 //!
-//! A constraint whose mode in the transaction is immediate is checked then:
-//! a violation fails the statement, which is undone [X3.135-1986 §7.3
-//! GR3b], SQLCODE -201, SQLSTATE 23000 [§10.6 GR4]. A deferred one's checks
-//! wait in the session (`Deferral`), to be made when SET CONSTRAINTS makes
-//! it immediate [§14.2], or at COMMIT, which a violation rolls back
-//! [§14.3 GR4, GR5a] (`db/deferral.rs`).
+//! A constraint whose mode in the transaction is immediate is checked then.
+//! A violation fails the statement, which is undone [X3.135-1986 §7.3
+//! GR3b], with SQLCODE -201 and SQLSTATE 23000 [§10.6 GR4]. A deferred
+//! one's checks wait in the session (`Deferral`). They are made when SET
+//! CONSTRAINTS makes it immediate [§14.2], or at COMMIT, which a violation
+//! rolls back [§14.3 GR4, GR5a] (`db/deferral.rs`).
 //!
 //! Every table read is read under the transaction's locks, or checked at
 //! commit by its engine, at every isolation level, so the checks are
 //! serializable with what others write [§4.28] (RULES.md D29).
 //!
-//! What a statement did, each row's id and an UPDATE's or DELETE's old
-//! values, the checks gathered of it, and the checks of deferred
-//! constraints waiting, are held as lists that spill past MEMORY.WORK_BYTES
-//! (`integrity/held.rs`, RULES.md D38): read back in order, the rows of
-//! each UNIQUE constraint checked as they come (`integrity/keys.rs`). What
-//! the referential actions keep is bounded alike (`integrity/actions.rs`).
+//! Three things are held as lists that spill past MEMORY.WORK_BYTES
+//! (`integrity/held.rs`, RULES.md D38). They are what a statement did, with
+//! each row's id and an UPDATE's or DELETE's old values, the checks
+//! gathered of it, and the checks of deferred constraints waiting. They are
+//! read back in order, and the rows of each UNIQUE constraint are checked
+//! as they come (`integrity/keys.rs`). What the referential actions keep
+//! is bounded alike (`integrity/actions.rs`).
 
 mod actions;
 mod before;
@@ -82,17 +84,18 @@ enum Effect {
 }
 
 /// What a statement did to rows, in order, for the constraints checked at
-/// its end, held as a list that spills (`integrity/held.rs`), and where its
-/// lists spill; the authorization identifier it runs under, CURRENT_USER
-/// to a default its referential actions give [§11.5 GR1c]; and its
-/// session's constraint modes, where the checks of deferred constraints
-/// wait; the rows its session changed through cursors still open, and
+/// its end. It is held as a list that spills (`integrity/held.rs`), with
+/// the space where its lists spill. It keeps the authorization identifier
+/// the statement runs under, which is CURRENT_USER to a default its
+/// referential actions give [§11.5 GR1c]. It keeps the session's
+/// constraint modes, where the checks of deferred constraints wait. It
+/// keeps the rows the session changed through cursors still open, and
 /// where to note a referential action on one [§11.8 GR8].
 pub(super) struct Effects<'a> {
     done: HeldRows<Effect>,
     space: ListSpace,
     user: Authorization,
-    /// The statement's instant and its session's time zone, of the
+    /// The statement's instant and its session's time zone, for the
     /// defaults its referential actions give.
     pub(super) now: crate::value::datetime::Now,
     deferral: &'a RefCell<Deferral>,
@@ -100,36 +103,36 @@ pub(super) struct Effects<'a> {
     /// The tables whose rows it wrote again whole, or took away at once
     /// (`integrity/rewritten.rs`).
     rewritten: Vec<QualifiedName>,
-    /// [ISO/IEC 9075-2:2023 §4.46.2] Of a session's statement in a catalog
-    /// with triggers, its state changes, and the session that executes the
-    /// triggers they activate (`db/triggers/fire.rs`).
+    /// [ISO/IEC 9075-2:2023 §4.46.2] The state changes of a session's
+    /// statement in a catalog with triggers, and the session that executes
+    /// the triggers they activate (`db/triggers/fire.rs`).
     pub(super) triggered: Option<super::triggers::Triggered<'a>>,
-    /// Of a session's statement, the session: what runs a function that
-    /// possibly modifies SQL-data its values invoke (`routines::Hosted`).
+    /// The statement's session, which runs a function that possibly
+    /// modifies SQL-data its values invoke (`routines::Hosted`).
     pub(super) host: Option<&'a super::Session>,
-    /// [ISO/IEC 9075-2:2023 §7.6 GR5] Of a delta table's statement, where its rows are
-    /// recorded (`db/delta.rs`).
+    /// [ISO/IEC 9075-2:2023 §7.6 GR5] Where a delta table's statement records
+    /// its rows (`db/delta.rs`).
     pub(super) delta: Option<super::delta::Collector>,
-    /// [ISO/IEC 9075-2:2023 §7.6 GR5a] A table none may change, of a FINAL
-    /// TABLE being read, refused with this SQLSTATE.
+    /// [ISO/IEC 9075-2:2023 §7.6 GR5a] The tables of a FINAL TABLE being
+    /// read, which none may change, and the SQLSTATE that refuses a change.
     pub(super) restricted: Option<(Vec<QualifiedName>, crate::error::SqlState)>,
-    /// \[EXTENSION\] The rows it moved to another partition, there
-    /// (RULES.md D155): not to be changed again by it.
+    /// \[EXTENSION\] The rows the statement moved to another partition, as
+    /// they are there (RULES.md D155). It does not change them again.
     moved_in: HashSet<(QualifiedName, RowId)>,
 }
 
 /// [ISO/IEC 9075:1992 §11.8 GR8] The rows a session changed through each
-/// cursor still open, by positioned UPDATE or DELETE: each cursor's name,
-/// table and row; and the cursor whose row a referential action changed,
-/// once one did.
+/// cursor still open, by positioned UPDATE or DELETE, each as the cursor's
+/// name, table and row. It notes the cursor whose row a referential action
+/// changed, once one did.
 pub(super) struct Cursored<'a> {
     pub(super) rows: Vec<(String, QualifiedName, RowId)>,
     pub(super) conflict: &'a RefCell<Option<String>>,
 }
 
 impl Cursored<'_> {
-    /// A referential action changes row `id` of `table`: if a cursor
-    /// changed it, a cursor operation conflict, noted.
+    /// A referential action changes row `id` of `table`. If a cursor
+    /// changed it, this notes a cursor operation conflict.
     pub(super) fn acted_on(&self, table: &QualifiedName, id: RowId) {
         if let Some((cursor, ..)) = self.rows.iter().find(|(_, t, r)| t == table && *r == id) {
             self.conflict.borrow_mut().get_or_insert_with(|| cursor.clone());
@@ -138,9 +141,9 @@ impl Cursored<'_> {
 }
 
 impl<'a> Effects<'a> {
-    /// Nothing yet done by a statement `user`'s, in a session whose
-    /// constraint modes are `deferral`'s, and whose cursors `cursors` say,
-    /// what it did held in `space`.
+    /// Nothing yet done by a statement of `user`. Its session's constraint
+    /// modes are `deferral`'s and its cursors are `cursors`. What it does is
+    /// held in `space`.
     pub(super) fn new(user: Authorization, deferral: &'a RefCell<Deferral>, cursors: Cursored<'a>, space: ListSpace) -> Effects<'a> {
         let now = crate::value::datetime::Now::default();
         let (done, rewritten) = (HeldRows::new(space.clone()), Vec::new());
@@ -160,16 +163,16 @@ impl<'a> Effects<'a> {
         }
     }
 
-    /// Whose the statement is: the top cell of its authorization stack
-    /// and its SQL-session user identifier.
+    /// Whose the statement is. This is the top cell of its authorization
+    /// stack and its SQL-session user identifier.
     pub(super) fn user(&self) -> &Authorization {
         &self.user
     }
 
     /// Calls `each` with the rows of `of` the statement changed, each
-    /// once, in the order first changed, with what each was before it:
-    /// none of one it inserted. What it did is read back as it is held,
-    /// spilled or not; only the ids seen are kept.
+    /// once, in the order first changed, with what each was before it. A
+    /// row it inserted was nothing before. What it did is read back as it
+    /// is held, spilled or not, and only the ids seen are kept.
     ///
     /// # Errors
     ///
@@ -189,24 +192,24 @@ impl<'a> Effects<'a> {
     }
 }
 
-/// One constraint to check of what a statement did: at its end if the
-/// constraint is immediate, else when it becomes so.
+/// One constraint to check of what a statement did. It is checked at the
+/// statement's end if the constraint is immediate, else when it becomes so.
 #[derive(Clone)]
 pub(super) enum Check {
     /// NOT NULL, a CHECK without a subquery, or a FOREIGN KEY, of row `id`
     /// of `table`.
     Row { table: QualifiedName, constraint: QualifiedName, id: RowId },
-    /// UNIQUE or PRIMARY KEY, of row `id` of `table`: the rows of one
-    /// constraint, one after another, checked together (`KeyCheck`).
+    /// UNIQUE or PRIMARY KEY, of row `id` of `table`. One constraint's
+    /// rows come in a run and are checked together (`KeyCheck`).
     Unique { table: QualifiedName, constraint: QualifiedName, id: RowId },
     /// A CHECK with a subquery, over all of `table`.
     Table { table: QualifiedName, constraint: QualifiedName },
     /// FOREIGN KEY `constraint` of `child`, once `old`, a row it references,
     /// was deleted, or row `id` updated from it [NO ACTION].
     Referenced { child: QualifiedName, constraint: QualifiedName, old: Row, id: Option<RowId> },
-    /// An assertion, of a table it reads written [ISO/IEC 9075:1992 §11.34].
+    /// An assertion, once a table it reads is written [ISO/IEC 9075:1992 §11.34].
     Assertion { constraint: QualifiedName },
-    /// A deferred assertion of no row passing, of row `id` of `table`
+    /// A deferred assertion that no row passes, of row `id` of `table`
     /// written, and the row before it, if kept (`db/assertions/changes.rs`).
     AssertedRow { table: QualifiedName, constraint: QualifiedName, id: RowId, before: Option<Row> },
 }
@@ -224,7 +227,7 @@ impl Check {
         }
     }
 
-    /// The table of the constraint it checks: none of an assertion's.
+    /// The table of the constraint it checks. An assertion has none.
     pub(super) fn table(&self) -> Option<&QualifiedName> {
         match self {
             Check::Row { table, .. } | Check::Unique { table, .. } | Check::Table { table, .. } => Some(table),
@@ -233,10 +236,10 @@ impl Check {
         }
     }
 
-    /// Of a check of a constraint over all it reads, not of a row: which it
-    /// is, the same whichever statement asked for it. One made when the
-    /// constraint is checked [ISO/IEC 9075:1992 §4.10.1] does the work of
-    /// all.
+    /// Which check it is, if it is of a constraint over all it reads and
+    /// not of a row. It is the same whichever statement asked for it. One
+    /// made when the constraint is checked [ISO/IEC 9075:1992 §4.10.1] does
+    /// the work of all.
     pub(super) fn whole(&self) -> Option<Whole> {
         match self {
             Check::Table { table, constraint } => Some((Some(table.clone()), constraint.clone())),
@@ -252,18 +255,19 @@ fn broken(e: SqlError, (desc, c): (&TableDesc, &ConstraintDesc)) -> SqlError {
     if e.code == Code::Constraint && e.about_nothing() { e.about(Subject::constraint(c.name.parts(), desc.name.parts())) } else { e }
 }
 
-/// What a statement's end checks at once with: its transaction, and what
-/// its checks keep.
+/// What a statement's end checks at once with. These are its transaction,
+/// and what its checks keep.
 type Now<'t, 'c> = (&'t Txn, &'t mut Checking<'c>);
 
 /// The row a row check read last, of its table and id, if it is there.
 type ReadRow = Option<(QualifiedName, RowId, Option<Row>)>;
 
 /// What the checks of a statement, or those made at once, keep as they
-/// are made: each CHECK condition bound once, the check of the rows of
-/// one UNIQUE constraint, given one after another, how each deferred
-/// assertion's rows are checked, and the row the last row check read, as
-/// the checks of one row come one after another (RULES.md D415).
+/// are made (RULES.md D415). Each CHECK condition is bound once. The rows
+/// of one UNIQUE constraint, given one after another, share one check. It
+/// keeps how each deferred assertion's rows are checked, and the row the
+/// last row check read, because the checks of one row come one after
+/// another.
 #[derive(Default)]
 pub(super) struct Checking<'s> {
     bound: HashMap<QualifiedName, Cond>,
@@ -284,9 +288,9 @@ impl Checking<'_> {
 }
 
 impl State {
-    /// The end of the checks `checking` made, in transaction `tx`: of the
-    /// UNIQUE constraint being checked, and of the deferred assertions of
-    /// the rows written, checked of them all together.
+    /// Ends the checks `checking` made in transaction `tx`. The UNIQUE
+    /// constraint being checked is ended, and the deferred assertions of the
+    /// rows written are checked of them all together.
     ///
     /// # Errors
     ///
@@ -297,16 +301,16 @@ impl State {
     }
 }
 
-/// The name SET CONSTRAINTS gives constraint `c` by: of a domain's
-/// constraint on a column, the domain constraint's [§11.21 GR5].
+/// The name SET CONSTRAINTS gives constraint `c` by. A domain's constraint
+/// on a column goes by the domain constraint's name [§11.21 GR5].
 pub(super) fn mode_name(c: &ConstraintDesc) -> &QualifiedName {
     c.domain.as_ref().unwrap_or(&c.name)
 }
 
 impl State {
     /// `table`, and every table a referential action of a change to it may
-    /// write, through others too: those whose cursors a statement writing
-    /// `table` settles first (`Session::settle_cursors`).
+    /// write, through others too. A statement writing `table` settles the
+    /// cursors of these first (`Session::settle_cursors`).
     pub(super) fn written_by(&self, table: &QualifiedName) -> Vec<QualifiedName> {
         // No referential action where no table has a foreign key (RULES.md D415).
         if !self.catalog.constrained().foreign_keys {
@@ -333,30 +337,31 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §10.6 GR3] The end of a statement of transaction
-    /// `tx` that did `effects`: its referential actions, then the checks
-    /// of its immediate constraints made, and those of its deferred ones
-    /// left to wait.
+    /// `tx` that did `effects`. Its referential actions run. Then the checks
+    /// of its immediate constraints are made, and those of its deferred ones
+    /// are left to wait.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201 for a constraint violated, SQLSTATE 23000 [§10.6 GR4],
-    /// or 27000 for a triggered data change violation [§11.8 GR7]; the
-    /// reads' and writes'.
+    /// SQLCODE -201 for a constraint violated, with SQLSTATE 23000 [§10.6
+    /// GR4], or 27000 for a triggered data change violation [§11.8 GR7].
+    /// The reads' and writes' errors.
     pub(super) fn end_statement(self: &Arc<Self>, tx: &Txn, effects: Effects<'_>) -> Result<()> {
-        // [ISO/IEC 9075:1992 §4.28] serializable at every level.
+        // [ISO/IEC 9075:1992 §4.28] The checks are serializable at every level.
         tx.check_reads(true)?;
         let checked = self.checked(tx, effects);
         let read = tx.check_reads(false);
         let triggered = checked.and_then(|t| read.map(|()| t))?;
-        // [ISO/IEC 9075-2:2023 §9.17 GR17b] then its AFTER triggers.
+        // [ISO/IEC 9075-2:2023 §9.17 GR17b] Then its AFTER triggers run.
         triggered.map_or(Ok(()), |t| t.after(self, tx))
     }
 
-    /// `end_statement`'s work, its reads checked: what its triggers are
-    /// to read, of a statement whose state changes may activate some.
+    /// `end_statement`'s work, once its reads are checked. It gives what the
+    /// triggers are to read, of a statement whose state changes may
+    /// activate some.
     fn checked<'a>(self: &Arc<Self>, tx: &Txn, mut effects: Effects<'a>) -> Result<Option<super::triggers::Triggered<'a>>> {
-        // [ISO/IEC 9075-2:2023 §7.6 GR5a, §15.18 GR15] its own changes
-        // made, no referential action of FINAL's changes the table.
+        // [ISO/IEC 9075-2:2023 §7.6 GR5a, §15.18 GR15] Once its own changes
+        // are made, no referential action of FINAL's changes the table.
         if let Some(c) = effects.delta.take() {
             effects.restricted = c.restricted().map(|t| (t, crate::error::SqlState::MODIFY_DELTA_TABLE));
         }
@@ -374,11 +379,11 @@ impl State {
                 let Some(c) = self.constraint_of(&check) else { continue };
                 let deferred_now = deferral.deferred(c);
                 if deferred_now && deferral.waits(&check) {
-                    // A check over all it reads, waiting already: once
+                    // A check over all it reads is waiting already. Once
                     // does for every statement that asks for it.
                     continue;
                 }
-                // A deferred assertion of no row passing waits as the rows
+                // A deferred assertion that no row passes waits as the rows
                 // it may break.
                 let by_rows = if let (Check::Assertion { constraint }, true) = (&check, deferred_now) {
                     !whole.contains(constraint) && self.defer_asserted_rows(constraint, &mut effects, &mut deferred)?
@@ -405,21 +410,22 @@ impl State {
         Ok(triggered)
     }
 
-    /// The constraint `check` checks, if its table still has it: its own,
-    /// or one of a proper supertable [ISO/IEC 9075-2:2023 §4.25.1].
+    /// The constraint `check` checks, if its table still has it. It is the
+    /// table's own, or one of a proper supertable [ISO/IEC 9075-2:2023
+    /// §4.25.1].
     pub(super) fn constraint_of(&self, check: &Check) -> Option<&ConstraintDesc> {
         let name = check.constraint();
         let Some(table) = check.table() else { return self.catalog.assertion(name) };
         self.constraints_of(table).into_iter().find(|c| c.name == *name)
     }
 
-    /// Makes `check`, in transaction `tx`, with what `checking` keeps:
-    /// each CHECK condition bound once, and the rows of a UNIQUE constraint
-    /// checked together, those of the one before ended first.
+    /// Makes `check`, in transaction `tx`, with what `checking` keeps. Each
+    /// CHECK condition is bound once. The rows of a UNIQUE constraint are
+    /// checked together, once those of the one before are ended.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201, SQLSTATE 23000, if the constraint is not satisfied:
+    /// SQLCODE -201, SQLSTATE 23000, if the constraint is not satisfied,
     /// about the constraint and its table [ISO/IEC 9075:1992 §18.1 GR3f].
     pub(super) fn check<'s>(self: &'s Arc<Self>, tx: &'s Txn, check: &Check, checking: &mut Checking<'s>) -> Result<()> {
         if !matches!(check, Check::Unique { .. }) {
@@ -433,9 +439,9 @@ impl State {
         self.check_one(tx, check, (desc, c), checking).map_err(|e| broken(e, (desc, c)))
     }
 
-    /// Row `id` of `desc` satisfies its constraint `c`, checked as the
-    /// statement's end gathers its checks (RULES.md D421), as `check` makes
-    /// a `Check::Row`.
+    /// Checks that row `id` of `desc` satisfies its constraint `c` as the
+    /// statement's end gathers its checks (RULES.md D421). It checks as
+    /// `check` makes a `Check::Row`.
     ///
     /// # Errors
     ///
@@ -445,7 +451,7 @@ impl State {
         self.check_row(tx, (desc, c), id, at).map_err(|e| broken(e, (desc, c)))
     }
 
-    /// `check`'s, of constraint `c` of `desc`.
+    /// `check`'s work, of constraint `c` of `desc`.
     fn check_one<'s>(
         self: &'s Arc<Self>,
         tx: &'s Txn,
@@ -469,15 +475,13 @@ impl State {
                 let ConstraintKind::ForeignKey(fk) = &c.kind else { return Ok(()) };
                 self.check_referenced(tx, (desc, &c.name, fk), old, *id)
             }
-            Check::Assertion { constraint } => self.check_assertion_whole(tx, constraint),
-            Check::AssertedRow { table, constraint, id, before } => {
-                self.check_asserted_row(tx, (table, constraint, *id, before.as_ref()), &mut checking.asserted)
-            }
+            // `check` makes an assertion's checks itself, before this.
+            Check::Assertion { .. } | Check::AssertedRow { .. } => fail(Code::Api, "[DESIGN] an assertion is checked as no table's"),
         }
     }
 
-    /// [ISO/IEC 9075:1992 §18.1 GR3f ii 2] `e`, about assertion `name`,
-    /// about the table too if the statement modified one table it reads.
+    /// [ISO/IEC 9075:1992 §18.1 GR3f ii 2] `e`, about assertion `name`. It
+    /// is about the table too if the statement modified one table it reads.
     fn of_modified(&self, e: SqlError, name: &QualifiedName, effects: &mut Effects<'_>) -> SqlError {
         let Some(ConstraintKind::Check { reads, .. }) = self.catalog.assertion(name).map(|a| &a.kind) else { return e };
         let mut modified = HashSet::new();
@@ -495,9 +499,9 @@ impl State {
         }
     }
 
-    /// Row `id` of `desc`, as it is now, satisfies its constraint `c`: NOT
-    /// NULL, a CHECK without a subquery [§11.6 GR3], or a FOREIGN KEY
-    /// [§11.8 GR2].
+    /// Checks that row `id` of `desc`, as it is now, satisfies its
+    /// constraint `c`. That is NOT NULL, a CHECK without a subquery [§11.6
+    /// GR3], or a FOREIGN KEY [§11.8 GR2].
     fn check_row(
         &self,
         tx: &Txn,
@@ -513,8 +517,8 @@ impl State {
         self.check_row_values(tx, (desc, c), row, bound)
     }
 
-    /// `row`, a row of `desc` as it is now, satisfies its constraint `c`,
-    /// as `check_row` says.
+    /// Checks that `row`, a row of `desc` as it is now, satisfies its
+    /// constraint `c`, as `check_row` says.
     fn check_row_values(
         &self,
         tx: &Txn,
@@ -566,9 +570,9 @@ impl State {
         Ok(cond)
     }
 
-    /// [§11.6 GR3] CHECK `c` of `desc`, with a subquery: of table T with
+    /// [§11.6 GR3] CHECK `c` of `desc`, with a subquery. Of table T with
     /// condition SC, it is not satisfied if and only if EXISTS (SELECT *
-    /// FROM T WHERE NOT (SC)) is true; so it is evaluated, over all of T.
+    /// FROM T WHERE NOT (SC)) is true. So that is evaluated, over all of T.
     fn check_table(
         self: &Arc<Self>,
         tx: &Txn,

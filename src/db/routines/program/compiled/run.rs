@@ -1,11 +1,12 @@
 //! \[DESIGN\] A compiled program run (RULES.md D841), with the semantics
-//! the interpreter gives a program (`exec/program/run.rs`): each
-//! statement's diagnostics area emptied as it begins and its condition
-//! placed there as it ends; a condition a statement raises offered to the
-//! handlers in scope where it was raised [ISO/IEC 9075-4:2006 draft
-//! §14.2 GR1, GR3]; an atomic statement undone alone if it fails [ISO/IEC
-//! 9075-2:2023 §4.41.5]; an ATOMIC compound statement at a savepoint
-//! level of its own, undone if an exception ends it [§14.1 GR1, GR6].
+//! the interpreter gives a program (`exec/program/run.rs`). Each
+//! statement's diagnostics area is emptied as it begins, and its condition
+//! placed there as it ends. A condition a statement raises is offered to
+//! the handlers in scope where it was raised [ISO/IEC 9075-4:2006 draft
+//! §14.2 GR1, GR3]. An atomic statement that fails is undone alone
+//! [ISO/IEC 9075-2:2023 §4.41.5]. An ATOMIC compound statement runs at a
+//! savepoint level of its own, and is undone if an exception ends it
+//! [ISO/IEC 9075-4:2006 draft §14.1 GR1, GR6].
 
 use super::super::super::super::area::commands;
 use super::super::super::super::{Completion, Session, StatementContext};
@@ -28,9 +29,9 @@ pub(super) enum Flow {
     Return(crate::value::Value),
 }
 
-/// An exception, as it leaves a statement: raised by it, to be offered to
-/// the handlers in scope where it is, or raised within and handled by
-/// none there.
+/// An exception, as it leaves a statement. It is raised by the statement,
+/// to be offered to the handlers in scope where it is. Or it was raised
+/// within and handled by none there.
 pub(super) enum Stop {
     Raised(SqlError),
     Unhandled(SqlError),
@@ -112,9 +113,9 @@ impl<'a> Exec<'a> {
     }
 
     /// [§14.1 GR3] The statements `nodes` run in turn, each condition one
-    /// raises offered where it was raised: the flow of the first that does
-    /// not go on to the next, and the last completion condition no handler
-    /// handled.
+    /// raises offered where it was raised. Gives the flow of the first that
+    /// does not go on to the next, and the last completion condition no
+    /// handler handled.
     pub(super) fn list(&mut self, nodes: &'a [Node]) -> Ran {
         let mut completed_with = Completion::Success;
         for node in nodes {
@@ -130,8 +131,8 @@ impl<'a> Exec<'a> {
                 }
                 Err(Stop::Raised(e)) => match (self.offer(e.clone())?, completed(&e)) {
                     (Some(handled), _) => handled,
-                    // [§17.3 GR6a iii NOTE 28] an unhandled completion
-                    // condition: on without altering the flow of control.
+                    // [§17.3 GR6a iii NOTE 28] An unhandled completion
+                    // condition goes on without altering the flow of control.
                     (None, Some(done)) => {
                         self.host.noted(&e);
                         completed_with = done;
@@ -149,14 +150,16 @@ impl<'a> Exec<'a> {
     }
 
     /// The handler in scope for `condition` activated, if there is one,
-    /// and the flow after it [§14.2 GR3]: none if there is none.
+    /// and the flow after it [§14.2 GR3]. None if there is no handler.
     fn offer(&mut self, condition: SqlError) -> std::result::Result<Option<Flow>, Stop> {
         let handlers: Vec<&[Handler]> = self.scopes.iter().map(|s| s.block.handlers.as_slice()).collect();
         let Some((k, h)) = appropriate_among(&handlers, &condition) else { return Ok(None) };
         let Some(block) = self.scopes.get(k).map(|s| s.block) else { return Ok(None) };
         let (Some(handler), Some(action)) = (block.handlers.get(h), block.actions.get(h)) else { return Ok(None) };
         if handler.kind == HandlerType::Undo {
-            // [§14.2 GR3b iii 2] the compound statement's changes undone.
+            // [§14.2 GR3b iii 2] The compound statement's changes are undone.
+            // Undoing to its mark also undoes the marks of the statements
+            // within it.
             let marks: Vec<Mark> = self.scopes.iter_mut().skip(k).filter_map(|s| s.mark.take()).collect();
             if let Some(mark) = marks.into_iter().next() {
                 self.host.undo(mark, &condition).map_err(Stop::Unhandled)?;
@@ -164,8 +167,8 @@ impl<'a> Exec<'a> {
         }
         self.host.push_area();
         self.handling.push(condition);
-        // Its action is in scope of the handlers outside its compound
-        // statement alone.
+        // Its action is in scope only of the handlers outside its compound
+        // statement.
         let hidden = self.scopes.split_off(k);
         let atomic = hidden.iter().filter(|s| s.mark.is_some()).count();
         self.hidden_atomic = self.hidden_atomic.saturating_add(atomic);
@@ -200,6 +203,8 @@ impl<'a> Exec<'a> {
                 Ok((_, done)) => Ok(*done),
                 Err(Stop::Raised(e) | Stop::Unhandled(e)) => Err(e.clone()),
             };
+            // `diagnosed` gives back the outcome it was given, a copy of
+            // `ran`'s, which is returned. So nothing is lost (R-ERR-3).
             let _ = self.session.diagnosed(outcome, |done| done.sqlstate());
         }
         ran
@@ -228,8 +233,8 @@ impl<'a> Exec<'a> {
         }
     }
 
-    /// The statement `s` the session runs: as an atomic statement, unless
-    /// it is not one [ISO/IEC 9075-2:2023 §4.41.5].
+    /// The statement `s` the session runs. It runs as an atomic statement
+    /// unless it is not one [ISO/IEC 9075-2:2023 §4.41.5].
     fn contained(&mut self, s: &'a super::code::Statement) -> Result<Completion> {
         let stmt = s.contained.statement();
         // CALL is not atomic, nor is a savepoint's statement.
@@ -244,9 +249,9 @@ impl<'a> Exec<'a> {
         self.atomic(|run| run.changed(s))
     }
 
-    /// The statement `s` run: straight on its table if it is a change of
-    /// a shape its kept plans allow, else as the session runs it, after
-    /// which a change learns whether it may run straight from then on.
+    /// The statement `s` run. A change of a shape its kept plans allow runs
+    /// straight on its table. Else the session runs it, and then a change
+    /// learns whether it may run straight from then on.
     fn changed(&mut self, s: &'a super::code::Statement) -> Result<Completion> {
         if let Some(change) = &s.change
             && let Some(done) = change.run(self, &s.contained)?
@@ -270,7 +275,7 @@ impl<'a> Exec<'a> {
         Err(SqlError::new(ErrorCode::TransactionState, msg).with_state(SqlState::INVALID_TRANSACTION_TERMINATION))
     }
 
-    /// `f` run as an atomic statement: undone if it fails [ISO/IEC
+    /// `f` run as an atomic statement, undone if it fails [ISO/IEC
     /// 9075-2:2023 §4.41.5].
     pub(super) fn atomic(&mut self, f: impl FnOnce(&mut Self) -> Result<Completion>) -> Result<Completion> {
         let mark = self.host.mark()?;

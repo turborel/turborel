@@ -11,11 +11,11 @@ use crate::error::Result;
 use super::rule;
 
 /// [X3.135-1986 §6.6 SR1, SR2; ISO/IEC 9075:1992 §10.3 SR4] The
-/// privileges the `<action>`s `list` specify on `table`: INSERT, UPDATE or
-/// REFERENCES on each column of a column list, which are columns of the
-/// table, or on every column without one; TRIGGER [ISO/IEC 9075-2:2023
-/// §12.3] of the table; SELECT on the table/method pair of each method of
-/// `methods`, of a `<privilege method list>` [§12.3 SR8b i].
+/// privileges the `<action>`s `list` specify on `table`. INSERT, UPDATE or
+/// REFERENCES is on each column of a column list, which are columns of the
+/// table, or on every column without one. TRIGGER [ISO/IEC 9075-2:2023
+/// §12.3] is of the table. SELECT of a `<privilege method list>` is on the
+/// table/method pair of each method of `methods` [§12.3 SR8b i].
 pub(in crate::db) fn granted_actions(list: &[Action], table: &TableDesc, methods: &BTreeSet<QualifiedName>) -> Result<Actions> {
     let mut actions = Actions::default();
     for a in list {

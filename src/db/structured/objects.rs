@@ -1,7 +1,8 @@
-//! What the schema statements of user-defined types name: the object each
-//! defines or alters, as its Access Rule asks the session to own its
-//! schema; what a DROP of a cast, ordering or transform drops; a reference
-//! type [ISO/IEC 9075-2:2023 §6.1]; and the generated columns a drop loses.
+//! What the schema statements of user-defined types name. This is the
+//! object each defines or alters, as its Access Rule asks the session to
+//! own its schema, and what a DROP of a cast, ordering or transform drops.
+//! It is also a reference type [ISO/IEC 9075-2:2023 §6.1], and the
+//! generated columns a drop loses.
 
 use std::sync::Arc;
 
@@ -158,9 +159,9 @@ fn type_written(t: &TypeName) -> Option<&TableName> {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §6.1 SR44, SR45, GR24, AR1] REF(`referenced`)
-    /// SCOPE `scope`, their names in schema `schema`, for the cell `who`:
-    /// of a structured type `who` holds USAGE on, its scope a typed table
-    /// or view of that type.
+    /// SCOPE `scope`, their names in schema `schema`, for the cell `who`.
+    /// It is of a structured type `who` holds USAGE on, and its scope is a
+    /// typed table or view of that type.
     ///
     /// # Errors
     ///
@@ -193,7 +194,7 @@ impl State {
     }
 
     /// The generated columns whose generation expressions no longer bind
-    /// without what `target`, a cast, ordering or transform, drops: as
+    /// without what `target`, a cast, ordering, model or extension, drops.
     /// DROP of it with CASCADE loses them first.
     pub(in crate::db) fn generations_without(&self, target: &DropTarget) -> Vec<Column> {
         let mut catalog = self.catalog.duplicate();
@@ -206,9 +207,9 @@ impl State {
                 embeddings.remove_model(qn);
                 catalog.set_embeddings(embeddings);
             }
-            // [§4.9.6] A transform applies at no expression's binding.
             // [EXTENSION] Those that call an object of the extension.
             DropTarget::Extension(qn) => return self.unbound_in(&self.without_extension(&qn.ident), &|_| true, &|_| true).columns,
+            // [§4.9.6] A transform applies at no expression's binding.
             DropTarget::Transform(..)
             | DropTarget::Table(_)
             | DropTarget::View(_)

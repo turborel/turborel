@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The rows given an INSERT of one row of dynamic parameters
-//! (RULES.md D530, `Session::execute_prepared_rows`): each the values of
-//! its parameters, inserted as an execution of its own would insert it,
-//! all by one execution, so they go in together and the statement is
+//! (RULES.md D530, `Session::execute_prepared_rows`). Each is the values of
+//! its parameters, inserted as an execution of its own would insert it.
+//! All go by one execution, so they go in together and the statement is
 //! bound once, not once a row.
 
 use super::Target;
@@ -14,7 +14,7 @@ use crate::spill::ListSpace;
 use crate::storage::Row;
 
 /// Whether `stmt` inserts one row whose values are its dynamic parameters,
-/// each once, in order: an INSERT rows may be given.
+/// each once, in order. Rows may be given to such an INSERT.
 pub(super) fn of_parameters(stmt: &InsertStatement) -> bool {
     let InsertSource::Query(query) = &stmt.source else { return false };
     let QueryExpression::Values(rows) = query.as_ref() else { return false };
@@ -29,12 +29,13 @@ pub(super) fn of_parameters(stmt: &InsertStatement) -> bool {
 }
 
 /// The candidate rows of `given`, each the values of `stmt`'s parameters,
-/// for `target`, as each execution's VALUES would give it: taken from it.
+/// for `target`, as each execution's VALUES would give it. The values are
+/// taken from `given`.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if `stmt` is not an INSERT rows may be given; as
-/// `Target::candidate`.
+/// SQLCODE -910 if `stmt` is not an INSERT rows may be given; else as
+/// `Target::candidate` fails.
 pub(super) fn given_rows(
     st: &State,
     (stmt, target): (&InsertStatement, &Target),
@@ -44,10 +45,9 @@ pub(super) fn given_rows(
     if !of_parameters(stmt) {
         return Err(not_given());
     }
-    // [DESIGN] RULES.md D1138: held, never spilled. Its caller holds every
-    // row given already, so these are no more than as many again, and a
-    // spill area made for each execution of a load was a file written and
-    // read back at once.
+    // [DESIGN] RULES.md D1138. They are held, never spilled. Its caller
+    // holds every row given already, so these are no more than as many
+    // again.
     let mut rows = HeldRows::new(ListSpace { limit: usize::MAX, areas: None, ..st.list_space() });
     for values in taken(given)? {
         rows.push(target.candidate(st, values, subqueries)?)?;

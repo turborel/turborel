@@ -1,7 +1,8 @@
-//! [ISO/IEC 9075-4:2006 draft Clause 14] A program bound as the routine or
-//! trigger whose body it is is defined, and as what it needs is revoked or
-//! dropped: its leaves, and each statement within it in the scope where it
-//! is, so each is checked and what each names and invokes is noted.
+//! [ISO/IEC 9075-4:2006 draft Clause 14] A program bound to check it. This
+//! is done as the routine or trigger whose body it is is defined, and as
+//! what it needs is revoked or dropped. Its leaves are bound, and so is
+//! each statement within it in the scope where it is. So each is checked,
+//! and what each names and invokes is noted.
 
 use std::sync::Arc;
 
@@ -13,8 +14,8 @@ use crate::error::Result;
 use crate::params::{Params, RoutineScope};
 use crate::value::{DataType, Value};
 
-/// The frame `stmt` is bound over with `params`: their values', and of a
-/// function, its result type `returns`.
+/// The frame a program is bound over with `params`. It has their values'
+/// slots and, for a function, its result type `returns`.
 fn frame_of(params: &Params, returns: Option<DataType>) -> Frame {
     let scope = params.routine_scope().map_or_else(|| RoutineScope::unnamed(WHOLE.clone()), RoutineScope::clone);
     Frame {
@@ -29,8 +30,8 @@ fn frame_of(params: &Params, returns: Option<DataType>) -> Frame {
 
 impl State {
     /// The control statement `stmt` of a routine's body or a triggered
-    /// action, bound in `cx` as its owner `owner` would with `params`, a
-    /// function's of the result type `returns`.
+    /// action, bound in `cx` as its owner `owner` would bind it with
+    /// `params`. A function's body has the result type `returns`.
     ///
     /// # Errors
     ///
@@ -57,8 +58,8 @@ impl State {
 }
 
 impl Session {
-    /// SIGNAL or RESIGNAL `stmt`, prepared: bound so each `?` takes its
-    /// type.
+    /// SIGNAL or RESIGNAL `stmt`, prepared. It is bound so that each `?`
+    /// takes its type.
     ///
     /// # Errors
     ///

@@ -1,6 +1,6 @@
-//! \[EXTENSION\] EXECUTE on an embedding model (the vector design's §16):
-//! granted and revoked as USAGE on a sequence generator is [ISO/IEC
-//! 9075-2:2023 §12.2, §12.7], its schema's owner holding it grantably. A
+//! \[EXTENSION\] EXECUTE on an embedding model (the vector design's §16).
+//! It is granted and revoked as USAGE on a sequence generator is [ISO/IEC
+//! 9075-2:2023 §12.2, §12.7], and its schema's owner holds it grantably. A
 //! call naming the model needs it (`binder/embedding.rs`).
 
 use super::super::definitions::Defined;
@@ -10,7 +10,7 @@ use crate::binder::qualify;
 use crate::catalog::{ModelDesc, UsageDesc, owner_of, sole};
 use crate::error::{Code, Result, SqlError, SqlState};
 
-/// That `actions` are EXECUTE, or ALL PRIVILEGES.
+/// Checks that `actions` are EXECUTE, or ALL PRIVILEGES.
 fn execute_alone(actions: Option<&[Action]>) -> Result<()> {
     if actions.is_some_and(|list| list.iter().any(|a| *a != Action::Execute)) {
         return Err(rule("[EXTENSION] of an embedding model, EXECUTE alone is granted or revoked".to_owned()));
@@ -19,14 +19,15 @@ fn execute_alone(actions: Option<&[Action]>) -> Result<()> {
 }
 
 impl State {
-    /// Whether the grantor of each grant of `model` still holds EXECUTE on
-    /// it grantably, its schema's owner `owner`.
+    /// The grants of `model` whose grantor still holds EXECUTE on it
+    /// grantably. Its schema's owner is `owner`.
     fn model_grants_held(&self, model: &ModelDesc, owner: &str) -> Vec<UsageDesc> {
         model.execute.iter().filter(|u| model.execute_of(sole(&*self.catalog, &u.grantor), owner).1).cloned().collect()
     }
 
     /// GRANT EXECUTE ON EMBEDDING MODEL `p` by `auth`, its names in schema
-    /// `schema`: granted if `auth` holds it grantably, else a warning.
+    /// `schema`. It is granted if `auth` holds it grantably, else it gives a
+    /// warning.
     ///
     /// # Errors
     ///
@@ -54,10 +55,10 @@ impl State {
     }
 
     /// REVOKE EXECUTE ON EMBEDDING MODEL `r` by `auth`, its names in
-    /// schema `schema`: the grants `auth` made those it names, or their
-    /// grant option alone, gone, and with CASCADE the grants of those it
-    /// leaves with no grant option. A warning if `auth` granted it to one
-    /// it names not.
+    /// schema `schema`. The grants `auth` made to those it names go, or
+    /// their grant option alone. With CASCADE, the grants made by those it
+    /// leaves with no grant option go too. It warns if `auth` granted it to
+    /// none of one it names.
     ///
     /// # Errors
     ///

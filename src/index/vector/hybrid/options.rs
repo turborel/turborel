@@ -26,8 +26,14 @@ const MODES: [&str; 2] = ["SYNC", "ASYNC"];
 /// \[EXTENSION\] The option of where an index that embeds its text is in
 /// making or dropping what it keeps beside it, which it sets itself.
 pub const STATE_OPTION: &str = "HYBRID.STATE";
-/// Its states, READY, the default, then being made and being dropped.
-pub const STATES: [&str; 3] = ["READY", "BUILDING", "DROPPING"];
+/// The state of such an index whose chunks are made, the default.
+pub const READY: &str = "READY";
+/// The state of such an index while it makes its chunks.
+pub const BUILDING: &str = "BUILDING";
+/// The state of such an index while it drops what it keeps.
+pub const DROPPING: &str = "DROPPING";
+/// Its states, READY first.
+pub const STATES: [&str; 3] = [READY, BUILDING, DROPPING];
 /// The suffix of the name of the table of chunks such an index keeps
 /// beside it, in its table's schema.
 pub const CHUNKS_SUFFIX: &str = "_CHUNKS";
@@ -72,7 +78,7 @@ pub(super) fn declared() -> Vec<TableOption> {
             "SYNC to embed a chunk as it is written, ASYNC after commit, if the index embeds its text (R12.6).",
         ),
         TableOption::new(
-            (STATE_OPTION, Kind::Choice(&STATES), Value::Char(STATES[0].into())),
+            (STATE_OPTION, Kind::Choice(&STATES), Value::Char(READY.into())),
             Rebuild::No,
             "READY, or BUILDING or DROPPING while an index that embeds its text makes or drops its chunks; set by the index alone.",
         ),

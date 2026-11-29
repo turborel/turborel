@@ -1,28 +1,28 @@
 //! \[EXTENSION\] Where a database kept in a directory keeps its log and
-//! its catalog (RULES.md D25, D39): plug-ins, as its engines, index methods
-//! and spill areas are, each given the place the database is kept
-//! (`StorePlace`), which one keeping its part elsewhere, replicated or
-//! remote, need not use.
+//! its catalog (RULES.md D25, D39). They are plug-ins, as its engines,
+//! index methods and spill areas are. Each is given the place the database
+//! is kept (`StorePlace`), which one keeping its part elsewhere, replicated
+//! or remote, need not use.
 //!
 //! A `LogStorage` makes a database's log, a `Log` (`log.rs`), or opens the
-//! one it made: the built-in, a segmented file log in the directory's
-//! `log/` (`FileLogs`). A log opened holds every record synced before; one
+//! one it made. The built-in is a segmented file log in the directory's
+//! `log/` (`FileLogs`). A log opened holds every record synced before. One
 //! a kept database may be recovered from is durable
 //! (`LogCapabilities::durable`).
 //!
-//! A `CatalogStorage` makes a database's `CatalogStore`, or
-//! opens the one it made; the store keeps records, each an image of the
-//! database as of a checkpoint (`db/image.rs`), opaque to it, and gives back
-//! the last whole one, which says what state the database's files are in.
-//! The built-in keeps them in two files of the directory, by turns
-//! (`db/catalog_file.rs`); another may keep them elsewhere, replicated, or
+//! A `CatalogStorage` makes a database's `CatalogStore`, or opens the one
+//! it made. The store keeps records, each an image of the database as of a
+//! checkpoint (`db/image.rs`), opaque to it. It gives back the last whole
+//! one, which says what state the database's files are in. The built-in
+//! keeps them in two files of the directory, by turns
+//! (`db/catalog_file.rs`). Another may keep them elsewhere, replicated or
 //! remote, using none of the place it is given.
 //!
-//! A catalog store's contract (RULES.md R-SAFE-3; checked for the built-in
-//! by `test/integration/contracts.rs`):
-//! * `record` returns once the record is durable: `last` gives it from then
+//! A catalog store keeps this contract (RULES.md R-SAFE-3), which
+//! `test/integration/contracts.rs` checks for the built-in.
+//! * `record` returns once the record is durable. `last` gives it from then
 //!   on, and after the store is opened again, until another is recorded.
-//! * A record a crash cut short is never given: the one before stands.
+//! * A record a crash cut short is never given, and the one before stands.
 //! * A store may forget every record but the last.
 //! * `open` gives none for a place where no store was made, and `create`
 //!   refuses a place where one was.
@@ -32,7 +32,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use std::sync::{PoisonError, RwLock};
+use std::sync::RwLock;
 
 use super::Database;
 use super::catalog_file::CatalogFiles;
@@ -44,10 +44,11 @@ use crate::error::Result;
 use crate::error::{Code, SqlError};
 use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, Lsn};
+use crate::sync::{read, write};
 
 /// \[EXTENSION\] Where a database kept in a directory is, for a plug-in
-/// keeping a part of it: the file system and directory, and the formats
-/// of its files (`db/formats.rs`).
+/// keeping a part of it. It gives the file system and directory, and the
+/// formats of its files (`db/formats.rs`).
 #[derive(Clone, Copy)]
 #[non_exhaustive]
 pub struct StorePlace<'a> {
@@ -58,7 +59,7 @@ pub struct StorePlace<'a> {
     /// What its files are checksummed with and encoded through.
     pub formats: &'a FileFormats,
     /// The position its log is known durable through, as its last image
-    /// records it: a log need not check what it holds before it.
+    /// records it. A log need not check what it holds before it.
     pub through: Lsn,
     /// Where the database's events go, for a failure its store goes on
     /// past, if it is told one (RULES.md D40, D56).
@@ -90,7 +91,7 @@ impl<'a> StorePlace<'a> {
 pub struct OpenedLog {
     /// The log.
     pub log: Arc<dyn Log>,
-    /// Bytes cut from its end: what writes a crash interrupted left, of
+    /// Bytes cut from its end, which writes a crash interrupted left, of
     /// records never synced. The database reports them
     /// (`RecoveryReport::cut`).
     pub cut: u64,
@@ -102,7 +103,7 @@ pub trait LogStorage: Send + Sync {
     /// Its name, for messages and events.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -112,11 +113,11 @@ pub trait LogStorage: Send + Sync {
     /// # Errors
     ///
     /// SQLCODE -915 if it cannot be read; -916 if what is there is not a
-    /// log of this kind, or is damaged: a record synced may be lost, and
-    /// nothing is cut.
+    /// log of this kind, or is damaged so a record synced may be lost, and
+    /// then nothing is cut.
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>>;
-    /// Whether a log was made at `place`, nothing there changed: no tail
-    /// cut nor segment removed, as opening it may.
+    /// Whether a log was made at `place`, with nothing there changed. No
+    /// tail is cut nor segment removed, as opening it may.
     ///
     /// # Errors
     ///
@@ -130,7 +131,7 @@ pub trait LogStorage: Send + Sync {
     fn create(&self, place: &StorePlace<'_>) -> Result<Arc<dyn Log>>;
 }
 
-/// \[EXTENSION\] The built-in kind of log: a segmented file log in the
+/// \[EXTENSION\] The built-in kind of log, a segmented file log in the
 /// directory's `log/`, of `options` (`log/file.rs`), its segments of the
 /// place's formats.
 #[derive(Clone, Default)]
@@ -189,7 +190,7 @@ pub trait CatalogStorage: Send + Sync {
     /// Its name, for messages and events.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -208,30 +209,30 @@ pub trait CatalogStorage: Send + Sync {
     fn create(&self, place: &StorePlace<'_>) -> Result<Box<dyn CatalogStore>>;
 }
 
-/// \[EXTENSION\] A database's catalog store: see the module's
-/// documentation.
+/// \[EXTENSION\] A database's catalog store, as the module's documentation
+/// tells.
 pub trait CatalogStore: Send + Sync {
     /// Records `record`, durably. `compact_after`, the setting
-    /// CATALOG.COMPACT_AFTER_IMAGES, is how many records the database would have
-    /// it hold before it keeps only the last: a store that keeps only the
-    /// last anyway may ignore it.
+    /// CATALOG.COMPACT_AFTER_IMAGES, is how many records the database would
+    /// have it hold before it keeps only the last. A store that keeps only
+    /// the last anyway may ignore it.
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if it cannot be made durable; the record then stands
+    /// SQLCODE -915 if it cannot be made durable. The record then stands
     /// or not, as a crash would have left it.
     fn record(&self, record: &[u8], compact_after: usize) -> Result<()>;
     /// The last record, if one was recorded.
     fn last(&self) -> Option<Vec<u8>>;
     /// \[DESIGN\] Records from now on checksummed with `hash` and encoded
     /// through `pipeline`, as STORAGE.CHECKSUM_KEY and STORAGE.ENCODINGS
-    /// say (RULES.md D48): the built-in store writes its next record to a
-    /// new file so. What it recorded before is read as it was. Default:
-    /// nothing changes, a store that keeps no file.
+    /// say (RULES.md D48). The built-in store writes its next record to a
+    /// new file so. What it recorded before is read as it was. By default
+    /// nothing changes, as of a store that keeps no file.
     fn set_formats(&self, _hash: Arc<dyn HashFunction>, _pipeline: Pipeline) {}
     /// \[DESIGN\] How many of its files are in other formats than
-    /// `set_formats` last gave (RULES.md D48): the built-in store's one, or
-    /// none. Default: none, a store that keeps no file.
+    /// `set_formats` last gave (RULES.md D48). The built-in store has one
+    /// or none. By default there are none, as of a store that keeps no file.
     fn formats_behind(&self) -> u64 {
         0
     }
@@ -267,7 +268,7 @@ impl Database {
         }
         let storage: Arc<dyn CatalogStorage> = Arc::from(storage);
         self.declare_plugin(storage.name(), storage.configurable())?;
-        *self.storages().catalog.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&storage);
+        *write(&self.storages().catalog)? = Arc::clone(&storage);
         self.emit(&Event::Registered { kind: Extension::CatalogStorage, name: storage.name().to_owned() });
         self.tell_plugin(storage.configurable())
     }
@@ -287,24 +288,36 @@ impl Database {
         }
         let storage: Arc<dyn LogStorage> = Arc::from(storage);
         self.declare_plugin(storage.name(), storage.configurable())?;
-        *self.storages().log.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&storage));
+        *write(&self.storages().log)? = Some(Arc::clone(&storage));
         self.emit(&Event::Registered { kind: Extension::LogStorage, name: storage.name().to_owned() });
         self.tell_plugin(storage.configurable())
     }
 
-    /// The kind of log it is kept with: the one set, else the built-in, of
+    /// The kind of log it is kept with, the one set, else the built-in of
     /// `options`.
-    pub(super) fn log_storage(&self, options: &FileLogOptions) -> Arc<dyn LogStorage> {
-        self.log_storage_set().unwrap_or_else(|| Arc::new(FileLogs { options: options.clone() }))
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn log_storage(&self, options: &FileLogOptions) -> Result<Arc<dyn LogStorage>> {
+        Ok(self.log_storage_set()?.unwrap_or_else(|| Arc::new(FileLogs { options: options.clone() })))
     }
 
     /// The kind of log set to keep it with, if one was.
-    pub(super) fn log_storage_set(&self) -> Option<Arc<dyn LogStorage>> {
-        self.storages().log.read().unwrap_or_else(PoisonError::into_inner).clone()
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn log_storage_set(&self) -> Result<Option<Arc<dyn LogStorage>>> {
+        Ok(read(&self.storages().log)?.clone())
     }
 
     /// The kind of store its catalog is kept in.
-    pub(super) fn catalog_storage(&self) -> Arc<dyn CatalogStorage> {
-        Arc::clone(&self.storages().catalog.read().unwrap_or_else(PoisonError::into_inner))
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn catalog_storage(&self) -> Result<Arc<dyn CatalogStorage>> {
+        Ok(Arc::clone(&*read(&self.storages().catalog)?))
     }
 }

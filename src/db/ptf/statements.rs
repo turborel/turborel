@@ -1,16 +1,16 @@
-//! [ISO/IEC 9075-2:2023 §20.4, §20.5, §20.6, §20.13, §20.28] The SQL
+//! [ISO/IEC 9075-2:2023 §20.4, §20.5, §20.6, §20.20, §20.28] The SQL
 //! dynamic statements a PTF component procedure runs on its PTF data area
-//! (IA078): GET and SET DESCRIPTOR of a PTF descriptor area, COPY
+//! (IA078). They are GET and SET DESCRIPTOR of a PTF descriptor area, COPY
 //! DESCRIPTOR to one, FETCH from a PTF cursor, and PIPE ROW.
 //!
-//! \[DESIGN\] A component procedure runs where a query evaluates it, where
-//! no SQL-session's own SQL descriptor areas are: a `<conventional
+//! \[DESIGN\] A component procedure runs where a query evaluates it, and no
+//! SQL-session's own SQL descriptor areas are there. So a `<conventional
 //! descriptor name>` there identifies none (33000).
 
 use super::super::Completion;
 use super::super::assignment::{assign_targets, target_type};
 use super::super::dynamic::ptf::{columns, copy_item, copy_whole, data, put_row};
-use super::super::dynamic::{Descriptor, Operands, get_from, set_into};
+use super::super::dynamic::{Descriptor, Operands, get_from, past_index, set_into};
 use super::area::{Component, DataArea, intermediate_result};
 use crate::ast::{DynamicName, DynamicStatement, ExtendedName, FetchOrientation, Scope, UsingClause, ValueSpecification};
 use crate::binder::value_specification;
@@ -33,23 +33,23 @@ fn unidentified(n: &str, cursor: bool) -> SqlError {
     dynamic(state, format!("[ISO/IEC 9075-2:2023 §5.4] '{n}' identifies no {what} of the PTF data area"))
 }
 
-/// What a statement of a component procedure runs with: its PTF data area,
-/// and whose the statement is, which its `<simple value specification>`s
-/// are read as.
+/// What a statement of a component procedure runs with. That is its PTF
+/// data area, and the user whose statement it is, as whom its `<simple
+/// value specification>`s are read.
 struct On<'a, 'u> {
     area: &'a mut DataArea,
     user: Principal<'u>,
 }
 
-/// [ISO/IEC 9075-2:2023 §20.4 to §20.6, §20.13, §20.28] The statement `d`
+/// [ISO/IEC 9075-2:2023 §20.4 to §20.6, §20.20, §20.28] The statement `d`
 /// of a component procedure run on `area`, of the frame `frame`, as
 /// `user`.
 ///
 /// # Errors
 ///
-/// SQLSTATE 33000 or 34000 if a name identifies nothing of the area;
+/// SQLSTATE 33000 or 34000 if a name identifies nothing of the area.
 /// 0700H if PIPE ROW is not run by a start, fulfill or finish component
-/// procedure; those of each statement.
+/// procedure. Those of each statement.
 pub(crate) fn run_statement(area: &mut DataArea, d: &DynamicStatement, frame: &mut Params, user: Principal<'_>) -> Result<Completion> {
     let mut on = On { area, user };
     match d {
@@ -97,8 +97,8 @@ impl On<'_, '_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §5.4 SR11] The PTF extended name `n` names, of
-    /// a cursor if `cursor`: its value without leading or trailing spaces.
-    /// A `<conventional descriptor name>` names none here.
+    /// a cursor if `cursor`. It is the value without leading or trailing
+    /// spaces. A `<conventional descriptor name>` names none here.
     fn name(&self, n: &ExtendedName, frame: &Params, cursor: bool) -> Result<String> {
         if n.scope != Scope::Ptf {
             return Err(unidentified("(a conventional name)", cursor).or_at(n.at));
@@ -112,14 +112,16 @@ impl On<'_, '_> {
         }
     }
 
-    /// The item number `v`, as `rule` reads it.
+    /// The item number `v`, as `rule` reads it. A number past any field's
+    /// range is past every area's occurrences (07009), as it is in an SQL
+    /// descriptor area (`dynamic::past_index`).
     fn number(&self, v: &ValueSpecification, frame: &Params, rule: &str) -> Result<i64> {
         let catalog = String::new();
-        self.operands(&catalog).whole(v, frame, rule)
+        self.operands(&catalog).whole(v, frame, rule).map_err(past_index)
     }
 
     /// [ISO/IEC 9075-2:2023 §20.6] COPY DESCRIPTOR from `source` to
-    /// `target`, the whole of it, or of `item` its item.
+    /// `target`, the whole of it, or only the item `item`.
     fn copy(
         &mut self,
         frame: &Params,
@@ -143,9 +145,9 @@ impl On<'_, '_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §20.28] PIPE ROW of the PTF descriptor area
-    /// `name` names: the values of the columns it describes, kept, if it is
-    /// the intermediate result row type descriptor area and a start,
-    /// fulfill or finish component procedure runs.
+    /// `name` names. It keeps the values of the columns the area describes.
+    /// The area must be the intermediate result row type descriptor area,
+    /// and a start, fulfill or finish component procedure must be running.
     fn pipe(&mut self, name: &ExtendedName, frame: &Params) -> Result<Completion> {
         if !matches!(self.area.running, Some(Component::Start | Component::Fulfill | Component::Finish)) {
             let msg = "[ISO/IEC 9075-2:2023 §20.28 GR1] PIPE ROW is executed by a PTF start, fulfill or finish component procedure alone";
@@ -165,10 +167,11 @@ impl On<'_, '_> {
         Ok(Completion::Success)
     }
 
-    /// [ISO/IEC 9075-2:2023 §20.13] FETCH from the PTF cursor `cursor` of
-    /// `orientation`, NEXT alone, as a PTF cursor is NO SCROLL [§9.25
-    /// GR20c i 1 E], its row put as `using` says: assigned to its targets,
-    /// or put in the PTF descriptor area it names.
+    /// [ISO/IEC 9075-2:2023 §20.20] FETCH from the PTF cursor `cursor` of
+    /// `orientation`. Only NEXT is taken, because a PTF cursor is NO SCROLL
+    /// [§9.25 GR20c i 1 E, §15.3 GR4]. The row goes where `using` says,
+    /// assigned to its targets or put in the PTF descriptor area it names
+    /// [§20.12 GR3, GR4].
     fn fetch(
         &mut self,
         cursor: &DynamicName,
@@ -180,12 +183,12 @@ impl On<'_, '_> {
         };
         let key = self.name(name, frame, true)?;
         if !matches!(orientation, FetchOrientation::Next) {
-            let msg = "[ISO/IEC 9075-2:2023 §20.13 SR2] a PTF cursor is NO SCROLL, so FETCH NEXT alone";
+            let msg = "[ISO/IEC 9075-2:2023 §20.20 GR3, §15.3 GR4] a PTF cursor is NO SCROLL, so FETCH NEXT alone";
             return Err(SqlError::at(Code::SyntaxRule, name.at, msg));
         }
         let c = self.area.cursors.get_mut(&key).ok_or_else(|| unidentified(&key, true).or_at(name.at))?;
         let Some(n) = c.next else {
-            let msg = format!("[ISO/IEC 9075-2:2023 §15.3 GR1] PTF cursor '{key}' is not open");
+            let msg = format!("[ISO/IEC 9075-2:2023 §15.3 GR2] PTF cursor '{key}' is not open");
             return Err(SqlError::at(Code::Cursor, name.at, msg));
         };
         let Some(row) = c.rows.get(n).cloned() else {
@@ -198,13 +201,13 @@ impl On<'_, '_> {
             UsingClause::Arguments(targets) => {
                 if targets.len() != row.len() {
                     let msg =
-                        format!("[ISO/IEC 9075-2:2023 §20.13 GR4] {} targets for the {} columns of the cursor", targets.len(), row.len());
+                        format!("[ISO/IEC 9075-2:2023 §20.12 GR3] {} targets for the {} columns of the cursor", targets.len(), row.len());
                     return Err(dynamic(SqlState::USING_CLAUSE_TARGETS_MISMATCH, msg).or_at(name.at));
                 }
                 for t in targets {
                     target_type(frame, t).or_at(t.at)?;
                 }
-                assign_targets(&row, targets, frame, "ISO/IEC 9075-2:2023 §20.13 GR4", "ISO/IEC 9075-2:2023 §20.13 GR4")
+                assign_targets(&row, targets, frame, "ISO/IEC 9075-2:2023 §20.12 GR5", "ISO/IEC 9075-2:2023 §20.12 GR5")
             }
             UsingClause::Descriptor(d) => {
                 let into = self.name(d, frame, false)?;
@@ -212,10 +215,10 @@ impl On<'_, '_> {
                 let area: &mut Descriptor = self.area.descriptors.get_mut(&into).ok_or_else(|| unidentified(&into, false).or_at(d.at))?;
                 if columns(area, &catalog).is_none_or(|described| described.len() != row.len()) {
                     let msg = format!(
-                        "[ISO/IEC 9075-2:2023 §20.13 GR3] PTF descriptor area '{into}' does not describe the cursor's {} columns",
+                        "[ISO/IEC 9075-2:2023 §20.12 GR4d, GR4e] PTF descriptor area '{into}' does not describe the cursor's {} columns",
                         row.len()
                     );
-                    return Err(dynamic(SqlState::INVALID_DESCRIPTOR_COUNT, msg).or_at(d.at));
+                    return Err(dynamic(SqlState::USING_CLAUSE_TARGETS_MISMATCH, msg).or_at(d.at));
                 }
                 put_row(area, &row, &types, &catalog);
                 Ok(Completion::Success)

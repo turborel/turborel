@@ -1,7 +1,7 @@
-//! [ISO/IEC 9075-2:2023 §11.51] CREATE TYPE of a structured type: its
-//! options, its supertype, its attributes, inherited first, its reference
-//! representation, its method specifications and its constructor function
-//! [GR1, GR3, GR4, GR5].
+//! [ISO/IEC 9075-2:2023 §11.51] CREATE TYPE of a structured type. It
+//! records its options, its supertype, its attributes, inherited first,
+//! its reference representation, its method specifications and its
+//! constructor function [GR1, GR3, GR4, GR5].
 
 use std::iter;
 use std::sync::Arc;
@@ -21,8 +21,8 @@ use crate::txn::LockMode;
 use crate::value::types::{REF_OCTETS, UdtName};
 use crate::value::{CharUnits, DataType};
 
-/// The octets a character takes at most, as UTF-8 keeps it: what a
-/// character string of a user-defined representation is measured in.
+/// The octets a character takes at most, as UTF-8 keeps it. A character
+/// string of a user-defined representation is measured in these.
 const OCTETS_PER_CHARACTER: u32 = 4;
 
 /// The `<user-defined type option>`s of a structured type's definition.
@@ -30,17 +30,19 @@ const OCTETS_PER_CHARACTER: u32 = 4;
 struct Options {
     /// NOT INSTANTIABLE was written.
     not_instantiable: bool,
-    /// The `<finality>`: FINAL if true.
+    /// The `<finality>`, FINAL if true.
     finality: Option<bool>,
     /// The `<reference type specification>`, and where it is written.
     reference: Option<(Written, usize)>,
     /// The `<cast to ref>`'s and `<cast to type>`'s identifiers.
     casts: (Option<String>, Option<String>),
+    /// Where the first of them is written.
+    casts_at: Option<usize>,
 }
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR4, SR6, SR8a, SR8d, SR8e] The options of
-/// `d`, a structured type's definition: none a distinct type's, a
-/// `<finality>` written, FINAL not NOT INSTANTIABLE.
+/// `d`, a structured type's definition. None may be a distinct type's, a
+/// `<finality>` must be written, and FINAL may not be NOT INSTANTIABLE.
 fn options_of(d: &TypeDefinition) -> Result<Options> {
     options_once(&d.options)?;
     let mut options = Options::default();
@@ -49,8 +51,14 @@ fn options_of(d: &TypeDefinition) -> Result<Options> {
             TypeOption::Instantiable(i) => options.not_instantiable = !i,
             TypeOption::Final(f) => options.finality = Some(*f),
             TypeOption::Reference(r) => options.reference = Some((r.clone(), *at)),
-            TypeOption::CastToRef(n) => options.casts.0 = Some(n.clone()),
-            TypeOption::CastToType(n) => options.casts.1 = Some(n.clone()),
+            TypeOption::CastToRef(n) => {
+                options.casts.0 = Some(n.clone());
+                options.casts_at.get_or_insert(*at);
+            }
+            TypeOption::CastToType(n) => {
+                options.casts.1 = Some(n.clone());
+                options.casts_at.get_or_insert(*at);
+            }
             TypeOption::CastToDistinct(_) | TypeOption::CastToSource(_) => {
                 let msg = "[ISO/IEC 9075-2:2023 §11.51 SR8a] a structured type has no <cast to distinct> nor <cast to source>";
                 return Err(rule(msg).or_at(*at));
@@ -68,9 +76,9 @@ fn options_of(d: &TypeDefinition) -> Result<Options> {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.51] CREATE TYPE `d` of the structured type
-    /// `qn`, in a schema that holds no type or domain of its name: its
-    /// descriptor recorded, and its routines' [GR1, GR3]; USAGE and UNDER
-    /// on it its schema's owner's, of `_SYSTEM` [GR4, GR5].
+    /// `qn`, in a schema that holds no type or domain of its name. Its
+    /// descriptor is recorded, and its routines' [GR1, GR3]. Its schema's
+    /// owner holds USAGE and UNDER on it, of `_SYSTEM` [GR4, GR5].
     ///
     /// # Errors
     ///
@@ -102,10 +110,10 @@ impl State {
             under: Vec::new(),
         };
         (desc.reference, desc.ref_casts) = self.reference_of(&desc, supertype.as_ref(), &options)?;
-        // [ISO/IEC 9075-2:2023 §11.51 SR9b] a method specification names
-        // the type it is of, as its result or a parameter's type: the type
-        // is there, of no methods, while they are described, and is not if
-        // one is refused.
+        // [ISO/IEC 9075-2:2023 §11.51 SR9b] A method specification may name
+        // the type it is of, as its result or a parameter's type. So the
+        // type is there, of no methods, while they are described, and is
+        // not if one is refused.
         let before = Arc::clone(&self.catalog);
         self.put_structured(desc.clone());
         let methods = self.methods_described(&desc, d);
@@ -127,7 +135,7 @@ impl State {
     fn methods_described(&self, desc: &StructuredDesc, d: &TypeDefinition) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
         let supers = self.proper_supertypes(desc);
         let created = self.next_created();
-        // Each specification checked against those before it [SR9b xii].
+        // Each specification is checked against those before it [SR9b xii].
         let mut so_far = desc.clone();
         for (ms, n) in d.methods.iter().zip(0_u64..) {
             let family = Family { desc: MethodHost::Structured(&so_far), supers: &supers, subs: &[] };
@@ -154,27 +162,28 @@ impl State {
         let mut catalog = self.catalog.duplicate();
         catalog.put_user_type(desc.clone());
         self.catalog = Arc::from(catalog);
+        let described = self.distinct_specs(desc, d);
+        self.catalog = before;
+        described
+    }
+
+    /// The descriptors of the method specifications of `d`, of the distinct
+    /// type `desc`, each checked against those before it [SR9b xii].
+    fn distinct_specs(&self, desc: &crate::catalog::UserTypeDesc, d: &TypeDefinition) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
         let created = self.next_created();
         let mut so_far = desc.clone();
-        let mut described = Ok(());
         for (ms, n) in d.methods.iter().zip(0_u64..) {
             let family = Family { desc: MethodHost::Distinct(&so_far), supers: &[], subs: &[] };
-            match self.method_described(&family, ms, created.saturating_add(n)) {
-                Ok(m) => so_far.methods.push(m),
-                Err(e) => {
-                    described = Err(e);
-                    break;
-                }
-            }
+            let described = self.method_described(&family, ms, created.saturating_add(n))?;
+            so_far.methods.push(described);
         }
-        self.catalog = before;
-        described.map(|()| so_far.methods)
+        Ok(so_far.methods)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR8b, SR8j i to iii, AR2] The direct
-    /// supertype of the type `qn` that `d` defines, if it names one: a
-    /// structured type not FINAL, on which the owner `owner` of `qn`'s
-    /// schema holds UNDER, the type having no `<reference type
+    /// supertype of the type `qn` that `d` defines, if it names one. It is
+    /// a structured type not FINAL, on which the owner `owner` of `qn`'s
+    /// schema holds UNDER, and the type has no `<reference type
     /// specification>` of its own.
     fn supertype_of(&self, qn: &QualifiedName, d: &TypeDefinition, (owner, options): (&str, &Options)) -> Result<Option<StructuredDesc>> {
         let Some(under) = &d.under else { return Ok(None) };
@@ -205,7 +214,7 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.51 SR8c, SR8h, SR8i, SR8j vi, SR8k, GR1f v,
     /// GR1f vi] The reference representation of `desc`, and of a
     /// user-defined one the names of its cast functions to the reference
-    /// type and from it: a subtype's its supertype's.
+    /// type and from it. A subtype's is its supertype's.
     fn reference_of(
         &self,
         desc: &StructuredDesc,
@@ -221,7 +230,7 @@ impl State {
         let RefRepresentation::User(bt) = &reference else {
             if options.casts.0.is_some() || options.casts.1.is_some() {
                 let msg = "[ISO/IEC 9075-2:2023 §11.51 SR8k] <cast to ref> and <cast to type> are of a user-defined representation alone";
-                return Err(rule(msg).or_at(desc_at(options)));
+                return Err(rule(msg).or_at(options.casts_at.unwrap_or_default()));
             }
             return Ok((reference, None));
         };
@@ -235,9 +244,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR8h, §4.11.1] The representation type
-    /// `t` writes: an exact numeric type, or a character string type no
-    /// large object one, whose values take no more than `REF_OCTETS`
-    /// octets (IV071).
+    /// `t` writes. It is an exact numeric type, or a character string type
+    /// that is no large object one, whose values take no more than
+    /// `REF_OCTETS` octets (IV071).
     fn representation_type(&self, desc: &StructuredDesc, t: &crate::ast::TypeName) -> Result<DataType> {
         let owner = owner_of(&*self.catalog, &desc.name.auth);
         let bt = self.data_type_of(t, (&desc.name.auth, sole(&*self.catalog, owner)))?;
@@ -257,9 +266,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 GR3c, §11.60 SR20b] The constructor
-    /// function of the instantiable type `qn`: named as it, of no
-    /// parameter, of a specific name no routine of its schema has, told
-    /// apart from each function of its name.
+    /// function of the instantiable type `qn`. It is named as the type, of
+    /// no parameter, of a specific name no routine of its schema has, and
+    /// told apart from each function of its name.
     fn constructor_of(&self, qn: &QualifiedName) -> Result<RoutineDesc> {
         let specific = format!("{}{CONSTRUCTOR_SUFFIX}", qn.ident);
         if self.specific_in_use(&QualifiedName { auth: qn.auth.clone(), ident: specific.clone() }) {
@@ -278,14 +287,8 @@ impl State {
     }
 }
 
-/// Where the type's definition writes its `<reference type
-/// specification>`, if it does.
-fn desc_at(options: &Options) -> usize {
-    options.reference.as_ref().map_or(0, |(_, at)| *at)
-}
-
 /// [ISO/IEC 9075-2:2023 §11.51 SR8i] The derivational attributes `names`
-/// of `desc`: each named once, each one of its attributes.
+/// of `desc`. Each is named once, and each is one of its attributes.
 fn derived(desc: &StructuredDesc, names: &[String]) -> Result<Vec<String>> {
     for (i, n) in names.iter().enumerate() {
         if names.iter().take(i).any(|m| m == n) {

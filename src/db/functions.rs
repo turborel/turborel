@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Functions registered with the database, as plug-ins
-//! (`functions.rs`): each with its settings declared and their values told
+//! (`functions.rs`). Each has its settings declared and their values told
 //! it (`Configurable`, RULES.md D36).
 
 use std::sync::Arc;
@@ -24,8 +24,8 @@ impl Database {
     ///
     /// SQLCODE -910 if an aggregate function has the same name, or a
     /// scalar function, a standard one too, and the two are not so told
-    /// apart: none is replaced (RULES.md D53); or a setting it declares is
-    /// refused (D36).
+    /// apart, as none is replaced (RULES.md D53); or if a setting it
+    /// declares is refused (D36).
     pub fn register_scalar_function(&self, f: Box<dyn ScalarFunction>) -> Result<()> {
         let (name, f): (String, Arc<dyn ScalarFunction>) = (f.name().to_owned(), Arc::from(f));
         let done = self.change(|st| {
@@ -36,8 +36,8 @@ impl Database {
     }
 
     /// \[DESIGN\] Registers the scalar function `f` in place of every scalar
-    /// function of its name, as what serves a database registers its own
-    /// again when it is served again (RULES.md D191).
+    /// function of its name. A server registers its own, QUERY_ATTRIBUTE
+    /// (RULES.md D191), so again when it serves the database again.
     ///
     /// # Errors
     ///
@@ -79,9 +79,9 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if it is in no namespace, or a function of its name
-    /// takes an arity it takes, a built-in one too: none is replaced, so no
-    /// query's calls change under it; or a setting it declares is refused
-    /// (D36).
+    /// takes an arity it takes, a built-in one too, as none is replaced so
+    /// no query's calls change under it; or if a setting it declares is
+    /// refused (D36).
     pub fn register_xquery_function(&self, f: Box<dyn XQueryFunction>) -> Result<()> {
         let f: Arc<dyn XQueryFunction> = Arc::from(f);
         let name = f.name().local.to_string();

@@ -1,20 +1,23 @@
 //! \[DESIGN\] What a data-changing statement did, and the checks of its
 //! constraints, as records of a list that spills (RULES.md D38,
-//! `exec/held.rs`): held up to MEMORY.WORK_BYTES, then written to runs of a
-//! spill area, for the checks at its end, and those of deferred constraints
-//! until they are made.
+//! `exec/held.rs`). They are held up to MEMORY.WORK_BYTES, then written to
+//! runs of a spill area. They serve the checks at the statement's end, and
+//! those of deferred constraints until they are made.
 //!
 //! ```text
 //! name:   its schema's name, then its own, each a u32 length and UTF-8
 //! effect: 0 inserted, 1 updated, 2 deleted (u8); its table's name; its
 //!         row's id u64; then, updated or deleted, the old row; then,
-//!         updated, the columns given values, a u32 count and each u32
-//! check:  0 row, 1 unique (u8), the table's and the constraint's names,
-//!         the row's id u64; 2 table, the two names; 3 referenced, the
-//!         names, the old row, 0 or 1 and the row's id u64 (u8); 4
-//!         assertion, its name; 5 asserted row, the table's and the
-//!         assertion's names, the row's id u64, 0 or 1 (u8) and, if 1,
-//!         the row before it
+//!         updated, the columns given values, a u64 count and each u64
+//! check:  its kind (u8), then by kind
+//!         0 row, 1 unique: the table's and the constraint's names, the
+//!           row's id u64
+//!         2 table: the two names
+//!         3 referenced: the two names, the old row, 0 or 1 (u8), the
+//!           row's id u64 (0 if none)
+//!         4 assertion: its name
+//!         5 asserted row: the table's and the assertion's names, the
+//!           row's id u64, 0 or 1 (u8) and, if 1, the row before it
 //! ```
 
 use super::{Check, Effect};
@@ -38,7 +41,7 @@ const REFERENCED: u8 = 3;
 const ASSERTION: u8 = 4;
 const ASSERTED_ROW: u8 = 5;
 
-/// The bytes a name holds in memory, near enough.
+/// The bytes a name holds in memory, roughly.
 fn name_bytes(name: &QualifiedName) -> usize {
     size_of::<QualifiedName>().saturating_add(name.auth.len()).saturating_add(name.ident.len())
 }
@@ -52,13 +55,14 @@ fn name(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
 }
 
-/// A count or a column, as a record holds it.
+/// A count or a column, as a record holds it. It is a u64, which holds
+/// every usize, so none is cut short.
 fn put_usize(out: &mut Vec<u8>, n: usize) {
-    out.put_u32(u32::try_from(n).unwrap_or(u32::MAX));
+    out.put_u64(u64::try_from(n).unwrap_or(u64::MAX));
 }
 
 fn usize_of(r: &mut Reader<'_>) -> Result<usize> {
-    usize::try_from(r.u32()?).map_err(|_| r.corrupt("a number past the machine's"))
+    usize::try_from(r.u64()?).map_err(|_| r.corrupt("a number past the machine's"))
 }
 
 impl ListItem for Effect {
@@ -209,7 +213,7 @@ fn of_table(kind: u8, r: &mut Reader<'_>, lobs: &SpilledLobs) -> Result<Check> {
     })
 }
 
-// Unit tests: each effect and check read back as written (RULES.md
+// Unit tests of each effect and check read back as written (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

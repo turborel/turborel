@@ -1,8 +1,8 @@
 //! Unit tests of a prepared CALL run straight (RULES.md D940, R-TEST-1).
-//! Each script runs in two databases made alike, one with compiled
-//! procedures ON, whose prepared CALLs run straight once kept, and one with
-//! them OFF, whose every CALL runs as any does. What each statement gave
-//! and each table as it ends are the same of both.
+//! Each script runs in two databases made alike. One has compiled
+//! procedures ON, so its prepared CALLs run straight once kept. The other
+//! has them OFF, so its every CALL runs as any does. What each statement
+//! gave, and each table as it ends, must be the same in both.
 
 use std::sync::Arc;
 
@@ -57,7 +57,8 @@ fn integer() -> DataType {
     DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
 }
 
-/// What a statement gave: its completion and values, or its error whole.
+/// What a statement gave. That is its completion and values, or its error
+/// whole.
 fn outcome<T: std::fmt::Debug>(r: crate::error::Result<T>) -> String {
     match r {
         Ok(done) => format!("ok {done:?}"),
@@ -96,9 +97,10 @@ fn kept(s: &Session) -> (usize, usize, usize) {
 }
 
 /// `setup` run, `sql` prepared, and executed with each of `values` in
-/// turn, in a database compiled and in one not: what each execution gave
-/// and the tables as they end, the same of both. What the compiled
-/// session keeps beside the binding, as `kept` counts it.
+/// turn, in a database compiled and in one not. Gives what each execution
+/// gave and the tables as they end, which must be the same in both. Also
+/// gives what the compiled session keeps beside the binding, as `kept`
+/// counts it.
 fn same(setup: &[&str], sql: &str, values: &[Vec<Value>]) -> (Vec<String>, (usize, usize, usize)) {
     let mut seen = Vec::new();
     let mut straight = (0, 0, 0);
@@ -133,18 +135,19 @@ const MOVE: &str =
        SET LEFT_Q = HAD - N;
      END";
 
-/// Verifies: [DESIGN] RULES.md D940: a prepared CALL whose arguments are
-/// `?`s runs straight from its third execution on, the session keeping
-/// its program and a frame beside its binding, and gives the output
-/// values, the completions, the constraint's exception and the tables any
-/// CALL gives; an execution that fails leaves the next to run straight.
+/// Verifies: [DESIGN] RULES.md D940. A prepared CALL whose arguments are
+/// `?`s runs straight from its third execution on. The session keeps its
+/// program and a frame beside its binding. It gives the output values, the
+/// completions, the constraint's exception and the tables any CALL gives.
+/// An execution that fails leaves the next to run straight.
 #[test]
 fn a_prepared_call_runs_straight_as_any_call_runs() {
     let values: Vec<Vec<Value>> = vec![
         vec![int(1), int(2), int(1), text("a"), int(100)],
         vec![int(2), int(3), int(2), text("b"), int(200)],
         vec![int(3), int(1), int(3), text("c"), int(300)],
-        // The CHECK of Q fails: the body's exception, its statement undone.
+        // The CHECK of Q fails. The body raises its exception, and its
+        // statement is undone.
         vec![int(1), int(2), int(500), text("d"), int(400)],
         vec![int(1), int(2), int(4), Value::Null, int(500)],
         vec![int(9), int(2), int(1), text("f"), Value::Null],
@@ -156,9 +159,9 @@ fn a_prepared_call_runs_straight_as_any_call_runs() {
     assert!(gave[4].starts_with("ok"), "after a failure: {gave:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D940: an argument that is a constant is
-/// given as the CALL was bound, and one that is an array `?` is cast to
-/// its parameter's type whole, as any CALL gives them.
+/// Verifies: [DESIGN] RULES.md D940. An argument that is a constant is
+/// given as the CALL was bound. One that is an array `?` is cast whole to
+/// its parameter's type. Both are given as any CALL gives them.
 #[test]
 fn constants_and_arrays_are_given_as_any_call_gives_them() {
     let setup = "CREATE PROCEDURE LINES (IN OF_K INTEGER, IN NS INTEGER ARRAY[4], IN STEP INTEGER, OUT MADE INTEGER) MODIFIES SQL DATA
@@ -176,7 +179,8 @@ fn constants_and_arrays_are_given_as_any_call_gives_them() {
         vec![int(2), array(&[3])],
         vec![int(3), array(&[4, 5, 6, 7])],
         vec![int(4), array(&[])],
-        // Past the maximum cardinality: the cast's exception, as any CALL's.
+        // Past the maximum cardinality the cast raises its exception, as in
+        // any CALL.
         vec![int(5), array(&[1, 2, 3, 4, 5])],
         vec![int(6), Value::Null],
         vec![int(7), array(&[8])],
@@ -188,9 +192,9 @@ fn constants_and_arrays_are_given_as_any_call_gives_them() {
     assert!(gave.iter().any(|row| row == "3,70"), "{gave:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D940: an execution whose argument is cast
-/// with a warning, or cannot be cast, runs as any CALL does: it gives the
-/// value cut, or the cast's exception; the executions around it run
+/// Verifies: [DESIGN] RULES.md D940. An execution whose argument is cast
+/// with a warning, or cannot be cast, runs as any CALL does. It gives the
+/// value cut, or the cast's exception. The executions around it run
 /// straight.
 #[test]
 fn an_argument_not_given_cleanly_runs_as_any_call() {
@@ -198,7 +202,8 @@ fn an_argument_not_given_cleanly_runs_as_any_call() {
         vec![int(1), int(2), int(1), text("a"), int(1)],
         vec![int(1), int(2), int(1), text("b"), int(1)],
         vec![int(1), int(2), int(1), text("c"), int(1)],
-        // Cut to the parameter's five characters: string data, right truncation.
+        // Cut to the parameter's five characters, with string data, right
+        // truncation.
         vec![int(3), int(2), int(1), text("too long"), int(1)],
         // No number.
         vec![text("x"), int(2), int(1), text("d"), int(1)],
@@ -211,11 +216,12 @@ fn an_argument_not_given_cleanly_runs_as_any_call() {
     assert!(gave.iter().any(|row| row.starts_with("1,6,e")), "the last ran: {gave:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D940: a CALL with an argument that is
-/// neither a `?` nor a constant keeps nothing to run straight with; one
+/// Verifies: [DESIGN] RULES.md D940. A CALL with an argument that is
+/// neither a `?` nor a constant keeps nothing to run straight with. One
 /// whose procedure's body is no compound statement is kept as one that
-/// runs as any CALL; both give what the interpreter gives. MC/DC of what
-/// is kept: every argument plain or one not, the body compound or not.
+/// runs as any CALL. Both give what the interpreter gives. MC/DC of what is
+/// kept covers every argument plain or one not, and the body compound or
+/// not.
 #[test]
 fn a_call_of_another_shape_is_never_run_straight() {
     let values: Vec<Vec<Value>> = (1..=4).map(|n| vec![int(n)]).collect();
@@ -232,10 +238,10 @@ fn a_call_of_another_shape_is_never_run_straight() {
     assert_eq!(straight, (1, 1, 1), "the same body, its argument a `?`");
 }
 
-/// Verifies: [DESIGN] RULES.md D940, D45, D406: once the procedure is
+/// Verifies: [DESIGN] RULES.md D940, D45, D406. Once the procedure is
 /// defined anew, the schema is set to another, or EXECUTE is revoked, the
-/// CALL is bound again, and what the session kept beside the binding of
-/// before is not found; it runs the new body, or fails as any CALL does.
+/// CALL is bound again. What the session kept beside the old binding is
+/// not found. The CALL runs the new body, or fails as any CALL does.
 #[test]
 fn a_binding_bound_again_finds_nothing_kept() {
     let mut seen = Vec::new();
@@ -279,8 +285,9 @@ fn a_binding_bound_again_finds_nothing_kept() {
 }
 
 /// Verifies: [DESIGN] RULES.md D940, [ISO/IEC 9075-2:2023 §4.41.5, §9.18
-/// GR7]: an ATOMIC body run straight is undone whole if it fails, and a
-/// body of NEW SAVEPOINT LEVEL runs at a level of its own, as any CALL's.
+/// GR7]. An ATOMIC body run straight is undone whole if it fails. A body
+/// of NEW SAVEPOINT LEVEL runs at a level of its own. Both are as in any
+/// CALL.
 #[test]
 fn atomic_bodies_and_savepoint_levels_are_kept() {
     let atomic = "CREATE PROCEDURE PAIR (IN A_K INTEGER, IN B_Q INTEGER) MODIFIES SQL DATA
@@ -322,11 +329,11 @@ fn atomic_bodies_and_savepoint_levels_are_kept() {
     assert_eq!(levelled.last().map(String::as_str), Some("1"), "run straight");
 }
 
-/// Verifies: [DESIGN] RULES.md D940, D454: at READ COMMITTED a body run
-/// straight reads at a snapshot taken as each statement begins, seeing
-/// what another committed since; at SERIALIZABLE its reads are recorded,
-/// so of two transactions each reading what the other writes one fails as
-/// it commits, as of CALLs run as any are.
+/// Verifies: [DESIGN] RULES.md D940, D454. At READ COMMITTED a body run
+/// straight reads at a snapshot taken as each statement begins, so it sees
+/// what another committed since. At SERIALIZABLE its reads are recorded.
+/// Of two transactions that each read what the other writes, one then
+/// fails as it commits. Both are as with CALLs run as any are.
 #[test]
 fn isolation_levels_are_kept() {
     let mut seen = Vec::new();
@@ -364,10 +371,10 @@ fn isolation_levels_are_kept() {
     assert!(seen[1].iter().any(|g| g.starts_with("error 40")), "one fails at SERIALIZABLE: {:?}", seen[1]);
 }
 
-/// Verifies: [DESIGN] RULES.md D940: `Given::of` takes a `?` of the
+/// Verifies: [DESIGN] RULES.md D940. `Given::of` takes a `?` of the
 /// parameter's type and a constant the type takes, and nothing else. MC/DC
-/// of each: a slot of the type or of another, a constant assignable or
-/// not, another expression.
+/// covers a slot of the type or of another, a constant assignable or not,
+/// and another expression.
 #[test]
 fn only_a_slot_of_the_type_or_a_constant_is_given() {
     let slot = |data_type| Expr::Dynamic(Slot { index: 2, data_type, at: 0 });
@@ -382,9 +389,9 @@ fn only_a_slot_of_the_type_or_a_constant_is_given() {
     assert!(matches!(Given::of(&slot(approximate.clone()), &approximate), Some(Given::Slot { settled: false, .. })));
 }
 
-/// Verifies: [DESIGN] RULES.md D940: a value cast with no warning to a
+/// Verifies: [DESIGN] RULES.md D940. A value cast with no warning to a
 /// type `settled` names is assigned to that type unchanged, so a slot's
-/// value is not assigned again; `Given::value` gives the value any CALL
+/// value is not assigned again. `Given::value` gives the value any CALL
 /// assigns, and none where the cast warns or fails.
 #[test]
 fn a_value_cast_to_a_settled_type_is_assigned_unchanged() {
@@ -414,7 +421,7 @@ fn a_value_cast_to_a_settled_type_is_assigned_unchanged() {
             assert_eq!(given.as_ref().map(shown), Some(shown(&cast)), "{v} given to {to}");
         }
     }
-    // A warning, an exception, or no value at the place: none given.
+    // A warning, an exception, or no value at the place gives none.
     let slot = Given::Slot { index: 0, settled: true };
     assert!(slot.value(&varying, &[text("too long")]).is_none(), "cut with a warning");
     assert!(slot.value(&integer(), &[text("x")]).is_none(), "no number");
@@ -424,9 +431,9 @@ fn a_value_cast_to_a_settled_type_is_assigned_unchanged() {
     assert_eq!(Given::Constant(int(3)).value(&integer(), &[]).as_ref().map(shown), Some(shown(&int(3))));
 }
 
-/// Verifies: [DESIGN] RULES.md D940: the session keeps what runs at most
-/// `MOST_KEPT_CALLS` prepared CALLs straight, and one more forgets the
-/// one kept first, which then runs as any CALL and is kept again.
+/// Verifies: [DESIGN] RULES.md D940. The session keeps what runs at most
+/// `MOST_KEPT_CALLS` prepared CALLs straight. One more forgets the one
+/// kept first, which then runs as any CALL and is kept again.
 #[test]
 fn the_calls_kept_are_bounded() {
     let (_db, a) = database(true);
@@ -449,4 +456,46 @@ fn the_calls_kept_are_bounded() {
     a.execute_prepared(&prepared[0], &[int(1001)]).unwrap();
     assert_eq!(kept(&a), (most, most, most), "run straight again");
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM L"), vec![format!("{}", (most + 1) * 3 + 2)]);
+}
+
+/// The specific names of the procedures `s` keeps the bodies of.
+fn bodies(s: &Session) -> Vec<String> {
+    let mut names: Vec<String> = s.inner.borrow().routines.0.keys().map(|qn| qn.ident.clone()).collect();
+    names.sort();
+    names
+}
+
+/// Verifies: [DESIGN] RULES.md D406. A session forgets the body it kept of
+/// a procedure dropped once it keeps another. Regression test. It kept
+/// every body it ever read, so a session that made and dropped many
+/// procedures held them all.
+#[test]
+fn a_dropped_procedures_body_is_forgotten() {
+    let (_db, a) = database(false);
+    a.run("CREATE PROCEDURE ONE (IN OF_K INTEGER) MODIFIES SQL DATA BEGIN INSERT INTO L VALUES (OF_K, 1); END").unwrap();
+    a.run("CALL ONE(1)").unwrap();
+    assert_eq!(bodies(&a).len(), 1);
+    a.run("DROP PROCEDURE ONE RESTRICT").unwrap();
+    a.run("CREATE PROCEDURE TWO (IN OF_K INTEGER) MODIFIES SQL DATA BEGIN INSERT INTO L VALUES (OF_K, 2); END").unwrap();
+    a.run("CALL TWO(2)").unwrap();
+    let kept = bodies(&a);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(!kept.iter().any(|name| name.starts_with("ONE")), "{kept:?}");
+}
+
+/// Verifies: [DESIGN] RULES.md D940. An execution whose argument is not
+/// given its parameter's type cleanly runs as any CALL does, and the frame
+/// kept for the binding stays for the next. Regression test. That frame
+/// was dropped, so the next execution made a new one.
+#[test]
+fn a_frame_stays_kept_past_an_argument_not_given_cleanly() {
+    let values: Vec<Vec<Value>> = vec![
+        vec![int(1), int(2), int(1), text("a"), int(100)],
+        vec![int(2), int(3), int(2), text("b"), int(200)],
+        vec![int(3), int(1), int(3), text("c"), int(300)],
+        // Too long for VARCHAR(5), so a warning and not given cleanly.
+        vec![int(1), int(2), int(1), text("toolong"), int(400)],
+    ];
+    let (_, straight) = same(&[MOVE], "CALL MOVE(?, ?, ?, ?, ?, ?)", &values);
+    assert_eq!(straight, (1, 1, 1), "kept, run straight, and its frame still kept");
 }

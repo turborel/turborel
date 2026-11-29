@@ -39,6 +39,7 @@ pub use csr::{Graph, GraphBuilder, Undirected, Vertex, graph};
 pub use jaccard::{Jaccard, Pair, jaccard};
 pub use kcore::k_core;
 pub use labels::{LabelPropagation, label_propagation};
+pub(crate) use library::COST;
 pub use library::{ALGORITHMS, Algorithm, Arguments, Input, Kind, Output, Parameter, SCHEMA, Sizes, run};
 pub use louvain::{Communities, Louvain, louvain};
 pub use pagerank::{PageRank, Ranked, pagerank};

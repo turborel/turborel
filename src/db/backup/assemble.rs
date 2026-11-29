@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A restored file made from a backup's chain (RULES.md
-//! D162): each chunk taken from the newest backup of the chain holding
-//! it, checked against the newest manifest's digest, written at its place;
-//! the file cut to its length and synced.
+//! D162). Each chunk is taken from the newest backup of the chain holding
+//! it, checked against the newest manifest's digest, and written at its
+//! place. The file is then cut to its length and synced.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -13,8 +13,8 @@ use crate::backup::{BackupTarget, CHUNK_BYTES, FILES, backup_prefix, damaged};
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::Result;
 
-/// A backup of the chain as a source of a file's chunks: its entry for
-/// the file, if it has one, and its object, once opened.
+/// A backup of the chain as a source of a file's chunks. It holds its entry
+/// for the file, if it has one, and its object, once opened.
 struct Source<'a> {
     file: Option<&'a ManifestFile>,
     prefix: String,
@@ -48,12 +48,14 @@ impl Source<'_> {
 }
 
 /// Writes `file`, as the newest backup of `chain` lists it, from the
-/// chain's objects in `target`, to `path` of `fs`: the bytes written.
+/// chain's objects in `target`, to `path` of `fs`. Returns the bytes
+/// written.
 ///
 /// # Errors
 ///
 /// SQLCODE -916 (SQLSTATE TBB01) if a chunk is missing or not the one
-/// listed; -915 if the file cannot be written; the target's.
+/// listed. SQLCODE -915 if the file cannot be written. Else as the target
+/// fails.
 pub(super) fn assemble(
     target: &Arc<dyn BackupTarget>,
     (chain, file): (&[Manifest], &ManifestFile),

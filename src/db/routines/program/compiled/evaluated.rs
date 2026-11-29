@@ -1,8 +1,9 @@
-//! \[DESIGN\] The values of a compiled program evaluated, and what assigns
-//! them (RULES.md D841): the assignment statement [ISO/IEC 9075-4:2006
-//! draft §14.5], SELECT INTO [ISO/IEC 9075-2:2023 §14.7], and the items of
-//! SIGNAL and RESIGNAL [§17.2, §17.3], as the interpreter evaluates and
-//! assigns them (`exec/program/leaves.rs`).
+//! \[DESIGN\] The values of a compiled program evaluated, and the
+//! statements that assign them (RULES.md D841). These are the assignment
+//! statement [ISO/IEC 9075-4:2006 draft §14.5], SELECT INTO [ISO/IEC
+//! 9075-2:2023 §14.7], and the items of SIGNAL and RESIGNAL [ISO/IEC
+//! 9075-4:2006 draft §17.2, §17.3]. Each is evaluated and assigned as the
+//! interpreter does it (`exec/program/leaves.rs`).
 
 use std::sync::Arc;
 
@@ -32,8 +33,8 @@ impl Exec<'_> {
         }
     }
 
-    /// The value of `v`: of the first column of its row, the null value if
-    /// it has none.
+    /// The value of `v`. It is the first column of its row, or the null
+    /// value if it has none.
     pub(super) fn value(&self, v: &Valued) -> Result<Value> {
         // A row of one value read straight over the frame is that value,
         // with no row made of it (RULES.md D913).
@@ -46,7 +47,7 @@ impl Exec<'_> {
         Ok(self.rows(v, Some(1))?.into_iter().next().and_then(|r| r.into_iter().next()).unwrap_or(Value::Null))
     }
 
-    /// Whether `v`, a condition, is true: neither false nor unknown.
+    /// Whether `v`, a condition, is true, so neither false nor unknown.
     pub(super) fn truth(&self, v: &Valued) -> Result<bool> {
         Ok(matches!(self.value(v)?, Value::Bool(true)))
     }
@@ -82,10 +83,10 @@ impl Exec<'_> {
         evaluated().map_err(|e| e.or_at(r.at))
     }
 
-    /// The rows of the query `q`: by its point read, once it plans to one,
-    /// or by the direct range read of the plan it keeps, once it keeps
-    /// one, its tables locked and its snapshot taken as the session takes
-    /// them for a leaf; else as the session runs it.
+    /// The rows of the query `q`. They are read by its point read once it
+    /// plans to one, or by the direct range read of the plan it keeps once
+    /// it keeps one. Its tables are then locked and its snapshot taken as
+    /// the session does for a leaf. Else the session runs it.
     fn queried(&self, q: &Queried, limit: Option<usize>) -> Result<Vec<Row>> {
         let st = self.cx.st;
         let point = q.point.get_or_init(|| point_of(st, &q.leaf));
@@ -100,8 +101,8 @@ impl Exec<'_> {
         Ok(found.map_err(|e| e.or_at(q.leaf.at))?.into_iter().take(limit.unwrap_or(usize::MAX)).collect())
     }
 
-    /// Before `q` is read where its plan is kept: its snapshot taken and
-    /// its tables locked, as the session does for a leaf.
+    /// Readies `q` to be read where its plan is kept. Its snapshot is taken
+    /// and its tables locked, as the session does for a leaf.
     fn reading(&self, q: &Queried) -> Result<()> {
         self.host.fresh(self.cx.tx)?;
         for (t, needed) in &q.reads {
@@ -112,12 +113,23 @@ impl Exec<'_> {
 
     /// \[DESIGN\] (RULES.md D930) The rows of the query `q` by the direct
     /// range read of the plan its program keeps of it, if it keeps one that
-    /// is such a read: the plan the run by its plans kept would open, read
-    /// where it is. None if it keeps none yet, or none read so with these
-    /// values, and the session runs it.
+    /// is such a read. That is the plan the interpreted run would open,
+    /// read where it is. None if it keeps none yet, or if these values do
+    /// not read so. The session then runs it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a lock is poisoned. The read's errors.
     fn ranged(&self, q: &Queried, limit: Option<usize>) -> Result<Option<Vec<Row>>> {
         let st = self.cx.st;
-        let plans = q.plans.get_or_init(|| self.kept.leaves.of(st, &q.leaf).ok().flatten());
+        // A lock poisoned is reported, and nothing is kept, so the next run
+        // asks again.
+        let plans = if let Some(plans) = q.plans.get() {
+            plans
+        } else {
+            let made = self.kept.leaves.of(st, &q.leaf)?;
+            q.plans.get_or_init(|| made)
+        };
         let Some(plan) = plans.as_ref().and_then(|plans| plans.get(&q.leaf.query.id())) else { return Ok(None) };
         let Some(kept) = plan.fixed(st)? else { return Ok(None) };
         let Some(range) = kept.range(st) else { return Ok(None) };
@@ -130,13 +142,13 @@ impl Exec<'_> {
         read().map_err(|e| e.or_at(q.leaf.at))
     }
 
-    /// [ISO/IEC 9075-4:2006 draft §14.5] The assignment statement `a`: its
-    /// source's row, the first a query gives and of none the null values,
-    /// each value assigned to its target in turn.
+    /// [ISO/IEC 9075-4:2006 draft §14.5] The assignment statement `a`. Its
+    /// source's row is the one a query gives, or null values if it gives
+    /// none. Each value is assigned to its target in turn.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 21000 if its subquery gives more than one row; the store
+    /// SQLSTATE 21000 if its subquery gives more than one row. The store
     /// assignment's.
     pub(super) fn assignment(&mut self, a: &Assign) -> Result<Completion> {
         if let Some(append) = &a.append
@@ -176,12 +188,13 @@ impl Exec<'_> {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO `i`: of no row, no data, its
-    /// targets not assigned [GR2]; of one, its values assigned to them.
+    /// [ISO/IEC 9075-2:2023 §14.7] SELECT INTO `i`. Of no row it gives no
+    /// data, its targets not assigned [GR2]. Of one, its values are
+    /// assigned to them.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 21000 of more than one row; the assignment's.
+    /// SQLSTATE 21000 of more than one row. The assignment's.
     pub(super) fn select_into(&mut self, i: &Into) -> Result<Completion> {
         let mut found = self.rows(&i.query, Some(2))?;
         match found.as_mut_slice() {
@@ -208,8 +221,8 @@ impl Exec<'_> {
 }
 
 /// [X3.135-1986 §8.10 GR8, GR9] `row`, a SELECT INTO's, assigned to its
-/// targets `specs`, in their slots where `stores` has them: the warning
-/// the assignment raised, if one.
+/// targets `specs`, in their slots where `stores` has them. Gives the
+/// warning the assignment raised, if one.
 ///
 /// # Errors
 ///

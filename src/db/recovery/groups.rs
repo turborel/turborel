@@ -1,14 +1,15 @@
-//! \[EXTENSION\] Recovery's part in loads (RULES.md D533, D1143, D1146):
-//! the groups of loads open as a table was stored kept or dropped, and a
-//! load's group record taken as a row change of its own, its first row
-//! its row, redone whole if it stands (`Loading::redo_group`). Its rows'
-//! index entries are mended as a row's are, a group at a time (RULES.md
-//! D1235): those of its rows, decoded from its extent, taken back, then
-//! the entries of each row it holds now made, each index taking those it
-//! lacks at once (`Index::insert_sorted`).
+//! \[EXTENSION\] Recovery's part in loads (RULES.md D533, D1143, D1146).
+//! The groups of loads still open as a table was stored are kept or
+//! dropped. A load's group record is taken as a row change of its own,
+//! whose row is the group's first, and it is redone whole if it stands
+//! (`Loading::redo_group`). Its rows' index entries are mended as a row's
+//! are, a group at a time (RULES.md D1235). The entries of its rows,
+//! decoded from its extent, are taken back. Then the entries of each row it
+//! holds now are made, each index taking those it lacks at once
+//! (`Index::insert_sorted`).
 
 use super::changes::RowChange;
-use super::{Analysis, key_of, take_back};
+use super::{Analysis, take_back};
 use crate::catalog::IndexDesc;
 use crate::db::{Database, State};
 use crate::error::Result;
@@ -26,7 +27,7 @@ pub(super) fn change((lsn, tx): (Lsn, TxId), loaded: GroupLoaded) -> RowChange {
 impl State {
     /// Takes back every entry of each row of the group of `change`, whose
     /// record holds `extent`, under its key there, in each index `kept`
-    /// chooses: as a row's change takes back those of its images.
+    /// chooses. It does as a row's change does with its images.
     pub(super) fn take_back_group(&self, change: &RowChange, extent: &[u8], kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
         if self.catalog.table(&change.table).is_none() {
             return Ok(());
@@ -38,7 +39,7 @@ impl State {
         for (ix, partition) in &indexes {
             let index = self.index_of(&ix.name)?;
             for (id, row) in &rows {
-                if let Some(key) = key_of(row, ix) {
+                if let Some(key) = ix.entry_of(row) {
                     take_back(&**index, &key, Self::entry_id(*partition, *id)?)?;
                 }
             }
@@ -46,9 +47,9 @@ impl State {
         Ok(())
     }
 
-    /// Makes the entry of each row of the group of `change`, to `last`,
-    /// under its key now, in each index `kept` chooses, unless there: the
-    /// entries an index lacks added at once.
+    /// Makes the entry of each row of the group of `change`, through `last`,
+    /// under its key now, in each index `kept` chooses, unless it is there.
+    /// The entries an index lacks are added at once.
     pub(super) fn restore_group(&self, change: &RowChange, last: RowId, kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
         let storage = self.storage_of(&change.table)?;
         let mut now = Vec::new();
@@ -62,7 +63,7 @@ impl State {
             let mut lacked = Vec::new();
             for (id, row) in &now {
                 let id = Self::entry_id(partition, *id)?;
-                if let Some(key) = key_of(row, &ix).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+                if let Some(key) = ix.entry_of(row).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
                     lacked.push((key, id));
                 }
             }
@@ -83,9 +84,11 @@ impl Database {
         Ok(())
     }
 
-    /// \[DESIGN\] RULES.md D1143: reopened after a clean close, to serve, keeps each table's groups of loads stored
-    /// as made by a transaction open as committed. A clean close is taken with no transaction open, and a load
-    /// rolled back takes its groups out of the directory, so each group stored is of a load that committed.
+    /// \[DESIGN\] RULES.md D1143. Reopened after a clean close to serve, the
+    /// database keeps each table's groups of loads as committed, even those
+    /// stored as made by a transaction still open. A clean close is taken
+    /// with no transaction open, and a load rolled back takes its groups out
+    /// of the directory. So each group stored is of a load that committed.
     pub(in crate::db) fn settle_closed_loads(&self, mode: super::super::files::Mode) -> Result<()> {
         if mode != super::super::files::Mode::Serve {
             return Ok(());

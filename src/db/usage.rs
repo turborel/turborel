@@ -1,7 +1,7 @@
 //! \[EXTENSION\] USAGE on a domain [ISO/IEC 9075:1992 §10.3, §11.36,
-//! §11.37]: granted, and revoked, with what its revoke abandons. USAGE on
-//! a registered XML Schema is `usage/xml_schemas.rs`'s, and on a
-//! registered XQuery module `usage/xquery_modules.rs`'s.
+//! §11.37]. It is granted, and revoked with what its revoke abandons. USAGE
+//! on a registered XML Schema is in `usage/xml_schemas.rs`, and on a
+//! registered XQuery module in `usage/xquery_modules.rs`.
 
 mod xml_schemas;
 mod xquery_modules;
@@ -18,8 +18,8 @@ use crate::binder::qualify;
 use crate::catalog::{Catalog, ConstraintDesc, ConstraintKind, DomainDesc, QualifiedName, UsageDesc, Who, applicable, owner_of, sole};
 use crate::error::{Code, Result, SqlError, SqlState};
 
-/// [ISO/IEC 9075:1992 §11.36 SR1, §11.37 SR1] That `actions`, of a domain or
-/// collation, are USAGE, or ALL PRIVILEGES.
+/// [ISO/IEC 9075:1992 §11.36 SR1, §11.37 SR1] Checks that `actions`, of a
+/// domain or collation, are USAGE or ALL PRIVILEGES.
 pub(super) fn usage_alone(actions: Option<&[Action]>) -> Result<()> {
     if actions.is_some_and(|list| list.iter().any(|a| *a != Action::Usage)) {
         return Err(rule("[ISO/IEC 9075:1992 §11.36 SR1, §11.37 SR1] of a domain, USAGE alone is granted or revoked".to_owned()));
@@ -27,11 +27,11 @@ pub(super) fn usage_alone(actions: Option<&[Action]>) -> Result<()> {
     Ok(())
 }
 
-/// Whether the cell `who` holds USAGE in `usage`, its domain's owner
-/// `owner`, and whether grantably: a cell enabling the owner always,
-/// grantably if `owners` says so (`State::owner_grantable`); else as
-/// granted an identifier it enables, or PUBLIC [ISO/IEC 9075-2:2023
-/// §4.42.4].
+/// Whether the cell `who` holds USAGE in `usage`, its domain's owner being
+/// `owner`, and whether grantably. A cell enabling the owner always holds
+/// it, grantably if `owners` says so (`State::owner_grantable`). Else it
+/// holds it as granted an identifier it enables, or PUBLIC [ISO/IEC
+/// 9075-2:2023 §4.42.4].
 pub(super) fn holds(usage: &[UsageDesc], who: Who<'_>, (owner, owners): (&str, bool)) -> (bool, bool) {
     if who.includes(owner) {
         return (true, owners);
@@ -41,14 +41,14 @@ pub(super) fn holds(usage: &[UsageDesc], who: Who<'_>, (owner, owners): (&str, b
 
 /// A domain's USAGE as a REVOKE leaves it.
 struct DomainRevoked {
-    /// Its descriptor, the grants revoked and those they took gone.
+    /// Its descriptor, without the grants revoked and those they took.
     domain: DomainDesc,
-    /// A grantee named held no grant of it from the revoker [ISO/IEC
-    /// 9075:1992 §11.37 GR8, GR9].
+    /// Whether a grantee named held no grant of it from the revoker
+    /// [ISO/IEC 9075:1992 §11.37 GR8, GR9].
     warned: bool,
-    /// Grants not named that went with those that were [SR7].
-    lost: usize,
-    /// What it abandons [SR13–SR16].
+    /// Whether a grant not named went with those that were [SR7].
+    lost: bool,
+    /// What it abandons [SR13 to SR16].
     abandoned: Abandoned,
 }
 
@@ -60,15 +60,15 @@ fn position(catalog: &dyn Catalog, table: &QualifiedName, column: &str) -> Optio
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.21 GR4] Whether the owner of `domain` holds
-    /// USAGE on it grantably: while it holds grantable REFERENCES on each
-    /// column the domain's constraints reference, and grantable USAGE on
-    /// each other domain they CAST to. Found when asked, as a view's
-    /// owner's privileges are (`catalog::applicable`), so a privilege
-    /// revoked since it was defined counts.
+    /// USAGE on it grantably. It does while it holds grantable REFERENCES
+    /// on each column the domain's constraints reference, and grantable
+    /// USAGE on each other domain they CAST to. This is found when asked, as
+    /// a view's owner's privileges are (`catalog::applicable`), so a
+    /// privilege revoked since the domain was defined counts.
     ///
     /// # Errors
     ///
-    /// A constraint's condition no longer binds.
+    /// A constraint's condition does not bind.
     pub(crate) fn owner_grantable(&self, domain: &DomainDesc) -> Result<bool> {
         let owner = owner_of(&*self.catalog, &domain.name.auth);
         for c in &domain.constraints {
@@ -103,8 +103,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.36] GRANT USAGE ON DOMAIN `p` by `auth`, its
-    /// names in schema `schema`: granted if `auth` holds it with grant
-    /// option, else a warning [GR14, GR15].
+    /// names in schema `schema`. It is granted if `auth` holds it with grant
+    /// option, else the statement raises a warning [GR14, GR15].
     ///
     /// # Errors
     ///
@@ -124,12 +124,7 @@ impl State {
         if !grantable {
             return Ok(Defined { completion: Completion::Warning(SqlState::PRIVILEGE_NOT_GRANTED), ..Defined::default() });
         }
-        for grantee in &p.grantees {
-            match domain.usage.iter_mut().find(|u| u.grantor == auth && u.grantee == *grantee) {
-                Some(u) => u.grantable |= p.grant_option,
-                None => domain.usage.push(UsageDesc { grantor: auth.to_owned(), grantee: grantee.clone(), grantable: p.grant_option }),
-            }
-        }
+        xml_schemas::granted(&mut domain.usage, auth, p);
         let mut catalog = self.catalog.duplicate();
         catalog.put_domain(domain);
         self.catalog = Arc::from(catalog);
@@ -137,13 +132,14 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.37] REVOKE USAGE ON DOMAIN `r` by `auth`, its
-    /// names in schema `schema`: the grants `auth` made the grantees, or
-    /// their grant option alone, gone; with CASCADE, what that abandons
-    /// [SR7–SR17] gone too: the grants of those left with no grant option,
-    /// and the views, CHECKs, domain constraints and assertions of those
-    /// left with no USAGE that CAST to it, their generated columns that do
-    /// gone already (`db/generated/named.rs`). A warning if `auth` granted
-    /// it to one it names not [GR8, GR9].
+    /// names in schema `schema`. The grants `auth` made the grantees go, or
+    /// only their grant option. With CASCADE what that abandons goes too
+    /// [SR7 to SR17]. That is the grants of those left with no grant
+    /// option, and the views, CHECKs, domain constraints and assertions of
+    /// those left with no USAGE that CAST to it. Their generated columns
+    /// that do are gone already (`db/generated/named.rs`). The statement
+    /// raises a warning if a grantee it names holds no grant of it from
+    /// `auth` [GR8, GR9].
     ///
     /// # Errors
     ///
@@ -152,7 +148,7 @@ impl State {
     /// abandons any [SR18; ISO/IEC 9075-2:2023 §12.7 GR12q].
     pub(super) fn revoke_usage(&mut self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Defined> {
         let revoked = self.domain_revoked((auth, schema), r)?;
-        if r.behavior == DropBehavior::Restrict && (revoked.lost > 0 || !revoked.abandoned.is_empty()) {
+        if r.behavior == DropBehavior::Restrict && (revoked.lost || !revoked.abandoned.is_empty()) {
             let what = if revoked.abandoned.is_empty() { "a grant of it".to_owned() } else { revoked.abandoned.first() };
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §12.7 GR12q; ISO/IEC 9075:1992 §11.37 SR18] revoking USAGE on {} abandons {what}: revoke it with CASCADE",
@@ -172,49 +168,33 @@ impl State {
     }
 
     /// The generated columns REVOKE USAGE ON DOMAIN `r` by `auth`, its
-    /// names in schema `schema`, loses: those that CAST to it of the tables
-    /// of each schema whose owner it leaves with no USAGE.
+    /// names in schema `schema`, loses. These are those that CAST to it, of
+    /// the tables of each schema whose owner it leaves with no USAGE.
     ///
     /// # Errors
     ///
-    /// As `revoke_usage`, but for RESTRICT's.
+    /// As `revoke_usage` fails, but for the refusal of RESTRICT.
     pub(super) fn domain_generations_revoked(&self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Vec<Column>> {
         Ok(self.domain_revoked((auth, schema), r)?.abandoned.columns)
     }
 
-    /// Domain `r` names as REVOKE `r` by `auth` leaves it, its names in
+    /// The domain `r` names as REVOKE `r` by `auth` leaves it, its names in
     /// schema `schema`, and what that abandons.
     fn domain_revoked(&self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<DomainRevoked> {
         usage_alone(r.actions.as_deref())?;
         let (mut domain, owner) = self.domain_named(&qualify(&r.table, schema))?;
-        let named = |u: &UsageDesc| u.grantor == auth && r.grantees.contains(&u.grantee);
-        let granted = |grantee: &_| domain.usage.iter().any(|u| u.grantor == auth && u.grantee == *grantee);
-        let warned = !r.grantees.iter().all(granted);
-        let before = domain.usage.clone();
-        if r.grant_option_for {
-            domain.usage.iter_mut().filter(|u| named(u)).for_each(|u| u.grantable = false);
-        } else {
-            domain.usage.retain(|u| !named(u));
-        }
-        // [SR7] a grant whose grantor holds no grant option is abandoned.
+        // [SR7] A grant whose grantor holds no grant option is abandoned.
         let owners = self.owner_grantable(&domain)?;
-        loop {
-            let held = domain.usage.clone();
-            domain.usage.retain(|u| holds(&held, sole(&*self.catalog, &u.grantor), (&owner, owners)).1);
-            if domain.usage.len() == held.len() {
-                break;
-            }
-        }
+        let (lost, warned) = xml_schemas::usage_revoked(&*self.catalog, (&mut domain.usage, (&owner, owners)), auth, r);
         let abandoned = self.casting_without_usage(&domain, &owner);
-        let lost = before.iter().filter(|u| !named(u) && !domain.usage.contains(u)).count();
         Ok(DomainRevoked { domain, warned, lost, abandoned })
     }
 
-    /// What CASTs to `domain` in a schema whose owner holds no USAGE on
-    /// it: abandoned [ISO/IEC 9075:1992 §11.37 SR13-SR16]. Its views, and
-    /// its tables' CHECKs, other domains' constraints and assertions; a
-    /// copy of a domain constraint on a column goes with the domain's; and
-    /// its tables' generated columns that CAST to it are lost.
+    /// What CASTs to `domain` in a schema whose owner holds no USAGE on it,
+    /// which is abandoned [ISO/IEC 9075:1992 §11.37 SR13 to SR16]. That is
+    /// its views, and its tables' CHECKs, other domains' constraints and
+    /// assertions. A copy of a domain constraint on a column goes with the
+    /// domain's. Its tables' generated columns that CAST to it are lost.
     fn casting_without_usage(&self, domain: &DomainDesc, owner: &str) -> Abandoned {
         let unheld = |schema: &str| !holds(&domain.usage, sole(&*self.catalog, owner_of(&*self.catalog, schema)), (owner, true)).0;
         let casts = |c: &ConstraintDesc| casts_check(c, &domain.name);

@@ -8,8 +8,8 @@ use super::super::{Session, State};
 use crate::binder::Compile;
 use crate::txn::TxId;
 
-/// While it lives, the statement of `tx` against `db` is the one a session
-/// runs; as it drops, the one before is again.
+/// While it lives, the statement of `tx` against `st` is the one a session
+/// runs. As it drops, the one before is restored.
 pub(in crate::db) struct Compiling<'s> {
     session: &'s Session,
     before: Option<Compile>,

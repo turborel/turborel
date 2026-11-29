@@ -1,8 +1,8 @@
 //! \[EXTENSION\] [ISO/IEC 9075-2:2023 §11.44 GR2, §12.7 GR12ad, §11.2 GR5]
 //! The columns of a collation reverted to the default, as DROP COLLATION,
-//! REVOKE USAGE with CASCADE and DROP SCHEMA with CASCADE revert them: each
-//! table's rows copied, as ALTER TABLE copies them, so its indexes are in
-//! the order of the collation it ends with (RULES.md D60).
+//! REVOKE USAGE with CASCADE and DROP SCHEMA with CASCADE revert them. Each
+//! table's rows are copied, as ALTER TABLE copies them, so its indexes are
+//! in the order of the collation it ends with (RULES.md D60).
 //!
 //! A table whose foreign key references a table reverted after it, or not
 //! reverted at all, is checked again once all are, so a key holds by the
@@ -38,9 +38,9 @@ impl Session {
     /// [ISO/IEC 9075-2:2023 §11.44 GR2] The columns of collation `qn` of
     /// `tables` made of the character set's, each table's rows copied
     /// (`AlterAction::RevertCollation`), in the order given, and the tables
-    /// referencing them checked again. If one fails after
-    /// another is done, the transaction only rolls back: the one done keeps
-    /// its new definition, its copied rows undone.
+    /// referencing them checked again. If one fails after another is done,
+    /// the transaction can only roll back, because the one done keeps its
+    /// new definition while its copied rows are undone.
     pub(in crate::db) fn revert_columns(&self, tx: &Txn, qn: &QualifiedName, tables: &[QualifiedName]) -> Result<()> {
         let action = AlterAction::RevertCollation(qn.clone());
         let text = format!("{REVERT_COLLATION} {}.{}", qn.auth, qn.ident);
@@ -61,11 +61,11 @@ impl Session {
         reverted
     }
 
-    /// Each table whose foreign key references one of `reverted`, the
-    /// tables reverted in that order, and that was not reverted after it:
-    /// its rows checked again, as a key holds by the collation the
-    /// referenced columns end with. A temporary table references only
-    /// temporary ones [ISO/IEC 9075:1992 §11.8 SR4], reverted with it.
+    /// Checks again the rows of each table whose foreign key references one
+    /// of `reverted`, the tables reverted in that order, and that was not
+    /// reverted after it. A key holds by the collation the referenced
+    /// columns end with. A temporary table references only temporary ones
+    /// [ISO/IEC 9075:1992 §11.8 SR4], reverted with it, so none is checked.
     fn recheck_referencing(&self, tx: &Txn, reverted: &[QualifiedName]) -> Result<()> {
         let next = self.definitions(self.db.snapshot()?)?;
         let at = |t: &QualifiedName| reverted.iter().position(|r| r == t);
@@ -78,14 +78,15 @@ impl Session {
         Ok(())
     }
 
-    /// [ISO/IEC 9075-2:2023 §12.7 GR12ad] Of REVOKE USAGE on a collation
-    /// with CASCADE, `statement`, the columns of the tables of each schema
-    /// left without it reverted, before the revoke is made; nothing for
-    /// another statement. The collation's name is held exclusive already.
+    /// [ISO/IEC 9075-2:2023 §12.7 GR12ad] If `statement` is REVOKE USAGE on
+    /// a collation with CASCADE, reverts the columns of the tables of each
+    /// schema left without it, before the revoke is made. Another statement
+    /// does nothing. The collation's name is held exclusive already.
     ///
     /// # Errors
     ///
-    /// The revoke's own, before a row is copied; as `revert_columns`.
+    /// The revoke's own, before a row is copied, and those of
+    /// `revert_columns`.
     pub(in crate::db) fn revert_impacted(&self, tx: &Txn, statement: &SchemaStatement) -> Result<()> {
         let SchemaStatement::Revoke(r) = statement else { return Ok(()) };
         if r.object != PrivilegeObject::Collation || r.behavior != DropBehavior::Cascade {
@@ -98,8 +99,8 @@ impl Session {
             return Ok(());
         }
         self.revert_columns(tx, &qn, &tables).or_at(r.table.at)?;
-        // Refused once its columns are reverted: the transaction only
-        // rolls back.
+        // A revoke refused once the columns are reverted leaves the
+        // transaction able only to roll back.
         let after = self.definitions(self.db.snapshot()?)?;
         let made = State::clone(&after).revoke((&a, &self.default_schema()), r).map(|_| ());
         if made.is_err() {

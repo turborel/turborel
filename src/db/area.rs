@@ -2,9 +2,9 @@
 //! and GET DIAGNOSTICS, which reads it [§18.1; ISO/IEC 9075-2:2023 §23.1].
 //!
 //! Every statement but GET DIAGNOSTICS empties the area as it begins, and
-//! places its condition there as it ends: the one its SQLCODE and SQLSTATE
-//! report, successful completion too [§4.18], so the area holds one
-//! condition after each statement, none before the session's first.
+//! places its condition there as it ends. That is the one its SQLCODE and
+//! SQLSTATE report, successful completion too [§4.18]. So the area holds one
+//! condition after each statement, and none before the session's first.
 //! Another it raised is left out, and MORE says so. What the condition is
 //! about, a constraint, table, column or cursor, is what its error names
 //! (`error::Subject`). The transactions the statement committed and
@@ -36,8 +36,11 @@ use crate::value::{BIGINT_PRECISION, DataType, Decimal, MAX_CHARACTER_LENGTH, Sp
 /// \[DESIGN\] The naming authority of the conditions this implementation
 /// defines, its SQLSTATE class TB [§18.1 GR3b, GR3c].
 const IMPLEMENTATION: &str = "TURBOREL";
+/// \[DESIGN\] The SQLSTATE class of the conditions this implementation
+/// defines [ISO/IEC 9075:1992 §22.1].
+const IMPLEMENTATION_CLASS: &str = "TB";
 /// [ISO/IEC 9075:1992 §18.1 GR3f ii, GR3g i] The CATALOG_NAME of a
-/// declared local temporary table: <space>s, here one.
+/// declared local temporary table, which is <space>s, here one.
 const DECLARED_CATALOG: &str = " ";
 /// [ISO/IEC 9075:1992 §18.1 GR3b, GR3c] The naming authority of the
 /// conditions the standard defines.
@@ -46,7 +49,7 @@ const STANDARD: &str = "ISO 9075";
 const WARNING_CLASS: &str = "01";
 /// [ISO/IEC 9075:1992 §4.30, §12.3 GR6c i, §18.1 GR3n ii] The connection a
 /// session is on, and its server, by the word that stands for them in the
-/// CONNECT TO DEFAULT it effectively ran: only a host program reads this
+/// CONNECT TO DEFAULT it effectively ran. Only a host program reads this
 /// area, its session in the process, on no named connection.
 const DEFAULT_CONNECTION: &str = kw::DEFAULT;
 
@@ -82,7 +85,7 @@ pub(super) struct Area {
     /// column, in the order of its rows (RULES.md D198).
     generated: Vec<Value>,
     /// [ISO/IEC 9075-2:2023 §23.2] The areas below it on the diagnostics
-    /// area stack, pushed as handlers were activated, the second last: the
+    /// area stack, pushed as handlers were activated. The second last is the
     /// one GET STACKED DIAGNOSTICS reads (`area/stack.rs`).
     stacked: Vec<Area>,
 }
@@ -99,7 +102,7 @@ struct Ended {
 #[derive(Debug, Clone)]
 struct Condition {
     state: SqlState,
-    /// MESSAGE_TEXT [§18.1 GR3k]: an error's message; empty for a
+    /// MESSAGE_TEXT [§18.1 GR3k], an error's message, or empty for a
     /// completion.
     message: String,
     subject: Subject,
@@ -116,8 +119,8 @@ impl Condition {
 
 impl Session {
     /// [ISO/IEC 9075:1992 §4.19] The area emptied, as a statement other
-    /// than GET DIAGNOSTICS begins: one `command` names, of the prepared
-    /// statement `dynamic` names, if one.
+    /// than GET DIAGNOSTICS begins. The statement is the one `command`
+    /// names, of the prepared statement `dynamic` names, if one.
     pub(super) fn emptied(&self, (command, dynamic): (Command, Command)) {
         self.inner.borrow_mut().area.begin((command, dynamic));
         self.stop.warnings().take();
@@ -135,10 +138,11 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §23.1 GR2h, GR2i] A commit whose outcome is
-    /// `ended` counted: committed if it succeeded, or if it had
-    /// `committed` before a failure after; else rolled back [X3.135-1986
-    /// §8.2], unless it is held in doubt (RULES.md D25), counted neither.
-    /// Whether it is in doubt, and so to be held, not ended.
+    /// `ended` counted. It counts as committed if it succeeded, or if it had
+    /// `committed` before a failure after. Else it counts as rolled back
+    /// [X3.135-1986 §8.2], unless it is held in doubt (RULES.md D25), when
+    /// it counts as neither. Returns whether it is in doubt, and so to be
+    /// held, not ended.
     pub(super) fn commit_ended(&self, ended: &Result<()>, committed: bool) -> bool {
         let in_doubt = ended.as_ref().err().is_some_and(|e| e.code == Code::InDoubt);
         if !in_doubt {
@@ -148,7 +152,7 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §3.3.4.1] The warning the statement raised as it
-    /// ran, if it raised one: the first, taken.
+    /// ran, if it raised one. The first is taken.
     pub(super) fn raised(&self) -> Option<SqlState> {
         let raised = self.stop.warnings().take();
         self.inner.borrow_mut().area.heard = raised;
@@ -157,9 +161,9 @@ impl Session {
 
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §4.19] The warning the last
     /// statement but GET DIAGNOSTICS completed with, if it did, as the
-    /// diagnostics area holds it: of a query whose rows a `Cursor` reads,
-    /// the warning its rows raised as it was opened, as they were read then
-    /// if they could raise one (RULES.md D15).
+    /// diagnostics area holds it. Of a query whose rows a `Cursor` reads, it
+    /// is the warning its rows raised as it was opened, as they were read
+    /// then if they could raise one (RULES.md D15).
     pub fn warning(&self) -> Option<SqlState> {
         self.inner.borrow().area.condition.as_ref().map(|c| c.state).filter(|state| state.class() == WARNING_CLASS)
     }
@@ -206,10 +210,10 @@ impl Session {
         self.inner.borrow().area.generated.clone()
     }
 
-    /// \[EXTENSION\] (§4.2) The identities a node or edge table drew for
-    /// the rows the last INSERT inserted, in order.
-    pub(in crate::db) fn drawn_identities(&self) -> Vec<Value> {
-        self.inner.borrow().area.drawn.clone()
+    /// \[EXTENSION\] (§4.2) The identity a node or edge table drew for
+    /// the first row the last INSERT inserted, if it drew one.
+    pub(in crate::db) fn first_drawn_identity(&self) -> Option<Value> {
+        self.inner.borrow().area.drawn.first().cloned()
     }
 
     /// The rows the last statement changed, as ROW_COUNT tells.
@@ -217,15 +221,16 @@ impl Session {
         self.inner.borrow().area.row_count
     }
 
-    /// [ISO/IEC 9075:1992 §18.1 GR1e] The statement changed `rows` rows:
-    /// its completion, no data if none [X3.135-1986 §7.3 GR3a iv].
+    /// [ISO/IEC 9075:1992 §18.1 GR1e] The statement changed `rows` rows.
+    /// Returns its completion, no data if none [X3.135-1986 §7.3 GR3a iv].
     pub(super) fn affected(&self, rows: usize) -> Completion {
         self.inner.borrow_mut().area.row_count = rows;
         if rows == 0 { Completion::NoData } else { Completion::Success }
     }
 
     /// [ISO/IEC 9075:1992 §4.19] The condition of a statement's `outcome`
-    /// placed in the area, a completion's SQLSTATE `state` gives: `outcome`.
+    /// placed in the area, a completion's SQLSTATE `state` gives. Returns
+    /// `outcome`.
     pub(super) fn diagnosed<T>(&self, outcome: Result<T>, state: impl FnOnce(&T) -> SqlState) -> Result<T> {
         let condition = match &outcome {
             Ok(done) => Condition { state: state(done), message: String::new(), subject: Subject::default() },
@@ -254,13 +259,13 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §18.1; ISO/IEC 9075-2:2023 §23.1] GET
-    /// DIAGNOSTICS `get`: what the area holds assigned to its targets; the
-    /// area as it was.
+    /// DIAGNOSTICS `get`. What the area holds is assigned to its targets, and
+    /// the area is left as it was.
     ///
     /// # Errors
     ///
-    /// As `Reader::get`'s; SQLSTATE 0Z002 of STACKED where no handler is
-    /// active.
+    /// As `Reader::get` fails, and SQLSTATE 0Z002 of STACKED where no handler
+    /// is active.
     pub(super) fn get_diagnostics(&self, st: &State, get: &GetDiagnostics, params: &mut Params) -> Result<Completion> {
         let area = self.read_area(get.stacked)?;
         // [§23.1 GR2j] whether one is active now, as GET DIAGNOSTICS begins
@@ -273,8 +278,9 @@ impl Session {
 
 impl Area {
     /// [ISO/IEC 9075:1992 §4.19] The area emptied, as a statement other than
-    /// GET DIAGNOSTICS begins: one `command` names, of the prepared
-    /// statement `dynamic` names, if one; the stack below it kept.
+    /// GET DIAGNOSTICS begins. The statement is the one `command` names, of
+    /// the prepared statement `dynamic` names, if one. The stack below it is
+    /// kept.
     pub(in crate::db) fn begin(&mut self, (command, dynamic): (Command, Command)) {
         *self = Area { command, dynamic, stacked: std::mem::take(&mut self.stacked), ..Area::default() };
     }
@@ -308,8 +314,8 @@ impl Area {
         }
     }
 
-    /// Each condition the area holds, by its number: the one its statement
-    /// raised, if it has ended.
+    /// Each condition the area holds, by its number. That is the one its
+    /// statement raised, if it has ended.
     fn conditions(&self) -> impl Iterator<Item = (i128, &Condition)> {
         self.condition.iter().map(|c| (1, c))
     }
@@ -340,10 +346,10 @@ struct Shown {
 
 impl Shown {
     /// [ISO/IEC 9075:1992 §18.1 GR3] The value of `item` for condition
-    /// `n`, `condition`: a zero-length string for a name it has not
-    /// \[GR3o\]; [ISO/IEC 9075-4:2006 draft §17.2 GR4] of a condition SIGNAL
-    /// or RESIGNAL raised, the value it set the item to, if it set it, the
-    /// lengths those of the message it set.
+    /// `n`, `condition`. It is a zero-length string for a name it has not
+    /// \[GR3o\]. [ISO/IEC 9075-4:2006 draft §17.2 GR4] Of a condition SIGNAL
+    /// or RESIGNAL raised, it is the value it set the item to, if it set it,
+    /// and the lengths are those of the message it set.
     fn value(&self, item: ConditionItem, (n, condition): (i128, &Condition)) -> Value {
         let set = |name: &str| self.signalled.as_ref().and_then(|s| s.item(name));
         if let Some(v) = set(item.name()) {
@@ -358,7 +364,7 @@ impl Shown {
         };
         let schema_of = |named: &Option<(String, String)>| text(named.as_ref().map_or("", |(s, _)| s));
         let name_of = |named: &Option<(String, String)>| text(named.as_ref().map_or("", |(_, i)| i));
-        let origin = if condition.state.class() == "TB" { IMPLEMENTATION } else { STANDARD };
+        let origin = if condition.state.class() == IMPLEMENTATION_CLASS { IMPLEMENTATION } else { STANDARD };
         match item {
             ConditionItem::ConditionNumber => Value::Exact(Decimal::new(n, 0)),
             ConditionItem::ReturnedSqlstate => text(condition.state.as_str()),
@@ -396,9 +402,7 @@ impl Shown {
             ConditionItem::ConditionIdentifier => text(self.signalled.as_ref().map_or("", |s| &s.identifier)),
         }
     }
-}
 
-impl Shown {
     /// The parameter its routine's condition is related to, if any.
     fn parameter(&self) -> Option<&(usize, &'static str, String)> {
         self.routine.as_ref()?.parameter.as_ref()
@@ -418,10 +422,10 @@ fn code(command: Command) -> Value {
     Value::Exact(Decimal::new(i128::from(command.code), 0))
 }
 
-/// [ISO/IEC 9075-2:2023 §23.1 Table 37, Table 38] An item's declared type:
-/// exact numeric with scale 0 if `numeric`, here of the greatest
-/// precision, else a character string, here of the longest a varying one
-/// may be (IL205).
+/// [ISO/IEC 9075-2:2023 §23.1 Table 37, Table 38] An item's declared type.
+/// It is exact numeric with scale 0 if `numeric`, here of the greatest
+/// precision. Else it is a character string, here of the longest a varying
+/// one may be (IL205).
 fn declared(numeric: bool) -> DataType {
     if numeric {
         DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }
@@ -431,8 +435,8 @@ fn declared(numeric: bool) -> DataType {
 }
 
 /// [ISO/IEC 9075-2:2023 §23.1 SR1, §9.1 SR3, SR5b] The targets and their
-/// values, each item's type assignable to its target's (Feature F122):
-/// an exact numeric item to a target of any numeric type, a character
+/// values, each item's type assignable to its target's (Feature F122). An
+/// exact numeric item goes to a target of any numeric type, and a character
 /// string item to one of any character string type.
 fn typed<'a>(
     items: impl Iterator<Item = (&'a ParameterSpecification, bool, Value)>,

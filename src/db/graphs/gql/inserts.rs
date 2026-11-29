@@ -1,14 +1,16 @@
-//! \[EXTENSION\] INSERT of GQL (graph standard §12.1, RULES.md D144):
-//! the elements its path patterns write, planned once for the statement,
+//! \[EXTENSION\] INSERT of GQL (graph standard §12.1, RULES.md D144). The
+//! elements its path patterns write are planned once for the statement,
 //! and written for each row of the binding table.
 //!
-//! A vertex the pattern names that the table binds is written no more;
-//! each other vertex and each edge is. A named one's variable is added to
+//! A vertex the pattern names that the table binds is written no more.
+//! Each other vertex and each edge is. A named one's variable is added to
 //! the table, its columns those of the element as written. An open graph
-//! writes its two tables (`gql/writes.rs`); a graph over tables, the one
-//! base table the element's labels name, and of node and edge tables,
-//! the element table of an edge that joins its endpoints' tables (§4.2).
+//! writes its two tables (`gql/writes.rs`). A graph over tables writes the
+//! one base table the element's labels name. Of node and edge tables, it
+//! writes the element table of an edge that joins its endpoints' tables
+//! (§4.2).
 
+use super::LABELS_LENGTH;
 use super::identities::{identity_of, key_value, open_element, table_of};
 use super::modify::Binding;
 use super::writes::{Typed, id_value, params, property_column, props_json, typed_for, written_tables};
@@ -20,9 +22,9 @@ use crate::db::Session;
 use crate::error::{Code, Result, SqlError};
 use crate::value::{DataType, Value};
 
-/// An element an INSERT writes: its variable, kind, labels, the values
-/// of its properties, by their columns of the values read, and, of an
-/// edge, its endpoints' variables.
+/// An element an INSERT writes. It has its variable, kind, labels, the
+/// values of its properties, by their columns of the values read, and, of
+/// an edge, its endpoints' variables.
 pub(super) struct Insert {
     /// Its variable's name.
     name: String,
@@ -38,11 +40,11 @@ pub(super) struct Insert {
     ends: Option<(String, String)>,
 }
 
-/// An element written: its identity, and its variable's columns.
+/// An element written, as its identity and its variable's columns.
 type Written = (String, Vec<Typed>);
 
 impl Session {
-    /// The elements `paths` inserts: each new variable added to `b`.
+    /// The elements `paths` inserts. Each new variable is added to `b`.
     pub(super) fn insert_plan(&self, graph: &Graph, paths: &[PathPattern], b: &mut Binding, l: &Lowering<'_>) -> Result<Vec<Insert>> {
         let mut plan: Vec<Insert> = Vec::new();
         let mut value = 0_usize;
@@ -56,7 +58,7 @@ impl Session {
             for (c, t) in var.columns() {
                 b.names.push(c);
                 b.texts.push(t.unwrap_or_default());
-                b.types.push(DataType::varying(1000));
+                b.types.push(DataType::varying(LABELS_LENGTH));
             }
             b.vars.push(var);
         }
@@ -72,8 +74,8 @@ impl Session {
         Ok(element_var(graph, &i.name, i.kind, &all))
     }
 
-    /// The elements of `plan` inserted for `row` of `b`, of values
-    /// `values`: its new variables' columns added to it.
+    /// Inserts the elements of `plan` for `row` of `b`, of values `values`.
+    /// Its new variables' columns are added to the row.
     pub(super) fn insert_row_elements(
         &self,
         graph: &Graph,
@@ -114,7 +116,7 @@ impl Session {
             format!("{LABEL_BAR}{}{LABEL_BAR}", element.labels.join(LABEL_BAR))
         };
         let json = props_json(&Value::Null, &props.iter().map(|(k, (v, _))| (k.clone(), v.clone())).collect::<Vec<_>>())?;
-        let labels = (Value::Char(labels.as_str().into()), DataType::varying(1000));
+        let labels = (Value::Char(labels.as_str().into()), DataType::varying(LABELS_LENGTH));
         let mut values = vec![number, labels.clone(), (json.clone(), DataType::Json)];
         let table = Session::open_table(name, element.kind);
         let sql = match ends {
@@ -129,7 +131,8 @@ impl Session {
             }
         };
         self.write(&sql, &values)?;
-        Ok((id.clone(), vec![id_value(&id), labels, (json, DataType::Json)]))
+        let written = vec![id_value(&id), labels, (json, DataType::Json)];
+        Ok((id, written))
     }
 
     /// An element of a graph over tables inserted.
@@ -156,19 +159,22 @@ impl Session {
         }
         let sql = format!("SELECT {} FROM {q} WHERE {}", select.join(", "), at.join(" AND "));
         let (types, rows) = self.read_all(&sql, &key_params)?;
-        let mut row = rows.into_iter().next().unwrap_or_default().into_iter().zip(types);
+        let Some(found) = rows.into_iter().next() else {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] the row just inserted into {q} is not read back")));
+        };
+        let mut row = found.into_iter().zip(types);
         let keys: Vec<Value> = row.by_ref().take(e.key.len()).map(|(v, _)| v).collect();
         let id = identity_of(e, &keys)?;
         let labels: Vec<&str> = e.labels.iter().map(|l| l.name.as_str()).collect();
         let set = format!("{LABEL_BAR}{}{LABEL_BAR}", labels.join(LABEL_BAR));
-        let mut written = vec![id_value(&id), (Value::Char(set.into()), DataType::varying(1000))];
+        let mut written = vec![id_value(&id), (Value::Char(set.into()), DataType::varying(LABELS_LENGTH))];
         written.extend(row);
         Ok((id, written))
     }
 }
 
-/// The elements `path` inserts added to `plan`, `b` the binding table
-/// and `l` the lowering that names anonymous ones; `value` the place of
+/// Adds the elements `path` inserts to `plan`. `b` is the binding table,
+/// `l` the lowering that names anonymous ones, and `value` the place of
 /// the next property's value.
 fn path_plan(path: &PathPattern, (b, l): (&Binding, &Lowering<'_>), plan: &mut Vec<Insert>, value: &mut usize) -> Result<()> {
     let mut nodes: Vec<String> = Vec::new();
@@ -229,12 +235,13 @@ fn pushed(b: &mut Binding, row: &mut Vec<Value>, cols: Vec<Typed>) {
 }
 
 /// Of the element tables `all` of one base table, the one an element is
-/// written as: of an edge, the one that joins the tables of the vertices
-/// `ends` identifies.
+/// written as. Of an edge, it is the one that joins the tables of the
+/// vertices `ends` identifies.
 ///
 /// # Errors
 ///
-/// SQLCODE -201 (GRF-0053) if no edge table joins them.
+/// SQLCODE -103 (GRF-0051) if `all` is empty; -201 (GRF-0053) if no edge
+/// table joins them.
 fn joining<'g>(graph: &'g Graph, all: &[&'g ElementTableDesc], ends: Option<&(String, String)>) -> Result<&'g ElementTableDesc> {
     let Some((s, d)) = ends else {
         return all.first().copied().ok_or_else(|| SqlError::new(Code::SyntaxRule, "[EXTENSION] GRF-0051 no element table"));
@@ -250,8 +257,8 @@ fn joining<'g>(graph: &'g Graph, all: &[&'g ElementTableDesc], ends: Option<&(St
     })
 }
 
-/// The labels of label expression `e` of an INSERT: one label, or labels
-/// joined by "&".
+/// The labels of label expression `e` of an INSERT. It is one label, or
+/// labels joined by "&".
 ///
 /// # Errors
 ///

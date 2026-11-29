@@ -2,15 +2,15 @@
 //! role authorizations leaves, and what that abandons.
 //!
 //! A privilege granted by a role stands while that role holds it grantably,
-//! through its own applicable roles too [GR2b i 2]; one granted by a user,
-//! through none. So with the role authorizations a REVOKE or DROP ROLE
-//! leaves, every privilege of every kind is settled again: each grant whose
-//! grantor holds it grantably no more is abandoned, kind by kind, as the
-//! revoke of each settles its own (`db/revoke.rs`, `db/usage.rs` and the
-//! others), until none changes, as a domain's owner's grant option follows
-//! the REFERENCES its constraints need. What then binds no more, or whose
-//! owner holds a USAGE it needs no more, is abandoned as each kind's revoke
-//! finds it.
+//! through its own applicable roles too [GR2b i 2]. One granted by a user
+//! stands while the user holds it grantably through none. So with the role
+//! authorizations a REVOKE or DROP ROLE leaves, every privilege of every
+//! kind is settled again. Each grant whose grantor no longer holds it
+//! grantably is abandoned, kind by kind, as the revoke of each kind settles
+//! its own (`db/revoke.rs`, `db/usage.rs` and the others). This repeats
+//! until none changes, because a domain's owner's grant option follows the
+//! REFERENCES its constraints need. What then no longer binds, or whose
+//! owner lost a USAGE it needs, is abandoned as each kind's revoke finds it.
 
 use std::sync::Arc;
 
@@ -24,22 +24,23 @@ use crate::error::{Code, Result};
 /// §12.7 GR9, GR12].
 #[derive(Default)]
 pub(super) struct Lost {
-    /// A privilege abandoned, the first, as a refusal names it.
+    /// The first privilege abandoned, as a refusal names it.
     pub(super) grant: Option<String>,
-    /// The views, constraints, assertions, generated columns, triggers and
-    /// routines abandoned.
+    /// The views, constraints, assertions, generated columns, triggers,
+    /// routines and property graphs abandoned.
     pub(super) abandoned: Abandoned,
-    /// The types based on a type whose schema's owner holds USAGE on it no
-    /// more [GR12j].
+    /// The types based on a type on which their schema's owner no longer
+    /// holds USAGE [GR12j].
     pub(super) types: Vec<QualifiedName>,
-    /// Each collation a definition made, and the schemas whose owners hold
-    /// USAGE on it no more: its columns there impacted [GR12n].
+    /// Each collation a definition made, and the schemas whose owners no
+    /// longer hold USAGE on it. Its columns in those schemas are impacted
+    /// [GR12n].
     pub(super) collations: Vec<(QualifiedName, Vec<String>)>,
 }
 
-/// `grants` with each whose grantor holds it no more grantably, as `holds`
-/// says of those left, gone, until none goes; one of the special grantor
-/// stays [ISO/IEC 9075-2:2023 §11.60 GR1].
+/// Takes out of `grants` each whose grantor no longer holds it grantably,
+/// as `holds` says of those left, until none goes. One of the special
+/// grantor stays [ISO/IEC 9075-2:2023 §11.60 GR1].
 fn retained(grants: &mut Vec<UsageDesc>, holds: &dyn Fn(&[UsageDesc], &str) -> bool) {
     loop {
         let held = grants.clone();
@@ -50,8 +51,8 @@ fn retained(grants: &mut Vec<UsageDesc>, holds: &dyn Fn(&[UsageDesc], &str) -> b
     }
 }
 
-/// Every grant of `catalog`, of each kind, as one line: so two catalogs'
-/// are compared.
+/// Every grant of `catalog`, of each kind, as one line, so that two
+/// catalogs' grants can be compared.
 fn every_grant(catalog: &dyn Catalog) -> Vec<String> {
     let line = |kind: &str, on: &QualifiedName, u: &UsageDesc| {
         format!("a privilege {} granted {} on {kind} {on}", u.grantor, u.grantee.as_deref().unwrap_or("PUBLIC"))
@@ -83,12 +84,13 @@ fn every_grant(catalog: &dyn Catalog) -> Vec<String> {
 
 impl State {
     /// These definitions with the role authorizations `roles`, and with no
-    /// privilege granted to or by the role `gone`, if given, which is dropped:
-    /// each privilege settled, and the first abandoned, if any.
+    /// privilege granted to or by the dropped role `gone`, if given. Each
+    /// privilege is settled. Also gives the first privilege abandoned, if
+    /// any.
     ///
     /// # Errors
     ///
-    /// A domain's constraint binds no more as its owner's grant option is
+    /// A domain's constraint no longer binds as its owner's grant option is
     /// found (`State::owner_grantable`).
     pub(super) fn settled(&self, roles: Roles, gone: Option<&str>) -> Result<(State, Option<String>)> {
         let mut after = self.clone();
@@ -108,7 +110,7 @@ impl State {
         Ok((after, lost))
     }
 
-    /// Every privilege granted to `role` or by it gone.
+    /// Takes away every privilege granted to `role` or by it.
     fn revoke_from(&mut self, role: &str) {
         let to = |u: &UsageDesc| u.grantee.as_deref() != Some(role) && u.grantor != role;
         let kept: Vec<_> =
@@ -145,8 +147,8 @@ impl State {
         self.catalog = Arc::from(catalog);
     }
 
-    /// The privileges on tables and views settled (`revoke::standing`):
-    /// whether any went.
+    /// Settles the privileges on tables and views (`revoke::standing`).
+    /// Says whether any went.
     fn settle_tables(&mut self) -> bool {
         let all = granted(&*self.catalog);
         let stands = standing(&*self.catalog, &all);
@@ -158,8 +160,9 @@ impl State {
         true
     }
 
-    /// USAGE on each domain, collation, sequence generator and type, and
-    /// EXECUTE on each routine and embedding model, settled: whether any went.
+    /// Settles USAGE on each domain, collation, sequence generator and type,
+    /// and EXECUTE on each routine and embedding model. Says whether any
+    /// went.
     ///
     /// # Errors
     ///
@@ -208,16 +211,16 @@ impl State {
         Ok(every_grant(&*self.catalog).len() != before)
     }
 
-    /// What `after`, these definitions as a change of role authorizations
-    /// leaves them, abandons [ISO/IEC 9075-2:2023 §12.7 GR12]: what binds
-    /// no more as its owner's (`abandoned_in`), the views whose owners
-    /// hold SELECT no more and the constraints whose owners hold
-    /// REFERENCES no more (`State::abandoned`), the types based on a type
-    /// whose schema's owner holds USAGE on it no more, with the columns of
-    /// them, and the collations whose USAGE a schema's owner no more holds.
+    /// What `after` abandons, these definitions as a change of role
+    /// authorizations leaves them [ISO/IEC 9075-2:2023 §12.7 GR12]. That is
+    /// what no longer binds as its owner's (`abandoned_in`), and the views
+    /// and constraints whose owners lost SELECT or REFERENCES
+    /// (`State::abandoned`). It is also the types based on a type on which
+    /// their schema's owner lost USAGE, with their columns, and the
+    /// collations on which a schema's owner lost USAGE.
     pub(super) fn lost_in(&self, after: &State, grant: Option<String>) -> Lost {
         let mut abandoned = self.abandoned_in(after, &|e| e.code == Code::Privilege);
-        joined(&mut abandoned, self.abandoned(&*after.catalog));
+        abandoned.absorb(self.abandoned(&*after.catalog));
         let mut types = Vec::new();
         for t in after.catalog.user_types() {
             let owner = owner_of(&*after.catalog, &t.name.auth);
@@ -253,24 +256,4 @@ impl State {
         }
         found
     }
-}
-
-/// `more` added to `into`, each not there already.
-pub(super) fn joined(into: &mut Abandoned, more: Abandoned) {
-    fn add<T: PartialEq>(into: &mut Vec<T>, more: Vec<T>) {
-        for m in more {
-            if !into.contains(&m) {
-                into.push(m);
-            }
-        }
-    }
-    add(&mut into.grants, more.grants);
-    add(&mut into.views, more.views);
-    add(&mut into.owners, more.owners);
-    add(&mut into.constraints, more.constraints);
-    add(&mut into.domain_constraints, more.domain_constraints);
-    add(&mut into.assertions, more.assertions);
-    add(&mut into.columns, more.columns);
-    add(&mut into.triggers, more.triggers);
-    add(&mut into.routines, more.routines);
 }

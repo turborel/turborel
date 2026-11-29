@@ -1,6 +1,6 @@
-//! \[DESIGN\] A database kept in a directory (RULES.md D25):
-//! opened with `Database::open`, checkpointed as it runs
-//! (`db/checkpoint.rs`), closed with `Database::close`.
+//! \[DESIGN\] A database kept in a directory (RULES.md D25). It is opened
+//! with `Database::open`, checkpointed as it runs (`db/checkpoint.rs`),
+//! and closed with `Database::close`.
 //!
 //! ```text
 //! catalog.0, .1      the catalog file (`db/catalog_file.rs`)
@@ -18,34 +18,34 @@
 //!                    opens
 //! plugins/           plug-ins' own files (`files/plugins.rs`), a
 //!                    directory each, as written or shadowed as declared
-//! groups/            the segments loads write groups to (`extents.rs`)
+//! groups/            the segments loads write groups to
+//!                    (`engine/rows/frozen/extents.rs`)
 //! ```
 //!
-//! Older row versions go to a log of their own on disk, so a long-running
-//! reader under heavy updates holds disk, not memory, for them. It is never
-//! synced, and begun anew whenever the database opens: no transaction
-//! outlives the process, so no reader needs one after. The data file is shadowed, so after a crash its tables and
-//! indexes are exactly as the last checkpoint committed them, together.
+//! Older row versions go to a log of their own on disk, so a long reader
+//! under many updates holds disk, not memory, for them. It is never synced
+//! and is begun anew whenever the database opens. No transaction outlives
+//! the process, so no reader needs it after. The data file is shadowed, so
+//! after a crash its tables and indexes are as the last checkpoint left
+//! them, together.
 //!
-//! * **Created**: a directory holding no catalog gets new files, unless it
-//!   holds a database's log, which is refused (SQLCODE -910).
-//! * **Reopened**: if the catalog file's last image is of a clean close at
-//!   the log's end, the definitions are made again from its snapshot, each table and
-//!   index reopened in place by its locator (`StorageEngine::open_table`,
-//!   `IndexMethod::open`).
-//! * **Recovered**: otherwise, as when the database stopped without
-//!   closing, or closed owing index entries. The last image's definitions
-//!   are made again, its tables and indexes reopened as the checkpoint left
-//!   them; the log is read from the image's start, or the oldest logged
-//!   table's durable position if earlier (`db/recovery.rs`), definitions made since replayed, changes
-//!   undone and redone; then the indexes, whose entries the log does not
-//!   hold, are mended for every row recovery touched
-//!   (`State::mend_indexes`), and those defined since the checkpoint built.
+//! A directory holding no catalog gets new files. One that holds a
+//! database's log but no catalog is refused (SQLCODE -910). If the catalog
+//! file's last image is of a clean close at the log's end, the database is
+//! reopened. The definitions are made again from its snapshot, and each
+//! table and index reopened in place by its locator
+//! (`StorageEngine::open_table`, `IndexMethod::open`). Otherwise it is
+//! recovered (`db/recovery.rs`). The tables and indexes are reopened as the
+//! checkpoint left them. The log is read from the image's start, or from
+//! the oldest logged table's durable position if earlier. Definitions made
+//! since are replayed, and changes undone and redone. Then the indexes are
+//! mended for every row recovery touched (`State::mend_indexes`), and those
+//! defined since the checkpoint built.
 //!
 //! Either way, a table its engine cannot reopen is made anew and its rows
-//! replayed from the log, and an index its method cannot reopen is built
-//! from its table. Before anything else runs, one recovered records the
-//! image again, not clean; one reopened marks itself running (`running.rs`).
+//! replayed from the log. An index its method cannot reopen is built from
+//! its table. One recovered records its image again, not clean, before
+//! anything else runs. One reopened marks itself running (`running.rs`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -91,39 +91,39 @@ const UNDO: &str = "undo";
 /// The file locked while the database is open.
 pub(super) const LOCK: &str = "lock";
 
-/// \[DESIGN\] The row changes after which a checkpoint is taken, by default:
-/// as many as about 1 GiB of log holds, so `CHECKPOINT_BYTES` and this come
-/// due together.
+/// \[DESIGN\] The row changes after which a checkpoint is taken by default.
+/// It is as many as about 1 GiB of log holds, so `CHECKPOINT_BYTES` and
+/// this come due together.
 pub const CHECKPOINT_AFTER: u64 = 4_000_000;
 /// \[DESIGN\] The bytes written to the tables file's side file after which
-/// a checkpoint is taken, by default: 1 GiB.
+/// a checkpoint is taken by default, 1 GiB.
 pub const CHECKPOINT_BYTES: u64 = 1 << 30;
 
-/// \[DESIGN\] The bytes of a database's buffer pool, by default: 128 MiB.
+/// \[DESIGN\] The bytes of a database's buffer pool by default, 128 MiB.
 pub const POOL_BYTES: usize = 128 << 20;
 
-/// \[DESIGN\] How a database kept in a directory is opened: what its
-/// files do not fix. What they do is its settings fixed at creation
-/// (`db/formats.rs`); its buffer pool, the setting STORAGE.POOL_BYTES; its
-/// log's durability, LOG.DURABILITY.
+/// \[DESIGN\] How a database kept in a directory is opened, as far as its
+/// files do not fix it. They fix its settings fixed at creation
+/// (`db/formats.rs`), its buffer pool by STORAGE.POOL_BYTES, and its log's
+/// durability by LOG.DURABILITY.
 #[derive(Clone)]
 pub struct OpenOptions {
-    /// The options of the log of older row versions (`undo/`): by default
-    /// segments of `UNDO_SEGMENT_SIZE`, never synced.
+    /// The options of the log of older row versions (`undo/`). By default
+    /// it has segments of `UNDO_SEGMENT_SIZE` and is never synced.
     pub undo: FileLogOptions,
     /// The bytes of older row versions gathered before they are written to
     /// it as one record (`engine/rows/undo.rs`); 0 writes each alone.
     pub undo_batch: usize,
 }
 
-/// \[DESIGN\] The default `OpenOptions::undo_batch`: 32 KiB, a few pages of
-/// versions to a write. Not a setting: `OpenOptions` keeps the log of
-/// older row versions, which a database's files do not fix (RULES.md D36).
+/// \[DESIGN\] The default `OpenOptions::undo_batch`, 32 KiB, a few pages of
+/// versions to a write. It is no setting, because `OpenOptions` keeps the
+/// log of older row versions, which a database's files do not fix (D36).
 pub const UNDO_BATCH: usize = 32 << 10;
 
-/// \[DESIGN\] The default segment size of the log of older row versions:
+/// \[DESIGN\] The default segment size of the log of older row versions,
 /// 16 MiB, so its space comes back soon after the readers needing it end.
-/// Not a setting: `OpenOptions::undo` keeps it (RULES.md D36).
+/// It is no setting, because `OpenOptions::undo` keeps it (RULES.md D36).
 pub const UNDO_SEGMENT_SIZE: u64 = 16 << 20;
 
 impl Default for OpenOptions {
@@ -135,11 +135,11 @@ impl Default for OpenOptions {
     }
 }
 
-/// \[DESIGN\] How a database is opened from its files: to serve, recovered
-/// from its last checkpoint and its whole log; or to follow a log a group
-/// of replicas keeps (RULES.md D57), recovered from its last checkpoint
-/// alone, with the records before it only, as records after it may not
-/// be committed: it then follows from the first record it needs again.
+/// \[DESIGN\] How a database is opened from its files. To serve, it is
+/// recovered from its last checkpoint and its whole log. To follow a log a
+/// group of replicas keeps (RULES.md D57), it is recovered from the
+/// records before its last checkpoint only, as those after may not be
+/// committed. It then follows from the first record it needs again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     /// To serve.
@@ -149,9 +149,8 @@ pub(super) enum Mode {
 }
 
 impl Mode {
-    /// Where the image of a database made new holds the log through: its
-    /// end, to serve; to follow, its start, as none of it is known
-    /// committed.
+    /// Where the image of a database made new holds the log through. It is
+    /// the end to serve, and the start to follow, as none is known committed.
     fn end(self, log: &dyn Log) -> Lsn {
         match self {
             Mode::Serve => log.end(),
@@ -163,7 +162,7 @@ impl Mode {
 /// \[DESIGN\] What opening a database's directory found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opened {
-    /// No database: one was created.
+    /// No database was there, so one was created.
     Created,
     /// A database closed cleanly, reopened in place.
     Reopened,
@@ -189,14 +188,14 @@ pub(super) struct DatabaseFiles {
     pub(super) archived: Floor,
 }
 
-/// \[DESIGN\] While a database is reopened: the locators of its tables and
-/// indexes, the tables made anew, and the indexes to build from their
-/// tables.
+/// \[DESIGN\] What is kept while a database is reopened. These are the
+/// locators of its tables and indexes, the tables made anew, and the
+/// indexes to build from their tables.
 #[derive(Clone, Default)]
 pub(super) struct Reopening {
-    /// The locators of the tables and indexes, by name and generation: the
-    /// image's snapshot makes each table of the generation it is, reopened;
-    /// a definition replayed from the log after it may make another, new
+    /// The locators of the tables and indexes, by name and generation. The
+    /// image's snapshot makes each table of its generation, reopened. A
+    /// definition replayed from the log after it may make another, new
     /// (`db/ddl.rs`).
     tables: HashMap<(QualifiedName, u32), Vec<u8>>,
     indexes: HashMap<(String, u32), Vec<u8>>,
@@ -204,13 +203,13 @@ pub(super) struct Reopening {
     unbuilt: Vec<String>,
 }
 
-/// How a database's files are opened: its options, the lock of its
-/// directory, and where its events go.
+/// How a database's files are opened. It holds the options, the lock of
+/// the directory, and where the events go.
 type Opening<'a> = (&'a OpenOptions, Arc<FileLock>, Arc<dyn Diagnostics>);
 
-/// Where a database's files are: the file system, the directory, what
-/// they are made of (`db/formats.rs`), the shadowing file system of the
-/// tables file, and the options they are opened with.
+/// Where a database's files are. It holds the file system, the directory,
+/// what they are made of (`db/formats.rs`), the shadowing file system of
+/// the tables file, and the options they are opened with.
 struct Place<'a> {
     fs: &'a Arc<dyn FileSystem>,
     dir: &'a Path,
@@ -243,8 +242,8 @@ impl<'a> Place<'a> {
         StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events)
     }
 
-    /// The options of the built-in log: its durability as it is opened,
-    /// told it again once the database is (`Database::apply_settings`).
+    /// The options of the built-in log. Its durability is as it is opened,
+    /// and told again once the database is (`Database::apply_settings`).
     fn log_options(&self) -> FileLogOptions {
         let segment_size = self.layout.segment_size;
         FileLogOptions {
@@ -274,7 +273,7 @@ enum Pagers {
 
 impl Database {
     /// \[DESIGN\] The database kept in directory `dir`, created if there is
-    /// none: see the module's documentation.
+    /// none, as the module's documentation describes.
     ///
     /// # Errors
     ///
@@ -337,12 +336,12 @@ impl Database {
             return Err(api("[DESIGN] a database is opened from its files before it holds a schema, a log or files"));
         }
         fs.create_dir_durably(dir)?;
-        // Before anything is cleared or opened: no other has it open.
+        // Before anything is cleared or opened, so no other has it open.
         let held = Arc::new(fs.lock(&dir.join(LOCK))?);
         snapshot.keep_in(fs, dir)?;
         // Its settings given before it opened, of those it reads as it opens.
         let started = snapshot.settings.started();
-        // Its catalog is read in whatever registered formats it names: its
+        // Its catalog is read in whatever registered formats it names. Its
         // own are recorded in it.
         let reading = FileFormats {
             hash: snapshot.checksum_function(&snapshot.settings)?,
@@ -395,43 +394,35 @@ impl Database {
         (log, cut): (&dyn Log, u64),
         mode: Mode,
     ) -> Result<(Image, Opened)> {
-        Ok(match image {
-            Some(image) if image.clean && image.through == log.end() && cut == 0 => {
-                self.attach_pager(place, Pagers::Open)?;
-                self.reopen(&image, log, mode)?;
-                (image, Opened::Reopened)
-            }
-            Some(image) => {
-                self.attach_pager(place, Pagers::Open)?;
-                let report = self.reopen(&image, log, mode)?.unwrap_or_default();
-                (image, Opened::Recovered(RecoveryReport { cut, ..report }))
-            }
-            // Made, but stopped before its first image: made again; to
-            // follow, from nothing, as no record is known committed.
-            None => {
-                self.attach_pager(place, Pagers::Create)?;
-                place.shadows.commit()?;
-                let mut records: Records<'_> = match mode {
-                    Mode::Serve => log.read_from(Lsn(0)),
-                    Mode::Follow => Box::new(std::iter::empty()),
-                };
-                let (report, _) = self.replay(&mut records, Definitions::All)?;
-                self.change(State::rebuild_indexes)?;
-                let defined = Snapshot::of(&*self.snapshot()?)?;
-                (
-                    Image { through: mode.end(log), start: mode.end(log), snapshot: defined, ..Image::default() },
-                    Opened::Recovered(RecoveryReport { cut, ..report }),
-                )
-            }
+        Ok(if let Some(image) = image {
+            let clean = image.clean && image.through == log.end() && cut == 0;
+            self.attach_pager(place, Pagers::Open)?;
+            let report = self.reopen(&image, log, mode)?;
+            if clean { (image, Opened::Reopened) } else { (image, Opened::Recovered(RecoveryReport { cut, ..report.unwrap_or_default() })) }
+        } else {
+            // Made, but stopped before its first image, so made again. To
+            // follow, it starts from nothing, as no record is known committed.
+            self.attach_pager(place, Pagers::Create)?;
+            place.shadows.commit()?;
+            let mut records: Records<'_> = match mode {
+                Mode::Serve => log.read_from(Lsn(0)),
+                Mode::Follow => Box::new(std::iter::empty()),
+            };
+            let (report, _) = self.replay(&mut records, Definitions::All)?;
+            self.change(State::rebuild_indexes)?;
+            let defined = Snapshot::of(&*self.snapshot()?)?;
+            (
+                Image { through: mode.end(log), start: mode.end(log), snapshot: defined, ..Image::default() },
+                Opened::Recovered(RecoveryReport { cut, ..report }),
+            )
         })
     }
 
-    /// Once it is opened: its settings fixed at creation fixed, those given
-    /// before it opened, of those it reads as it does, set again over the
-    /// ones its definitions held (not logged if it is opened to follow:
-    /// its log is the group's, RULES.md D57), STORAGE.POOL_BYTES marked as
-    /// started, and its budget as its settings say. Its checkpoints are
-    /// taken as they come due (`db/background.rs`).
+    /// Once it is opened, its settings fixed at creation are fixed. Those
+    /// given before it opened, of those it reads as it does, are set again
+    /// over its definitions', unlogged to follow, as its log is the group's
+    /// (RULES.md D57). STORAGE.POOL_BYTES is marked started and the budget
+    /// set as the settings say. Checkpoints come due (`db/background.rs`).
     fn opened(&self, given: &[(String, Value)], mode: Mode) -> Result<()> {
         self.change(|st| {
             st.created = true;
@@ -446,8 +437,8 @@ impl Database {
                 Mode::Follow => self.change(|st| st.define_unlogged(name, Some(value)))?,
             }
         }
-        // Its pool made of it: a change from now on waits for it to open
-        // again.
+        // Its pool is made of it, so a change from now on waits for it to
+        // open again.
         let st = self.snapshot()?;
         st.settings.mark_started(crate::settings::POOL_BYTES, None);
         self.apply_settings()
@@ -458,10 +449,10 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it finds none, though a catalog is there: the log is
-    /// kept by another storage. The storage's errors.
+    /// SQLCODE -910 if it finds none, though a catalog is there, as the log
+    /// is kept by another storage. The storage's errors.
     fn log_at(&self, place: &Place<'_>, through: Lsn) -> Result<OpenedLog> {
-        let logs = self.log_storage(&place.log_options());
+        let logs = self.log_storage(&place.log_options())?;
         logs.open(&place.store().through(through))?.ok_or_else(|| {
             api(format!(
                 "[DESIGN] {} holds a catalog, but its log storage, {}, finds no log: open it with the storage that keeps its log (`Database::set_log_storage`)",
@@ -476,13 +467,13 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it finds none, but a database's log is there: the
+    /// SQLCODE -910 if it finds none, but a database's log is there, as the
     /// catalog is kept by another storage. The storage's errors.
     fn catalog_at(&self, place: &StorePlace<'_>) -> Result<Option<Box<dyn CatalogStore>>> {
-        let storage = self.catalog_storage();
+        let storage = self.catalog_storage()?;
         let found = storage.open(place)?;
-        let logs = self.log_storage(&FileLogOptions::default());
-        // Only looked for: opening it would recover it.
+        let logs = self.log_storage(&FileLogOptions::default())?;
+        // Only looked for, because opening it would recover it.
         if found.is_none() && logs.exists(place)? {
             return Err(api(format!(
                 "[DESIGN] {} holds a database's log, but its catalog storage, {}, finds no catalog: open it with the storage that keeps its catalog (`Database::set_catalog_storage`)",
@@ -493,16 +484,16 @@ impl Database {
         Ok(found)
     }
 
-    /// New files for a database at `place`: its first image records its
+    /// New files for a database at `place`. Its first image records its
     /// settings, those fixed at its creation among them.
     fn create_files(&self, place: &Place<'_>, given: &[(String, Value)], mode: Mode) -> Result<Opened> {
-        let catalog = self.catalog_storage().create(&place.store())?;
+        let catalog = self.catalog_storage()?.create(&place.store())?;
         self.attach_pager(place, Pagers::Create)?;
         place.shadows.commit()?;
-        let log = self.log_storage(&place.log_options()).create(&place.store())?;
+        let log = self.log_storage(&place.log_options())?.create(&place.store())?;
         let snapshot = Snapshot::of(&*self.snapshot()?)?;
         catalog.record(
-            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode(),
+            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode()?,
             self.snapshot()?.compact_after(),
         )?;
         let first = mode.end(&*log);
@@ -535,6 +526,7 @@ impl Database {
         let pool = Arc::new(made?.standing());
         st.ahead.serve(&pool);
         let file = pool.add_pager(Arc::new(pager));
+        // A place attaches its data file once, so the cell is empty.
         let _ = place.data.set((Arc::clone(&pool), file));
         // Its batches written kept in memory within a share of the budget
         // (RULES.md D746).
@@ -588,8 +580,8 @@ impl Database {
         self.change(|st| {
             let reopened = st.reopening.take().unwrap_or_default();
             let rebuilt = |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table);
-            // The clock first: rebuilding reads versions, which are seen
-            // through the timestamps they were stamped with.
+            // The clock goes first. Rebuilding reads versions, which are
+            // seen through the timestamps they were stamped with.
             st.tx.advance_past(image.highest);
             st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;
             st.rebuild_indexes_where(rebuilt)?;

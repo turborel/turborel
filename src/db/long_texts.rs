@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075:1992 §11.9 GR2, §11.19 GR13, §11.34 GR4] The warning of a
 //! definition whose `<search condition>` or `<query expression>` the
-//! Information Schema cannot show without truncation: one longer than
-//! CHARACTER_DATA, which shows it as the null value
-//! (`system::definition::LONG`). Of a statement no longer than that, no
-//! part is; so it is looked for only in a longer one.
+//! Information Schema cannot show without truncation. Such a text is longer
+//! than CHARACTER_DATA, and the Information Schema shows it as the null
+//! value (`system::definition::LONG`). No part of a statement is longer
+//! than the statement, so it is looked for only in a longer one.
 
 use crate::ast::{
     AlterAction, AlterDomainAction, ColumnConstraint, ColumnConstraintKind, ColumnDefinition, Schema, SchemaStatement, TableConstraint,
@@ -21,10 +21,10 @@ fn long(text: &str) -> bool {
 /// `done`, the completion of a definition written `text`, with the warning
 /// `found` finds in it, if it completed without one.
 pub(super) fn warned(done: Completion, text: &str, found: impl FnOnce() -> Option<SqlState>) -> Completion {
-    match done {
-        Completion::Success if long(text) => found().map_or(Completion::Success, Completion::Warning),
-        Completion::Success | Completion::Warning(_) | Completion::NoData => done,
+    if matches!(done, Completion::Success) && long(text) {
+        return found().map_or(Completion::Success, Completion::Warning);
     }
+    done
 }
 
 /// [§11.9 GR2] The warning of a `<search condition>` `text` too long.
@@ -128,8 +128,8 @@ pub(super) fn of_alter(a: &AlterAction) -> Option<SqlState> {
     }
 }
 
-/// The warning a `<schema definition>`'s texts give, if any: its search
-/// conditions', then its queries'.
+/// The warning a `<schema definition>`'s texts give, if any. Its search
+/// conditions are looked at first, then its queries.
 pub(super) fn of_schema(s: &Schema) -> Option<SqlState> {
     let conditions = s.tables.iter().find_map(of_table);
     let domains = || s.domains.iter().flat_map(|d| &d.constraints).find_map(of_constraint);

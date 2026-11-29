@@ -1,14 +1,14 @@
 //! \[EXTENSION\] The rows of a property graph named in place of the edges
-//! of a function of GRAPH_ALGO (RULES.md D145), made into the
-//! edges and vertices the library reads: each vertex is its identity
-//! [GS §5 R5.1], its element table and its key, so keys of two vertex
-//! tables, of any number of columns, never meet.
+//! of a function of GRAPH_ALGO (RULES.md D145), made into the edges and
+//! vertices the library reads. Each vertex is its identity [GS §5 R5.1],
+//! which is its element table and its key. So keys of two vertex tables,
+//! of any number of columns, never meet.
 //!
-//! An identity is ELEMENT_ID's text, `{"table":"ACCOUNT","key":[6]}`, made
-//! by the one function that makes ELEMENT_ID's (`logical/graph/identity.rs`),
-//! so the result joins to a GRAPH_TABLE's ELEMENT_ID. Of a
-//! schema's SYS_GRAPH, a vertex is its `$NODE_ID`, an identity of its own
-//! that its node table holds (§4.2).
+//! An identity is ELEMENT_ID's text, such as `{"table":"ACCOUNT","key":[6]}`.
+//! The one function that makes ELEMENT_ID's makes it
+//! (`logical/graph/identity.rs`), so the result joins to a GRAPH_TABLE's
+//! ELEMENT_ID. In a schema's SYS_GRAPH a vertex is its `$NODE_ID`, an
+//! identity of its own that its node table holds [GS §4.2].
 
 use crate::error::Result;
 use crate::logical::identity_text;
@@ -16,7 +16,8 @@ use crate::storage::Row;
 use crate::value::Value;
 
 /// \[EXTENSION\] How the table arguments of a graph named in place of the
-/// edges are read: the rows of each edge table, then of each vertex table.
+/// edges are read. The rows of each edge table come first, then those of
+/// each vertex table.
 #[derive(Debug, Clone)]
 pub(crate) struct GraphShape {
     /// Of each edge table, its rows' shape, in the order of its plan.
@@ -24,12 +25,13 @@ pub(crate) struct GraphShape {
     /// Of each vertex table, its alias, in the order of its plan, after
     /// the edge tables'.
     pub(crate) vertices: Vec<String>,
-    /// Whether it is a SYS_GRAPH, each vertex its `$NODE_ID`.
+    /// Whether it is a SYS_GRAPH, where each vertex is its `$NODE_ID`.
     pub(crate) native: bool,
 }
 
-/// \[EXTENSION\] The rows of an edge table: its source's key, its
-/// destination's, then the columns its graph's edge tables have alike.
+/// \[EXTENSION\] The shape of an edge table's rows. They hold its source's
+/// key, its destination's key, then the columns its graph's edge tables
+/// have alike.
 #[derive(Debug, Clone)]
 pub(crate) struct EdgeShape {
     /// The alias of its source's vertex table and its key's columns.
@@ -41,8 +43,8 @@ pub(crate) struct EdgeShape {
 }
 
 impl GraphShape {
-    /// The identity of the vertex of table `alias` whose key is `key`;
-    /// none if a value of the key is null, which no vertex has.
+    /// The identity of the vertex of table `alias` whose key is `key`. None
+    /// if a value of the key is null, because no vertex has such a key.
     fn identity(&self, alias: &str, key: &[Value]) -> Result<Option<Value>> {
         if key.iter().any(Value::is_null) {
             return Ok(None);
@@ -54,9 +56,9 @@ impl GraphShape {
     }
 
     /// The edges and the vertices of `inputs`, the rows of its edge tables
-    /// then its vertex tables': each edge its ends' identities and the
-    /// columns alike, an undirected one both ways; each vertex its
-    /// identity.
+    /// then of its vertex tables. Each edge is its ends' identities and the
+    /// columns alike, and an undirected one is given both ways. Each vertex
+    /// is its identity.
     ///
     /// # Errors
     ///

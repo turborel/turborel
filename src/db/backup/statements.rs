@@ -1,9 +1,9 @@
-//! \[EXTENSION\] The statements of backups (RULES.md D160, D164, D166):
-//! BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP TARGET, each
-//! run by the database's owner alone, outside a transaction. A backup run
-//! so is cancelled as any statement is (`Session::canceller`), between two
-//! chunks or records; what it wrote is removed, and the history records it
-//! cancelled. A backup's id, once it is done, is in
+//! \[EXTENSION\] The statements of backups (RULES.md D160, D164, D166).
+//! They are BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP TARGET,
+//! each run by the database's owner alone, outside a transaction. A backup
+//! run so is cancelled as any statement is (`Session::canceller`), between
+//! two chunks or records. What it wrote is then removed, and the history
+//! records it cancelled. A backup's id, once it is done, is in
 //! INFORMATION_SCHEMA.BACKUPS.
 
 use super::BackupOptions;
@@ -12,14 +12,14 @@ use crate::db::{Completion, Session};
 use crate::error::{At, Result};
 
 impl Session {
-    /// Runs `stmt` if it is a statement of backups: its completion, or none
-    /// if it is another of the owner's statements.
+    /// Runs `stmt` if it is a statement of backups. Returns its completion,
+    /// or none if it is another of the owner's statements.
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 in a transaction; -104 if the session's identifier is
-    /// not the owner's; -920 if cancelled; those of `Database::backup`,
-    /// `create_restore_point`, `rescan_target`.
+    /// SQLCODE -917 in a transaction, -104 if the session's identifier is
+    /// not the owner's, and -920 if cancelled. Else as `Database::backup`,
+    /// `create_restore_point` or `rescan_target` fails.
     pub(in crate::db) fn backup_statement(&self, stmt: &UserStatement) -> Result<Option<Completion>> {
         match stmt {
             UserStatement::Backup { location, incremental, label } => {

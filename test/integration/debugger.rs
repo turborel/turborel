@@ -335,6 +335,26 @@ fn a_debugger_sees_into_what_it_may_debug() {
     assert_eq!(thread.join().unwrap(), None);
 }
 
+/// Verifies: [EXTENSION] RULES.md D1008. A regression test. A breakpoint
+/// follows the privileges of the user the debugger was attached as, not
+/// those of the session that sets it. It failed when DEBUG was checked for
+/// the setting session's user.
+#[test]
+fn a_breakpoint_follows_the_attached_users_privileges() {
+    let db = defined();
+    let a = db.session("A");
+    a.run("GRANT DEBUG ON PROCEDURE P TO B").unwrap();
+    a.commit().unwrap();
+    let (b, c) = (db.session("B"), db.session("C"));
+    let target = db.session("A");
+    let as_c = c.attach(&target.debug_target()).unwrap();
+    let refusal = as_c.break_at(&b, (Kind::Procedure, &named("P")), 6, None).unwrap_err();
+    assert_eq!(refusal.code, Code::Privilege, "C holds no DEBUG, whoever sets the breakpoint");
+    as_c.detach();
+    let as_b = b.attach(&target.debug_target()).unwrap();
+    as_b.break_at(&c, (Kind::Procedure, &named("P")), 6, None).unwrap();
+}
+
 /// Verifies: [EXTENSION] RULES.md D1004, D1008: a triggered action pauses
 /// at a breakpoint of its trigger set by the owner of its schema, its frame
 /// showing its transition variables' columns and its variables.

@@ -1,12 +1,12 @@
 //! \[EXTENSION\] The ranking statistics of a full-text index of a
-//! partitioned table (RULES.md D158): its partitions' indexes' together,
-//! as one index of all their rows would hold them. The documents are the
-//! sum of theirs, their average length weighed by each one's documents,
-//! and a term's documents the sum of each one's, its most in a document
-//! the most of any. So Rank scores a row of a partition as it would score
-//! it in a table not partitioned, whichever partitions a read prunes, and
-//! the bounds a top-k read of one partition's index takes agree with the
-//! scores its rows are given.
+//! partitioned table (RULES.md D158). They are its partitions' indexes'
+//! statistics together, as one index of all their rows would hold them.
+//! The documents are the sum of theirs, and their average length is
+//! weighed by each one's documents. A term's documents are the sum of each
+//! one's, and its most in a document is the most of any. So Rank scores a
+//! row of a partition as it would score it in a table not partitioned,
+//! whichever partitions a read prunes. And the bounds a top-k read of one
+//! partition's index takes agree with the scores its rows are given.
 
 use std::sync::Arc;
 
@@ -15,9 +15,10 @@ use crate::error::Result;
 use crate::fulltext::Language;
 use crate::fulltext::rank::{Corpus, Statistics, TermStats};
 use crate::fulltext::text::StopWords;
+use crate::stats::parts::count;
 
-/// The statistics of several indexes together, the first's options in
-/// force: each index's snapshot, taken once.
+/// The statistics of several indexes together, with the first's options
+/// in force. Each index's snapshot is taken once.
 struct Together {
     each: Vec<Arc<dyn Statistics>>,
     corpus: Corpus,
@@ -25,18 +26,20 @@ struct Together {
 
 impl State {
     /// The ranking statistics of the template `name`, of a partitioned
-    /// table: its indexes' together; none if it is no template or none of
-    /// its indexes ranks.
+    /// table. They are its indexes' together. There are none if it is no
+    /// template or none of its indexes ranks.
     ///
     /// # Errors
     ///
-    /// As `Index::ranking_statistics`.
+    /// As `Index::ranking_statistics`. SQLCODE -910 if an index made of the
+    /// template does not load.
     pub(crate) fn template_statistics(&self, name: &str) -> Result<Option<Arc<dyn Statistics>>> {
         let Some((table, _)) = self.template(name) else { return Ok(None) };
         let mut each = Vec::new();
         for made in self.made_of_template(&table, name) {
-            let Ok(ix) = self.index_of(&made) else { continue };
-            if let Some(stats) = Arc::clone(ix).ranking_statistics()? {
+            // An index that does not load fails the read, because its
+            // partition's documents would else drop out of every score.
+            if let Some(stats) = Arc::clone(self.index_of(&made)?).ranking_statistics()? {
                 each.push(stats);
             }
         }
@@ -46,17 +49,12 @@ impl State {
         for s in &each {
             let c = s.corpus();
             documents = documents.saturating_add(c.documents);
-            words += c.average_length * counted(c.documents);
+            words += c.average_length * count(c.documents);
         }
         corpus.documents = documents;
-        corpus.average_length = if documents == 0 { 0.0_f64 } else { words / counted(documents) };
+        corpus.average_length = if documents == 0 { 0.0_f64 } else { words / count(documents) };
         Ok(Some(Arc::new(Together { each, corpus })))
     }
-}
-
-/// `n` as a float, near enough for an average.
-fn counted(n: u64) -> f64 {
-    f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
 impl Statistics for Together {

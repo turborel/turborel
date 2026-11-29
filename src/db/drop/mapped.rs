@@ -1,13 +1,15 @@
-//! \[EXTENSION\] What maps a schema by XMLMAP (RULES.md D106): the views,
-//! SQL-invoked routines and triggers whose text holds `XMLMAP ( SCHEMA s`,
-//! which depend on schema `s`, as a constraint a schema names does on it
-//! (`drop_named_in`): DROP SCHEMA RESTRICT is refused while one is, and
-//! CASCADE drops each. Each is found by reading its text as the lexer
-//! does (`parser::mapped_sources`), so a name is compared as its
+//! \[EXTENSION\] What maps a schema by XMLMAP (RULES.md D106). The views,
+//! SQL-invoked routines and triggers whose text holds `XMLMAP ( SCHEMA s`
+//! depend on schema `s`, as a constraint a schema names does on it
+//! (`drop_named_in`). DROP SCHEMA RESTRICT is refused while one is there,
+//! and CASCADE drops each. Each is found by reading its text as the lexer
+//! does (`parser::mapped_sources`). So a name is compared as its
 //! identifier is, in case and quoted.
-//! A CHECK constraint and an assertion hold no XMLMAP [ISO/IEC 9075:1992
-//! §11.9 SR6], and a mapping of the catalog depends on no schema: a
-//! mapping reads the tables there are as it runs.
+//!
+//! A CHECK constraint and an assertion hold no XMLMAP, as it is possibly
+//! non-deterministic [ISO/IEC 9075:1992 §11.9 SR6]. A mapping of the
+//! catalog depends on no schema, as it reads the tables there are as it
+//! runs.
 
 use super::super::ddl::Dropped;
 use super::super::{State, rule};
@@ -29,8 +31,8 @@ fn maps_schema(text: &str, schema: &str) -> bool {
 }
 
 impl State {
-    /// The views, routines and triggers of the catalog that map the
-    /// schema `auth`, but those of it, which go with it.
+    /// The views, routines and triggers of the catalog that map the schema
+    /// `auth`. Those in `auth` itself are left out, as they go with it.
     fn mappers_of(&self, auth: &str) -> Mappers {
         let catalog = &*self.catalog;
         let views = catalog.views().into_iter().filter(|v| v.name.auth != auth && maps_schema(&v.query, auth));
@@ -43,12 +45,11 @@ impl State {
         }
     }
 
-    /// What maps the schema `auth`, dropped with it, with `cascade` or not:
-    /// each with CASCADE.
+    /// Drops what maps the schema `auth` with it, each with CASCADE.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if one is there and not `cascade`; as each drop.
+    /// SQLCODE -103 if one is there and not `cascade`. As each drop.
     pub(super) fn drop_mappers(&mut self, auth: &str, cascade: bool) -> Result<Dropped> {
         let mappers = &self.mappers_of(auth);
         let first = mappers.views.first().or(mappers.routines.first()).or(mappers.triggers.first());

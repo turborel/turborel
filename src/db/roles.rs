@@ -1,15 +1,15 @@
-//! [ISO/IEC 9075-2:2023 §4.42.3, §12.4 to §12.8, §19.3] Roles: what a
-//! session's statements run as, its principal; SET ROLE; and the
-//! statements of roles, SQL-schema statements made in a transaction as
-//! GRANT is (`db/definitions.rs`), each taking one lock, of every role
-//! authorization, exclusive (`roles_lock`).
+//! [ISO/IEC 9075-2:2023 §4.42.3, §12.4 to §12.8, §19.3] Roles. This file
+//! holds what a session's statements run as, its principal, and SET ROLE.
+//! It also holds the statements of roles. They are SQL-schema statements
+//! made in a transaction as GRANT is (`db/definitions.rs`). Each takes one
+//! exclusive lock, that of every role authorization (`roles_lock`).
 //!
-//! A rule read of the users, which change outside any transaction, is
-//! checked as the statement runs (`Session::role_access`): who may create a
-//! role (IW141), and that a role's name is no user's. One read of the
-//! catalog and of the top cell, which the log keeps with the statement's
-//! text, is checked as it is made (`State::role_statement`), and again as
-//! it is replayed.
+//! A rule that reads the users, which change outside any transaction, is
+//! checked as the statement runs (`Session::role_access`). Such rules say
+//! who may create a role (IW141), and that a role's name is no user's. A
+//! rule that reads the catalog and the top cell, which the log keeps with
+//! the statement's text, is checked as the statement is made
+//! (`State::role_statement`), and again as it is replayed.
 
 mod revoke;
 mod settle;
@@ -26,14 +26,14 @@ use crate::params::{ParameterType, Params};
 use crate::system::DEFINITION_SCHEMA;
 use crate::value::{DataType, Value};
 
-/// [ISO/IEC 9075-2:2023 §6.2 SR] PUBLIC, which names no authorization
-/// identifier a role may take.
+/// [ISO/IEC 9075-2:2023 §5.4 SR20] PUBLIC, which no `<authorization
+/// identifier>` may be, so no role may take it.
 const PUBLIC: &str = "PUBLIC";
 
 /// The name whose lock a statement of roles takes exclusive, and a GRANT
-/// of privileges shared: no object's, so no other statement takes it, as
-/// the descriptors of role authorizations [ISO/IEC 9075-2:2023 §4.42.3]
-/// would be named in the Definition Schema.
+/// of privileges takes shared. It names no object, so no other statement
+/// takes it. It is the name the descriptors of role authorizations
+/// [ISO/IEC 9075-2:2023 §4.42.3] would have in the Definition Schema.
 pub(super) fn roles_lock() -> QualifiedName {
     QualifiedName { auth: DEFINITION_SCHEMA.to_owned(), ident: "ROLE_AUTHORIZATION_DESCRIPTORS".to_owned() }
 }
@@ -43,8 +43,8 @@ pub(super) fn roles_lock() -> QualifiedName {
 pub(super) type Valued<'v> = dyn Fn(&ValueSpecification) -> Result<(Value, DataType)> + 'v;
 
 /// [ISO/IEC 9075-2:2023 §12.8] The grantor `g`, written or OMITTED, of a
-/// statement of the cell `cell`: of OMITTED, its user identifier, else its
-/// role name.
+/// statement of the cell `cell`. OMITTED gives its user identifier if it
+/// has one, else its role name.
 ///
 /// # Errors
 ///
@@ -63,9 +63,9 @@ pub(super) fn grantor_of(cell: Who<'_>, g: Option<Grantor>) -> Result<String> {
 }
 
 impl Session {
-    /// [ISO/IEC 9075-2:2023 §6.4] The value of `v` and its type, its user
-    /// value functions this session's, read against the roles of `st`: of
-    /// a `?`, of the type `taken`, if given [ISO/IEC 9075:1992 §17.6 GR5].
+    /// [ISO/IEC 9075-2:2023 §6.4] The value of `v` and its type. Its user
+    /// value functions are this session's, read against the roles of `st`.
+    /// A `?` takes the type `taken`, if given [ISO/IEC 9075:1992 §17.6 GR5].
     ///
     /// # Errors
     ///
@@ -85,7 +85,7 @@ impl Session {
         }
     }
 
-    /// `value_in` the database's definitions as they are now.
+    /// `value_in` against the database's definitions as they are now.
     ///
     /// # Errors
     ///
@@ -95,13 +95,13 @@ impl Session {
         self.value_in(&st, v, params, taken)
     }
 
-    /// The Access Rules of statement of roles `r` read of the users, in
-    /// `st`, and the name of the lock it takes (`roles_lock`).
+    /// Checks the rules of the statement of roles `r` that read the users,
+    /// in `st`. Gives the name of the lock it takes (`roles_lock`).
     ///
     /// # Errors
     ///
-    /// For CREATE ROLE: SQLCODE -104 if the session's user may not create a
-    /// role [§12.4 AR1, IW141]; -103 if its name is a user's [SR1].
+    /// For CREATE ROLE, SQLCODE -104 if the session's user may not create a
+    /// role [§12.4 AR1, IW141], and -103 if its name is a user's [SR1].
     pub(super) fn role_access(&self, st: &State, r: &RoleStatement) -> Result<QualifiedName> {
         let RoleStatement::Create { name: (name, at), .. } = r else { return Ok(roles_lock()) };
         let authorization = self.authorization();
@@ -119,15 +119,15 @@ impl Session {
         Ok(roles_lock())
     }
 
-    /// [ISO/IEC 9075-2:2023 §19.3] SET ROLE `role`: the current role of the
-    /// top cell of the session's authorization stack the role `role`'s
-    /// value names, trimmed, or none.
+    /// [ISO/IEC 9075-2:2023 §19.3] SET ROLE `role`. The current role of the
+    /// top cell of the session's authorization stack becomes the role that
+    /// `role`'s value names, trimmed, or none.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 25001 in a transaction \[GR1\]; SQLCODE -103 if the value is
-    /// not a character string \[SR1\]; SQLSTATE 0P000 if the cell holds no
-    /// user identifier \[GR2\], or no authorization of the role is granted
+    /// SQLSTATE 25001 in a transaction \[GR1\]. SQLCODE -103 if the value is
+    /// not a character string \[SR1\]. SQLSTATE 0P000 if the cell holds no
+    /// user identifier \[GR2\], or if no authorization of the role is granted
     /// to it or to PUBLIC \[GR3, GR4\].
     pub(super) fn set_role(&self, role: &SetRole, params: &Params) -> Result<()> {
         if self.transaction().is_some() {
@@ -154,14 +154,14 @@ impl Session {
         let named = if let Value::Char(s) = &value { crate::lexer::authorization_identifier(s.trim_matches(' ')).ok() } else { None };
         let roles = st.catalog.roles();
         let granted = |name: &str| roles.authorizations.iter().any(|a| a.role == name && a.grantee.as_deref().is_none_or(|g| g == user));
-        match named {
-            Some(name) if roles.is_role(&name) && granted(&name) => {
-                self.role.replace(Some(name));
-                Ok(())
-            }
-            Some(name) => invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3, GR4] no role {name} is granted to {user} or to PUBLIC")),
-            None => invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3] {} names no role", value.to_literal())),
+        let Some(name) = named else {
+            return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3] {} names no role", value.to_literal()));
+        };
+        if !(roles.is_role(&name) && granted(&name)) {
+            return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3, GR4] no role {name} is granted to {user} or to PUBLIC"));
         }
+        self.role.replace(Some(name));
+        Ok(())
     }
 }
 
@@ -179,7 +179,7 @@ impl Session {
     }
 
     /// The generated columns the REVOKE of roles or DROP ROLE `r` loses with
-    /// CASCADE, dropped before it is made (`dropping_generations`).
+    /// CASCADE. They are dropped before it is made (`dropping_generations`).
     ///
     /// # Errors
     ///
@@ -197,15 +197,15 @@ impl Session {
         Ok(losses.map(|l| l.lost.abandoned.columns).unwrap_or_default())
     }
 
-    /// [ISO/IEC 9075-2:2023 §12.7 GR12ad] With CASCADE, the columns the
-    /// REVOKE of roles or DROP ROLE `statement` impacts reverted, in
-    /// transaction `tx`, as REVOKE USAGE on a collation's are
-    /// (`revert_impacted`).
+    /// [ISO/IEC 9075-2:2023 §12.7 GR12ad] With CASCADE, reverts in
+    /// transaction `tx` the columns the REVOKE of roles or DROP ROLE
+    /// `statement` impacts, as REVOKE USAGE on a collation reverts its
+    /// columns (`revert_impacted`).
     ///
     /// # Errors
     ///
-    /// As `revert_columns`; the statement's own, once they are reverted,
-    /// the transaction then only rolling back.
+    /// As `revert_columns`. If the statement itself fails once they are
+    /// reverted, the transaction is doomed to roll back.
     pub(super) fn revert_role_impacted(&self, tx: &crate::txn::Txn, statement: &crate::ast::SchemaStatement) -> Result<()> {
         let crate::ast::SchemaStatement::Role(r) = statement else { return Ok(()) };
         if !matches!(
@@ -271,7 +271,7 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.4] CREATE ROLE `name` by the cell `cell`,
-    /// WITH ADMIN `admin` if written.
+    /// with WITH ADMIN `admin` if written.
     ///
     /// # Errors
     ///
@@ -284,7 +284,7 @@ impl State {
         let a = grantor_of(cell, admin)?;
         let mut roles = self.catalog.roles().clone();
         roles.names.push(name.to_owned());
-        // [GR2] grantable, of the special grantor.
+        // [GR2] It is grantable, and of the special grantor.
         let grantee = Some(a);
         roles.authorizations.push(RoleAuthorization {
             role: name.to_owned(),
@@ -301,9 +301,10 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if a role named is not one, or a grantee is a role
-    /// applicable for it, a cycle \[SR1\]; SQLSTATE 0P000 if `a` holds a
-    /// role named WITH ADMIN OPTION by none of its applicable roles \[GR1\].
+    /// SQLCODE -103 if a role named is not one, or if a grantee is a role
+    /// applicable for it, which would make a cycle \[SR1\]. SQLSTATE 0P000 if
+    /// `a` holds a role named WITH ADMIN OPTION by none of its applicable
+    /// roles \[GR1\].
     fn grant_role(&mut self, a: &str, granted: &[(String, usize)], (grantees, admin): (&[Option<String>], bool)) -> Result<Defined> {
         let mut roles = self.catalog.roles().clone();
         for (role, at) in granted {
@@ -336,7 +337,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// As `role_statement`; SQLCODE -103 for another statement of roles,
+    /// As `role_statement`. SQLCODE -103 for another statement of roles,
     /// which no schema element is.
     pub(super) fn schema_roles(&mut self, owner: &str, roles: &[RoleStatement]) -> Result<()> {
         for r in roles {
@@ -349,8 +350,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.4 SR1] Whether `name` is an authorization
-    /// identifier of the SQL-environment: a user's or a role's, the owner
-    /// of a schema, or a grantor or grantee of a privilege or a role.
+    /// identifier of the SQL-environment. It is if it is a user's or a
+    /// role's, a schema's owner, or a grantor or grantee of a privilege or a
+    /// role.
     fn known_identifier(&self, name: &str) -> bool {
         let cat = &*self.catalog;
         [PUBLIC, SYSTEM_GRANTOR].contains(&name)
@@ -402,8 +404,9 @@ pub(super) fn refuse_unknown(roles: &Roles, role: &str) -> Result<()> {
     Err(rule(format!("[ISO/IEC 9075-2:2023 §5.4 GR29] {role} identifies no role")))
 }
 
-/// [ISO/IEC 9075-2:2023 §12.5 GR2 to GR5] `granted` added to `roles`: one
-/// the same but for being grantable made grantable, a duplicate not added.
+/// [ISO/IEC 9075-2:2023 §12.5 GR2 to GR5] `granted` added to `roles`. One
+/// that is the same but for being grantable is made grantable. A duplicate
+/// is not added.
 fn merge(roles: &mut Roles, granted: RoleAuthorization) {
     let same = |a: &RoleAuthorization| a.role == granted.role && a.grantor == granted.grantor && a.grantee == granted.grantee;
     match roles.authorizations.iter_mut().find(|a| same(a)) {

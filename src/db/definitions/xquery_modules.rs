@@ -1,17 +1,17 @@
-//! \[EXTENSION\] Registered XQuery modules (RULES.md D106): CREATE XQUERY
-//! MODULE, DROP XQUERY MODULE and what depends on a registered XQuery
-//! module. \[XQuery\] leaves where a module import finds the modules of
-//! its target namespace to the implementation [XQuery §4.11, §5.2.5]:
-//! turborel finds registered ones.
+//! \[EXTENSION\] Registered XQuery modules (RULES.md D106). This module
+//! holds CREATE XQUERY MODULE, DROP XQUERY MODULE and what depends on a
+//! registered XQuery module. \[XQuery\] leaves to the implementation where
+//! a module import finds the modules of its target namespace \[XQuery
+//! §4.11, §5.2.5\]. Turborel finds registered ones.
 //!
-//! A registered XQuery module is a library module [XQuery §4.2], analysed
-//! as it is registered, in a static context of its own
-//! (`xquery::library_module`): its module imports import among the
-//! registered XQuery modules, and its schema imports among the registered
-//! XML Schemas, the owner of its schema may use, as a registered XML
-//! Schema reads the documents of those its schema's owner may use
-//! (`definitions/xml_schemas.rs`). Those it imported are recorded: it
-//! depends on them, and imports them again whenever a query imports it.
+//! A registered XQuery module is a library module \[XQuery §4.2\]. It is
+//! analysed as it is registered, in a static context of its own
+//! (`xquery::library_module`). Its module imports find registered XQuery
+//! modules, and its schema imports find registered XML Schemas, among
+//! those the owner of its schema may use. A registered XML Schema reads
+//! documents the same way (`definitions/xml_schemas.rs`). Those it
+//! imported are recorded. It depends on them, and imports them again
+//! whenever a query imports it.
 
 mod alter;
 #[cfg(test)]
@@ -33,17 +33,17 @@ use crate::xquery::{Analysed, Environment, library_module};
 
 impl State {
     /// \[EXTENSION\] CREATE XQUERY MODULE `m`, its name in schema `schema`
-    /// if it names none: its text analysed as a library module, its
-    /// imports among what its schema's owner may use, and registered,
-    /// depending on what it imported.
+    /// if it names none. Its text is analysed as a library module, its
+    /// imports among what its schema's owner may use. It is registered and
+    /// depends on what it imported.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if its schema is not there (SQLSTATE 3F000), a
-    /// registered XQuery module of its name is, or its target namespace is
-    /// the zero-length string; SQLSTATE 10000 of a text that is no library
-    /// module or raises a static error \[XQuery\] names; SQLCODE -900 past
-    /// `xquery::MAX_IMPORT_DEPTH`.
+    /// SQLCODE -103 if its schema is not there (SQLSTATE 3F000), if a
+    /// registered XQuery module of its name is, or if its target namespace
+    /// is the zero-length string. SQLSTATE 10000 for a text that is no
+    /// library module or raises a static error \[XQuery\] names. SQLCODE
+    /// -900 past `xquery::MAX_IMPORT_DEPTH`.
     pub(in crate::db) fn create_xquery_module(&mut self, schema: &str, m: &XQueryModuleDefinition) -> Result<Defined> {
         let qn = qualify(&m.name, schema);
         if !self.catalog.schema_exists(&qn.auth) {
@@ -60,11 +60,11 @@ impl State {
         Ok(Defined { locks, ..Defined::default() })
     }
 
-    /// The descriptor of the registered XQuery module `qn` CREATE or ALTER
-    /// `m` makes, of location `location` and USAGE grants `usage`: its text
+    /// The descriptor of the registered XQuery module `qn` that CREATE or
+    /// ALTER `m` makes, of location `location` and USAGE grants `usage`,
+    /// with the locks of its schema and of what it imports. Its text is
     /// analysed as a library module, its imports among what its schema's
-    /// owner may use, and what it imported recorded; and the locks of its
-    /// schema and of what it imports.
+    /// owner may use, and what it imported is recorded.
     ///
     /// # Errors
     ///
@@ -97,8 +97,8 @@ impl State {
             modules,
             xml_schemas,
             usage,
-            // [ISO/IEC 9075-2:2023 §11.60 GR5] as made now; ALTER keeps
-            // the creation timestamp it had.
+            // [ISO/IEC 9075-2:2023 §11.60 GR5] Stamped as made now. ALTER
+            // then keeps the creation timestamp it had.
             stamps: Stamps::at(self.stamp),
             module: Some(analysed.module),
         };
@@ -130,20 +130,20 @@ impl State {
         library_module(text, (&qn.to_string(), &qn.ident), location, &env)
     }
 
-    /// \[EXTENSION\] DROP XQUERY MODULE `qn`: with `cascade`, with what
-    /// depends on it (`xquery_module_dependents`).
+    /// \[EXTENSION\] DROP XQUERY MODULE `qn`. With `cascade`, what depends
+    /// on it (`xquery_module_dependents`) is dropped too.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it is not registered; if a generated column's query
-    /// imports it, even with `cascade`; without `cascade`, if anything
-    /// depends on it.
+    /// SQLCODE -103 if it is not registered, or if a generated column's
+    /// query imports it, even with `cascade`. Without `cascade`, SQLCODE
+    /// -103 if anything depends on it.
     pub(in crate::db) fn drop_xquery_module(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         if self.catalog.xquery_module(qn).is_none() {
             return Err(rule(format!("[EXTENSION] there is no registered XQuery module {qn}")));
         }
         let (mut abandoned, typed) = self.xquery_module_dependents(std::slice::from_ref(qn), &|_| true);
-        // Of a cycle, it imports those that import it: it is dropped here.
+        // In a cycle it imports those that import it. It is dropped here.
         abandoned.xquery_modules.retain(|m| m != qn);
         if let Some(t) = typed.first() {
             return Err(rule(format!(
@@ -163,18 +163,20 @@ impl State {
         Ok(dropped)
     }
 
-    /// What depends on the registered XQuery modules `gone`, abandoned:
-    /// the registered XQuery modules of the schemas `within` takes that
-    /// import one, and those that import one of those, of any schema, in
-    /// `Abandoned::xquery_modules`, one of `gone` among them if it imports
-    /// one of them, through a cycle; and the views, constraints, assertions,
-    /// triggers and routines whose queries import one of them, of the
-    /// schemas `within` takes for those of `gone`, of any for the others,
-    /// as their horizons keep them (`catalog::Horizon::xquery_modules`),
-    /// with what invokes such a routine. Apart, the tables of a generated
-    /// column whose query imports one, which nothing drops. The one place
-    /// what depends on a module is found: for DROP, for a REVOKE of USAGE,
-    /// and for what a registered XML Schema dropped takes.
+    /// What depends on the registered XQuery modules `gone`, as abandoned,
+    /// and apart the tables of a generated column whose query imports one,
+    /// which nothing drops.
+    ///
+    /// `Abandoned::xquery_modules` holds the modules of the schemas
+    /// `within` takes that import one, and those of any schema that import
+    /// one of those. Through a cycle one of `gone` may be among them. The
+    /// rest holds the views, constraints, assertions, triggers and routines
+    /// whose queries import one of these modules, as their horizons keep
+    /// them (`catalog::Horizon::xquery_modules`). For those of `gone` only
+    /// the schemas `within` takes count, and for the others every schema.
+    /// What invokes such a routine goes with it. This is the one place what
+    /// depends on a module is found, for DROP, for a REVOKE of USAGE, and
+    /// for a registered XML Schema dropped.
     pub(in crate::db) fn xquery_module_dependents(
         &self,
         gone: &[QualifiedName],
@@ -183,8 +185,7 @@ impl State {
         let all = self.catalog.xquery_modules();
         let mut modules: Vec<QualifiedName> =
             all.iter().filter(|d| within(&d.name.auth) && d.modules.iter().any(|u| gone.contains(u))).map(|d| d.name.clone()).collect();
-        // Each found once, so the walk ends with the catalog's modules, a
-        // cycle among them too.
+        // Each is found once, so the walk ends, even through a cycle.
         let mut next = 0_usize;
         while let Some(used) = modules.get(next).cloned() {
             let users = all.iter().filter(|d| d.modules.contains(&used) && !modules.contains(&d.name));
@@ -195,15 +196,15 @@ impl State {
         let mut abandoned = self.horizons_naming(&|h: &Horizon| imports_any(h, gone), &|_| false, within);
         abandoned.absorb(self.horizons_naming(&|h: &Horizon| imports_any(h, &modules), &|_| false, &|_| true));
         abandoned.xquery_modules = modules;
-        // A generated column is no definition a drop takes away alone: its
+        // A generated column is no definition a drop takes away alone. Its
         // table keeps it.
         let typed = std::mem::take(&mut abandoned.columns).into_iter().map(|(table, _)| table).collect();
         (abandoned, typed)
     }
 
-    /// [ISO/IEC 9075:1992 §11.2 GR5] The registered XQuery modules of
+    /// [ISO/IEC 9075:1992 §11.2 GR5] Drops the registered XQuery modules of
     /// schema `auth`, which is being dropped, each as DROP XQUERY MODULE
-    /// with CASCADE drops it, but those a drop before took.
+    /// with CASCADE drops it, skipping those an earlier drop took.
     ///
     /// # Errors
     ///
@@ -226,9 +227,9 @@ impl State {
         names
     }
 
-    /// Drops the registered XQuery modules `abandoned` holds, but those a
-    /// drop before took, as DROP XQUERY MODULE drops them, adding each to
-    /// `dropped` and its lock to `locks`.
+    /// Drops the registered XQuery modules `abandoned` holds, as DROP
+    /// XQUERY MODULE drops them, skipping those an earlier drop took. Each
+    /// is added to `dropped` and its lock to `locks`.
     pub(in crate::db) fn drop_abandoned_modules(
         &mut self,
         abandoned: &Abandoned,

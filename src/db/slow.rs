@@ -1,21 +1,21 @@
-//! \[DESIGN\] A statement's work, timed (RULES.md D40, D520, D521): one
-//! timing that both what is told of a slow statement and the statement's
-//! tally read. A statement's work is its call; a cursor's, its opening and
+//! \[DESIGN\] A statement's work, timed (RULES.md D40, D520, D521). One
+//! timing serves both what is told of a slow statement and the statement's
+//! tally. A statement's work is its call. A cursor's is its opening and
 //! every fetch, not the time between, which is its client's.
 //!
 //! A statement whose work took DIAGNOSTICS.SLOW_STATEMENT_MS or longer
-//! becomes an `Event::SlowStatement`, with its text and who ran it; with no
-//! text while anything of the database is encrypted, its files, a table or
-//! its spill areas, so no value meant for an encrypted table reaches a log
-//! in the clear (RULES.md D56, D48, D1043). It
-//! carries the trace context of the client's request running it, if the
-//! client gave one (RULES.md D191).
+//! becomes an `Event::SlowStatement`, with its text and who ran it. It has
+//! no text while anything of the database is encrypted, its files, a table
+//! or its spill areas, so no value meant for an encrypted table reaches a
+//! log in the clear (RULES.md D56, D48, D1043). It carries the trace
+//! context of the client's request running it, if the client gave one
+//! (RULES.md D191).
 //!
 //! While STATEMENTS.KEPT is not 0, its run is tallied in its session's
-//! tallies as it ends (`txn/stop/activity/tallies.rs`): its time, its
-//! rows, and what its session's counts of rows read and bytes spilled
-//! grew by. Whatever the settings, the session's activity notes its text
-//! and when it began (`Activity::began`). Nothing is timed while the
+//! tallies as it ends (`txn/stop/activity/tallies.rs`). The tally holds its
+//! time, its rows, and what its session's counts of rows read and bytes
+//! spilled grew by. Whatever the settings, the session's activity notes its
+//! text and when it began (`Activity::began`). Nothing is timed while the
 //! setting is 0 and STATEMENTS.KEPT is too.
 
 use std::sync::Arc;
@@ -37,8 +37,8 @@ struct Slow<T> {
     after: Duration,
 }
 
-/// A statement's work, timed: held in its call or its cursor as it is,
-/// what is told of it once slow apart, as that is seldom asked for.
+/// A statement's work, timed, held in its call or its cursor. What is told
+/// of it once slow is boxed apart, as that is seldom asked for.
 pub(super) struct Timed<T> {
     slow: Option<Box<Slow<T>>>,
     tallied: Option<Tallied>,
@@ -52,8 +52,8 @@ pub(super) struct Timed<T> {
 
 impl Session {
     /// The work of `statement`, whose text `text` gives, timed from now if
-    /// `st`'s DIAGNOSTICS.SLOW_STATEMENT_MS or STATEMENTS.KEPT asks for it:
-    /// the text and the trace context are taken only for the first, so a
+    /// `st`'s DIAGNOSTICS.SLOW_STATEMENT_MS or STATEMENTS.KEPT asks for it.
+    /// The text and the trace context are taken only for the first, so a
     /// statement not timed copies neither. The session's activity notes it
     /// begun either way.
     pub(super) fn timed<T: AsRef<str>>(&self, st: &State, text: impl FnOnce() -> T, statement: &Arc<Text>) -> Option<Timed<T>> {
@@ -79,8 +79,7 @@ impl Session {
 /// `st`'s DIAGNOSTICS.SLOW_STATEMENT_MS asks for it.
 fn slow<T>(st: &State, text: impl FnOnce() -> T, (user, stop): (&str, &Stop)) -> Option<Slow<T>> {
     let millis = u64::try_from(st.settings.integer(SLOW_STATEMENT_MS)).ok().filter(|&m| m > 0)?;
-    // A compression of the spill areas alone hides nothing (RULES.md D1043).
-    let text = (!st.spill_encodings().confidential()).then(text);
+    let text = (!st.work.hidden()).then(text);
     Some(Slow { text, user: user.to_owned(), trace: stop.served().trace(), after: Duration::from_millis(millis) })
 }
 
@@ -102,8 +101,8 @@ impl<T: AsRef<str>> Timed<T> {
         self.rows = self.rows.saturating_add(rows);
     }
 
-    /// Its work done: tallied in `stop`'s session's tallies, and told to
-    /// `db`'s diagnostics if it took long enough.
+    /// Its work done. It is tallied in `stop`'s session's tallies, and told
+    /// to `db`'s diagnostics if it took long enough.
     pub(super) fn done(mut self, db: &Database, stop: &Stop) {
         self.paused();
         if let Some(tallied) = self.tallied.take() {

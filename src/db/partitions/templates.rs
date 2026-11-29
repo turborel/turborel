@@ -1,30 +1,32 @@
 //! \[EXTENSION\] CREATE INDEX, DROP INDEX and ALTER INDEX of a partitioned
-//! table (RULES.md D158): the index is a template, kept with the table's
-//! key, made as an index of its method, options and key on each partition
-//! that holds rows, present and future, under a derived name. Each is
-//! built while transactions go on writing its partition, as CREATE INDEX
-//! builds one (`db/indexes.rs`), the partitioned table's shared lock held
-//! so no partition is attached or made meanwhile; then the template is
-//! recorded and logged. Replayed, the template makes its indexes again.
-//! DROP INDEX and ALTER INDEX of the template are of each index it made.
+//! table (RULES.md D158). The index is a template, kept with the table's
+//! key. It is made as an index of its method, options and key on each
+//! partition that holds rows, present and future, under a derived name.
+//! Each is built while transactions go on writing its partition, as CREATE
+//! INDEX builds one (`db/indexes.rs`). The partitioned table's shared lock
+//! is held, so no partition is attached or made meanwhile. Then the
+//! template is recorded and logged. Replayed, the template makes its
+//! indexes again. DROP INDEX and ALTER INDEX of the template are of each
+//! index it made.
 
 use super::super::indexes::{IndexSpec, key_positions};
 use super::super::{Database, State, api};
 use crate::catalog::{DERIVED_SEPARATOR, IndexDesc, IndexTemplate, PartitionDesc, QualifiedName, derived_index_name};
-use crate::error::Result;
+use crate::error::{Result, SqlError};
 use crate::log::record::Change;
 use crate::storage::chosen;
 use crate::txn::LockMode;
 use crate::value::Value;
 
 impl Database {
-    /// The template `spec` describes, of the partitioned table it names,
-    /// made: its index built on each partition, then it recorded and
-    /// logged. If one fails, those built are dropped.
+    /// Makes the template `spec` describes, of the partitioned table it
+    /// names. Its index is built on each partition, then it is recorded and
+    /// logged. If one fails, those built are dropped, and if that fails
+    /// too the error says so.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if its name is taken or holds a NUL; as `make_index`.
+    /// SQLCODE -910 if its name is taken or holds a NUL. As `build_index`.
     pub(in crate::db) fn make_template(&self, spec: &IndexSpec) -> Result<()> {
         let current = self.snapshot()?;
         current.template_free(spec)?;
@@ -46,18 +48,22 @@ impl Database {
                 st.log_definition(Some(&holder), spec.change())
             })
         });
-        if done.is_err() {
-            for name in &built {
-                let _ = self.change(|st| st.drop_index(name));
+        let Err(e) = done else { return Ok(()) };
+        // The indexes built are dropped in one change. If that fails, the
+        // error says so, and the operator is told (`noted`).
+        let undone = self.noted(self.change(|st| built.iter().try_for_each(|name| st.drop_index(name))));
+        Err(match undone {
+            Ok(()) => e,
+            Err(left) => {
+                SqlError { msg: format!("{} Its partitions' indexes are left, because dropping them failed. {}", e.msg, left.msg), ..e }
             }
-        }
-        done
+        })
     }
 }
 
 impl State {
-    /// That the template `spec` may be made: its name no index's nor
-    /// template's, holding no NUL.
+    /// Checks that the template `spec` may be made. Its name must be no
+    /// index's nor template's, and hold no NUL.
     fn template_free(&self, spec: &IndexSpec) -> Result<()> {
         if spec.name.contains(DERIVED_SEPARATOR) || self.catalog.index(&spec.name).is_some() || self.template(&spec.name).is_some() {
             return Err(api(format!("[EXTENSION] an index named {} already exists, or the name holds a NUL", spec.name)));
@@ -65,13 +71,13 @@ impl State {
         Ok(())
     }
 
-    /// The template `spec` describes recorded with its table's key; of a
-    /// replayed CREATE INDEX, its index made on each partition too.
+    /// Records the template `spec` describes with its table's key. Of a
+    /// replayed CREATE INDEX it makes its index on each partition too.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the table is not partitioned, a column is not
-    /// there, or an option is not the method's.
+    /// SQLCODE -910 if the table is not partitioned, if a column is not
+    /// there, or if an option is not the method's.
     pub(in crate::db) fn add_template(&mut self, spec: &IndexSpec) -> Result<()> {
         let desc = self.catalog.table(&spec.table).cloned().ok_or_else(|| api(format!("[EXTENSION] no table {}", spec.table)))?;
         let columns = key_positions(&desc, &spec.columns, &spec.expressions)?;
@@ -115,14 +121,14 @@ impl State {
         })
     }
 
-    /// The indexes the template `name` of `table` made, each its name.
+    /// The names of the indexes the template `name` of `table` made.
     pub(crate) fn made_of_template(&self, table: &QualifiedName, name: &str) -> Vec<String> {
         let leaves = self.catalog.partitioning().leaves(table);
         leaves.iter().map(|leaf| derived_index_name(name, leaf)).filter(|n| self.catalog.index(n).is_some()).collect()
     }
 
-    /// The template `name` as an index of its partitioned table: what
-    /// DROP INDEX and ALTER INDEX are given of it.
+    /// The template `name` as an index of its partitioned table. It is
+    /// what DROP INDEX and ALTER INDEX are given of it.
     pub(crate) fn template_index(&self, name: &str) -> Option<IndexDesc> {
         let (table, t) = self.template(name)?;
         Some(IndexDesc {
@@ -151,8 +157,8 @@ impl State {
         self.set_template(&table, name, None)
     }
 
-    /// The template `name` of `table` given `options`, or taken away if
-    /// none.
+    /// Gives the template `name` of `table` the `options`, or takes it away
+    /// if none.
     ///
     /// # Errors
     ///
@@ -173,9 +179,9 @@ impl State {
 }
 
 impl Database {
-    /// DROP INDEX of the template `name`, of `table`: each index it made
-    /// dropped, then it, logged, under the table's exclusive lock and each
-    /// partition's.
+    /// DROP INDEX of the template `name`, of `table`. Each index it made is
+    /// dropped, then the template, logged, under the table's exclusive lock
+    /// and each partition's.
     ///
     /// # Errors
     ///
@@ -194,9 +200,9 @@ impl Database {
         })
     }
 
-    /// ALTER INDEX of the template `name`, of `table`: each index it made
-    /// altered as `altered_index` alters it, each logged, then it given the
-    /// options, logged.
+    /// ALTER INDEX of the template `name`, of `table`. Each index it made is
+    /// altered as `altered_index` alters it, each logged. Then the template
+    /// is given the options, logged.
     ///
     /// # Errors
     ///

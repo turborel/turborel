@@ -75,19 +75,24 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 past `MAX_NESTING` contexts; the body's.
+    /// SQLCODE -900 past `MAX_NESTING` contexts. The body's.
     pub(super) fn call_direct(&self, cx: StatementContext<'_>, bound: &Arc<BoundCall>, params: &mut Params) -> Result<Option<()>> {
-        // [EXTENSION] Compiled code does not pause: debugged, it is interpreted (RULES.md D1006).
+        // [EXTENSION] Compiled code does not pause, so a CALL being debugged
+        // is interpreted (RULES.md D1006).
         let Some(given) = bound.given.as_deref().filter(|_| !self.stop.debugged().on()) else { return Ok(None) };
         let Some((running, spare)) = self.kept_call(bound) else { return Ok(None) };
-        let Some(mut frame) = framed(bound, given, (&running, spare), params.dynamic_values()) else { return Ok(None) };
+        let (mut frame, filled) = framed(bound, given, (&running, spare), params.dynamic_values());
+        if !filled {
+            self.spare_frame(bound, frame);
+            return Ok(None);
+        }
         let desc = &bound.desc;
         let ran = {
             let level = running.level.then_some(Level::Procedure);
             let pushed = self.push(&desc.name, (running.owner.clone(), desc.schema.clone()), level);
             pushed.and_then(|_pushed| self.run_framed(cx, &running.program, &mut frame, running.atomic))
         };
-        // [ISO/IEC 9075-2:2023 §20.7 GR7a] a `?`'s value its output's.
+        // [ISO/IEC 9075-2:2023 §20.7 GR7a] A `?` takes its output's value.
         let given_back = ran.and_then(|()| {
             let out = frame.dynamic_values();
             bound.dynamic.iter().try_for_each(|(k, index)| params.set_dynamic(*index, out.get(*k).cloned().unwrap_or(Value::Null)))
@@ -136,7 +141,7 @@ impl Session {
     /// holds now, and runs compiled.
     fn running(&self, cx: StatementContext<'_>, bound: &BoundCall) -> Option<Running> {
         let desc = &bound.desc;
-        let routine = self.kept_routine(desc).ok()?;
+        let routine = self.kept_routine(cx.st, desc).ok()?;
         let body = routine.body().ok()?;
         if !matches!(body, SqlStatement::Control(_)) {
             return None;
@@ -153,9 +158,10 @@ impl Session {
 /// The frame of `running`'s program for an execution of `bound` with
 /// `slots`, the values of its `?`s, in `spare` if it is of the program's
 /// size. Each parameter's slot holds its argument's value as `given`
-/// gives it, each variable's the null value. None if an argument is not
-/// given its parameter's type cleanly.
-fn framed(bound: &BoundCall, given: &[Given], (running, spare): (&Running, Option<Box<Params>>), slots: &[Value]) -> Option<Box<Params>> {
+/// gives it, and each variable's slot holds the null value. With it is
+/// whether that was done. It was not if an argument is not given its
+/// parameter's type cleanly, and the frame is then kept for the next.
+fn framed(bound: &BoundCall, given: &[Given], (running, spare): (&Running, Option<Box<Params>>), slots: &[Value]) -> (Box<Params>, bool) {
     let program = &running.program.program;
     let size = program.base.saturating_add(program.variables.len());
     let mut frame = match spare.filter(|f| f.dynamic_values().len() == size) {
@@ -166,12 +172,19 @@ fn framed(bound: &BoundCall, given: &[Given], (running, spare): (&Running, Optio
         None => Box::new(Params::of_routine(vec![Value::Null; size], Arc::clone(&program.scope))),
     };
     for (k, (g, p)) in given.iter().zip(&bound.desc.parameters).enumerate() {
-        frame.set_slot(k, g.value(&p.data_type, slots)?).ok()?;
+        let Some(value) = g.value(&p.data_type, slots) else { return (frame, false) };
+        let set = frame.set_slot(k, value);
+        if set.is_err() {
+            return (frame, false);
+        }
     }
     for k in program.base..size {
-        frame.set_slot(k, Value::Null).ok()?;
+        let set = frame.set_slot(k, Value::Null);
+        if set.is_err() {
+            return (frame, false);
+        }
     }
-    Some(frame)
+    (frame, true)
 }
 
 #[cfg(test)]

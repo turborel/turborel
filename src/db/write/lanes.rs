@@ -1,26 +1,27 @@
-//! \[DESIGN\] Rows given by column straight to a group (RULES.md D1148).
+//! \[DESIGN\] Rows given by column go straight to a group (RULES.md D1148).
 //! An execution of a copy's INSERT given its rows by column as text
 //! (`Session::execute_prepared_lanes`) parses each column straight into
-//! its type (`storage/lanes/parse.rs`), and the storage writes the group
-//! of them from each column's records, no row of values made, where
-//! nothing the rows need is given a row alone:
+//! its type (`storage/lanes/parse.rs`). The storage writes the group of
+//! them from each column's records, and no row of values is made. This is
+//! done where nothing the rows need is given a row alone, so when each of
+//! these holds.
 //!
-//! * the INSERT is into a base table, through no view WITH CHECK OPTION,
-//!   of no identity, generated or self-referencing column;
-//! * its rows are checked as they go in (`rows_checked_by_column`): no
-//!   trigger, no deferred constraint, no assertion reads the table;
-//! * the table qualifies for extents (D1147), or is of keys and indexes
-//!   (D1235, `bulk/keyed.rs`), and its load writes groups;
-//! * every column is of a type a record holds plainly, no large object,
-//!   no user-defined or extension type;
-//! * the rows hold its NOT NULL constraints and CHECKs, each checked by
-//!   the columns it reads alone, and its foreign keys, each distinct key
-//!   looked up once.
+//! * The INSERT is into a base table, through no view WITH CHECK OPTION,
+//!   of no identity, generated or self-referencing column.
+//! * Its rows are checked as they go in (`rows_checked_by_column`). No
+//!   trigger, no deferred constraint and no assertion reads the table.
+//! * The table qualifies for extents (D1147), or is of keys and indexes
+//!   (D1235, `bulk/keyed.rs`), and its load writes groups.
+//! * Every column is of a type a record holds plainly. That is no large
+//!   object, and no user-defined or extension type.
+//! * The rows hold its NOT NULL constraints and CHECKs, each checked by
+//!   the columns it reads alone. They hold its foreign keys, each distinct
+//!   key looked up once.
 //!
-//! Each column the INSERT gives no value takes its default, the same of
-//! each row, as the statement found it. Else, or if a cell is not a
-//! value of its column's type, the rows go in as rows, each cell cast as a
-//! value given is, which tells what fails and where.
+//! Each column the INSERT gives no value takes its default, the same for
+//! each row, as the statement found it. Else, or if a cell is not a value
+//! of its column's type, the rows go in as rows. Each cell is then cast as
+//! a value given is, which tells what fails and where.
 
 use super::Target;
 use super::bulk::keyed::decoded_row;
@@ -39,15 +40,15 @@ thread_local! {
 }
 
 impl Session {
-    /// \[DESIGN\] RULES.md D1148: the rows `given` holds by column, if it
-    /// holds them so, inserted into `target` as one group straight from
-    /// their columns, if they may go so: how many; none if they go in as
-    /// rows, `given` left as it was.
+    /// \[DESIGN\] RULES.md D1148. Inserts the rows `given` holds by column,
+    /// if it holds them so, into `target` as one group straight from their
+    /// columns, if they may go so. It returns how many. It returns none if
+    /// they go in as rows, and leaves `given` as it was.
     ///
     /// # Errors
     ///
     /// As a column's parse, `hold_back`, `State::insert_records`, the
-    /// load's end and the statement's.
+    /// load's end and the statement's end fail.
     pub(super) fn insert_lanes(
         &self,
         cx: StatementContext<'_>,
@@ -76,7 +77,7 @@ impl Session {
         let Some(gone) = st.insert_records(tx, &together, &columns)? else { return Ok(None) };
         held.take();
         drop(held);
-        // [DESIGN] RULES.md D1235: a row not alone under a unique key is checked at the statement's end.
+        // [DESIGN] RULES.md D1235. A row not alone under a unique key is checked at the statement's end.
         for (n, (&id, &alone)) in gone.ids.iter().zip(&gone.alone).enumerate() {
             if checked.needs_note(alone) {
                 effects.inserted(target.name(), id, &decoded_row(&target.desc, &columns, n)?)?;
@@ -90,10 +91,10 @@ impl Session {
     }
 }
 
-/// Whether the rows of an INSERT into `target` may go in by column: into
-/// a base table, through no view WITH CHECK OPTION, of no column a row is
-/// given a value of, each of a type a record holds plainly, rows of which
-/// go in together.
+/// Whether the rows of an INSERT into `target` may go in by column. They
+/// may if it is into a base table whose rows go in together, through no
+/// view WITH CHECK OPTION. No column may be one a row is given a value of,
+/// and each must be of a type a record holds plainly.
 fn plain(st: &State, target: &Target) -> Result<bool> {
     let generated = target.generating.columns().next().is_some() || target.generating.drawn_identity().is_some();
     if generated || !target.checks().is_empty() || !st.inserts_together(target.name())? {
@@ -102,8 +103,8 @@ fn plain(st: &State, target: &Target) -> Result<bool> {
     Ok(target.desc.columns.iter().all(|c| plain_type(&c.data_type)))
 }
 
-/// Whether a value of `t` is held plainly in a record: a number, a
-/// character string, a datetime or a truth value.
+/// Whether a value of `t` is held plainly in a record. A number, a
+/// character string, a date, a time, a timestamp or a truth value is.
 fn plain_type(t: &DataType) -> bool {
     matches!(
         t,
@@ -118,14 +119,14 @@ fn plain_type(t: &DataType) -> bool {
     )
 }
 
-/// The records of each column of the table of `target`, in order: of an
-/// object column, its lane parsed into its type, its parameter's of
-/// `types` first, as a value given is cast; of any other, its default, the
-/// same of each row.
+/// The records of each column of the table of `target`, in order. For an
+/// object column they are its lane parsed into its type. Its parameter's
+/// type of `types` comes first, as a value given is cast. For any other
+/// column they are its default, the same for each row.
 ///
 /// # Errors
 ///
-/// As `parsed`.
+/// As `parse`, `parsed` and `repeated` fail.
 fn records_of(target: &Target, (lanes, types): (&Lanes, &[DataType])) -> Result<Vec<Records>> {
     let mut columns = Vec::with_capacity(target.desc.columns.len());
     for (at, column) in target.desc.columns.iter().enumerate() {
@@ -146,13 +147,15 @@ fn records_of(target: &Target, (lanes, types): (&Lanes, &[DataType])) -> Result<
 }
 
 /// The records of the `rows` cells of `lane`, each cast to `param`, as a
-/// value given is, then assigned to `column`, as INSERT assigns: of a
-/// parameter of a type other than its column's, which `parse` does not
-/// take.
+/// value given is, then assigned to `column`, as INSERT assigns. This is
+/// for a parameter of a type other than its column's, which `parse` does
+/// not take.
 ///
 /// # Errors
 ///
-/// As `Lane::cell`, `conformed_row`, `assign` and `encode_record_into`.
+/// As `Lane::check`, `Lane::cell`, `conformed_row`, `assign` and
+/// `DataType::encode_record` fail; -900 if the column is too large for one
+/// group.
 fn parsed((param, column): (&DataType, &DataType), lane: &Lane, rows: usize) -> Result<Records> {
     lane.check(rows)?;
     let mut records = Records { nulls: lane.nulls.clone(), ..Records::default() };
@@ -164,7 +167,8 @@ fn parsed((param, column): (&DataType, &DataType), lane: &Lane, rows: usize) -> 
             if value.is_null() {
                 set_null(&mut records.nulls, n);
             } else {
-                records.bytes.extend_from_slice(&column.encode_record(&value)?);
+                // Written in place, so no cell's bytes are allocated apart.
+                column.kind().encode_record_into(&value, column, &mut records.bytes)?;
             }
         }
         records.ends.push(u32::try_from(records.bytes.len()).map_err(|_| too_large())?);
@@ -176,7 +180,8 @@ fn parsed((param, column): (&DataType, &DataType), lane: &Lane, rows: usize) -> 
 ///
 /// # Errors
 ///
-/// As `DataType::encode_record`.
+/// As `DataType::encode_record` fails; -900 if the column is too large for
+/// one group.
 fn repeated(t: &DataType, value: &Value, rows: usize) -> Result<Records> {
     let mut records = Records { nulls: vec![0; rows.div_ceil(8)], ..Records::default() };
     if value.is_null() {
@@ -195,6 +200,7 @@ fn repeated(t: &DataType, value: &Value, rows: usize) -> Result<Records> {
     Ok(records)
 }
 
+/// The failure of a column whose records pass the offsets of one group.
 fn too_large() -> SqlError {
     SqlError::new(Code::Unsupported, "[DESIGN] a load's column is too large for one group")
 }

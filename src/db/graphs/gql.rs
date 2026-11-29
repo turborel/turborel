@@ -1,12 +1,12 @@
 //! \[EXTENSION\] GQL requests run by a session (graph standard §9,
-//! RULES.md D144): EXECUTE GQL, and each direct statement of a session
-//! whose SESSION.LANGUAGE is GQL.
+//! RULES.md D144). These are EXECUTE GQL, and each direct statement of a
+//! session whose SESSION.LANGUAGE is GQL.
 //!
 //! A query is lowered to SQL (`binder/gql.rs`) and its rows read as a
 //! direct query's are. A procedure that modifies data runs its clauses in
-//! order (`gql/modify.rs`): the binding table read so far is read whole,
-//! each row's writes made by SQL statements of the element tables, and
-//! the table then goes on from its rows. Session and transaction
+//! order (`gql/modify.rs`). The binding table read so far is read whole.
+//! Each row's writes are made by SQL statements of the element tables,
+//! and the table then goes on from its rows. Session and transaction
 //! statements are SQL's (`gql/session.rs`). Graph types and the graphs of
 //! Mode C are in `gql/graphs.rs`.
 
@@ -30,10 +30,16 @@ use crate::parser::Parser;
 pub(in crate::db) const LANGUAGE: &str = "SESSION.LANGUAGE";
 /// The setting of a GQL session's graph.
 pub(in crate::db) const GRAPH: &str = "GQL.GRAPH";
+/// The word of `LANGUAGE` that reads a session's statements as GQL, one
+/// of `settings::LANGUAGES`.
+const GQL: &str = "GQL";
+/// The length of an element's label set, as `LABELS_TYPE` writes it. A
+/// binding's column of no type known is as wide.
+const LABELS_LENGTH: u32 = 1000;
 
 impl Session {
-    /// \[EXTENSION\] EXECUTE GQL, run as `run` runs a statement: a query's
-    /// rows read and dropped.
+    /// \[EXTENSION\] EXECUTE GQL, run as `run` runs a statement. A query's
+    /// rows are read and dropped.
     ///
     /// # Errors
     ///
@@ -73,7 +79,7 @@ impl Session {
 
     /// Whether the session's statements are read as SQL.
     fn language_is_sql(&self) -> Result<bool> {
-        Ok(self.setting(LANGUAGE)?.to_string().trim() != "GQL")
+        Ok(self.setting(LANGUAGE)?.to_string().trim() != GQL)
     }
 
     /// \[EXTENSION\] The GQL request `text`, of the graph `graph`, or of

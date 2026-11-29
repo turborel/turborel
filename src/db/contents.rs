@@ -1,19 +1,20 @@
 //! [ISO/IEC 9075-2:2023 §11.3 SR9b, SR10] The `<like clause>` and the
-//! `<as subquery clause>` of a `<table definition>`, each effectively
-//! replaced by the `<column definition>`s it stands for: of a `<like
-//! clause>`, each column of the table it names, with its name, its data
-//! type and NOT NULL if it is known not nullable; and with INCLUDING, its
-//! default, its identity column's generator and its generation expression,
-//! the table's name in it replaced. Of an `<as subquery clause>`, each
-//! column of the query, as named. Constraints but NOT NULL are not copied
-//! [NOTE 538], nor is a domain.
+//! `<as subquery clause>` of a `<table definition>`. Each is effectively
+//! replaced by the `<column definition>`s it stands for.
+//!
+//! A `<like clause>` stands for each column of the table it names, with
+//! its name, its data type, and NOT NULL if it is known not nullable. With
+//! INCLUDING it also copies the default, the identity column's generator
+//! and the generation expression, with the table's name in it replaced.
+//! An `<as subquery clause>` stands for each column of the query, as
+//! named. No constraint but NOT NULL is copied \[NOTE 538\], nor is a
+//! domain.
 //!
 //! \[DESIGN\] A definition is logged as its text and made again from it at
-//! commit and by recovery (`db/definitions.rs`), so the columns are found
-//! again then, from what the table named and the query read were when
-//! the statement ran: the statement holds their names shared to its end,
-//! and no session's declared local temporary table is read by a definition
-//! the log keeps.
+//! commit and by recovery (`db/definitions.rs`). So the columns must be
+//! found again then as they were when the statement ran. The statement
+//! holds the names it reads shared to its end, and a definition the log
+//! keeps reads no session's declared local temporary table.
 
 use std::sync::Arc;
 
@@ -28,6 +29,7 @@ use crate::catalog::{
     ColumnDefault, ColumnDesc, Generated, Generation, Horizon, Identity, Principal, QualifiedName, SequenceDesc, TableDesc, TemporaryKind,
     applicable, sole,
 };
+use crate::db::rule;
 use crate::error::{At, Code, Result, SqlError};
 use crate::lexer::{Tok, delim, lex};
 use crate::params::Params;
@@ -35,26 +37,26 @@ use crate::parser::Parser;
 use crate::txn::Txn;
 
 /// What a column a `<like clause>` copies keeps beyond its `<column
-/// definition>`: its default [SR9b iv 7], or its identity column's
-/// generator [SR9b iv 5] or generation expression [SR9b iv 6].
+/// definition>`. That is its default \[SR9b iv 7\], and its identity
+/// column's generator \[SR9b iv 5\] or generation expression \[SR9b iv 6\].
 #[derive(Default)]
 pub(super) struct Kept {
     /// Its default, with INCLUDING DEFAULTS.
     default: Option<ColumnDefault>,
-    /// Its generator, with INCLUDING IDENTITY; its generation expression,
-    /// with INCLUDING GENERATED.
+    /// Its generator, with INCLUDING IDENTITY, or its generation
+    /// expression, with INCLUDING GENERATED.
     generated: Option<Generated>,
 }
 
 impl Kept {
-    /// Keeping `default` and `generated`: of a typed table's column, its
+    /// Keeping `default` and `generated`. A typed table's column keeps its
     /// supercolumn's default and its self-referencing column's generation
-    /// (`db/typed.rs`).
+    /// this way (`db/typed.rs`).
     pub(super) fn new(default: Option<ColumnDefault>, generated: Option<Generated>) -> Kept {
         Kept { default, generated }
     }
 
-    /// `column`, described from its `<column definition>`, given what it
+    /// Gives `column`, described from its `<column definition>`, what it
     /// keeps.
     pub(super) fn keep(&self, column: &mut ColumnDesc) {
         if self.default.is_some() {
@@ -66,7 +68,7 @@ impl Kept {
     }
 }
 
-/// A `<table element>` a table is described from: one written, or a
+/// A `<table element>` a table is described from. It is one written, or a
 /// `<column definition>` a `<like clause>` or `<as subquery clause>` is
 /// effectively replaced by, with what it keeps.
 pub(super) enum Element<'t> {
@@ -106,15 +108,15 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a rule they break; -104 for a privilege the owner
-    /// lacks.
+    /// SQLCODE -103 for a rule they break. SQLCODE -104 for a privilege the
+    /// owner lacks.
     pub(super) fn effective_elements<'t>(
         &self,
         definer: Definer<'_>,
         t: &'t TableDefinition,
         earlier: &[TableDesc],
     ) -> Result<Vec<Element<'t>>> {
-        // [ISO/IEC 9075-2:2023 §11.3 SR11i] a <typed table clause>.
+        // [ISO/IEC 9075-2:2023 §11.3 SR11i] A `<typed table clause>`.
         if let Some(typed) = &t.typed {
             return self.typed_elements(definer, (t, typed), earlier);
         }
@@ -137,7 +139,7 @@ impl State {
                 }
             }
         }
-        // [EXTENSION] (§4.2) a node or edge table's pseudo-columns last.
+        // [EXTENSION] (§4.2) A node or edge table's pseudo-columns come last.
         elements.extend(self.native_elements(definer.0, t)?);
         Ok(elements)
     }
@@ -153,14 +155,14 @@ impl State {
                 "[ISO/IEC 9075-2:2023 §11.3 SR9b i] {source} is a system-versioned table, so no <like clause> names it"
             )));
         }
-        // [SR9b ii] a viewed table's columns alone.
+        // [SR9b ii] A viewed table's columns are copied alone.
         if viewed && like.has_options() {
             return Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §11.3 SR9b ii] {source} is a viewed table, so the <like clause> has no <like options>"
             )));
         }
         let mut copied = Vec::new();
-        // [EXTENSION] (§4.2) a node or edge table's pseudo-columns are its own.
+        // [EXTENSION] (§4.2) A node or edge table's pseudo-columns are its own.
         for c in lt.columns.iter().filter(|c| !c.hidden()) {
             let mut kept = Kept::default();
             if like.defaults == Some(true) {
@@ -197,8 +199,8 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -103 if there is none, or it is a session's declared local
-    /// temporary table and the definition is not; -104 if the owner of the
-    /// schema holds no SELECT on it [AR2].
+    /// temporary table and the definition is not. SQLCODE -104 if the owner
+    /// of the schema holds no SELECT on it \[AR2\].
     fn like_source(&self, (_, owner, _, within): Definer<'_>, source: &QualifiedName, earlier: &[TableDesc]) -> Result<(TableDesc, bool)> {
         if let Some(lt) = earlier.iter().find(|d| d.name == *source) {
             return Ok((lt.clone(), false));
@@ -221,13 +223,14 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.3 SR10] The `<column definition>`s the
-    /// `<as subquery clause>` `s` stands for: of each column of its query,
-    /// as named, bound with the privileges of the owner of the schema.
+    /// `<as subquery clause>` `s` stands for, one for each column of its
+    /// query, as named. The query is bound with the privileges of the owner
+    /// of the schema.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 for a rule they break, or if the definition is in a
-    /// `<schema definition>`; the query's.
+    /// `<schema definition>`. Otherwise the query's.
     fn queried_columns(&self, (_, owner, names, within): Definer<'_>, s: &AsSubquery) -> Result<Vec<TableElement>> {
         if within != Within::Session {
             return Err(rule(
@@ -236,7 +239,7 @@ impl State {
             .or_at(s.at));
         }
         let params = Params::new();
-        // [ISO/IEC 9075-2:2023 §6.14 SR1a ii] its select list may draw
+        // [ISO/IEC 9075-2:2023 §6.14 SR1a ii] Its select list may draw
         // values of sequence generators.
         let cx = Context { schema: names, draws: true, ..Context::new(self, owner, &params) };
         let BoundView { bound, reads, .. } = bind_view(cx, &s.query).or_at(s.at)?;
@@ -302,7 +305,8 @@ impl State {
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR10b, SR10d, SR10e] The name of each
 /// column of the query of `s`, whose columns are named `named`, and where
-/// it is written: of its `<column name list>`, if written.
+/// it is written. The names are those of its `<column name list>`, if
+/// written.
 ///
 /// # Errors
 ///
@@ -349,8 +353,8 @@ fn column_names(s: &AsSubquery, named: Vec<Option<String>>) -> Result<Vec<(Strin
 }
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR9b iii 5, SR10f iv] The `<column
-/// definition>` of column `c`, written at `at`: its name, its data type,
-/// with its collation, and NOT NULL if it is known not nullable.
+/// definition>` of column `c`, written at `at`. It has its name, its data
+/// type with its collation, and NOT NULL if it is known not nullable.
 fn defined(c: &ColumnDesc, at: usize) -> ColumnDefinition {
     let not_null = ColumnConstraint { name: None, at, kind: ColumnConstraintKind::NotNull, attributes: ConstraintAttributes::default() };
     ColumnDefinition {
@@ -383,7 +387,7 @@ fn renamed(text: &str, table: &QualifiedName) -> Result<String> {
     // From the last, so the places before stay where they were.
     for at in qualified.into_iter().rev() {
         let Some(first) = tokens.iter().position(|t| t.start == at) else { continue };
-        // The column's name is the last of the <identifier>s the periods join.
+        // The column's name is the last of the `<identifier>`s the periods join.
         let mut last = first;
         while matches!(tokens.get(last.saturating_add(1)).map(|t| &t.tok), Some(Tok::Delimiter(d)) if *d == delim::PERIOD)
             && matches!(tokens.get(last.saturating_add(2)).map(|t| &t.tok), Some(Tok::Identifier(_)))
@@ -438,9 +442,9 @@ fn drawn<'v>(value: &'v ValueExpression, out: &mut Vec<&'v TableName>) {
 }
 
 impl Session {
-    /// [ISO/IEC 9075-2:2023 §11.3 GR10] Of a table `t` defined WITH DATA,
-    /// on the definitions `next`, which have it: INSERT INTO TN QE, the
-    /// query's rows inserted in transaction `tx`, how many.
+    /// [ISO/IEC 9075-2:2023 §11.3 GR10] For a table `t` defined WITH DATA,
+    /// runs INSERT INTO TN QE on the definitions `next`, which have it, in
+    /// transaction `tx`. Returns how many rows the query inserted.
     ///
     /// # Errors
     ///
@@ -451,14 +455,9 @@ impl Session {
         let table = TableName { auth: Some(qn.auth), ident: qn.ident, at: t.name.at };
         let source = InsertSource::Query(Box::new(s.query.clone()));
         let insert = InsertStatement { table, columns: None, overriding: None, source, xml: None };
-        // Each temporary table the session's own instance, the one created
-        // among them (`Session::with_temporaries`).
+        // Each temporary table is the session's own instance, the one
+        // created among them (`Session::with_temporaries`).
         let st = self.with_temporaries(Arc::clone(next));
         self.insert_statement(StatementContext { st: &st, tx }, &insert, &Params::new(), None).map(Some).or_at(s.at)
     }
-}
-
-/// A Syntax Rule broken (SQLCODE -103).
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
 }

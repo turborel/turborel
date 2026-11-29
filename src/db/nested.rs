@@ -2,20 +2,19 @@
 //! action, or an SQL-invoked procedure invoked, pushes on its session.
 //!
 //! As its statements run, the session's diagnostics area is one of its
-//! own, discarded after, so the statement that caused it reads its own
-//! [§15.21 GR6a, GR6k; §9.18 GR6f, GR14]. The top cell of its
+//! own, discarded after. So the statement that caused it reads its own
+//! [§15.21 GR6a, GR6k; §9.18 GR6e, GR14]. The top cell of its
 //! authorization stack holds the owner of its schema alone, a user
 //! identifier or a role name [§15.21 GR6b; §9.18 GR6i i, GR6l ii 1,
-//! SR23b; §4.42.1.2], the SQL-session user identifier staying as it was;
-//! its
-//! default schema the one its names were defined in, and no session
-//! collation applies, as of a view. What the session was is put back as
-//! the context is popped.
+//! SR23b; §4.42.1.2]. The SQL-session user identifier stays as it was.
+//! Its default schema is the one its names were defined in, and no
+//! session collation applies, as of a view. What the session was is put
+//! back as the context is popped.
 //!
 //! A triggered action and a function establish a new savepoint level as
-//! they run, and a procedure of NEW SAVEPOINT LEVEL too, destroyed as the
-//! context is popped [§15.21 GR6c, GR6j; §9.18 GR7, GR15]
-//! (`db/savepoints.rs`).
+//! they run, and so does a procedure of NEW SAVEPOINT LEVEL. The level is
+//! destroyed as the context is popped [§15.21 GR6c, GR6j; §9.18 GR7,
+//! GR15] (`db/savepoints.rs`).
 //!
 //! \[DESIGN\] Triggered actions and procedures nest, each a statement of
 //! the one it is nested in, at most `MAX_NESTING` deep (RULES.md D71).
@@ -30,9 +29,10 @@ use crate::debugger::{Kind, Origin};
 use crate::error::{Code, Result, SqlError};
 
 /// \[DESIGN\] How deep triggered actions and SQL-invoked procedures nest,
-/// a statement of one activating a trigger or invoking a procedure: past
-/// it, the statement fails, as with any exception of the action or the
-/// procedure, not the stack of the thread that runs it (RULES.md R-CF-6).
+/// as a statement of one activates a trigger or invokes a procedure. Past
+/// it the statement fails, as with any exception of the action or the
+/// procedure. It does not overflow the stack of the thread that runs it
+/// (RULES.md R-CF-6).
 pub(in crate::db) const MAX_NESTING: usize = 16;
 
 /// The triggers and procedures whose contexts a session has pushed,
@@ -61,8 +61,8 @@ impl Nesting {
     }
 }
 
-/// What a session was, before a context was pushed on it: put back as it
-/// is dropped.
+/// What a session was before a context was pushed on it. It is put back
+/// as this is dropped.
 pub(in crate::db) struct Pushed<'s> {
     session: &'s Session,
     auth: String,
@@ -91,8 +91,8 @@ impl Drop for Pushed<'_> {
 
 impl Session {
     /// \[DESIGN\] The trigger whose triggered action the session executes
-    /// now, as a debugger names it: the context pushed last, of a program
-    /// bound over transition variables (RULES.md D1004).
+    /// now, as a debugger names it. It is the context pushed last, of a
+    /// program bound over transition variables (RULES.md D1004).
     pub(in crate::db) fn trigger_executing(&self) -> Option<Origin> {
         let name = self.nesting.executing.borrow().last().cloned()?;
         Some(Origin { kind: Kind::Trigger, shown: name.clone(), name })
@@ -100,9 +100,9 @@ impl Session {
 
     /// Pushes the context of the trigger or procedure `name`, of the
     /// authorization identifier `owner` and the default schema `schema`,
-    /// on the session, as the module says, a new savepoint level of
-    /// `level` established if given: popped as what is returned is
-    /// dropped.
+    /// on the session, as the module says. A new savepoint level of `level`
+    /// is established if given. The context is popped as what is returned
+    /// is dropped.
     ///
     /// # Errors
     ///

@@ -1,14 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §4.35.4, §9.24, §9.25, §9.27] Polymorphic table
-//! functions as they run: the PTF data area of an invocation, compiled as
-//! it is bound (`compile.rs`), its describe component procedure run then;
-//! and its execution as the statement runs (`execute.rs`), its start,
-//! fulfill and finish component procedures run on each virtual processor
-//! in turn, the rows they pipe its result.
+//! functions as they run. An invocation's PTF data area is compiled as the
+//! invocation is bound, and its describe component procedure runs then
+//! (`compile.rs`). The invocation executes as the statement runs
+//! (`execute.rs`). Its start, fulfill and finish component procedures run
+//! on each virtual processor in turn, and the rows they pipe are its result.
 //!
 //! A component procedure runs where a query evaluates it, as a function's
-//! body does (`routines/program/executor.rs`), as none modifies SQL-data
-//! [§11.60 SR10j i]. The statements it alone may run, on the names of the
-//! PTF data area, are `statements.rs`'s.
+//! body does (`routines/program/executor.rs`), because none modifies
+//! SQL-data [§11.60 SR10j i]. The statements that only it may run, on the
+//! names of the PTF data area, are in `statements.rs`.
 
 mod area;
 mod compile;
@@ -34,7 +34,7 @@ use crate::storage::Row;
 use crate::txn::TxId;
 use crate::value::Value;
 
-/// What a `<PTF derived table>` invokes: a polymorphic table function
+/// What a `<PTF derived table>` invokes. It is a polymorphic table function
 /// [ISO/IEC 9075-2:2023 §9.25], or a function of GRAPH_ALGO
 /// (\[EXTENSION\], `graph.rs`).
 #[derive(Debug, Clone)]
@@ -55,7 +55,7 @@ impl Invoked {
     }
 
     /// The programs of its component procedures, which run as its plan
-    /// runs: none of a graph algorithm.
+    /// runs. A graph algorithm has none.
     pub(crate) fn programs(&self) -> impl Iterator<Item = &crate::logical::Program> {
         let routine = match self {
             Invoked::Routine(c) => Some(&**c),
@@ -64,10 +64,9 @@ impl Invoked {
         routine.into_iter().flat_map(Call::programs)
     }
 
-    /// Its result, of the values `arguments` of its arguments and its
-    /// table arguments' rows `rows`, where `subqueries` runs a query's
-    /// subqueries, run in the database and for the statement of the
-    /// transaction `run_in` gives.
+    /// Its result, of the values `arguments` of its arguments and its table
+    /// arguments' rows `rows`. `subqueries` runs a query's subqueries. A
+    /// graph algorithm runs in the database and transaction `run_in` gives.
     ///
     /// # Errors
     ///
@@ -87,7 +86,7 @@ impl Invoked {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.24, §9.25] An invocation of a polymorphic table
-/// function, compiled, as a plan runs it: its PTF data area as
+/// function, compiled, as a plan runs it. It holds its PTF data area as
 /// compilation left it, its table arguments, and its start, fulfill and
 /// finish component procedures, bound.
 #[derive(Debug, Clone)]

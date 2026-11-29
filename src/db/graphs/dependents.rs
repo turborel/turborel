@@ -1,11 +1,11 @@
-//! \[EXTENSION\] What a property graph depends on (§4.1 R4.7): the tables
-//! and views it reads, the privileges its owner holds on them, and the
-//! routines its properties invoke. A change of a table it reads is met as
-//! a view's is: a column it names dropped is refused under RESTRICT and
-//! drops it under CASCADE, and a column it names is not renamed. Any other
-//! change that breaks it, a key's constraint or a column's type changed,
-//! marks it INVALID: it stays so, its definition kept, until ALTER
-//! PROPERTY GRAPH ... COMPILE finds it holds again.
+//! \[EXTENSION\] What a property graph depends on (§4.1 R4.7). That is the
+//! tables and views it reads, the privileges its owner holds on them, and
+//! the routines its properties invoke. A change of a table it reads is met
+//! as a view's is. A drop of a column it names is refused under RESTRICT
+//! and drops the graph under CASCADE, and a column it names is not
+//! renamed. Any other change that breaks it, such as a key's constraint or
+//! a column's type changed, marks it INVALID. It stays so, its definition
+//! kept, until ALTER PROPERTY GRAPH ... COMPILE finds it holds again.
 
 use super::super::State;
 use super::super::ddl::Dropped;
@@ -16,9 +16,9 @@ use crate::error::{Result, SqlError};
 
 impl State {
     /// The graphs that read base table `table`, or a view that reads it,
-    /// described again as ALTER TABLE `action` left it: those that hold
-    /// with their types as they are now, the others as `graph_broken`
-    /// says. What it took away.
+    /// described again as ALTER TABLE `action` left it. Those that hold
+    /// take their types as they are now, and the others are as
+    /// `graph_broken` says. It gives what it took away.
     ///
     /// # Errors
     ///
@@ -44,8 +44,9 @@ impl State {
         Ok(dropped)
     }
 
-    /// Graph `g`, which `action` on `table` broke as `e` says: with a
-    /// column dropped CASCADE, dropped with what reads it; else INVALID.
+    /// Graph `g`, which `action` on `table` broke as `e` says. With a
+    /// column dropped CASCADE it is dropped with what reads it, and else
+    /// marked INVALID.
     ///
     /// # Errors
     ///
@@ -61,7 +62,7 @@ impl State {
                 ),
                 ..e
             }),
-            // [RULES.md D83] as a text that names it, refused.
+            // [RULES.md D83] Refused, as of any text that names the column.
             AlterAction::AlterColumn { column, action: AlterColumnAction::Rename(_), .. } => {
                 Some(super::graph_rule(None, format!("property graph {} names {table}.{column}, so it is not renamed", g.name)))
             }

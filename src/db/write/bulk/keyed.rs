@@ -1,15 +1,16 @@
 //! \[DESIGN\] A load given by column into a table of indexes and keys
 //! (RULES.md D1235). Its group is written and logged as its extent, as a
-//! table of no index's is (D1148), then each index takes the group's
-//! entries at once (`Index::insert_sorted`): a B-link tree in key order, a
-//! leaf's run at a time; any other method each in turn, as `insert_from`
-//! adds a row's. Each row whose key was not alone in a unique index is
-//! noted for the statement's end, which checks it as a row inserted alone
-//! is checked, waiting for another writer of its key. A foreign key's
-//! distinct keys are each looked up before the group is written
-//! (`RowsChecked::hold_by_column`). The checkpoint gate is held from the
-//! group to its last entry, so a checkpoint holds both or neither, and
-//! recovery mends the entries of a group logged after it (`recovery.rs`).
+//! table of no index's is (D1148). Then each index takes the group's
+//! entries at once (`Index::insert_sorted`). A B-link tree takes them in
+//! key order, a leaf's run at a time. Any other method takes each in turn,
+//! as `insert_from` adds a row's. Each row whose key was not alone in a
+//! unique index is noted for the statement's end. The end checks it as a
+//! row inserted alone is checked, waiting for another writer of its key.
+//! A foreign key's distinct keys are each looked up before the group is
+//! written (`RowsChecked::hold_by_column`). The checkpoint gate is held
+//! from the group to its last entry, so a checkpoint holds both or
+//! neither. Recovery mends the entries of a group logged after it
+//! (`recovery.rs`).
 
 use std::sync::Arc;
 
@@ -20,32 +21,31 @@ use crate::error::{Code, Result, SqlError};
 use crate::storage::lanes::Records;
 use crate::storage::{Row, RowId};
 use crate::txn::{Txn, UndoEntry};
-use crate::value::{DataType, Value};
+use crate::value::Value;
 
 #[cfg(test)]
 thread_local! {
     /// How many indexes take a group's entries before a test's statement
-    /// fails, as a crash there would stop it: none, past its extent
-    /// logged.
+    /// fails, as a crash there would stop it. With none, it fails just past
+    /// its extent logged.
     pub(in crate::db) static FAIL_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
-/// Whether a load by column of `desc` writes groups: as a table that
-/// qualifies for extents (RULES.md D1147), or of UNIQUE constraints of no
-/// period and foreign keys too, whatever its indexes (D1235).
+/// Whether a load by column of `desc` writes groups. It does for a table
+/// that qualifies for extents (RULES.md D1147). It does too for one of
+/// UNIQUE constraints of no period and foreign keys, whatever its indexes
+/// (D1235).
 pub(in crate::db) fn keyed_qualifies(desc: &TableDesc) -> bool {
-    let lob = |c: &ColumnDesc| matches!(c.data_type, DataType::Lob { .. });
-    let own = |c: &crate::catalog::ConstraintDesc| match &c.kind {
+    super::qualifying(desc, |c| match &c.kind {
         ConstraintKind::NotNull(_) | ConstraintKind::ForeignKey(_) | ConstraintKind::Unique { period: None, .. } => true,
         ConstraintKind::Check { reads, .. } => reads.is_empty(),
         ConstraintKind::Unique { .. } | ConstraintKind::Connection(_) => false,
-    };
-    desc.constraints.iter().all(own) && !desc.columns.iter().any(lob)
+    })
 }
 
 impl Together<'_> {
-    /// \[DESIGN\] RULES.md D1235: takes its table, `desc`, as a load by
-    /// column does: whether it writes groups of it.
+    /// \[DESIGN\] RULES.md D1235. Takes its table, `desc`, as a load by
+    /// column does, and returns whether it writes groups of it.
     pub(in crate::db) fn by_column(&mut self, desc: &TableDesc) -> bool {
         self.qualifies = keyed_qualifies(desc);
         self.qualifies
@@ -62,12 +62,12 @@ impl Together<'_> {
 
 impl State {
     /// Adds the entries of `rows`, of row ids `ids`, to each index of
-    /// `together`, and their undo entries: whether each row was alone
-    /// under its key in every unique index.
+    /// `together`, and their undo entries. It returns whether each row was
+    /// alone under its key in every unique index.
     ///
     /// # Errors
     ///
-    /// As `Index::insert_sorted` and logging.
+    /// As `Index::insert_sorted` and logging fail.
     pub(super) fn index_group(tx: &Txn, together: &Together<'_>, (rows, ids): (&[Row], &[RowId])) -> Result<Vec<bool>> {
         let mut alone = vec![true; ids.len()];
         #[cfg(test)]
@@ -94,9 +94,9 @@ fn failed_after() -> Result<()> {
 }
 
 /// Adds the entries of `rows`, of ids `ids`, to the index of `ix`, as
-/// `Index::insert_sorted` adds them, but of an index a load holds back,
-/// and their undo entry, logged though they fail, as an entry absent is
-/// removed as nothing: of a unique index, each row not alone marked so
+/// `Index::insert_sorted` adds them, unless a load holds the index back.
+/// It logs their undo entry even if they fail, since an entry absent is
+/// removed as nothing. For a unique index, each row not alone is marked so
 /// in `alone`.
 fn index_sorted(tx: &Txn, ix: &Indexed, (rows, ids): (&[Row], &[RowId]), alone: &mut [bool]) -> Result<()> {
     let mut entries = Vec::with_capacity(rows.len());
@@ -129,8 +129,8 @@ fn index_sorted(tx: &Txn, ix: &Indexed, (rows, ids): (&[Row], &[RowId]), alone: 
     tx.log(UndoEntry::IndexInsertedRows { table: ix.desc.table.clone(), index: Arc::clone(&ix.index), entries })
 }
 
-/// The rows of `columns`, the columns of `desc` each by its records, of
-/// the columns `read` alone decoded, the others null.
+/// The rows of `columns`, the columns of `desc` each by its records. Only
+/// the columns `read` are decoded, and the others are null.
 ///
 /// # Errors
 ///
@@ -162,6 +162,7 @@ pub(in crate::db) fn decoded_row(desc: &TableDesc, columns: &[Records], n: usize
     desc.columns.iter().zip(columns).map(value).collect()
 }
 
+/// The failure of a record of a load into `desc` that does not decode.
 fn undecoded(desc: &TableDesc) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a record of a load into {} does not decode", desc.name))
 }

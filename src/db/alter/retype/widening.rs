@@ -1,14 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §11.19 SR13 to SR15] Which declared types a
-//! column may be given in place of its own: predefined types both, and
-//! the new one of the old one's kind, as long or as precise as it at
-//! least, so every value the column holds is one of the new type too.
+//! column may be given in place of its own. Both must be predefined types,
+//! and the new one of the old one's kind, at least as long or as precise,
+//! so every value the column holds is one of the new type too.
 
 use crate::value::interval::Qualifier;
 use crate::value::lob::LobKind;
 use crate::value::{CharUnits, DataType};
 
-/// [§11.19 SR13, SR14] Whether `t` is a predefined type [§4.1.2]: no
-/// constructed type, no user-defined type and no type beyond the
+/// [§11.19 SR13, SR14] Whether `t` is a predefined type [§4.1.2]. It is
+/// then no constructed type, no user-defined type and no type beyond the
 /// standard.
 pub(super) fn predefined(t: &DataType) -> bool {
     match t {
@@ -68,8 +68,8 @@ fn interval_widened(dtc: Qualifier, d: Qualifier) -> bool {
 }
 
 /// [§11.19 SR15c] Whether exact numeric precision and scale `d` hold
-/// every value of `dtc`: no less precision, scale or digits before the
-/// point.
+/// every value of `dtc`. Each of precision, scale and digits before the
+/// point must be no less.
 fn exact_widened((pdtc, sdtc): (u32, u32), (pd, sd): (u32, u32)) -> bool {
     pd >= pdtc && sd >= sdtc && pd.saturating_sub(sd) >= pdtc.saturating_sub(sdtc)
 }
@@ -105,7 +105,24 @@ pub(super) fn narrowed(dtc: &DataType, d: &DataType) -> Option<&'static str> {
         (DataType::Interval(_), _) => (false, "SR15h, SR15i"),
         (DataType::Boolean, _) => (*d == DataType::Boolean, "SR15j"),
         // [SR15k] Of any other, the type it is.
-        _ => (d == dtc, "SR15k"),
+        (
+            DataType::Character { .. }
+            | DataType::Varying { .. }
+            | DataType::DecFloat { .. }
+            | DataType::Binary { .. }
+            | DataType::VarBinary { .. }
+            | DataType::Lob { .. }
+            | DataType::Array(_)
+            | DataType::Multiset(_)
+            | DataType::Row(_)
+            | DataType::Distinct(_)
+            | DataType::Structured(_)
+            | DataType::Reference(_)
+            | DataType::Json
+            | DataType::Xml(_)
+            | DataType::Extension(_),
+            _,
+        ) => (d == dtc, "SR15k"),
     };
     (!kept).then_some(clause)
 }

@@ -1,50 +1,64 @@
-//! \[EXTENSION\] The rankings of full-text search (RULES.md D87): BM25,
-//! built in, and those registered (`Database::register_ranking`), which an
-//! index names by FULLTEXT.RANKING and Rank scores by.
+//! \[EXTENSION\] The rankings of full-text search (RULES.md D87). BM25 is
+//! built in, and others are registered (`Database::register_ranking`). An
+//! index names one by FULLTEXT.RANKING, and Rank scores by it.
 //!
 //! The registry is shared, not copied with each change of the database's
-//! state, so a full-text index method attached before a ranking is
+//! state. So a full-text index method attached before a ranking is
 //! registered sees it at the next CREATE or ALTER INDEX.
 
-use std::sync::{Arc, PoisonError, RwLock, Weak};
+use std::sync::{Arc, RwLock, Weak};
 
 use super::Database;
 use crate::diagnostics::Extension;
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::{Ranking, Rankings, built_in, named};
 use crate::lexer::authorization_identifier;
+use crate::sync::{read, read_builtin, write};
 
-/// The rankings registered, beside the built-in; and \[EXTENSION\] those
-/// of extensions, held by the states that hold them (RULES.md D221).
+/// The rankings registered, beside the built-in one. \[EXTENSION\] It also
+/// holds those of extensions, held weakly because the states that hold the
+/// extensions hold them (RULES.md D169, D221).
 #[derive(Clone, Default)]
 pub(crate) struct SharedRankings(Arc<RwLock<Vec<Arc<dyn Ranking>>>>, Arc<RwLock<Vec<Weak<dyn Ranking>>>>);
 
 impl SharedRankings {
-    /// Every ranking, the built-in first, as they are registered when it is
-    /// called: what a full-text index method reads (`with_rankings`).
+    /// Every ranking, the built-in first, as they are registered when the
+    /// closure is called. A full-text index method reads this
+    /// (`with_rankings`). The closure cannot report an error, and no
+    /// ranking's code runs while these locks are held, so it reads them as
+    /// a built-in's own (`read_builtin`).
     pub(crate) fn closure(&self) -> Rankings {
         let (shared, extension) = (Arc::clone(&self.0), Arc::clone(&self.1));
         let builtin = built_in();
         Arc::new(move || {
             let mut all = builtin();
-            all.extend(shared.read().unwrap_or_else(PoisonError::into_inner).iter().cloned());
-            all.extend(extension.read().unwrap_or_else(PoisonError::into_inner).iter().rev().filter_map(Weak::upgrade));
+            all.extend(read_builtin(&shared).iter().cloned());
+            all.extend(read_builtin(&extension).iter().rev().filter_map(Weak::upgrade));
             all
         })
     }
 
     /// \[EXTENSION\] Adds `ranking`, an extension's, held weakly.
-    pub(crate) fn add_extension(&self, ranking: &Arc<dyn Ranking>) {
-        let mut all = self.1.write().unwrap_or_else(PoisonError::into_inner);
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the lock is poisoned (RULES.md R-ERR-4).
+    pub(crate) fn add_extension(&self, ranking: &Arc<dyn Ranking>) -> Result<()> {
+        let mut all = write(&self.1)?;
         all.retain(|r| r.strong_count() > 0);
         all.push(Arc::downgrade(ranking));
+        Ok(())
     }
 
     /// Whether a ranking of `name` is built in or registered, not of an
     /// extension.
-    pub(crate) fn registered(&self, name: &str) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the lock is poisoned (RULES.md R-ERR-4).
+    pub(crate) fn registered(&self, name: &str) -> Result<bool> {
         let builtin = built_in()().into_iter().any(|r| r.name().eq_ignore_ascii_case(name));
-        builtin || self.0.read().unwrap_or_else(PoisonError::into_inner).iter().any(|r| r.name().eq_ignore_ascii_case(name))
+        Ok(builtin || read(&self.0)?.iter().any(|r| r.name().eq_ignore_ascii_case(name)))
     }
 
     /// The ranking named `name`, in any case.
@@ -56,12 +70,19 @@ impl SharedRankings {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if a ranking of its name is built in or registered.
+    /// SQLCODE -910 if a ranking of its name is built in or registered, or
+    /// if the lock is poisoned (RULES.md R-ERR-4). The name is checked and
+    /// the ranking added under one lock, so two of one name cannot both be
+    /// added.
     fn add(&self, ranking: Arc<dyn Ranking>) -> Result<()> {
-        if self.named(ranking.name()).is_some() {
-            return Err(SqlError::new(Code::Api, format!("[DESIGN] a ranking {} is registered already", ranking.name())));
+        let mut all = write(&self.0)?;
+        let name = ranking.name();
+        let taken = |r: &Arc<dyn Ranking>| r.name().eq_ignore_ascii_case(name);
+        let extension = read(&self.1)?.iter().filter_map(Weak::upgrade).any(|r| taken(&r));
+        if built_in()().iter().any(taken) || all.iter().any(taken) || extension {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] a ranking {name} is registered already")));
         }
-        self.0.write().unwrap_or_else(PoisonError::into_inner).push(ranking);
+        all.push(ranking);
         Ok(())
     }
 }
@@ -87,3 +108,6 @@ impl Database {
         self.registered((Extension::Ranking, &name), done)
     }
 }
+
+#[cfg(test)]
+mod tests;

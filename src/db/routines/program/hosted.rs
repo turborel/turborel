@@ -1,8 +1,9 @@
 //! [ISO/IEC 9075-4:2006 draft §11.2; ISO/IEC 9075-2:2023 §4.35.2] What
 //! evaluates the values of a statement of the session that may invoke a
-//! function that possibly modifies SQL-data: the SET values of an UPDATE
-//! or a MERGE, the rows of an INSERT's or MERGE's VALUES, the arguments of
-//! a CALL, and the values of a program (`binder::Binder::hosting`).
+//! function that possibly modifies SQL-data. These are the SET values of
+//! an UPDATE or a MERGE, the rows of an INSERT's or MERGE's VALUES, the
+//! arguments of a CALL, and the values of a program
+//! (`binder::Binder::hosting`).
 //!
 //! It runs subqueries as the statement's runner does; a function that
 //! possibly modifies SQL-data it runs with the session as its host, each
@@ -96,11 +97,11 @@ impl Subqueries for Hosted<'_> {
 /// [ISO/IEC 9075-2:2023 §15.11 GR3, §9.18 GR3] The rows of `plan`, the
 /// VALUES of an INSERT, or the arguments of a CALL, as a row, or a
 /// projection of one, if it invokes a function that possibly modifies
-/// SQL-data: each evaluated in turn by `hosted`, not as a query, which no
-/// SQL-session runs, the tables it reads locked first. \[DESIGN\] So too
-/// if every value reads nothing (`Expr::reads_nothing`), as planning
-/// such a row would give the same values with more work (RULES.md
-/// D419). None else.
+/// SQL-data. Each is evaluated in turn by `hosted`, not as a query, since
+/// no SQL-session runs a query. The tables it reads are locked first.
+/// \[DESIGN\] So too if every value reads nothing (`Expr::reads_nothing`),
+/// as planning such a row would give the same values with more work
+/// (RULES.md D419). None else.
 pub(in crate::db) fn hosted_rows(plan: &LogicalPlan, hosted: &Hosted<'_>) -> Option<Result<Vec<Row>>> {
     let (rows, projected) = evaluated(plan)?;
     for t in plan.tables() {
@@ -123,9 +124,9 @@ pub(in crate::db) fn hosted_rows(plan: &LogicalPlan, hosted: &Hosted<'_>) -> Opt
 impl Session {
     /// [ISO/IEC 9075-2:2023 §9.18 GR6, GR8b] The function `i`, which
     /// possibly modifies SQL-data, invoked in `cx` with the parameters'
-    /// values `values`: its body run with the session as its host, in the
-    /// context its invocation pushes; the value it returns, none if it
-    /// returns none.
+    /// values `values`. Its body runs with the session as its host, in the
+    /// context its invocation pushes. The result is the value it returns,
+    /// none if it returns none.
     ///
     /// # Errors
     ///
@@ -153,9 +154,9 @@ impl Session {
 type Evaluated<'p> = (&'p Vec<Vec<Expr>>, Option<&'p Vec<Expr>>);
 
 /// The rows of `plan` and the projection over them, if `hosted_rows`
-/// evaluates them in turn, not as a query: a row, or a projection of one,
-/// that invokes a function that possibly modifies SQL-data, or whose
-/// every value reads nothing.
+/// evaluates them in turn, not as a query. That is so of a row, or a
+/// projection of one, that invokes a function that possibly modifies
+/// SQL-data, or whose every value reads nothing.
 fn evaluated(plan: &LogicalPlan) -> Option<Evaluated<'_>> {
     let (rows, projected) = if let LogicalPlan::Values { rows, .. } = plan {
         (rows, None)

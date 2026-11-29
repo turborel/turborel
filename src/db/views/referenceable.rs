@@ -1,11 +1,11 @@
 //! Referenceable views (Feature S043) and subviews (Feature S081) [ISO/IEC
-//! 9075-2:2023 §11.32 SR22 to SR24, AR2, AR3, GR1e ii]: a `<referenceable
-//! view specification>` checked against the catalog, and the columns it
-//! makes, its self-referencing column first, REF(ST) SCOPE(V), then a
-//! column of each attribute of its structured type, its `<view column
-//! option>`s applied. The rules of its query, SR23m to SR23t, are
-//! `referenceable/query.rs`; DROP VIEW of a superview is
-//! `referenceable/drop.rs`; how its rows are read is
+//! 9075-2:2023 §11.32 SR22 to SR24, AR2, AR3, GR1e ii]. A `<referenceable
+//! view specification>` is checked against the catalog here, and the
+//! columns it makes are found. Its self-referencing column comes first, as
+//! REF(ST) SCOPE(V). Then comes a column of each attribute of its
+//! structured type, with its `<view column option>`s applied. The rules of
+//! its query, SR23m to SR23t, are in `referenceable/query.rs`. DROP VIEW of
+//! a superview is in `referenceable/drop.rs`. How its rows are read is in
 //! `binder/referenceable.rs`.
 //!
 //! \[DESIGN\] A subview is in its superview's schema \[SR23i iii\], whose
@@ -35,7 +35,7 @@ pub(super) struct Referenceable {
     pub(super) columns: Vec<ColumnDesc>,
     /// Its structured type, self-referencing column and superview.
     pub(super) typed: TypedDesc,
-    /// Of a derived self-referencing column, the columns of its query its
+    /// For a derived self-referencing column, the columns of its query its
     /// values derive from \[GR1b i\].
     pub(super) derivational: Option<Vec<usize>>,
 }
@@ -48,7 +48,7 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -103 for a Syntax Rule it breaks; -104 if `owner` holds no
-    /// USAGE on its type; -900 of WITH CHECK OPTION.
+    /// USAGE on its type; -900 if it is WITH CHECK OPTION.
     pub(super) fn referenceable_view(
         &self,
         (name, names, owner): (&QualifiedName, &str, &str),
@@ -107,8 +107,9 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.32 SR23h iv] What makes a referenceable
     /// view of type `st` that is no subview typed, of the `elements` its
-    /// definition writes: its self-referencing column, USER GENERATED of a
-    /// user-defined reference representation, DERIVED of a derived one.
+    /// definition writes. That is its self-referencing column. It is USER
+    /// GENERATED for a user-defined reference representation, and DERIVED
+    /// for a derived one.
     ///
     /// # Errors
     ///
@@ -125,7 +126,7 @@ impl State {
         let Some((name, generation, at)) = found else {
             return Err(api(format!("[DESIGN] a referenceable view of {} has no <self-referencing column specification>", st.name)));
         };
-        // [§11.51 SR8b] A subtype's reference representation is its
+        // [ISO/IEC 9075-2:2023 §11.51 SR8b] A subtype's reference representation is its
         // maximal supertype's.
         let maximal = self.catalog.structured_type(&st.maximal()).unwrap_or(st);
         let (clause, needed) = match (generation, &maximal.reference) {
@@ -191,9 +192,9 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.32 GR1e ii, SR23u] The columns of the
     /// referenceable view `name` of type `st`, made typed by `typed`, its
     /// names of schema `names`, of the `<view column option>`s among
-    /// `elements`, its query `bound`: its self-referencing column, then a
-    /// column of each attribute, its scope that of its option, if it has
-    /// one.
+    /// `elements`, its query `bound`. Its self-referencing column comes
+    /// first. Then comes a column of each attribute, whose scope is that of
+    /// its option, if it has one.
     ///
     /// # Errors
     ///
@@ -230,9 +231,11 @@ impl State {
             }
             optioned.push(attribute);
             let scoped = self.scoped_option((st, attribute), (o.scope.as_ref(), names)).or_at(at)?;
-            if let Some(c) = columns.iter_mut().find(|c| c.name == attribute) {
-                c.data_type = scoped;
-            }
+            // `scoped_option` found the attribute, so the view has its column.
+            let Some(c) = columns.iter_mut().find(|c| c.name == attribute) else {
+                return Err(api(format!("[DESIGN] a referenceable view has no column of attribute {attribute}")));
+            };
+            c.data_type = scoped;
         }
         Ok(columns)
     }
@@ -279,8 +282,8 @@ impl State {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.32 SR23j, SR23l] That the query `bound` of a
-/// referenceable view of type `st` has `m` columns before one of each
+/// [ISO/IEC 9075-2:2023 §11.32 SR23j, SR23l] Checks that the query `bound`
+/// of a referenceable view of type `st` has `m` columns before one of each
 /// attribute, each of the attribute's declared type [§9.30].
 ///
 /// # Errors
@@ -306,8 +309,8 @@ fn attribute_types(st: &StructuredDesc, bound: &Bound, m: usize) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.30] Whether `a` and `b` are compatible and of
-/// the same characteristics: of reference types, of one referenced type,
-/// whatever their scopes.
+/// the same characteristics. Two reference types are, if they reference
+/// one type, whatever their scopes.
 fn identical(a: &DataType, b: &DataType) -> bool {
     if let (DataType::Reference(x), DataType::Reference(y)) = (a, b) {
         return x.referenced.name == y.referenced.name;
@@ -315,10 +318,10 @@ fn identical(a: &DataType, b: &DataType) -> bool {
     a == b
 }
 
-/// [ISO/IEC 9075-2:2023 §11.32 GR1b i] Of a view of type `st` made typed
-/// by `typed` whose self-referencing column is derived, the positions in
-/// its query of the attributes its references derive from, its maximal
-/// supertype's derivational attributes.
+/// [ISO/IEC 9075-2:2023 §11.32 GR1b i] The positions in the query of the
+/// attributes the references of a view derive from. The view is of type
+/// `st`, made typed by `typed`, and its self-referencing column is
+/// derived. The attributes are its maximal supertype's derivational ones.
 fn derivational(db: &State, st: &StructuredDesc, typed: &TypedDesc) -> Option<Vec<usize>> {
     if !matches!(typed.generation, RefGeneration::Derived) {
         return None;
@@ -329,8 +332,9 @@ fn derivational(db: &State, st: &StructuredDesc, typed: &TypedDesc) -> Option<Ve
 }
 
 /// [ISO/IEC 9075:1992 §11.19 GR6] What the columns of a view are drawn
-/// from, `u` those of its query: of a derived self-referencing column,
-/// which is first, those of the query's columns at `derivational`.
+/// from, given `u`, those of its query. A derived self-referencing column
+/// comes first, drawn from those of the query's columns at
+/// `derivational`.
 pub(super) fn prefixed(u: Underlying, derivational: Option<&[usize]>) -> Underlying {
     let Some(at) = derivational else { return u };
     let first = at.iter().filter_map(|&k| u.columns.get(k)).flatten().cloned().collect();

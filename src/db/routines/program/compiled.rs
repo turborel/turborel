@@ -1,24 +1,14 @@
 //! \[DESIGN\] A procedure's body compiled (RULES.md D841).
 //!
 //! As a CALL first runs a procedure whose body its session keeps (RULES.md
-//! D406), the body's program is compiled to a tree of code (`code.rs`),
-//! kept with the program, so it is made again whenever the program is:
-//! once any definition, privilege, role, schema, time zone or setting the
-//! program was bound with no longer holds (D45, D414). The tree runs
-//! without the interpreter (`run.rs`, `flow.rs`), its values found as it
-//! was compiled: a row of values that reads nothing is evaluated where it
-//! is over the frame's slots, a variable or parameter assigned as a whole
-//! is its slot (`valued.rs`, `evaluated.rs`); a SELECT ... INTO of one
-//! point read of a whole unique key reads its row by that point read;
-//! and a change by a whole unique key, or an INSERT of one row, runs
-//! straight on its table once its kept plans show it may (`change.rs`),
-//! the set functions of a SELECT ... INTO over its delta table folded
-//! over the rows it wrote (`folded.rs`).
-//!
-//! Every other statement runs as the interpreter runs it, through the
-//! session as its host, from inside the compiled program: so any body
-//! runs, its semantics the interpreter's. EXECUTOR.COMPILED_PROCEDURES OFF
-//! runs each body by the interpreter instead.
+//! D406), the body's program is compiled to a tree of code (`code.rs`).
+//! The tree is kept with the program and made again whenever the program
+//! is (D45, D414). It runs without the interpreter (`run.rs`, `flow.rs`).
+//! Values, point reads and changes by a whole unique key run straight
+//! (`valued.rs`, `evaluated.rs`, `change.rs`, `folded.rs`). Every other
+//! statement runs through the session as its host, as the interpreter
+//! runs it. So any body runs, with the interpreter's semantics.
+//! EXECUTOR.COMPILED_PROCEDURES OFF runs each body by the interpreter.
 
 mod append;
 mod change;
@@ -50,8 +40,9 @@ pub(in crate::db) struct Compiled {
 }
 
 impl Compiled {
-    /// `program` compiled; none if it holds a CALL bound with it, which a
-    /// function's body alone holds.
+    /// `program` compiled. None if it holds a CALL bound with it. Only a
+    /// function's body, or the body of a procedure a function invokes,
+    /// holds one (`binder/psm/inline.rs`).
     pub(in crate::db) fn of(program: &Program) -> Option<Compiled> {
         let mut work = vec![&program.body];
         while let Some(step) = work.pop() {
@@ -82,7 +73,9 @@ pub(in crate::db) fn run_compiled(
     let execution = exec.host.execution();
     exec.frame.set_execution(execution);
     let ran = exec.list(std::slice::from_ref(&compiled.body));
-    // What its last statement's condition would take as it is placed.
+    // A body that reads no diagnostics placed no statement's condition
+    // (RULES.md D943). So the warnings its statements heard are emptied,
+    // as the next statement placed would empty them.
     if compiled.unread {
         session.unheard();
     }

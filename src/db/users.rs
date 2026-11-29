@@ -1,17 +1,17 @@
 //! \[EXTENSION\] Users and the database's owner (RULES.md D43). Which
 //! `<identifier>`s are valid `<authorization identifier>`s is
-//! implementation-defined [ISO/IEC 9075:1992 §5.4; Annex B, item 41]:
-//! here any is, for a session the host program starts; a user is one a
-//! server's clients may prove they are, by a verifier the database keeps.
+//! implementation-defined [ISO/IEC 9075:1992 §5.4; Annex B, item 41]. Here
+//! any is, for a session the host program starts. A user is one a server's
+//! clients may prove they are, by a verifier the database keeps.
 //!
-//! A verifier is opaque to the database: a `Credentials` plug-in makes it
+//! A verifier is opaque to the database. A `Credentials` plug-in makes it
 //! of a password, and the authenticator that made it checks a password
 //! against it. Users and the owner are definitions, logged and kept with
 //! the others, made outside any transaction. The owner, a user, is the one
-//! who manages the users in SQL (RULES.md D43); the host program's Rust
-//! API manages them unrestricted. Who may create roles is
-//! implementation-defined [ISO/IEC 9075-2:2023 §12.4, IW141]: the owner,
-//! and each user it allows (`creators`).
+//! who manages the users in SQL (RULES.md D43). The host program's Rust API
+//! manages them unrestricted. Who may create roles is implementation-defined
+//! [ISO/IEC 9075-2:2023 §12.4, IW141]. Here it is the owner and each user it
+//! allows (`creators`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
@@ -23,19 +23,20 @@ use crate::error::{At, Code, Result, SqlError, fail};
 use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::log::record::{Change, Record};
 
-/// \[EXTENSION\] What makes a user's verifier of a password: an extension
+/// \[EXTENSION\] What makes a user's verifier of a password, an extension
 /// point (RULES.md D43).
 ///
-/// Contract (RULES.md R-SAFE-3): `verifier` returns bytes from which no
-/// one can find the password sooner than by guessing it, made slow to
-/// guess (D26); the authenticator of the same scheme checks a password
-/// against them. It may take long, and never calls back into the
-/// database (R-ERR-4).
+/// Its contract (RULES.md R-SAFE-3) is this. `verifier` returns bytes from
+/// which no one can find the password sooner than by guessing it, made slow
+/// to guess (D26). The authenticator of the same scheme checks a password
+/// against them. It may take long, and never calls back into the database
+/// (R-ERR-4).
 pub trait Credentials: Send + Sync {
     /// Its name, for diagnostics.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has
+    /// none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -48,8 +49,8 @@ pub trait Credentials: Send + Sync {
     fn verifier(&self, user: &str, password: &str) -> Result<Vec<u8>>;
 }
 
-/// The users, their verifiers, and the owner: part of the definitions,
-/// copied with them.
+/// The users, their verifiers, and the owner. They are part of the
+/// definitions, and copied with them.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Users {
     owner: Option<String>,
@@ -74,8 +75,8 @@ impl Users {
         self.verifiers.iter()
     }
 
-    /// `name`'s verifier set, or with none, `name` dropped, as a log
-    /// record says: checked when it was made.
+    /// Sets `name`'s verifier, or with none drops `name`, as a log record
+    /// says. The record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -84,7 +85,8 @@ impl Users {
         };
     }
 
-    /// The owner set, as a log record says: checked when it was made.
+    /// Sets the owner, as a log record says. The record was checked when it
+    /// was made.
     pub(crate) fn replay_owner(&mut self, name: &str) {
         self.owner = Some(name.to_owned());
     }
@@ -94,14 +96,14 @@ impl Users {
         self.creators.iter()
     }
 
-    /// [ISO/IEC 9075-2:2023 §12.4, IW141] Whether `name` may create a role:
-    /// the owner, or a user it allows.
+    /// [ISO/IEC 9075-2:2023 §12.4, IW141] Whether `name` may create a role,
+    /// as the owner or a user it allows.
     pub(crate) fn creates_roles(&self, name: &str) -> bool {
         self.owner.as_deref() == Some(name) || self.creators.contains(name)
     }
 
-    /// `name` allowed to create roles, or no more, as a log record says:
-    /// checked when it was made.
+    /// Allows `name` to create roles, or no more, as a log record says. The
+    /// record was checked when it was made.
     pub(crate) fn replay_creator(&mut self, name: &str, allowed: bool) {
         let creators = Arc::make_mut(&mut self.creators);
         if allowed {
@@ -142,7 +144,7 @@ impl State {
         if act == Act::Drop && self.users.owner() == Some(name) {
             return Err(refused(&format!("{name} owns the database: give it another owner first")));
         }
-        // [ISO/IEC 9075-2:2023 §12.4 SR1] a role's name is no user's.
+        // [ISO/IEC 9075-2:2023 §12.4 SR1] A role's name is no user's.
         if act == Act::Create && self.catalog.roles().is_role(name) {
             return Err(refused(&format!("{name} is a role's name, which no user takes")));
         }
@@ -177,9 +179,9 @@ impl State {
 }
 
 impl Database {
-    /// Does `act` to the user `name`, and tells the diagnostics.
-    /// The first user created, of a database with no owner, owns it, in the
-    /// same change: so a database never has users and no owner.
+    /// Does `act` to the user `name`, and tells the diagnostics. The first
+    /// user created, of a database with no owner, owns it, in the same
+    /// change. So a database never has users and no owner.
     fn user(&self, name: &str, verifier: Option<&[u8]>, act: Act) -> Result<()> {
         let owns = self.change(|st| {
             st.define_user(name, verifier, act)?;
@@ -203,7 +205,7 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -103 if `name` is empty, longer than an identifier may be,
-    /// or a user already; the log's errors.
+    /// or a user already; any error of the log.
     pub fn create_user(&self, name: &str, verifier: &[u8]) -> Result<()> {
         self.user(name, Some(verifier), Act::Create)
     }
@@ -212,29 +214,29 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such user; the log's errors.
+    /// SQLCODE -103 if there is no such user; any error of the log.
     pub fn set_verifier(&self, name: &str, verifier: &[u8]) -> Result<()> {
         self.user(name, Some(verifier), Act::Change)
     }
 
     /// \[EXTENSION\] Drops the user `name`. What its authorization
-    /// identifier owns stays: an identifier is a name, not a user.
+    /// identifier owns stays, because an identifier is a name, not a user.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such user, or it owns the database; the
-    /// log's errors.
+    /// SQLCODE -103 if there is no such user, or it owns the database; any
+    /// error of the log.
     pub fn drop_user(&self, name: &str) -> Result<()> {
         self.user(name, None, Act::Drop)
     }
 
     /// \[EXTENSION\] Allows the user `name` to create roles, or no more, as
-    /// `allowed` says [ISO/IEC 9075-2:2023 §12.4, IW141]: the owner always
+    /// `allowed` says [ISO/IEC 9075-2:2023 §12.4, IW141]. The owner always
     /// may.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such user; the log's errors.
+    /// SQLCODE -103 if there is no such user; any error of the log.
     pub fn allow_role_creator(&self, name: &str, allowed: bool) -> Result<()> {
         self.change(|st| st.define_creator(name, allowed))
     }
@@ -248,7 +250,7 @@ impl Database {
         Ok(self.snapshot()?.users.entries().find(|(n, _)| *n == name).map(|(_, v)| v.clone()))
     }
 
-    /// \[EXTENSION\] Whether `name` is a user: so a server ends the
+    /// \[EXTENSION\] Whether `name` is a user, so a server ends the
     /// sessions of a user once it is dropped (RULES.md D43).
     ///
     /// # Errors
@@ -258,9 +260,9 @@ impl Database {
         Ok(self.snapshot()?.users.exists(name))
     }
 
-    /// Whether `name` is a role's [ISO/IEC 9075-2:2023 §4.42.3]: so a
-    /// server signs in no session as one, whose SQL-session user identifier
-    /// is a user's [§19.2 GR5].
+    /// Whether `name` is a role's [ISO/IEC 9075-2:2023 §4.42.3]. So a server
+    /// signs in no session as one, since a session's SQL-session user
+    /// identifier is a user's [§19.2 GR5].
     ///
     /// # Errors
     ///
@@ -282,7 +284,7 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such user; the log's errors.
+    /// SQLCODE -103 if there is no such user; any error of the log.
     pub fn set_owner(&self, name: &str) -> Result<()> {
         self.change(|st| st.define_owner(name))?;
         self.emit(&Event::OwnerChanged { name: name.to_owned() });
@@ -291,15 +293,15 @@ impl Database {
 
     /// \[EXTENSION\] Reconfigures the group of replicas keeping this
     /// database to `members`, `number=host:port` by commas (RULES.md D57,
-    /// ALTER DATABASE REPLICATION MEMBERS): the record of it is appended
-    /// as the last of the group's epoch (`Log::reconfigure`) and synced,
-    /// which waits for the group to commit it; the next epoch's primary
-    /// then serves.
+    /// ALTER DATABASE REPLICATION MEMBERS). The record of it is appended as
+    /// the last of the group's epoch (`Log::reconfigure`) and synced, which
+    /// waits for the group to commit it. The next epoch's primary then
+    /// serves.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if `members` is malformed: a number 0, twice, or an
-    /// address not `host:port`; -910 if the database is kept by no group
+    /// SQLCODE -103 if `members` is malformed, with a number 0 or twice or
+    /// an address not `host:port`; -910 if the database is kept by no group
     /// or does not serve as its primary; -917 while it takes no change.
     pub fn reconfigure(&self, members: &str) -> Result<()> {
         let parsed = parse_members(members)?;
@@ -323,8 +325,8 @@ impl Database {
     }
 
     /// \[EXTENSION\] Sets what makes users' verifiers of the passwords SQL
-    /// gives them (`CREATE USER ... PASSWORD`), in place of any set before;
-    /// its settings declared and told it (`Configurable`).
+    /// gives them (`CREATE USER ... PASSWORD`), in place of any set before.
+    /// Its settings are declared and told it (`Configurable`).
     ///
     /// # Errors
     ///
@@ -338,8 +340,8 @@ impl Database {
         self.tell_plugin(credentials.configurable())
     }
 
-    /// What makes verifiers, if it was set: \[EXTENSION\] an extension's,
-    /// while one brings it, over the one set (RULES.md D222).
+    /// What makes verifiers, if it was set. \[EXTENSION\] An extension's,
+    /// while one brings it, takes the place of the one set (RULES.md D222).
     pub(super) fn credentials(&self) -> Option<Arc<dyn Credentials>> {
         let theirs = self.snapshot().ok().and_then(|st| st.extension_credentials());
         theirs.or_else(|| self.credentials_slot().read().unwrap_or_else(PoisonError::into_inner).clone())
@@ -348,8 +350,8 @@ impl Database {
 
 impl Session {
     /// \[EXTENSION\] Checks that `what`, a statement only the database's
-    /// owner runs (RULES.md D36, D43), may run: outside a transaction, as a
-    /// definition is made, by the owner.
+    /// owner runs (RULES.md D36, D43), may run. It runs outside a
+    /// transaction, as a definition is made, and by the owner.
     ///
     /// # Errors
     ///
@@ -366,18 +368,18 @@ impl Session {
     }
 
     /// \[EXTENSION\] Hands the database on to the user `name`, by its owner,
-    /// so a running server's owner is changed from a client (RULES.md
-    /// D43): outside a transaction, as a definition is made; checked and
-    /// made in one change of the definitions, so of two owners' sessions
-    /// handing it on at once, the second is refused. Logged and told as
-    /// `Database::set_owner` does. A session of the owner before goes on,
+    /// so a running server's owner is changed from a client (RULES.md D43).
+    /// It runs outside a transaction, as a definition is made. It is checked
+    /// and made in one change of the definitions, so of two owners' sessions
+    /// handing it on at once, the second is refused. It is logged and told
+    /// as `Database::set_owner` does. A session of the former owner goes on,
     /// as the owner no more from its next statement.
     ///
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction; -104 if the session's identifier is
     /// not the owner's, or the database has none; -103 if there is no
-    /// user `name`; the log's errors.
+    /// user `name`; any error of the log.
     pub fn set_owner(&self, name: &str) -> Result<()> {
         if self.inner.borrow().tx.is_some() {
             return fail(Code::TransactionState, "[EXTENSION] the database is handed on outside a transaction: commit or roll back first");
@@ -394,7 +396,7 @@ impl Session {
     }
 
     /// \[EXTENSION\] Runs the user statement `stmt`, ALTER DATABASE, or a
-    /// statement of backups: by the database's owner only, outside a
+    /// statement of backups, by the database's owner only and outside a
     /// transaction.
     ///
     /// # Errors
@@ -431,8 +433,8 @@ impl Session {
         Ok(Completion::Success)
     }
 
-    /// ALTER DATABASE REPLICATION MEMBERS: outside a transaction, the
-    /// group reconfigured (`Database::reconfigure`).
+    /// ALTER DATABASE REPLICATION MEMBERS, which reconfigures the group
+    /// outside a transaction (`Database::reconfigure`).
     fn reconfigure(&self, members: &str) -> Result<()> {
         if self.inner.borrow().tx.is_some() {
             return fail(Code::TransactionState, "[EXTENSION] the group is reconfigured outside a transaction: commit or roll back first");
@@ -441,9 +443,9 @@ impl Session {
     }
 }
 
-/// `members`, as ALTER DATABASE REPLICATION MEMBERS names them: each
-/// `number=host:port`, by commas; a number 0 or twice, or an address not
-/// `host:port`, is refused (SQLCODE -103).
+/// `members`, as ALTER DATABASE REPLICATION MEMBERS names them. Each is
+/// `number=host:port`, and they are parted by commas. A number 0 or twice,
+/// or an address not `host:port`, is refused (SQLCODE -103).
 fn parse_members(members: &str) -> Result<Vec<(u32, String)>> {
     let mut parsed: Vec<(u32, String)> = Vec::new();
     for item in members.split(',') {

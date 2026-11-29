@@ -3,12 +3,12 @@
 //!
 //! Each session's instances are noted, by session. An ALTER TABLE of a
 //! temporary table marks it altered by its transaction, so no other
-//! transaction begins on an instance of it until that one ends; one that
-//! adds or drops a column gives each instance that holds rows a successor,
-//! of the new definition, its rows copied there, which the session takes
-//! in its place once the transaction commits, or which is forgotten if it
-//! rolls back. Any other action changes no row, so leaves each instance in
-//! place.
+//! transaction begins on an instance of it until that one ends. One that
+//! adds or drops a column gives each instance that holds rows a successor
+//! of the new definition, with its rows copied there. The session takes the
+//! successor in its place once the transaction commits, and it is forgotten
+//! if the transaction rolls back. Any other action changes no row, so it
+//! leaves each instance in place.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
@@ -52,9 +52,9 @@ impl Registry {
         self.sessions.iter().filter_map(Weak::upgrade).collect()
     }
 
-    /// The instance of temporary table `name` of `session`, `weak` it
-    /// downgraded: the successor the transaction altering it made, or the
-    /// instance of generation `generation`.
+    /// The instance of temporary table `name` of `session`, which `weak`
+    /// downgrades. It is the successor the transaction altering the table
+    /// made, or else the instance of generation `generation`.
     fn instance_of(&self, session: &Instances, weak: &Weak<Instances>, (name, generation): (&QualifiedName, u32)) -> Option<Instance> {
         let succeeded = self.tables.get(name).and_then(|u| u.successors.iter().find(|(s, _)| s.ptr_eq(weak)));
         succeeded.map(|(_, i)| i.clone()).or_else(|| lock_builtin(session).get(&(name.clone(), generation)).cloned())
@@ -77,8 +77,9 @@ impl Uses {
         lock_builtin(&self.0).tables.iter().filter(|(_, u)| u.altering.is_some()).map(|(name, _)| name.clone()).collect()
     }
 
-    /// That transaction `tx` may begin on `rows`, an instance's: no other
-    /// transaction is altering its table. It is noted as begun.
+    /// Checks that transaction `tx` may begin on `rows`, an instance's,
+    /// because no other transaction is altering its table. It is noted as
+    /// begun.
     ///
     /// # Errors
     ///
@@ -100,8 +101,8 @@ impl Uses {
     }
 
     /// [ISO/IEC 9075:1992 §11.10] Transaction `tx`, reading at `snapshot`,
-    /// alters temporary table `name`: no other begins on an instance of it
-    /// until it ends. Any session's instance may hold rows; none is open to
+    /// alters temporary table `name`. No other begins on an instance of it
+    /// until it ends. Any session's instance may hold rows. None is open to
     /// another transaction, so none of its transactions reads the table as
     /// it was, and `tx` sees each one's rows as they are.
     ///
@@ -134,8 +135,8 @@ impl Uses {
     }
 
     /// The instance of temporary table `name` of each session that has
-    /// one: the successor the transaction altering it made, or the
-    /// instance of generation `generation`.
+    /// one. It is the successor the transaction altering the table made, or
+    /// else the instance of generation `generation`.
     pub(super) fn instances_of(&self, name: &QualifiedName, generation: u32) -> Vec<(Weak<Instances>, Instance)> {
         let mut registry = lock_builtin(&self.0);
         let sessions = registry.sessions();
@@ -150,7 +151,7 @@ impl Uses {
     }
 
     /// `session`'s instance of temporary table `name`, as `instances_of`
-    /// gives it; none if it has none, or is gone.
+    /// gives it. It is none if the session has none or is gone.
     pub(super) fn instance_of(&self, session: &Weak<Instances>, name: &QualifiedName, generation: u32) -> Option<Instance> {
         let registry = lock_builtin(&self.0);
         let made = session.upgrade()?;
@@ -167,7 +168,7 @@ impl Uses {
     }
 
     /// ALTER TABLE of temporary table `name`, of a transaction that
-    /// committed at `at`, published generation `generation` of it: each
+    /// committed at `at`, published generation `generation` of it. Each
     /// session's instance of an earlier one is read and written no more
     /// (`TableLock::check_generation`), and each successor takes its
     /// place.
@@ -190,9 +191,9 @@ impl Uses {
         }
     }
 
-    /// Transaction `tx` ended: what it altered may be used again, and the
-    /// successors it made and did not publish, its transaction rolled
-    /// back, are forgotten, by their sessions too.
+    /// Transaction `tx` ended, so what it altered may be used again. The
+    /// successors it made and did not publish, because it rolled back, are
+    /// forgotten, by their sessions too.
     pub(super) fn ended(&self, tx: TxId) {
         let mut registry = lock_builtin(&self.0);
         for (name, used) in &mut registry.tables {

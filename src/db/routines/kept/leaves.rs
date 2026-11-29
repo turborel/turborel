@@ -1,22 +1,15 @@
 //! \[DESIGN\] The physical plans of a kept program's leaves (RULES.md
 //! D408).
 //!
-//! A leaf of a program, a value, condition or query, is a subquery whose
-//! outer references are slots of the frame (D76), run at each evaluation
-//! with their values as constants, optimized and planned each time; a
-//! value is a row of expressions, its subqueries run the same way. Of a
-//! program kept (`routines/kept.rs`), the leaf's query, or each subquery
-//! of its row, whose outer references each name a slot of the frame, is
-//! planned with each reference a slot (`Expr::Dynamic`) of the slot's
-//! type. A physical plan that is one probe fixing a whole unique key,
-//! which no value changes, is kept at once, as a prepared statement keeps
-//! one (`physical/kept.rs`), and each run fills its slots with the outer
-//! values. Any other such subquery learns its plan as a prepared query
-//! does (RULES.md D414): each of its first runs plans it with its values,
-//! which it runs, and with its slots, and once their plans keep one shape
-//! the one with slots is kept, until a table it reads gains or loses rows
-//! as its statistics would be gathered again for. One whose plans keep
-//! changing is planned at each run. The plans are the program's, made
+//! A leaf of a program is a value, condition or query. It is a subquery
+//! whose outer references are slots of the frame (D76). Unkept, it is
+//! planned at each evaluation with those values as constants.
+//!
+//! In a kept program (`routines/kept.rs`) a leaf's query, or each subquery
+//! of its row of values, is planned once with each outer reference a slot
+//! (`Expr::Dynamic`). A plan that is one probe of a whole unique key is
+//! kept at once (`physical/kept.rs`). Any other learns its plan as a
+//! prepared query does (D414). The plans are the program's, and are made
 //! again with it.
 
 use std::collections::HashMap;
@@ -50,25 +43,26 @@ pub(in crate::db) struct LeafPlan {
 /// What a leaf's subquery keeps of its physical plan.
 #[derive(Debug)]
 enum Physical {
-    /// Its plan with slots, the tables it reads and, of a plan learned,
-    /// what it is measured from (`prepared/plans/grown.rs`).
+    /// Its plan with slots and the tables it reads. A plan learned also
+    /// holds what it is measured from (`prepared/plans/grown.rs`).
     Fixed(Arc<Kept>, Arc<[QualifiedName]>, Option<Learnt>),
     /// Its plan learning.
     Learning(Learning),
-    /// Planned at each run; with what its tables were as it stopped
-    /// learning, if it did, so it learns again once one drifts.
+    /// Planned at each run. If it stopped learning, it holds what its
+    /// tables were then, so it learns again once one drifts.
     Varies(Option<Learnt>),
 }
 
 impl LeafPlan {
-    /// How it runs for the outer values `outer`: its plan kept, a point
-    /// read run as it is (RULES.md D752) or as `Kept::opened` opens it
-    /// (D610), with the values it reads as its slots, if it does; else,
-    /// while it learns, planned with them; none once it varies.
+    /// How it runs for the outer values `outer`. A plan kept runs as a
+    /// point read (RULES.md D752), as a range read (D930), or as
+    /// `Kept::opened` opens it (D610) with the values it reads as its
+    /// slots. While it learns it is planned with the values. None once it
+    /// varies.
     ///
     /// # Errors
     ///
-    /// As `logical::filled`; SQLCODE -910 if a lock is poisoned.
+    /// As `logical::filled`. SQLCODE -910 if a lock is poisoned.
     fn physical(&self, st: &State, outer: &[Value]) -> Result<Option<Run>> {
         let held = std::mem::replace(&mut *lock(&self.kept)?, Physical::Varies(None));
         let learning = match held {
@@ -103,12 +97,12 @@ impl LeafPlan {
         self.learned(st, outer, learning).map(|(p, s)| Some(Run::Plan(Box::new(p), s)))
     }
 
-    /// \[DESIGN\] (RULES.md D930) Its plan kept, if it keeps one that
-    /// still fits its tables, measured from their rows now if they drifted
-    /// and its probes did not outgrow it (`prepared/plans/grown.rs`): what
-    /// a compiled program runs where it is, with no plan opened. None of
-    /// a plan learning, varying or to be learned again, which the run by
-    /// its plans kept sees to (`physical`).
+    /// \[DESIGN\] (RULES.md D930) Its plan kept, if it keeps one that still
+    /// fits its tables. If they drifted and its probes did not outgrow it,
+    /// it is measured from their rows now (`prepared/plans/grown.rs`). A
+    /// compiled program runs this plan where it is, with no plan opened.
+    /// None of a plan learning, varying or to be learned again. The run by
+    /// its plans kept sees to those (`physical`).
     ///
     /// # Errors
     ///
@@ -124,15 +118,25 @@ impl LeafPlan {
         Ok(Some(Arc::clone(plan)))
     }
 
-    /// A learning run of its plan for `outer`, which `learning` says it
-    /// learned before: planned with them, which it runs, and with slots.
+    /// A learning run of its plan for `outer`, `learning` being what it
+    /// learned before. It is planned with the values, which plan it runs,
+    /// and with slots, which plan it learns from. If the values do not
+    /// fill it, it keeps `learning`.
     ///
     /// # Errors
     ///
     /// As `physical`.
     fn learned(&self, st: &State, outer: &[Value], learning: Learning) -> Result<(Plan, Option<Slots>)> {
         let seen = Seen::default();
-        let (optimized, _, custom) = plan_seen((st, &seen), filled(self.slotted.clone(), outer)?);
+        let given = match filled(self.slotted.clone(), outer) {
+            Ok(given) => given,
+            Err(e) => {
+                // What it learned stays, so it goes on learning.
+                *lock(&self.kept)? = Physical::Learning(learning);
+                return Err(e);
+            }
+        };
+        let (optimized, _, custom) = plan_seen((st, &seen), given);
         let reads: Arc<[QualifiedName]> = optimized.tables().into();
         let slotted_plan = plan_slotted((st, &seen), self.slotted.clone(), outer);
         let physical = match learning.after(&custom, slotted_plan).outcome() {
@@ -166,8 +170,8 @@ enum Run {
 pub(in crate::db) struct KeptLeaves(Mutex<HashMap<u64, Arc<LeafPlans>>>);
 
 impl KeptLeaves {
-    /// The plans `leaf` keeps, made the first time they are asked for:
-    /// none if it keeps none.
+    /// The plans `leaf` keeps, made the first time they are asked for.
+    /// None if it keeps none.
     ///
     /// # Errors
     ///
@@ -186,7 +190,7 @@ impl KeptLeaves {
     }
 }
 
-/// What runs a leaf's subqueries: by their plans kept, those it keeps;
+/// What runs a leaf's subqueries. Those with plans kept run by them, and
 /// the others by the statement's runner.
 pub(in crate::db) struct KeptRuns<'a> {
     /// The statement's runner.
@@ -275,8 +279,9 @@ impl Subqueries for KeptRuns<'_> {
     }
 }
 
-/// The plans `leaf` keeps: of its query, or of each subquery of its row
-/// of values, each outer reference of which names a slot of the frame.
+/// The plans `leaf` keeps. They are of its query, or of each subquery of
+/// its row of values, whose outer references each name a slot of the
+/// frame.
 fn made(st: &State, leaf: &Leaf) -> LeafPlans {
     let query = &leaf.query;
     let Some(slots) = query.outer.iter().map(frame_slot).collect::<Option<Vec<(usize, DataType)>>>() else { return LeafPlans::new() };
@@ -294,12 +299,11 @@ fn made(st: &State, leaf: &Leaf) -> LeafPlans {
         .collect()
 }
 
-/// `query` planned with its outer references slots, each of the frame's
-/// slot and type of `slots`, if it has no slot of its own: its plan kept
-/// if it is one probe fixing a whole unique key, else learning. Outer
-/// references of one slot of the frame are one slot of the plan, so a
-/// variable named twice is one value, as the optimizer sees it
-/// (RULES.md D418).
+/// `query` planned with its outer references as slots, of the frame's
+/// slots and types in `slots`, if it has no slot of its own. Its plan is
+/// kept if it is one probe fixing a whole unique key, else it learns.
+/// Outer references of one frame slot are one slot of the plan, so the
+/// optimizer sees a variable named twice as one value (RULES.md D418).
 fn kept(st: &State, query: &Subquery, slots: &[(usize, DataType)]) -> Option<LeafPlan> {
     if filled(query.plan.clone(), &[]).is_err() {
         return None;
@@ -319,8 +323,8 @@ fn kept(st: &State, query: &Subquery, slots: &[(usize, DataType)]) -> Option<Lea
 
 /// \[DESIGN\] The plan `leaf`, a query of the frame's slots, keeps fixed
 /// at once, if it is one point read of a whole unique key (RULES.md D752,
-/// D841): the plan the leaf's run by its plans kept runs as its point
-/// read, so a compiled program reads the same row through it.
+/// D841). The interpreted run uses the same plan for its point read, so a
+/// compiled program reads the same row through it.
 pub(in crate::db) fn point_of(st: &State, leaf: &Leaf) -> Option<Arc<Kept>> {
     let query = &leaf.query;
     if let LogicalPlan::Values { .. } = &query.plan {
@@ -347,13 +351,13 @@ fn frame_slot(e: &Expr) -> Option<(usize, DataType)> {
 }
 
 /// The frame's slot and type of `e`, an outer reference of a subquery of
-/// a leaf's row, if it names an outer reference of the leaf, of `slots`.
+/// a leaf's row, if it names an outer reference of the leaf in `slots`.
 fn outer_slot(e: &Expr, slots: &[(usize, DataType)]) -> Option<(usize, DataType)> {
     if let Expr::Outer(at, _) = e { slots.get(*at).cloned() } else { None }
 }
 
-/// `e`, each outer reference the slot of `places` of its place, of its
-/// type there.
+/// `e` with each outer reference made the slot `places` gives at its
+/// place, of the type there.
 fn slotted(e: Expr, places: &[(usize, DataType)]) -> Expr {
     if let Expr::Outer(index, name) = e {
         return places
@@ -362,3 +366,6 @@ fn slotted(e: Expr, places: &[(usize, DataType)]) -> Expr {
     }
     e.map_children(&mut |child| slotted(child, places))
 }
+
+#[cfg(test)]
+mod tests;

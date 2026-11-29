@@ -1,11 +1,11 @@
 //! \[EXTENSION\] Table constraints defined [ISO/IEC 9075:1992 §11.4, §11.6
-//! to §11.9]: a table's NOT NULL, UNIQUE, PRIMARY KEY, FOREIGN KEY and CHECK
-//! constraints described for the catalog, each named [§10.6]; its foreign
-//! keys resolved once every table of the schema is known, so a table may
-//! reference one defined after it, or itself. What they require of the rows
-//! is checked at the end of each statement, or at commit if deferred
-//! (`db/integrity.rs`). `constraints/names.rs` lists their names and
-//! checks the schemas they are named in.
+//! to §11.9]. A table's NOT NULL, UNIQUE, PRIMARY KEY, FOREIGN KEY and
+//! CHECK constraints are described for the catalog, each named [§10.6].
+//! Its foreign keys are resolved once every table of the schema is known,
+//! so a table may reference one defined after it, or itself. What they
+//! require of the rows is checked at the end of each statement, or at
+//! commit if deferred (`db/integrity.rs`). `constraints/names.rs` lists
+//! their names and checks the schemas they are named in.
 
 use super::State;
 use crate::ast::{
@@ -18,6 +18,7 @@ use crate::catalog::{
     Connection, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, Horizon, QualifiedName, TableDesc, applicable, owner_of,
     sole,
 };
+use crate::db::rule;
 use crate::error::{At, Code, Result, SqlError, Subject};
 use crate::lexer::kw;
 use crate::logical::{Cond, LogicalPlan};
@@ -30,8 +31,7 @@ mod not_null;
 pub(in crate::db) mod periods;
 mod referenced;
 
-/// A FOREIGN KEY of a table, described but not yet resolved: its name, the
-/// positions of its referencing columns, what it references, and where it
+/// A FOREIGN KEY of a table, described but not yet resolved, and where it
 /// is written.
 pub(in crate::db) struct Pending {
     pub(super) name: QualifiedName,
@@ -43,43 +43,39 @@ pub(in crate::db) struct Pending {
     attributes: ConstraintAttributes,
 }
 
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
-
 /// Where a table's constraints are defined, which decides the schema of a
 /// constraint's name written without one, and the schemas one may name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::db) enum Within {
-    /// A `<schema definition>`: its schema [§5.4 SR8a], and no other
-    /// [§10.6 SR1].
+    /// A `<schema definition>`. Names are in its schema \[§5.4 SR8a\], and
+    /// in no other \[§10.6 SR1\].
     SchemaDefinition,
-    /// A statement of a session, outside a `<schema definition>`: the
-    /// session's default schema [§5.4 SR8b], or any schema written, which
-    /// may be another than its table's: no Syntax Rule makes them one.
+    /// A statement of a session, outside a `<schema definition>`. Names are
+    /// in the session's default schema \[§5.4 SR8b\], or in any schema
+    /// written. That may be another than its table's, as no Syntax Rule
+    /// makes them one.
     Session,
-    /// \[DESIGN\] A declared local temporary table [§13.11]: MODULE, its
-    /// table's, and no other: a session's table puts no name in a schema
-    /// other sessions share.
+    /// \[DESIGN\] A declared local temporary table \[§13.11\]. Names are in
+    /// MODULE, its table's schema, and in no other, so a session's table
+    /// puts no name in a schema other sessions share.
     Declared,
 }
 
-/// The constraints of a table being described: its name and columns, the
-/// constraint names taken, and what has been described so far.
+/// The constraints of a table being described, with the names they have
+/// taken.
 pub(in crate::db) struct Described<'a> {
     pub(super) table: &'a QualifiedName,
     pub(super) columns: &'a [crate::catalog::ColumnDesc],
     /// The names of constraints there are, of any schema.
     pub(super) taken: Vec<QualifiedName>,
-    /// The schema of the names its CHECKs write without one [§5.4 SR8].
+    /// The schema of the names its CHECKs write without one \[§5.4 SR8\].
     names: String,
     /// Where it is defined.
     within: Within,
     pub(in crate::db) constraints: Vec<ConstraintDesc>,
     pub(in crate::db) pending: Vec<Pending>,
-    /// The names written for constraints still to describe, which one the
-    /// implementation names may not take [§11.6 SR2].
+    /// The names written for constraints still to describe, which a name
+    /// the implementation gives may not take \[§11.6 SR2\].
     reserved: Vec<QualifiedName>,
     /// The `<constraint attributes>` of the constraint being described.
     attributes: ConstraintAttributes,
@@ -107,8 +103,9 @@ impl<'a> Described<'a> {
         }
     }
 
-    /// [§5.4 SR8] The schema of a constraint's name written without one:
-    /// that of the names the definition writes, a declared table's own.
+    /// \[§5.4 SR8\] The schema of a constraint's name written without one.
+    /// It is that of the names the definition writes, or a declared
+    /// table's own.
     fn home(&self) -> &str {
         match self.within {
             Within::SchemaDefinition | Within::Session => &self.names,
@@ -117,14 +114,15 @@ impl<'a> Described<'a> {
     }
 
     /// The constraint name `written`, its schema the one written or else
-    /// the implicit one [§5.4 SR8].
+    /// the implicit one \[§5.4 SR8\].
     fn placed(&self, written: &TableName) -> QualifiedName {
         QualifiedName { auth: written.auth.clone().unwrap_or_else(|| self.home().to_owned()), ident: written.ident.clone() }
     }
 
-    /// Why the constraint name `name` may not be written where it is: of a
-    /// schema other than the `<schema definition>`'s [§10.6 SR1] or a
-    /// declared table's, or MODULE for a table of a schema.
+    /// Why the constraint name `name` may not be written where it is, if it
+    /// may not. It may not be of a schema other than the `<schema
+    /// definition>`'s \[§10.6 SR1\] or a declared table's, nor MODULE for a
+    /// table of a schema.
     fn misplaced(&self, name: &QualifiedName) -> Option<SqlError> {
         let home = self.home();
         let why = match self.within {
@@ -141,10 +139,10 @@ impl<'a> Described<'a> {
         misplaced.then(|| rule(why))
     }
 
-    /// [§10.6 SR1, SR2; §11.6 SR2] The name of a constraint: `written`, in
-    /// the schema it is placed in and not another constraint's there, or
-    /// else one of the implementation's, `TABLE_KIND1` and on, in the
-    /// table's schema, that is free.
+    /// \[§10.6 SR1, SR2; §11.6 SR2\] The name of a constraint. It is
+    /// `written`, in the schema it is placed in, if no other constraint
+    /// there has it. Otherwise it is the first free one of the
+    /// implementation's, `TABLE_KIND1` and on, in the table's schema.
     fn name(&mut self, written: Option<&TableName>, kind: &str) -> Result<QualifiedName> {
         let auth = &self.table.auth;
         let name = match written {
@@ -173,8 +171,8 @@ impl<'a> Described<'a> {
         self.reserved.extend(placed);
     }
 
-    /// The positions of the columns `names` [§11.7 SR4, §11.8 SR6]: each of
-    /// the table, none twice.
+    /// The positions of the columns `names` \[§11.7 SR4, §11.8 SR6\]. Each
+    /// is a column of the table, and none is named twice.
     fn positions(&self, names: &[String], rule_cited: &str) -> Result<Vec<usize>> {
         let mut positions = Vec::new();
         for n in names {
@@ -189,17 +187,18 @@ impl<'a> Described<'a> {
         Ok(positions)
     }
 
-    /// [ISO/IEC 9075-2:2023 §9.12 SR2j, SR2l] The columns at `columns`, of
-    /// a unique or referential constraint `what`, operands of a grouping
-    /// operation.
+    /// [ISO/IEC 9075-2:2023 §9.12 SR2j, SR2l] Checks the columns at
+    /// `columns`, of a unique or referential constraint `what`, as operands
+    /// of a grouping operation.
+    ///
     /// A column of a type of a family built in whose ordering is EQUALS
     /// ONLY, as the geometry types' [ISO/IEC 13249-3:2016 (DIS, SC32
     /// N2593) §5.1.65], is ST-EC-ordered, so no such constraint is of it
     /// [ISO/IEC 9075-2:2023 §11.7 SR1, §11.8, §9.12 SR3] (RULES.md
     /// D120).
     fn grouped(&self, columns: &[usize], what: &str) -> Result<()> {
-        let types = columns.iter().filter_map(|&i| self.columns.get(i)).map(|c| &c.data_type);
-        types.into_iter().try_for_each(|t| {
+        let mut types = columns.iter().filter_map(|&i| self.columns.get(i)).map(|c| &c.data_type);
+        types.try_for_each(|t| {
             if let Some((family, kind)) = crate::value::types::family::family_of(t) {
                 return Err(rule(format!(
                     "[ISO/IEC 9075-2:2023 §9.12 SR3] {what} groups values of {}, which has an ordering of EQUALS ONLY ({}), so it is ST-EC-ordered",
@@ -221,7 +220,7 @@ impl<'a> Described<'a> {
         Ok(())
     }
 
-    /// Adds the constraints of the column at `at`, `def` [§11.4].
+    /// Adds the constraints of the column at `at`, `def` \[§11.4\].
     pub(in crate::db) fn column(&mut self, at: usize, def: &ColumnDefinition) -> Result<()> {
         for c in &def.constraints {
             self.attributes = c.attributes;
@@ -241,8 +240,8 @@ impl<'a> Described<'a> {
             };
             added.or_at(c.at)?;
         }
-        // [ISO/IEC 9075-2:2023 §11.4 SR16b] an identity column NOT NULL NOT
-        // DEFERRABLE, unless one is written.
+        // [ISO/IEC 9075-2:2023 §11.4 SR16b] An identity column is NOT NULL
+        // NOT DEFERRABLE, and gets that constraint unless one is written.
         let written = self.constraints.iter().any(|c| c.kind == ConstraintKind::NotNull(at) && !c.attributes.deferrable);
         if matches!(def.generated.as_deref(), Some(ColumnGeneration::Identity { .. })) && !written {
             self.attributes = ConstraintAttributes::default();
@@ -251,7 +250,7 @@ impl<'a> Described<'a> {
         Ok(())
     }
 
-    /// Adds the `<table constraint definition>` `c` [§11.6].
+    /// Adds the `<table constraint definition>` `c` \[§11.6\].
     pub(super) fn table_constraint(&mut self, c: &TableConstraint) -> Result<()> {
         self.attributes = c.attributes;
         let added = match &c.kind {
@@ -266,7 +265,8 @@ impl<'a> Described<'a> {
                 self.foreign_key(c.name.as_ref(), (columns, period.clone()), references, c.at)
             }
             TableConstraintKind::Check(check) => self.check(c.name.as_ref(), check),
-            // [EXTENSION] (§4.2) its node tables named as the table's are.
+            // [EXTENSION] (RULES.md D143) Its node tables are named in the schema of
+            // the table's names.
             TableConstraintKind::Connection { clauses, cascade } => {
                 let of = |n: &TableName| qualify(n, &self.names);
                 let clauses = clauses.iter().map(|(from, to)| (of(from), of(to))).collect();
@@ -290,16 +290,16 @@ impl<'a> Described<'a> {
         Ok(())
     }
 
-    /// A CHECK, its condition kept as written; bound once the table is
-    /// known (`State::bind_checks`).
+    /// A CHECK, its condition kept as written. It is bound once the table
+    /// is known (`State::bind_checks`).
     fn check(&mut self, name: Option<&TableName>, check: &Check) -> Result<()> {
         let kind =
             ConstraintKind::Check { text: check.text.clone(), names: self.names.clone(), reads: Vec::new(), horizon: Horizon::default() };
         self.add(name, "CHECK", kind)
     }
 
-    /// [§11.7 SR5, SR6, SR7] `table` has at most one PRIMARY KEY, and no
-    /// two unique constraints on the same columns.
+    /// \[§11.7 SR5, SR6, SR7\] Checks that `table` has at most one PRIMARY
+    /// KEY, and no two unique constraints on the same columns.
     pub(in crate::db) fn check_unique(table: &TableDesc) -> Result<()> {
         let unique: Vec<(&Vec<usize>, bool)> = table
             .constraints
@@ -325,9 +325,9 @@ fn word(primary: bool) -> &'static str {
 }
 
 /// The constraints of `elements`, the definition of table `table` with
-/// `columns`, its names of schema `names`, defined `within`, where `taken`
-/// are the constraint names there are: their descriptors, and its foreign
-/// keys still to resolve.
+/// `columns`, its names of schema `names`, defined `within`. `taken` are
+/// the constraint names there are. Returns their descriptors, and the
+/// foreign keys still to resolve.
 pub(super) fn describe(
     (table, names, within): (&QualifiedName, &str, Within),
     columns: &[crate::catalog::ColumnDesc],
@@ -339,8 +339,8 @@ pub(super) fn describe(
         TableElement::Column(def) => def.constraints.iter().filter_map(|c| c.name.as_ref()).collect::<Vec<_>>(),
         TableElement::Constraint(c) => c.name.iter().collect(),
         TableElement::Options(o) => o.constraints.iter().filter_map(|c| c.name.as_ref()).collect(),
-        // Replaced by the columns it copies (`db/contents.rs`); the self-
-        // referencing column's constraints are named by none.
+        // A LIKE is replaced by the columns it copies (`db/contents.rs`).
+        // The self-referencing column's constraints have no written name.
         // A period's constraint is named apart (`db/constraints/periods.rs`).
         TableElement::Like(_) | TableElement::SelfReferencing(..) | TableElement::Period(_) => Vec::new(),
     }));
@@ -352,9 +352,9 @@ pub(super) fn describe(
                 at = at.saturating_add(1);
             }
             TableElement::Constraint(c) => d.table_constraint(c)?,
-            // Made columns of a typed table (`db/typed.rs`) first.
-            // A period's constraint is described once its columns are
-            // (`db/constraints/periods.rs`).
+            // These were made columns first (`db/contents.rs`,
+            // `db/typed.rs`). A period's constraint is described once its
+            // columns are (`db/constraints/periods.rs`).
             TableElement::Like(_) | TableElement::SelfReferencing(..) | TableElement::Options(_) | TableElement::Period(_) => {}
         }
     }
@@ -395,8 +395,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 of one that is not; -900 of MATCH PARTIAL of a column
-    /// of a collation.
+    /// SQLCODE -103 if one is not. SQLCODE -900 for MATCH PARTIAL of a
+    /// column of a collation.
     fn same_collations(&self, (child, parent): (&TableDesc, &TableDesc), p: &Pending, referenced: &[usize]) -> Result<()> {
         for (&c, &k) in p.columns.iter().zip(referenced) {
             let of = |t: &TableDesc, at: usize| t.columns.get(at).map_or(Ok(None), |column| self.column_collation(column));
@@ -422,13 +422,13 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a Syntax Rule it breaks; -104 if the owner of
-    /// `child`'s schema lacks REFERENCES on a referenced column [AR1].
+    /// SQLCODE -103 for a Syntax Rule it breaks. SQLCODE -104 if the owner
+    /// of `child`'s schema lacks REFERENCES on a referenced column \[AR1\].
     pub(in crate::db) fn resolve_foreign_key(&self, names: &str, child: &TableDesc, p: &Pending) -> Result<ConstraintDesc> {
         let r = &p.references;
         let target = qualify(&r.table, names);
         let auth = owner_of(&*self.catalog, &child.name.auth);
-        // [ISO/IEC 9075:1992 §18.1 GR3g] its errors of what it references
+        // [ISO/IEC 9075:1992 §18.1 GR3g] Its errors of what it references
         // are about the table referenced.
         let about = |e: SqlError| e.or_about_table(target.parts());
         let parent = self.referenced(&target).map_err(about).or_at(r.table.at)?;
@@ -436,7 +436,8 @@ impl State {
         let period = periods::temporal_reference((child, parent), p, (&p.name, &target)).map_err(about).or_at(p.at)?;
         let keyed = period.as_ref().map(|(_, theirs)| theirs.as_str());
         let referenced = referenced::referenced_columns((&target, parent), (r.columns.as_deref(), keyed), p.at).map_err(about)?;
-        // [SR7] as many, each of the same type as its referencing column.
+        // [SR7] As many referenced columns, each of the type of its
+        // referencing column.
         let same = p.columns.len() == referenced.len() && child.types(&p.columns) == parent.types(&referenced);
         if !same {
             return Err(rule(format!(
@@ -447,11 +448,12 @@ impl State {
         }
         super::generated::generated_referencing(child, &p.columns, r, (&p.name, p.at))?;
         self.same_collations((child, parent), p, &referenced)?;
-        // [AR1] REFERENCES on each referenced column.
+        // [AR1] The owner holds REFERENCES on each referenced column.
         let (held, _) = applicable(&*self.catalog, sole(&*self.catalog, auth), &target);
         if let Some(column) = referenced.iter().find(|c| !held.references.contains(c)) {
             let name = parent.columns.get(*column).map_or("?", |c| c.name.as_str());
-            // [§18.1 GR3g] about the column, of the table referenced.
+            // [§18.1 GR3g] The error is about the column of the table
+            // referenced.
             let subject = Subject { column: Some(name.to_owned()), ..Subject::table(target.parts()) };
             return Err(SqlError::new(Code::Privilege, format!("[ISO/IEC 9075:1992 §11.8 AR1] {auth} may not reference {target}.{name}"))
                 .or_at(p.at)
@@ -472,11 +474,11 @@ impl State {
     /// [ISO/IEC 9075:1992 §11.9] Binds the CHECK conditions of `desc`, a
     /// table of the catalog now, recording the tables each one's
     /// subqueries read, and, the first time, the columns it sees of them
-    /// and of `desc` [§11.11 GR2, note].
+    /// and of `desc` \[§11.11 GR2, note\].
     ///
     /// # Errors
     ///
-    /// One does not bind, as `check_condition` says.
+    /// As `check_condition`, if one does not bind.
     pub(in crate::db) fn bind_checks(&self, desc: &mut TableDesc) -> Result<()> {
         let (table, width) = (desc.name.clone(), desc.columns.len());
         let this = desc.clone();
@@ -486,9 +488,10 @@ impl State {
             let cond = self
                 .bind_check(&table, (text, names, horizon), (fresh.then_some(&uses), &Referencing::default(), Some(&invoked)))
                 .map_err(|e| SqlError { msg: format!("CHECK {}: {}", c.name, e.msg), pos: None, ..e })?;
-            // [ISO/IEC 9075-2:2023 §11.9 SR1] Of a CHECK defined now.
+            // [ISO/IEC 9075-2:2023 §11.9 SR1] A CHECK defined now reads no
+            // system-time period.
             self.no_system_time(&binder::once_each(uses.into_inner()), (&format!("CHECK {}", c.name), "§11.9 SR1"), false)?;
-            // [ISO/IEC 9075:1992 §11.6 GR3] One whose subqueries read no table is checked of its table whole, as one reading one is.
+            // [ISO/IEC 9075:1992 §11.6 GR3] One with a subquery that reads no table is checked over its table whole.
             *reads = Some(cond.tables()).filter(|t| !t.is_empty() || !cond.has_subquery()).unwrap_or_else(|| vec![table.clone()]);
             for other in reads.iter().filter(|t| **t != table).filter_map(|t| self.catalog.table(t)) {
                 super::temporary::may_refer(&this, other, ("§11.9 SR3", "§11.9 SR4"))?;
@@ -497,7 +500,7 @@ impl State {
                 let others: Vec<QualifiedName> = reads.iter().filter(|t| **t != table).cloned().collect();
                 horizon.widths = std::iter::once((table.clone(), width)).chain(Horizon::of(&*self.catalog, &others).widths).collect();
             }
-            // [ISO/IEC 9075-2:2023 §4.35.2] the routines it invokes, its
+            // [ISO/IEC 9075-2:2023 §4.35.2] The routines it invokes are its
             // subject routines from now on.
             if horizon.routines.is_none() {
                 *horizon =
@@ -514,16 +517,16 @@ impl State {
     ///
     /// # Errors
     ///
-    /// It does not parse or bind: its rules [§11.9 SR1, SR2, SR5, SR6,
-    /// AR1].
+    /// If it does not parse or bind, as its rules say \[§11.9 SR1, SR2,
+    /// SR5, SR6, AR1\].
     pub(in crate::db) fn check_condition(&self, table: &QualifiedName, check: (&str, &str, &Horizon)) -> Result<Cond> {
         self.bind_check(table, check, (None, &Referencing::default(), None))
     }
 
-    /// The columns the condition of a domain constraint, bound over
-    /// `probe`, a table of one column, VALUE's, as `check_condition` binds a
-    /// CHECK's, VALUE naming no column [§11.21 AR1], references, once each: VALUE
-    /// not among them.
+    /// The columns the condition of a domain constraint references, once
+    /// each. It is bound over `probe`, a table of one column, VALUE's, as
+    /// `check_condition` binds a CHECK's. VALUE names no column \[§11.21
+    /// AR1\], so it is not among them.
     ///
     /// # Errors
     ///
@@ -535,22 +538,22 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §21.3.18] The columns the CHECK `text` of table
-    /// `table`, its names of schema `names`, seeing the columns `horizon`
-    /// says, references, once each.
+    /// `table` references, once each. Its names are of schema `names`, and
+    /// it sees the columns `horizon` says.
     ///
     /// # Errors
     ///
-    /// It does not bind, as `check_condition`.
+    /// As `check_condition`, if it does not bind.
     pub(crate) fn check_uses(&self, table: &QualifiedName, check: (&str, &str, &Horizon)) -> Result<Vec<(QualifiedName, String)>> {
         let uses = Uses::default();
         self.bind_check(table, check, (Some(&uses), &Referencing::default(), None))?;
         Ok(binder::once_each(uses.into_inner()))
     }
 
-    /// The CHECK `text` of `table`, bound as `check_condition` says, its
-    /// column references noted in `uses`, if given, what its REFERENCES
-    /// depend on in `referencing` [§11.9 AR1], the routines it invokes in
-    /// `invoked`, if given.
+    /// The CHECK `text` of `table`, bound as `check_condition` says. Its
+    /// column references are noted in `uses` and the routines it invokes in
+    /// `invoked`, if given. What its REFERENCES depend on is noted in
+    /// `referencing` \[§11.9 AR1\].
     pub(in crate::db) fn bind_check(
         &self,
         table: &QualifiedName,
@@ -571,7 +574,7 @@ impl State {
         let one = ValueExpression::Value(ValueSpecification::Literal(Literal::Exact(Decimal::new(1_i128, 0_u32))));
         let select_list = SelectList::Values(vec![SelectSublist::Derived(SelectItem { value: one, alias: None, at: 0 })]);
         let spec = QuerySpecification { distinct: false, select_list, table_expression };
-        // [ISO/IEC 9075-14:2006 draft §12.2 SR1, SR2] its XML options in scope.
+        // [ISO/IEC 9075-14:2006 draft §12.2 SR1, SR2] Its XML options are in scope.
         let params = Params::new().with_xml_options(options.as_ref());
         // As its schema's owner.
         let owner = owner_of(&*self.catalog, &table.auth);

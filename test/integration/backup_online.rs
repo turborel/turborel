@@ -243,3 +243,35 @@ fn backups_run_at_once_and_their_history_is_found_again() {
     assert_eq!((found.backups, found.gone), (1, 0));
     assert_eq!(other.rescan_target(&a).unwrap().backups, 0, "found once");
 }
+
+/// Verifies: [EXTENSION] RULES.md D166. A backup removed from its target
+/// is marked gone by one rescan, and a second rescan marks it gone no
+/// more. A regression test, as every rescan once marked it gone again.
+#[test]
+fn a_rescan_marks_a_removed_backup_gone_once() {
+    let scratch = Scratch::new("backup-rescan-twice");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = open(&scratch.path("db"), &clock);
+    base(&db, 10);
+    let location = dir_target(&scratch.path("t"));
+    db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
+    std::fs::remove_dir_all(scratch.path("t").join("backups")).unwrap();
+    assert_eq!(db.rescan_target(&location).unwrap().gone, 1);
+    assert_eq!(db.rescan_target(&location).unwrap().gone, 0, "marked gone once");
+}
+
+/// Verifies: [EXTENSION] RULES.md D160, D166. A backup whose first entry
+/// the history cannot take fails, and is not left under way. A regression
+/// test, as it once stayed in the list of backups running.
+#[test]
+fn a_backup_the_history_refuses_is_not_left_running() {
+    let scratch = Scratch::new("backup-history-refused");
+    let (fs, faults) = crate::faults::FaultyFs::with_faults();
+    let db = Database::new();
+    db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
+    base(&db, 10);
+    faults.inject(crate::faults::Rule::fail(crate::faults::Op::Sync).on("turborel-backup"));
+    let location = dir_target(&scratch.path("t"));
+    assert!(db.backup(&BackupOptions { location, ..BackupOptions::default() }).is_err());
+    assert!(db.backups_running().is_empty(), "no backup left under way");
+}

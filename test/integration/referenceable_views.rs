@@ -186,6 +186,8 @@ fn a_referenceable_views_type_is_checked_11_32() {
 /// degree other than n+m, of a column of another type than its attribute,
 /// of a basis table of no candidate key of one column, of a first column
 /// that casts no such key, or of a first column of REF of another type.
+/// It is a regression test for a defect found in review. An aggregate in
+/// the WITH list of a subquery was not seen, as only its body was read.
 #[test]
 fn a_referenceable_views_query_is_checked_11_32() {
     let (_db, a) = database();
@@ -198,6 +200,8 @@ fn a_referenceable_views_query_is_checked_11_32() {
     refused(&a, &format!("{v} {first} FROM ONLY (PEOPLE) GROUP BY K, NAME, AGE"), syntax("§11.32 SR23q"));
     let aggregated = format!("{v} {first} FROM ONLY (PEOPLE) WHERE AGE > (SELECT MIN(AGE) FROM PEOPLE)");
     refused(&a, &aggregated, syntax("§11.32 SR23r"));
+    let with = format!("{v} {first} FROM ONLY (PEOPLE) WHERE AGE > (WITH Y (M) AS (SELECT MIN(AGE) FROM PEOPLE) SELECT M FROM Y)");
+    refused(&a, &with, syntax("§11.32 SR23r"));
     refused(&a, &format!("{v} SELECT CAST(K AS REF(VPERSON)), NAME FROM ONLY (PEOPLE)"), syntax("§11.32 SR23j"));
     refused(&a, &format!("{v} SELECT NAME, AGE FROM ONLY (PEOPLE)"), syntax("§11.32 SR23j"));
     refused(&a, &format!("{v} SELECT CAST(K AS REF(VPERSON)), NAME, CAST(AGE AS SMALLINT) FROM ONLY (PEOPLE)"), syntax("§11.32 SR23l"));

@@ -1,34 +1,34 @@
-//! \[DESIGN\] Maintenance (RULES.md D31): the work an engine or an index
-//! leaves for later, so no transaction's end, and no plan, waits for it:
-//! the row store's gathering of a table's statistics and summing up of its
-//! zones; the column store's freezing of rows into groups, its writing of
-//! groups again, and its taking out of the entries of rows frozen; an
-//! opened index's count of its keys (`Index::maintain`, RULES.md D35).
+//! \[DESIGN\] Maintenance is the work an engine or an index leaves for
+//! later, so no transaction's end, and no plan, waits for it (RULES.md
+//! D31). The row store gathers a table's statistics and sums up its zones.
+//! The column store freezes rows into groups, writes groups again, and
+//! takes out the entries of rows frozen. An opened index counts its keys
+//! (`Index::maintain`, RULES.md D35).
 //!
 //! As a transaction's end collects a table's garbage (`txn/end.rs`), it
 //! notes the table if its engine has maintenance due
-//! (`TableStorage::maintenance_due`), as planning notes one whose
-//! statistics, or an index's key counts, it asked for are due
-//! (`State::statistics`, `State::distinct_keys`); the session ending it
-//! then asks for the database's maintenance job, which the thread manager
-//! runs as JOBS.POLICY says (`db/background.rs`, RULES.md D55). The job
-//! has each table noted, then each of its indexes, do some of its work
-//! (`TableStorage::maintain`, `Index::maintain`), and goes round again at
-//! once while any did some; a table still due, though it did none, it
-//! looks at again a second later, as a freeze may be waiting out
-//! COLUMNSTORE.FREEZE_DELAY. `Database::maintain` does every table's now,
-//! until none does more. As the database opens, each table with
-//! maintenance due is noted (`State::note_due_maintenance`); the zones of
+//! (`TableStorage::maintenance_due`). Planning notes a table likewise when
+//! the statistics or index key counts it asked for are due
+//! (`State::statistics`, `State::distinct_keys`). The session ending the
+//! transaction then asks for the database's maintenance job, which the
+//! thread manager runs as JOBS.POLICY says (`db/background.rs`, RULES.md
+//! D55). The job has each table noted, then each of its indexes, do some
+//! of its work (`TableStorage::maintain`, `Index::maintain`). It goes round
+//! again at once while any did some. It looks again a second later at a
+//! table still due that did none, because a freeze may be waiting out
+//! COLUMNSTORE.FREEZE_DELAY. `Database::maintain` does every table's work
+//! now, until none does more. As the database opens, each table with
+//! maintenance due is noted (`State::note_due_maintenance`). The zones of
 //! a table opened are due to the job only once one is asked for, so a
-//! table nothing reads is not noted for them (RULES.md D1212), while
-//! `Database::maintain` sums them up asked or not.
+//! table nothing reads is not noted for them (RULES.md D1212).
+//! `Database::maintain` sums them up whether asked or not.
 //!
 //! The job first collects the garbage of every table awaiting collection
-//! (`State::collect_awaiting`, RULES.md D920): a transaction's end
-//! collects a table only once a batch of garbage is long due (D925), and one
+//! (`State::collect_awaiting`, RULES.md D920). A transaction's end collects
+//! a table only once a batch of garbage is long due (RULES.md D925). One
 //! that leaves a table awaiting asks for the job a second later, so the
 //! garbage of a table gone quiet waits no longer than that. A run of the
-//! job before the second is up, for maintenance noted, makes no pass.
+//! job for maintenance noted, before the second is up, makes no pass.
 //! `Database::maintain` collects them at once.
 //!
 //! One table's work is done at a time, under the gate, so a checkpoint
@@ -50,14 +50,14 @@ use crate::threads::JobPolicy;
 
 impl Database {
     /// \[DESIGN\] Does now the maintenance due of every table, until none
-    /// can do more now: see `db/maintenance.rs`. A freeze not yet due, as
-    /// COLUMNSTORE.FREEZE_DELAY says, waits still; rows read by a
+    /// can do more now, as `db/maintenance.rs` says. A freeze not yet due,
+    /// as COLUMNSTORE.FREEZE_DELAY says, still waits. Rows read by a
     /// transaction still open are not frozen until it ends.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database is closed, or this is called from
-    /// within maintenance, as by a plug-in calling back; the error of an
+    /// SQLCODE -910 if the database is closed, or if this is called from
+    /// within maintenance, as by a plug-in calling back. The error of an
     /// engine's maintenance.
     pub fn maintain(&self) -> Result<()> {
         let st = self.snapshot()?;
@@ -68,17 +68,17 @@ impl Database {
         Ok(())
     }
 
-    /// Asks for the maintenance job, if a table has maintenance due; or,
-    /// a second from now, if a table awaits collection and the job's pass
-    /// has not been asked for since its last (RULES.md D920).
+    /// Asks for the maintenance job if a table has maintenance due. It asks
+    /// for it a second from now if a table awaits collection and the job's
+    /// pass has not been asked for since its last (RULES.md D920).
     pub(super) fn maintain_if_due(&self) {
         let Ok(st) = self.snapshot() else { return };
-        // Asked first: a run for the maintenance noted makes no pass
-        // before its second is up.
+        // The pass is asked for first, because a run for the maintenance
+        // noted makes no pass before its second is up.
         if st.tx.ask_pass() {
             self.request_maintenance_after(AGAIN);
         }
-        // [DESIGN] RULES.md D925: at once for a batch due.
+        // [DESIGN] A batch due asks for the job at once (RULES.md D925).
         let soon = st.tx.take_pass_soon();
         if soon || st.tx.maintenance_due() {
             self.request_maintenance();
@@ -86,27 +86,28 @@ impl Database {
     }
 }
 
-/// The maintenance job's work: a round of the tables noted; at once again
-/// if one did some, a second later if one is still due.
+/// The maintenance job's work, a round of the tables noted. It runs again
+/// at once if one did some, and a second later if one is still due.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the database is closed, or this is called from within
-/// maintenance; the error of an engine's maintenance, the tables still due
-/// noted again.
+/// SQLCODE -910 if the database is closed, or if this is called from within
+/// maintenance. The error of an engine's maintenance, with the tables still
+/// due noted again.
 pub(super) fn maintained(db: &Database) -> Result<Option<Duration>> {
     let st = db.snapshot()?;
     let _turn = db.background().maintenance_turn.take("maintenance")?;
-    // Collected first: a table collected may be noted for maintenance.
-    // The pass waits out its second on the job's thread; a program that
-    // runs what is due itself has it made at once (RULES.md D920).
+    // Tables are collected first, because a table collected may be noted
+    // for maintenance. The pass waits out its second on the job's thread.
+    // A program that runs what is due itself has it made at once (RULES.md
+    // D920).
     let wait = if db.job_policy() == JobPolicy::Automatic { AGAIN } else { Duration::ZERO };
     let pass = st.tx.pass_wait(wait);
     if pass == Some(Duration::ZERO) {
         st.collect_awaiting();
     }
-    // [DESIGN] RULES.md D1212: a read made maintenance wanted, which no
-    // end of a transaction notes, so each table with some due is noted.
+    // [DESIGN] A read made maintenance wanted, which no end of a transaction
+    // notes, so each table with some due is noted (RULES.md D1212).
     if st.work.maintenance().take() {
         st.note_due_maintenance();
     }
@@ -133,8 +134,8 @@ impl State {
     }
 
     /// Has each of `tables` do some of its maintenance, `now` if asked to
-    /// (`TableStorage::maintain`), noting again those still due: whether
-    /// any did some.
+    /// (`TableStorage::maintain`), and notes again those still due. It says
+    /// whether any did some.
     fn maintain_round(&self, tables: &[QualifiedName], now: bool) -> Result<bool> {
         let (mut worked, mut failed) = (false, None);
         for table in tables {
@@ -151,8 +152,8 @@ impl State {
     }
 
     /// Has `table`, of `storage`, and then each of its indexes, do some of
-    /// its maintenance, under the gate: whether one did some. An index's
-    /// failure leaves the others' work done.
+    /// its maintenance, under the gate. It says whether one did some. An
+    /// index's failure leaves the others' work done.
     fn maintain_table(&self, table: &QualifiedName, storage: &Arc<dyn TableStorage>, now: bool) -> Result<bool> {
         let _gate = self.tx.gate.enter();
         let lock = self.lock_of(table)?;
@@ -162,10 +163,10 @@ impl State {
         let passes = storage.statistics_passes();
         let mut worked = storage.maintain(self.tx.horizon(), now)?;
         if worked {
-            // When it was last compacted (RULES.md D522).
+            // The lock stamps when the table was last compacted (RULES.md D522).
             lock.stamp(self.clock.now(), true);
         }
-        // When its statistics were last gathered (RULES.md D991).
+        // The lock stamps when its statistics were last gathered (RULES.md D991).
         lock.gathered((storage.statistics_passes() != passes).then(|| self.clock.now()));
         let mut failed = None;
         for index in self.indexes_of(table) {

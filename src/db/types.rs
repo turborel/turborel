@@ -1,8 +1,9 @@
-//! \[EXTENSION\] Data types beyond the standard, plug-ins (RULES.md D53):
-//! registered with the database before it is opened from its files, as a
-//! storage engine is, since its catalog and log may hold values of them.
-//! And the data type a type name written names: a domain's, a user-defined
-//! type [ISO/IEC 9075-2:2023 §6.1] (RULES.md D69), or a plug-in's.
+//! \[EXTENSION\] Data types beyond the standard, as plug-ins (RULES.md D53).
+//! They are registered with the database before it is opened from its
+//! files, as a storage engine is, since its catalog and log may hold values
+//! of them. This module also finds the data type a type name written names.
+//! It is a domain's, a user-defined type [ISO/IEC 9075-2:2023 §6.1]
+//! (RULES.md D69), or a plug-in's.
 
 use super::{Database, State, api, rule};
 use crate::ast::{TableName, TypeName, TypeParam};
@@ -18,10 +19,10 @@ use crate::value::{DataType, SqlType};
 impl Database {
     /// \[EXTENSION\] Registers a data type beyond the standard, under its
     /// kind's name, which a `<data type>` writes, and its values' bytes in
-    /// the catalog, the log and on the wire carry (RULES.md D53). Registered
-    /// before the database is opened from its files, if they hold values of
-    /// it. A type registered lives as long as the program, as its code does:
-    /// every value of it refers to it.
+    /// the catalog, the log and on the wire carry (RULES.md D53). It is
+    /// registered before the database is opened from its files, if they hold
+    /// values of it. A type registered lives as long as the program, as its
+    /// code does, because every value of it refers to it.
     ///
     /// # Errors
     ///
@@ -37,16 +38,22 @@ impl Database {
         if self.snapshot()?.types.get(&name).is_some() {
             return Err(api(format!("[DESIGN] a type {name} is registered already")));
         }
-        let kind: &'static dyn SqlType = Box::leak(kind);
-        let done = self.change(|st| {
+        // It is leaked only once nothing can refuse it, so a refused type is
+        // dropped.
+        let done = self.change(|st| -> Result<&'static dyn SqlType> {
+            if st.types.get(&name).is_some() {
+                return Err(api(format!("[DESIGN] a type {name} is registered already")));
+            }
             st.declare_plugin(&name, kind.configurable())?;
-            st.types.add(kind)
+            let kind: &'static dyn SqlType = Box::leak(kind);
+            st.types.add(kind)?;
+            Ok(kind)
         });
-        self.registered((Extension::DataType, &name), done.and_then(|()| self.tell_plugin(kind.configurable())))
+        self.registered((Extension::DataType, &name), done.and_then(|leaked| self.tell_plugin(leaked.configurable())))
     }
 
     /// \[EXTENSION\] The data types beyond the standard registered (RULES.md
-    /// D53): for reading values of them, as a server reads a client's.
+    /// D53), for reading values of them as a server reads a client's.
     ///
     /// # Errors
     ///
@@ -56,25 +63,25 @@ impl Database {
     }
 }
 
-/// [ISO/IEC 9075:1992 §11.4 SR4] The message of a name no type's.
+/// [ISO/IEC 9075:1992 §11.4 SR4] The message for a name that is no type's.
 const MISSING: &str = "[ISO/IEC 9075:1992 §11.4 SR4] there is no domain or type";
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.4 SR5, AR1; §6.10 SR1, AR1] The data type
-    /// `of` names, in schema `schema`, for the cell `who`, and its domain,
-    /// if of one: a domain, as `who` holds USAGE on it; else, a name not
-    /// qualified and no domain's, a type beyond the standard, registered
-    /// (RULES.md D53), which takes no privilege.
+    /// `of` names, in schema `schema`, for the cell `who`, and its domain if
+    /// it is of one. A domain is taken as `who` holds USAGE on it. Else a
+    /// name not qualified and no domain's is a type beyond the standard,
+    /// registered (RULES.md D53), which takes no privilege.
+    ///
+    /// [ISO/IEC 9075-2:2023 §6.1 AR1] A name that is no domain's names a
+    /// user-defined type, as `who` holds USAGE on it, before a plug-in's.
+    /// So does each type an array or row type written names.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if it names neither, or a type beyond the standard with
     /// parameters it does not take; -104 if `who` holds no USAGE on the
     /// domain.
-    ///
-    /// [ISO/IEC 9075-2:2023 §6.1 AR1] A name no domain's names a
-    /// user-defined type, as `who` holds USAGE on it, before a plug-in's;
-    /// and so does each type an array or row type written names.
     pub(crate) fn resolve_type(&self, of: &TypeName, (schema, who): (&str, Who<'_>)) -> Result<(DataType, Option<&DomainDesc>)> {
         if let TypeName::Domain(name) = of {
             let qn = qualify(name, schema);
@@ -87,9 +94,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1] The `<data type>` `of`, in schema
-    /// `schema`, for the cell `who`: each name in it a user-defined type
-    /// `who` holds USAGE on, else a plug-in's type, never a domain; nested no
-    /// deeper than `MAX_TYPE_NESTING`, a distinct type's source counted.
+    /// `schema`, for the cell `who`. Each name in it is a user-defined type
+    /// `who` holds USAGE on, else a plug-in's type, and never a domain. It
+    /// nests no deeper than `MAX_TYPE_NESTING`, a distinct type's source
+    /// counted.
     ///
     /// # Errors
     ///
@@ -110,8 +118,8 @@ impl State {
                 self.named_type(name, (schema, who))?
             }
             TypeName::Extension { name, params } => self.extension_type((name, params), MISSING)?,
-            // [ISO/IEC 9075-14:2006 draft §6.1 SR4] of the registered XML
-            // Schema it indicates [§11.6].
+            // [ISO/IEC 9075-14:2006 draft §6.1 SR4] The type is of the
+            // registered XML Schema it indicates [§11.6].
             TypeName::XmlSchema(syntax, according) => DataType::Xml(self.xml_schema_type(*syntax, according, (schema, who))?),
             TypeName::Reference(referenced, scope) => self.reference_type((referenced, scope.as_ref()), (schema, who))?,
             TypeName::Collection(element, kind) => kind.of(self.data_type_of(element, (schema, who))?),
@@ -132,17 +140,17 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1, §5.4] The type `name` names, no domain's,
-    /// in schema `schema` if it names none (the SQL-path, RULES.md D69):
-    /// a user-defined type, if `who` holds USAGE on it [AR1]; else, not
-    /// qualified, a type beyond the standard (RULES.md D53).
+    /// in schema `schema` if it names none (the SQL-path, RULES.md D69). It
+    /// is a user-defined type, if `who` holds USAGE on it [AR1]. Else a name
+    /// not qualified is a type beyond the standard (RULES.md D53).
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if it names neither; -104 if `who` holds no USAGE.
     pub(crate) fn named_type(&self, name: &TableName, (schema, who): (&str, Who<'_>)) -> Result<DataType> {
         let qn = qualify(name, schema);
-        // [ISO/IEC 9075-2:2023 §6.1 AR1] a structured type, as `who` holds
-        // USAGE on it (RULES.md D81).
+        // [ISO/IEC 9075-2:2023 §6.1 AR1] A structured type is taken as `who`
+        // holds USAGE on it (RULES.md D81).
         if let Some(structured) = self.catalog.structured_type(&qn) {
             if !structured.usage_of(who, owner_of(&*self.catalog, &qn.auth)).0 {
                 let msg = format!("[ISO/IEC 9075-2:2023 §6.1 AR1] {} holds no USAGE on type {qn}", who.auth);
@@ -159,9 +167,9 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.21] The data type of a `<domain definition>`
-    /// in schema `schema`: its `<data type>`, or \[EXTENSION\] a type
+    /// in schema `schema`. It is its `<data type>`, or \[EXTENSION\] a type
     /// beyond the standard, registered (RULES.md D53). A name alone is the
-    /// type, never a domain: §11.21 takes no domain of a domain.
+    /// type and never a domain, because §11.21 takes no domain of a domain.
     ///
     /// # Errors
     ///
@@ -185,8 +193,8 @@ impl State {
                 self.extension_type((name, &[]), missing)
             }
             TypeName::Extension { name, params } => self.extension_type((name, params), missing),
-            // [ISO/IEC 9075-14:2006 draft §11.6 AR1a] the registered XML
-            // Schema indicated, as the schema's owner may use it.
+            // [ISO/IEC 9075-14:2006 draft §11.6 AR1a] The registered XML
+            // Schema indicated is taken as the schema's owner may use it.
             TypeName::XmlSchema(syntax, according) => {
                 let owner = sole(&*self.catalog, owner_of(&*self.catalog, schema));
                 Ok(DataType::Xml(self.xml_schema_type(*syntax, according, (schema, owner))?))
@@ -199,7 +207,8 @@ impl State {
     }
 
     /// \[EXTENSION\] The type beyond the standard `name` with `params`,
-    /// registered (RULES.md D53); else refused, `missing` the message.
+    /// registered (RULES.md D53). Else it is refused with the message
+    /// `missing`.
     fn extension_type(&self, (name, written): (&TableName, &[TypeParam]), missing: &str) -> Result<DataType> {
         let kind = self
             .types

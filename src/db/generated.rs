@@ -1,50 +1,46 @@
 //! Identity columns and generated columns [ISO/IEC 9075-2:2023 §4.17.12,
-//! §4.17.13, §11.4]: a column's description from its definition, the
-//! types and rules of generation expressions, the epochs of identity
-//! columns' sequence generators, and the generated columns a column's
-//! drop would leave without one of their parametric columns [§11.23].
-//! How each row written gets its values is `db/generated/rows.rs`; the
-//! generated columns that name a domain or collation that goes are
-//! `db/generated/named.rs`.
+//! §4.17.13, §11.4]. This holds a column's description from its
+//! definition, the types and rules of generation expressions, and the
+//! epochs of identity columns' sequence generators. It finds the generated
+//! columns a column's drop would leave without one of their parametric
+//! columns [§11.23]. How each row written gets its values is in
+//! `db/generated/rows.rs`. The generated columns that name a domain or
+//! collation that goes are in `db/generated/named.rs`.
 //!
-//! RULES.md D63: an identity column's sequence generator is the table's
+//! RULES.md D63. An identity column's sequence generator is the table's
 //! own, named as the table is, its counter shared and logged as any
 //! generator's (D62). A generated column's values are stored, given each
-//! row as it is written: its generation expression is kept as written and
+//! row as it is written. Its generation expression is kept as written and
 //! bound once for each statement that writes the table.
 
 pub(in crate::db) mod named;
 mod rows;
 
 pub(super) use named::{Column, Named};
-pub(super) use rows::{Generating, Inserted, check_override};
+pub(super) use rows::{Generating, Inserted, check_override, put};
 
 use super::State;
 use super::sequences::{Epochs, generator};
 use crate::ast::{ColumnDefinition, ColumnGeneration, References, ReferentialAction};
 use crate::binder::{Invoked, assignable, bind_generation, noting_generation};
 use crate::catalog::{ColumnDesc, Generated, Generation, GraphColumn, Horizon, Identity, QualifiedName, TableDesc};
-use crate::error::{At, Code, Result, SqlError};
+use crate::db::rule;
+use crate::error::{At, Result};
 use crate::logical::expr_columns;
 use crate::value::DataType;
 
 /// The type a generated column whose definition writes none has until its
-/// generation expression is bound [ISO/IEC 9075-2:2023 §11.4 SR13c]: no
+/// generation expression is bound [ISO/IEC 9075-2:2023 §11.4 SR13c]. No
 /// generation expression references it \[SR10c\], so none reads it.
 const UNTYPED: DataType = DataType::Boolean;
-
-/// A Syntax Rule violation.
-fn rule(message: String) -> SqlError {
-    SqlError::new(Code::SyntaxRule, message)
-}
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.4; ISO/IEC 9075-2:2023 §11.4] The description
     /// of column `def` of table `table`, its names of schema `names`, a
-    /// datetime it writes without a displacement of `zone`'s: of a
-    /// generated column whose definition writes no type, `UNTYPED` until
-    /// `typed_generations` binds it; of an identity column, its generator's
-    /// epoch still to give (`give_epochs`).
+    /// datetime it writes without a displacement of `zone`'s. A generated
+    /// column whose definition writes no type is `UNTYPED` until
+    /// `typed_generations` binds it. An identity column's generator still
+    /// has its epoch to be given (`give_epochs`).
     ///
     /// # Errors
     ///
@@ -67,7 +63,7 @@ impl State {
             }
             (None, None) => return Err(untyped().or_at(def.at)),
         };
-        let default = def.default.as_ref().map(|o| super::defaults::default_of(&data_type.clone(), o, zone)).transpose()?;
+        let default = def.default.as_ref().map(|o| super::defaults::default_of(&data_type, o, zone)).transpose()?;
         let collation = match &def.data_type {
             Some(_) => self.declared_collation(names, (data_type.clone(), domain.as_ref()), def.collate.as_ref())?,
             None => None,
@@ -80,10 +76,11 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.4 SR10, SR13] The generated columns of
-    /// `desc`, defined by `defs`, each with its position, bound over its row: of
-    /// one whose definition writes no type, its type that of its generation
-    /// expression \[SR13c\], with its `<collate clause>`'s collation; of one
-    /// that writes one, its expression assignable to it \[SR13a, SR13b\].
+    /// `desc`, defined by `defs`, each with its position, bound over its
+    /// row. One whose definition writes no type takes the type of its
+    /// generation expression \[SR13c\], with its `<collate clause>`'s
+    /// collation. One that writes a type has its expression assignable to
+    /// it \[SR13a, SR13b\].
     ///
     /// # Errors
     ///
@@ -149,8 +146,8 @@ impl State {
         Ok(probe.columns)
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.3 SR15, §11.11 SR3] That table `desc` has at
-    /// most one identity column.
+    /// [ISO/IEC 9075-2:2023 §11.3 SR15, §11.11 SR3] Checks that table `desc`
+    /// has at most one identity column.
     ///
     /// # Errors
     ///
@@ -215,7 +212,7 @@ impl State {
         Ok(on)
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.23 SR7f] That no generated column of
+    /// [ISO/IEC 9075-2:2023 §11.23 SR7f] Checks that no generated column of
     /// `desc` references its column `column`, at `at`, which is dropped.
     ///
     /// # Errors
@@ -233,9 +230,9 @@ impl State {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.4 SR10, SR16, GR5f] How column `g` of table
-/// `table`, of type `t`, its names of schema `names`, gives its values: of
-/// an identity column, the sequence generator §9.36 makes of its options,
-/// its epoch still to give.
+/// `table`, of type `t`, its names of schema `names`, gives its values. An
+/// identity column has the sequence generator §9.36 makes of its options,
+/// its epoch still to be given.
 ///
 /// # Errors
 ///
@@ -281,10 +278,11 @@ fn generation_type(st: &State, desc: &TableDesc, (at, invoked): (usize, &Invoked
     noting_generation(st, desc, (at, &g), Some(invoked))
 }
 
-/// [ISO/IEC 9075-2:2023 §11.8 SR14] That the referential actions of the
-/// foreign key `name` of table `child`, its referencing columns `columns`,
-/// written at `at`, as `r` says, neither set a generated referencing column
-/// null nor to its default, nor cascade an update to one.
+/// [ISO/IEC 9075-2:2023 §11.8 SR14] Checks that the referential actions
+/// of the foreign key `name` of table `child`, its referencing columns
+/// `columns`, written at `at`, as `r` says, neither set a generated
+/// referencing column null nor to its default, nor cascade an update to
+/// one.
 ///
 /// # Errors
 ///

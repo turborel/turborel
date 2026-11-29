@@ -372,6 +372,43 @@ fn an_export_is_installed_by_a_following_database() {
     source.close().unwrap();
 }
 
+/// The export of a database in `dir`, of schema APP with sequence
+/// generator Q, from which `drawn` values were drawn before a checkpoint.
+fn exported_sequence(dir: &Path, drawn: usize) -> (Database, Box<dyn turborel::db::StateSource>) {
+    let db = Database::new();
+    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE SEQUENCE Q").unwrap();
+    let s = db.session("APP");
+    for _ in 0..drawn {
+        rows(&s, "SELECT NEXT VALUE FOR Q FROM (VALUES (0)) AS X (Z)").unwrap();
+    }
+    s.commit().unwrap();
+    drop(s);
+    db.checkpoint().unwrap();
+    let export = db.export().unwrap();
+    (db, export)
+}
+
+/// Verifies: [EXTENSION] RULES.md D57, D62. A regression test. An export
+/// installed starts its sequences' counters anew, as opening again in
+/// place does, so a counter of the state replaced is not carried over. It
+/// failed when import kept the counters of the export installed before.
+#[test]
+fn an_export_installed_starts_its_counters_anew() {
+    let scratch = Scratch::new("replicated-export-counters");
+    let (drawn, first) = exported_sequence(&scratch.path("drawn"), 50);
+    let (fresh, second) = exported_sequence(&scratch.path("fresh"), 0);
+    let follower = Database::new();
+    follower.open_following(&os(), &scratch.path("follower"), &OpenOptions::default()).unwrap();
+    Standby::import(&follower, first).unwrap();
+    Standby::import(&follower, second).unwrap();
+    follower.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert_eq!(rows(&follower.session("APP"), "SELECT NEXT VALUE FOR Q FROM (VALUES (0)) AS X (Z)"), Ok(vec!["1".into()]));
+    follower.close().unwrap();
+    drawn.close().unwrap();
+    fresh.close().unwrap();
+}
+
 /// An export of nothing: an image of no bytes, no file.
 struct Nothing;
 

@@ -1,10 +1,10 @@
-//! Transforms [ISO/IEC 9075-2:2023 §4.9.6, §11.67 to §11.71, §19.13]:
-//! CREATE, ALTER and DROP TRANSFORM, and the session's transform groups
-//! SET TRANSFORM GROUP sets.
+//! Transforms [ISO/IEC 9075-2:2023 §4.9.6, §11.67 to §11.71, §19.13].
+//! This is CREATE, ALTER and DROP TRANSFORM, and the session's transform
+//! groups that SET TRANSFORM GROUP sets.
 //!
-//! No external routine is defined, so none depends on a transform
-//! function: the RESTRICT of ALTER and DROP TRANSFORM refuses nothing
-//! [§11.70 SR6, §11.71 SR3].
+//! No external routine can be defined, so none depends on a transform
+//! function. The RESTRICT of ALTER and DROP TRANSFORM therefore refuses
+//! nothing [§11.70 SR6, §11.71 SR3].
 
 use std::sync::Arc;
 
@@ -21,12 +21,12 @@ use crate::error::{At, Code, Result, SqlError, SqlState};
 use crate::lexer::{Tok, lex};
 use crate::value::DataType;
 
-/// A transform function as the rules check it: its routine, of which kind.
+/// A transform function as the rules check it, its routine and its kind.
 type Function = (SqlRoutineDesc, TransformKind);
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.67] CREATE TRANSFORM `t`, its names in
-    /// schema `schema` if it names none: each group added to the type's
+    /// schema `schema` if it names none. Each group is added to the type's
     /// [GR2].
     ///
     /// # Errors
@@ -56,7 +56,7 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.68] ALTER TRANSFORM `t`, its names in schema
-    /// `schema` if it names none: each group named changed [GR1].
+    /// `schema` if it names none. Each group named is changed [GR1].
     ///
     /// # Errors
     ///
@@ -84,13 +84,15 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -103 if it names a group the type has not \[SR2\].
-    pub(in crate::db) fn drop_transform(&mut self, udt: &QualifiedName, group: Option<&str>, _cascade: bool) -> Result<Dropped> {
+    pub(in crate::db) fn drop_transform(&mut self, udt: &QualifiedName, group: Option<&str>) -> Result<Dropped> {
         let mut groups = self.catalog.transforms(udt).to_vec();
         match group {
-            Some(g) if !groups.iter().any(|o| o.name == g) => {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.71 SR2] type {udt} has no transform group {g}")));
+            Some(g) => {
+                if !groups.iter().any(|o| o.name == g) {
+                    return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.71 SR2] type {udt} has no transform group {g}")));
+                }
+                groups.retain(|o| o.name != g);
             }
-            Some(g) => groups.retain(|o| o.name != g),
             None => groups.clear(),
         }
         self.put_groups(udt, groups);
@@ -119,10 +121,11 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.67 SR4b, SR4c, SR4f to SR4h, §11.69 SR4 to
-    /// SR9] The functions `elements` added to `group` of the type `qn`,
-    /// declared `data_type`, their names in schema `schema`: each kind once,
-    /// in no group that has one, each of the signature its kind takes, and
-    /// the one's predefined type compatible with the other's.
+    /// SR9] Adds the functions `elements` to `group` of the type `qn`,
+    /// declared `data_type`, their names in schema `schema`. Each kind comes
+    /// once and only to a group without one. Each function has the
+    /// signature its kind takes. The predefined type of the to-sql function
+    /// is compatible with that of the from-sql function.
     fn add_elements(
         &self,
         group: &mut TransformGroupDesc,
@@ -165,7 +168,8 @@ impl State {
     }
 
     /// Whether the method `f`, if it is one, is of a SELF AS RESULT method
-    /// specification: a type-preserving function.
+    /// specification, and so a type-preserving function. A function that is
+    /// no method counts as one.
     fn self_as_result(&self, f: &SqlRoutineDesc) -> bool {
         let Some((udt, _)) = &f.method else { return true };
         self.catalog.structured_type(udt).is_some_and(|t| t.methods.iter().any(|m| m.specific == f.specific && m.self_as_result))
@@ -187,13 +191,16 @@ const fn kind_name(kind: TransformKind) -> &'static str {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.67 SR4c, SR4f, SR4g, §11.69 SR7 to SR9] That
-/// the function `f` of its kind is one of the type `t`, `preserving` if it
-/// is a type-preserving method: deterministic, modifying no SQL-data; a
-/// to-sql method of the type and a predefined type, a to-sql function of a
-/// predefined type, returning the type, a type-preserving one of a
-/// structured type; a from-sql one of the type returning a predefined
-/// type. Its predefined type, the one its kind trades the type with.
+/// [ISO/IEC 9075-2:2023 §11.67 SR4c, SR4f, SR4g, §11.69 SR7 to SR9] Checks
+/// that `f` is a transform function of its kind for the type `t`.
+/// `preserving` tells whether it is a type-preserving method.
+///
+/// The function is deterministic and modifies no SQL-data. A to-sql method
+/// takes the type and a predefined type. A to-sql function takes a
+/// predefined type. Either returns the type, and for a structured type it
+/// is type-preserving. A from-sql function takes the type and returns a
+/// predefined type. The result is the predefined type its kind trades the
+/// type with.
 fn transform_signature((f, kind): &Function, t: &DataType, preserving: bool) -> Result<DataType> {
     let refused = |why: &str| Err(rule(format!("[ISO/IEC 9075-2:2023 §11.67 {why}, as {} is not", f.name)));
     if !f.deterministic || f.access == DataAccess::Modifies {
@@ -205,9 +212,12 @@ fn transform_signature((f, kind): &Function, t: &DataType, preserving: bool) -> 
     match kind {
         TransformKind::ToSql => {
             let argument = match (f.method.is_some(), types.as_slice()) {
-                (true, [own, p]) if own == t && predefined(p) => p.clone(),
-                (false, [p]) if predefined(p) => p.clone(),
-                (_, _) => return refused(&format!("SR4f] a to-sql function takes a predefined type and returns {t}")),
+                (true, [own, p]) => (own == t && predefined(p)).then_some(p),
+                (false, [p]) => predefined(p).then_some(p),
+                (_, _) => None,
+            };
+            let Some(argument) = argument.cloned() else {
+                return refused(&format!("SR4f] a to-sql function takes a predefined type and returns {t}"));
             };
             if returns != *t || (matches!(t, DataType::Structured(_)) && !preserving) {
                 return refused(&format!("SR4f, §11.69 SR8b] a to-sql function returns {t}, a structured type's type-preserving"));
@@ -223,9 +233,9 @@ fn transform_signature((f, kind): &Function, t: &DataType, preserving: bool) -> 
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.70 SR3 to SR5, GR1, GR2] The functions of the
-/// kinds `kinds` dropped from `group`: each kind once, each a function the
-/// group has.
+/// [ISO/IEC 9075-2:2023 §11.70 SR3 to SR5, GR1, GR2] Drops the functions
+/// of the kinds `kinds` from `group`. Each kind is named once, and the
+/// group has a function of each.
 fn drop_elements(group: &mut TransformGroupDesc, kinds: &[TransformKind]) -> Result<()> {
     for (i, kind) in kinds.iter().enumerate() {
         if kinds.iter().take(i).any(|k| k == kind) || group.function(*kind).is_none() {
@@ -244,9 +254,9 @@ fn drop_elements(group: &mut TransformGroupDesc, kinds: &[TransformKind]) -> Res
 }
 
 impl Session {
-    /// [ISO/IEC 9075-2:2023 §19.13] SET TRANSFORM GROUP: the session's
-    /// default transform group, or the group of a user-defined type and of
-    /// its subtypes \[GR1\], the name trimmed of spaces.
+    /// [ISO/IEC 9075-2:2023 §19.13] SET TRANSFORM GROUP. It sets the
+    /// session's default transform group, or the group of a user-defined
+    /// type and of its subtypes \[GR1\], the name trimmed of spaces.
     ///
     /// # Errors
     ///
@@ -275,7 +285,7 @@ impl Session {
 }
 
 /// [ISO/IEC 9075-2:2023 §19.13 GR1] The `<group name>` `written` writes,
-/// without leading or trailing spaces: an `<identifier>`.
+/// without leading or trailing spaces. It is an `<identifier>`.
 fn group_name(written: &str) -> Result<String> {
     let trimmed = written.trim_matches(' ');
     if let Ok(tokens) = lex(trimmed)
