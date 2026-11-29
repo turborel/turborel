@@ -24,7 +24,7 @@ pub(super) fn administered(invocation: &turborel_cli::admin::Invocation) -> Stri
     shown
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D210 to D219: the chapter of the
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D210 to D219. The chapter of the
 /// client's backslash commands runs as printed, as ANN, the database's
 /// owner, each file shown made.
 #[test]
@@ -39,7 +39,7 @@ fn the_command_guide_runs_as_printed() {
     assert!(ann.run(page, &examples(page), Some(&scratch)) > 0, "the chapter shows its examples");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D59: the Client Reference's
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D59. The Client Reference's
 /// examples of importing run as printed, as ANN, each file shown made.
 #[test]
 fn the_import_examples_run_as_printed() {

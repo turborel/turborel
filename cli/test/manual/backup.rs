@@ -26,7 +26,7 @@ fn kept(scratch: &Scratch) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D160, D164, D166: the examples
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D160, D164, D166. The examples
 /// of BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP TARGET run
 /// as printed, by the database's owner, ANN, in one database kept in a
 /// directory.
@@ -40,7 +40,7 @@ fn the_backup_statement_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D160, D163, D164: the
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D160, D163, D164. The
 /// Operator's Guide's examples of backups, the archive and restore points
 /// run as printed, by the database's owner, ANN.
 #[test]

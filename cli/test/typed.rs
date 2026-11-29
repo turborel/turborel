@@ -1,6 +1,6 @@
-//! Sessions typed at a terminal: lines read by a line editor, completed
-//! by tab from the Information Schema and kept in its history; the
-//! prompt; `\password` typed twice; `\conninfo` over TLS.
+//! Sessions typed at a terminal. Lines are read by a line editor, completed
+//! by tab from the Information Schema and kept in its history. The tests
+//! also cover the prompt, `\password` typed twice and `\conninfo` over TLS.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -78,12 +78,12 @@ fn typist(steps: Vec<Step>) -> (Seat, Rc<RefCell<Seen>>) {
     (Seat { editor: Some(Box::new(editor)), ..Seat::default() }, seen)
 }
 
-/// Verifies: [DESIGN] RULES.md D211: a word is completed by what its
-/// context allows, the names read from the Information Schema once: a
-/// backslash command after `\`, a table after FROM, by its name and its
-/// schema's, a column after WHERE among the key words, a schema after
-/// SCHEMA, a user after TO, and a key word elsewhere, in lower case if
-/// typed so.
+/// Verifies: [DESIGN] RULES.md D211. A word is completed by what its
+/// context allows, the names read from the Information Schema once. It is
+/// a backslash command after `\`, and a table after FROM, by its name and
+/// its schema's. It is a column after WHERE among the key words, a schema
+/// after SCHEMA, a user after TO, and a key word elsewhere, in lower case
+/// if typed so.
 #[test]
 fn words_are_completed_from_the_information_schema() {
     let (_db, server) = served();
@@ -112,10 +112,10 @@ fn words_are_completed_from_the_information_schema() {
     assert!(words[6].1.contains(&"BY".to_owned()), "a key word after one no context names: {:?}", words[6]);
 }
 
-/// Verifies: [DESIGN] RULES.md D211: each statement or command typed is
+/// Verifies: [DESIGN] RULES.md D211. Each statement or command typed is
 /// kept in the line editor's history once it is whole, a statement of
 /// several lines as one entry, at most HISTORY_SIZE entries, in the file
-/// HISTORY_FILE names; the editor is prompted for each line, the prompt
+/// HISTORY_FILE names. The editor is prompted for each line, the prompt
 /// for the rest of a statement begun its own.
 #[test]
 fn typed_entries_are_remembered_whole() {
@@ -135,8 +135,8 @@ fn typed_entries_are_remembered_whole() {
     assert_eq!(seen.prompts, ["turborel> ", "turborel> ", "turborel> ", "turborel- ", "turborel> "]);
 }
 
-/// Verifies: [DESIGN] RULES.md D46, D190: a terminal that cannot be read
-/// stops the run, saying so; a prompt asking for the catalog and the
+/// Verifies: [DESIGN] RULES.md D46, D190. A terminal that cannot be read
+/// stops the run, saying so. A prompt asking for the catalog and the
 /// user's standing shows them, as the server tells them.
 #[test]
 fn an_unreadable_terminal_stops_the_run() {
@@ -172,12 +172,12 @@ fn as_ann(server: &Running, pki: &crate::common::Pki, text: &str, secret: Option
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D43, D217: `\password` asks for the new
-/// password twice: with nothing to type it at, two that differ, or a
-/// terminal that cannot be read, it is not changed; typed alike over
-/// TLS, where a server that takes no verifier is sent the password, it
-/// is, and the old one no longer proves the user. `\conninfo` says the
-/// connection is secured.
+/// Verifies: [DESIGN] RULES.md D43, D217. `\password` asks for the new
+/// password twice. With nothing to type it at, two that differ, or a
+/// terminal that cannot be read, it is not changed. Typed alike over TLS,
+/// where a server that takes no verifier is sent the password, it is
+/// changed, and the old one no longer proves the user. `\conninfo` says
+/// the connection is secured.
 #[test]
 fn password_is_typed_twice_and_set() {
     let pki = pki("cli-typed-password");

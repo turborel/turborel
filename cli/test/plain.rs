@@ -28,8 +28,8 @@ fn served() -> (Database, Running) {
     (db, server)
 }
 
-/// Runs `text`, typed if `typed`, over `connection`: how it ended, its
-/// output and its failures.
+/// Runs `text`, typed if `typed`, over `connection`. It gives how it
+/// ended, its output and its failures.
 fn over<S: Statements + ?Sized>(server: &Running, connection: &mut S, text: &str, typed: bool) -> (Outcome, String, String) {
     let mut given = options(server, vec![Input::Standard]);
     given.settings.layout.tuples_only = true;
@@ -40,12 +40,12 @@ fn over<S: Statements + ?Sized>(server: &Running, connection: &mut S, text: &str
     (outcome, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D46, D195, D212: over a connection that is
+/// Verifies: [DESIGN] RULES.md D46, D195, D212. Over a connection that is
 /// no SQL-agent's, FETCH_COUNT fetches a query's rows through a cursor,
 /// and a statement that is no query runs as it would; `\export ...
-/// native` writes the protocol's frames; `\conninfo` names the address and
-/// the transaction the export left active.
-/// as there is no connection's name.
+/// native` writes the protocol's frames. `\conninfo` names the address and
+/// the transaction the export left active, and no connection's name, as
+/// there is none.
 #[test]
 fn a_plain_connection_fetches_exports_and_tells_where() {
     let (_db, server) = served();
@@ -67,7 +67,7 @@ fn a_plain_connection_fetches_exports_and_tells_where() {
 }
 
 /// A connection whose server tells no session status, server time,
-/// notices or Ping: the trait's defaults. Its server ends it, as an
+/// notices or Ping, as the trait's defaults. Its server ends it, as an
 /// operator would, as the statement or `\import` it names begins.
 struct Untold<'a>(Connection<TcpStream>, Option<(&'a Running, &'static str)>);
 
@@ -121,10 +121,10 @@ impl Statements for Untold<'_> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D190: of a server that tells no session
+/// Verifies: [DESIGN] RULES.md D190. Of a server that tells no session
 /// status, a prompt that shows the catalog and whether the user is the
 /// owner asks the Information Schema once, unseen, no transaction begun
-/// by it; a prompt that shows neither asks nothing; the default schema a
+/// by it. A prompt that shows neither asks nothing. The default schema a
 /// SET SCHEMA set is shown as the client kept it.
 #[test]
 fn an_untold_status_is_probed() {
@@ -141,9 +141,9 @@ fn an_untold_status_is_probed() {
     assert_eq!(untold.take_notices().len(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D215: a connection lost as a statement
+/// Verifies: [DESIGN] RULES.md D215. A connection lost as a statement
 /// runs ends the run there, its outcome Lost, exit status 2, the
-/// statements after it not run; so does one lost as `\import` runs.
+/// statements after it not run. So does one lost as `\import` runs.
 #[test]
 fn a_lost_connection_ends_the_run() {
     let (_db, server) = served();
@@ -160,7 +160,7 @@ fn a_lost_connection_ends_the_run() {
     assert_eq!(outcome, Outcome::Lost, "{err}");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.1 SR27a] RULES.md D695: an exact
+/// Verifies: [ISO/IEC 9075-2:2023 §6.1 SR27a] RULES.md D695. An exact
 /// number of 38 digits, either sign and of a scale, is shown whole.
 #[test]
 fn wide_exact_numbers_are_shown_whole() {

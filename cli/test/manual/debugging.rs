@@ -5,7 +5,7 @@ use turborel::db::Database;
 
 use super::Client;
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1000 to D1002: the examples of
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1000 to D1002. The examples of
 /// GRANT DEBUG run as printed, as ANN.
 #[test]
 fn the_grant_debug_examples_run_as_printed() {
@@ -15,11 +15,12 @@ fn the_grant_debug_examples_run_as_printed() {
     assert!(ann.page("sql/statements/grant-debug.md") > 0, "it shows its examples' output");
 }
 
-/// The examples of Debugging Routines, in the page's order: the first
-/// and the third the target session's, the rest the debugger's.
+/// The examples of Debugging Routines that are the target session's, by
+/// their place in the page. They are the first and the third, and the rest
+/// are the debugger's.
 const TARGET: [usize; 2] = [0, 2];
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1030 to D1036: the User's
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1030 to D1036. The User's
 /// Guide's two-session example of the debugger runs as printed, ANN's
 /// debugging client, connection 1, driving the CALL of ANN's other
 /// session, connection 2, run by a client on a thread of its own.

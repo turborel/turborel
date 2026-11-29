@@ -1,6 +1,6 @@
-//! Imports: the rows of files `--import` names inserted into a table, in
-//! turn with the statements named, what each did said, its failures told
-//! (RULES.md D59).
+//! Imports (RULES.md D59). The rows of files `--import` names are inserted
+//! into a table, in turn with the statements named. What each did is said,
+//! and its failures told.
 
 use std::cell::Cell;
 use std::fmt::Write as _;
@@ -36,8 +36,8 @@ fn into_t(skip: bool) -> Importing {
     Importing { into: Import { skip, ..Import::into("T") }, dialect: Dialect::csv().with_header(), jobs: 1 }
 }
 
-/// Verifies: [DESIGN] RULES.md D59: a file's rows are imported in turn
-/// with the statements named, what it imported said; one with rows
+/// Verifies: [DESIGN] RULES.md D59. A file's rows are imported in turn
+/// with the statements named, what it imported said. One with rows
 /// skipped tells each, says how many, and fails the run.
 #[test]
 fn files_are_imported_in_turn() {
@@ -63,10 +63,10 @@ fn files_are_imported_in_turn() {
     assert!(told[1].ends_with("; skipped"), "{}", told[1]);
 }
 
-/// Verifies: [DESIGN] RULES.md D59, D46: an import that fails is told, its
+/// Verifies: [DESIGN] RULES.md D59, D46. An import that fails is told, its
 /// record and line, what was committed and rolled back, and the run goes
-/// on, or with `--stop-on-error` ends there; a file that cannot be read
-/// ends it; an import named with no table to import into is refused.
+/// on, or with `--stop-on-error` ends there. A file that cannot be read
+/// ends it. An import named with no table to import into is refused.
 #[test]
 fn an_import_that_fails_is_told() {
     let (_db, server) = served();
@@ -93,9 +93,9 @@ fn an_import_that_fails_is_told() {
     assert_eq!(tableless.err, "turborel: [DESIGN] --import needs --table\n");
 }
 
-/// Verifies: [DESIGN] RULES.md D59, D46: a run over a connection of its
+/// Verifies: [DESIGN] RULES.md D59, D46. A run over a connection of its
 /// own imports as an SQL-agent's does, and what it says that cannot be
-/// written ends the run; an SQL-agent with no current connection imports
+/// written ends the run. An SQL-agent with no current connection imports
 /// nothing, saying so [ISO/IEC 9075:1992 §15.3 GR9].
 #[test]
 fn an_import_needs_a_connection_and_its_output() {
@@ -119,9 +119,9 @@ fn an_import_needs_a_connection_and_its_output() {
     assert!(run.err.ends_with("; 0 rows committed, 0 rolled back\n"), "{}", run.err);
 }
 
-/// Verifies: [EXTENSION] RULES.md D59, D181, D184: UUIDs imported from
+/// Verifies: [EXTENSION] RULES.md D59, D181, D184. UUIDs imported from
 /// CSV in their braced, upper-case and bare forms are stored, and shown
-/// in a column as wide as their text, hyphenated in lower case; a field
+/// in a column as wide as their text, hyphenated in lower case. A field
 /// that is no UUID's is skipped with 22018.
 #[test]
 fn uuids_are_imported_and_shown() {
@@ -143,10 +143,10 @@ fn uuids_are_imported_and_shown() {
     assert_eq!(run.out, format!("OK, 2 rows imported, 1 skipped\n{shown}"));
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: with `--jobs`, a file is imported
+/// Verifies: [DESIGN] RULES.md D1148. With `--jobs`, a file is imported
 /// over that many connections at once, the rows said those of every job,
-/// each row once; a bad row in a later range is told by its record and
-/// line in the whole file; a quoted line break where the file is split,
+/// each row once. A bad row in a later range is told by its record and
+/// line in the whole file. A quoted line break where the file is split,
 /// and standard input, are refused before any row, saying to use one job.
 #[test]
 fn a_file_is_imported_by_jobs() {
@@ -181,7 +181,7 @@ fn a_file_is_imported_by_jobs() {
     assert!(run.err.contains("standard input") || run.err.contains("cannot read"), "{}", run.err);
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: an import over several connections,
+/// Verifies: [DESIGN] RULES.md D1148. An import over several connections,
 /// its user proved by a password typed, proves each job by that password,
 /// not asking for it again.
 #[test]
