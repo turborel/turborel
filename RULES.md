@@ -12294,158 +12294,169 @@ takes no lock of the file to land, so a waiter may hold it.
 
 #### D413. MIN or MAX of a column known not null, or whose nulls the filter rejects, is read from the first row in order
 
-An order entry's delivery takes the least new order of each district by
-MIN over the district's rows, and the aggregation read every one of
-them, several hundred, though the table's key gives them in order of
-the number asked for. So an aggregation without grouping columns whose
-one set function is MIN or MAX of an exact numeric column known not
-null, over a table's rows filtered by a condition that cannot raise, is
-rewritten to aggregate its rows sorted by the column under FETCH FIRST
-1 ROW ONLY (rule `extremes_by_order`, `optimizer/extremes.rs`). The
-planner reads such rows from an index whose first columns the filter
-fixes and whose next is the column, and stops at the first; else a sort
-of the first row holds one. A column that may hold a null is taken only
-where a conjunct of the filter over it alone is not true of its null, as
-`K > 10` or `K IS NOT NULL`, evaluated on a row of nulls, so no row the
+A delivery takes the least new order of each district by MIN over the
+district's rows. An aggregation would read every one of them, though
+the table's key gives them in order of the number asked for. So an
+aggregation without grouping columns whose one set function is MIN or
+MAX of an exact numeric column known not null, over a table's rows
+filtered by a condition that cannot raise, is rewritten. It aggregates
+its rows sorted by the column under FETCH FIRST 1 ROW ONLY (rule
+`extremes_by_order`, `optimizer/extremes.rs`). The planner reads such
+rows from an index whose first columns the filter fixes and whose next
+is the column, and stops at the first. Else a sort of the first row
+holds one.
+
+A column that may hold a null is taken only where a conjunct of the
+filter over it alone is not true of its null, as `K > 10` or
+`K IS NOT NULL`, evaluated on a row of nulls. Then no row the
 aggregation reads holds one. Else it is left, as its nulls eliminated
 raise a warning [ISO/IEC 9075-2:2023 §10.9 GR7a] that the rows sorted
-would not, and so are a condition that may raise, whose rows a stopped
-read would evaluate fewer of. Only exact numbers, dates, and times and
-timestamps without time zone are taken, whose values alike are one
-value, as the sort and MIN each keep the first of rows alike. Strings
-alike may differ under their collation, approximate zeros by sign, and
-times with time zone by zone, so those are left.
+would not. So they are a condition that may raise, whose rows a stopped
+read would evaluate fewer of.
+
+Only exact numbers, dates, and times and timestamps without time zone
+are taken, whose values alike are one value, as the sort and MIN each
+keep the first of rows alike. Strings alike may differ under their
+collation, approximate zeros by sign, and times with time zone by zone,
+so those are left.
 
 #### D414. Every query of a kept procedure body over its variables learns its plan with slots
 
-A kept body's leaf over its variables kept its plan only if the plan was
-one probe of a whole unique key (D408). Every other leaf, as a count of
-customers by name, the sum of an order's lines, or a least new order, was
-optimized and planned again at each run, and planning was a sixth of what
-an order status or a delivery cost. Such a leaf now learns its plan as
-a prepared query does (D45): each of its first runs plans it with its
-values, which it runs, and with its slots, and once `LEARNED_RUNS` in a
-row make the two plans one shape the one with slots is kept and filled
-at each run. One whose plans keep changing stops learning after
-`MOST_LEARNING_RUNS`, and is planned at each run. A table it reads that
-gains or loses rows as its statistics would be gathered again for has
-it learn again (`routines/kept/leaves.rs`). Its plans are the body's,
-made again when the body is bound again (D406).
+A kept body's leaf over its variables keeps its plan at once if the
+plan is one probe of a whole unique key (D408). Every other leaf, as a
+count of customers by name, the sum of an order's lines, or a least new
+order, learns its plan as a prepared query does (D45). Each of its first
+runs plans it with its values, which it runs, and with its slots. Once
+`LEARNED_RUNS` runs in a row make the two plans one shape, the one with
+slots is kept and filled at each run. One whose plans keep changing
+stops learning after `MOST_LEARNING_RUNS`, and is planned at each run
+(`db/prepared/plans/learning.rs`).
+
+A table it reads that gains or loses rows enough for its statistics to
+be gathered again has it learn again (`db/routines/kept/leaves.rs`). Its
+plans are the body's, made again when the body is bound again (D406).
 
 #### D415. A statement's end looks for foreign keys and reading CHECKs only where a table has one, and reads a row once for its checks
 
-Each statement's end looked over every table of the catalog for the
-CHECK constraints that read tables, and, for each row it updated or
-deleted, over every table again for the foreign keys that reference it,
-each table's own and its supertables' gathered anew. A cursor settled
-before a change looked over them once more for referential actions. An
-order entry's new order ends two dozen statements, and those looks took
-about a twentieth of it, though its tables have neither. The catalog
-now keeps whether any table has a foreign key and whether any has a
-CHECK that reads tables (`Catalog::constrained`), found as first asked
-and again once a table is added, changed or removed
-(`catalog/memory.rs`), and a statement's end looks for either only where
-one exists (`db/integrity/gather.rs`, `State::written_by`). It keeps
-whether any table is a node table too, and a statement's end looks for
-referential actions and a node's edges only where a table has a foreign
-key or is a node table (`db/integrity/actions.rs`). A unique key's
-check names a global index only of a partition's key. The checks
-of a row's NOT NULL, CHECK and foreign key constraints, which come one
-after another, each read the row again. The row read is kept for the
-next check of the same row (`Checking`), so a row is read once for them
-all.
+A statement's end must find the CHECK constraints that read tables, and,
+for each row it updated or deleted, the foreign keys that reference it,
+of each table's own and its supertables'. A cursor settled before a
+change must find referential actions. Looking over every table of the
+catalog for each would cost every statement, though most tables have
+neither.
+
+So the catalog keeps whether any table has a foreign key and whether
+any has a CHECK that reads tables (`Catalog::constrained`), found as
+first asked and again once a table is added, changed or removed
+(`catalog/memory.rs`). A statement's end looks for either only where one
+exists (`db/integrity/gather.rs`, `State::written_by`). The catalog
+keeps whether any table is a node table too. A statement's end looks
+for referential actions and a node's edges only where a table has a
+foreign key or is a node table (`db/integrity/actions.rs`). A unique
+key's check names a global index only of a partition's key.
+
+The checks of a row's NOT NULL, CHECK and foreign key constraints come
+one after another. The row read is kept for the next check of the same
+row (`Checking`, `db/integrity.rs`), so a row is read once for them all.
 
 #### D416. A local cursor of a kept procedure body keeps its specification and plan
 
-A local cursor, declared or a FOR statement's, was opened from its text
-at each OPEN: parsed, bound, optimized and planned again, though its
-procedure's body was kept (D406). An order status opens one at each
-call, and that took nearly half of it. Each local cursor of a program
-kept now keeps its parsed specification and its plan, its variables
-slots, as a prepared cursor does (D45, `KeptProgram::cursor_plans`), and
-OPEN fills the plan with the frame's values. Its physical plan is kept
-or learned as a prepared query's is, and all of it is made again once a
-definition, the session's authorization, schema or time zone changes.
+A local cursor, declared or a FOR statement's, is opened at each OPEN.
+Parsed, bound, optimized and planned from its text each time, it would
+cost most of a call that opens one, though its procedure's body is kept
+(D406). So each local cursor of a program kept keeps its parsed
+specification and its plan, its variables slots, as a prepared cursor
+does (D45, `KeptProgram::cursor_plans`). OPEN fills the plan with the
+frame's values. Its physical plan is kept or learned as a prepared
+query's is. All of it is made again once a definition, or the session's
+authorization, schema or time zone, changes.
 
 #### D417. An update or delete takes the row it replaced from the write, not a read before it
 
-Each UPDATE or DELETE of a row read the row once more before writing it
-(`State::write_once`), for its undo, its log record, its index entries
-and its triggers, and the row store's write then found the row's newest
-version again to write over it. Each read is a descent of the table's
-tree, and decoding the row. `TableStorage::replace` now writes a row and
-gives the row it replaced, and the row store decodes it from the version
-its write found and replaced (`engine/rows/mvcc/write.rs`), so the row is
-found once. The row is the one the transaction saw, its own version or
-the committed one its snapshot shows, as the write refuses any other
-(SQLCODE -911); its values out of line are freed only as the transaction
-ends. Another engine reads the row and writes it, as before. A row of a
-system-time period is read first still, so that its period refuses a
-write before it is made. `replace` and `write_newest` borrow the new row
-(D843): the row store only encodes it, and the caller keeps it for its
-index entries and its log record, so no copy of the row is made per write.
+An UPDATE or DELETE needs the row it replaces for its undo, its log
+record, its index entries and its triggers. A read of it before the
+write would descend the table's tree and decode the row, and the row
+store's write would then find the row's newest version again to write
+over it. So `TableStorage::replace` writes a row and gives the row it
+replaced, which the row store decodes from the version its write found
+and replaced (`engine/rows/mvcc/write.rs`). The row is found once.
+
+The row is the one the transaction saw, its own version or the
+committed one its snapshot shows, as the write refuses any other
+(SQLCODE -911). Its values out of line are freed only as the
+transaction ends. Another engine reads the row and then writes it, the
+trait's default. A row of a system-time period is still read first, so
+that its period refuses a write before it is made (`txn/write.rs`).
+
+`replace` and `write_newest` borrow the new row (D843). The row store
+only encodes it, and the caller keeps it for its index entries and its
+log record, so no copy of the row is made for each write.
+
 #### D418. A kept plan may hold an inner join, and a variable named twice in a kept body's query is one slot
 
-A kept or learned plan held no join (D45), so a query joining two
-tables was optimized and planned at each run, prepared or a kept body's
-leaf (D414). And each outer reference of a leaf became a slot of its
-own, so a variable named for a column of each table, as an order
-entry's customer and warehouse are, was two slots the optimizer could
-not equate, while the plan made with the values equated the columns
-(D404). The plan with slots was a product, the one with values a hash
-join, and the query never learned. A leaf's outer references of one
-slot of the frame are now one slot of its plan (`kept/leaves.rs`), and a
-product, a hash join and an inner index join probing by the outer row's
-columns now have a shape (`physical/kept/shape.rs`) and are filled
+A query joining two tables, prepared or a kept body's leaf (D414),
+keeps or learns its plan as any other (D45). A leaf's outer references
+of one slot of the frame are one slot of its plan
+(`db/routines/kept/leaves.rs`). Were each outer reference a slot of its
+own, a variable named for a column of each table, as a customer's
+warehouse is, would be two slots the optimizer could not equate. The
+plan made with the values would equate the columns (D404) and the plan
+with slots would not. One would be a hash join and the other a
+product, and the query would never learn.
+
+A product, a hash join and an inner index join probing by the outer
+row's columns have a shape (`physical/kept/shape.rs`) and are filled
 (`physical/kept/filled.rs`). An outer join, a set operation and the
-rest still keep no plan.
+rest keep no plan.
 
 #### D419. A row of values that reads nothing is evaluated, not planned
 
-An INSERT's VALUES and a CALL's arguments were a query, optimized,
-planned and run at each execution, though kept (D45, D406), to compute
-a row of a few expressions. Where no value of the rows holds a
-subquery, invokes a routine or draws a sequence generator's next value
-(`Expr::reads_nothing`), each row is now evaluated in turn
-(`routines/program/hosted.rs`, `hosted_rows`), as a row invoking a
-function that modifies SQL-data already was. The values and errors are
-those the query gave. A value that reads a table, or that draws the
-next value of a generator once a row, is still planned.
+An INSERT's VALUES and a CALL's arguments compute a row of a few
+expressions. Optimized, planned and run as a query at each execution,
+though kept (D45, D406), they would cost far more than the expressions.
+So where no value of the rows holds a subquery, invokes a routine or
+draws a sequence generator's next value (`Expr::reads_nothing`), each
+row is evaluated in turn (`hosted_rows`,
+`db/routines/program/hosted.rs`). A row invoking a function that
+modifies SQL-data is evaluated so too. The values and errors are those
+the query would give. A value that reads a table, or that draws the
+next value of a generator once a row, is planned.
 
 #### D420. A fixed-length character string already of its type's length is cast and assigned without a copy
 
-A CHARACTER value cast or assigned to a CHARACTER type was cut to the
-type's length and padded again into a new string, though every value
-read of a column of the type, or of a variable of it, already has that
-length. An order entry's line assigns a district's 24 characters into a
-variable at each line, and the copies were a fiftieth of it. A value of
-the type's length is now kept as it is (`types/character.rs`), the value
-the cut and the padding would give.
+A CHARACTER value cast or assigned to a CHARACTER type is cut to the
+type's length and padded. Every value read of a column of the type, or
+of a variable of it, already has that length, as a district's name
+assigned into a variable does. A value of the type's length is kept as
+it is (`value/types/character.rs`), the value the cut and the padding
+would give, so no new string is made.
 
 #### D421. A row's constraint that cannot be deferred is checked as the statement's end gathers its checks
 
-A statement's end gathered a check of each constraint of each row it
-wrote, each naming its table and constraint, held them in a list, and
-then found each constraint again by name to check it. An order entry
-writes a dozen rows of tables with NOT NULL constraints only, and the
-gathering, the list and the finding were most of its statements' ends.
-A row's constraint that cannot be deferred, gathered while no check is
-held before it, is now checked at once, as it would be the first of the
-list (`db/integrity/gather.rs`). What may wait, or follows a check held,
-is held as before, so checks are made in the order they were.
+A statement's end gathers a check of each constraint of each row it
+wrote, each naming its table and constraint. Holding them in a list and
+then finding each constraint again by name to check it would be most of
+the end of a statement that writes rows of tables with NOT NULL
+constraints only.
+
+So a row's constraint that cannot be deferred, gathered while no check
+is held before it, is checked at once, as it would be the first of the
+list (`db/integrity/gather.rs`). What may wait, or follows a check
+held, is held in the list, so checks are made in the order they are
+gathered.
 
 #### D422. A kept UPDATE or DELETE learns its object rows' plan with slots as a query does
 
-A kept UPDATE or DELETE kept the plan of its object rows only if it was
-one probe of a whole unique key (D45); any other was optimized and
-planned again at each run. A table of few rows, as an order entry's
-districts, is read whole and filtered rather than probed, so each of
-its order entries planned its district's update again. Such a write now
-learns its plan as a query does (D414): each of its first runs plans its
-object rows with its values, which it runs, and with its slots, and the
-one with slots is kept once `LEARNED_RUNS` in a row give both one shape,
-to be learned again once a table it reads gains or loses rows as its
-statistics would be gathered again for (`db/prepared/plans.rs`).
+A kept UPDATE or DELETE keeps the plan of its object rows at once if it
+is one probe of a whole unique key (D45). A table of few rows, as the
+districts, is read whole and filtered rather than probed, so a write
+of it would be planned again at each run. So any other such write
+learns its plan as a query does (D414). Each of its first runs plans
+its object rows with its values, which it runs, and with its slots. The
+one with slots is kept once `LEARNED_RUNS` runs in a row give both one
+shape. It is learned again once a table it reads gains or loses rows
+enough for its statistics to be gathered again (`db/prepared/plans.rs`).
+
 #### D440. A commit is one store in a status table, and its versions are stamped after its locks are released
 
 The row store stamped each changed row with its commit timestamp, a tree
