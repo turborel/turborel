@@ -48,9 +48,12 @@ const STRIPES: u64 = 32;
 /// counts that divide this. So a transaction's stripe here and its shard of
 /// those are its thread's, and ids still keep the order transactions begin
 /// in. The 2^58 ids left cannot run out in practice.
-const ID_STRIDE: u64 = 64;
-/// `ID_STRIDE`, as a count of stripes.
-const ID_STRIPES: usize = 64;
+const ID_STRIDE: u64 = 1_u64 << ID_STRIPE_BITS;
+/// `ID_STRIDE`, as a count of stripes. Both are made from one count of
+/// bits, so they cannot differ.
+const ID_STRIPES: usize = 1_usize << ID_STRIPE_BITS;
+/// The last bits of an id, which give its thread's stripe.
+const ID_STRIPE_BITS: u32 = 6;
 /// A stripe with no snapshot.
 const NONE: u64 = u64::MAX;
 /// How long a wait for the durable timestamp sleeps before it looks again,
