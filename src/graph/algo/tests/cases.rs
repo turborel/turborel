@@ -197,3 +197,16 @@ fn keys_of_different_types_are_different_vertices() {
     assert_eq!(keys.find(&Value::Approx(1.0_f64)), Some(0));
     assert_eq!(keys.find(&text), Some(1));
 }
+
+/// Verifies: [EXTENSION] [GS §18] LOCAL_CLUSTERING takes a vertex's
+/// triangle count in full past 32 bits. Regression test: the count was
+/// converted through a 32-bit saturation, so a count of 2^33 gave half the
+/// coefficient.
+#[test]
+fn clustering_takes_triangle_counts_past_32_bits() {
+    let memory = Memory::new(PLENTY);
+    let star = of(&memory, 4, &[(0, 1), (0, 2), (0, 3)]);
+    let big = 1_u64 << 33_u32;
+    let c = with(1, |control| Ok(local_clustering(&star.undirected(control)?, &[big, 0, 0, 0])));
+    assert!(near(c[0], 2.0_f64 * 8_589_934_592.0_f64 / 6.0_f64), "{c:?}");
+}

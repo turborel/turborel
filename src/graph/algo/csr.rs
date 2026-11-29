@@ -43,7 +43,9 @@ pub(crate) fn vertex(i: usize) -> Vertex {
     Vertex::try_from(i).unwrap_or(Vertex::MAX)
 }
 
-/// A count as a float. It is exact, as a graph's counts are 32-bit.
+/// A count of a graph's vertices, edges or a vertex's neighbours as a
+/// float. It is exact, as those counts are 32-bit. A triangle count is
+/// not, and `triangles.rs` converts it in full.
 pub(crate) fn real(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }

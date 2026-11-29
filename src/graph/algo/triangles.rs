@@ -28,6 +28,12 @@ const ORDERS: f64 = 2.0_f64;
 /// The ends of an edge. Each edge is in two vertices' neighbours.
 const ENDS: usize = 2;
 
+/// The bits of a half of a 64-bit count.
+const HALF_BITS: u32 = 32;
+
+/// 2^32, the weight of a count's high half.
+const HALF_SCALE: f64 = 4_294_967_296.0_f64;
+
 /// The triangles each vertex of `u` is a corner of.
 ///
 /// # Errors
@@ -93,6 +99,14 @@ fn common<'a>(first: &'a [Vertex], second: &'a [Vertex]) -> impl Iterator<Item =
     })
 }
 
+/// A triangle count as a float, rounded once. A vertex's count can pass
+/// 32 bits, so it is converted in two halves.
+fn count_real(t: u64) -> f64 {
+    let high = u32::try_from(t.checked_shr(HALF_BITS).unwrap_or(0)).unwrap_or(u32::MAX);
+    let low = u32::try_from(t & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+    f64::from(high).mul_add(HALF_SCALE, f64::from(low))
+}
+
 /// The local clustering coefficient of each vertex of `u`, of its
 /// `triangles`. It is its triangles over the pairs of its neighbours, or 0
 /// of a vertex of fewer than two.
@@ -100,7 +114,7 @@ pub fn local_clustering(u: &Undirected<'_>, triangles: &[u64]) -> Vec<f64> {
     (0..u.vertices())
         .map(|v| {
             let d = real(u.degree(vertex(v)));
-            let t = triangles.get(v).map_or(0.0_f64, |&t| real(usize::try_from(t).unwrap_or(usize::MAX)));
+            let t = triangles.get(v).map_or(0.0_f64, |&t| count_real(t));
             let pairs = d * (d - 1.0_f64);
             if pairs > 0.0_f64 { ORDERS * t / pairs } else { 0.0_f64 }
         })
