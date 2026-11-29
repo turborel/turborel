@@ -359,6 +359,7 @@ mod tests {
             Code::Constraint,
             Code::Data,
             Code::Cursor,
+            Code::Signalled,
             Code::Cardinality,
             Code::Conflict,
             Code::Policy,
