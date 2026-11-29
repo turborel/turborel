@@ -22,7 +22,7 @@ mod tests {
     #[test]
     fn every_key_word_is_found() {
         assert!(KEY_WORDS.iter().all(|k| key_word(k) == Some(*k)));
-        assert_eq!(key_word("SBTEST1"), None);
+        assert_eq!(key_word("ITEMS1"), None);
         assert_eq!(key_word("select"), None, "upper case only");
     }
 }
