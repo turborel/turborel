@@ -8,7 +8,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, Standby, StorePlace};
-use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlState};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::value::Value;

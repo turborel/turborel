@@ -85,9 +85,9 @@ fn remaking(me: ReplicaId, journal: &Arc<Watched>) -> Remake {
         let kept: Arc<dyn Log> = journal.clone();
         let (opened, recovered) = LogJournal::open(kept)?;
         let vr = Vr::restart(&configuration(&ids(3_u32)), me, options(), recovered.clone(), nonce())?;
-        let journal: Box<dyn Journal> = Box::new(opened);
+        let made: Box<dyn Journal> = Box::new(opened);
         let vr: Box<dyn Consensus> = Box::new(vr);
-        Ok((vr, journal, recovered))
+        Ok((vr, made, recovered))
     })
 }
 
@@ -114,11 +114,11 @@ fn member(me: ReplicaId, inboxes: &Inboxes, inbox: Arc<Inbox>) -> Member {
         transfer: Arc::new(WholeFiles::new(Arc::clone(&fs), PathBuf::from("/transfer"))),
     });
     let db = Database::new();
+    db.set_job_policy(JobPolicy::Automatic).unwrap();
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
     let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
     driver.join(holds).unwrap();
     let _job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal)).unwrap();
-    db.set_job_policy(JobPolicy::Automatic).unwrap();
     Member { driver, db, journal, disk }
 }
 
