@@ -22486,20 +22486,21 @@ the plan's run alone.
 
 A node stops before its database closes (D57). Its transport ends, its
 driver is halted, and its database is deposed, so it closes as a
-replica's does and logs nothing. The driver's turns run on its job's
-thread (D55), and a halt only made the next thing the driver took fail.
-A turn already carrying out what the database was asked went on, and
-what it ended after the stop undid the stop. A promotion ended left the
-database serving, and a replay or an opening again left it following.
-The close then took a checkpoint of a database serving or following,
-asked the halted log to log it or to let records go, and failed with the
-halt's own error (SQLCODE -910, "the node stopped"). This happened on a
-node stopped just as its group changed view, as when the primary beside
-it had stopped a moment before.
+replica's does and logs nothing.
 
-`Driver::settle` halts the driver and then waits until no other thread
-is carrying out what the database is asked (`driver/effects.rs`). Each
-thing a turn asks begins by reading the driver's failure, so after the
+The driver's turns run on its job's thread (D55), and a halt makes only
+the next thing the driver takes fail. A turn already carrying out what
+the database was asked goes on, and what it ends after the stop would
+undo the stop. A promotion ended would leave the database serving, and
+a replay or an opening again would leave it following. The close would
+then take a checkpoint, ask the halted log to log it or to let records
+go, and fail with the halt's own error (SQLCODE -910, "the node
+stopped"). A node stopped just as its group changes view meets this, as
+when the primary beside it stopped a moment before.
+
+So `Driver::settle` halts the driver and then waits until no other
+thread is carrying out what the database is asked (`driver/effects.rs`).
+Each thing a turn asks begins by reading the driver's failure. After the
 halt a turn asks nothing new, and the one in flight ends soon, since a
 sync it waits for fails with the halt too. `Replication::stop` settles
 the driver before it deposes the database, and nothing of the driver's
@@ -22507,399 +22508,418 @@ changes the database after. Called from within a turn, `settle` does not
 wait for its own thread.
 
 A stop that returns an error, or a close refused after it, is therefore
-a defect and never the node's ordinary end, and a caller has no reason
-to pass over either.
+a defect and never the node's ordinary end. A caller has no reason to
+pass over either.
 
 #### D1226. A grouping run in parallel whose partitions outgrow its grant holds them in the spill and merges them back a partition at a time
 
 A grouping run in parallel by batch merges its morsels in waves into 64
-partitions, each partition's table frozen between waves and held of the
-statement's grant (D355, D356). Once the tables held passed the grant,
-the grouping gave way. The threads' work was dropped and the plan run
-again on the statement's thread alone, as a grouping a row at a time
-that spills its rows (D38). Of a grouping of tens of millions of groups
-at a grant of a few GiB, that rerun was most of the statement's time.
+partitions. Each partition's table is frozen between waves and held of
+the statement's grant (D355, D356). Were the grouping to give way once
+the tables held pass the grant, the threads' work would be dropped and
+the plan run again on the statement's thread alone, as a grouping a row
+at a time that spills its rows (D38). Of a grouping of tens of millions
+of groups at a grant of a few GiB, that rerun would be most of the
+statement's time. So the partitions go to the spill instead.
 
 A partition's groups frozen already hold every state in a form that
-goes to another thread: columns of states, and the states of other
-accumulators written (D293). They now go to the spill as well
-(`exec/table/made/written.rs`, `keys/written.rs`,
-`states/written.rs`): a lane's or a column's values by their bits, a
-null's place and the unpadded flag of D1183 too, so groups read back are
-the groups written. A partition is written in pieces of at most `PIECE`
-groups, one record a piece, so neither writing nor reading it holds its
-groups twice.
+goes to another thread. These are columns of states, and the states of
+other accumulators written (D293). The same form goes to the spill
+(`exec/table/made/written.rs`, `keys/written.rs`, `states/written.rs`).
+A lane's or a column's values are written by their bits, with a null's
+place and the unpadded flag of D1183, so groups read back are the groups
+written. A partition is written in pieces of at most `PIECE` groups, one
+record a piece, so neither writing nor reading it holds its groups
+twice.
 
-Once the partitions' tables after a wave pass the grant, or a morsel's
-groups or the statement thread's table (D355) do not fit beside them,
-each partition's thread writes the table it holds to a run of the
-grouping's spill area (`exec/parallel/grouped/waves/spilled.rs`), and
-the grant gives back what they held. Each wave after merges each
-partition's morsels into a table of that wave alone, which its thread
-writes to a run of its own. A morsel's groups, or the statement
-thread's table, that do not fit the grant even with nothing else held
-are written to the partitions' runs as they are, after the waves before
-them. The area is reserved of the budget as any
-operator's, of the grouping's own grant (`Work::of_grant`), and nothing
-of a partition in the spill is held of the grant.
+The partitions go to the spill once their tables after a wave pass the
+grant, or once a morsel's groups or the statement thread's table (D355)
+do not fit beside them. Each partition's thread then writes the table it
+holds to a run of the grouping's spill area
+(`exec/parallel/grouped/waves/spilled.rs`), and the grant gives back
+what they held. Each wave after merges each partition's morsels into a
+table of that wave alone, which its thread writes to a run of its own. A
+morsel's groups, or the statement thread's table, that do not fit the
+grant even with nothing else held are written to the partitions' runs as
+they are, after the waves before them. The area is reserved of the
+budget as any operator's, of the grouping's own grant (`Work::of_grant`).
+Nothing of a partition in the spill is held of the grant.
 
-At the end the last wave goes to the spill too, and each partition's
-runs are read back a piece at a time and merged, in the order of the
-waves, into one table, which is finished as a partition held in memory
-is. A partition is weighed by what its groups held as they were
-written, and the partitions are merged on as many threads at once as
-half the grant holds the largest of. A partition that holds more than
-half the grant is split, a piece at a time, into 64 parts again by the
-next six bits of the hash it was found by (of a pair, the hash of the
-second grouping's columns, D1113), each part to a run of its own and
-finished alone, up to SPILL.PARTITION_DEPTH levels.
+At the end the last wave goes to the spill too. Each partition's runs
+are read back a piece at a time and merged, in the order of the waves,
+into one table, which is finished as a partition held in memory is. A
+partition is weighed by what its groups held as they were written. The
+partitions are merged on as many threads at once as half the grant holds
+the largest of. A partition that holds more than half the grant is split
+again, a piece at a time, into 64 parts by the next six bits of the hash
+it was found by. Of a pair that hash is the second grouping's columns'
+(D1113). Each part goes to a run of its own and is finished alone, up to
+SPILL.PARTITION_DEPTH levels.
 
 The rows come in the order a grouping held in memory gives them. Waves
 take the morsels in order, so a group new to a later wave has a later
 first row than every group of the waves before. A group of several
 waves keeps the earliest first row of its pieces, as any merge of two
-tables keeps the earlier, so its first wave's. A partition read back in
-the order of its runs therefore holds its groups in the order of their
-first rows, and a part split from it holds its share in that order too.
-
-What still gives way: a value no run holds by its bytes alone, a large
-object, an XML value, a value of a type beyond the standard, or one
-that holds others, as a key or a value carried (D1201); a partition
-still past half the grant at
-SPILL.PARTITION_DEPTH levels; and the spill area refused (SQLCODE
--918). A grouping of a set function that writes no state is not run
-in parallel by batch, as before. SELECT DISTINCT and the first grouping
-of a pair (D1113), as DISTINCT set functions are run (D340, D342), wave
-and are held in the spill the same way. A pair's second grouping that
-crosses the first's partitions still merges its groups on the
-statement's thread, all in memory (D1133). DISTINCT set functions and
-that second grouping are the next to be held in the spill, as
-COUNT(DISTINCT) groupings of many groups meet them at a small grant.
+tables keeps the earlier, so it keeps its first wave's. A partition read
+back in the order of its runs therefore holds its groups in the order of
+their first rows, and a part split from it holds its share in that order
+too.
 
 The groups a part finishes go to a run of the same area, each numbered
-by its first row, and the statement's thread reads the runs back as it
+by its first row. The statement's thread reads the runs back as it
 merges them in that order. No more groups are held at once than the
 threads finish together, so a grouping of nearly as many groups as rows
-holds no more than the grant at the end, where holding its finished rows
-until the statement read them outgrew the memory the server was given.
-Of a grouping that keeps the first rows a sort asks of its tables
-(D1124), a part's run holds those rows alone.
+holds no more than the grant at the end. Holding its finished rows until
+the statement read them would outgrow the memory the server is given. Of
+a grouping that keeps the first rows a sort asks of its tables (D1124),
+a part's run holds those rows alone.
+
+SELECT DISTINCT wave and are held in the spill the same way, and so
+does the first grouping of a pair (D1113), the form DISTINCT set
+functions run in (D340, D342). The grouping still gives way in these cases:
+
+- a value no run holds by its bytes alone, which is a large object, an
+  XML value, a value of a type beyond the standard, or one that holds
+  others, whether a key or a value carried (D1201);
+- a partition still past half the grant at SPILL.PARTITION_DEPTH levels;
+- the spill area refused (SQLCODE -918).
+
+A grouping of a set function that writes no state is not run in
+parallel by batch. A pair's second grouping that crosses the first's
+partitions is held in the spill by D1228.
 
 #### D1227. A window or set operation run in parallel holds each partition's result in a list that spills and merges the lists as they are read
 
 A window function split by row, EXCEPT and INTERSECT run in parallel
-split their rows into 64 partitions by key, each held in a list of its
-share of the grant that spills, and run the serial operator over each
-partition on a thread, in a share of the grant too (D295). The
-partitions' results, though, were each gathered whole as rows and
-merged into one more vector of every row before the statement read the
-first, none of it charged to the grant. A window over a table of a
-hundred million rows held them all twice at the end, past the memory
-the server was given, at any grant.
+split their rows into 64 partitions by key. Each partition is held in a
+list of its share of the grant that spills, and the serial operator runs
+over each partition on a thread, in a share of the grant too (D295).
 
-Each partition's thread now pushes its result into a list of its own
-share of the grant, which spills past it as the partition's input does
-(`exec/parallel/partitioned.rs`), and the statement's thread merges the
-lists as it reads them (`partitioned/merged.rs`). Of each list's next
-row it takes the least by the window's sort keys, or, of a set
-operation, by the place of the first operand's row carried after its
-columns, a tie taken from the earlier partition. A window's partitions are never tied, as
-its sort keys begin with its partitioning, and the place is a number
-each row has alone, so the rows come in the order the plan alone gives
-them. No more of the result is held at once than the lists hold in
-memory, one grant in all, and a row of each.
+Each partition's thread pushes its result into a list of its own share
+of the grant, which spills past it as the partition's input does
+(`exec/parallel/partitioned.rs`). The statement's thread merges the
+lists as it reads them (`partitioned/merged.rs`). Of each list's next row
+it takes the least by the window's sort keys. Of a set operation it
+takes the least by the place of the first operand's row, carried after
+its columns. A tie is taken from the earlier partition. A window's
+partitions are never tied, as its sort keys begin with its partitioning,
+and the place is a number each row has alone. So the rows come in the
+order the plan run alone gives them.
 
-A window computed over batches (D560) computes its partitions in
-pieces up to its work area and gives them as they are done; it gathers
-no partition's result, and is as it was.
+No more of the result is held at once than the lists hold in memory,
+one grant in all, and a row of each. Results gathered whole as rows and
+merged into one more vector, outside any grant, would hold a window over
+a table of a hundred million rows twice at the end, past the memory the
+server is given, at any grant.
+
+A window computed over batches (D560) computes its partitions in pieces
+up to its work area and gives them as they are done. It gathers no
+partition's result and takes no list.
+
 #### D1228. A second grouping crossing the first's partitions holds its groups of a grant of its own and spills them by key past it
 
-A second grouping over a first that crosses its partitions, by a set
-function's result of the first or an expression of one (D1133), has
-each partition's thread group its own groups of the first again and
-write their states, and the statement's thread merges the states of each
-group of all. Every partition's groups were gathered in one list, then
-merged into a table of every group, neither charged to any grant. Of a
-second grouping of many groups, each of them came from up to 64
-partitions, and the list held them all before the merge began.
+A second grouping over a first may cross the first's partitions, by a
+set function's result of the first or an expression of one (D1133).
+Each partition's thread then groups its own groups of the first again
+and writes their states, and the statement's thread merges the states
+of each group of all. Of a second grouping of many groups, each group
+can come from up to 64 partitions.
 
-The groups the partitions give are now held of a work grant of the
-second grouping's own, made of the budget when the first are given, as
-a second operator's would be (`exec/parallel/grouped/regrouped/
-crossing.rs`). Once they pass it, those held and every partition's
-after are written to the spill, each to one of 64 runs by the hash of
-its key as the grouping compares keys, so all of a key's groups share a
-run: its grouping values, then each state as a binary string. At the end
-each run is read back and merged alone, its groups finished, numbered by
-their least firsts and kept as the HAVING condition keeps them, and
-written to a run of their own in that order, which the statement's
-thread merges with the others as it reads them, as a spilled first
-grouping's are (D1226). No more is held at once than one run's groups.
+The groups the partitions give are held of a work grant of the second
+grouping's own, made of the budget when the first are given, as a second
+operator's would be (`exec/parallel/grouped/regrouped/crossing.rs`).
+Once they pass it, those held and every partition's after are written to
+the spill. Each goes to one of 64 runs by the hash of its key as the
+grouping compares keys, so all of a key's groups share a run. A group is
+written as its grouping values, then each state as a binary string.
 
-A run whose groups alone pass the grant is still merged whole: the
+At the end each run is read back and merged alone. Its groups are
+finished, numbered by their least firsts, kept as the HAVING condition
+keeps them, and written to a run of their own in that order. The
+statement's thread merges these runs with the others as it reads them,
+as a spilled first grouping's are (D1226). No more is held at once than
+one run's groups.
+
+A run whose groups alone pass the grant is still merged whole. The
 groups of one key cannot be parted, and a run holds a 64th of the keys.
+
 #### D1229. A sort that asks for its last row's peers is run in parallel, each morsel sorted whole
 
 FETCH FIRST n ROWS WITH TIES asks for the first n rows of a sort and
 every row after them that is a peer of the n-th under the sort's keys
-[ISO/IEC 9075-2:2023 §7.17 GR5, GR6]. The planner kept such a sort out
-of a part run in parallel, and the part gave way had it met one, so the
-sort read and sorted every row on the statement's thread alone.
+[ISO/IEC 9075-2:2023 §7.17 GR5, GR7d].
 
-It is now run in parallel as a whole sort is (D294): each morsel sorted
-whole by a thread, since which of a morsel's rows are peers of the n-th
-is known only once every run is merged, and the runs merged in memory
-or, past the grant, from the spill (`exec/parallel/sorted.rs`). The
-first n rows of the merge are given, then each row after them while it
-is a peer of the n-th, which ends at the first that is not. Each sort is
-stable and the runs are merged in the order of their morsels, so the
+Such a sort is run in parallel as a whole sort is (D294). Each morsel is
+sorted whole by a thread, since which of a morsel's rows are peers of
+the n-th is known only once every run is merged. The runs are merged in
+memory or, past the grant, from the spill (`exec/parallel/sorted.rs`).
+The first n rows of the merge are given, then each row after them while
+it is a peer of the n-th, which ends at the first that is not. Each sort
+is stable and the runs are merged in the order of their morsels, so the
 peers given are those the plan run alone gives, in its order.
 
 #### D1230. A structure's tally counts a miss only when the pool evicted a page for it
 
 The planner prices a fetch, and an index's probe, by the share of its
-lookups that missed the pool, counted by each table and index once it has
-had LEAST_LOOKUPS lookups (D35). Before that, the share is reckoned from
-how much of the table the pool's frames could hold. Every miss was
-counted, the first read of a page into a pool still filling as well. The
-sampled statistics pass that follows a start begins each run of rows it
-reads with a lookup, into a pool that holds nothing yet, so nearly every
-one missed. A table of a few megabytes that a pool of 64 MiB holds three
-times over was priced as two thirds missed, and a range read through its
-index before the pass was planned as a scan of the whole table after it.
-It went back to the index only a few thousand lookups later, and paid for
-those first misses until the tally's window halved them. One query was
-planned two ways by what had touched the table first since the start.
+lookups that missed the pool. Each table and index has its own tally,
+used once it has had LEAST_LOOKUPS lookups (D35). Before that, the share
+is reckoned from how much of the table the pool's frames could hold.
 
-A miss is now counted only when the pool had no empty frame and evicted
-a page for it (`Claim::evicted`, `BufferPool::hold`). A page read into an
-empty frame says nothing about whether the pool holds the structure, and
-is not counted. A table the pool holds is then priced as held, cold and
-warm alike, as the reckoning before LEAST_LOOKUPS prices it. Once the
-pool is full, every miss evicts and is counted. That covers a table
-larger than the pool, and a table first read into a pool full of other
-tables' pages, which does not fit beside what the pool holds. The
-lookups are counted as before, so LEAST_LOOKUPS and the window are
-unchanged. A hit costs nothing more, and a miss only notes which way the
+A miss is counted only when the pool had no empty frame and evicted a
+page for it (`BufferPool::hold`, the `evicted` field of its `Claim`). A
+page read into an empty frame says nothing about whether the pool holds
+the structure, and is not counted. A table the pool holds is then priced
+as held, cold and warm alike, as the reckoning before LEAST_LOOKUPS
+prices it. Once the pool is full, every miss evicts and is counted. That
+covers a table larger than the pool, and a table first read into a pool
+full of other tables' pages, which does not fit beside what the pool
+holds.
+
+Counting every miss would count the first read of each page into a pool
+still filling. The sampled statistics pass that follows a start begins
+each run of rows it reads with a lookup, into a pool that holds nothing
+yet, so nearly every lookup would miss. A small table the pool holds
+many times over would be priced as mostly missed, and a range read
+through its index would be planned as a scan of the whole table, until
+the tally's window halved those misses. One query would be planned two
+ways by what had touched the table first since the start.
+
+Every lookup is counted, so LEAST_LOOKUPS and the window keep their
+meaning. A hit costs nothing more, and a miss only notes which way the
 pool found its frame (`disk/buffer/tally.rs`).
 
 #### D1231. The log's bytes since a checkpoint are told by the log from its positions, no counter shared by the appends
 
-D1137 counted the log's bytes in a counter that every append of every
-session added to, beside the count of row changes. Each commit that
-wrote paid a second write to a line all the committing threads share,
-for a figure the log already holds in its positions.
+The log's bytes since the last checkpoint (D1137) are told by the log
+from its positions. No counter is shared by the appends. A counter every
+append of every session added to, beside the count of row changes,
+would make each commit that wrote pay a second write to a line all the
+committing threads share, for a figure the log already holds in its
+positions.
 
-Each log now tells the bytes between two positions as its own layout
-says (`Log::bytes_between`). The file log's positions are its segment and
-the offset in it, so it answers from them alone, each segment between
-taken as the segment size (`log/file/segments.rs`). A segment ends a
-record past that size, or further when the next could not be begun, so
-the count is near, not exact, which a threshold allows. A log whose
-positions number its records, the memory log, a log a plug-in keeps
-(the hosted log and any given through `LogStorage`) and the replicated
-logs, keeps the bytes appended before each record it holds, set under
-the lock its append already takes (`log/marks.rs`), and answers by the
-difference of two of them. A log that wraps another asks the one it
-wraps. The method has no default, so every log answers it.
+Each log tells the bytes between two positions as its own layout says
+(`Log::bytes_between`).
 
-The checkpoint notes the position it holds through, not a count of bytes
-(`Transactions::captured`). A commit that wrote asks for the log's bytes
-up to its own commit record, whose position its session already holds
-(`Served::last_committed`), so the log's end is not read and the file
-log takes no lock. Before the first checkpoint the count runs from the
-first position asked, as it ran from the open before. A rollback, a
-replica's replay and the checkpoint job ask up to the log's end. The
-appends write nothing for the count, and the commit reads only the
-position of the last checkpoint.
+- The file log's positions are its segment and the offset in it, so it
+  answers from them alone, each segment between taken as the segment
+  size (`log/file/segments.rs`). A segment ends a record past that size,
+  or further when the next could not be begun, so the count is near and
+  not exact, which a threshold allows.
+- A log whose positions number its records keeps the bytes appended
+  before each record it holds, set under the lock its append already
+  takes (`log/marks.rs`), and answers by the difference of two of them.
+  These are the memory log, a log a plug-in keeps (the hosted log and
+  any given through `LogStorage`) and the replicated logs.
+- A log that wraps another asks the one it wraps.
+
+The method has no default, so every log answers it.
+
+The checkpoint notes the position it holds through, not a count of
+bytes (`Transactions::captured`). A commit that wrote asks for the log's
+bytes up to its own commit record, whose position its session already
+holds (`Served::last_committed`). So the log's end is not read and the
+file log takes no lock. Before the first checkpoint the count runs from
+the first position asked. A rollback, a replica's replay and the
+checkpoint job ask up to the log's end. The appends write nothing for
+the count, and the commit reads only the position of the last
+checkpoint.
+
 #### D1232. A merge join is priced by the pairs its key matches
 
-A join added to its cost the rows it gives (D303). A merge join pairs
+A join adds to its cost the rows it gives (D303). A merge join pairs
 each left row with the run of right rows of its key, and judges the rest
 of its condition of each pair. Where its key holds few values, the pairs
-are many more than the rows it gives, and none of them was priced. A
-stock level procedure joining a district to its order lines on the
-warehouse, a key of one value on both sides, was merged on it while the
-statistics of the order lines were still being gathered. It paired a
-thousand rows with each of thirty thousand, and read the right run back
-from the spill area for every left row, for a few hundred rows.
+are many more than the rows it gives. Unpriced, such a join on a key of
+one value on both sides would be merged while the statistics of its
+operands were still being gathered, pairing every left row with every
+right row and reading the right run back from the spill area for each
+left row, for a few rows given.
 
-A merge join now adds the pairs its key matches, the product of its
-operands' rows over the larger count of distinct values of its key
-(`Space::merge_pairs`), where that is more than the rows it gives. The
-distinct values are those the class of the key's equality counts of each
-operand's relation, bounded by the operand's rows (`Model::key_distinct`).
-A key of one value on both sides is priced as the whole product. The
-merge join matches on one key and judges the other equalities of its
-condition of each pair (`exec/join/merge.rs`), so it is priced as it
-runs. Matching on several key columns at once would let it judge fewer
-pairs, by comparing the keys as one tuple and holding runs of the whole
-tuple; it is not built.
+So a merge join adds the pairs its key matches where they are more than
+the rows it gives (`merge_pairs` in `physical/enumerate/methods.rs`).
+The pairs are the product of its operands' rows over the larger count of
+distinct values of its key. The distinct values are those the class of
+the key's equality counts of each operand's relation, bounded by the
+operand's rows (`Model::key_distinct`). A key of one value on both sides
+is priced as the whole product.
+
+The merge join matches on one key and judges the other equalities of
+its condition of each pair (`exec/join/merge.rs`), so it is priced as it
+runs. Matching on several key columns at once, comparing the keys as one
+tuple and holding runs of the whole tuple, would let it judge fewer
+pairs. It is not built.
 
 A hash join hashes every equality of its condition, so its keys match
-only pairs of every equality's value, and an index nested-loop join pays,
+only pairs of every equality's value. An index nested-loop join pays,
 for each probe, the rows the probe finds (D35). A nested loop pays the
-product of its operands. None of them changes. The statistics pass and
-its window are unchanged, and nothing waits for them.
+product of its operands. None of these is priced by the merge join's
+pairs, and nothing waits for the statistics pass.
 
 #### D1233. An index-only read is priced by the share of rows every reader sees once the writes made are settled
 
 An index-only read of the row store saves the fetch of each row whose
-zone is settled visible to every reader (D34). The planner priced the
-saving by the share of the table's zones settled so now. A write makes
-its zone not visible until the maintenance thread settles it again,
-after the zones' rest, longer for a zone written without pause (D771). A
-table of one zone, as a district's or a warehouse's, was priced as
-fetching every row for that while after any write, and a table of more zones
-lost the share of those written. A plan made then was kept by its
-prepared statement or routine, as zones settling learns no plan again.
-A read of the table's key for columns of the key alone was planned as a
-scan of the table just after a write, and as an index-only read once the
-zones were settled. One statement was planned two ways by when it was
-first run.
+zone is settled visible to every reader (D34). The planner prices the
+saving by the share of rows that are visible to every reader once
+collection and the horizon pass every write made so far
+(`TableStorage::settled_share`). Of the row store that share is all of
+its rows.
 
-The share is now the one the zones reach once collection and the horizon
-pass every write made so far (`TableStorage::settled_share`), all of the
-row store's rows. Nothing of a zone's state tells a lasting hold from a
-passing one. A zone written is not visible until it is summed up, then
-not while the versions the write superseded wait for collection, and a
-commit after the horizon waits for the horizon, all on every update. So
-no share read of the zones prices a plan made just after a write as one
-made once they are settled. The executor still asks each row's zone
-(`TableStorage::visible_to_all`) and fetches a row not settled, so a read
-under a reader that holds the horizon back is right, and only its price
-is the settled one. The plan asks the table's zones as before, which
-warms a cold table (D868). Other engines say none, as before.
+The share is not read of the zones' present state. A write makes its
+zone not visible until the maintenance thread settles it again, after
+the zones' rest, and longer for a zone written without pause (D771). A
+zone written is not visible until it is summed up, then not while the
+versions the write superseded wait for collection, and a commit after
+the horizon waits for the horizon, all on every update. Nothing of a
+zone's state tells a lasting hold from a passing one. A share read of
+the zones would price a table of one zone as fetching every row for that
+while after any write. A plan made then is kept by its prepared
+statement or routine, as zones settling learns no plan again. One
+statement would be planned two ways by when it was first run.
+
+The executor still asks each row's zone (`TableStorage::visible_to_all`)
+and fetches a row not settled. A read under a reader that holds the
+horizon back is therefore right, and only its price is the settled one.
+The plan asks the table's zones, which warms a cold table (D868).
+Engines other than the row store say none.
 
 #### D1235. A load by column into a table of keys and indexes adds each group's entries at once, a leaf's run at a time
 
-A load by column (D1148) went only into a table of no index and no key,
-so a table of a primary key or a foreign key, which most are, loaded
-row by row. Such a table now loads by column too, where its UNIQUE
-constraints have no period and each foreign key references another
-table, of no subtable, through an index of exactly its referenced
-columns, with no period. Its group is written and logged as its extent,
-as a table of no index's is, and then each index takes the group's
-entries at once through `Index::insert_sorted`. A B-link tree sorts
-them and writes them a leaf's run at a time: each leaf a run falls in is
-reached and locked once for the keys it covers, each key searched,
-written and found alone or not under the leaf's latch as one key's
-insert does, and a leaf that fills splits as it would for one key, the
-keys after it going down again. A reader sees each entry as it is
-written, as it does one written alone. Any other method keeps the
-default, `insert_from` of each entry in turn. The checkpoint gate is
-held from the group to its last entry, so a checkpoint holds both or
-neither. An entry's undo is logged even when its insert fails, as an
-entry absent is removed as nothing.
+A load by column (D1148) goes into a table of keys and indexes as well
+as into one of none. It needs every UNIQUE constraint of the table to
+have no period. It needs each foreign key to reference another table, of
+no subtable, through an index of exactly its referenced columns, with no
+period. A table that fails either loads row by row.
+
+Its group is written and logged as its extent, as a table of no index's
+is. Then each index takes the group's entries at once through
+`Index::insert_sorted`. A B-link tree sorts them and writes them a
+leaf's run at a time. Each leaf a run falls in is reached and locked
+once for the keys it covers. Each key is searched, written and found
+alone or not under the leaf's latch, as one key's insert does. A leaf
+that fills splits as it would for one key, and the keys after it go down
+again. A reader sees each entry as it is written, as it does one written
+alone. Any other method keeps the default, `insert_from` of each entry
+in turn.
+
+The checkpoint gate is held from the group to its last entry, so a
+checkpoint holds both or neither. An entry's undo is logged even when
+its insert fails, as an entry absent is removed as nothing.
 
 A row whose key was not alone in a unique index is noted for the
-statement's end, which checks it as a row inserted alone is checked.
-A key of a row in a group of a load still open in another transaction
-is that transaction's change pending (D1236), so the check fails the
+statement's end, which checks it as a row inserted alone is checked. A
+key of a row in a group of a load still open in another transaction is
+that transaction's change pending (D1236). The check then fails the
 whole statement as another transaction's row of the key does (SQLCODE
--911, SQLSTATE TB911), exactly as it fails a multi-row INSERT of the
-row path today, whether the other row is a version in the tree or a row
-of an open load's group; it never rests on a row that may yet be rolled
-back. A foreign key's distinct
-keys among the group's rows are each looked up once in its referenced
-table before the group is written, and a key that matches no row sends
-the rows to the row path, which names it; nothing of the group is
-written before that. A load into a table of foreign keys holds back no
-index (D532), as a write to a table it references reads its rows by
-them.
+-911, SQLSTATE TB911), exactly as it fails a multi-row INSERT of the row
+path, whether the other row is a version in the tree or a row of an open
+load's group. It never rests on a row that may yet be rolled back.
+
+A foreign key's distinct keys among the group's rows are each looked up
+once in its referenced table before the group is written. A key that
+matches no row sends the rows to the row path, which names it, and
+nothing of the group is written before that. A load into a table of
+foreign keys holds back no index (D532), as a write to a table it
+references reads its rows by them.
 
 Recovery mends the entries of an index reopened as its checkpoint left
-it a group at a time: the entries of the rows the group's extent holds
-are taken back, as a row's are under its images, and then the entries
-of the rows it holds now that an index lacks are added at once.
+it, a group at a time. The entries of the rows the group's extent holds
+are taken back, as a row's are under its images. Then the entries of the
+rows it holds that an index lacks are added at once.
 
 #### D1236. A key of a row in another transaction's open load is pending to a UNIQUE check
 
 A UNIQUE check at a statement's end reads the newest state of each other
 row its key's entries name. A row a load wrote straight into a frozen
-group (D533) has no version in the tree, and its state was read from its
-group as if it stood, whoever made the group. So a row of another
-transaction's open load was taken as a committed holder of its key, and
-an insert of that key failed as a duplicate (SQLSTATE 23000) though the
-load might yet roll back. The newest state of a frozen row now tells
-the group's maker: a row of a group of another transaction still open
-is that transaction's change pending, as a version in the tree made by
-it is, so the check fails the statement as a key another transaction is
-changing does (SQLCODE -911), and an insert of the key after the load
-rolls back goes in.
+group (D533) has no version in the tree, so its state is read from its
+group. That state tells the group's maker. A row of a group of another
+transaction still open is that transaction's change pending, as a
+version in the tree made by it is. The check then fails the statement as
+a key another transaction is changing does (SQLCODE -911). An insert of
+the key after the load rolls back goes in.
+
+Read as if it stood, whoever made the group, such a row would be taken
+as a committed holder of its key. An insert of that key would then fail
+as a duplicate (SQLSTATE 23000) though the load might yet roll back.
 
 #### D1240. A hash join run in parallel whose built operand outgrows its grant is built in parts and probed in passes
 
-A hash join's operand read by its morsels was held whole in its grant,
-and once its rows passed it the join gave way. The part was dropped and
-the plan run again on the statement's thread alone, as the serial join
-that partitions both operands (D38). At a grant of a few GiB a build of
-tens of millions of rows was that rerun, on one thread.
+A hash join's operand read by its morsels is held in its grant. Once
+its rows pass the grant the build goes on in parts
+(`exec/parallel/probe/spilled.rs`), so the join is not dropped and run
+again on the statement's thread alone as the serial join that partitions
+both operands (D38). At a grant of a few GiB such a rerun of a build of
+tens of millions of rows would run on one thread.
 
-The build now goes on in parts (`exec/parallel/probe/spilled.rs`). Each
-built row goes to one of 64 parts by the low six bits of its key's hash,
-seeded and not direct (D601). A pass's table places its rows by the high
-bits of the hash, so a table made of a few parts still spreads them over
-all its slots and its own parts (D1080). A part's rows are held in a list
-of its share of a pass and written to the join's spill area past it, in
-the order the operand gave them, so a probing row meets its matches in
-the order one table gives them. A row whose key matches nothing is left
-out, as the table leaves it out. The key columns of every row are kept
-beside the parts, and the runtime filters the probing side's scans are
-told are made of them once the operand is read, the filters of the
-whole operand (D369).
+Each built row goes to one of 64 parts by the low six bits of its key's
+hash, seeded and not direct (D601). A pass's table places its rows by
+the high bits of the hash, so a table made of a few parts still spreads
+them over all its slots and its own parts (D1080). A part's rows are
+held in a list of its share of a pass and written to the join's spill
+area past it, in the order the operand gave them. A probing row
+therefore meets its matches in the order one table gives them. A row
+whose key matches nothing is left out, as the table leaves it out. The
+key columns of every row are kept beside the parts. The runtime filters
+the probing side's scans are told are made of them once the operand is
+read, so they are the filters of the whole operand (D369).
 
-The parts are then put in passes, in order, each of no more than a third
-of what the grant has free once the keys are let go, as the first pass's
-table is held to the end beside the pass probed and the next. A part
-past a pass is split into its 64 cells by the hash's next six bits. A
-built row weighs in a pass what its batch was charged a row and its
-place in the table, as the planner weighs a built row by its width and
-an entry, not what it takes held as values, which its list spills past
-its share. The
-first pass's table is made at once and its join is a step of the
+The parts are then put in passes, in order. Each pass holds no more than
+a third of what the grant has free once the keys are let go, as the
+first pass's table is held to the end beside the pass probed and the
+next. A part past a pass is split into its 64 cells by the hash's next
+six bits. A built row weighs in a pass what its batch was charged a row
+and its place in the table. The planner weighs a built row the same way,
+by its width and an entry, not by what it takes held as values, which
+its list spills past its share.
+
+The first pass's table is made at once and its join is a step of the
 pipeline, with a step before its probe that keeps the rows whose keys
-fall in its cells. The pipeline's morsels are those of each pass in
-turn (`exec/parallel/passes.rs`), each pass's numbered on after the
-pass before, so a grouping or a gathering over it reads the passes as
-more morsels. A pass past the first reads the pipeline's scans again,
-with the same conditions, zones and runtime filters. Its table is made
-of its parts by the operand's threads when its first morsel is asked
-for, and let go once its last is. A probing row's key falls in one pass
-alone. A row of a key that matches nothing is kept by the first pass
-alone, so a LEFT join pads it once and an antijoin keeps it once.
+fall in its cells. The pipeline's morsels are those of each pass in turn
+(`exec/parallel/passes.rs`), each pass's numbered on after the pass
+before, so a grouping or a gathering over it reads the passes as more
+morsels. A pass past the first reads the pipeline's scans again, with
+the same conditions, zones and runtime filters. Its table is made of its
+parts by the operand's threads when its first morsel is asked for, and
+let go once its last is. A probing row's key falls in one pass alone. A
+row of a key that matches nothing is kept by the first pass alone, so a
+LEFT join pads it once and an antijoin keeps it once.
 
 Rescanning the probing side costs a pass. The most passes a join may
-take come from the planner's constants (`cost/spill.rs`, `pass_limit`).
-Partitioning instead writes and reads each probing row once more,
-PARTITIONED_ROW and SPILLED_BYTE a byte in rows of a scan, and the built
-rows are written once either way. So passes win while the passes past
-the first, times what making a probing row again costs, stay within
-that. The cost of a probing row is the probing side's plan cost over its
-estimated rows (`rescanned`), at least a scanned row's, and its bytes
-are taken at an entry's, the least a row holds, so the limit errs low,
-in the plan as at the run, which knows no estimate of its width.
-The planner costs a join run in parallel past its grant the least of
-both operands partitioned and the build written once and the probing
-side read again for each pass (`passed_spilled`). Only an inner join
-and a LEFT one whose left probes are weighed so, as only those are steps
-of a pipeline that builds its operand in parts. A semi join, an antijoin
-or a join whose preserved rows are built is weighed partitioned, which
-is how it runs, so it is not chosen over the probes of an index for
-passes it never takes. The same limit is
-checked as the operand is read, of its passes as its morsels so far
-project them, and a build past it gives way at once, its lists dropped
-with the spill areas they hold.
+take come from the planner's constants (`pass_limit` in
+`cost/spill.rs`). Partitioning instead writes and reads each probing row
+once more, at PARTITIONED_ROW and SPILLED_BYTE a byte, in units of a
+scanned row. The built rows are written once either way. So passes win
+while the passes past the first, times what making a probing row again
+costs, stay within that. The cost of a probing row is the probing side's
+plan cost over its estimated rows (`rescanned`), at least a scanned
+row's. Its bytes are taken at an entry's, the least a row holds, so the
+limit errs low, in the plan as at the run, which knows no estimate of
+its width.
 
-These still give way. A probing side that is not scans in no order,
-filters, projections and the probes of hash joins, as an index scan's or
-an ordered scan's rows come in an order a plan above may rely on and
-passes would lose; a second join of the same pipeline built past its
-grant, as passes would multiply; a cell past a pass; keys that do not
-fit the grant beside what it held before; and more passes than the
-limit. A pass drops a probing row once it has hashed its keys itself, a
-second hash of the probe's own; the probe hands its hash to such a step
-once the shared table exposes it (D1242).
+The planner costs a join run in parallel past its grant as the least of
+two ways (`passed_spilled`). One is both operands partitioned. The other
+is the build written once and the probing side read again for each pass.
+Only an inner join and a LEFT one whose left probes are weighed so, as
+only those are steps of a pipeline that builds its operand in parts. A
+semi join, an antijoin or a join whose preserved rows are built is
+weighed partitioned, which is how it runs. It is thus not chosen over
+the probes of an index for passes it never takes. The same limit is
+checked as the operand is read, of its passes as its morsels so far
+project them. A build past it gives way at once, its lists dropped with
+the spill areas they hold.
+
+These still give way:
+
+- a probing side that is not scans in no order, filters, projections and
+  the probes of hash joins, as an index scan's or an ordered scan's rows
+  come in an order a plan above may rely on and passes would lose;
+- a second join of the same pipeline built past its grant, as passes
+  would multiply;
+- a cell past a pass;
+- keys that do not fit the grant beside what it held before;
+- more passes than the limit.
+
+A pass keeps or drops a probing row by the hash the probe of the shared
+table makes of its key, so the row is hashed once (D1242).
 
 #### D1241. A scan judges a top-N's bound of each row, and a top-N of the column store runs in parallel on one shared bound
 
@@ -22988,59 +23008,58 @@ its scan.
 #### D1242. A probe of a table built for a pipeline pairs the rows a pass keeps alone, told each row's seeded key hash, and drops the rest before it looks any up
 
 A join whose built operand passes its grant builds and probes it in
-passes, each pass holding some parts of it. A pass pairs the probing
-rows whose keys fall in its parts, and leaves the rest to the pass that
-holds theirs. The probe of a shared table (`batch/joined/shared/kept.rs`)
-and its whole batch's match (`matched_kept`) take what a pass keeps, a
-test of a row's key hash. The hash they are told is the one a hashed
-table's probe makes, seeded as the table's. A direct table's probe finds
-its rows by a key's number (D601), so its rows are hashed a second time
-for the test, and a row falls in the same pass whatever kind of table a
-pass makes. A key that matches no row, a null's where a null matches
-nothing, has no hash, and the test is told so. The pass that takes the
-rows of no part, the first, keeps it.
+passes, each pass holding some parts of it (D1240). A pass pairs the
+probing rows whose keys fall in its parts, and leaves the rest to the
+pass that holds theirs.
+
+The probe of a shared table (`batch/joined/shared/kept.rs`) and its
+whole batch's match (`matched_kept`) take what a pass keeps, a test of a
+row's key hash. The hash they are told is the one a hashed table's probe
+makes, seeded as the table's. A direct table's probe finds its rows by a
+key's number (D601), so its rows are hashed a second time for the test.
+A row thus falls in the same pass whatever kind of table a pass makes. A
+key that matches no row, as a null's does where a null matches nothing,
+has no hash, and the test is told so. The first pass, which takes the
+rows of no part, keeps it.
 
 A row a pass does not keep is dropped once the batch is hashed, before
-it is screened by a Bloom filter (D1087), looked up or paired. So
-no slot is read for it, and a LEFT join pairs it with nulls only in the
-pass that keeps it, never twice. A probe told nothing to keep makes its
-hashes once and drops no row, its loop over the rows unchanged, at the
-cost of one test of the batch.
+it is screened by a Bloom filter (D1087), looked up or paired. No slot
+is read for it, and a LEFT join pairs it with nulls only in the pass that
+keeps it, never twice. A probe told nothing to keep makes its hashes
+once and drops no row. Its loop over the rows is the same, at the cost
+of one test of the batch.
 
 #### D1245. A window carries only the columns it and those above read, its rows narrowed to them, and merges its partitions in order only where an order is asked
 
-The pruning of the columns no one reads (D1167) left a window as it
-was, with all it read. So every window over a wide table read every
-column of it, and a window run a row at a time on its threads (D295,
-D1227) held, sorted, split and spilled each row whole. Over a table of
-a hundred columns the rows its partitions held were mostly text no one
-read, and the statement's thread spent its time sizing and spilling
-them.
+The pruning of the columns no one reads (D1167) reaches a window too.
+Unpruned, every window over a wide table would read every column of it,
+and a window run a row at a time on its threads (D295, D1227) would
+hold, sort, split and spill each row whole.
 
-A window now reads its partitioning's columns, its ordering's, and its
-calls' arguments, filters and frames' offsets, and passes on those of
-its input's columns read above it (`physical/blind/pruned/windowed.rs`).
+A window reads its partitioning's columns, its ordering's, and its
+calls' arguments, filters and frames' offsets. It passes on those of its
+input's columns read above it (`physical/blind/pruned/windowed.rs`).
 Every call is computed whether or not one above reads it, so no error a
 call raises is lost, as a projection's expressions are. Its input is
-pruned as a sort's is, so the scan under it reads those columns alone.
-A window that searches for a row pattern, or whose call holds a
-subquery, is left as it is.
+pruned as a sort's is, so the scan under it reads those columns alone. A
+window that searches for a row pattern, or whose call holds a subquery,
+is left as it is.
 
 Pruned, a window's input still gives a row a place for each column,
 null where nothing reads it, and so does a scan that reads some of its
 table's columns. A window under a projection is then narrowed
 (`pruned/narrowed.rs`). The projection under it keeps the columns that
-hold a value, or a projection of them is put over the scan, and the
-window's partitioning, its ordering, its calls, its sort's keys and the
+hold a value, or a projection of them is put over the scan. The window's
+partitioning, its ordering, its calls, its sort's keys and the
 projection above it are numbered anew. A column a nested window function
 gives (ISO/IEC 9075-2:2023 §6.11) moves with the calls'. The projection
 above gives what it gave, so nothing above it changes. A window under
 any other operator keeps its nulls, which cost nothing in a batch's
 vectors.
 
-A window run in parallel a row at a time merged its partitions' lists
+A window run in parallel a row at a time merges its partitions' lists
 back by its sort keys on the statement's thread (D1227). A window
-planned for no order asked of it now says so (`ordered`, set in
+planned for no order asked of it says so (`ordered`, set in
 `physical/ordered.rs`), and its lists are read one after another
 instead. Every other window, and any made elsewhere, is ordered, so the
 merge is left out only where the planner knows nothing above reads its
@@ -23048,68 +23067,66 @@ rows in an order.
 
 A window split by row stops at a cancel in each of its phases as a scan
 does. Its rows are split as the scans' morsels are read, which look for
-a cancel, and each partition's thread reads its rows through the
-statement's stop and looks again at each chunk of a run its sort
-writes (D44). Cancelled wherever it lands, it leaves nothing of its
-lists held.
+a cancel. Each partition's thread reads its rows through the statement's
+stop and looks again at each chunk of a run its sort writes (D44).
+Cancelled wherever it lands, it leaves nothing of its lists held.
 
-A run of morsels whose reader dropped it (D290) took no more morsels
-and woke the idle workers, but its work and the results not read went
-only with the pool's last hold on the run, as a worker next looked at
-it. So a statement could return, cancelled or ended early, with its
-partitions' lists and their spill areas still held, seen by the next
-statement's grant and by MEMORY_RESERVATIONS. The drop now waits for
-the morsels running, which a cancelled statement's do at their next
-row, as each reads through the statement's stop. It then lets go of the
-work and of the unread results on the reader's thread before it
-returns (`exec/parallel/run.rs`). A statement that ends early with no
-cancel, as a FETCH FIRST met does, waits for at most a morsel's work on
-each thread, which no stop bounds, as the statement has not stopped.
+A run of morsels whose reader drops it (D290) takes no more morsels and
+wakes the idle workers. The drop then waits for the morsels running,
+which a cancelled statement's do at their next row, as each reads
+through the statement's stop. It lets go of the work and of the unread
+results on the reader's thread before it returns
+(`exec/parallel/run.rs`). Left to the pool's last hold on the run, as a
+worker next looked at it, a statement could return, cancelled or ended
+early, with its partitions' lists and their spill areas still held, seen
+by the next statement's grant and by MEMORY_RESERVATIONS. A statement
+that ends early with no cancel, as a FETCH FIRST met does, waits for at
+most a morsel's work on each thread, which no stop bounds, as the
+statement has not stopped.
 
 #### D1246. A run's workers number one fewer than its degree, the statement's thread the last, and a thread's runs keep their workers
 
-A run of morsels let no more morsels run at once than its degree (D290),
-but it was offered to every worker of the pool, and its reader, the
-statement's thread, took morsels too while it waited. With as many
-workers as the degree, one thread more than the degree took turns at
-the run's morsels, and where the reader worked on a result between two
-morsels, merging a morsel's groups or making rows, it worked beside a
-full degree of workers. One thread more than the processors a statement
-was given is no harm by itself. The harm is the order of the results. A
-run gives its results in the order of its morsels and takes no morsel
-more than its window past the one its reader waits for, so a morsel on
-a thread that shares its processor holds back every thread that has one
-to itself, once they have taken the window's morsels.
+A run of morsels lets no more morsels run at once than its degree
+(D290). Its reader, the statement's thread, takes morsels too while it
+waits. The workers of the pool therefore run one morsel fewer of a run
+at once than its degree, and the reader's thread is the last of the
+degree's (`exec/parallel/run.rs`).
 
-The workers of the pool now run one morsel fewer of a run at once than
-its degree, and the reader's thread is the last of the degree's
-(`exec/parallel/run.rs`). It takes a morsel itself whenever it has to
-wait for one, as before, so a reader with nothing to do between results
-works as a worker does, and one that works on its results does so
-beside one worker fewer. No measure of the reader's work is taken and
-no threshold decides. A reader that waits has just found no morsel to
-take, so no worker could have taken one in its place, and nothing is
-lost by counting it always. A run of degree 1 is offered to no worker
-and is its reader's alone, as before, and one of degree 2 has one
-worker beside its reader.
+With as many workers as the degree, one thread more than the degree
+would take turns at the run's morsels. One thread more than the
+processors a statement is given is no harm by itself. The harm is to the
+order of the results. A run gives its results in the order of its
+morsels and takes no morsel more than its window past the one its
+reader waits for. A morsel on a thread that shares its processor would
+hold back every thread that has one to itself, once they had taken the
+window's morsels.
 
-Which workers serve a run is fixed as it is offered
-(`threads/pool.rs`). A job is served by as many workers as it asks,
-numbered on from its first and round past the pool's last. The jobs one
-thread offers are served by the same workers, the lowest numbers of a
-thread offering alone, so the threads busy for a statement are the same
-from one of its runs to the next and from one statement of a session's
-thread to the next. Jobs of other threads offered meanwhile are
-numbered on past them, so statements running at once spread over the
-pool before they share a worker. Whatever places threads on processors,
-the system's scheduler or a tool that pins them, then meets as many
-busy threads as the degree, the same ones, where it met one more, a
-different set each run.
+The reader takes a morsel itself whenever it has to wait for one. A
+reader with nothing to do between results works as a worker does, and
+one that works on its results, merging a morsel's groups or making rows,
+does so beside one worker fewer. No measure of the reader's work is
+taken and no threshold decides. A reader that waits has just found no
+morsel to take, so no worker could have taken one in its place, and
+nothing is lost by counting it always. A run of degree 1 is offered to
+no worker and is its reader's alone. A run of degree 2 has one worker
+beside its reader.
 
-The rows a statement gives, their order and its errors are as before,
-as each morsel's result is still given in the order of the morsels.
-EXECUTOR.DEGREE keeps its meaning, the most threads a statement's query
-runs on at once, its own among them, which the executor now keeps.
+Which workers serve a run is fixed as it is offered (`threads/pool.rs`).
+A job is served by as many workers as it asks, numbered on from its
+first and round past the pool's last. The jobs one thread offers are
+served by the same workers, the lowest numbers for a thread offering
+alone. So the threads busy for a statement are the same from one of its
+runs to the next, and from one statement of a session's thread to the
+next. Jobs of other threads offered meanwhile are numbered on past them,
+so statements running at once spread over the pool before they share a
+worker. Whatever places threads on processors, the system's scheduler or
+a tool that pins them, then meets as many busy threads as the degree,
+and the same ones each run.
+
+The rows a statement gives, their order and its errors do not depend on
+the workers, as each morsel's result is given in the order of the
+morsels. EXECUTOR.DEGREE is the most threads a statement's query runs on
+at once, its own among them.
 
 #### D1247. A grouping stops handing morsels whole once the statement thread's table holds more groups than a morsel has rows
 
