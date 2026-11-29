@@ -548,7 +548,7 @@ impl Binder<'_> {
                 Some(self.keyed_value(e, t, func.0.name())?)
             }
             // [ISO/IEC 9075-2:2023 §9.13 SR1b] INTERSECTION groups its
-        // multisets' elements.
+            // multisets' elements.
             (Some(e), Some(t)) if func.0.name() == "INTERSECTION" => Some(self.keyed_elements(e, t, "INTERSECTION")?),
             (arg, _) => arg,
         };

@@ -430,11 +430,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §9.19] The `<triggered SQL statement>`
-    /// next: an `<SQL procedure statement>`, a compound one ATOMIC. A
-    /// compound statement of statements alone, BEGIN ATOMIC {`<SQL
-    /// procedure statement>` `<semicolon>`}... END as ISO/IEC 9075-2:2023
-    /// §11.49 writes it, is read as its list of statements, run as one
-    /// atomic statement.
+    /// next, an `<SQL procedure statement>` or a compound one ATOMIC. BEGIN
+    /// ATOMIC {`<SQL procedure statement>` `<semicolon>`}... END, as ISO/IEC
+    /// 9075-2:2023 §11.49 writes it, is read as its statements, run as one.
     fn triggered_statements(&mut self) -> Result<StatementList> {
         let at = self.here();
         let compound = self.is_kw(kw::BEGIN);
