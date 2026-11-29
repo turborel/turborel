@@ -98,9 +98,9 @@ struct Frame {
 }
 
 impl Frame {
-    /// A frame of `slots` slots, each the empty sequence.
+    /// A frame of `slots` slots, each the empty sequence, one shared.
     fn new(slots: usize) -> Frame {
-        Frame { slots: (0..slots).map(|_| Rc::new(Vec::new())).collect() }
+        Frame { slots: vec![Rc::new(Vec::new()); slots] }
     }
 
     /// The value of `slot`.
