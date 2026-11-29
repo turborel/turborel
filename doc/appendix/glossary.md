@@ -71,7 +71,15 @@ transaction.
 of no rows.
 
 **owner**: of a schema, the authorization identifier it is of; of the
-database, the user who manages its users and settings.
+database, the user who manages its users and settings, its first user
+unless another is made it, as `turboreld --owner` or `user add NAME
+--owner` makes one. [Users and
+Authentication](../operator/05-users.md).
+
+**password file** *(extension)*: a file whose whole content, but one
+line end at its close, is a password `turboreld` reads by
+`--password-file`, refused on Unix if others may read it. [Passwords
+from a file](../operator/05-users.md#passwords-from-a-file).
 
 **plug-in** *(extension)*: code a program or the server registers with
 the database: a storage engine, an index method, a data type, a

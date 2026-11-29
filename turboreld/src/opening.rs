@@ -1,8 +1,8 @@
 //! The database of `turboreld` opened and settled (RULES.md D36, D57):
 //! opened from its directory as itself, or as the replica its settings
 //! name, its node started with the server; and its settings given at
-//! start set once the server is made, with the owner `--owner` names,
-//! on a replica once it serves as primary.
+//! start set once the server is made, with the owner `--owner` names
+//! where it has none, on a replica once it serves as primary.
 
 use std::path::Path;
 
@@ -15,14 +15,13 @@ use crate::{Config, Store, config_file, users};
 /// Sets the settings `late`, the server's own declared by `Server::new`
 /// among them, once the server is made, its verifiers told
 /// SERVER.PASSWORD_ITERATIONS as given here, as every plug-in is told its
-/// settings (RULES.md D36); and makes the owner `--owner` names. On a
-/// replica `node`, which logs them, both once it serves as primary, on
-/// `runtime` (RULES.md D57).
+/// settings (RULES.md D36); and makes the owner `--owner` names, unless
+/// the database has one (D1446). On a replica `node`, which logs them,
+/// both once it serves as primary, on `runtime` (RULES.md D57).
 ///
 /// # Errors
 ///
-/// A setting refused; `--owner` given for a database kept in a directory
-/// that is not replicated.
+/// A setting refused; the owner not made (`users::make_owner`).
 pub(crate) fn settled(
     config: &Config,
     db: &Database,
@@ -43,15 +42,7 @@ pub(crate) fn settled(
         return Ok(());
     }
     late.iter().try_for_each(|g| g.set(db))?;
-    if let Some(owner) = &config.owner {
-        if config.store != Store::Memory {
-            return Err(
-                "--owner makes the owner of a database kept nowhere, or of a replicated one: in a directory, user add NAME --owner".into(),
-            );
-        }
-        users::make_owner(db, owner)?;
-    }
-    Ok(())
+    config.owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(db, owner))
 }
 
 /// Opens `db` from `dir`: as the replica its settings name, if they name

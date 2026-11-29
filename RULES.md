@@ -909,6 +909,7 @@ verification approach DO-178C expects (§8).
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
+| D1446 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
 
 ### The project
 
@@ -3394,7 +3395,8 @@ never has users but no owner. Only the owner runs `CREATE USER`, `ALTER
 USER`, `DROP USER` and `ALTER DATABASE OWNER TO` (`parser/users.rs` gives
 the BNF). The owner can't be dropped until another owns the database.
 `turboreld user` manages users while no server holds the directory lock.
-Passwords are never read from the command line. SET SESSION AUTHORIZATION
+Passwords are never read from the command line, only typed, from standard
+input or from a file (D1446). SET SESSION AUTHORIZATION
 follows [§16.4 GR4, GR5]. User and owner changes go to diagnostics, never
 with a verifier.
 
@@ -27928,6 +27930,52 @@ group to the matcher of threads over links with a host and without,
 `www.` as a host and before none, groups that overlap a loop and
 characters past ASCII, from the text's start and past it. A mutation
 lets a loop stand before a literal it does not stop at.
+
+#### D1446. `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file
+
+A database kept in a directory was given its owner only by `user add
+NAME --owner`, run before the server, and the password was typed or
+read from standard input. A container starts the server alone, over a
+volume that may be empty, and its image has no shell to run a command
+first or to pipe a secret in. So a server in a container served a
+database no one could log in to.
+
+Now `--owner NAME` works with `--dir` too. If the database has no owner
+as the server starts, NAME is made its first user and owner, as
+`--memory` and a new replicated group make one (D43, D57). A database
+has an owner once it has a user (D43), so the test is the owner alone.
+That covers a database the run creates and one whose first start
+stopped before its owner was made, and an owner is never made beside
+users already there. A database that has an owner keeps it, and the
+server tells `owner_kept`, an event at level info naming the user asked
+for and the owner kept. It is never an error, so a pod restarted with
+the same command line starts as before, and a changed owner or password
+is given in SQL, never by the command line. A replicated node keeps
+D57's rule, and its primary tells `owner_kept` too.
+
+`--password-file FILE` reads the password of `--owner`, `user add` or
+`user password` from FILE, as an orchestrator mounts a secret. The
+whole file is the password but one line end at its close, `\n` or
+`\r\n`, which `echo` and editors leave. A line end within it is kept,
+so a password is never cut short. It is refused where no password is
+read.
+
+- An empty password is refused, as one typed is.
+- On Unix a file others may read is refused, as it shows the password
+  to every account on the machine. Its group may read it, as a volume
+  mounted for the pod's group gives it. The mode is read of the file
+  opened, so it is that of what is read.
+- A file not UTF-8 is refused, as a password is its UTF-8 bytes (D43).
+- No message names what the file holds. A message names the file and
+  what is wrong, and an error of UTF-8, which would hold the bytes, is
+  not passed on.
+
+The integration tests serve a directory the run creates, its owner of
+a file with a line within it, and serve it again with another owner,
+which changes nothing and is logged once. They give `user add` and
+`user password` their passwords by files, and refuse a file not there,
+empty, of a line end alone, not UTF-8 and readable by others. The unit
+tests read where `--password-file` is taken and where refused.
 
 ## 2. Project layout
 

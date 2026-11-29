@@ -77,6 +77,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.raw("dropped", if *dropped { "true" } else { "false" });
         }
         Event::OwnerChanged { name } => json.texts(&[("event", "owner_changed"), ("name", name)]),
+        Event::OwnerKept { name, owner } => json.texts(&[("event", "owner_kept"), ("name", name), ("owner", owner)]),
         Event::Reconfigured { members } => json.texts(&[("event", "reconfigured"), ("members", members)]),
         Event::Registered { kind, name } => json.texts(&[("event", "registered"), ("kind", &format!("{kind:?}")), ("name", name)]),
         Event::Failed(e) => failed(json, e),
@@ -443,6 +444,10 @@ mod tests {
             (Event::UserChanged { name: "ANN".into(), dropped: true }, r#""level":"info","event":"user_changed","name":"ANN","dropped":true}"#.to_owned()),
             (Event::UserChanged { name: "ANN".into(), dropped: false }, r#""level":"info","event":"user_changed","name":"ANN","dropped":false}"#.to_owned()),
             (Event::OwnerChanged { name: "ANN".into() }, r#""level":"info","event":"owner_changed","name":"ANN"}"#.to_owned()),
+            (
+                Event::OwnerKept { name: "bob".into(), owner: "ANN".into() },
+                r#""level":"info","event":"owner_kept","name":"bob","owner":"ANN"}"#.to_owned(),
+            ),
             (
                 Event::Reconfigured { members: "1=a:1,4=d:4".into() },
                 r#""level":"info","event":"reconfigured","members":"1=a:1,4=d:4"}"#.to_owned(),
