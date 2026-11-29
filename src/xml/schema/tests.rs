@@ -245,6 +245,21 @@ fn unions() {
     assert_eq!(kinds, [AtomicType::PositiveInteger, AtomicType::NmToken, AtomicType::Date]);
 }
 
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.6 GR4j] [Schema2 §2.5.1.3]
+/// [XQueryFO §10.1.1] a member of a union that meets a limit reading a
+/// literal raises it, rather than counting as a member that does not
+/// validate it. Regression: the year past the limit was read as a string.
+#[test]
+fn union_members_raise_their_limits() {
+    let union =
+        SimpleType::union(vec![Arc::new(SimpleType::built_in(AtomicType::Date)), Arc::new(SimpleType::built_in(AtomicType::String))])
+            .unwrap();
+    assert_eq!(union.validate("2020-01-01").unwrap()[0].kind, AtomicType::Date);
+    assert_eq!(union.validate("soon").unwrap()[0].kind, AtomicType::String);
+    let e = union.validate("10000-01-01").unwrap_err();
+    assert!(e.msg.ends_with("err:FODT0001"), "{e}");
+}
+
 /// Verifies: [DESIGN] RULES.md R-CF-6, D18. Lists and unions nest at most
 /// `MAX_TYPE_NESTING` deep, and a deeper type is SQLCODE -900.
 #[test]

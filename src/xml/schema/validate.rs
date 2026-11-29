@@ -14,13 +14,23 @@
 use std::cmp::Ordering;
 
 use super::{MAX_TYPE_NESTING, SimpleType, Variety};
-use crate::error::{Code, Result, SqlError};
+use crate::error::{Code, Result, SqlError, SqlState};
 use crate::xml::{Atomic, canonical, cast, compare, digits, equal, from_lexical, length, normalize, xquery_error};
+
+/// The XQuery error code of a literal or value not valid for a type
+/// [XQueryFO §17.1.1], with which its message ends.
+const FORG0001: &str = "err:FORG0001";
 
 /// The error of `literal`, or a value written so, not valid for `ty`, as
 /// the facet `why` says.
 fn not_valid(ty: &SimpleType, literal: &str, why: &str) -> SqlError {
-    xquery_error(&format!("'{literal}' is not valid for {}: {why}", ty.name), "[Schema2 §4.1.4] [XQueryFO §17.1.1] err:FORG0001")
+    xquery_error(&format!("'{literal}' is not valid for {}: {why}", ty.name), &format!("[Schema2 §4.1.4] [XQueryFO §17.1.1] {FORG0001}"))
+}
+
+/// Whether `e` says a literal or value is not valid, err:FORG0001, rather
+/// than that a limit or another error was met reading it.
+pub(super) fn is_not_valid(e: &SqlError) -> bool {
+    e.sqlstate() == SqlState::XQUERY_ERROR && e.msg.ends_with(FORG0001)
 }
 
 /// Whether two values of a type's value space are one, the same atomic
@@ -88,12 +98,20 @@ impl SimpleType {
 
     /// The literal `literal` normalized by, and its value in, the first of
     /// `members` that validates it [Schema2 §2.5.1.3], matched against the
-    /// union's own patterns.
+    /// union's own patterns. A member's error other than err:FORG0001, a
+    /// limit met, is the union's, as it may hide the member validating it.
     fn member_value(&self, literal: &str, members: &[std::sync::Arc<SimpleType>], depth: usize) -> Result<(String, Vec<Atomic>)> {
         for member in members {
-            if let Ok((normalized, values)) = member.validate_at(literal, depth.saturating_add(1)) {
-                self.patterns(&normalized, literal)?;
-                return Ok((normalized, values));
+            match member.validate_at(literal, depth.saturating_add(1)) {
+                Ok((normalized, values)) => {
+                    self.patterns(&normalized, literal)?;
+                    return Ok((normalized, values));
+                }
+                Err(e) => {
+                    if !is_not_valid(&e) {
+                        return Err(e);
+                    }
+                }
             }
         }
         Err(not_valid(self, literal, "no member type validates it"))
