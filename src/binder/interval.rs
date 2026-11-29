@@ -159,7 +159,7 @@ fn not_interval(t: &DataType) -> SqlError {
 /// [ISO/IEC 9075:1992 §6.15 GR4f, GR5e] `q` of the most leading digits,
 /// so the result of an operation loses none.
 fn widest(q: Qualifier) -> Qualifier {
-    Qualifier { leading: u8::try_from(MAX_LEADING_PRECISION).unwrap_or(9), ..q }
+    Qualifier::new(q.start, q.end, MAX_LEADING_PRECISION, u32::from(q.fraction))
 }
 
 /// `CASE WHEN when THEN then ELSE otherwise END`.
