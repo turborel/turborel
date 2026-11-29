@@ -16,9 +16,10 @@ use crate::common::Scratch;
 /// its schema's. The database is kept in a directory, made with the
 /// encodings LZ4 and AES-256-GCM by MASTER and checksummed by
 /// HMAC-SHA-256 keyed by MASTER. The keys MASTER and SPARE are in its key
-/// directory. The sweep of `turborel-rekey` is paused, so what is behind
-/// once STORAGE.ENCODINGS changes stays so. A table FILLED, written and
-/// checkpointed first, gives the data file pages to be behind.
+/// directory. The sweep of `turborel-rekey` is paused, and the jobs run
+/// only when asked, so what is behind once STORAGE.ENCODINGS changes stays
+/// so. A table FILLED, written and checkpointed first, gives the data file
+/// pages to be behind.
 #[test]
 fn the_encryption_examples_run_as_printed() {
     let scratch = Scratch::new("manual-encryption");
@@ -35,6 +36,7 @@ fn the_encryption_examples_run_as_printed() {
     db.set_setting("STORAGE.ENCODINGS", &Value::Char("LZ4,AES-256-GCM:MASTER".into())).unwrap();
     db.set_setting("STORAGE.CHECKSUM", &Value::Char("HMAC-SHA-256".into())).unwrap();
     db.set_setting("STORAGE.REKEY_BYTES_PER_SECOND", &Value::Exact(Decimal::new(0, 0))).unwrap();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
     let _opened = db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
     db.create_user("S", b"x").unwrap();

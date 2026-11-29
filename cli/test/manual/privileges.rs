@@ -128,7 +128,7 @@ fn the_grant_and_revoke_examples_run_as_printed() {
 /// Verifies: [ISO/IEC 9075:1992 §16.4] [EXTENSION] RULES.md R-DOC-8. The
 /// examples of SET SESSION AUTHORIZATION run as printed, as ANN, then
 /// BOB, then ANN, who created the role CLERK. Those of SET DATABASE run as
-/// ANN, then BOB.
+/// ANN, in a session of its own, then BOB.
 #[test]
 fn the_owners_statement_examples_run_as_printed() {
     let db = owned(&["BOB"], &[]);
@@ -136,6 +136,8 @@ fn the_owners_statement_examples_run_as_printed() {
     c[0].set_up("CREATE ROLE CLERK; COMMIT");
     let page = "sql/statements/set-session-authorization.md";
     turns(page, &examples(page), &mut c, &[(0, 1), (1, 1), (0, 2)]);
+    // ANN's session now runs as BOB, so SET DATABASE runs in another.
+    let mut c = [Client::of(&db, "ANN"), Client::of(&db, "BOB")];
     let page = "sql/statements/set-database.md";
     turns(page, &examples(page), &mut c, &[(0, 1), (1, 1)]);
 }

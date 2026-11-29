@@ -151,7 +151,7 @@ REVOKE DELETE ON STAFF FROM BOB RESTRICT;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): REVOKE ... RESTRICT would abandon a privilege BOB granted CAROL on ANN.STAFF [ISO/IEC 9075:1992 §11.37 SR18]
+turborel: SQLCODE -103 (SQLSTATE 2B000): REVOKE ... RESTRICT would abandon a privilege BOB granted CAROL on ANN.STAFF [ISO/IEC 9075-2:2023 §12.7 GR12q; ISO/IEC 9075:1992 §11.37 SR18]
 OK
  GRANTOR                                                      | GRANTEE                                                      | PRIVILEGE_TYPE                                               | IS_GRANTABLE
 --------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
