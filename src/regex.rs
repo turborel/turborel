@@ -36,6 +36,7 @@ mod compile;
 mod dfa;
 mod flags;
 mod lob_text;
+mod onepass;
 mod parse;
 mod pike;
 mod replace;

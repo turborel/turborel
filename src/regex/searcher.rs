@@ -265,6 +265,10 @@ impl Searcher<'_> {
     /// searcher keeps if `capture`, else none of them.
     fn search<T: Text + ?Sized>(&mut self, text: &T, from: usize, capture: bool) -> Result<bool> {
         let regex = self.regex;
+        // A pattern of steps, of a text read by its octets (RULES.md D1444).
+        if let (Some(onepass), Some(octets)) = (regex.program.passed.onepass.as_ref(), text.octets()) {
+            return Ok(onepass.search(octets, from, self.kept.slots_of(regex.program.slots)));
+        }
         let mut end = text.len();
         let asked = !capture || self.found.asks;
         if let Some(automaton) = self.dfa.as_mut().filter(|_| asked && from <= end) {
