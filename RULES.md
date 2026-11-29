@@ -920,6 +920,7 @@ as the core of its verification approach (§8).
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
 | D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
+| D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
 
 ### The project
 
@@ -30103,6 +30104,31 @@ The column store's vetted scan tests compare the rows of comparisons of
 two columns with the row store's, by batches, a row at a time and in
 parallel, and hold that the scan gives the filter only the rows the
 comparison keeps.
+
+#### D1462. A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again
+
+A semi join or an antijoin that builds its left reads a left run in
+parallel by morsels, each gathered by a thread and charged to the
+join's grant (D1115, D1150). Once a morsel outgrew the grant, the join
+gave its batches on to the join that builds its right (D1070), and the
+morsel past the grant was read again from its start by the statement's
+thread. The threads went on gathering the morsels after it meanwhile,
+and as the right was built within the same grant most of those were
+past it too, so each was read twice. Under a small work area a query of
+late lines whose order has no other supplier's line read its left half
+again, and EXPLAIN ANALYZE showed its scan giving more rows than the
+table holds.
+
+A stream's morsels were already read on so (`Gathered::Past`). Now a
+built left's are too (`parallel/held.rs`). A thread that finds its
+morsel past the grant gives what it gathered, charged no more, and the
+rest of the morsel's read. The statement's thread gives those batches
+on and then reads the rest a batch at a time, so every row of the left
+is read once. Formats stay 1.
+
+An integration test runs such an antijoin on 4 threads within the
+smallest work area. Its rows are those within a work area that holds
+its left, and its scans give no more rows than they read of the table.
 
 ## 2. Project layout
 

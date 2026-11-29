@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of zone maintenance, in the order they run.
-pub const ZONES: [Mutation; 28] = [
+pub const ZONES: [Mutation; 29] = [
     Mutation {
         name: "zone-stale-inside",
         package: Package::Core,
@@ -290,6 +290,16 @@ pub const ZONES: [Mutation; 28] = [
         original: "op.holds(p.cmp(q))",
         replacement: "op.holds(q.cmp(p))",
         integration: &["vetted_scans::a_filter_that_passes_over_what_the_scan_judged_gives_the_same_rows"],
+        unit: &[],
+    },
+    Mutation {
+        name: "held-past-drops-gathered",
+        package: Package::Core,
+        breaks: "a built left's morsel past the grant loses the batches its thread gathered",
+        file: "src/exec/parallel/held.rs",
+        original: "Ok(Read::Past(gathered, more)) => read_on((gathered, more)),",
+        replacement: "Ok(Read::Past(_, more)) => more,",
+        integration: &["left_read_once::a_left_past_the_work_area_is_read_once"],
         unit: &[],
     },
 ];

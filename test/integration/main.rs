@@ -252,6 +252,7 @@ mod language;
 mod language_collations;
 mod late_columns;
 mod lateral;
+mod left_read_once;
 mod length_units;
 mod listagg;
 mod load_limits;
