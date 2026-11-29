@@ -13,7 +13,7 @@ use std::sync::Arc;
 use super::{IndexDesc, TableDesc};
 use crate::error::{Code, Result, SqlError};
 use crate::index::expression::BoundKey;
-use crate::storage::Row;
+use crate::storage::{Row, same};
 use crate::value::Value;
 
 /// The position `IndexDesc::columns` holds of a key part that is an
@@ -119,12 +119,53 @@ impl IndexDesc {
 
     /// Whether `old` and `new`, two versions of a row, hold the same value,
     /// as written out, in every column its key reads. They then have one
-    /// key, because its expressions are deterministic.
+    /// key, because its expressions are deterministic. Values equal but
+    /// written apart, as 1.0 and 1.00 or 0.0 and -0.0, are not the same: an
+    /// expression may tell them apart, as a cast to text does.
     pub fn unchanged(&self, old: &Row, new: &Row) -> bool {
         self.reads().iter().all(|&c| match (old.get(c), new.get(c)) {
-            (Some(a), Some(b)) => format!("{a:?}") == format!("{b:?}"),
+            (Some(a), Some(b)) => same(a, b),
             (None, None) => true,
             (Some(_), None) | (None, Some(_)) => false,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::value::Decimal;
+
+    /// An index on the first two columns of a table.
+    fn index() -> IndexDesc {
+        IndexDesc {
+            name: "T_X".into(),
+            table: crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() },
+            columns: vec![0, 1],
+            method: crate::index::BTREE_METHOD.into(),
+            unique: false,
+            options: Vec::new(),
+            collations: Vec::new(),
+            nulls: false,
+            expressions: Vec::new(),
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D92: two versions of a row keep one
+    /// key only when each column it reads is written alike. An exact
+    /// number of another scale or a float's other zero is not, though
+    /// equal, and a column the key does not read is passed over. These are
+    /// the answers the comparison by debug text gave, which allocated for
+    /// each column of each update.
+    #[test]
+    fn a_row_is_unchanged_only_as_written_alike() {
+        let row = |units, scale, zero: f64, other: &str| -> Row {
+            vec![Value::Exact(Decimal { units, scale }), Value::Approx(zero), Value::Char(other.into())]
+        };
+        let ix = index();
+        assert!(ix.unchanged(&row(10, 1, 0.0, "a"), &row(10, 1, 0.0, "b")), "the third column is not read");
+        assert!(!ix.unchanged(&row(10, 1, 0.0, "a"), &row(100, 2, 0.0, "a")), "1.0 and 1.00");
+        assert!(!ix.unchanged(&row(10, 1, 0.0, "a"), &row(10, 1, -0.0, "a")), "0.0 and -0.0");
+        assert!(!ix.unchanged(&row(10, 1, 0.0, "a"), &vec![Value::Exact(Decimal { units: 10, scale: 1 })]), "a column missing");
     }
 }
