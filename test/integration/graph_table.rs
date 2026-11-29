@@ -13,6 +13,7 @@ mod derived;
 mod functions;
 mod graph_indexes;
 mod iterations;
+mod joins;
 mod limits;
 mod native;
 mod prefilters;
@@ -95,4 +96,3 @@ fn refused(s: &Session, query: &str) -> (i32, String) {
     let e = s.open_cursor(query).and_then(|mut c| c.fetch().map(|_| ())).map(|()| panic!("{query}: accepted")).unwrap_err();
     (e.sqlcode(), e.msg)
 }
-mod joins;
