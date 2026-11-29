@@ -1,8 +1,14 @@
-//! \[EXTENSION\] An index's description (RULES.md D34): its name, table,
-//! key columns, method, whether unique and options, and each key part that
-//! is an expression, as written, with its place in the key (RULES.md
-//! D92). What is derived of its table, its collations, whether it
-//! holds nulls and its expressions bound, is not written.
+//! \[EXTENSION\] An index's description in bytes (RULES.md D34).
+//!
+//! ```text
+//! index:      name (str), table name, positions, method (str), unique u8,
+//!             options, expressions (count u32, each its place in the key
+//!             u32 and its text (str))
+//! ```
+//!
+//! An expression is written as its text (RULES.md D92). What is derived of
+//! the table is not written. That is the collations, whether the index
+//! holds nulls, and the expressions bound.
 
 use super::{count, flag, get_all, options, position, positions, put_all, put_flag, put_name, put_options, put_positions, qualified};
 use crate::bytes::{Put, Reader};

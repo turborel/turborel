@@ -9,7 +9,7 @@
 //! element:    alias (str), table name, kind u8 (0 vertex, 1 edge), key
 //!             (count u32, each str), labels (count u32, each a label),
 //!             endpoints (0 none, or 1, the source, the destination and
-//!             undirected u8)
+//!             undirected u8), query (0 none, or 1 and str)
 //! label:      name (str), properties (count u32, each name (str),
 //!             expression (str) and type)
 //! endpoint:   vertex alias (str), columns (count u32, each str),
@@ -17,7 +17,7 @@
 //! ```
 
 use super::super::{Connection, ElementKind, ElementTableDesc, EndpointDesc, Endpoints, GraphDesc, GraphMode, LabelDesc, PropertyDesc};
-use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_usage, qualified, usage};
+use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_usage, qualified, text, usage};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::types::tags::{data_type, put_type};
@@ -27,7 +27,7 @@ const ENFORCED: u8 = 0;
 /// The tag of a vertex table; an edge table's is 1.
 const VERTEX: u8 = 0;
 
-/// `graph` in bytes: every part of its descriptor.
+/// `graph` in bytes, every part of its descriptor.
 pub(crate) fn put_graph(out: &mut Vec<u8>, graph: &GraphDesc) {
     put_name(out, &graph.name);
     put_all(out, graph.elements.iter(), put_element);
@@ -110,13 +110,8 @@ fn endpoint(r: &mut Reader<'_>) -> Result<EndpointDesc> {
     Ok(EndpointDesc { vertex: r.str()?, columns: get_all(r, text)?, references: get_all(r, text)? })
 }
 
-/// A string.
-fn text(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
-}
-
-/// \[EXTENSION\] A CONNECTION constraint (RULES.md D143): its tag 4, ON
-/// DELETE CASCADE, then its clauses' node tables.
+/// \[EXTENSION\] A CONNECTION constraint in bytes (RULES.md D143). It is
+/// the tag 4, ON DELETE CASCADE u8, then its clauses' node tables.
 pub(super) fn put_connection(out: &mut Vec<u8>, k: &Connection) {
     out.put_u8(4);
     put_flag(out, k.cascade);

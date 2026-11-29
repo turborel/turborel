@@ -14,7 +14,7 @@
 const SPACE: u8 = b' ';
 /// A run of spaces before a character below a space.
 const BEFORE_LOW: u8 = 0x00;
-/// The string's end, which always closes a key.
+/// The string's end, which closes every key.
 const BEFORE_END: u8 = 0x80;
 /// A run of spaces before a character above a space.
 const BEFORE_HIGH: u8 = 0xFF;

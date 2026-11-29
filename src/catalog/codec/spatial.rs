@@ -20,6 +20,7 @@
 //!          unregister, table name, column (str)
 //! ```
 
+use super::triggers::{optional, put_optional};
 use super::{count, flag, put_flag, put_name, qualified};
 use crate::bytes::{Put, Reader};
 use crate::catalog::{GeometryColumnDesc, LrColumnDesc, LrmDesc, SpatialCatalog, SpatialChange, SpatialRefSysDesc};
@@ -33,43 +34,27 @@ fn get_i32(r: &mut Reader<'_>) -> Result<i32> {
     Ok(i32::from_le_bytes(r.u32()?.to_le_bytes()))
 }
 
-fn put_text(out: &mut Vec<u8>, v: Option<&str>) {
-    put_flag(out, v.is_some());
-    if let Some(v) = v {
-        out.put_str(v);
-    }
-}
-
-fn text(r: &mut Reader<'_>) -> Result<Option<String>> {
-    if flag(r)? { r.str().map(Some) } else { Ok(None) }
-}
-
 fn put_system(out: &mut Vec<u8>, s: &SpatialRefSysDesc) {
     out.put_str(&s.name);
     put_i32(out, s.id);
-    put_flag(out, s.organization.is_some());
-    if let Some((org, id)) = &s.organization {
-        out.put_str(org);
-        put_i32(out, *id);
-    }
+    put_organization(out, s.organization.as_ref());
     out.put_str(&s.definition);
-    put_text(out, s.description.as_deref());
+    put_optional(out, s.description.as_deref());
 }
 
 fn system(r: &mut Reader<'_>) -> Result<SpatialRefSysDesc> {
-    let (name, id) = (r.str()?, get_i32(r)?);
-    let organization = if flag(r)? { Some((r.str()?, get_i32(r)?)) } else { None };
-    Ok(SpatialRefSysDesc { name, id, organization, definition: r.str()?, description: text(r)? })
+    let (name, id, organization) = (r.str()?, get_i32(r)?, organization(r)?);
+    Ok(SpatialRefSysDesc { name, id, organization, definition: r.str()?, description: optional(r)? })
 }
 
 fn put_column(out: &mut Vec<u8>, c: &GeometryColumnDesc) {
     put_name(out, &c.table);
     out.put_str(&c.column);
-    put_text(out, c.srs.as_deref());
+    put_optional(out, c.srs.as_deref());
 }
 
 fn column(r: &mut Reader<'_>) -> Result<GeometryColumnDesc> {
-    Ok(GeometryColumnDesc { table: qualified(r)?, column: r.str()?, srs: text(r)? })
+    Ok(GeometryColumnDesc { table: qualified(r)?, column: r.str()?, srs: optional(r)? })
 }
 
 fn put_organization(out: &mut Vec<u8>, organization: Option<&(String, i32)>) {
@@ -80,19 +65,22 @@ fn put_organization(out: &mut Vec<u8>, organization: Option<&(String, i32)>) {
     }
 }
 
+fn organization(r: &mut Reader<'_>) -> Result<Option<(String, i32)>> {
+    if flag(r)? { Ok(Some((r.str()?, get_i32(r)?))) } else { Ok(None) }
+}
+
 fn put_lrm(out: &mut Vec<u8>, l: &LrmDesc) {
     out.put_str(&l.name);
     put_i32(out, l.id);
     put_organization(out, l.organization.as_ref());
     out.put_str(&l.definition);
-    put_text(out, l.description.as_deref());
+    put_optional(out, l.description.as_deref());
     out.put_bytes(&l.lrm);
 }
 
 fn lrm(r: &mut Reader<'_>) -> Result<LrmDesc> {
-    let (name, id) = (r.str()?, get_i32(r)?);
-    let organization = if flag(r)? { Some((r.str()?, get_i32(r)?)) } else { None };
-    let (definition, description) = (r.str()?, text(r)?);
+    let (name, id, organization) = (r.str()?, get_i32(r)?, organization(r)?);
+    let (definition, description) = (r.str()?, optional(r)?);
     Ok(LrmDesc { name, id, organization, definition, description, lrm: r.bytes()?.to_vec() })
 }
 

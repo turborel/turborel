@@ -1,4 +1,4 @@
-// Unit tests: a tailoring's rules are read as CLDR writes them (RULES.md
+// The unit tests read a tailoring's rules as CLDR writes them (RULES.md
 // D60).
 
 use super::*;

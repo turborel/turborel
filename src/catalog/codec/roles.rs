@@ -14,7 +14,7 @@ use super::{count, flag, put_flag};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 
-/// `roles` in bytes: each role's name, then each authorization.
+/// `roles` in bytes, each role's name, then each authorization.
 pub(crate) fn put_roles(out: &mut Vec<u8>, roles: &Roles) {
     out.put_u32(count(roles.names.len()));
     roles.names.iter().for_each(|n| out.put_str(n));

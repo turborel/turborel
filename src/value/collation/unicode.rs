@@ -1,8 +1,8 @@
 //! \[EXTENSION\] [ISO/IEC 9075-2:2023 §4.3.6] The collation `UNICODE`, which
-//! conforms to ISO/IEC 14651:2020 without delta: the Unicode Collation
-//! Algorithm \[UTS #10\] at UCA 13.0.0, which that edition is built from,
-//! with its Shifted option, to four levels, and no identical level, so
-//! canonically equivalent strings compare equal.
+//! conforms to ISO/IEC 14651:2020 without delta. It is the Unicode
+//! Collation Algorithm \[UTS #10\] at UCA 13.0.0, which that edition is
+//! built from. It takes the Shifted option, to four levels, and no
+//! identical level, so canonically equivalent strings compare equal.
 //!
 //! Under PAD SPACE, not ISO/IEC 14651's own, trailing spaces are taken away
 //! first. A space is variable, so it weighs at the fourth level alone, and
@@ -60,6 +60,7 @@ const EXTENSIONS: [(u32, u32); 7] = [
 pub struct Unicode(Arc<Table>);
 
 impl Unicode {
+    /// `UNICODE` of `table`.
     pub(super) fn new(table: Arc<Table>) -> Unicode {
         Unicode(table)
     }
@@ -185,8 +186,8 @@ impl Unicode {
     }
 
     /// \[UTS #10 S2.1\] The longest contraction at `at`, and what S2.1.1
-    /// adds to it of the unblocked non-starters after it: its elements
-    /// added to `out`, and where the next starts.
+    /// adds to it of the unblocked non-starters after it. Its elements are
+    /// added to `out`, and where the next starts is returned.
     fn contracted(&self, chars: &mut Vec<char>, at: usize, out: &mut Vec<Element>) -> usize {
         let mut length = MOST_CONTRACTED;
         let mut found = None;
@@ -197,7 +198,7 @@ impl Unicode {
             }
         }
         let mut matched: Vec<char> = chars.get(at..at.saturating_add(length.max(1))).unwrap_or_default().to_vec();
-        // The next character to start from: what S2.1.1 adds is removed,
+        // The next character to start from. What S2.1.1 adds is removed,
         // so it does not move this on.
         let after = at.saturating_add(matched.len());
         let (mut next, mut greatest) = (after, 0);
@@ -267,11 +268,10 @@ fn element_weights(elements: &[Element]) -> impl Iterator<Item = [u16; LEVELS]> 
         let [l1, l2, l3] = e.weights;
         let shifted = e.variable;
         let ignored = l1 == 0 && *after_variable;
-        let fourth = match (shifted, l1 == 0, l2 == 0 && l3 == 0) {
+        let fourth = match (shifted, ignored, l2 == 0 && l3 == 0) {
             (true, _, _) => l1,
-            (false, _, true) => 0,
-            (false, true, false) if ignored => 0,
-            (false, _, false) => MAXIMUM,
+            (false, _, true) | (false, true, false) => 0,
+            (false, false, false) => MAXIMUM,
         };
         let [first, second, third] = if shifted || ignored { [0; 3] } else { [l1, l2, l3] };
         if shifted {
@@ -337,8 +337,8 @@ impl Collation for Unicode {
     }
 
     /// \[UTS #10 S3\] The weights `sort_key` holds of `level` under PAD
-    /// NONE, as it holds them: the key is the levels, a zero weight between
-    /// them, and no weight is zero, so two keys are equal exactly when each
+    /// NONE, as it holds them. The key is the levels, a zero weight between
+    /// them, and no weight is zero. So two keys are equal exactly when each
     /// level's weights are.
     fn level_weights(&self, text: &str, level: usize, out: &mut Vec<u8>) {
         let all = levels(&self.elements(self.normalized(text)));

@@ -1,4 +1,4 @@
-//! Unit tests: a trigger descriptor reads back as `put_trigger` wrote it.
+//! The unit tests read a trigger descriptor back as `put_trigger` wrote it.
 
 use super::*;
 use crate::catalog::{Horizon, QualifiedName};

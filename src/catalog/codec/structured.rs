@@ -31,7 +31,7 @@ use super::super::{
     StructuredDesc, TransformGroupDesc, TypedDesc,
 };
 use super::routines::{parameter, put_parameter};
-use super::{flag, get_all, put_all, put_flag, put_name, put_usage, qualified, usage};
+use super::{flag, get_all, put_all, put_flag, put_name, put_some_name, put_usage, qualified, some_name, text, usage};
 use crate::ast::{MethodKind, OrderingForm, RefGeneration};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -48,21 +48,8 @@ const SOME: u8 = 1;
 /// The tag of a third kind.
 const THIRD: u8 = 2;
 
-/// A name that may be none.
-fn put_some_name(out: &mut Vec<u8>, name: Option<&QualifiedName>) {
-    put_flag(out, name.is_some());
-    if let Some(name) = name {
-        put_name(out, name);
-    }
-}
-
-/// The name `put_some_name` wrote, if one.
-fn some_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
-    if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
-}
-
-/// A routine a type's definition makes: its name, specific name and
-/// EXECUTE grants.
+/// A routine a type's definition makes, its name, specific name, EXECUTE
+/// grants and timestamps.
 pub(super) fn put_routine_desc(out: &mut Vec<u8>, r: &RoutineDesc) {
     out.put_str(&r.name);
     out.put_str(&r.specific);
@@ -159,7 +146,7 @@ pub(crate) fn structured_type(r: &mut Reader<'_>) -> Result<StructuredDesc> {
     let reference = match r.u8()? {
         NONE => RefRepresentation::System,
         SOME => RefRepresentation::User(data_type(r)?),
-        THIRD => RefRepresentation::Derived(get_all(r, string)?),
+        THIRD => RefRepresentation::Derived(get_all(r, text)?),
         _ => return Err(r.corrupt("not a reference representation")),
     };
     let ref_casts = if flag(r)? { Some((r.str()?, r.str()?)) } else { None };
@@ -297,7 +284,7 @@ pub(super) fn method_of(r: &mut Reader<'_>) -> Result<Option<(QualifiedName, Met
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.10] A user-defined cast.
+/// [ISO/IEC 9075-2:2023 §4.13] A user-defined cast.
 pub(crate) fn put_cast(out: &mut Vec<u8>, c: &CastDesc) {
     put_type(out, &c.source);
     put_type(out, &c.target);
@@ -310,7 +297,7 @@ pub(crate) fn cast(r: &mut Reader<'_>) -> Result<CastDesc> {
     Ok(CastDesc { source: data_type(r)?, target: data_type(r)?, function: qualified(r)?, assignment: flag(r)? })
 }
 
-/// [ISO/IEC 9075-2:2023 §4.13] A user-defined ordering.
+/// [ISO/IEC 9075-2:2023 §4.9.5] A user-defined ordering.
 pub(crate) fn put_ordering(out: &mut Vec<u8>, o: &OrderingDesc) {
     put_name(out, &o.udt);
     put_flag(out, o.form == OrderingForm::Full);
@@ -343,7 +330,7 @@ pub(crate) fn ordering(r: &mut Reader<'_>) -> Result<OrderingDesc> {
     Ok(OrderingDesc { udt, form, category })
 }
 
-/// [ISO/IEC 9075-2:2023 §4.9.5] A type's transform groups.
+/// [ISO/IEC 9075-2:2023 §4.9.6] A type's transform groups.
 pub(crate) fn put_transforms(out: &mut Vec<u8>, (udt, groups): (&QualifiedName, &[TransformGroupDesc])) {
     put_name(out, udt);
     put_all(out, groups.iter(), |out, g| {
@@ -358,9 +345,4 @@ pub(crate) fn transforms(r: &mut Reader<'_>) -> Result<(QualifiedName, Vec<Trans
     let udt = qualified(r)?;
     let groups = get_all(r, |r| Ok(TransformGroupDesc { name: r.str()?, to_sql: some_name(r)?, from_sql: some_name(r)? }))?;
     Ok((udt, groups))
-}
-
-/// A string, read.
-fn string(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
 }

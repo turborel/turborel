@@ -1,13 +1,13 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §21.2] The linear referencing
 //! methods defined and the columns of a linear referencing type
-//! registered with one: the rows of ST_LRMS and ST_LR_COLUMNS made by the
-//! procedures that define them (`spatial/lr/sql/catalog.rs`), each
+//! registered with one. These are the rows of ST_LRMS and ST_LR_COLUMNS
+//! made by the procedures that define them (`spatial/lr/sql/catalog.rs`), each
 //! checked against those tables' constraints.
 
 use super::{QualifiedName, SpatialCatalog, SpatialChange};
 use crate::error::{Code, Result, SqlError};
 
-/// A linear referencing method defined: a row of ST_LRMS [§21.2.3].
+/// A linear referencing method defined, a row of ST_LRMS [§21.2.3].
 #[derive(Debug, Clone, PartialEq)]
 pub struct LrmDesc {
     /// LRM_NAME, unique.
@@ -25,7 +25,7 @@ pub struct LrmDesc {
     pub lrm: Vec<u8>,
 }
 
-/// A column of a linear referencing type registered: a row of
+/// A column of a linear referencing type registered, a row of
 /// ST_LR_COLUMNS [§21.2.2].
 #[derive(Debug, Clone, PartialEq)]
 pub struct LrColumnDesc {

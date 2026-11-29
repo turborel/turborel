@@ -1,19 +1,21 @@
 //! \[DESIGN\] Columns in the catalog's bytes, as `catalog/codec.rs` lays
-//! them out: each column's name, type, nullability, default, domain,
-//! collation, and how its values are generated.
+//! them out. A column is written as its name, type, nullability, default,
+//! domain, collation, and how its values are generated.
 
-use super::super::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, GraphColumn, Identity, QualifiedName};
-use super::{data_type, flag, horizon, put_flag, put_horizon, put_name, put_sequence, put_type, qualified, sequence};
+use super::super::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, GraphColumn, Identity};
+use super::{
+    data_type, flag, horizon, put_flag, put_horizon, put_name, put_sequence, put_some_name, put_type, qualified, sequence, some_name,
+};
 use crate::ast::UserFunction;
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::codec::{put_value, value};
 use crate::value::datetime::Moment;
 
-/// `column` in bytes, as the module of `catalog/codec.rs` lays it out.
+/// `column` in bytes, as the module doc of `catalog/codec.rs` lays it out.
 pub(super) fn put_column(out: &mut Vec<u8>, column: &ColumnDesc) {
     out.put_str(&column.name);
-    put_type(out, &column.data_type.clone());
+    put_type(out, &column.data_type);
     put_flag(out, column.not_null);
     put_default(out, column.default.as_ref());
     // Its domain, 1 then its name and default, or 0 for none.
@@ -25,16 +27,23 @@ pub(super) fn put_column(out: &mut Vec<u8>, column: &ColumnDesc) {
             put_default(out, default.as_ref());
         }
     }
-    put_collation_name(out, column.collation.as_ref());
+    put_some_name(out, column.collation.as_ref());
     put_generated(out, column.generated.as_ref());
 }
 
-/// [ISO/IEC 9075-2:2023 §11.4 GR5f, GR5j] How a column's values are
-/// generated: 0 for a base column that is no identity column; 1, ALWAYS u8
-/// and its sequence generator, for an identity column; 2, the text and its
-/// names' schema, for a generated column (6 for one ASYNC); 3 and its sequence generator, for
-/// a system-generated self-referencing column; 4, the count and names of
-/// its derivational attributes, for a derived one.
+/// [ISO/IEC 9075-2:2023 §11.4 GR5f, GR5g, GR5h, GR5j] How a column's values
+/// are generated, in bytes. The tags are these.
+///
+/// * 0 for a base column that is no identity column.
+/// * 1, ALWAYS u8 and its sequence generator, for an identity column.
+/// * 2, the text, its names' schema and its horizon, for a generated
+///   column, or 6 for one ASYNC.
+/// * 3 and its sequence generator, for a system-generated self-referencing
+///   column.
+/// * 4, the count and names of its derivational attributes, for a derived
+///   self-referencing column.
+/// * 5 and END u8, for a system-time period start or end column.
+/// * 7, for a pseudo-column of a node or edge table.
 fn put_generated(out: &mut Vec<u8>, generated: Option<&Generated>) {
     match generated {
         None => out.put_u8(0),
@@ -108,22 +117,9 @@ fn generated(r: &mut Reader<'_>) -> Result<Option<Generated>> {
     })
 }
 
-/// A declared type collation: 0 for none, or 1 then its name.
-pub(super) fn put_collation_name(out: &mut Vec<u8>, name: Option<&QualifiedName>) {
-    put_flag(out, name.is_some());
-    if let Some(name) = name {
-        put_name(out, name);
-    }
-}
-
-/// The name `put_collation_name` wrote.
-pub(super) fn collation_name(r: &mut Reader<'_>) -> Result<Option<QualifiedName>> {
-    if flag(r)? { qualified(r).map(Some) } else { Ok(None) }
-}
-
-/// A default: 0 for none, 1 and a value, 2 for a user's, or 3 for a
-/// datetime value function's: 0 CURRENT_DATE, 1 CURRENT_TIME, 2
-/// CURRENT_TIMESTAMP, 3 LOCALTIME or 4 LOCALTIMESTAMP, and its precision.
+/// A default in bytes, as the module doc of `catalog/codec.rs` lays it
+/// out. It is 0 for none, 1 and a value, 2 and a user value function, or 3,
+/// a datetime value function and its precision.
 pub(crate) fn put_default(out: &mut Vec<u8>, default: Option<&ColumnDefault>) {
     match default {
         None => out.put_u8(0),
@@ -186,6 +182,6 @@ pub(super) fn column(r: &mut Reader<'_>) -> Result<ColumnDesc> {
     let (name, data_type, not_null) = (r.str()?, data_type(r)?, flag(r)?);
     let own = default(r)?;
     let domain = if flag(r)? { Some(ColumnDomain { name: qualified(r)?, default: default(r)? }) } else { None };
-    let collation = collation_name(r)?;
+    let collation = some_name(r)?;
     Ok(ColumnDesc { name, data_type, not_null, default: own, domain, collation, generated: generated(r)? })
 }
