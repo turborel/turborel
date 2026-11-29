@@ -48,7 +48,7 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
 /// The rows of `objects`, each named by `of`. A row holds the name of what
 /// depends, then a name `of` gives of what it depends on. Each such name
 /// makes one row, once.
-fn named_once<T>(seen: &Seen<'_>, objects: &[T], of: impl Fn(&T) -> (QualifiedName, Vec<QualifiedName>)) -> Vec<Row> {
+pub(super) fn named_once<T>(seen: &Seen<'_>, objects: &[T], of: impl Fn(&T) -> (QualifiedName, Vec<QualifiedName>)) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
     for o in objects {

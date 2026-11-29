@@ -18,13 +18,13 @@
 
 use std::sync::Arc;
 
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::triggers::stamped;
 use super::{Columns, defined, ids, long, sql_text};
 use crate::catalog::{ColumnDesc, ModuleDesc, QualifiedName, module_of_schema};
 use crate::error::Result;
 use crate::storage::Row;
-use crate::system::{Rows, Seen, SystemTable, catalog_name, text, yes};
+use crate::system::{Rows, Seen, SystemTable, catalog_name, holders, text};
 use crate::value::Value;
 
 /// The tables.
@@ -83,10 +83,7 @@ fn privileges(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
     for m in seen.state.catalog.modules() {
-        for u in &m.execute {
-            let head = vec![text(&u.grantor), text(u.grantee.as_deref().unwrap_or(PUBLIC))];
-            rows.push([head, ids(&catalog, &m.name).to_vec(), vec![text("EXECUTE"), yes(u.grantable)]].concat());
-        }
+        rows.extend(privilege_rows(&catalog, (&m.name, "EXECUTE"), holders(None, &m.execute)));
     }
     rows
 }

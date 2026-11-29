@@ -16,7 +16,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::{Seen, SystemTable, identifier, text, text_column};
+use super::{Seen, SystemTable, count, counted, cut_at, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
@@ -24,7 +24,7 @@ use crate::sync::lock_builtin;
 use crate::txn::TxId;
 use crate::value::datetime::Moment;
 use crate::value::datetime::utc_of_unix;
-use crate::value::{BIGINT_PRECISION, DataType, Datetime, Decimal, Spelled, Value};
+use crate::value::{DataType, Datetime, Value};
 
 /// \[DESIGN\] The runs the log keeps, the oldest dropped past them.
 pub const KEPT: usize = 1_000;
@@ -161,29 +161,6 @@ impl GraphRuns {
 /// \[EXTENSION\] INFORMATION_SCHEMA.GRAPH_ALGO_RUNS.
 pub(super) struct GraphAlgoRuns;
 
-/// A column of a count, not null.
-fn count_column(name: &str) -> ColumnDesc {
-    ColumnDesc {
-        name: name.to_owned(),
-        data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric },
-        not_null: true,
-        default: None,
-        domain: None,
-        collation: None,
-        generated: None,
-    }
-}
-
-/// A count's value.
-fn count(n: impl Into<i128>) -> Value {
-    Value::Exact(Decimal::new(n.into(), 0))
-}
-
-/// The text `s`, cut at `TEXT_LENGTH` characters.
-fn cut(s: &str) -> Value {
-    text(&s.chars().take(usize::try_from(TEXT_LENGTH).unwrap_or(usize::MAX)).collect::<String>())
-}
-
 /// A size's value.
 fn size(n: usize) -> Value {
     count(i128::try_from(n).unwrap_or(i128::MAX))
@@ -194,12 +171,12 @@ fn row(run: &GraphRun) -> Row {
     let started = Datetime { moment: Moment::Timestamp, utc: utc_of_unix(run.started), zone: 0, zoned: true, precision: PRECISION };
     let (status, message) = match &run.status {
         Status::Done => ("DONE", Value::Null),
-        Status::Failed(m) => ("FAILED", cut(m)),
+        Status::Failed(m) => ("FAILED", cut_at(m, TEXT_LENGTH)),
     };
     vec![
         count(run.id),
         text(run.algorithm),
-        cut(&run.arguments),
+        cut_at(&run.arguments, TEXT_LENGTH),
         text(&run.user),
         Value::Datetime(started),
         count(run.elapsed.as_micros().try_into().unwrap_or(i128::MAX)),
@@ -219,18 +196,18 @@ impl SystemTable for GraphAlgoRuns {
 
     fn columns(&self) -> Vec<ColumnDesc> {
         let started =
-            ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..count_column("STARTED") };
+            ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..counted("STARTED", true) };
         vec![
-            count_column("RUN_ID"),
+            counted("RUN_ID", true),
             identifier("ALGORITHM", true),
             text_column(("ARGUMENTS", TEXT_LENGTH), true),
             identifier("USER_NAME", true),
             started,
-            count_column("ELAPSED_MICROS"),
-            count_column("VERTICES"),
-            count_column("EDGES"),
-            count_column("ROWS_RETURNED"),
-            count_column("THREADS"),
+            counted("ELAPSED_MICROS", true),
+            counted("VERTICES", true),
+            counted("EDGES", true),
+            counted("ROWS_RETURNED", true),
+            counted("THREADS", true),
             text_column(("STATUS", STATUS_LENGTH), true),
             text_column(("MESSAGE", TEXT_LENGTH), false),
         ]

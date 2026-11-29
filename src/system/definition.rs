@@ -73,6 +73,7 @@ mod usage;
 mod user_types;
 mod xml_schemas;
 
+use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
 use super::{
@@ -230,10 +231,10 @@ pub(super) fn long(s: &str) -> Value {
 
 /// A table the Definition Schema describes, with its name, whether it is
 /// a view, and its columns.
-pub(super) struct Object {
+pub(super) struct Object<'a> {
     pub(super) name: QualifiedName,
     pub(super) view: bool,
-    pub(super) columns: Vec<ColumnDesc>,
+    pub(super) columns: Cow<'a, [ColumnDesc]>,
 }
 
 /// [ISO/IEC 9075:1992 §21.3.8] Every table. First come the base tables and
@@ -244,29 +245,30 @@ pub(super) struct Object {
 /// # Errors
 ///
 /// A view of the Information Schema does not bind, which is a defect.
-pub(super) fn objects(seen: &Seen<'_>) -> Result<Vec<Object>> {
+pub(super) fn objects<'a>(seen: &Seen<'a>) -> Result<Vec<Object<'a>>> {
     let st = seen.state;
     // The database's own tables of DEFINITION_SCHEMA, which keep an
     // assertion's totals, are left out, as its system tables there are.
     let tables = st.catalog.tables().into_iter().filter(|t| t.name.auth != DEFINITION_SCHEMA).map(|t| Object {
         name: t.name.clone(),
         view: false,
-        columns: t.columns.clone(),
+        columns: Cow::Borrowed(t.columns.as_slice()),
     });
-    let views = st.catalog.views().into_iter().map(|v| Object { name: v.name.clone(), view: true, columns: v.columns.clone() });
-    let mut system: Vec<Object> = st
+    let views =
+        st.catalog.views().into_iter().map(|v| Object { name: v.name.clone(), view: true, columns: Cow::Borrowed(v.columns.as_slice()) });
+    let mut system: Vec<Object<'_>> = st
         .system
         .values()
         .filter(|t| t.schema() != DEFINITION_SCHEMA && t.schema() != super::ST_DEFINITION_SCHEMA)
         .map(|t| {
             let desc = desc_of(&**t);
-            Object { name: desc.name, view: false, columns: desc.columns }
+            Object { name: desc.name, view: false, columns: Cow::Owned(desc.columns) }
         })
         .collect();
     system.sort_by(|a, b| (&a.name.auth, &a.name.ident).cmp(&(&b.name.auth, &b.name.ident)));
-    let mut all: Vec<Object> = tables.chain(views).chain(system).collect();
+    let mut all: Vec<Object<'_>> = tables.chain(views).chain(system).collect();
     for (v, columns) in super::information::views().iter().zip(information_columns(seen)?) {
-        all.push(Object { name: super::spatial::name_of(v), view: true, columns });
+        all.push(Object { name: super::spatial::name_of(v), view: true, columns: Cow::Borrowed(columns.as_slice()) });
     }
     Ok(all)
 }
@@ -274,18 +276,18 @@ pub(super) fn objects(seen: &Seen<'_>) -> Result<Vec<Object>> {
 /// The columns of each view of the Information Schema, in order. They are
 /// those of its query over the Definition Schema, whose columns are
 /// constant, so the same in every database. They are found once, by
-/// binding the views.
+/// binding the views, and lent, never copied.
 ///
 /// # Errors
 ///
 /// A view does not bind, which is a defect.
-fn information_columns(seen: &Seen<'_>) -> Result<Vec<Vec<ColumnDesc>>> {
+fn information_columns(seen: &Seen<'_>) -> Result<&'static [Vec<ColumnDesc>]> {
     static FOUND: OnceLock<Vec<Vec<ColumnDesc>>> = OnceLock::new();
     if let Some(found) = FOUND.get() {
-        return Ok(found.clone());
+        return Ok(found);
     }
     let found = super::information::views().iter().map(|v| system_view_columns(seen.state, v)).collect::<Result<Vec<_>>>()?;
-    Ok(FOUND.get_or_init(|| found).clone())
+    Ok(FOUND.get_or_init(|| found))
 }
 
 /// [ISO/IEC 9075:1992 §21.3.4] Every schema. The catalog's come first, in
@@ -425,7 +427,7 @@ fn tables_columns() -> Vec<ColumnDesc> {
 /// columns is updatable. A base table of the catalog is, and so is an
 /// updatable view of it. A system table, whose rows are made as it is read,
 /// and a view of the Information Schema are neither \[§21.1\].
-fn updatable(seen: &Seen<'_>, o: &Object) -> bool {
+fn updatable(seen: &Seen<'_>, o: &Object<'_>) -> bool {
     let catalog = &*seen.state.catalog;
     if o.view { catalog.view(&o.name).is_some_and(|v| v.updates.is_some()) } else { catalog.table(&o.name).is_some() }
 }
@@ -446,7 +448,7 @@ fn commit_action(seen: &Seen<'_>, name: &QualifiedName) -> Value {
 /// table is insertable-into (`updatable`), and its commit action.
 fn described_tables(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
-    let kind = |o: &Object| match (o.view, seen.state.catalog.table(&o.name).and_then(|t| t.temporary).map(|t| t.kind)) {
+    let kind = |o: &Object<'_>| match (o.view, seen.state.catalog.table(&o.name).and_then(|t| t.temporary).map(|t| t.kind)) {
         (true, _) => "VIEW",
         (false, None) => {
             let versioned = seen.state.catalog.table(&crate::db::write::system_time::history_name(&o.name)).is_some();
@@ -455,7 +457,7 @@ fn described_tables(seen: &Seen<'_>) -> Result<Vec<Row>> {
         (false, Some(TemporaryKind::Global)) => "GLOBAL TEMPORARY",
         (false, Some(TemporaryKind::CreatedLocal | TemporaryKind::Declared)) => "LOCAL TEMPORARY",
     };
-    let row = |o: Object| {
+    let row = |o: Object<'_>| {
         let typed = typed::table_values(&catalog, typed::typed(seen, &o.name));
         let more = vec![yes(updatable(seen, &o)), commit_action(seen, &o.name)];
         [ids(&catalog, &o.name).to_vec(), vec![text(kind(&o))], typed, more].concat()

@@ -5,11 +5,10 @@
 
 use std::sync::Arc;
 
-use super::privileges::PUBLIC;
 use super::{Columns, defined};
 use crate::catalog::ColumnDesc;
 use crate::storage::Row;
-use crate::system::{Rows, Seen, SystemTable, text, yes};
+use crate::system::{PUBLIC, Rows, Seen, SystemTable, text, yes};
 
 /// The tables.
 pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {

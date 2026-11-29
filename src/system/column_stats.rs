@@ -30,8 +30,8 @@
 use std::sync::Arc;
 
 use super::sizes::when;
-use super::statements::{TEXT_LENGTH, cut, time_column};
-use super::{Seen, SystemTable, cardinal, catalog_name, identifier, number, text};
+use super::statements::{TEXT_LENGTH, time_column};
+use super::{Seen, SystemTable, cardinal, catalog_name, cut_at, identifier, number, text};
 use crate::catalog::{Actions, ColumnDesc, TableDesc, Who, applicable};
 use crate::error::Result;
 use crate::stats::Statistics;
@@ -58,9 +58,10 @@ fn nullable(name: &str, data_type: DataType) -> ColumnDesc {
     ColumnDesc { data_type, ..identifier(name, false) }
 }
 
-/// The type of a count, BIGINT.
+/// The type of a count, NUMERIC(18), as of every column of counts
+/// (`counted`).
 fn whole_type() -> DataType {
-    DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Bigint }
+    DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }
 }
 
 /// The type of a share or a width, DECIMAL(18, 4).
@@ -85,7 +86,7 @@ fn share(x: Option<f64>) -> Value {
 
 /// `value` as its text, cut.
 fn as_text(value: &Value) -> Value {
-    cut(&value.to_string())
+    cut_at(&value.to_string(), TEXT_LENGTH)
 }
 
 /// An array of `values`, at most the most an array holds.

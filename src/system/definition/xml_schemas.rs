@@ -19,12 +19,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::{Columns, catalog_name, defined, ids, text, yes};
 use crate::catalog::xml_schemas::{PERMANENT, Permanent};
-use crate::catalog::{ColumnDesc, QualifiedName, XmlSchemaDesc, owner_of};
+use crate::catalog::{ColumnDesc, QualifiedName, XmlSchemaDesc};
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable};
+use crate::system::{Rows, Seen, SystemTable, owned, public};
 
 /// [ISO/IEC 9075-14:2006 draft §21.4] The OBJECT_TYPE of USAGE on a
 /// registered XML Schema.
@@ -164,14 +164,10 @@ fn elements(seen: &Seen<'_>) -> Vec<Row> {
 /// "_SYSTEM", grantable, and each granted.
 pub(super) fn usage(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
-    let row = |name: &QualifiedName, (grantor, grantee): (&str, &str), grantable: bool| -> Row {
-        let kind = [text(XML_SCHEMA_OBJECT), yes(grantable)];
-        [vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), kind.to_vec()].concat()
-    };
-    let mut rows: Vec<Row> = PERMANENT.iter().map(|p| row(&p.qualified(), (SYSTEM_GRANTOR, PUBLIC), false)).collect();
+    let mut rows: Vec<Row> =
+        PERMANENT.iter().flat_map(|p| privilege_rows(&catalog, (&p.qualified(), XML_SCHEMA_OBJECT), public(false))).collect();
     for x in seen.state.catalog.xml_schemas() {
-        rows.push(row(&x.name, (SYSTEM_GRANTOR, owner_of(&*seen.state.catalog, &x.name.auth)), true));
-        rows.extend(x.usage.iter().map(|u| row(&x.name, (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC)), u.grantable)));
+        rows.extend(privilege_rows(&catalog, (&x.name, XML_SCHEMA_OBJECT), owned(seen, &x.name.auth, &x.usage)));
     }
     rows
 }

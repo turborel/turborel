@@ -25,8 +25,8 @@
 use std::sync::Arc;
 
 use super::column_stats::whole;
-use super::statements::{count, counted, time, time_column};
-use super::{Seen, SystemTable, catalog_name, identifier, text, text_column, yes};
+use super::statements::{time, time_column};
+use super::{Seen, SystemTable, catalog_name, count, counted, identifier, text, text_column, yes};
 use crate::catalog::{ColumnDesc, IndexDesc, QualifiedName, TableDesc, Who, applicable};
 use crate::error::Result;
 use crate::storage::{Row, TableSizes};
@@ -112,8 +112,8 @@ impl SystemTable for TableStatistics {
     fn columns(&self) -> Vec<ColumnDesc> {
         let mut columns = table_columns();
         columns.push(identifier("ENGINE_NAME", true));
-        columns.push(counted("ROW_COUNT"));
-        columns.push(ColumnDesc { not_null: false, ..counted("BYTES") });
+        columns.push(counted("ROW_COUNT", true));
+        columns.push(counted("BYTES", false));
         columns.push(text_column(("BYTES_ESTIMATED", YES_LENGTH), false));
         columns.push(time_column("LAST_CHANGED"));
         columns.push(time_column("LAST_COMPACTED"));
@@ -144,9 +144,9 @@ impl SystemTable for IndexStatistics {
     fn columns(&self) -> Vec<ColumnDesc> {
         let mut columns = table_columns();
         columns.extend([identifier("INDEX_NAME", true), identifier("METHOD_NAME", true)]);
-        columns.extend(["SEARCHES", "ENTRIES_READ"].into_iter().map(counted));
+        columns.extend(["SEARCHES", "ENTRIES_READ"].into_iter().map(|n| counted(n, true)));
         let known = ["ENTRY_COUNT", "HEIGHT", "BYTES", "DISTINCT_KEYS"];
-        columns.extend(known.into_iter().map(|n| ColumnDesc { not_null: false, ..counted(n) }));
+        columns.extend(known.into_iter().map(|n| counted(n, false)));
         columns
     }
 

@@ -24,6 +24,7 @@
 
 use std::sync::Arc;
 
+use super::usage::named_once;
 use super::{Columns, defined, ids, long};
 use crate::catalog::{ActionTime, ColumnDesc, QualifiedName, TriggerDesc, TriggerEvent, TriggerLevel};
 use crate::db::trigger_texts;
@@ -207,17 +208,10 @@ fn sequence_usage_columns() -> Vec<ColumnDesc> {
     trigger_named().ids("SEQUENCE", true).done()
 }
 
-/// A row of each trigger and each object `of` gives of it. The row holds
-/// the trigger's name, then the object's.
+/// A row of each trigger and each object `of` gives of it, once
+/// (`named_once`). The row holds the trigger's name, then the object's.
 fn named_by(seen: &Seen<'_>, of: impl Fn(&TriggerDesc) -> Vec<QualifiedName>) -> Vec<Row> {
-    let catalog = catalog_name(seen);
-    let mut rows = Vec::new();
-    for t in seen.state.catalog.triggers() {
-        for object in of(t) {
-            rows.push([ids(&catalog, &t.name), ids(&catalog, &object)].concat());
-        }
-    }
-    rows
+    named_once(seen, &seen.state.catalog.triggers(), |t| (t.name.clone(), of(t)))
 }
 
 /// [§6.57] Each table and view a triggered action reads.
