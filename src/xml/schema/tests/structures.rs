@@ -376,3 +376,18 @@ fn the_xpath_subset_parses() {
         assert!(xpath::parse(bad, bad.contains('@') && bad.ends_with('b'), &scope).is_none(), "{bad}");
     }
 }
+
+/// Verifies: [EXTENSION] [Schema1 §3.11.6 \[4\]] [XML §2.3] a name test is
+/// a whole NCName, periods within it included. Regression: a period ended a
+/// name, so `po.item` read as three tokens and was refused.
+#[test]
+fn xpath_names_hold_periods() {
+    let scope = [(Some("p"), "urn:p")];
+    let paths = xpath::parse(".//po.item/p:a.b", false, &scope).unwrap();
+    assert_eq!(paths[0].steps[0], Step::Child(NameTest::Name(Expanded::new(None, "po.item"))));
+    assert_eq!(paths[0].steps[1], Step::Child(NameTest::Name(Expanded::new(Some("urn:p"), "a.b"))));
+    assert_eq!(
+        xpath::parse("x./.", false, &scope).unwrap()[0].steps,
+        vec![Step::Child(NameTest::Name(Expanded::new(None, "x."))), Step::Itself]
+    );
+}

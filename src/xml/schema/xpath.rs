@@ -94,7 +94,9 @@ fn tokens(text: &str) -> Option<Vec<Token<'_>>> {
                 '/' => (Token::Slash, 1),
                 ':' => (Token::Colon, 1),
                 _ => {
-                    let end = rest.find(|ch: char| ch.is_whitespace() || "./|@*:".contains(ch)).unwrap_or(rest.len());
+                    // A period is an NCName character, so it ends no name.
+                    // It is a token alone where a name cannot begin [XML §2.3].
+                    let end = rest.find(|ch: char| ch.is_whitespace() || "/|@*:".contains(ch)).unwrap_or(rest.len());
                     let name = rest.get(..end).filter(|n| is_ncname(Version::V11, n))?;
                     (Token::Name(name), end)
                 }
