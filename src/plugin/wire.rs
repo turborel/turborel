@@ -289,12 +289,7 @@ impl Message {
                 out.put_u64(*call);
                 put_rows(out, rows)?;
             }
-            Message::Settings(told) => {
-                out.put_u32(count(told.len()));
-                told.iter().for_each(|(name, _)| out.put_str(name));
-                out.put_u32(count(told.len()));
-                told.iter().try_for_each(|(_, v)| put_value(out, v))?;
-            }
+            Message::Settings(told) => put_settings(out, told)?,
             Message::Statistics { call, asked } => {
                 out.put_u64(*call);
                 put_asked(out, asked);
@@ -373,6 +368,16 @@ fn put_error(out: &mut Vec<u8>, (call, state, message): (u64, &str, &str)) {
     }
     out.extend_from_slice(&bytes);
     out.put_str(message);
+}
+
+/// SETTINGS's body. It holds the names, then the values, each list after its count.
+fn put_settings(out: &mut Vec<u8>, told: &[(String, Value)]) -> Result<()> {
+    out.put_u32(count(told.len()));
+    for (name, _) in told {
+        out.put_str(name);
+    }
+    out.put_u32(count(told.len()));
+    told.iter().try_for_each(|(_, v)| put_value(out, v))
 }
 
 /// Writes `message` to `to`, and flushes it.

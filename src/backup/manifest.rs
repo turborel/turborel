@@ -1,7 +1,7 @@
-//! \[EXTENSION\] A backup's manifest (RULES.md D160, D161), format version
-//! 1. It says what the backup is and where in the log it stands. It gives
-//! each file's length and chunks, each a digest and whether this backup
-//! holds it. It is written last, so a backup without one was never
+//! \[EXTENSION\] A backup's manifest (RULES.md D160, D161), in format
+//! version 1. It says what the backup is and where in the log it stands.
+//! It gives each file's length and chunks, each a digest and whether this
+//! backup holds it. It is written last, so a backup without one was never
 //! finished.
 //!
 //! ```text

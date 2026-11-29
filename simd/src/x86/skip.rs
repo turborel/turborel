@@ -11,8 +11,9 @@
 //! VLDB Journal 2019, §3.1.1). A run of escapes of odd length quotes the
 //! code after it, and one of even length quotes none. Whether the last of
 //! a block quotes the first of the next is carried. The codes past the
-//! last whole step are judged by the portable body, from the carry. A function of a set is called only by an `Isa` of it, made
-//! only where the processor has it (`x86::isa`).
+//! last whole step are judged by the portable body, from the carry. A
+//! function of a set is called only by an `Isa` of it, made only where
+//! the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
     __m128i, __m256i, __m512i, _mm_loadu_si128, _mm256_and_si256, _mm256_broadcastsi128_si256, _mm256_cmpeq_epi8, _mm256_loadu_si256,
