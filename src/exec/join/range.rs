@@ -1,8 +1,8 @@
-//! \[DESIGN\] The range join (`physical/range.rs`, RULES.md D580): the rows
-//! of a product its comparisons by order keep [X3.135-1986 §5.20 GR2b,
+//! \[DESIGN\] The range join (`physical/range.rs`, RULES.md D580) gives the
+//! rows of a product its comparisons by order keep [X3.135-1986 §5.20 GR2b,
 //! §5.21 GR2], or of a LEFT outer join [ISO/IEC 9075:1992 §7.5], each left
 //! row no pair keeps with nulls. The right operand is read first, whole,
-//! and its rows sorted by the values compared (`range/index.rs`); each left
+//! and its rows sorted by the values compared (`range/index.rs`). Each left
 //! row then searches them, its matches judged by the rest of the condition
 //! in the order of the right's rows, so the rows come as the filter over
 //! the product gives them.
@@ -35,7 +35,7 @@ use crate::value::Value;
 use index::Index;
 use parts::Parts;
 
-/// The bytes held of each right row beyond the row: its sorted values, its
+/// The bytes held of each right row beyond the row, its sorted values, its
 /// place, its tree's two nodes and what holds them.
 const SORTED_BYTES: usize = 6 * size_of::<Value>() + 2 * size_of::<usize>();
 
@@ -50,8 +50,9 @@ pub(super) struct Spec {
     full: Cond,
 }
 
-/// What a left row's search found: the rows it matches, the rest of the
-/// condition to judge; or rows it may match, the whole condition to judge.
+/// What a left row's search found. It is the rows it matches, the rest of
+/// the condition to judge, or rows it may match, the whole condition to
+/// judge.
 pub(super) enum Searched {
     Found,
     Judged,
@@ -78,7 +79,7 @@ pub(in crate::exec) fn ranged(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     Box::new(checked(joining, db.tx.stop_of(tx)))
 }
 
-/// The right operand as it is searched: sorted, or read again for each
+/// The right operand as it is searched, sorted or read again for each
 /// left row.
 enum Side {
     Indexed(Index),
@@ -157,9 +158,9 @@ impl Joining {
     }
 
     /// Past the work area, the next part of the right sorted and the left
-    /// read again to search it; or, the last part searched, of a LEFT join,
-    /// the left read a last time for its rows no part matched. Whether
-    /// there is more to read.
+    /// read again to search it, or, the last part searched, of a LEFT join,
+    /// the left read a last time for its rows no part matched. It returns
+    /// whether there is more to read.
     fn next_part(&mut self) -> Result<bool> {
         let Some(parts) = self.parts.as_mut().filter(|p| !p.finishing) else { return Ok(false) };
         if let Some(rows) = parts.part(&self.work)? {
@@ -175,7 +176,7 @@ impl Joining {
         Ok(true)
     }
 
-    /// The right operand read whole and sorted, if it fits the work area;
+    /// The right operand read whole and sorted, if it fits the work area,
     /// else its first part, the rest and the left gathered (`Parts`).
     fn built(&mut self) -> Result<Side> {
         let Some(mut right) = self.right.take() else { return Err(broken("a range join's right operand was read twice")) };
@@ -195,7 +196,7 @@ impl Joining {
         sorted(held, &self.spec, &self.runner)
     }
 
-    /// `left` started: the rows it may match.
+    /// `left` started, with the rows it may match.
     fn started(&mut self, left: Row) -> Result<Current> {
         self.work.look()?;
         let (matches, whole) = match &mut self.side {
@@ -246,7 +247,8 @@ impl Joining {
 }
 
 /// The right rows `rows` sorted by `spec`, its values computed by
-/// `runner`; else, if a value cannot be ordered, read for each left row.
+/// `runner`, or else, if a value cannot be ordered, read for each left
+/// row.
 ///
 /// # Errors
 ///

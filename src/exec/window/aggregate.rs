@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §7.15 GR5, §10.9 GR] A set function over each
-//! row's window frame in a partition, computed the cheapest of three ways.
+//! row's window frame in a partition, computed the cheapest of four ways.
 //! A frame that only grows, from the partition's first row with nothing
 //! left out, feeds one accumulator the rows its end passes, finished for
-//! each row; that is the frame of no ORDER BY, or of one with no framing
+//! each row. That is the frame of no ORDER BY, or of one with no framing
 //! clause, and the only one a DISTINCT set function has [§9.23 SR8d], its
 //! values taken kept in a bag that spills (`exec/work.rs`). Otherwise a
 //! set function whose state can be written (`Accumulator::write_state`)
@@ -35,11 +35,11 @@ use crate::value::Value;
 /// near enough.
 const NODE_BYTES: usize = size_of::<Option<Node>>();
 
-/// The most levels a tree of states over a partition has: one more than
+/// The most levels a tree of states over a partition has, one more than
 /// the bits of a place.
 const MOST_LEVELS: usize = 65;
 
-/// A node of a tree of states: the state of the rows below it, and
+/// A node of a tree of states, the state of the rows below it, and
 /// whether any of their arguments was null, left out.
 #[derive(Clone)]
 struct Node {
@@ -77,7 +77,7 @@ impl<'a> Framed<'a> {
     ///
     /// # Errors
     ///
-    /// The spill area's, reading `part`; the set function's.
+    /// The spill area's, reading `part`, or the set function's.
     pub(in crate::exec) fn new(
         call: &'a AggCall,
         (bounds, slot): (&Bounds, usize),
@@ -105,12 +105,12 @@ impl<'a> Framed<'a> {
     }
 
     /// Its value over `frame`, the frame of the current row, and whether it
-    /// left out a null: of the frame of the row before if alike.
+    /// left out a null, those of the frame of the row before if alike.
     ///
     /// # Errors
     ///
-    /// The spill area's, reading `part`; the set function's, taking a value
-    /// or finishing.
+    /// The spill area's, reading `part`, or the set function's, taking a
+    /// value or finishing.
     pub(in crate::exec) fn value(&mut self, frame: Ranges, part: &mut Partition) -> Result<(Value, bool)> {
         if let Some((last, value, nulls)) = &self.last
             && *last == frame
@@ -144,7 +144,7 @@ pub(super) fn fresh(call: &AggCall) -> Box<dyn Accumulator> {
     call.func.0.accumulator(call.result.clone())
 }
 
-/// The argument of `call` among a row's `values`, at `slot`: none for
+/// The argument of `call` among a row's `values`, at `slot`, or none for
 /// COUNT(*).
 fn argument<'v>(call: &AggCall, slot: usize, values: &'v [Value]) -> Result<Option<&'v Value>> {
     if call.arg.is_none() {
@@ -154,7 +154,7 @@ fn argument<'v>(call: &AggCall, slot: usize, values: &'v [Value]) -> Result<Opti
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR4] Whether `call` takes a row of
-/// `values`, its argument at `slot`: unless filtered, or if the value
+/// `values`, its argument at `slot`. It does unless filtered, or if the value
 /// after its argument says its filter is true of the row.
 fn admitted(call: &AggCall, slot: usize, values: &[Value]) -> Result<bool> {
     if call.filter.is_none() {
@@ -166,9 +166,9 @@ fn admitted(call: &AggCall, slot: usize, values: &[Value]) -> Result<bool> {
     }
 }
 
-/// [ISO/IEC 9075:1992 §6.5 GR1b, GR4b] Feeds `acc` the argument `arg`: a
-/// row of COUNT(*) if none; nothing if null, `nulls` then set; if
-/// DISTINCT, only once of each value, those taken kept in `seen`.
+/// [ISO/IEC 9075:1992 §6.5 GR1b, GR4b] Feeds `acc` the argument `arg`, a
+/// row of COUNT(*) if none, or nothing if null, `nulls` then set. If
+/// DISTINCT, it feeds each value only once, those taken kept in `seen`.
 pub(super) fn take(acc: &mut dyn Accumulator, arg: Option<&Value>, (nulls, seen): (&mut bool, Option<&mut Bag>)) -> Result<()> {
     let Some(v) = arg else { return acc.update(&Value::Null) };
     if v.is_null() {
@@ -184,7 +184,7 @@ pub(super) fn take(acc: &mut dyn Accumulator, arg: Option<&Value>, (nulls, seen)
 }
 
 /// The value of `call` over the ranges of `frame`, each of its rows read
-/// by `reader` of `part` and fed to a new accumulator; and whether it left
+/// by `reader` of `part` and fed to a new accumulator, and whether it left
 /// out a null.
 fn each(call: &AggCall, slot: usize, (reader, part): (&mut Reader, &mut Partition), frame: &Ranges) -> Result<(Value, bool)> {
     let (mut acc, mut nulls) = (fresh(call), false);
@@ -199,7 +199,7 @@ fn each(call: &AggCall, slot: usize, (reader, part): (&mut Reader, &mut Partitio
     Ok((acc.finish()?, nulls))
 }
 
-/// A tree of the states of `call` over `part`, its argument at `slot`:
+/// A tree of the states of `call` over `part`, its argument at `slot`, its
 /// leaves from the returned size on, a power of two, each of one row, and
 /// each node before them the merge of its two children, none of no rows.
 /// None if its state cannot be written, or the tree passes `bytes`.
@@ -248,7 +248,7 @@ fn written(acc: &dyn Accumulator, nulls: bool) -> Result<Node> {
     Ok(Node { state, nulls })
 }
 
-/// The node of two children, first then second, of `call`: the merge of
+/// The node of two children, first then second, of `call`, the merge of
 /// their states.
 fn joined(call: &AggCall, children: (Option<Node>, Option<Node>)) -> Result<Option<Node>> {
     match children {
@@ -264,8 +264,8 @@ fn joined(call: &AggCall, children: (Option<Node>, Option<Node>)) -> Result<Opti
 }
 
 /// The value of `call` over the ranges of `frame`, of the tree `nodes`
-/// whose leaves are from `size` on: the states covering each range merged
-/// first to last into a new accumulator; and whether it left out a null.
+/// whose leaves are from `size` on, the states covering each range merged
+/// first to last into a new accumulator, and whether it left out a null.
 fn merged(call: &AggCall, (nodes, size): (&[Option<Node>], usize), frame: &Ranges) -> Result<(Value, bool)> {
     let (mut acc, mut nulls) = (fresh(call), false);
     for &(from, to) in frame.iter().filter(|r| **r != EMPTY) {
@@ -295,7 +295,7 @@ fn merged(call: &AggCall, (nodes, size): (&[Option<Node>], usize), frame: &Range
     Ok((acc.finish()?, nulls))
 }
 
-// Unit tests: each way a set function's frames are computed against a new
+// Unit tests of each way a set function's frames are computed against a new
 // accumulator fed each frame (RULES.md R-TEST-1, R-TEST-5).
 #[cfg(test)]
 mod tests;

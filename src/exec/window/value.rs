@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §6.10 GR1] NTILE, LEAD, LAG, FIRST_VALUE,
 //! LAST_VALUE and NTH_VALUE over a partition, row after row. The rows such
-//! a function counts are a sequence: every row of the partition, or under
+//! a function counts are a sequence, every row of the partition, or under
 //! IGNORE NULLS those whose argument is not null [GR1b iv 1 B, GR1c ii 2,
 //! GR1d ii 3 B II]. Of each row is held how many of the sequence are
 //! before it, and under IGNORE NULLS the sequence's values are held apart,
@@ -15,7 +15,7 @@ use crate::exec::{HeldRows, Runner, broken, eval};
 use crate::logical::{Pick, WindowKind};
 use crate::value::{Decimal, Value};
 
-/// How many readers of the places of a frame's ranges there are: one for
+/// How many readers of the places of a frame's ranges there are, one for
 /// each end of each of its at most three ranges.
 pub(super) const RANGE_ENDS: usize = 6;
 
@@ -37,7 +37,7 @@ impl Count {
     /// # Errors
     ///
     /// SQLSTATE 22014 if NTILE's is not positive [GR1a ii 2], 22016 if
-    /// NTH_VALUE's is not [GR1d ii 2]; its evaluation's.
+    /// NTH_VALUE's is not [GR1d ii 2], or its evaluation's.
     pub(in crate::exec) fn of(kind: &WindowKind, runner: &Runner) -> Result<Count> {
         let (e, state, rule) = match kind {
             WindowKind::Ntile(tiles) => (tiles, SqlState::INVALID_ARGUMENT_FOR_NTILE, "§6.10 GR1a ii 2] the number of tiles of NTILE"),
@@ -67,7 +67,7 @@ impl Count {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.10 GR1a ii 3] The tile of the `row`th row of a
-/// partition of `len` rows cut into `tiles` tiles, from 1: the first
+/// partition of `len` rows cut into `tiles` tiles, from 1, the first
 /// MOD(`len`, `tiles`) tiles one row longer than the rest.
 pub(in crate::exec) fn tile(row: usize, len: usize, tiles: usize) -> usize {
     let short = len.checked_div(tiles).unwrap_or_default();
@@ -82,12 +82,12 @@ pub(in crate::exec) fn tile(row: usize, len: usize, tiles: usize) -> usize {
     before.saturating_add(1)
 }
 
-/// The rows a function counts, as places of a partition: each, or those
+/// The rows a function counts, as places of a partition, each or those
 /// whose argument is not null, held apart.
 pub(in crate::exec) enum Sequence {
-    /// RESPECT NULLS: every row.
+    /// RESPECT NULLS, every row.
     Each,
-    /// IGNORE NULLS: the arguments not null.
+    /// IGNORE NULLS, the arguments not null.
     NotNull(NotNull),
 }
 
@@ -102,7 +102,7 @@ pub(in crate::exec) struct NotNull {
 /// LEAD, LAG, FIRST_VALUE, LAST_VALUE or NTH_VALUE over a partition.
 pub(in crate::exec) struct Picked<'a> {
     kind: &'a WindowKind,
-    /// Where its argument is among a row's values: then, of LEAD and LAG,
+    /// Where its argument is among a row's values, then, of LEAD and LAG,
     /// its default, and under IGNORE NULLS, how many of the sequence are
     /// before the row.
     slot: usize,
@@ -178,8 +178,8 @@ impl<'a> Picked<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.10 GR1b] LEAD or LAG of the `row`th row of
-    /// `part`: the extent of the row `offset` of the sequence after or
-    /// before it; of offset 0, its own [GR1b iv 3 B, v 3 B]; else its
+    /// `part`, the extent of the row `offset` of the sequence after or
+    /// before it, of offset 0 its own [GR1b iv 3 B, v 3 B], or else its
     /// default [GR1b iv 3 A, v 3 A].
     pub(in crate::exec) fn offset(&mut self, row: usize, part: &mut Partition) -> Result<Value> {
         let WindowKind::Offset(o) = self.kind else { return Err(broken("a value function computed as LEAD or LAG")) };
@@ -200,7 +200,7 @@ impl<'a> Picked<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.10 GR1c, GR1d] FIRST_VALUE, LAST_VALUE or
-    /// NTH_VALUE of `frame`, a row's frame in `part`: of the frame of the
+    /// NTH_VALUE of `frame`, a row's frame in `part`, that of the frame of the
     /// row before if alike.
     pub(in crate::exec) fn framed(&mut self, frame: Ranges, part: &mut Partition) -> Result<Value> {
         if let Some((last, value)) = &self.last
@@ -262,7 +262,7 @@ pub(in crate::exec) fn counted(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
 }
 
-// Unit tests: the values picked against the frames' rows counted alone
+// Unit tests of the values picked against the frames' rows counted alone
 // (RULES.md R-TEST-1, R-TEST-5).
 #[cfg(test)]
 mod tests;

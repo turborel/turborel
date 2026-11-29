@@ -1,25 +1,26 @@
-//! \[DESIGN\] RULES.md D380: a sort's rows given as batches, so an operator
+//! \[DESIGN\] (RULES.md D380) A sort's rows given as batches, so an operator
 //! that reads batches reads a sort's as it reads a scan's. Each batch of up
-//! to `BATCH_ROWS` rows in order is gathered of the batches the sort held,
-//! a column of each a vector of the kind every batch held keeps it as, of
-//! one scale or type alike: integers, approximate numbers, texts, datetimes
-//! and truth values; any other, or of kinds not alike, its values. No row
-//! is made. A column of texts in every batch held, of a store's
-//! dictionaries in one at least, is gathered as codes of one dictionary
-//! set up once for the sort (`Dictionaries`): each store's dictionary
-//! once, and each other batch's texts as entries of their own, so a text
-//! is copied at most once, and one of a store's dictionaries not at all.
+//! to `BATCH_ROWS` rows in order is gathered of the batches the sort held, a
+//! column of each a vector of the kind every batch held keeps it as, of one
+//! scale or type alike. These are integers, approximate numbers, texts,
+//! datetimes and truth values. Any other column, or one of kinds not alike,
+//! is gathered as its values. No row is made. A column of texts in every
+//! batch held, of a store's dictionaries in one at least, is gathered as
+//! codes of one dictionary set up once for the sort (`Dictionaries`). It
+//! holds each store's dictionary once, and each other batch's texts as
+//! entries of their own, so a text is copied at most once, and one of a
+//! store's dictionaries not at all.
 
 use std::sync::Arc;
 
 use crate::storage::{Batch, Bools, Coded, Column, Datetimes, Floats, Ints, Mask, Texts};
 use crate::value::datetime::Moment;
 
-/// A row picked: its batch's place among those held, and its place there.
+/// A row picked, its batch's place among those held and its place there.
 pub(super) type Placed = (u32, u32);
 
-/// What a column's vector is, for whether two are alike: its kind, its
-/// scale of integers, its type of datetimes; none of values.
+/// What a column's vector is, for whether two are alike. It is its kind,
+/// its scale of integers and its type of datetimes, or none of values.
 type Shape = (u8, u32, Option<(Moment, bool, u8)>);
 
 /// Texts set one after another, and of each batch where its entries begin
@@ -27,8 +28,9 @@ type Shape = (u8, u32, Option<(Moment, bool, u8)>);
 type Dictionary = (Arc<Texts>, Vec<(u32, bool)>);
 
 /// \[DESIGN\] Of each column of the batches a sort held, if every one keeps
-/// it as texts, one at least of a store's dictionaries: each store's dictionary once and each other batch's texts,
-/// one after another, and where each batch's begin, so a row of any batch
+/// it as texts, one at least of a store's dictionaries, each store's
+/// dictionary once and each other batch's texts, one after another, and
+/// where each batch's begin, so a row of any batch
 /// is its code, or its place, moved by that.
 pub(super) struct Dictionaries(Vec<Option<Dictionary>>);
 
@@ -107,8 +109,8 @@ fn coded_of(batches: &[(Batch, Vec<usize>)], c: usize, picks: &[Placed], (entrie
     Column::Texts(Texts::coded(Coded { codes, entries: Arc::clone(entries) }, nulls.any().then_some(nulls)))
 }
 
-/// The shape of `column`'s vector; none of values, nulls alone, or a late
-/// column.
+/// The shape of `column`'s vector, or none of values, nulls alone, or a
+/// late column.
 fn shape(column: &Column) -> Option<Shape> {
     match column {
         Column::Ints(i) => Some((1, i.scale, None)),
@@ -120,7 +122,7 @@ fn shape(column: &Column) -> Option<Shape> {
     }
 }
 
-/// Column `c` of the rows at `picks` of `batches`: a vector of the kind
+/// Column `c` of the rows at `picks` of `batches`, a vector of the kind
 /// every batch holds it as, alike, else their values.
 fn column_of(batches: &[(Batch, Vec<usize>)], c: usize, picks: &[Placed]) -> Column {
     let of: Vec<Option<&Column>> = batches.iter().map(|(b, _)| b.columns.get(c)).collect();

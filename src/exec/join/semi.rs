@@ -1,16 +1,16 @@
-//! \[DESIGN\] Semi joins and antijoins (`physical/semi.rs`, RULES.md D540):
-//! each row of the left operand, once and alone, if a row of the right
+//! \[DESIGN\] Semi joins and antijoins (`physical/semi.rs`, RULES.md D540)
+//! give each row of the left operand, once and alone, if a row of the right
 //! matches it, or of an antijoin if none does. A row matches if its keys
 //! match the left row's, equal, or not distinct where a null matches a
 //! null [ISO/IEC 9075-2:2023 §8.15], and the rest of the condition is true
-//! of the pair; the first that matches decides, and no other is read.
+//! of the pair. The first that matches decides, and no other is read.
 //!
 //! * Hashed, the right's rows are held by bucket of their keys once the
-//!   first left row is read, so an empty left reads none; of no condition
+//!   first left row is read, so an empty left reads none. Of no condition
 //!   beyond the keys only the first row of each key is held. Past the work
 //!   area they move to a table of its spill area (`Built`, D38).
 //! * Built left, the left's rows are held in their order with a mark each,
-//!   the right read once, marking each held row it matches; then the left's
+//!   the right read once, marking each held row it matches. Then the left's
 //!   rows are given, those marked, or of an antijoin those not. Past the
 //!   work area it gives way to the hashed join, the left read on from where
 //!   it was.
@@ -70,8 +70,8 @@ pub(in crate::exec) fn semi(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 /// \[DESIGN\] (RULES.md D1071) The columns the batches of the semi join
 /// `plan` hold, and its rows' width, if its rows are made of its batches
 /// though an operator reads it row by row, as a sort of rows not held
-/// whole does: a hashed join of streams (`batch::layout`) every table of
-/// which reads by batch, while the database reads by batch
+/// whole does. It is a hashed join of streams (`batch::layout`) every table
+/// of which reads by batch, while the database reads by batch
 /// (EXECUTOR.BATCHES). Its operands are then read by batch, and by
 /// morsels where the plan says so (`batch/joined/semi.rs`), not a row at
 /// a time, and it gives its left's rows in the order the row path does.
@@ -82,7 +82,7 @@ fn by_batch(plan: &Plan, db: &Db) -> Option<(Vec<usize>, usize)> {
     batch::layout(plan, db)
 }
 
-/// Whether a right row matches a left row: its keys, the rest of the
+/// Whether a right row matches a left row, by its keys, the rest of the
 /// condition, and whether the join keeps the rows none matches.
 struct Judge {
     keys: Vec<JoinKey>,
@@ -119,7 +119,7 @@ impl Judge {
     }
 }
 
-/// A hashed join's right rows: by bucket in memory, or past the work
+/// A hashed join's right rows, by bucket in memory, or past the work
 /// area in its spill area.
 enum Side {
     Held(Xxh3Map<Vec<Bucket>, Vec<Row>>),
@@ -184,7 +184,7 @@ fn first_held(bucket: &[Row], row: &Row, judge: &Judge) -> Result<bool> {
     Ok(false)
 }
 
-/// The hashed semi join: each left row looked up among the right's,
+/// The hashed semi join, each left row looked up among the right's,
 /// held once the first left row is read.
 struct HashSemi {
     left: RowIter,
@@ -219,7 +219,7 @@ impl Iterator for HashSemi {
     }
 }
 
-/// The right semi join: the left held and marked, the right read once.
+/// The right semi join, the left held and marked, the right read once.
 fn built_left(judge: Judge, (left, right): (Plan, Plan), work: Work, (db, tx): (&Db, TxId)) -> Result<RowIter> {
     let mut rows = execute(left, db, tx);
     let (mut held, mut bytes) = (Vec::new(), 0_usize);
@@ -232,7 +232,7 @@ fn built_left(judge: Judge, (left, right): (Plan, Plan), work: Work, (db, tx): (
         }
         held.push(row);
         if bytes > work.limit() {
-            // Too many to hold: the hashed join of them and the rest.
+            // Too many to hold, so the hashed join of them and the rest.
             let rest: RowIter = Box::new(held.into_iter().map(Ok).chain(rows));
             return Ok(Box::new(HashSemi { left: rest, right: Some(execute(right, db, tx)), side: None, judge, work }));
         }
@@ -258,7 +258,7 @@ fn built_left(judge: Judge, (left, right): (Plan, Plan), work: Work, (db, tx): (
     Ok(Box::new(held.into_iter().zip(marks).filter(move |&(_, marked)| marked != anti).map(|(row, _)| Ok(row))))
 }
 
-/// The nested-loop semi join: the right held, read for each left row.
+/// The nested-loop semi join, the right held, read for each left row.
 struct NestedSemi {
     left: RowIter,
     right: Rescanned,

@@ -1,6 +1,6 @@
 //! Observe completed probes before paying to buffer and price the
-//! remaining spatial input. Cheap probes stay lazy; a later broad probe
-//! can still trigger adaptation after an initially selective prefix.
+//! remaining spatial input. Cheap probes stay lazy, and a later broad
+//! probe can still trigger adaptation after an initially selective prefix.
 
 use super::super::{IndexJoin, Step};
 use super::{RowIter, chosen, failed};

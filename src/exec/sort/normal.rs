@@ -1,34 +1,34 @@
-//! \[DESIGN\] RULES.md D364: normalized sort keys. Every row's sort keys are
-//! made one string of bytes of a width fixed for the sort, whose order as
-//! bytes is the order `compare_rows` gives its row [X3.135-1986 §8.3 GR3b]:
-//! for each key in turn, a byte placing a null first or last, as its null
-//! ordering says [ISO/IEC 9075-2:2023 §10.10 GR1e ii], left out if no row's
-//! value is null; then the value's bytes, every one inverted of a DESC key
-//! \[GR1c\]. An exact number is its units at the key's greatest scale less
-//! the least of them, big-endian, in as few bytes as the difference of the
-//! greatest and the least needs; an approximate number its bits in order,
-//! negative zero as zero; a datetime its instant in UTC and an interval its
-//! units, as exact numbers are; a truth value one byte. A character string
-//! is its first bytes, padded with spaces as a comparison pads it
-//! [X3.135-1986 §5.11 GR3], then a byte saying whether what is past them
-//! is less than spaces, equal or greater; a binary string, as a collated
-//! key's bits are (RULES.md D60), its first octets padded with zeros, then
-//! its length, or one more than they hold; a character string of a key by
-//! octets is written as a binary string of its octets is, as that is its
-//! order (RULES.md D1185). The bytes of a string are as
-//! many as its longest value's, at most `PREFIX_MOST`, so keys of a long
-//! shared start are told apart by their bytes.
+//! \[DESIGN\] (RULES.md D364) Normalized sort keys. Every row's sort keys
+//! are made one string of bytes of a width fixed for the sort, whose order
+//! as bytes is the order `compare_rows` gives its row [X3.135-1986 §8.3
+//! GR3b]. Each key in turn gives a byte placing a null first or last, as its
+//! null ordering says [ISO/IEC 9075-2:2023 §10.10 GR1e ii], left out if no
+//! row's value is null. Then come the value's bytes, every one inverted of a
+//! DESC key \[GR1c\]. An exact number is its units at the key's greatest
+//! scale less the least of them, big-endian, in as few bytes as the
+//! difference of the greatest and the least needs. An approximate number is
+//! its bits in order, negative zero as zero. A datetime is its instant in
+//! UTC and an interval its units, as exact numbers are, and a truth value is
+//! one byte. A character string is its first bytes, padded with spaces as a
+//! comparison pads it [X3.135-1986 §5.11 GR3], then a byte saying whether
+//! what is past them is less than spaces, equal or greater. A binary string,
+//! as a collated key's bits are (RULES.md D60), is its first octets padded
+//! with zeros, then its length, or one more than they hold. A character
+//! string of a key by octets is written as a binary string of its octets is,
+//! as that is its order (RULES.md D1185). The bytes of a string are as many
+//! as its longest value's, at most `PREFIX_MOST`, so keys of a long shared
+//! start are told apart by their bytes.
 //!
-//! Rows of equal keys of strings longer than their bytes may differ; the
-//! sort compares them whole (`order.rs`). A key whose values are of a
+//! Rows of equal keys of strings longer than their bytes may differ, so
+//! the sort compares them whole (`order.rs`). A key whose values are of a
 //! type with no such form (DECFLOAT, a large object, a composite), of
 //! kinds not alike, an approximate number not a number, or exact numbers
-//! past 128 bits at their greatest scale, has none, and the sort sorts as
-//! before, by its first key's prefix and its values (`prefix.rs`).
+//! past 128 bits at their greatest scale, has none, and the sort sorts by
+//! its first key's prefix and its values (`prefix.rs`).
 //!
 //! A layout is made of what the rows hold, found first (`Found`). A run of
 //! a spilled sort, or a top-N, sees its rows a part at a time, so its layout
-//! is `Shape::Open`: every key nullable, numbers at their whole width, so
+//! is `Shape::Open`, every key nullable, numbers at their whole width, so
 //! the layout made of the first part holds the later ones, which `admits`
 //! checks.
 
@@ -44,7 +44,7 @@ use crate::storage::{Batch, Cell, Column, Row, Texts};
 use crate::value::datetime::Moment;
 use crate::value::{SortOrder, Value, pow10};
 
-/// \[DESIGN\] The most bytes a string's normal form holds of it: enough for
+/// \[DESIGN\] The most bytes a string's normal form holds of it, enough for
 /// most keys of names and codes whole, few enough that a key of several
 /// strings stays a short compare.
 pub(super) const PREFIX_MOST: usize = 32;
@@ -83,7 +83,7 @@ impl Default for Found {
     }
 }
 
-/// How a layout is made: of every row sorted, as narrow as they allow; or
+/// How a layout is made, of every row sorted, as narrow as they allow, or
 /// of a part of them, wide enough for any later part of the same kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Shape {
@@ -96,7 +96,7 @@ pub(super) enum Shape {
 /// How one key's values are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Code {
-    /// Of no value but nulls: no bytes.
+    /// Of no value but nulls, no bytes.
     Nothing,
     /// Integers (exact units at `scale`, instants, interval units) less
     /// `base`, in `bytes` bytes.
@@ -164,7 +164,7 @@ impl Code {
     }
 }
 
-/// A sort's normal keys: each key's field, the width of a row's key, and
+/// A sort's normal keys, each key's field, the width of a row's key, and
 /// whether rows of equal keys may differ, a string being longer than its
 /// field holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -176,7 +176,7 @@ pub(super) struct Layout {
 
 impl Layout {
     /// The layout of `keys`, whose values were found as `found` says, of
-    /// `shape`; none if a key's values have no normal form.
+    /// `shape`, or none if a key's values have no normal form.
     pub(super) fn new(keys: &[SortKey], found: &[Option<Found>], shape: Shape) -> Option<Layout> {
         let (mut fields, mut at, mut truncates) = (Vec::with_capacity(keys.len()), 0_usize, false);
         for (key, each) in keys.iter().zip(found) {
@@ -269,7 +269,7 @@ fn code_of(seen: Seen, shape: Shape) -> (Code, Ints) {
 }
 
 /// An integer field of an open layout, at `scale`, of values from `least`
-/// to `most`: every value of 64 bits, or of 128 if they are past them.
+/// to `most`, every value of 64 bits, or of 128 if they are past them.
 fn open_int((least, most): (i128, i128), scale: u32) -> Code {
     let (base, bytes) = (i128::from(i64::MIN), size_of::<u64>());
     if within((least, most), base, bytes) {
@@ -305,7 +305,8 @@ fn cut(seen: Seen, code: Code) -> bool {
     }
 }
 
-/// Values seen as `first` and as `second`, seen together; none if not alike.
+/// Values seen as `first` and as `second`, seen together, or none if not
+/// alike.
 pub(super) fn joined(first: Seen, second: Seen) -> Option<Seen> {
     Some(match (first, second) {
         (Seen::Nothing, seen) | (seen, Seen::Nothing) => seen,
@@ -337,13 +338,13 @@ pub(super) fn joined(first: Seen, second: Seen) -> Option<Seen> {
     })
 }
 
-/// `found` with `more` found too; none if not alike.
+/// `found` with `more` found too, or none if not alike.
 pub(super) fn with(found: Option<Found>, more: Option<Found>) -> Option<Found> {
     let (a, b) = (found?, more?);
     Some(Found { seen: joined(a.seen, b.seen)?, nulls: a.nulls || b.nulls })
 }
 
-/// What a value is, as a key's: none if it has no normal form. A null is
+/// What a value is, as a key's, or none if it has no normal form. A null is
 /// `Found` of nothing, null.
 pub(super) fn seen_value(value: &Value) -> Option<Found> {
     let seen = match value {
@@ -370,7 +371,7 @@ pub(super) fn seen_value(value: &Value) -> Option<Found> {
 }
 
 /// \[DESIGN\] (RULES.md D1185) `found`, what a value or a vector of `key`
-/// was seen to be, as the key reads it: character strings of a key by
+/// was seen to be, as the key reads it, character strings of a key by
 /// octets as binary strings of their octets, which is the order the key
 /// asks, so their field is a binary string's.
 pub(super) fn seen_as(key: &SortKey, found: Option<Found>) -> Option<Found> {
@@ -401,9 +402,9 @@ fn seen_cell(cell: Cell<'_>) -> Option<Found> {
     Some(Found { seen, nulls: false })
 }
 
-/// What column `at` of `batch` holds at `rows`, as a key's: of a vector of
-/// one kind, read of the whole vector, which holds no less; of values,
-/// of each row's.
+/// What column `at` of `batch` holds at `rows`, as a key's. Of a vector of
+/// one kind it is read of the whole vector, which holds no less, and of
+/// values of each row's.
 pub(super) fn seen_column(batch: &Batch, at: usize, rows: &[usize]) -> Option<Found> {
     let whole = |seen: Seen, nulls: bool| Some(Found { seen, nulls });
     match batch.columns.get(at)? {
@@ -452,7 +453,7 @@ pub(super) fn seen_rows(keys: &[SortKey], rows: &[Row]) -> Vec<Option<Found>> {
         .collect()
 }
 
-// Unit tests: layouts, and keys as bytes against the comparator, of every
+// Unit tests of layouts, and keys as bytes against the comparator, of every
 // kind (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

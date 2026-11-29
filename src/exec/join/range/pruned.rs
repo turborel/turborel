@@ -1,6 +1,6 @@
 //! \[DESIGN\] The comparison a range join answers beside its bounds
-//! (`physical::Pruned`, RULES.md D580): over the sorted rows, a complete
-//! binary tree whose every node holds the greatest of its rows' values,
+//! (`physical::Pruned`, RULES.md D580). It is, over the sorted rows, a
+//! complete binary tree whose every node holds the greatest of its rows' values,
 //! of a comparison by `>` or `>=`, or the least, by `<` or `<=`. A node
 //! whose value does not hold has no row whose value does, and is passed
 //! over, so the rows between a left row's bounds whose value holds are
@@ -12,13 +12,13 @@ use std::cmp::Ordering;
 
 use crate::value::{CompOp, Value, compare};
 
-/// \[DESIGN\] RULES.md R-CF-6: the most nodes waiting to be looked at,
+/// \[DESIGN\] (RULES.md R-CF-6) The most nodes waiting to be looked at,
 /// two for each level of a tree of as many rows as memory can hold.
 const MOST_WAITING: usize = 128;
 
 /// The tree over the values of the sorted rows, in their order.
 pub(super) struct Tree {
-    /// The leaves' first node: a power of two.
+    /// The leaves' first node, a power of two.
     leaves: usize,
     /// Of each node from 1, the best of its rows' values, none past the
     /// last row.
@@ -28,7 +28,7 @@ pub(super) struct Tree {
 }
 
 impl Tree {
-    /// The tree of `values`, compared by `op`; none if two values are not
+    /// The tree of `values`, compared by `op`, or none if two values are not
     /// comparable.
     pub(super) fn of(values: Vec<Value>, op: CompOp) -> Option<Tree> {
         let leaves = values.len().max(1).checked_next_power_of_two()?;
@@ -53,7 +53,7 @@ impl Tree {
     }
 
     /// Adds to `out` the places in `range` of the rows whose value holds
-    /// against `probe`; none if one is not comparable with it, and then
+    /// against `probe`. It is none if one is not comparable with it, and then
     /// what was added is not all.
     pub(super) fn found(&self, range: std::ops::Range<usize>, probe: &Value, out: &mut Vec<usize>) -> Option<()> {
         let mut waiting: Vec<(usize, usize, usize)> = vec![(1, 0, self.leaves)];
@@ -90,7 +90,7 @@ mod tests {
         Value::Exact(Decimal::new(n.into(), 0))
     }
 
-    /// Verifies: [DESIGN] RULES.md D580: the rows in a range whose value
+    /// Verifies: [DESIGN] (RULES.md D580) the rows in a range whose value
     /// holds are found, by the greatest of `>` and `>=` and the least of
     /// `<` and `<=`, at a boundary equal or not.
     #[test]
@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(found(&tree(CompOp::Gt), 3..3, 0), Vec::<usize>::new());
     }
 
-    /// Verifies: [DESIGN] RULES.md D580: values not comparable make no
+    /// Verifies: [DESIGN] (RULES.md D580) values not comparable make no
     /// tree, and a left row's value not comparable finds nothing known.
     #[test]
     fn values_not_comparable_are_found_out() {

@@ -1,15 +1,14 @@
 //! \[DESIGN\] A pair of an outer join's partitions joined a part of the
-//! right partition at a time (RULES.md D38): as many of its rows as the
-//! work area holds, with their places in their buckets and their flags,
-//! whether they matched, hashed in memory; the left partition read again
-//! for each part, each left row joined with its matches there. The right
-//! rows of a part that matched none are given once it is done. Whether a
-//! left row matched in a part before is a flag of it in a run, read beside
-//! the left rows and written again for the next part; at the last part, a
+//! right partition at a time (RULES.md D38). A part is as many of its rows
+//! as the work area holds, with their places in their buckets and their
+//! flags, whether they matched, hashed in memory. The left partition is read
+//! again for each part, each left row joined with its matches there. The
+//! right rows of a part that matched none are given once it is done. Whether
+//! a left row matched in a part before is a flag of it in a run, read beside
+//! the left rows and written again for the next part. At the last part, a
 //! preserved left row that matched in none is given with nulls. A partition
-//! that fits the work area is one part, so no flag of a left row is
-//! written. Nothing held grows past the work area, however many rows have
-//! one key.
+//! that fits the work area is one part, so no flag of a left row is written.
+//! Nothing held grows past the work area, however many rows have one key.
 
 use std::collections::HashMap;
 use std::iter::Peekable;
@@ -25,9 +24,9 @@ use crate::spill::{Records, SpillRun, row_bytes};
 use crate::storage::Row;
 use crate::value::Bucket;
 
-/// A left row's flag, in a run: it matched a right row of a part before.
+/// A left row's flag, in a run, that it matched a right row of a part before.
 const MATCHED: u8 = 1;
-/// A left row's flag, in a run: it matched none yet.
+/// A left row's flag, in a run, that it matched none yet.
 const UNMATCHED: u8 = 0;
 
 /// Joins the numbered rows of a right partition, `right`, with those of
@@ -73,7 +72,7 @@ pub(super) fn joined(
     }
 }
 
-/// A part of a right partition, hashed: its numbered rows, the places of
+/// A part of a right partition, hashed, its numbered rows, the places of
 /// each bucket's, and each row's flag, whether it matched.
 pub(super) struct Part {
     rows: Vec<(u64, Row)>,
@@ -83,7 +82,7 @@ pub(super) struct Part {
 
 impl Part {
     /// The next rows of `right`, numbered rows hashed on their columns of
-    /// `spec`'s keys, as many as `work` holds, and one at least; if
+    /// `spec`'s keys, as many as `work` holds, and one at least. If
     /// `judged`, those the right's own condition is not true of held
     /// unhashed, so they match none.
     pub(super) fn of(right: &mut Peekable<Records>, (spec, judged): (&Spec, bool), work: &Work) -> Result<Part> {
@@ -104,7 +103,7 @@ impl Part {
     }
 
     /// Left row `l` joined with each of its rows that matches it, each
-    /// given to `out`, the rows marked; whether one did.
+    /// given to `out`, the rows marked, and returns whether one did.
     pub(super) fn probed(&mut self, l: &Row, spec: &Spec, out: &mut dyn FnMut(Row) -> Result<()>) -> Result<bool> {
         let Some(b) = key(l, &spec.keys, Operand::Left)? else { return Ok(false) };
         let mut found = false;

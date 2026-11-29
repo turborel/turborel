@@ -1,4 +1,4 @@
-//! Tests of a window's row pattern recognition: frames narrowed to their
+//! Tests of a window's row pattern recognition, frames narrowed to their
 //! designated matches, empty matches and empty frames, skip indicators
 //! and SEEK [ISO/IEC 9075-2:2023 §7.15 GR6, §6.10 GR1e].
 
@@ -24,7 +24,7 @@ fn int(n: i128) -> Expr {
     Expr::Const(Value::Exact(Decimal::new(n, 0)))
 }
 
-/// A navigation of the price of `variable`: FINAL if `final_`, back
+/// A navigation of the price of `variable`, FINAL if `final_`, back
 /// `physical` rows from its last row.
 fn price(variable: usize, final_: bool, physical: i128) -> PatternValue {
     let n = Navigated { expr: Expr::Column(PRICE), variable, final_, last: true, logical: int(0), next: false, physical: int(physical) };
@@ -99,7 +99,7 @@ fn windowed(prices: &[i128], matching: &Arc<WindowMatching>, end: Bound) -> Vec<
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 D, E II,
 /// §6.10 GR1e] each row's frame is narrowed to its designated match, so
 /// COUNT, SUM and LAST_VALUE read only its rows, and its measure is
-/// evaluated in it; SKIP PAST LAST ROW sets the skip indicators of the
+/// evaluated in it. SKIP PAST LAST ROW sets the skip indicators of the
 /// match's other rows, whose frames are empty and measures null, as are
 /// those of a row of no match.
 #[test]
@@ -120,7 +120,7 @@ fn skip_to_next_row_skips_no_row_7_15() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.15 GR6d iii 2 B II, B III]
-/// INITIAL takes only a match from the frame's first row; SEEK the first
+/// INITIAL takes only a match from the frame's first row, and SEEK the first
 /// match from any of its rows, the frame narrowed to it, and the rows up to
 /// its last skipped.
 #[test]
@@ -146,8 +146,8 @@ fn matches_are_sought_within_the_full_frame_7_15() {
 /// GR1e] an empty designated match narrows the frame to no rows, so COUNT
 /// is 0 and SUM and LAST_VALUE null, yet its measure is evaluated in it,
 /// COUNT(*) 0 where a row of no match would give null. MC/DC of the
-/// narrowing's `designated.filter(len > 0)`: a match of a row (row 2) vs an
-/// empty one (rows 1 and 3).
+/// narrowing's `designated.filter(len > 0)` is a match of a row (row 2) vs
+/// an empty one (rows 1 and 3).
 #[test]
 fn an_empty_match_narrows_the_frame_to_no_rows_7_15() {
     let given = windowed(&[10, 8, 9], &falls(false), Bound::UnboundedFollowing);

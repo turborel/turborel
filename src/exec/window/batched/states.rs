@@ -1,11 +1,12 @@
 //! [ISO/IEC 9075-2:2023 §7.15 GR5, §10.9 GR] A set function no vector of
 //! numbers computes, over each frame of a partition held as vectors, as
-//! `aggregate.rs` computes it row after row (RULES.md D560): of a frame
-//! that only grows, one accumulator fed the rows its end passes, finished
-//! for each row; of a set function whose state can be written, a segment
-//! tree of states, each the merge of its two children's, while it fits
-//! its bytes, each frame the merge of a few states for each of its ranges,
-//! first to last; else each frame fed to a new accumulator. A frame alike
+//! `aggregate.rs` computes it row after row (RULES.md D560). Of a frame
+//! that only grows, one accumulator is fed the rows its end passes,
+//! finished for each row. Of a set function whose state can be written, a
+//! segment tree of states is built, each the merge of its two children's,
+//! while it fits its bytes, each frame the merge of a few states for each
+//! of its ranges, first to last. Else each frame is fed to a new
+//! accumulator. A frame alike
 //! to the row before it gives the value it gave.
 
 use super::lanes::{Built, Lane};
@@ -17,19 +18,19 @@ use crate::functions::Accumulator;
 use crate::logical::AggCall;
 use crate::value::Value;
 
-/// The most levels a tree of states has: one more than the bits of a place.
+/// The most levels a tree of states has, one more than the bits of a place.
 const MOST_LEVELS: usize = 65;
 
 /// The bytes a node of a tree of states takes beside its state, near enough.
 const NODE_BYTES: usize = size_of::<Option<(Vec<u8>, bool)>>();
 
-/// A node of a tree of states: the state of the rows below it, and whether
+/// A node of a tree of states, the state of the rows below it, and whether
 /// one of their arguments was null.
 type Node = Option<(Vec<u8>, bool)>;
 
 /// Adds to `out` the value of `call` over each of `frames`, its argument
-/// `lane`, none of COUNT(*), a tree of states held if it fits `bytes`;
-/// whether one left out a null.
+/// `lane`, none of COUNT(*), a tree of states held if it fits `bytes`, and
+/// returns whether one left out a null.
 ///
 /// # Errors
 ///
@@ -77,7 +78,8 @@ pub(in crate::exec::window) fn generic(
 }
 
 /// [ISO/IEC 9075:1992 §6.5 GR1b] Feeds `acc` the `at`th argument of
-/// `lane`, a row of COUNT(*) if none, nothing if null; whether it was.
+/// `lane`, a row of COUNT(*) if none, nothing if null, and returns whether
+/// it was null.
 fn take(acc: &mut dyn Accumulator, lane: Option<&Lane>, at: usize) -> Result<bool> {
     let Some(lane) = lane else {
         acc.update(&Value::Null)?;
@@ -99,7 +101,7 @@ fn written(acc: &dyn Accumulator, nulls: bool) -> Result<Node> {
     Ok(Some((state, nulls)))
 }
 
-/// A tree of the states of `call` over `len` rows of `lane`: leaves from
+/// A tree of the states of `call` over `len` rows of `lane`, its leaves from
 /// the returned size on, each of a row, each node before them the merge of
 /// its two children. None if its state cannot be written, or the tree
 /// passes `bytes`.
@@ -144,8 +146,8 @@ fn tree(call: &AggCall, lane: Option<&Lane>, len: usize, bytes: usize) -> Result
 }
 
 /// The value of `call` over the ranges of `frame`, of the tree `nodes`
-/// whose leaves are from `size` on: the states covering each range merged
-/// first to last into a new accumulator; and whether it left out a null.
+/// whose leaves are from `size` on, the states covering each range merged
+/// first to last into a new accumulator, and whether it left out a null.
 fn merged(call: &AggCall, (nodes, size): (&[Node], usize), frame: &Ranges) -> Result<(Value, bool)> {
     let (mut acc, mut nulls) = (fresh(call), false);
     for &(from, to) in frame.iter().filter(|r| **r != EMPTY) {

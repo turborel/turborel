@@ -1,13 +1,13 @@
-//! [ISO/IEC 9075:1992 §7.5] The outer join: each row of the left operand
-//! with the rows of the right that match it, or, if the left is preserved
-//! and none does, with nulls; then, if the right is preserved, its rows
-//! that matched none, after nulls. \[DESIGN\] RULES.md D38: with equalities
-//! of columns, the right operand is hashed on them while it fits the work
-//! area, and both operands are partitioned once it does not
-//! (`outer/spilled.rs`); with none, it is read again for each left row, in
+//! [ISO/IEC 9075:1992 §7.5] The outer join gives each row of the left
+//! operand with the rows of the right that match it, or, if the left is
+//! preserved and none does, with nulls. Then, if the right is preserved, it
+//! gives its rows that matched none, after nulls. \[DESIGN\] (RULES.md D38)
+//! With equalities of columns, the right operand is hashed on them while it
+//! fits the work area, and both operands are partitioned once it does not
+//! (`outer/spilled.rs`). With none, it is read again for each left row, in
 //! memory or from a run of the spill area (`rescan.rs`). A right operand
 //! held in memory has a flag for each row, whether it matched, counted in
-//! the work area with it; one in a run has none, and of a preserved right,
+//! the work area with it. One in a run has none, and of a preserved right,
 //! the left rows are kept in a run too, so each right row is tried again
 //! with every left row once the left is read. Of a join on keys, an
 //! operand's own condition, its ON conjuncts that can raise an error of its
@@ -38,7 +38,7 @@ use crate::txn::TxId;
 use crate::value::{Bucket, Value};
 
 /// The bytes a right row held for an outer join on keys takes beyond its
-/// own: its place in its bucket, and its flag, whether it matched.
+/// own, its place in its bucket and its flag, whether it matched.
 pub(super) const PLACE_BYTES: usize = size_of::<usize>() + 1;
 
 /// What an outer join matches on, and keeps.
@@ -49,9 +49,9 @@ pub(in crate::exec) struct Spec {
     /// The rest of the `<join condition>`, over the pair's columns.
     pub(in crate::exec) cond: Option<Cond>,
     /// Its conjuncts that can raise an error of the left's columns alone
-    /// and of the right's, each over its operand's own: each judged of
-    /// every row of its operand when the other has a row, a row it is not
-    /// true of matching none (`Plan::OuterJoin`, RULES.md D15).
+    /// and of the right's, each over its operand's own. Each is judged of
+    /// every row of its operand when the other has a row, and a row it is
+    /// not true of matches none (`Plan::OuterJoin`, RULES.md D15).
     pub(in crate::exec) own: (Option<Cond>, Option<Cond>),
     /// The degrees of the left and right operands, the widths of the nulls.
     pub(in crate::exec) widths: (usize, usize),
@@ -59,8 +59,8 @@ pub(in crate::exec) struct Spec {
 }
 
 impl Spec {
-    /// `l` concatenated with `r`, if they match: their keys equal
-    /// [X3.135-1986 §5.11], and the condition true [§7.5 GR1c].
+    /// `l` concatenated with `r`, if they match, their keys equal
+    /// [X3.135-1986 §5.11] and the condition true [§7.5 GR1c].
     pub(super) fn joined(&self, l: &Row, r: &Row) -> Result<Option<Row>> {
         if !equal(&self.keys, l, r)? {
             return Ok(None);
@@ -74,13 +74,13 @@ impl Spec {
         Ok(Some(joined))
     }
 
-    /// Whether left row `l` may match a right row: its own condition, if
+    /// Whether left row `l` may match a right row, its own condition, if
     /// it has one, true of it. Asked only when the right has a row.
     pub(in crate::exec) fn left_may_match(&self, l: &Row) -> Result<bool> {
         may_match(self.own.0.as_ref(), l, &self.runner)
     }
 
-    /// Whether right row `r` may match a left row: its own condition, if
+    /// Whether right row `r` may match a left row, its own condition, if
     /// it has one, true of it. Asked only when the left has a row.
     pub(super) fn right_may_match(&self, r: &Row) -> Result<bool> {
         may_match(self.own.1.as_ref(), r, &self.runner)
@@ -130,7 +130,7 @@ pub(in crate::exec) fn outer(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 }
 
 /// The outer join `joining` says of the rows `left` makes and the right
-/// operand's rows `right`: those are read first, and `left` made only if
+/// operand's rows `right`. Those are read first, and `left` made only if
 /// they were read. Never inlined into its callers, whose frames are on the
 /// stack while the operands are made (RULES.md R-CF-6).
 #[inline(never)]
@@ -165,7 +165,7 @@ fn outer_of(joining: Joining, right: RowIter, left: impl FnOnce() -> RowIter, (d
 pub(in crate::exec) fn spec_of(joining: Joining, (db, tx): (&Db, TxId)) -> Result<Spec> {
     let Joining { kind, keys, cond, own, widths } = joining;
     // An operand's own conditions are judged before its rows are matched
-    // by keys; with none, every pair is judged, all of its condition.
+    // by keys. With none, every pair is judged, all of its condition.
     if keys.is_empty() && own.is_some() {
         return Err(SqlError::new(Code::Api, "[DESIGN] an outer join on no keys has an operand's own condition"));
     }
@@ -174,14 +174,14 @@ pub(in crate::exec) fn spec_of(joining: Joining, (db, tx): (&Db, TxId)) -> Resul
 }
 
 /// \[DESIGN\] The right operand of an outer join made ready for a probe
-/// by batches (`exec/batch/joined`, RULES.md D31): held in memory, or,
-/// past the work area, left to the row path.
+/// by batches (`exec/batch/joined`, RULES.md D31). It is held in memory,
+/// or, past the work area, left to the row path.
 pub(in crate::exec) enum Prepared {
     Held(Holding),
     Rowwise(Rowwise),
 }
 
-/// An outer join's right operand held in memory: what the join matches on
+/// An outer join's right operand held in memory, what the join matches on
 /// and keeps, the operand's rows, of a join on keys the places of each
 /// bucket's rows, in order (none of a join on no keys, every row a
 /// candidate), and the work area they are counted in.
@@ -201,8 +201,8 @@ pub(in crate::exec) struct Rowwise {
     work: Work,
 }
 
-/// The right operand of a `Rowwise`: of a join on keys, the rows that came
-/// before it was full, and the rest; of one on none, in a run.
+/// The right operand of a `Rowwise`. Of a join on keys it is the rows that
+/// came before it was full, and the rest. Of one on none it is in a run.
 enum Past {
     Part(Vec<Row>, RowIter),
     Scanned(Rescanned, usize),
@@ -217,7 +217,7 @@ impl Rowwise {
         }
     }
 
-    /// As `joined`, its rows in no set order: of a join on keys, each
+    /// As `joined`, its rows in no set order. Of a join on keys they are each
     /// pair of partitions' as it is joined, none written again
     /// (`outer/streamed.rs`).
     pub(in crate::exec) fn unordered(self, left: RowIter) -> RowIter {
@@ -229,12 +229,12 @@ impl Rowwise {
 }
 
 /// The right operand's rows `right` of the outer join `spec` says, read
-/// in `work`: held in memory if they fit the work area, of a join on keys
-/// with the places of each bucket's rows, as `outer_of` holds them.
+/// in `work`. They are held in memory if they fit the work area, of a join
+/// on keys with the places of each bucket's rows, as `outer_of` holds them.
 ///
 /// # Errors
 ///
-/// The right operand's; the spill area's.
+/// The right operand's, or the spill area's.
 pub(in crate::exec) fn prepared(spec: Spec, right: RowIter, mut work: Work) -> Result<Prepared> {
     if spec.keys.is_empty() {
         let (scanned, count) = Rescanned::of(right, &mut work)?;
@@ -249,15 +249,15 @@ pub(in crate::exec) fn prepared(spec: Spec, right: RowIter, mut work: Work) -> R
     })
 }
 
-/// The right operand of an outer join on keys, in memory: its rows, and for
+/// The right operand of an outer join on keys, in memory, its rows, and for
 /// each bucket of key values the places of the rows with it, in order.
 struct Table {
     rows: Arc<Vec<Row>>,
     buckets: HashMap<Vec<Bucket>, Arc<[usize]>>,
 }
 
-/// What of an outer join's right operand fits its work area: all of it,
-/// hashed; or the rows that came before it was full, and the rest.
+/// What of an outer join's right operand fits its work area, all of it
+/// hashed, or the rows that came before it was full, and the rest.
 enum Held {
     All(Table),
     Part(Vec<Row>, RowIter),
@@ -292,8 +292,8 @@ enum Side {
 type Numbered = Box<dyn Iterator<Item = Result<(usize, Row)>> + Send>;
 
 impl Side {
-    /// The right rows that may match left row `l`, each with its place:
-    /// those of its bucket, or every row.
+    /// The right rows that may match left row `l`, each with its place, those
+    /// of its bucket or every row.
     fn candidates(&mut self, l: &Row, keys: &[JoinKey]) -> Result<Numbered> {
         match self {
             Side::Hashed(table) => {
@@ -320,8 +320,9 @@ fn numbered(pass: Pass) -> Numbered {
     Box::new(pass.enumerate().map(|(n, r)| r.map(|row| (n, row))))
 }
 
-/// How an outer join knows which right rows matched none: a flag for each,
-/// of a right operand held in memory; or, of one in a run, the left rows,
+/// How an outer join knows which right rows matched none. It keeps a flag
+/// for each, of a right operand held in memory, or, of one in a run, the
+/// left rows,
 /// kept in a run of the work area if the right is preserved, each right
 /// row tried with them again.
 enum Matched {
@@ -338,7 +339,7 @@ struct OuterRows {
     /// The rows of the right operand.
     right_rows: usize,
     /// Of each right row, once the left has given a row, whether its own
-    /// condition bars it from matching; none until then, or with none.
+    /// condition bars it from matching, or none until then or with none.
     barred: Option<Vec<bool>>,
     /// The left row being paired, the right rows it is still to be tried
     /// with, and whether one matched it.
@@ -360,7 +361,7 @@ impl OuterRows {
         OuterRows { spec, left, right, matched, right_rows: count, barred: None, current: None, tail: None, work }
     }
 
-    /// The next row of the left row being paired, if it gives one more;
+    /// The next row of the left row being paired, if it gives one more, or
     /// none, and the pairing over, once it gives no more.
     fn paired(&mut self) -> Result<Option<Row>> {
         let Some((l, candidates, found)) = &mut self.current else { return Ok(None) };
@@ -473,7 +474,7 @@ impl Iterator for OuterRows {
     }
 }
 
-// Unit tests: plans the executor cannot run (RULES.md R-TEST-1, R-ERR-1).
+// Unit tests of plans the executor cannot run (RULES.md R-TEST-1, R-ERR-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,7 +482,7 @@ mod tests {
     use crate::db::State;
     use crate::txn::NO_TRANSACTION;
 
-    /// Verifies: [DESIGN] RULES.md D15: an outer join on no keys whose
+    /// Verifies: [DESIGN] (RULES.md D15) an outer join on no keys whose
     /// operand has a condition of its own, which only a join on keys
     /// judges apart from its pairs, yields SQLCODE -910 rather than
     /// leaving it unjudged (RULES.md R-ERR-1).

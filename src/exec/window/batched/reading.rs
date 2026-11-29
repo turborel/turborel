@@ -1,8 +1,9 @@
-//! \[DESIGN\] RULES.md D560: how a window over batches takes each batch it
-//! reads: its calls' arguments evaluated, where its rows begin partitions
-//! and peer groups found, cut at the last partition it begins, the rows
-//! before added to those held and computed, the rest held; and how it
-//! gives way to the rows' form for the rows held and all after them.
+//! \[DESIGN\] (RULES.md D560) How a window over batches takes each batch it
+//! reads. Its calls' arguments are evaluated, where its rows begin
+//! partitions and peer groups found, and it is cut at the last partition it
+//! begins, the rows before added to those held and computed, the rest held.
+//! This is also how it gives way to the rows' form for the rows held and all
+//! after them.
 
 use std::sync::Arc;
 
@@ -19,7 +20,7 @@ use crate::logical::Expr;
 use crate::storage::{BATCH_ROWS, Batch, Column, Row};
 
 /// The batches of whole partitions each thread takes, at least, before a
-/// window of several threads computes them: enough that a thread's share
+/// window of several threads computes them, enough that a thread's share
 /// outweighs handing it out.
 const GATHERED: usize = 8;
 
@@ -27,7 +28,7 @@ const GATHERED: usize = 8;
 type Read = Option<Result<(Batch, Option<RunKeys>)>>;
 
 impl Windowing {
-    /// Takes `read`, the next of its input: none at its end.
+    /// Takes `read`, the next of its input, or none at its end.
     ///
     /// # Errors
     ///
@@ -81,7 +82,7 @@ impl Windowing {
         Ok(())
     }
 
-    /// Of each call, its arguments of `batch`: none if one is not
+    /// Of each call, its arguments of `batch`, or none if one is not
     /// evaluated by vectors without a warning or an error.
     fn arguments(&self, batch: &Batch) -> Option<Vec<Vec<Arg>>> {
         let arg = |e: &Expr| match e {
@@ -113,7 +114,7 @@ impl Windowing {
         self.held.push(held);
     }
 
-    /// Whether it holds enough whole partitions to compute them: at once
+    /// Whether it holds enough whole partitions to compute them, at once
     /// on one thread, else enough for each of its threads to take a share.
     fn gathered(&self) -> bool {
         let rows = self.held.iter().map(|h| h.batch.rows).fold(0, usize::saturating_add);
@@ -121,8 +122,8 @@ impl Windowing {
     }
 
     /// Computes the calls' values of the rows held, every partition of
-    /// them whole, and gives them, beside the batches held: false, the
-    /// rows still held, if computing them raises an error, so the window
+    /// them whole, and gives them, beside the batches held. It returns false,
+    /// the rows still held, if computing them raises an error, so the window
     /// gives way. Of several threads, groups of whole partitions are
     /// computed on each (`spread.rs`).
     fn flushed(&mut self) -> bool {
@@ -175,7 +176,7 @@ impl Windowing {
     }
 }
 
-/// `held` cut before its row `cut`: the rows before, if any, and the rest.
+/// `held` cut before its row `cut`, the rows before, if any, and the rest.
 pub(super) fn split(held: Held, cut: usize) -> (Option<Held>, Held) {
     if cut == 0 {
         return (None, held);

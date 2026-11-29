@@ -31,10 +31,10 @@ const TEXTS: [&str; 12] = [
     "abcdefghijklmnopqrstuvwxyz012345678\u{1}",
 ];
 
-/// Approximate numbers: zeros of either sign, infinities.
+/// Approximate numbers, zeros of either sign and infinities among them.
 const NUMBERS: [f64; 9] = [-0.0, 0.0, 1.5, -1.5, f64::INFINITY, f64::NEG_INFINITY, 1e-300, -2.0, 3.25];
 
-/// A generator of numbers from a fixed seed (R-TEST-5): xorshift64*.
+/// A generator of numbers from a fixed seed (R-TEST-5), xorshift64*.
 struct Seeded(u64);
 
 impl Seeded {
@@ -127,7 +127,7 @@ fn batch_of(rows: &[Row]) -> Batch {
 }
 
 /// The rows of `batches`, sorted by `keys` as a sort of batches sorts them,
-/// by a layout of `layouts` if given; and whether keys were made.
+/// by a layout of `layouts` if given, and whether keys were made.
 fn by_places(keys: &[SortKey], batches: &[(Batch, Vec<usize>)], layouts: Option<&mut Layouts>) -> (Vec<Row>, bool) {
     let places: Vec<(u32, u32)> =
         batches.iter().zip(0_u32..).flat_map(|((_, rows), b)| rows.iter().map(move |&r| (b, u32::try_from(r).unwrap()))).collect();
@@ -143,16 +143,17 @@ fn by_places(keys: &[SortKey], batches: &[(Batch, Vec<usize>)], layouts: Option<
     (rows, made.is_some())
 }
 
-/// Verifies: [DESIGN] RULES.md D364 [X3.135-1986 §8.3 GR3b] [ISO/IEC
-/// 9075-2:2023 §10.10 GR1e ii]: rows of random keys from a fixed seed,
+/// Verifies: [DESIGN] (RULES.md D364) [X3.135-1986 §8.3 GR3b] [ISO/IEC
+/// 9075-2:2023 §10.10 GR1e ii] rows of random keys from a fixed seed,
 /// sorted by their normal keys, rows and batches alike, are in the order
 /// the comparator gives, stably, of every kind with a normal form and
-/// nulls among them: exact numbers of one scale, of several, past 64
-/// bits; approximate numbers, zeros of either sign, infinities; strings
-/// that differ after 32 bytes, by trailing spaces, by a character below a
-/// space, multibyte; binary strings of zeros, long and empty; timestamps
-/// of zones; intervals; truth values; ASC and DESC under each null
-/// ordering, alone and as one of three keys. Every kind has a layout.
+/// nulls among them. The kinds are exact numbers of one scale, of several
+/// and past 64 bits, approximate numbers, zeros of either sign and
+/// infinities, and strings that differ after 32 bytes, by trailing
+/// spaces, by a character below a space, or multibyte. They are binary
+/// strings of zeros, long and empty, timestamps of zones, intervals and
+/// truth values. Each sorts ASC and DESC under each null ordering, alone
+/// and as one of three keys. Every kind has a layout.
 #[test]
 fn normal_keys_sort_as_the_comparator() {
     let mut g = Seeded(0x5EED_1234_ABCD_0001_u64);
@@ -176,8 +177,8 @@ fn normal_keys_sort_as_the_comparator() {
     }
 }
 
-/// A batch of six rows, two null: integers of `scale`, approximate
-/// numbers, texts.
+/// A batch of six rows, two null, of integers of `scale`, approximate
+/// numbers and texts.
 fn vectors(scale: u32) -> Batch {
     let nulls = || Some(vec![false, true, false, false, true, false].into());
     Batch {
@@ -190,12 +191,12 @@ fn vectors(scale: u32) -> Batch {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D364: vectors of integers of two scales, of
-/// approximate numbers, and of texts, with nulls, give the keys their
-/// values give, rows of a selection alone sorted; an open layout made of
+/// Verifies: [DESIGN] (RULES.md D364) vectors of integers of two scales,
+/// of approximate numbers, and of texts, with nulls, give the keys their
+/// values give, rows of a selection alone sorted. An open layout made of
 /// one run admits a later run of a lesser scale and not one of a greater,
-/// which has a layout numbered apart;
-/// a key of two kinds has no layout, and sorts as the comparator does.
+/// which has a layout numbered apart. A key of two kinds has no layout,
+/// and sorts as the comparator does.
 #[test]
 fn vectors_and_open_layouts_sort_as_the_comparator() {
     let held = vec![(vectors(1), vec![0_usize, 1, 2, 3, 4, 5]), (vectors(0), vec![5_usize, 3, 1])];
@@ -236,12 +237,12 @@ fn key_of(layout: &Layout, row: &Row) -> Vec<u8> {
     key
 }
 
-/// Verifies: [DESIGN] RULES.md D364 [X3.135-1986 §5.11 GR3] [ISO/IEC
-/// 9075-2:2023 §10.10 GR1e ii]: a string's prefix is padded with spaces,
-/// so 'a' and 'a ' have one key and 'a' is after 'a\t'; what is past the
-/// prefix is compared with spaces; a null's byte is not inverted by DESC,
-/// so a null is last under NULLS LAST either way; a tight integer of one
-/// value takes no bytes, an open one 8 and a null byte.
+/// Verifies: [DESIGN] (RULES.md D364) [X3.135-1986 §5.11 GR3] [ISO/IEC
+/// 9075-2:2023 §10.10 GR1e ii] a string's prefix is padded with spaces,
+/// so 'a' and 'a ' have one key and 'a' is after 'a\t'. What is past the
+/// prefix is compared with spaces. A null's byte is not inverted by DESC,
+/// so a null is last under NULLS LAST either way. A tight integer of one
+/// value takes no bytes, and an open one 8 and a null byte.
 #[test]
 fn padding_null_bytes_and_widths() {
     let up = SortOrder::of(false, None);
@@ -260,9 +261,9 @@ fn padding_null_bytes_and_widths() {
     assert_eq!(Layout::new(&[SortKey::new(0, up)], &one, Shape::Tight).unwrap().width, 0, "one value, no bytes");
 }
 
-/// Verifies: [DESIGN] RULES.md D364: a radix sort of keys of 8 and of 16
+/// Verifies: [DESIGN] (RULES.md D364) a radix sort of keys of 8 and of 16
 /// bytes, from a fixed seed, of few values and of many, gives the order a
-/// stable sort by key gives, ties in their places' order; and so do keys
+/// stable sort by key gives, ties in their places' order. So do keys
 /// sorted by `order`, by radix sort and by comparison, enough of them and
 /// too few for radix sort, of no bytes shared first and of many, all of
 /// them alike too.
@@ -294,15 +295,15 @@ fn radix_sorts_as_a_stable_sort() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1185 [ISO/IEC 9075-2:2023 §4.3.2, §10.10
-/// GR1]: under a key by octets, character strings sort as their octets
-/// order, a prefix the less, whatever the padded order makes of trailing
-/// spaces and of characters below a space, strings alike in their first 32
-/// octets told apart whole; ASC and DESC under each null ordering; rows,
-/// vectors of values and a vector of texts alike, by a layout made of all
-/// and by an open one, whose field is a binary string's; and a key by
-/// octets has no prefix, so with a key of no normal form beside it the
-/// rows are compared whole, to the same order.
+/// Verifies: [DESIGN] (RULES.md D1185) [ISO/IEC 9075-2:2023 §4.3.2,
+/// §10.10 GR1] under a key by octets, character strings sort as their
+/// octets order, a prefix the less, whatever the padded order makes of
+/// trailing spaces and of characters below a space, strings alike in their
+/// first 32 octets told apart whole. They do so ASC and DESC under each
+/// null ordering, of rows, vectors of values and a vector of texts alike,
+/// by a layout made of all and by an open one, whose field is a binary
+/// string's. A key by octets has no prefix, so with a key of no normal
+/// form beside it the rows are compared whole, to the same order.
 #[test]
 fn a_key_by_octets_sorts_strings_by_their_octets() {
     let text = |t: &str| Value::Char(t.into());

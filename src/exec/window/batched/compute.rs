@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §7.15, §6.10] The values of a window's calls over
-//! a run of held batches whose every partition is whole (RULES.md D560):
-//! each call's arguments set one after another as lanes, then of each
+//! a run of held batches whose every partition is whole (RULES.md D560).
+//! Each call's arguments are set one after another as lanes, then of each
 //! partition in turn its peer groups, each call's frames and its values,
 //! added in the rows' order to the call's `Built`.
 
@@ -17,7 +17,7 @@ use crate::logical::{Window, WindowCall, WindowKind};
 use crate::storage::Column;
 use crate::value::Value;
 
-/// A window's calls, as prepared for its first partition: each call's
+/// A window's calls, as prepared for its first partition, each call's
 /// frame bounds and count.
 pub(in crate::exec::window) type Prepared = Vec<(Bounds, Count)>;
 
@@ -127,7 +127,7 @@ fn lanes_of(held: &[Held], c: usize) -> Vec<Lane> {
 }
 
 /// The range key of each row of `held`, if a call's frame has a RANGE
-/// offset: the value of the window's first ordering key.
+/// offset, the value of the window's first ordering key.
 fn range_keys(w: &Window<()>, prepared: &Prepared, held: &[Held]) -> Option<Vec<Value>> {
     let ranged = |e: &Edge| matches!(e, Edge::Range { .. });
     if !prepared.iter().any(|(b, _)| ranged(b.edges().0) || ranged(b.edges().1)) {
@@ -141,7 +141,7 @@ fn range_keys(w: &Window<()>, prepared: &Prepared, held: &[Held]) -> Option<Vec<
 
 /// The range keys of the rows from `from` up to `to` of `keys`, and the
 /// places of those null among them, a block at their start or end
-/// [§10.10 GR1e ii]: `(len, len)` if none is.
+/// [§10.10 GR1e ii], or `(len, len)` if none is.
 fn key_block(keys: &[Value], (from, to): (usize, usize)) -> (Vec<Value>, (usize, usize)) {
     let own = keys.get(from..to).unwrap_or_default().to_vec();
     let len = own.len();

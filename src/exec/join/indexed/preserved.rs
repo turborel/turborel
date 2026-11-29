@@ -1,10 +1,10 @@
-//! The table rows a FULL outer index join keeps, its U2 extended on the
-//! left with nulls [ISO/IEC 9075:1992 §7.5 GR3, GR4] (RULES.md D135):
-//! after its probes, each row of the table, as the statement reads it,
-//! that its own filter is true of and that no probe paired. The probes record the ids
-//! of the rows they paired, a set charged to the memory budget (D38); a
-//! row read again after its version changed keeps its id, so it is
-//! matched once. The table is read in full, as its serializable read is.
+//! The table rows a FULL outer index join keeps, its U2 extended on the left
+//! with nulls [ISO/IEC 9075:1992 §7.5 GR3, GR4] (RULES.md D135). They are,
+//! after its probes, each row of the table, as the statement reads it, that
+//! its own filter is true of and that no probe paired. The probes record the
+//! ids of the rows they paired, a set charged to the memory budget (D38). A
+//! row read again after its version changed keeps its id, so it is matched
+//! once. The table is read in full, as its serializable read is.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -25,7 +25,7 @@ use crate::value::Value;
 const INITIAL: usize = 64;
 /// Geometric growth bounds reallocations as matches accumulate.
 const GROWTH: usize = 2;
-/// Bytes charged for each slot: the id and the hash table's own control
+/// Bytes charged for each slot, the id and the hash table's own control
 /// byte and spare capacity, at most as large again.
 const SLOT_BYTES: usize = 2 * size_of::<RowId>();
 
@@ -39,7 +39,7 @@ pub(super) struct Matched {
 }
 
 impl Matched {
-    /// Of a FULL join, the set its probes fill; none of another join.
+    /// Of a FULL join, the set its probes fill, or none of another join.
     pub(super) fn of(outer: Preserved, columns: &[usize], db: &Db) -> Result<Option<Matched>> {
         let Preserved::Both(unmatched) = outer else { return Ok(None) };
         Ok(Some(Matched { rows: Ids::new(db)?, unmatched: *unmatched, columns: columns.to_vec(), rest: None }))

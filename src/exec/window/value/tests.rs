@@ -6,7 +6,7 @@ use crate::spill::ListSpace;
 use crate::spill::testing::{Held, areas};
 use crate::value::types::TypeRegistry;
 
-/// A step of a xorshift generator from `state`, then a number below `n`:
+/// A step of a xorshift generator from `state`, then a number below `n`,
 /// the same cases every run (RULES.md R-TEST-5).
 fn below(state: &mut u64, n: usize) -> usize {
     *state ^= *state << 13_u32;
@@ -29,16 +29,16 @@ fn space(spills: bool) -> ListSpace {
     ListSpace { limit: 160, batch: 4096, areas: Some(areas), types: TypeRegistry::default() }
 }
 
-/// Row `row`'s default: a value of its own, so a default of another row
+/// Row `row`'s default, a value of its own, so a default of another row
 /// is told apart.
 fn default_of(row: usize) -> Value {
     int((-1000_i64).checked_sub(i64::try_from(row).unwrap()).unwrap())
 }
 
 /// A partition of the arguments `args`, each null if none, of one call at
-/// slot 1, as `exec/window.rs` holds it: the argument, the row's default if
+/// slot 1, as `exec/window.rs` holds it, the argument, the row's default if
 /// `defaulted`, and the count of arguments not null before the row if
-/// `ignoring`; and the call's sequence.
+/// `ignoring`, and the call's sequence.
 fn partition(args: &[Option<i64>], (defaulted, ignoring): (bool, bool), spills: bool) -> (Partition, Sequence) {
     let (mut keys, mut not_null) = (HeldRows::new(space(spills)), NotNull { values: HeldRows::new(space(spills)), len: 0 });
     for (row, a) in args.iter().enumerate() {
@@ -89,9 +89,9 @@ fn brute_offset(args: &[Option<i64>], row: usize, (lead, offset, ignoring): (boo
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.10 GR1b] LEAD and LAG take
 /// the extent of the row `offset` rows after or before the current one,
-/// counting only rows whose extent is not null under IGNORE NULLS; offset
-/// 0 takes the current row's own extent, null or not; past the
-/// partition's end, the current row's default. Against the rule read
+/// counting only rows whose extent is not null under IGNORE NULLS. Offset
+/// 0 takes the current row's own extent, null or not. Past the
+/// partition's end, they take the current row's default. Against the rule read
 /// directly, over random partitions in memory and spilled.
 #[test]
 fn lead_and_lag_take_the_row_offset_rows_away_6_10() {
@@ -117,7 +117,7 @@ fn lead_and_lag_take_the_row_offset_rows_away_6_10() {
     }
 }
 
-/// A random frame of a partition of `len` rows: at most three ranges in
+/// A random frame of a partition of `len` rows, at most three ranges in
 /// order, apart, some empty.
 fn frame(state: &mut u64, len: usize) -> Ranges {
     let mut points: Vec<usize> = (0_u32..6).map(|_| below(state, len.checked_add(1).unwrap())).collect();
@@ -195,7 +195,7 @@ fn nth_value_of_a_null_row_is_null_6_10() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.10 GR1a ii 3] NTILE's tile
 /// of each row is the i whose STARTi ≤ ROWNUM ≤ ENDi, the tiles' sizes NQi
-/// built as GR1a ii 3 F and G build them: of every partition of up to 30
+/// built as GR1a ii 3 F and G build them, of every partition of up to 30
 /// rows cut into 1 to 35 tiles.
 #[test]
 fn ntile_cuts_the_first_tiles_longer_6_10() {
