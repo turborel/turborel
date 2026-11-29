@@ -132,23 +132,20 @@ pub fn used(state: &State) -> usize {
 /// its entries' places in the map.
 fn mapped(pool: &BufferPool, file: FileId, state: &mut State) -> Result<()> {
     let mut buf = Vec::new();
+    let width = state.shape.layout.width;
     for at in 0..state.lists.len() {
         let Some(head) = state.lists.get(at).map(|l| l.head) else { continue };
-        let (mut live, mut dead, mut last) = (0_u64, 0_u64, head);
-        let mut next = Some(head);
-        while let Some(page) = next {
-            next = lists::read_page(pool, file, page, &mut buf)?;
-            last = page;
-            for e in buf.chunks_exact(state.shape.layout.width) {
-                let Some((row, count, hash)) = lists::fields(e) else { continue };
-                if count > 0 {
-                    live = live.saturating_add(1);
-                } else {
-                    dead = dead.saturating_add(1);
-                }
-                state.located(place_key(row, hash), at, page);
+        let (mut live, mut dead) = (0_u64, 0_u64);
+        let last = lists::walk(pool, file, (head, width), &mut buf, &mut |page, _, e| {
+            let Some((row, count, hash)) = lists::fields(e) else { return Ok(()) };
+            if count > 0 {
+                live = live.saturating_add(1);
+            } else {
+                dead = dead.saturating_add(1);
             }
-        }
+            state.located(place_key(row, hash), at, page);
+            Ok(())
+        })?;
         if let Some(list) = state.lists.get_mut(at) {
             (list.tail, list.live, list.dead) = (last, live, dead);
         }

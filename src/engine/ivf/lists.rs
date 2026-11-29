@@ -217,20 +217,22 @@ pub fn count(pool: &BufferPool, file: FileId, (layout, id, slot): (&Layout, Page
 pub type Each<'a> = dyn FnMut(PageId, usize, &[u8]) -> Result<()> + 'a;
 
 /// Gives `each` every entry of the list whose first page is `head`, with
-/// its page and slot, reading a page at a time into `buf`.
+/// its page and slot, reading a page at a time into `buf`. It gives back
+/// the list's last page, which may hold no entry.
 ///
 /// # Errors
 ///
 /// As `read_page`; `each`'s.
-pub fn walk(pool: &BufferPool, file: FileId, (head, width): (PageId, usize), buf: &mut Vec<u8>, each: &mut Each<'_>) -> Result<()> {
-    let mut next = Some(head);
+pub fn walk(pool: &BufferPool, file: FileId, (head, width): (PageId, usize), buf: &mut Vec<u8>, each: &mut Each<'_>) -> Result<PageId> {
+    let (mut next, mut last) = (Some(head), head);
     while let Some(page) = next {
         next = read_page(pool, file, page, buf)?;
+        last = page;
         for (slot, e) in buf.chunks_exact(width).enumerate() {
             each(page, slot, e)?;
         }
     }
-    Ok(())
+    Ok(last)
 }
 
 /// Every page of the list whose first page is `head`.
