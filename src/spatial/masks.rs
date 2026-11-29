@@ -31,11 +31,22 @@ impl Masks {
     /// The masks of `rectangles`, row `at` its bit `at`. A row of no bounds
     /// has no bit set. It is `None` of more than [`ROWS`] rectangles.
     pub(crate) fn new(rectangles: &[Option<Bounds>]) -> Option<Self> {
+        Self::of(rectangles.iter().map(Option::as_ref))
+    }
+
+    /// The masks of `rectangles`, each of bounds, row `at` its bit `at`.
+    /// It is `None` of more than [`ROWS`] rectangles.
+    pub(crate) fn of_bounds<'b>(rectangles: impl ExactSizeIterator<Item = &'b Bounds>) -> Option<Self> {
+        Self::of(rectangles.map(Some))
+    }
+
+    /// The masks of `rectangles`, as `new` makes them.
+    fn of<'b>(rectangles: impl ExactSizeIterator<Item = Option<&'b Bounds>>) -> Option<Self> {
         if rectangles.len() > ROWS {
             return None;
         }
         let mut axes: [Vec<Boundary>; AXES] = std::array::from_fn(|_| Vec::with_capacity(rectangles.len()));
-        for (at, bounds) in rectangles.iter().enumerate() {
+        for (at, bounds) in rectangles.enumerate() {
             let Some(bounds) = bounds else { continue };
             let rows = 1_u64.checked_shl(u32::try_from(at).ok()?)?;
             let [lx, ly] = bounds.lower();
