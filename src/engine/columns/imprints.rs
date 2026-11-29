@@ -53,7 +53,9 @@ const MOST_SET: usize = BINS >> 2_u32;
 /// than its rows cost to judge.
 pub const GAP: u32 = 4 * BLOCK;
 /// The words of a part, of `PART_ROWS` rows, one each `BLOCK` of them.
-const PART_WORDS: usize = 16;
+const PART_WORDS: u32 = PART_ROWS >> BLOCK.trailing_zeros();
+// A part is whole blocks, so the shift above is the division it stands for.
+const _: () = assert!(BLOCK.is_power_of_two() && PART_ROWS.is_multiple_of(BLOCK));
 
 /// Whether a column of type `t` gets imprints. Exact numbers, datetimes
 /// and character strings do, as `compare` orders their values totally.
@@ -129,10 +131,16 @@ fn bin(edges: &[Value], v: &Value) -> Option<usize> {
     (!v.is_null()).then(|| edges.partition_point(|e| order(e, v) == Ordering::Less))
 }
 
-/// Whether imprints of the values of `column` by `edges` pay, their
+/// The bin of each value of `column` by `edges`, none of a null. A
+/// column's values are binned once, for `useful` and `put_words` both.
+fn binned<C: Column + ?Sized>(edges: &[Value], column: &C) -> Vec<Option<u32>> {
+    (0..column.len()).map(|n| bin(edges, &column.value(n)).and_then(|b| u32::try_from(b).ok())).collect()
+}
+
+/// Whether imprints of a column whose values fall in `bins` pay, its
 /// blocks falling in no more than `MOST_SET` bins on average.
-pub fn useful<C: Column + ?Sized>(edges: &[Value], column: &C) -> bool {
-    let words = words(edges, (0..column.len()).map(|n| column.value(n)));
+fn useful(bins: &[Option<u32>]) -> bool {
+    let words = packed(bins.iter().copied());
     let set: usize = words.iter().map(|w| usize::try_from(w.count_ones()).unwrap_or(BINS)).sum();
     set <= MOST_SET.saturating_mul(words.len())
 }
@@ -152,11 +160,16 @@ pub fn bridged(runs: &[(u32, u32)]) -> Runs {
 
 /// The words of `values`, a part's, a word of each `BLOCK` of them.
 pub fn words<V: Borrow<Value>>(edges: &[Value], values: impl Iterator<Item = V>) -> Vec<u64> {
+    packed(values.map(|v| bin(edges, v.borrow()).and_then(|b| u32::try_from(b).ok())))
+}
+
+/// The words of the bins `bins`, a word of each `BLOCK` of them.
+fn packed(bins: impl Iterator<Item = Option<u32>>) -> Vec<u64> {
     let mut out = Vec::new();
     let (mut word, mut held) = (0_u64, 0_u32);
-    for v in values {
-        if let Some(b) = bin(edges, v.borrow()).and_then(|b| u32::try_from(b).ok()) {
-            word |= 1_u64.checked_shl(b).unwrap_or(0);
+    for value in bins {
+        if let Some(bit) = value {
+            word |= 1_u64.checked_shl(bit).unwrap_or(0);
         }
         held = held.saturating_add(1);
         if held == BLOCK {
@@ -194,23 +207,25 @@ pub fn mask(edges: &[Value], whole: Option<&(Value, Value)>, (column, conjunct):
 }
 
 /// Writes the words of each part of the chunks `zones`, of the values of
-/// `column`, by `edges`, each part's `PART_WORDS` words long, on pages of
-/// their own, as many as a page holds, and puts where each is in its part.
+/// `column` that fall in `bins`, each part's `PART_WORDS` words long, on
+/// pages of their own, as many as a page holds, and puts where each is in
+/// its part.
 ///
 /// # Errors
 ///
 /// As `Pages::put`.
-pub fn put_words<S: Seal, C: Column + ?Sized>(
+fn put_words<S: Seal, C: Column + ?Sized>(
     pages: &Pages<'_, S>,
-    (edges, column): (&[Value], &C),
+    (bins, column): (&[Option<u32>], &C),
     zones: &mut [Zone],
     written: &mut Vec<PageId>,
 ) -> Result<()> {
+    let part_bytes = usize::try_from(PART_WORDS).unwrap_or(usize::MAX).saturating_mul(WORD_BYTES);
     let mut each = Vec::new();
     for (from, to) in zones.iter().flat_map(parts_of) {
-        let held = held_in(column, (from, to));
-        let mut bytes: Vec<u8> = words(edges, held.map(|n| column.value(n))).iter().flat_map(|w| w.to_le_bytes()).collect();
-        bytes.resize(PART_WORDS.saturating_mul(WORD_BYTES), 0);
+        let held = bins.get(held_in(column, (from, to))).unwrap_or_default();
+        let mut bytes: Vec<u8> = packed(held.iter().copied()).iter().flat_map(|w| w.to_le_bytes()).collect();
+        bytes.resize(part_bytes, 0);
         each.push(bytes);
     }
     let mut places = super::bloom::write_filters(pages, &each, written)?.into_iter();
@@ -361,12 +376,13 @@ pub(super) fn put_all<S: Seal, C: Column>(
             continue;
         }
         let mut edges = edges_in(column);
+        let bins = binned(&edges, column);
         // A column scattered so its blocks fall in many bins gets none.
-        if !useful(&edges, column) {
+        if !useful(&bins) {
             edges.clear();
         }
         if !edges.is_empty() {
-            put_words(pages, (&edges, column), zones, written)?;
+            put_words(pages, (&bins, column), zones, written)?;
         }
         out.push(edges);
     }
