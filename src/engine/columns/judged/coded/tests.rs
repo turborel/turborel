@@ -236,10 +236,11 @@ type Case = (&'static str, bool, fn(u32) -> Value);
 /// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1251). A scan judges
 /// a LIKE and a NOT LIKE of a VARCHAR column's chunks not coded by
 /// symbols in place too, by the octets of each text as it was written.
-/// The chunks are a dictionary's, chunks not compressed, texts of one
-/// length, and a chunk of one text. Of a run that keeps few rows it keeps
-/// the rows the predicate is true of and no null, and of any other every
-/// one of them. It decodes no column and makes no steps.
+/// The chunks are a dictionary's, chunks not compressed of many texts
+/// and of few, texts of one length, and a chunk of one text. Of a run
+/// that keeps few rows it keeps the rows the predicate is true of and no
+/// null, and of any other every one of them. It decodes no column and
+/// makes no steps.
 #[test]
 fn a_like_is_judged_of_texts_kept_as_written() {
     let (pool, file) = file();

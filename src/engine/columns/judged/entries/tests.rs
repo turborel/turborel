@@ -77,9 +77,8 @@ fn a_dictionarys_entries_are_judged_once_each() {
 /// the rows asked of the chunk are no fewer than they. Of fewer rows
 /// nothing is judged or pushed, and the rows are matched a row at a time.
 /// So it is of a chunk not a dictionary. A dictionary whose entries do
-/// not lie one after another within its octets is not judged, and
-/// neither is it a row at a time, so its rows are all kept and decoding
-/// raises what is malformed.
+/// not lie one after another within its octets is judged neither by its
+/// entries nor a row at a time.
 #[test]
 fn a_dictionary_of_more_entries_than_rows_asked_is_not_judged_by_them() {
     let bytes = written();

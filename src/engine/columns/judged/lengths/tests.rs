@@ -1,6 +1,7 @@
 //! Unit tests of a comparison with the empty string judged of a measured
-//! column's lengths (`lengths.rs`, RULES.md D1267), of a lane read whole
-//! (RULES.md D1375), and the group a scan's tests of octets judge.
+//! column's lengths (`lengths.rs`, RULES.md D1267), of a lengths lane's
+//! bounds and runs (RULES.md D1319, D1430), and of a lane read whole
+//! (RULES.md D1375).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -213,10 +214,10 @@ fn banded() -> (Arc<BufferPool>, FileId, Group) {
 /// alone proves `<>` and `>`, a run of empty strings alone `=` and `<=`,
 /// either `>=`, and neither `<`. A run that crosses the two proves only
 /// `>=`, and one with a null proves nothing. A scan for `=` reads the
-/// parts with an empty string alone, and one for `<>` the parts with a
-/// word. Another constant, another conjunct and a group with no lane
-/// prove nothing and pass over nothing by lengths. MC/DC of each operator
-/// at the bound that decides it.
+/// parts that hold an empty string, one for `<>` the parts that hold a
+/// word, and one for `<` no part. Another constant, another conjunct and
+/// a group with no lane prove nothing and pass over nothing by lengths.
+/// MC/DC of each operator at the bound that decides it.
 #[test]
 fn a_lanes_bounds_prove_a_run_and_pass_over_parts() {
     use crate::engine::columns::scan::candidates;

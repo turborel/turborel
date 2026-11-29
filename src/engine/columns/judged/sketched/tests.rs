@@ -55,8 +55,8 @@ fn compare(op: CompOp, c: &str) -> Conjunct {
 }
 
 /// The conjuncts judged, of `constants`. They are every comparison of
-/// each, a LIKE prefix as its bounds, IN with a null, NOT IN, an OR with
-/// IS NULL, IS NULL and IS NOT NULL.
+/// each, NOT IN, IN with a null, an OR with IS NULL, IS NULL and IS NOT
+/// NULL.
 fn conjuncts(constants: &[&str]) -> Vec<Conjunct> {
     let mut out = Vec::new();
     for c in constants {
@@ -131,8 +131,8 @@ fn codes_say_what_their_values_say() {
     assert!(verdicts(&edges, &pred(&of_number)).is_none(), "a constant not a string");
 }
 
-/// The rows of each run of a vector of `group` each of `conjuncts` keeps,
-/// judged by the scan, of every row and of every third.
+/// The rows of each run of `group` that `conjunct` keeps, judged by the
+/// scan, of every row and of every third.
 fn kept(group: &Group, pages: &Pages<'_, Plain>, conjunct: &Conjunct) -> Vec<Vec<u32>> {
     let judgment = Judgment::of(Some(&Conjunction(vec![conjunct.clone()])), &TYPES);
     let mut prepared = Prepared::default();
@@ -190,8 +190,8 @@ fn scans_by_sketches_keep_what_values_keep() {
 /// Verifies: [DESIGN] RULES.md D1266. A comparison a sketch's codes
 /// answer for some rows of a run is not said to be judged exactly of it,
 /// because a code is a summary's word for the row's text. Of a sketched
-/// group no run judged of every row or of every third is said so. Of the
-/// same rows not sketched, each text compared, every run is.
+/// group the first run is not said so, judged of every row or of every
+/// third. Of the same rows not sketched, each text compared, it is.
 #[test]
 fn a_run_judged_by_a_sketch_is_not_said_judged_exactly() {
     let (pool, file) = file();
