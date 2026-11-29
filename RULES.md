@@ -928,23 +928,34 @@ retrofitting.
 
 The library, the client and the tools take no third-party crate, so that
 every line can be reviewed and no supply chain needs qualifying. The
-exceptions are these:
+crates below are the only exceptions, each listed as its crate's
+`Cargo.toml` has it. Every version is pinned exactly.
 
-- cryptography in plug-ins (D26), and in the client and the protocol only
-  with their features `tls` and `scram`
-- the platform's certificate authorities, in the client only with its
-  feature `system-roots` (D26)
-- compression in plug-ins (D48)
-- tokio and socket2 in the server crate, and tokio in `turboreld` (D42)
-- tokio's signals in the command-line client (D46)
-- rpassword in the command-line client and in `turboreld` (D46)
-- an allocator in `turboreld` only (D765)
-- tokio and rcgen in the test support crate, only with its features
-  `client`, `server` and `tls`
+| Crate | Dependencies | Why |
+|---|---|---|
+| `turborel-aes` (plug-in) | aws-lc-rs | cryptography in plug-ins (D26, D48) |
+| `turborel-lz4` (plug-in) | lz4_flex | compression in plug-ins (D48) |
+| `turborel-client` | rustls, with the feature `tls` | TLS (D26, D42) |
+| `turborel-client` | rustls-native-certs, with the feature `system-roots` | the platform's certificate authorities (D26) |
+| `turborel-protocol` | aws-lc-rs, with the feature `scram` | SCRAM-SHA-256 (D26, D43) |
+| `turborel-server` | tokio, socket2 | network I/O and TCP keepalive (D42) |
+| `turborel-server` | rustls, tokio-rustls, aws-lc-rs | TLS and passwords (D26, D43) |
+| `turborel-cli` | tokio, with its signals alone | cancelling a statement on Ctrl-C (D46) |
+| `turborel-cli` | rpassword | a password read without its echo (D46) |
+| `turboreld` | tokio | the program's runtime and its signals (D42) |
+| `turboreld` | rpassword | a password read without its echo (D46) |
+| `turboreld` | mimalloc, snmalloc-rs, rpmalloc, each optional | an allocator an operator picks (D765) |
+| `turborel-test-support` | tokio, with the features `client` or `server` | a server for tests to connect to |
+| `turborel-test-support` | rcgen, with the feature `tls` | certificates made for each test run |
 
-The allocator is jemalloc by default where it builds. Its C source is
-vendored in `jemalloc/` and bound by turborel's own crate. An operator may
-build on another instead.
+Without its features, the client takes nothing beyond the standard
+library and turborel, and so does the protocol. The test support crate
+without features takes nothing either, so the core's own tests may use
+it.
+
+`turboreld` allocates through jemalloc by default where it builds. That
+is no third-party crate. Its C source is vendored in `jemalloc/` and
+bound by turborel's own crate, `turborel-jemalloc` (D765).
 
 Generated data counts too. `src/value/collation/unicode13.bin` is no
 dependency, but it cannot be read line by line. So `cargo xtask unicode`
@@ -962,14 +973,25 @@ holds the rules to a digest.
 
 #### D6. Production code only
 
-There is no demo program, no examples directory of demonstrations and no
-golden-file test, because a toy costs upkeep and hides what is real.
-Built-in plug-ins are what a production database ships, and a test that
-needs another uses a test-local one.
+There is no demo program and no golden-file test, because a toy costs
+upkeep and hides what is real. Built-in plug-ins are what a production
+database ships, and a test that needs another uses a test-local one.
 
-`bench/` measures and is a tool. So are the programs in `simd/examples/`,
-which time the vector kernels (D570), and those in `support/src/bin/`,
-which run the replica simulator and Unicode's conformance file.
+Three crates have an `examples/` directory, and none holds a demonstration.
+
+- `plugin/examples/plugin_example` is a whole external plug-in built on
+  the plug-in SDK. The manual's chapter on plug-ins shows it, and the
+  tests of external plug-ins run against it, since it serves an object
+  of every kind a manifest declares.
+- `server/examples/network` measures the server's transport and protocol.
+  It is a benchmark, kept apart from `bench/` because the core crate that
+  holds `bench/` cannot depend on the server.
+- `simd/examples` measures the vector kernels and the queries they run in
+  (D570).
+
+`bench/` measures and is a tool. So are the programs in
+`support/src/bin/`, which run the replica simulator and Unicode's
+conformance file.
 
 #### D23. A manual of what is settled, and no design documents yet
 
