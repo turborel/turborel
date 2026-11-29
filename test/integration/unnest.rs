@@ -6,7 +6,7 @@
 use turborel::db::Database;
 use turborel::error::Code;
 
-use crate::common::{code, query, rows, sorted};
+use crate::common::{code, query, sorted};
 
 /// Schema A holds table T of an INTEGER K and an INTEGER ARRAY[3] A, holding
 /// (1, [1, 2, 3]), (2, [4]), (3, null), (4, [null, 5]) and (5, []).

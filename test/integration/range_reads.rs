@@ -6,7 +6,7 @@
 //! and every CALL's outputs, completion or error are the same of all.
 
 use turborel::db::{Database, Session};
-use turborel::value::{Decimal, Value};
+use turborel::value::Value;
 
 use crate::common::number;
 
