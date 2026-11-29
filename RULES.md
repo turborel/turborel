@@ -22959,18 +22959,18 @@ whole where most of its rows are kept, as the sort judges every row it
 is given.
 
 A sort over a column store table that FETCH FIRST asks for a count of
-rows, ONLY, is a part (`physical/parallel.rs`, `Asked::under`), as
-it is over the row store. The planner knows it by the limit above it,
-through what the limit tells a sort through, a projection that raises
-nothing or an analyzed plan's count. A whole sort of one, one under
-OFFSET alone, WITH TIES or of a percentage stays on the statement's
-thread. A part's pipeline read by such a sort of few rows, whose batches hold every column, is
-told what the serial stream is told (`Pipeline::topped`,
+rows, ONLY, is a part (`physical/parallel.rs`, `Asked::under`), as it is
+over the row store. The planner knows it by the limit above it, through
+what the limit tells a sort through, a projection that raises nothing or
+an analyzed plan's count. A whole sort of one, one under OFFSET alone,
+WITH TIES or of a percentage stays on the statement's thread. A part's
+pipeline read by such a sort of few rows, whose batches hold every
+column, is told what the serial stream is told (`Pipeline::topped`,
 `parallel/sorted.rs`). Each branch's scan is told the bound through its
 steps as `Deferred` carries it, by a split told one conjunct more
 (`Split::told`). The columns neither a step nor a key reads are left
-late past the pipeline's end, and each morsel's sort decodes them of
-the rows it gives alone, not of every row its filter kept.
+late past the pipeline's end, and each morsel's sort decodes them of the
+rows it gives alone, not of every row its filter kept.
 
 One bound is shared by every morsel (`Threshold::shared`). A filter
 that keeps few rows leaves most morsels with fewer rows than are asked,
@@ -23866,10 +23866,10 @@ said only of a run given whole of which another conjunct was judged
 exactly, as the rows gathered of several runs have places of their own.
 
 A group or a zone passed over by its bounds says nothing of any row
-given. A batch of the rows kept of several runs holds only the
-conjuncts each of those runs judged exactly (`batches/pending.rs`). A batch of the tree's rows, which
-the scan judges nothing of, comes with nothing said, and so do the rows
-of a table of the row store.
+given. A batch of the rows kept of several runs holds only the conjuncts
+each of those runs judged exactly (`batches/pending.rs`). A batch of the
+tree's rows, which the scan judges nothing of, comes with nothing said,
+and so do the rows of a table of the row store.
 
 Of a run given whole the set speaks of the rows the scan kept alone.
 The other rows of the batch are rows a told conjunct is false of or a
@@ -25778,15 +25778,15 @@ So the read that fails adds what the store knew to the message
 (`rows/mvcc/gone.rs`). It names who went back, which is a reader with
 its transaction and snapshot or one reading the latest committed, the
 validation or the undo of a transaction's change, collection, or the
-fill of an index with the horizon and the commit it reads through. It lists the versions walked
-from where the walk began, at most eight, each with its position and its
-maker as written and as its transaction's status reads it, up to the
-position not found. It gives the oldest position still pinned, the
-position the log's last truncation kept it from, and the latest
-snapshot and horizon the store's tables were told of. A walk that began
-at a version read from the undo store starts the list there. Collection
-and the undo of a change start it at the row's newest version as the
-tree holds it then.
+fill of an index with the horizon and the commit it reads through. It
+lists the versions walked from where the walk began, at most eight, each
+with its position and its maker as written and as its transaction's
+status reads it, up to the position not found. It gives the oldest
+position still pinned, the position the log's last truncation kept it
+from, and the latest snapshot and horizon the store's tables were told
+of. A walk that began at a version read from the undo store starts the
+list there. Collection and the undo of a change start it at the row's
+newest version as the tree holds it then.
 
 The message is built only once a read has failed, so a read that
 succeeds does no more work for it. It holds positions, transaction ids
@@ -25858,10 +25858,10 @@ DISTINCT set function.
   and other columns, so where rows are taken by their codes no run is
   asked. A morsel's rows of such a key never reach the lookup that
   follows runs (`coded.rs`).
-- Where no row of a batch repeats the one before it, the batch is
-  hashed a vector at a time and every row looked up. The compare that
-  found none is one pass over each grouping column's vector. No count of groups, no estimate and no constant chooses
-  between the two.
+- Where no row of a batch repeats the one before it, the batch is hashed
+  a vector at a time and every row looked up. The compare that found
+  none is one pass over each grouping column's vector. No count of
+  groups, no estimate and no constant chooses between the two.
 - The hash a pair's groups are split among the partitions by
   (`Keys::hash_of`, D1113) reads an integer of no fraction as its word
   from the lane's vector. It is the hash the value's cell has, so the
@@ -26140,25 +26140,25 @@ phase aggregation (Shatdal and Naughton, "Adaptive Parallel
 Aggregation Algorithms", SIGMOD 1995, section 2).
 
 The groups, their order and each set function's value are those of the
-partition merged whole, and nothing stored or sent depends on the
-split. A unit test splits a partition of morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
-their tables hold the partition's groups, each once, with its states
-and first row. A unit test shows which partitions are split and into
-how many sub-parts. A unit test of the waves runs a pair one value of
-whose second grouping holds nearly every group of the first, by
-partition on three threads, with a count, an exact sum and least, each
-a part of the first's, which it shows is split, and with an approximate
-sum of distinct values, which it shows is not, under a grant that holds
-every group and one under which several waves are merged, and compares
-its groups with those merged on the statement's thread alone. A unit
-test of the waves keeps that pair's count of rows and exact sum in a
-side, shows it is split, under the same grants, and compares its
-groups with those of the pair with no side merged on the statement's
-thread alone. An integration test compares a count of distinct
-values by a key nine rows in ten of which hold one value, beside other
-set functions, under HAVING, under a sort that asks for its first rows,
-by two columns and beside an approximate sum, in parallel, with the
-plan run a row at a time.
+partition merged whole, and nothing stored or sent depends on the split.
+A unit test splits a partition of morsels and of a frozen table into 1,
+2, 4 and 8 sub-parts and shows their tables hold the partition's groups,
+each once, with its states and first row. A unit test shows which
+partitions are split and into how many sub-parts. A unit test of the
+waves runs a pair one value of whose second grouping holds nearly every
+group of the first, by partition on three threads, with a count, an
+exact sum and least, each a part of the first's, which it shows is
+split, and with an approximate sum of distinct values, which it shows is
+not, under a grant that holds every group and one under which several
+waves are merged, and compares its groups with those merged on the
+statement's thread alone. A unit test of the waves keeps that pair's
+count of rows and exact sum in a side, shows it is split, under the same
+grants, and compares its groups with those of the pair with no side
+merged on the statement's thread alone. An integration test compares a
+count of distinct values by a key nine rows in ten of which hold one
+value, beside other set functions, under HAVING, under a sort that asks
+for its first rows, by two columns and beside an approximate sum, in
+parallel, with the plan run a row at a time.
 
 #### D1329. Read-ahead finds a page in the pool by its hint
 
@@ -26299,19 +26299,19 @@ So the partitions share one bound of the sort's first key
 (`exec/parallel/grouped/top/bound.rs`), the bound the morsels of a sort
 run in parallel share (D1241, `Threshold::among`). It is made where a
 serial sort would tell its scan one (`sort::topped_of`, D379), of a key
-whose nulls sort last or whose results hold no null (D1365), for as
-many first rows as a batch holds at most. Each partition's sort offers it the first key of every row it
-takes among its first, and raises it once it holds as many rows as are
-asked, as a morsel's sort does. A partition judges each batch of
-results against the bound before its sort is given the batch, of a
-table (`Top::picked_of`) and of a wide partition's own tables and
-Mades alike (`top/wide.rs`). A count is compared as the integer it is,
-by the kernel a scan judges a comparison by, and any other result as
-its value. The sort is given the batch with the rows at or before the
-bound, and is not given a batch none of whose rows is. A wide partition
-reads the tables of its own first, whose groups took the most rows, so
-of a sort by a count the bound is raised before its groups of one row
-are judged.
+whose nulls sort last or whose results hold no null (D1365), for as many
+first rows as a batch holds at most. Each partition's sort offers it the
+first key of every row it takes among its first, and raises it once it
+holds as many rows as are asked, as a morsel's sort does. A partition
+judges each batch of results against the bound before its sort is given
+the batch, of a table (`Top::picked_of`) and of a wide partition's own
+tables and Mades alike (`top/wide.rs`). A count is compared as the
+integer it is, by the kernel a scan judges a comparison by, and any
+other result as its value. The sort is given the batch with the rows at
+or before the bound, and is not given a batch none of whose rows is. A
+wide partition reads the tables of its own first, whose groups took the
+most rows, so of a sort by a count the bound is raised before its groups
+of one row are judged.
 
 A row past the bound is past the greatest of as many rows as are asked,
 whichever partitions hold them, so no partition's sort would have had
@@ -26551,15 +26551,15 @@ reader falls back to the text's chunks where a group has no lane, so
 the results would be the same. The lane is written anyway.
 
 Of a column whose every chunk is a dictionary, the lane makes a
-comparison with the empty string cost less. The lane is read many thousand rows a page and
-proves or passes over whole parts by its bounds, where a dictionary
-chunk holds a few hundred rows and must be opened to give its codes. A
-text zone's bounds cannot stand in, as they are compared padded and the
-comparison asked is by octets. Of a column all constant the lane tells
-nothing its chunks do not. Without it the scan judges such a run by
-decoding the column, as a constant chunk of text is not judged in
-place, and that costs more than the lane's pages. Leaving the lanes out
-would save a small share of the table's pages.
+comparison with the empty string cost less. The lane is read many
+thousand rows a page and proves or passes over whole parts by its
+bounds, where a dictionary chunk holds a few hundred rows and must be
+opened to give its codes. A text zone's bounds cannot stand in, as they
+are compared padded and the comparison asked is by octets. Of a column
+all constant the lane tells nothing its chunks do not. Without it the
+scan judges such a run by decoding the column, as a constant chunk of
+text is not judged in place, and that costs more than the lane's pages.
+Leaving the lanes out would save a small share of the table's pages.
 
 The census of chunk kinds by column that this rests on is read from
 INFORMATION_SCHEMA.COLUMN_STORAGE (D1165).
@@ -27516,7 +27516,8 @@ writes would be most of the cost of the comparison.
   is judged once. No length is written for a row.
 - A run one of whose chunks holds a null among the run's rows, or keeps
   its lengths otherwise, is judged whole as D1375 judges it, so a null's
-  row is never kept. A column measured holds its lengths for its batch (D1375).
+  row is never kept. A column measured holds its lengths for its batch
+  (D1375).
 - The rows kept are the same as those D1375 keeps, as the lengths are
   the same and each is compared the same way.
 
