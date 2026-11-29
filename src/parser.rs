@@ -372,7 +372,7 @@ impl Parser {
             }
             // [ISO/IEC 9075:1992 §5.4] <identifier> ::= [<introducer>
             // <character set specification>] <actual identifier>.
-            Tok::Introducer(_) | Tok::LargeObjectLength(_) => {
+            Tok::Introducer(_) => {
                 if !matches!(self.peek_at(1), Tok::Identifier(_)) {
                     return Err(self.syntax("expected an <identifier> after the <introducer>"));
                 }
@@ -384,6 +384,7 @@ impl Parser {
             | Tok::ApproximateNumeric(_)
             | Tok::CharacterString(_)
             | Tok::BinaryString(_)
+            | Tok::LargeObjectLength(_)
             | Tok::Delimiter(_)
             | Tok::End => Err(self.syntax("expected an <identifier>")),
         }
