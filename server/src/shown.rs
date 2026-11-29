@@ -55,6 +55,20 @@ const STATES: [&str; 3] = ["LOGIN", "IDLE", "RUNNING"];
 /// Of `STATES`, the place of idle and of running.
 const IDLE: u8 = 1;
 const RUNNING: u8 = 2;
+/// [ISO/IEC 9075:1992 §5.2 SR8] The length of USER_NAME, an identifier's
+/// longest.
+const NAME_LENGTH: u32 = 128;
+/// \[DESIGN\] The length of PEER, room for any address and port, or a
+/// socket's path.
+const PEER_LENGTH: u32 = 128;
+/// The words of SECURE, and its length, the longer's.
+const YES: &str = "YES";
+const NO: &str = "NO";
+const SECURE_LENGTH: u32 = 3;
+/// The length of STATE, its longest word's, RUNNING.
+const STATE_LENGTH: u32 = 7;
+/// The name the server's connections go by in diagnostics.
+const SERVED: &str = "server";
 
 /// The state at `place` of `STATES`.
 fn state(place: &AtomicU8) -> &'static str {
@@ -321,7 +335,7 @@ impl Operator {
 /// connections through it (RULES.md D42).
 impl ServedConnections for Operator {
     fn name(&self) -> &'static str {
-        "server"
+        SERVED
     }
 
     fn end(&self, id: u64) -> bool {
@@ -374,10 +388,10 @@ impl SystemTable for Connections {
         let application = text("APPLICATION", attributes::value_length(), false);
         let mut columns = vec![
             counted("ID"),
-            text("USER_NAME", 128, false),
-            text("PEER", 128, true),
-            text("SECURE", 3, true),
-            text("STATE", 7, true),
+            text("USER_NAME", NAME_LENGTH, false),
+            text("PEER", PEER_LENGTH, true),
+            text("SECURE", SECURE_LENGTH, true),
+            text("STATE", STATE_LENGTH, true),
             application,
         ];
         columns.extend(activity::columns());
@@ -386,7 +400,7 @@ impl SystemTable for Connections {
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let every = seen.may_monitor();
-        let yes = |is: bool| Value::Char(if is { "YES" } else { "NO" }.into());
+        let yes = |is: bool| Value::Char(if is { YES } else { NO }.into());
         let rows = self.0.locked().clone();
         let holders = activity::holders(rows.iter().filter_map(|(id, e)| e.stop.as_deref().map(|s| (*id, s))));
         Ok(rows

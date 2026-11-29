@@ -334,11 +334,15 @@ fn timestamp(at: SystemTime) -> String {
     let seconds = since.as_secs();
     let (days, of_day) = (seconds.div_euclid(SECONDS_PER_DAY), seconds.rem_euclid(SECONDS_PER_DAY));
     let (year, month, day) = civil(days);
-    let (hour, minute, second) = (of_day.div_euclid(3600), of_day.rem_euclid(3600).div_euclid(60), of_day.rem_euclid(60));
+    let (hour, within) = (of_day.div_euclid(SECONDS_PER_HOUR), of_day.rem_euclid(SECONDS_PER_HOUR));
+    let (minute, second) = (within.div_euclid(SECONDS_PER_MINUTE), within.rem_euclid(SECONDS_PER_MINUTE));
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{:03}Z", since.subsec_millis())
 }
 
+/// The seconds of a day, an hour and a minute, UTC's without leap seconds.
 const SECONDS_PER_DAY: u64 = 86_400;
+const SECONDS_PER_HOUR: u64 = 3600;
+const SECONDS_PER_MINUTE: u64 = 60;
 
 /// The year, month and day of `days` since 1970-01-01, in the proleptic
 /// Gregorian calendar. It is Howard Hinnant's `civil_from_days`, for days

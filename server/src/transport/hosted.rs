@@ -29,11 +29,13 @@ use turborel::plugin::payload::hosted::{LISTENER_ACCEPT, LISTENER_RELAY};
 use super::{Accepting, Listener, Transport};
 use crate::auth::Peer;
 
-/// How long, in milliseconds, a relay waits in the program for the client
-/// when the server has nothing to send.
+/// \[DESIGN\] How long, in milliseconds, a relay waits in the program for
+/// the client when the server has nothing to send. It is short, so a reply
+/// is not held behind a wait, and far within PLUGINS.CALL_TIMEOUT_MS.
 pub const WAIT_MS: u32 = 50;
-/// How long the server is given to answer what the client sent, before
-/// the relay waits on the client again.
+/// \[DESIGN\] How long the server is given to answer what the client sent,
+/// before the relay waits on the client again. It is `WAIT_MS`, so a reply
+/// ready soon goes in the same call.
 const ANSWER_WAIT: Duration = Duration::from_millis(50);
 /// The bytes a relayed connection buffers each way.
 const BUFFER: usize = 1 << 16;

@@ -12,9 +12,10 @@ use std::sync::Arc;
 use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError};
 use turborel::plugin::manifest::HostKind;
+use turborel::settings::OFF;
 
 use crate::server::{Endpoint, Protocol};
-use crate::settings::{self, HOST, PORT, SOCKET, TLS};
+use crate::settings::{self, HOST, PORT, SOCKET, TLS, TLS_REQUIRED};
 use crate::tls::{Files, Tls};
 use crate::transport::{Listener, Tcp};
 
@@ -56,7 +57,7 @@ pub fn addresses(hosts: &str, port: u16) -> Result<Vec<SocketAddr>> {
 /// should be.
 pub fn tls(db: &Database) -> Result<Option<Arc<Tls>>> {
     let mode = settings::text(db, TLS);
-    if mode == "OFF" {
+    if mode == OFF {
         return Ok(None);
     }
     let files = Files::of(db);
@@ -64,7 +65,7 @@ pub fn tls(db: &Database) -> Result<Option<Arc<Tls>>> {
         return Err(unable(format!("[DESIGN] SERVER.TLS is {mode}, so SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY name its files")));
     }
     // Read once, as TLS is taken, and shown while it is (RULES.md D56).
-    let secured = Tls::from_files(&files, mode == "REQUIRED").and_then(|t| t.of(db));
+    let secured = Tls::from_files(&files, mode == TLS_REQUIRED).and_then(|t| t.of(db));
     Ok(Some(Arc::new(secured.map_err(|e| unable(format!("[DESIGN] cannot take TLS: {e}")))?)))
 }
 

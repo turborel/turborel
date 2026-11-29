@@ -32,7 +32,9 @@ pub const TLS_CERTIFICATE: &str = "SERVER.TLS_CERTIFICATE";
 /// The PEM file of the server's private key.
 pub const TLS_KEY: &str = "SERVER.TLS_KEY";
 /// The words of `TLS`, for none, offered, or required of TCP clients.
-pub const TLS_MODES: &[&str] = &["OFF", "ON", "REQUIRED"];
+pub const TLS_MODES: &[&str] = &[OFF, ON, TLS_REQUIRED];
+/// The word of `TLS` by which TCP clients must use TLS.
+pub const TLS_REQUIRED: &str = "REQUIRED";
 /// The PEM file of the authorities whose certificates a TLS client may
 /// present, to log in by them (`certificate.rs`). If it is empty, none is
 /// asked for.
@@ -102,9 +104,8 @@ pub const IDLE_IN_TRANSACTION_TIMEOUT_MS: &str = "SERVER.IDLE_IN_TRANSACTION_TIM
 /// clients logging in never hold the workers statements need.
 pub const MAX_LOGINS: &str = "SERVER.MAX_LOGINS";
 /// \[DESIGN\] The most `MAX_LOGINS`, the blocking threads a server's runtime
-/// allows them beside `MAX_WORKERS`. It is fixed, not a setting (RULES.md
-/// D36), because it is the runtime's shape, fixed as it is made. It bounds
-/// SERVER.MAX_LOGINS, which is the setting.
+/// allows them beside `MAX_WORKERS`. It is fixed as the runtime is made, so
+/// it is not a setting (RULES.md D36).
 pub const MOST_LOGINS: usize = 64;
 /// \[DESIGN\] The default of `MAX_LOGINS`. It is a few, so a flood of logins
 /// takes no more than a few processors' time, and each is checked in the
@@ -160,18 +161,18 @@ pub const DEFAULT_RETAIN_BYTES: usize = 256 * 1024 * 1024;
 /// ticks (`vr::HEARTBEAT_TICKS`, `vr::VIEW_TIMEOUT_TICKS`) a view change
 /// begins about a second after the primary is lost.
 pub const DEFAULT_TICK_MS: usize = 100;
+/// \[DESIGN\] The fewest `TICK_MS`. Shorter ticks would spend a processor
+/// on heartbeats.
+const MIN_TICK_MS: i128 = 10;
+/// \[DESIGN\] The most `TICK_MS`, a minute, so a lost primary is replaced in minutes.
+const MOST_TICK_MS: i128 = 60_000;
 
 /// \[DESIGN\] The most workers, the blocking threads a server's runtime
-/// should allow. It is fixed, not a setting (RULES.md D36), because it is
-/// the runtime's shape, fixed as it is made. It bounds SERVER.WORKERS,
-/// which is the setting.
+/// allows. It is fixed as the runtime is made, so not a setting (RULES.md D36).
 pub const MAX_WORKERS: usize = 1024;
 /// \[DESIGN\] The default workers for each processor the system reports at
-/// start. Four lets clients past the processors run their statements as
-/// they come instead of queueing for a permit. Statements at once, and the
-/// memory their sorts and tables hold, stay bounded. One per processor
-/// would make a client past them wait at each request, and a worker the
-/// system preempted while it held a permit would hold up the rest.
+/// start. Four let clients past the processors run as they come, not queue
+/// for a permit, and keep statements at once and their memory bounded.
 pub const WORKERS_PER_PROCESSOR: usize = 4;
 /// \[DESIGN\] The default host, this machine only, until the operator says.
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -263,7 +264,7 @@ pub fn replication() -> [Definition; 7] {
         ),
         node(
             TICK_MS,
-            Kind::Integer { min: 10, max: 60_000 },
+            Kind::Integer { min: MIN_TICK_MS, max: MOST_TICK_MS },
             whole(DEFAULT_TICK_MS),
             "The milliseconds between the ticks of the replica's consensus, in which its heartbeats and the timeouts of its view changes count.",
         ),
@@ -375,7 +376,7 @@ fn started() -> [Definition; 6] {
         setting(
             TLS,
             Kind::Choice(TLS_MODES),
-            Value::Char("OFF".into()),
+            Value::Char(OFF.into()),
             Effect::Start,
             "Whether TCP connections may use TLS (ON), or must (REQUIRED).",
         ),
