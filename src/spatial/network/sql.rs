@@ -21,7 +21,9 @@ use super::{Change, Changes, Link, Network, damaged, fault};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::builtin::ProcedureContext;
 use crate::geometry::model::Geom;
-use crate::value::{DataType, Decimal, Spelled, Value};
+use crate::value::{DataType, Value};
+
+pub(super) use crate::spatial::routines::{INTEGER, int_value};
 
 pub(super) mod routines;
 pub(super) mod tables;
@@ -37,9 +39,6 @@ pub const MAX_NETWORK_NAME: usize = crate::lexer::MAX_IDENTIFIER_LENGTH;
 pub const NODE_TABLE: &str = "ST_NET_NODE";
 /// The base table under the view ST_LINK.
 pub const LINK_TABLE: &str = "ST_NET_LINK";
-
-/// The type INTEGER.
-pub(super) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 
 /// The type of a network's name, CHARACTER VARYING(ST_MaxNetworkName).
 pub(super) fn name_type() -> DataType {
@@ -125,11 +124,6 @@ pub(super) fn optional_geometry(v: Option<&Value>) -> Result<Option<Geom>> {
         None | Some(Value::Null) => Ok(None),
         Some(v) => Geom::from_value(v).map(Some),
     }
-}
-
-/// The value of integer `n`.
-pub(super) fn int_value(n: i32) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
 /// The value of geometry `g`, or the null value.

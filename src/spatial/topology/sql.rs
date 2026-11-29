@@ -20,7 +20,9 @@ use super::{Change, Changes, Edge, Face, Node, Topology};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::builtin::ProcedureContext;
 use crate::geometry::model::Geom;
-use crate::value::{DataType, Decimal, Spelled, Value};
+use crate::value::{DataType, Value};
+
+pub(super) use crate::spatial::routines::{INTEGER, int_value};
 
 pub(super) mod routines;
 pub(super) mod tables;
@@ -31,9 +33,6 @@ pub use tables::tables;
 /// [§11.2.2 Definitional Rule 1] ST_MaxTopologyName, the most characters
 /// of a topology's name. It is the most an identifier has.
 pub const MAX_TOPOLOGY_NAME: usize = crate::lexer::MAX_IDENTIFIER_LENGTH;
-
-/// The type INTEGER.
-pub(super) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 
 /// The type of a topology's name, CHARACTER VARYING(ST_MaxTopologyName).
 pub(super) fn name_type() -> DataType {
@@ -112,11 +111,6 @@ pub(super) fn required(v: Option<&Value>, rule: &str) -> Result<i32> {
 /// geometry value.
 pub(super) fn geometry(v: Option<&Value>, rule: &str) -> Result<Geom> {
     Geom::from_value(given(v, rule)?)
-}
-
-/// The value of integer `n`.
-pub(super) fn int_value(n: i32) -> Value {
-    Value::Exact(Decimal::new(i128::from(n), 0))
 }
 
 /// The value of integer `n`, or the null value.
