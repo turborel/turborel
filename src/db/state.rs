@@ -432,10 +432,17 @@ impl State {
     /// but an engine may make a bounded first pass of a table opened as
     /// it is asked (RULES.md D1092).
     /// A table no write commits to after the read is gathered so too.
+    /// A pass the asking made is stamped in the table's lock, as one of
+    /// the maintenance (RULES.md D991, D1092).
     pub fn statistics(&self, table: &QualifiedName) -> Option<Arc<dyn Statistics>> {
         let storage = self.storage.get(table)?;
-        let wanted = storage.statistics_wanted();
+        let (wanted, passes) = (storage.statistics_wanted(), storage.statistics_passes());
         let stats = storage.statistics();
+        if storage.statistics_passes() != passes
+            && let Ok(lock) = self.lock_of(table)
+        {
+            lock.gathered(Some(self.clock.now()));
+        }
         if (stats.is_none() && storage.maintenance_due()) || (!wanted && storage.statistics_wanted()) {
             self.tx.note_maintenance(table);
         }

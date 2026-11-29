@@ -20198,8 +20198,11 @@ instead (`TableStorage::statistics_passes`, none by default). The row
 store adds one as each pass stores its statistics. The database reads
 the count before and after it has the engine gather, by ANALYZE
 (`Database::analyze`) or by its maintenance. It stores its clock's
-instant in the table's lock if the count moved. The stamp sits beside
-the commit and compaction stamps of D522, which every snapshot shares.
+instant in the table's lock if the count moved. The first pass of a
+table opened, which the plan that first asks makes on its own thread
+(D1092), is counted and stamped so too, as the planner's read of the
+statistics makes it (`State::statistics`). The stamp sits beside the
+commit and compaction stamps of D522, which every snapshot shares.
 TRUNCATE TABLE gives a table a new storage and a new lock, so its
 statistics and their stamp both begin again from none.
 
